@@ -13,6 +13,7 @@
  * opaque term) from object-level `null` (a known runtime value): `{ row: { x: null } }`
  * folds `row.x` to `Lit(null)`, never to `Unknown`.
  */
+import { atRead } from '../foreignFrame.js'
 import { ifArm } from '../ifArm.js'
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
@@ -263,6 +264,7 @@ const runSpecialize = (
                 op,
                 nextArgs.map(arg => arg.value),
                 foreign,
+                atRead(reads),
               ),
             })
           }
@@ -490,6 +492,7 @@ const runSpecialize = (
           },
           path => lookupHeld(env, path, reads),
           foreign,
+          atRead(reads),
         )
       },
     })

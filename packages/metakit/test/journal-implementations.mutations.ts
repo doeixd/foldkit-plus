@@ -47,9 +47,9 @@ export default [
   each(
     'an answer the result Schema refuses is not noted',
     call,
-    `        return faulty(
-          'ill-typed',
-          new Node.Refusal({`,
+    `          return faulty(
+            'ill-typed',
+            new Node.Refusal({`,
     `        return ((_: string, refusal: Node.Refusal) => refusal)(
           'ill-typed',
           new Node.Refusal({`,

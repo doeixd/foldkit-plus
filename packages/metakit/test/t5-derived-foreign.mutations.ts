@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/foreignCall.ts',
-        find: 'entry.run(values, implementations)',
-        replace: 'entry.run(values, EMPTY_FOREIGN)',
+        find: 'entry.run(prepared, implementations)',
+        replace: 'entry.run(prepared, EMPTY_FOREIGN)',
       },
     ],
     tests,

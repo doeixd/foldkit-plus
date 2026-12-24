@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- MetaKit passes custom operations arguments in the declared storage form. A logical value for an Option field now arrives as an Option. The low-level `ForeignSchemaCheck` carries its declaration and admission function. Foreign readers accept an optional internal call frame. Rebuild cached answers for evaluation 51, prover 23, expression shape 3, specialization 3 and SQL lowering 10.
+
 - MetaKit matches numeric variant tags the way Effect matches literals. Both signs of zero select the same member, and an optional suspended field cannot act as a required tag. Rebuild caches for evaluation 50, prover 22, held facts 3, JavaScript lowering 9, machine request lowering 6, migration lowering 7, the lowered runtime 27 and SQL lowering 9.
 
 - MetaKit checks the parser, element and descriptor together before using an `Arr.keyed` or `Sets.of` declaration. History keeps the original validator when checking raw Effect sets. A suspended member keeps its identity through type projection, and an Option annotation cannot disguise a collection. Rebuild cached results for evaluation 49.

@@ -4,6 +4,7 @@
  * view and a `monotone` claim, applied under the rewrite policy, lets the
  * checker bound it from its corners.
  */
+import { whenAdmitted } from '../foreignFrame.js'
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
@@ -109,8 +110,6 @@ const evaluateCorners = (
     }
     const dir = monotone[i]!
     if (dir === 'none' && iv.lo !== iv.hi) return Option.none()
-    const check = checkArgs[i]!
-    if (!check.is(iv.lo) || !check.is(iv.hi)) return Option.none()
     if (dir === 'down') {
       loArgs.push(iv.hi)
       hiArgs.push(iv.lo)
@@ -119,8 +118,24 @@ const evaluateCorners = (
       hiArgs.push(iv.hi)
     }
   }
-  const loVal = applyForeign(op, loArgs, foreign)
-  const hiVal = applyForeign(op, hiArgs, foreign)
+  // Prove admission of both corners before evaluating either implementation.
+  let loVal: unknown
+  const hiVal = applyForeign(
+    op,
+    loArgs,
+    foreign,
+    whenAdmitted(lo =>
+      applyForeign(
+        op,
+        hiArgs,
+        foreign,
+        whenAdmitted(hi => {
+          loVal = lo()
+          return hi()
+        }),
+      ),
+    ),
+  )
   if (
     typeof loVal !== 'number' ||
     typeof hiVal !== 'number' ||

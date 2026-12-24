@@ -82,13 +82,13 @@ export default [
   edit(
     'a refused argument names no issue',
     foreignCallFile,
-    'outside its Schema (${guard.issue(value)})',
+    "outside its Schema (${typeof error === 'string' ? error : error.detail})",
     'outside its Schema ()',
   ),
   edit(
     'a refused result names no issue',
     foreignCallFile,
-    'outside its result Schema (${op.checkResult.issue(result)})',
+    'outside its result Schema (${validation.failure})',
     'outside its result Schema ()',
   ),
   edit(
@@ -100,8 +100,8 @@ export default [
   edit(
     'applyForeign skips result Schema validation',
     foreignCallFile,
-    'if (op.checkResult !== undefined && !op.checkResult.is(result)) {',
-    'if (false && op.checkResult !== undefined && !op.checkResult.is(result)) {',
+    'if (validation !== undefined && Result.isFailure(validation)) {',
+    'if (false && validation !== undefined && Result.isFailure(validation)) {',
   ),
   edit(
     'implementations allows duplicate operation registrations',

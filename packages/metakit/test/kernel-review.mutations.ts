@@ -222,14 +222,14 @@ export default [
   edit(
     'rewriteForeign omits admitsNoRefusable check on returned operand',
     'ops/lawsForeign.ts',
-    '          admitsNoRefusable(source) &&\n          astWithin(source, op.result!.ast, op.checkResult!.is, strict),',
-    '          astWithin(source, op.result!.ast, op.checkResult!.is, strict),',
+    '          admitsNoRefusable(source) &&\n          astWithin(\n            source,\n            op.result!.ast,\n            value => Result.isSuccess(validate(op.checkResult!, value)),\n            strict,\n          ),',
+    '          astWithin(\n            source,\n            op.result!.ast,\n            value => Result.isSuccess(validate(op.checkResult!, value)),\n            strict,\n          ),',
     bothTests,
   ),
   edit(
     'rewriteForeign omits result Schema check on returned operand',
     'ops/lawsForeign.ts',
-    '          admitsNoRefusable(source) &&\n          astWithin(source, op.result!.ast, op.checkResult!.is, strict),',
+    '          admitsNoRefusable(source) &&\n          astWithin(\n            source,\n            op.result!.ast,\n            value => Result.isSuccess(validate(op.checkResult!, value)),\n            strict,\n          ),',
     '          admitsNoRefusable(source),',
     residualizeTests,
   ),

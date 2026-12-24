@@ -529,6 +529,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '48', hash: '1fc6da2e4f855e2fb1daee56fd00af20fc9e938a1edb59080dc17623aedfd8d7' },
       { version: '49', hash: '5c0b01b39710533e705acc29376b95b8e328b1bf3b52980ceeacd04ebd46b24b' },
       { version: '50', hash: '028f07c823df371ea923c86dc2d66bfb13f7707e59bec2043d1b36962b7da91c' },
+      { version: '51', hash: 'f33af42803286d92460be666380872833651552009bfc28c13c69ae0d5039234' },
     ],
   },
   {
@@ -1701,6 +1702,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@22 1',
         hash: '2daf9127bd5c7bcf77b41e4333fec7445777b0a0e8a4bf5864d09672caad6b50',
+      },
+      {
+        version: '+prove@23 1',
+        hash: '5df48cfaea5f76b95e0cfbed49f8ba57a90a904eb428e34d04742dfa5c1bc9fb',
       },
     ],
   },
@@ -3319,6 +3324,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 9',
         hash: 'e36a9804b4ebba060e388176b1dc76940bee72fee0382a84ec6441bfa57d4256',
       },
+      {
+        version: '2,2 2 10',
+        hash: '954ce70f432d4cef5a72f4aeb5e56758f96ee57b76c2ed5d440a70ceaaffee6a',
+      },
     ],
   },
   {
@@ -3823,6 +3832,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '3,3,3 1 2,1 2',
         hash: '279ec382b783ee00d87a799f7fd889435002354661ba443b7f2cf8544ef12658',
+      },
+      {
+        version: '3,3,3 1 3,1 3',
+        hash: '3b00dfbe9cdc2bf2dd167836d04e00000747b59cfd977b6399cbb7465696267b',
       },
     ],
   },
@@ -4530,6 +4543,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8c187606cd6b5e31c7c79ee1af899b39f5762e152c4bbac0c98123e7bf78a6fa',
         unchanged:
           'The commutativity examples have no discriminated unions. The check.max operation and its implementation are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '656efe0653b4f1faff876b4e76e8895dade6fbba1b70b4a9052fee0a84e79714',
+        unchanged:
+          'The check.max examples use two finite numbers and a numeric result. The receiver and admission check leave those values and the commutativity verdict unchanged.',
       },
     ],
   },

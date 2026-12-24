@@ -8,6 +8,7 @@
  * evaluating an expression never pulls unused operators into a bundle.
  */
 import { ifArm } from '../ifArm.js'
+import { atRead } from '../foreignFrame.js'
 import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue } from '../logicalDomain.js'
@@ -401,7 +402,9 @@ const evalRead = (
       const values = args.map((arg, i) =>
         evalRead(arg, env, foreign, reads, opaque, edit && i === 0),
       )
-      return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
+      return Node.isForeign(op)
+        ? applyForeign(op, values, foreign, atRead(reads))
+        : applyCallOp(op, values, args)
     },
     If: node => {
       const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))
@@ -438,6 +441,7 @@ const evalRows = (
     env,
     each,
     foreign,
+    atRead(reads),
   )
   if (stored && rows.fold.id === 'keep') return result
   return readFoldResult(rows, result, reads, value => whole(value, reads))

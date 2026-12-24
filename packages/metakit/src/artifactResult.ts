@@ -19,7 +19,7 @@ import {
 } from './artifactResultChecks.js'
 import { mayHold, nullWriteOf, takenForms } from './mayHold.js'
 import * as Node from './node.js'
-import { astFitsTarget, nodeFitsForeignArg } from './passes/shapeKind.js'
+import { astFitsTarget, nodeFitsTarget } from './passes/shapeKind.js'
 import { optionInner, readerAst } from './path.js'
 import { keyedListOf } from './pathSchema.js'
 import { membersDroppingChecks } from './absenceShape.js'
@@ -309,9 +309,8 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     const byKind = (term: Node.Node) => {
       if (hasOuterWrapperCheck(target)) return false
       if (!admitsNull && mayBeNull(term)) return false
-      return nodeFitsForeignArg(withReads(term, readOf, readMemo), Schema.make(target), {
+      return nodeFitsTarget(withReads(term, readOf, readMemo), Schema.make(target), {
         is: value => valueFits(value, target) === true,
-        issue: () => '',
       })
     }
     const result = Node.$match(at, {

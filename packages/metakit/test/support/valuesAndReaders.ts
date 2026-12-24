@@ -440,6 +440,7 @@ export const roles = {
   // The Schema a list- or record-yielding node gives, read by the evaluator and by the hold plan.
   'nodeListAst.ts': 'value',
   'nodeOps.ts': 'value',
+  'foreignFrame.ts': 'shared',
   'foreignNames.ts': 'value',
   'nodeOrder.ts': 'shared',
   'nodeParts.ts': 'value',
@@ -461,6 +462,7 @@ export const roles = {
   'operationChecksSamples.ts': 'reader',
   'operationCall.ts': 'value',
   'operationClaims.ts': 'value',
+  'operationParameter.ts': 'value',
   'operationDefine.ts': 'value',
   'operationDerived.ts': 'value',
   'operationImplementations.ts': 'value',

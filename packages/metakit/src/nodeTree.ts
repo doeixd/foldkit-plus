@@ -1,5 +1,6 @@
 /** The seven node kinds, a `Rows` node's folds, and the constructors, which alone make a node. */
 import { Data, Option, type SchemaAST } from 'effect'
+import type { CallFrame } from './foreignFrame.js'
 import type { Copying } from './copyWalk.js'
 import { literalValue, dataValue, type Outside } from './literalValue.js'
 import { type Authentic, isAuthentic, made } from './made.js'
@@ -155,6 +156,7 @@ export interface ForeignImplementation {
     op: Authentic<ForeignOp>,
     args: ReadonlyArray<unknown>,
     foreign: Authentic<ForeignImplementations>,
+    frame?: CallFrame,
   ) => unknown
 }
 
@@ -296,6 +298,7 @@ export interface Fold {
     env: unknown,
     at: Evaluate,
     foreign?: Authentic<ForeignImplementations>,
+    frame?: CallFrame,
   ) => unknown
   readonly judge: <T>(
     rows: Rows,
@@ -303,6 +306,7 @@ export interface Fold {
     reader: RowsReader<T>,
     lookup: (path: PathNode) => Option.Option<unknown>,
     foreign?: Authentic<ForeignImplementations>,
+    frame?: CallFrame,
   ) => T
 }
 

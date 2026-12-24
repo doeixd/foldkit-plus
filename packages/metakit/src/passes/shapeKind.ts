@@ -4,7 +4,8 @@
  * (`nodeFitsForeignArg`), which the fact's NUL and NaN queries ask of a
  * foreign call before trusting the Schema of its result.
  */
-import { Match, Option, SchemaAST, type Schema } from 'effect'
+import { parameterOf } from '../operationParameter.js'
+import { Match, Option, Result, SchemaAST, type Schema } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { holdsChecks } from '../checksHeld.js'
 import { flatChecks } from '../flatChecks.js'
@@ -93,7 +94,17 @@ export const astFitsTarget = (
 export const nodeFitsForeignArg = (
   node: Node.Node,
   target: Schema.Top,
-  check: Node.ForeignSchemaCheck,
+  guard: Node.ForeignSchemaCheck,
+): boolean => {
+  const check = parameterOf(guard)
+  return Result.isSuccess(check.prepare) && nodeFitsTarget(node, target, check)
+}
+
+/** A result boundary can use the same shape proof without inventing an operation parameter. */
+export const nodeFitsTarget = (
+  node: Node.Node,
+  target: Schema.Top,
+  check: Pick<Node.ForeignSchemaCheck, 'is'>,
 ): boolean => {
   const literalValueFits = (value: unknown): boolean =>
     value === null || value === undefined || Node.isRefusal(value) || check.is(value)
@@ -181,7 +192,8 @@ export const reduceInputWithin = (op: Node.ForeignOp, value: Option.Option<Node.
   if (op.args.length !== 2 || op.checkArgs.length !== 2 || Option.isNone(value)) return false
   if (
     op.result === undefined ||
-    !astFitsTarget(op.result.ast, op.args[0]!.ast, op.checkArgs[0]!.is)
+    Result.isFailure(parameterOf(op.checkArgs[0]!).prepare) ||
+    !astFitsTarget(op.result.ast, op.args[0]!.ast, parameterOf(op.checkArgs[0]!).is)
   ) {
     return false
   }

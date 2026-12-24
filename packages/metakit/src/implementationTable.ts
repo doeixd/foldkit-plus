@@ -6,6 +6,7 @@
  * `implementationTableMake.ts`; the code that runs an entry is on the entry
  * (`call`), so a page that only reads a term holds none of it.
  */
+import type { CallFrame } from './foreignFrame.js'
 import { type Authentic, isAuthentic, made } from './made.js'
 import {
   isRefusal,
@@ -17,7 +18,7 @@ import {
 } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
-import { create, facts, hasOwn } from './platform.js'
+import { create, facts, hasOwn, listOf } from './platform.js'
 
 /** The table of a reader that was given none. */
 export const EMPTY_FOREIGN: Authentic<ForeignImplementations> = /* @__PURE__ */ made(
@@ -89,15 +90,22 @@ export const askTable = (
  */
 export const applyForeign = (
   op: ForeignOp,
-  args: ReadonlyArray<unknown>,
+  offered: ReadonlyArray<unknown>,
   table: ForeignImplementations,
+  frame?: CallFrame,
 ): unknown => {
   if (!isAuthentic('op', op)) return unmadeOp(op)
+  let args: ReadonlyArray<unknown>
+  try {
+    args = listOf(offered)
+  } catch {
+    return unsupported(op, 'cannot read the argument list')
+  }
   const refused = args.find(isRefusal)
   if (refused !== undefined) return refused
   if (!isAuthentic('table', table)) return unmadePart(foreignName(op), UNMADE_TABLE)
   const held = heldForeign(op, table)
-  return isRefusal(held) ? held : held.call(op, args, table)
+  return isRefusal(held) ? held : held.call(op, args, table, frame)
 }
 
 /** How a refusal names a table this copy did not make. */

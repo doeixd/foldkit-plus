@@ -394,14 +394,6 @@ const holdsRecord = [
   'a Date a Redacted hides',
 ]
 
-/** An operation's argument is read into the logical domain, a `Set` as its list and an `Option` as its value, which these Schemas refuse before the implementation runs. */
-const implementations = ['an implementation, evaluated', 'an implementation, in a step']
-const refusedArguments = ['a Set', 'a Date in an Option']
-
-/** What is handed as it is held: an instance no step built, which nothing here says how to build again. */
-const asHeld = ['an implementation, evaluated, of a state the caller built: the state held changed']
-const instances = ['a Date in a class instance', 'the private state of a class instance']
-
 const source = new URL('../src/', import.meta.url)
 
 /** Each line of `src` outside a comment that `pattern` matches, as `file text`. */
@@ -450,7 +442,7 @@ describe('every place that runs a function a caller wrote is one the ways above 
 
   it('an implementation is run by one place, and made by one that hands it copies', () => {
     expect(lines(/\bentry\.run\b/)).toEqual([
-      'ops/foreignCall.ts let result: unknown = entry.run(values, implementations)',
+      'ops/foreignCall.ts let result: unknown = entry.run(prepared, implementations)',
     ])
     expect(lines(/\bhandArguments\(/)).toEqual([
       'operationImplementations.ts values => handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),',
@@ -585,10 +577,7 @@ describe('what a function answers of what it was handed', () => {
 describe('a function changes nothing that is held', () => {
   it.each(Object.entries(kinds))('%s', (name, kind) => {
     const { found, idle } = changed(kind)
-    expect(found).toEqual(instances.includes(name) ? asHeld : [])
-    expect(idle).toEqual([
-      ...(holdsRecord.includes(name) ? deciding : []),
-      ...(refusedArguments.includes(name) ? implementations : []),
-    ])
+    expect(found).toEqual([])
+    expect(idle).toEqual(holdsRecord.includes(name) ? deciding : [])
   })
 })

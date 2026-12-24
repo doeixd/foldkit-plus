@@ -339,13 +339,18 @@ export const valueKind = (ast: SchemaAST.AST): Node.ValueKind | undefined => {
 /** The run-time check of one Schema: Effect's guard, and Effect's issue for a value it refuses. */
 const checkOf = (schema: Schema.Top): Node.ForeignSchemaCheck => {
   const decode = Schema.decodeUnknownResult(Schema.toType(schema))
+  const admit = (value: unknown) => {
+    const result = decode(value)
+    return Result.isFailure(result)
+      ? Result.fail(result.failure.message)
+      : Result.succeed(undefined)
+  }
   return {
-    is: Schema.is(schema),
+    ast: schema.ast,
+    admit,
+    is: value => Result.isSuccess(admit(value)),
     issue: value =>
-      Result.match(decode(value), {
-        onFailure: ({ message }) => message,
-        onSuccess: () => 'admitted',
-      }),
+      Result.match(admit(value), { onFailure: message => message, onSuccess: () => 'admitted' }),
   }
 }
 

@@ -41,13 +41,8 @@ export default [
   edit(
     'M1: reduceInputWithin drops result-to-accumulator astFitsTarget check',
     '../src/passes/shapeKind.ts',
-    `  if (
-    op.result === undefined ||
-    !astFitsTarget(op.result.ast, op.args[0]!.ast, op.checkArgs[0]!.is)
-  ) {
-    return false
-  }`,
-    ``,
+    '!astFitsTarget(op.result.ast, op.args[0]!.ast, parameterOf(op.checkArgs[0]!).is)',
+    'false',
   ),
   edit(
     'L1a: parenthesized omits newline before closing paren on trailing -- comment',

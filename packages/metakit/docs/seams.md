@@ -120,7 +120,7 @@ Constructors build storage as well: `rec.make` (`ops/rec.ts`), `arr.append` (`op
 Named by the trace for row 304, checked by review and by no detector:
 
 - `keptPositions.ts` binds a kept view's row as it is stored, and a mapped row is storage only because `rec.make` builds it; `keptJoinState.ts` reads a declared row by its runtime shape.
-- `ops/foreignCall.ts`, `ops/lawsForeign.ts` and `passes/shapeKind.ts` compare a term's value or Schema with a foreign parameter's Schema as stored.
+- `operationParameter.ts` compiles the declared receiver once per parameter. `ops/foreignCall.ts` uses its held argument, and `ops/lawsForeign.ts` and `passes/shapeKind.ts` require the same plan for their evidence. A result check borrows a copy without converting the returned value. See `test/foreign-hold.test.ts` and `test/foreign-corners.test.ts`.
 - `machineRecords.ts` opens an `Option` in the Schema of an emitted record at the top of a field only.
 - `abstract/afterWrites.ts`, `fnSubstitute.ts`, `migrationAst.ts`, `keyedRegion.ts`, `keyedTerms.ts`, `transitionWay.ts`, `relation.ts` and `sqlStatements.ts` each find a field inside a term, stating for themselves that a whole value reads as its parts.
 - `guardExplainRedact.ts` walks a value beside its Schema and opens an `Option` only where the value is one, so a value read to every depth needs the same walk to keep a field redacted by its Schema.

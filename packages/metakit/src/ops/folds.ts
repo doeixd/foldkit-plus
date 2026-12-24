@@ -12,6 +12,7 @@
  * aggregates do; `sum` over integers is the exact total, refused only where
  * it leaves the safe range.
  */
+import type { CallFrame } from '../foreignFrame.js'
 import { Option, type SchemaAST } from 'effect'
 import { isEffectOption } from '../effectValue.js'
 import { Absent } from '../absent.js'
@@ -62,13 +63,14 @@ const probe = (
   foreign: Authentic<ForeignImplementations>,
   combine: Combine,
   fromPinned: FromPinned,
+  frame?: CallFrame,
 ): Option.Option<unknown> => {
   const pinned = pinnedAt(rows, list, pin => Option.some(run(pin.value, env)))
   if (Option.isNone(pinned)) return Option.none()
   const { pin, key } = pinned.value
   const one = Option.toArray(list.get(key))
   const where = pin.exact ? !pin.negated : undefined
-  const result = combine(rows, one, answersBy(rows, one, env, run, where), foreign)
+  const result = combine(rows, one, answersBy(rows, one, env, run, where), foreign, frame)
   return fromPinned({ result, one, list, key, negated: pin.negated })
 }
 
@@ -98,9 +100,18 @@ const fold = (
 ): Node.Fold =>
   kernelFold({
     id,
-    evaluate: (rows, source, env, run, foreign) => {
+    evaluate: (rows, source, env, run, foreign, frame) => {
       if (isHeldList(source)) {
-        const probed = probe(rows, source, env, run, foreign ?? EMPTY_FOREIGN, combine, fromPinned)
+        const probed = probe(
+          rows,
+          source,
+          env,
+          run,
+          foreign ?? EMPTY_FOREIGN,
+          combine,
+          fromPinned,
+          frame,
+        )
         if (Option.isSome(probed)) return probed.value
       }
       return Elements.$match(elementsOf(rows, source), {
@@ -119,13 +130,23 @@ const fold = (
             elements,
             answersBy(rows, elements, env, run),
             foreign ?? EMPTY_FOREIGN,
+            frame,
           )
           return writes ? foldList(source, elements, result) : result
         },
       })
     },
-    judge: (rows, partialEnv, reader, lookup, foreign) =>
-      partialRows(combine, rows, partialEnv, reader, lookup, foreign, fromPinned === selecting),
+    judge: (rows, partialEnv, reader, lookup, foreign, frame) =>
+      partialRows(
+        combine,
+        rows,
+        partialEnv,
+        reader,
+        lookup,
+        foreign,
+        fromPinned === selecting,
+        frame,
+      ),
   })
 
 /** `any` is `bool.or` of the passes (`decisive` true), `every` is `bool.and` (false). */
@@ -333,7 +354,7 @@ export const maxFold: Node.Fold = /* @__PURE__ */ fold(
 
 export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
   'reduce',
-  (rows, elements, answers, foreign) => {
+  (rows, elements, answers, foreign, frame) => {
     const op = rows.op
     if (op === undefined || op.claims?.identity === undefined) {
       return new Node.Refusal({
@@ -351,7 +372,7 @@ export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
         const value = answers.value(index)
         if (Node.isRefusal(value)) return value
         if (value === null || value === undefined) return undefined
-        acc = applyForeign(op, [acc, value], foreign)
+        acc = applyForeign(op, [acc, value], foreign, frame)
         return Node.isRefusal(acc) ? acc : undefined
       }) ?? acc
     )

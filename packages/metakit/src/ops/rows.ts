@@ -4,6 +4,7 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
+import type { CallFrame } from '../foreignFrame.js'
 import { runRowField } from '../runRowField.js'
 import { isPart } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
@@ -95,6 +96,7 @@ export type Combine = (
   elements: ReadonlyArray<unknown>,
   answers: Answers,
   foreign: Authentic<ForeignImplementations>,
+  frame?: CallFrame,
 ) => unknown
 
 /** Whether an element passes: true only where its test is true; a refusal passes on. */

@@ -3,7 +3,8 @@
  * with the reader of claims each holds: what `judge` and `residualize` call
  * through a policy, so only a page that makes one imports this module.
  */
-import { Option, type Schema } from 'effect'
+import { parameterOf, validate } from '../operationParameter.js'
+import { Option, Result, type Schema } from 'effect'
 import type { Counted } from '../comparedCases.js'
 import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
@@ -206,16 +207,18 @@ const boundTo = (
 const valueWithinSchema = <T>(
   view: Node.View<T>,
   target: Schema.Top | undefined,
-  check: Node.ForeignSchemaCheck | undefined,
+  guard: Node.ForeignSchemaCheck | undefined,
   operand: T,
   allowNull: boolean,
 ): boolean => {
-  if (target === undefined || check === undefined) return false
+  if (target === undefined || guard === undefined) return false
+  const check = parameterOf(guard)
   const known = view.known(operand)
   if (Option.isSome(known)) {
     if (known.value === null) return allowNull
     return !Node.isRefusal(known.value) && check.is(known.value)
   }
+  if (Result.isFailure(check.prepare)) return false
   const ast = view.ast === undefined ? Option.none() : view.ast(operand)
   return Option.exists(ast, source => astWithin(source, target.ast, check.is, allowNull))
 }
@@ -372,14 +375,19 @@ const rewriteForeign = <T>(
       const known = view.known(operand)
       if (Option.isSome(known)) {
         if (known.value === null) return strict
-        return admitted(known.value) && op.checkResult.is(known.value)
+        return admitted(known.value) && Result.isSuccess(validate(op.checkResult, known.value))
       }
       const ast = view.ast === undefined ? Option.none() : view.ast(operand)
       return Option.exists(
         ast,
         source =>
           admitsNoRefusable(source) &&
-          astWithin(source, op.result!.ast, op.checkResult!.is, strict),
+          astWithin(
+            source,
+            op.result!.ast,
+            value => Result.isSuccess(validate(op.checkResult!, value)),
+            strict,
+          ),
       )
     }
 

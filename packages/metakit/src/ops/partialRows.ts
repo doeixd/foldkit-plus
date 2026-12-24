@@ -6,6 +6,7 @@
  * to the reader otherwise, which keeps it with its body partly evaluated
  * (`residualizeNode`) or as what stands open (`judgeNode`).
  */
+import type { CallFrame } from '../foreignFrame.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
@@ -102,6 +103,7 @@ export const partialRows = <T>(
   lookup: (path: Node.PathNode) => Option.Option<unknown>,
   foreign?: Authentic<Node.ForeignImplementations>,
   pinnable = false,
+  frame?: CallFrame,
 ): T => {
   const sourceNode = Node.rowsSource(rows.over)
   const source = reader.judge(sourceNode, partialEnv)
@@ -198,6 +200,7 @@ export const partialRows = <T>(
         set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
       },
       foreign ?? EMPTY_FOREIGN,
+      frame,
     )
     if (!open) {
       const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)

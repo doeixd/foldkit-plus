@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: folds,
-        find: 'foreign, fromPinned === selecting',
-        replace: 'foreign, false',
+        find: 'fromPinned === selecting',
+        replace: 'false',
       },
     ],
     tests: [test],

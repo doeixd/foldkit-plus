@@ -1,5 +1,5 @@
 /** The closed set of primitive operators, refusals, and the descriptors of operators, core and custom. */
-import { Data, Option, type Schema, type SchemaAST } from 'effect'
+import { Data, Option, type Result, type Schema, type SchemaAST } from 'effect'
 import { foreignName } from './foreignNames.js'
 import { heldOption } from './heldOption.js'
 import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
@@ -268,6 +268,9 @@ export interface ForeignClaims {
 
 /** A precompiled Schema guard carried on a `ForeignOp` for runtime domain enforcement. */
 export interface ForeignSchemaCheck {
+  /** The settled declaration and the acceptance test for its type side. */
+  readonly ast: SchemaAST.AST
+  readonly admit: (value: unknown) => Result.Result<void, string>
   readonly is: (value: unknown) => boolean
   /** Why the Schema refuses `value`, in Effect's words; read for a value `is` refuses. */
   readonly issue: (value: unknown) => string
