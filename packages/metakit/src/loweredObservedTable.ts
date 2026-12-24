@@ -300,6 +300,7 @@ const bySelector = <Row>(
       return key
     },
     append: tableReader.append,
+    write: tableReader.write,
     rowAtIndex: tableReader.rowAtIndex,
     rows: tableReader.rows,
     held: tableReader.held,

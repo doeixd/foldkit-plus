@@ -135,19 +135,14 @@ const keyReadAgrees = (row: unknown, field: string, structured?: StructuredKey):
   }
 }
 
-/** How a check reads a `Keyed`: as a table, a row replaced or the rows rebuilt giving a `Keyed` again. */
-const keyedReplace = (table: KeyedTable, key: unknown, row: unknown): KeyedTable | undefined => {
-  // cast: only a `Keyed` is vouched for with this reader
-  const replaced = (table as Keyed<unknown>).replace(key, row) // frozen method
-  return isRefusal(replaced) ? undefined : replaced
+const heldTable = (table: KeyedTable): Keyed<unknown> => {
+  if (!isKeyed(table)) throw new TypeError(LIST_NOT_MADE_HERE)
+  return table
 }
 
-const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
-  // cast: only a `Keyed` is vouched for with this reader
-  const list = table as Keyed<unknown>
-  const built = list.rebuild(rows)
-  if (isRefusal(built)) throw built
-  return built
+const written = (next: Keyed<unknown> | Refusal): KeyedTable => {
+  if (isRefusal(next)) throw next
+  return next
 }
 
 const keyedReader: TableReader = /* @__PURE__ */ freeze({
@@ -157,14 +152,19 @@ const keyedReader: TableReader = /* @__PURE__ */ freeze({
   since: tableReader.since,
   kind: 'held',
   isRefusal,
-  append: (table: KeyedTable, row: unknown) => {
-    if (!isKeyed(table)) throw new TypeError(LIST_NOT_MADE_HERE)
-    const next = table.append(row)
-    if (isRefusal(next)) throw next
-    return next
+  append: (table: KeyedTable, row: unknown) => written(heldTable(table).append(row)),
+  write: (table: KeyedTable, position: number | { readonly key: unknown }, row: unknown) => {
+    const list = heldTable(table)
+    return written(
+      typeof position === 'number' ? list.setAt(position, row) : list.replace(position.key, row), // frozen method
+    )
   },
-  replace: keyedReplace,
-  rebuild: keyedRebuild,
+  replace: (table: KeyedTable, key: unknown, row: unknown) => {
+    const copy = heldTable(table).replace(key, row) // frozen method
+    return isRefusal(copy) ? undefined : copy
+  },
+  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>
+    written(heldTable(table).rebuild(rows)),
 })
 
 /** A list of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where two rows hold one key. */

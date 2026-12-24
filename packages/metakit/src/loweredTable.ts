@@ -74,6 +74,12 @@ interface TableOperations {
   readonly rowAtIndex: (table: KeyedTable, index: number) => unknown
   /** A new row has no supplied entry key, so explicit entries yield their rows. */
   readonly append: (table: KeyedTable, row: unknown) => KeyedTable | ReadonlyArray<unknown>
+  /** Replace at a position or stored key, allowing the new row to change a derived key. */
+  readonly write: (
+    table: KeyedTable,
+    position: number | { readonly key: unknown },
+    row: unknown,
+  ) => KeyedTable
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**
@@ -91,7 +97,7 @@ interface TableOperations {
     table: KeyedTable,
     earlier: KeyedTable,
   ) => ArrayLike<readonly [unknown, unknown]> | undefined
-  /** The table of `table`'s kind with the row stored under `key` replaced by `row`, of the same key; undefined where no row is. */
+  /** The table of `table`'s kind with a verified copy of the row stored under `key`; undefined where no row is. */
   readonly replace: (table: KeyedTable, key: unknown, row: unknown) => KeyedTable | undefined
   /** The table of `table`'s kind and keys holding `rows`, one in place of each of its rows, of the same keys. */
   readonly rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => KeyedTable

@@ -5,7 +5,7 @@
  * of them.
  */
 import type { Why } from './loweredBase.js'
-import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
+import { type TableReader, claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { freeze, isArray } from './platform.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
@@ -29,6 +29,17 @@ export class Refusal {
   static {
     refused = (value: unknown): value is Refusal =>
       typeof value === 'object' && value !== null && #brand in value
+  }
+}
+
+/** Translate only the maker's own refusals when a page edits a held list. */
+export const pageEdit = <A>(reader: TableReader, edit: () => A): A => {
+  try {
+    return edit()
+  } catch (error) {
+    if (!reader.isRefusal(error)) throw error
+    if (isRefusal(error)) throw error
+    throw new Refusal(error.reason, error.at, error.detail)
   }
 }
 

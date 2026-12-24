@@ -10,13 +10,13 @@ import {
   type KeyedTable,
   ordOf,
   removedAt,
-  replacedAt,
   rowAt,
   tableOf,
   tableOfRows,
+  tableReader,
 } from './keyedTable.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
-import { ill, isRefusal, Refusal } from './loweredRefusal.js'
+import { pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
@@ -27,7 +27,7 @@ import {
   positioned,
   unwrapOpt,
 } from './loweredHold.js'
-import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
+import { keyFrom } from './loweredKey.js'
 import {
   indexedByField,
   isPart,
@@ -220,11 +220,10 @@ export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> =
 
 /** The keyed `list` with its row at `key` replaced by `row`; refused where `row` takes another row's key. */
 export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTable => {
-  const ord = ordOf(list, key)
-  if (ord === undefined || objectIs(rowAt(list, ord), row)) return list
-  const next = tableRowKey(row, list)
-  if (next !== key && ordOf(list, next) !== undefined) throw duplicate(list.keyField, next)
-  return tableOf(list, replacedAt(list, ord, key, next, row))
+  // Raw parts can be edited too. Only the maker of both parts may vouch for the result.
+  const reader = readerOf(list) ?? tableReader
+  if (isPart(list)) throw new Refusal('unsupported', 'replace', PARTIAL_LIST)
+  return pageEdit(reader, () => reader.write(list, { key }, row))
 }
 
 /** The keyed `list` without the row at `key`. */

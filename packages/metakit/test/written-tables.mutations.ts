@@ -298,8 +298,8 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'if (isRefusal(next)) throw next\n    return next',
-        replace: 'if (isRefusal(next)) throw next\n    return { ...next, structured: undefined }',
+        find: 'written(heldTable(table).append(row))',
+        replace: '({ ...written(heldTable(table).append(row)), structured: undefined })',
       },
     ],
     tests,
@@ -308,10 +308,9 @@ export default [
     name: "drop a Key.by list's declaration on a replace (row 232)",
     edits: [
       {
-        file: '../src/loweredRows.ts',
-        find: 'return tableOf(list, replacedAt(list, ord, key, next, row))',
-        replace:
-          'return tableOf({ ...list, structured: undefined } as never, replacedAt(list, ord, key, next, row))',
+        file: '../src/keyedList.ts',
+        find: 'list.replace(position.key, row)',
+        replace: '({ ...list.replace(position.key, row), structured: undefined })',
       },
     ],
     tests,
@@ -400,7 +399,7 @@ export default [
     name: 'read a leaf holding more rows than order keys',
     edits: [
       {
-        file: table,
+        file: '../src/keyedTree.ts',
         find: '  return keysOf(node).length === size && rowsOf(node).length === size\n',
         replace: '  return true\n',
       },

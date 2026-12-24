@@ -148,7 +148,7 @@ const nodes = /* @__PURE__ */ (() => {
 export const ordsOf = (leaf: Leaf): ArrayLike<number> => nodes.ordsOf(leaf)
 export const keysOf = (leaf: Leaf): ArrayLike<unknown> => nodes.keysOf(leaf)
 export const rowsOf = (leaf: Leaf): ArrayLike<unknown> => nodes.rowsOf(leaf)
-export const minsOf = (inner: Inner): ArrayLike<number> => nodes.minsOf(inner)
+const minsOf = (inner: Inner): ArrayLike<number> => nodes.minsOf(inner)
 export const kidsOf = (inner: Inner): ArrayLike<Tree> => nodes.kidsOf(inner)
 
 const leafOf = (
@@ -179,7 +179,7 @@ const innerOf = (kids: ArrayLike<Tree>): Inner => {
 const part = <A>(items: ArrayLike<A>, from: number, to: number): Array<A> => sliced(items, from, to)
 
 /** The child of `mins` an order key falls in. */
-export const childFor = (mins: ArrayLike<number>, ord: number): number => {
+const childFor = (mins: ArrayLike<number>, ord: number): number => {
   let lo = 0
   let hi = mins.length - 1
   while (lo < hi) {
@@ -358,4 +358,45 @@ export const columnInto = (
   }
   const kids = kidsOf(tree)
   for (let at = 0; at < kids.length; at++) columnInto(kids[at]!, out, column)
+}
+
+/** The order key, the key and the row at `index`, one the table holds. */
+export const entryAt = (
+  table: { readonly tree: Tree },
+  index: number,
+): readonly [number, unknown, unknown] => {
+  const { leaf, at } = leafAtIndex(table.tree, index)
+  return [ordsOf(leaf)[at]!, keysOf(leaf)[at], rowsOf(leaf)[at]]
+}
+
+/** The number of rows before the one at order key `ord`. */
+export const rankOf = (table: { readonly tree: Tree }, ord: number): number => {
+  let node = table.tree
+  let rank = 0
+  while (!node.leaf) {
+    const kids = kidsOf(node)
+    const at = childFor(minsOf(node), ord)
+    for (let i = 0; i < at; i++) rank += kids[i]!.size
+    node = kids[at]!
+  }
+  return rank + slotOf(ordsOf(node), ord)
+}
+
+/** Whether `table` holds a row stored under `key` at order key `ord`. */
+export const keyAtOrd = (table: { readonly tree: Tree }, ord: number, key: unknown): boolean => {
+  const leaf = leafAt(table.tree, ord)
+  const ords = ordsOf(leaf)
+  const slot = slotOf(ords, ord)
+  return ords[slot] === ord && keysOf(leaf)[slot] === key
+}
+
+/**
+ * Whether a leaf holds one order key and one key per row. A write given an
+ * order key no row holds may leave it otherwise (`updated` past its last
+ * row), and a reader of its order keys would miss a row.
+ */
+export const wellFormed = (node: Tree): boolean => {
+  if (!node.leaf) return true
+  const size = ordsOf(node).length
+  return keysOf(node).length === size && rowsOf(node).length === size
 }

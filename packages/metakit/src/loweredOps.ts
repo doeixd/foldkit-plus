@@ -4,7 +4,7 @@
  */
 import { readFields } from './loweredFields.js'
 import { isTable, readerOf, candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
-import { ill, Refusal, unordered } from './loweredRefusal.js'
+import { pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 import {
@@ -275,10 +275,5 @@ export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown 
   const row = elementOf(rest)
   if (!isTable(list)) return concatLists(list, [row])
   const reader = readerOf(list)!
-  try {
-    return reader.append(list, row)
-  } catch (error) {
-    if (!reader.isRefusal(error)) throw error
-    throw new Refusal(error.reason, error.at, error.detail)
-  }
+  return pageEdit(reader, () => reader.append(list, row))
 }

@@ -446,6 +446,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The new field index predicate is used by page holds only. Evaluation still reads the same ordered rows.',
       },
       { version: '28', hash: '0d9a1eb1c06f0429bbf766655ba42e0dc46aec95ae6b83d11a1f2346114e2a60' },
+      { version: '29', hash: '0ec7b6127d26274d3b572f80abd0767e117b1a7471622189936d35aabb1d4ecf' },
     ],
   },
   {
@@ -1453,6 +1454,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Append still refuses repeated keys at the operation. The premise that a successful append preserves distinct keys stays valid.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '3c76bfc013f3e393fc870353a0be1c46cad830762913fa5b330ccfafceaf64e0',
+        unchanged:
+          'Replacement still refuses a duplicate key at the operator, so proofs use the same distinctness premise.',
+      },
     ],
   },
   {
@@ -2122,6 +2129,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@15 metakit/lowered-structured@2 4',
         hash: '1fb9344ff1f2e186af5c713c3891de996c65e032ac5873b9b7d0f8ccc0229329',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@16 metakit/lowered-structured@2 4',
+        hash: 'd061864cfe2225b087153984068dfa8019e18b188b9c169989353549f603d3cd',
       },
     ],
   },
@@ -2826,6 +2837,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Append dispatches on in-memory table readers. SQL has no table reader and its lowering is unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '3ae03d5b0a8f0766198b1363139ed7f23a8ff1e8c975e7bb7248182153108b7e',
+        unchanged:
+          'The change concerns in-memory replacement by key or position. The SQL writer has no page index to maintain.',
+      },
     ],
   },
   {
@@ -3229,6 +3246,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9b43913c4e3a6a1da3c860bf80c1d739f266694c97a5904f605d3a8a682c63e5',
         unchanged:
           'The operation and its arguments have the same shape. Evaluation version 28 separates results over page tables.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '597befd7b87c2bf05fa51e3aa8ad895b0ccad50d72b633558a461f57ab4090e0',
+        unchanged:
+          'The same position and replacement are evaluated. Evaluation version 29 covers updates to the table index.',
       },
     ],
   },
@@ -3811,6 +3834,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd114a91d8bda3d9803f3fbd88d7b8063278975f4c9926531d48f8429ec72ecea',
         unchanged:
           'No element plan or destination check changed. The table maker applies the existing key rule when appending.',
+      },
+      {
+        version: '2',
+        hash: '0144d94f2a5d000e397965c4c9069c677ef6721e8d6d6c81a1ea33a838fa7565',
+        unchanged:
+          'The row hold still precedes replacement and uses the previous value at that position. The write checks are unchanged.',
       },
     ],
   },

@@ -20,7 +20,9 @@ import {
 } from './keyedIndex.js'
 import {
   bulk,
-  childFor,
+  entryAt,
+  keyAtOrd,
+  wellFormed,
   EMPTY,
   inserted,
   keysOf,
@@ -29,7 +31,6 @@ import {
   leafAt,
   leafAtIndex,
   minOf,
-  minsOf,
   ordAt,
   ordsOf,
   relabelled,
@@ -45,9 +46,21 @@ import { isRefusal } from './loweredRefusal.js'
 import { duplicate, keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
 import type { StructuredKey } from './keySelection.js'
 import { isTable, readerOf, TableId, type TableReader, vouch } from './loweredTable.js'
-import { add, facts, filled, freeze, hasOwn, isFrozen, max, min, scratch } from './platform.js'
+import {
+  add,
+  facts,
+  filled,
+  freeze,
+  hasOwn,
+  isFrozen,
+  max,
+  min,
+  same,
+  scratch,
+} from './platform.js'
 
 export type { Index, Tree }
+export { entryAt, rankOf } from './keyedTree.js'
 
 /** The smallest gap between two order keys near `a` and `b` left to halve: about thirty halvings above a double's precision there. */
 const minGap = (a: number, b: number): number => max(1, a < 0 ? -a : a, b < 0 ? -b : b) * 2 ** -30
@@ -115,8 +128,8 @@ export const tableOf = <Row, K extends string>(
 
 /** The key a derived index assigns a new row. */
 export const indexedRowKey = (table: KeyedTable, row: unknown): unknown => {
-  const reader = readerOf(table)!
-  return reader.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)
+  const reader = readerOf(table)
+  return reader?.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)
 }
 
 /** Frozen because checks call its functions. */
@@ -127,6 +140,18 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
     const key = indexedRowKey(table, row)
     if (ordOf(table, key) !== undefined) throw duplicate(table.keyField, key)
     return tableOf(table, appended(table, key, row))
+  },
+  write: (table: KeyedTable, position: number | { readonly key: unknown }, row: unknown) => {
+    const entry =
+      typeof position === 'number'
+        ? entryAt(table, position)
+        : ([ordOf(table, position.key), position.key] as const)
+    const ord = entry[0]
+    const key = entry[1]
+    if (ord === undefined || same(rowAt(table, ord), row)) return table
+    const next = readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row)
+    if (next !== key && ordOf(table, next) !== undefined) throw duplicate(table.keyField, next)
+    return tableOf(table, replacedAt(table, ord, key, next, row))
   },
   rowAtIndex: (table: KeyedTable, index: number) => entryAt(table, index)[2],
   rows: (table: KeyedTable) => table.toArray(), // frozen method
@@ -241,25 +266,6 @@ export const ordOf = (table: KeyedTable, key: unknown): number | undefined =>
 export const rowAt = (table: KeyedTable, ord: number): unknown => {
   const leaf = leafAt(table.tree, ord)
   return rowsOf(leaf)[slotOf(ordsOf(leaf), ord)]
-}
-
-/** Whether `table` holds a row stored under `key` at order key `ord`. */
-const keyAtOrd = (table: KeyedTable, ord: number, key: unknown): boolean => {
-  const leaf = leafAt(table.tree, ord)
-  const ords = ordsOf(leaf)
-  const slot = slotOf(ords, ord)
-  return ords[slot] === ord && keysOf(leaf)[slot] === key
-}
-
-/**
- * Whether a leaf holds one order key and one key per row. A write given an
- * order key no row holds may leave it otherwise (`updated` past its last
- * row), and a reader of its order keys would miss a row.
- */
-const wellFormed = (node: Tree): boolean => {
-  if (!node.leaf) return true
-  const size = ordsOf(node).length
-  return keysOf(node).length === size && rowsOf(node).length === size
 }
 
 /**
@@ -387,25 +393,6 @@ export const rowsNotIn = (
     return true
   }
   return visit(table.tree) ? fresh : undefined
-}
-
-/** The order key, the key and the row at `index`, one the table holds. */
-export const entryAt = (table: KeyedTable, index: number): readonly [number, unknown, unknown] => {
-  const { leaf, at } = leafAtIndex(table.tree, index)
-  return [ordsOf(leaf)[at]!, keysOf(leaf)[at], rowsOf(leaf)[at]]
-}
-
-/** The number of rows before the one at order key `ord`. */
-export const rankOf = (table: KeyedTable, ord: number): number => {
-  let node = table.tree
-  let rank = 0
-  while (!node.leaf) {
-    const kids = kidsOf(node)
-    const at = childFor(minsOf(node), ord)
-    for (let i = 0; i < at; i++) rank += kids[i]!.size
-    node = kids[at]!
-  }
-  return rank + slotOf(ordsOf(node), ord)
 }
 
 /** The table with the row at `ord`, whose key is `was`, replaced by `row` of key `key`, one no other row holds. */

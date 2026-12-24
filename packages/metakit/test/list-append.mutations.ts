@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/loweredOps.ts',
-        find: 'return reader.append(list, row)',
+        find: 'return pageEdit(reader, () => reader.append(list, row))',
         replace: 'return list',
       },
     ],
@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: "reader.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)",
+        find: "reader?.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)",
         replace: 'tableRowKey(row, table)',
       },
     ],
@@ -64,7 +64,7 @@ export default [
     name: 'page leaves an interpreter refusal untranslated',
     edits: [
       {
-        file: '../src/loweredOps.ts',
+        file: '../src/loweredRefusal.ts',
         find: 'throw new Refusal(error.reason, error.at, error.detail)',
         replace: 'throw error',
       },

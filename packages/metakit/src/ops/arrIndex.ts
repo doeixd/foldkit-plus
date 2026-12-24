@@ -8,7 +8,8 @@
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { unheld } from '../nodeText.js'
-import { isHeldList } from '../pathStore.js'
+import { editTable } from '../pathStore.js'
+import { isList, isTable, listAt, readerOf, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { heldBefore } from '../placeBefore.js'
 import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
 import { schemaOf } from '../pathSchema.js'
@@ -41,12 +42,14 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
   const bad = badIndex('arr.with', index)
   if (bad !== undefined) return bad
   if (list === null || index === null) return null
-  if (!Array.isArray(list) && !isHeldList(list)) {
+  if (!isList(list)) {
     return Node.illTyped('arr.with', 'an array', list)
   }
   if (typeof index !== 'number') return Node.illTyped('arr.with', 'an integer index', index)
   const at = index + 0
-  const length = Array.isArray(list) ? list.length : list.size
+  if (isPart(list))
+    return new Node.Refusal({ reason: 'unsupported', at: 'arr.with', detail: PARTIAL_LIST })
+  const length = list.length
   if (at < 0 || at >= length) {
     return new Node.Refusal({
       reason: 'ill-typed',
@@ -60,7 +63,7 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
       ? Option.none()
       : Option.flatMap(nodeListAst(nodes[0]!), ast => elementAstOfList(ast, at))
   if (Option.isSome(element)) {
-    const prev = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
+    const prev = listAt(list, at)
     // Every value through the element's plan, a null as the element holds absence (`Absence`); an
     // element with no plan holds neither an absence but null nor a held form, so it is stored as it is.
     const plan = writePlanOf(element.value, [])
@@ -76,7 +79,10 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
     nextValue = held
   }
   // A held list refuses a row that takes a key another row holds (`duplicate-key`).
-  if (!Array.isArray(list)) return list.setAt(at, nextValue)
+  if (isTable(list)) {
+    const reader = readerOf(list)!
+    return editTable(reader, () => reader.write(list, at, nextValue))
+  }
   if (Object.is(list[at], nextValue)) return list
   const written = [...list]
   written[at] = nextValue
