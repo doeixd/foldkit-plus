@@ -15,6 +15,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { sameTerm } from '../nodeKey.js'
 import type { Authentic } from '../made.js'
 import { askNode } from '../nodeTree.js'
 import { askParts } from '../optionReads.js'
@@ -62,7 +63,6 @@ import {
   isSafeRead,
   kindOf,
   partialFoldCannotRefuse,
-  readsAlike,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
@@ -93,7 +93,7 @@ export const nodeView: Node.View<Node.Node> = {
           arg: node.args[0]!,
         }
       : undefined,
-  same: (left, right) => Node.key(left) === Node.key(right) && readsAlike(left, right),
+  same: sameTerm,
   ast: astOfNode,
 }
 

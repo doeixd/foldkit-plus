@@ -1122,9 +1122,9 @@ const fitsByOwn = (
         fitOf(own, term, held, dialect),
       ),
       own => {
-        const asked = new Set(own.conditions.map(Node.key))
+        const asked = new Set(own.conditions.map(Node.termKey))
         return (
-          fit.conditions.every(each => asked.has(Node.key(each))) &&
+          fit.conditions.every(each => asked.has(Node.termKey(each))) &&
           (!fit.integer || own.integer) &&
           (!fit.noNul || own.noNul) &&
           fit.nanUpperBounds.every(bound =>
@@ -1558,7 +1558,7 @@ const writtenScreenOver = (
       return Node.Path({
         segments: [...prefix, ...path.segments],
         ast: path.ast,
-        ...Node.placedForms(prefixForms, Node.formsAlong(path)),
+        ...Node.placedRead(prefixForms, path),
       })
     })
     if (Option.isSome(through)) return declined(through.value, 'a rule that reads past it')

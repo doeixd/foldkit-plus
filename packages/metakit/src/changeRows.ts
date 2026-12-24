@@ -90,7 +90,7 @@ const holds = (
     Option.exists(conjunct.where, test =>
       Option.exists(
         keyCompared(test, conjunct.binder, keyField),
-        compared => Node.key(compared) === Node.key(key),
+        compared => Node.termKey(compared) === Node.termKey(key),
       ),
     )
   )
@@ -100,8 +100,11 @@ const isNot = (node: Node.Node, a: Node.Node, b: Node.Node): boolean => {
   if (!isCall(node, 'bool.not') || node.args.length !== 1) return false
   const inner = node.args[0]!
   if (!isCall(inner, 'eq.is') || inner.args.length !== 2) return false
-  const [x, y] = inner.args.map(Node.key)
-  return (x === Node.key(a) && y === Node.key(b)) || (x === Node.key(b) && y === Node.key(a))
+  const [x, y] = inner.args.map(Node.termKey)
+  return (
+    (x === Node.termKey(a) && y === Node.termKey(b)) ||
+    (x === Node.termKey(b) && y === Node.termKey(a))
+  )
 }
 
 /** Every number `ast` admits is an integer, and it admits no null or absence. */
@@ -188,7 +191,7 @@ export const keptByKeys = (
   const named = Option.getOrUndefined(keysOf(patch.where.value, binder, keyField))
   if (named === undefined) return Option.none()
   const keys = named.filter(
-    (key, at) => named.findIndex(other => Node.key(other) === Node.key(key)) === at,
+    (key, at) => named.findIndex(other => Node.termKey(other) === Node.termKey(key)) === at,
   )
   if (keys.length > MAX_KEYS) return Option.none()
 
@@ -207,7 +210,7 @@ export const keptByKeys = (
       apart.push({ assumptions: source.assumptions, applied: [], leftAlone: [] })
     }
 
-  const index = new Map(keys.map((key, at) => [Node.key(key), at] as const))
+  const index = new Map(keys.map((key, at) => [Node.termKey(key), at] as const))
   // The row whose key is `keys[at]`: its key read is the key, each other field a read of its own.
   const atRow = (part: Node.Node, at: number, row: Node.Binder): Node.Node | undefined => {
     const visit = (current: Node.Node): Node.Node | undefined =>
@@ -223,7 +226,7 @@ export const keptByKeys = (
                 segments: [...segments, `#${at}`, read],
                 ast: path.ast,
                 // The list is read as the patch reads it, and the row and its field as this read does.
-                ...Node.placedForms(rowForms, Node.formsAlong(path)),
+                ...Node.placedRead(rowForms, path),
               })
             : undefined
         },
@@ -260,7 +263,7 @@ export const keptByKeys = (
       Node.$is('Lit')(arg) && typeof arg.value === 'boolean' ? arg.value : undefined,
     )
     if (isCall(current, 'eq.is') && args.length === 2) {
-      const [a, b] = args.map(arg => index.get(Node.key(arg)))
+      const [a, b] = args.map(arg => index.get(Node.termKey(arg)))
       if (a !== undefined && b !== undefined) return Node.Lit({ value: a === b })
     }
     if (isCall(current, 'bool.not') && truth[0] !== undefined) return Node.Lit({ value: !truth[0] })

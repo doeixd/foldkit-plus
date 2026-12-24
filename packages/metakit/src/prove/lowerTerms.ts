@@ -26,7 +26,11 @@ export const termContext = (base: BaseContext) => {
   const opaque = new Map<string, ZExpr>()
   const lengths = new Map<string, ZArith>()
   const measure = (prefix: string, node: Node.Node): ZArith => {
-    const key = `${prefix}:${Node.key(node)}`
+    // A path names the field whose length the Schema bounds and the witness
+    // rebuilds. A computed list or string instead depends on every read.
+    const identity =
+      Node.$is('Path')(node) && node.bound === undefined ? Node.key(node) : Node.termKey(node)
+    const key = `${prefix}:${identity}`
     const known = lengths.get(key)
     if (known !== undefined) return known
     const made = z3.Int.const(key)

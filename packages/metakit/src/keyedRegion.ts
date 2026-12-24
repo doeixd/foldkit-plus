@@ -6,7 +6,6 @@ import { Option, SchemaAST } from 'effect'
 import { pinOf, safeConjunct } from './keyedPin.js'
 import * as Node from './node.js'
 import { joinedReadForms } from './pathSchema.js'
-import { keyWithin } from './nodeKey.js'
 import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp } from './ops/bool.js'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
@@ -509,7 +508,7 @@ export const bindToSlice = (node: Node.Node, binder: Node.Binder, slice: string)
             segments: [slice, ...path.segments],
             ast: path.ast,
             // The slice carries no Schema; the element's positions keep their forms.
-            ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path)),
+            ...Node.placedRead(Node.SLICE_FORMS, path),
           })
         : node,
     Call: ({ op, args }) => Node.Call({ op, args: args.map(a => bindToSlice(a, binder, slice)) }),
@@ -541,5 +540,5 @@ export const regionCanonicalKey = (region: RegionPlace): string =>
     region.field,
     region.ordered,
     region.termRoot,
-    keyWithin(region.test, [region.binder]),
+    Node.termKeyWithin(region.test, [region.binder]),
   ])

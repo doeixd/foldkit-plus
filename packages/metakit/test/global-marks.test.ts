@@ -204,7 +204,8 @@ const readers: Readonly<Record<string, (value: object) => unknown>> = {
       apply: () => [Transition.set(untyped(value), untyped(1))],
     }),
   'a composed path': value => Path.compose(untyped(value), untyped($.held)),
-  'a source of For': value => For.count(untyped(value), () => Expr.lit(true)),
+  // Printing an accepted source can refuse its forged node after expansion has already used it.
+  'a source of For': value => Expr.isExpr(For.count(untyped(value), () => Expr.lit(true))),
   'a machine': value => Machine.make(untyped({ state: State, transitions: {}, states: value })),
   'a child machine': value => Machine.each(untyped($.held), untyped(value)),
   'an operation implemented': value =>

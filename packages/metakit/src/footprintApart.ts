@@ -534,8 +534,8 @@ export const regionGuard = <W extends Root, R extends Root>(
         const prefix = wp.slice(0, at)
         if (!prefix.every((seg): seg is string => typeof seg === 'string')) return Option.none()
         list ??= prefix
-        terms.set(Node.key(built.value.term), built.value.term)
-        keys.set(Node.key(built.value.writeKey), built.value.writeKey)
+        terms.set(Node.termKey(built.value.term), built.value.term)
+        keys.set(Node.termKey(built.value.writeKey), built.value.writeKey)
         matched = true
         break
       }

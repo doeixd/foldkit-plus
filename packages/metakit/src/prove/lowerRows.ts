@@ -99,11 +99,11 @@ export const lowerRows = (
     const slotRefused = flagVar(`relRefused:${slotKey}`)
     const whereKey = Option.match(rows.where, {
       onNone: () => '',
-      onSome: whereNode => Node.keyWithin(whereNode, [rows.binder]),
+      onSome: whereNode => Node.termKeyWithin(whereNode, [rows.binder]),
     })
     const valueKey = Option.match(rows.value, {
       onNone: () => '',
-      onSome: valueNode => Node.keyWithin(valueNode, [rows.binder]),
+      onSome: valueNode => Node.termKeyWithin(valueNode, [rows.binder]),
     })
     const bodyRefused = bodyCannotRefuse(rows)
       ? z3.Bool.val(false)

@@ -32,7 +32,7 @@ const inLeftover = (name: string, find: string, replace: string) => ({
 export default [
   inLeftover(
     'two reads of one path are taken as two terms',
-    'Node.key(left.path) === Node.key(right.path)',
+    'sameTerm(left.path, right.path)',
     'false',
   ),
   inLeftover(

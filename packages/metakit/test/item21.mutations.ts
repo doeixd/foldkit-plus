@@ -38,8 +38,8 @@ export default [
   ),
   edit(
     'a part held by several values is not asked about apart',
-    'children.every(child => batch.shared.has(Node.key(child)) || Option.isSome(shown(child)))',
-    'children.every(child => Option.isSome(shown(child)))',
+    'batch.shared.has(Node.termKey(child)) || Option.isSome(shown(child))',
+    'Option.isSome(shown(child))',
   ),
   edit(
     "a part's proof is not kept for the next value",

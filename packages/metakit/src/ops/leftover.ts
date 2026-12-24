@@ -1,6 +1,7 @@
 /** What a partly known term leaves open, as the laws see it: a `Leftover` summary of each open part. */
 import { Option, Schema, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { sameTerm } from '../nodeKey.js'
 import { admitted, isPortableValue, isSafeNumber } from './admitted.js'
 import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
@@ -11,7 +12,6 @@ import {
   isPortableRead,
   isSafeRead,
   kindOfValue,
-  readsAlike,
   safeBoundedSum,
   sameKind,
 } from './kind.js'
@@ -70,7 +70,7 @@ const same = (left: unknown, right: unknown): boolean =>
   isLeftover(left) &&
   isLeftover(right) &&
   (left.path !== undefined && right.path !== undefined
-    ? Node.key(left.path) === Node.key(right.path) && readsAlike(left.path, right.path)
+    ? sameTerm(left.path, right.path)
     : left.unary !== undefined &&
       right.unary !== undefined &&
       left.unary.id === right.unary.id &&

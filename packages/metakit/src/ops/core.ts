@@ -4,7 +4,7 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
-import { literalKey } from '../nodeKey.js'
+import { literalKey, termKey } from '../nodeKey.js'
 import { type Authentic, made } from '../made.js'
 import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
@@ -12,7 +12,7 @@ import { nodeOf, claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } fr
 
 export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
 
-const prototypeFor = (key: typeof Node.key) => {
+const prototypeFor = (key: typeof Node.key, identity: typeof Node.key) => {
   function shown(this: { readonly node: Node.Node }): string {
     return `Expr(${key(nodeOf(this))})`
   }
@@ -24,9 +24,9 @@ const prototypeFor = (key: typeof Node.key) => {
     [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
       if (!isExpr(that)) return false
       const left = nodeOf(this)
-      const id = key(left)
+      const id = identity(left)
       const right = that.node
-      return left._tag === right._tag && id === key(right)
+      return left._tag === right._tag && id === identity(right)
     },
     [Hash.symbol](this: { readonly node: Node.Node }): number {
       return Hash.string(key(nodeOf(this)))
@@ -53,8 +53,8 @@ const wrapped = <Env, A, Own extends object = {}>(
     }),
   )
 
-const general = /* @__PURE__ */ prototypeFor(Node.key)
-const asLiteral = /* @__PURE__ */ prototypeFor(literalKey)
+const general = /* @__PURE__ */ prototypeFor(Node.key, termKey)
+const asLiteral = /* @__PURE__ */ prototypeFor(literalKey, literalKey)
 
 /**
  * Either an `Expr<Env, A>` or a plain literal value `A`. `Path` is named beside `Expr`, though

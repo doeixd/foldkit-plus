@@ -11,7 +11,7 @@ import { isTable } from './loweredTable.js'
 import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
-import { pathKey } from './nodeKey.js'
+import { pathKey, pathTermKey } from './nodeKey.js'
 import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
 import { beforeOf } from './absenceWrite.js'
@@ -112,7 +112,7 @@ const pathProto = /*#__PURE__*/ (() => ({
     if (!isExpr(that)) return false
     const left = pathNode(this)
     const right = that.node
-    return right._tag === 'Path' && pathKey(left) === pathKey(right)
+    return right._tag === 'Path' && pathTermKey(left) === pathTermKey(right)
   },
   [Hash.symbol](this: AnyPath): number {
     return Hash.string(pathKey(pathNode(this)))

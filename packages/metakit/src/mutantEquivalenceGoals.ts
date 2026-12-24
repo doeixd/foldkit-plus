@@ -82,7 +82,7 @@ const sameValueStrict = (a: unknown, b: unknown): boolean => {
   return false
 }
 
-/** Whether two nodes with equal `Node.key` also have strictly `Object.is`-identical literals (distinguishing nested `-0` from `+0`). */
+/** Whether two nodes with equal `Node.termKey` also have strictly `Object.is`-identical literals (distinguishing nested `-0` from `+0`). */
 export const sameLitsStrict = (a: Node.Node, b: Node.Node): boolean =>
   Node.$match(a, {
     Lit: ({ value }) => Node.$is('Lit')(b) && sameValueStrict(value, b.value),

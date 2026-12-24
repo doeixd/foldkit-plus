@@ -14,7 +14,7 @@ import { Data, Option } from 'effect'
 import {
   $is,
   foreignName,
-  key,
+  sameTerm,
   notes,
   type ForeignOp,
   type Node,
@@ -116,8 +116,6 @@ const nameAt = (binding: Binding, depth: number): string =>
 /** What a position's key names: a field's name, or an index. */
 const keyBinding = (entry: ForOriginEntry): Binding =>
   typeof entry.key === 'string' ? 'name' : 'index'
-
-const sameTerm = (left: Node, right: Node): boolean => left === right || key(left) === key(right)
 
 /** The source's term to compare, where it is one: a tuple's, a struct's, an unnamed table's. */
 const sourceTerm = (origin: ForOrigin): Option.Option<Node> =>

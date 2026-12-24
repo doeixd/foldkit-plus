@@ -77,13 +77,7 @@ export default [
         `  sameData(annotation(a, DOMAIN_ANNOTATION_KEY), annotation(b, DOMAIN_ANNOTATION_KEY))`,
         `  true || a === b`,
       ],
-      [
-        'a rule is not compared',
-        `    return Node.key(ruleA as Node.Node) === Node.key(ruleB as Node.Node)
-`,
-        `    return ruleA !== null || ruleB !== null
-`,
-      ],
+      ['a rule is not compared', 'Node.sameTerm(ruleA, ruleB)', 'true'],
       [
         'checks are compared as they are grouped',
         `(isPlainGroup(check) ? opened(check.checks) : [check])`,

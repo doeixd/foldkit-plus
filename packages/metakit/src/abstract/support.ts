@@ -153,9 +153,10 @@ export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
     ...(path.forms === undefined ? {} : { forms: path.forms }),
   })
 
-/** A literal that is not a refusal, or a path: a term evaluation reads and cannot refuse. */
-export const isRead = (node: Node.Node): boolean =>
-  Node.$is('Path')(node) || (Node.$is('Lit')(node) && !Node.isRefusal(node.value))
+/** A path with an incompatible read can refuse even under a presence test. */
+export const isRead = (state: AbstractState, node: Node.Node): boolean =>
+  (Node.$is('Path')(node) && Option.isSome(state.fieldOf(node))) ||
+  (Node.$is('Lit')(node) && !Node.isRefusal(node.value))
 
 /** Whether `node` evaluates only to a boolean (or null/refusal). */
 export const isBooleanNode = (state: AbstractState, node: Node.Node): boolean =>

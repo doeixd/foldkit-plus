@@ -104,7 +104,7 @@ export const textReading = (kit: TextKit) => {
           fallback,
         )
       },
-      Opaque: opaqueNode => flagVar(`nul:${Node.key(opaqueNode)}`),
+      Opaque: opaqueNode => flagVar(`nul:${Node.termKey(opaqueNode)}`),
       Rows: rows =>
         rows.fold.id === 'count' ||
         rows.fold.id === 'any' ||
@@ -113,7 +113,7 @@ export const textReading = (kit: TextKit) => {
         rows.fold.id === 'min' ||
         rows.fold.id === 'max'
           ? never
-          : flagVar(`nul:${Node.key(rows)}`),
+          : flagVar(`nul:${Node.termKey(rows)}`),
     })
 
   /** A text predicate the solver cannot read: free, but for the lengths it implies. */
@@ -135,7 +135,7 @@ export const textReading = (kit: TextKit) => {
       // Every text begins with and contains the empty one.
       if (Option.isSome(b) && b.value === '' && text!.kind === 'text')
         return strict('bool', [text!, part!], z3.Bool.val(true))
-      const key = `${op.id}:${Node.key(textNode!)}:${Node.key(partNode!)}`
+      const key = `${op.id}:${Node.termKey(textNode!)}:${Node.termKey(partNode!)}`
       const known = opaque.has(key)
       const value = free(key, () => z3.Bool.const(key))
       if (!known && z3.isBool(value)) {
@@ -168,7 +168,7 @@ export const textReading = (kit: TextKit) => {
       if (text!.kind !== 'text' && text!.kind !== 'null') {
         throw unsupported(`${op.id} on non-text operand (${text!.kind})`)
       }
-      const key = `${op.id}:${Node.key(node!)}`
+      const key = `${op.id}:${Node.termKey(node!)}`
       const results = Option.map(choicesOf(node!), choices =>
         choices.map(each => [each, Node.apply(op, [each])] as const),
       )
@@ -210,10 +210,14 @@ export const textReading = (kit: TextKit) => {
         )
         return strict('bool', [left!, right!], value)
       }
-      if (Node.key(a!) === Node.key(b!) && left!.kind === 'text' && right!.kind === 'text') {
+      if (
+        Node.termKey(a!) === Node.termKey(b!) &&
+        left!.kind === 'text' &&
+        right!.kind === 'text'
+      ) {
         return strict('bool', [left!, right!], z3.Bool.val(reflexive))
       }
-      const key = `${op.id}:${Node.key(a!)}:${Node.key(b!)}`
+      const key = `${op.id}:${Node.termKey(a!)}:${Node.termKey(b!)}`
       return strict(
         'bool',
         [left!, right!],
@@ -234,7 +238,7 @@ export const textReading = (kit: TextKit) => {
       const out = Node.apply(Str.concatOp, [x.value, y.value])
       if (typeof out === 'string') return literal(out)
     }
-    const key = `str.concat:${Node.key(a!)}:${Node.key(b!)}`
+    const key = `str.concat:${Node.termKey(a!)}:${Node.termKey(b!)}`
     return strict(
       'text',
       [left!, right!],

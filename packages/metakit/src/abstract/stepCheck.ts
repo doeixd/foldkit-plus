@@ -26,7 +26,14 @@ import {
   type Unfollowable,
   type Write,
 } from './afterWrites.js'
-import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo } from './fields.js'
+import {
+  collectFields,
+  declaredRead,
+  nanUpperBoundsOf,
+  pathKey,
+  takesAbsence,
+  type FieldInfo,
+} from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { refusedBranches } from './refusedBranches.js'
@@ -174,7 +181,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
       ? { target: eq.target, value, deduplicates: true, isSetPath }
       : { target: eq.target, value, isSetPath }
   })
-  const writtenValues = new Set(writes.map(write => Node.key(write.value)))
+  const writtenValues = new Set(writes.map(write => Node.termKey(write.value)))
   const postGoals = goals(writes, preInvariants).map(goal => normalizeWritten(goal, writtenValues))
   // Structural preconditions (`InsideOption`, `MissingParent`) for each write `i`,
   // read against the state left by writes `0..i-1`. Never hoisted globally across
@@ -322,7 +329,7 @@ const fitsAt = (
 const allPathsKnown = (node: Node.Node, fields: ReadonlyMap<string, FieldInfo>): boolean =>
   Node.$match(node, {
     Lit: () => true,
-    Path: path => path.bound !== undefined || fields.has(Node.key(path)),
+    Path: path => path.bound !== undefined || declaredRead(fields, path) !== undefined,
     Opaque: () => false,
     Rows: rows =>
       allPathsKnown(Node.rowsSource(rows.over), fields) &&

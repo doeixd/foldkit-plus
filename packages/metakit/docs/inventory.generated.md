@@ -1892,6 +1892,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ownerOf` | const |
 | `partsOf` | const |
 | `placedForms` | const |
+| `placedRead` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
 | `refusedLiteral` | const |
@@ -1903,8 +1904,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `rowsBody` | const |
 | `rowsFolds` | const |
 | `rowsSource` | const |
+| `sameTerm` | const |
 | `storedResult` | const |
 | `substitutePaths` | const |
+| `termKey` | const |
+| `termKeyWithin` | const |
 | `termResult` | const |
 | `textIdentity` | const |
 | `unbound` | const |

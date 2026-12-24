@@ -34,7 +34,7 @@ const asRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
       segments: [ROW, ...path.segments],
       ast: path.ast,
       // `ROW` carries no Schema; the element's positions keep their forms.
-      ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path)),
+      ...Node.placedRead(Node.SLICE_FORMS, path),
     }),
   )
 

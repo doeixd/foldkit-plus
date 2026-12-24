@@ -58,7 +58,7 @@ export const stateToEach = (
                     segments: ['input', ...path.segments],
                     ast: path.ast,
                     // The outer input is the struct that holds the key beside the child's input.
-                    ...Node.placedForms(NESTED_INPUT_FORMS, Node.formsAlong(path), 1),
+                    ...Node.placedRead(NESTED_INPUT_FORMS, path, 1),
                     ...(path.root === undefined
                       ? {}
                       : { root: { at: ['input', ...path.root.at], ast: path.root.ast } }),

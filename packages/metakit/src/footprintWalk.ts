@@ -466,12 +466,12 @@ const placeKey = (place: Place): string =>
       typeof segment === 'string'
         ? segment
         : Dynamic.$match(segment, {
-            Key: ({ field, value }) => ['key', field, Node.key(value)],
+            Key: ({ field, value }) => ['key', field, Node.termKey(value)],
             Region: region => ['region', regionCanonicalKey(region)],
-            At: ({ index }) => ['at', Node.key(index)],
+            At: ({ index }) => ['at', Node.termKey(index)],
             Membership: () => ['members'],
             Order: ({ key }) =>
-              key === undefined ? ['order'] : ['order', key.field, Node.key(key.value)],
+              key === undefined ? ['order'] : ['order', key.field, Node.termKey(key.value)],
           }),
     ),
   )

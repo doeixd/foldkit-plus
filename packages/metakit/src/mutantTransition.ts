@@ -36,7 +36,7 @@ import {
 const STEP_ROOTS: ReadonlyArray<string> = ['state', 'input', 'supplied']
 const POST_ROOTS: ReadonlyArray<string> = ['state', 'input', 'supplied', 'next']
 
-/** Canonical structural key of a transition's executable and contract terms for deduplication. */
+/** A mutation can change how a place is read without changing its path. */
 const transitionKey = (
   when: Node.Node,
   writes: ReadonlyArray<{
@@ -47,14 +47,14 @@ const transitionKey = (
   ensures: Option.Option<{ readonly node: Node.Node }>,
 ): string =>
   JSON.stringify([
-    Node.key(when),
-    writes.map(w => [w.target, Node.key(w.value.node)]),
+    Node.termKey(when),
+    writes.map(w => [w.target, Node.termKey(w.value.node)]),
     emits.map(e => [
       e.tag,
-      Option.match(e.when, { onNone: () => null, onSome: Node.key }),
-      e.fields.map(([k, v]) => [k, Node.key(v)]),
+      Option.match(e.when, { onNone: () => null, onSome: Node.termKey }),
+      e.fields.map(([k, v]) => [k, Node.termKey(v)]),
     ]),
-    Option.match(ensures, { onNone: () => null, onSome: e => Node.key(e.node) }),
+    Option.match(ensures, { onNone: () => null, onSome: e => Node.termKey(e.node) }),
   ])
 
 const findOutsideRoot = (

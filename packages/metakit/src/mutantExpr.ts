@@ -3,7 +3,7 @@
  *
  * Implements all 13 expression-level `MutantKind`s in deterministic pre-order,
  * traverses `Node.Rows`, skips structural metadata literals, enforces safe
- * numeric literal bounds, deduplicates via `Node.key`, and enforces `maxMutants`
+ * numeric literal bounds, deduplicates via `Node.termKey`, and enforces `maxMutants`
  * and `maxDepth` bounds.
  */
 import { Option } from 'effect'
@@ -314,7 +314,7 @@ export const mutantsOfNode = (
   const wrapLocation = options?.wrapLocation ?? (nodePath => MutantLocation.Expr({ nodePath }))
   const booleanRoot = options?.booleanRoot ?? Option.contains(kindOf(root), 'boolean')
 
-  const seenKeys = new Set<string>([Node.key(root)])
+  const seenKeys = new Set<string>([Node.termKey(root)])
   const mutants: Array<GeneratedMutant<Node.Node>> = []
   let skippedByCap = 0
   const kindCounters = new Map<string, number>()
@@ -325,7 +325,7 @@ export const mutantsOfNode = (
     description: string,
     definition: Node.Node,
   ): void => {
-    const k = Node.key(definition)
+    const k = Node.termKey(definition)
     if (seenKeys.has(k)) return
     seenKeys.add(k)
     if (mutants.length >= generationLimit) {

@@ -66,6 +66,7 @@ const variantFieldAst = (
 export const sourceFieldOf = (state: AbstractState, value: Node.Node): Option.Option<FieldInfo> => {
   const direct = state.fieldOf(value)
   if (Option.isSome(direct) || !Node.$is('Path')(value)) return direct
+  if (state.fields.has(Node.key(value))) return Option.none()
   for (let i = value.segments.length - 1; i >= 1; i--) {
     const parent = state.fields.get(pathKey(value.segments.slice(0, i)))
     if (parent === undefined) continue

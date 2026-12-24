@@ -1,4 +1,4 @@
-/** The SQL test of when a term refuses, and the lowering of related rows that refusal reads. */
+/** SQL refusal tests and the related rows they read. */
 import { Option, Result } from 'effect'
 import { guardOf } from './fnGuard.js'
 import { isShift } from './ops/num.js'
@@ -167,7 +167,10 @@ const arithmeticRefusal = (
   const inputs = lowered.success.map((sql, i) => typedArm(ctx.dialect, args[i]!, sql))
   const operands = [
     ...new Map(
-      args.map((arg, i) => [Node.key(arg), [arg, inputs[i]!] satisfies readonly [Node.Node, Sql]]),
+      args.map((arg, i) => [
+        Node.termKey(arg),
+        [arg, inputs[i]!] satisfies readonly [Node.Node, Sql],
+      ]),
     ).values(),
   ]
   const inheritedSql = combineChecks(inherited)
@@ -274,7 +277,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
     Opaque: () => Option.none(),
     Rows: rows =>
       Option.map(rowsRefusal(rows, ctx), (check): RefusalChecks =>
-        check.length === 0 ? [] : [[`refusal:${Node.key(rows)}`, check]],
+        check.length === 0 ? [] : [[`refusal:${Node.termKey(rows)}`, check]],
       ),
     If: ({ cond, then, otherwise }) => {
       if (Result.isFailure(checkArgDomain('if', cond, 'boolean'))) return Option.none()

@@ -237,7 +237,7 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '            ...Node.placedForms(rootForms, Node.formsAlong(path), 1),\n',
+        find: '            ...Node.placedRead(rootForms, path, 1),\n',
         replace: '',
       },
     ],

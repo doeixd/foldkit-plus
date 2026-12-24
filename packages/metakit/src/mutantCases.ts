@@ -70,9 +70,8 @@ const rewrite = (
 
 /** `node` with the term `from` read as, where it sits, read as `to`. */
 export const replaceTerm = (node: Node.Node, from: Node.Node, to: Node.Node): Node.Node => {
-  const fromKey = Node.key(from)
   return rewrite(node, at =>
-    at._tag === from._tag && Node.key(at) === fromKey ? Option.some(to) : Option.none(),
+    at._tag === from._tag && Node.sameTerm(at, from) ? Option.some(to) : Option.none(),
   )
 }
 

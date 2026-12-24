@@ -235,7 +235,7 @@ const transitions = [
                 Node.Path({
                   segments: ['state', ...segments],
                   ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
+                  ...Node.placedRead(Node.SLICE_FORMS, outer),
                 }),
               ],`,
     'args: [Node.Lit({ value: 1 })],',

@@ -62,7 +62,7 @@ export const nodeLowering = (
       // An array is read by `eq.in` and the counts, which take the node itself.
       Lit: ({ value }) =>
         Array.isArray(value)
-          ? present(z3.Real.const(`array:${Node.key(node)}`), 'other')
+          ? present(z3.Real.const(`array:${Node.termKey(node)}`), 'other')
           : literal(value),
       Path: (path): Term => {
         const name = readName(path)
@@ -117,7 +117,7 @@ export const nodeLowering = (
         // first so any NaN in the base tuple's untouched slots or written value is tracked.
         if (op.id === 'arr.with' && isPositionWrite(ctx, node)) {
           for (const arg of args) lower(arg)
-          return present(z3.Real.const(`list:${Node.key(node)}`), 'other')
+          return present(z3.Real.const(`list:${Node.termKey(node)}`), 'other')
         }
         const operands = args.map(lower)
         const term = ops[op.id](operands, args)
@@ -168,7 +168,7 @@ export const nodeLowering = (
         }
       },
       Opaque: (opaqueNode): Term => {
-        const key = Node.key(opaqueNode)
+        const key = Node.termKey(opaqueNode)
         let free = opaque.get(key)
         if (free === undefined) {
           free = z3.Bool.const(key)

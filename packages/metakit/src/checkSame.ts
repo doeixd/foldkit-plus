@@ -6,6 +6,7 @@
  */
 import { Data, Option, type Schema, SchemaAST } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
+import { isAuthentic } from './made.js'
 import * as Node from './node.js'
 import {
   KEYED_ANNOTATION_KEY,
@@ -180,6 +181,8 @@ const opened = (
 ): ReadonlyArray<SchemaAST.Check<unknown>> =>
   (checks ?? []).flatMap(check => (isPlainGroup(check) ? opened(check.checks) : [check]))
 
+const isRule = (value: unknown): value is Node.Node => isAuthentic('node', value)
+
 const checkWithin = (
   a: SchemaAST.Check<unknown>,
   b: SchemaAST.Check<unknown>,
@@ -193,10 +196,9 @@ const checkWithin = (
     annotation(b, REFINEMENT_ANNOTATION_KEY),
   ]
   if (ruleA !== undefined && ruleB !== undefined) {
-    // cast: `Expr.refine` stores its rule's `Node` under this key (`exprRefine.ts`)
-    return Node.key(ruleA as Node.Node) === Node.key(ruleB as Node.Node)
-      ? Same
-      : SameValues.Differs({ at })
+    if (!isRule(ruleA) || !isRule(ruleB))
+      return SameValues.Unknown({ at, why: 'a refinement rule this copy did not make' })
+    return Node.sameTerm(ruleA, ruleB) ? Same : SameValues.Differs({ at })
   }
   if (a._tag === 'FilterGroup' && b._tag === 'FilterGroup' && Option.isNone(identityOf(a))) {
     return checksWithin(a.checks, b.checks, alike, at, held)

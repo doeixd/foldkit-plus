@@ -336,7 +336,7 @@ const lowerGuard = (
   const lowerGuardCond = (): Lowered => {
     if (
       Option.isSome(allowNullCond) &&
-      Node.key(allowNullCond.value.target) === Node.key(unwrapGuardBody(body))
+      Node.sameTerm(allowNullCond.value.target, unwrapGuardBody(body))
     ) {
       const targetNode = allowNullCond.value.target
       // When the guarded body itself refuses (SQL NULL), `allowNull` passes

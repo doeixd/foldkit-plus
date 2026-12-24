@@ -129,7 +129,7 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
         unknown('set-abstracted array operation cannot be proved equivalent on plain arrays'),
       )
     }
-    if (Node.key(e1) === Node.key(e2)) {
+    if (Node.sameTerm(e1, e2)) {
       return Effect.succeed(
         sameLitsStrict(e1, e2)
           ? Verdict.True(Option.some(Verdict.Proved('zone')))
@@ -161,8 +161,8 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
 const emitCanonicalKey = (emit: EmitSpec): string =>
   JSON.stringify([
     emit.tag,
-    Option.match(emit.when, { onNone: () => null, onSome: Node.key }),
-    emit.fields.map(([k, v]) => [k, Node.key(v)]),
+    Option.match(emit.when, { onNone: () => null, onSome: Node.termKey }),
+    emit.fields.map(([k, v]) => [k, Node.termKey(v)]),
   ])
 
 /** Prove that `original` and `mutant` transitions are semantically equivalent on all Schema-admitted inputs. */
@@ -240,7 +240,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
       return unknown('guard uses set-abstracted array operation')
     }
     if (
-      Node.key(t1.when.node) !== Node.key(t2.when.node) &&
+      !Node.sameTerm(t1.when.node, t2.when.node) &&
       (hasUnclearText(t1.when.node) || hasUnclearText(t2.when.node))
     ) {
       return unknown('guard uses lone-surrogate or U+FFFD text literal')
@@ -295,7 +295,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
             return unknown(`set-abstracted write to "${Path.format(target)}" on non-distinct array`)
           }
         }
-        if (Node.key(v1) !== Node.key(v2) && (hasUnclearText(v1) || hasUnclearText(v2))) {
+        if (!Node.sameTerm(v1, v2) && (hasUnclearText(v1) || hasUnclearText(v2))) {
           return unknown(
             `write to "${Path.format(target)}" uses lone-surrogate or U+FFFD text literal`,
           )
@@ -404,7 +404,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
                 const [ak, av] = a.fields[f]!
                 const [bk, bv] = b.fields[f]!
                 if (ak !== bk) return unknown('emit field names differ')
-                if (Node.key(av) === Node.key(bv)) continue
+                if (Node.sameTerm(av, bv)) continue
                 if (usesSetAbstractedOp(av) || usesSetAbstractedOp(bv)) {
                   return unknown('emit field uses set-abstracted array op')
                 }
@@ -446,7 +446,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
           )
         const p1 = sub(t1.ensures.value.node, w1)
         const p2 = sub(t2.ensures.value.node, w2)
-        if (Node.key(p1) !== Node.key(p2)) {
+        if (!Node.sameTerm(p1, p2)) {
           if (usesSetAbstractedOp(p1) || usesSetAbstractedOp(p2)) {
             return unknown('ensures uses set-abstracted array op')
           }

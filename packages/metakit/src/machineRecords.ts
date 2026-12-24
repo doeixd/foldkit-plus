@@ -79,7 +79,7 @@ const tagsTested = (
   const { args, op } = node
   if (op.id === 'bool.or') {
     return Option.flatMap(Option.all(args.map(tagsTested)), ([first, ...others]) =>
-      first !== undefined && others.every(({ on }) => Node.key(on) === Node.key(first.on))
+      first !== undefined && others.every(({ on }) => Node.sameTerm(on, first.on))
         ? Option.some({ on: first.on, tags: [first, ...others].flatMap(({ tags }) => tags) })
         : Option.none(),
     )

@@ -20,7 +20,7 @@ export function assume(this: AbstractState, node: Node.Node): void {
       if (value !== true) this.markBottom()
     },
     Path: path => {
-      const pk = Node.key(path)
+      const pk = this.factKey(path)
       if (this.eqFacts.get(pk) === false) this.markBottom()
       else this.eqFacts.set(pk, true)
       this.markValued(path)
@@ -40,7 +40,7 @@ export function refute(this: AbstractState, node: Node.Node): void {
       if (value !== false) this.markBottom()
     },
     Path: path => {
-      const pk = Node.key(path)
+      const pk = this.factKey(path)
       if (this.eqFacts.get(pk) === true) this.markBottom()
       else this.eqFacts.set(pk, false)
       this.markValued(path)
@@ -70,17 +70,14 @@ function settle(this: AbstractState, call: Node.Call, truth: boolean): void {
 
 /** Record that `node` evaluates to a value, and so does every operand a strict operator passed through. */
 export function markValued(this: AbstractState, node: Node.Node): void {
-  const key = Node.key(node)
+  const key = this.factKey(node)
   if (this.valued.has(key)) return
   this.valued.add(key)
   Node.$match(node, {
     Lit: ({ value }) => {
       if (value === null || value === undefined || Node.isRefusal(value)) this.markBottom()
     },
-    Path: () => {
-      if (this.nullFacts.get(key) === true) this.markBottom()
-      else this.nullFacts.set(key, false)
-    },
+    Path: path => this.markNotNull(path),
     Call: call => {
       markPortable.call(this, call)
       if (call.op.nulls !== 'strict') return
@@ -105,7 +102,7 @@ export function markNotNull(this: AbstractState, node: Node.Node): void {
       if (value === null || value === undefined) this.markBottom()
     },
     Path: path => {
-      const pk = Node.key(path)
+      const pk = this.presenceKey(path)
       if (this.nullFacts.get(pk) === true) this.markBottom()
       else this.nullFacts.set(pk, false)
     },
@@ -174,7 +171,7 @@ export function assumeEvaluated(this: AbstractState, node: Node.Node): void {
         return
       }
       for (const arg of call.args) this.assumeEvaluated(arg)
-      this.unrefused.add(Node.key(call))
+      this.unrefused.add(Node.termKey(call))
       if (call.args.every(arg => this.hasValue(arg))) keepInRange.call(this, call)
       if (call.op.id === 'num.div' || call.op.id === 'num.rem') {
         const onZeroIndex = call.op.id === 'num.div' ? 3 : 2
@@ -223,7 +220,7 @@ function markOperands(this: AbstractState, call: Node.Call): void {
 function markPortable(this: AbstractState, call: Node.Call): void {
   if (!abstractOf(call.op, this).unportable) return
   if (call.op.id === 'eq.among' && noCandidate(call.args[1])) return
-  for (const arg of call.args) this.portableKeys.add(Node.key(arg))
+  for (const arg of call.args) this.portableKeys.add(this.factKey(arg))
 }
 
 /** An integer arithmetic term that was not refused, over operands with values, is a safe integer. */

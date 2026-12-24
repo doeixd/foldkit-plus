@@ -61,7 +61,7 @@ export const compose = <
   for (const [k, expr] of Object.entries(a.always)) rawAlways[k] = expr.node
   for (const [k, expr] of Object.entries(b.always)) {
     if (Object.hasOwn(rawAlways, k)) {
-      if (Node.key(rawAlways[k]!) !== Node.key(expr.node)) {
+      if (!Node.sameTerm(rawAlways[k]!, expr.node)) {
         throw new Error(
           `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,
         )

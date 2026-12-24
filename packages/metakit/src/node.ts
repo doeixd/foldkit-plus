@@ -130,12 +130,13 @@ export type {
   RowsReader,
 } from './nodeTree.js'
 export { outsideRoots, unbound } from './nodeReads.js'
-export { key, keyWithin, relatedKey } from './nodeKey.js'
+export { key, keyWithin, relatedKey, sameTerm, termKey, termKeyWithin } from './nodeKey.js'
 export {
   foldScopes,
   inSlice,
   mapPaths,
   notes,
+  placedRead,
   prefix,
   rewriteReads,
   substitutePaths,

@@ -103,9 +103,9 @@ export const snapshotFact = <Env>(fact: ProveFact<Env>): ProveFact<Env> =>
     },
   })
 
-/** Solver slot key of the rows `relation` reaches from `of`: by identity, as `Node.key` names a relation, so two of one name never meet in Z3. */
+/** Evaluation looks up the slot on the computed owner. Its reads and the relation's identity must both agree. */
 export const relatedSlotKey = (of: Node.Node, relation: Node.RelationRef): string =>
-  Node.relatedKey(Node.key(of), relation)
+  Node.relatedKey(Node.termKey(of), relation)
 
 /** Prefix every environment read inside `fact` with `under`. */
 export const prefixFact = (fact: ProveFact<any>, under: Node.SliceAt): ProveFact<any> =>

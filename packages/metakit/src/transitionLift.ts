@@ -85,7 +85,7 @@ const stateRewriter = (
         ? Node.Path({
             segments: [head, ...outerSegments, ...path.segments.slice(1)],
             ast: path.ast,
-            ...Node.placedForms(rootForms, Node.formsAlong(path), 1),
+            ...Node.placedRead(rootForms, path, 1),
           })
         : path
     },
@@ -198,7 +198,9 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   // Each part of the path is read here, once: what is asked of it is what the transition is lifted along.
   const segments = snapshotStrings(path.segments)
   const ast = Option.map(path.ast, held => held)
-  const { forms: given } = path.node
+  const { forms: given, bound } = path.node
+  if (bound !== undefined)
+    throw new Error("[metakit] Transition.lift: a fold's element is not a place to write")
   const outer = { segments, forms: given && Object.freeze(listOf(given)) }
   refuseOption(segments, ast, Path.underOption(path))
   const transition = ownTransition(child)
@@ -234,7 +236,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
                 Node.Path({
                   segments: ['state', ...segments],
                   ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
+                  ...Node.placedRead(Node.SLICE_FORMS, outer),
                 }),
               ],
             }),

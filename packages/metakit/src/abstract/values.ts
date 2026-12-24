@@ -19,7 +19,7 @@ import { isBooleanNode, isListNode, isRead } from './support.js'
  * or absent operand reaches it), not refused, and not NaN.
  */
 export function hasValue(this: AbstractState, node: Node.Node): boolean {
-  if (this.valued.has(Node.key(node))) return true
+  if (this.valued.has(this.factKey(node))) return true
   return Node.$match(node, {
     Lit: ({ value }) =>
       value !== null &&
@@ -27,7 +27,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       !Node.isRefusal(value) &&
       (typeof value !== 'number' || Number.isFinite(value)),
     Path: path =>
-      this.nullFacts.get(Node.key(path)) === false &&
+      Option.contains(this.nullness(path), false) &&
       Option.match(this.fieldOf(path), {
         onNone: () => true,
         onSome: info => info.kind !== 'number' || info.finite,
@@ -39,7 +39,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       if (Option.isSome(inserted)) {
         const branch = call.args[0]!
         if (!Node.$is('If')(branch) || !this.hasValue(inserted.value.base)) return false
-        const evaluatedWrite = this.writtenWrites.has(Node.key(branch))
+        const evaluatedWrite = this.writtenWrites.has(Node.termKey(branch))
         const isInsertCondValued = (cond: Node.Node): boolean => {
           if (isBooleanNode(this, cond) && this.hasValue(cond)) return true
           if (!evaluatedWrite) return false
@@ -66,7 +66,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
         )
         return !keyed && branch.otherwise.args.slice(1).every(arg => this.notRefused(arg))
       }
-      const settled = (arg: Node.Node): boolean => isRead(arg) || this.hasValue(arg)
+      const settled = (arg: Node.Node): boolean => isRead(this, arg) || this.hasValue(arg)
       const row = abstractOf(call.op, this)
       if (row.unportable && !call.args.every(arg => this.portable(arg))) return false
       if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg)))
@@ -158,7 +158,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
   return Node.$match(node, {
     Lit: ({ value }) => Node.refusedForEquality('eq.is', value)?.reason !== 'non-finite',
     Path: path =>
-      this.valued.has(Node.key(path)) ||
+      this.valued.has(this.factKey(path)) ||
       Option.exists(
         this.fieldOf(path),
         info =>
@@ -196,7 +196,8 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
  * it orders or compares numbers). What a refusal is not absorbed by.
  */
 export function notRefused(this: AbstractState, node: Node.Node): boolean {
-  if (isRead(node) || this.hasValue(node) || this.unrefused.has(Node.key(node))) return true
+  if (isRead(this, node) || this.hasValue(node) || this.unrefused.has(Node.termKey(node)))
+    return true
   if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return false
   const row = abstractOf(node.op, this)
   return (
@@ -215,7 +216,7 @@ export function notRefused(this: AbstractState, node: Node.Node): boolean {
  * such an operation took without refusing.
  */
 export function portable(this: AbstractState, node: Node.Node): boolean {
-  if (this.portableKeys.has(Node.key(node))) return true
+  if (this.portableKeys.has(this.factKey(node))) return true
   return Node.$match(node, {
     Lit: ({ value }) => !Node.holdsNul([value]),
     Path: path =>

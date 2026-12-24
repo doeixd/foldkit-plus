@@ -7,6 +7,14 @@
 import { Option } from 'effect'
 import * as Node from './node.js'
 
+/** The insert guard and its recognizer must project the same storage field. */
+export const insertField = (record: Node.PathNode, key: string): Node.PathNode =>
+  Node.Path({
+    segments: [...record.segments, key],
+    ast: Option.none(),
+    ...(record.bound === undefined ? {} : { bound: record.bound }),
+  })
+
 /** The fields and values of a `rec.make` call, where `node` is one. */
 export const recordFields = (
   node: Node.Node,

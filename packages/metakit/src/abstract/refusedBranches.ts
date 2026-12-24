@@ -52,7 +52,7 @@ const collectRefusedBranches = (
           onSome: arm => collectRefusedBranches(state, arm, info, out),
         })
       }
-      const pk = Node.$is('Path')(match.on) ? Node.key(match.on) : undefined
+      const pk = Node.$is('Path')(match.on) ? state.factKey(match.on) : undefined
       const known = pk !== undefined ? state.eqFacts.get(pk) : undefined
       const excluded = pk !== undefined ? state.neqFacts.get(pk) : undefined
       for (const [label, arm] of match.cases) {
@@ -61,7 +61,7 @@ const collectRefusedBranches = (
           const id = Node.textIdentity(label)
           if (known !== undefined && known !== id) continue
           if (excluded !== undefined && excluded.has(id)) continue
-          const branch = withCandidate(state, pk, label)
+          const branch = withCandidate(state, match.on, label)
           if (branch.propagate()) collectRefusedBranches(branch, arm, info, out)
         } else {
           collectRefusedBranches(state, arm, info, out)
@@ -84,10 +84,10 @@ const collectRefusedBranches = (
       } else if (
         pk !== undefined &&
         nullWriteOf(info.ast) === 'refused' &&
-        state.nullFacts.get(pk) !== false &&
-        state.fields.get(pk)?.nullable === true
+        state.nullFacts.get(state.presenceKey(match.on)) !== false &&
+        Option.exists(state.fieldOf(match.on), field => field.nullable)
       ) {
-        const branch = withCandidate(state, pk, null)
+        const branch = withCandidate(state, match.on, null)
         if (branch.propagate()) collectRefusedBranches(branch, Node.Lit({ value: null }), info, out)
       }
       return out

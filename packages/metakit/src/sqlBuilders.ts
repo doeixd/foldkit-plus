@@ -167,10 +167,10 @@ export const operandScreens = (
   const checks: Array<RefusalCheck> = []
   for (const [node, sql] of operands) {
     if (screen.nul && dialect === 'sqlite' && mayHoldNul(node)) {
-      checks.push([`nul:${Node.key(node)}`, q`instr(${sql}, char(0)) > 0`])
+      checks.push([`nul:${Node.termKey(node)}`, q`instr(${sql}, char(0)) > 0`])
     }
     if (screen.nan && dialect === 'postgres' && mayBeNaN(node)) {
-      checks.push([`nan:${Node.key(node)}`, q`(${sql} = 'NaN'::float8)`])
+      checks.push([`nan:${Node.termKey(node)}`, q`(${sql} = 'NaN'::float8)`])
     }
   }
   return checks
@@ -218,7 +218,7 @@ export const nonFiniteScreens = (
   const infinity = byDialect("'Infinity'::float8", '9e999')(dialect)
   for (const [node, sql] of operands) {
     if (mayBeNaN(node))
-      checks.push([`infinite:${Node.key(node)}`, q`(${sql} IN (${infinity}, -${infinity}))`])
+      checks.push([`infinite:${Node.termKey(node)}`, q`(${sql} IN (${infinity}, -${infinity}))`])
   }
   return checks
 }
@@ -227,7 +227,7 @@ export const known = (checks: RefusalChecks = []): Option.Option<RefusalChecks> 
   Option.some(checks)
 
 export const refusalOf = (node: Node.Node, test: Sql): Option.Option<RefusalChecks> =>
-  known([[`refusal:${Node.key(node)}`, test]])
+  known([[`refusal:${Node.termKey(node)}`, test]])
 
 export const falseIfNull = (dialect: SqlDialect, check: Sql): Sql =>
   check.length === 0 ? sqlBool(dialect, false) : q`COALESCE((${check}), ${sqlBool(dialect, false)})`

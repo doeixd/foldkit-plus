@@ -136,6 +136,11 @@ const samples = (
     if (Option.isSome(setListOf(member))) return [new Set()]
     return []
   })
+  // A whole-value fact is a candidate for storage only. Replay checks it
+  // against the Schema and every assumption before accepting a witness.
+  for (const projection of state.reads.projections(key)) {
+    if (state.eqFacts.has(projection)) groups.unshift([state.eqFacts.get(projection)])
+  }
   if (groups.length <= 1) return groups[0] ?? []
 
   // One large member must leave room for the first candidate of the other members.

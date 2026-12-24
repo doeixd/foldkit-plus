@@ -47,7 +47,7 @@ export default [
   edit(
     'a NUL in SQLite text is not screened',
     '../src/sqlBuilders.ts',
-    '      checks.push([`nul:${Node.key(node)}`, q`instr(${sql}, char(0)) > 0`])',
+    '      checks.push([`nul:${Node.termKey(node)}`, q`instr(${sql}, char(0)) > 0`])',
     '      checks.length += 0',
     [whereValue],
   ),

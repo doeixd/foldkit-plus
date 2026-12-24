@@ -26,7 +26,7 @@ import { claimsTerm, isExpr, toNode, wrap, type ExprInput, type NoInferEach } fr
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
-import { recordFields } from './recordFields.js'
+import { insertField, recordFields } from './recordFields.js'
 import {
   targetOf,
   type NoSupplied,
@@ -204,11 +204,7 @@ const appended = (list: Node.Node, element: unknown, name: string) => {
       node: Node.Call({ op: appendOp, args: [list, given.whole] }),
       field: (key: string): Node.Node => {
         if (Node.$is('Path')(given.whole)) {
-          return Node.Path({
-            segments: [...given.whole.segments, key],
-            ast: Option.none(),
-            ...(given.whole.bound === undefined ? {} : { bound: given.whole.bound }),
-          })
+          return insertField(given.whole, key)
         }
         if (Option.isSome(rec)) return fieldOfRecord(rec.value, key, name)
         throw new Error(

@@ -522,6 +522,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '41', hash: '7a6ddb505244742f5ae34828be8aaae9ce3ec49b02f3f510ece704f3eef5bdca' },
       { version: '42', hash: '7f5ac26f815709880698aa00271c374bd5a24802e6e9a57cda9be8a7b5af14d4' },
       { version: '43', hash: 'beeb0415c6a013805a572cc194ccd613afff6fb1d9693b55701c3a6a2afbb174' },
+      { version: '44', hash: '7a8f4b6f9bbfe8756750534e95d0369a7b5d7923b775cdb8e93c03d90b134f02' },
     ],
   },
   {
@@ -1668,6 +1669,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@20 1',
         hash: '76bfce622f9d858e26ed7ac274c55c96e75c438a5dd35ebd744a81325ae22d75',
+      },
+      {
+        version: '+prove@21 1',
+        hash: 'dc7756e08dd63bd53ea53949621c636ab80bbe0fe8853de27bb2302a7315de9c',
       },
     ],
   },
@@ -3236,6 +3241,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 43 separates the refused paths. SQL still uses the resolved parent only to distinguish an array index from a field name. No admitted path changed its parent kind or SQL text.',
       },
+      {
+        version: '2,2 2 8',
+        hash: '031859fd6e5d433ae7afd6203bb13d6ab403f4aa9b85b5949438f28434d593b0',
+      },
     ],
   },
   {
@@ -3714,6 +3723,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2 1 2,1 1',
         hash: '4b47e8b6780ac3acdf038eff07d1e14e965fd404fc41b8348dd41f55ffe2e61d',
         unchanged: 'The terminal read runs after the held analysis. No fact or rewrite changes.',
+      },
+      {
+        version: '2,2,2 1 2,1 2',
+        hash: '2744aa0504704b2ede9cd9e089bb3f206bcac27fb217c2dacf0f24e5c0f9ca45',
       },
     ],
   },
@@ -4397,6 +4410,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e313c3d67315d10e8ae8a66fc02eeb71fd92cdde4d6bd46aaf8040018fdc007b',
         unchanged:
           'Evaluation 43 separates the changed admission rules. Commutation and idempotence still compare the same checks and results for admitted writes.',
+      },
+      {
+        version: '2',
+        hash: '7e715e74fc9fba5448575651f610a0e211cf2549c9c807ca720111eadcf603c6',
+        unchanged:
+          'The sample commutation checks still compare the same operands and results. Evaluation 44 separates the changed recognition of write expressions.',
       },
     ],
   },

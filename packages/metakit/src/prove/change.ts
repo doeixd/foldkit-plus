@@ -8,6 +8,7 @@ import type { Slice } from '../abstract/check.js'
 import { fingerprint } from '../artifactCanonical.js'
 import type { Decider, Question } from '../change.js'
 import * as Node from '../node.js'
+import { ownNode } from '../nodeTree.js'
 import type * as Front from '../passes/front.js'
 import { wrap } from '../ops/core.js'
 import { isOp } from '../ops/eq.js'
@@ -41,6 +42,28 @@ const slicesOf = (question: Question): ReadonlyArray<Slice> => [
   ...Option.toArray(Option.map(question.input, (input): Slice => [['input'], input])),
   ...Option.toArray(Option.map(question.supplied, (supplied): Slice => [['supplied'], supplied])),
 ]
+
+// The question's envelope is always a record of slices. A typed Struct reads it
+// as exact, while inSlice (also used for facts and rules) calls it storage.
+// Only that first position is interchangeable. Keep every read inside a slice,
+// including the distinction between omitted and explicit storage forms.
+const overSlices = ({ state, input, supplied, given, before, after }: Question): Question => {
+  const lift = Node.rewriteReads(
+    path =>
+      path.segments.length > 0 && path.forms?.[0] === 'exact'
+        ? Node.Path({ ...path, forms: Node.formsJoined(Node.SLICE_FORMS, path.forms, 1) })
+        : path,
+    opaque => opaque,
+  )
+  return {
+    state,
+    input,
+    supplied,
+    given: lift(ownNode(given)),
+    before: lift(ownNode(before)),
+    after: lift(ownNode(after)),
+  }
+}
 
 /**
  * What a question's proof is of: its claim by the claim's hash, over the
@@ -80,7 +103,8 @@ const subjectOf = (
  */
 export const changeDecider = (rawOptions?: ProveOptions): Decider => {
   const options = snapshotProofRequest(rawOptions)
-  return question => {
+  return rawQuestion => {
+    const question = overSlices(rawQuestion)
     const prefixedFacts = options?.facts?.map(fact => prefixFact(fact, ['state']))
     const prefixedOptions =
       prefixedFacts === undefined ? options : Object.freeze({ ...options, facts: prefixedFacts })

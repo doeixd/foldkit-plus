@@ -1,4 +1,4 @@
-/** A node's key: the string equal for two nodes exactly when they are the same term. */
+/** Structural keys name places. Term keys also describe how each place is read. */
 import { ownerOf, symbolOf, type RelationRef } from './foldMade.js'
 import { Option } from 'effect'
 import { Absent } from './absent.js'
@@ -65,9 +65,8 @@ const litKey = (value: unknown): string => {
 const opKey = (op: AnyOp): string => (isForeign(op) ? foreignName(op) : op.id)
 
 /**
- * A string equal for two nodes exactly when they are the same term: the key
- * by which partial evaluation removes duplicates and the checkers name terms.
- * Two opaque nodes are one term only when they share their function.
+ * Structural identity. Two reads of a place share this key even when their
+ * forms differ. Use sameTerm for substitution.
  *
  * A bound read is written as its distance, `^n`, the folds between it and
  * the one that binds it, so two folds that differ only in their binder have
@@ -86,14 +85,22 @@ const pathKeyWithin = ({ segments, bound }: PathNode, scope: ReadonlyArray<Binde
 /** A path keeps only its own arm of the key reader, even when compared to a wrapped path. */
 export const pathKey = (node: PathNode): string => rootKey(node, pathKeyWithin)
 
+// Even explicit storage throughout differs from omitted forms. Only the
+// latter takes the Schema-free conversion of a whole value at the leaf.
+const pathTermWithin = (node: PathNode, scope: ReadonlyArray<Binder>): string =>
+  `${pathKeyWithin(node, scope)}@${JSON.stringify(node.forms ?? null)}`
+
+export const pathTermKey = (node: PathNode): string => rootKey(node, pathTermWithin, terms)
+
 const rootKey = <N extends Node>(
   node: N,
   within: (node: N, scope: ReadonlyArray<Binder>) => string,
+  cache = keys,
 ): string => {
-  let known = keys.get(node)
+  let known = cache.get(node)
   if (known === undefined) {
     known = within(node, [])
-    keys.set(node, known)
+    cache.set(node, known)
   }
   return known
 }
@@ -101,17 +108,17 @@ const rootKey = <N extends Node>(
 // A node is never changed once built, so its key is read once: the checkers ask it of the same
 // large terms in every round of a propagation.
 const keys = /* @__PURE__ */ facts<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
+const terms = /* @__PURE__ */ facts<Node, string>() // state: weak cache of the same immutable nodes with read forms included
 
 /** The key of the rows `relation` reaches from the value `of` names. By identity, as an `Opaque` node's function is: two relations of one name are two terms. */
 export const relatedKey = (of: string, relation: RelationRef): string =>
   `${of}"rel#${identityOf(relation)}"`
 
-/** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
-export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
-  const at = (current: Node): string => keyWithin(current, scope)
+const within = (node: Node, scope: ReadonlyArray<Binder>, read: typeof pathKeyWithin): string => {
+  const at = (current: Node): string => within(current, scope, read)
   return $match(ownNode(node), {
     Lit: literalWithin,
-    Path: path => pathKeyWithin(path, scope),
+    Path: path => read(path, scope),
     Call: ({ op, args }) => `${opKey(op)}(${args.map(at).join(',')})`,
     If: ({ cond, then, otherwise }) => `if(${at(cond)},${at(then)},${at(otherwise)})`,
     Match: ({ on, cases, otherwise }) =>
@@ -122,7 +129,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
     Opaque: ({ name, gives, run }) => `opaque#${identityOf(run)}:${gives.kind}:${name}`,
     Rows: rows => {
       const inner = [...scope, rows.binder]
-      const body = (part: Node): string => keyWithin(part, inner)
+      const body = (part: Node): string => within(part, inner, read)
       const optional = Option.match({ onNone: () => '', onSome: body })
       // A fold with a reading of its own is named by its identity, as an `Opaque` node's function is.
       const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
@@ -133,6 +140,20 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
     },
   })
 }
+
+/** The structural key under the binders in `scope`, innermost last. */
+export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string =>
+  within(node, scope, pathKeyWithin)
+
+/** The read-aware key under the given binders, innermost last. */
+export const termKeyWithin = (node: Node, scope: ReadonlyArray<Binder>): string =>
+  within(node, scope, pathTermWithin)
+
+/** Structural identity including how every path reads its value. */
+export const termKey = (node: Node): string => rootKey(node, termKeyWithin, terms)
+
+/** Whether two terms have the same structure and read forms. */
+export const sameTerm = (left: Node, right: Node): boolean => termKey(left) === termKey(right)
 
 const literalWithin = (node: Lit): string => litKey(node.value)
 

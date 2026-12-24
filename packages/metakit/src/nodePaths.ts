@@ -2,7 +2,7 @@
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
-import { isPlainObject } from './platform.js'
+import { freeze, isPlainObject } from './platform.js'
 import {
   Opaque,
   Path,
@@ -13,7 +13,7 @@ import {
   type PathNode,
 } from './nodeTree.js'
 import { labelled, mapNodes } from './nodeWalks.js'
-import { keepOuter, placedForms, SLICE_FORMS } from './readFormsJoin.js'
+import { formsJoined, keepOuter, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 
 /**
  * The printer's view of a node, handed to a `Note` by `Expr.show`: the
@@ -108,6 +108,16 @@ export const prefix = (
 export const prefixAt = (node: Node, place: PathNode): Node =>
   rewritePrefix(node, place.segments, formsAlong(place), place)
 
+/** An explicit read keeps its terminal conversion even if every position reads storage. */
+export const placedRead = (
+  outer: ReadonlyArray<HeldRead>,
+  { segments, forms }: Pick<PathNode, 'segments' | 'forms'>,
+  replaced = 0,
+): { readonly forms?: ReadonlyArray<HeldRead> } =>
+  forms === undefined
+    ? placedForms(outer, formsAlong({ segments }), replaced)
+    : { forms: freeze(formsJoined(outer, forms, replaced)) }
+
 const rewritePrefix = (
   node: Node,
   segments: ReadonlyArray<string>,
@@ -118,7 +128,7 @@ const rewritePrefix = (
   return rewriteReads(
     path => {
       if (place !== undefined && keepOuter(place, path)) return place
-      const forms = placedForms(outer, formsAlong(path))
+      const forms = placedRead(outer, path)
       if (bound === undefined && segments.length === 0 && sameForms(forms.forms, path.forms))
         return path
       const joined = [...segments, ...path.segments]

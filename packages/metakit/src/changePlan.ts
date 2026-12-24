@@ -110,7 +110,7 @@ export const planPair = <R>(
       )
 
     const knownOf = (node: Node.Node): Known => {
-      const key = Node.key(node)
+      const key = Node.termKey(node)
       let known = step.known.get(key)
       if (known === undefined) {
         known = {}
@@ -222,7 +222,9 @@ export const planPair = <R>(
         const children = childrenOf(node).filter(reached)
         if (
           children.length > 0 &&
-          children.every(child => batch.shared.has(Node.key(child)) || Option.isSome(shown(child)))
+          children.every(
+            child => batch.shared.has(Node.termKey(child)) || Option.isSome(shown(child)),
+          )
         ) {
           const proofs: Array<readonly [Node.Node, Proof]> = []
           for (const child of children) {

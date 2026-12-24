@@ -6,10 +6,9 @@ import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp, notOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
-import { recordFields } from './ops/rec.js'
 import type { WayOfWriting } from './ops/ways.js'
-import { joinedReadForms } from './pathSchema.js'
 import type { WriteEquation } from './transition.js'
+import { insertField, recordFields } from './recordFields.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
 
 /** The shape of a write's value, with the operands used by the write laws. */
@@ -73,14 +72,7 @@ const appendedKey = (
   if (first === undefined) return undefined
   if (fields.length === 0) {
     if (!Node.$is('Path')(first)) return undefined
-    return Node.Path({
-      segments: [...first.segments, key],
-      ast: first.ast,
-      ...(first.bound === undefined ? {} : { bound: first.bound }),
-      ...(first.root === undefined ? {} : { root: first.root }),
-      ...(first.label === undefined ? {} : { label: first.label }),
-      ...joinedReadForms(Node.formsAlong(first), [key], Option.none()),
-    })
+    return insertField(first, key)
   }
   if (!Node.$is('Lit')(first) || !Array.isArray(first.value)) return undefined
   const index = first.value.findIndex(field => Array.isArray(field) && field[0] === key)
@@ -124,8 +116,8 @@ const insertOf = (node: Node.If, readsTarget: (node: Node.Node) => boolean): Way
   // All three key reads must agree for a second insert to see the element just added.
   const elementKey = appendedKey(otherwise.args, key)
   if (elementKey === undefined) return Way.set()
-  const byKey = Node.key(by)
-  if (Node.key(elementKey) !== byKey || valid.args.some(arg => Node.key(arg) !== byKey))
+  const byKey = Node.termKey(by)
+  if (Node.termKey(elementKey) !== byKey || valid.args.some(arg => Node.termKey(arg) !== byKey))
     return Way.set()
   return Way.insert({ element: appendParts(otherwise.args), key })
 }

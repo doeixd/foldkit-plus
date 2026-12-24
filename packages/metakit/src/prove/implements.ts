@@ -306,7 +306,7 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
           )
 
     const sameGuardAndInputs =
-      Node.key(reqNode) === Node.key(transition.when.node) &&
+      Node.sameTerm(reqNode, transition.when.node) &&
       inputCheck.success.matched &&
       suppliedCheck.success.matched
 

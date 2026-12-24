@@ -39,12 +39,12 @@ export const decideEqual = (
   state: AbstractState,
 ): Verdict.Verdict<never> => {
   const [a, b] = [args[0]!, args[1]!]
-  const settled = (node: Node.Node): boolean => isRead(node) || state.hasValue(node)
-  if (Node.key(a) === Node.key(b) && settled(a)) return proved('concrete')
+  const settled = (node: Node.Node): boolean => isRead(state, node) || state.hasValue(node)
+  if (Node.sameTerm(a, b) && settled(a)) return proved('concrete')
   const compared = termAndLiteral(args)
   if (Option.isSome(compared)) {
     const [term, literal] = compared.value
-    const isNull = Node.$is('Path')(term) ? state.nullFacts.get(Node.key(term)) : undefined
+    const isNull = Node.$is('Path')(term) ? state.nullFacts.get(state.presenceKey(term)) : undefined
     if (literal === null) {
       if (isNull === true) return proved('zone')
       return isNull === false || state.hasValue(term)
@@ -53,7 +53,7 @@ export const decideEqual = (
     }
     if (isNull === true) return refuted()
     if (Node.$is('Path')(term)) {
-      const pk = Node.key(term)
+      const pk = state.factKey(term)
       if (state.eqFacts.has(pk)) {
         const eq = Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal])
         if (eq === true) return proved('zone')
@@ -103,7 +103,7 @@ export const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState
   if (literal === null) {
     if (state.hasValue(term)) state.markBottom()
     else if (Node.$is('Path')(term)) {
-      const pk = Node.key(term)
+      const pk = state.presenceKey(term)
       if (state.nullFacts.get(pk) === false) state.markBottom()
       else state.nullFacts.set(pk, true)
     } else {
@@ -135,7 +135,7 @@ export const assumeEqual = (args: ReadonlyArray<Node.Node>, state: AbstractState
     }
     state.zone.constrainEq(id.value, ZERO, literal)
   } else if (Node.$is('Path')(term)) {
-    const pk = Node.key(term)
+    const pk = state.factKey(term)
     const kindMismatch = Option.exists(
       state.fieldOf(term),
       info =>
@@ -158,7 +158,7 @@ export const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractSta
   const compared = termAndLiteral(args)
   if (Option.isNone(compared)) {
     // A term is never unequal to itself, null included (`eq.is` is null-safe).
-    if (Node.key(args[0]!) === Node.key(args[1]!)) state.markBottom()
+    if (Node.sameTerm(args[0]!, args[1]!)) state.markBottom()
     else state.drop('unsupported', 'eq.is')
     return
   }
@@ -171,7 +171,7 @@ export const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractSta
   // What is kept of "not this literal" is used by decisions but is not in the Zone.
   state.drop('unsupported', 'eq.is')
   if (!Node.$is('Path')(term)) return
-  const pk = Node.key(term)
+  const pk = state.factKey(term)
   if (state.eqFacts.has(pk) && Node.apply(Eq.isOp, [state.eqFacts.get(pk), literal]) === true) {
     state.markBottom()
   }

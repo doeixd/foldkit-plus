@@ -42,8 +42,8 @@ export default [
   ),
   edit(
     'wayOf: a different key still names an insert',
-    'Node.key(elementKey) !== byKey || valid.args.some(arg => Node.key(arg) !== byKey)',
-    'valid.args.some(arg => Node.key(arg) !== byKey)',
+    'Node.termKey(elementKey) !== byKey || valid.args.some(arg => Node.termKey(arg) !== byKey)',
+    'valid.args.some(arg => Node.termKey(arg) !== byKey)',
   ),
   {
     name: 'wayOf: a read of another state field counts as the target',

@@ -6,6 +6,62 @@ const tests = ['packages/metakit/test/expr-traits.test.ts']
 
 export default [
   {
+    name: 'explicit storage throughout is treated as a Schema-free read',
+    edits: [
+      {
+        file: '../src/nodeKey.ts',
+        find: 'JSON.stringify(node.forms ?? null)',
+        replace:
+          "JSON.stringify(node.forms?.every(form => form === 'storage') ? null : node.forms ?? null)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'fold bodies lose their read forms under a binder',
+    edits: [
+      {
+        file: '../src/nodeKey.ts',
+        find: 'within(part, inner, read)',
+        replace: 'keyWithin(part, inner)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'sameTerm identifies every read of a place',
+    edits: [
+      {
+        file: '../src/nodeKey.ts',
+        find: 'termKey(left) === termKey(right)',
+        replace: 'key(left) === key(right)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'expression wrappers compare only the structural key',
+    edits: [
+      {
+        file: '../src/ops/core.ts',
+        find: 'prototypeFor(Node.key, termKey)',
+        replace: 'prototypeFor(Node.key, Node.key)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a path ignores the forms of a wrapped path',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: 'pathTermKey(left) === pathTermKey(right)',
+        replace: 'pathKey(left) === pathKey(right)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a borrowed expression method reads the receiver',
     edits: [
       {
@@ -51,11 +107,11 @@ export default [
     tests,
   },
   {
-    name: 'exprProto Equal drops Node.key comparison',
+    name: 'exprProto Equal drops term comparison',
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: 'return left._tag === right._tag && id === key(right)',
+        find: 'return left._tag === right._tag && id === identity(right)',
         replace: '    return isExpr(that)',
       },
     ],
@@ -95,11 +151,11 @@ export default [
     tests,
   },
   {
-    name: 'pathProto Equal drops Node.key comparison',
+    name: 'pathProto Equal drops term comparison',
     edits: [
       {
         file: '../src/path.ts',
-        find: 'pathKey(left) === pathKey(right)',
+        find: 'pathTermKey(left) === pathTermKey(right)',
         replace: 'true',
       },
     ],

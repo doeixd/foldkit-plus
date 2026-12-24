@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/prove/lowerNode.ts',
-        find: "          for (const arg of args) lower(arg)\n          return present(z3.Real.const(`list:${Node.key(node)}`), 'other')",
-        replace: "          return present(z3.Real.const(`list:${Node.key(node)}`), 'other')",
+        find: "          for (const arg of args) lower(arg)\n          return present(z3.Real.const(`list:${Node.termKey(node)}`), 'other')",
+        replace: "          return present(z3.Real.const(`list:${Node.termKey(node)}`), 'other')",
       },
     ],
     tests,

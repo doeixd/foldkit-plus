@@ -317,7 +317,7 @@ export const setReading = (ctx: LowerCtx) => {
           z3.Or(z3.And(z3.Not(list!.isNull), asSet.value.bad), needleBad),
         )
       }
-      const key = `arrHas:${Node.key(listNode!)}:${Node.key(needleNode!)}`
+      const key = `arrHas:${Node.termKey(listNode!)}:${Node.termKey(needleNode!)}`
       const known = opaque.has(key)
       let sym = opaque.get(key)
       if (sym === undefined) {

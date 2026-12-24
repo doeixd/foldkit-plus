@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: '../src/ops/leftover.ts',
-        find: 'Node.key(left.path) === Node.key(right.path)',
+        find: 'sameTerm(left.path, right.path)',
         replace:
           'left.path.segments.length === right.path.segments.length && left.path.segments.every((segment, at) => segment === right.path!.segments[at])',
       },

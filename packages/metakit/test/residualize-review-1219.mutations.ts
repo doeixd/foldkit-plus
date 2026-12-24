@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: 'Node.key(left) === Node.key(right) && readsAlike(left, right)',
-        replace: 'Node.key(left) === Node.key(right)',
+        find: 'same: sameTerm,',
+        replace: 'same: (left, right) => Node.key(left) === Node.key(right),',
       },
     ],
     tests,
@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: '../src/ops/leftover.ts',
-        find: ' && readsAlike(left.path, right.path)',
-        replace: '',
+        find: 'sameTerm(left.path, right.path)',
+        replace: 'Node.key(left.path) === Node.key(right.path)',
       },
     ],
     tests,
@@ -102,9 +102,9 @@ export default [
     name: 'H4: two reads with forms are alike whatever the forms',
     edits: [
       {
-        file: '../src/ops/kind.ts',
-        find: '      : a.length === b.length && a.every((form, at) => form === b[at])',
-        replace: '      : true',
+        file: '../src/nodeKey.ts',
+        find: 'JSON.stringify(node.forms ?? null)',
+        replace: "node.forms === undefined ? 'absent' : 'present'",
       },
     ],
     tests,
@@ -113,10 +113,9 @@ export default [
     name: 'H4: no two reads are ever alike',
     edits: [
       {
-        file: '../src/ops/kind.ts',
-        find: "    if (!Node.$is('Path')(left) || !Node.$is('Path')(right)) return false\n    const [a, b] = [left.forms, right.forms]",
-        replace:
-          "    if (!Node.$is('Path')(left) || !Node.$is('Path')(right)) return false\n    return false\n    const [a, b] = [left.forms, right.forms]",
+        file: '../src/nodeKey.ts',
+        find: 'termKey(left) === termKey(right)',
+        replace: 'false',
       },
     ],
     tests,

@@ -8,7 +8,7 @@ import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
-import type { FieldInfo } from './fields.js'
+import { fieldReads, type FieldInfo } from './fields.js'
 import { assume, assumeEvaluated, markNotNull, markValued, refute } from './facts.js'
 import { fits, refusedCases } from './fits.js'
 import * as Interval from './interval.js'
@@ -25,19 +25,12 @@ const splitting = new Set<Node.Node>() // state: the `If` nodes `evalInterval` i
 let propagatingBranch = 0 // state: how many split branches are propagating on the stack of one synchronous call; back to 0 as each returns
 
 /**
- * Relational abstract state: Zone DBM, equality and inequality facts, which
- * paths are null, which terms are known to have a value, and the
- * disjunctions still to split.
- *
- * The methods that answer and narrow (`assumeLeq`, `propagate`, `entails`,
- * `decide`, `entailsLeq`, `fits`) have their bodies in `entail.ts` and
- * `fits.ts`, and the ones that record a fact (`assume`, `refute`, `markValued`,
- * `markNotNull`, `assumeEvaluated`) in `facts.ts`, which keeps each file
- * reviewable; they are functions with `this` typed as the state, so their
- * text reads as it did in the class.
+ * Relational abstract state. Methods that narrow live in entail.ts and
+ * fits.ts, those that record assumptions in facts.ts.
  */
 export class AbstractState {
   readonly fields: ReadonlyMap<string, FieldInfo>
+  readonly reads: ReturnType<typeof fieldReads>
   readonly foreign: Authentic<ForeignImplementations>
   /** What lets the checker read a custom operation's `monotone` claim (`abstractOf`). */
   readonly rewritePolicy: ForeignRewritePolicy | undefined
@@ -92,6 +85,7 @@ export class AbstractState {
     writtenWrites: ReadonlySet<string> = new Set(),
   ) {
     this.fields = fields
+    this.reads = from?.reads ?? fieldReads(fields)
     if (from !== undefined) {
       this.foreign = from.foreign
       this.rewritePolicy = from.rewritePolicy
@@ -196,14 +190,20 @@ export class AbstractState {
   }
 
   fieldOf(node: Node.Node): Option.Option<FieldInfo> {
-    return Node.$is('Path')(node)
-      ? Option.fromUndefinedOr(this.fields.get(Node.key(node)))
-      : Option.none()
+    return Option.fromUndefinedOr(this.reads.of(node).field)
+  }
+
+  factKey(node: Node.Node): string {
+    return this.reads.of(node).key
+  }
+
+  presenceKey(node: Node.Node): string {
+    return this.reads.of(node).presence
   }
 
   /** What the state knows of whether `node` reads as null: `true` null, `false` not, none unknown. */
   nullness(node: Node.Node): Option.Option<boolean> {
-    return Option.fromUndefinedOr(this.nullFacts.get(Node.key(node)))
+    return Option.fromUndefinedOr(this.nullFacts.get(this.presenceKey(node)))
   }
 
   isIntNode(node: Node.Node): boolean {
@@ -235,7 +235,7 @@ export class AbstractState {
         Match.valueTags(abstractOf(op, this), {
           Term: ({ relation }) => {
             const isInt = this.isIntNode(node)
-            const id = this.register(Node.key(node), isInt)
+            const id = this.register(Node.termKey(node), isInt)
             this.termNodes.set(id, node)
             // Sums and differences of doubles round, so only integers relate
             // exactly; `propagate` reads of a double what rounding keeps.
@@ -269,13 +269,13 @@ export class AbstractState {
   private collectCount(node: Node.Node): void {
     const bounds = countBounds(node)
     if (Option.isNone(bounds)) return
-    this.termNodes.set(this.register(Node.key(node), true), node)
+    this.termNodes.set(this.register(Node.termKey(node), true), node)
     this.collectTerms(bounds.value.base)
     this.counted.push([node, bounds.value])
   }
 
   varOf(node: Node.Node): Option.Option<number> {
-    return Option.fromUndefinedOr(this.varIndex.get(Node.key(node)))
+    return Option.fromUndefinedOr(this.varIndex.get(this.factKey(node)))
   }
 
   isIntRef(node: Node.Node): boolean {
@@ -291,7 +291,7 @@ export class AbstractState {
       Value: () => true,
       Term: ({ refuses, unrefused }) =>
         !refuses ||
-        this.unrefused.has(Node.key(node)) ||
+        this.unrefused.has(Node.termKey(node)) ||
         (unrefused === undefined
           ? // Evaluation refuses an operand past the safe range as it does a result.
             [node, ...node.args].every(term => Interval.within(this.evalInterval(term), SAFE))
@@ -321,8 +321,8 @@ export class AbstractState {
   scrutinized(on: Node.Node): Option.Option<ReadonlyArray<unknown>> {
     if (Node.$is('Lit')(on)) return Option.some([on.value ?? null])
     if (!Node.$is('Path')(on)) return Option.none()
-    const pk = Node.key(on)
-    if (this.nullFacts.get(pk) === true) return Option.some([null])
+    const pk = this.factKey(on)
+    if (this.nullFacts.get(this.presenceKey(on)) === true) return Option.some([null])
     if (this.eqFacts.has(pk)) return Option.some([this.eqFacts.get(pk)])
     return matchCandidates(this, pk)
   }

@@ -1,6 +1,6 @@
 import { Effect, Layer, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Num, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
@@ -46,7 +46,83 @@ const options = (facts?: ReadonlyArray<Prove.ProveFact<typeof Order.Type>>) => (
   ...(facts === undefined ? {} : { facts }),
 })
 
+const Owners = Schema.Struct({
+  x: Schema.Struct({ v: Schema.Option(Schema.Int) }),
+  a: Order,
+  b: Order,
+})
+const owners = {
+  x: { v: Option.some(1) },
+  a: { id: 'a', note: '' },
+  b: Relation.withRows({ id: 'b', note: '' }, Profiles, []),
+}
+// Explicit storage keeps the nested Option. The same segments without forms open it.
+const stored = <E, A>(path: Path.Path<E, A>) =>
+  Expr.fromNode<E, A>(
+    Node.Path({
+      segments: path.segments,
+      ast: Option.none(),
+      forms: Node.formsAlong(path.node),
+    }),
+  )
+
 describe('Prove.whole and Prove.assume explicit slot facts', () => {
+  it('never transfers a whole-slot proof to a different owner when lifting the fact', async () => {
+    const typed = Path.from(Owners)
+    const free = Path.of<typeof Owners.Type>()
+    const owner = (x: Expr.Expr<typeof Owners.Type, typeof owners.x>) =>
+      Expr.when(Eq.is(x, free.x), { then: typed.a, else: typed.b })
+    const held = owner(stored(free.x))
+    const other = owner(free.x)
+    const goal = Ord.gte(Relation.count(other, Profiles), 0)
+    const question: Question = {
+      state: Owners,
+      input: Option.none(),
+      supplied: Option.none(),
+      given: Expr.lit(true).node,
+      before: Node.inSlice(goal.node, ['state']),
+      after: Expr.lit(true).node,
+    }
+    expect(Schema.is(Owners)(owners)).toBe(true)
+    expect(Expr.evaluate(held, owners).id).toBe('b')
+    expect(Expr.evaluate(other, owners).id).toBe('a')
+    expect(Expr.evaluate(Relation.count(held, Profiles), owners)).toBe(0)
+    expect(Expr.evaluate(Expr.fromNode(question.before), { state: owners })).toBeNull()
+    const verdict = await Effect.runPromise(
+      Prove.changeDecider({ facts: [Prove.whole(held, Profiles)] })(question),
+    )
+    expectUnknown(verdict, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
+  })
+
+  it('keeps explicit storage when moving a guard under an untyped parent', () => {
+    const { state } = Path.of<{ readonly state: typeof Owners.Type }>()
+    const child = Transition.make({
+      state: Owners,
+      input: Schema.Struct({}),
+      when: () => Eq.is(stored(state.x), state.x),
+      apply: () => [],
+    })
+    const parent = Transition.lift(Path.of<{ readonly child: typeof Owners.Type }>().child, child)
+    const env = { state: owners, input: {}, supplied: {} }
+    expect(Expr.evaluate(child.when, env)).toBe(false)
+    expect(Expr.evaluate(parent.when, { ...env, state: { child: owners } })).toBe(false)
+  })
+
+  it('refuses to lift a write to a bound row through an empty suffix', () => {
+    const step = Transition.make({
+      state: Order,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.note, 'changed')],
+    })
+    const rows = Path.from(Schema.Array(Order))
+    expect(() =>
+      Arr.any(rows, row => {
+        Transition.lift(Path.compose(row, Path.from(Order)), step)
+        return Eq.is(row.id, 'a')
+      }),
+    ).toThrow(/Transition.lift: a fold's element/)
+  })
+
   it('proves count >= 0 with Prove.whole and leaves it Unknown without it', async () => {
     const goal = Ord.gte(Relation.count($, Profiles), 0)
 
@@ -206,13 +282,17 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const runInStore = await Effect.runPromise(
       Effect.gen(function* () {
         const first = yield* Prove.changeDecider({ facts: withWholeFact })(question)
+        const freeOwner = yield* Prove.changeDecider({
+          facts: [Prove.whole(Path.of<typeof Order.Type>(), Profiles)],
+        })(question)
         const withoutFacts = yield* Prove.changeDecider()(question)
         const withDifferent = yield* Prove.changeDecider({ facts: withDifferentFact })(question)
-        return { first, withoutFacts, withDifferent }
+        return { first, freeOwner, withoutFacts, withDifferent }
       }).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
     )
 
     expect(Verdict.isTrue(runInStore.first)).toBe(true)
+    expectUnknown(runInStore.freeOwner, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
     expectUnknown(runInStore.withoutFacts, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
     expect(Verdict.isTrue(runInStore.withDifferent)).toBe(true)
 

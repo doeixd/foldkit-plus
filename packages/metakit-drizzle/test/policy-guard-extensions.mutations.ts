@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/policyCompose.ts',
-        find: '      if (Node.key(rawAlways[k]!) !== Node.key(expr.node)) {\n        throw new Error(\n          `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,\n        )\n      }',
+        find: '      if (!Node.sameTerm(rawAlways[k]!, expr.node)) {\n        throw new Error(\n          `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,\n        )\n      }',
         replace: '      rawAlways[k] = expr.node',
       },
     ],

@@ -7,6 +7,39 @@ const tests = ['packages/metakit/test/prove-relation-facts.test.ts']
 
 export default [
   {
+    name: 'a prefixed fact forgets explicit storage',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: 'const forms = placedRead(outer, path)',
+        replace: 'const forms = placedForms(outer, formsAlong(path))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a moved guard forgets explicit storage',
+    edits: [
+      {
+        file: '../src/transitionLift.ts',
+        find: 'Node.placedRead(rootForms, path, 1)',
+        replace: 'Node.placedForms(rootForms, Node.formsAlong(path), 1)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a lift takes a bound element for the state root',
+    edits: [
+      {
+        file: '../src/transitionLift.ts',
+        find: 'if (bound !== undefined)',
+        replace: 'if (false)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Prove.whole clears bodyRefused, making refusable where bodies falsely provable',
     edits: [
       {
@@ -52,12 +85,34 @@ export default [
     tests,
   },
   {
+    name: 'changeDecider keeps the synthetic envelope distinct from the lifted facts',
+    edits: [
+      {
+        file: '../src/prove/change.ts',
+        find: '    const question = overSlices(rawQuestion)',
+        replace: '    const question = rawQuestion',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'relatedSlotKey conflates different owner reads',
+    edits: [
+      {
+        file: '../src/prove/facts.ts',
+        find: 'Node.relatedKey(Node.termKey(of), relation)',
+        replace: 'Node.relatedKey(Node.key(of), relation)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'relatedSlotKey collapses same-name typed relations into one key',
     edits: [
       {
         file: '../src/prove/facts.ts',
-        find: '  Node.relatedKey(Node.key(of), relation)',
-        replace: '  `${Node.key(of)}${relation.name}`',
+        find: '  Node.relatedKey(Node.termKey(of), relation)',
+        replace: '  `${Node.termKey(of)}${relation.name}`',
       },
     ],
     tests,

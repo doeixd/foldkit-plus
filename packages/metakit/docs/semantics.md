@@ -253,7 +253,7 @@ A binder gives a value a name inside part of a term. The calculus has one: a fol
 - A reference belongs to the nearest enclosing fold that binds it: a finished fold placed inside another keeps its own element, and an inner body may read an outer element.
 - A path to the element used after its body is built throws where it is used.
 - A definition (`Fn.make`, `Transition.make`) that keeps a term reading an element outside its fold throws.
-- Two folds built apart over the same list with the same body have one key (`Node.key`, the text that identifies a term), though each holds a binder of its own.
+- Two folds built apart over the same list with the same body have one structural key (`Node.key`), though each holds a binder of its own. `Node.termKey` also records how every path is read. `Node.sameTerm` requires the same reads, including the difference between an omitted form and explicit storage. Effect equality of expressions uses this distinction. Their hashes may coincide.
 - A body holds no `Opaque` term: building one throws.
 
 ### Where the calculus stops

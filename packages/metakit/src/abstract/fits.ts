@@ -285,7 +285,7 @@ function fitsTerm(
   // Where the field takes null, what is left to show is of a value that is not.
   const state = this.clone()
   if (Node.$is('Path')(value)) {
-    const pk = Node.key(value)
+    const pk = state.presenceKey(value)
     if (state.nullFacts.get(pk) === true) return proved('zone')
     state.nullFacts.set(pk, false)
   } else if (value.op !== coalesceOp) {
@@ -355,7 +355,7 @@ function fitsTerm(
     },
     literal: () => {
       const allowed: ReadonlyArray<unknown> = Option.getOrElse(info.literals, () => [])
-      const held = Node.$is('Path')(value) ? state.eqFacts.get(Node.key(value)) : undefined
+      const held = Node.$is('Path')(value) ? state.eqFacts.get(state.factKey(value)) : undefined
       // A fact holds text up to `wellFormed`: one holding U+FFFD may stand for a lone surrogate.
       const exact = typeof held !== 'string' || !held.includes('�')
       const possible =

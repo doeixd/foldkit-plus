@@ -144,8 +144,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const [needle, haystack] = [args[0]!, args[1]!]
       const known = Node.$is('Lit')(needle)
         ? Option.some<unknown>(needle.value)
-        : Node.$is('Path')(needle) && state.eqFacts.has(Node.key(needle))
-          ? Option.some(state.eqFacts.get(Node.key(needle)))
+        : Node.$is('Path')(needle) && state.eqFacts.has(state.factKey(needle))
+          ? Option.some(state.eqFacts.get(state.factKey(needle)))
           : Option.none()
       if (Option.isSome(known) && Node.$is('Lit')(haystack)) {
         const value = Node.apply(Eq.inOp, [known.value, haystack.value])
@@ -211,8 +211,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       }
       const known = Node.$is('Lit')(needle!)
         ? Option.some<unknown>(needle.value)
-        : Node.$is('Path')(needle!) && state.eqFacts.has(Node.key(needle))
-          ? Option.some(state.eqFacts.get(Node.key(needle)))
+        : Node.$is('Path')(needle!) && state.eqFacts.has(state.factKey(needle))
+          ? Option.some(state.eqFacts.get(state.factKey(needle)))
           : Option.none()
       if (Option.isSome(known) && Node.$is('Lit')(candidates!)) {
         const value = Node.apply(Eq.amongOp, [known.value, candidates.value])
@@ -302,7 +302,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       }
       if (state.hasValue(target)) return refuted()
       if (Node.$is('Path')(target)) {
-        const known = state.nullFacts.get(Node.key(target))
+        const known = state.nullFacts.get(state.presenceKey(target))
         if (known === true) return proved('zone')
         if (known === false) return refuted()
       }
@@ -312,7 +312,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const target = args[0]!
       if (state.hasValue(target)) state.markBottom()
       else if (Node.$is('Path')(target)) {
-        const pk = Node.key(target)
+        const pk = state.presenceKey(target)
         if (state.nullFacts.get(pk) === false) state.markBottom()
         else state.nullFacts.set(pk, true)
       } else {

@@ -232,12 +232,12 @@ export function entails(
   // Case-split on a finite-domain path a `Match` inside the goal scrutinizes.
   return Option.match(findSplittableMatchPath(this, goal), {
     onNone: () => direct,
-    onSome: pk =>
-      Option.match(matchCandidates(this, pk), {
+    onSome: path =>
+      Option.match(matchCandidates(this, this.factKey(path)), {
         onNone: () => direct,
         onSome: candidates =>
           cases(
-            candidates.map(candidate => withCandidate(this, pk, candidate)),
+            candidates.map(candidate => withCandidate(this, path, candidate)),
             goal,
             splitsLeft - 1,
           ),
@@ -252,7 +252,7 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
       return value === false ? refuted() : undecided('unsupported', 'not a truth value')
     },
     Path: path => {
-      const pk = Node.key(path)
+      const pk = this.factKey(path)
       const known = this.eqFacts.get(pk)
       if (known === true) return proved('zone')
       if (known === false) return refuted()
@@ -291,8 +291,8 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
         })
       if (Node.$is('Lit')(match.on)) return arm(match.on.value ?? null)
       if (Node.$is('Path')(match.on)) {
-        const pk = Node.key(match.on)
-        if (this.nullFacts.get(pk) === true) return arm(null)
+        const pk = this.factKey(match.on)
+        if (this.nullFacts.get(this.presenceKey(match.on)) === true) return arm(null)
         if (this.eqFacts.has(pk)) return arm(this.eqFacts.get(pk))
       }
       return undecided('imprecise', 'match scrutinee unknown')

@@ -7,7 +7,7 @@ const choice = `        : Node.If({
                 Node.Path({
                   segments: ['state', ...segments],
                   ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
+                  ...Node.placedRead(Node.SLICE_FORMS, outer),
                 }),
               ],
             }),

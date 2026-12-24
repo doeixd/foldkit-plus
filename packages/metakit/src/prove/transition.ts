@@ -825,7 +825,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
           value.fold.id === 'patch' &&
           Node.RowsOver.$is('List')(value.over),
       )
-      .map(({ value }) => Node.key(value)),
+      .map(({ value }) => Node.termKey(value)),
   )
   const writtenAppends = new Set(
     writes
@@ -836,7 +836,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
           value.op.id === 'arr.append' &&
           value.args.length === 2,
       )
-      .map(({ value }) => Node.key(value)),
+      .map(({ value }) => Node.termKey(value)),
   )
   // A top-level transition patch or append that refuses aborts the step, so after writes its count
   // is its list's (or its list's plus one).
@@ -857,7 +857,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
               arg !== undefined
             ) {
               if (
-                writtenPatches.has(Node.key(arg)) &&
+                writtenPatches.has(Node.termKey(arg)) &&
                 Node.$is('Rows')(arg) &&
                 arg.fold.id === 'patch' &&
                 Node.RowsOver.$is('List')(arg.over)
@@ -865,7 +865,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
                 return call(countOp, arg.over.list)
               }
               if (
-                writtenAppends.has(Node.key(arg)) &&
+                writtenAppends.has(Node.termKey(arg)) &&
                 Node.$is('Call')(arg) &&
                 arg.op.id === 'arr.append' &&
                 arg.args.length === 2

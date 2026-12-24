@@ -50,7 +50,7 @@ export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
   const appendsTo =
     Node.$is('Call')(otherwise) &&
     otherwise.op.id === 'arr.append' &&
-    Node.key(otherwise.args[0]!) === Node.key(then)
+    Node.sameTerm(otherwise.args[0]!, then)
   return appendsTo
     ? Option.some({ base: countOf(then), below: 0, above: 1, kind: 'inserted' as const })
     : Option.none()
@@ -58,7 +58,7 @@ export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
 
 /** The count of a list a transition's written value makes, in terms the checker relates. */
 export const countOfWritten = (list: Node.Node, written?: ReadonlySet<string>): Node.Node => {
-  const isWritten = written?.has(Node.key(list)) === true
+  const isWritten = written?.has(Node.termKey(list)) === true
   if (isWritten && Node.$is('Call')(list) && list.op.id === 'arr.append') {
     return Node.Call({ op: addOp, args: [countOf(list.args[0]!), Node.Lit({ value: 1 })] })
   }

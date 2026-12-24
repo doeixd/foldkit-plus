@@ -49,7 +49,7 @@ export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
       if (value === false) return refuted()
     }
     // The operands have values here: text sorts at itself; non-text refuses ill-typed.
-    if (Node.key(a!) === Node.key(b!) && isTextNode(state, a!)) {
+    if (Node.sameTerm(a!, b!) && isTextNode(state, a!)) {
       return reflexive ? proved('concrete') : refuted()
     }
     return undecided('unsupported', `${op.id} undecided in Tier 3`, op.id)

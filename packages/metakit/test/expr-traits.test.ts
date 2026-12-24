@@ -3,6 +3,7 @@ import { inspect } from 'node:util'
 import { Arr, Eq, Expr, Node, Num, Path } from '@doeixd/metakit'
 import { Equal, Hash, HashMap, HashSet, Inspectable, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { sameTerm } from '../src/nodeKey.js'
 import { wrap } from '../src/ops/core.js'
 import { isPlainObject } from '../src/platform.js'
 import { generate } from './support/generate.js'
@@ -14,8 +15,11 @@ const Sample = Schema.Struct({
   xs: Schema.Array(Schema.Int),
 })
 
+const reads = (node: Node.Node): ReadonlyArray<Node.PathNode['forms']> =>
+  Node.$is('Path')(node) ? [node.forms] : Node.partsOf(node).flatMap(reads)
+
 describe('Expr and Path Equal / Hash / Inspectable traits', () => {
-  it('agrees with Node.key on generated expressions and preserves the hash contract', () => {
+  it('agrees with structure and every read on generated expressions and preserves the hash contract', () => {
     const generated = generate(20261203, 24).map(entry => entry.expr)
     const $1 = Path.from(Sample)
     const $2 = Path.from(Sample)
@@ -28,6 +32,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
       Path.make(['x']),
       Num.add($1.x, 1),
       Num.add($2.x, 1),
+      Num.add(Path.of<typeof Sample.Type>().x, 1),
     ]
 
     let equalDistinctPairs = 0
@@ -38,9 +43,12 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
       expect(Hash.isHash(a)).toBe(true)
       for (let j = 0; j < pool.length; j++) {
         const b = pool[j]!
-        const sameKey = Node.key(a.node) === Node.key(b.node)
-        expect(Equal.equals(a, b)).toBe(sameKey)
-        if (sameKey) {
+        const same =
+          Node.key(a.node) === Node.key(b.node) &&
+          JSON.stringify(reads(a.node)) === JSON.stringify(reads(b.node))
+        expect(Equal.equals(a, b)).toBe(same)
+        expect(sameTerm(a.node, b.node)).toBe(same)
+        if (same) {
           expect(Hash.hash(a)).toBe(Hash.hash(b))
           if (a !== b) equalDistinctPairs++
         } else {
@@ -73,7 +81,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const rawPath = Path.make(['x'])
     const wrappedPath = wrap(path1.node)
     expect(Equal.equals(path1, path2)).toBe(true)
-    expect(Equal.equals(path1, rawPath)).toBe(true)
+    expect(Equal.equals(path1, rawPath)).toBe(false)
     expect(Equal.equals(path1, wrappedPath)).toBe(true)
     expect(Equal.equals(wrappedPath, path1)).toBe(true)
     expect(Hash.hash(path1)).toBe(Hash.hash(path2))
@@ -86,10 +94,10 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
       'field-x',
     )
     expect(HashMap.get(pathMap, path2)).toEqual(Option.some('field-x'))
-    expect(HashMap.get(pathMap, rawPath)).toEqual(Option.some('field-x'))
+    expect(HashMap.get(pathMap, rawPath)).toEqual(Option.none())
     expect(HashMap.get(pathMap, wrappedPath)).toEqual(Option.some('field-x'))
     expect(HashMap.get(pathMap, $2.a)).toEqual(Option.none())
-    expect(HashSet.size(HashSet.fromIterable([path1, path2, rawPath, wrappedPath]))).toBe(1)
+    expect(HashSet.size(HashSet.fromIterable([path1, path2, rawPath, wrappedPath]))).toBe(2)
 
     const eq1 = Eq.is($1.a, $1.b)
     const eq2 = Eq.is($2.a, $2.b)
@@ -103,6 +111,40 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
 
     expect(Equal.equals(Expr.lit(-0), Expr.lit(0))).toBe(true)
     expect(Hash.hash(Expr.lit(-0))).toBe(Hash.hash(Expr.lit(0)))
+  })
+
+  it('distinguishes omitted forms from explicit storage even inside a fold body', () => {
+    const Env = Schema.Struct({
+      x: Schema.Struct({ v: Schema.Option(Schema.Int) }),
+      xs: Schema.Array(Schema.Int),
+    })
+    const env = { x: { v: Option.some(1) }, xs: [1] }
+    const typed = Path.from(Env)
+    const free = Path.of<typeof Env.Type>().x
+    const storage = Expr.fromNode(
+      Node.Path({
+        segments: ['x'],
+        ast: Option.none(),
+        forms: ['storage', 'storage'],
+      }),
+    )
+    expect(Expr.eval(free, env)).toEqual({ v: 1 })
+    expect(Expr.eval(storage, env)).toEqual(env.x)
+    expect(Expr.eval(Eq.is(typed.x, free), env)).toBe(false)
+    for (const other of [typed.x, wrap(typed.x.node), storage]) {
+      expect(Node.key(free.node)).toBe(Node.key(other.node))
+      expect(Equal.equals(free, other)).toBe(false)
+      expect(Equal.equals(other, free)).toBe(false)
+      expect(sameTerm(free.node, other.node)).toBe(false)
+    }
+    const fold = (x: typeof free) => Arr.every(typed.xs, () => Eq.is(typed.x, x))
+    const a = fold(typed.x)
+    const b = fold(free)
+    expect(Expr.eval(a, env)).toBe(true)
+    expect(Expr.eval(b, env)).toBe(false)
+    expect(Node.key(a.node)).toBe(Node.key(b.node))
+    expect(Equal.equals(a, b)).toBe(false)
+    expect(sameTerm(a.node, b.node)).toBe(false)
   })
 
   it('returns false when comparing an Expr or Path to a non-Expr value (including hash collisions)', () => {

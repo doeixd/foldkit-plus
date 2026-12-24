@@ -2,6 +2,9 @@ import { Option, SchemaAST } from 'effect'
 import { absenceOf, mayHold } from '../build.js'
 import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
+import { formAt } from '../heldRead.js'
+import { formOf } from '../pathSchema.js'
+import { facts } from '../platform.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { upperBoundsOf } from '../schemaNumericChecks.js'
@@ -36,6 +39,66 @@ export interface FieldInfo {
 
 export const pathKey = (segments: ReadonlyArray<string>): string =>
   Node.key(Node.Path({ segments, ast: Option.none() }))
+
+// Only the direct Option of a scalar or struct is opened by collectFields.
+// Storage opens that same Effect wrapper. An Option read of a plain struct
+// can instead open a record shaped like Some, changing every child below it.
+export const declaredRead = (
+  fields: ReadonlyMap<string, FieldInfo>,
+  path: Node.PathNode,
+): FieldInfo | undefined => {
+  const field = fields.get(Node.key(path))
+  if (field === undefined) return undefined
+  for (let i = path.segments.length; i >= 0; i--) {
+    const read = formAt(path.forms, i)
+    // declaredForm excludes undeclared Effect Options even under optional fields.
+    if (read === 'storage') continue
+    const at = i === path.segments.length ? field : fields.get(pathKey(path.segments.slice(0, i)))
+    // Slice prefixes name the records the checker builds around the slices.
+    const declared = at === undefined ? 'exact' : formOf(at.ast)
+    if (read === declared || (declared === 'exact' && read === 'value')) continue
+    return undefined
+  }
+  return field
+}
+
+interface FieldRead {
+  readonly key: string
+  readonly presence: string
+  readonly field: FieldInfo | undefined
+}
+
+/** Scalar projections passing through the declared wrappers share the field's
+ * bounds. Whole records and collections may still differ below the leaf. */
+export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
+  const known = facts<Node.Node, FieldRead>()
+  const projections = new Map<string, Set<string>>()
+  const of = (node: Node.Node): FieldRead => {
+    const cached = known.get(node)
+    if (cached !== undefined) return cached
+    const term = Node.termKey(node)
+    const field = Node.$is('Path')(node) ? declaredRead(fields, node) : undefined
+    const scalar = field !== undefined && field.kind !== 'other' && field.kind !== 'struct'
+    if (field !== undefined && !scalar) {
+      const place = Node.key(node)
+      const reads = projections.get(place)
+      if (reads === undefined) projections.set(place, new Set([term]))
+      else reads.add(term)
+    }
+    // A struct's children can differ without changing whether the struct
+    // itself is present. A nested Option (classified as other) can open
+    // once on a declared read and repeatedly on a storage read.
+    const shared = field !== undefined && (field.kind !== 'other' || !field.absent.none)
+    const read = {
+      key: scalar ? Node.key(node) : term,
+      presence: shared ? Node.key(node) : term,
+      field,
+    }
+    known.set(node, read)
+    return read
+  }
+  return { of, projections: (place: string): Iterable<string> => projections.get(place) ?? [] }
+}
 
 /** The interval of a number's range; an open end steps to the next integer or double inside it. */
 const intervalOf = ({ min, max, integer }: NumberShape): Interval.Interval =>

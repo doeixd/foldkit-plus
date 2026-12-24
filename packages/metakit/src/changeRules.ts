@@ -101,7 +101,7 @@ export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
 export const partKeys = (node: Node.Node): ReadonlySet<string> => {
   const out = new Set<string>()
   const visit = (current: Node.Node): void => {
-    const key = Node.key(current)
+    const key = Node.termKey(current)
     if (out.has(key)) return
     out.add(key)
     childrenOf(current).forEach(visit)

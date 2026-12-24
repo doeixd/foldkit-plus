@@ -126,12 +126,14 @@ const segmentKey = (segment: Segment): string =>
   typeof segment === 'string'
     ? JSON.stringify(segment)
     : Dynamic.$match(segment, {
-        Key: ({ field, value }) => `key:${JSON.stringify(field)}=${Node.key(value)}`,
+        Key: ({ field, value }) => `key:${JSON.stringify(field)}=${Node.termKey(value)}`,
         Region: region => `region:${regionCanonicalKey(region)}`,
-        At: ({ index }) => `at:${Node.key(index)}`,
+        At: ({ index }) => `at:${Node.termKey(index)}`,
         Membership: () => 'members',
         Order: ({ key }) =>
-          key === undefined ? 'order' : `order:${JSON.stringify(key.field)}=${Node.key(key.value)}`,
+          key === undefined
+            ? 'order'
+            : `order:${JSON.stringify(key.field)}=${Node.termKey(key.value)}`,
       })
 
 /** Each place once, in the order first read. */

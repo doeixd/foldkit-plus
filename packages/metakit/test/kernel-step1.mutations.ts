@@ -167,7 +167,7 @@ const text = [
     unportableTests,
     'the checker learns nothing from a rule that took text',
     '../src/abstract/facts.ts',
-    'for (const arg of call.args) this.portableKeys.add(Node.key(arg))',
+    'for (const arg of call.args) this.portableKeys.add(this.factKey(arg))',
     '',
   ),
   mutation(

@@ -12,7 +12,7 @@ import { assumedNodes, checkedOption, givenOption, orThrow } from '../optionRead
 import { descriptorOf, hasOwn, protoOf, objectProto } from '../platform.js'
 import { hasNul } from '../portable.js'
 import * as Verdict from '../verdict.js'
-import { fieldsOf, type FieldInfo } from './fields.js'
+import { declaredRead, fieldsOf, type FieldInfo } from './fields.js'
 import { literalsLeft } from './matches.js'
 import { normalize } from './normalize.js'
 import { abstractOf } from './rowOf.js'
@@ -105,7 +105,7 @@ const needsCollect = (node: Node.Node, base: AbstractState): boolean =>
     Lit: () => false,
     Path: () => false,
     Opaque: () => false,
-    Rows: () => !base.varIndex.has(Node.key(node)),
+    Rows: () => !base.varIndex.has(Node.termKey(node)),
     If: ({ cond, then, otherwise }) =>
       needsCollect(cond, base) || needsCollect(then, base) || needsCollect(otherwise, base),
     Match: ({ on, cases, otherwise }) =>
@@ -115,8 +115,8 @@ const needsCollect = (node: Node.Node, base: AbstractState): boolean =>
     Call: ({ op, args }) => {
       if (args.some(arg => needsCollect(arg, base))) return true
       return Match.valueTags(abstractOf(op, base), {
-        Term: () => !base.varIndex.has(Node.key(node)),
-        Predicate: ({ measures }) => measures(args).some(m => !base.varIndex.has(Node.key(m))),
+        Term: () => !base.varIndex.has(Node.termKey(node)),
+        Predicate: ({ measures }) => measures(args).some(m => !base.varIndex.has(Node.termKey(m))),
         Value: () => false,
       })
     },
@@ -130,7 +130,7 @@ const needsCollect = (node: Node.Node, base: AbstractState): boolean =>
 const allPathsKnown = (node: Node.Node, fields: ReadonlyMap<string, FieldInfo>): boolean =>
   Node.$match(node, {
     Lit: () => true,
-    Path: path => path.bound === undefined && fields.has(Node.key(path)),
+    Path: path => path.bound === undefined && declaredRead(fields, path) !== undefined,
     Opaque: () => false,
     Rows: () => false,
     Call: ({ args }) => args.every(arg => allPathsKnown(arg, fields)),
@@ -190,7 +190,7 @@ const buildFactSource = <Env>(
       const norm = normalize(on)
       const state = stateFor(norm)
       if (!state.propagate()) return Option.none()
-      if (Node.$is('Path')(norm) && state.nullFacts.get(Node.key(norm)) === true) {
+      if (Node.$is('Path')(norm) && state.nullFacts.get(state.presenceKey(norm)) === true) {
         return Option.some(Expr.FactMatch.Null({ evidence: Option.some(Verdict.Proved('zone')) }))
       }
       if (!state.notRefused(norm) || !state.portable(norm)) return Option.none()
@@ -248,11 +248,11 @@ const buildFactSource = <Env>(
         }
       }
       if (!Node.$is('Path')(norm)) return Option.none()
-      const pk = Node.key(norm)
-      if (state.nullFacts.get(pk) === true) {
+      const pk = state.factKey(norm)
+      if (state.nullFacts.get(state.presenceKey(norm)) === true) {
         return Option.some({ value: null, evidence: Option.some(Verdict.Proved('zone')) })
       }
-      if (state.nullFacts.get(pk) !== false) return Option.none()
+      if (state.nullFacts.get(state.presenceKey(norm)) !== false) return Option.none()
       if (state.eqFacts.has(pk)) {
         const value = state.eqFacts.get(pk)
         if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) {

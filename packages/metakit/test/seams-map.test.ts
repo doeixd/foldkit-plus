@@ -366,6 +366,11 @@ const formsOfLiteral = (
   let copied = false
   for (const each of literal.properties) {
     if (!ts.isSpreadAssignment(each)) continue
+    if (
+      ts.isCallExpression(each.expression) &&
+      each.expression.expression.getText(source) === 'Node.placedRead'
+    )
+      return 'carried'
     const local = spreadLiteral(source, each.expression)
     if (/\bforms\b|Forms\b/.test((local ?? each.expression).getText(source))) return 'carried'
     if (
@@ -1402,6 +1407,18 @@ describe('the seam map', () => {
     [signature, 2, false, 'const all = ast => ast.indexSignatures.map(s => s.type)'],
     [forms, 0, true, 'const f = { Path: p => Node.Path({ segments: p.segments, ast: p.ast }) }'],
     [forms, 0, true, 'const f = { Path: p => Node.Path({ ...p, segments: [] }) }'],
+    [
+      forms,
+      0,
+      false,
+      'const f = { Path: p => Node.Path({ ...Node.placedRead(prefix, p), segments: [] }) }',
+    ],
+    [
+      forms,
+      0,
+      true,
+      'const f = { Path: p => Node.Path({ ...other.placedRead(prefix, p), segments: [] }) }',
+    ],
     [forms, 0, false, 'const f = { Path: p => Node.Path({ segments: [], forms: p.forms }) }'],
     [forms, 0, false, 'const parts = { forms }\nconst f = { Path: p => Node.Path({ ...parts }) }'],
     [forms, 1, true, 'const p = Node.Path({ segments: [], ast: Option.some(ast) })'],

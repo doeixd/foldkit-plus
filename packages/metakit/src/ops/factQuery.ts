@@ -94,7 +94,7 @@ const assumptionKey = (trace: Trace, assumption: Assumption): string =>
       }
       return `Schema:${id}:${JSON.stringify(at)}:${scope}`
     },
-    Invariant: ({ expr, scope }) => `Invariant:${Node.key(expr)}:${scope}`,
+    Invariant: ({ expr, scope }) => `Invariant:${Node.termKey(expr)}:${scope}`,
     External: ({ source, detail, condition }) => `External:${source}:${detail}:${condition}`,
   })
 
@@ -366,7 +366,7 @@ export const finalizeReceipt = (root: Node.Node, trace: Trace): Receipt => {
   const leftAlone: Array<LeftAlone> = []
   for (const entry of trace.leftAlone) {
     if (!reachable.has(entry.term)) continue
-    const dedupe = `${Node.key(entry.term)}:${entry.reason}`
+    const dedupe = `${Node.termKey(entry.term)}:${entry.reason}`
     if (seenLeft.has(dedupe)) continue
     seenLeft.add(dedupe)
     leftAlone.push(entry)
