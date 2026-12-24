@@ -1446,9 +1446,7 @@ const loadedChecking = [
 const madeTerms = ['made', 'term']
 
 /** 2026-12-22, row 305: what a page needs to make a node, since only a constructor does, of parts this copy made. */
-const madeNodes = [
-  // Asks what kind each part of a node is, reads it once and holds a copy that cannot change.
-  'nodeParts',
+const literalModules = [
   // Names a custom operation (`id@version`) in a key and a refusal; cut out of `nodeOps`.
   'foreignNames',
   // The record of what a keyed field of `rec.make` stores: the key of a term says it; cut out of `writeHolds`.
@@ -1458,6 +1456,9 @@ const madeNodes = [
   // The one walk that checks a literal and copies it into the node; cut out of `ops/core`.
   'literalValue',
 ]
+
+// Only constructors taking a caller's parts object need the generic parts reader.
+const madeNodes = [...literalModules, 'nodeParts']
 
 const madeOperators = [
   ...madeNodes,
@@ -1533,7 +1534,7 @@ console.log(Expr.lit(1))`,
     // literal refuses two keys that are one key in a store (`ops/core`). Work the page must do.
     modules: [
       ...madeTerms,
-      ...madeNodes,
+      ...literalModules,
       // Tells `literalValue` a value it may copy from an instance it holds as it is.
       'stateCopyMarks',
       // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.

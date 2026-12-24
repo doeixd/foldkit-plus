@@ -460,6 +460,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Both literal constructors hold the same frozen data. Expressions still reject instances and nodes still refuse partial lists before evaluation.',
       },
+      {
+        version: '30',
+        hash: 'ba75956836c95a8ea215664daed03a1a3a22866f338a698731b12f79aedc934a',
+        unchanged:
+          'Expression literals still copy caller data once. Array indices are already canonical decimal strings, and number interpolation names both signs of zero as 0.',
+      },
     ],
   },
   {

@@ -377,7 +377,7 @@ export default [
     nullStrict,
     'non-finite literals share a key',
     '../src/nodeKey.ts',
-    "if (typeof value === 'number') return `number:${value === 0 ? '0' : String(value)}`",
+    "if (typeof value === 'number') return `number:${value}`",
     "if (typeof value === 'number') return `number:${JSON.stringify(value)}`",
   ),
   mutation(

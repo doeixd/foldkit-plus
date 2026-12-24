@@ -30,7 +30,7 @@ const identityOf = (value: object): number => {
  */
 const litKey = (value: unknown): string => {
   if (value === null || value === undefined) return 'null'
-  if (typeof value === 'number') return `number:${value === 0 ? '0' : String(value)}`
+  if (typeof value === 'number') return `number:${value}`
   if (typeof value === 'bigint') return `bigint:${value}`
   if (typeof value === 'string' || typeof value === 'boolean') {
     return `${typeof value}:${JSON.stringify(value)}`

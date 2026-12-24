@@ -14,8 +14,8 @@ export default [
   change(
     'a data literal holds its mutable input',
     'nodeTree',
-    'part => dataValue(part, outside)',
-    'part => part',
+    'value: dataValue(value, outside)',
+    'value',
   ),
   change(
     'the compiled walk trusts partial lists',

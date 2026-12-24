@@ -85,7 +85,8 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
     depth = max(depth, 1 + (depths.get(part as object) ?? 0))
   }
   if (outside !== undefined) {
-    if (new Set(keys.map(key => wellFormed(key as string))).size < keys.length)
+    // List keys have already proved to be consecutive decimal indices and length.
+    if (!list && new Set(keys.map(key => wellFormed(key as string))).size < keys.length)
       refuse('record must not hold distinct keys that normalize to the same well-formed text')
     if (depth > MOST_NESTED) refuse(`must not nest lists and records more than ${MOST_NESTED} deep`)
     made.add(out) // no part of it can change, so the next literal holds it as it is

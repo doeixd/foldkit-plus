@@ -360,14 +360,12 @@ export const ownNode = (node: Node): Authentic<Node> => {
  */
 export const finished = <N extends Node>(node: N): N => made('node', node)
 
-const makeLiteral = (parts: Parts<'Lit'>, value: (part: unknown) => unknown): Lit =>
-  finished(constructors.Lit(taken<Parts<'Lit'>>({ value, label: maybeText }, parts)))
+export const Lit = (parts: Parts<'Lit'>): Lit =>
+  finished(constructors.Lit(taken<Parts<'Lit'>>({ value: literalValue, label: maybeText }, parts)))
 
-export const Lit = (parts: Parts<'Lit'>): Lit => makeLiteral(parts, literalValue)
-
-/** Apply the expression domain while taking the value, so no second snapshot is needed. */
+/** The value is the only caller input. There is no parts object or label to take. */
 export const dataLiteral = (value: unknown, outside: Outside): Lit =>
-  makeLiteral({ value }, part => dataValue(part, outside))
+  finished(constructors.Lit({ value: dataValue(value, outside) }))
 
 /** A value that cannot change, which a literal holds as it is. */
 export type Scalar = string | number | boolean | null
