@@ -9,18 +9,24 @@
  */
 import { Option } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import { optionInnerPlan, planMayBeOption, type ObservedPlan } from './loweredObservedTable.js'
+import { optionInnerPlan, planMayBeOption } from './loweredObservedTable.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
-import { resolveVariantPlan, rowPlanOf, stepPlan } from './transitionObservePlan.js'
+import {
+  type LivePlan,
+  bySignature,
+  resolveVariantPlan,
+  rowPlanOf,
+  stepPlan,
+} from './transitionObservePlan.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 
 /** `plan`, or the member of a union plan, that holds a value of `tag`'s form. */
 const holding = <Tag extends 'Keyed' | 'KeyedStructured' | 'Set'>(
-  plan: ObservedPlan | undefined,
+  plan: LivePlan | undefined,
   tags: ReadonlyArray<Tag>,
-): Extract<ObservedPlan, { readonly _tag: Tag }> | undefined => {
-  const found = (each: ObservedPlan): each is Extract<ObservedPlan, { readonly _tag: Tag }> =>
+): Extract<LivePlan, { readonly _tag: Tag }> | undefined => {
+  const found = (each: LivePlan): each is Extract<LivePlan, { readonly _tag: Tag }> =>
     (tags as ReadonlyArray<string>).includes(each._tag)
   if (plan === undefined || found(plan)) return plan
   switch (plan._tag) {
@@ -54,7 +60,7 @@ const outside: Option.Option<ReadonlyArray<Segment>> = Option.some([])
  */
 export const outsideWire = (
   value: unknown,
-  plan: ObservedPlan | undefined,
+  plan: LivePlan | undefined,
 ): Option.Option<ReadonlyArray<Segment>> => {
   switch (typeof value) {
     case 'string':
@@ -100,14 +106,14 @@ export const outsideWire = (
   }
   if (Array.isArray(value)) {
     for (const [index, element] of value.entries()) {
-      const found = outsideWire(element, stepPlan(resolved, value, String(index)))
+      const found = outsideWire(element, stepPlan(resolved, value, String(index), bySignature))
       if (Option.isSome(found)) return below(Segment.Index({ index }), found)
     }
     return Option.none()
   }
   if (isPlainRecord(value)) {
     for (const key of Object.keys(value)) {
-      const found = outsideWire(value[key], stepPlan(resolved, value, key))
+      const found = outsideWire(value[key], stepPlan(resolved, value, key, bySignature))
       if (Option.isSome(found)) return below(Segment.Key({ key }), found)
     }
     return Option.none()

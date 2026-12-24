@@ -6,7 +6,7 @@
  * asks the same question of the state Schema: `variantChecks` says, for a
  * target, which tags the union at each place may hold for the write to go.
  */
-import { signaturesOf } from './indexSignatures.js'
+import { declaredAt, type Declared } from './indexSignatures.js'
 import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { membersDroppingChecks } from './absenceShape.js'
@@ -245,6 +245,42 @@ const mergeBranches = (
   return Result.succeed({ checks: merged, tagWrite: first.tagWrite })
 }
 
+/** A property and every matching signature constrain the same value. Unlike
+ * alternative branches, they must all permit the write for the tag held. */
+const walkDeclarations = (
+  declarations: ReadonlyArray<Declared>,
+  target: ReadonlyArray<string>,
+  start: number,
+  inBranch: boolean,
+): Result.Result<Option.Option<BranchChecked>, string> => {
+  const checks: Array<BranchCheck> = []
+  let tagWrite = Option.none<TagWrite>()
+  let found = false
+  for (const declaration of declarations) {
+    const branch = walkBranch(declaration.type, target, start, inBranch)
+    if (Result.isFailure(branch)) return branch
+    if (Option.isNone(branch.success)) continue
+    found = true
+    const inner = branch.success.value
+    // A tag write can only be the final segment of this same target.
+    if (Option.isSome(inner.tagWrite)) tagWrite = inner.tagWrite
+    for (const check of inner.checks) {
+      const index = checks.findIndex(known => samePlaceAndTag(known, check))
+      if (index < 0) {
+        checks.push(check)
+        continue
+      }
+      const prior = checks[index]!
+      checks[index] = {
+        ...prior,
+        allowed: prior.allowed.filter(tag => check.allowed.some(other => Object.is(tag, other))),
+        allTags: prior.allTags.filter(tag => check.allTags.some(other => Object.is(tag, other))),
+      }
+    }
+  }
+  return Result.succeed(found ? Option.some({ checks, tagWrite }) : Option.none())
+}
+
 /**
  * Walk `target` from `start` under `root`. Succeeds with `Option.none()` when
  * `inBranch` and `root` does not declare the remaining path; succeeds with
@@ -279,18 +315,22 @@ const walkBranch = (
         continue
       }
       if (!SchemaAST.isObjects(only)) return absent()
-      const prop = propertyOf(only, field)
-      if (Option.isNone(prop)) {
-        const [signature] = signaturesOf(only, field)
-        if (signature === undefined) return absent()
-        ast = signature.type
+      const declarations = declaredAt(only, field)
+      if (declarations.length === 0) return absent()
+      if (declarations.length === 1) {
+        ast = declarations[0]!.type
         continue
       }
-      ast = prop.value.type
-      continue
+      const inner = walkDeclarations(declarations, target, index + 1, inBranch)
+      if (Result.isFailure(inner) || Option.isNone(inner.success)) return inner
+      checks.push(...inner.success.value.checks)
+      tagWrite = inner.success.value.tagWrite
+      break
     }
     const structs = members.filter(SchemaAST.isObjects)
-    const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
+    const declaring = structs
+      .map(member => declaredAt(member, field))
+      .filter(parts => parts.length > 0)
     if (declaring.length === 0 && structs.length === 0) return absent()
     if (inBranch && declaring.length === 0) return Result.succeed(Option.none())
     const at = target.slice(0, index)
@@ -316,21 +356,15 @@ const walkBranch = (
       })
       pushedCheck = true
     }
-    const types = new Set(declaring.map(prop => prop.type))
+    const types = new Set(declaring.flatMap(parts => parts.map(prop => prop.type)))
     const [next] = types
     if (next === undefined) break
     if (types.size > 1) {
       if (index + 1 >= target.length) break
       if (Option.isNone(tagged)) {
         const checked: Array<BranchChecked> = []
-        for (const member of structs) {
-          const prop = propertyOf(member, field)
-          if (Option.isNone(prop)) {
-            return Result.fail(
-              `is a field of only some members of the union at "${Path.format(at)}", which no literal field tells apart: write the whole value`,
-            )
-          }
-          const outcome = walkBranch(prop.value.type, target, index + 1, true)
+        for (const declarations of declaring) {
+          const outcome = walkDeclarations(declarations, target, index + 1, true)
           if (Result.isFailure(outcome)) return outcome
           if (Option.isNone(outcome.success)) {
             return Result.fail(

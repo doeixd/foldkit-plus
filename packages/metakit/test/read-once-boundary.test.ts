@@ -389,12 +389,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     detail: 'ref, targets',
     why: 'reads options?.ref twice and options?.targets five times across spread, check, and loop (Rule 35 debt)',
   },
-  {
-    file: 'transitionObserve.ts',
-    fn: 'applyObserved',
-    detail: 'schema',
-    why: 'reads options?.schema four times (observedPlanOf before writes and checkData after writes; Rule 35 debt)',
-  },
 ]
 
 /** 3. Public functions walking caller `state`, `input`, `supplied`, `partial` or `rows` twice without one snapshot. */

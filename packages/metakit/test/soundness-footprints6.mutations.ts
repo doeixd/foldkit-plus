@@ -98,7 +98,7 @@ export default [
   },
   edit(
     'H5: absentWriteOf ranks the key left out before a null (omits null on optionalKey(NullOr))',
-    '../src/absenceShape.ts',
+    '../src/absenceWrite.ts',
     "  if (taken.null) return 'null'\n  if (taken.omitted) return 'omit'\n",
     "  if (taken.omitted) return 'omit'\n  if (taken.null) return 'null'\n",
   ),

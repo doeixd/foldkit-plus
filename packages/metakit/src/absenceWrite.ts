@@ -42,6 +42,15 @@ export const absentWrites = ['none', 'null', 'omit', 'undefined', 'refused'] as 
 
 export type AbsentWrite = (typeof absentWrites)[number]
 
+/** The first admitted storage form for a logical null, in writer precedence order. */
+export const writtenForm = (taken: AbsenceForms): AbsentWrite | undefined => {
+  if (taken.none) return 'none'
+  if (taken.null) return 'null'
+  if (taken.omitted) return 'omit'
+  if (taken.undefined) return 'undefined'
+  return undefined
+}
+
 /** Whether `value` names an `AbsentWrite`, as a decoded plan's descriptor gives one. */
 export const isAbsentWrite = (value: unknown): value is AbsentWrite => {
   // By index: a step runs this, and `some` would be looked up on the prototype when called.

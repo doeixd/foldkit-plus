@@ -9,8 +9,7 @@
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import { removedRows, type ObservedPlan } from './loweredObservedTable.js'
-import { isRefusal } from './nodeOps.js'
+import type { ObservedPlan } from './loweredObservedTable.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
@@ -27,16 +26,10 @@ import {
   Why,
 } from './transition.js'
 import { outsideWire } from './transitionObserveDomain.js'
-import { holdInterp, observedPlanOf, planAt, rowPlanOf } from './transitionObservePlan.js'
+import { bySignature, livePlanOf, observedPlanOf, planAt } from './transitionObservePlan.js'
 import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
-import { deleteAt, replayMembership, requireDefined } from './transitionObserveReplay.js'
-import {
-  decodeWire,
-  ObservedKey,
-  ObservedWrite,
-  rebuildHeld,
-  reviveAgainst,
-} from './transitionObserveSchema.js'
+import { applyWrites, stored } from './transitionObserveReplay.js'
+import { ObservedKey, ObservedWrite } from './transitionObserveSchema.js'
 import { readsTargetOf } from './transitionPatch.js'
 import { stepForeign } from './stepForeign.js'
 import { Way, wayOf } from './transitionWay.js'
@@ -49,7 +42,7 @@ export type { ObservedPlan }
 interface ApplyObservedOptions {
   /** Hold plan (shared with `@doeixd/metakit/lowered/observed`) for rebuilding `Set`, `Keyed`, and `Option` values where the prior state lacks them. */
   readonly plan?: ObservedPlan | undefined
-  /** State Schema whose `ObservedPlan` is derived once and cached per AST. */
+  /** The receiving Schema determines storage and key admission, even when a portable plan is also supplied. */
   readonly schema?: Schema.Top | undefined
 }
 
@@ -63,10 +56,6 @@ const sameField = (left: unknown, right: unknown): boolean => {
   }
   return false
 }
-
-/** What `state` holds at `path`, as stored (an `Option` stays one). */
-const stored = (path: ReadonlyArray<string>, state: unknown): unknown =>
-  Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(path), state))
 
 /**
  * A patch preserves element order, so each changed reference identifies the
@@ -204,7 +193,7 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   Refused
 > => {
   const writes: Array<ObservedWrite> = []
-  const plan = Option.map(transition.stateSchema, observedPlanOf)
+  const plan = Option.map(transition.stateSchema, livePlanOf)
   let unobservable: Option.Option<ReadonlyArray<Segment>> = Option.none()
   // A write's key is read against the state before the step, as every right-hand side is.
   const env = { state, input, supplied: args[0] ?? {} }
@@ -227,7 +216,8 @@ export const stepObserved = <State, Input, Emit, Supplied>(
       }
       const latest = afterSlot.value
       if (Option.isSome(plan) && Option.isNone(unobservable)) {
-        const at = plan.value === undefined ? undefined : planAt(plan.value, after, target)
+        const at =
+          plan.value === undefined ? undefined : planAt(plan.value, after, target, bySignature)
         unobservable = Option.map(outsideWire(latest, at), inner => [
           ...storedPlace(after, target),
           ...inner,
@@ -254,67 +244,6 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   )
 }
 
-const withField = (
-  row: unknown,
-  field: string,
-  value: unknown,
-  rowPlan: ObservedPlan | undefined,
-  hasPlan: boolean,
-): unknown => {
-  const record = row as Readonly<Record<string, unknown>>
-  const prior = Object.hasOwn(record, field) ? record[field] : undefined
-  const base = hasPlan ? decodeWire(value) : reviveAgainst(prior, value)
-  const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
-  const held = fieldPlan === undefined ? base : holdInterp(base, fieldPlan)
-  const revived = hasPlan ? held : rebuildHeld(prior, held)
-  if (Object.hasOwn(record, field) && Object.is(record[field], revived)) return row
-  return { ...record, [field]: revived }
-}
-
-const withoutField = (row: unknown, field: string): unknown => {
-  const record = row as Readonly<Record<string, unknown>>
-  if (!Object.hasOwn(record, field)) return row
-  const { [field]: _, ...rest } = record
-  return rest
-}
-
-const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {
-  if (!isEffectOption(prior) || Option.isNone(prior)) return update(prior)
-  const next = update(prior.value)
-  return Object.is(next, prior.value) ? prior : Option.some(next)
-}
-
-const replayKeyedRowUpdate = (
-  list: unknown,
-  path: ReadonlyArray<string>,
-  targetKey: ObservedKey,
-  updateRow: (row: unknown) => unknown,
-): unknown => {
-  const where = `${path.join('.')} at ${targetKey.field} = ${String(targetKey.value)}`
-  if (isHeldList(list)) {
-    if (list.keyField !== targetKey.field)
-      throw new Error(`[metakit] applyObserved: no declared key of ${where}`)
-    const key = list.keyOf(targetKey.value)
-    const row = Option.flatMap(key, each => list.get(each))
-    if (Option.isNone(key) || Option.isNone(row))
-      throw new Error(`[metakit] applyObserved: no row of ${where}`)
-    const next = list.replace(key.value, updateRow(row.value))
-    if (isRefusal(next)) throw new Error(`[metakit] applyObserved: ${where} refused`)
-    return next
-  }
-  if (!Array.isArray(list)) throw new Error(`[metakit] applyObserved: ${where} is not a list`)
-  const key = scalarKey(targetKey.value)
-  if (key === undefined) throw new Error(`[metakit] applyObserved: no row of ${where}`)
-  const at = list.findIndex(
-    row =>
-      typeof row === 'object' &&
-      row !== null &&
-      Object.is(scalarKey(readMember(row, targetKey.field)), key),
-  )
-  if (at < 0) throw new Error(`[metakit] applyObserved: no row of ${where}`)
-  return list.map((row, index) => (index === at ? updateRow(row) : row))
-}
-
 /**
  * `state` with each of `writes` applied in order: the writes of
  * `Machine.stepObserved` replayed on the state before the step give the state
@@ -331,68 +260,13 @@ export const applyObserved = <State>(
   writes: ReadonlyArray<ObservedWrite>,
   options?: ApplyObservedOptions,
 ): State => {
-  const plan =
-    options?.plan ?? (options?.schema === undefined ? undefined : observedPlanOf(options.schema))
+  const schema = options?.schema
+  const plan = schema === undefined ? options?.plan : livePlanOf(schema)
   const hasPlan =
     options !== undefined && (Object.hasOwn(options, 'plan') || Object.hasOwn(options, 'schema'))
-  const start = (plan === undefined ? state : holdInterp(state, plan)) as State
-  const removed = removedRows()
-  const next = writes.reduce<State>((current, write) => {
-    const path = Path.make<unknown, unknown>(write.path)
-    const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
-    switch (write.kind) {
-      case 'delete':
-        removed.clear()
-        // cast: deleteAt removes one optional key from `State`, keeping `State`'s shape.
-        return deleteAt(write.path, current, plan) as State
-      case 'keyed-field': {
-        requireDefined(write.value)
-        const rowPlan = rowPlanOf(subPlan)
-        return Path.set(
-          path,
-          current,
-          applyAtOption(stored(write.path, current), list =>
-            replayKeyedRowUpdate(list, write.path, write.key, row =>
-              withField(row, write.field, write.value, rowPlan, hasPlan),
-            ),
-          ),
-        )
-      }
-      case 'keyed-field-delete':
-        return Path.set(
-          path,
-          current,
-          applyAtOption(stored(write.path, current), list =>
-            replayKeyedRowUpdate(list, write.path, write.key, row =>
-              withoutField(row, write.field),
-            ),
-          ),
-        )
-      case 'keyed-remove':
-      case 'keyed-insert': {
-        const rowPlan = rowPlanOf(subPlan)
-        return Path.set(
-          path,
-          current,
-          applyAtOption(stored(write.path, current), list =>
-            replayMembership(list, write, rowPlan, removed.priorOf(list, write), hasPlan),
-          ),
-        )
-      }
-      case 'path':
-      case 'membership': {
-        removed.clear()
-        requireDefined(write.value)
-        const prior = stored(write.path, current)
-        const base = hasPlan ? decodeWire(write.value) : reviveAgainst(prior, write.value)
-        const held = subPlan === undefined ? base : holdInterp(base, subPlan)
-        const nextValue = hasPlan ? held : rebuildHeld(prior, held)
-        return Path.set(path, current, nextValue)
-      }
-    }
-  }, start)
-  if (options?.schema !== undefined) {
-    const checked = checkData(rebuiltType(options.schema.ast), next)
+  const next = applyWrites(state, writes, plan, hasPlan)
+  if (schema !== undefined) {
+    const checked = checkData(rebuiltType(schema.ast), next)
     if (Result.isFailure(checked)) {
       const detail = WholeFailure.$match(checked.failure, {
         Invalid: ({ at }) => `state fails schema at ${formatPlace(at)}`,

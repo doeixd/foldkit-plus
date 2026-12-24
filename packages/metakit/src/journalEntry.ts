@@ -18,7 +18,6 @@ import { admit, placeText, readsBack, secretsAbsent, settledState, toLog } from 
 import type { SegmentEntry } from './journalTypes.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import { settled } from './stateCopyMarks.js'
-import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 
 /** The arm a command was sent to; none where it was rejected before one. */
@@ -74,7 +73,7 @@ export const writtenEntry = <M extends AnyMachine, S>(
     }
     if (entry.outcome._tag === 'Refused') return { entry, next: state }
 
-    const folded = applyStored(schema, state, entry.outcome.writes, applyObserved)
+    const folded = applyStored(schema, state, entry.outcome.writes)
     if (Result.isFailure(folded)) {
       return yield* new UnrecordableError({
         reason: 'reads-back-differently',

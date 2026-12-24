@@ -33,6 +33,7 @@ import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { isHeldList } from '../src/pathStore.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
+import { structuredIndex } from './support/observedIndex.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { unchecked } from './support/unchecked.js'
 
@@ -192,7 +193,7 @@ const normOutcome = (out: Lowered.Outcome<unknown, unknown>): unknown => {
     if (Lowered.isTable(v)) {
       return {
         __table: v.keyField,
-        structured: v.structured !== undefined,
+        structured: structuredIndex(v),
         rows: v.toArray().map(normVal),
       }
     }

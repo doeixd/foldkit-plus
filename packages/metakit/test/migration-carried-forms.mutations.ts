@@ -14,6 +14,17 @@ const machine = '../src/migrationMachine.ts'
 
 export default [
   {
+    name: 'a carried field ignores its overlapping index signature',
+    edits: [
+      {
+        file: marks,
+        find: 'if (declared.length === 1) return marked(node, first.type)',
+        replace: 'if (declared.length <= 2) return marked(node, first.type)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a field that is a read of the source is not marked',
     edits: [
       {

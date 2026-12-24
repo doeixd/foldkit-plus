@@ -15,6 +15,7 @@ import { isPlain as isPlainRecord } from './loweredBase.js'
 import { duplicate } from './loweredKey.js'
 import {
   codecOf,
+  everyKey,
   decodeWire,
   hold,
   isExplicitOption,
@@ -144,7 +145,7 @@ const deleteAt = (
       const { [key]: _removed, ...rest } = current
       return rest
     }
-    const nextPlan = stepPlan(curPlan, current, key)
+    const nextPlan = stepPlan(curPlan, current, key, everyKey)
     if (isTable(current)) {
       if (!ARRAY_INDEX.test(key)) {
         throw new Error(`[metakit] applyObserved: cannot delete ${segments.join('.')}`)
@@ -199,7 +200,7 @@ const withField = (
   const record = row as Readonly<Record<string, unknown>>
   const prior = Object.hasOwn(record, field) ? record[field] : undefined
   const normalized = hasPlan ? decodeWire(value) : normalizeOptions(value)
-  const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field])
+  const fieldPlan = rowPlan === undefined ? undefined : planAt(rowPlan, row, [field], everyKey)
   const held = fieldPlan === undefined ? normalized : hold(normalized, fieldPlan)
   const finalValue = hasPlan ? held : rebuildExisting(prior, held)
   if (Object.hasOwn(record, field) && Object.is(record[field], finalValue)) return row
@@ -239,7 +240,7 @@ const rowScalarKey = (
   hasPlan: boolean,
 ): unknown => {
   const unwrapOpt =
-    !hasPlan || (rowPlan !== undefined && planMayBeOption(planAt(rowPlan, row, [field])))
+    !hasPlan || (rowPlan !== undefined && planMayBeOption(planAt(rowPlan, row, [field], everyKey)))
   return scalarFieldKey(row, field, unwrapOpt)
 }
 
@@ -576,7 +577,7 @@ export const applyObserved = <State>(
   const removed = removedRows()
   let current: unknown = plan === undefined ? state : hold(state, plan)
   for (const write of writes) {
-    const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path)
+    const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path, everyKey)
     switch (write.kind) {
       case 'delete':
         removed.clear()

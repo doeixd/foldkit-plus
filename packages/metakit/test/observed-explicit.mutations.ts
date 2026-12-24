@@ -83,8 +83,8 @@ export default [
     name: 'Machine.applyObserved does not unwrap Option.some on keyed writes (H7 #1)',
     edits: [
       {
-        file: interp,
-        find: 'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {\n  if (!isEffectOption(prior) || Option.isNone(prior)) return update(prior)\n  const next = update(prior.value)\n  return Object.is(next, prior.value) ? prior : Option.some(next)\n}',
+        file: replay,
+        find: 'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {\n  const inner = Option.flatten(heldOption(prior))\n  if (Option.isNone(inner)) return update(prior)\n  const next = update(inner.value)\n  return Object.is(next, inner.value) ? prior : Option.some(next)\n}',
         replace:
           'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => update(prior)',
       },
@@ -163,7 +163,7 @@ export default [
     name: 'Machine.applyObserved withField skips rebuildHeld on patched row fields',
     edits: [
       {
-        file: interp,
+        file: replay,
         find: 'const revived = hasPlan ? held : rebuildHeld(prior, held)',
         replace: 'const revived = held',
       },
@@ -175,8 +175,8 @@ export default [
     edits: [
       {
         file: replay,
-        find: 'export const requireDefined = (value: unknown): void => {\n  if (value === undefined) {\n    throw new Error(\n      \'[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"\',\n    )\n  }\n}',
-        replace: 'export const requireDefined = (_value: unknown): void => {}',
+        find: 'const requireDefined = (value: unknown): void => {\n  if (value === undefined) {\n    throw new Error(\n      \'[metakit] applyObserved: undefined write value; use kind "delete" or "keyed-field-delete"\',\n    )\n  }\n}',
+        replace: 'const requireDefined = (_value: unknown): void => {}',
       },
     ],
     tests,

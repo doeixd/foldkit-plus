@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: plan,
-        find: "    Set: ({ element }): ObservedPlan => {\n      const sub = Option.isSome(element) ? fromHoldPlan(element.value) : undefined\n      return sub === undefined ? { _tag: 'Set' } : { _tag: 'Set', element: sub }\n    },",
+        find: "      Set: ({ element }): Plan<R> => {\n        const sub = Option.isSome(element) ? fromHoldPlan(element.value) : undefined\n        return sub === undefined ? { _tag: 'Set' } : { _tag: 'Set', element: sub }\n      },",
         replace: '    Set: () => undefined,',
       },
     ],
@@ -106,7 +106,7 @@ export default [
     edits: [
       {
         file: interp,
-        find: '  const plan =\n    options?.plan ?? (options?.schema === undefined ? undefined : observedPlanOf(options.schema))',
+        find: '  const plan = schema === undefined ? options?.plan : livePlanOf(schema)',
         replace: '  const plan = undefined',
       },
     ],
@@ -138,7 +138,7 @@ export default [
     name: 'H11: Machine.applyObserved skips fieldPlan hydration on keyed-field',
     edits: [
       {
-        file: interp,
+        file: '../src/transitionObserveReplay.ts',
         find: 'const held = fieldPlan === undefined ? base : holdInterp(base, fieldPlan)',
         replace: 'const held = base',
       },

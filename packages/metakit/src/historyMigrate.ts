@@ -38,7 +38,8 @@ import * as Node from './node.js'
 import { heldBefore } from './placeBefore.js'
 import { hasOwn } from './platform.js'
 import { captureCommand, checkPart, UpcastRefused, type Captured } from './historyUpcastInput.js'
-import { applyObserved, observedPlanOf } from './transitionObserve.js'
+import { livePlanOf } from './transitionObservePlan.js'
+import { applyWrites } from './transitionObserveReplay.js'
 import type { Transition } from './transitionShape.js'
 import type { WholeCheck } from './wholeCheck.js'
 import { holdWrite, type WriteHolds } from './writeHoldRun.js'
@@ -68,14 +69,14 @@ export const replaySegment = <M extends AnyMachine>(
   }
   let current: StateOf<M> = segment.start
   const stateAst = machine.stateSchema.ast
-  const obsPlan = observedPlanOf(machine.stateSchema)
+  const obsPlan = livePlanOf(machine.stateSchema)
   for (let i = 0; i < segment.entries.length; i++) {
     const entry = segment.entries[i]!
     if (entry.command._tag === 'Rejected' || entry.outcome._tag === 'Refused') continue
     const { writes } = entry.outcome
     if (writes.length === 0) continue
     try {
-      current = applyObserved(current, writes, { plan: obsPlan })
+      current = applyWrites(current, writes, obsPlan)
     } catch {
       const firstPath = writes[0]?.path ?? []
       return Result.fail(

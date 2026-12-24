@@ -516,6 +516,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '35', hash: '529d7f6a44312660c656a30a69e8f2f204ade0cd5dbff4c5b34434570b2eb2e2' },
       { version: '36', hash: 'eecc7bfabb3c1c8649e6f7bd83f7742fc58b8c2171991ac1bc96f5c649144f0c' },
       { version: '37', hash: '8b7ddbc42b9203d5dc2e511a6e72b51d9eb7a46c4103f07fcc32fba807e32520' },
+      { version: '38', hash: 'be84e905ca839a6e56820e31ab5179a7bd6b7e626082bc2c94eeb7c1df10964c' },
     ],
   },
   {
@@ -1637,6 +1638,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 37 keys the replay of nested lists. No solver clauses or proof obligations changed.',
       },
+      {
+        version: '+prove@18 1',
+        hash: '0f9e6f0c67f9f4aef66e28fb1a27d86d897245bb6877e53e14f6d2291f61435b',
+        unchanged:
+          'Evaluation 38 invalidates prior outcomes for record writes and variant checks. No solver rule changed.',
+      },
     ],
   },
   {
@@ -2378,6 +2385,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@23 metakit/lowered-structured@4 4',
         hash: '565c0beb080a0109766eed154c4478c730c4820b8cab3c05729a8e152423cce6',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@24 metakit/lowered-structured@4 4',
+        hash: '8600e90ad8f9afdfc11a10efbfd0f26eb208931b4ab06ca28918536a7add35bd',
       },
     ],
   },
@@ -3630,6 +3641,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The residual reads the same input snapshot as the judge under evaluation 37. No rewrite rule changed.',
       },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'd587cd7d7546669b3580a7f2d4368bd9bd48711949ebbc54ff80c0fe6ea84802',
+        unchanged:
+          'Evaluation 38 keys storage at a dynamic key. The JavaScript target refuses a key-dependent conversion at lowering. No rewrite rule changed.',
+      },
     ],
   },
   {
@@ -4590,6 +4607,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '27fcadf54d5be12a878d06ddd9ce243fe19073e84d339ef021f99e3cf1b0a126',
         unchanged:
           'The same command, outcome and entry schemas are shared across envelope variants. Decoder construction moved behind the state codec cache without changing the wire fields or checks.',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '43dec18e4592236586358fe2504d1e8ce48c7e5e7c022a4ed9736dd44a066eb7',
+        unchanged:
+          'Replay uses the Schema to restore held forms per key. The history envelope and content-hash domain are unchanged.',
       },
     ],
   },

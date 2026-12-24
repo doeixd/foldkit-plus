@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: observe,
-        find: '  if (options?.schema !== undefined) {',
-        replace: '  if (false && options?.schema !== undefined) {',
+        find: '  if (schema !== undefined) {',
+        replace: '  if (false && schema !== undefined) {',
       },
     ],
     tests,

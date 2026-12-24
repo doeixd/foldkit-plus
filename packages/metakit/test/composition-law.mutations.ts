@@ -36,9 +36,9 @@ export default [
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: 'Result.flatMap(afterEntry(segment, held, before, at, applyObserved), next =>',
+        find: 'Result.flatMap(afterEntry(segment, held, before, at), next =>',
         replace:
-          "Result.flatMap(JSON.stringify(segment.entries[at]!.command).includes('metakit/Redacted') ? Result.succeed(before) : afterEntry(segment, held, before, at, applyObserved), next =>",
+          "Result.flatMap(JSON.stringify(segment.entries[at]!.command).includes('metakit/Redacted') ? Result.succeed(before) : afterEntry(segment, held, before, at), next =>",
       },
     ],
     tests,

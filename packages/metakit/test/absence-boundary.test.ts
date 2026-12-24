@@ -317,8 +317,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'transitionObserve.ts': {
     isEffectOption: heldValue(
-      3,
-      'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
+      2,
+      'compares the two held Option values of a field when observing a write',
     ),
   },
   'transitionObserveDomain.ts': {

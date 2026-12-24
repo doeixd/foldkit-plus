@@ -61,7 +61,7 @@ export default [
     name: 'absentWriteOf prefers undefined to leaving the key out',
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: "  if (taken.omitted) return 'omit'\n  if (taken.undefined) return 'undefined'\n",
         replace: "  if (taken.undefined) return 'undefined'\n  if (taken.omitted) return 'omit'\n",
       },

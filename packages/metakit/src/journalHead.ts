@@ -22,7 +22,6 @@ import { schemaFingerprint } from './schemaInterface.js'
 import { rebuilt } from './schemaRebuild.js'
 import { isObject, isPlainRecord, settled } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
-import { applyObserved } from './transitionObserve.js'
 import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
 
 const checks = facts<SchemaAST.AST, WholeCheck>() // state: each state Schema's whole check, built once; it dies with the Schema
@@ -87,7 +86,7 @@ export const headOf = <S>(
   const known = heads.get(segment)
   // cast: it was found under this very Schema
   if (known !== undefined && known.ast === schema.ast) return Effect.succeed(known.state as S)
-  return Effect.flatMap(foldSegment(segment, schema, applyObserved), folded => {
+  return Effect.flatMap(foldSegment(segment, schema), folded => {
     const admitted = admit(schema, folded)
     if (Result.isFailure(admitted)) {
       return Effect.fail(

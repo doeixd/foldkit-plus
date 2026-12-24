@@ -59,7 +59,7 @@ export default [
   edit(
     'H3: containsKeyed ignores Fields rest (Schema.Record and index signatures)',
     '../src/writeHolds.ts',
-    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyed(inner)) || Option.exists(rest, containsKeyed),',
+    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyed(inner)) ||\n      rest.signatures.some(({ plan: inner }) => containsKeyed(inner)),',
     '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyed(inner)),',
   ),
   edit(

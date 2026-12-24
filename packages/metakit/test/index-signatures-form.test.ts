@@ -1,6 +1,3 @@
-/**
- * One plan of forms is made for all keys (`indexRestType`, `writeHoldsShape.ts`). Each goes red once it is chosen by key (#939).
- */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Journal from '../src/journal.js'
@@ -20,7 +17,7 @@ describe('the form a value is held in, under one of two signatures', () => {
     ]),
   })
 
-  it.fails('is kept where a step writes the record whole', () => {
+  it('is kept where a step writes the record whole', () => {
     const Put = Transition.make({
       state: State,
       input: State,
@@ -30,7 +27,7 @@ describe('the form a value is held in, under one of two signatures', () => {
     expect(Transition.step(Put, { n: 0, held: {} }, given)).toMatchObject({ _tag: 'Success' })
   })
 
-  it.fails('is the one a journal replays after a write elsewhere in the state', async () => {
+  it('is the one a journal replays after a write elsewhere in the state', async () => {
     const Count = Transition.make({
       state: State,
       input: Schema.Struct({}),

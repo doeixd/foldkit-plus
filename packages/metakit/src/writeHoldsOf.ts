@@ -1,19 +1,13 @@
-/**
- * Single Schema-driven hold-plan compiler: reads a state Schema AST once at
- * definition time into a `HoldPlan` (`writeHolds.ts`) covering `Option`,
- * `optionalKey(Option)`, `Arr.keyed` / `Key.by`, `Sets.of`, tuples, arrays,
- * structs, tagged unions, and shared union fields with differing Schemas.
- * Imports neither keyed-list, key-codec, nor set modules; each declaration
- * carries its own constructor on its annotation.
- */
+/** Compile one Schema into the hold plan shared by term construction and destination writes. */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { declaredKeys } from './holdPlanParts.js'
 import { absenceKinds, optionBeside } from './absenceWrite.js'
 import { mayHold } from './mayHold.js'
+import { declaredAt } from './indexSignatures.js'
 import * as Node from './node.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
 import { NothingStood } from './placeBefore.js'
-import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
+import { unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
   agreedHoldPlan,
@@ -22,7 +16,14 @@ import {
   makeWriteHolds,
   type WriteHolds,
 } from './writeHolds.js'
-import { indexRestType, nonNullMembers, optionTargetInner, taggedUnion } from './writeHoldsShape.js'
+import {
+  planOfKey,
+  noRest,
+  nonNullMembers,
+  optionTargetInner,
+  restOf,
+  taggedUnion,
+} from './writeHoldsShape.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
@@ -74,6 +75,22 @@ const keyedHoldOf = (
   )
 }
 
+// A lone nullable declaration needs no conversion. At an intersection its
+// literal null still constrains an Option admitted by a second declaration.
+const atIntersection = (type: SchemaAST.AST, plan: Option.Option<HoldPlan>, writer: PlaceOf) => {
+  if (writer === heldAt || Option.exists(plan, HoldPlan.$is('Absence'))) return plan
+  const { heldForms: forms, absentWrite: write } = mayHold(type)
+  if (write !== 'null') return plan
+  return Option.some(HoldPlan.Absence({ write, forms, inner: plan }))
+}
+
+const inRecord =
+  (planAt: PlaceOf, ancestors: ReadonlySet<SchemaAST.AST>) =>
+  (type: SchemaAST.AST, intersection: boolean) => {
+    const plan = planAt(type, ancestors)
+    return intersection ? atIntersection(type, plan, planAt) : plan
+  }
+
 /**
  * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
  * no index signature leaves out every key the struct does not declare, so a
@@ -85,19 +102,15 @@ const fieldsPlanOf = (
   planAt: PlaceOf,
   closes: boolean,
 ): Option.Option<HoldPlan> => {
-  const fields = member.propertySignatures.flatMap(property =>
-    typeof property.name === 'string'
-      ? Option.toArray(
-          Option.map(
-            planAt(property.type, ancestors),
-            inner => [property.name as string, inner] as const,
-          ),
-        )
+  const planOf = inRecord(planAt, ancestors)
+  const fields = member.propertySignatures.flatMap(({ name }) =>
+    typeof name === 'string'
+      ? Option.toArray(Option.map(planOfKey(member, name, planOf), inner => [name, inner] as const))
       : [],
   )
-  const rest = Option.flatMap(indexRestType(member), type => planAt(type, ancestors))
+  const rest = restOf(member, planOf)
   const closed = closes && member.indexSignatures.length === 0
-  if (fields.length === 0 && Option.isNone(rest) && !closed) return Option.none()
+  if (fields.length === 0 && rest.signatures.length === 0 && !closed) return Option.none()
   const known = declaredKeys(member.propertySignatures.map(property => property.name))
   return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
 }
@@ -266,24 +279,31 @@ const valuePlanAt = (
     } else {
       // Untagged union of structs: rebuild any field whose HoldPlan is unambiguous across declaring
       // structs; a writer leaves out a key no member declares.
-      const byName = new Map<string, Array<SchemaAST.AST>>()
-      for (const s of structs) {
-        for (const prop of s.propertySignatures) {
-          if (typeof prop.name !== 'string') continue
-          const types = byName.get(prop.name) ?? []
-          types.push(prop.type)
-          byName.set(prop.name, types)
-        }
-      }
+      const planOf = inRecord(planAt, nextAncestors)
       const fields: Array<readonly [string, HoldPlan]> = []
       const known = declaredKeys(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
-      for (const [name, types] of byName) {
-        const inner = agreedHoldPlan(types.map(type => planAt(type, nextAncestors)))
+      for (const name of known.names) {
+        const plans = structs
+          .filter(s => declaredAt(s, name).length > 0)
+          .map(s => planOfKey(s, name, planOf))
+        const inner = agreedHoldPlan(plans)
         if (Option.isSome(inner)) fields.push([name, inner.value])
       }
       const closed = closes && structs.every(member => member.indexSignatures.length === 0)
-      if (fields.length > 0 || closed) {
-        parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known, closed }))
+      // An untagged record can select only an identical rest in every arm.
+      const common = closed
+        ? Option.none()
+        : agreedHoldPlan(
+            structs.map(member =>
+              Option.some(
+                HoldPlan.Fields({ fields: [], rest: restOf(member, planOf), known, closed }),
+              ),
+            ),
+          )
+      const rest =
+        Option.isSome(common) && HoldPlan.$is('Fields')(common.value) ? common.value.rest : noRest
+      if (fields.length > 0 || closed || rest.signatures.length > 0) {
+        parts.push(HoldPlan.Fields({ fields, rest, known, closed }))
       }
     }
   }
@@ -306,18 +326,15 @@ const planForTarget = (
   const field = target[start]!
   const members = nonNullMembers(ast)
   if (members.length === 0) return Option.none()
+  const planIn = (member: SchemaAST.Objects) =>
+    planOfKey(member, field, (type, intersection) => {
+      const plan = planForTarget(type, target, start + 1, planAt)
+      return intersection && start + 1 === target.length ? atIntersection(type, plan, planAt) : plan
+    })
 
   if (members.length === 1) {
     const only = members[0]!
-    if (SchemaAST.isObjects(only)) {
-      const prop = propertyOf(only, field)
-      if (Option.isSome(prop)) return planForTarget(prop.value.type, target, start + 1, planAt)
-      const restType = indexRestType(only)
-      if (Option.isSome(restType)) {
-        return planForTarget(restType.value, target, start + 1, planAt)
-      }
-      return Option.none()
-    }
+    if (SchemaAST.isObjects(only)) return planIn(only)
     if (SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {
       const el = only.elements[Number(field)] ?? only.rest[0]
       return el === undefined ? Option.none() : planForTarget(el, target, start + 1, planAt)
@@ -332,20 +349,17 @@ const planForTarget = (
 
   const structs = members.filter(SchemaAST.isObjects)
   if (structs.length === 0) return Option.none()
-  const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
+  const declaring = structs.filter(member => declaredAt(member, field).length > 0)
   if (declaring.length === 0) return Option.none()
-  const agreed = agreedHoldPlan(
-    declaring.map(prop => planForTarget(prop.type, target, start + 1, planAt)),
-  )
+  const agreed = agreedHoldPlan(declaring.map(planIn))
   if (Option.isSome(agreed)) return agreed
 
   return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
     const at = target.slice(0, start)
     const branches: Array<readonly [VariantTag, HoldPlan]> = []
     for (const [n, variant] of variants.entries()) {
-      const prop = propertyOf(variant, field)
-      if (Option.isNone(prop)) continue
-      const sub = planForTarget(prop.value.type, target, start + 1, planAt)
+      if (declaredAt(variant, field).length === 0) continue
+      const sub = planIn(variant)
       if (Option.isSome(sub)) branches.push([tags[n]!, sub.value])
     }
     return branches.length === 0

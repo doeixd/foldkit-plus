@@ -1,13 +1,16 @@
 /**
  * How a Schema place reads for a hold plan (`writeHoldsOf.ts`): its tagged
  * union's members and tags, the inner of its `Option`, the members that are
- * not absence, and the type of its undeclared keys. The plan's own questions,
+ * not absence, and the plans of its undeclared keys. The plan's own questions,
  * asked of the Schema alone.
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from './absenceShape.js'
 import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
+import { declaredAt, indexKeys } from './indexSignatures.js'
+import { absenceKinds, type AbsenceForms, type AbsentWrite, writtenForm } from './absenceWrite.js'
+import { agreedHoldPlan, HoldPlan, type KeyTest, type RestPlans } from './writeHolds.js'
 
 const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
   const current = unwrapSuspend(ast)
@@ -26,11 +29,7 @@ export const taggedUnion = (
   readonly tags: ReadonlyArray<VariantTag>
 }> => {
   const [first] = structs
-  if (
-    first === undefined ||
-    structs.length < 2 ||
-    structs.some(member => member.indexSignatures.length > 0)
-  ) {
+  if (first === undefined || structs.length < 2) {
     return Option.none()
   }
   const names = first.propertySignatures.flatMap(prop =>
@@ -63,10 +62,239 @@ export const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST>
   return membersDroppingChecks(current).length > 0 ? [current] : []
 }
 
-export const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> => {
-  const types = member.indexSignatures
-    .filter(sig => !SchemaAST.isSymbol(unwrapSuspend(sig.parameter)))
-    .map(sig => sig.type)
-  if (types.length === 0) return Option.none()
-  return Option.some(types.length === 1 ? types[0]! : new SchemaAST.Union(types))
+/** The keys of `ast` as text, in the words of a template literal, and whether a check on them is left out of it. */
+const keyText = (ast: SchemaAST.AST): { readonly text: string; readonly checked: boolean } => {
+  const parts = (each: ReadonlyArray<SchemaAST.AST>, between: string) => {
+    const read = each.map(keyText)
+    return {
+      text: read.map(({ text }) => text).join(between),
+      checked: ast.checks !== undefined || read.some(({ checked }) => checked),
+    }
+  }
+  if (SchemaAST.isLiteral(ast)) {
+    return { text: String(ast.literal).replace(/[\\`$]/g, '\\$&'), checked: false }
+  }
+  if (SchemaAST.isTemplateLiteral(ast)) return parts(ast.parts, '')
+  if (SchemaAST.isUnion(ast)) {
+    const { text, checked } = parts(ast.types, ' | ')
+    return { text: `(${text})`, checked }
+  }
+  const known = SchemaAST.isString(ast) || SchemaAST.isNumber(ast) || SchemaAST.isBigInt(ast)
+  return {
+    text: `\${${ast._tag.toLowerCase()}}`,
+    checked: ast.checks !== undefined || !known,
+  }
 }
+
+/** Which text keys fall under `signature`: none where only symbols do, and no test where every one does. */
+const keysOf = ({ parameter }: SchemaAST.IndexSignature): Option.Option<Option.Option<KeyTest>> => {
+  const ast = SchemaAST.toEncoded(unwrapSuspend(parameter))
+  if (SchemaAST.isSymbol(ast)) return Option.none()
+  if (SchemaAST.isString(ast) && ast.checks === undefined) return Option.some(Option.none())
+  const { text, checked } = keyText(ast)
+  return Option.some(
+    Option.some({
+      name: text,
+      takes: key => indexKeys({ [key]: true }, parameter).length > 0,
+      checked: checked ? Option.some(ast) : Option.none(),
+    }),
+  )
+}
+
+/** The text every key of `parameter` starts with, or ends with where `last`. */
+const edgeOf = (parameter: SchemaAST.AST, last: boolean): string => {
+  const ast = SchemaAST.toEncoded(unwrapSuspend(parameter))
+  if (!SchemaAST.isTemplateLiteral(ast)) return ''
+  const parts = last ? [...ast.parts].reverse() : ast.parts
+  let edge = ''
+  for (const part of parts) {
+    if (!SchemaAST.isLiteral(part)) break
+    edge = last ? `${part.literal}${edge}` : `${edge}${part.literal}`
+  }
+  return edge
+}
+
+/** Whether a key may fall under both: said unless their keys cannot start, or cannot end, alike. */
+const mayShareKey = (one: SchemaAST.AST, other: SchemaAST.AST): boolean => {
+  const [start, otherStart] = [edgeOf(one, false), edgeOf(other, false)]
+  const [end, otherEnd] = [edgeOf(one, true), edgeOf(other, true)]
+  return (
+    (start.startsWith(otherStart) || otherStart.startsWith(start)) &&
+    (end.endsWith(otherEnd) || otherEnd.endsWith(end))
+  )
+}
+
+interface Said {
+  readonly write: AbsentWrite
+  readonly forms: AbsenceForms
+}
+
+/** What a `null` stores where `plan` says so itself; none where the plan leaves the `null` as it is. */
+const absenceIn = (plan: HoldPlan): Option.Option<Said> =>
+  HoldPlan.$is('Absence')(plan)
+    ? Option.some(plan)
+    : HoldPlan.$is('Option')(plan) && plan.onlyIfOption !== true
+      ? Option.some({
+          write: 'none',
+          forms: { none: true, null: false, omitted: false, undefined: false },
+        })
+      : Option.none()
+
+export const insideOf = (plan: HoldPlan): Option.Option<HoldPlan> =>
+  HoldPlan.$is('Absence')(plan) ? plan.inner : Option.some(plan)
+
+/**
+ * The plan of a value held to both `one` and `other`, as a record's value is
+ * to every declaration its key falls under: the forms of absence both admit,
+ * and the form inside of whichever has one. None where no form serves both.
+ * An index signature never asks for its key, so a key a field may leave out
+ * may be left out still.
+ */
+const heldToBoth = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => {
+  const common = agreedHoldPlan([Option.some(one), Option.some(other)])
+  if (Option.isSome(common)) return common
+  const [first, second] = [insideOf(one), insideOf(other)]
+  const inner =
+    Option.isSome(first) && Option.isSome(second)
+      ? agreedHoldPlan([first, second])
+      : Option.orElse(first, () => second)
+  if (Option.isSome(first) && Option.isNone(inner)) return Option.none()
+  const [said, alsoSaid] = [absenceIn(one), absenceIn(other)]
+  if (Option.isNone(said) || Option.isNone(alsoSaid)) {
+    return Option.match(
+      Option.orElse(said, () => alsoSaid),
+      {
+        onNone: () => inner,
+        onSome: ({ write, forms }) => Option.some(withAbsence(write, forms, inner)),
+      },
+    )
+  }
+  const [a, b] = [said.value, alsoSaid.value]
+  const forms = {
+    none: a.forms.none && b.forms.none,
+    null: a.forms.null && b.forms.null,
+    omitted: a.forms.omitted || b.forms.omitted,
+    undefined: a.forms.undefined && b.forms.undefined,
+  }
+  const write = writtenForm(forms)
+  if (write !== undefined) return Option.some(withAbsence(write, forms, inner))
+  return a.write === 'refused' || b.write === 'refused'
+    ? Option.some(withAbsence('refused', forms, inner))
+    : Option.none()
+}
+
+/** `inner` under what a `null` stores, or alone where it says the same itself. */
+const withAbsence = (
+  write: AbsentWrite,
+  forms: AbsenceForms,
+  inner: Option.Option<HoldPlan>,
+): HoldPlan =>
+  Option.isSome(inner) &&
+  Option.exists(
+    absenceIn(inner.value),
+    said => said.write === write && absenceKinds.every(kind => said.forms[kind] === forms[kind]),
+  )
+    ? inner.value
+    : HoldPlan.Absence({ write, forms, inner })
+
+const inTwoForms = (keys: string, others: string): Error =>
+  new Error(
+    `[metakit] ${keys} of a record may also fall under its keys ${others}, and the two hold a value in different forms; declare one form for both, or keys that cannot meet`,
+  )
+
+/** Whether `type` takes any value, so it says nothing of the form of one another declaration takes too. */
+const takesAny = (type: SchemaAST.AST): boolean => {
+  const ast = unwrapSuspend(type)
+  return SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)
+}
+
+/** Those of a key's declarations that say how its value is held: one that takes any value only where all do. */
+const sayingHow = <A extends { readonly type: SchemaAST.AST }>(
+  declared: ReadonlyArray<A>,
+): ReadonlyArray<A> => {
+  const saying = declared.filter(({ type }) => !takesAny(type))
+  return saying.length > 0 ? saying : declared
+}
+
+/** The one plan of `key`, held to every declaration it falls under (`plans`, one for each that has a plan). */
+const heldToAll = (
+  key: string,
+  plans: ReadonlyArray<Option.Option<HoldPlan>>,
+): Option.Option<HoldPlan> => {
+  let held = Option.none<HoldPlan>()
+  for (const plan of plans) {
+    if (Option.isNone(plan)) continue
+    if (Option.isNone(held)) held = plan
+    else {
+      held = heldToBoth(held.value, plan.value)
+      if (Option.isNone(held)) throw inTwoForms(`the key "${key}"`, 'of an index signature')
+    }
+  }
+  return held
+}
+
+/** The plan of `key` in `member`: its value is held to every declaration the key falls under. */
+export const planOfKey = (
+  member: SchemaAST.Objects,
+  key: string,
+  planOf: (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>,
+): Option.Option<HoldPlan> => {
+  const declarations = sayingHow(declaredAt(member, key))
+  return heldToAll(
+    key,
+    declarations.map(({ type }) => planOf(type, declarations.length > 1)),
+  )
+}
+
+/** The plans of the keys `member` declares no field for, by the index signatures each falls under. */
+export const restOf = (
+  member: SchemaAST.Objects,
+  planOf: (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>,
+): RestPlans => {
+  const signatures = member.indexSignatures.flatMap(signature =>
+    Option.toArray(
+      Option.flatMap(keysOf(signature), keys =>
+        Option.map(
+          planOf(
+            signature.type,
+            member.indexSignatures.some(
+              other => other !== signature && mayShareKey(signature.parameter, other.parameter),
+            ),
+          ),
+          plan => ({
+            keys,
+            plan,
+            parameter: signature.parameter,
+            type: signature.type,
+          }),
+        ),
+      ),
+    ),
+  )
+  const named = (keys: Option.Option<KeyTest>) =>
+    `\`${Option.match(keys, { onNone: () => '${string}', onSome: ({ name }) => name })}\``
+  for (const [at, one] of signatures.entries()) {
+    for (const other of signatures.slice(at + 1)) {
+      if (
+        takesAny(one.type) === takesAny(other.type) &&
+        mayShareKey(one.parameter, other.parameter) &&
+        Option.isNone(heldToBoth(one.plan, other.plan))
+      ) {
+        throw inTwoForms(`a key ${named(one.keys)}`, named(other.keys))
+      }
+    }
+  }
+  return {
+    signatures: signatures.map(({ keys, plan }) => ({ keys, plan })),
+    at: key =>
+      heldToAll(
+        key,
+        sayingHow(
+          signatures.filter(({ keys }) => Option.isNone(keys) || keys.value.takes(key)),
+        ).map(({ plan }) => Option.some(plan)),
+      ),
+  }
+}
+
+/** The plans of a record with no index signature of its own to read. */
+export const noRest: RestPlans = { signatures: [], at: () => Option.none() }

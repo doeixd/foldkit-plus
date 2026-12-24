@@ -13,6 +13,7 @@ import { isPlainRecord } from './writeHoldRun.js'
 import { absenceKinds, isAbsentWrite, type AbsentWrite, type OptionBeside } from './absenceWrite.js'
 import { makeSetHold } from './setHeld.js'
 import { describeHoldPlan, HoldPlan, type HoldPlanDescriptor } from './writeHolds.js'
+import { hydrateRest, validateRest } from './writeHoldsRestCodec.js'
 
 export interface KeyedConstructor {
   readonly keyed: (rows: ReadonlyArray<unknown>) => unknown
@@ -49,7 +50,7 @@ const forEachChildPlan = (plan: HoldPlan, visit: (child: HoldPlan) => void): voi
     },
     Fields: ({ fields, rest }) => {
       for (const [, inner] of fields) visit(inner)
-      if (Option.isSome(rest)) visit(rest.value)
+      for (const { plan: inner } of rest.signatures) visit(inner)
     },
     Variants: ({ members }) => {
       for (const [, inner] of members) visit(inner)
@@ -277,7 +278,7 @@ const validateDescriptor = (raw: unknown): Option.Option<HoldPlanDescriptor> => 
         if (Option.isNone(inner)) return Option.none()
         fields.push([pair[0], inner.value])
       }
-      const rest = subOpt(raw['rest'])
+      const rest = validateRest(raw['rest'], validateDescriptor)
       if (Option.isNone(rest)) return Option.none()
       if (fields.length === 0 && rest.value === null && closed.value !== true) return Option.none()
       return Option.some({
@@ -426,7 +427,9 @@ const hydrateValidated = (
         if (Option.isNone(inner)) return Option.none()
         fields.push([name, inner.value])
       }
-      const rest = subOpt(desc.rest)
+      const rest = hydrateRest(desc.rest, child =>
+        hydrateValidated(child, keyedConstructors, optionBesides),
+      )
       if (Option.isNone(rest)) return Option.none()
       return Option.some(
         HoldPlan.Fields({

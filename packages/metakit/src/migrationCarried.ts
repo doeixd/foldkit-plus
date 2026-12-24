@@ -13,10 +13,11 @@ import { getOp, makeOp, memberOfRecord } from './ops/rec.js'
 import { keyedListOf } from './pathSchema.js'
 import { recordFields } from './recordFields.js'
 import { membersDroppingChecks } from './absenceShape.js'
-import { describeHoldPlan } from './writeHolds.js'
+import { agreedHoldPlan, describeHoldPlan } from './writeHolds.js'
 import type { WriteHolds } from './writeHoldRun.js'
-import { writePlanOf } from './writeHoldsOf.js'
-import { indexRestType } from './writeHoldsShape.js'
+import { writePlanOf, type CompiledHold } from './writeHoldsOf.js'
+import { insideOf } from './writeHoldsShape.js'
+import { declaredAt } from './indexSignatures.js'
 
 /** A carried place, with the Schema of where it goes, which a lowering prints its plan from. */
 export interface Carried extends CarriedPlace<WriteHolds> {
@@ -90,19 +91,44 @@ export const carriedPlaces = (
 
   /** The marks of the parts of a record or list, each with the Schema of its place where one is declared. */
   const inRecord = (
-    parts: ReadonlyArray<readonly [string, Node.Node, SchemaAST.AST | undefined]>,
+    parts: ReadonlyArray<readonly [string, Option.Option<Node.Node>]>,
   ): Option.Option<Node.Node> => {
-    const inside = parts.flatMap(([name, value, type]) => {
-      const mark = type === undefined ? Option.none() : marked(value, type)
+    const inside = parts.flatMap(([name, mark]) => {
       return Option.isNone(mark) ? [] : [[name, mark.value] as const]
     })
     return inside.length === 0 ? Option.none() : Option.some(record([['record', record(inside)]]))
   }
 
-  const marked = (node: Node.Node, ast: SchemaAST.AST): Option.Option<Node.Node> => {
+  // Outer absence belongs to the joint writer. For nested fields, the writer
+  // requires all declared inner plans to agree, so walk the one it chose.
+  const fieldMark = (
+    struct: SchemaAST.Objects,
+    key: string,
+    node: Node.Node,
+  ): Option.Option<Node.Node> => {
+    const declared = declaredAt(struct, key)
+    const first = declared[0]
+    if (first === undefined) return Option.none()
+    if (declared.length === 1) return marked(node, first.type)
+    const together = writePlanOf(struct, [key])
+    if (Option.isNone(together)) return Option.none()
+    const inner = insideOf(together.value.plan)
+    if (Option.isNone(inner)) return marked(node, first.type, together.value)
+    for (const { type } of declared) {
+      const alone = Option.flatMap(writePlanOf(type, []), ({ plan }) => insideOf(plan))
+      if (Option.isSome(agreedHoldPlan([inner, alone]))) return marked(node, type, together.value)
+    }
+    throw new Error(`[metakit] Migration: no declaration describes the inner plan of "${key}"`)
+  }
+
+  const marked = (
+    node: Node.Node,
+    ast: SchemaAST.AST,
+    joint?: CompiledHold,
+  ): Option.Option<Node.Node> => {
     const segments = sourceOf(node)
     if (Option.isSome(segments)) {
-      const plan = writePlanOf(ast, [])
+      const plan = joint === undefined ? writePlanOf(ast, []) : Option.some(joint)
       if (Option.isNone(plan) || !choosesForm(describeHoldPlan(plan.value.plan))) {
         return Option.none()
       }
@@ -124,7 +150,10 @@ export const carriedPlaces = (
       if (lists.length !== 1) return Option.none()
       const { elements, rest } = lists[0]!
       return inRecord(
-        items.value.map((item, at) => [`${at}`, item, elements[at] ?? rest[0]] as const),
+        items.value.map((item, at) => {
+          const type = elements[at] ?? rest[0]
+          return [String(at), type === undefined ? Option.none() : marked(item, type)] as const
+        }),
       )
     }
     const fields = recordFields(node)
@@ -133,15 +162,14 @@ export const carriedPlaces = (
       const struct =
         structs.length === 1 ? Option.some(structs[0]!) : memberOfRecord(structs, fields.value)
       if (Option.isNone(struct)) return Option.none()
-      const types = new Map(struct.value.propertySignatures.map(prop => [prop.name, prop.type]))
-      const rest = Option.getOrUndefined(indexRestType(struct.value))
+      const target = struct.value
       return inRecord(
-        fields.value.map(([name, value]) => [name, value, types.get(name) ?? rest] as const),
+        fields.value.map(([name, value]) => [name, fieldMark(target, name, value)] as const),
       )
     }
     if (Node.$is('If')(node)) {
-      const then = marked(node.then, ast)
-      const otherwise = marked(node.otherwise, ast)
+      const then = marked(node.then, ast, joint)
+      const otherwise = marked(node.otherwise, ast, joint)
       return Option.isNone(then) && Option.isNone(otherwise)
         ? Option.none()
         : Option.some(
@@ -153,8 +181,8 @@ export const carriedPlaces = (
           )
     }
     if (Node.$is('Match')(node)) {
-      const cases = node.cases.map(([value, body]) => [value, marked(body, ast)] as const)
-      const otherwise = Option.map(node.otherwise, body => marked(body, ast))
+      const cases = node.cases.map(([value, body]) => [value, marked(body, ast, joint)] as const)
+      const otherwise = Option.map(node.otherwise, body => marked(body, ast, joint))
       if (
         cases.every(([, mark]) => Option.isNone(mark)) &&
         Option.isNone(Option.flatten(otherwise))

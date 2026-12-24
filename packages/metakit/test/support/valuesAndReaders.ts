@@ -828,6 +828,7 @@ export const roles = {
   // A list node's element hold plan, which Arr.with writes its element through.
   'writeHoldsJoin.ts': 'value',
   'writeHoldsOf.ts': 'value',
+  'writeHoldsRestCodec.ts': 'reader',
   'writeHoldsShape.ts': 'value',
   // The checks a step makes of one write, run by the step and by Machine.each's row patch.
   'writeStepChecks.ts': 'value',

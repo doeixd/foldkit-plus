@@ -132,7 +132,7 @@ export default [
     edits: [
       {
         file: writeHoldsOf,
-        find: '  const agreed = agreedHoldPlan(\n    declaring.map(prop => planForTarget(prop.type, target, start + 1, planAt)),\n  )\n  if (Option.isSome(agreed)) return agreed',
+        find: '  const agreed = agreedHoldPlan(declaring.map(planIn))\n  if (Option.isSome(agreed)) return agreed',
         replace:
           '  const agreed = Option.none<HoldPlan>()\n  if (Option.isSome(agreed)) return agreed',
       },

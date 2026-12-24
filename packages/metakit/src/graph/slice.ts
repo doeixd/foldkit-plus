@@ -1,7 +1,7 @@
 /** Copy only selected record fields. Preserve each held value as one unit of permission and replay. */
 import { Option, type Schema } from 'effect'
 import * as Path from '../path.js'
-import { observedPlanOf, stepPlan } from '../transitionObservePlan.js'
+import { bySignature, livePlanOf, stepPlan } from '../transitionObservePlan.js'
 import { isPlainRecord } from '../transitionObserveSchema.js'
 import { minimizePaths } from './match.js'
 
@@ -9,7 +9,7 @@ export type Segments = ReadonlyArray<string>
 export type Paths = ReadonlyArray<Segments>
 
 export const storagePaths = (schema: Schema.Top, state: unknown) => {
-  const root = observedPlanOf(schema)
+  const root = livePlanOf(schema)
   return (reads: Paths): Paths => {
     const paths: Array<Segments> = []
     for (const path of reads) {
@@ -28,7 +28,7 @@ export const storagePaths = (schema: Schema.Top, state: unknown) => {
           i = path.length
           break
         }
-        plan = stepPlan(plan, value, key)
+        plan = stepPlan(plan, value, key, bySignature)
         value = value[key]
       }
       paths.push(path.slice(0, i))

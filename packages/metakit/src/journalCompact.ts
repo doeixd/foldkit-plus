@@ -27,7 +27,6 @@ import {
   type JournalSegment,
 } from './journalTypes.js'
 import { every, includes, isArray } from './platform.js'
-import { applyObserved } from './transitionObserve.js'
 
 /** Whether `segment` names `previous`, whole, as the segment before it. */
 export const linkFailure = (
@@ -76,7 +75,7 @@ export const startFailure = <S>(
           reason: Extract<BoundaryFailure, { readonly _tag: 'InstallMismatch' }>['reason'],
           at: ReadonlyArray<string>,
         ): BoundaryFailure => ({ _tag: 'InstallMismatch', segmentIndex, reason, at })
-        const installed = applyStored(schema, before, writes, applyObserved)
+        const installed = applyStored(schema, before, writes)
         if (Result.isFailure(installed)) {
           const { reason, at } = installed.failure
           const why = reason === 'write-failed' ? reason : 'invalid-write'

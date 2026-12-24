@@ -171,7 +171,7 @@ const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<s
       )
       const others = Object.keys(record)
         .filter(key => !known.has(key) && !fields.some(([name]) => name === key))
-        .map(key => Option.flatMap(rest, inner => breaks(inner, record[key], state)))
+        .map(key => Option.flatMap(rest.at(key), inner => breaks(inner, record[key], state)))
       return Option.firstSomeOf([...named, ...others])
     },
     Variants: ({ tag, members }) => {
@@ -202,7 +202,7 @@ const countShapes = (plan: HoldPlan, seen: Map<HoldPlan['_tag'], number>): void 
     },
     Fields: ({ fields, rest }) => {
       for (const [, inner] of fields) countShapes(inner, seen)
-      Option.map(rest, inner => countShapes(inner, seen))
+      for (const { plan: inner } of rest.signatures) countShapes(inner, seen)
     },
     Variants: ({ members }) => members.forEach(([, inner]) => countShapes(inner, seen)),
     ByVariant: ({ members }) => members.forEach(([, inner]) => countShapes(inner, seen)),

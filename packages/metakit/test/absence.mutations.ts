@@ -10,7 +10,7 @@ export default [
     name: 'absentWriteOf ranks the key left out before a none',
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: "  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n  if (taken.omitted) return 'omit'\n",
         replace:
           "  if (taken.omitted) return 'omit'\n  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n",

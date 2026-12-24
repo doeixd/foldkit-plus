@@ -14,13 +14,13 @@ export default [
   // H1: observed replay follows the plan, never guesses over a plan-hydrated value
   edit(
     'H1: Machine.applyObserved runs rebuildHeld over plan-hydrated path/membership writes',
-    '../src/transitionObserve.ts',
+    '../src/transitionObserveReplay.ts',
     'const nextValue = hasPlan ? held : rebuildHeld(prior, held)',
     'const nextValue = rebuildHeld(prior, held)',
   ),
   edit(
     'H1: Machine.applyObserved runs rebuildHeld over plan-hydrated keyed-field writes',
-    '../src/transitionObserve.ts',
+    '../src/transitionObserveReplay.ts',
     'const revived = hasPlan ? held : rebuildHeld(prior, held)',
     'const revived = rebuildHeld(prior, held)',
   ),
@@ -108,6 +108,18 @@ export default [
   },
 
   // H5: structured setAt applies row HoldPlan and refuses declared sets
+  edit(
+    'H5: a rebuilt page table advertises the wrong selector',
+    '../src/loweredSelector.ts',
+    "kind: 'selector',\n    isRefusal,\n    selector,",
+    "kind: 'selector',\n    isRefusal,\n    selector: { tuple: [] },",
+  ),
+  edit(
+    'H5: a rebuilt page table cannot pin a structured row',
+    '../src/loweredSelector.ts',
+    'encode: canonicalKey,',
+    'encode: () => undefined,',
+  ),
   edit(
     'H5: compileNode structured arr.with skips rowHoldPlanOf',
     '../src/compileNode.ts',

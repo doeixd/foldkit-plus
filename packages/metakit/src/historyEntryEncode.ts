@@ -9,7 +9,7 @@ import { encodeNonFinite, WIRE_ESCAPE_ID, WIRE_UNDEFINED } from './loweredObserv
 import { readerOf } from './loweredTable.js'
 import { isClientArm } from './machineTypes.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
-import { holdInterp, observedPlanOf } from './transitionObservePlan.js'
+import { holdInterp, livePlanOf } from './transitionObservePlan.js'
 import { decodeWire, isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
@@ -165,7 +165,7 @@ export const encodeWriteTargetValue = (
     return sanitizeValue(raw, { preserveOption: false, rejectNonPlain: true }) as Hashable
   }
   const decoded = decodeWire(raw)
-  const plan = observedPlanOf(Schema.make(targetAst))
+  const plan = livePlanOf(Schema.make(targetAst))
   const runtime = plan !== undefined ? holdInterp(decoded, plan) : decoded
   const held = sanitizeValue(runtime, { preserveOption: true, standIns: true })
   return Result.getOrThrowWith(

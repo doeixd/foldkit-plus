@@ -84,7 +84,8 @@ import type { ForeignImplementations } from './ops/eval.js'
 import { every, isArray } from './platform.js'
 import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
-import { applyObserved, observedPlanOf } from './transitionObserve.js'
+import { livePlanOf } from './transitionObservePlan.js'
+import { applyWrites } from './transitionObserveReplay.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { orThrow, readForeignOption } from './optionReads.js'
 import type { Refused, StepResult } from './transitionStep.js'
@@ -454,7 +455,7 @@ export const install = <M extends AnyMachine>(
     }
     const firstPlace = stopStringPathAtRedacted(ast, copied[0]?.path ?? [])
     const live = yield* Effect.try({
-      try: () => applyObserved(state, copied, { plan: observedPlanOf(schema) }),
+      try: () => applyWrites(state, copied, livePlanOf(schema)),
       catch: () => refuse('write-failed', firstPlace),
     })
     const admitted = yield* Effect.fromResult(
@@ -476,7 +477,7 @@ export const install = <M extends AnyMachine>(
       const data = yield* toLog(encoded, at)
       stored.push(data)
     }
-    const read = applyStored(schema, state, stored, applyObserved)
+    const read = applyStored(schema, state, stored)
     if (Result.isFailure(read)) return yield* refuse('state-mismatch', read.failure.at)
     const parted = yield* stateDifference(schema, installed, read.success)
     if (!Option.exists(parted, ({ length }) => length === 0))

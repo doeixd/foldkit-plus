@@ -1,8 +1,7 @@
 /**
  * The state a segment gives: its start decoded, and the writes of its
  * admitted entries applied in order. Decoding gives a secret's place its
- * absent form, so no state here holds one. The applier is a parameter, so a
- * page that only replays a journal loads no evaluator.
+ * absent form, so no state here holds one. Replay runs no evaluator.
  */
 import { Effect, Match, Option, Result, type Schema, type SchemaAST } from 'effect'
 import { isValidWritePlace } from './historyFlow.js'
@@ -10,21 +9,14 @@ import type { HistorySchemaError } from './historyTypes.js'
 import { decodeState, decodeWriteWire } from './historyValueCodec.js'
 import type { LogData } from './journalData.js'
 import { JournalFoldError, type JournalSegment } from './journalTypes.js'
-import type { ObservedPlan } from './loweredObservedTable.js'
 import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
-import { observedPlanOf } from './transitionObservePlan.js'
+import { livePlanOf } from './transitionObservePlan.js'
+import { applyWrites } from './transitionObserveReplay.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** The state of a Schema a journal holds. */
 export type StateSchema<S> = Schema.Codec<S, unknown, unknown, unknown>
-
-/** What puts writes onto a state. */
-export type Applier = <S>(
-  state: S,
-  writes: ReadonlyArray<ObservedWrite>,
-  options: { readonly plan: ObservedPlan | undefined },
-) => S
 
 type WriteFailure = Pick<JournalFoldError, 'reason' | 'at'>
 
@@ -63,13 +55,12 @@ export const applyStored = <S>(
   schema: StateSchema<S>,
   state: S,
   raw: ReadonlyArray<LogData>,
-  apply: Applier,
 ): Result.Result<S, WriteFailure> => {
   if (raw.length === 0) return Result.succeed(state)
   const writes = decodeWrites(schema.ast, raw)
   if (Result.isFailure(writes)) return Result.fail(writes.failure)
   try {
-    return Result.succeed(apply(state, writes.success, { plan: observedPlanOf(schema) }))
+    return Result.succeed(applyWrites(state, writes.success, livePlanOf(schema)))
   } catch {
     const at = stopStringPathAtRedacted(schema.ast, writes.success[0]!.path)
     return Result.fail({ reason: 'write-failed', at })
@@ -100,14 +91,13 @@ export const afterEntry = <S>(
   schema: StateSchema<S>,
   state: S,
   at: number,
-  apply: Applier,
 ): Result.Result<S, JournalFoldError> => {
   const { outcome } = segment.entries[at]!
   return Match.valueTags(outcome, {
     Refused: () => Result.succeed(state),
     Admitted: ({ writes }) =>
       Result.mapError(
-        applyStored(schema, state, writes, apply),
+        applyStored(schema, state, writes),
         failure =>
           new JournalFoldError({ segmentIndex: segment.index, entry: Option.some(at), ...failure }),
       ),
@@ -118,13 +108,12 @@ export const afterEntry = <S>(
 export const foldSegment = <S>(
   segment: JournalSegment,
   schema: StateSchema<S>,
-  apply: Applier,
   count: number = segment.entries.length,
 ): Effect.Effect<S, JournalFoldError | HistorySchemaError> =>
   Effect.flatMap(startOf(segment, schema), start => {
     let state = start
     for (let at = 0; at < count; at++) {
-      const next = afterEntry(segment, schema, state, at, apply)
+      const next = afterEntry(segment, schema, state, at)
       if (Result.isFailure(next)) return Effect.fail(next.failure)
       state = next.success
     }

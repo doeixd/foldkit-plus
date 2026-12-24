@@ -40,46 +40,49 @@ export type KeySelectorShape = SelectorShape
  * `@doeixd/metakit/lowered`'s `Plan` with `KeyedStructured`, `Set`, `Option`,
  * `Array`, and `Tuple`.
  */
-export type ObservedPlan =
+export type ObservedPlan = Plan<never>
+
+/** Only a reader with a Schema can resolve a key-dependent rest R. */
+export type Plan<R> =
   | {
       readonly _tag: 'Keyed'
       readonly field: string
-      readonly row?: ObservedPlan | undefined
+      readonly row?: Plan<R> | undefined
       readonly fallbackOnIllTyped?: true | undefined
     }
   | {
       readonly _tag: 'KeyedStructured'
       readonly selector: KeySelectorShape
-      readonly row?: ObservedPlan | undefined
+      readonly row?: Plan<R> | undefined
       readonly fallbackOnIllTyped?: true | undefined
     }
-  | { readonly _tag: 'Set'; readonly element?: ObservedPlan | undefined }
+  | { readonly _tag: 'Set'; readonly element?: Plan<R> | undefined }
   | {
       readonly _tag: 'Option'
-      readonly inner?: ObservedPlan | undefined
+      readonly inner?: Plan<R> | undefined
       readonly onlyIfOption?: true | undefined
     }
-  | { readonly _tag: 'Array'; readonly element: ObservedPlan }
+  | { readonly _tag: 'Array'; readonly element: Plan<R> }
   | {
       readonly _tag: 'Tuple'
-      readonly elements: ReadonlyArray<readonly [number, ObservedPlan]>
+      readonly elements: ReadonlyArray<readonly [number, Plan<R>]>
       readonly from?: number | undefined
-      readonly rest?: ObservedPlan | undefined
+      readonly rest?: Plan<R> | undefined
     }
   | {
       readonly _tag: 'Fields'
-      readonly fields: ReadonlyArray<readonly [string, ObservedPlan]>
-      readonly rest?: ObservedPlan | undefined
+      readonly fields: ReadonlyArray<readonly [string, Plan<R>]>
+      readonly rest?: Plan<R> | R | undefined
       readonly known?: ReadonlyArray<string> | undefined
     }
   | {
       readonly _tag: 'Variants'
       readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, ObservedPlan]>
+      readonly members: ReadonlyArray<readonly [unknown, Plan<R>]>
     }
   | {
       readonly _tag: 'Union'
-      readonly members: ReadonlyArray<ObservedPlan>
+      readonly members: ReadonlyArray<Plan<R>>
     }
 
 interface TableCodec {
@@ -368,7 +371,7 @@ const holdKeyed = (
 }
 
 /** Unindexed destinations take all the rows. A keyed destination can keep a matching index. */
-export const observedInput = (input: unknown, plan: ObservedPlan): unknown => {
+export const observedInput = <R>(input: unknown, plan: Plan<R>): unknown => {
   if (isTable(input) && (plan._tag === 'Array' || plan._tag === 'Tuple' || plan._tag === 'Set'))
     return rowsToHold(input)
   return input
@@ -467,7 +470,7 @@ export const hold = (input: unknown, plan: ObservedPlan): unknown => {
   }
 }
 
-export const planMayBeOption = (plan: ObservedPlan | undefined): boolean => {
+export const planMayBeOption = <R>(plan: Plan<R> | undefined): boolean => {
   if (plan === undefined) return false
   switch (plan._tag) {
     case 'Option':
@@ -485,7 +488,7 @@ export const planMayBeOption = (plan: ObservedPlan | undefined): boolean => {
   }
 }
 
-export const optionInnerPlan = (plan: ObservedPlan | undefined): ObservedPlan | undefined => {
+export const optionInnerPlan = <R>(plan: Plan<R> | undefined): Plan<R> | undefined => {
   if (plan === undefined) return undefined
   switch (plan._tag) {
     case 'Option':
@@ -507,7 +510,7 @@ export const optionInnerPlan = (plan: ObservedPlan | undefined): ObservedPlan | 
   }
 }
 
-export const rowPlanOf = (plan: ObservedPlan | undefined): ObservedPlan | undefined => {
+export const rowPlanOf = <R>(plan: Plan<R> | undefined): Plan<R> | undefined => {
   const target = optionInnerPlan(plan)
   if (target === undefined) return undefined
   switch (target._tag) {
@@ -532,10 +535,10 @@ export const rowPlanOf = (plan: ObservedPlan | undefined): ObservedPlan | undefi
   }
 }
 
-export const resolveVariantPlan = (
-  plan: ObservedPlan | undefined,
+export const resolveVariantPlan = <R>(
+  plan: Plan<R> | undefined,
   state: unknown,
-): ObservedPlan | undefined => {
+): Plan<R> | undefined => {
   let current = plan
   while (current !== undefined && current._tag === 'Variants') {
     if (state === null || typeof state !== 'object') return undefined
@@ -546,18 +549,33 @@ export const resolveVariantPlan = (
   return current
 }
 
-const tuplePlanAt = (
-  plan: Extract<ObservedPlan, { readonly _tag: 'Tuple' }>,
+const tuplePlanAt = <R>(
+  plan: Extract<Plan<R>, { readonly _tag: 'Tuple' }>,
   at: number,
-): ObservedPlan | undefined =>
+): Plan<R> | undefined =>
   plan.elements.find(([idx]) => idx === at)?.[1] ??
   (plan.rest !== undefined && at >= (plan.from ?? 0) ? plan.rest : undefined)
 
-export const stepPlan = (
-  plan: ObservedPlan | undefined,
+const childAt = (state: unknown, segment: string): unknown => {
+  if (isTable(state)) {
+    const at = Number(segment)
+    return ARRAY_INDEX.test(segment) && at < state.size ? entryAt(state, at)[2] : undefined
+  }
+  if (Array.isArray(state)) return ARRAY_INDEX.test(segment) ? state[Number(segment)] : undefined
+  return state !== null && typeof state === 'object' ? readOwn(state, segment) : undefined
+}
+
+type RestAt<R> = (rest: Plan<R> | R, key: string) => Plan<R> | undefined
+
+/** A portable record gives every key outside its named fields the same form. */
+export const everyKey: RestAt<never> = rest => rest
+
+export const stepPlan = <R>(
+  plan: Plan<R> | undefined,
   state: unknown,
   segment: string,
-): ObservedPlan | undefined => {
+  restAt: RestAt<R>,
+): Plan<R> | undefined => {
   const resolved = resolveVariantPlan(plan, state)
   if (resolved === undefined) return undefined
   switch (resolved._tag) {
@@ -565,7 +583,7 @@ export const stepPlan = (
       const direct = resolved.fields.find(([field]) => field === segment)?.[1]
       if (direct !== undefined) return direct
       return resolved.rest !== undefined && !(resolved.known?.includes(segment) ?? false)
-        ? resolved.rest
+        ? restAt(resolved.rest, segment)
         : undefined
     }
     case 'Keyed':
@@ -577,7 +595,7 @@ export const stepPlan = (
       return ARRAY_INDEX.test(segment) ? tuplePlanAt(resolved, Number(segment)) : undefined
     case 'Union': {
       for (const member of resolved.members) {
-        const next = stepPlan(member, state, segment)
+        const next = stepPlan(member, state, segment, restAt)
         if (next !== undefined) return next
       }
       return undefined
@@ -589,21 +607,13 @@ export const stepPlan = (
   }
 }
 
-const childAt = (state: unknown, segment: string): unknown => {
-  if (isTable(state)) {
-    const at = Number(segment)
-    return ARRAY_INDEX.test(segment) && at < state.size ? entryAt(state, at)[2] : undefined
-  }
-  if (Array.isArray(state)) return ARRAY_INDEX.test(segment) ? state[Number(segment)] : undefined
-  return state !== null && typeof state === 'object' ? readOwn(state, segment) : undefined
-}
-
-export const planAt = (
-  plan: ObservedPlan,
+export const planAt = <R>(
+  plan: Plan<R>,
   state: unknown,
   path: ReadonlyArray<string>,
+  restAt: RestAt<R>,
   index = 0,
-): ObservedPlan | undefined => {
+): Plan<R> | undefined => {
   if (index === path.length) return plan
   const resolved = resolveVariantPlan(plan, state)
   if (resolved === undefined) return undefined
@@ -612,14 +622,14 @@ export const planAt = (
       if (resolved.inner === undefined) return undefined
       const inner =
         resolved.onlyIfOption === true && !isExplicitOption(state) ? NOT_SOME : unwrapSome(state)
-      return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, index)
+      return inner === NOT_SOME ? undefined : planAt(resolved.inner, inner, path, restAt, index)
     }
     case 'Union': {
       for (const member of resolved.members) {
         if (member._tag === 'Option' && member.inner !== undefined) {
           const inner =
             member.onlyIfOption === true && !isExplicitOption(state) ? NOT_SOME : unwrapSome(state)
-          if (inner !== NOT_SOME) return planAt(member.inner, inner, path, index)
+          if (inner !== NOT_SOME) return planAt(member.inner, inner, path, restAt, index)
         }
       }
       break
@@ -634,8 +644,10 @@ export const planAt = (
       break
   }
   const segment = path[index]!
-  const next = stepPlan(resolved, state, segment)
-  return next === undefined ? undefined : planAt(next, childAt(state, segment), path, index + 1)
+  const next = stepPlan(resolved, state, segment, restAt)
+  return next === undefined
+    ? undefined
+    : planAt(next, childAt(state, segment), path, restAt, index + 1)
 }
 
 export const codecOf = (table: KeyedTable): TableCodec => {

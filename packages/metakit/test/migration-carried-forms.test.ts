@@ -435,6 +435,42 @@ describe('a migration keeps the form of absence its source held (#932)', () => {
   it.each(['input', 'state', 'supplied'] as const)('an upcast reading the %s', read => {
     expect(wrong(plain, upcast(read))).toEqual([])
   })
+  it('only keeps a carried undefined when all overlapping declarations allow it', () => {
+    const value = Schema.NullOr(Schema.UndefinedOr(Schema.String))
+    const From = Schema.Struct({ a: value })
+    const nullable = Schema.NullOr(Schema.String)
+    const key = Schema.TemplateLiteral(['a', Schema.String])
+    const narrow = Schema.StructWithRest(From, [Schema.Record(key, nullable)])
+    const wide = Schema.StructWithRest(From, [Schema.Record(key, value)])
+    for (const [to, expected] of [
+      [narrow, null],
+      [wide, undefined],
+    ] as const) {
+      const move = Migration.make({
+        from: From,
+        to,
+        transform: ({ from }) => Rec.make(Schema.Struct({ a: nullable }), { a: from.a }),
+      })
+      expect(Result.getOrThrow(Migration.run(move, { a: undefined }))).toStrictEqual({
+        a: expected,
+      })
+      expect(() => Compile.migration(move)).toThrow(LowerUnsupportedError)
+    }
+  })
+  it('keeps omission when the overlapping declarations share only null and omission', () => {
+    const nullable = Schema.NullOr(Schema.String)
+    const From = Schema.Struct({ a: Schema.optionalKey(Schema.UndefinedOr(nullable)) })
+    const To = Schema.StructWithRest(From, [
+      Schema.Record(Schema.TemplateLiteral(['a', Schema.String]), nullable),
+    ])
+    const move = Migration.make({
+      from: From,
+      to: To,
+      transform: ({ from }) => Rec.make(Schema.Struct({ a: nullable }), { a: from.a }),
+    })
+    expect(Result.getOrThrow(Migration.run(move, {}))).toStrictEqual({})
+    expect(Result.getOrThrow(Migration.run(move, { a: undefined }))).toStrictEqual({ a: null })
+  })
   it('a whole value that may be absent', () => {
     // A whole value has no key to leave out.
     const asked = cases.filter(({ from, to }) =>

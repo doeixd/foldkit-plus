@@ -21,7 +21,7 @@ import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
 import { absenceKinds } from '../absenceWrite.js'
-import { HoldPlan, planHoldsOption } from '../writeHolds.js'
+import { HoldPlan, planHoldsOption, planOfEvery } from '../writeHolds.js'
 import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
@@ -78,7 +78,7 @@ const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
     Array: () => false,
     Fields: ({ fields, rest, known }) =>
       fields.some(([name, inner]) => name === field && planHoldsOption(inner)) ||
-      (!known.has(field) && Option.exists(rest, planHoldsOption)),
+      (!known.has(field) && Option.exists(rest.at(field), planHoldsOption)),
     Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
@@ -167,10 +167,14 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
         ([field, inner]) =>
           [field, printableHoldPlan(inner, refuse, stepAst(expanded, field))] as const,
       )
+      const every = planOfEvery(rest)
+      if (rest.signatures.length > 0 && Option.isNone(every)) {
+        return refuse('a write to a record whose keys choose the form a value is held in')
+      }
       const restAsts = expanded.flatMap(member =>
         SchemaAST.isObjects(member) ? member.indexSignatures.map(sig => sig.type) : [],
       )
-      const printedRest = Option.map(rest, inner => printableHoldPlan(inner, refuse, restAsts))
+      const printedRest = Option.map(every, inner => printableHoldPlan(inner, refuse, restAsts))
       return {
         _tag: 'Fields',
         fields: printedFields,

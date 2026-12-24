@@ -5,7 +5,7 @@
  * (`writeHoldsOf.ts`) what a write stores from `absenceOf`, so none can disagree.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
-import { leftOut, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
+import { leftOut, writtenForm, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
 import { append, some } from './platform.js'
 
 export { leftOut, type AbsenceForms, type AbsentWrite }
@@ -119,10 +119,8 @@ export const absentWriteOf = (
   taken: AbsenceForms,
   held: AbsenceForms,
 ): AbsentWrite => {
-  if (taken.none) return 'none'
-  if (taken.null) return 'null'
-  if (taken.omitted) return 'omit'
-  if (taken.undefined) return 'undefined'
+  const written = writtenForm(taken)
+  if (written !== undefined) return written
   if (held.null) return 'null'
   if (held.undefined) return 'undefined'
   return some(

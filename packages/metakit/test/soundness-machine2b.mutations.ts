@@ -173,9 +173,8 @@ export default [
     edits: [
       {
         file: observePlan,
-        find: '      const restPlan = Option.isSome(rest) ? fromHoldPlan(rest.value) : undefined\n      if (outFields.length === 0 && restPlan === undefined) return undefined',
-        replace:
-          '      const restPlan = undefined\n      if (outFields.length === 0 && restPlan === undefined) return undefined',
+        find: 'const restPlan = observedRest(rest)',
+        replace: 'const restPlan = undefined',
       },
     ],
     tests,
@@ -209,7 +208,7 @@ export default [
     edits: [
       {
         file: observedTable,
-        find: '      return resolved.rest !== undefined && !(resolved.known?.includes(segment) ?? false)\n        ? resolved.rest\n        : undefined',
+        find: 'return resolved.rest !== undefined && !(resolved.known?.includes(segment) ?? false)\n        ? restAt(resolved.rest, segment)\n        : undefined',
         replace: '      return undefined',
       },
     ],

@@ -88,7 +88,7 @@ export default [
   edit(
     'H10: writeHoldsOf drops untagged struct union fields',
     '../src/writeHoldsOf.ts',
-    '      if (fields.length > 0 || closed) {',
+    '      if (fields.length > 0 || closed || rest.signatures.length > 0) {',
     '      if (false) {',
   ),
   edit(

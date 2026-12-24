@@ -34,8 +34,9 @@ import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import * as Verdict from '../src/verdict.js'
-import { HoldPlan } from '../src/writeHolds.js'
+import { HoldPlan, planOfEvery } from '../src/writeHolds.js'
 import { compileHoldPlan } from '../src/writeHoldsOf.js'
+import { structuredIndex } from './support/observedIndex.js'
 
 // ---------------------------------------------------------------------------
 // Deterministic PRNG & test helpers
@@ -141,10 +142,10 @@ const normVal = (v: unknown, optionTag: '__opt' | '_tag' = '__opt'): unknown => 
       onSome: inner => ({ [optionTag]: 'Some', value: norm(inner) }),
     })
   }
-  if (isHeldList(v) || Lowered.isTable(v)) {
+  if (Lowered.isTable(v)) {
     return {
       __keyed: v.keyField,
-      structured: v.structured !== undefined,
+      structured: structuredIndex(v),
       rows: v.toArray().map(norm),
     }
   }
@@ -436,7 +437,8 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
         Array: ({ elements, rest }) =>
           elements.some(each => Option.exists(each, projects)) || Option.exists(rest, projects),
         Fields: ({ fields, rest }) =>
-          fields.some(([, inner]) => projects(inner)) || Option.exists(rest, projects),
+          fields.some(([, inner]) => projects(inner)) ||
+          rest.signatures.some(({ plan: inner }) => projects(inner)),
         Variants: ({ members }) => members.some(([, inner]) => projects(inner)),
         ByVariant: () => false,
         Union: ({ members }) => members.some(projects),
@@ -546,8 +548,16 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
             expect(obs.fields[i]![0], `${at}: Fields.fields[${i}].name`).toBe(fields[i]![0])
             checkPlanCorrespondence(fields[i]![1], obs.fields[i]![1], `${at}.${fields[i]![0]}`)
           }
-          if (Option.isSome(rest) && projects(rest.value)) {
-            checkPlanCorrespondence(rest.value, obs.rest, `${at}.*`)
+          const every = planOfEvery(rest)
+          expect(rest.signatures.length > 0, `${at}: a plan for each signature`).toBe(
+            Option.isSome(every),
+          )
+          if (Option.isSome(every) && projects(every.value)) {
+            const observed = obs.rest
+            if (observed === undefined || !('_tag' in observed)) {
+              throw new Error(`${at}: Fields.rest is not one plan of every key`)
+            }
+            checkPlanCorrespondence(every.value, observed, `${at}.*`)
             expect([...(obs.known ?? [])].sort(), `${at}: Fields.known`).toEqual(
               [...known.names].sort(),
             )

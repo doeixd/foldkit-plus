@@ -62,7 +62,6 @@ import {
 } from './journalTypes.js'
 import { hasOwn } from './platform.js'
 import { collectRedactedPaths } from './redactedFlow.js'
-import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 
 /** Options of `Journal.verify`. */
@@ -314,7 +313,7 @@ const verifyLog = <R = never>(
           const folded: Result.Result<
             unknown,
             Pick<JournalFoldError, 'reason' | 'at'>
-          > = Result.flatMap(afterEntry(segment, held, before, at, applyObserved), next =>
+          > = Result.flatMap(afterEntry(segment, held, before, at), next =>
             Object.is(next, before)
               ? Result.succeed(next)
               : Result.mapError(admit(held, next), place => ({
