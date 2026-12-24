@@ -5,11 +5,12 @@
  * answer the model gives. There is no list of differences: the journal does
  * what the model does.
  *
- * The model's own reductions are in its header. What it calls `remembered` and
- * `honest` cannot be seen from outside; the walk carries them along, so an
- * operation runs both from a state a process remembers and after a restart.
+ * Keep the guards for restart and tampering even when the stored log looks
+ * the same. Share a replay only after comparing every concrete source's
+ * enabled actions, answers and projected successors.
  *
- * Run TS mutants: `pnpm mutate packages/metakit/test/tla-conformance.mutations.ts`
+ * Implementation mutants live in tla-conformance.mutations.ts and projection
+ * mutants in tla-conformance-journal.mutations.ts.
  */
 import { Effect, Exit, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -143,20 +144,27 @@ const seenInJournal = ({ stored, held }: World): Effect.Effect<Seen, unknown> =>
 const Count = Schema.Struct({ count: Schema.Int })
 const Written = Schema.Struct({ value: Schema.Int })
 
+type Observation =
+  | 'yes'
+  | 'refused'
+  | 'failed verification'
+  | (
+      | Journal.JournalFoldError
+      | Journal.JournalContinuityError
+      | Journal.JournalConflictError
+    )['_tag']
+
 interface Ran {
   readonly world: World
-  readonly said: 'yes' | 'no'
+  readonly said: Observation
 }
 
-/** The errors a step of the model answers "no" for; any other is a defect of the test or the journal. */
-const refusals = ['JournalFoldError', 'JournalContinuityError', 'JournalConflictError']
-
 /** `operation` run by a server that reads `read` and commits to `world`'s store. */
-const run = <A, E extends { readonly _tag: string }>(
+const run = <A, E>(
   world: World,
   read: Journal.StreamSnapshot,
   operation: Effect.Effect<A, E, Journal.JournalStore>,
-  says: (value: A) => boolean = () => true,
+  says: (value: A) => Observation = () => 'yes',
 ): Effect.Effect<Ran, E> =>
   Effect.gen(function* () {
     let { stored } = world
@@ -179,16 +187,21 @@ const run = <A, E extends { readonly _tag: string }>(
     }
     const exit = yield* Effect.result(Effect.provideService(operation, Journal.JournalStore, store))
     if (Result.isFailure(exit)) {
-      return refusals.includes(exit.failure._tag)
-        ? { world: { ...world, stored }, said: 'no' }
-        : yield* Effect.fail(exit.failure)
+      const error = exit.failure
+      if (
+        error instanceof Journal.JournalFoldError ||
+        error instanceof Journal.JournalContinuityError ||
+        error instanceof Journal.JournalConflictError
+      )
+        return { world: { ...world, stored }, said: error._tag }
+      return yield* Effect.fail(error)
     }
-    return { world: { ...world, stored }, said: says(exit.success) ? 'yes' : 'no' }
+    return { world: { ...world, stored }, said: says(exit.success) }
   })
 
 const append = (tag: 'Inc' | 'Never') => Journal.append(stream, Counter, { _tag: tag, input: {} })
-const admitted = ({ result }: { readonly result: Result.Result<unknown, unknown> }) =>
-  Result.isSuccess(result)
+const admitted = ({ result }: { readonly result: Result.Result<unknown, unknown> }): Observation =>
+  Result.isSuccess(result) ? 'yes' : 'refused'
 
 const restored = (log: Journal.JournalLog, version: string) =>
   Effect.map(Journal.restore(Journal.encode(log), LIMITS), back => ({ ...back, version }))
@@ -211,7 +224,7 @@ const tamper =
 const WRONG = 9
 const INVALID = -1
 
-const actions: Readonly<Record<string, (world: World) => Effect.Effect<Ran, unknown>>> = {
+const actions = {
   AppendAdmitted: world => run(world, world.stored, append('Inc'), admitted),
   AppendRefused: world => run(world, world.stored, append('Never'), admitted),
   Checkpoint: world => run(world, world.stored, Journal.checkpoint(stream, Counter)),
@@ -257,37 +270,90 @@ const actions: Readonly<Record<string, (world: World) => Effect.Effect<Ran, unkn
       world,
       world.stored,
       Journal.verify(stream, Counter, { budget: { steps: 100, evaluations: 1_000 } }),
-      Journal.passed,
+      report => (Journal.passed(report) ? 'yes' : 'failed verification'),
     ),
+} satisfies Record<string, (world: World) => Effect.Effect<Ran, unknown>>
+
+type Action = keyof typeof actions
+const isAction = (name: string): name is Action => Object.hasOwn(actions, name)
+
+/** The public observation for each bounded model answer. AppendRefused
+ * reads the head before it can ask the machine to refuse the command. */
+const yes = { yes: 'yes' } as const
+const readsHead = { ...yes, no: 'JournalFoldError' } as const
+const compacts = { ...yes, no: 'JournalContinuityError' } as const
+const observations: Record<Action, Partial<Record<'yes' | 'no' | 'invalidHead', Observation>>> = {
+  AppendAdmitted: readsHead,
+  AppendRefused: { no: 'refused', invalidHead: 'JournalFoldError' },
+  Checkpoint: readsHead,
+  Migrate: readsHead,
+  Compact: compacts,
+  CompactAccepting: compacts,
+  CompactAcceptingLater: yes,
+  Restart: yes,
+  Hold: yes,
+  AppendHeld: { ...yes, no: 'JournalConflictError' },
+  TamperFirstWrong: yes,
+  TamperFirstInvalid: yes,
+  TamperSecondWrong: yes,
+  TamperSecondInvalid: yes,
+  Verify: { ...yes, no: 'failed verification' },
 }
 
 interface Edge {
-  readonly action: string
   readonly to: string
   readonly seen: Seen
-  readonly said: string
+  readonly said: Observation
 }
+
+interface Source {
+  readonly key: string
+  readonly seen: Seen
+  readonly enabled: Map<Action, Edge>
+}
+
+// TLC supplies fresh records for every edge. Its function objects also carry
+// internal caches, so compare just their model fields.
+const concreteKey = (state: TlaState): string =>
+  JSON.stringify({ ...state, segs: segments(state).map(seg => Object.fromEntries(seg)) })
 
 describe('W12 item 81 Bridge A: JournalLifecycle.tla against the public Journal operations', () => {
   it('ends every step from every reachable state where the model does, with its answer', async () => {
     const graph = await stateGraph('JournalLifecycle')
-    const keyOf = (state: TlaState): string =>
-      JSON.stringify([seenInModel(state), Number(state['remembered']) >= 0])
-    const edges = new Map<string, Map<string, Edge>>()
-    for (const { from, action, to } of graph.steps) {
-      const key = keyOf(from)
-      const known = edges.get(key) ?? new Map<string, Edge>()
-      const said = String(to['said'])
-      known.set(`${action} ${said} ${keyOf(to)}`, {
-        action,
-        to: keyOf(to),
-        seen: seenInModel(to),
-        said,
-      })
-      edges.set(key, known)
-    }
-    expect(new Set(graph.steps.map(({ action }) => action))).toEqual(new Set(Object.keys(actions)))
     expect(graph.initial).toHaveLength(1)
+    const sources = new Map<string, Source>()
+    const sourceOf = (state: TlaState) => {
+      const id = concreteKey(state)
+      let source = sources.get(id)
+      if (!source) {
+        const seen = seenInModel(state)
+        const key = JSON.stringify([seen, Number(state['remembered']) >= 0, state['tampered']])
+        source = { key, seen, enabled: new Map<Action, Edge>() }
+        sources.set(id, source)
+      }
+      return source
+    }
+    const initial = sourceOf(graph.initial[0]!)
+    for (const { from, action, to } of graph.steps) {
+      if (!isAction(action)) throw new Error(`Unbound action ${action}`)
+      const answer = to['said']
+      if (answer !== 'yes' && answer !== 'no') throw new Error(`Unknown answer for ${action}`)
+      const source = sourceOf(from)
+      const target = sourceOf(to)
+      const invalid =
+        action === 'AppendRefused' && answer === 'no' && source.seen.segs.at(-1)?.start === INVALID
+      const said = observations[action][invalid ? 'invalidHead' : answer]
+      if (!said) throw new Error(`Unexpected ${answer} for ${action} from ${source.key}`)
+      if (source.enabled.has(action))
+        throw new Error(`Multiple outcomes for deterministic ${action}`)
+      source.enabled.set(action, { to: target.key, seen: target.seen, said })
+    }
+    const edges = new Map<string, Map<Action, Edge>>()
+    for (const { key, enabled } of sources.values()) {
+      const known = edges.get(key)
+      if (known) expect(enabled, `Merged states disagree at ${key}`).toEqual(known)
+      else edges.set(key, enabled)
+    }
 
     const opened = await Effect.runPromise(
       Journal.open(
@@ -298,24 +364,32 @@ describe('W12 item 81 Bridge A: JournalLifecycle.tla against the public Journal 
       ).pipe(Effect.provide(Journal.memoryStore)),
     )
     const start: World = { stored: opened, held: Option.none() }
-    expect(await Effect.runPromise(seenInJournal(start))).toEqual(seenInModel(graph.initial[0]!))
+    expect(await Effect.runPromise(seenInJournal(start))).toEqual(initial.seen)
 
-    const worlds = new Map([[keyOf(graph.initial[0]!), start]])
+    const covered = new Set<string>()
+    const worlds = new Map([[initial.key, start]])
     for (const [key, world] of worlds) {
-      for (const { action, to, seen, said } of edges.get(key)?.values() ?? []) {
+      for (const [action, { to, seen, said }] of edges.get(key)!) {
         const exit = await Effect.runPromiseExit(
           Effect.gen(function* () {
-            const ran = yield* actions[action]!(world)
+            const ran = yield* actions[action](world)
             return { ran, seen: yield* seenInJournal(ran.world) }
           }),
         )
         if (Exit.isFailure(exit)) throw new Error(`${action} from ${key}: ${String(exit.cause)}`)
         const { ran, seen: actual } = exit.value
         expect({ said: ran.said, ...actual }, `${action} from ${key}`).toEqual({ said, ...seen })
+        covered.add(`${action} ${ran.said}`)
         if (!worlds.has(to)) worlds.set(to, ran.world)
       }
     }
-    const reachable = new Set(graph.steps.flatMap(({ from, to }) => [keyOf(from), keyOf(to)]))
-    expect(worlds.size, 'every model state was reached').toBe(reachable.size)
+    expect(worlds.size, 'every model state was reached').toBe(edges.size)
+    expect(covered).toEqual(
+      new Set(
+        Object.entries(observations).flatMap(([action, answers]) =>
+          Object.values(answers).map(answer => `${action} ${answer}`),
+        ),
+      ),
+    )
   }, 120_000)
 })
