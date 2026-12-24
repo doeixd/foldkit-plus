@@ -1069,3 +1069,65 @@ Raise 61 limits and tighten 13 to their measured values. Preserve existing headr
 | `keyedStep/rolldown` | 272513 | 272853 | 340 | shared descriptor snapshot |
 | `judge/rolldown` | 155416 | 155758 | 342 | shared descriptor snapshot |
 | `judge/esbuild` | 416942 | 417273 | 331 | shared descriptor snapshot |
+
+## Collection declarations
+
+Measured 2026-12-24 with evaluation 48 at `f07036cca` against `94b75411f`. Reading the annotation alone let another parser claim the same collection behavior. The new check at collectionOrigin verifies the parser, attached descriptor and member together. History keeps the original set validator. The operation fixture now imports the annotation identity from collectionOrigin in place of pathSchemaLists.
+
+The cart, keyed step and judge use the selector from a registered check, including checks on arrays projected from keyed lists. The judge also reads the same key fields as the transition footprint through keyFields. The path, literal and standalone step have the same Rolldown sizes as before. The cold step adds 293 Brotli bytes.
+
+Raise 51 limits to measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 143888 | 144244 | 356 | collectionOrigin +3294, keyFields +936 |
+| `./abstract` | 107841 | 108125 | 284 | collectionOrigin +2894, schemaSame +54 |
+| `./aggregates` | 36854 | 37008 | 154 | collectionOrigin +1701 |
+| `./aggregates/sql` | 64015 | 64259 | 244 | collectionOrigin +1701, origin +14 |
+| `./artifact` | 121022 | 121332 | 310 | collectionOrigin +2968, keyDeclaration +791 |
+| `./fn` | 62803 | 63001 | 198 | collectionOrigin +1759 |
+| `./machine` | 136201 | 136398 | 197 | collectionOrigin +2958, keyFields +934 |
+| `./history` | 180137 | 180559 | 422 | collectionOrigin +3673, keyFields +938 |
+| `./migration` | 73471 | 73771 | 300 | collectionOrigin +3279, keyFields +934 |
+| `./inspect` | 46973 | 47112 | 139 | collectionOrigin +1467 |
+| `./interpreter` | 87906 | 88052 | 146 | collectionOrigin +1475, keyFields +928 |
+| `./compile` | 92106 | 92356 | 250 | collectionOrigin +2944, keyDeclaration +791 |
+| `./compile/stored` | 100035 | 100280 | 245 | collectionOrigin +2968, keyDeclaration +791 |
+| `./vitest` | 83594 | 84002 | 408 | collectionOrigin +3599, setHeld +744 |
+| `./graph` | 62886 | 62926 | 40 | collectionOrigin +1475, keyFields +932 |
+| `./graph/prune` | 45198 | 45325 | 127 | collectionOrigin +1475, keyFields +922 |
+| `./graph/readiness` | 73913 | 74213 | 300 | collectionOrigin +1713, keyFields +932 |
+| `./policy` | 94417 | 94568 | 151 | collectionOrigin +1701, keyFields +940 |
+| `./operation` | 49853 | 49999 | 146 | collectionOrigin +1467, keyFields +930 |
+| `./language` | 34798 | 34941 | 143 | collectionOrigin +1473 |
+| `./syntax` | 98006 | 98119 | 113 | collectionOrigin +1713, schemaSame +54 |
+| `./pairs` | 107114 | 107366 | 252 | collectionOrigin +2950, keyFields +934 |
+| `./temporal` | 173850 | 174027 | 177 | collectionOrigin +3607, keyFields +938 |
+| `./tooling` | 99959 | 100184 | 225 | collectionOrigin +1713, keyFields +938 |
+| `./tooling/verify` | 233886 | 234457 | 571 | collectionOrigin +3683, keyFields +938 |
+| `./sql` | 123242 | 123560 | 318 | collectionOrigin +3353, keyDeclaration +791 |
+| `./sql/stored` | 143915 | 144050 | 135 | collectionOrigin +2966, keyDeclaration +791 |
+| `./sql/writer` | 114509 | 114760 | 251 | collectionOrigin +2950, origin +14 |
+| `./prove` | 188538 | 188658 | 120 | collectionOrigin +3355, keyFields +938 |
+| `./conformance` | 298944 | 299377 | 433 | collectionOrigin +3683, keyFields +938 |
+| `./build` | 78198 | 78414 | 216 | collectionOrigin +1713, keyFields +934 |
+| `./path` | 27687 | 27765 | 78 | collectionOrigin +1759 |
+| `./expr` | 70094 | 70297 | 203 | collectionOrigin +1713, keyFields +932 |
+| `./transition` | 108016 | 108253 | 237 | collectionOrigin +2958, keyFields +934 |
+| `./arr` | 64055 | 64277 | 222 | collectionOrigin +2027, keyDeclaration +867 |
+| `./change` | 69249 | 69278 | 29 | collectionOrigin +1475, keyFields +932 |
+| `./keyed` | 20423 | 20532 | 109 | collectionOrigin +1286 |
+| `./kept` | 57253 | 57365 | 112 | collectionOrigin +1701 |
+| `./key` | 50305 | 50409 | 104 | collectionOrigin +1467 |
+| `./for` | 34491 | 34562 | 71 | collectionOrigin +1707 |
+| `./rec` | 45694 | 45774 | 80 | collectionOrigin +1701 |
+| `./sets` | 43449 | 43701 | 252 | collectionOrigin +2025, setHeld +321 |
+| `cold` | 71735 | 72028 | 293 | collection evidence |
+| `share` | 47258 | 47551 | 293 | collection evidence |
+| `step/rolldown` | 228448 | 229486 | 1038 | collection evidence |
+| `counter/rolldown` | 224995 | 226033 | 1038 | collection evidence |
+| `cart/rolldown` | 251749 | 252943 | 1194 | collection evidence |
+| `machine/rolldown` | 263265 | 264309 | 1044 | collection evidence |
+| `keyedStep/rolldown` | 272853 | 274221 | 1368 | collection evidence |
+| `judge/rolldown` | 155758 | 156328 | 570 | collection evidence |
+| `judge/esbuild` | 417273 | 417908 | 635 | collection evidence |
