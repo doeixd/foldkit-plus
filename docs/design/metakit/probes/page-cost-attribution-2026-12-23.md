@@ -984,3 +984,88 @@ Raise 42 limits and tighten 4 to their measured values. Preserve existing headro
 | `machine/rolldown` | 262631 | 262923 | 292 | row field evaluation |
 | `keyedStep/rolldown` | 270299 | 272513 | 2214 | row field evaluation |
 | `judge/esbuild` | 416938 | 416942 | 4 | row field evaluation |
+
+## Schema-free read snapshots
+
+Measured 2026-12-24 with evaluation 47 at `94671092a` against `412a4a46e`. The receiver probe exposed a second property read during conversion. A changing descriptor could pass the read check with one value and supply another to the evaluator. Logical conversion now shares the copy walk’s keys and descriptors through records, arrays, list claims, sets and Options. A standalone result starts its own cache once per object graph. Reusing the existing cache keeps its lifetime local to one read.
+
+The standalone step adds 339 Rolldown bytes and 339 esbuild bytes. The cold step adds 60 Brotli bytes. Path and literal uses remain unchanged.
+
+Raise 61 limits and tighten 13 to their measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 143814 | 143888 | 74 | logicalDomain +365, loweredTable +102 |
+| `./abstract` | 107659 | 107841 | 182 | logicalDomain +367, loweredTable +102 |
+| `./domain` | 36380 | 36377 | -3 | loweredTable +106 |
+| `./aggregates` | 36787 | 36854 | 67 | logicalDomain +365, loweredTable +102 |
+| `./aggregates/sql` | 64089 | 64015 | -74 | loweredTable +102 |
+| `./artifact` | 121020 | 121022 | 2 | loweredTable +102 |
+| `./fn` | 62758 | 62803 | 45 | logicalDomain +367, loweredTable +102 |
+| `./machine` | 136141 | 136201 | 60 | logicalDomain +365, loweredTable +102 |
+| `./history` | 179984 | 180137 | 153 | logicalDomain +367, loweredTable +102 |
+| `./migration` | 73427 | 73471 | 44 | logicalDomain +367, loweredTable +102 |
+| `./inspect` | 46946 | 46973 | 27 | loweredTable +102 |
+| `./interpreter` | 87789 | 87906 | 117 | logicalDomain +361, loweredTable +102 |
+| `./compile` | 92133 | 92106 | -27 | loweredTable +102 |
+| `./compile/stored` | 100017 | 100035 | 18 | loweredTable +102 |
+| `./lowered` | 26404 | 26415 | 11 | loweredTable +106 |
+| `./lowered/structured` | 5765 | 5777 | 12 | loweredTable +106 |
+| `./lowered/observed` | 12490 | 12502 | 12 | loweredTable +106 |
+| `./vitest` | 83631 | 83594 | -37 | loweredTable +102 |
+| `./graph` | 62824 | 62886 | 62 | logicalDomain +365, loweredTable +102 |
+| `./graph/prune` | 45098 | 45198 | 100 | logicalDomain +365, loweredTable +102 |
+| `./graph/readiness` | 73873 | 73913 | 40 | logicalDomain +367, loweredTable +102 |
+| `./policy` | 94328 | 94417 | 89 | logicalDomain +367, loweredTable +102 |
+| `./operation` | 49815 | 49853 | 38 | logicalDomain +365, loweredTable +102 |
+| `./syntax` | 97873 | 98006 | 133 | logicalDomain +361, loweredTable +102 |
+| `./pairs` | 107167 | 107114 | -53 | logicalDomain +367, loweredTable +102 |
+| `./temporal` | 173629 | 173850 | 221 | logicalDomain +367, loweredTable +102 |
+| `./tooling` | 100011 | 99959 | -52 | loweredTable +102 |
+| `./tooling/verify` | 233763 | 233886 | 123 | logicalDomain +369, loweredTable +102 |
+| `./sql` | 123143 | 123242 | 99 | logicalDomain +367, loweredTable +102 |
+| `./sql/stored` | 143841 | 143915 | 74 | logicalDomain +369, loweredTable +102 |
+| `./sql/writer` | 114513 | 114509 | -4 | logicalDomain +367, loweredTable +102 |
+| `./prove` | 188300 | 188538 | 238 | logicalDomain +369, loweredTable +102 |
+| `./conformance` | 298816 | 298944 | 128 | logicalDomain +369, loweredTable +102 |
+| `./build` | 78173 | 78198 | 25 | logicalDomain +365, loweredTable +102 |
+| `./node` | 19155 | 19388 | 233 | copyWalk +892, logicalDomain +369 |
+| `./path` | 27688 | 27687 | -1 | loweredTable +102 |
+| `./expr` | 70119 | 70094 | -25 | logicalDomain +365, loweredTable +102 |
+| `./transition` | 108044 | 108016 | -28 | logicalDomain +365, loweredTable +102 |
+| `./bool` | 7908 | 7937 | 29 | loweredTable +106, platform +52 |
+| `./eq` | 18659 | 18672 | 13 | loweredTable +106 |
+| `./opt` | 9096 | 9117 | 21 | loweredTable +106 |
+| `./ord` | 14862 | 14874 | 12 | loweredTable +106, platform +52 |
+| `./num` | 9939 | 9952 | 13 | loweredTable +106 |
+| `./time` | 8843 | 8894 | 51 | loweredTable +106, platform +52 |
+| `./str` | 11776 | 11788 | 12 | loweredTable +106 |
+| `./arr` | 63984 | 64055 | 71 | loweredTable +102 |
+| `./change` | 69204 | 69249 | 45 | logicalDomain +365, loweredTable +102 |
+| `./keyed` | 20428 | 20423 | -5 | loweredTable +106 |
+| `./kept` | 57196 | 57253 | 57 | logicalDomain +359, loweredTable +102 |
+| `./key` | 50295 | 50305 | 10 | loweredTable +102 |
+| `./for` | 34512 | 34491 | -21 | loweredTable +102 |
+| `./rec` | 45718 | 45694 | -24 | loweredTable +102 |
+| `./sets` | 43424 | 43449 | 25 | loweredTable +102 |
+| `cold` | 71675 | 71735 | 60 | shared descriptor snapshot |
+| `share` | 47198 | 47258 | 60 | shared descriptor snapshot |
+| `compare/rolldown` | 48199 | 48538 | 339 | shared descriptor snapshot |
+| `compare/esbuild` | 57231 | 57567 | 336 | shared descriptor snapshot |
+| `step/rolldown` | 228107 | 228448 | 341 | shared descriptor snapshot |
+| `counter/rolldown` | 224654 | 224995 | 341 | shared descriptor snapshot |
+| `cart/rolldown` | 251409 | 251749 | 340 | shared descriptor snapshot |
+| `stepAlone/rolldown` | 55806 | 56145 | 339 | shared descriptor snapshot |
+| `stepAlone/esbuild` | 64537 | 64876 | 339 | shared descriptor snapshot |
+| `load/rolldown` | 98833 | 99172 | 339 | shared descriptor snapshot |
+| `load/esbuild` | 110779 | 111122 | 343 | shared descriptor snapshot |
+| `counterLoaded/rolldown` | 94658 | 94998 | 340 | shared descriptor snapshot |
+| `counterLoaded/esbuild` | 106585 | 106928 | 343 | shared descriptor snapshot |
+| `cartLowered/rolldown` | 39512 | 39544 | 32 | shared descriptor snapshot |
+| `cartLowered/esbuild` | 40308 | 40340 | 32 | shared descriptor snapshot |
+| `keyedCartLowered/rolldown` | 56162 | 56194 | 32 | shared descriptor snapshot |
+| `keyedCartLowered/esbuild` | 57141 | 57173 | 32 | shared descriptor snapshot |
+| `machine/rolldown` | 262923 | 263265 | 342 | shared descriptor snapshot |
+| `keyedStep/rolldown` | 272513 | 272853 | 340 | shared descriptor snapshot |
+| `judge/rolldown` | 155416 | 155758 | 342 | shared descriptor snapshot |
+| `judge/esbuild` | 416942 | 417273 | 331 | shared descriptor snapshot |
