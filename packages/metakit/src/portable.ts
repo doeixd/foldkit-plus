@@ -71,3 +71,6 @@ export const scalarKey = <R>(
   if (typeof value === 'boolean') return value
   return refusals.notScalar(value)
 }
+
+/** Effect literals compare raw strings and treat the two signs of zero as one tag. */
+export const matchesTag = (left: unknown, right: unknown): boolean => left === right

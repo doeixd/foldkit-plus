@@ -7,9 +7,9 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: 'const body = valuePlanAt(current, ancestors, intersection ? shared : planAt, context)',
+        find: 'const build = () => valuePlanAt(current, ancestors, intersection ? shared : planAt, context)',
         replace:
-          "const body = valuePlanAt(current, ancestors, intersection ? shared : planAt, 'held')",
+          "const build = () => valuePlanAt(current, ancestors, intersection ? shared : planAt, 'held')",
       },
     ],
     tests,
@@ -29,7 +29,7 @@ export default [
     name: "an untagged union's writer plan keeps a key no member declares",
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/writeHoldsShape.ts',
         find: 'const closed = closes && structs.every(member => member.indexSignatures.length === 0)',
         replace: 'const closed = false',
       },
@@ -40,7 +40,7 @@ export default [
     name: "a struct with an index signature's writer plan: a closed one drops its keys",
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/writeHoldsShape.ts',
         find: 'const closed = closes && member.indexSignatures.length === 0',
         replace: 'const closed = closes',
       },

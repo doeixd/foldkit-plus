@@ -6,6 +6,7 @@
  * step time (but a union's `beside` tests, built from it at definition time)
  * and without importing keyed-list, key-codec, or set modules.
  */
+import { matchesTag } from './portable.js'
 import { Data, Option } from 'effect'
 import type { SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
@@ -36,12 +37,27 @@ import {
   projectKeyFields,
   valueBefore,
 } from './placeBefore.js'
-import { hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
+import { facts, type Facts, hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import { holdOuter, isPlainRecord, rowsToHold, type WriteHolds } from './writeHoldRun.js'
 
 export type { FieldHoldMeta } from './fieldHold.js'
 export type { WriteHolds } from './writeHoldRun.js'
+
+export const receiverOnly = (): never => {
+  throw new Node.Refusal({
+    reason: 'unsupported',
+    at: 'receiver',
+    detail: 'a recursive receiver plan is local to its receiver',
+  })
+}
+
+type Execution =
+  | HoldPhase
+  | {
+      readonly links: ReadonlyMap<SchemaAST.AST, HoldPlan | undefined>
+      readonly held: Facts<HoldPlan, Facts<object, unknown>>
+    }
 
 /**
  * Recursive Schema-driven plan for rebuilding held runtime values (`Option`,
@@ -54,6 +70,7 @@ export type { WriteHolds } from './writeHoldRun.js'
  * plan applying to any other value.
  */
 export type HoldPlan = Data.TaggedEnum<{
+  Recur: { readonly target: SchemaAST.AST }
   Absence: {
     readonly write: AbsentWrite
     readonly forms: AbsenceForms
@@ -155,6 +172,7 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
       rest.signatures.some(({ plan: inner }) => containsKeyedOrSet(inner)),
     Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
+    Recur: receiverOnly,
     Union: ({ members }) => members.some(containsKeyedOrSet),
   })
 
@@ -172,6 +190,7 @@ export const containsKeyed = (plan: HoldPlan): boolean =>
       rest.signatures.some(({ plan: inner }) => containsKeyed(inner)),
     Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
+    Recur: receiverOnly,
     Union: ({ members }) => members.some(containsKeyed),
   })
 
@@ -226,6 +245,7 @@ const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan 
             tag,
             members: members.map(([t, inner]) => [t, shiftHoldPlan(inner, prefix)] as const),
           }),
+        Recur: receiverOnly,
         Union: ({ members }) =>
           HoldPlan.Union({ members: members.map(member => shiftHoldPlan(member, prefix)) }),
       })
@@ -237,7 +257,7 @@ const applyOptionPlan = (
   beside: OptionBeside | undefined,
   before: Before,
   state: unknown,
-  phase: HoldPhase,
+  phase: Execution,
 ): unknown => {
   const previous = valueBefore(before)
   const held = isEffectOption(previous) ? previous : undefined
@@ -283,7 +303,7 @@ const applySetPlan = (
   elementPlan: Option.Option<HoldPlan>,
   before: Before,
   state: unknown,
-  phase: HoldPhase,
+  phase: Execution,
 ): unknown => {
   const source = value instanceof Set ? value : rowsToHold(value)
   if (Node.isRefusal(source)) return source
@@ -339,6 +359,7 @@ export const rowLocal = (plan: HoldPlan): boolean =>
     Set: () => false,
     Variants: () => false,
     ByVariant: () => false,
+    Recur: () => false,
     Union: () => false,
   })
 
@@ -389,7 +410,7 @@ const applyKeyedPlan = (
   fallbackOnIllTyped: boolean | undefined,
   before: Before,
   state: unknown,
-  phase: HoldPhase,
+  phase: Execution,
 ): unknown => {
   const previous = valueBefore(before)
   const alreadyKeyed =
@@ -466,7 +487,7 @@ const applyArrayPlan = (
   rest: Option.Option<HoldPlan>,
   before: Before,
   state: unknown,
-  phase: HoldPhase,
+  phase: Execution,
 ): unknown => {
   const rows = rowsToHold(value)
   if (rows === undefined) return value
@@ -509,7 +530,7 @@ const applyFieldsPlan = (
   closed: boolean,
   before: Before,
   state: unknown,
-  phase: HoldPhase,
+  phase: Execution,
 ): unknown => {
   if (
     value === null ||
@@ -576,7 +597,35 @@ export const applyHoldPlan = (
   plan: HoldPlan,
   before: Before,
   state?: unknown,
-  phase: HoldPhase = 'place',
+  phase: Execution = 'place',
+): unknown => {
+  // A receiver starts from one isolated acyclic snapshot. The same child
+  // may occur at many positions, including under different declarations.
+  if (
+    typeof phase === 'string' ||
+    value === null ||
+    typeof value !== 'object' ||
+    before !== NothingStood
+  )
+    return holdAt(value, plan, before, state, phase)
+  let held = phase.held.get(plan)
+  if (held === undefined) {
+    held = facts()
+    phase.held.set(plan, held)
+  }
+  const prior = held.get(value)
+  if (prior !== undefined) return prior
+  const result = holdAt(value, plan, before, state, phase)
+  held.set(value, result)
+  return result
+}
+
+const holdAt = (
+  value: unknown,
+  plan: HoldPlan,
+  before: Before,
+  state: unknown,
+  phase: Execution,
 ): unknown =>
   HoldPlan.$match(plan, {
     Absence: ({ write, forms, inner }) =>
@@ -607,13 +656,13 @@ export const applyHoldPlan = (
     Variants: ({ tag, members }) => {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
       const currentTag = (value as Readonly<Record<string, unknown>>)[tag]
-      const matched = members.find(([each]) => Object.is(each, currentTag))
+      const matched = members.find(([each]) => matchesTag(each, currentTag))
       if (matched === undefined) return value
       const prevRaw = readable(valueBefore(before))
       const samePrev =
         prevRaw !== null &&
         typeof prevRaw === 'object' &&
-        Object.is((prevRaw as Readonly<Record<string, unknown>>)[tag], currentTag)
+        matchesTag((prevRaw as Readonly<Record<string, unknown>>)[tag], currentTag)
           ? heldBefore(prevRaw)
           : NothingStood
       return applyHoldPlan(value, matched[1], samePrev, state, phase)
@@ -624,8 +673,18 @@ export const applyHoldPlan = (
       const union = holder.value
       if (union === null || typeof union !== 'object' || !Object.hasOwn(union, tag)) return value
       const currentTag = (union as Readonly<Record<string, unknown>>)[tag]
-      const matched = members.find(([each]) => Object.is(each, currentTag))
+      const matched = members.find(([each]) => matchesTag(each, currentTag))
       return matched === undefined ? value : applyHoldPlan(value, matched[1], before, state, phase)
+    },
+    Recur: ({ target }) => {
+      const body = typeof phase === 'string' ? undefined : phase.links.get(target)
+      return body === undefined
+        ? new Node.Refusal({
+            reason: 'unsupported',
+            at: 'receiver',
+            detail: 'unbound recursive reference',
+          })
+        : applyHoldPlan(value, body, before, state, phase)
     },
     Union: ({ members }) => {
       for (const member of members) {
@@ -641,6 +700,7 @@ export const planHoldsOption = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
     Option: () => true,
     Absence: ({ inner }) => Option.exists(inner, planHoldsOption),
+    Recur: receiverOnly,
     Union: ({ members }) => members.some(planHoldsOption),
     Keyed: () => false,
     Set: () => false,
@@ -811,6 +871,7 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
       tag,
       members: members.map(([t, inner]) => [t, of(inner)] as const),
     }),
+    Recur: receiverOnly,
     Union: ({ members }): HoldPlanDescriptor => ({ _tag: 'Union', members: members.map(of) }),
   })
 }

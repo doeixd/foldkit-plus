@@ -1,13 +1,14 @@
 /**
  * What a write of `null` stores at a place, from the forms of absence its
  * Schema admits (`absenceShape.declaredFormsOf`), what a null write stores there
- * (`absenceShape.absentWriteOf`) and what the place holds: the one decision
+ * (`absentWriteOf`) and what the place holds: the one decision
  * every writer takes. A leaf that keeps no Schema parser, so every writer
  * of the hold plan (`writeHolds.ts`: a step, `Path.set`, `Arr.with`) runs
  * the same; so too where a union holds an `Option` beside other members
  * (`storedInside`), whose tests read the members' ASTs (`typeAdmits`).
  */
-import { Option, type SchemaAST } from 'effect'
+import { flatUnion } from './schemaUnion.js'
+import { Option, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { Absent } from './absent.js'
 import { Refusal } from './nodeOps.js'
@@ -49,6 +50,30 @@ export const writtenForm = (taken: AbsenceForms): AbsentWrite | undefined => {
   if (taken.omitted) return 'omit'
   if (taken.undefined) return 'undefined'
   return undefined
+}
+
+/**
+ * What a write of logical `null` stores at a place of `ast` (`AbsentWrite`): the
+ * first form its Schema surely takes, and else one its states may hold. A
+ * declaration that is no `Option` and takes no `null` keeps it, for that Schema
+ * to refuse.
+ */
+export const absentWriteOf = (
+  ast: SchemaAST.AST,
+  taken: AbsenceForms,
+  held: AbsenceForms,
+): AbsentWrite => {
+  const written = writtenForm(taken)
+  if (written !== undefined) return written
+  if (held.null) return 'null'
+  if (held.undefined) return 'undefined'
+  return some(
+    flatUnion(ast),
+    member =>
+      SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isDeclaration(member),
+  )
+    ? 'null'
+    : 'refused'
 }
 
 /** Whether `value` names an `AbsentWrite`, as a decoded plan's descriptor gives one. */

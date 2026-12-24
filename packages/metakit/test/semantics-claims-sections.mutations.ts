@@ -32,14 +32,14 @@ export default [
   edit(
     'a write to a field the held variant lacks goes through',
     'writeStepChecks.ts',
-    'if (some(allowed, tag => same(tag, variant))) continue',
+    'if (some(allowed, tag => matchesTag(tag, variant))) continue',
     'continue',
     [readers, step],
   ),
   edit(
     'a tag written alone to another variant goes through',
     'writeStepChecks.ts',
-    'if (Option.isSome(held) && !same(held.value, value)) {',
+    'if (Option.isSome(held) && !matchesTag(held.value, value)) {',
     'if (false) {',
     [readers, step],
   ),

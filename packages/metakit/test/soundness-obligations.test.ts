@@ -160,7 +160,8 @@ describe('the hold plan of a write', () => {
     return Option.getOrThrow(Option.fromUndefinedOr(holds ?? optionHold))
   }
 
-  const kinds: Readonly<Record<HoldPlan['_tag'], true>> = {
+  // Recursive links belong to local receivers and must never enter a stored write.
+  const kinds: Readonly<Record<Exclude<HoldPlan['_tag'], 'Recur'>, true>> = {
     Absence: true,
     Option: true,
     Keyed: true,
@@ -175,7 +176,7 @@ describe('the hold plan of a write', () => {
   const tagsIn = (plan: unknown): void => {
     if (typeof plan !== 'object' || plan === null) return
     const tag: unknown = Reflect.get(plan, '_tag')
-    if (typeof tag === 'string' && Object.hasOwn(kinds, tag)) seen.add(tag)
+    if (typeof tag === 'string' && (Object.hasOwn(kinds, tag) || tag === 'Recur')) seen.add(tag)
     for (const [name, part] of partsOf(plan)) if (name !== 'of') tagsIn(part)
   }
 
@@ -189,7 +190,7 @@ describe('the hold plan of a write', () => {
     },
   )
 
-  it('is met above in every kind there is', () => {
+  it('covers every writable kind and contains no receiver links', () => {
     expect([...seen].sort()).toEqual(Object.keys(kinds).sort())
   })
 

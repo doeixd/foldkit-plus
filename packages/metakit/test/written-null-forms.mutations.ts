@@ -79,9 +79,9 @@ export default [
     edits: [
       {
         file: planFile,
-        find: '    : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))',
+        find: '    : withAbsence(ast, body, Option.isSome(optionTargetInner(current)), context)',
         replace:
-          "    : context === 'patch' ? body : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))",
+          "    : context === 'patch' ? body : withAbsence(ast, body, Option.isSome(optionTargetInner(current)), context)",
       },
     ],
     tests,

@@ -17,7 +17,21 @@ import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
  * `Schema.Class`, since a retained Schema node cannot show what its callback
  * validated. A Schema that holds one is declined where it is bound.
  */
-export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
+export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> =>
+  decodedProblem(SchemaAST.toType(ast), node => {
+    if (!SchemaAST.isDeclaration(node) || node.typeParameters.length === 0) return Option.none()
+    const name = priorAt(node.annotations, 'identifier')
+    return Option.some(
+      `holds a declaration${typeof name === 'string' ? ` (${name})` : ''} whose parameters the whole check cannot walk`,
+    )
+  })
+
+/** Visit the decoded form a copy can enter, including the insides of maps and classes.
+ * Check each struct and any declaration whose members the copy cannot inspect. */
+export const decodedProblem = (
+  type: SchemaAST.AST,
+  inspect: (node: SchemaAST.Objects | SchemaAST.Declaration) => Option.Option<string>,
+): Option.Option<string> => {
   const seen = marks()
   const visit = (node: SchemaAST.AST): Option.Option<string> => {
     if (seen.has(node)) return Option.none()
@@ -38,11 +52,11 @@ export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
       if (Option.isSome(hidden)) return visit(hidden.value)
       const fields = classFields(node)
       if (Option.isSome(fields)) return visit(fields.value)
-      if (node.typeParameters.length === 0) return Option.none()
-      const name = priorAt(node.annotations, 'identifier')
-      return Option.some(
-        `holds a declaration${typeof name === 'string' ? ` (${name})` : ''} whose parameters the whole check cannot walk`,
-      )
+      return inspect(node)
+    }
+    if (SchemaAST.isObjects(node)) {
+      const problem = inspect(node)
+      if (Option.isSome(problem)) return problem
     }
     const children: ReadonlyArray<SchemaAST.AST> = SchemaAST.isObjects(node)
       ? concat(
@@ -60,5 +74,5 @@ export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
     }
     return Option.none()
   }
-  return visit(SchemaAST.toType(ast))
+  return visit(type)
 }

@@ -6,6 +6,9 @@
  * asks the same question of the state Schema: `variantChecks` says, for a
  * target, which tags the union at each place may hold for the write to go.
  */
+import { matchesTag } from './portable.js'
+import { tagsOfStructs, type Tagged } from './variantTags.js'
+import { propertyOf } from './schemaAdmits.js'
 import { declaredAt, type Declared } from './indexSignatures.js'
 import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
@@ -98,14 +101,6 @@ const stateGuardVerdict = (node: Node.Node, stateName: string): boolean | undefi
 export const impossibleInState = (node: Node.Node, stateName: string): boolean =>
   stateGuardVerdict(node, stateName) === false
 
-/** A union of structs, each declaring the field `tag` as a literal of its own. */
-export interface Tagged {
-  readonly members: ReadonlyArray<SchemaAST.Objects>
-  readonly tag: string
-  /** Each member's tag, in the members' order. */
-  readonly tags: ReadonlyArray<VariantTag>
-}
-
 /** Stored tags compare exactly. A term or a database sees only well-formed text. */
 export const collapsedTextTags = ({ tags }: Tagged): Option.Option<readonly [string, string]> => {
   const stored = new Map<string, string>()
@@ -119,21 +114,6 @@ export const collapsedTextTags = ({ tags }: Tagged): Option.Option<readonly [str
   return Option.none()
 }
 
-const literalOf = (ast: SchemaAST.AST): Option.Option<VariantTag> =>
-  SchemaAST.isLiteral(ast) &&
-  !SchemaAST.isOptional(ast) &&
-  (typeof ast.literal === 'string' ||
-    typeof ast.literal === 'number' ||
-    typeof ast.literal === 'boolean')
-    ? Option.some(ast.literal)
-    : Option.none()
-
-const propertyOf = (
-  member: SchemaAST.Objects,
-  name: string,
-): Option.Option<SchemaAST.PropertySignature> =>
-  Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
-
 /**
  * `members` as a tagged union: every one a struct with no index signature,
  * and a field each declares, required, as a literal no other member's is.
@@ -141,28 +121,12 @@ const propertyOf = (
  */
 export const taggedUnion = (members: ReadonlyArray<SchemaAST.AST>): Option.Option<Tagged> => {
   const structs = members.filter(SchemaAST.isObjects)
-  const [first] = structs
   if (
-    first === undefined ||
-    structs.length < 2 ||
     structs.length !== members.length ||
     structs.some(member => member.indexSignatures.length > 0)
-  ) {
-    return Option.none()
-  }
-  const names = first.propertySignatures.flatMap(prop =>
-    typeof prop.name === 'string' ? [prop.name] : [],
   )
-  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
-  for (const tag of ordered) {
-    const tags = structs.flatMap(member =>
-      Option.toArray(Option.flatMap(propertyOf(member, tag), prop => literalOf(prop.type))),
-    )
-    if (tags.length === structs.length && new Set(tags).size === tags.length) {
-      return Option.some({ members: structs, tag, tags })
-    }
-  }
-  return Option.none()
+    return Option.none()
+  return tagsOfStructs(structs)
 }
 
 /**
@@ -240,18 +204,18 @@ const mergeBranches = (
     const allTags: Array<VariantTag> = []
     for (const each of matched) {
       for (const value of each.allowed) {
-        if (!allowed.some(seen => Object.is(seen, value))) allowed.push(value)
+        if (!allowed.some(seen => matchesTag(seen, value))) allowed.push(value)
       }
       for (const value of each.allTags) {
-        if (!allTags.some(seen => Object.is(seen, value))) allTags.push(value)
+        if (!allTags.some(seen => matchesTag(seen, value))) allTags.push(value)
       }
     }
     // Soundness: no merged allowed tag may be a disallowed tag of another surviving branch.
     for (const each of matched) {
       const disallowed = each.allTags.filter(
-        value => !each.allowed.some(ok => Object.is(ok, value)),
+        value => !each.allowed.some(ok => matchesTag(ok, value)),
       )
-      if (disallowed.some(bad => allowed.some(ok => Object.is(ok, bad)))) return conflict()
+      if (disallowed.some(bad => allowed.some(ok => matchesTag(ok, bad)))) return conflict()
     }
     merged.push({ ...check, allowed, allTags })
   }
@@ -286,8 +250,8 @@ const walkDeclarations = (
       const prior = checks[index]!
       checks[index] = {
         ...prior,
-        allowed: prior.allowed.filter(tag => check.allowed.some(other => Object.is(tag, other))),
-        allTags: prior.allTags.filter(tag => check.allTags.some(other => Object.is(tag, other))),
+        allowed: prior.allowed.filter(tag => check.allowed.some(other => matchesTag(tag, other))),
+        allTags: prior.allTags.filter(tag => check.allTags.some(other => matchesTag(tag, other))),
       }
     }
   }

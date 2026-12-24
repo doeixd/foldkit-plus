@@ -9,6 +9,8 @@
  * A part these questions find no plain form for is refused through the
  * `refuse` the caller passes: this module belongs to no target.
  */
+import { matchesTag } from '../portable.js'
+import { literalTagOf } from '../variantTags.js'
 import { Array as Arr, Option, SchemaAST } from 'effect'
 import { optionInner } from '../absenceShape.js'
 import { checkOf } from '../checkOf.js'
@@ -21,7 +23,7 @@ import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
 import { absenceKinds } from '../absenceWrite.js'
-import { HoldPlan, planHoldsOption, planOfEvery } from '../writeHolds.js'
+import { receiverOnly, HoldPlan, planHoldsOption, planOfEvery } from '../writeHolds.js'
 import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
@@ -63,7 +65,8 @@ const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places
     if (!SchemaAST.isObjects(member)) return false
     const prop = member.propertySignatures.find(p => p.name === tag)
     return (
-      prop !== undefined && SchemaAST.isLiteral(prop.type) && Object.is(prop.type.literal, tagValue)
+      prop !== undefined &&
+      Option.exists(literalTagOf(prop.type), literal => matchesTag(literal, tagValue))
     )
   })
   return matched.length > 0 ? matched : asts
@@ -81,6 +84,7 @@ const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
       (!known.has(field) && Option.exists(rest.at(field), planHoldsOption)),
     Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
+    Recur: receiverOnly,
     Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
   })
 
@@ -207,6 +211,7 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
         ([variantTag, inner]) => [variantTag, printableHoldPlan(inner, refuse, asts)] as const,
       ),
     }),
+    Recur: () => refuse('a recursive receiver plan'),
     Union: ({ members }): Lowered.Plan => ({
       _tag: 'Union',
       members: members.map(member => printableHoldPlan(member, refuse, asts)),
@@ -315,7 +320,7 @@ const transitionHeld = (
 /** The Held fact of a transition, read against its own state Schema. */
 export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
   id: 'metakit.held.transition',
-  version: 2,
+  version: 3,
   of: transition =>
     transitionHeld(
       transition,
@@ -332,7 +337,7 @@ interface MachineHeld {
 export const heldOfMachine = fact<Machine<unknown, Readonly<Record<string, unknown>>>, MachineHeld>(
   {
     id: 'metakit.held.machine',
-    version: 2,
+    version: 3,
     of: machine => {
       const state = Option.some(machine.stateSchema.ast)
       const arms = new Map<AnyTransition, TransitionHeld>()
@@ -460,6 +465,6 @@ const exprHeld = (node: Node.Node): ExprHeld => {
 /** The Held fact of an expression. */
 export const heldOfExpr = fact<Node.Node, ExprHeld>({
   id: 'metakit.held.expr',
-  version: 2,
+  version: 3,
   of: exprHeld,
 })

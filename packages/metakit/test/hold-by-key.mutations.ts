@@ -9,13 +9,13 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'a tagged record ignores the declaring variant',
-    'writeHoldsShape.ts',
+    'variantTags.ts',
     'if (first === undefined || structs.length < 2)',
     'if (first === undefined || structs.length < 2 || structs.some(s => s.indexSignatures.length > 0))',
   ),
   mutation(
     'an untagged record loses the shared rest',
-    'writeHoldsOf.ts',
+    'writeHoldsShape.ts',
     "HoldPlan.$is('Fields')(common.value)",
     'false',
   ),

@@ -19,7 +19,7 @@ import { isTable } from '../src/keyedTable.js'
 import { heldOfMachine, heldOfTransition, type TransitionHeld } from '../src/passes/held.js'
 import * as Pipeline from '../src/passes/pipeline.js'
 import type { Transition as TransitionOf } from '../src/transitionShape.js'
-import { HoldPlan } from '../src/writeHolds.js'
+import { receiverOnly, HoldPlan } from '../src/writeHolds.js'
 
 const Item = Schema.Struct({ id: Schema.String, note: Schema.Option(Schema.String) })
 const Shape = Schema.Union([
@@ -138,6 +138,7 @@ const tagOf = (value: unknown, tag: string): unknown =>
 /** Where `value` breaks what `plan` says it holds; `state` is the whole state, for `ByVariant`. */
 const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<string> =>
   HoldPlan.$match(plan, {
+    Recur: receiverOnly,
     Absence: ({ inner }) =>
       value === null || Option.isNone(inner) ? Option.none() : breaks(inner.value, value, state),
     Option: ({ inner, onlyIfOption }) => {
@@ -193,6 +194,7 @@ const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<s
 const countShapes = (plan: HoldPlan, seen: Map<HoldPlan['_tag'], number>): void => {
   seen.set(plan._tag, (seen.get(plan._tag) ?? 0) + 1)
   HoldPlan.$match(plan, {
+    Recur: receiverOnly,
     Absence: ({ inner }) => Option.map(inner, each => countShapes(each, seen)),
     Option: ({ inner }) => Option.map(inner, each => countShapes(each, seen)),
     Keyed: ({ row }) => Option.map(row, each => countShapes(each, seen)),

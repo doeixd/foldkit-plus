@@ -28,7 +28,7 @@ export default [
     name: 'a declared symbol is not among the known keys, so the plan leaves it out',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/writeHoldsShape.ts',
         find: '  const known = declaredKeys(member.propertySignatures.map(property => property.name))',
         replace:
           "  const known = declaredKeys(member.propertySignatures.flatMap(property => typeof property.name === 'string' ? [property.name] : []))",

@@ -126,7 +126,7 @@ export const shapeOnce = (): OwnShape => {
  * read once (`fieldOnce`), each value a path ends at copied once, remembered
  * by the value it was given.
  */
-export const reading = (knownRows = false): Copying => ({
+export const reading = (knownRows = false): Copying & { readonly reads: Reads } => ({
   fresh: marks(),
   open: marks(),
   wholes: facts(),
@@ -221,6 +221,13 @@ export type Kinds = <G, S>(
   state: Copying,
 ) => unknown
 
+/** A detached graph can share one snapshot while each distinct guide still checks it. */
+export type CopyMemo<G> = (
+  guide: G,
+  source: object,
+  visit: (snapshot: object) => unknown,
+) => unknown
+
 /** A copy of `value` under `guide`, or the `Stop` that refuses it (`walkWith`). */
 export type Walk = <G, S>(
   side: Guide<G, S>,
@@ -228,6 +235,7 @@ export type Walk = <G, S>(
   value: unknown,
   earlier: unknown,
   state: Copying,
+  memo?: CopyMemo<G>,
 ) => unknown
 
 /**
@@ -237,28 +245,31 @@ export type Walk = <G, S>(
  * `earlier` did not.
  */
 export const walkWith = (others: Kinds): Walk => {
-  const walk: Walk = (side, guide, value, earlier, state) => {
+  const walk: Walk = (side, guide, value, earlier, state, memo) => {
     if (typeof value === 'function')
-      return state.reads === undefined ? new Stop([], 'a function') : value
-    if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value
+      return state.reads === undefined || state.apart ? new Stop([], 'a function') : value
+    if (!isObject(value) || (memo === undefined && (made.has(value) || state.fresh.has(value))))
+      return value
     // A reader in lazy mode runs no caller's code while it reads, so a value a copy made holds still.
-    if (state.reads !== undefined && ours.has(value)) return value
+    if (state.reads !== undefined && !state.apart && ours.has(value)) return value
     const known = state.wholes?.get(value)
     if (known !== undefined) return known
     if (state.open.has(value)) return new Stop([], 'a value that holds itself')
     state.open.add(value)
     try {
       const copy: Copy<typeof guide> = (below, part, before) =>
-        walk(side, below, part, before, state)
-      const out = objectCopy(
-        side,
-        guide,
-        value,
-        isObject(earlier) && made.has(earlier) ? earlier : undefined,
-        copy,
-        state,
-        others,
-      )
+        walk(side, below, part, before, state, memo)
+      const visit = (snapshot: object) =>
+        objectCopy(
+          side,
+          guide,
+          snapshot,
+          isObject(earlier) && made.has(earlier) ? earlier : undefined,
+          copy,
+          state,
+          others,
+        )
+      const out = memo === undefined ? visit(value) : memo(guide, value, visit)
       state.wholes?.set(value, out)
       return out
     } catch {
@@ -323,7 +334,7 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
  * element, a kept view) still finds the caller's object.
  */
 const sharedAsRead = (value: object, state: Copying): boolean =>
-  state.reads !== undefined || ours.has(value)
+  (state.reads !== undefined && !state.apart) || ours.has(value)
 
 /** A data property's value, or the `Stop` of an accessor or a property no decoded value holds (not enumerable). */
 const dataOf = <S>(
@@ -405,10 +416,9 @@ const recordCopy = <G, S>(
   }
   // A frozen copy whose parts read the same is that copy.
   state.reads?.snapshots?.set(value, out)
-  if (same) return value
   const unowned = side.inherited(guide, out)
   if (unowned !== undefined) return new Stop<S>([unowned], undefined)
-  return keep(out, deep, state)
+  return same ? value : keep(out, deep, state)
 }
 
 const arrayCopy = <G, S>(

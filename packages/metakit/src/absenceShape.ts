@@ -6,36 +6,12 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { collectionParser, ownValue } from './collectionOrigin.js'
-import { leftOut, writtenForm, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
+import { leftOut, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
 import { append, some } from './platform.js'
 
+import { hasPassed, unwrapSuspend, flatUnion, type Passed } from './schemaUnion.js'
+export { hasPassed, flatUnion, type Passed } from './schemaUnion.js'
 export { leftOut, type AbsenceForms, type AbsentWrite }
-
-/** The Suspend nodes a walk has passed, newest first: a chain read by loop, so no collection's method is called. */
-export interface Passed {
-  readonly node: SchemaAST.AST
-  readonly before: Passed | undefined
-}
-
-export const hasPassed = (passed: Passed | undefined, node: SchemaAST.AST): boolean => {
-  for (let at = passed; at !== undefined; at = at.before) if (at.node === node) return true
-  return false
-}
-
-/** `ast` with its Suspend layers unwrapped (a cycle stops at the node it returns to), and the Suspends passed. */
-const unwrapSuspend = (
-  ast: SchemaAST.AST,
-  seen: Passed | undefined,
-): { readonly ast: SchemaAST.AST; readonly seen: Passed | undefined } => {
-  let current = ast
-  let passed = seen
-  while (SchemaAST.isSuspend(current)) {
-    if (hasPassed(passed, current)) break
-    passed = { node: current, before: passed }
-    current = current.thunk()
-  }
-  return { ast: current, seen: passed }
-}
 
 /** `ast` past the Suspends it is under; `ast` itself where one of them carries a check, which what is under does not say. */
 export const opened = (ast: SchemaAST.AST): SchemaAST.AST => {
@@ -55,22 +31,6 @@ export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
     ? Option.some(current.typeParameters[0]!)
     : Option.none()
 }
-
-/** Its answer for a member, which most Schemas are, is a list written whole: that costs a twentieth of one `append` builds. */
-const flattened = (ast: SchemaAST.AST, seen: Passed | undefined): ReadonlyArray<SchemaAST.AST> => {
-  const { ast: current, seen: passed } = unwrapSuspend(ast, seen)
-  if (!SchemaAST.isUnion(current)) return [current]
-  const out: Array<SchemaAST.AST> = []
-  const types = current.types
-  for (let at = 0, length = types.length; at < length; at++) {
-    const members = flattened(types[at]!, passed)
-    for (let each = 0, count = members.length; each < count; each++) append(out, members[each]!)
-  }
-  return out
-}
-
-export const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  flattened(ast, undefined)
 
 const isNullish = (member: SchemaAST.AST): boolean =>
   SchemaAST.isNull(member) || SchemaAST.isUndefined(member)
@@ -110,30 +70,6 @@ export const declaredFormsOf = (
     },
     shape,
   }
-}
-
-/**
- * What a write of logical `null` stores at a place of `ast` (`AbsentWrite`): the
- * first form its Schema surely takes, and else one its states may hold. A
- * declaration that is no `Option` and takes no `null` keeps it, for that Schema
- * to refuse.
- */
-export const absentWriteOf = (
-  ast: SchemaAST.AST,
-  taken: AbsenceForms,
-  held: AbsenceForms,
-): AbsentWrite => {
-  const written = writtenForm(taken)
-  if (written !== undefined) return written
-  if (held.null) return 'null'
-  if (held.undefined) return 'undefined'
-  return some(
-    flatUnion(ast),
-    member =>
-      SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isDeclaration(member),
-  )
-    ? 'null'
-    : 'refused'
 }
 
 /** How `ast` holds an `Option`, and what remains once every `Option`, `Null` and `Undefined` layer is stripped. */

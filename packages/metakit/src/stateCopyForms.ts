@@ -18,6 +18,8 @@ import {
 } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { signaturesOf } from './indexSignatures.js'
+import type { CopyMemo } from './copyWalk.js'
+import { directShape } from './plainOption.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
 import {
@@ -31,7 +33,6 @@ import {
   filter,
   find,
   includes,
-  ownKeys,
   protoOf,
   put,
   same,
@@ -175,13 +176,18 @@ const effectGuide: Guide<Nodes, Segment> = {
 }
 
 /** The keys of `value`'s own properties, where they are exactly `keys`. */
-const ownExactly = (value: object, keys: ReadonlyArray<PropertyKey>): boolean => {
-  const own = ownKeys(value)
-  return own.length === keys.length && every(own, key => includes(keys, key))
-}
+const ownExactly = (
+  value: object,
+  keys: ReadonlyArray<PropertyKey>,
+  shape = directShape,
+): boolean => sameKeys(shape.ownKeys(value), keys)
 
-const dataAt = (value: object, key: PropertyKey): { readonly value: unknown } | undefined => {
-  const descriptor = descriptorOf(value, key)
+const dataAt = (
+  value: object,
+  key: PropertyKey,
+  shape = directShape,
+): { readonly value: unknown } | undefined => {
+  const descriptor = shape.descriptor(value, key)
   return descriptor !== undefined && hasOwn(descriptor, 'value')
     ? { value: descriptor.value }
     : undefined
@@ -196,13 +202,15 @@ const optionCopy = (
   state: Copying,
 ): unknown => {
   if (proto === noneProto) {
-    if (!ownExactly(value, [])) return new Stop<Segment>([], undefined)
+    if (!ownExactly(value, [], state.reads?.shape)) return new Stop<Segment>([], undefined)
     // A `None` of the copy's own, frozen and `made`, as the lowered copy keeps one: Effect's
     // shared `Option.none()` can be given an own key by anyone, so a state holding it would never
     // be `made` and every step would check it again whole.
     return ours.has(value) ? value : keep(noneOf(), true, state)
   }
-  const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined
+  const held = ownExactly(value, ['value'], state.reads?.shape)
+    ? dataAt(value, 'value', state.reads?.shape)
+    : undefined
   // An `Option` is named through the value it holds.
   if (held === undefined) return new Stop<Segment>([], undefined)
   const inner = gathered(declarationsOf(nodes), optionInner)
@@ -322,19 +330,10 @@ const inheritsFrom = (proto: object, ancestor: object): boolean => {
 }
 
 /**
- * A `Schema.Class` instance's copy, by its place's declaration: the class
- * and its fields are those the declaration teaches, never a class found by
- * the instance's prototype (which a caller's subclass, its static `ast` or
- * its constructor would answer for). The instance's prototype must be
- * exactly the prototype Effect's own build of that class gives: a
- * subclass's instance is refused, named. Its own properties are read once,
- * copied under the declaration's fields, and built into an instance by
- * Effect's own decode of the class (its checks left to the whole check). An
- * instance whose own properties its rebuild does not hold, the same, is
- * refused: it held state its fields do not give. State the class keeps
- * where no property shows it (`#private`) is what its constructor makes
- * from the fields; its methods can change it later, so the copy is frozen
- * but never trusted, and is checked again at every step.
+ * Rebuild a class through its declaration. Only the exact prototype and
+ * the declared fields may survive. Private state is what the constructor
+ * makes from those fields, so the resulting instance is never trusted
+ * beyond a step.
  */
 const classCopy = (
   nodes: Nodes,
@@ -369,11 +368,12 @@ const classCopy = (
   const input: Record<PropertyKey, unknown> = {}
   let unchanged = ours.has(value)
   const declares = (key: PropertyKey): boolean => fieldOf(key).guide.length > 0
-  const keys = builtKeys(value, proto, declares)
+  const shape = state.reads?.shape ?? directShape
+  const keys = builtKeys(value, proto, declares, shape)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     const { guide, segment } = fieldOf(key)
-    const descriptor = descriptorOf(value, key)
+    const descriptor = shape.descriptor(value, key)
     if (
       descriptor === undefined ||
       !hasOwn(descriptor, 'value') ||
@@ -400,7 +400,7 @@ const classCopy = (
   if (
     protoOf(rebuilt) !== proto ||
     !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||
-    !constructedAlike(value, rebuilt, proto, declares) ||
+    !constructedAlike(value, rebuilt, proto, declares, shape) ||
     !sameAt(rebuilt, input, keys)
   )
     return unrebuilt(proto)
@@ -425,10 +425,11 @@ const builtKeys = (
   value: object,
   proto: object,
   declares: (key: PropertyKey) => boolean,
+  shape = directShape,
 ): ReadonlyArray<PropertyKey> => {
-  const keys = ownKeys(value)
+  const keys = shape.ownKeys(value)
   if (!inheritsFrom(proto, errorProto)) return keys
-  return filter(keys, key => descriptorOf(value, key)?.enumerable === true || declares(key))
+  return filter(keys, key => shape.descriptor(value, key)?.enumerable === true || declares(key))
 }
 
 /** Whether `key` of an instance of the class at `proto` is a field it declares that its `Error` construction sets, not enumerable (a `message`, a `cause`). */
@@ -448,11 +449,12 @@ const constructedAlike = (
   rebuilt: object,
   proto: object,
   declares: (key: PropertyKey) => boolean,
+  shape = directShape,
 ): boolean =>
   every(
-    ownKeys(value),
+    shape.ownKeys(value),
     key =>
-      descriptorOf(value, key)?.enumerable === true ||
+      shape.descriptor(value, key)?.enumerable === true ||
       constructs(proto, key, declares) ||
       (inheritsFrom(proto, errorProto) && descriptorOf(rebuilt, key)?.enumerable === false),
   )
@@ -503,4 +505,5 @@ export const copyUnder = (
   value: unknown,
   earlier: unknown,
   state: Copying,
-): unknown => copyOf(effectGuide, flat([ast]), value, earlier, state)
+  memo?: CopyMemo<Nodes>,
+): unknown => copyOf(effectGuide, flat([ast]), value, earlier, state, memo)

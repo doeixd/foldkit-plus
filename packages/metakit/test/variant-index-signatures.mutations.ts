@@ -22,12 +22,12 @@ export default [
   ),
   change(
     'admit every variant that the first signature permits',
-    'prior.allowed.filter(tag => check.allowed.some(other => Object.is(tag, other)))',
+    'prior.allowed.filter(tag => check.allowed.some(other => matchesTag(tag, other)))',
     'prior.allowed',
   ),
   change(
     'treat a tag excluded by another signature as a possible conflicting variant',
-    'prior.allTags.filter(tag => check.allTags.some(other => Object.is(tag, other)))',
+    'prior.allTags.filter(tag => check.allTags.some(other => matchesTag(tag, other)))',
     'prior.allTags',
   ),
   change(

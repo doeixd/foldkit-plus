@@ -3,6 +3,7 @@
  * checks a write makes of a union's variant, and the outcomes the step gives
  * for a guard that is not true, a refusal, and a row machine's own step.
  */
+import { matchesTag } from './portable.js'
 import {
   ABSENT,
   Blocked,
@@ -135,7 +136,7 @@ export const keepsTag = (
   tag: string,
 ): void => {
   const held = heldTag(before, at, tag)
-  if (held !== undefined && !same(held.tag, value))
+  if (held !== undefined && !matchesTag(held.tag, value))
     throw new Blocked(
       target,
       `changes the variant of "${format(at)}" from ${shown(held.tag)} to ${shown(value)}: write the whole value`,
@@ -151,7 +152,7 @@ export const variant = (
   allowed: ReadonlyArray<unknown>,
 ): void => {
   const held = heldTag(before, at, tag)
-  if (held === undefined || some(allowed, each => same(each, held.tag))) return
+  if (held === undefined || some(allowed, each => matchesTag(each, held.tag))) return
   let names = ''
   for (let each = 0; each < allowed.length; each++)
     names += `${each === 0 ? '' : ', '}${asJson(allowed[each])}`

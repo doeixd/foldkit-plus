@@ -7,46 +7,10 @@
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from './absenceShape.js'
 import { declaredKeys } from './holdPlanParts.js'
-import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
-import type { VariantTag } from './transitionShape.js'
+import { unwrapSuspend } from './schemaAdmits.js'
 import { declaredAt, indexKeys } from './indexSignatures.js'
 import { absenceKinds, type AbsenceForms, type AbsentWrite, writtenForm } from './absenceWrite.js'
 import { agreedHoldPlan, HoldPlan, type KeyTest, type RestPlans } from './writeHolds.js'
-
-const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
-  const current = unwrapSuspend(ast)
-  if (SchemaAST.isOptional(current) || !SchemaAST.isLiteral(current)) return Option.none()
-  const v = current.literal
-  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-    ? Option.some(v)
-    : Option.none()
-}
-
-export const taggedUnion = (
-  structs: ReadonlyArray<SchemaAST.Objects>,
-): Option.Option<{
-  readonly members: ReadonlyArray<SchemaAST.Objects>
-  readonly tag: string
-  readonly tags: ReadonlyArray<VariantTag>
-}> => {
-  const [first] = structs
-  if (first === undefined || structs.length < 2) {
-    return Option.none()
-  }
-  const names = first.propertySignatures.flatMap(prop =>
-    typeof prop.name === 'string' ? [prop.name] : [],
-  )
-  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
-  for (const tag of ordered) {
-    const tags = structs.flatMap(member =>
-      Option.toArray(Option.flatMap(propertyOf(member, tag), prop => literalTagOf(prop.type))),
-    )
-    if (tags.length === structs.length && new Set(tags).size === tags.length) {
-      return Option.some({ members: structs, tag, tags })
-    }
-  }
-  return Option.none()
-}
 
 /** The inner AST where `ast` declares an `Option` (directly, via `optionalKey`, `optional`, or `NullOr`). */
 export const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
@@ -288,7 +252,7 @@ const heldToAll = (
 export const planOfKey = (
   member: SchemaAST.Objects,
   key: string,
-  planOf: (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>,
+  planOf: PlanField,
   at: Intersection = 'key',
 ): Option.Option<HoldPlan> => {
   const declarations = sayingHow(declaredAt(member, key))
@@ -300,10 +264,7 @@ export const planOfKey = (
 }
 
 /** The plans of the keys `member` declares no field for, by the index signatures each falls under. */
-export const restOf = (
-  member: SchemaAST.Objects,
-  planOf: (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>,
-): RestPlans => {
+export const restOf = (member: SchemaAST.Objects, planOf: PlanField): RestPlans => {
   const signatures = member.indexSignatures.flatMap(signature =>
     Option.toArray(
       Option.flatMap(keysOf(signature), keys =>
@@ -352,3 +313,59 @@ export const restOf = (
 
 /** The plans of a record with no index signature of its own to read. */
 export const noRest: RestPlans = { signatures: [], at: () => Option.none() }
+
+type PlanField = (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>
+
+/**
+ * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
+ * no index signature leaves out every key the struct does not declare, so a
+ * write stores the declared fields alone; a held-form plan reads none.
+ */
+export const fieldsPlanOf = (
+  member: SchemaAST.Objects,
+  planOf: PlanField,
+  closes: boolean,
+): Option.Option<HoldPlan> => {
+  const fields = member.propertySignatures.flatMap(({ name }) =>
+    typeof name === 'string'
+      ? Option.toArray(Option.map(planOfKey(member, name, planOf), inner => [name, inner] as const))
+      : [],
+  )
+  const rest = restOf(member, planOf)
+  const closed = closes && member.indexSignatures.length === 0
+  if (fields.length === 0 && rest.signatures.length === 0 && !closed) return Option.none()
+  const known = declaredKeys(member.propertySignatures.map(property => property.name))
+  return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
+}
+
+/** An untagged writer retains fields agreed on by their declaring branches. */
+export const mergedFieldsOf = (
+  structs: ReadonlyArray<SchemaAST.Objects>,
+  planOf: PlanField,
+  closes: boolean,
+): Option.Option<HoldPlan> => {
+  const fields: Array<readonly [string, HoldPlan]> = []
+  const known = declaredKeys(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
+  for (const name of known.names) {
+    const plans = structs
+      .filter(s => declaredAt(s, name).length > 0)
+      .map(s => planOfKey(s, name, planOf))
+    const inner = agreedHoldPlan(plans)
+    if (Option.isSome(inner)) fields.push([name, inner.value])
+  }
+  const closed = closes && structs.every(member => member.indexSignatures.length === 0)
+  // An untagged record can select only an identical rest in every arm.
+  const common = closed
+    ? Option.none()
+    : agreedHoldPlan(
+        structs.map(member =>
+          Option.some(HoldPlan.Fields({ fields: [], rest: restOf(member, planOf), known, closed })),
+        ),
+      )
+  const rest =
+    Option.isSome(common) && HoldPlan.$is('Fields')(common.value) ? common.value.rest : noRest
+  if (fields.length > 0 || closed || rest.signatures.length > 0) {
+    return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
+  }
+  return Option.none()
+}

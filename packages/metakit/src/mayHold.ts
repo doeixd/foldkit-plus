@@ -5,13 +5,8 @@
  * what is written in the Schema; a reader that decides over data asks here.
  */
 import type { SchemaAST } from 'effect'
-import {
-  absentWriteOf,
-  declaredFormsOf,
-  type AbsenceForms,
-  type AbsentWrite,
-} from './absenceShape.js'
-import { storedAbsence } from './absenceWrite.js'
+import { declaredFormsOf, type AbsenceForms, type AbsentWrite } from './absenceShape.js'
+import { absentWriteOf, storedAbsence } from './absenceWrite.js'
 import { takes, type Takes } from './typeAdmits.js'
 
 /**

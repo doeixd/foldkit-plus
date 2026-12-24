@@ -11,6 +11,7 @@ import { Match, Option, Result, SchemaAST } from 'effect'
 import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { type Passed, unwrapSuspend } from './schemaUnion.js'
 import { signaturesOf } from './indexSignatures.js'
 import { readerOf } from './loweredTable.js'
 import { sameLive } from './journalSame.js'
@@ -25,27 +26,11 @@ const put = (out: object, key: PropertyKey, value: unknown): void => {
   defineProp(out, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
-interface Passed {
-  readonly node: SchemaAST.AST
-  readonly before: Passed | undefined
-}
-
-const hasPassed = (passed: Passed | undefined, node: SchemaAST.AST): boolean => {
-  for (let at = passed; at !== undefined; at = at.before) if (at.node === node) return true
-  return false
-}
-
-const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+/** A secret and its absence stay together, even in a wider union. */
+const redactionMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const out: Array<SchemaAST.AST> = []
   const visit = (node: SchemaAST.AST, seen: Passed | undefined): void => {
-    let current = node
-    let passed = seen
-    while (SchemaAST.isSuspend(current)) {
-      if (hasPassed(passed, current)) break
-      passed = { node: current, before: passed }
-      current = current.thunk()
-    }
-    // A secret or null stays one member: apart, the secret would have no form for its absence.
+    const { ast: current, seen: passed } = unwrapSuspend(node, seen)
     if (SchemaAST.isUnion(current) && Option.isNone(isNullOrRedacted(current))) {
       for (const member of current.types) visit(member, passed)
     } else {
@@ -109,18 +94,13 @@ const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>
 const keyedRowAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
   Option.flatMap(keyedListOf(ast), ({ list }) => Option.fromUndefinedOr(list.rest[0]))
 
-const unwrapSuspend = (
-  ast: SchemaAST.AST,
+/** A Suspend left at the head closes a cycle. Only a concrete type can be a secret. */
+const typeOfMember = (
+  node: SchemaAST.AST,
   seen: Passed | undefined,
-): { readonly ast: SchemaAST.AST; readonly seen: Passed | undefined; readonly cyclic: boolean } => {
-  let current = ast
-  let passed = seen
-  while (SchemaAST.isSuspend(current)) {
-    if (hasPassed(passed, current)) return { ast: current, seen: passed, cyclic: true }
-    passed = { node: current, before: passed }
-    current = current.thunk()
-  }
-  return { ast: SchemaAST.toType(current), seen: passed, cyclic: false }
+): Option.Option<SchemaAST.AST> => {
+  const { ast } = unwrapSuspend(node, seen)
+  return SchemaAST.isSuspend(ast) ? Option.none() : Option.some(SchemaAST.toType(ast))
 }
 
 interface CompileSlot {
@@ -168,11 +148,11 @@ const compileObjects = (
   let hasField = false
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
-    const propUnwrapped = unwrapSuspend(prop.type, seen)
+    const propType = typeOfMember(prop.type, seen)
     if (
-      !propUnwrapped.cyclic &&
+      Option.isSome(propType) &&
       absenceOf(prop.type).forms.omitted &&
-      isRedactedAst(propUnwrapped.ast)
+      isRedactedAst(propType.value)
     ) {
       put(fields, prop.name, { _tag: 'OmitRedacted' })
       hasField = true
@@ -228,8 +208,7 @@ const compileAst = (
 
   const opt = optionInner(ast)
   if (Option.isSome(opt)) {
-    const innerUnwrapped = unwrapSuspend(opt.value, seen)
-    if (!innerUnwrapped.cyclic && isRedactedAst(innerUnwrapped.ast)) {
+    if (Option.exists(typeOfMember(opt.value, seen), isRedactedAst)) {
       return Option.some({ _tag: 'OptionRedacted' })
     }
     const innerPlan = compileAst(opt.value, seen, active)
@@ -290,7 +269,9 @@ const compileAst = (
   }
 
   if (SchemaAST.isUnion(ast)) {
-    const present = flatUnion(ast).filter(m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m))
+    const present = redactionMembers(ast).filter(
+      m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m),
+    )
     if (present.length === 1) return compileAst(present[0]!, seen, active)
     const members = present.map(member => ({
       ast: member,

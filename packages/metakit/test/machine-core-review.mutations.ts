@@ -121,7 +121,7 @@ export default [
   edit(
     'H6: mergeBranches ignores conflicting disallowed tags across surviving branches',
     '../src/variantWrite.ts',
-    'if (disallowed.some(bad => allowed.some(ok => Object.is(ok, bad)))) return conflict()',
+    'if (disallowed.some(bad => allowed.some(ok => matchesTag(ok, bad)))) return conflict()',
     'void disallowed',
   ),
 

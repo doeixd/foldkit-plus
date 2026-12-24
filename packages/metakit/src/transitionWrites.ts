@@ -22,7 +22,7 @@ import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
 import * as Verdict from './verdict.js'
-import { containsKeyedOrSet, HoldPlan } from './writeHolds.js'
+import { receiverOnly, containsKeyedOrSet, HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 export type AnyTransition = Transition<never, never, unknown, never>
@@ -206,6 +206,7 @@ const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keye
     Fields: () => undefined,
     Variants: () => undefined,
     ByVariant: () => undefined,
+    Recur: receiverOnly,
     Union: () => undefined,
   })
 

@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/writeStepChecks.ts',
-        find: 'if (Option.isSome(held) && !same(held.value, value)) {',
+        find: 'if (Option.isSome(held) && !matchesTag(held.value, value)) {',
         replace: 'if (false) {',
       },
     ],
@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/writeStepChecks.ts',
-        find: 'if (Option.isSome(held) && !same(held.value, value)) {',
+        find: 'if (Option.isSome(held) && !matchesTag(held.value, value)) {',
         replace: 'if (Option.isSome(held)) {',
       },
     ],

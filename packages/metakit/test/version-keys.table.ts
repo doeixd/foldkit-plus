@@ -528,6 +528,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '47', hash: 'd35806f50c866fc9359c845315e6595ad33a31383099141a0d40ab77dd976deb' },
       { version: '48', hash: '1fc6da2e4f855e2fb1daee56fd00af20fc9e938a1edb59080dc17623aedfd8d7' },
       { version: '49', hash: '5c0b01b39710533e705acc29376b95b8e328b1bf3b52980ceeacd04ebd46b24b' },
+      { version: '50', hash: '028f07c823df371ea923c86dc2d66bfb13f7707e59bec2043d1b36962b7da91c' },
     ],
   },
   {
@@ -1697,6 +1698,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No solver rule changes. Evaluation 48 keys the shared declaration checks used in replay.',
       },
+      {
+        version: '+prove@22 1',
+        hash: '2daf9127bd5c7bcf77b41e4333fec7445777b0a0e8a4bf5864d09672caad6b50',
+      },
     ],
   },
   {
@@ -1811,6 +1816,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '04a4df0ffae1bcf3d81c91c99b8ba0cd97aa15837b8b2d1c2a2163c7aec6cef2',
         unchanged:
           'The shared record test moved to platform. Pair evidence already includes the evaluation version, and the pairing rules are unchanged.',
+      },
+      {
+        version: '+pairs@7',
+        hash: '022d12795797054d0b66a91d01ab4dc4a7eb511b8df0c8dba776889f156b2c03',
+        unchanged:
+          'The pair walk and its questions are unchanged. Each answer already includes evaluation 50, which keys variant selection.',
       },
     ],
   },
@@ -2468,6 +2479,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '70e99cf1a4ab17595df0d7f2ffd7b297e10a410879e303b7df347de6737f26ac',
         unchanged:
           'The lowering and runtime representation are unchanged. Evaluation 48 covers collection admission before lowering.',
+      },
+      {
+        version: '2,9,2,6,2 metakit/lowered@27 metakit/lowered-structured@4 7',
+        hash: '74e0bfce5e19911ee195ab6870cc3515743d3082479635366294858ecc6b9bac',
       },
     ],
   },
@@ -3300,6 +3315,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL generation is unchanged for genuine declarations. Evaluation 48 covers refusal of mismatched collection evidence.',
       },
+      {
+        version: '2,2 2 9',
+        hash: 'e36a9804b4ebba060e388176b1dc76940bee72fee0382a84ec6441bfa57d4256',
+      },
     ],
   },
   {
@@ -3800,6 +3819,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'eecab9acbdf67cb5b4a65852ad83b149335a538dab7044b742417980653a2c8d',
         unchanged:
           'Key field discovery now shares the declaration check. No rewrite changes for genuine inputs. Evaluation 48 covers admission.',
+      },
+      {
+        version: '3,3,3 1 2,1 2',
+        hash: '279ec382b783ee00d87a799f7fd889435002354661ba443b7f2cf8544ef12658',
       },
     ],
   },
@@ -4501,6 +4524,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1f4b6f2b5570700e4985c8f767f02f2851f8474e4ede990056f36abbd4d61626',
         unchanged:
           'The write pass has the same order and rules. Evaluation 48 keys the collection declarations it accepts.',
+      },
+      {
+        version: '2',
+        hash: '8c187606cd6b5e31c7c79ee1af899b39f5762e152c4bbac0c98123e7bf78a6fa',
+        unchanged:
+          'The commutativity examples have no discriminated unions. The check.max operation and its implementation are unchanged.',
       },
     ],
   },

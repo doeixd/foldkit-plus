@@ -209,7 +209,7 @@ export default [
     edits: [
       {
         file: copy,
-        find: "      return state.reads === undefined ? new Stop([], 'a function') : value\n",
+        find: "      return state.reads === undefined || state.apart ? new Stop([], 'a function') : value\n",
         replace: '      return value\n',
       },
     ],

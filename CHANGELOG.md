@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- MetaKit matches numeric variant tags the way Effect matches literals. Both signs of zero select the same member, and an optional suspended field cannot act as a required tag. Rebuild caches for evaluation 50, prover 22, held facts 3, JavaScript lowering 9, machine request lowering 6, migration lowering 7, the lowered runtime 27 and SQL lowering 9.
+
 - MetaKit checks the parser, element and descriptor together before using an `Arr.keyed` or `Sets.of` declaration. History keeps the original validator when checking raw Effect sets. A suspended member keeps its identity through type projection, and an Option annotation cannot disguise a collection. Rebuild cached results for evaluation 49.
 - MetaKit reuses the first property descriptors it reads when converting a schema-free path to a logical value. Rebuild cached results for evaluation 47.
 - MetaKit preserves untouched rows when editing a list in place. Writing a computed list elsewhere still normalizes its text. A compiler front visits the computed operands of a list edit and refuses a rewrite that turns a value into an edit. A child placed by `Machine.each` also keeps untouched siblings of a nested edit. Placement refuses a nested edit when two stored variant tags normalize to the same text and the edit must choose between them. Rebuild cached results for evaluation 46 and JavaScript lowering 8.

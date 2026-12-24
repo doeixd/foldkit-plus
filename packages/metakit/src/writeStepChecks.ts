@@ -4,11 +4,12 @@
  * `Machine.each`'s row patch both run these, in the kernel's write order
  * (`writeStepOrder.ts`), so a row and a state refuse a write alike.
  */
+import { matchesTag } from './portable.js'
 import { Option, Result } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { formatValue } from './ops/format.js'
 import { format, readAt } from './pathStore.js'
-import { asJson, hasOwn, indexWhere, same, sliced, some } from './platform.js'
+import { asJson, hasOwn, indexWhere, sliced, some } from './platform.js'
 import type { TagWrite, VariantWrite } from './transitionShape.js'
 
 /** The tag the union at `at` holds in `before`; none where the union holds no value, which `missingParentProblem` refuses. */
@@ -38,7 +39,7 @@ export const variantProblem = (
   const { checks, tagWrite } = walked.success
   if (Option.isSome(tagWrite)) {
     const held = heldTag(before, tagWrite.value)
-    if (Option.isSome(held) && !same(held.value, value)) {
+    if (Option.isSome(held) && !matchesTag(held.value, value)) {
       return Option.some(
         `changes the variant of "${format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(value)}: write the whole value`,
       )
@@ -50,7 +51,7 @@ export const variantProblem = (
     const held = heldTag(before, check)
     if (Option.isNone(held)) continue
     const variant = held.value
-    if (some(allowed, tag => same(tag, variant))) continue
+    if (some(allowed, tag => matchesTag(tag, variant))) continue
     let names = ''
     for (let tag = 0; tag < allowed.length; tag++)
       names += `${tag > 0 ? ', ' : ''}${asJson(allowed[tag])}`

@@ -5,6 +5,7 @@
  * Imports nothing from Effect: only `keyedTable`, the lowered runtime, the
  * key kernel's Effect-free half (`keyRow.ts`) and `portable.ts`.
  */
+import { matchesTag } from './portable.js'
 import {
   entryAt,
   isTable,
@@ -543,7 +544,7 @@ export const resolveVariantPlan = <R>(
   while (current !== undefined && current._tag === 'Variants') {
     if (state === null || typeof state !== 'object') return undefined
     const tag = readOwn(state, current.tag)
-    const member = current.members.find(([each]) => Object.is(each, tag))
+    const member = current.members.find(([each]) => matchesTag(each, tag))
     current = member?.[1]
   }
   return current

@@ -395,7 +395,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
     ),
   },
-  'variantWrite.ts': {
+  'variantTags.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,
       'a variant tag a write names must be a literal at a required key',
@@ -417,12 +417,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     isEffectOption: heldValue(
       3,
       'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
-    ),
-  },
-  'writeHoldsShape.ts': {
-    'SchemaAST.isOptional': keyOmitted(
-      1,
-      'a union variant tag used in HoldPlan compilation must be a required key',
     ),
   },
 }
@@ -736,7 +730,7 @@ test('every exception says why, and names the question it answers', () => {
 
 /**
  * Row 288: what a write of `null` stores is decided in one place, `placeBefore.absenceOver`
- * (from `absenceShape.absentWriteOf`). `absenceWrite.ts` and `loweredHold.ts` ask it and make the
+ * (from `absenceWrite.absentWriteOf`). `absenceWrite.ts` and `loweredHold.ts` ask it and make the
  * stored form it names, with an Effect `Option` and with a page's.
  * A module that turns an `AbsentWrite` into a stored form itself (`case 'omit'`) is a
  * second meaning, and so is the old state-dependent `whereAbsent`, and so is a summary of
@@ -815,6 +809,10 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
     'counts the forms a default is built from; a declaration is declined, and an Unknown is never proved',
   ],
   'prove/schemaDirection.ts': [8, 'compares two Schemas by what each declares, and rebuilds that'],
+  'receiverPolicy.ts': [
+    4,
+    'prepares a term before validation. Only declared forms and structural alternatives can guide conversion without invoking user checks',
+  ],
   'redactedFlow.ts': [2, 'asks whether a union is a null and one secret, by its two members'],
   'sqlKeyed.ts': [1, 'names a scalar column; a Schema of no scalar kind is refused after it'],
   'sqlStoredForm.ts': [1, 'asks it of a place that is one struct'],

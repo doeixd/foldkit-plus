@@ -12,7 +12,7 @@ import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord } from './writeHoldRun.js'
 import { absenceKinds, isAbsentWrite, type AbsentWrite, type OptionBeside } from './absenceWrite.js'
 import { makeSetHold } from './setHeld.js'
-import { describeHoldPlan, HoldPlan, type HoldPlanDescriptor } from './writeHolds.js'
+import { receiverOnly, describeHoldPlan, HoldPlan, type HoldPlanDescriptor } from './writeHolds.js'
 import { hydrateRest, validateRest } from './writeHoldsRestCodec.js'
 
 export interface KeyedConstructor {
@@ -58,6 +58,7 @@ const forEachChildPlan = (plan: HoldPlan, visit: (child: HoldPlan) => void): voi
     ByVariant: ({ members }) => {
       for (const [, inner] of members) visit(inner)
     },
+    Recur: receiverOnly,
     Union: ({ members }) => {
       for (const member of members) visit(member)
     },

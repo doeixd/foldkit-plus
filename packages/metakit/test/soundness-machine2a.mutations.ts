@@ -44,7 +44,7 @@ export default [
   // H6: Schema.Record (`indexSignatures`) in HoldPlan
   mutation(
     'H6: fieldsPlanOf ignores indexSignatures (rest)',
-    'writeHoldsOf.ts',
+    'writeHoldsShape.ts',
     '  const rest = restOf(member, planOf)',
     '  const rest = noRest',
   ),

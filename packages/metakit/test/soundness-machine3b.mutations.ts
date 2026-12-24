@@ -87,9 +87,9 @@ export default [
   // H10: observedPlanOf derives from HoldPlan (untagged struct unions + multi-discriminant tagged unions)
   edit(
     'H10: writeHoldsOf drops untagged struct union fields',
-    '../src/writeHoldsOf.ts',
-    '      if (fields.length > 0 || closed || rest.signatures.length > 0) {',
-    '      if (false) {',
+    '../src/writeHoldsShape.ts',
+    '  if (fields.length > 0 || closed || rest.signatures.length > 0) {',
+    '  if (false) {',
   ),
   edit(
     'H10: transitionObservePlan drops Variants projection from HoldPlan',

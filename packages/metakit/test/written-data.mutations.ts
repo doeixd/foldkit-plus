@@ -30,9 +30,9 @@ export default [
     edits: [
       {
         file: copy,
-        find: '    if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value\n',
+        find: '    if (!isObject(value) || (memo === undefined && (made.has(value) || state.fresh.has(value))))',
         replace:
-          '    if (!isObject(value) || Object.isFrozen(value) || made.has(value) || state.fresh.has(value)) return value\n',
+          '    if (!isObject(value) || Object.isFrozen(value) || (memo === undefined && (made.has(value) || state.fresh.has(value))))',
       },
     ],
     tests,
@@ -115,7 +115,7 @@ export default [
     edits: [
       {
         file: forms,
-        find: "  const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined\n",
+        find: "  const held = ownExactly(value, ['value'], state.reads?.shape)\n    ? dataAt(value, 'value', state.reads?.shape)\n    : undefined\n",
         replace: "  const held = { value: Reflect.get(value, 'value') }\n",
       },
     ],
@@ -126,7 +126,7 @@ export default [
     edits: [
       {
         file: forms,
-        find: '    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||\n    !constructedAlike(value, rebuilt, proto, declares) ||\n    !sameAt(rebuilt, input, keys)\n  )',
+        find: '    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||\n    !constructedAlike(value, rebuilt, proto, declares, shape) ||\n    !sameAt(rebuilt, input, keys)\n  )',
         replace: '    false\n  )',
       },
     ],

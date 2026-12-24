@@ -34,7 +34,7 @@ import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { evaluateStep } from '../src/transitionRun.js'
 import * as Verdict from '../src/verdict.js'
-import { HoldPlan, planOfEvery } from '../src/writeHolds.js'
+import { receiverOnly, HoldPlan, planOfEvery } from '../src/writeHolds.js'
 import { compileHoldPlan } from '../src/writeHoldsOf.js'
 import { structuredIndex } from './support/observedIndex.js'
 
@@ -435,6 +435,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
     /** Whether `plan` holds anything an observed plan carries: a keyed list, a set or an Option somewhere. */
     const projects = (plan: HoldPlan): boolean =>
       HoldPlan.$match(plan, {
+        Recur: receiverOnly,
         Absence: ({ inner }) => Option.exists(inner, projects),
         Option: () => true,
         Keyed: () => true,
@@ -455,6 +456,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
       at: string,
     ): void => {
       HoldPlan.$match(hold, {
+        Recur: receiverOnly,
         Absence: ({ inner }) => {
           if (Option.isSome(inner) && projects(inner.value))
             checkPlanCorrespondence(inner.value, obs, at)

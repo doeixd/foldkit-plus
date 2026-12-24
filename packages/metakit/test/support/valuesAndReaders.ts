@@ -637,6 +637,8 @@ export const roles = {
   'recordFields.ts': 'value',
   'redactedFlow.ts': 'value',
   'redactedJson.ts': 'reader',
+  'receiver.ts': 'value',
+  'receiverPolicy.ts': 'value',
   'redactedMarker.ts': 'shared',
   'refusalReasons.ts': 'shared',
   'relation.ts': 'value',
@@ -696,6 +698,7 @@ export const roles = {
   // Each identified check of a Schema rebuilt as the check its identity names (row 251).
   'schemaRebuild.ts': 'value',
   'schemaSame.ts': 'value',
+  'schemaUnion.ts': 'value',
   'checkSame.ts': 'value',
   // Whether an operand's Schema makes every check its argument's does.
   'checksHeld.ts': 'value',
@@ -821,6 +824,7 @@ export const roles = {
   'valueCheck.ts': 'value',
   'valueJson.ts': 'reader',
   'valueScrub.ts': 'reader',
+  'variantTags.ts': 'value',
   'variantWrite.ts': 'value',
   'verdict.ts': 'shared',
   'vite.ts': 'reader',

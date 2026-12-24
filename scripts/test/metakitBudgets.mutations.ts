@@ -284,8 +284,8 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/absenceWrite.ts',
-        find: "import { Option, type SchemaAST } from 'effect'",
-        replace: "import { Option, Schema, type SchemaAST } from 'effect'",
+        find: "import { Option, SchemaAST } from 'effect'",
+        replace: "import { Option, Schema, SchemaAST } from 'effect'",
       },
       {
         file: '../../packages/metakit/src/absenceWrite.ts',

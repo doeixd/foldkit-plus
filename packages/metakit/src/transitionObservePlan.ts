@@ -32,7 +32,7 @@ import { isHeldList } from './pathStore.js'
 import { freeze, isArray } from './platform.js'
 import { jsonOption, plainOption } from './plainOption.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { HoldPlan, planOfEvery, type RestPlans } from './writeHolds.js'
+import { receiverOnly, HoldPlan, planOfEvery, type RestPlans } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 interface Signature<R> {
@@ -179,6 +179,7 @@ const project = <R extends SignaturePlans>(
         return outMembers.length === 0 ? undefined : { _tag: 'Variants', tag, members: outMembers }
       },
       ByVariant: () => undefined,
+      Recur: receiverOnly,
       Union: ({ members }): Plan<R> | undefined => {
         const outMembers: Array<Plan<R>> = []
         for (const member of members) {

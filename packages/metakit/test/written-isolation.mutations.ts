@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: forms,
-        find: '    if (!ownExactly(value, [])) return new Stop<Segment>([], undefined)',
+        find: '    if (!ownExactly(value, [], state.reads?.shape)) return new Stop<Segment>([], undefined)',
         replace: '',
       },
     ],

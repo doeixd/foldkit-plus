@@ -132,7 +132,7 @@ export default [
     edits: [
       {
         file: '../src/loweredStep.ts',
-        find: 'if (held !== undefined && !same(held.tag, value))',
+        find: 'if (held !== undefined && !matchesTag(held.tag, value))',
         replace: 'if (false)',
       },
     ],

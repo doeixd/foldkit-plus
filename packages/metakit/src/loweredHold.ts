@@ -6,6 +6,7 @@
  * code (`KeyedHolding`); `hold` takes only an `UnkeyedPlan`, so a page that
  * holds no keyed list keeps none of it.
  */
+import { matchesTag } from './portable.js'
 import { ABSENT } from './loweredBase.js'
 import { isRefusal, Refusal, rowsToHold } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
@@ -367,13 +368,13 @@ const holdAt = (
     case 'Variants': {
       if (value === null || typeof value !== 'object' || isArray(value)) return value
       const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
-      const member = find(plan.members, each => objectIs(each[0], tag))
+      const member = find(plan.members, each => matchesTag(each[0], tag))
       if (member === undefined) return value
       const prevRaw = unwrapOpt(valueBefore(before), effect)
       const samePrev =
         prevRaw !== null &&
         typeof prevRaw === 'object' &&
-        objectIs((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
+        matchesTag((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
           ? heldBefore(prevRaw)
           : NothingStood
       return holdAt(phase, keyed, effect, value, member[1], samePrev, state)
@@ -389,7 +390,7 @@ const holdAt = (
         return value
       }
       const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
-      const member = find(plan.members, each => objectIs(each[0], currentTag))
+      const member = find(plan.members, each => matchesTag(each[0], currentTag))
       return member === undefined
         ? value
         : holdAt(phase, keyed, effect, value, member[1], before, state)
