@@ -15,7 +15,8 @@
         "CallerMutatesOptions",
         "VersionBump",
         "RunPending",
-        "LiveRefutation"
+        "LiveRefutation",
+        "QueryUnrestricted"
       ],
       "mutants": [
         {

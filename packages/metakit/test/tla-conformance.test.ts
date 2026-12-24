@@ -1,24 +1,11 @@
-/**
- * Bridge A — Bounded Bidirectional Conformance Law binding TLA+ protocol
- * models (`packages/metakit/test/tla/`) to real MetaKit TypeScript execution
- * (Row 299 / W12 item 81, Pillar 3 Bridge A).
- *
- * Extracts the complete reachable `stateGraph` from `tla-ts`'s programmatic
- * `check()` API and asserts exact bidirectional outcome equality against live
- * MetaKit execution across every reachable state and action, requiring nonzero
- * coverage of every declared outcome class.
- *
- * Run TS implementation mutants: `pnpm mutate packages/metakit/test/tla-conformance.mutations.ts`
- */
-import { Effect, Option, Result, Schema } from 'effect'
+/** EvidenceCache.tla exercises both public proof entry points with a versioned solver.
+ * LiveRefutation models withdrawal by the environment. It does not test witness replay. */
+import { Effect, Option, Schema } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
-import { check, parseConfig, type Value } from 'tla'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
 import * as Machine from '../src/machine.js'
-import * as Eq from '../src/ops/eq.js'
-import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
@@ -26,188 +13,32 @@ import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
 import { readTla, stateGraph, type TlaState } from './tla/stateGraph.js'
 
-type StepOutcomeClass =
-  | 'Input'
-  | 'Supplied'
-  | 'State'
-  | 'Guard'
-  | 'Evaluation'
-  | 'Unwritable'
-  | 'Invalid'
-  | 'Commit'
-
-const ALL_STEP_OUTCOMES: ReadonlyArray<StepOutcomeClass> = [
-  'Input',
-  'Supplied',
-  'State',
-  'Guard',
-  'Evaluation',
-  'Unwritable',
-  'Invalid',
-  'Commit',
-]
-
-describe('W12 item 81 Bridge A: bidirectional TLA+ model conformance against live MetaKit', () => {
-  it('StepStages.tla matches Transition.step across all 128 reachable stage combinations with full outcome coverage', async () => {
-    const Inner = Schema.Struct({ x: Schema.Int })
-    const State = Schema.Struct({
-      ok: Schema.Boolean,
-      parent: Schema.NullOr(Inner),
-      post: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-    })
-    const Input = Schema.Struct({
-      guardOk: Schema.Boolean,
-      divBy: Schema.Int,
-      postVal: Schema.Int,
-    })
-    const Supplied = {
-      token: Schema.Literals(['valid']),
-    } as const
-
-    const stepTransition = Transition.make({
-      state: State,
-      input: Input,
-      supplied: Supplied,
-      when: ({ input }) => Eq.is(input.guardOk, true),
-      apply: ({ state, input }) => [
-        // Write 1: writes nested `parent.x` using a value that refuses with Evaluation when divBy === 0,
-        // and Unwritable when `parent` is null.
-        Transition.set(state.parent.x, Num.rem(10, input.divBy)),
-        // Write 2: writes `post` which fails Invalid when postVal < 0.
-        Transition.set(state.post, input.postVal),
-      ],
-    })
-
-    const transitions: Array<{
-      readonly inputOk: boolean
-      readonly suppliedOk: boolean
-      readonly stateOk: boolean
-      readonly guardOk: boolean
-      readonly parentPresent: boolean
-      readonly writeEvalOk: boolean
-      readonly postOk: boolean
-      readonly tlaOutcome: StepOutcomeClass
-    }> = []
-
-    const result = await check({
-      source: readTla('StepStages.tla'),
-      config: parseConfig(readTla('StepStages.cfg')),
-      seed: 1n,
-      workers: 1,
-      stateGraph: {
-        addInitialState: () => {},
-        addStep: (_from, to) => {
-          const rec: Record<string, Value> = to.getRecord()
-          const outcome = rec['concreteOutcome']
-          if (typeof outcome !== 'string' || outcome === 'pending') return
-          transitions.push({
-            inputOk: rec['inputOk'] === true,
-            suppliedOk: rec['suppliedOk'] === true,
-            stateOk: rec['stateOk'] === true,
-            guardOk: rec['guardOk'] === true,
-            parentPresent: rec['parentPresent'] === true,
-            writeEvalOk: rec['writeEvalOk'] === true,
-            postOk: rec['postOk'] === true,
-            tlaOutcome: outcome as StepOutcomeClass,
-          })
-        },
-      },
-      readFile: () => undefined,
-      writeFile: () => {},
-      makeDirectory: () => {},
-    })
-
-    expect(result.status).toBe('success')
-    expect(transitions.length).toBe(128)
-
-    const coveredOutcomes = new Set<StepOutcomeClass>()
-    for (const row of transitions) {
-      const state = row.stateOk
-        ? {
-            ok: true,
-            parent: row.parentPresent ? { x: 1 } : null,
-            post: 0,
-          }
-        : ({
-            ok: 'not-a-boolean',
-            parent: row.parentPresent ? { x: 1 } : null,
-            post: 0,
-          } as unknown as typeof State.Type)
-
-      const input = row.inputOk
-        ? {
-            guardOk: row.guardOk,
-            divBy: row.writeEvalOk ? 2 : 0,
-            postVal: row.postOk ? 1 : -1,
-          }
-        : ({ guardOk: 'bad' } as unknown as typeof Input.Type)
-
-      const supplied = row.suppliedOk
-        ? ({ token: 'valid' } as const)
-        : ({ token: 'wrong' } as unknown as { readonly token: 'valid' })
-
-      const stepped = Transition.step(stepTransition, state, input, supplied)
-      const actualOutcome: StepOutcomeClass = Result.isSuccess(stepped)
-        ? 'Commit'
-        : (stepped.failure.why._tag as StepOutcomeClass)
-
-      expect(actualOutcome, JSON.stringify(row)).toBe(row.tlaOutcome)
-      coveredOutcomes.add(actualOutcome)
-    }
-
-    // Bridge A non-vacuity requirement: every declared outcome class must occur >= 1 time.
-    expect([...coveredOutcomes].sort()).toEqual([...ALL_STEP_OUTCOMES].sort())
-  })
-})
-
-// ---------------------------------------------------------------------------
-// EvidenceCache.tla. Each proof entry point that keeps evidence is a subject;
-// the model's states and actions are the same for all of them.
-
-/** The model actions a caller can take through the public API. */
-const boundActions = [
-  'BuildRequest',
-  'CallerMutatesOptions',
-  'RunPending',
-  'QueryUnrestricted',
-] as const
-type BoundAction = (typeof boundActions)[number]
-
-/**
- * The model's actions no public call makes: nothing bumps a prover's or an
- * evaluator's version, and a kept `True` is served without proving again, so
- * no live refutation of its key can arrive.
- */
-const unboundActions = ['VersionBump', 'LiveRefutation']
-
 type Fact = NonNullable<Prove.ProveOptions['facts']>[number]
 type FactsName = 'none' | 'xGe0'
 
 interface CacheState {
   readonly config: FactsName
-  /** The facts a built request holds: what its key says and what it proves with. */
-  readonly pending: { readonly subject: FactsName; readonly exec: FactsName } | null
-  readonly kept: Readonly<Record<FactsName, boolean>>
+  readonly version: number
+  readonly pending: Option.Option<{ readonly facts: FactsName; readonly version: number }>
+  readonly cached: 'empty' | 'true' | 'refuted'
+  readonly cachedVersion: number
 }
 
-interface Answer {
-  readonly proved: boolean
-  /** Whether a kept proof was read, not made. */
-  readonly reused: boolean
-}
-
+type Answer = 'NoAnswer' | 'ProvedFresh' | 'ProvedReused' | 'RefutedFresh'
 interface Request {
   facts: Array<Fact>
   readonly timeoutMs: number
 }
 
-type Run = Effect.Effect<boolean, Prove.SolverUnavailableError>
-
 interface Subject {
   readonly name: string
   readonly fact: Fact
-  /** Builds the deferred proof of `request`; it answers whether it was proved. */
-  readonly build: (request: Request) => Run
+  readonly build: (
+    request: Request,
+  ) => Effect.Effect<
+    { readonly proved: boolean; readonly reused: Option.Option<boolean> },
+    Prove.SolverUnavailableError
+  >
 }
 
 const fnSubject = (): Subject => {
@@ -218,7 +49,11 @@ const fnSubject = (): Subject => {
   return {
     name: 'Prove.fn',
     fact: Prove.assume(Ord.gte(Path.from(fn.paramsSchema).x, 0), 'declared', 'x >= 0'),
-    build: request => Effect.map(Prove.fn(fn, request), Verdict.isTrue),
+    build: request =>
+      Effect.map(Prove.fn(fn, request), verdict => {
+        expect(Verdict.isUnknown(verdict)).toBe(false)
+        return { proved: Verdict.isTrue(verdict), reused: Option.none<boolean>() }
+      }),
   }
 }
 
@@ -243,74 +78,146 @@ const machineSubject = (): Subject => {
       'x >= 0',
     ),
     build: request =>
-      Effect.map(Prove.machine(machine, request), report => report.entries[0]!.status === 'proved'),
+      Effect.map(Prove.machine(machine, request), report => {
+        expect(report.entries).toHaveLength(1)
+        const entry = report.entries[0]!
+        expect(entry.status).not.toBe('undecided')
+        return { proved: entry.status === 'proved', reused: Option.some(entry.reused) }
+      }),
   }
 }
 
-/** An evidence store a test can see the reads of. */
-const watchedStore = () => {
+const actions = [
+  'BuildRequest',
+  'CallerMutatesOptions',
+  'VersionBump',
+  'RunPending',
+  'LiveRefutation',
+  'QueryUnrestricted',
+] as const
+
+type Action = (typeof actions)[number]
+
+/**
+ * Each walk seeds its own store through public proofs. The model remembers only
+ * the last proof. Earlier versions can stay in the store under different keys.
+ */
+const cacheWorld = (subject: Subject, backend: Prove.SolverBackend) => {
   const kept = new Map<string, string>()
-  let reused = false
+  let config: FactsName = 'none'
+  let version = 1
+  let cached: CacheState['cached'] = 'empty'
+  let cachedVersion = 0
+  const request: Request = { facts: [], timeoutMs: 5_000 }
+  const reads: Array<string> = []
+  let hits = 0
+  const writes: Array<string> = []
+  let solves = 0
   const store = KeyValueStore.makeStringOnly({
     get: key =>
       Effect.sync(() => {
+        reads.push(key)
         const value = kept.get(key)
-        if (value !== undefined) reused = true
+        if (value !== undefined) hits++
         return value
       }),
-    set: (key, value) => Effect.sync(() => void kept.set(key, value)),
+    set: (key, value) =>
+      Effect.sync(() => {
+        writes.push(key)
+        kept.set(key, value)
+      }),
     remove: key => Effect.sync(() => void kept.delete(key)),
     clear: Effect.sync(() => kept.clear()),
     size: Effect.sync(() => kept.size),
     keys: Effect.sync(() => [...kept.keys()]),
   })
-  const run = (proof: Run): Effect.Effect<Answer, Prove.SolverUnavailableError> =>
-    Effect.suspend(() => {
-      reused = false
-      return Effect.map(proof, proved => ({ proved, reused })).pipe(
-        Effect.provideService(Artifact.EvidenceStore, store),
-      )
+
+  // Bind the versioned service to this request. The real prover asks for it
+  // when run. Changing this service exercises a solver version, not a new evaluator.
+  const build = (given: Request, at: number) =>
+    subject.build(given).pipe(
+      Effect.provideService(Artifact.EvidenceStore, store),
+      Effect.provideService(Prove.Solver, {
+        ...backend,
+        version: Effect.succeed(String(at)),
+        solve: problem =>
+          Effect.suspend(() => {
+            solves++
+            return backend.solve(problem)
+          }),
+      }),
+    )
+
+  const run = (proof: ReturnType<typeof build>, at: number) =>
+    Effect.gen(function* () {
+      const before = new Map(kept)
+      reads.length = writes.length = hits = solves = 0
+      const { proved, reused } = yield* proof
+      expect(reads).toHaveLength(1)
+      expect(writes).toEqual(proved && hits === 0 ? reads : [])
+      expect(kept.size).toBe(before.size + writes.length)
+      for (const [key, value] of before) expect(kept.get(key)).toBe(value)
+      if (Option.isSome(reused)) expect(reused.value).toBe(hits === 1)
+      if (hits === 1) {
+        expect({ proved, solves }).toEqual({ proved: true, solves: 0 })
+        return 'ProvedReused' as const
+      }
+      expect(solves).toBeGreaterThan(0)
+      if (!proved) return 'RefutedFresh' as const
+      cached = 'true'
+      cachedVersion = at
+      return 'ProvedFresh' as const
     })
-  return run
-}
 
-/** One run of a subject against a store of its own. */
-const cacheWorld = (subject: Subject) => {
-  const run = watchedStore()
-  const factsOf = (name: FactsName) => (name === 'xGe0' ? [subject.fact] : [])
-  const request: Request = { facts: factsOf('none'), timeoutMs: 5_000 }
-  let config: FactsName = 'none'
-  let pending = Option.none<Run>()
-
-  const perform: Readonly<Record<BoundAction, Effect.Effect<Option.Option<Answer>, unknown>>> = {
+  let pending = Option.none<{
+    readonly facts: FactsName
+    readonly version: number
+    readonly proof: ReturnType<typeof build>
+  }>()
+  const perform: Record<Action, Effect.Effect<Answer, Prove.SolverUnavailableError>> = {
     BuildRequest: Effect.sync(() => {
-      pending = Option.some(subject.build(request))
-      return Option.none()
+      pending = Option.some({ facts: config, version, proof: build(request, version) })
+      return 'NoAnswer'
     }),
     CallerMutatesOptions: Effect.sync(() => {
       config = config === 'none' ? 'xGe0' : 'none'
-      // Both ways a caller can reach a request it has handed over: the array, then the property.
+      const facts = config === 'none' ? [] : [subject.fact]
       request.facts.length = 0
-      request.facts.push(...factsOf(config))
-      request.facts = factsOf(config)
-      return Option.none()
+      request.facts.push(...facts)
+      request.facts = facts
+      return 'NoAnswer'
+    }),
+    VersionBump: Effect.sync(() => {
+      version++
+      return 'NoAnswer'
     }),
     RunPending: Effect.suspend(() => {
       const built = Option.getOrThrow(pending)
       pending = Option.none()
-      return Effect.map(run(built), Option.some)
+      return run(built.proof, built.version)
     }),
-    QueryUnrestricted: Effect.map(run(subject.build({ facts: [], timeoutMs: 5_000 })), Option.some),
+    // A live refutation is a model environment action. No public operation
+    // replays a witness on a hit. Exercise only subsequent use of the store
+    // after the environment has withdrawn the proof.
+    LiveRefutation: Effect.sync(() => {
+      kept.clear()
+      cached = 'refuted'
+      cachedVersion = version
+      return 'NoAnswer'
+    }),
+    QueryUnrestricted: Effect.suspend(() =>
+      run(build({ facts: [], timeoutMs: 5_000 }, version), version),
+    ),
   }
 
-  /** What is kept under each key, read by asking for it. The unproved key is asked first: its miss keeps nothing. */
-  const kept = Effect.gen(function* () {
-    const none = yield* run(subject.build({ facts: [], timeoutMs: 5_000 }))
-    const xGe0 = yield* run(subject.build({ facts: factsOf('xGe0'), timeoutMs: 5_000 }))
-    return { none: none.reused, xGe0: xGe0.reused }
+  const seen = (): CacheState => ({
+    config,
+    version,
+    pending: Option.map(pending, ({ facts, version }) => ({ facts, version })),
+    cached,
+    cachedVersion,
   })
-
-  return { perform, kept }
+  return { perform, seen }
 }
 
 const factsNamed = (value: unknown): FactsName => {
@@ -318,20 +225,37 @@ const factsNamed = (value: unknown): FactsName => {
   throw new Error(`unmapped facts ${String(value)}`)
 }
 
-const cacheStateOf = (state: TlaState): CacheState => ({
-  config: factsNamed(state['configFacts']),
-  pending:
-    state['pendingBuilt'] === true
-      ? {
-          subject: factsNamed(state['pendingSubjectKey']),
-          exec: factsNamed(state['pendingExecFacts']),
-        }
-      : null,
-  kept: { none: state['cacheNone'] === 'true', xGe0: state['cacheXGe0'] === 'true' },
-})
+const cacheStateOf = (state: TlaState): CacheState => {
+  const cached = state['cacheXGe0']
+  if (cached !== 'empty' && cached !== 'true' && cached !== 'refuted')
+    throw new Error('unmapped cached proof')
+  expect(state['cacheNone']).toBe('empty')
+  expect(Number(state['cacheNoneVer'])).toBe(0)
+  expect([state['servedUnsound'], state['servedStale']]).toEqual([false, false])
+  expect(state['pendingSubjectKey']).toBe(state['pendingExecFacts'])
+  expect(typeof state['pendingBuilt']).toBe('boolean')
+  return {
+    config: factsNamed(state['configFacts']),
+    version: Number(state['evalVersion']),
+    pending:
+      state['pendingBuilt'] === true
+        ? Option.some({
+            facts: factsNamed(state['pendingSubjectKey']),
+            version: Number(state['pendingVersion']),
+          })
+        : Option.none(),
+    cached,
+    cachedVersion: Number(state['cacheXGe0Ver']),
+  }
+}
 
-const isBound = (action: string): action is BoundAction =>
-  boundActions.some(bound => bound === action)
+const enabled = (pre: CacheState): ReadonlyArray<Action> => [
+  'CallerMutatesOptions',
+  'QueryUnrestricted',
+  Option.isSome(pre.pending) ? 'RunPending' : 'BuildRequest',
+  ...(pre.version < 2 ? ['VersionBump' as const] : []),
+  ...(pre.cached === 'true' ? ['LiveRefutation' as const] : []),
+]
 
 describe('W12 item 81 Bridge A: EvidenceCache.tla against the provers that keep evidence', () => {
   it.each([fnSubject(), machineSubject()])(
@@ -339,79 +263,90 @@ describe('W12 item 81 Bridge A: EvidenceCache.tla against the provers that keep 
     async subject => {
       expect(readTla('EvidenceCache.cfg')).toContain('NoUnsoundProof')
       const graph = await stateGraph('EvidenceCache')
-      expect([...new Set(graph.steps.map(step => step.action))].sort()).toEqual(
-        // `QueryUnrestricted` is never enabled in a model that keeps its invariants.
-        ['BuildRequest', 'CallerMutatesOptions', 'RunPending', ...unboundActions].sort(),
-      )
-
-      const successors = new Map<string, Map<BoundAction, CacheState>>()
-      for (const { from, action, to } of graph.steps) {
-        expect([to['servedUnsound'], to['servedStale']]).toEqual([false, false])
-        if (!isBound(action)) continue
-        const at = JSON.stringify(cacheStateOf(from))
-        const found = successors.get(at) ?? new Map<BoundAction, CacheState>()
-        const next = cacheStateOf(to)
+      expect(graph.initial).toHaveLength(1)
+      expect(graph.initial[0]!['answer']).toBe('NoAnswer')
+      // The model's numbers are all in 0..2. Keep the prior answer and the
+      // inactive pending fields until each concrete state's actions are checked.
+      const id = (state: TlaState) =>
+        JSON.stringify(state, (_, value: unknown) =>
+          typeof value === 'bigint' ? Number(value) : value,
+        )
+      const outgoing = new Map<string, Set<string>>()
+      const concrete = new Map([[id(graph.initial[0]!), graph.initial[0]!]])
+      for (const { from, to, action } of graph.steps) {
+        concrete.set(id(from), from)
+        concrete.set(id(to), to)
+        const source = id(from)
+        const names = outgoing.get(source) ?? new Set<string>()
+        names.add(action)
+        outgoing.set(source, names)
+      }
+      for (const [source, state] of concrete) {
+        expect(outgoing.get(source), source).toEqual(new Set(enabled(cacheStateOf(state))))
+      }
+      const successors = new Map<string, Map<Action, { next: CacheState; answer: string }>>()
+      for (const step of graph.steps) {
+        const action = actions.find(name => name === step.action)
+        if (action === undefined) throw new Error(`unmapped cache action ${step.action}`)
+        const from = cacheStateOf(step.from)
+        const key = JSON.stringify(from)
+        const answer = step.to['answer']
+        if (typeof answer !== 'string') throw new Error('missing model answer')
+        const edge = { next: cacheStateOf(step.to), answer }
+        const found = successors.get(key) ?? new Map<Action, typeof edge>()
         const earlier = found.get(action)
-        if (earlier !== undefined) expect(next, `${action} from ${at} is one step`).toEqual(earlier)
-        successors.set(at, found.set(action, next))
+        if (earlier !== undefined) expect(edge, `${action} from ${key}`).toEqual(earlier)
+        successors.set(key, found.set(action, edge))
       }
-
-      const initial = JSON.stringify(cacheStateOf(graph.initial[0]!))
-      const paths = new Map<string, ReadonlyArray<BoundAction>>([[initial, []]])
-      const states = new Map<string, CacheState>([[initial, cacheStateOf(graph.initial[0]!)]])
-      for (const [key] of states) {
-        for (const [action, next] of successors.get(key) ?? []) {
-          const to = JSON.stringify(next)
-          if (states.has(to)) continue
-          states.set(to, next)
-          paths.set(to, [...paths.get(key)!, action])
-        }
-      }
-      // Two facts in the options, no request or one of two, and the XGe0 proof kept or not.
-      expect(states.size).toBe(12)
-
+      const backend = await Effect.runPromise(Prove.Solver)
+      const initial = cacheStateOf(graph.initial[0]!)
+      const paths = new Map<string, { pre: CacheState; path: ReadonlyArray<Action> }>([
+        [JSON.stringify(initial), { pre: initial, path: [] }],
+      ])
       const covered = new Set<string>()
-      for (const [key, pre] of states) {
-        const enabled = successors.get(key) ?? new Map<BoundAction, CacheState>()
-        for (const action of boundActions) {
-          const next = enabled.get(action)
-          // The harness can take no step the model disables, except to ask a query.
-          if (next === undefined && action !== 'QueryUnrestricted') continue
-          const [answer, kept] = await Effect.runPromise(
+      for (const [key, { pre, path }] of paths) {
+        const edges = successors.get(key)
+        if (edges === undefined) throw new Error(`no actions from ${key}`)
+        for (const [action, { next, answer }] of edges) {
+          const world = cacheWorld(subject, backend)
+          const actual = await Effect.runPromise(
             Effect.gen(function* () {
-              const world = cacheWorld(subject)
-              for (const step of paths.get(key)!) yield* world.perform[step]
-              const answer = yield* world.perform[action]
-              return [answer, yield* world.kept] as const
+              for (const prior of path) yield* world.perform[prior]
+              expect(world.seen()).toEqual(pre)
+              return yield* world.perform[action]
             }),
           )
-          const expected: Option.Option<Answer> =
-            action === 'QueryUnrestricted'
-              ? Option.some({ proved: false, reused: false })
-              : action === 'RunPending'
-                ? Option.some({
-                    proved: next!.kept[pre.pending!.subject],
-                    reused: pre.kept[pre.pending!.subject],
-                  })
-                : Option.none()
-          expect(answer, `${action} from ${key}`).toEqual(expected)
-          expect(kept, `kept after ${action} from ${key}`).toEqual((next ?? pre).kept)
-          covered.add(
-            `${action}:${Option.match(answer, {
-              onNone: () => 'no answer',
-              onSome: a => `${a.proved ? 'proved' : 'unproved'} ${a.reused ? 'reused' : 'fresh'}`,
-            })}`,
-          )
+          expect({ answer: actual, next: world.seen() }, `${action} from ${key}`).toEqual({
+            answer,
+            next,
+          })
+          covered.add(`${action}:${actual}`)
+          if (
+            action === 'RunPending' &&
+            pre.cached === 'true' &&
+            Option.isSome(pre.pending) &&
+            pre.pending.value.facts === 'xGe0' &&
+            pre.pending.value.version !== pre.cachedVersion
+          ) {
+            covered.add(`StaleVersion:${actual}`)
+          }
+          const target = JSON.stringify(next)
+          if (!paths.has(target)) paths.set(target, { pre: next, path: [...path, action] })
         }
       }
+      expect(new Set(paths.keys())).toEqual(new Set(successors.keys()))
+      expect(paths.size).toBe(64)
       expect([...covered].sort()).toEqual(
         [
-          'BuildRequest:no answer',
-          'CallerMutatesOptions:no answer',
-          'QueryUnrestricted:unproved fresh',
-          'RunPending:proved fresh',
-          'RunPending:proved reused',
-          'RunPending:unproved fresh',
+          'BuildRequest:NoAnswer',
+          'CallerMutatesOptions:NoAnswer',
+          'VersionBump:NoAnswer',
+          'LiveRefutation:NoAnswer',
+          'QueryUnrestricted:RefutedFresh',
+          'RunPending:ProvedFresh',
+          'RunPending:ProvedReused',
+          'RunPending:RefutedFresh',
+          'StaleVersion:ProvedFresh',
         ].sort(),
       )
     },

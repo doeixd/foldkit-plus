@@ -5,6 +5,7 @@
  *
  * Run: `pnpm mutate packages/metakit/test/tla-conformance.mutations.ts`
  */
+const stepTests = ['packages/metakit/test/tla-conformance-step.test.ts']
 const tests = ['packages/metakit/test/tla-conformance.test.ts']
 const journal = ['packages/metakit/test/tla-conformance-journal.test.ts']
 
@@ -18,7 +19,7 @@ export default [
         replace: "export const StepOrder = [\n  'Supplied',\n  'Input',",
       },
     ],
-    tests,
+    tests: stepTests,
   },
   {
     name: 'Bridge A: StepOrder checks Guard before State',
@@ -29,7 +30,7 @@ export default [
         replace: "  'Guard',\n  'State',",
       },
     ],
-    tests,
+    tests: stepTests,
   },
   {
     name: 'Bridge A: StepOrder runs Writes before WriteValues (skipping Evaluation before Unwritable)',
@@ -40,7 +41,40 @@ export default [
         replace: "  'Writes',\n  'WriteValues',\n  'EmitValues',",
       },
     ],
-    tests,
+    tests: stepTests,
+  },
+  {
+    name: 'Bridge A: lose committed state',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'return Result.succeed({ state: nextState, emitted })',
+        replace: 'return Result.succeed({ state, emitted })',
+      },
+    ],
+    tests: stepTests,
+  },
+  {
+    name: 'Bridge A: copy unchanged state on a no-op',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'return Result.succeed({ state: nextState, emitted })',
+        replace: 'return Result.succeed({ state: { ...nextState }, emitted })',
+      },
+    ],
+    tests: stepTests,
+  },
+  {
+    name: 'Bridge A: lose committed emissions',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'return Result.succeed({ state: nextState, emitted })',
+        replace: 'return Result.succeed({ state: nextState, emitted: [] })',
+      },
+    ],
+    tests: stepTests,
   },
   {
     name: 'Bridge A: snapshotProofRequest keeps caller facts array live instead of copying',

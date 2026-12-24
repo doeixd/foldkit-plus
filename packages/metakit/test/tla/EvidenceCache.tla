@@ -20,9 +20,11 @@ VARIABLES
   cacheXGe0,
   cacheXGe0Ver,
   servedUnsound,
-  servedStale
+  servedStale,
+  answer
 
 Init ==
+  /\ answer = "NoAnswer"
   /\ configFacts = None
   /\ evalVersion = 1
   /\ pendingBuilt = FALSE
@@ -38,6 +40,7 @@ Init ==
 
 \* Build a deferred Prove.fn / Prove.machine effect by snapshotting options once.
 BuildRequest ==
+  /\ answer' = "NoAnswer"
   /\ ~pendingBuilt
   /\ pendingBuilt' = TRUE
   /\ pendingSubjectKey' = configFacts
@@ -47,6 +50,7 @@ BuildRequest ==
 
 \* Hostile or concurrent caller mutates the options object after effect creation.
 CallerMutatesOptions ==
+  /\ answer' = "NoAnswer"
   /\ \E next \in {None, XGe0} :
        /\ next # configFacts
        /\ configFacts' = next
@@ -54,6 +58,7 @@ CallerMutatesOptions ==
 
 \* Evaluator or prover version bumps (bounded to 2 for finite TLC exploration).
 VersionBump ==
+  /\ answer' = "NoAnswer"
   /\ evalVersion < 2
   /\ evalVersion' = evalVersion + 1
   /\ UNCHANGED <<configFacts, pendingBuilt, pendingSubjectKey, pendingExecFacts, pendingVersion, cacheNone, cacheNoneVer, cacheXGe0, cacheXGe0Ver, servedUnsound, servedStale>>
@@ -66,20 +71,24 @@ RunPending ==
          cachedVer == IF pendingSubjectKey = None THEN cacheNoneVer ELSE cacheXGe0Ver
          hit == (cached = "true") /\ (cachedVer = pendingVersion)
      IN IF hit
-        THEN /\ servedUnsound' = (servedUnsound \/ pendingSubjectKey = None)
+        THEN /\ answer' = "ProvedReused"
+             /\ servedUnsound' = (servedUnsound \/ pendingSubjectKey = None)
              /\ servedStale' = (servedStale \/ (cachedVer # pendingVersion))
              /\ UNCHANGED <<cacheNone, cacheNoneVer, cacheXGe0, cacheXGe0Ver>>
         ELSE IF pendingExecFacts = XGe0
-             THEN /\ cacheNone' = IF pendingSubjectKey = None THEN "true" ELSE cacheNone
+             THEN /\ answer' = "ProvedFresh"
+                  /\ cacheNone' = IF pendingSubjectKey = None THEN "true" ELSE cacheNone
                   /\ cacheNoneVer' = IF pendingSubjectKey = None THEN pendingVersion ELSE cacheNoneVer
                   /\ cacheXGe0' = IF pendingSubjectKey = XGe0 THEN "true" ELSE cacheXGe0
                   /\ cacheXGe0Ver' = IF pendingSubjectKey = XGe0 THEN pendingVersion ELSE cacheXGe0Ver
                   /\ UNCHANGED <<servedUnsound, servedStale>>
-             ELSE UNCHANGED <<cacheNone, cacheNoneVer, cacheXGe0, cacheXGe0Ver, servedUnsound, servedStale>>
+             ELSE /\ answer' = "RefutedFresh"
+                  /\ UNCHANGED <<cacheNone, cacheNoneVer, cacheXGe0, cacheXGe0Ver, servedUnsound, servedStale>>
   /\ UNCHANGED <<configFacts, evalVersion, pendingSubjectKey, pendingExecFacts, pendingVersion>>
 
 \* A live refutation (rule 46) always supersedes any cached True for the same key.
 LiveRefutation ==
+  /\ answer' = "NoAnswer"
   /\ cacheXGe0 = "true"
   /\ cacheXGe0' = "refuted"
   /\ cacheXGe0Ver' = evalVersion
@@ -87,9 +96,9 @@ LiveRefutation ==
 
 \* Subsequent unrestricted query checks whether cacheNone could ever serve True.
 QueryUnrestricted ==
-  /\ cacheNone = "true"
-  /\ cacheNoneVer = evalVersion
-  /\ servedUnsound' = TRUE
+  /\ LET hit == cacheNone = "true" /\ cacheNoneVer = evalVersion
+     IN /\ answer' = IF hit THEN "ProvedReused" ELSE "RefutedFresh"
+        /\ servedUnsound' = (servedUnsound \/ hit)
   /\ UNCHANGED <<configFacts, evalVersion, pendingBuilt, pendingSubjectKey, pendingExecFacts, pendingVersion, cacheNone, cacheNoneVer, cacheXGe0, cacheXGe0Ver, servedStale>>
 
 Next ==
