@@ -1337,3 +1337,58 @@ Raise 49 limits to measured values. Tighten 4 that fell. The table compares limi
 | `judge/esbuild` | 417980 | 418347 | 367 | shared traversal |
 | `operation/rolldown` | 83481 | 83310 | -171 | shared output |
 | `operation/esbuild` | 342886 | 342992 | 106 | shared output |
+
+## Construct frames at the implementation table
+
+Measured 2026-12-24 at `df149dbfc` against `8a185df1e`. Only tables carrying implementations can pass a snapshot to a foreign call. Give those tables the constructor. Removing foreignFrame from ordinary readers cuts 207 rendered bytes in the standalone Rolldown step and 60 Brotli bytes on the cold step. The source pages for Form and maintained Remote each shed 468 rendered MetaKit bytes. Both still use the suspension traversal extracted from absenceShape. Their build check permits only hasPassed and unwrapSuspend from schemaUnion.
+
+Raise 13 limits to measured values. Tighten 33 that fell. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 145837 | 145730 | -107 | implementationTable +86, residualize +20 |
+| `./abstract` | 108578 | 108632 | 54 | implementationTable +86, eval +20 |
+| `./aggregates` | 37196 | 37094 | -102 | implementationTable +86, eval +20 |
+| `./artifact` | 128747 | 128800 | 53 | implementationTable +15 |
+| `./fn` | 63200 | 63110 | -90 | implementationTable +86, eval +20 |
+| `./machine` | 136918 | 136855 | -63 | implementationTable +86, judge +20 |
+| `./history` | 182050 | 182285 | 235 | implementationTable +86, implementationTableMake +23 |
+| `./migration` | 74372 | 74242 | -130 | implementationTable +86, eval +20 |
+| `./interpreter` | 88317 | 88264 | -53 | implementationTable +86, implementationTableMake +64 |
+| `./graph` | 63100 | 63099 | -1 | implementationTable +86, residualize +20 |
+| `./graph/prune` | 45487 | 45414 | -73 | implementationTable +86, residualize +20 |
+| `./graph/readiness` | 85493 | 85499 | 6 | implementationTable +86, residualize +20 |
+| `./policy` | 94921 | 95094 | 173 | implementationTable +86, judge +20 |
+| `./operation` | 61168 | 61244 | 76 | implementationTable +86, implementationTableMake +64 |
+| `./syntax` | 104173 | 104193 | 20 | implementationTable +86, eval +20 |
+| `./pairs` | 107954 | 107857 | -97 | implementationTable +86, eval +20 |
+| `./temporal` | 174662 | 174653 | -9 | implementationTable +86, implementationTableMake +23 |
+| `./tooling/verify` | 235020 | 235043 | 23 | implementationTable +86, implementationTableMake +25 |
+| `./sql` | 129330 | 129434 | 104 | implementationTable +86, residualize +20 |
+| `./sql/stored` | 150090 | 150034 | -56 | implementationTable +86, residualize +20 |
+| `./sql/writer` | 120716 | 120646 | -70 | implementationTable +86, residualize +20 |
+| `./prove` | 189688 | 189445 | -243 | implementationTable +86, eval +20 |
+| `./conformance` | 300862 | 301010 | 148 | implementationTable +86, implementationTableMake +25 |
+| `./build` | 84385 | 84445 | 60 | implementationTable +86, residualize +20 |
+| `./expr` | 80220 | 80282 | 62 | implementationTable +86, residualize +20 |
+| `./transition` | 108853 | 108879 | 26 | implementationTable +86, judge +20 |
+| `./arr` | 64864 | 64857 | -7 | implementationTable +15 |
+| `./change` | 69501 | 69419 | -82 | implementationTable +86, residualize +20 |
+| `./kept` | 57523 | 57491 | -32 | implementationTable +86, eval +20 |
+| `cold` | 72617 | 72557 | -60 | shared traversal |
+| `share` | 48140 | 48080 | -60 | shared traversal |
+| `compare/rolldown` | 48943 | 48736 | -207 | shared traversal |
+| `compare/esbuild` | 57986 | 57761 | -225 | shared traversal |
+| `step/rolldown` | 231105 | 230898 | -207 | shared traversal |
+| `counter/rolldown` | 227652 | 227445 | -207 | shared traversal |
+| `cart/rolldown` | 254585 | 254378 | -207 | shared traversal |
+| `stepAlone/rolldown` | 56568 | 56361 | -207 | shared traversal |
+| `stepAlone/esbuild` | 65317 | 65092 | -225 | shared traversal |
+| `load/rolldown` | 99595 | 99388 | -207 | shared traversal |
+| `load/esbuild` | 111559 | 111334 | -225 | shared traversal |
+| `counterLoaded/rolldown` | 95421 | 95214 | -207 | shared traversal |
+| `counterLoaded/esbuild` | 107365 | 107140 | -225 | shared traversal |
+| `machine/rolldown` | 265941 | 265734 | -207 | shared traversal |
+| `keyedStep/rolldown` | 275857 | 275654 | -203 | shared traversal |
+| `judge/rolldown` | 156759 | 156556 | -203 | shared traversal |
+| `judge/esbuild` | 418347 | 418123 | -224 | shared traversal |
