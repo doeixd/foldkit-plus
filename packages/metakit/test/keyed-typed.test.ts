@@ -2,6 +2,7 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Kept from '@doeixd/metakit/kept'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
@@ -232,6 +233,49 @@ describe('moving by a different selector of the same shape', () => {
 })
 
 describe('lowered rowOf', () => {
+  it('keeps the original selector when a caller changes its nested fields', () => {
+    const pair: [string, string] = ['part', 'x']
+    const selector = { struct: [pair] }
+    const rows = [
+      { x: 1, y: 2 },
+      { x: 2, y: 2 },
+    ]
+    const table = keyedStructured(selector, rows)
+    pair[1] = 'y'
+    const changed = Kept.applyDelta(table, Kept.removedDelta('{"part":1}', rows[0]!))
+    expect(changed.toArray()).toEqual([rows[1]])
+    const rebuilt = readerOf(changed)!.rebuild(changed, rows)
+    expect(rebuilt.keyField).toBe(table.keyField)
+    expect(
+      readerOf(rebuilt)!.held(rebuilt, row => JSON.stringify({ part: row === rows[0] ? 1 : 2 })),
+    ).toBe(true)
+    expect(pair[1]).toBe('y')
+  })
+
+  it('rejects accessor selectors without running them', () => {
+    let reads = 0
+    const selector = {
+      get tuple() {
+        reads++
+        return ['x']
+      },
+    }
+    expect(() => keyedStructured(selector, [{ x: 1 }])).toThrow(Lowered.Refusal)
+    expect(reads).toBe(0)
+  })
+
+  it('chooses one selector before the rows are read', () => {
+    const tuple = ['x']
+    const rows = new Proxy([{ x: 1, y: 2 }], {
+      get(target, key, receiver) {
+        if (key === '0') tuple[0] = 'y'
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const table = keyedStructured({ tuple }, rows)
+    expect(readerOf(table)!.held(table, () => '[1]')).toBe(true)
+  })
+
   it.each([
     ['field', (rows: ReadonlyArray<ItemType>) => Lowered.keyed('sku', rows), 'a'],
     [

@@ -212,12 +212,12 @@ export default [
   const unwrapped = readable(source)`,
   ),
 
-  // H12: arr.move readShape unwraps Option and screens non-number toIndex before null
+  // H12: arr.move selectorReader unwraps Option and screens non-number toIndex before null
   mutation(
-    'H12: arr.move readShape skips readHeld',
+    'H12: arr.move selectorReader skips readHeld',
     'ops/arrOps.ts',
-    `  const get = (k: string) => (Object.hasOwn(item, k) ? readHeld(Reflect.get(item, k)) : null)`,
-    `  const get = (k: string) => (Object.hasOwn(item, k) ? Reflect.get(item, k) : undefined)`,
+    `selectorReader(selector, readHeld)`,
+    `selectorReader(selector)`,
   ),
   mutation(
     'H12: arr.move skips screening non-number toIndex before null list',

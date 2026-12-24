@@ -42,8 +42,9 @@ import {
   updated,
 } from './keyedTree.js'
 import { keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
-import { isTable, TableId, type TableReader, vouch } from './loweredTable.js'
-import { add, facts, filled, freeze, isFrozen, max, min, scratch } from './platform.js'
+import type { StructuredKey } from './keySelection.js'
+import { isTable, readerOf, TableId, type TableReader, vouch } from './loweredTable.js'
+import { add, facts, filled, freeze, hasOwn, isFrozen, max, min, scratch } from './platform.js'
 
 export type { Index, Tree }
 
@@ -84,21 +85,32 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
   return [index, tree]
 }
 
+type PageSelector = Extract<TableReader, { readonly kind: 'selector' }>
+const isPageSelector = (key: StructuredKey | PageSelector | undefined): key is PageSelector =>
+  key !== undefined && hasOwn(key, 'selector')
+
 /** Only the maker knows that the selector belongs to the parts. The constructor is reachable from every table. */
 export const tableFromParts = <Row = unknown, K extends string = string>(
   field: K,
   index: Index,
   tree: Tree,
-  structured?: import('./keySelection.js').StructuredKey,
+  key?: StructuredKey | PageSelector,
 ): KeyedTable<Row, K> => {
-  const table = new KeyedTable<Row, K>(field, index, tree, structured)
-  vouchIfMade(table)
+  const page = isPageSelector(key)
+  const table = new KeyedTable<Row, K>(field, index, tree, page ? undefined : key)
+  vouchIfMade(table, page ? key : tableReader)
   return table
 }
 
-/** A plain `KeyedTable` of `parts`, keyed as `table` is. */
-export const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
-  tableFromParts(table.keyField, parts[0], parts[1], table.structured)
+/** Preserve the selector on edits that share the original table's index. */
+export const tableOf = <Row, K extends string>(
+  table: KeyedTable<Row, K>,
+  parts: Parts,
+): KeyedTable<Row, K> => {
+  const reader = readerOf(table)
+  const key = reader?.kind === 'selector' ? reader : table.structured
+  return tableFromParts(table.keyField, parts[0], parts[1], key)
+}
 
 /**
  * How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and
@@ -203,12 +215,12 @@ export const tableBy = <Row, K extends string>(
   field: K,
   rows: ReadonlyArray<Row>,
   keyOf: (row: unknown) => unknown,
-  structured?: import('./keySelection.js').StructuredKey,
+  key?: StructuredKey | PageSelector,
 ): KeyedTable<Row, K> => {
   const held = filled(rows.length, at => rows[at])
   const keys = keysOfRows(field, held, keyOf)
   const parts = partsOf(keys, held)
-  return tableFromParts(field, parts[0], parts[1], structured)
+  return tableFromParts(field, parts[0], parts[1], key)
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */

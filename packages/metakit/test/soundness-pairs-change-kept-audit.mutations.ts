@@ -96,7 +96,7 @@ export default [
     'M3a: restore silent upsert on duplicate Added in applyDelta',
     keptDeltaFile,
     '      if (existingOrd !== undefined) {\n        throw new Error(`[metakit] applyDelta: Added requires key ${String(k)} to be absent`)\n      }',
-    '      if (existingOrd !== undefined) {\n        return withParts(table, replacedAt(table, existingOrd, k, k, row))\n      }',
+    '      if (existingOrd !== undefined) {\n        return tableOf(table, replacedAt(table, existingOrd, k, k, row))\n      }',
   ),
   m(
     'M3b: restore Added after Added composition in composeKeyDeltas',

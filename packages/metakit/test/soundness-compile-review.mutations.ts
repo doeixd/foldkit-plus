@@ -521,8 +521,8 @@ export default [
     edits: [
       {
         file: '../src/loweredObservedTable.ts',
-        find: '  vouchIfMade(table, selectorReader)\n',
-        replace: '',
+        find: 'tableBy(selectorId(selector), rows, reader.keyOf, reader)',
+        replace: 'tableBy(selectorId(selector), rows, reader.keyOf)',
       },
     ],
     tests,
@@ -531,9 +531,9 @@ export default [
     name: 'R2-1: a row replaced drops a selector table to a plain one',
     edits: [
       {
-        file: '../src/loweredObservedTable.ts',
-        find: '? next : selected(next, selector)',
-        replace: '? next : next',
+        file: '../src/keyedTable.ts',
+        find: "const key = reader?.kind === 'selector' ? reader : table.structured",
+        replace: 'const key = table.structured',
       },
     ],
     tests,

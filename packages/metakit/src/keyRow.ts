@@ -14,6 +14,13 @@ import {
   add,
   asJson,
   asText,
+  descriptorOf,
+  freeze,
+  listOf,
+  ownKeys,
+  objectProto,
+  protoOf,
+  isSafeInteger,
   hasOwn,
   isFiniteNumber,
   isArray,
@@ -27,6 +34,73 @@ import {
   every,
 } from './platform.js'
 import type { SelectorShape } from './keySelection.js'
+
+const dataAt = (object: object, key: PropertyKey): unknown => {
+  const data = descriptorOf(object, key)
+  return data !== undefined && hasOwn(data, 'value') ? data.value : undefined
+}
+
+/** Capture a selector once, including the field pairs used again on a page rebuild. */
+export const readSelectorShape = (v: unknown): SelectorShape | undefined => {
+  if (typeof v !== 'object' || v === null) return undefined
+  const proto: unknown = protoOf(v)
+  if (proto !== null && proto !== objectProto) return undefined
+  const keys = ownKeys(v)
+  if (keys.length !== 1) return undefined
+  const key = keys[0]!
+  const value = dataAt(v, key)
+  if (key === 'field') return typeof value === 'string' ? freeze({ field: value }) : undefined
+  if (!isArray(value)) return undefined
+  const length = dataAt(value, 'length')
+  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) return undefined
+  if (key === 'tuple') {
+    const fields = scratch<string>()
+    for (let at = 0; at < length; at++) {
+      const field = dataAt(value, at)
+      if (typeof field !== 'string') return undefined
+      add(fields, field)
+    }
+    return freeze({ tuple: freeze(listOf(fields)) })
+  }
+  if (key !== 'struct') return undefined
+  const pairs = scratch<readonly [string, string]>()
+  for (let at = 0; at < length; at++) {
+    const pair = dataAt(value, at)
+    if (!isArray(pair) || dataAt(pair, 'length') !== 2) return undefined
+    const name = dataAt(pair, 0)
+    const field = dataAt(pair, 1)
+    if (typeof name !== 'string' || typeof field !== 'string') return undefined
+    add(pairs, freeze([name, field] as const))
+  }
+  return freeze({ struct: freeze(listOf(pairs)) })
+}
+
+export const fieldShape = (
+  shape: SelectorShape,
+): shape is Extract<SelectorShape, { readonly field: string }> => hasOwn(shape, 'field')
+
+export const tupleShape = (
+  shape: SelectorShape,
+): shape is Extract<SelectorShape, { readonly tuple: ReadonlyArray<string> }> =>
+  hasOwn(shape, 'tuple')
+
+/** A scalar field name can be byte-for-byte identical to a printed structured selector. */
+export const sameSelector = (a: string | SelectorShape, b: string | SelectorShape): boolean => {
+  if (typeof a === 'string' || typeof b === 'string') return a === b
+  if (fieldShape(a) || fieldShape(b)) return fieldShape(a) && fieldShape(b) && a.field === b.field
+  if (tupleShape(a) || tupleShape(b)) {
+    return (
+      tupleShape(a) &&
+      tupleShape(b) &&
+      a.tuple.length === b.tuple.length &&
+      every(a.tuple, (name, at) => name === b.tuple[at])
+    )
+  }
+  return (
+    a.struct.length === b.struct.length &&
+    every(a.struct, (pair, at) => pair[0] === b.struct[at]![0] && pair[1] === b.struct[at]![1])
+  )
+}
 
 /** The refusal of two rows that would hold `key` on `field`, as its parts: each reader makes it in its own refusal class. */
 export const duplicateKey = (
@@ -71,7 +145,7 @@ interface KeyRow {
 }
 
 /** The row's own property `field`, read as a property (a getter on the row runs); undefined where it holds none. */
-const readField = (row: unknown, field: string): unknown =>
+const ownField = (row: unknown, field: string): unknown =>
   typeof row === 'object' && row !== null && hasOwn(row, field)
     ? (row as Readonly<Record<string, unknown>>)[field]
     : undefined
@@ -129,7 +203,7 @@ export const keyRowOf = (
   admits: (value: unknown) => boolean,
   refuse: (key: unknown) => unknown,
 ): KeyRow => {
-  const read = readerOf(shape)
+  const read = selectorReader(shape)
   const encode = (value: unknown): string | undefined =>
     admits(value) ? keyText(value) : undefined
   return {
@@ -140,20 +214,25 @@ export const keyRowOf = (
       return encoded === undefined ? refuse(key) : encoded
     },
     unchanged: (before, after) =>
-      every(names, field => same(readField(before, field), readField(after, field))),
+      every(names, field => same(ownField(before, field), ownField(after, field))),
     encode,
   }
 }
 
 /** How a row's key is read, chosen where the key is defined. */
-const readerOf = (shape: SelectorShape): ((row: unknown) => unknown) => {
-  // at definition: the shape `Key.by` made
-  if ('field' in shape) {
+export const selectorReader = (
+  shape: SelectorShape,
+  project?: (value: unknown) => unknown,
+): ((row: unknown) => unknown) => {
+  const readField =
+    project === undefined
+      ? ownField
+      : (row: unknown, field: string) => project(ownField(row, field))
+  if (fieldShape(shape)) {
     const { field } = shape
     return row => readField(row, field)
   }
-  // at definition: the shape `Key.by` made
-  if ('tuple' in shape) {
+  if (tupleShape(shape)) {
     const { tuple } = shape
     return row => map(tuple, field => readField(row, field))
   }

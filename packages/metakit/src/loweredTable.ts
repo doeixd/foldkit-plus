@@ -7,6 +7,7 @@
  * it holds is taken for a list's. It imports only the platform's functions
  * captured at load.
  */
+import type { SelectorShape } from './keySelection.js'
 import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
 import { facts, hasOwn, marks } from './platform.js'
@@ -53,9 +54,17 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
  * Internal protocol shared by the three frozen readers. The reader records
  * how this copy built the table. A caller's field or method cannot establish it.
  */
-export interface TableReader {
-  /** Only a held list carries completeness. A page selector's text is never a field name. */
-  readonly kind: 'table' | 'held' | 'selector'
+export type TableReader = TableOperations &
+  (
+    | { readonly kind: 'table' | 'held' }
+    | {
+        readonly kind: 'selector'
+        readonly selector: SelectorShape
+        readonly keyOf: (row: unknown) => string
+      }
+  )
+
+interface TableOperations {
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**

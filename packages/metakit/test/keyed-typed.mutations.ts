@@ -10,22 +10,28 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 
 export default [
   edit(
+    'the table keeps a mutable selector',
+    'const selector = readSelectorShape(given)',
+    'const selector = given',
+    '../src/loweredObservedTable.ts',
+  ),
+  edit(
     'move lets a selector name two shapes',
-    '  if (keys.length !== 1) return false\n',
+    '  if (keys.length !== 1) return undefined\n',
     '',
-    '../src/keySelection.ts',
+    '../src/keyRow.ts',
   ),
   edit(
     'tuple keys agree by arity alone',
     'every(a.tuple, (name, at) => name === b.tuple[at])',
     'true',
-    '../src/keySelection.ts',
+    '../src/keyRow.ts',
   ),
   edit(
     'struct keys agree by label alone',
     'pair[0] === b.struct[at]![0] && pair[1] === b.struct[at]![1]',
     'pair[0] === b.struct[at]![0]',
-    '../src/keySelection.ts',
+    '../src/keyRow.ts',
   ),
   edit(
     'move treats the printed selector as a field name',
@@ -57,7 +63,7 @@ export default [
   ),
   edit(
     'a table keyed by a selector does not say so',
-    "  kind: 'selector',\n",
+    "    kind: 'selector',\n",
     "  kind: 'table',\n",
     '../src/loweredObservedTable.ts',
   ),

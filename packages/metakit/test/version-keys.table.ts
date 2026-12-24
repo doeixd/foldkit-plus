@@ -422,6 +422,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'Only the journal option name inFlight was added to the option key types. No evaluator path changed.',
       },
       { version: '22', hash: '77117bb9331785c6d9805afd546eac6899be8f87e69bf50885d0e55f6514af89' },
+      {
+        version: '22',
+        hash: '2527f4a139102b5c30e8649a6f8220ea4b6cb1f0c27d737046e4a73a98d03218',
+        unchanged:
+          'Evaluation version 22 already distinguishes selectors by shape. Sharing the field reader preserves readHeld on term fields. Only mutable JavaScript callers can change a selector after capture.',
+      },
     ],
   },
   {
@@ -1375,6 +1381,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation version 22 retires proofs made before selector matching distinguished field names from shapes. No solver rule changes.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'd19ed0bc8f588cc40c31daed73a2004271c0300dc41c40725e97e4e12e8792b5',
+        unchanged:
+          'The same declared key parts in the same order reach proofs. Capturing the page selector changes no solver input.',
+      },
     ],
   },
   {
@@ -2008,6 +2020,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '28c2ff7d646077b7fe029f5e1198eb3b1097683fe37f694137e9ba0dc2a93c91',
         unchanged:
           'Structured move still emits the declaration id only for the declared shape. The compiler already refuses a scalar list here. No instruction or admitted selector changed.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '4c6baae6d2df523374f22d27c1c81c489ca7de858cd49aa05a61d612b827e1b6',
+        unchanged:
+          'Each emitted selector still uses the same JSON and reads the same fields. Capturing the descriptor prevents later caller changes, without changing the answer for stored data.',
       },
     ],
   },
@@ -2665,6 +2683,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Move selector matching changed in the interpreter and JavaScript compiler. SQL has no new lowering.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '8d8e69659ca3efb1603eaf68cc795c2f269d2f49826ca97608e46c75c4436829',
+        unchanged:
+          'The key parts and their ordering are unchanged. The new table reader operates on in-memory values.',
+      },
     ],
   },
   {
@@ -3027,6 +3051,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 2,1 1',
         hash: '1f8ed0f3f1050617baeb137b33f97ef8cd3b8236fa94e7cad2205a526d098e8d',
         unchanged: 'The shared comparison selects the move index. No rewrite rule changed.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'cfa28850a5fe5d0a3fc5b80f5975f02b915d9ad5695e583b5329d93ecbef3106',
+        unchanged:
+          'The selector comparison and the field order of stored terms are unchanged. No rewrite rule changed.',
       },
     ],
   },
@@ -3562,6 +3592,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2',
         hash: '8bc4226b8501572df97210c4d8c8d5427528d59d38a2b0d483d033bb7292bdae',
         unchanged: 'Selector matching changes no lowered write check or held representation.',
+      },
+      {
+        version: '2',
+        hash: '9d56f75e722020e69da59e70520774f12c26824810c689abae31bc6eb04c670e',
+        unchanged:
+          'Selector ownership changes how the table remembers its declaration. The write checks on data use the same key parts and encoding.',
       },
     ],
   },
