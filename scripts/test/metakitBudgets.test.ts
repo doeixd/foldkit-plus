@@ -537,7 +537,7 @@ const ceilings: Record<string, number> = {
   // 223,563 on 2026-12-23, the size measured: a transition is recorded as it is built and a loaded one keeps what it owes beyond the Schemas beside it (`sameDuties`, `readBy`, `transitionReassemble`), and a Schema is frozen whole where one is taken (`schemaFreeze`).
   // 2,352 (1.1%) over the last ceiling, 3,563 (1.6%) over f0ab3a706's.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8923, schemaSame +5877.
-  './tooling/verify': 226_946,
+  './tooling/verify': 227_215,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -629,7 +629,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 164,898 (163,555 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `provePretty` 3,388 (`861be1901`), `valueScrub` 2,736 (`861be1901`), `valueJson` 1,676 (`861be1901`), `absenceWrite` 1,395 (`e65b66f06`), `pathRemove` 1,049 (`e65b66f06`), `plainOption` 1,035 (`4c8a7684e`), `portable` 1,021 (`94e2a29a8`), `storedPlace` 822 (``); grown `writeHolds` +3,185 (`c35090273`, `148caff12`, `e65b66f06`), `redactedFlow` +1,761 (`e65b66f06`), `writeHoldsOf` +1,235 (`1fa6827b3`, `c35090273`, `148caff12`), `abstract/replay` +871 (`29496b1b5`, `7109dde43`, `e65b66f06`); measured 166,166 (165,006 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5857, checkSame +3509.
-  './prove': 181_696,
+  './prove': 181_861,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -665,7 +665,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); lowered SQL is a rope (`32050f20d`) and the SQL doors take every build (`03c011a9a`, `6ce72cb85`); variance records (`6de3abab6`); measured 259,794 (257,279 at ee2e1b334), plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,352 rendered) in place of `Schema.is` (see `./path`); measured 261,357 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8959, sqlRenderer +7893.
-  './conformance': 292_085,
+  './conformance': 292_233,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).

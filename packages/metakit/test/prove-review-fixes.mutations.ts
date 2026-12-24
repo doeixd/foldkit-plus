@@ -94,7 +94,7 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: "        !Node.$is('Path')(value.args[0]!) ||\n        readName(value.args[0]!) !== Path.format(list.segments) ||",
+        find: "      !Node.$is('Path')(value.args[0]!) ||\n      readName(value.args[0]!) !== Path.format(list.segments) ||",
         replace: '',
       },
     ],

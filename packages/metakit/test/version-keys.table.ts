@@ -1572,6 +1572,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Fixed-scale codecs call the BigDecimal arm directly with the same normalized scale. They produce the same units and refusals. No solver rule changed.',
       },
+      {
+        version: '+prove@16 1',
+        hash: 'c4551b33843d01dce9daaf83729bf28146f8815b47b97926103e493485473681',
+      },
     ],
   },
   {

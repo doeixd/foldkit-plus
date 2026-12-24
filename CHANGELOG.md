@@ -522,6 +522,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
 
 ### Fixed
+- `@doeixd/metakit/prove` checks writes in order. An append can establish a fresh key only after its own row checks pass. A later duplicate can no longer make the prover declare an earlier invalid write safe. Proof evidence now uses `+prove@16`.
 - `@doeixd/metakit` captures journal revision guards, foreign identities and commands in flight before the Effect runs. A caller changing the options later can no longer bypass a revision conflict or replace a pending command. History verification uses the same implementations and identities for the run and its certificate.
 - `@doeixd/metakit`: the `message` of `Artifact.Hash.Unhashable` says why there is no hash and what to change. It was empty.
 - `@doeixd/metakit` adds `Path.isLiteralPrefix` for concrete paths. A field named `*` matches only itself in transition write targets. `Path.isPrefix` keeps matching wildcard patterns. A step can write it alongside a sibling. Declaring it in `Transition.opaque` no longer permits changing a sibling, and a loaded write cannot use the tag of a sibling to satisfy its requirement.

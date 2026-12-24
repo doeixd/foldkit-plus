@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],',
-        replace: '      [tr.when.node, ...keysDistinct()],',
+        find: '...rowsMeetTheirRules(writes, shape)',
+        replace: '',
       },
     ],
     tests,

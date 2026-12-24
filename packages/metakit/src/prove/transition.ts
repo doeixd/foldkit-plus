@@ -38,6 +38,7 @@ import { formatPlace } from '../storedPath.js'
 import * as Transition from '../transition.js'
 import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
+import { HoldPlan } from '../writeHolds.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { makesFinite, nullUnsaid, unionFits, writtenFits } from './fits.js'
@@ -592,6 +593,16 @@ const holdElementGoals = (
   element: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
+  if (Node.$is('Path')(element)) {
+    const source = shape.paths.get(readName(element))
+    // A copied row can carry a null in a required child. Its field holds run
+    // before the destination builds its index.
+    if (source?.sort === 'struct' && source.ast !== elementAst) {
+      const row = shapeOf([[[], Schema.make(elementAst)]])
+      const root = row.paths.get(Path.format([]))
+      if (root?.sort === 'struct') return holdWriteGoals(row, root, [], element, shape)
+    }
+  }
   return elementRefusesNull(elementAst) ? nonNullGoal(element, shape) : []
 }
 
@@ -852,51 +863,65 @@ const solveTransition = <State, Input, Emit, Supplied>(
   const writePreconditions = (write: Write, index: number): ReadonlyArray<Node.Node> =>
     writePreconditionGoals(stateSchema.ast, write, writes.slice(0, index), shape)
 
-  // An append of a row whose key a held row has is refused by the step (`duplicate-key`), which is
-  // no counterexample: the row's key is none a held row's is.
-  const keysDistinct = (): ReadonlyArray<Node.Node> =>
-    writes.flatMap(({ target, value }) => {
-      const list = shape.paths.get(Path.format(['state', ...target]))
-      const keyed = list?.held === undefined ? Option.none() : Path.keyedListOf(list.held)
-      if (
-        list === undefined ||
-        list.positions === undefined ||
-        Option.isNone(keyed) ||
-        !Node.$is('Call')(value) ||
-        value.op.id !== 'arr.append' ||
-        value.args.length !== 2 ||
-        !Node.$is('Path')(value.args[0]!) ||
-        readName(value.args[0]!) !== Path.format(list.segments) ||
-        !Node.$is('Path')(value.args[1]!)
-      ) {
-        return []
-      }
-      const row = value.args[1]
-      const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
-      const readKey = (segments: ReadonlyArray<string>, field: string) =>
-        Node.Path({ segments: [...segments, field], ast: Option.none() })
-      const matches = (index: number): Node.Node =>
-        fields
-          .map(field =>
-            call(
-              isOp,
-              readKey(positionSegments(list.segments, index), field),
-              readKey(row.segments, field),
-            ),
-          )
-          .reduce((all, part) => call(andOp, all, part))
-      return Array.from({ length: list.positions.max }, (_, index) =>
-        call(
-          orOp,
+  // Only a strict hold on the same selector establishes uniqueness. A union's
+  // other arm can store a list without ever running the keyed plan.
+  const keysDistinct = ({ target, value }: Write, index: number): ReadonlyArray<Node.Node> => {
+    const list = shape.paths.get(Path.format(['state', ...target]))
+    if (
+      list?.held === undefined ||
+      list.positions === undefined ||
+      !Node.$is('Call')(value) ||
+      Node.isForeign(value.op) ||
+      value.op.id !== 'arr.append' ||
+      value.args.length !== 2 ||
+      !Node.$is('Path')(value.args[0]!) ||
+      readName(value.args[0]!) !== Path.format(list.segments) ||
+      !Node.$is('Path')(value.args[1]!)
+    ) {
+      return []
+    }
+    const write = tr.writes[index]!
+    let plan = (write.holds ?? write.optionHold)?.held
+    while (plan !== undefined && (HoldPlan.$is('Absence')(plan) || HoldPlan.$is('Option')(plan))) {
+      if (HoldPlan.$is('Option')(plan) && plan.onlyIfOption === true) return []
+      plan = Option.getOrUndefined(plan.inner)
+    }
+    const declaration = keyDeclarationOfAst(list.held)
+    if (
+      plan === undefined ||
+      !HoldPlan.$is('Keyed')(plan) ||
+      plan.fallbackOnIllTyped === true ||
+      declaration === undefined ||
+      plan.field !== declaration.field ||
+      plan.structuredRef !== declaration.structured
+    )
+      return []
+    const row = value.args[1]
+    const fields = declaration.structured?.fields ?? [declaration.field]
+    const readKey = (segments: ReadonlyArray<string>, field: string) =>
+      Node.Path({ segments: [...segments, field], ast: Option.none() })
+    const matches = (index: number): Node.Node =>
+      fields
+        .map(field =>
           call(
-            lteOp,
-            call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
-            lit(index),
+            isOp,
+            readKey(positionSegments(list.segments, index), field),
+            readKey(row.segments, field),
           ),
-          call(notOp, matches(index)),
+        )
+        .reduce((all, part) => call(andOp, all, part))
+    return Array.from({ length: list.positions.max }, (_, index) =>
+      call(
+        orOp,
+        call(
+          lteOp,
+          call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
+          lit(index),
         ),
-      )
-    })
+        call(notOp, matches(index)),
+      ),
+    )
+  }
 
   const substituteNext = (node: Node.Node): Node.Node =>
     Node.mapPaths(node, path =>
@@ -905,63 +930,45 @@ const solveTransition = <State, Input, Emit, Supplied>(
         : path,
     )
 
-  let writtenGoals: ReadonlyArray<Node.Node>
   let reachAll: ReadonlyArray<Node.Node>
   const earlyStages: Array<{
     readonly pre: ReadonlyArray<Node.Node>
-    readonly goals: Array<Node.Node>
+    readonly goals: ReadonlyArray<Node.Node>
   }> = []
+  const unsupportedGoal = (error: unknown) => {
+    if (!(error instanceof LowerUnsupportedError)) throw error
+    const detail = explain(error)
+    return Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail }))
+  }
   try {
-    const perWritePre = writes.map(writePreconditions)
-    reachAll = perWritePre.flat()
-    // Record-then-narrow: a write `i` followed by a write with structural checks has its own
-    // `Hold` null-refusal checked under writes `0..i`'s preconditions alone (using separate
-    // clean `refute` calls instead of wrapping every goal in `If`/`coalesce`), while `Written`
-    // (`fits`, `refused`, state rules, `ensures`) runs only when every write passes its checks.
+    // Variant and parent checks precede this Hold. A duplicate refusal comes
+    // after holding the rows, so only subsequent writes and Written may use it.
     const reachSoFar: Array<Node.Node> = []
     for (let i = 0; i < writes.length; i++) {
-      reachSoFar.push(...perWritePre[i]!)
-      if (reachSoFar.some(isFalseLit)) break
-      if (reachSoFar.length === reachAll.length) continue
       const write = writes[i]!
+      const pre = writePreconditions(write, i)
+      reachSoFar.push(...pre)
+      if (pre.some(isFalseLit)) break
       const named = Path.format(['state', ...write.target])
       const info = shape.paths.get(named)
       if (info === undefined) {
         throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
       const holdGoals = holdWriteGoals(shape, info, write.target, write.value, shape)
-      if (holdGoals.length === 0) continue
-      const prev = earlyStages.at(-1)
-      if (prev !== undefined && prev.pre.length === reachSoFar.length) {
-        prev.goals.push(...holdGoals)
-      } else {
-        earlyStages.push({ pre: [...reachSoFar], goals: [...holdGoals] })
+      if (holdGoals.length > 0) {
+        earlyStages.push({ pre: [...reachSoFar], goals: holdGoals })
       }
+      reachSoFar.push(...keysDistinct(write, i))
     }
-    writtenGoals = [
-      ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
-      ...fits(),
-      ...refused.map(neverTaken),
-      ...(Option.isSome(ensuresOpt)
-        ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
-        : []),
-    ]
+    reachAll = reachSoFar
   } catch (error) {
-    if (!(error instanceof LowerUnsupportedError)) throw error
-    const detail = explain(error)
-    return Effect.succeed({
-      verdict: Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
-      replay: Option.none(),
-    })
+    return Effect.succeed({ verdict: unsupportedGoal(error), replay: Option.none() })
   }
 
   let replayed = Option.none<Replay>()
   const leavesDomain = outside(stateSchema)
   const withGiven = (additionalGiven: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node> =>
-    concatGiven(
-      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],
-      additionalGiven,
-    )
+    concatGiven([tr.when.node, ...rowsMeetTheirRules(writes, shape)], additionalGiven)
   const ask = (
     additionalGiven: ReadonlyArray<Node.Node>,
     stageGoals: ReadonlyArray<Node.Node>,
@@ -1045,6 +1052,22 @@ const solveTransition = <State, Input, Emit, Supplied>(
       elapsed,
       [...perRow],
     )
+  // An unsupported Written goal cannot erase an earlier Hold counterexample.
+  const askWritten = (elapsed: number): ReturnType<typeof ask> => {
+    try {
+      const goals = [
+        ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
+        ...fits(),
+        ...refused.map(neverTaken),
+        ...(Option.isSome(ensuresOpt)
+          ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
+          : []),
+      ]
+      return ask(reachAll, goals, elapsed)
+    } catch (error) {
+      return Effect.succeed({ verdict: unsupportedGoal(error), env: Option.none() })
+    }
+  }
   const reachAllImpossible = reachAll.some(isFalseLit)
   const vacuousTrue = (elapsed: number) =>
     Effect.map(
@@ -1060,7 +1083,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     )
   if (earlyStages.length === 0) {
     if (reachAllImpossible) return vacuousTrue(spentMs)
-    return Effect.map(ask(reachAll, writtenGoals, spentMs), ({ verdict }) => ({
+    return Effect.map(askWritten(spentMs), ({ verdict }) => ({
       verdict,
       replay: replayed,
     }))
@@ -1076,7 +1099,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
       else if (Option.isNone(firstUnknown)) firstUnknown = Option.some(verdict)
     }
     if (!reachAllImpossible) {
-      const { verdict } = yield* ask(reachAll, writtenGoals, spentMs + (Date.now() - startedAt))
+      const { verdict } = yield* askWritten(spentMs + (Date.now() - startedAt))
       if (Verdict.isFalse(verdict)) return { verdict, replay: replayed }
       if (Verdict.isTrue(verdict)) lastTrue = Option.some(verdict)
       else if (Option.isNone(firstUnknown)) firstUnknown = Option.some(verdict)
