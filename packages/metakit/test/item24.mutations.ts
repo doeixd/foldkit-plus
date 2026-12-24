@@ -16,6 +16,39 @@ const keptTest = 'packages/metakit/test/kept-collections.test.ts'
 
 export default [
   {
+    name: 'a delta accepts a relabeled table',
+    edits: [
+      {
+        file: delta,
+        find: '  if (!isTable(table)) throw new TypeError(LIST_NOT_MADE_HERE)\n',
+        replace: '',
+      },
+    ],
+    tests: [deltaTest],
+  },
+  {
+    name: 'a delta treats known rows as the entire table',
+    edits: [
+      {
+        file: delta,
+        find: '  if (isPart(table)) throw new TypeError(PARTIAL_LIST)\n',
+        replace: '',
+      },
+    ],
+    tests: [deltaTest],
+  },
+  {
+    name: 'an empty batch skips the table check',
+    edits: [
+      {
+        file: delta,
+        find: '  requireWhole(table)\n  let current = table',
+        replace: '  let current = table',
+      },
+    ],
+    tests: [deltaTest],
+  },
+  {
     name: 'OrderIndex.rankOf forgets left-sibling sizes',
     edits: [
       {

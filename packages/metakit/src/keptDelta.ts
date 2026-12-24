@@ -1,10 +1,6 @@
-/**
- * Keyed collection changes (`RowDelta`) and their laws: applying a batch to a
- * `KeyedTable`, computing the minimal diff between two tables, composing
- * deltas on one key or a batch, and lowering a transition's `ObservedWrite`s
- * to `RowDelta`s without scanning untouched rows.
- */
+/** Apply, compare and compose changes to ordered keyed collections. */
 import { Match, Option } from 'effect'
+import { isPart, isTable, LIST_NOT_MADE_HERE, PARTIAL_LIST } from './loweredTable.js'
 import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
 import { sameStored } from './storedSame.js'
 import {
@@ -97,8 +93,21 @@ const withParts = <Row, K extends string>(
   parts: readonly [import('./keyedTable.js').Index, import('./keyedTable.js').Tree],
 ): KeyedTable<Row, K> => tableFromParts(table.keyField, parts[0], parts[1], table.structured)
 
+const requireWhole = (table: KeyedTable): void => {
+  if (!isTable(table)) throw new TypeError(LIST_NOT_MADE_HERE)
+  if (isPart(table)) throw new TypeError(PARTIAL_LIST)
+}
+
 /** Apply one `RowDelta` to a persistent `KeyedTable`, returning a new `KeyedTable`. */
 export const applyDelta = <Row, K extends string>(
+  table: KeyedTable<Row, K>,
+  delta: RowDelta<Row, unknown>,
+): KeyedTable<Row, K> => {
+  requireWhole(table)
+  return applyOne(table, delta)
+}
+
+const applyOne = <Row, K extends string>(
   table: KeyedTable<Row, K>,
   delta: RowDelta<Row, unknown>,
 ): KeyedTable<Row, K> =>
@@ -155,8 +164,9 @@ export const applyDeltas = <Row, K extends string>(
   table: KeyedTable<Row, K>,
   deltas: ReadonlyArray<RowDelta<Row, unknown>>,
 ): KeyedTable<Row, K> => {
+  requireWhole(table)
   let current = table
-  for (const delta of deltas) current = applyDelta(current, delta)
+  for (const delta of deltas) current = applyOne(current, delta)
   return current
 }
 
@@ -169,18 +179,18 @@ export const diffTables = <Row, K extends string>(
   before: KeyedTable<Row, K>,
   after: KeyedTable<Row, K>,
 ): ReadonlyArray<RowDelta<Row, unknown>> => {
+  requireWhole(before)
+  requireWhole(after)
   if (before === after) return []
   const deltas: Array<RowDelta<Row, unknown>> = []
   let working: KeyedTable<Row, K> = before
 
-  // 1. Removals: keys in `before` absent from `after`.
   const beforeKeys: Array<unknown> = []
   for (let i = 0; i < before.size; i++) beforeKeys.push(entryAt(before, i)[1])
   for (const k of beforeKeys) {
     if (ordOf(after, k) === undefined) working = removeGiving(working, k, deltas)
   }
 
-  // 2. Updates, additions, and moves in `after`'s order.
   placeGiving(working, after, 0, after.size - 1, deltas)
   return deltas
 }
@@ -364,12 +374,7 @@ const pushComposed = <Row, K>(out: Array<RowDelta<Row, K>>, next: RowDelta<Row, 
   for (const item of tail) out.push(item)
 }
 
-/**
- * Compose two batches of `RowDelta`s so applying the composed batch equals
- * applying `first` then `second`. Consecutive or non-index-shifting changes to
- * the same key collapse via `composeKeyDeltas`; index-shifting changes keep
- * exact ordering so ordered collections never drift.
- */
+/** Collapse changes to the same key only where their order relative to moves is preserved. */
 export const composeDeltas = <Row, K = unknown>(
   first: ReadonlyArray<RowDelta<Row, K>>,
   second: ReadonlyArray<RowDelta<Row, K>>,
@@ -396,19 +401,15 @@ const isKeyField = (
   structured: StructuredKey | undefined,
 ): boolean => (structured === undefined ? field === keyField : structured.fields.includes(field))
 
-/**
- * Lower a step's `ObservedWrite`s targeting a keyed list at `path` into
- * `RowDelta`s. Keyed writes (`keyed-field`, `keyed-field-delete`,
- * `keyed-insert`, `keyed-remove`) read only the affected key(s) in `before`
- * and `after` (O(log n)); whole-list writes (`path`, `membership`, `delete`)
- * fall back to `diffTables(before, after)`. Disjoint writes return `[]` in O(1).
- */
+/** Diff the keys touched at `path` in O(log n) per key. Whole-list writes require a full diff. */
 export const deltasFromObserved = <Row, K extends string>(
   path: ReadonlyArray<string>,
   before: KeyedTable<Row, K>,
   after: KeyedTable<Row, K>,
   writes: ReadonlyArray<ObservedWrite>,
 ): ReadonlyArray<RowDelta<Row, unknown>> => {
+  requireWhole(before)
+  requireWhole(after)
   if (writes.length === 0) return []
   let relevant = false
   let needsFullDiff = false
@@ -559,6 +560,7 @@ export const tableGet = <Row, K extends string>(
   table: KeyedTable<Row, K>,
   key: unknown,
 ): Option.Option<Row> => {
+  requireWhole(table)
   const ord = ordOf(table, normalizeKey(key))
   return ord === undefined ? Option.none() : Option.some(rowAt(table, ord) as Row)
 }

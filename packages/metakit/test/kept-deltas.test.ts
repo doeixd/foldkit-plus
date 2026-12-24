@@ -25,6 +25,37 @@ const makeTable = (rows: ReadonlyArray<Item>) =>
     rows.map(r => [r.id, r] as const),
   )
 
+describe('the origin of a table passed to a delta', () => {
+  const Lines = Arr.keyed(Schema.Struct({ id: Schema.String, v: Schema.Number }), item => item.id)
+  const rows = [
+    { id: 'a', v: 1 },
+    { id: 'b', v: 2 },
+  ]
+  const part = Keyed.partial(Lines, rows)
+  const change = Kept.removedDelta('a', rows[0]!)
+  const whole = Keyed.make(Lines, rows)
+  const relabeled: Keyed.KeyedTable<Item> = Object.create(whole, { keyField: { value: 'v' } })
+
+  it.each([
+    ['a different object with the same genuine parts', relabeled],
+    ['a partial list', part],
+  ] as const)('refuses %s even for an empty batch', (_, table) => {
+    expect(() => Kept.applyDelta(table, change)).toThrow(TypeError)
+    expect(() => Kept.applyDeltas(table, [change])).toThrow(TypeError)
+    expect(() => Kept.applyDeltas(table, [])).toThrow(TypeError)
+    expect(() => Kept.diffTables(table, table)).toThrow(TypeError)
+    expect(() => Kept.deltasFromObserved([], table, table, [])).toThrow(TypeError)
+    expect(() => Kept.tableGet(table, 'b')).toThrow(TypeError)
+    for (const [before, after] of [
+      [whole, table],
+      [table, whole],
+    ] as const) {
+      expect(() => Kept.diffTables(before, after)).toThrow(TypeError)
+      expect(() => Kept.deltasFromObserved([], before, after, [])).toThrow(TypeError)
+    }
+  })
+})
+
 describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)', () => {
   it('apply law: applyDeltas(before, diffTables(before, after)) equals after in values and order', () => {
     const draw = prng(2026)
