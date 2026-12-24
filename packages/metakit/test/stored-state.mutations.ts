@@ -57,13 +57,13 @@ export default [
   mutation(
     'a patch takes the field it sets as a term',
     'ops/rows.ts',
-    'envOf(index), fieldTakes(node))',
-    'envOf(index))',
+    'runRowField(rows, field, node, elements[index], envOf(index), run)',
+    'run(node, envOf(index))',
   ),
   mutation(
     'a row of Machine.each takes the field it sets as a term',
     'machineEachFold.ts',
-    'run(valueNode, rowEnv, fieldTakes(valueNode))',
+    'runRowField(rows, field, valueNode, element, rowEnv, run)',
     'run(valueNode, rowEnv)',
   ),
   mutation(

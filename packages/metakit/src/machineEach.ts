@@ -215,14 +215,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
       }),
     })
 
-  const { fields, writeChecks, writeSteps, orderedWrites, needsWriteOrder } = substitute(
-    transition,
-    rowAst,
-    binder,
-    toElement,
-    steppedField,
-    tag,
-  )
+  const {
+    writes: rowWrites,
+    fields,
+    writeChecks,
+    writeSteps,
+    orderedWrites,
+    needsWriteOrder,
+  } = substitute(transition, rowAst, binder, toElement, steppedField, tag)
   const fieldHolds = fieldHoldsOf(rowAst, fields, transition.writes)
 
   // The child's guard is asked only of the addressed row: `and` would pass on
@@ -239,6 +239,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const admission = Option.getOrUndefined(
     Option.map(transition.keeps.written, (written): RowAdmission => ({
       keyField: key,
+      writes: rowWrites,
       written,
       owners: transition.keeps.owners,
     })),

@@ -31,7 +31,7 @@ export default [
   ),
   edit(
     'H2: tags are compared raw, as the step compares them',
-    '../../metakit/src/sqlStatements.ts',
+    '../../metakit/src/variantWrite.ts',
     'const text = Node.wellFormed(tag)',
     'const text = tag',
   ),

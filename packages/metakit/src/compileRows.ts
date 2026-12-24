@@ -17,14 +17,10 @@ import {
   useStructured,
   type Scope,
 } from './compileScope.js'
+import { lowerRowField } from './compileRowField.js'
 import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
-import {
-  EACH_GUARD_KEY,
-  EACH_PATCH_KEY,
-  EACH_ROW_KEY,
-  type RowAdmission,
-} from './machineEachRow.js'
+import { EACH_GUARD_KEY, eachPatchOf, EACH_ROW_KEY, type RowAdmission } from './machineEachRow.js'
 import * as Node from './node.js'
 import { patchPlanAt, printableHoldPlan } from './passes/held.js'
 import {
@@ -251,13 +247,13 @@ const isLoweredFold = (id: Node.RowsFold): id is LoweredFold =>
 export const lowerRows = (
   scope: Scope,
   rows: Node.Rows,
-  lower: (scope: Scope, node: Node.Node) => J.Js,
+  lower: (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['kind']) => J.Js,
   /** A read of the list the fold takes its rows from: by its positions, the rows left to the fold. */
   lowerSource: (scope: Scope, path: Node.PathNode) => J.Js,
 ): J.Js => {
   const unit = scope.unit
-  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
-  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason, rows)
+  const eachPatch = eachPatchOf(rows.fold)
+  if (eachPatch !== undefined) return refuse(scope, eachPatch.detail, rows)
   const admission: RowAdmission | undefined = Reflect.get(rows.fold, EACH_ROW_KEY)
   const id = rows.fold.id
   if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`, rows)
@@ -355,7 +351,10 @@ export const lowerRows = (
               const elem = J.name(inner.elements.get(rows.binder)!)
               const rawVars = specs.map(() => temp(inner))
               const evals = specs.map((spec, index) =>
-                J.assign(rawVars[index]!, lower(inner, spec.value)),
+                J.assign(
+                  rawVars[index]!,
+                  lowerRowField(inner, rows, spec.field, spec.value, elem, lower),
+                ),
               )
               const heldValues = specs.map((spec, index) => {
                 const raw = J.name(rawVars[index]!)

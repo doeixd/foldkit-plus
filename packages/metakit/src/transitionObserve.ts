@@ -30,7 +30,7 @@ import { bySignature, livePlanOf, observedPlanOf, planAt } from './transitionObs
 import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
 import { applyWrites, stored } from './transitionObserveReplay.js'
 import { ObservedKey, ObservedWrite } from './transitionObserveSchema.js'
-import { readsTargetOf } from './transitionPatch.js'
+import { readsTargetOf } from './listEdit.js'
 import { stepForeign } from './stepForeign.js'
 import { Way, wayOf } from './transitionWay.js'
 import { checkData, WholeFailure } from './wholeCheck.js'

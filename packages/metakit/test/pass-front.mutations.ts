@@ -74,7 +74,7 @@ export default [
     edits: [
       {
         file: front,
-        find: 'writeTerms(write, held, node => run(front, node))',
+        find: 'writeTerms(write.target, held, node => run(front, node))',
         replace: 'held',
       },
     ],

@@ -197,3 +197,13 @@ export const refuse = (scope: Scope, detail: string, node?: Node.Node): never =>
     node: node === undefined ? undefined : originOf(node),
   })
 }
+
+/** An If takes exactly one arm on a boolean and gives null on null. */
+export const lowerBranch = (scope: Scope, cond: J.Js, yes: J.Js, no: J.Js): J.Js => {
+  const held = temp(scope)
+  return J.choose(
+    J.binary('===', J.assign(held, J.invoke(use(scope.unit, 'branch'), [cond])), J.value(true)),
+    yes,
+    J.choose(J.binary('===', J.name(held), J.value(false)), no, J.value(null)),
+  )
+}

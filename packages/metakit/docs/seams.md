@@ -87,7 +87,9 @@ A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `pr
 
 ### A value's read forms
 
-A write distinguishes a stored list operand from a computed list through `listEdit` in `transitionPatch.ts` and `listCall` in `listEdit.ts`. The reference step and JavaScript lowering ask `writeTakes` about the destination. Evaluation and lowering preserve the source only in that context. `passes/frontDefinition.ts` visits computed operands in the same order for a rewrite and its trace. See `test/keyed-edit-text.test.ts`, `test/edit-rows.test.ts` and `test/edit-front.test.ts`.
+A write distinguishes a stored list operand from a computed list through `listEdit` and `listCall` in `listEdit.ts`. The reference step and JavaScript lowering ask `writeTakes` about the destination. Evaluation and lowering preserve the source only in that context. `passes/frontDefinition.ts` visits computed operands in the same order for a rewrite and its trace. See `test/keyed-edit-text.test.ts`, `test/edit-rows.test.ts` and `test/edit-front.test.ts`.
+
+For a child row, `machineEachSubstitute.ts` records the destinations of the child writes. `readRowField.ts` uses those destinations to distinguish inherited fields from explicit expressions for evaluation, JavaScript lowering and front rewrites. Packed writes retain their original order and destinations. See `test/each-edit.test.ts` and `test/nested-edits.test.ts`. SQL and child reconstruction use `collapsedTextTags` in `variantWrite.ts` to detect stored labels indistinguishable as text. See `test/each-variant-text.test.ts` and the Drizzle `soundness-sql6` suite.
 
 `isList`, `listAt` and `listRows` in `loweredTable.ts` serve counts, positions and fold sources. The table reader finds a position without flattening the tree. Evaluation and partial evaluation use `foldList` to preserve the source index on a list result. The reference and lowered membership operators screen all candidates before `candidateMatch` scans them. Scalar set operations use `listRows` for either operand. See `test/list-reads.test.ts`, `test/list-membership.test.ts` and `test/list-sets.test.ts`.
 

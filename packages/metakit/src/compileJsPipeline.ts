@@ -47,7 +47,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 7 }
+  const meta: PassMeta = { id, version: 8 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',

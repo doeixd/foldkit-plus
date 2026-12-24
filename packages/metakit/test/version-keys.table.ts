@@ -524,6 +524,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '43', hash: 'beeb0415c6a013805a572cc194ccd613afff6fb1d9693b55701c3a6a2afbb174' },
       { version: '44', hash: '7a8f4b6f9bbfe8756750534e95d0369a7b5d7923b775cdb8e93c03d90b134f02' },
       { version: '45', hash: '26588cabaaff25f7a7bf3aadd3873f34dfab5c209190cf1f84774421dbdafbbb' },
+      { version: '46', hash: 'baff685187a229c6fb3f6c63f51ac36e9de13655ba8268a2fce61c20f05e8970' },
     ],
   },
   {
@@ -1681,6 +1682,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The solver representation is unchanged. Evaluation 45 covers the changed replay of a list edit.',
       },
+      {
+        version: '+prove@21 1',
+        hash: 'efcfa32638ebecec4ccfd8d03deb731bdc6d8d80869bbf224a8b7a725bd3becb',
+        unchanged:
+          'The solver representation is unchanged. Evaluation 46 covers the changed replay of a child row edit.',
+      },
     ],
   },
   {
@@ -2442,6 +2449,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,7,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
         hash: '208519eabf3c25a15344212d5c8dedbe8168b049beaef6bf2c88ed194f565cfe',
+      },
+      {
+        version: '2,8,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
+        hash: 'a6e821c0faaf451cad06ed85a4f434ab22a1f07be3ead508766ceda897ff3a57',
       },
     ],
   },
@@ -3262,6 +3273,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No SQL statement or parameter changed. Evaluation 45 keys the stored operands of a list edit.',
       },
+      {
+        version: '2,2 2 8',
+        hash: '4b13ec5545090038a65b4cc63f52a82fa9ca73db3e31615530897c05b29c7438',
+        unchanged:
+          'No SQL statement or parameter changed. Evaluation 46 keys the stored operands of a child row edit.',
+      },
     ],
   },
   {
@@ -3750,6 +3767,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '050fb34e48b7d293c4e83af03102b4b811f833af02edc7045c391d5271cfa217',
         unchanged:
           'The individual term passes are unchanged. Evaluation 45 covers which operands of a list edit enter a front.',
+      },
+      {
+        version: '2,2,2 1 2,1 2',
+        hash: '6105b07f500c8978312e2171853afc27332627502803cb465ada0894327c9330',
+        unchanged:
+          'The individual term passes are unchanged. Evaluation 46 covers which operands of a child row edit enter a front.',
       },
     ],
   },
@@ -4439,6 +4462,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7e715e74fc9fba5448575651f610a0e211cf2549c9c807ca720111eadcf603c6',
         unchanged:
           'The sample commutation checks still compare the same operands and results. Evaluation 44 separates the changed recognition of write expressions.',
+      },
+      {
+        version: '2',
+        hash: '0e1e3bb2b27d8bfc8354b7530050750eda6e3031f0d29c8504b4dfb14cbb2623',
+        unchanged:
+          'Child targets distinguish inherited fields from expressions during evaluation 46. The write checks and their order are unchanged.',
       },
     ],
   },

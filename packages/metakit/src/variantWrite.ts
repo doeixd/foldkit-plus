@@ -106,6 +106,19 @@ export interface Tagged {
   readonly tags: ReadonlyArray<VariantTag>
 }
 
+/** Stored tags compare exactly. A term or a database sees only well-formed text. */
+export const collapsedTextTags = ({ tags }: Tagged): Option.Option<readonly [string, string]> => {
+  const stored = new Map<string, string>()
+  for (const tag of tags) {
+    if (typeof tag !== 'string') continue
+    const text = Node.wellFormed(tag)
+    const other = stored.get(text)
+    if (other !== undefined) return Option.some([other, tag])
+    stored.set(text, tag)
+  }
+  return Option.none()
+}
+
 const literalOf = (ast: SchemaAST.AST): Option.Option<VariantTag> =>
   SchemaAST.isLiteral(ast) &&
   !SchemaAST.isOptional(ast) &&

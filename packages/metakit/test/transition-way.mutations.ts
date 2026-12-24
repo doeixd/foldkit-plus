@@ -49,7 +49,7 @@ export default [
     name: 'wayOf: a read of another state field counts as the target',
     edits: [
       {
-        file: '../src/transitionPatch.ts',
+        file: '../src/listEdit.ts',
         find: 'every(target, (segment, index) => node.segments[index + 1] === segment)',
         replace: 'true',
       },

@@ -11,7 +11,9 @@ import type { Machine } from '../machineTypes.js'
 import { mapNodes } from '../nodeWalks.js'
 import { mapTerm } from './frontTerm.js'
 import { Refusal } from '../nodeOps.js'
-import { listEdit } from '../transitionPatch.js'
+import { readRowField } from '../readRowField.js'
+import { listEdit } from '../listEdit.js'
+import { eachPatchOf } from '../machineEachRow.js'
 import { madeFrom } from './origin.js'
 import type * as Node from '../node.js'
 import { isTransition, notedAs, ownTransition } from '../transitionMade.js'
@@ -41,9 +43,10 @@ type AnyMachine = Machine<any, Readonly<Record<string, unknown>>>
 
 /** Storage sources stay out of term rewrites. Walk the same operands for a trace. */
 const writeTerms = (
-  write: AnyTransition['writes'][number],
+  target: string | ReadonlyArray<string>,
   node: Node.Node,
   visit: (node: Node.Node) => Node.Node,
+  binder?: Node.Binder,
 ): Node.Node => {
   const afterSource = (held: Node.Node) => {
     let index = 0
@@ -52,7 +55,56 @@ const writeTerms = (
       held,
     )
   }
-  if (listEdit(write.target, node)) {
+  if (listEdit(target, node, binder)) {
+    if (node._tag === 'Rows' && node.set.length > 0) {
+      // mapNodes visits the list source, optional test and projection, then each assigned field.
+      const first = 1 + Number(Option.isSome(node.where)) + Number(Option.isSome(node.value))
+      let index = 0
+      return madeFrom(
+        mapNodes(node, part => {
+          const position = index++
+          if (position === 0) return part
+
+          if (position < first) {
+            const plan = eachPatchOf(node.fold)
+            if (plan === undefined || position !== first - 1 || Option.isNone(node.value))
+              return visit(part)
+            let packedIndex = -1
+            return madeFrom(
+              mapNodes(part, value => {
+                const rhs = packedIndex++
+                if (rhs < 0) return value
+                const destination = plan.targets[rhs]
+                return destination === undefined
+                  ? visit(value)
+                  : writeTerms(destination, value, visit, node.binder)
+              }),
+              part,
+            )
+          }
+          return readRowField<Node.Node>(node, node.set[position - first]![0], part, {
+            write: (value, path) => writeTerms(path, value, visit, node.binder),
+            whole: visit,
+            inherit: source => source,
+            branch: (branch, arm) => {
+              let at = 0
+              return madeFrom(
+                mapNodes(branch, item => (at++ === 0 ? visit(item) : arm(item))),
+                branch,
+              )
+            },
+            build: (record, entries) => {
+              let fieldIndex = -1
+              return madeFrom(
+                mapNodes(record, item => (++fieldIndex === 0 ? item : entries[fieldIndex - 1]![2])),
+                record,
+              )
+            },
+          })
+        }),
+        node,
+      )
+    }
     if (node._tag !== 'If') return afterSource(node)
     let index = 0
     return madeFrom(
@@ -66,7 +118,7 @@ const writeTerms = (
     )
   }
   const changed = visit(node)
-  if (changed !== node && listEdit(write.target, changed))
+  if (changed !== node && listEdit(target, changed, binder))
     throw new Refusal({
       reason: 'unsupported',
       at: 'front',
@@ -83,7 +135,9 @@ export const transition = <T extends AnyTransition>(front: Front, definition: T)
   const source = ownTransition<AnyTransition>(definition)
   const when = expr(front, definition.when)
   const writes = definition.writes.map(write => {
-    const value = mapTerm(write.value, held => writeTerms(write, held, node => run(front, node)))
+    const value = mapTerm(write.value, held =>
+      writeTerms(write.target, held, node => run(front, node)),
+    )
     return value === write.value ? write : copied(write, { value })
   })
   const emits = definition.emits.map(entry => emit(front, entry))
@@ -106,7 +160,7 @@ export const transitionTerms = (definition: AnyTransition): ReadonlyArray<Node.N
     when.node,
     ...writes.flatMap(write => {
       const terms: Array<Node.Node> = []
-      writeTerms(write, write.value.node, node => {
+      writeTerms(write.target, write.value.node, node => {
         terms.push(node)
         return node
       })

@@ -76,7 +76,7 @@ import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
 import type { Refused, Transition } from './transition.js'
 import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Owner } from './transitionShape.js'
-import { taggedUnion, variantChecks } from './variantWrite.js'
+import { collapsedTextTags, taggedUnion, variantChecks } from './variantWrite.js'
 import { StepOrder } from './writeStepOrder.js'
 import type { Authentic } from './made.js'
 
@@ -287,14 +287,8 @@ const collapsedTags = (
   for (const ast of astsAt(state, at)) {
     const tagged = taggedUnion(membersDroppingChecks(ast))
     if (Option.isNone(tagged)) continue
-    const stored = new Map<string, string>()
-    for (const tag of tagged.value.tags) {
-      if (typeof tag !== 'string') continue
-      const text = Node.wellFormed(tag)
-      const other = stored.get(text)
-      if (other !== undefined) return Option.some([other, tag])
-      stored.set(text, tag)
-    }
+    const collision = collapsedTextTags(tagged.value)
+    if (Option.isSome(collision)) return collision
   }
   return Option.none()
 }

@@ -18,7 +18,7 @@ import {
 import * as Node from './node.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
-import { readsTargetOf } from './transitionPatch.js'
+import { readsTargetOf } from './listEdit.js'
 import type { Transition } from './transitionShape.js'
 
 export interface Assigned {

@@ -3,6 +3,7 @@
  * partial environment and optional `facts`, as `residualizeNode` answers,
  * keeping a `Leftover` summary of open parts rather than a residual AST.
  */
+import { ifArm } from '../ifArm.js'
 import { Data, Option, Schema } from 'effect'
 import * as Node from '../node.js'
 import type { Authentic } from '../made.js'
@@ -13,7 +14,6 @@ import * as Verdict from '../verdict.js'
 import {
   applyCallOp,
   runOpaque,
-  ifArm,
   keepsGivenOperand,
   matchArm,
   normalizeRead,

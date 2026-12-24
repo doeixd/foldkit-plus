@@ -3,6 +3,7 @@
 // the same refusal and the same reported writes, over random states and
 // inputs, invalid ones included. The printed module is imported as a page
 // imports it, from a file.
+import { lowerMachinePass } from '../src/compileJsPipeline.js'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -1267,7 +1268,10 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       ],
     })
     expect(() => Compile.machine(Machine.make({ state: State, transitions: { Halve } }))).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@6\] Halve, the write to count: the operator num\.div has no lowering$/,
+      expect.objectContaining({
+        pass: lowerMachinePass.meta,
+        message: `[js/metakit.js.lowerMachine@${lowerMachinePass.meta.version}] Halve, the write to count: the operator num.div has no lowering`,
+      }),
     )
   })
 })

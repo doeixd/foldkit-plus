@@ -14,6 +14,8 @@
  * the node key names each by its identity, and no artifact carries them, since
  * a decoded name would read as the kernel fold.
  */
+import { freeze, map } from './platform.js'
+import { runRowField } from './runRowField.js'
 import { fieldTakes } from './listEdit.js'
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
@@ -37,7 +39,7 @@ import {
   readAt,
   type HeldList,
 } from './pathStore.js'
-import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
+import type { OrderedWrite, WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -65,7 +67,7 @@ interface EachEmitSpec {
 
 /** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
 interface EachPatchPlan {
-  readonly writeCount: number
+  readonly targets: ReadonlyArray<ReadonlyArray<string>>
   readonly writeChecks: ReadonlyArray<WriteCheck>
   readonly writeSteps: ReadonlyArray<WriteStep>
   readonly emits: ReadonlyArray<EachEmitSpec>
@@ -242,8 +244,12 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           const sourceNode = Node.rowsSource(rows.over)
           const source = reader.judge(sourceNode, partialEnv)
           const outer = withoutEach(partialEnv, rows.binder)
-          const sourceValue = reader.known(source)
-          const kept = (): T => reader.kept(rows, source, outer)
+          // A known source proves completeness. Admission needs the held row, including nested tables.
+          const known = reader.known(source)
+          const fromPath = Option.isSome(known) && sourceNode._tag === 'Path'
+          const sourceValue = fromPath ? lookup(sourceNode) : known
+          const kept = (): T =>
+            reader.kept(rows, fromPath ? reader.judge(sourceNode, {}) : source, outer)
           const held = Option.isSome(sourceValue)
             ? Option.filter(sourceValue, isHeldList)
             : partialListAt(sourceNode, lookup)
@@ -347,7 +353,7 @@ const firstEmitRefusal = (
   rowEnv: unknown,
   run: Node.Evaluate,
 ): Node.Refusal | undefined => {
-  let cursor = plan.writeCount
+  let cursor = plan.targets.length
   for (const emit of plan.emits) {
     let fires: unknown = true
     if (emit.hasWhen) {
@@ -403,7 +409,7 @@ const writeCheckReadNodes = (
 
 /** Pack ordered write RHSs, child emits, and write-check reads into `rows.value` so every walker and `Node.mapRows` sees them. */
 export const packEachPatch = (
-  orderedWrites: ReadonlyArray<Node.Node>,
+  orderedWrites: ReadonlyArray<OrderedWrite>,
   writeChecks: ReadonlyArray<WriteCheck>,
   writeSteps: ReadonlyArray<WriteStep>,
   fieldHolds: ReadonlyMap<string, CompiledHold>,
@@ -412,7 +418,8 @@ export const packEachPatch = (
   rowAst: SchemaAST.AST,
   binder: Node.Binder,
 ): { readonly plan: EachPatchPlan; readonly packedValue: Node.Node | undefined } => {
-  const packedNodes: Array<Node.Node> = [...orderedWrites]
+  const packedNodes: Array<Node.Node> = []
+  for (let i = 0; i < orderedWrites.length; i++) packedNodes.push(orderedWrites[i]!.node)
   const emitSpecs: Array<EachEmitSpec> = []
   const hasKeyedOrSet = [...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)
   if ((writeChecks.length > 0 || hasKeyedOrSet) && emits.length > 0) {
@@ -437,7 +444,7 @@ export const packEachPatch = (
         })
   return {
     plan: {
-      writeCount: orderedWrites.length,
+      targets: freeze(map(orderedWrites, write => write.target)),
       writeChecks,
       writeSteps,
       emits: emitSpecs,
@@ -543,14 +550,14 @@ export const eachPatchFold = (
         ? rows.value.value.args.slice(1)
         : []
     const rhsValues: Array<unknown> = []
-    for (let i = 0; i < plan.writeCount; i++) {
-      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!))
+    for (let i = 0; i < plan.targets.length; i++) {
+      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!, plan.targets[i]!, rows.binder))
       if (Node.isRefusal(value)) return value
       rhsValues.push(value)
     }
     const entries = new Map<string, Written>()
     for (const [field, valueNode] of rows.set) {
-      const value = run(valueNode, rowEnv, fieldTakes(valueNode))
+      const value = runRowField(rows, field, valueNode, element, rowEnv, run)
       if (Node.isRefusal(value)) return value
       entries.set(field, [value, valueNode])
     }
@@ -607,7 +614,7 @@ export const eachPatchFold = (
         },
         judge: patchFold.judge,
       },
-      { [EACH_PATCH_KEY]: detail },
+      { [EACH_PATCH_KEY]: { detail, targets: plan.targets } },
     ),
   )
 }

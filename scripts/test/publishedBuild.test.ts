@@ -297,6 +297,7 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // through readDeclared. termText normalizes their nested keys before ordering (8f8605b15).
   /^(readDeclared|termText)$/,
   // Evaluation recognizes list operands retained in storage through the same classifier as a step.
+  /^ifArm$/,
   /^listEdit$/,
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`
   // known (`heldOption`) and opened at every level (12201f0b7), a keyed table known by its mark
@@ -529,7 +530,9 @@ test.each([
     const maintained = /\/(dist|remote\/src)\/maintained\//
     // The maintained entry folds an aggregate through its readers (`Rows.evaluate`, the deltas),
     // which are a module of their own since a value no longer carries its runner (W12 item 41 b).
-    const aggregateReaders = /\/metakit\/(src|dist)\/aggregatesRun\.(js|ts)$/
+    // The row evaluator reads each patch through the same field plan as a child transition.
+    const aggregateReaders =
+      /\/metakit\/(src|dist)\/(aggregatesRun|machineEachRow|readRowField|runRowField)\.(js|ts)$/
     const forbidden = (id: string) =>
       (metakitKeptOffAPage(id) && !(file !== 'index' && aggregateReaders.test(id))) ||
       (file === 'index' && maintained.test(id))

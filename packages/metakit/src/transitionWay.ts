@@ -9,7 +9,8 @@ import { addOp } from './ops/num.js'
 import type { WayOfWriting } from './ops/ways.js'
 import type { WriteEquation } from './transition.js'
 import { insertField, recordFields } from './recordFields.js'
-import { readsList, readsTargetOf } from './transitionPatch.js'
+import { readsTargetOf } from './listEdit.js'
+import { readsList } from './transitionPatch.js'
 
 /** The shape of a write's value, with the operands used by the write laws. */
 export type Way = Data.TaggedEnum<{

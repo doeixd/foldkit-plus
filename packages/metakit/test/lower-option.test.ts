@@ -1,6 +1,7 @@
 // Decision row 157 / design review H5 point 4: `Compile` lowers `Schema.Option`
 // to Effect 4's plain JSON-encoded shape (`{ _tag: 'None' } | { _tag: 'Some', value }`)
 // on an emitted page, with zero imports of Effect.
+import { lowerMachinePass } from '../src/compileJsPipeline.js'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -1079,7 +1080,10 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     expect(() =>
       Compile.machine(Machine.make({ state: State, transitions: { Good: GoodArm, Div: DivArm } })),
     ).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@6\] Div, the write to n: the operator num\.div has no lowering$/,
+      expect.objectContaining({
+        pass: lowerMachinePass.meta,
+        message: `[js/metakit.js.lowerMachine@${lowerMachinePass.meta.version}] Div, the write to n: the operator num.div has no lowering`,
+      }),
     )
 
     // Ambiguous union mixing Option with a struct tagged Some or None is refused cleanly.

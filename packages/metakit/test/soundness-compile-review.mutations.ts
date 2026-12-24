@@ -301,14 +301,14 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '              const evals = specs.map((spec, index) =>\n                J.assign(rawVars[index]!, lower(inner, spec.value)),\n              )',
+        find: '              const evals = specs.map((spec, index) =>\n                J.assign(\n                  rawVars[index]!,\n                  lowerRowField(inner, rows, spec.field, spec.value, elem, lower),\n                ),\n              )',
         replace: '              const evals: Array<J.Js> = []',
       },
       {
         file: compileRows,
         find: '              const heldValues = specs.map((spec, index) => {\n                const raw = J.name(rawVars[index]!)',
         replace:
-          '              const heldValues = specs.map((spec, index) => {\n                const raw = J.assign(rawVars[index]!, lower(inner, spec.value))',
+          '              const heldValues = specs.map((spec, index) => {\n                const raw = J.assign(rawVars[index]!, lowerRowField(inner, rows, spec.field, spec.value, elem, lower))',
       },
     ],
     tests,

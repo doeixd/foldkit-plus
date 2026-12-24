@@ -7,6 +7,7 @@
  * or a `Node.Refusal`. Uses each `Call`'s embedded `op.evaluate` directly, so
  * evaluating an expression never pulls unused operators into a bundle.
  */
+import { ifArm } from '../ifArm.js'
 import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue } from '../logicalDomain.js'
@@ -237,17 +238,6 @@ export const matchArm = (
       detail: `no case names ${formatValue(target)}`,
     }),
   }
-}
-
-/** The branch of `node` a condition's value takes, as `matchArm` gives a match's. */
-export const ifArm = (
-  node: Node.If,
-  cond: unknown,
-): { readonly arm: Node.Node } | { readonly value: null | Node.Refusal } => {
-  if (cond === true) return { arm: node.then }
-  if (cond === false) return { arm: node.otherwise }
-  if (cond === null || Node.isRefusal(cond)) return { value: cond }
-  return { value: Node.illTyped('if', 'a boolean', cond) }
 }
 
 export type { ForeignImplementation, ForeignImplementations } from '../node.js'

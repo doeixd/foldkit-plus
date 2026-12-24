@@ -22,7 +22,8 @@ import * as Path from './path.js'
 import { readForms } from './pathSchema.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
-import { taggedUnion } from './variantWrite.js'
+import { collapsedTextTags, taggedUnion } from './variantWrite.js'
+import type { RowWrites } from './machineEachRow.js'
 import type { WriteHolds } from './writeHolds.js'
 
 /** A leaf write recorded in `Tree`, keeping its original index in `transition.writes`. */
@@ -34,11 +35,27 @@ interface IndexedWrite {
 /** The writes of a child under one place of its row, by the next segment: a value, or the writes below it. */
 type Tree = Map<string, IndexedWrite | Tree>
 
+/** Keep the addresses as data. The expressions live only in rows.set, so rewrites reach them. */
+const targetsOf = (tree: Tree): RowWrites =>
+  Object.freeze(
+    Object.fromEntries(
+      Array.from(
+        tree,
+        ([field, entry]) => [field, entry instanceof Map ? targetsOf(entry) : true] as const,
+      ),
+    ),
+  )
+
 /** A child write below the row's top whose parent/variant validity is checked at write time. */
 export interface WriteCheck {
   readonly target: ReadonlyArray<string>
   readonly variant: Result.Result<VariantWrite, string>
   readonly rhsIndex: number
+}
+
+export interface OrderedWrite {
+  readonly target: ReadonlyArray<string>
+  readonly node: Node.Node
 }
 
 /** One write-time step of `Machine.each`, ordered by original index in `transition.writes`. */
@@ -97,10 +114,11 @@ export const substitute = <State>(
   stepped: (field: string) => Node.Node,
   tag: string,
 ): {
+  readonly writes: RowWrites
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   readonly writeChecks: ReadonlyArray<WriteCheck>
   readonly writeSteps: ReadonlyArray<WriteStep>
-  readonly orderedWrites: ReadonlyArray<Node.Node>
+  readonly orderedWrites: ReadonlyArray<OrderedWrite>
   readonly needsWriteOrder: boolean
 } => {
   const refuse = (detail: string): never => {
@@ -126,6 +144,7 @@ export const substitute = <State>(
     )
     if (holdsOpaque(wholeWrite.value.node)) {
       return {
+        writes: true,
         fields: props.map(property => [property.name, stepped(property.name)] as const),
         writeChecks: [],
         writeSteps: [],
@@ -137,6 +156,7 @@ export const substitute = <State>(
     if (Option.isSome(rec)) {
       const given = new Map(rec.value)
       return {
+        writes: true,
         fields: props.map(property => {
           const val = given.get(property.name)
           if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const
@@ -167,6 +187,7 @@ export const substitute = <State>(
     }
     const rhs = onRow(wholeWrite.value.node)
     return {
+      writes: true,
       fields: props.map(
         property =>
           [
@@ -260,6 +281,13 @@ export const substitute = <State>(
     const tagged = Option.getOrElse(taggedUnion(structs), () =>
       refuse(`writes below "${where}", a union no literal field tells apart`),
     )
+    const collapsed = collapsedTextTags(tagged)
+    if (Option.isSome(collapsed)) {
+      const [first, second] = collapsed.value
+      refuse(
+        `writes below "${where}", where the tags ${JSON.stringify(first)} and ${JSON.stringify(second)} are the same text in a term; write "${where}" whole`,
+      )
+    }
     if (
       tagged.members.some(member => declaresShallow(member, below) && !declaresTree(member, below))
     ) {
@@ -347,7 +375,14 @@ export const substitute = <State>(
     writeChecks.length > 0 ||
     needsWriteOrder ||
     writeSteps.some(step => step.hold !== undefined && step.target.length > 1)
-      ? transition.writes.map(write => onRow(write.value.node))
+      ? transition.writes.map(write => ({ target: write.target, node: onRow(write.value.node) }))
       : []
-  return { fields, writeChecks, writeSteps, orderedWrites, needsWriteOrder }
+  return {
+    writes: targetsOf(tree),
+    fields,
+    writeChecks,
+    writeSteps,
+    orderedWrites,
+    needsWriteOrder,
+  }
 }

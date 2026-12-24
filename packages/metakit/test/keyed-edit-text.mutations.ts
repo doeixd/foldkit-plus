@@ -29,8 +29,8 @@ export default [
   ),
   edit(
     'a list appended elsewhere is also an in-place edit',
-    'transitionPatch',
-    'call !== undefined && readsTargetOf(target)(call.args[0]!)',
-    'call !== undefined',
+    'listEdit',
+    "typeof target !== 'string' && readsTargetOf(target)(source)",
+    'true',
   ),
 ]

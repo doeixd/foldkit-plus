@@ -28,10 +28,10 @@ export default [
   mutation(
     'H1: compileRows drops eachPatchFold refusal',
     'compileRows.ts',
-    `  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
-  if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason, rows)`,
-    `  const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
-  void eachPatchReason`,
+    `  const eachPatch = eachPatchOf(rows.fold)
+  if (eachPatch !== undefined) return refuse(scope, eachPatch.detail, rows)`,
+    `  const eachPatch = eachPatchOf(rows.fold)
+  void eachPatch`,
   ),
   mutation(
     'H1: compileRows ignores eachGuardFold marker and falls back to generic any',
@@ -127,12 +127,12 @@ export default [
   mutation(
     'H4: eachPatchFold skips packed write-RHS nodes in rows.value',
     'machineEachFold.ts',
-    `    for (let i = 0; i < plan.writeCount; i++) {
-      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!))
+    `    for (let i = 0; i < plan.targets.length; i++) {
+      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!, plan.targets[i]!, rows.binder))
       if (Node.isRefusal(value)) return value
       rhsValues.push(value)
     }`,
-    `    for (let i = 0; i < plan.writeCount; i++) {
+    `    for (let i = 0; i < plan.targets.length; i++) {
       rhsValues.push(null)
     }`,
   ),

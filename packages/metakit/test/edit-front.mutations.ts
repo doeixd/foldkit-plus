@@ -30,7 +30,7 @@ export default [
   edit(
     'allow a front to turn a term into a storage edit',
     front,
-    'changed !== node && listEdit(write.target, changed)',
+    'changed !== node && listEdit(target, changed, binder)',
     'false',
   ),
   edit(

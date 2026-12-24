@@ -16,6 +16,7 @@ import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
 import { readValue, setsFor, termReader } from './compileSets.js'
 import {
   hoist,
+  lowerBranch,
   refuse,
   refuser,
   temp,
@@ -609,22 +610,13 @@ export const lower = (
     },
     Path: path => lowerPath(scope, path, edit),
     Call: call => lowerCall(scope, call, edit),
-    If: ({ cond, then, otherwise }) => {
-      const held = temp(scope)
-      return J.choose(
-        J.binary(
-          '===',
-          J.assign(held, J.invoke(use(scope.unit, 'branch'), [lower(scope, cond)])),
-          J.value(true),
-        ),
+    If: ({ cond, then, otherwise }) =>
+      lowerBranch(
+        scope,
+        lower(scope, cond),
         lower(scope, then, edit ? 'edit' : undefined),
-        J.choose(
-          J.binary('===', J.name(held), J.value(false)),
-          lower(scope, otherwise, edit ? 'edit' : undefined),
-          J.value(null),
-        ),
-      )
-    },
+        lower(scope, otherwise, edit ? 'edit' : undefined),
+      ),
     Match: ({ on, cases, otherwise }) => {
       const held = temp(scope)
       const subject = lower(scope, on)

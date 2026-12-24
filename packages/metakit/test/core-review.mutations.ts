@@ -339,7 +339,7 @@ export default [
   mutation(
     nullStrict,
     'a null condition takes a branch',
-    evaluate,
+    '../src/ifArm.ts',
     'if (cond === null || Node.isRefusal(cond)) return { value: cond }',
     'if (cond === null) return { arm: node.otherwise }\n  if (Node.isRefusal(cond)) return { value: cond }',
   ),

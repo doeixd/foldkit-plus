@@ -39,7 +39,7 @@ export default [
   ),
   edit(
     'If takes the else branch on a null condition',
-    'ops/eval.ts',
+    'ifArm.ts',
     'if (cond === false) return { arm: node.otherwise }',
     'if (cond === false || cond === null) return { arm: node.otherwise }',
   ),
@@ -106,7 +106,7 @@ export default [
   ),
   edit(
     'If takes the else branch on a condition that is not a boolean',
-    'ops/eval.ts',
+    'ifArm.ts',
     "return { value: Node.illTyped('if', 'a boolean', cond) }",
     'return { arm: node.otherwise }',
   ),
