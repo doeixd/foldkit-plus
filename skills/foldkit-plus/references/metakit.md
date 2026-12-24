@@ -278,7 +278,7 @@ const report = await Effect.runPromise(
 - `Transition.patch`, `remove`, `insert` and `move` use the declared key. A fold can use the key index when its test compares a whole key, or compares every field selected directly by `Key.by` with a value that reads no row. Additional conjuncts must be safe to skip on the other rows. Partial keys use a scan. A write that would leave two rows with the same key is refused with `duplicate-key`. Changing a key part counts as a membership write.
 
 - Bound the length with `Arr.keyed(Line, each => each.id).check(Schema.isMaxLength(50))`. Decoding refuses a longer list. `Prove.transition` checks whether an append stays within the bound. A successful keyed append establishes a fresh key for subsequent writes. An earlier write or a field of the appended row must pass its own checks first. This includes nulls inside a record or list literal on the selected branch.
-- Writing a complete keyed list into a plain array or set stores its rows. An explicit entry key need not equal a row field. Writing to a declared index uses the destination selector. A partial list cannot supply all the rows for either conversion.
+- Writing a complete keyed list into a plain array or set stores its rows. An explicit entry key need not equal a row field. Writing to a declared index uses the destination selector. A partial list cannot supply all the rows for either conversion. An explicit `Schema.Unknown` field stores the given value even if the previous field held an `Option`.
 
 ```ts standalone
 import { Option, Schema } from 'effect'

@@ -8,6 +8,7 @@ import { Option } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { wholeRows } from './loweredTable.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import { isHeldList, readable } from './pathStore.js'
 import {
   append,
@@ -23,6 +24,7 @@ import {
 import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
 import { Absent } from './absent.js'
 import type { Node } from './nodeTree.js'
+import type { Keeps } from './transitionShape.js'
 import type { HoldPlan } from './writeHolds.js'
 
 /** What a write records of where its value holds keyed lists, declared sets or Options: the plan, and `hold`, which runs it for the step. */
@@ -79,14 +81,32 @@ export const beforeWrite = (
   return plan !== undefined && patchesInPlace(node) ? heldBefore(value) : before
 }
 
+const ROOT: ReadonlyArray<string> = []
+const NO_OWNERS: Keeps['owners'] = []
+
+/** A lifted root's plan knows its own value, but only a strict ancestor knows how the outer slot stores it. */
+const unboundRoot = (target: ReadonlyArray<string>, owners: Keeps['owners']): boolean => {
+  if (target.length === 0) return false
+  let root = false
+  for (let i = 0; i < owners.length; i++) {
+    const { at } = owners[i]!
+    if (!isLiteralPrefix(at, target)) continue
+    if (at.length < target.length) return false
+    root = true
+  }
+  return root
+}
+
 /** Preserve the storage form known by the Schema, or by the previous value on a schema-less write; a null no key stands for leaves none. */
 export const holdWrite = (
   value: unknown,
   before: Before,
   state: unknown,
   plan: WriteHolds | undefined,
+  target: ReadonlyArray<string> = ROOT,
+  owners: Keeps['owners'] = NO_OWNERS,
 ): unknown => {
-  const kept = heldOver(value, before, state, plan)
+  const kept = heldOver(value, before, state, plan, target, owners)
   return kept === null && before === KeyLeftOut ? Absent : kept
 }
 
@@ -95,14 +115,16 @@ const heldOver = (
   before: Before,
   state: unknown,
   plan: WriteHolds | undefined,
+  target: ReadonlyArray<string>,
+  owners: Keeps['owners'],
 ): unknown => {
   const held = valueBefore(before)
   const planned = plan === undefined ? value : plan.hold(value, before, state)
   if (isRefusal(planned)) return planned
-  if (!isEffectOption(held) || plan?.holdsOption === true)
-    return plan === undefined ? rebuildList(planned, held) : planned
+  if (!isEffectOption(held)) return plan === undefined ? rebuildList(planned, held) : planned
+  if (plan !== undefined && (plan.holdsOption || !unboundRoot(target, owners))) return planned
 
-  // A plan that knows of no Option at its place (a lifted child's, a bundle's) is held to the one there.
+  // The previous Option belongs to the slot around the child.
   const inner = Option.getOrNull(held)
   const raw = readable(planned)
   const kept = rebuildList(raw, inner)

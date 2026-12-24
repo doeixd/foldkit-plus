@@ -89,8 +89,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldRun.ts',
-        find: '  if (!isEffectOption(held) || plan?.holdsOption === true)',
-        replace: '  if (!isEffectOption(held))',
+        find: '  if (plan !== undefined && (plan.holdsOption || !unboundRoot(target, owners))) return planned',
+        replace: '',
       },
     ],
     tests,

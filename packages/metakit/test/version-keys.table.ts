@@ -506,6 +506,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The key of every admitted literal is unchanged. An unsupported symbol still has no key, with the original diagnostic restored.',
       },
       { version: '33', hash: '56b82571f460e38a5ea3ba118f09724adeb37cd7d545c28e63fb3fc20a23c730' },
+      { version: '34', hash: '20cec6a70702e10266404bc2afbdca51ebb826b2086a4ccd3cc608b411f7739b' },
     ],
   },
   {
