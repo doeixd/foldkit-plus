@@ -7,8 +7,9 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: 'const body = valuePlanAt(current, ancestors, planAt, context)',
-        replace: "const body = valuePlanAt(current, ancestors, planAt, 'held')",
+        find: 'const body = valuePlanAt(current, ancestors, intersection ? shared : planAt, context)',
+        replace:
+          "const body = valuePlanAt(current, ancestors, intersection ? shared : planAt, 'held')",
       },
     ],
     tests,

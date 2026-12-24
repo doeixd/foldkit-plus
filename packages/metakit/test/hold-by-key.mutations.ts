@@ -58,8 +58,8 @@ export default [
   mutation(
     'a signature asks for the key a field may leave out',
     'writeHoldsShape.ts',
-    'omitted: a.forms.omitted || b.forms.omitted,',
-    'omitted: a.forms.omitted && b.forms.omitted,',
+    'a.forms.omitted || b.forms.omitted',
+    'a.forms.omitted && b.forms.omitted',
   ),
   mutation(
     'a form of absence only one admits is stored',

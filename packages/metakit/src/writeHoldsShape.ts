@@ -6,6 +6,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from './absenceShape.js'
+import { declaredKeys } from './holdPlanParts.js'
 import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import { declaredAt, indexKeys } from './indexSignatures.js'
@@ -144,19 +145,64 @@ export const insideOf = (plan: HoldPlan): Option.Option<HoldPlan> =>
   HoldPlan.$is('Absence')(plan) ? plan.inner : Option.some(plan)
 
 /**
+ * A closed writer projects onto the keys its declaration knows. When two
+ * declarations apply, only a key neither knows can be dropped. Conversions
+ * at shared fields must themselves agree, including the rule for omission.
+ */
+const heldInside = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => {
+  const common = agreedHoldPlan([Option.some(one), Option.some(other)])
+  if (Option.isSome(common)) return common
+  if (
+    !HoldPlan.$is('Fields')(one) ||
+    !HoldPlan.$is('Fields')(other) ||
+    !one.closed ||
+    !other.closed
+  )
+    return Option.none()
+  const known = declaredKeys([
+    ...one.known.names,
+    ...other.known.names,
+    ...one.known.symbols,
+    ...other.known.symbols,
+  ])
+  const left = new Map(one.fields)
+  const right = new Map(other.fields)
+  const fields: Array<readonly [string, HoldPlan]> = []
+  for (const name of known.names) {
+    const a = left.get(name)
+    const b = right.get(name)
+    if (a !== undefined && b !== undefined) {
+      const held = heldToBoth(a, b, 'field')
+      if (Option.isNone(held)) return Option.none()
+      fields.push([name, held.value])
+    } else {
+      const plan = a ?? b
+      if (plan === undefined) continue
+      // A known key with no plan is left as written, not a licence to wrap it.
+      if (one.known.has(name) && other.known.has(name) && Option.isSome(insideOf(plan)))
+        return Option.none()
+      fields.push([name, plan])
+    }
+  }
+  return Option.some(HoldPlan.Fields({ fields, rest: noRest, known, closed: true }))
+}
+
+type Intersection = 'key' | 'field'
+
+/**
  * The plan of a value held to both `one` and `other`, as a record's value is
  * to every declaration its key falls under: the forms of absence both admit,
  * and the form inside of whichever has one. None where no form serves both.
  * An index signature never asks for its key, so a key a field may leave out
  * may be left out still.
  */
-const heldToBoth = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => {
+const heldToBoth = (one: HoldPlan, other: HoldPlan, at: Intersection): Option.Option<HoldPlan> => {
   const common = agreedHoldPlan([Option.some(one), Option.some(other)])
   if (Option.isSome(common)) return common
   const [first, second] = [insideOf(one), insideOf(other)]
   const inner =
     Option.isSome(first) && Option.isSome(second)
-      ? agreedHoldPlan([first, second])
+      ? heldInside(first.value, second.value)
       : Option.orElse(first, () => second)
   if (Option.isSome(first) && Option.isNone(inner)) return Option.none()
   const [said, alsoSaid] = [absenceIn(one), absenceIn(other)]
@@ -173,12 +219,16 @@ const heldToBoth = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => 
   const forms = {
     none: a.forms.none && b.forms.none,
     null: a.forms.null && b.forms.null,
-    omitted: a.forms.omitted || b.forms.omitted,
+    omitted: at === 'key' ? a.forms.omitted || b.forms.omitted : a.forms.omitted && b.forms.omitted,
     undefined: a.forms.undefined && b.forms.undefined,
   }
+  if (at === 'field' && Option.isSome(first) !== Option.isSome(second) && !forms.null)
+    return Option.none()
   const write = writtenForm(forms)
   if (write !== undefined) return Option.some(withAbsence(write, forms, inner))
-  return a.write === 'refused' || b.write === 'refused'
+  // Two explicit fields can agree on a present value without admitting any
+  // common absence. This also holds when only a third field rules absence out.
+  return at === 'field' || a.write === 'refused' || b.write === 'refused'
     ? Option.some(withAbsence('refused', forms, inner))
     : Option.none()
 }
@@ -220,13 +270,14 @@ const sayingHow = <A extends { readonly type: SchemaAST.AST }>(
 const heldToAll = (
   key: string,
   plans: ReadonlyArray<Option.Option<HoldPlan>>,
+  at: Intersection,
 ): Option.Option<HoldPlan> => {
   let held = Option.none<HoldPlan>()
   for (const plan of plans) {
     if (Option.isNone(plan)) continue
     if (Option.isNone(held)) held = plan
     else {
-      held = heldToBoth(held.value, plan.value)
+      held = heldToBoth(held.value, plan.value, at)
       if (Option.isNone(held)) throw inTwoForms(`the key "${key}"`, 'of an index signature')
     }
   }
@@ -238,11 +289,13 @@ export const planOfKey = (
   member: SchemaAST.Objects,
   key: string,
   planOf: (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>,
+  at: Intersection = 'key',
 ): Option.Option<HoldPlan> => {
   const declarations = sayingHow(declaredAt(member, key))
   return heldToAll(
     key,
     declarations.map(({ type }) => planOf(type, declarations.length > 1)),
+    at,
   )
 }
 
@@ -278,7 +331,7 @@ export const restOf = (
       if (
         takesAny(one.type) === takesAny(other.type) &&
         mayShareKey(one.parameter, other.parameter) &&
-        Option.isNone(heldToBoth(one.plan, other.plan))
+        Option.isNone(heldToBoth(one.plan, other.plan, 'key'))
       ) {
         throw inTwoForms(`a key ${named(one.keys)}`, named(other.keys))
       }
@@ -292,6 +345,7 @@ export const restOf = (
         sayingHow(
           signatures.filter(({ keys }) => Option.isNone(keys) || keys.value.takes(key)),
         ).map(({ plan }) => Option.some(plan)),
+        'key',
       ),
   }
 }

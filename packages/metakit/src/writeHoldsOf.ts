@@ -27,15 +27,17 @@ import {
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
-/**
- * The plan of a place of a Schema, under its `ancestors`: `heldAt` (a held
- * form's plan) or `writtenAt` (a writer's, which also says what a `null`
- * stores). The walk below reads every place through the one it is given.
- */
+/** A writer also decides what null stores. Overlapping declarations constrain descendants. */
 type PlaceOf = (
   ast: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
+  intersection?: boolean,
 ) => Option.Option<HoldPlan>
+
+const underIntersection =
+  (planAt: PlaceOf): PlaceOf =>
+  (ast, ancestors) =>
+    planAt(ast, ancestors, true)
 
 type Writer = 'field' | 'destination' | 'patch'
 
@@ -77,8 +79,8 @@ const keyedHoldOf = (
 
 // A lone nullable declaration needs no conversion. At an intersection its
 // literal null still constrains an Option admitted by a second declaration.
-const atIntersection = (type: SchemaAST.AST, plan: Option.Option<HoldPlan>, writer: PlaceOf) => {
-  if (writer === heldAt || Option.exists(plan, HoldPlan.$is('Absence'))) return plan
+const atIntersection = (type: SchemaAST.AST, plan: Option.Option<HoldPlan>) => {
+  if (Option.exists(plan, HoldPlan.$is('Absence'))) return plan
   const { heldForms: forms, absentWrite: write } = mayHold(type)
   if (write !== 'null') return plan
   return Option.some(HoldPlan.Absence({ write, forms, inner: plan }))
@@ -86,10 +88,8 @@ const atIntersection = (type: SchemaAST.AST, plan: Option.Option<HoldPlan>, writ
 
 const inRecord =
   (planAt: PlaceOf, ancestors: ReadonlySet<SchemaAST.AST>) =>
-  (type: SchemaAST.AST, intersection: boolean) => {
-    const plan = planAt(type, ancestors)
-    return intersection ? atIntersection(type, plan, planAt) : plan
-  }
+  (type: SchemaAST.AST, intersection: boolean) =>
+    planAt(type, ancestors, intersection)
 
 /**
  * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
@@ -159,20 +159,21 @@ const heldAt: PlaceOf = (ast, ancestors) => {
   return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt, 'held')
 }
 
-/**
- * The writer's plan of a place of `ast`: what a write of `null` stores there
- * (`Absence`, from `mayHold`'s `absentWrite`) around the plan of any other
- * value, whose structs store their declared fields alone (`fieldsPlanOf`).
- */
+/** A writer closes structs and chooses how to store null at each place. */
 const writtenAt = (context: Writer): PlaceOf => {
-  const planAt: PlaceOf = (ast, ancestors) => {
+  // A signature can constrain a field several levels below its key. Carry
+  // its implicit literal null through the same walk as an explicit hold.
+  const planAt: PlaceOf = (ast, ancestors, intersection = false) => {
     const current = unwrapSuspend(ast)
     if (ancestors.has(current)) return Option.none()
-    const body = valuePlanAt(current, ancestors, planAt, context)
-    return context === 'patch' && mayHold(ast).absentWrite === 'refused'
-      ? body
-      : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+    const body = valuePlanAt(current, ancestors, intersection ? shared : planAt, context)
+    const plan =
+      context === 'patch' && mayHold(ast).absentWrite === 'refused'
+        ? body
+        : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+    return intersection ? atIntersection(ast, plan) : plan
   }
+  const shared = underIntersection(planAt)
   return planAt
 }
 
@@ -327,10 +328,13 @@ const planForTarget = (
   const members = nonNullMembers(ast)
   if (members.length === 0) return Option.none()
   const planIn = (member: SchemaAST.Objects) =>
-    planOfKey(member, field, (type, intersection) => {
-      const plan = planForTarget(type, target, start + 1, planAt)
-      return intersection && start + 1 === target.length ? atIntersection(type, plan, planAt) : plan
-    })
+    planOfKey(
+      member,
+      field,
+      (type, intersection) =>
+        planForTarget(type, target, start + 1, intersection ? underIntersection(planAt) : planAt),
+      start + 1 === target.length ? 'key' : 'field',
+    )
 
   if (members.length === 1) {
     const only = members[0]!
