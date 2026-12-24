@@ -8,6 +8,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
+import { isTable } from '../loweredTable.js'
 import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
@@ -17,6 +18,7 @@ import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { Authentic } from '../made.js'
 import { cannotRefuse } from './kind.js'
 import {
+  foldList,
   ambiguous,
   at,
   canonicalDistinctKey,
@@ -57,7 +59,7 @@ const isAtomic = (value: unknown): boolean => {
     }
     return true
   }
-  return !isHeldList(value) && !(value instanceof Set) && !isPlainObject(value)
+  return !isTable(value) && !(value instanceof Set) && !isPlainObject(value)
 }
 
 /** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
@@ -225,13 +227,8 @@ export const partialRows = <T>(
         ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
       if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
       const result =
-        writes &&
-        Option.isSome(sourceValue) &&
-        isHeldList(sourceValue.value) &&
-        Array.isArray(combined)
-          ? combined === elements
-            ? sourceValue.value
-            : sourceValue.value.rebuild(combined)
+        writes && Option.isSome(sourceValue)
+          ? foldList(sourceValue.value, elements, combined)
           : combined
       const normalized =
         (rows.fold.id === 'find' || rows.fold.id === 'the') &&

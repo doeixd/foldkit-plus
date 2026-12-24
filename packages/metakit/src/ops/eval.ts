@@ -7,7 +7,7 @@
  * or a `Node.Refusal`. Uses each `Call`'s embedded `op.evaluate` directly, so
  * evaluating an expression never pulls unused operators into a bundle.
  */
-import { isPart, PARTIAL_LIST } from '../loweredTable.js'
+import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { type Authentic, isAuthentic } from '../made.js'
@@ -16,7 +16,7 @@ import { askNode } from '../nodeTree.js'
 import { givenTable } from '../optionReads.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
-import { type HeldList, isHeldList, rowAtSegment } from '../pathStore.js'
+import { rowAtSegment } from '../pathStore.js'
 import { copyRead, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
 import {
@@ -87,15 +87,6 @@ export const safeRootOf = (env: unknown): unknown => {
   }
 }
 
-/** `value` where it is a held list, undefined where it is not; guarded against throwing descriptor traps and revoked proxies. */
-export const safeHeldList = (value: unknown): HeldList | undefined | Node.Refusal => {
-  try {
-    return isHeldList(value) ? value : undefined
-  } catch {
-    return unreadable(throwingStop())
-  }
-}
-
 /** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
 export const checkLeafReadable = (value: unknown): Node.Refusal | undefined => {
   if (value === null || typeof value !== 'object') return undefined
@@ -104,7 +95,7 @@ export const checkLeafReadable = (value: unknown): Node.Refusal | undefined => {
     if (proto === objectProto || proto === null || (isArray(value) && proto === arrayProto)) {
       return undefined
     }
-    if (isHeldList(value)) return undefined
+    if (isTable(value)) return undefined
     const keys = ownKeys(value)
     for (let at = 0; at < keys.length; at++) {
       const descriptor = descriptorOf(value, keys[at]!)
@@ -151,10 +142,8 @@ export const readSegment = (
   if (Node.isRefusal(held)) return held
   const value = safeHeldAt(held, form)
   if (Node.isRefusal(value)) return value
-  const list = safeHeldList(value)
-  if (Node.isRefusal(list)) return list
-  if (list !== undefined) {
-    return isPart(list) ? partialList() : Option.getOrNull(rowAtSegment(list, segment))
+  if (isTable(value)) {
+    return isPart(value) ? partialList() : Option.getOrNull(rowAtSegment(value, segment))
   }
   if (value === null || value === undefined || typeof value !== 'object') return null
   if (reads === undefined) {
@@ -197,9 +186,7 @@ const readSegmentsRaw = (
   if (Node.isRefusal(current)) return current
   const leaf = safeHeldAt(current, formAt(forms, segments.length))
   if (Node.isRefusal(leaf)) return leaf
-  const list = safeHeldList(leaf)
-  if (Node.isRefusal(list)) return list
-  return isPart(list) ? partialList() : readValue(leaf)
+  return isPart(leaf) ? partialList() : readValue(leaf)
 }
 
 /**

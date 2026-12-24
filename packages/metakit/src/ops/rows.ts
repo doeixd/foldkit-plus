@@ -4,6 +4,8 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
+import { isRefusal as isPageRefusal } from '../loweredRefusal.js'
+import { isPart, isTable, readerOf } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
@@ -13,6 +15,26 @@ import type { Pin } from '../keyedPin.js'
 import { type HeldList, rowsOf } from '../pathStore.js'
 import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
+
+/** A list-producing fold keeps the source index and its selector, even at an array path. */
+export const foldList = (
+  source: unknown,
+  elements: ReadonlyArray<unknown>,
+  result: unknown,
+): unknown => {
+  if (!isTable(source) || !Array.isArray(result)) return result
+  if (result === elements) return source
+  try {
+    return readerOf(source)!.rebuild(source, result)
+  } catch (error) {
+    if (Node.isRefusal(error)) return error
+    if (isPageRefusal(error)) {
+      const { reason, at, detail } = error
+      return new Node.Refusal({ reason, at, detail })
+    }
+    throw error
+  }
+}
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
 export type Elements = Data.TaggedEnum<{
@@ -54,7 +76,7 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
     List: () =>
       Option.match(rowsOf(unwrapped), {
         onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
-        onSome: elements => Elements.Held({ elements, whole: true }),
+        onSome: elements => Elements.Held({ elements, whole: !isPart(unwrapped) }),
       }),
     Related: related => {
       if (!isRecord(unwrapped)) {

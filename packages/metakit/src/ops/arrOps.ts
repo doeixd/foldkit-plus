@@ -7,6 +7,7 @@
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
+import { isList } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
@@ -19,11 +20,7 @@ import { wellFormed } from './str.js'
 
 /** The number of rows of a list, an array's or a held list's, or the refusal of any other value. */
 const lengthOf = (id: Node.CoreOpId, items: unknown): number | Node.Refusal =>
-  Array.isArray(items)
-    ? items.length
-    : isHeldList(items)
-      ? items.size
-      : Node.illTyped(id, 'an array', items)
+  isList(items) ? items.length : Node.illTyped(id, 'an array', items)
 
 export const countOp: Node.Op<'arr.count'> = /* @__PURE__ */ coreOp({
   id: 'arr.count',

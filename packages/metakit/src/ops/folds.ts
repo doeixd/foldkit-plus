@@ -29,6 +29,7 @@ import type { ForeignImplementations } from './eval.js'
 import { applyForeign, EMPTY_FOREIGN, heldForeign } from '../implementationTable.js'
 import { partialRows } from './partialRows.js'
 import {
+  foldList,
   ambiguous,
   type Answers,
   answersBy,
@@ -119,9 +120,7 @@ const fold = (
             answersBy(rows, elements, env, run),
             foreign ?? EMPTY_FOREIGN,
           )
-          // A list held other than as an array stays so: unchanged it is the list given, changed it is rebuilt.
-          if (!writes || !isHeldList(source) || !Array.isArray(result)) return result
-          return result === elements ? source : source.rebuild(result)
+          return writes ? foldList(source, elements, result) : result
         },
       })
     },

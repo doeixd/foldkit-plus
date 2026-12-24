@@ -118,6 +118,7 @@ export const tableOf = <Row, K extends string>(
  */
 export const tableReader: TableReader = /* @__PURE__ */ freeze({
   kind: 'table',
+  rowAtIndex: (table: KeyedTable, index: number) => entryAt(table, index)[2],
   rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
   held: (table: KeyedTable, keyOf: (row: unknown) => unknown) => heldInOrder(table, keyOf),

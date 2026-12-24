@@ -82,9 +82,9 @@ export default [
     name: 'a fold over a held list that changes nothing does not return it',
     edits: [
       {
-        file: folds,
-        find: 'return result === elements ? source : source.rebuild(result)',
-        replace: 'return source.rebuild(result)',
+        file: '../src/ops/rows.ts',
+        find: 'if (result === elements) return source',
+        replace: '',
       },
     ],
     tests: [agreement, writes],

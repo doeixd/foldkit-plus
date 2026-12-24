@@ -38,8 +38,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: '    : isHeldList(items)\n      ? items.size',
-        replace: '    : false\n      ? 0',
+        find: 'isList(items) ? items.length',
+        replace: 'Array.isArray(items) ? items.length',
       },
     ],
     tests,

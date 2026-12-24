@@ -4,10 +4,9 @@
  * tuple's position over the state a list write leaves) carries no builder.
  */
 import { coreOp } from './coreOp.js'
-import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
-import { isHeldList } from '../pathStore.js'
+import { isList, listAt } from '../loweredTable.js'
 
 /**
  * The refusal of a number that names no position: NaN or an infinity
@@ -42,12 +41,9 @@ export const atOp: Node.Op<'arr.at'> = /* @__PURE__ */ coreOp({
   nulls: 'strict',
   refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
   evaluate: ([list, index]) => {
-    if (!Array.isArray(list) && !isHeldList(list)) return Node.illTyped('arr.at', 'an array', list)
+    if (!isList(list)) return Node.illTyped('arr.at', 'an array', list)
     if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
-    // `+ 0`: -0 names the first element, as 0 does.
-    const at = index + 0
-    const element: unknown = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
-    return readHeld(element)
+    return readHeld(listAt(list, index))
   },
   properties: {},
 })

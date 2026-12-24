@@ -10,7 +10,7 @@
 import type { SelectorShape } from './keySelection.js'
 import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
-import { facts, hasOwn, marks } from './platform.js'
+import { facts, hasOwn, isArray, isInteger, marks } from './platform.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
@@ -65,6 +65,8 @@ export type TableReader = TableOperations &
   )
 
 interface TableOperations {
+  /** A row at a checked position, without materializing the list. */
+  readonly rowAtIndex: (table: KeyedTable, index: number) => unknown
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**
@@ -156,5 +158,22 @@ export const isHeldList = (value: unknown): value is HeldList => readerOf(value)
 
 /** Only a held list made here can represent the known rows of a longer list. */
 export const isPart = (value: unknown): boolean => isHeldList(value) && !value.whole
+
+type List = ReadonlyArray<unknown> | KeyedTable
+
+export const isList = (value: unknown): value is List => isArray(value) || isTable(value)
+
+export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
+  isTable(value) ? readerOf(value)?.rows(value) : undefined
+
+/** Includes known rows for the partial evaluator. Completeness belongs to the source. */
+export const listRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
+  isArray(value) ? value : tableRows(value)
+
+export const listAt = (list: List, index: number): unknown => {
+  if (!isInteger(index) || index < 0 || index >= list.length) return undefined
+  if (isTable(list)) return readerOf(list)?.rowAtIndex(list, index)
+  return hasOwn(list, index) ? list[index] : undefined
+}
 
 export const PARTIAL_LIST = 'a list held in part'

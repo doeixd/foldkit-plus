@@ -428,6 +428,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation version 22 already distinguishes selectors by shape. Sharing the field reader preserves readHeld on term fields. Only mutable JavaScript callers can change a selector after capture.',
       },
+      { version: '23', hash: 'ef61d50ba752a617a319d086e75007ecec213f6c04fc60652400d1a9c7a35cff' },
     ],
   },
   {
@@ -1387,6 +1388,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same declared key parts in the same order reach proofs. Capturing the page selector changes no solver input.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '546fbe6a8366ae19407ed5ec84798c45476da3d4a85b3436d0a99d0bc930f25f',
+        unchanged:
+          'The solver receives the same obligations. Evaluation version 23 separates cached proofs about list reads.',
+      },
     ],
   },
   {
@@ -2026,6 +2033,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4c6baae6d2df523374f22d27c1c81c489ca7de858cd49aa05a61d612b827e1b6',
         unchanged:
           'Each emitted selector still uses the same JSON and reads the same fields. Capturing the descriptor prevents later caller changes, without changing the answer for stored data.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@10 metakit/lowered-structured@2 4',
+        hash: '5119525b9813adb88c8236850664d701b44e44499cbe47cd400474c91f50bd0a',
       },
     ],
   },
@@ -2689,6 +2700,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The key parts and their ordering are unchanged. The new table reader operates on in-memory values.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'ca5dce1b39d0d94dd5ccb210246e472f484b0e5066d1f86a66b31d0ad2c13b1a',
+        unchanged:
+          'SQL reads columns, never in-memory page tables. Its slots and generated text are unchanged.',
+      },
     ],
   },
   {
@@ -3057,6 +3074,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'cfa28850a5fe5d0a3fc5b80f5975f02b915d9ad5695e583b5329d93ecbef3106',
         unchanged:
           'The selector comparison and the field order of stored terms are unchanged. No rewrite rule changed.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'b88902d574bc8200360d46cc704d64f0826ce0ad104fa2130cda342d6d8c58e0',
+        unchanged:
+          'The rules are unchanged. The evaluation version separates answers that read a page table.',
       },
     ],
   },
@@ -3598,6 +3621,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9d56f75e722020e69da59e70520774f12c26824810c689abae31bc6eb04c670e',
         unchanged:
           'Selector ownership changes how the table remembers its declaration. The write checks on data use the same key parts and encoding.',
+      },
+      {
+        version: '2',
+        hash: '7a93f3ec984c22212e9b864094e074706c05a3522c19850ccf885ad73f4cdd6c',
+        unchanged:
+          'The row checks and key validation are unchanged. Fold evaluation now preserves the source index.',
       },
     ],
   },

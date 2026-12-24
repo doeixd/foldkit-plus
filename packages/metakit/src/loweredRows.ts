@@ -7,7 +7,6 @@
  */
 import {
   appended,
-  entryAt,
   isTable,
   type KeyedTable,
   ordOf,
@@ -31,7 +30,14 @@ import {
 } from './loweredHold.js'
 import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
 import { append, elementOf } from './loweredOps.js'
-import { readerOf, setTableBuilder } from './loweredTable.js'
+import {
+  isPart,
+  listAt,
+  listRows,
+  PARTIAL_LIST,
+  readerOf,
+  setTableBuilder,
+} from './loweredTable.js'
 import { type Before, heldBefore, NothingStood, valueBefore } from './placeBefore.js'
 import {
   append as pushItem,
@@ -47,13 +53,14 @@ import {
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
   if (source === null || source === undefined) return null
-  if (!isArray(source)) throw ill(`rows.${id}`, 'a list', source)
-  return source
+  if (isPart(source)) throw new Refusal('unsupported', `rows.${id}`, PARTIAL_LIST)
+  const items = listRows(source)
+  if (items === undefined) throw ill(`rows.${id}`, 'a list', source)
+  return items
 }
 
-/** The rows of a fold's source the state declares a keyed list: a keyed table's in order, as `rows` reads any other. */
-export const keyedRows = (id: string, source: unknown): ReadonlyArray<unknown> | null =>
-  isTable(source) ? source.toArray() : rows(id, source)
+/** Existing compiled pages use this name for a source declared keyed. */
+export const keyedRows = rows
 
 const passes = (where: (row: unknown) => unknown, row: unknown): boolean => where(row) === true
 
@@ -287,7 +294,7 @@ const rowAtSegment = (table: KeyedTable, segment: string): unknown => {
   if (!matches(ARRAY_INDEX, segment)) return ABSENT
   const at = +segment
   if (at >= table.size) return ABSENT
-  return entryAt(table, at)[2]
+  return listAt(table, at)
 }
 
 /** The row `table` holds under the key of `row`: what stood where that row is written, wherever either stands. */

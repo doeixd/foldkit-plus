@@ -450,8 +450,9 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (Array.isArray(value)) return listWhole(value, ast, open, reads)',
-        replace: '  if (Array.isArray(value)) return elementAsts(ast)(0) !== undefined',
+        find: '  if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)',
+        replace:
+          '  if (rows !== undefined) return !isPart(value) && elementAsts(ast)(0) !== undefined',
       },
     ],
     tests: [test('reader-agreement')],

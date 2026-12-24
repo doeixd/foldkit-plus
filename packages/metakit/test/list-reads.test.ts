@@ -1,0 +1,79 @@
+import { Schema } from 'effect'
+import { expect, it } from 'vitest'
+import { Arr, Eq, Path, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
+import { keyedStructured } from '@doeixd/metakit/lowered/observed'
+import { evalNode, readSegments } from '../src/ops/eval.js'
+
+const Row = Schema.Struct({ id: Schema.Int })
+const Lines = Arr.keyed(Row, row => row.id)
+const p = Path.from(Schema.Struct({ lines: Schema.Array(Row) }))
+const rows = [{ id: 7 }, { id: 3 }]
+const sources = (items: typeof rows) => [
+  items,
+  Keyed.make(Lines, items),
+  Lowered.keyed('id', items),
+  keyedStructured({ tuple: ['id'] }, items),
+]
+
+it('measures arrays, held lists and page tables alike', () => {
+  for (const items of [rows, []]) {
+    for (const lines of sources(items)) {
+      expect(evalNode(Arr.count(p.lines).node, { lines })).toBe(items.length)
+      expect(evalNode(Arr.isEmpty(p.lines).node, { lines })).toBe(items.length === 0)
+    }
+  }
+})
+
+it('reads by position in row order, including on a page table', () => {
+  for (const lines of sources(rows)) {
+    for (const index of [-1, -0, 1, 2]) {
+      const expected = rows[index] ?? null
+      expect(evalNode(Arr.at(p.lines, index).node, { lines })).toEqual(expected)
+      expect(readSegments({ lines }, ['lines', String(index)])).toEqual(expected)
+      expect(Lowered.at(lines, String(index))).toEqual(expected)
+    }
+  }
+})
+
+it('refuses known positions and rows when the list is partial', () => {
+  const partial = Keyed.partial(Lines, rows)
+  expect(() => Lowered.at(partial, '0')).toThrow(Lowered.Refusal)
+  expect(() => Lowered.rows('count', partial)).toThrow(Lowered.Refusal)
+  expect(readSegments({ lines: partial }, ['lines', '0'])).toMatchObject({ reason: 'unsupported' })
+})
+
+it('keeps the index on a filtered list and preserves identity when all rows pass', () => {
+  const keep = Arr.keep(p.lines, row => Eq.is(row.id, 7))
+  const all = Arr.keep(p.lines, row => Eq.is(row.id, row.id))
+  for (const lines of sources(rows)) {
+    if (!Lowered.isTable(lines)) continue
+    expect(evalNode(all.node, { lines })).toBe(lines)
+    const kept = evalNode(keep.node, { lines })
+    expect(Lowered.isTable(kept)).toBe(true)
+    expect(Lowered.rows('keep', kept)).toEqual([rows[0]])
+  }
+})
+
+it('reports a repeated key from a page rebuild as a term refusal', () => {
+  const patch = Transition.make({
+    state: Schema.Struct({ lines: Lines }),
+    input: Schema.Struct({ id: Schema.Int }),
+    apply: ({ state, input }) => [Transition.patch(state.lines, 7, () => ({ id: input.id }))],
+  }).writes[0]!.value.node
+  for (const lines of sources(rows)) {
+    if (!Lowered.isTable(lines)) continue
+    expect(evalNode(patch, { state: { lines }, input: { id: 3 } })).toMatchObject({
+      reason: 'duplicate-key',
+    })
+  }
+})
+
+it('folds a page table even at a plain list path', () => {
+  const count = Arr.count(p.lines, row => Eq.is(row.id, 7))
+  for (const lines of sources(rows)) {
+    expect(evalNode(count.node, { lines })).toBe(1)
+    expect(Lowered.rows('count', lines)).toEqual(rows)
+  }
+})

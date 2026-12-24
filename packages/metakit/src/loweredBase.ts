@@ -14,7 +14,7 @@ import { optionOf } from './loweredOption.js'
 import type { PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
 import { ill, isRefusal, Refusal } from './loweredRefusal.js'
-import { isTable, readerOf } from './loweredTable.js'
+import { isTable, isPart, PARTIAL_LIST, listAt, tableRows } from './loweredTable.js'
 import {
   append,
   apply,
@@ -161,8 +161,7 @@ const isSet = (value: unknown): value is object =>
 
 export const isSetObject = (value: object): boolean => protoOf(value) === setProto
 
-export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
-  isTable(value) ? readerOf(value)?.rows(value) : undefined
+export { tableRows }
 
 /** How a set is read (`loweredSets.ts`), which a printed step hands its readers where a value may hold one. */
 export interface SetsRead {
@@ -254,10 +253,8 @@ export const at = (from: unknown, key: string): unknown => {
   if (from === null || typeof from !== 'object') return null
   if (isTable(from)) {
     if (!matches(ARRAY_INDEX, key)) return null
-    const rows = tableRows(from)
-    if (rows === undefined) return null
-    const index = +key
-    return index < rows.length && rows[index] !== undefined ? rows[index] : null
+    if (isPart(from)) throw new Refusal('unsupported', 'path', PARTIAL_LIST)
+    return listAt(from, +key) ?? null
   }
   return hasOwn(from, key) ? (from as Record<string, unknown>)[key] : null
 }

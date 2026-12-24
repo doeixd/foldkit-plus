@@ -9,7 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
-- `@doeixd/metakit` — `arr.move` distinguishes a literal field name from the printed form of a selector. Select exactly one of `field`, `tuple` and `struct`. Evaluation version 22 invalidates earlier cached answers. `keyedStructured` in `@doeixd/metakit/lowered/observed` requires a plain selector with own data properties. Changing its field list later leaves the table and its edits unchanged.
+- `@doeixd/metakit` — `arr.move` distinguishes a literal field name from the printed form of a selector. Select exactly one of `field`, `tuple` and `struct`. Array counts, positions and folds now read page tables in row order. Evaluation version 23 and lowered runtime version 10 invalidate earlier cached answers. `keyedStructured` in `@doeixd/metakit/lowered/observed` requires a plain selector with own data properties. Changing its field list later leaves the table and its edits unchanged.
 
 - `@doeixd/metakit` — Use `Keyed.partial` for partial evaluation. Ordinary expressions, including prepared and compiled reads, refuse a partially known list as `unsupported`. An opaque function cannot read or return one. Constructing a `Node.Lit` containing one throws. Use `Keyed.make` when all rows are known. The table operations in `@doeixd/metakit/kept` reject partial lists and tables this copy did not make with `TypeError`, including for empty batches.
 

@@ -152,6 +152,7 @@ const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTab
 
 const keyedReader: TableReader = /* @__PURE__ */ freeze({
   kind: 'held',
+  rowAtIndex: tableReader.rowAtIndex,
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,

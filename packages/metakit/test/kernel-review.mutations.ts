@@ -68,8 +68,8 @@ export default [
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
     'ops/partial.ts',
-    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)',
-    '  if (isHeldList(value)) return true',
+    '  if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)',
+    '  if (rows !== undefined) return true',
     bothTests,
   ),
   edit(
@@ -98,7 +98,7 @@ export default [
   edit(
     'lookupPartial omits HeldList segment handling',
     'ops/partial.ts',
-    '    if (list !== undefined) {\n      // The index of a row among the known rows of a longer list is not its index.\n      if (!list.whole) return Option.none()\n      const row = rowAtSegment(list, segment)\n      if (Option.isNone(row)) return Option.some(null)\n      current = row.value\n      continue\n    }',
+    '    if (isTable(current)) {\n      // The index of a row among the known rows of a longer list is not its index.\n      if (isPart(current)) return Option.none()\n      const row = rowAtSegment(current, segment)\n      if (Option.isNone(row)) return Option.some(null)\n      current = row.value\n      continue\n    }',
     '',
     bothTests,
   ),

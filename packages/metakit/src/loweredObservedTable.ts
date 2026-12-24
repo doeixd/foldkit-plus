@@ -280,6 +280,7 @@ export const keyedStructured = <Row>(
       if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
       return key
     },
+    rowAtIndex: tableReader.rowAtIndex,
     rows: tableReader.rows,
     held: tableReader.held,
     since: tableReader.since,

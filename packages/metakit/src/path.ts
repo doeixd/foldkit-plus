@@ -7,6 +7,7 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
+import { isTable } from './loweredTable.js'
 import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
@@ -15,14 +16,7 @@ import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './path
 import { leftOut } from './absenceShape.js'
 import { beforeOf } from './absenceWrite.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
-import {
-  format,
-  isHeldList,
-  readable,
-  readAt as readStored,
-  rowAtSegment,
-  storeAt,
-} from './pathStore.js'
+import { format, readable, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
 import { readHeld } from './nodeText.js'
 import { made } from './made.js'
 import { notMadeHere } from './nodeOps.js'
@@ -310,7 +304,7 @@ export const readAt = (
       current = current.value
     }
     if (current === null || current === undefined) return Option.some(null)
-    if (isHeldList(current)) {
+    if (isTable(current)) {
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return row
       current = row.value

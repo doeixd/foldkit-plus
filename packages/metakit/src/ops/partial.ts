@@ -10,7 +10,8 @@ import { readValue } from '../nodeText.js'
 import { formAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
-import { isHeldList, rowAtSegment } from '../pathStore.js'
+import { isTable, isPart, listRows } from '../loweredTable.js'
+import { rowAtSegment } from '../pathStore.js'
 import { descriptorOf, hasOwn, isArray, objectProto, ownKeys, protoOf } from '../platform.js'
 import { copyRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
@@ -19,7 +20,6 @@ import {
   normalizeRead,
   enterRead,
   safeHeldAt,
-  safeHeldList,
   safeOnTheWay,
   safeRootOf,
   unreadable,
@@ -345,8 +345,8 @@ const objectWhole = (
     if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
     if (isEffectRedacted(value))
       return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
-    if (Array.isArray(value)) return listWhole(value, ast, open, reads)
-    if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)
+    const rows = listRows(value)
+    if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)
     if (value instanceof Set) {
       const elementAt = elementAsts(ast)
       for (const element of value) {
@@ -412,12 +412,10 @@ export const lookupPartial = (
     if (Node.isRefusal(current)) return Option.some(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
-    const list = safeHeldList(current)
-    if (Node.isRefusal(list)) return Option.some(list)
-    if (list !== undefined) {
+    if (isTable(current)) {
       // The index of a row among the known rows of a longer list is not its index.
-      if (!list.whole) return Option.none()
-      const row = rowAtSegment(list, segment)
+      if (isPart(current)) return Option.none()
+      const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return Option.some(null)
       current = row.value
       continue

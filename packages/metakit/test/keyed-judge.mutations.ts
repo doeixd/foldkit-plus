@@ -105,8 +105,8 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'return value.whole && listWhole(value.toArray(), ast, open, reads)',
-        replace: 'return listWhole(value.toArray(), ast, open, reads)',
+        find: 'return !isPart(value) && listWhole(rows, ast, open, reads)',
+        replace: 'return listWhole(rows, ast, open, reads)',
       },
     ],
     tests: [test],
@@ -116,7 +116,7 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'if (!list.whole) return Option.none()',
+        find: 'if (isPart(current)) return Option.none()',
         replace: '',
       },
     ],
@@ -127,7 +127,7 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '  return isPart(list) ? partialList() : readValue(leaf)',
+        find: '  return isPart(leaf) ? partialList() : readValue(leaf)',
         replace: '  return readValue(leaf)',
       },
     ],
@@ -138,8 +138,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return isPart(list) ? partialList() : Option.getOrNull(rowAtSegment(list, segment))',
-        replace: 'return Option.getOrNull(rowAtSegment(list, segment))',
+        find: 'return isPart(value) ? partialList() : Option.getOrNull(rowAtSegment(value, segment))',
+        replace: 'return Option.getOrNull(rowAtSegment(value, segment))',
       },
     ],
     tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],

@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)',
-        replace: 'if (isHeldList(value)) return listWhole(value.toArray(), ast, open, reads)',
+        find: 'if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)',
+        replace: 'if (rows !== undefined) return listWhole(rows, ast, open, reads)',
       },
     ],
     tests,

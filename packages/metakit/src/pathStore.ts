@@ -10,7 +10,8 @@
 import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
-import { isHeldList } from './loweredTable.js'
+import type { KeyedTable } from './keyedTable.js'
+import { isHeldList, isTable, listAt, listRows } from './loweredTable.js'
 import { HeldListId, isRefusal, readable, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
 
@@ -81,11 +82,7 @@ export { isHeldList }
 
 /** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
 export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>
-  isArray(value)
-    ? Option.some(value)
-    : isHeldList(value)
-      ? Option.some(value.toArray()) // held list's method: a `Keyed`'s, frozen, or a caller's
-      : Option.none()
+  Option.fromUndefinedOr(listRows(value))
 
 /**
  * Dot-joined form of a path (e.g. `"row.balance"`, or `"$"` for root), one
@@ -117,16 +114,20 @@ export const format = (segments: ReadonlyArray<string>): string => {
 export const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The row of `list` a path segment names: an index counted from 0, as an array's element is named; none for any other segment. */
-export const rowAtSegment = (list: HeldList, segment: string): Option.Option<unknown> =>
-  // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
-  isIndex(segment) ? list.at(+segment) : Option.none()
+export const rowAtSegment = (
+  list: HeldList | KeyedTable,
+  segment: string,
+): Option.Option<unknown> =>
+  isTable(list) && isIndex(segment) && +segment < list.length
+    ? Option.some(listAt(list, +segment))
+    : Option.none()
 
 /** The value stored at `segments` under `from`, an `Option` included, or none where a segment is missing. */
 export const readAt = (segments: ReadonlyArray<string>, from: unknown): Option.Option<unknown> => {
   let current = from
   for (let each = 0; each < segments.length; each++) {
     const segment = segments[each]!
-    if (isHeldList(current)) {
+    if (isTable(current)) {
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return row
       current = row.value
