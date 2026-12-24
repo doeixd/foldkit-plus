@@ -1,6 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
+import { writePlanOf } from '../src/writeHoldsOf.js'
 import { variantChecks } from '../src/variantWrite.js'
 
 const Step = Schema.Union([
@@ -23,14 +24,15 @@ it.each([
     { at: ['phase_a'], tag: '_tag', field: 'draft', allowed: ['Editing'] },
   ])
   const State = Schema.Struct({ phases })
-  // The write plan separately refuses these declarations' incompatible stored forms.
+  // Test the writer independently: the accessor now rejects the overlap before planning the write.
+  expect(() => writePlanOf(State.ast, [])).toThrow('the two hold a value in different forms')
   expect(() =>
     Transition.make({
       state: State,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.phases.phase_a!.draft, 'new')],
     }),
-  ).toThrow('the two hold a value in different forms')
+  ).toThrow('overlapping field and record declarations')
 })
 
 it.each([

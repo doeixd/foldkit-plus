@@ -27,7 +27,6 @@ const mayDrop: Readonly<Record<string, typeof READ | typeof KIND | typeof BESIDE
   'artifactResultChecks.ts': BESIDE,
   'exprMatch.ts': READ,
   'fnGuardPlan.ts': READ,
-  'fnSubstitute.ts': KIND,
   'machineEachSubstitute.ts': KIND,
   'machineMakeStates.ts': KIND,
   'machineRecords.ts':
@@ -55,7 +54,6 @@ const mayDrop: Readonly<Record<string, typeof READ | typeof KIND | typeof BESIDE
   'prove/lowerRows.ts': READ,
   'prove/transition.ts': BESIDE,
   'relationCheck.ts': 'refuses two keys of unlike kinds, and claims nothing of two that are alike',
-  'schemaAt.ts': KIND,
   'schemaChecks.ts':
     'is where the checks of a Schema are read, those around the members by `membersOf`',
   'sqlElementAt.ts': READ,

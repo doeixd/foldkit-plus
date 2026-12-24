@@ -127,7 +127,10 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
           ? { _tag: 'Keyed', field: selected }
           : { _tag: 'Keyed', field: selected, row: printableHoldPlan(row.value, refuse, rowAsts) }
       }
-      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {
+      if (
+        keyedByOptionField(refuse, asts, field) ||
+        Option.exists(row, r => planFieldIsOption(r, field))
+      ) {
         return refuse(`a write to a keyed list keyed by an Option field "${field}"`)
       }
       return Option.isNone(row)
@@ -165,7 +168,7 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
       const expanded = expandAst(asts)
       const printedFields = fields.map(
         ([field, inner]) =>
-          [field, printableHoldPlan(inner, refuse, stepAst(expanded, field))] as const,
+          [field, printableHoldPlan(inner, refuse, stepAst(refuse, asts, field))] as const,
       )
       const every = planOfEvery(rest)
       if (rest.signatures.length > 0 && Option.isNone(every)) {
@@ -300,7 +303,7 @@ const transitionHeld = (
       )
       // Inside a keyed list nothing else is asked: the walk below may refuse for a reason a
       // target would give only after this one.
-      if (insideKeyed(root, written.target)) {
+      if (insideKeyed(refuse, root, written.target)) {
         return { options: [], leaf: [], insideKeyed: true, setDeclared: false, plan }
       }
       const { options, leaf } = walkAstOptions(refuse, [root], written.target)
@@ -312,7 +315,7 @@ const transitionHeld = (
 /** The Held fact of a transition, read against its own state Schema. */
 export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
   id: 'metakit.held.transition',
-  version: 1,
+  version: 2,
   of: transition =>
     transitionHeld(
       transition,
@@ -329,7 +332,7 @@ interface MachineHeld {
 export const heldOfMachine = fact<Machine<unknown, Readonly<Record<string, unknown>>>, MachineHeld>(
   {
     id: 'metakit.held.machine',
-    version: 1,
+    version: 2,
     of: machine => {
       const state = Option.some(machine.stateSchema.ast)
       const arms = new Map<AnyTransition, TransitionHeld>()
@@ -457,6 +460,6 @@ const exprHeld = (node: Node.Node): ExprHeld => {
 /** The Held fact of an expression. */
 export const heldOfExpr = fact<Node.Node, ExprHeld>({
   id: 'metakit.held.expr',
-  version: 1,
+  version: 2,
   of: exprHeld,
 })

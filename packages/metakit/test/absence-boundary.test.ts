@@ -1,7 +1,7 @@
 /**
  * How a field holds no value is answered in one place, `absenceOf` (`src/absence.ts`),
- * and every reader asks it. Two questions are not about a field's Schema and stay
- * where they are asked, each listed here with the reason:
+ * and every reader asks it. The census lists each narrower question and why it
+ * belongs where it is asked.
  *
  * - `isEffectOption(value)` (`effectValue.ts`) asks of a held value, not of a Schema, whether it is
  *   an `Option` (a step reads a state, a hash reads a value).
@@ -9,12 +9,12 @@
  *   node a reader has reached (a leaf kind it dispatches on, or a union member it
  *   sets aside), not whether a field holds no value; a reader that wants the second
  *   asks `absenceOf`, as `prove/shape.ts` and `bundleSlots.ts` do.
- * - `SchemaAST.isOptional(ast)` asks only whether a struct key may be left out
+ * - `SchemaAST.isOptional(ast)` and the kernel's `keyOmitted` ask whether a struct key may be left out
  *   (the `omitted` form of `absenceOf`), where the reader builds or matches a
  *   record by its keys and does not ask how the value holds no value.
  *
- * A file outside the list that asks either, or a file that asks more times than
- * its entry says, fails; so does an entry that asks fewer times.
+ * A file asking an unlisted question fails. Each entry must match the exact
+ * number of uses. The kernel helper and direct Schema checks count separately.
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +42,7 @@ const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts', 'm
 const tagAsk = "_tag === 'Some'"
 const asks = [
   'isEffectOption',
+  'keyOmitted',
   'SchemaAST.isOptional',
   'SchemaAST.isNull',
   'SchemaAST.isUndefined',
@@ -254,16 +255,20 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'two answers are one only when both hold an Option or neither does, compared inside it',
     ),
   },
-  'pairs.ts': {
-    isEffectOption: heldValue(1, 'reads the leaves of a held value, going inside an Option'),
-  },
-  'passes/heldAsts.ts': {
+  'optionAmbiguity.ts': {
+    keyOmitted: keyOmitted(
+      1,
+      'checks whether a struct requires a key outside the keys of an Option',
+    ),
     [tagAsk]: {
       kind: 'tag literal',
       count: 4,
       because:
-        "asks whether a Schema's `_tag` literal or enum could name an Option's tag, of the Schema's AST, not of a held value",
+        "checks whether a neighbouring struct's literal or enum tag admits Some or None, making its plain form ambiguous with an Option",
     },
+  },
+  'pairs.ts': {
+    isEffectOption: heldValue(1, 'reads the leaves of a held value, going inside an Option'),
   },
   'passes/shapeSchema.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -280,9 +285,15 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'pathSchema.ts': {
-    'SchemaAST.isOptional': keyOmitted(
-      1,
-      'a literal member that tells union variants apart must be a required key',
+    keyOmitted: keyOmitted(
+      2,
+      'retains optional key context across union members and marks the way to an optional key as possibly missing',
+    ),
+  },
+  'placeIntersection.ts': {
+    keyOmitted: keyOmitted(
+      2,
+      'compares key requirements on both declarations so an optional field cannot witness a required one',
     ),
   },
   'schemaSame.ts': {
@@ -426,8 +437,8 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   },
   'schemaAt.ts': {
     'SchemaAST.isNull': nullNode(
-      2,
-      'looks past the null beside a Schema to what a path reads under it, and puts one beside a list element that may be missing',
+      1,
+      'looks past the null beside a Schema to what a path reads under it',
     ),
     'SchemaAST.isUndefined': undefinedNode(
       1,
@@ -634,13 +645,22 @@ const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = Ob
   ]),
 )
 
-/** The questions `text` asks of `isEffectOption` and `SchemaAST.isOptional`, by name and count. */
 /** What a file that asks any of these holds in its text. Parsing the others too took most of the test's five seconds. */
-const mayAsk = /\bis(?:EffectOption|Optional|Null|Undefined)\b|['"`](?:Some|None)['"`]/
+const mayAsk =
+  /\b(?:is(?:EffectOption|Optional|Null|Undefined)|keyOmitted)\b|['"`](?:Some|None)['"`]/
 
 const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
   if (!mayAsk.test(text)) return {}
   const counts: Partial<Record<Ask, number>> = {}
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const omittedNames = new Set(['keyOmitted'])
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue
+    const bindings = statement.importClause?.namedBindings
+    if (!bindings || !ts.isNamedImports(bindings)) continue
+    for (const binding of bindings.elements)
+      if (binding.propertyName?.text === 'keyOmitted') omittedNames.add(binding.name.text)
+  }
   const asksLeaf = /from '\.{1,2}\/effectValue\.js'/.test(text)
   const optionTag = (node: ts.Node): boolean =>
     ts.isStringLiteralLike(node) && (node.text === 'Some' || node.text === 'None')
@@ -653,13 +673,14 @@ const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
   const visit = (node: ts.Node): void => {
     // A call or a predicate handed on, not the import that brings it or an export that passes it on.
     if (
-      asksLeaf &&
       ts.isIdentifier(node) &&
-      node.text === 'isEffectOption' &&
       !ts.isImportSpecifier(node.parent) &&
       !ts.isExportSpecifier(node.parent)
-    )
-      counts.isEffectOption = (counts.isEffectOption ?? 0) + 1
+    ) {
+      if (asksLeaf && node.text === 'isEffectOption')
+        counts.isEffectOption = (counts.isEffectOption ?? 0) + 1
+      if (omittedNames.has(node.text)) counts.keyOmitted = (counts.keyOmitted ?? 0) + 1
+    }
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const name = `${node.expression.text}.${node.name.text}`
       const ask = asks.find(each => each === name)
@@ -677,7 +698,7 @@ const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
     if (tagTest && !tagKernel.has(file)) counts[tagAsk] = (counts[tagAsk] ?? 0) + 1
     ts.forEachChild(node, visit)
   }
-  visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true))
+  visit(source)
   return counts
 }
 
@@ -706,6 +727,7 @@ test('no module outside the kernel asks how a field holds no value, beyond the l
 test('every exception says why, and names the question it answers', () => {
   const kinds: Readonly<Record<Ask, Exception['kind']>> = {
     isEffectOption: 'held value',
+    keyOmitted: 'key omitted',
     'SchemaAST.isOptional': 'key omitted',
     'SchemaAST.isNull': 'null node',
     'SchemaAST.isUndefined': 'undefined node',

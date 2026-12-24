@@ -30,11 +30,9 @@ export default [
     name: 'artifact resolveAstSegments skips Union members for tagged paths',
     edits: [
       {
-        file: '../src/schemaAt.ts',
-        find: `  if (SchemaAST.isUnion(unwrapped)) {
-    const members`,
-        replace: `  if (false && SchemaAST.isUnion(unwrapped)) {
-    const members`,
+        file: '../src/pathSchema.ts',
+        find: 'const members = membersDroppingChecks(raw)',
+        replace: 'const members = SchemaAST.isUnion(raw) ? [] : membersDroppingChecks(raw)',
       },
     ],
     tests,

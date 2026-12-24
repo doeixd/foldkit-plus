@@ -34,7 +34,7 @@ import * as Node from './node.js'
 import { planAt, printableHoldPlan, writtenPlanAt } from './passes/held.js'
 import {
   declaresSet,
-  fieldAstsOf,
+  stepAst,
   isOptionAst,
   keyedByOptionField,
   listElementAsts,
@@ -170,7 +170,7 @@ const optionsIn = (value: unknown, field: string): OptionsIn =>
 const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => optionsIn(value, field).row,
-    Path: () => isOptionAst(fieldAstsOf(sourceAsts(scope, node), field)),
+    Path: () => isOptionAst(stepAst(refuser(scope, node), sourceAsts(scope, node), field)),
     If: ({ then, otherwise }) =>
       rowNodeHasOptionField(scope, then, field) || rowNodeHasOptionField(scope, otherwise, field),
     Match: ({ cases, otherwise }) =>
@@ -248,7 +248,8 @@ const applyRecordField = (
     const argAsts = sourceAsts(scope, arg)
     if (
       holdMeta.field !== undefined &&
-      (keyedByOptionField(argAsts, holdMeta.field) || nodeHasOptionKey(scope, arg, holdMeta.field))
+      (keyedByOptionField(refuser(scope, arg), argAsts, holdMeta.field) ||
+        nodeHasOptionKey(scope, arg, holdMeta.field))
     ) {
       return refuse(
         scope,
@@ -363,7 +364,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     const listAsts = sourceAsts(scope, args[0]!)
     if (
       Option.isSome(declared) &&
-      (keyedByOptionField(listAsts, declared.value) ||
+      (keyedByOptionField(refuser(scope, call), listAsts, declared.value) ||
         nodeHasOptionKey(scope, args[0]!, declared.value) ||
         (args.length === 2 && rowNodeHasOptionField(scope, args[1]!, declared.value)))
     )

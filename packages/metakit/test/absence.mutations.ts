@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: '      omitted: SchemaAST.isOptional(ast),',
+        find: '      omitted: keyOmitted(ast),',
         replace: '      omitted: false,',
       },
     ],

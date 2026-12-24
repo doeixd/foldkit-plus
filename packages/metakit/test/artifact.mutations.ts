@@ -76,10 +76,9 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: `        const resolved = resolveRootSegment(segments)
-        if (Option.isNone(resolved)) {`,
-        replace: `        const resolved = resolveRootSegment(segments)
-        if (false && Option.isNone(resolved)) {`,
+        find: `        if (resolved.kind !== 'described') {`,
+        replace: `        if (resolved.kind === 'undeclared') return found(binder, Option.none())
+        if (resolved.kind !== 'described') {`,
       },
     ],
     tests,

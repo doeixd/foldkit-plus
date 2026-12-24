@@ -106,10 +106,7 @@ export const cellsOf = (at: Leaves) =>
 
 export const cells = cellsOf(leaves)
 export const Leaf = Schema.Struct({ n: Schema.Int })
-/** The same ways to a record; a path has no Schema for a field one variant lacks, so `Rec` reads none there. */
-export const records = cellsOf({ 'a record': [Leaf, [{ n: 1 }]] }).filter(
-  ({ chain }) => !chain.includes('a union one variant of which lacks it'),
-)
+export const records = cellsOf({ 'a record': [Leaf, [{ n: 1 }]] })
 
 /** The read of the leaf in the field `x` of `root`, each step a field of the one before, as an accessor or a phase makes it. */
 export const readFrom = <Env>(root: Path.Path<Env, unknown>, cell: (typeof cells)[number]) =>

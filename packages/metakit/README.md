@@ -78,6 +78,8 @@ A rule says what a value may be. A **state change**, such as a withdrawal, says 
 
 `Num`, `Expr.all` and the rest are MetaKit's own small language for numbers, text, lists and logic. You can write one for your domain beside it. You declare each operation with `Operation.define`: the Schemas of its arguments and result, and the laws it keeps (for example, that `f(a, b)` equals `f(b, a)`). You give it a JavaScript implementation and, if you want, the SQL to write for it. Evaluation then runs it, the SQL writer uses your SQL, and a test from `@doeixd/metakit/conformance` checks the laws you declared on sampled inputs. A reader you gave no way to handle it fails with an error naming it.
 
+A reader can use `Facts.resolvePlace` from `@doeixd/metakit/build` to check a path against a Schema AST. Its `Facts.Place` result distinguishes an undeclared key from an unsupported layout. For a described place, `mayMiss` tracks missing ancestors and `excess` warns that a variant can supply an unchecked value. `Facts.optionAmbiguity` explains when several declarations leave a reader unable to tell a record from an Option.
+
 [Write your own typed language](../../docs/guides/write-a-language.md) builds a small billing language this way, from its first operation to SQL and one test that checks the whole language.
 
 ## Where each part lives

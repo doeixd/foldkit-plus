@@ -1,4 +1,4 @@
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import { Arr, Eq, Expr, Node, Path, Sets } from '../src/index.js'
@@ -39,53 +39,49 @@ const binding = (root: Path.AnyPath, segments: readonly string[]) =>
 const variant = binding(Path.forSchema(Variant), ['arg', 'nested', 'id'])
 const present: typeof Variant.Type = { tag: 'Y', arg: row }
 
-type Known =
-  | { readonly phase: Artifact.ArtifactDecodeError['phase']; readonly detail: string }
-  | { readonly at: string; readonly detail: RegExp }
-
 const fixture = <S extends Schema.Top, R extends Schema.Top>(
   name: string,
   schema: S,
   result: R,
-  term: Expr.Expr<NoInfer<S['Type']>, NoInfer<R['Type']>> | { readonly binding: Path.AnyPath },
+  term: Expr.Expr<NoInfer<S['Type']>, NoInfer<R['Type']>>,
   samples: ReadonlyArray<readonly [NoInfer<S['Type']>, NoInfer<R['Type']>]>,
-  known?: Known,
 ) => ({
   name,
   run: async () => {
     for (const [input, expected] of samples) {
       expect(Schema.is(schema)(input)).toBe(true)
       expect(Schema.is(result)(expected)).toBe(true)
-      expect(
-        'binding' in term ? evalNode(term.binding.node, input) : Expr.evaluate(term, input),
-      ).toEqual(expected)
+      expect(Expr.evaluate(term, input)).toEqual(expected)
     }
-    const encoded = await Effect.runPromise(
-      Artifact.encodeExpr('binding' in term ? term.binding : term),
-    )
+    const encoded = await Effect.runPromise(Artifact.encodeExpr(term))
     const wire: unknown = JSON.parse(JSON.stringify(encoded))
     for (const allowUntypedReads of [false, true]) {
       const decoded = await Effect.runPromise(
-        Effect.result(Artifact.decodeForSchema(wire, { schema, result, allowUntypedReads })),
+        Artifact.decodeForSchema(wire, { schema, result, allowUntypedReads }),
       )
-      if (Result.isSuccess(decoded)) {
-        for (const [input, expected] of samples)
-          expect(Expr.evaluate(decoded.success, input)).toEqual(expected)
-        expect(known, 'Remove the stale known failure').toBeUndefined()
-      } else {
-        if (known === undefined) throw decoded.failure
-        if ('phase' in known)
-          expect(decoded.failure).toMatchObject({ _tag: 'ArtifactDecodeError', ...known })
-        else
-          expect(decoded.failure).toMatchObject({
-            _tag: 'ArtifactClaimError',
-            fact: 'read',
-            at: known.at,
-            detail: expect.stringMatching(known.detail),
-          })
-      }
+      for (const [input, expected] of samples)
+        expect(Expr.evaluate(decoded, input)).toEqual(expected)
     }
   },
+})
+
+it('an extra field on another variant can reach the leaf with the wrong type', async () => {
+  const other = { tag: 'N', arg: { nested: { id: 'extra' } } }
+  expect(Schema.is(Variant)(other)).toBe(true)
+  expect(evalNode(variant.node, present)).toBe(7)
+  expect(evalNode(variant.node, { tag: 'N' })).toBeNull()
+  expect(evalNode(variant.node, other)).toBe('extra')
+  const wire: unknown = JSON.parse(
+    JSON.stringify(await Effect.runPromise(Artifact.encodeExpr(variant))),
+  )
+  for (const allowUntypedReads of [false, true]) {
+    const error = await Effect.runPromise(
+      Effect.flip(
+        Artifact.decodeForSchema(wire, { schema: Variant, result: MaybeInt, allowUntypedReads }),
+      ),
+    )
+    expect(error).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  }
 })
 
 it.each([
@@ -94,35 +90,10 @@ it.each([
     [{ arg: row }, 7],
     [{ arg: null }, null],
   ]),
-  fixture(
-    'record key',
-    Prices,
-    MaybeInt,
-    Path.forSchema(Prices).prices['apple']!,
-    [
-      [{ prices: { apple: 7 } }, 7],
-      [{ prices: {} }, null],
-    ],
-    {
-      phase: 'scope',
-      detail: 'path "prices.apple" does not exist in the target environment Schema',
-    },
-  ),
-  fixture(
-    'variant-only binding',
-    Variant,
-    MaybeInt,
-    { binding: variant },
-    [
-      [present, 7],
-      [{ tag: 'N' }, null],
-    ],
-    {
-      at: 'arg.nested.id',
-      detail:
-        /path "arg\.nested\.id" carries the form exact at position 0, where the receiver reads storage/,
-    },
-  ),
+  fixture('record key', Prices, MaybeInt, Path.forSchema(Prices).prices['apple']!, [
+    [{ prices: { apple: 7 } }, 7],
+    [{ prices: {} }, null],
+  ]),
   fixture(
     'nullable ancestor in a fold',
     Rows,
@@ -142,10 +113,6 @@ it.each([
       [{ items: [{ apple: row }] }, true],
       [{ items: [{}] }, false],
     ],
-    {
-      phase: 'scope',
-      detail: 'path "apple.nested.id" is not a field of the element of the fold 0 out',
-    },
   ),
   fixture('direct Option', Optional, MaybeInt, opt, options),
   fixture(

@@ -1086,15 +1086,17 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     const AmbiguousState = Schema.Struct({
       x: Schema.Union([Schema.Option(Schema.Int), Schema.TaggedStruct('None', {})]),
     })
+    const ambiguous = /union mixing Option with a struct tagged Some or None/
+    expect(() => Path.forSchema(AmbiguousState).x).toThrow(ambiguous)
+    // A path without its own Schema is still checked against the transition's state.
+    const raw = Path.of<{ state: typeof AmbiguousState.Type }>()
     const ReadAmbiguous = Transition.make({
       state: AmbiguousState,
       input: EmptyInput,
-      when: ({ state }) => Opt.isNone(state.x),
+      when: () => Opt.isNone(raw.state.x),
       apply: () => [],
     })
-    expect(() => Compile.transition(ReadAmbiguous)).toThrow(
-      /union mixing Option with a struct tagged Some or None/,
-    )
+    expect(() => Compile.transition(ReadAmbiguous)).toThrow(ambiguous)
 
     // Keyed list whose key field itself is an Option refuses the keyed op, not an unrelated arm.
     const OptKeyRow = Schema.Struct({ id: Schema.Option(Schema.String), qty: Schema.Int })
@@ -1119,6 +1121,10 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
       input: EmptyInput,
       apply: ({ state }) => [Transition.append(state.rows, { id: 'a', qty: 1 })],
     })
+    const counted = Arr.count(Path.forSchema(OptKeyState).rows, row => Eq.is(row.qty, 1))
+    expect(() => Compile.expr(counted)).toThrow(
+      /rows.count of a keyed list keyed by an Option field/,
+    )
     expect(() => Compile.transition(UnrelatedArm)).not.toThrow()
     expect(() => Compile.transition(PatchOptKey)).toThrow(/keyed by an Option field/)
     expect(() => Compile.transition(AppendOptKey)).toThrow(/keyed by an Option field/)

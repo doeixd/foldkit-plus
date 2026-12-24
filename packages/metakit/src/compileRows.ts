@@ -272,7 +272,7 @@ export const lowerRows = (
     keyedSource.kind === 'declared' ? Option.some(keyedSource.field) : Option.none<string>()
   const structured = keyedSource.kind === 'declared' ? keyedSource.structured : undefined
   const listAsts = sourceAsts(scope, source)
-  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))
+  if (Option.isSome(declared) && keyedByOptionField(refuser(scope, rows), listAsts, declared.value))
     return refuse(
       scope,
       `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`,

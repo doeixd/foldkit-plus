@@ -2,12 +2,11 @@
  * Argument substitution for `@doeixd/metakit/fn`: path accessors for a parameter record,
  * and the rewrites that put argument nodes into a body, a `where` or an `ensures` clause.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
-import { joinedReadForms } from './pathSchema.js'
-import { membersDroppingChecks } from './absenceShape.js'
+import { projectPath } from './schemaAt.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import {
@@ -45,21 +44,6 @@ export const ensuresPathsOf = <P extends ParamSchemas, R>(
   ),
 })
 
-const fieldAstOf = (
-  ast: Option.Option<SchemaAST.AST>,
-  rest: ReadonlyArray<string>,
-): Option.Option<SchemaAST.AST> => {
-  let current = ast
-  for (const seg of rest) {
-    if (Option.isNone(current)) return Option.none()
-    const members = membersDroppingChecks(current.value)
-    if (members.length !== 1 || !SchemaAST.isObjects(members[0]!)) return Option.none()
-    const prop = members[0]!.propertySignatures.find(p => p.name === seg)
-    current = prop === undefined ? Option.none() : Option.some(prop.type)
-  }
-  return current
-}
-
 const unprojectable = (
   subject: GuardSubject,
   path: ReadonlyArray<string>,
@@ -73,15 +57,7 @@ export const projectArg = (
   subject: GuardSubject,
 ): Node.Node =>
   Node.$match(arg, {
-    Path: path => {
-      const ast = fieldAstOf(path.ast, rest)
-      return Node.Path({
-        segments: [...path.segments, ...rest],
-        ast,
-        ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(Node.formsAlong(path), rest, ast),
-      })
-    },
+    Path: path => projectPath(path, rest),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>

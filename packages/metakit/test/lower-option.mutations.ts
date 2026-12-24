@@ -7,7 +7,7 @@ const written = '../src/loweredWritten.ts'
 const held = '../src/compileHeld.ts'
 const base = '../src/loweredBase.ts'
 const heldFact = '../src/passes/held.ts'
-const heldAsts = '../src/passes/heldAsts.ts'
+const optionAmbiguity = '../src/optionAmbiguity.ts'
 const node = '../src/compileNode.ts'
 const rows = '../src/compileRows.ts'
 const lower = '../src/compileLower.ts'
@@ -77,9 +77,9 @@ export default [
     name: 'walkAstOptions allows an ambiguous union mixing Option with a Some/None struct',
     edits: [
       {
-        file: heldAsts,
-        find: '    if (\n      hasOpt &&\n      others.some(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member))\n    ) {',
-        replace: '    if (false) {',
+        file: optionAmbiguity,
+        find: 'if (admits(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member)))',
+        replace: 'if (false)',
       },
     ],
     tests,
@@ -127,7 +127,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '  if (Option.isSome(declared) && keyedByOptionField(listAsts, declared.value))\n    return refuse(\n      scope,\n      `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`,\n      rows,\n    )',
+        find: '  if (Option.isSome(declared) && keyedByOptionField(refuser(scope, rows), listAsts, declared.value))\n    return refuse(\n      scope,\n      `rows.${id} of a keyed list keyed by an Option field "${declared.value}"`,\n      rows,\n    )',
         replace: '  if (false) return refuse(scope, "disabled")',
       },
     ],

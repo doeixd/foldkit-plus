@@ -93,10 +93,24 @@ const OptA = Schema.Struct({ a: Schema.optionalKey(Schema.Int) })
 const OptB = Schema.Struct({ b: Schema.optionalKey(Schema.Int) })
 const AmbiguousOptionalState = Schema.Struct({ u: Schema.Union([OptA, OptB]) })
 
-/** Untagged ambiguous union of `Option(Int)` and `{ _tag: 'Some', value: Int }` (H4). */
-const AmbiguousOptionState = Schema.Struct({
-  u: Schema.Union([Schema.Option(Schema.Int), PlainSomeSchema]),
-})
+// H4: both reader entry points must reject this place before preparing a reader,
+// even if a particular stored value would be unambiguous to the logical oracle.
+const held = Schema.Option(Schema.Int)
+const tagged = 'a union mixing Option with a struct tagged Some or None'
+const open = 'a union mixing Option with Unknown or Any'
+export const ambiguousOptionReads = [
+  { name: 'Some', other: PlainSomeSchema, plain: { _tag: 'Some', value: 1 }, reason: tagged },
+  { name: 'None', other: Schema.TaggedStruct('None', {}), plain: { _tag: 'None' }, reason: tagged },
+  { name: 'Unknown', other: Schema.Unknown, plain: { _tag: 'Some', value: 1 }, reason: open },
+  { name: 'Any', other: Schema.Any, plain: { _tag: 'None' }, reason: open },
+].flatMap(({ name, other, plain, reason }) =>
+  [Schema.Union([held, other]), Schema.Union([other, held])].map((u, index) => ({
+    name: index === 0 ? 'Option before ' + name : name + ' before Option',
+    schema: Schema.Struct({ u }),
+    inputs: [{ u: Option.some(1) }, { u: plain }, { u: Option.none() }],
+    reason,
+  })),
+)
 
 /** Scalar text state for lone-surrogate reads (H3; also loadable via `Interpreter.load`). */
 const TextState = Schema.Struct({ s: Schema.String })
@@ -130,10 +144,6 @@ const AmbiguousOptionalPlace = Place.union([
     admits: Schema.is(OptB),
     place: Place.struct({ b: { place: Place.scalar(), optional: true } }),
   },
-])
-const AmbiguousOptionPlace = Place.union([
-  { admits: Schema.is(Schema.Option(Schema.Int)), place: Place.option(Place.scalar()) },
-  { admits: Schema.is(PlainSomeSchema), place: PlainSomePlace },
 ])
 
 type Env = Readonly<Record<string, unknown>>
@@ -769,24 +779,6 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
         expected: expectedLogical({}, AmbiguousOptionalPlace),
       },
     ],
-  })
-  const ambiguousOptionCases: ReadonlyArray<{ readonly label: string; readonly env: Env }> = [
-    { label: 'Option.some(1) in Union(Option, plain Some)', env: { u: Option.some(1) } },
-    {
-      label: 'plain Some in Union(Option, plain Some)',
-      env: { u: { _tag: 'Some', value: 1 } },
-    },
-    { label: 'Option.none() in Union(Option, plain Some)', env: { u: Option.none() } },
-  ]
-  checks.push({
-    label: 'read Union(Option(Int), plain Some)',
-    schema: AmbiguousOptionState,
-    buildExpr: state => pathAt(state, ['u']).node,
-    cases: ambiguousOptionCases.map(st => ({
-      stateLabel: st.label,
-      env: st.env,
-      expected: expectedLogical(st.env['u'], AmbiguousOptionPlace),
-    })),
   })
 
   // 6. H3: Lone surrogate in text (loadable via `Interpreter.load`) and in record key

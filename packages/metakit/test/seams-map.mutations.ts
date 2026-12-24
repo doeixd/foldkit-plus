@@ -23,6 +23,34 @@ const plantInSpec = (file: string, text: string): string =>
 
 export default [
   {
+    name: 'places: the compiler walking fields and list positions itself is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: plant(
+          'passes/heldAsts.ts',
+          'const child = (s, k) => s.propertySignatures.find(p => p.name === k)?.type ?? s.elements[Number(k)] ?? s.rest[0]',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'places: a second segment walk in a resolver consumer is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: plant(
+          'fnSubstitute.ts',
+          'function guessed(ast, segments) { for (const key of segments) ast = ast.propertySignatures.find(p => p.name === key).type; return ast }',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
     name: "the specification step importing the kernel's table of absence is caught",
     edits: [
       {
@@ -332,8 +360,14 @@ export default [
       [
         'Schemas: a second walk of two of them, in a module that asked the kernel, is caught',
         'migrationAst.ts',
-        'const projectFieldAst = (',
-        'const sameKind = (a: SchemaAST.AST, b: SchemaAST.AST): boolean =>\n  SchemaAST.isString(a) && SchemaAST.isString(b)\nvoid sameKind\nconst projectFieldAst = (',
+        'const projectNode = (',
+        'const sameKind = (a: SchemaAST.AST, b: SchemaAST.AST): boolean =>\n  SchemaAST.isString(a) && SchemaAST.isString(b)\nvoid sameKind\nconst projectNode = (',
+      ],
+      [
+        'places: SQL no longer asks which Schema a numeric key sits under',
+        'sqlLowering.ts',
+        "import { resolvePlace } from './pathSchema.js'",
+        '',
       ],
     ] as const
   ).map(([name, file, find, replace]) => ({

@@ -26,6 +26,25 @@ export const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArra
     }
   ).getIndexSignatureKeys(input, parameter)
 
+/** A key layout that admits every string without calling a filter. */
+export const isPlainStringIndex = (index: SchemaAST.IndexSignature): boolean =>
+  SchemaAST.isString(index.parameter) && (index.parameter.checks ?? []).length === 0
+
+/** Literal text and unconstrained string holes need no user predicate. */
+export const plainTemplate = (key: SchemaAST.TemplateLiteral): boolean => {
+  if (key.checks !== undefined || key.encoding !== undefined) return false
+  for (let i = 0; i < key.parts.length; i++) {
+    const part = key.parts[i]!
+    if (part.checks !== undefined || part.encoding !== undefined) return false
+    if (
+      !SchemaAST.isString(part) &&
+      !(SchemaAST.isLiteral(part) && typeof part.literal === 'string')
+    )
+      return false
+  }
+  return true
+}
+
 /** Every index signature of `ast` that `key` falls under, in the order they are written; a value at `key` is held to each. */
 export const signaturesOf = (
   ast: SchemaAST.Objects,

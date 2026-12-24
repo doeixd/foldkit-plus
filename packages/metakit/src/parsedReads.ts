@@ -30,7 +30,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { signaturesOf } from './indexSignatures.js'
+import { isPlainStringIndex, signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { readerAst } from './pathSchema.js'
 import { discriminantOf } from './unionDiscriminant.js'
@@ -54,9 +54,6 @@ const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => {
   while (SchemaAST.isSuspend(current)) current = readerAst(current.thunk())
   return current
 }
-
-const isPlainStringIndex = (index: SchemaAST.IndexSignature): boolean =>
-  SchemaAST.isString(index.parameter) && (index.parameter.checks ?? []).length === 0
 
 const isNullish = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)

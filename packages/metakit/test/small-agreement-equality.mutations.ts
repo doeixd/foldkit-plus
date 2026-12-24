@@ -7,6 +7,28 @@ const tests = ['packages/metakit/test/small-agreement-equality.test.ts']
 
 export default [
   {
+    name: 'equality laws: accept a plain Some or None in place of an Option',
+    edits: [
+      {
+        file: '../src/optionAmbiguity.ts',
+        find: "return 'a union mixing Option with a struct tagged Some or None'",
+        replace: 'return undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: give the wrong reason for an open Option union',
+    edits: [
+      {
+        file: '../src/optionAmbiguity.ts',
+        find: "return 'a union mixing Option with Unknown or Any'",
+        replace: "return 'a union mixing Option with a struct tagged Some or None'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'equality laws: an indexed move leaves the row in place',
     edits: [
       {

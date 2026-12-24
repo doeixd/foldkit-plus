@@ -91,6 +91,9 @@ const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   return ast
 }
 
+/** Checking whether a key can be absent must not force a suspended value. */
+export const keyOmitted = SchemaAST.isOptional
+
 /** The forms of absence `ast` declares, and how it holds an `Option`: what `absenceOf` and `mayHold` read. */
 export const declaredFormsOf = (
   ast: SchemaAST.AST,
@@ -101,7 +104,7 @@ export const declaredFormsOf = (
     forms: {
       null: some(outerMembers, SchemaAST.isNull),
       undefined: some(outerMembers, SchemaAST.isUndefined),
-      omitted: SchemaAST.isOptional(ast),
+      omitted: keyOmitted(ast),
       none: shape.isOption || containsOption(shape.inner),
     },
     shape,

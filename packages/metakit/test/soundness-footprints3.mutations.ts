@@ -47,7 +47,7 @@ export default [
   edit(
     'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
     '../src/passes/held.ts',
-    '      if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
+    '      if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
     '      if (false) {}',
   ),
   edit(

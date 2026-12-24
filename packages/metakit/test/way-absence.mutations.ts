@@ -4,12 +4,17 @@
  */
 const tests = ['packages/metakit/test/way-absence.test.ts']
 const schema = '../src/pathSchema.ts'
-const all = 'forms.null || forms.undefined || forms.omitted || forms.none || child === undefined'
+const all = 'forms.null || forms.undefined || forms.omitted || forms.none'
 
 export default [
   ...(['null', 'undefined', 'omitted', 'none'] as const).map(form => ({
     name: `a way through a place that may hold ${form} finds a value`,
-    edits: [{ file: schema, find: all, replace: all.replace(`forms.${form} || `, '') }],
+    edits: [
+      { file: schema, find: all, replace: all.replace(`forms.${form}`, 'false') },
+      ...(form === 'omitted'
+        ? [{ file: schema, find: 'mayMiss ||= keyOmitted(raw)', replace: '' }]
+        : []),
+    ],
     tests,
   })),
   {
@@ -17,8 +22,8 @@ export default [
     edits: [
       {
         file: schema,
-        find: `if (${all})\n      return true`,
-        replace: `if (child === undefined) return false\n    if (${all})\n      return true`,
+        find: 'explicit = false\n      mayMiss = true',
+        replace: 'explicit = false',
       },
     ],
     tests,
@@ -39,8 +44,8 @@ export default [
     edits: [
       {
         file: schema,
-        find: '    at = child\n  }\n  return false',
-        replace: '    return false\n  }\n  return false',
+        find: 'const place = resolvePlace(ast, segments)',
+        replace: 'const place = resolvePlace(ast, segments.slice(0, 1))',
       },
     ],
     tests,
@@ -95,8 +100,8 @@ export default [
     edits: [
       {
         file: '../src/machineRecords.ts',
-        find: 'readMayMiss(reads.narrowed, undefined, segments, reads.declaredAt)',
-        replace: 'false',
+        find: 'readReach(reads.narrowed, undefined, segments, reads.declaredAt)',
+        replace: "'required'",
       },
     ],
     tests,
@@ -141,6 +146,18 @@ export default [
         file: '../src/machineRecords.ts',
         find: 'Option.all(args.map(tagsTested))',
         replace: 'Option.some(args.flatMap(arg => Option.toArray(tagsTested(arg))))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a record's Schema treats an unknown otherwise result as null",
+    edits: [
+      {
+        file: '../src/machineRecords.ts',
+        find: 'Option.all([...arms, ...Option.toArray(otherwise).map(schemaOf)])',
+        replace:
+          'Option.all([...arms, ...Option.toArray(otherwise).map(node => Option.orElse(schemaOf(node), () => Option.some(Schema.Null)))])',
       },
     ],
     tests,

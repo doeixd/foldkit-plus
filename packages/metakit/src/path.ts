@@ -508,7 +508,14 @@ const heldElement = ({ binder, open, name }: Element): Element => freeze({ binde
 const elementOf = (path: AnyPath & { readonly [ElementKey]?: Element }) =>
   Object.hasOwn(path, ElementKey) ? path[ElementKey] : undefined
 
-const scopeNode = (target: object, node: Node.PathNode, element: Element | undefined): void => {
+const scopeNode = (
+  target: object,
+  node: Node.PathNode,
+  element: Element | undefined,
+  ambiguity?: string,
+): void => {
+  if (element === undefined && ambiguity !== undefined)
+    throw new Error(`[metakit] Path: ${ambiguity}`)
   if (element !== undefined) Object.defineProperty(target, ElementKey, { value: element })
   Object.defineProperty(target, 'node', {
     enumerable: true,
@@ -519,6 +526,7 @@ const scopeNode = (target: object, node: Node.PathNode, element: Element | undef
           `[metakit] ${element.name}: "${read}" reads the element of a body that has returned; build what reads it inside that body`,
         )
       }
+      if (ambiguity !== undefined) throw new Error(`[metakit] Path: ${ambiguity}`)
       return node
     },
   })
@@ -623,8 +631,9 @@ const rootedAccessor = <Env, A>(
     anchor,
   )
   const fieldOf = (name: string): Option.Option<PathSchema> =>
-    Option.flatMap(schema, ({ field }) => field(name))
-  const declares = (name: string): boolean => Option.isSome(fieldOf(name))
+    Option.flatMap(schema, ({ at }) => at(name))
+  const declares = (name: string): boolean =>
+    Option.exists(schema, ({ field }) => Option.isSome(field(name)))
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
   const baseRawAst = rawAstOf(base)
   const target: Record<PropertyKey, unknown> = withRoot(
@@ -640,7 +649,7 @@ const rootedAccessor = <Env, A>(
     }),
     root,
   )
-  scopeNode(target, base.node, element)
+  scopeNode(target, base.node, element, Option.getOrUndefined(schema)?.ambiguity)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (
@@ -661,9 +670,12 @@ const rootedAccessor = <Env, A>(
             `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
           )
         }
+        const field = fieldOf(prop)
+        // Promise resolution probes then. An unsupported key must not become a schema-free path.
+        if (prop === 'then' && Option.isSome(schema) && Option.isNone(field)) return undefined
         child = rootedAccessor<Env, unknown>(
           [...segments, prop],
-          fieldOf(prop),
+          field,
           element,
           root,
           Node.formsAlong(base.node),

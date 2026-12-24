@@ -92,12 +92,14 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/time.ts` | kernel |
 | `ops/traits.ts` | kernel |
 | `ops/ways.ts` | kernel |
+| `optionAmbiguity.ts` | kernel |
 | `path.ts` | kernel |
 | `pathRemove.ts` | kernel |
 | `pathSchema.ts` | kernel |
 | `pathSchemaLists.ts` | kernel |
 | `pathSegments.ts` | kernel |
 | `pathStore.ts` | kernel |
+| `placeIntersection.ts` | kernel |
 | `properties.ts` | kernel |
 | `readFormsJoin.ts` | kernel |
 | `readsNone.ts` | kernel |
@@ -267,6 +269,9 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Facts.maxAbsOfAst` | namespace member | Gives an upper bound on the absolute value of a numeric Schema when shown. |
 | `Facts.membersDroppingChecks` | namespace member | Lists those members alone, for a question the checks around them do not change. |
 | `Facts.membersOf` | namespace member | Lists the members of a Schema that hold a value, past every Option, union and suspend, and the checks around them. |
+| `Facts.optionAmbiguity` | namespace member | Gives the reason a reader cannot tell an Option from another value at a place. |
+| `Facts.Place` | namespace member | A stored declaration, an undeclared place or an unsupported layout. |
+| `Facts.resolvePlace` | namespace member | Gives the stored declaration, read form and possibility of a missing or unconstrained value along a path. |
 | `Facts.oneOfAsts` | namespace member | Gives the Schema of a field that several variants of a union declare, as a path to it carries it. A reader that resolves such a field asks here. |
 | `Facts.textChecksOf` | namespace member | Reads length and NUL checks and reports whether every check was understood. |
 | `Facts.TextChecks` | namespace member | Describes the checks found by `Facts.textChecksOf`. |

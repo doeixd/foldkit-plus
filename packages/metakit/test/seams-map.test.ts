@@ -890,6 +890,63 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         ),
     },
   ],
+  'What a Schema declares at a place': [
+    {
+      what: 'a single walk looking up both a field and an element by position',
+      finds: source =>
+        mentions(source, /propertySignatures|declaredAt/) &&
+        mentions(source, /\.elements|\.rest/) &&
+        some(
+          source,
+          fn =>
+            isFunction(fn) &&
+            some(
+              fn,
+              node =>
+                (ts.isPropertyAccessExpression(node) && node.name.text === 'propertySignatures') ||
+                (ts.isCallExpression(node) &&
+                  ts.isIdentifier(node.expression) &&
+                  node.expression.text === 'declaredAt'),
+            ) &&
+            some(
+              fn,
+              node =>
+                ts.isElementAccessExpression(node) &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                /^(elements|rest)$/.test(node.expression.name.text),
+            ),
+        ),
+    },
+    {
+      what: 'a loop that searches named fields itself',
+      finds: source =>
+        mentions(source, /propertySignatures/) &&
+        some(
+          source,
+          loop =>
+            (ts.isForOfStatement(loop) || ts.isForStatement(loop)) &&
+            some(
+              loop.statement,
+              node =>
+                ts.isPropertyAccessExpression(node) &&
+                node.name.text === 'find' &&
+                ts.isPropertyAccessExpression(node.expression) &&
+                node.expression.name.text === 'propertySignatures',
+            ),
+        ),
+    },
+    {
+      what: 'a place declaration assembled from a type, a form and reachability',
+      finds: source =>
+        mentions(source, /mayMiss/) &&
+        some(
+          source,
+          node =>
+            ts.isObjectLiteralExpression(node) &&
+            ['raw', 'form', 'mayMiss'].every(key => propertyNamed(node, key) !== undefined),
+        ),
+    },
+  ],
   'Which index signature a key falls under': [
     {
       what: 'one signature taken whatever the key (`ast.indexSignatures[0]`, `.at(…)`, `.find(…)`, `const [first] = …`)',
@@ -1293,7 +1350,25 @@ describe('the seam map', () => {
   const keys = 'Key identity'
   const redaction = 'Redaction and printing'
   const signature = 'Which index signature a key falls under'
+  const place = 'What a Schema declares at a place'
   it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
+    [
+      place,
+      0,
+      true,
+      'const get = (s,k) => s.propertySignatures.find(p => p.name === k)?.type ?? s.elements[Number(k)] ?? s.rest[0]',
+    ],
+    [place, 0, true, 'function at(s,k){ return declaredAt(s,k)[0] ?? s.elements[+k] }'],
+    [place, 0, false, 'const field = s => s.propertySignatures[0]; const item = s => s.rest[0]'],
+    [
+      place,
+      1,
+      true,
+      'for(const k of segments) s = s.propertySignatures.find(p => p.name === k).type',
+    ],
+    [place, 1, false, 'for(const k of segments) s = resolvePlace(s,[k]).raw'],
+    [place, 2, true, 'const guessed = { raw, form: formOf(raw), mayMiss: false }'],
+    [place, 2, false, 'const {raw, form, mayMiss} = resolvePlace(s, segments)'],
     [
       'What a transition owes beyond its Schemas',
       0,

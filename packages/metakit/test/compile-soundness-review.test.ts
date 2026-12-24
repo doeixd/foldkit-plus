@@ -411,12 +411,15 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
           v: Schema.Union([Schema.Option(Schema.Number), other]),
           out: Schema.Unknown,
         })
+        const reason = /union mixing Option with Unknown or Any/
+        expect(() => Path.forSchema(S).v).toThrow(reason)
+        const raw = Path.of<{ state: typeof S.Type }>()
         const t = Transition.make({
           state: S,
           input: Schema.Struct({ dummy: Schema.Number }),
-          apply: ({ state }) => [Transition.set(state.out, state.v)],
+          apply: ({ state }) => [Transition.set(state.out, raw.state.v)],
         })
-        expect(() => Compile.transition(t)).toThrow(/union mixing Option with Unknown or Any/)
+        expect(() => Compile.transition(t)).toThrow(reason)
       }
     })
 

@@ -7,7 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
-import { caseNarrowings, narrowedRaw, readMayMiss, type Narrowing } from './caseNarrowing.js'
+import { caseNarrowings, narrowedRaw, readReach, type Narrowing } from './caseNarrowing.js'
 import { resolveRawSegments } from './schemaAt.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
@@ -182,16 +182,15 @@ const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> 
         : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
           ? Option.some<Schema.Top>(Schema.Literal(value))
           : Option.none(),
-    Path: ({ ast, bound, segments }) =>
-      Option.map(ast, read =>
-        orNull(
-          pathSchema(read),
-          // A slice is itself always there.
-          bound === undefined &&
-            segments.length > 1 &&
-            readMayMiss(reads.narrowed, undefined, segments, reads.declaredAt),
-        ),
-      ),
+    Path: ({ ast, bound, segments }) => {
+      // A slice is itself always there.
+      const reach =
+        bound === undefined && segments.length > 1
+          ? readReach(reads.narrowed, undefined, segments, reads.declaredAt)
+          : 'required'
+      if (reach === 'open') return Option.none()
+      return Option.map(ast, read => orNull(pathSchema(read), reach === 'optional'))
+    },
     Call: ({ op, args }) => {
       if (!Node.isForeign(op) && op.id === 'null.coalesce') {
         return Option.map(all(args), schemas => {

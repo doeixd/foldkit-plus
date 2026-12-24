@@ -6,8 +6,10 @@
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from '../absenceShape.js'
 import * as Node from '../node.js'
-import { declaredKeyOfAst, keyDeclarationOfAst } from '../ops/arrKeyed.js'
-import { keyedListOf, setListOf } from '../pathSchema.js'
+import { optionAmbiguity } from '../optionAmbiguity.js'
+import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
+import { keyedListOf, resolvePlace, setListOf } from '../pathSchema.js'
+import { ARRAY_INDEX } from '../pathStore.js'
 import type { StructuredKey } from '../keySelection.js'
 import { Check, type PortableCheck } from '../valueCheck.js'
 
@@ -24,8 +26,6 @@ export interface Walked {
 }
 
 // Walking Schema ASTs and Checks for Option positions --------------------------
-
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** The places of a path node's own Schema, where it carries one. */
 export const ofPath = (path: Node.PathNode): Places => Option.toArray(path.ast)
@@ -169,40 +169,17 @@ export const mayBeSet = (asts: Places): boolean => setAdmitted(asts, false, new 
 /** Whether a value at `asts` may hold a `Set` at any depth, itself included: what an equality asks. */
 export const mayContainSet = (asts: Places): boolean => setAdmitted(asts, true, new Set())
 
-const tagAdmitsOption = (ast: SchemaAST.AST): boolean =>
-  expandAst([ast]).some(
-    member =>
-      SchemaAST.isString(member) ||
-      SchemaAST.isUnknown(member) ||
-      SchemaAST.isAny(member) ||
-      SchemaAST.isTemplateLiteral(member) ||
-      (SchemaAST.isLiteral(member) && (member.literal === 'None' || member.literal === 'Some')) ||
-      (SchemaAST.isEnum(member) &&
-        member.enums.some(([, value]) => value === 'None' || value === 'Some')),
-  )
-
-const structAdmitsOptionTag = (ast: SchemaAST.Objects): boolean => {
-  const tag = ast.propertySignatures.find(prop => prop.name === '_tag')
-  if (tag !== undefined) return tagAdmitsOption(tag.type)
-  return ast.indexSignatures.length > 0
-}
-
 const asListOrSelf = (ast: SchemaAST.AST): SchemaAST.AST =>
   Option.match(keyedListOf(ast), { onNone: () => ast, onSome: ({ list }) => list })
 
-export const stepAst = (asts: Places, segment: string): Places => {
+/** The declarations for one segment of every possible source. */
+export const stepAst = (refuse: Refuse, asts: Places, segment: string): Places => {
   const next: Array<SchemaAST.AST> = []
   for (const member of asts) {
-    const ast = asListOrSelf(member)
-    if (SchemaAST.isObjects(ast)) {
-      for (const prop of ast.propertySignatures) {
-        if (prop.name === segment) next.push(prop.type)
-      }
-      for (const sig of ast.indexSignatures) next.push(sig.type)
-    } else if (SchemaAST.isArrays(ast) && ARRAY_INDEX.test(segment)) {
-      const element = ast.elements[Number(segment)] ?? ast.rest[0]
-      if (element !== undefined) next.push(element)
-    }
+    const place = resolvePlace(member, [segment])
+    if (place.kind === 'unsupported')
+      return refuse(`cannot resolve "${segment}" through ${place.detail}`)
+    if (place.kind === 'described') next.push(place.raw)
   }
   return next
 }
@@ -220,26 +197,11 @@ export const walkAstOptions = (
   const options: Array<boolean> = []
   for (let i = 0; i <= segments.length; i++) {
     const members = expandAst(current)
-    const optInners: Array<SchemaAST.AST> = []
-    const others: Array<SchemaAST.AST> = []
-    for (const member of members) {
-      const inner = optionInner(member)
-      if (Option.isSome(inner)) optInners.push(inner.value)
-      else others.push(member)
-    }
-    const hasOpt = optInners.length > 0
-    if (
-      hasOpt &&
-      others.some(member => SchemaAST.isObjects(member) && structAdmitsOptionTag(member))
-    ) {
-      refuse('a union mixing Option with a struct tagged Some or None')
-    }
-    if (hasOpt && others.some(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member))) {
-      refuse('a union mixing Option with Unknown or Any')
-    }
-    options.push(hasOpt)
+    const reason = optionAmbiguity(members)
+    if (reason !== undefined) refuse(reason)
+    options.push(members.some(member => Option.isSome(optionInner(member))))
     if (i < segments.length) {
-      current = stepAst(expandAst([...optInners, ...others]), segments[i]!)
+      current = stepAst(refuse, current, segments[i]!)
     } else {
       return { options, leaf: members }
     }
@@ -270,30 +232,11 @@ export const listElementAsts = (asts: Places): Places => {
   return elements
 }
 
-/** The Schema ASTs of property or tuple index `field` across `asts` (unwrapping `Suspend`, `Union`, `Option`, and `Arr.keyed`). */
-export const fieldAstsOf = (asts: Places, field: string): Places => {
-  const objects: Array<SchemaAST.AST> = []
-  const queue = [...expandAst(asts)]
-  const seen = new Set<SchemaAST.AST>()
-  while (queue.length > 0) {
-    const current = queue.pop()!
-    if (seen.has(current)) continue
-    seen.add(current)
-    const inner = optionInner(current)
-    if (Option.isSome(inner)) {
-      queue.push(...expandAst([inner.value]))
-      continue
-    }
-    objects.push(current)
-  }
-  return stepAst(objects, field)
-}
-
 /** Whether `asts` holds a list whose `field` property on its row Schema is an `Option`. */
-export const keyedByOptionField = (asts: Places, field: string): boolean => {
+export const keyedByOptionField = (refuse: Refuse, asts: Places, field: string): boolean => {
   const elements = listElementAsts(asts)
   if (elements.length === 0) return false
-  return isOptionAst(fieldAstsOf(elements, field))
+  return isOptionAst(stepAst(refuse, elements, field))
 }
 
 /** Walks a `PortableCheck` along `segments`, reporting where an `Option` may appear. */
@@ -370,40 +313,16 @@ export const keyedFromAsts = (refuse: Refuse, asts: Places): KeyedSource => {
 export const astMayBeKeyed = (asts: Places): boolean =>
   nonNullLeafAsts(asts).some(member => keyDeclarationOfAst(member) !== undefined)
 
-const resolved = (ast: SchemaAST.AST): SchemaAST.AST =>
-  SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-
-/** Whether a write to `target` lands inside a keyed list `state` declares, through records, index signatures, lists, Options, and unions. */
-export const insideKeyed = (state: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
-  const members = (ast: SchemaAST.AST): Places => {
-    const current = resolved(ast)
-    if (SchemaAST.isUnion(current)) return current.types.flatMap(members)
-    const opt = optionInner(current)
-    if (Option.isSome(opt)) return members(opt.value)
-    return [current]
+/** A keyed list is writable as a whole. A target with a segment left inside it is not. */
+export const insideKeyed = (
+  refuse: Refuse,
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): boolean => {
+  let current: Places = [state]
+  for (const segment of target) {
+    if (astMayBeKeyed(current)) return true
+    current = stepAst(refuse, current, segment)
   }
-  let found = false
-  target.reduce<Places>(
-    (asts, segment) =>
-      asts.flatMap(members).flatMap(current => {
-        if (Option.isSome(declaredKeyOfAst(current))) found = true
-        if (SchemaAST.isObjects(current)) {
-          const next: Array<SchemaAST.AST> = []
-          for (const property of current.propertySignatures) {
-            if (property.name === segment) next.push(property.type)
-          }
-          for (const sig of current.indexSignatures) {
-            if (!SchemaAST.isSymbol(resolved(sig.parameter))) next.push(sig.type)
-          }
-          return next
-        }
-        if (SchemaAST.isArrays(current) && ARRAY_INDEX.test(segment)) {
-          const next = current.elements[Number(segment)] ?? current.rest[0]
-          return next === undefined ? [] : [next]
-        }
-        return []
-      }),
-    [state],
-  )
-  return found
+  return false
 }

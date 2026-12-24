@@ -5,7 +5,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { joinedReadForms } from './pathSchema.js'
+import { projectPath } from './schemaAt.js'
 import { readsOfTerm } from './ops/reads.js'
 import * as Rec from './ops/rec.js'
 import * as Path from './path.js'
@@ -96,21 +96,6 @@ export const mergeSuppliedSchemas = (
   )
 }
 
-const projectFieldAst = (
-  ast: Option.Option<SchemaAST.AST>,
-  rest: ReadonlyArray<string>,
-): Option.Option<SchemaAST.AST> => {
-  let current = ast
-  for (const seg of rest) {
-    if (Option.isNone(current)) return Option.none()
-    const struct = unwrapStructAst(current.value)
-    if (Option.isNone(struct)) return Option.none()
-    const prop = struct.value.propertySignatures.find(p => p.name === seg)
-    current = prop === undefined ? Option.none() : Option.some(prop.type)
-  }
-  return current
-}
-
 const projectWithRecGet = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node => {
   let current = expr
   for (const seg of rest) {
@@ -129,15 +114,7 @@ const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
     return found === undefined ? Node.Lit({ value: null }) : projectNode(found[1], tail)
   }
   return Node.$match(expr, {
-    Path: path => {
-      const ast = projectFieldAst(path.ast, rest)
-      return Node.Path({
-        segments: [...path.segments, ...rest],
-        ast,
-        ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(Node.formsAlong(path), rest, ast),
-      })
-    },
+    Path: path => projectPath(path, rest),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>

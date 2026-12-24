@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: 'readMayMiss(scope.narrowed, binder, segments, wideAt)\n',
-        replace: 'false\n',
+        find: 'readReach(scope.narrowed, binder, segments, wideAt)\n',
+        replace: "'required'\n",
       },
     ],
     tests,
@@ -22,10 +22,10 @@ export default [
     name: 'a field one variant lacks is read as one that may be null',
     edits: [
       {
-        file: '../src/schemaAt.ts',
-        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
+        file: schema,
+        find: 'raw = oneOfAsts(choices)',
         replace:
-          'resolveRawSegments(oneOfAsts(hits.length < members.length ? [...hits, Schema.Null.ast] : hits), rest)',
+          'raw = oneOfAsts(choices.length < members.length ? [...choices, SchemaAST.null] : choices)',
       },
     ],
     tests,
@@ -57,9 +57,9 @@ export default [
     edits: [
       {
         file: schema,
-        find: 'if (types.length === members.length) apply',
+        find: 'raw = oneOfAsts(choices)',
         replace:
-          'if (types.length === members.length && types.every(type => type === types[0])) apply',
+          "if (choices.some(type => type !== choices[0])) return { kind: 'undeclared' }\n    raw = oneOfAsts(choices)",
       },
     ],
     tests,
@@ -79,9 +79,9 @@ export default [
     name: 'a field below one two variants declare otherwise is read of each alone',
     edits: [
       {
-        file: '../src/schemaAt.ts',
-        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
-        replace: 'resolveRawSegments(hits[0]!, rest)',
+        file: schema,
+        find: 'raw = oneOfAsts(choices)',
+        replace: 'raw = choices[0]!',
       },
     ],
     tests,

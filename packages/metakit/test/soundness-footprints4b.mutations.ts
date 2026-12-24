@@ -21,8 +21,8 @@ export default [
   edit(
     'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',
     '../src/passes/held.ts',
-    'if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {',
-    'if (keyedByOptionField(asts, field)) {',
+    'if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {',
+    'if (keyedByOptionField(refuse, asts, field)) {',
   ),
 
   // H2: compileRows.ts (structural sourceAsts walker)
@@ -86,8 +86,9 @@ export default [
     'H2: lowerRecordValues skips nodeHasOptionKey on non-Path literal/constructed rows',
     '../src/compileNode.ts',
     `      holdMeta.field !== undefined &&
-      (keyedByOptionField(argAsts, holdMeta.field) || nodeHasOptionKey(scope, arg, holdMeta.field))`,
-    `      holdMeta.field !== undefined && keyedByOptionField(argAsts, holdMeta.field)`,
+      (keyedByOptionField(refuser(scope, arg), argAsts, holdMeta.field) ||
+        nodeHasOptionKey(scope, arg, holdMeta.field))`,
+    `      holdMeta.field !== undefined && keyedByOptionField(refuser(scope, arg), argAsts, holdMeta.field)`,
   ),
   edit(
     'H2: nodeHasOptionKey skips rowNodeHasOptionField for arr.append element',

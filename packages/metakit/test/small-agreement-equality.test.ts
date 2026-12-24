@@ -19,7 +19,7 @@
  */
 import { BigDecimal, DateTime, Duration, HashSet, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr } from '@doeixd/metakit'
+import { Arr, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import {
   domainViolations,
@@ -29,7 +29,7 @@ import {
   Place,
 } from './support/logicalOracle.js'
 import type { Known, Scope } from './support/smallAgreement.js'
-import { sweepEquality } from './support/smallEquality.js'
+import { ambiguousOptionReads, sweepEquality } from './support/smallEquality.js'
 
 const scopes = {
   ci: { name: 'CI', schemaSize: 2, valueSize: 1 },
@@ -106,12 +106,6 @@ const known: ReadonlyArray<Known> = [
           found.reader.startsWith('answers are logical: ') &&
           found.label ===
             'read ambiguous optional-key union: expected refusal (ambiguous), got value',
-      },
-      {
-        name: 'an untagged union of Option and plain Some fails to refuse Option.some or misreads plain Some (H4)',
-        is: found =>
-          found.reader.startsWith('answers are logical: ') &&
-          found.label.startsWith('read Union(Option(Int), plain Some):'),
       },
       {
         name: 'a read of text or record keys leaves lone surrogates unnormalized across readers including Interpreter.load (H3)',
@@ -262,6 +256,22 @@ describe('independent logical-value oracle self-checks', () => {
 })
 
 describe('the five laws of equality hold on every small input', () => {
+  it.each(ambiguousOptionReads)(
+    'refuses the ambiguous read at construction: $name',
+    ({ schema, inputs, reason }) => {
+      for (const input of inputs) expect(Schema.is(schema)(input)).toBe(true)
+      expect(() => Path.forSchema(schema).u).toThrow(reason)
+      expect(() =>
+        Transition.make({
+          state: schema,
+          input: Schema.Struct({}),
+          apply: () => [],
+          emits: ({ state }) => [Transition.emit('Read', { out: state.u })],
+        }),
+      ).toThrow(reason)
+    },
+  )
+
   it(`within scope ${scope.name}`, async () => {
     await sweepEquality('equality is a congruence', scope, known)
   }, 600_000)

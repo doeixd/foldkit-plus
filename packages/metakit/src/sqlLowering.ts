@@ -10,6 +10,7 @@
 import { weightRefusal } from './sqlDepth.js'
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, SchemaAST } from 'effect'
+import { resolvePlace } from './pathSchema.js'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import { run as runFront, standard as defaultFront } from './passes/front.js'
@@ -270,26 +271,12 @@ const listAt = (read: Node.PathNode, count: number): Option.Option<boolean> => {
   if (root === undefined || !Path.isPrefix(root.at, read.segments.slice(0, count))) {
     return Option.none()
   }
-  const parent = read.segments.slice(root.at.length, count).reduce(
-    (at, segment) =>
-      Option.flatMap(at, (ast: SchemaAST.AST) => {
-        const [only, ...more] = membersDroppingChecks(ast).map(Path.readerAst)
-        if (only === undefined || more.length > 0) return Option.none()
-        if (SchemaAST.isObjects(only)) {
-          return Option.fromUndefinedOr(
-            only.propertySignatures.find(({ name }) => name === segment)?.type,
-          )
-        }
-        return SchemaAST.isArrays(only) && Path.isPosition(segment)
-          ? Option.fromUndefinedOr(only.elements[Number(segment)] ?? only.rest[0])
-          : Option.none()
-      }),
-    Option.some<SchemaAST.AST>(root.ast),
-  )
-  return Option.map(parent, ast => {
-    const members = membersDroppingChecks(ast).map(Path.readerAst)
-    return members.length > 0 && members.every(SchemaAST.isArrays)
-  })
+  const parent = resolvePlace(root.ast, read.segments.slice(root.at.length, count))
+  if (parent.kind !== 'described') return Option.none()
+  const members = membersDroppingChecks(parent.raw).map(Path.readerAst)
+  if (members.length === 0) return Option.none()
+  if (members.every(SchemaAST.isArrays)) return Option.some(true)
+  return members.some(SchemaAST.isArrays) ? Option.none() : Option.some(false)
 }
 
 const structRead = (segments: ReadonlyArray<string>): string =>

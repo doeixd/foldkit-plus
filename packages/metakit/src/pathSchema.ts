@@ -8,13 +8,18 @@
 import { Option, SchemaAST } from 'effect'
 import {
   hasPassed,
+  keyOmitted,
   membersDroppingChecks,
   opened,
   optionShape,
   type Passed,
 } from './absenceShape.js'
 import { declaredFormsOf } from './absenceShape.js'
-import { append } from './platform.js'
+import { declaredAt, isPlainStringIndex, plainTemplate } from './indexSignatures.js'
+import { optionAmbiguity, requiresOutsideOption } from './optionAmbiguity.js'
+import { intersectDeclarations } from './placeIntersection.js'
+import { ARRAY_INDEX } from './pathStore.js'
+import { append, hasOwn, matches } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
 import { keyedListOf, setInfoOf } from './pathSchemaLists.js'
@@ -35,7 +40,6 @@ const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
 const freeze = Object.freeze // at load
-const asText = String // at load
 const MapOf = Map // at load
 const mapGet = /* @__PURE__ */ (() => Map.prototype.get)() // at load
 const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
@@ -58,18 +62,19 @@ export interface PathRead {
 
 /** A path's `PathRead`, and what an accessor needs to build the paths under it. */
 export interface PathSchema extends PathRead {
+  /** A fold can bind an element without reading it. */
+  readonly ambiguity: string | undefined
   /** An `Option` of a value that may be null: none and some-of-null would read alike. */
   readonly nullableOption: boolean
   /** An `Option` of an `Option`: two absences that would read as one null. */
   readonly nestedOption: boolean
   /** A field of an `Option` is reached through it: this path, or one it descends from, holds an `Option` above its end. */
   readonly underOption: boolean
-  /** The Schema of field `name` under this one, where the Schema declares one. */
+  /** A path step, including positions and record keys that may be absent. */
+  readonly at: (name: string) => Option.Option<PathSchema>
+  /** A named field or fixed position common to every variant. */
   readonly field: (name: string) => Option.Option<PathSchema>
 }
-
-/** A key an Effect `Option` may answer a struct's check for. */
-const isOptionKey = (name: string): boolean => name === '_tag' || name === 'value' || name === '_id'
 
 /**
  * Whether a value `ast` admits may be an Effect `Option`, which `Schema.is`
@@ -81,16 +86,7 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
   for (let at = 0; at < members.length; at++) {
     const member = members[at]!
     if (SchemaAST.isObjects(member)) {
-      const signatures = member.propertySignatures
-      let own = false
-      for (let each = 0; each < signatures.length && !own; each++) {
-        const prop = signatures[each]!
-        own =
-          typeof prop.name === 'string' &&
-          !isOptionKey(prop.name) &&
-          !declaredFormsOf(prop.type).forms.omitted
-      }
-      if (!own) return true
+      if (!requiresOutsideOption(member, 'effect')) return true
     } else if (!(
       SchemaAST.isArrays(member) ||
       SchemaAST.isString(member) ||
@@ -158,19 +154,42 @@ const noRawSet = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
-export const readOf = (ast: SchemaAST.AST): PathRead => ({
-  ast: readerAst(noRawSet(ast)),
-  rawAst: ast,
-  option: optionShape(ast).isOption,
-  form: formOf(ast),
-})
+export const readOf = (ast: SchemaAST.AST): PathRead => {
+  const issue = optionAmbiguity([ast])
+  if (issue !== undefined) throw new Error(`[metakit] Path: ${issue}`)
+  return {
+    ast: readerAst(noRawSet(ast)),
+    rawAst: ast,
+    option: optionShape(ast).isOption,
+    form: formOf(ast),
+  }
+}
 
 /** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
 export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema => {
   const absence = optionShape(ast)
-  const fields = propertyAsts(ast)
-  const children = new MapOf<string, PathSchema>() // state: each field's PathSchema, so a field asked for twice is read once
+  const children = new MapOf<string, { readonly explicit: boolean; readonly read: PathSchema }>() // state: one child per declaration on this accessor
+  const lookup = (name: string, fixed: boolean): Option.Option<PathSchema> => {
+    const known: { readonly explicit: boolean; readonly read: PathSchema } | undefined = apply(
+      mapGet,
+      children,
+      [name],
+    )
+    if (known !== undefined)
+      return fixed && !known.explicit ? Option.none() : Option.some(known.read)
+    const place = resolvePlace(ast, [name])
+    if (place.kind === 'unsupported') {
+      if (fixed || name === 'then') return Option.none()
+      throw new Error(`[metakit] Path: cannot resolve "${name}" through ${place.detail}`)
+    }
+    if (place.kind === 'undeclared' || (fixed && !place.explicit)) return Option.none()
+    const child = place.raw
+    const read = schemaOf(child, underOption || absence.isOption)
+    apply(mapSet, children, [name, { explicit: place.explicit, read }])
+    return Option.some(read)
+  }
   return {
+    ambiguity: optionAmbiguity([ast]),
     ast: readerAst(noRawSet(ast)),
     rawAst: ast,
     option: absence.isOption,
@@ -178,15 +197,8 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
     nullableOption: absence.isNullableOption,
     nestedOption: absence.isNestedOption,
     underOption,
-    field: name => {
-      const known: PathSchema | undefined = apply(mapGet, children, [name])
-      if (known !== undefined) return Option.some(known)
-      const child: SchemaAST.AST | undefined = apply(mapGet, fields, [name])
-      if (child === undefined) return Option.none()
-      const read = schemaOf(child, underOption || absence.isOption)
-      apply(mapSet, children, [name, read])
-      return Option.some(read)
-    },
+    field: name => lookup(name, true),
+    at: name => lookup(name, false),
   }
 }
 
@@ -211,7 +223,7 @@ export const oneOfAsts = (types: ReadonlyArray<SchemaAST.AST>): SchemaAST.AST =>
   let context: SchemaAST.AST['context']
   for (let at = 0; at < types.length; at++) {
     const declared = types[at]!
-    const optional = SchemaAST.isOptional(declared)
+    const optional = keyOmitted(declared)
     const type = optional ? declared : opened(declared)
     let known = false
     for (let each = 0; each < distinct.length; each++) if (distinct[each] === type) known = true
@@ -223,33 +235,87 @@ export const oneOfAsts = (types: ReadonlyArray<SchemaAST.AST>): SchemaAST.AST =>
     : new SchemaAST.Union(distinct, undefined, undefined, undefined, undefined, context)
 }
 
-/**
- * The Schema of each field of a union of structs that every member declares
- * (`oneOfAsts`). A field only some members declare has none: whether it is
- * there is for a case on the variant to say.
- */
-const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, SchemaAST.AST> => {
-  const map = new MapOf<string, SchemaAST.AST>()
-  if (members.length === 0) return map
-  const first = members[0]!
-  const signatures = first.propertySignatures
-  for (let at = 0, length = signatures.length; at < length; at++) {
-    const prop = signatures[at]!
-    const name = prop.name
-    if (typeof name !== 'string') continue
-    const types: Array<SchemaAST.AST> = [prop.type]
-    for (let each = 1; each < members.length; each++) {
-      const others = members[each]!.propertySignatures
-      for (let index = 0; index < others.length; index++) {
-        if (others[index]!.name === name) {
-          append(types, others[index]!.type)
-          break
-        }
-      }
+/** A stored declaration, a key outside the declaration, or a layout the reader cannot resolve. */
+export type Place =
+  | {
+      readonly kind: 'described'
+      readonly raw: SchemaAST.AST
+      readonly form: HeldRead
+      readonly mayMiss: boolean
+      readonly explicit: boolean
+      /** Some variant permits this key as an unchecked extra property. */
+      readonly excess: boolean
     }
-    if (types.length === members.length) apply(mapSet, map, [name, oneOfAsts(types)])
+  | { readonly kind: 'undeclared' }
+  | { readonly kind: 'unsupported'; readonly detail: string }
+
+/** A missing ancestor changes the read, never the declaration a write has to meet. */
+export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string>): Place => {
+  let raw = root
+  const rootIssue = optionAmbiguity([root])
+  if (rootIssue !== undefined) return { kind: 'unsupported', detail: rootIssue }
+  let mayMiss = false
+  let excess = false
+  let explicit = true
+  for (let at = 0; at < segments.length; at++) {
+    const key = segments[at]!
+    const { forms } = declaredFormsOf(raw)
+    mayMiss ||= forms.null || forms.undefined || forms.omitted || forms.none
+    const members = membersDroppingChecks(raw)
+    const choices: Array<SchemaAST.AST> = []
+    explicit = true
+    for (let index = 0; index < members.length; index++) {
+      const member = readerAst(members[index]!)
+      if (SchemaAST.isArrays(member) && matches(ARRAY_INDEX, key)) {
+        const fixed = member.elements[+key]
+        if (fixed !== undefined) {
+          append(choices, fixed)
+          continue
+        }
+        if (member.rest.length > 1)
+          return { kind: 'unsupported', detail: 'tuple elements after a variable part' }
+        if (member.rest.length === 1) append(choices, member.rest[0]!)
+      } else if (SchemaAST.isObjects(member)) {
+        // Effect may execute a user filter even for a key with an explicit declaration.
+        for (let i = 0; i < member.indexSignatures.length; i++) {
+          const signature = member.indexSignatures[i]!
+          if (
+            SchemaAST.isTemplateLiteral(signature.parameter) &&
+            plainTemplate(signature.parameter)
+          )
+            continue
+          if (!isPlainStringIndex(signature)) {
+            const detail = SchemaAST.isTemplateLiteral(signature.parameter)
+              ? 'template record keys'
+              : 'checked or non-string record keys'
+            return { kind: 'unsupported', detail }
+          }
+        }
+        const all = declaredAt(member, key)
+        const first = all[0]
+        if (first !== undefined) {
+          if (all.length === 1) append(choices, first.type)
+          else {
+            const types: Array<SchemaAST.AST> = []
+            for (let i = 0; i < all.length; i++) append(types, all[i]!.type)
+            const agreed = intersectDeclarations(types)
+            if (Option.isNone(agreed))
+              return { kind: 'unsupported', detail: 'overlapping field and record declarations' }
+            append(choices, agreed.value)
+          }
+          if (hasOwn(first, 'name')) continue
+        } else excess = true
+      } else if (SchemaAST.isUnknown(member) || SchemaAST.isAny(member)) excess = true
+      explicit = false
+      mayMiss = true
+    }
+    if (choices.length === 0) return { kind: 'undeclared' }
+    const ambiguity = optionAmbiguity(choices)
+    if (ambiguity !== undefined) return { kind: 'unsupported', detail: ambiguity }
+    raw = oneOfAsts(choices)
+    mayMiss ||= keyOmitted(raw)
   }
-  return map
+  return { kind: 'described', raw, form: formOf(raw), mayMiss, explicit, excess }
 }
 
 /**
@@ -288,33 +354,6 @@ const readerUnder = (ast: SchemaAST.AST, passed: Passed | undefined): SchemaAST.
   return changed ? new SchemaAST.Union(types) : ast
 }
 
-const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> => {
-  const present = membersDroppingChecks(ast)
-  const map = new MapOf<string, SchemaAST.AST>()
-  if (present.length === 1) {
-    const only = present[0]!
-    // A tuple's fixed positions, each by its index, as JavaScript names an array's element.
-    if (SchemaAST.isArrays(only)) {
-      for (let at = 0; at < only.elements.length; at++)
-        apply(mapSet, map, [asText(at), only.elements[at]!])
-    } else if (SchemaAST.isObjects(only)) {
-      for (let at = 0; at < only.propertySignatures.length; at++) {
-        const prop = only.propertySignatures[at]!
-        if (typeof prop.name === 'string') apply(mapSet, map, [prop.name, prop.type])
-      }
-    }
-    return map
-  }
-  if (present.length <= 1) return map
-  const structs: Array<SchemaAST.Objects> = []
-  for (let at = 0; at < present.length; at++) {
-    const member = present[at]!
-    if (!SchemaAST.isObjects(member)) return map
-    append(structs, member)
-  }
-  return sharedAsts(structs)
-}
-
 /**
  * Whether a read of `segments` in a value of `ast` may find nothing on the
  * way, and so give null whatever the end's own Schema says: a place above the
@@ -324,15 +363,8 @@ const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> =>
  * to say. A builder of a path and a reader of one from an artifact ask here.
  */
 export const wayMayMiss = (ast: SchemaAST.AST, segments: ReadonlyArray<string>): boolean => {
-  let at = ast
-  for (let position = 0; position < segments.length; position++) {
-    const { forms } = declaredFormsOf(at)
-    const child: SchemaAST.AST | undefined = apply(mapGet, propertyAsts(at), [segments[position]!])
-    if (forms.null || forms.undefined || forms.omitted || forms.none || child === undefined)
-      return true
-    at = child
-  }
-  return false
+  const place = resolvePlace(ast, segments)
+  return place.kind !== 'described' || place.mayMiss
 }
 
 /** The names of the fields the Schema `ast` declares, where it is one struct (or an `Option` or nullable of one); none where it is not known to be. */

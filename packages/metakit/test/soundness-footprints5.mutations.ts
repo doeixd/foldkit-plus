@@ -76,12 +76,15 @@ export default [
     'const fromAst = keyedFromAsts(refuser(scope, path), sourceAsts(scope, path))',
     'const fromAst: KeyedSource = NONE_KEYED',
   ),
-  edit(
-    'H3: refuseInsideKeyed skips indexSignatures on Record',
-    '../src/passes/heldAsts.ts',
-    '          for (const sig of current.indexSignatures) {\n            if (!SchemaAST.isSymbol(resolved(sig.parameter))) next.push(sig.type)\n          }',
-    '',
-  ),
+  {
+    ...edit(
+      'H3: refuseInsideKeyed skips indexSignatures on Record',
+      '../src/passes/heldAsts.ts',
+      'current = stepAst(refuse, current, segment)',
+      'current = stepAst(refuse, current.filter(ast => !SchemaAST.isObjects(ast) || ast.indexSignatures.length === 0), segment)',
+    ),
+    tests: [...tests, 'packages/metakit/test/compiled-places.test.ts'],
+  },
   edit(
     'H3: generic operator lowers keyed list inside Record instead of refusing',
     '../src/compileNode.ts',

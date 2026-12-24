@@ -3,15 +3,15 @@
  * reader that must know: each way a place may be reached (`ways`), alone and
  * one below another, to each leaf. What is so is read off the states: every
  * state the ways give is evaluated, and a reader that says a read is never
- * null, where one of those states makes it null, fails here. The sender's
- * term is read back whatever the way, so none of this refuses an honest one.
+ * null, where one of those states makes it null, fails here. A missing variant
+ * field can also be present as an unchecked extra. No typed result follows in that case.
  * `pnpm mutate packages/metakit/test/way-absence.mutations.ts`.
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Rec, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
-import { readMayMiss } from '../src/caseNarrowing.js'
+import { readReach } from '../src/caseNarrowing.js'
 import * as Language from '../src/language.js'
 import * as Machine from '../src/machine.js'
 import * as Prove from '../src/prove.js'
@@ -39,14 +39,29 @@ describe('a read that may find nothing on the way is known to give null', () => 
     const everNull = answers.some(answer => answer.kind === 'value' && answer.value === null)
     expect(answers.every(answer => answer.kind === 'value')).toBe(true)
 
-    // The artifact: read back whole, and proven to give a value only where it always does.
+    const open = cell.chain.includes('a union one variant of which lacks it')
     const wire = viaJson(await Effect.runPromise(Artifact.encodeExpr(read)))
     const nullable = await run(
       Artifact.decodeExpr(wire, { env, result: Schema.NullOr(Schema.Int) }),
     )
-    expect(await Effect.runPromise(Artifact.fingerprint(Result.getOrThrow(nullable)))).toBe(
-      await Effect.runPromise(Artifact.fingerprint(read)),
-    )
+    if (open) {
+      expect(Result.isFailure(nullable) && nullable.failure).toMatchObject({ phase: 'type' })
+      // Compare the same read through a result whose type the receiver can establish.
+      const presence = Opt.isSome(read)
+      const encoded = viaJson(await Effect.runPromise(Artifact.encodeExpr(presence)))
+      const decoded = await Effect.runPromise(
+        Artifact.decodeExpr(encoded, { env, result: Schema.Boolean }),
+      )
+      expect(await Effect.runPromise(Artifact.fingerprint(decoded))).toBe(
+        await Effect.runPromise(Artifact.fingerprint(presence)),
+      )
+      for (const row of rows)
+        expect(Expr.evaluate(decoded, { row })).toBe(Expr.evaluate(presence, { row }))
+    } else {
+      expect(await Effect.runPromise(Artifact.fingerprint(Result.getOrThrow(nullable)))).toBe(
+        await Effect.runPromise(Artifact.fingerprint(read)),
+      )
+    }
     const whole = await run(Artifact.decodeExpr(wire, { env, result: Schema.Int }))
     expect(Result.isFailure(whole), 'decoded as one that gives a value').toBe(everNull)
 
@@ -66,13 +81,17 @@ describe('a read that may find nothing on the way is known to give null', () => 
       apply: () => [],
       emits: ({ state }) => [Transition.emit('Was', { it: readFrom(state, cell) })],
     })
-    const Records = Machine.records(step)
-    for (const answer of answers)
-      expect(
-        answer.kind === 'value' && Schema.is(Records)({ _tag: 'Was', it: answer.value }),
-        JSON.stringify(answer),
-      ).toBe(true)
-    expect(Schema.is(Records)({ _tag: 'Was', it: null }), 'a record holding null').toBe(everNull)
+    if (open) {
+      expect(() => Machine.records(step)).toThrow('no result Schema')
+    } else {
+      const Records = Machine.records(step)
+      for (const answer of answers)
+        expect(
+          answer.kind === 'value' && Schema.is(Records)({ _tag: 'Was', it: answer.value }),
+          JSON.stringify(answer),
+        ).toBe(true)
+      expect(Schema.is(Records)({ _tag: 'Was', it: null }), 'a record holding null').toBe(everNull)
+    }
 
     // The slot a bundle states for it, where one can hold it.
     const bundle = await run(Artifact.encodeExprBundle(read, { env, profile: Language.safeIntK3 }))
@@ -107,7 +126,6 @@ describe('a read that may find nothing on the way is known to give null', () => 
     }
   })
 
-  // A record is built from a path only where the path has one: from a root, a slot, or a fold's row.
   it.each(records)('Rec.pick of $name', cell => {
     const Row = Schema.Struct({ x: cell.schema })
     const Rows = Schema.Array(Row)
@@ -182,7 +200,7 @@ describe('a read that may find nothing on the way is known to give null', () => 
       [Bool.or(is('A'), many), true],
       [Bool.not(is('A')), true],
     ] as const
-    for (const [guard, admitsNull] of guards) {
+    for (const [guard, admitsExtras] of guards) {
       const step = Transition.make({
         state: State,
         input: Schema.Struct({}),
@@ -190,9 +208,12 @@ describe('a read that may find nothing on the way is known to give null', () => 
         apply: () => [],
         emits: $ => [Transition.emit('Was', { it: Path.child($.state.at, 'k', Schema.Int.ast) })],
       })
-      expect(Schema.is(Machine.records(step))({ _tag: 'Was', it: null }), Expr.show(guard)).toBe(
-        admitsNull,
-      )
+      if (admitsExtras)
+        expect(() => Machine.records(step), Expr.show(guard)).toThrow('no result Schema')
+      else
+        expect(Schema.is(Machine.records(step))({ _tag: 'Was', it: null }), Expr.show(guard)).toBe(
+          false,
+        )
     }
   })
 
@@ -228,22 +249,38 @@ describe('a read that may find nothing on the way is known to give null', () => 
 
   it('a read no Schema is known above may find nothing', () => {
     const none = () => Option.none()
-    expect(readMayMiss([], undefined, ['a'], none)).toBe(true)
-    expect(readMayMiss([], undefined, [], none)).toBe(false)
+    expect(readReach([], undefined, ['a'], none)).toBe('optional')
+    expect(readReach([], undefined, [], none)).toBe('required')
+  })
+
+  const Cases = Schema.Struct({
+    at: Schema.Union([Schema.TaggedStruct('A', { k: Schema.Int }), Schema.TaggedStruct('B', {})]),
+  })
+
+  it('an otherwise branch cannot claim a field only the matched variant declares', () => {
+    const step = Transition.make({
+      state: Cases,
+      input: Schema.Struct({}),
+      apply: () => [],
+      emits: ({ state }) => [
+        Transition.emit('Else', {
+          it: Expr.matchTags(state.at, { A: () => 0 }, Path.child(state.at, 'k', Schema.Int.ast)),
+        }),
+      ],
+    })
+    expect(Schema.is(Cases)({ at: { _tag: 'B', k: 'extra' } })).toBe(true)
+    expect(() => Machine.records(step)).toThrow(/field "it".*record "Else".*no result Schema/)
   })
 
   it('a case says that its variant has the field', () => {
-    const State = Schema.Struct({
-      at: Schema.Union([Schema.TaggedStruct('A', { k: Schema.Int }), Schema.TaggedStruct('B', {})]),
-    })
     const step = Transition.make({
-      state: State,
+      state: Cases,
       input: Schema.Struct({}),
       apply: () => [],
       emits: ({ state }) => [
         Transition.emit('Was', { it: Expr.matchTags(state.at, { A: ({ k }) => k }, 0) }),
         Transition.emit('Else', {
-          it: Expr.matchTags(state.at, { A: () => 0 }, Path.child(state.at, 'k', Schema.Int.ast)),
+          it: Expr.matchTags(state.at, { A: () => 0 }, null),
         }),
       ],
     })

@@ -47,6 +47,26 @@ const raised = [
 ] as const
 
 export default [
+  ...(
+    [
+      ['optionAmbiguity.ts', "const tagged = value => value._tag === 'Some'"],
+      ['passes/heldAsts.ts', "const tagged = literal => literal === 'None'"],
+      ['pathSchema.ts', 'const mayMiss = raw => SchemaAST.isOptional(raw)'],
+      ['placeIntersection.ts', 'const optional = field => SchemaAST.isOptional(field)'],
+      ['schemaAt.ts', 'const nullable = ast => SchemaAST.isNull(ast)'],
+      [
+        'can.ts',
+        "import { keyOmitted as optional } from './absenceShape.js'\nconst asks = ast => optional(ast)",
+      ],
+      ['ops/str.ts', "import { keyOmitted } from '../absenceShape.js'\nconst omitted = keyOmitted"],
+    ] as const
+  ).map(([file, copy]) => ({
+    name: 'absence boundary: another absence check in ' + file,
+    edits: [
+      { file: './absence-boundary.test.ts', find, replace: reading('\n' + copy + '\n', file) },
+    ],
+    tests,
+  })),
   {
     name: 'absence boundary: a reader outside the list tests a held value for being an Option',
     edits: [

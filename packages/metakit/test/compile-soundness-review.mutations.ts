@@ -5,7 +5,7 @@ const plainOption = '../src/plainOption.ts'
 const loweredWrittenCheck = '../src/loweredWrittenCheck.ts'
 const loweredBase = '../src/loweredBase.ts'
 const compileMigration = '../src/compileMigration.ts'
-const heldAsts = '../src/passes/heldAsts.ts'
+const optionAmbiguity = '../src/optionAmbiguity.ts'
 const loweredWritten = '../src/loweredWritten.ts'
 
 export default [
@@ -140,9 +140,9 @@ export default [
     name: 'H8: walkAstOptions allows Union([Option(T), Unknown/Any])',
     edits: [
       {
-        file: heldAsts,
-        find: `    if (hasOpt && others.some(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member))) {`,
-        replace: `    if (false && hasOpt && others.some(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member))) {`,
+        file: optionAmbiguity,
+        find: 'if (admits(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member)))',
+        replace: 'if (false)',
       },
     ],
     tests,

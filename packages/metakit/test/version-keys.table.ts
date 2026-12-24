@@ -519,6 +519,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '38', hash: 'be84e905ca839a6e56820e31ab5179a7bd6b7e626082bc2c94eeb7c1df10964c' },
       { version: '39', hash: 'caafeeff43f753e0572ed3d09800b51162076c494517304dec62ca5422d3166d' },
       { version: '40', hash: 'a4825a2bdd11bdd5eb470181e70dd07f94b07efdc49c0b9278f060a41cd45043' },
+      { version: '41', hash: '7a6ddb505244742f5ae34828be8aaae9ce3ec49b02f3f510ece704f3eef5bdca' },
     ],
   },
   {
@@ -1652,6 +1653,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 39 keys the new path binding and Option observation. No rule for deriving a proof changed.',
       },
+      {
+        version: '+prove@18 1',
+        hash: '51cd5dfd680327d36fc2de7a9737e59c623301fe6ffbd747b8467cde0aa6dea7',
+        unchanged:
+          'Evaluation 41 keys the newly described places. No entailment or replay rule changed.',
+      },
     ],
   },
   {
@@ -2401,6 +2408,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@25 metakit/lowered-structured@4 4',
         hash: 'c6651fdcbccdfa398731ae41e4a39316d21b841da7fded73befed7d775e9a1dd',
+      },
+      {
+        version: '2,5,2,4,2 metakit/lowered@25 metakit/lowered-structured@4 5',
+        hash: '135b7e599fc489c5b45cdd55c97ca2ca42bcb74d86fdb546db467f762d045865',
       },
     ],
   },
@@ -3195,6 +3206,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 39 covers the construction of composed paths. SQL receives the resulting path and does not inspect JavaScript Option descriptors.',
       },
+      {
+        version: '2,2 2 7',
+        hash: 'b4598af2e9c0ab16585cfe64656ba956a6984803b6847831690fc5754821ffea',
+      },
     ],
   },
   {
@@ -3664,6 +3679,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd587cd7d7546669b3580a7f2d4368bd9bd48711949ebbc54ff80c0fe6ea84802',
         unchanged:
           'Evaluation 38 keys storage at a dynamic key. The JavaScript target refuses a key-dependent conversion at lowering. No rewrite rule changed.',
+      },
+      {
+        version: '2,2,2 1 2,1 1',
+        hash: '914dc7fd6bffb24e29d348aabb9881bfe3ca2327bbe89e148f4e7c24bcbe9d64',
       },
     ],
   },
@@ -4335,6 +4354,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'aa24b5dd3db0f1a0c06594026e64dae0c1d382eeae156380d9a06f4a0ce80c06',
         unchanged:
           'The snapshot is for partial readers. No write obligation or choice of destination changed.',
+      },
+      {
+        version: '2',
+        hash: '7c8d8130bd95d5683d03124bcd9a6f594c66e6917e6847b5c0bc0532546a5103',
+        unchanged:
+          'The selected declarations change under evaluation 41. No pass changes how write obligations are checked.',
       },
     ],
   },

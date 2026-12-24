@@ -88,9 +88,9 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: 'if (types.length === members.length) apply(mapSet, map, [name, oneOfAsts(types)])',
+        find: 'raw = oneOfAsts(choices)',
         replace:
-          'if (types.length === members.length && new Set(types).size === 1) apply(mapSet, map, [name, types[0]!])',
+          "if (choices.some(type => type !== choices[0])) return { kind: 'undeclared' }\n    raw = oneOfAsts(choices)",
       },
     ],
     tests: [test],

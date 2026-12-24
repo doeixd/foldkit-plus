@@ -3,7 +3,7 @@
  * turn: `pnpm mutate packages/metakit/test/artifact-round-trip.mutations.ts`.
  */
 const tests = ['packages/metakit/test/artifact-round-trip.test.ts']
-const kinds = '../src/schemaAt.ts'
+const kinds = '../src/pathSchema.ts'
 const decode = '../src/artifactDecode.ts'
 const result = '../src/artifactResult.ts'
 const bundleDecode = '../src/bundleDecode.ts'
@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: kinds,
-        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
-        replace: 'resolveRawSegments(new SchemaAST.Union(hits), rest)',
+        find: 'raw = oneOfAsts(choices)',
+        replace: 'raw = choices.length > 1 ? new SchemaAST.Union(choices) : choices[0]!',
       },
     ],
     tests,
@@ -38,9 +38,8 @@ export default [
     edits: [
       {
         file: kinds,
-        find: '  if (SchemaAST.isArrays(unwrapped)) {\n    if (!ARRAY_INDEX.test(segment))',
-        replace:
-          '  if (SchemaAST.isArrays(unwrapped) && false) {\n    if (!ARRAY_INDEX.test(segment))',
+        find: 'SchemaAST.isArrays(member) && matches(ARRAY_INDEX, key)',
+        replace: 'SchemaAST.isArrays(member) && false',
       },
     ],
     tests,

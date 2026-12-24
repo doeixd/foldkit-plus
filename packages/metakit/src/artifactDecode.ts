@@ -15,7 +15,7 @@ import {
   UNDESCRIBED,
   type Start,
 } from './artifactClaims.js'
-import { caseNarrowings, narrowedRead, readMayMiss, type Narrowing } from './caseNarrowing.js'
+import { caseNarrowings, narrowedRead, readReach, type Narrowing } from './caseNarrowing.js'
 import {
   boundStrings,
   callsProblem,
@@ -48,11 +48,11 @@ import { relationPicker } from './artifactRelations.js'
 import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
 import { inferNodeKind, kindCompatible, kindOfAst } from './artifactKinds.js'
-import { arrayElementAst, resolveRawSegments } from './schemaAt.js'
+import { arrayElementAst, rawOfPlace, resolveRawSegments } from './schemaAt.js'
 import { elementAstOf, fitsResult, listAstOf } from './artifactResult.js'
 import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
-import { keyedListOf, oneOfAsts, setListOf } from './pathSchema.js'
+import { keyedListOf, oneOfAsts, type Place, resolvePlace, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import { restoreFieldHold } from './writeHoldsCodec.js'
@@ -80,7 +80,7 @@ interface Scope {
 const decodeAgainstRoot = <Env, A>(
   raw: unknown,
   rootAst: SchemaAST.AST,
-  resolveRootSegment: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
+  resolveRootSegment: (segments: ReadonlyArray<string>) => Place,
   start: Start,
   options: Result.Result.Success<ReturnType<typeof takeDecodeOptions>>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
@@ -412,10 +412,11 @@ const decodeAgainstRoot = <Env, A>(
               declaredAt(prefix, distance, scope.bound)
             const candidates = pathCandidates(scope.narrowed, binder, segments, raw, wideAt, start)
             const wideCandidate = candidates[candidates.length - 1]!
-            const given = (ast: SchemaAST.AST): SchemaAST.AST =>
-              readMayMiss(scope.narrowed, binder, segments, wideAt)
-                ? oneOfAsts([ast, Schema.Null.ast])
-                : ast
+            const reach = readReach(scope.narrowed, binder, segments, wideAt)
+            const given = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+              if (reach === 'open') return Option.none()
+              return Option.some(reach === 'optional' ? oneOfAsts([ast, Schema.Null.ast]) : ast)
+            }
             if (read === null) {
               yield* checkForms(formed, segments.length + 1, () => UNDESCRIBED, at).pipe(
                 Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
@@ -436,7 +437,7 @@ const decodeAgainstRoot = <Env, A>(
                 )
               }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
-              receiverReads.set(path, Option.map(raw, given))
+              receiverReads.set(path, Option.flatMap(raw, given))
               return path
             }
             const matched = yield* choosePathClaim(
@@ -451,7 +452,7 @@ const decodeAgainstRoot = <Env, A>(
               ast: matched.read,
               ...parts,
             })
-            receiverReads.set(path, Option.map(matched.read, given))
+            receiverReads.set(path, Option.flatMap(matched.read, given))
             return path
           }),
         Call: ({ op, args, calls }) =>
@@ -554,7 +555,7 @@ const decodeAgainstRoot = <Env, A>(
           ? Option.none()
           : Option.flatMap(fold.element, element => resolveRawSegments(element, segments))
       }
-      return segments.length === 0 ? Option.some(rootAst) : resolveRootSegment(segments)
+      return segments.length === 0 ? Option.some(rootAst) : rawOfPlace(resolveRootSegment(segments))
     }
 
     /**
@@ -577,6 +578,8 @@ const decodeAgainstRoot = <Env, A>(
           binder,
           raw,
         })
+        let binder: Node.Binder | undefined
+        let resolved: Place
         if (distance !== undefined) {
           const fold = bound[bound.length - 1 - distance]
           if (fold === undefined) {
@@ -587,26 +590,25 @@ const decodeAgainstRoot = <Env, A>(
             })
           }
           if (Option.isNone(fold.element)) return found(fold.binder, Option.none())
-          const resolved = resolveRawSegments(fold.element.value, segments)
-          if (Option.isNone(resolved)) {
-            return yield* new ArtifactDecodeError({
-              phase: 'scope',
-              path: formatPath(segments),
-              detail: `path "${formatPath(segments)}" is not a field of the element of the fold ${distance} out`,
-            })
-          }
-          return found(fold.binder, resolved)
+          binder = fold.binder
+          resolved = resolvePlace(fold.element.value, segments)
+        } else {
+          if (segments.length === 0) return found(undefined, Option.some(rootAst))
+          resolved = resolveRootSegment(segments)
         }
-        if (segments.length === 0) return found(undefined, Option.some(rootAst))
-        const resolved = resolveRootSegment(segments)
-        if (Option.isNone(resolved)) {
+        if (resolved.kind !== 'described') {
+          const path = formatPath(segments)
+          const missing =
+            distance === undefined
+              ? `path "${path}" does not exist in the target environment Schema`
+              : `path "${path}" is not a field of the element of the fold ${distance} out`
           return yield* new ArtifactDecodeError({
             phase: 'scope',
-            path: formatPath(segments),
-            detail: `path "${formatPath(segments)}" does not exist in the target environment Schema`,
+            path,
+            detail: resolved.kind === 'unsupported' ? resolved.detail : missing,
           })
         }
-        return found(undefined, resolved)
+        return found(binder, Option.some(resolved.raw))
       })
 
     const rebuildRows = (
@@ -784,7 +786,7 @@ export const decodeExpr = <
     rootAst,
     segments => {
       const slice = slices.get(segments[0]!)
-      return slice === undefined ? Option.none() : resolveRawSegments(slice, segments.slice(1))
+      return slice === undefined ? { kind: 'undeclared' } : resolvePlace(slice, segments.slice(1))
     },
     FROM_SLICES,
     taken.success,
@@ -807,7 +809,7 @@ export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   return decodeAgainstRoot<S['Type'], R['Type']>(
     raw,
     rootAst,
-    segments => resolveRawSegments(rootAst, segments),
+    segments => resolvePlace(rootAst, segments),
     FROM_VALUE,
     taken.success,
   )

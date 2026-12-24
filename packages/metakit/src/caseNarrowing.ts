@@ -7,7 +7,7 @@ import { Option, type SchemaAST } from 'effect'
 import type * as Node from './node.js'
 import { readerAst } from './path.js'
 import { isLiteralPrefix } from './pathSegments.js'
-import { wayMayMiss } from './pathSchema.js'
+import { resolvePlace } from './pathSchema.js'
 import { resolveRawSegments } from './schemaAt.js'
 import { discriminantOf } from './unionDiscriminant.js'
 
@@ -84,30 +84,37 @@ export const caseNarrowings = (
 }
 
 /**
- * Whether a read of `segments` may find nothing on the way there
- * (`wayMayMiss`), asked from the innermost place the receiver knows a value
+ * Whether a receiver knows the result, may also read null, or can read an
+ * unconstrained extra field. Asked from the innermost place the receiver knows a value
  * of: the variant a case selects, else the first place `declaredAt` has a
  * Schema for (a step's slices have none of their own). Where no place above the
  * read has one, nothing says a value is there, so it may be missing.
  */
-export const readMayMiss = (
+export const readReach = (
   narrowed: ReadonlyArray<Narrowing>,
   binder: Node.Binder | undefined,
   segments: ReadonlyArray<string>,
   declaredAt: (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
-): boolean => {
+): 'required' | 'optional' | 'open' => {
   let from = -1
   let start: SchemaAST.AST | undefined
-  for (const { binder: of, prefix, member } of narrowed) {
-    if (of !== binder || prefix.length < from || prefix.length >= segments.length) continue
-    if (!isLiteralPrefix(prefix, segments)) continue
-    from = prefix.length
-    start = member
-  }
   for (let at = 0; start === undefined && at < segments.length; at++) {
     from = at
     start = Option.getOrUndefined(declaredAt(segments.slice(0, at)))
   }
-  if (start === undefined) return segments.length > 0
-  return wayMayMiss(start, segments.slice(from))
+  for (const { binder: of, prefix, member } of narrowed) {
+    if (of !== binder || prefix.length < from || prefix.length > segments.length) continue
+    if (!isLiteralPrefix(prefix, segments)) continue
+    // A matching tag proves presence, but an excess field can imitate any tag.
+    if (start !== undefined && prefix.length > from) {
+      const parent = resolvePlace(start, prefix.slice(from))
+      if (parent.kind !== 'described' || parent.excess) return 'open'
+    }
+    from = prefix.length
+    start = member
+  }
+  if (start === undefined) return segments.length > 0 ? 'optional' : 'required'
+  const place = resolvePlace(start, segments.slice(from))
+  if (place.kind !== 'described' || place.excess) return 'open'
+  return place.mayMiss ? 'optional' : 'required'
 }
