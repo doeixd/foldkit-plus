@@ -25,7 +25,7 @@ export default [
       ),
     }),
   ) as Schema.Codec<Decoded<M>, unknown>`,
-        replace: `  return built.success.historySchema as Schema.Codec<Decoded<M>, unknown>`,
+        replace: `  return envelopeFor(built.success.stateCodec)`,
       },
     ],
     tests,

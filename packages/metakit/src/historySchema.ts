@@ -19,15 +19,9 @@ import { ObservedWrite } from './transitionObserveSchema.js'
 import { snapshotCoreExpr } from './historyBudget.js'
 import { checkMachineSecretFlow, postRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, failSchema } from './historyRedact.js'
-import {
-  FORMAT,
-  HistoryEncodeError,
-  HistorySchemaError,
-  type AnyMachine,
-  type Decoded,
-} from './historyTypes.js'
+import { HistoryEncodeError, HistorySchemaError, type AnyMachine } from './historyTypes.js'
 import { stateCodecOf } from './historyValueCodec.js'
-import { PortableFiniteNumber, RejectedWhyWire, SegmentWire, WhyWire } from './historyWire.js'
+import { RejectedWhyWire, WhyWire } from './historyWire.js'
 
 /** Check whether an expression uses core operators only (no foreign ops, no Opaque nodes). */
 export const hasOnlyCoreOps = (node: Node.Node): boolean =>
@@ -43,18 +37,9 @@ export interface ArmCodecs {
 interface MachineCodecs {
   readonly stateCodec: Schema.Codec<unknown, unknown>
   readonly armCodec: (tag: string) => Result.Result<ArmCodecs, HistorySchemaError>
-  readonly historySchema: Schema.Codec<Decoded<AnyMachine>, unknown>
 }
 
 const machineCodecsCache = new WeakMap<object, MachineCodecs>()
-
-const PinsSchema = Schema.Struct({
-  stateSchema: Schema.String,
-  arms: Schema.Record(Schema.String, Schema.Option(Schema.String)),
-  foreign: Schema.Record(Schema.String, Schema.Option(Schema.String)),
-})
-
-const ModeSchema = Schema.Literals(['host', 'client'])
 
 const SentCommandSchema = Schema.Struct({
   _tag: Schema.Literal('Sent'),
@@ -74,12 +59,17 @@ const ExactOutcomeSchema = Schema.Union([
     emitted: Schema.Array(Schema.Unknown),
   }),
   Schema.TaggedStruct('Refused', { why: WhyWire }),
-]).pipe(Schema.toTaggedUnion('_tag'))
+])
 
 const RejectedOutcomeSchema = Schema.TaggedStruct('Refused', { why: RejectedWhyWire })
 
-const RecordedEntrySchema = Schema.Union([
-  Schema.Struct({ command: SentCommandSchema, outcome: ExactOutcomeSchema }),
+export const ExactEntrySchema = Schema.Struct({
+  command: SentCommandSchema,
+  outcome: ExactOutcomeSchema,
+})
+
+export const RecordedEntrySchema = Schema.Union([
+  ExactEntrySchema,
   Schema.Struct({ command: RejectedCommandSchema, outcome: RejectedOutcomeSchema }),
 ])
 
@@ -88,20 +78,6 @@ export type RecordedEntryWire = typeof RecordedEntrySchema.Type
 
 /** One entry of a `Recorded` history as its JSON holds it: its shape is checked, and its values are still encoded. */
 export const recordedEntryCodec = /* @__PURE__ */ Schema.toCodecJson(RecordedEntrySchema)
-
-/** A refusal pattern is a wire refusal with each field but the tag optional, so it is derived from `WhyWire`, never listed. */
-const WhyPatternSchema = Schema.Union(
-  WhyWire.members.map(member =>
-    Schema.Struct(
-      Object.fromEntries(
-        Object.entries(member.fields).map(([name, field]) => [
-          name,
-          name === '_tag' ? field : Schema.optionalKey(field),
-        ]),
-      ),
-    ),
-  ),
-)
 
 export const getMachineCodecs = (
   machine: AnyMachine,
@@ -170,97 +146,7 @@ export const getMachineCodecs = (
     return Result.succeed(built)
   }
 
-  const RawCommandSchema = Schema.Struct({
-    _tag: Schema.Literal('Raw'),
-    message: Schema.Unknown,
-    supplied: Schema.optionalKey(Schema.Unknown),
-  })
-
-  // An expression is left as it came: its own decoder reads it, and says what it refuses and what to do.
-  const ExprWire = Schema.Unknown
-
-  const ExpectationSchema = Schema.Union([
-    Schema.TaggedStruct('Exact', { outcome: ExactOutcomeSchema }),
-    Schema.TaggedStruct('Admitted', {
-      predicates: Schema.Array(ExprWire),
-      emitted: Schema.Option(Schema.Array(Schema.Unknown)),
-    }),
-    Schema.TaggedStruct('Refused', { pattern: WhyPatternSchema }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
-
-  const WitnessClaimSchema = Schema.Union([
-    Schema.TaggedStruct('StateInvariant', {
-      at: Schema.Array(SegmentWire),
-      origin: Schema.Literals(['Write', 'Selection']),
-    }),
-    Schema.TaggedStruct('Ensures', { arm: Schema.String }),
-    Schema.TaggedStruct('Predicate', { expr: ExprWire }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
-
-  const RecordedSchema = Schema.TaggedStruct('Recorded', {
-    format: Schema.Literal(FORMAT),
-    mode: ModeSchema,
-    pins: PinsSchema,
-    previous: Schema.Option(Schema.String),
-    start: stateCodec,
-    entries: Schema.Array(RecordedEntrySchema),
-  })
-
-  const AuthoredSchema = Schema.TaggedStruct('Authored', {
-    format: Schema.Literal(FORMAT),
-    mode: ModeSchema,
-    start: stateCodec,
-    invariants: Schema.Array(ExprWire),
-    entries: Schema.Array(
-      Schema.Struct({
-        command: Schema.Union([SentCommandSchema, RawCommandSchema]),
-        expect: ExpectationSchema,
-      }),
-    ),
-  })
-
-  const GeneratedSchema = Schema.TaggedStruct('Generated', {
-    format: Schema.Literal(FORMAT),
-    mode: ModeSchema,
-    pins: PinsSchema,
-    seed: PortableFiniteNumber,
-    bounds: Schema.Record(Schema.String, PortableFiniteNumber),
-    assumptions: Schema.Record(
-      Schema.String,
-      Schema.Union([Schema.String, PortableFiniteNumber, Schema.Boolean]),
-    ),
-    start: stateCodec,
-    entries: Schema.Array(
-      Schema.Struct({
-        command: SentCommandSchema,
-        outcome: ExactOutcomeSchema,
-      }),
-    ),
-  })
-
-  const WitnessSchema = Schema.TaggedStruct('Witness', {
-    format: Schema.Literal(FORMAT),
-    mode: ModeSchema,
-    pins: PinsSchema,
-    claim: WitnessClaimSchema,
-    reached: Schema.Boolean,
-    start: stateCodec,
-    entries: Schema.Array(
-      Schema.Struct({
-        command: SentCommandSchema,
-        outcome: ExactOutcomeSchema,
-      }),
-    ),
-  })
-
-  const historySchema = Schema.Union([
-    RecordedSchema,
-    AuthoredSchema,
-    GeneratedSchema,
-    WitnessSchema,
-  ]).pipe(Schema.toTaggedUnion('_tag')) as unknown as Schema.Codec<Decoded<AnyMachine>, unknown>
-
-  const entry: MachineCodecs = { stateCodec, armCodec, historySchema }
+  const entry: MachineCodecs = { stateCodec, armCodec }
   machineCodecsCache.set(machine, entry)
   return Result.succeed(entry)
 }

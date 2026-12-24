@@ -40,7 +40,7 @@ export default [
     name: 'the wire refuses an expression of another codec version before its decoder says why',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyCodec.ts',
         find: 'const ExprWire = Schema.Unknown',
         replace:
           'const ExprWire = Schema.Struct({ codecVersion: Schema.Literal(4), nodes: Schema.Unknown })',

@@ -2,7 +2,17 @@
  * Unified history decoding (`decode`), `History.schema(machine)`, and
  * re-exports of encoding/hashing helpers.
  */
-import { Effect, Match, Option, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
+import {
+  Effect,
+  Match,
+  Option,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaGetter,
+  SchemaIssue,
+  Struct,
+} from 'effect'
 import { decodeExpr, decodeForSchema } from './artifactDecode.js'
 import { emptyRegistry } from './artifactRegistry.js'
 import type { Expr } from './path.js'
@@ -11,9 +21,15 @@ import type { Transition } from './transitionShape.js'
 import { encodeValue } from './historyEncode.js'
 import { entryDecoders } from './historyEntryDecode.js'
 import { unescapeWireValue } from './historyEscape.js'
-import { getMachineCodecs, postRedactedPaths } from './historySchema.js'
+import {
+  getMachineCodecs,
+  postRedactedPaths,
+  ExactEntrySchema,
+  RecordedEntrySchema,
+} from './historySchema.js'
 import { takeHistory, takeHistoryText } from './historyTake.js'
 import {
+  FORMAT,
   HistoryDecodeError,
   HistorySchemaError,
   type AnyMachine,
@@ -25,10 +41,12 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import {
+  PortableFiniteNumber,
+  SegmentWire,
+  WhyWire,
   isPatternStopped,
   sameSegments,
   stopWirePlaceAtRedacted,
-  type WhyPattern,
 } from './historyWire.js'
 import { commandHasRedacted } from './historyWitness.js'
 
@@ -101,6 +119,106 @@ const decodeCorePostExpr = (
   )
 }
 
+const PinsSchema = Schema.Struct({
+  stateSchema: Schema.String,
+  arms: Schema.Record(Schema.String, Schema.Option(Schema.String)),
+  foreign: Schema.Record(Schema.String, Schema.Option(Schema.String)),
+})
+
+const header = { format: Schema.Literal(FORMAT), mode: Schema.Literals(['host', 'client']) }
+const pinned = { ...header, pins: PinsSchema }
+const ExactEntries = Schema.Array(ExactEntrySchema)
+
+/** A refusal pattern is a wire refusal with each field but the tag optional, so it is derived from `WhyWire`, never listed. */
+const WhyPatternSchema = Schema.Union(
+  WhyWire.members.map(member =>
+    Schema.Struct(Struct.mapOmit(member.fields, ['_tag'], Schema.optionalKey)),
+  ),
+)
+
+const RawCommandSchema = Schema.Struct({
+  _tag: Schema.Literal('Raw'),
+  message: Schema.Unknown,
+  supplied: Schema.optionalKey(Schema.Unknown),
+})
+
+// An expression is left as it came: its own decoder reads it, and says what it refuses and what to do.
+const ExprWire = Schema.Unknown
+
+const ExpectationSchema = Schema.Union([
+  Schema.TaggedStruct('Exact', { outcome: ExactEntrySchema.fields.outcome }),
+  Schema.TaggedStruct('Admitted', {
+    predicates: Schema.Array(ExprWire),
+    emitted: Schema.Option(Schema.Array(Schema.Unknown)),
+  }),
+  Schema.TaggedStruct('Refused', { pattern: WhyPatternSchema }),
+])
+
+const WitnessClaimSchema = Schema.Union([
+  Schema.TaggedStruct('StateInvariant', {
+    at: Schema.Array(SegmentWire),
+    origin: Schema.Literals(['Write', 'Selection']),
+  }),
+  Schema.TaggedStruct('Ensures', { arm: Schema.String }),
+  Schema.TaggedStruct('Predicate', { expr: ExprWire }),
+])
+
+const buildEnvelope = (stateCodec: Schema.Codec<unknown, unknown>) => {
+  const RecordedSchema = Schema.TaggedStruct('Recorded', {
+    ...pinned,
+    previous: Schema.Option(Schema.String),
+    start: stateCodec,
+    entries: Schema.Array(RecordedEntrySchema),
+  })
+
+  const AuthoredSchema = Schema.TaggedStruct('Authored', {
+    ...header,
+    start: stateCodec,
+    invariants: Schema.Array(ExprWire),
+    entries: Schema.Array(
+      Schema.Struct({
+        command: Schema.Union([ExactEntrySchema.fields.command, RawCommandSchema]),
+        expect: ExpectationSchema,
+      }),
+    ),
+  })
+
+  const GeneratedSchema = Schema.TaggedStruct('Generated', {
+    ...pinned,
+    seed: PortableFiniteNumber,
+    bounds: Schema.Record(Schema.String, PortableFiniteNumber),
+    assumptions: Schema.Record(
+      Schema.String,
+      Schema.Union([Schema.String, PortableFiniteNumber, Schema.Boolean]),
+    ),
+    start: stateCodec,
+    entries: ExactEntries,
+  })
+
+  const WitnessSchema = Schema.TaggedStruct('Witness', {
+    ...pinned,
+    claim: WitnessClaimSchema,
+    reached: Schema.Boolean,
+    start: stateCodec,
+    entries: ExactEntries,
+  })
+
+  return Schema.toCodecJson(
+    Schema.Union([RecordedSchema, AuthoredSchema, GeneratedSchema, WitnessSchema]),
+  )
+}
+
+// Only the start value varies by machine. Every decode still checks that machine's secret flow and arms.
+const envelopes = new WeakMap<Schema.Codec<unknown, unknown>, ReturnType<typeof buildEnvelope>>() // state: one wire codec per live state codec
+
+const envelopeFor = (stateCodec: Schema.Codec<unknown, unknown>) => {
+  const cached = envelopes.get(stateCodec)
+  if (cached !== undefined) return cached
+  const built = buildEnvelope(stateCodec)
+  envelopes.set(stateCodec, built)
+  return built
+}
+
 /**
  * Decode the copy `takeHistory` or `takeHistoryText` made, whose format is
  * checked, into a validated `Decoded<M>`. Shared single pipeline used by both
@@ -112,7 +230,7 @@ const decodeTaken = <M extends AnyMachine>(
 ): Effect.Effect<Decoded<M>, HistoryDecodeError | HistorySchemaError> =>
   Effect.gen(function* () {
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
-    const jsonSchema = Schema.toCodecJson(codecs.historySchema)
+    const jsonSchema = envelopeFor(codecs.stateCodec)
     const wire = yield* Schema.decodeUnknownEffect(jsonSchema)(copy, {
       onExcessProperty: 'error',
     }).pipe(
@@ -124,6 +242,13 @@ const decodeTaken = <M extends AnyMachine>(
     const stateAst = machine.stateSchema.ast
     const { checkArmAllowed, decodeSent, decodeEmittedList, decodeOutcome, decodeRecorded } =
       yield* entryDecoders(machine)
+    const decodeExact = (h: Extract<typeof wire, { readonly _tag: 'Generated' | 'Witness' }>) =>
+      Effect.forEach(h.entries, (e, i) =>
+        Effect.all({
+          command: decodeSent(e.command, h.mode, i),
+          outcome: decodeOutcome(e.outcome, Option.some(e.command.arm), i, false),
+        }),
+      )
 
     const result = yield* Match.valueTags(wire, {
       Recorded: h =>
@@ -197,8 +322,7 @@ const decodeTaken = <M extends AnyMachine>(
                   return { _tag: 'Admitted' as const, predicates: decPreds, emitted: decEmitted }
                 }),
               Refused: ({ pattern }) => {
-                const pat = pattern as WhyPattern
-                if (!isPatternStopped(pat, stateAst)) {
+                if (!isPatternStopped(pattern, stateAst)) {
                   return Effect.fail(
                     new HistoryDecodeError({
                       phase: 'schema',
@@ -208,7 +332,7 @@ const decodeTaken = <M extends AnyMachine>(
                 }
                 return Effect.succeed<Expectation<AnyMachine>>({
                   _tag: 'Refused',
-                  pattern: pat,
+                  pattern,
                 })
               },
             })
@@ -216,13 +340,7 @@ const decodeTaken = <M extends AnyMachine>(
           }
           return { ...h, invariants, entries }
         }),
-      Generated: h =>
-        Effect.forEach(h.entries, (e, i) =>
-          Effect.all({
-            command: decodeSent(e.command, h.mode, i),
-            outcome: decodeOutcome(e.outcome, Option.some(e.command.arm), i, false),
-          }),
-        ).pipe(Effect.map(entries => ({ ...h, entries }))),
+      Generated: h => decodeExact(h).pipe(Effect.map(entries => ({ ...h, entries }))),
       Witness: h =>
         Effect.gen(function* () {
           if (h.entries.length === 0) {
@@ -254,12 +372,7 @@ const decodeTaken = <M extends AnyMachine>(
                 expr: decoded,
               })),
           })
-          const entries = yield* Effect.forEach(h.entries, (e, i) =>
-            Effect.all({
-              command: decodeSent(e.command, h.mode, i),
-              outcome: decodeOutcome(e.outcome, Option.some(e.command.arm), i, false),
-            }),
-          )
+          const entries = yield* decodeExact(h)
           return { ...h, claim, entries }
         }),
     })

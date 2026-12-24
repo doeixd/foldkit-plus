@@ -1586,6 +1586,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@17 1',
         hash: 'da0c3b56924484405922e00bb331482397191f5e579ef3f25dcca24c02c71eda',
       },
+      {
+        version: '+prove@17 1',
+        hash: '72609430b5d98880919d600dda45d91fce3b14b224638c1b398ee41a09558b09',
+        unchanged:
+          'Only history decoding moved. Proof goals, their ordering and the replay checks on a verdict are unchanged.',
+      },
     ],
   },
   {
@@ -4461,6 +4467,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7bf959239ce8e0958f99d8776a9ed4685eca17f1a0fe3f608a72bc22c7798b01',
         unchanged:
           'Migration arguments are held before crossing a segment. The history encoding and interpretation of stored entries are unchanged.',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '27fcadf54d5be12a878d06ddd9ce243fe19073e84d339ef021f99e3cf1b0a126',
+        unchanged:
+          'The same command, outcome and entry schemas are shared across envelope variants. Decoder construction moved behind the state codec cache without changing the wire fields or checks.',
       },
     ],
   },
