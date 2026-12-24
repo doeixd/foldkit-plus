@@ -186,7 +186,10 @@ export const foldedRows = (
 }
 
 /** A table label alone does not prove that its index reads this field. */
-export const indexedByField = (table: KeyedTable, field: string): boolean => {
+export const indexedByField = <Row>(
+  table: KeyedTable<Row>,
+  field: unknown extends Row ? string : keyof NoInfer<Row> & string,
+): boolean => {
   const reader = readerOf(table)
   return (
     (reader?.kind === 'table' || reader?.kind === 'held') &&

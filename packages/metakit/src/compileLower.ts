@@ -27,7 +27,6 @@ import { checkedWhole } from './compileSets.js'
 import {
   fresh,
   hoist,
-  holdKeyedHelper,
   jsTargetId,
   refuse,
   refuser,
@@ -268,9 +267,6 @@ const lowerStep = (
           (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
         if (alreadyHeldStructured) return value
         const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)
-        if (printed._tag === 'Keyed' && printed.row === undefined) {
-          return J.invoke(holdKeyedHelper(unit), [value, J.value(printed.field)])
-        }
         return J.invoke(useHold(unit, printed), [
           value,
           hoist(unit, 'h', J.value(printed)),
@@ -422,7 +418,6 @@ const unitOf = (pass: PassMeta): Unit => {
     imports: new Set(),
     structuredImports: new Set(),
     constants: [],
-    helpers: new Map(),
     count: 0,
   }
   return unit

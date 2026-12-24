@@ -512,20 +512,18 @@ export const lowerRows = (
     J.choose(
       J.binary(
         '&&',
-        // Where the Schema cannot say, the table must be keyed by the field the test pins.
-        Option.isSome(declared) && structured === undefined
-          ? table
-          : J.binary(
-              '&&',
-              table,
-              structured === undefined
-                ? J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field))
-                : J.binary(
-                    '&&',
-                    J.binary('!==', J.member(J.name(list), 'structured'), J.value(undefined)),
-                    J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
-                  ),
-            ),
+        // The declared field can also label a table built with unrelated entry keys.
+        J.binary(
+          '&&',
+          table,
+          structured === undefined
+            ? J.invoke(use(unit, 'indexedByField'), [J.name(list), J.value(pin.value.field)])
+            : J.binary(
+                '&&',
+                J.binary('!==', J.member(J.name(list), 'structured'), J.value(undefined)),
+                J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
+              ),
+        ),
         J.binary(
           '!==',
           J.assign(

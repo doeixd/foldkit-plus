@@ -29,7 +29,6 @@ export interface Unit {
   readonly imports: Set<string>
   readonly structuredImports: Set<string>
   readonly constants: Array<readonly [string, J.Js]>
-  readonly helpers: Map<string, string>
   count: number
 }
 
@@ -92,17 +91,6 @@ export const hoist = (unit: Unit, prefix: string, js: J.Js): J.Js => {
   return J.name(name)
 }
 
-/** A helper constant hoisted at most once per module; `make` runs first so dependencies hoist before it. */
-const helper = (unit: Unit, key: string, make: () => J.Js): J.Js => {
-  const existing = unit.helpers.get(key)
-  if (existing !== undefined) return J.name(existing)
-  const js = make()
-  const name = fresh(unit, 'o')
-  unit.constants.push([name, js])
-  unit.helpers.set(key, name)
-  return J.name(name)
-}
-
 /**
  * `plan` rebuilt as the `UnkeyedPlan` `hold` takes, part by part, so the
  * checker sees every part read (a part left unread keeps the type `Plan`, which
@@ -157,36 +145,6 @@ export const unkeyedPlan = (plan: Lowered.Plan): Option.Option<Lowered.UnkeyedPl
 /** The runtime's hold of `plan`: `hold` where it is an `UnkeyedPlan`, else `holdKeyed`, so a page that holds no keyed list imports no table. */
 export const useHold = (unit: Unit, plan: Lowered.Plan): J.Js =>
   use(unit, Option.isSome(unkeyedPlan(plan)) ? 'hold' : 'holdKeyed')
-
-/** Ensures `v` is held as a scalar `KeyedTable` keyed by `f`, rebuilding plain arrays (or tables keyed differently) via `keyed`. */
-export const holdKeyedHelper = (unit: Unit): J.Js =>
-  helper(unit, 'holdKeyed', () => {
-    const isTable = use(unit, 'isTable')
-    const keyed = use(unit, 'keyed')
-    const isArray = use(unit, 'isArray')
-    const v = J.name('v')
-    const f = J.name('f')
-    return J.arrow(
-      ['v', 'f'],
-      [
-        J.returns(
-          J.choose(
-            J.invoke(isTable, [v]),
-            J.choose(
-              J.binary(
-                '&&',
-                J.binary('===', J.member(v, 'keyField'), f),
-                J.binary('===', J.member(v, 'structured'), J.value(undefined)),
-              ),
-              v,
-              J.invoke(keyed, [f, J.invoke(J.member(v, 'toArray'), [])]),
-            ),
-            J.choose(J.invoke(isArray, [v]), J.invoke(keyed, [f, v]), v),
-          ),
-        ),
-      ],
-    )
-  })
 
 /** A new temporary of the function `scope` writes. */
 export const temp = (scope: Scope): string => {

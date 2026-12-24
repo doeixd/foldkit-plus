@@ -1568,6 +1568,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `hold` | const |
 | `holdKeyed` | const |
 | `ill` | const |
+| `indexedByField` | const |
 | `is` | const |
 | `isArray` | const |
 | `isFiniteNumber` | const |

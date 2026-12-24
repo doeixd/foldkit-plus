@@ -3,7 +3,7 @@ import { describe, expectTypeOf, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { keyed, rowOf, type KeyedTable } from '@doeixd/metakit/lowered'
+import { indexedByField, keyed, rowOf, type KeyedTable } from '@doeixd/metakit/lowered'
 import { applyObserved, keyedStructured } from '@doeixd/metakit/lowered/observed'
 import { CartMachine } from './support/messagesCart.js'
 
@@ -152,6 +152,9 @@ describe('lowered rowOf and keyed', () => {
       { id: 'a', qty: 1 },
       { id: 'b', qty: 2 },
     ])
+    expectTypeOf(indexedByField(table, 'qty')).toEqualTypeOf<boolean>()
+    // @ts-expect-error the field must belong to the stored row
+    indexedByField(table, 'missing')
     expectTypeOf(rowOf(table, 'a')).toEqualTypeOf<{ id: string; qty: number } | null>()
     // A string key not in the initial literal still checks as string.
     const dynamicKey: string = 'missing'

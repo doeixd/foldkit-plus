@@ -81,7 +81,6 @@ const lowerMigrationModule = <From, To, Supplied>(
     imports: new Set(),
     structuredImports: new Set(),
     constants: [],
-    helpers: new Map(),
     count: 0,
   }
 

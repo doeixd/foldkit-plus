@@ -472,6 +472,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation already kept the source when unchanged, returned filtered rows for explicit entries and rebuilt derived keys. The page now shares that last choice.',
       },
+      {
+        version: '30',
+        hash: 'bcdc2ff646862afdf20cea5ff0e9f2c71262e0bba3929de7fdf223538530f0b2',
+        unchanged:
+          'Only the TypeScript field parameter of indexedByField changed in the evaluator. Its runtime comparison and the list readers are unchanged.',
+      },
     ],
   },
   {
@@ -2196,6 +2202,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@18 metakit/lowered-structured@2 4',
         hash: '39ba8562d7900d8b4a1c856d07052e4030624a1b057925d3df1ed5486d386312',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@2 4',
+        hash: 'e92db52fe40a290784043b5ed04c34845709af1966a05f1d62a22db6a1e6eae6',
       },
     ],
   },
