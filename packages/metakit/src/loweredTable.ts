@@ -158,7 +158,16 @@ export const madeByKeyBy = /* @__PURE__ */ marks() // state: a fact of a key fix
 export const readerOf = (value: unknown): TableReader | undefined =>
   typeof value === 'object' && value !== null ? vouched.get(value) : undefined
 
-/** Whether `value` is a held list this copy of the package made: its mark alone, which data can carry, is not enough. */
+/** A table label alone does not prove that its index reads this field. */
+export const indexedByField = (table: KeyedTable, field: string): boolean => {
+  const reader = readerOf(table)
+  return (
+    (reader?.kind === 'table' || reader?.kind === 'held') &&
+    table.structured === undefined &&
+    table.keyField === field
+  )
+}
+
 export const isHeldList = (value: unknown): value is HeldList => readerOf(value)?.kind === 'held'
 
 /** Only a held list made here can represent the known rows of a longer list. */

@@ -123,7 +123,7 @@ export default [
     edits: [
       {
         file: loweredRows,
-        find: '  const alreadyKeyed =\n    isTable(value) && value.keyField === plan.field && value.structured === undefined',
+        find: '  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)',
         replace: '  const alreadyKeyed = isTable(value)',
       },
     ],

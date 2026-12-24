@@ -439,6 +439,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '26', hash: '0b0189f3ba8c6c0bbbb8d1da9ad5313a925a9dd28805525762b32ec828f617b5' },
       { version: '27', hash: 'dd7f992a7890a94102ddb86d16ae799b418b3f7d2d24333463219b7045ffcde3' },
+      {
+        version: '27',
+        hash: 'c989e73238d5be517d7b289bc3a3d9e7eb03890fa2d7a97c1b1920498f21cde4',
+        unchanged:
+          'The new field index predicate is used by page holds only. Evaluation still reads the same ordered rows.',
+      },
     ],
   },
   {
@@ -1434,6 +1440,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The solver has no entry indexes. The evaluation key separates answers for inputs with explicit keys.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'e1dd7dc9a808a6d970d53d0a629dc657c1f977535f807a2c65f2de4265b23b26',
+        unchanged:
+          'Only lowered page holds and observed writes consult the index predicate. Neither participates in a proof.',
+      },
     ],
   },
   {
@@ -2095,6 +2107,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@13 metakit/lowered-structured@2 4',
         hash: '2284e1d3386ecb8596d7f3c1a9d9d0db75b11306181a347e5667f0f7dfa00b5c',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@14 metakit/lowered-structured@2 4',
+        hash: 'f8fede322201454c714ec9df55a2c4d2323df58fb1c5334e093d801376b3ec45',
       },
     ],
   },

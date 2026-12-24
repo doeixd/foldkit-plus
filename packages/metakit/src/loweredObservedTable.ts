@@ -17,7 +17,14 @@ import {
   tableReader,
   type Parts,
 } from './keyedTable.js'
-import { keyText, fieldShape, tupleShape, readSelectorShape, selectorReader } from './keyRow.js'
+import {
+  keyText,
+  sameSelector,
+  fieldShape,
+  tupleShape,
+  readSelectorShape,
+  selectorReader,
+} from './keyRow.js'
 import { ill, isRefusal } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import { heldOf } from './loweredScreen.js'
@@ -25,7 +32,7 @@ import { keyFrom, refusalFrom } from './loweredKey.js'
 import { isEffectOption } from './effectValue.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { SelectorShape } from './keySelection.js'
-import { readerOf, type SelectorText, type TableReader } from './loweredTable.js'
+import { indexedByField, readerOf, type SelectorText, type TableReader } from './loweredTable.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
 import { freeze } from './platform.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
@@ -267,8 +274,19 @@ export const keyedStructured = <Row>(
   given: KeySelectorShape,
   rows: ReadonlyArray<Row>,
 ): KeyedTable<Row, SelectorText> => {
+  return bySelector(captureSelector(given), rows)
+}
+
+const captureSelector = (given: KeySelectorShape): KeySelectorShape => {
   const selector = readSelectorShape(given)
   if (selector === undefined) throw ill('keyed', 'a key selector', given)
+  return selector
+}
+
+const bySelector = <Row>(
+  selector: KeySelectorShape,
+  rows: ReadonlyArray<Row>,
+): KeyedTable<Row, SelectorText> => {
   const read = selectorReader(selector)
   const reader: Extract<TableReader, { readonly kind: 'selector' }> = freeze({
     kind: 'selector',
@@ -297,6 +315,7 @@ export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): K
     return tableBy(prior.keyField, rows, row => structuredRowKey(structured, row), structured)
   }
   const reader = readerOf(prior)
+  if (reader?.kind === 'entries') return reader.rebuild(prior, rows)
   if (reader?.kind === 'selector') {
     return tableBy(prior.keyField, rows, reader.keyOf, reader)
   }
@@ -403,34 +422,38 @@ const holdArray = (
   return next ?? items
 }
 
+const indexedBy = (table: KeyedTable, by: string | KeySelectorShape): boolean => {
+  if (typeof by === 'string') return indexedByField(table, by)
+  const reader = readerOf(table)
+  const shape = reader?.kind === 'selector' ? reader.selector : table.structured?.shape
+  return shape !== undefined && sameSelector(shape, by)
+}
+
 const holdKeyed = (
   value: unknown,
-  rowPlan: ObservedPlan | undefined,
-  fallbackOnIllTyped: boolean | undefined,
-  build: (rows: ReadonlyArray<unknown>) => KeyedTable,
+  plan: Extract<ObservedPlan, { readonly _tag: 'Keyed' | 'KeyedStructured' }>,
+  by: string | KeySelectorShape,
 ): unknown => {
-  if (Array.isArray(value)) {
-    const rows = rowPlan === undefined ? value : holdArray(value, rowPlan)
-    if (fallbackOnIllTyped !== true) return build(rows)
-    try {
-      return build(rows)
-    } catch (error) {
-      if (isRefusal(error) && error.reason === 'ill-typed') return value
-      throw error
-    }
+  const table = isTable(value)
+  if (!table && !Array.isArray(value)) return value
+  const matches = table && indexedBy(value, by)
+  if (matches && plan.row === undefined) return value
+  const rows = table ? value.toArray() : value
+  const kept = plan.row === undefined ? rows : holdArray(rows, plan.row)
+  if (matches) return kept === rows ? value : rebuildTable(value, kept)
+  try {
+    return typeof by === 'string' ? keyedScalar(by, kept) : bySelector(by, kept)
+  } catch (error) {
+    if (plan.fallbackOnIllTyped === true && isRefusal(error) && error.reason === 'ill-typed')
+      return value
+    throw error
   }
-  if (isTable(value) && rowPlan !== undefined) {
-    const rows = value.toArray()
-    const kept = holdArray(rows, rowPlan)
-    return kept === rows ? value : rebuildTable(value, kept)
-  }
-  return value
 }
 
 /**
  * `value` with every plain array at a keyed or set position of `plan` rebuilt
  * into a `KeyedTable` (scalar or structured) or `Set`, and every `Option`
- * normalized to plain `{ _tag }`. Leaves already-held values untouched,
+ * normalized to plain `{ _tag }`. Reuses matching indexes,
  * returning `value` by reference where nothing changed.
  */
 export const hold = (value: unknown, plan: ObservedPlan): unknown => {
@@ -452,13 +475,9 @@ export const hold = (value: unknown, plan: ObservedPlan): unknown => {
       return value
     }
     case 'Keyed':
-      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
-        keyedScalar(plan.field, rows),
-      )
+      return holdKeyed(value, plan, plan.field)
     case 'KeyedStructured':
-      return holdKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
-        keyedStructured(plan.selector, rows),
-      )
+      return holdKeyed(value, plan, captureSelector(plan.selector))
     case 'Option': {
       if (plan.onlyIfOption === true && !isExplicitOption(value)) return value
       const inner = unwrapSome(value)
@@ -704,6 +723,8 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     }
   }
   const reader = readerOf(table)
+  if (reader?.kind === 'entries')
+    throw new Error('[metakit] applyObserved: no declared key for explicit entries')
   if (reader?.kind === 'selector') {
     return {
       encodeKey: raw => canonicalKey(raw),

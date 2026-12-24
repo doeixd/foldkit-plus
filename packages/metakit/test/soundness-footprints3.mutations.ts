@@ -53,7 +53,7 @@ export default [
   edit(
     'H2: Lowered.hold skips re-keying a KeyedTable keyed by a different field',
     '../src/loweredRows.ts',
-    '  const alreadyKeyed =\n    isTable(value) && value.keyField === plan.field && value.structured === undefined',
+    '  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)',
     '  const alreadyKeyed = isTable(value)',
   ),
 

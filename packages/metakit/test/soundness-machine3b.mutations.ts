@@ -108,7 +108,7 @@ export default [
   edit(
     'H11: loweredObservedTable holdKeyed throws instead of falling back on ill-typed in open union',
     '../src/loweredObservedTable.ts',
-    "      if (isRefusal(error) && error.reason === 'ill-typed') return value",
-    "      if (false && isRefusal(error) && error.reason === 'ill-typed') return value",
+    "    if (plan.fallbackOnIllTyped === true && isRefusal(error) && error.reason === 'ill-typed')\n      return value",
+    "    if (false && plan.fallbackOnIllTyped === true && isRefusal(error) && error.reason === 'ill-typed')\n      return value",
   ),
 ]

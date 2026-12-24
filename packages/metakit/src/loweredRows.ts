@@ -31,6 +31,7 @@ import {
 import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
 import { append, elementOf } from './loweredOps.js'
 import {
+  indexedByField,
   isPart,
   listAt,
   listRows,
@@ -297,11 +298,16 @@ const rowAtSegment = (table: KeyedTable, segment: string): unknown => {
   return listAt(table, at)
 }
 
+const previousIndex = (value: unknown, field: string): KeyedTable | undefined => {
+  if (isTable(value) && indexedByField(value, field)) return value
+  const rows = listRows(value)
+  return rows === undefined ? undefined : tableByField(field, rows)
+}
+
 /** The row `table` holds under the key of `row`: what stood where that row is written, wherever either stands. */
 const rowBefore = (table: KeyedTable | undefined, row: unknown): Before => {
   if (
     table === undefined ||
-    table.structured !== undefined ||
     row === null ||
     typeof row !== 'object' ||
     !hasOwn(row, table.keyField)
@@ -322,8 +328,7 @@ const holdKeyedList = (
   holdAt: HoldAt,
   effect: EffectOptions | undefined,
 ): unknown => {
-  const alreadyKeyed =
-    isTable(value) && value.keyField === plan.field && value.structured === undefined
+  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)
   if (alreadyKeyed && plan.row === undefined) return value
   // A row-local plan runs only at the rows the write changed (`writeHolds.rowLocal`); the list
   // is given back unless one of them comes back other than it went in.
@@ -348,11 +353,7 @@ const holdKeyedList = (
   ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
     if (plan.row === undefined) return { rows, changed: false }
     const earlier = unwrapOpt(valueBefore(before), effect)
-    const table = isTable(earlier)
-      ? earlier
-      : isArray(earlier)
-        ? tableByField(plan.field, earlier)
-        : undefined
+    const table = previousIndex(earlier, plan.field)
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
