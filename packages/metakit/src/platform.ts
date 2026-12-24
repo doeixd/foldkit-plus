@@ -1,16 +1,9 @@
 /**
- * The platform functions the copy and the checks call, captured when MetaKit
- * loads; list helpers that read arrays by index; and the records a check
- * keeps of what it meets, asked of only through them. A caller, or a
- * proxy's trap mid-step, that replaces a global, a built-in's method, an
- * iterator or `Function.prototype.call` reaches neither a copy a check makes
- * nor what a check trusts. Effect's own functions, which a check also calls
- * (its parser among them), read built-ins as they find them. It imports
- * nothing.
+ * Capture built-ins at load so a caller or proxy trap cannot replace what
+ * MetaKit's copies and checks trust mid-step. Effect's parser still uses
+ * live built-ins. Pure wrappers let bundlers drop unused property reads
+ * that might otherwise run a getter.
  */
-
-// A member of a member, or of `Number` or `Array`, is read in a call marked pure: read bare, a
-// bundler keeps it on every page, used or not, since it cannot know that no getter runs.
 export const apply = Reflect.apply
 export const freeze = Object.freeze
 export const create = Object.create
@@ -201,6 +194,13 @@ const SetOf = Set
 const setHas: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.has))() // at load
 const setAdd: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.add))() // at load
 
+/** Read each row by position. Set's iterable constructor would call the current iterator and add method. */
+export const setFromRows = (rows: ReadonlyArray<unknown>): ReadonlySet<unknown> => {
+  const set = new SetOf<unknown>()
+  for (let i = 0; i < rows.length; i++) setAdd(set, rows[i])
+  return set
+}
+
 export const seen = (): Seen => {
   const held = new SetOf<unknown>()
   return freeze({
@@ -383,11 +383,9 @@ export const sort = <A>(items: Array<A>, compare: (a: A, b: A) => number): Array
 
 export const setProto: object = /* @__PURE__ */ (() => Set.prototype)() // at load
 const setValues = /* @__PURE__ */ (() => Set.prototype.values)() // at load
-// Read at load, each in a call a bundler may drop where nothing on the page reads it.
 const setNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Set().values()).next)() // at load
 export const mapProto: object = /* @__PURE__ */ (() => Map.prototype)() // at load
 const mapEntries = /* @__PURE__ */ (() => Map.prototype.entries)() // at load
-// Read at load too.
 const mapNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Map().entries()).next)() // at load
 
 /** A `Set`'s elements in insertion order, read by functions captured at load. */

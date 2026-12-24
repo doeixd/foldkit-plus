@@ -7,7 +7,7 @@
  * holds no keyed list keeps none of it.
  */
 import { ABSENT } from './loweredBase.js'
-import { isRefusal, Refusal } from './loweredRefusal.js'
+import { isRefusal, Refusal, rowsToHold } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption } from './loweredOption.js'
 import { storedPlace } from './loweredPlaces.js'
@@ -257,28 +257,30 @@ const holdAt = (
         effect,
       )
     case 'Array': {
-      if (!isArray(value)) return value
+      const rows = rowsToHold(value)
+      if (rows === undefined) return value
+      if (plan.elements === undefined && plan.rest === undefined) return rows
       const prevRaw = unwrapOpt(valueBefore(before), effect)
       const prevArr = isArray(prevRaw) ? prevRaw : undefined
       const stood = elementsBefore(prevArr)
       const positions = plan.elements?.length ?? 0
       let next: Array<unknown> | undefined
-      for (let i = 0; i < value.length; i++) {
+      for (let i = 0; i < rows.length; i++) {
         // A tuple's position is a place of its own; an element past them stood where the list held it.
         const slot = i < positions ? plan.elements?.[i] : plan.rest
         if (slot === undefined || slot === null) continue
         const elementBefore =
           i >= positions
-            ? stood(value[i], i)
+            ? stood(rows[i], i)
             : prevArr !== undefined && i < prevArr.length
               ? heldBefore(prevArr[i])
               : NothingStood
-        const kept = positioned(holdAt(keyed, effect, value[i], slot, elementBefore, state))
-        if (objectIs(kept, value[i])) continue
-        next ??= listOf(value)
+        const kept = positioned(holdAt(keyed, effect, rows[i], slot, elementBefore, state))
+        if (objectIs(kept, rows[i])) continue
+        next ??= listOf(rows)
         put(next, i, kept)
       }
-      return next ?? value
+      return next ?? rows
     }
     case 'Fields': {
       if (

@@ -352,9 +352,6 @@ export const lowerRows = (
                 }
               })
               // Evaluate every patch expression before applying any field hold, matching `ops/folds.ts:patchFold`.
-              if (!specs.some(spec => spec.printed !== undefined || spec.isOptField)) {
-                return J.list(specs.map(spec => lower(inner, spec.value)))
-              }
               const elem = J.name(inner.elements.get(rows.binder)!)
               const rawVars = specs.map(() => temp(inner))
               const evals = specs.map((spec, index) =>
@@ -382,12 +379,10 @@ export const lowerRows = (
                     ]),
                   )
                 }
-                return spec.isOptField
-                  ? J.invoke(use(unit, 'optionSet'), [
-                      J.invoke(use(unit, 'at'), [elem, J.value(spec.field)]),
-                      raw,
-                    ])
-                  : raw
+                return J.invoke(use(unit, spec.isOptField ? 'optionSet' : 'patchList'), [
+                  J.invoke(use(unit, 'at'), [elem, J.value(spec.field)]),
+                  raw,
+                ])
               })
               return J.sequence([...evals, J.list(heldValues)])
             }),

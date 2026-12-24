@@ -6,7 +6,8 @@
  */
 import { Option } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import { isRefusal } from './nodeOps.js'
+import { isRefusal, Refusal } from './nodeOps.js'
+import { wholeRows } from './loweredTable.js'
 import { isHeldList, readable } from './pathStore.js'
 import {
   append,
@@ -40,6 +41,14 @@ export interface WriteHolds {
 }
 
 export { isPlainRecord }
+
+/** Preserve non-lists for Written, but never present known rows as a complete list. */
+export const rowsToHold = (value: unknown): ReadonlyArray<unknown> | Refusal | undefined => {
+  const rows = wholeRows(value)
+  return typeof rows === 'string'
+    ? new Refusal({ reason: 'unsupported', at: 'path', detail: rows })
+    : rows
+}
 
 const rebuildList = (value: unknown, previous: unknown): unknown =>
   // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses

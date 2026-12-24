@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: 'const body = valuePlanAt(current, ancestors, writtenAt, true)',
-        replace: 'const body = valuePlanAt(current, ancestors, writtenAt, false)',
+        find: 'const body = valuePlanAt(current, ancestors, planAt, context)',
+        replace: "const body = valuePlanAt(current, ancestors, planAt, 'held')",
       },
     ],
     tests,
@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsJoin.ts',
-        find: 'writePlanOf(targetAst, []),',
+        find: 'fieldPlanOf(targetAst, []),',
         replace: 'compileHoldPlan(targetAst, []),',
       },
     ],
@@ -95,8 +95,8 @@ export default [
     edits: [
       {
         file: '../src/transitionReplace.ts',
-        find: "import { writePlanOf } from './writeHoldsOf.js'",
-        replace: "import { compileHoldPlan as writePlanOf } from './writeHoldsOf.js'",
+        find: "import { fieldPlanOf } from './writeHoldsOf.js'",
+        replace: "import { compileHoldPlan as fieldPlanOf } from './writeHoldsOf.js'",
       },
     ],
     tests,

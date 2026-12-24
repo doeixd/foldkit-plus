@@ -505,6 +505,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The key of every admitted literal is unchanged. An unsupported symbol still has no key, with the original diagnostic restored.',
       },
+      { version: '33', hash: '56b82571f460e38a5ea3ba118f09724adeb37cd7d545c28e63fb3fc20a23c730' },
     ],
   },
   {
@@ -1592,6 +1593,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only history decoding moved. Proof goals, their ordering and the replay checks on a verdict are unchanged.',
       },
+      {
+        version: '+prove@17 1',
+        hash: '4863f548b73e9b9cb0ffa4a5200976ee432b9b2b3f4c118a58df5291fd62988a',
+        unchanged:
+          'The proof rules and goal ordering are unchanged. Literal checks consult the same writer as evaluation, whose version covers destination conversion.',
+      },
     ],
   },
   {
@@ -2321,6 +2328,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@20 metakit/lowered-structured@3 4',
         hash: '14c3e9cc7294347bae74564da286f681ed42e7ff6420d198ac096855a0efb56c',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@21 metakit/lowered-structured@3 4',
+        hash: '7a42ea752ab4f5b9a956a7d494f5f96410a09fdbe7c7fbbec700cc95529952e5',
       },
     ],
   },
@@ -3090,6 +3101,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '44d23409ac10385798921d313ae9d36447362a934c6948054a8dc3220a23ea1b',
         unchanged:
           'The fixed-scale encoder still uses the same exact safe integer units. No SQL operation or type changed.',
+      },
+      {
+        version: '2,2 2 6',
+        hash: '28085f0ed0f97e4fb578b8531637a2b961b82bb1d799c4ee583754da2ea8b8e8',
+        unchanged:
+          'SQL still reads the same field descriptors. In-memory table storage is handled by the destination outside SQL.',
       },
     ],
   },
@@ -4183,6 +4200,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'decad0cfca176deed2970189c16d4be8ebd0e2204197180ef912c68e942780d5',
         unchanged:
           'The decimal reader was exported without changing its body. Neither the accepted held forms nor the write checks changed.',
+      },
+      {
+        version: '2',
+        hash: '771f4a2b26da1d7f11bb5672c6b011096473353d84b11535c2e56854a08fc1d8',
+        unchanged:
+          'The generated schema checks still validate the final stored rows. Table projection is versioned in evaluation and the lowered runtime.',
       },
     ],
   },

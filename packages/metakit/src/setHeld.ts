@@ -7,10 +7,9 @@
  */
 import type { SchemaAST } from 'effect'
 import type { SetListInfo } from './pathSchema.js'
+import { setFromRows } from './platform.js'
 import { readable } from './pathStore.js'
 import { sameStored } from './storedSame.js'
-
-const fromArray = (items: ReadonlyArray<unknown>): ReadonlySet<unknown> => new Set(items)
 
 /**
  * A declared set's hold (shared by `Sets.of`'s annotation for `writeHoldsOf`
@@ -22,7 +21,7 @@ export const makeSetHold =
   (): ((value: unknown, previous?: unknown) => unknown) =>
   (value: unknown, previous?: unknown): unknown => {
     const prev = readable(previous)
-    const next = Array.isArray(value) ? new Set(value) : value
+    const next = Array.isArray(value) ? setFromRows(value) : value
     return next instanceof Set && prev instanceof Set && sameStored(prev, next) ? prev : next
   }
 
@@ -30,6 +29,6 @@ export const makeSetHold =
 export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): SetListInfo => ({
   element,
   list,
-  fromArray,
+  fromArray: setFromRows,
   hold: makeSetHold(),
 })

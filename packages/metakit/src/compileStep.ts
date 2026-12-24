@@ -13,7 +13,7 @@ import { executeModule, type Module } from './compileJs.js'
 import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
 import { hostHold, hostToOption } from './loweredHold.js'
-import { hostHoldKeyed } from './loweredRows.js'
+import { hostHoldKeyed, hostPatchList } from './loweredRows.js'
 import { hostOptionSet } from './loweredScreen.js'
 import * as LoweredStructured from './loweredStructured.js'
 import { hostRootStages, hostStages } from './loweredWritten.js'
@@ -119,6 +119,7 @@ export const hostLowered: Readonly<Record<string, unknown>> = {
   hold: hostHold(effectOptions),
   holdKeyed: hostHoldKeyed(effectOptions),
   optionSet: hostOptionSet(effectOptions),
+  patchList: hostPatchList(effectOptions),
   toOption: hostToOption(effectOptions),
 }
 

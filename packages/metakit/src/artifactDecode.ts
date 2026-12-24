@@ -3,7 +3,6 @@ import { resolveLimits } from './artifactLimits.js'
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { mayHold } from './mayHold.js'
-import type { OptionBeside } from './absenceWrite.js'
 import {
   checkCalls,
   checkForms,
@@ -56,13 +55,8 @@ import { optionInner } from './path.js'
 import { keyedListOf, oneOfAsts, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
-import {
-  collectKeyedConstructors,
-  collectOptionBesides,
-  hydrateHoldPlan,
-  type KeyedConstructor,
-} from './writeHoldsCodec.js'
-import { compileHoldPlan, writePlanOf } from './writeHoldsOf.js'
+import { restoreFieldHold } from './writeHoldsCodec.js'
+import { fieldPlanOf } from './writeHoldsOf.js'
 
 const schemaError = (path: string, detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path, detail })
@@ -244,34 +238,8 @@ const decodeAgainstRoot = <Env, A>(
       return out
     }
 
-    let cachedKeyedConstructors: Map<string, KeyedConstructor> | undefined
-    let cachedOptionBesides: Map<string, OptionBeside | 'ambiguous'> | undefined
     let cachedResultStructs: ReadonlyArray<SchemaAST.Objects> | undefined
     let cachedRootStructs: ReadonlyArray<SchemaAST.Objects> | undefined
-
-    const initHoldCaches = () => {
-      if (cachedKeyedConstructors !== undefined) return
-      cachedKeyedConstructors = new Map()
-      cachedOptionBesides = new Map()
-      for (const ast of [rootAst, options.result.ast]) {
-        for (const compiled of [compileHoldPlan(ast, []), writePlanOf(ast, [])]) {
-          if (Option.isSome(compiled)) {
-            collectKeyedConstructors(compiled.value.plan, cachedKeyedConstructors)
-            collectOptionBesides(compiled.value.plan, cachedOptionBesides)
-          }
-        }
-      }
-    }
-
-    const getKeyedConstructors = (): ReadonlyMap<string, KeyedConstructor> => {
-      initHoldCaches()
-      return cachedKeyedConstructors!
-    }
-
-    const getOptionBesides = (): ReadonlyMap<string, OptionBeside | 'ambiguous'> => {
-      initHoldCaches()
-      return cachedOptionBesides!
-    }
 
     const collectReceiverStructs = (): ReadonlyArray<SchemaAST.Objects> => {
       const out: Array<SchemaAST.Objects> = []
@@ -333,7 +301,7 @@ const decodeAgainstRoot = <Env, A>(
             return false
           }
           if (entry.length !== 4) continue
-          const compiled = writePlanOf(type, [])
+          const compiled = fieldPlanOf(type, [])
           if (Option.isNone(compiled)) return false
           const want = canonicalDescriptor(describeHoldPlan(compiled.value.plan))
           const got = canonicalDescriptor(entry[3])
@@ -348,7 +316,7 @@ const decodeAgainstRoot = <Env, A>(
           const prop = member.propertySignatures.find(p => p.name === name)
           return prop === undefined
             ? Option.none<HoldPlan>()
-            : Option.map(writePlanOf(prop.type, []), c => c.plan)
+            : Option.map(fieldPlanOf(prop.type, []), c => c.plan)
         })
         const agreed = agreedHoldPlan(candidates)
         if (Option.isSome(agreed)) plans.set(name, agreed.value)
@@ -396,12 +364,7 @@ const decodeAgainstRoot = <Env, A>(
               ),
             )
           }
-          const hydrated = hydrateHoldPlan(
-            entry[3],
-            getKeyedConstructors(),
-            expectedPlan,
-            getOptionBesides(),
-          )
+          const hydrated = restoreFieldHold(entry[3], expectedPlan)
           if (Option.isNone(hydrated)) {
             return Effect.fail(
               schemaError(

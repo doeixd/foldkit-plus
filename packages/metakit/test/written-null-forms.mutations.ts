@@ -80,7 +80,8 @@ export default [
       {
         file: planFile,
         find: '    : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))',
-        replace: '    : body',
+        replace:
+          "    : context === 'patch' ? body : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))",
       },
     ],
     tests,

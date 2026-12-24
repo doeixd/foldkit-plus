@@ -61,7 +61,7 @@ export default [
     edits: [
       {
         file: plan,
-        find: "    case 'KeyedStructured': {\n      const structured = structuredKeyFor(plan)\n      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>\n        keyedFromRows({ keyField: structured.id, structured, whole: true }, rows),\n      )\n    }",
+        find: "    case 'KeyedStructured': {\n      const structured = structuredKeyFor(plan)\n      return holdInterpKeyed(value, plan, rows =>\n        keyedFromRows({ keyField: structured.id, structured, whole: true }, rows),\n      )\n    }",
         replace: "    case 'KeyedStructured':\n      return value",
       },
     ],

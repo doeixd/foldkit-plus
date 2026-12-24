@@ -20,7 +20,7 @@ import {
   type WriteEquation,
 } from './transitionShape.js'
 import { attachFieldHold } from './writeHolds.js'
-import { writePlanOf } from './writeHoldsOf.js'
+import { fieldPlanOf } from './writeHoldsOf.js'
 
 /**
  * The fields `replace` takes for a value of `M`: an expression per field,
@@ -100,7 +100,7 @@ export const recordOf = (
     }
     const option = absenceOf(property.type).isOption
     const omitNull = mayHold(property.type).absentWrite === 'omit'
-    const plan = Option.map(writePlanOf(property.type, []), compiled => compiled.plan)
+    const plan = Option.map(fieldPlanOf(property.type, []), compiled => compiled.plan)
     spec.push(attachFieldHold(name, option, omitNull, plan))
     values.push(value.value)
   }

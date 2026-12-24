@@ -22,7 +22,8 @@ import { putField } from '../putField.js'
 import { foldList, isRecord, pinnedAt, isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
-import { beforeWrite, givesStored, holdWrite } from '../writeHoldRun.js'
+import { beforeWrite, givesStored, holdWrite, rowsToHold } from '../writeHoldRun.js'
+import { isOf, setProto, setFromRows } from '../platform.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
 import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
@@ -283,12 +284,13 @@ const writeFields = (
       const held = owned ? element[field] : undefined
       const inner = readable(held)
       if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(inner) && Array.isArray(value)
-          ? inner.rebuild(value)
-          : inner instanceof Set && Array.isArray(value)
-            ? new Set(value)
-            : value
+      let kept = value
+      if (isHeldList(inner) && Array.isArray(value)) kept = inner.rebuild(value)
+      if (isOf(inner, setProto)) {
+        const rows = rowsToHold(value)
+        if (Node.isRefusal(rows)) return rows
+        if (rows !== undefined) kept = setFromRows(rows)
+      }
       if (Node.isRefusal(kept)) return kept
       stored = isEffectOption(held) ? Option.fromNullOr(kept) : kept
     }

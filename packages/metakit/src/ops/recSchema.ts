@@ -14,7 +14,7 @@ import { rootOf } from '../pathRoot.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { attachFieldHold } from '../writeHolds.js'
 import { unionAst } from '../schemaJoin.js'
-import { writePlanOf } from '../writeHoldsOf.js'
+import { fieldPlanOf } from '../writeHoldsOf.js'
 
 export type StructSchema = Schema.Struct<Schema.Struct.Fields>
 
@@ -327,14 +327,14 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 
 /**
  * Field descriptor for `rec.make`, compiled once from the writer's hold plan
- * (`writePlanOf`). Every nested held form (`Option`, `optional(Option)`,
+ * (`fieldPlanOf`). Every nested held form (`Option`, `optional(Option)`,
  * `Sets.of`, `Arr.keyed`, `Key.by`, tuples, arrays, structs, records, unions)
  * is rebuilt through that plan, and a null is stored as each place holds absence.
  */
 export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
   const option = absenceOf(type).isOption
   const omitNull = mayHold(type).absentWrite === 'omit'
-  const plan = Option.map(writePlanOf(type, []), compiled => compiled.plan)
+  const plan = Option.map(fieldPlanOf(type, []), compiled => compiled.plan)
   return attachFieldHold(name, option, omitNull, plan)
 }
 

@@ -7,11 +7,14 @@
 import { Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import { isTable } from './keyedTable.js'
+import { isTable } from './loweredTable.js'
+import { rowsToHold } from './loweredRefusal.js'
 import { keyedFromRows } from './keyedList.js'
 import { sealedKey, type StructuredKey } from './keySelection.js'
 import { keyRowOf } from './keyRow.js'
 import {
+  indexedBy,
+  observedInput,
   isKeyData,
   planAt,
   resolveVariantPlan,
@@ -237,19 +240,15 @@ const holdInterpArray = (
 
 const holdInterpKeyed = (
   value: unknown,
-  rowPlan: ObservedPlan | undefined,
-  fallbackOnIllTyped: boolean | undefined,
+  plan: Extract<ObservedPlan, { readonly _tag: 'Keyed' | 'KeyedStructured' }>,
   build: (rows: ReadonlyArray<unknown>) => unknown,
 ): unknown => {
-  if (Array.isArray(value)) {
-    const made = build(rowPlan === undefined ? value : holdInterpArray(value, rowPlan))
-    if (isRefusal(made)) {
-      if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value
-      throw made
-    }
-    return made
-  }
-  if (isHeldList(value)) {
+  const { row: rowPlan, fallbackOnIllTyped } = plan
+  if (
+    isTable(value) &&
+    isHeldList(value) &&
+    indexedBy(value, 'field' in plan ? plan.field : plan.selector)
+  ) {
     if (rowPlan === undefined) return value
     const rows = value.toArray()
     const kept = holdInterpArray(rows, rowPlan)
@@ -258,16 +257,14 @@ const holdInterpKeyed = (
     if (isRefusal(rebuilt)) throw rebuilt
     return rebuilt
   }
-  if (isTable(value)) {
-    const rows = value.toArray()
-    const made = build(rowPlan === undefined ? rows : holdInterpArray(rows, rowPlan))
-    if (isRefusal(made)) {
-      if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value
-      throw made
-    }
-    return made
+  const rows = rowsToHold(value)
+  if (rows === undefined) return value
+  const made = build(rowPlan === undefined ? rows : holdInterpArray(rows, rowPlan))
+  if (isRefusal(made)) {
+    if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value
+    throw made
   }
-  return value
+  return made
 }
 
 /**
@@ -277,7 +274,8 @@ const holdInterpKeyed = (
  * `Option` positions become live Effect `Option`s. Returns `value` by reference
  * when already hydrated.
  */
-export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
+export const holdInterp = (input: unknown, plan: ObservedPlan): unknown => {
+  const value = observedInput(input, plan)
   switch (plan._tag) {
     case 'Set': {
       if (Array.isArray(value)) {
@@ -296,12 +294,12 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
       return value
     }
     case 'Keyed':
-      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
+      return holdInterpKeyed(value, plan, rows =>
         keyedFromRows({ keyField: plan.field, whole: true }, rows),
       )
     case 'KeyedStructured': {
       const structured = structuredKeyFor(plan)
-      return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
+      return holdInterpKeyed(value, plan, rows =>
         keyedFromRows({ keyField: structured.id, structured, whole: true }, rows),
       )
     }

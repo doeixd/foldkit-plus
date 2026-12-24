@@ -25,7 +25,7 @@ import {
   readSelectorShape,
   selectorReader,
 } from './keyRow.js'
-import { ill, isRefusal } from './loweredRefusal.js'
+import { ill, isRefusal, pageEdit, rowsToHold } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import { heldOf } from './loweredScreen.js'
 import { keyFrom, refusalFrom } from './loweredKey.js'
@@ -312,11 +312,12 @@ const bySelector = <Row>(
 }
 
 export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
+  const reader = readerOf(prior)
+  if (reader?.kind === 'held') return pageEdit(reader, () => reader.rebuild(prior, rows))
   const structured = prior.structured
   if (structured !== undefined) {
     return tableBy(prior.keyField, rows, row => structuredRowKey(structured, row), structured)
   }
-  const reader = readerOf(prior)
   if (reader?.kind === 'entries') return reader.rebuild(prior, rows)
   if (reader?.kind === 'selector') {
     return tableBy(prior.keyField, rows, reader.keyOf, reader)
@@ -424,7 +425,7 @@ const holdArray = (
   return next ?? items
 }
 
-const indexedBy = (table: KeyedTable, by: string | KeySelectorShape): boolean => {
+export const indexedBy = (table: KeyedTable, by: string | KeySelectorShape): boolean => {
   if (typeof by === 'string') return indexedByField(table, by)
   const reader = readerOf(table)
   const shape = reader?.kind === 'selector' ? reader.selector : table.structured?.shape
@@ -440,7 +441,7 @@ const holdKeyed = (
   if (!table && !Array.isArray(value)) return value
   const matches = table && indexedBy(value, by)
   if (matches && plan.row === undefined) return value
-  const rows = table ? value.toArray() : value
+  const rows = matches ? value.toArray() : rowsToHold(value)!
   const kept = plan.row === undefined ? rows : holdArray(rows, plan.row)
   if (matches) return kept === rows ? value : rebuildTable(value, kept)
   try {
@@ -452,13 +453,21 @@ const holdKeyed = (
   }
 }
 
+/** Unindexed destinations take all the rows. A keyed destination can keep a matching index. */
+export const observedInput = (input: unknown, plan: ObservedPlan): unknown => {
+  if (isTable(input) && (plan._tag === 'Array' || plan._tag === 'Tuple' || plan._tag === 'Set'))
+    return rowsToHold(input)
+  return input
+}
+
 /**
  * `value` with every plain array at a keyed or set position of `plan` rebuilt
  * into a `KeyedTable` (scalar or structured) or `Set`, and every `Option`
  * normalized to plain `{ _tag }`. Reuses matching indexes,
  * returning `value` by reference where nothing changed.
  */
-export const hold = (value: unknown, plan: ObservedPlan): unknown => {
+export const hold = (input: unknown, plan: ObservedPlan): unknown => {
+  const value = observedInput(input, plan)
   switch (plan._tag) {
     case 'Set': {
       if (Array.isArray(value)) {

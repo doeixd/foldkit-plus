@@ -1,4 +1,7 @@
-import { Option } from 'effect'
+import { holdInterp } from '../src/transitionObservePlan.js'
+import { Arr } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
+import { Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Lowered from '@doeixd/metakit/lowered'
@@ -51,4 +54,60 @@ it('reuses only the requested index when holding observed rows', () => {
   })
   if (!isTable(other)) throw new Error('expected a table')
   expect(Kept.tableGet(other, '{"n":10}')).toEqual(Option.some(row))
+})
+
+const Lines = Arr.keyed(
+  Schema.Struct({ id: Schema.Int, other: Schema.Int, flag: Schema.Unknown }),
+  line => line.id,
+)
+const line = { ...row, other: 20 }
+const partial = Keyed.partial(Lines, [line])
+const fieldPlan = { _tag: 'Fields', fields: [['flag', { _tag: 'Option' }]] } as const
+
+for (const [name, hold, input] of [
+  ['page', Lowered.holdKeyed, Keyed.partial(Lines, [{ ...line, flag: true }])],
+  ['observed', Observed.hold, partial],
+] as const) {
+  it(
+    name + ' preserves incomplete lists when holding a row and refuses to change their index',
+    () => {
+      const result = hold(input, { _tag: 'Keyed', field: 'id', row: fieldPlan })
+      expect(result).toMatchObject({ whole: false })
+      if (!isTable(result)) throw new Error('expected a table')
+      expect(result.toArray()).toEqual([{ ...line, flag: { _tag: 'Some', value: true } }])
+      expect(() => hold(partial, { _tag: 'Keyed', field: 'other' })).toThrow(
+        expect.objectContaining({ reason: 'unsupported' }),
+      )
+    },
+  )
+}
+
+const plainRows = [{ ...row, flag: { _tag: 'Some', value: true } }]
+for (const [plan, expected] of [
+  [{ _tag: 'Array', element: fieldPlan }, plainRows],
+  [{ _tag: 'Tuple', elements: [[0, fieldPlan]] }, plainRows],
+  [{ _tag: 'Set', element: fieldPlan }, new Set(plainRows)],
+] as const) {
+  it('holds table rows at an observed ' + plan._tag + ' destination only when complete', () => {
+    expect(Observed.hold(entries, plan)).toEqual(expected)
+    expect(() => holdInterp(partial, plan)).toThrow(
+      expect.objectContaining({ reason: 'unsupported' }),
+    )
+    expect(() => Observed.hold(partial, plan)).toThrow(
+      expect.objectContaining({ reason: 'unsupported' }),
+    )
+  })
+}
+
+it('reindexes a whole held list under the observed destination declaration', () => {
+  const source = Keyed.make(Lines, [line])
+  for (const hold of [Observed.hold, holdInterp]) {
+    const result = hold(source, { _tag: 'Keyed', field: 'other' })
+    if (!isTable(result)) throw new Error('expected a table')
+    expect(Kept.tableGet(result, 20)).toEqual(Option.some(line))
+    expect(Kept.tableGet(result, 10)).toEqual(Option.none())
+    expect(() => hold(partial, { _tag: 'Keyed', field: 'other' })).toThrow(
+      expect.objectContaining({ reason: 'unsupported' }),
+    )
+  }
 })

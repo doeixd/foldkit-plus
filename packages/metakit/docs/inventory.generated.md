@@ -1600,6 +1600,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `optionSet` | const |
 | `or` | const |
 | `patch` | const |
+| `patchList` | const |
 | `pin` | const |
 | `pinned` | const |
 | `push` | const |

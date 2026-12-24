@@ -11,6 +11,7 @@ import {
   PARTIAL_LIST,
   claimsList,
   LIST_NOT_MADE_HERE,
+  wholeRows,
 } from './loweredTable.js'
 import { freeze, isArray } from './platform.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
@@ -52,6 +53,13 @@ export const pageEdit = <A>(reader: TableReader, edit: () => A): A => {
 /** Page reads and edits cannot treat the known rows as the entire list. */
 export const requireWhole = (list: unknown, at: string): void => {
   if (isPart(list)) throw new Refusal('unsupported', at, PARTIAL_LIST)
+}
+
+/** A non-list passes on to the destination's check. A partial list cannot be stored as its rows. */
+export const rowsToHold = (value: unknown): ReadonlyArray<unknown> | undefined => {
+  const rows = wholeRows(value)
+  if (typeof rows === 'string') throw new Refusal('unsupported', 'path', rows)
+  return rows
 }
 
 // A caller reaches the class as a refusal's `constructor`: nothing it holds may change.

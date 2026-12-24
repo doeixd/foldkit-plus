@@ -1,6 +1,61 @@
 const tests = ['packages/metakit/test/entry-observed.test.ts']
 export default [
   {
+    name: 'page loses completeness on a row change',
+    edits: [
+      {
+        file: '../src/loweredRows.ts',
+        find: 'return pageEdit(reader, () => reader.rebuild(value, held.rows))',
+        replace: 'return buildKeyed(by, held.rows)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'page changes the index of a partial list',
+    edits: [
+      {
+        file: '../src/loweredRows.ts',
+        find: 'const source = rowsToHold(value)',
+        replace: 'const source = listRows(value)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'observed copy loses its held declaration',
+    edits: [
+      {
+        file: '../src/loweredObservedTable.ts',
+        find: "if (reader?.kind === 'held') return pageEdit(reader, () => reader.rebuild(prior, rows))",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'observed list destinations keep an index',
+    edits: [
+      {
+        file: '../src/loweredObservedTable.ts',
+        find: 'return rowsToHold(input)',
+        replace: 'return input',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'observed destination trusts the source selector',
+    edits: [
+      {
+        file: '../src/transitionObservePlan.ts',
+        find: "indexedBy(value, 'field' in plan ? plan.field : plan.selector)",
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'option conversion forgets supplied keys',
     edits: [
       {

@@ -36,6 +36,8 @@ type PlaceOf = (
   ancestors: ReadonlySet<SchemaAST.AST>,
 ) => Option.Option<HoldPlan>
 
+type Writer = 'field' | 'destination' | 'patch'
+
 const keyedHoldOf = (
   ast: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
@@ -104,12 +106,16 @@ const arrayPlanOf = (
   arr: SchemaAST.Arrays,
   ancestors: ReadonlySet<SchemaAST.AST>,
   planAt: PlaceOf,
+  context: Writer | 'held',
 ): Option.Option<HoldPlan> => {
   const elements = arr.elements.map(el => planAt(el, ancestors))
   const rest = arr.rest.length === 1 ? planAt(arr.rest[0]!, ancestors) : Option.none<HoldPlan>()
-  return elements.every(Option.isNone) && Option.isNone(rest)
-    ? Option.none()
-    : Option.some(HoldPlan.Array({ elements, rest }))
+  if (elements.every(Option.isNone) && Option.isNone(rest)) {
+    // Only a destination needs to store a table's rows when no element needs a hold.
+    if (context === 'held' || context === 'field') return Option.none()
+    return Option.some(HoldPlan.Array({ elements: [], rest }))
+  }
+  return Option.some(HoldPlan.Array({ elements, rest }))
 }
 
 /**
@@ -137,7 +143,7 @@ const withAbsence = (
  */
 const heldAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
-  return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt, false)
+  return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt, 'held')
 }
 
 /**
@@ -145,21 +151,16 @@ const heldAt: PlaceOf = (ast, ancestors) => {
  * (`Absence`, from `mayHold`'s `absentWrite`) around the plan of any other
  * value, whose structs store their declared fields alone (`fieldsPlanOf`).
  */
-const writtenAt: PlaceOf = (ast, ancestors) => {
-  const current = unwrapSuspend(ast)
-  if (ancestors.has(current)) return Option.none()
-  const body = valuePlanAt(current, ancestors, writtenAt, true)
-  return withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
-}
-
-/** The writer's plan of a place of `ast`, a `null` it holds no absence for passed on as it is instead of refused (`patchPlanOf`). */
-const patchedAt: PlaceOf = (ast, ancestors) => {
-  const current = unwrapSuspend(ast)
-  if (ancestors.has(current)) return Option.none()
-  const body = valuePlanAt(current, ancestors, patchedAt, true)
-  return mayHold(ast).absentWrite === 'refused'
-    ? body
-    : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+const writtenAt = (context: Writer): PlaceOf => {
+  const planAt: PlaceOf = (ast, ancestors) => {
+    const current = unwrapSuspend(ast)
+    if (ancestors.has(current)) return Option.none()
+    const body = valuePlanAt(current, ancestors, planAt, context)
+    return context === 'patch' && mayHold(ast).absentWrite === 'refused'
+      ? body
+      : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+  }
+  return planAt
 }
 
 /** The writer's `Absence` step alone, at every place, one whose body says as much among them (`withAbsence`). */
@@ -173,8 +174,9 @@ const valuePlanAt = (
   current: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
   planAt: PlaceOf,
-  closes: boolean,
+  context: Writer | 'held',
 ): Option.Option<HoldPlan> => {
+  const closes = context !== 'held'
   const nextAncestors = new Set(ancestors)
   nextAncestors.add(current)
 
@@ -221,7 +223,7 @@ const valuePlanAt = (
     }
     if (SchemaAST.isArrays(member)) {
       arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt)
+      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
     }
@@ -394,7 +396,7 @@ export const compileHoldPlan: (
 /**
  * The writer's plan for `target` of `state`: the held-form plan, plus what a
  * write of `null` stores at each place (`Absence`, through
- * `absenceShape.heldAbsence`). Only a writer runs it (`rec.make`, a step's
+ * `absenceShape.heldAbsence`). Only a writer runs it (a step's
  * write, `Arr.with`, `Path.set`, a migration's upcast value), so every writer
  * gives a null one meaning; a reader asking what a place holds reads
  * `compileHoldPlan`.
@@ -402,7 +404,10 @@ export const compileHoldPlan: (
 export const writePlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
+) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt('destination')) // state: immutable Schema ASTs share their plans across transition definitions
+
+/** A record constructor carries its field holds on the wire. A plan just to project a table belongs to the destination alone. */
+export const fieldPlanOf = compiledIn(new WeakMap(), writtenAt('field')) // state: immutable Schema ASTs share their plans across record constructors
 
 const nullPlans = compiledIn(new WeakMap(), nullAt) // state: immutable Schema ASTs share their plans across transition definitions
 
@@ -437,7 +442,7 @@ export const nullPlanOf = (
 export const patchPlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), patchedAt) // state: immutable Schema ASTs share their plans across transition definitions
+) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt('patch')) // state: immutable Schema ASTs share their plans across transition definitions
 
 /**
  * Whether `written` is a value of Schema `ast` with no key it does not declare

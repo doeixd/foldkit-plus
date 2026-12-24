@@ -50,13 +50,13 @@ export default [
     'writeHoldsOf.ts',
     `    if (SchemaAST.isArrays(member)) {
       arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt)
+      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
     }`,
     `    if (false && SchemaAST.isArrays(member)) {
       arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt)
+      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
     }`,

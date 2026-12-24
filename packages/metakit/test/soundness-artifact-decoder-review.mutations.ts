@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: codec,
-        find: '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    return Option.isSome(wantKey) && wantKey.value === gotKey.value\n      ? Option.some(expected)\n      : Option.none()\n  }',
-        replace: '',
+        find: '    ? Option.some(expected)',
+        replace: '    ? hydrateValidated(read.value.descriptor, new Map())',
       },
     ],
     tests,
@@ -413,9 +413,9 @@ export default [
     edits: [
       {
         file: codec,
-        find: '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    return Option.isSome(wantKey) && wantKey.value === gotKey.value\n      ? Option.some(expected)\n      : Option.none()\n  }',
+        find: '    ? Option.some(expected)\n    : Option.none()',
         replace:
-          '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    if (Option.isSome(wantKey) && wantKey.value === gotKey.value) return Option.some(expected)\n  }',
+          '    ? Option.some(expected)\n    : hydrateValidated(read.value.descriptor, new Map())',
       },
     ],
     tests,

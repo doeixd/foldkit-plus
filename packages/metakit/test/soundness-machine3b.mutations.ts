@@ -102,8 +102,8 @@ export default [
   edit(
     'H11: holdInterpKeyed throws instead of falling back on ill-typed in open union',
     '../src/transitionObservePlan.ts',
-    "  if (Array.isArray(value)) {\n    const made = build(rowPlan === undefined ? value : holdInterpArray(value, rowPlan))\n    if (isRefusal(made)) {\n      if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value",
-    "  if (Array.isArray(value)) {\n    const made = build(rowPlan === undefined ? value : holdInterpArray(value, rowPlan))\n    if (isRefusal(made)) {\n      if (false && fallbackOnIllTyped === true && made.reason === 'ill-typed') return value",
+    "if (fallbackOnIllTyped === true && made.reason === 'ill-typed') return value",
+    "if (false && fallbackOnIllTyped === true && made.reason === 'ill-typed') return value",
   ),
   edit(
     'H11: loweredObservedTable holdKeyed throws instead of falling back on ill-typed in open union',

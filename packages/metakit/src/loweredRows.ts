@@ -16,11 +16,12 @@ import {
   tableReader,
 } from './keyedTable.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
-import { requireWhole, pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
+import { rowsToHold, requireWhole, pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
   holdWith,
+  hostToOption,
   type KeyedHolding,
   type KeyedPlan,
   type Plan,
@@ -28,6 +29,8 @@ import {
   unwrapOpt,
 } from './loweredHold.js'
 import { keyFrom } from './loweredKey.js'
+import { effectOption } from './loweredOption.js'
+import { heldOf } from './loweredScreen.js'
 import {
   foldedRows,
   indexedByField,
@@ -41,6 +44,9 @@ import { type Before, heldBefore, NothingStood, valueBefore } from './placeBefor
 import {
   append as pushItem,
   every as everyItem,
+  isOf,
+  setProto,
+  setFromRows,
   hasOwn,
   isArray,
   listOf,
@@ -128,6 +134,31 @@ export const keep = (
     if (passes(where, row)) pushItem(kept, row)
   }
   return kept.length === elements.length ? elements : kept
+}
+
+/** A patch without a field plan takes the list's storage form from the previous field. */
+export const patchList = (prior: unknown, value: unknown): unknown => {
+  if (isOf(prior, setProto)) {
+    const rows = rowsToHold(value)
+    return rows === undefined ? value : setFromRows(rows)
+  }
+  if (isArray(value) && isTable(prior)) {
+    const reader = readerOf(prior)!
+    if (reader.kind === 'held') return pageEdit(reader, () => reader.rebuild(prior, value))
+  }
+  return value
+}
+
+/** Without a declaration only an Effect Option proves the field is wrapped. A plain tagged record is data. */
+export const hostPatchList = (effect: EffectOptions) => {
+  const toOption = hostToOption(effect)
+  return (prior: unknown, value: unknown): unknown => {
+    if (value === ABSENT) return value
+    const option = effectOption(prior)
+    if (option === undefined) return patchList(prior, value)
+    const inner = heldOf('path', option)
+    return objectIs(inner, value) ? prior : toOption(patchList(inner, value))
+  }
 }
 
 /**
@@ -363,9 +394,11 @@ const holdKeyedList = (
   const by = { keyField: plan.field }
   if (alreadyKeyed) {
     const held = holdRows(value.toArray())
-    return held.changed ? buildKeyed(by, held.rows) : value
+    if (!held.changed) return value
+    const reader = readerOf(value)!
+    return pageEdit(reader, () => reader.rebuild(value, held.rows))
   }
-  const source = isTable(value) ? value.toArray() : isArray(value) ? value : undefined
+  const source = rowsToHold(value)
   if (source === undefined) return value
   const held = holdRows(source)
   return buildKeyed(by, held.rows)

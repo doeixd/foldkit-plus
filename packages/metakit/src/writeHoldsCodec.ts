@@ -85,26 +85,6 @@ export const collectKeyedConstructors = (
   return out
 }
 
-/** Collect every live `OptionBeside` inside `plan`, keyed by its `Option` descriptor and flagging collisions. */
-export const collectOptionBesides = (
-  plan: HoldPlan,
-  out: Map<string, OptionBeside | 'ambiguous'> = new Map(),
-): Map<string, OptionBeside | 'ambiguous'> => {
-  if (HoldPlan.$is('Option')(plan) && plan.onlyIfOption === true && plan.beside !== undefined) {
-    const key = descriptorKey(describeHoldPlan(plan))
-    if (Option.isSome(key)) {
-      const prev = out.get(key.value)
-      if (prev !== undefined && (prev === 'ambiguous' || prev.of !== plan.beside.of)) {
-        out.set(key.value, 'ambiguous')
-      } else if (prev === undefined) {
-        out.set(key.value, plan.beside)
-      }
-    }
-  }
-  forEachChildPlan(plan, child => collectOptionBesides(child, out))
-  return out
-}
-
 /**
  * Where an expression's `Keyed` Schema is absent from both `schema` and
  * `result`: the rows as they are, refused where a keyed list by `field`
@@ -479,6 +459,21 @@ const hydrateValidated = (
   }
 }
 
+const readDescriptor = (raw: unknown) =>
+  Option.flatMap(validateDescriptor(raw), descriptor =>
+    Option.map(descriptorKey(descriptor), key => ({ descriptor, key })),
+  )
+
+/** Only the matched receiver plan carries its live key constructors and union predicates. */
+export const restoreFieldHold = (raw: unknown, expected: HoldPlan): Option.Option<HoldPlan> => {
+  const read = readDescriptor(raw)
+  if (Option.isNone(read)) return Option.none()
+  const wantKey = descriptorKey(describeHoldPlan(expected))
+  return Option.isSome(wantKey) && wantKey.value === read.value.key
+    ? Option.some(expected)
+    : Option.none()
+}
+
 /**
  * Hydrate a wire `HoldPlanDescriptor` back into a live `HoldPlan`.
  * Strictly validates canonical descriptor shape and fails closed if canonical
@@ -492,15 +487,8 @@ export const hydrateHoldPlan = (
   expected?: HoldPlan,
   optionBesides?: ReadonlyMap<string, OptionBeside | 'ambiguous'>,
 ): Option.Option<HoldPlan> => {
-  const validated = validateDescriptor(raw)
-  if (Option.isNone(validated)) return Option.none()
-  const gotKey = descriptorKey(validated.value)
-  if (Option.isNone(gotKey)) return Option.none()
-  if (expected !== undefined) {
-    const wantKey = descriptorKey(describeHoldPlan(expected))
-    return Option.isSome(wantKey) && wantKey.value === gotKey.value
-      ? Option.some(expected)
-      : Option.none()
-  }
-  return hydrateValidated(validated.value, keyedConstructors, optionBesides)
+  if (expected !== undefined) return restoreFieldHold(raw, expected)
+  return Option.flatMap(readDescriptor(raw), ({ descriptor }) =>
+    hydrateValidated(descriptor, keyedConstructors, optionBesides),
+  )
 }

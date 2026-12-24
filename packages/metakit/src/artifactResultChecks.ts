@@ -9,7 +9,7 @@ import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { isPlainOptionPlan } from './writeHolds.js'
 import { holdCompatible } from './writeHoldsJoin.js'
-import { writePlanOf } from './writeHoldsOf.js'
+import { fieldPlanOf } from './writeHoldsOf.js'
 import { readFieldHold } from './fieldHold.js'
 
 /** Whether a Suspend, `Option` or union around the members of `ast` carries checks of its own. */
@@ -239,7 +239,7 @@ export const recordCallFits = (
       if (option !== absenceOf(type).isOption) return false
       if (Boolean(omitNull) !== (target.absentWrite === 'omit')) return false
       const hold = readFieldHold(field)
-      const expected = writePlanOf(type, [])
+      const expected = fieldPlanOf(type, [])
       const needsHold = Option.isSome(expected) && !isPlainOptionPlan(expected.value.plan)
       if (needsHold) {
         if (hold === undefined || !holdCompatible(hold, type)) return false

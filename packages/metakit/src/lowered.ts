@@ -74,6 +74,7 @@ export {
   keyedRows,
   keyOf,
   patch,
+  patchList,
   pinned,
   rekeyed,
   remove,

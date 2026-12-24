@@ -22,7 +22,7 @@ import { type FieldHoldMeta, heldField } from './fieldHold.js'
 import { literalValue } from './literalValue.js'
 import type { DeclaredKeys } from './holdPlanParts.js'
 import * as Node from './node.js'
-import { isPart, isTable, readerOf } from './loweredTable.js'
+import { isPart, isTable, listRows, readerOf } from './loweredTable.js'
 import { sameData } from './sameData.js'
 import { type HeldList, isHeldList, readable, readAt } from './pathStore.js'
 import {
@@ -35,7 +35,7 @@ import {
 } from './placeBefore.js'
 import { hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
-import { isPlainRecord, type WriteHolds } from './writeHoldRun.js'
+import { isPlainRecord, rowsToHold, type WriteHolds } from './writeHoldRun.js'
 
 export type { FieldHoldMeta } from './fieldHold.js'
 export type { WriteHolds } from './writeHoldRun.js'
@@ -248,10 +248,12 @@ const applySetPlan = (
   before: Before,
   state: unknown,
 ): unknown => {
-  const items = isArray(value) ? value : value instanceof Set ? setItems(value) : undefined
-  if (items === undefined) return value
+  const source = value instanceof Set ? value : rowsToHold(value)
+  if (Node.isRefusal(source)) return source
+  if (source === undefined) return value
   const previous = valueBefore(before)
-  if (Option.isNone(elementPlan)) return setHold(value, previous)
+  if (Option.isNone(elementPlan)) return setHold(source, previous)
+  const items = source instanceof Set ? setItems(source) : source
   const earlier = readable(previous)
   const stood = elementsBefore(
     earlier instanceof Set ? setItems(earlier) : isArray(earlier) ? earlier : undefined,
@@ -259,7 +261,7 @@ const applySetPlan = (
   const next = eachHeld(items, (item, at) =>
     applyHoldPlan(item, elementPlan.value, stood(item, at), state),
   )
-  return Node.isRefusal(next) ? next : setHold(next === items ? value : next, previous)
+  return Node.isRefusal(next) ? next : setHold(next === items ? source : next, previous)
 }
 
 /** `items` with each held by `hold`, or the first refusal; `items` itself where none is held as another. */
@@ -390,7 +392,7 @@ const applyKeyedPlan = (
       detail: 'a list held in part, keyed by another declaration than its place',
     })
   }
-  const source = isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : undefined
+  const source = listRows(value)
   if (source === undefined) return value
   const held = holdRows(source)
   if (Node.isRefusal(held)) return held
@@ -408,11 +410,13 @@ const applyArrayPlan = (
   before: Before,
   state: unknown,
 ): unknown => {
-  if (!isArray(value)) return value
+  const rows = rowsToHold(value)
+  if (rows === undefined) return value
+  if (Node.isRefusal(rows) || (elements.length === 0 && Option.isNone(rest))) return rows
   const previous = readable(valueBefore(before))
   const earlier = isArray(previous) ? previous : undefined
   const stood = elementsBefore(earlier)
-  return eachHeld(value, (item, at) => {
+  return eachHeld(rows, (item, at) => {
     // A tuple's position is a place of its own; an element past them stood where the list held it.
     const positional = at < elements.length
     const slot = positional ? elements[at]! : rest

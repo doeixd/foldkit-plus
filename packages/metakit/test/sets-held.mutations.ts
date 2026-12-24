@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/setHeld.ts',
-        find: '    const next = Array.isArray(value) ? new Set(value) : value',
+        find: '    const next = Array.isArray(value) ? setFromRows(value) : value',
         replace: '    const next = value',
       },
     ],

@@ -110,3 +110,9 @@ describe('a list the platform made', () => {
     }
   })
 })
+
+it('stores rows by position even when a patch array supplies another iterator', () => {
+  const rows = [1, 2, 1]
+  Object.defineProperty(rows, Symbol.iterator, { value: () => [3].values() })
+  expect(Lowered.patchList(new Set(), rows)).toEqual(new Set([1, 2]))
+})
