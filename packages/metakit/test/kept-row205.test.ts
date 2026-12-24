@@ -43,6 +43,45 @@ describe('Kept.join over a composite key', () => {
     parentKey: r => [r.tenant, r.code],
   })
 
+  it('keeps the key and row of each caller entry together across initializers', () => {
+    const room = { id: 'r', tenant: 'Acme', code: 7 }
+    const booking = { id: 'b', tenant: 'Acme', room: 7, hours: 3 }
+    const entries = <A extends { readonly id: string }>(row: A) => {
+      let reads = 0
+      const pair = [row.id, row] as const
+      return new Proxy([pair], {
+        get(target, name, receiver) {
+          if (name === Symbol.iterator || name === 'map') throw new Error('called a caller method')
+          if (name === '0' && ++reads > 1) throw new Error('read an entry twice')
+          return Reflect.get(target, name, receiver)
+        },
+      })
+    }
+    const hours = Kept.map(Booking, b => b.hours)
+    const total = Kept.sum(Booking, b => b.hours)
+    const list = Schema.Array(Booking)
+    const pipeline = Kept.pipe(list, hours)
+    const join = Kept.join<Room, Booking>(BookingsOf)
+    expect(Kept.evaluateOperator(list, hours, entries(booking))).toEqual(Kept.keptValue([['b', 3]]))
+    expect(Kept.evaluatePipeline(pipeline, entries(booking))).toEqual(Kept.keptValue([3]))
+    expect(Kept.evaluateJoin(join, entries(room), entries(booking))).toEqual(
+      Kept.keptValue([['r', { parent: room, children: [booking] }]]),
+    )
+    expect(Kept.tableGet(Kept.tableFromEntries('id', entries(booking)), 'b')).toEqual(
+      Option.some(booking),
+    )
+    expect(Kept.foldOutcome(Kept.initFold(total, entries(booking)))).toEqual(Kept.keptValue(3))
+    expect(Kept.operatorEntries(Kept.initOperator(list, hours, entries(booking)))).toEqual(
+      Kept.keptValue([['b', 3]]),
+    )
+    expect(Kept.pipelineOutcome(Kept.initPipeline(pipeline, entries(booking)))).toEqual(
+      Kept.keptValue([3]),
+    )
+    expect(Kept.joinEntries(Kept.initJoin(join, entries(room), entries(booking)))).toEqual(
+      Kept.keptValue([['r', { parent: room, children: [booking] }]]),
+    )
+  })
+
   /** Each room with the bookings whose every key part equals its own, in booking order. */
   const reference = (rooms: ReadonlyArray<Room>, bookings: ReadonlyArray<Booking>) =>
     rooms.map(room => ({

@@ -1,9 +1,19 @@
 /**
  * Persistent 32-way HAMT (`PersistentMap`), pure array-slot copy helpers (no
  * `Array.splice`), and canonical key comparators (Unicode code point for
- * strings, -0 equal to 0, null first). It imports only `portable.ts`.
+ * strings, -0 equal to 0, null first).
  */
+import { filled } from './platform.js'
 import { wellFormed } from './portable.js'
+
+/** Read both parts of each caller's entry before the next index can change either. */
+export const takeEntries = <Row>(
+  entries: ReadonlyArray<readonly [unknown, Row]>,
+): ReadonlyArray<readonly [unknown, Row]> =>
+  filled(entries.length, at => {
+    const entry = entries[at]!
+    return [entry[0], entry[1]] as const
+  })
 
 export const insertSlot = <A>(items: ReadonlyArray<A>, at: number, value: A): ReadonlyArray<A> => {
   const len = items.length

@@ -1,4 +1,5 @@
 /** Apply, compare and compose changes to ordered keyed collections. */
+import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import { isPart, isTable, LIST_NOT_MADE_HERE, PARTIAL_LIST } from './loweredTable.js'
 import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
@@ -550,8 +551,9 @@ export const tableFromEntries = <Row, K extends string>(
   keyField: K,
   entries: ReadonlyArray<readonly [unknown, Row]>,
 ): KeyedTable<Row, K> => {
-  const keys = entries.map(([k]) => normalizeKey(k))
-  const rows = entries.map(([, r]) => r)
+  const pairs = takeEntries(entries)
+  const keys = pairs.map(([k]) => normalizeKey(k))
+  const rows = pairs.map(([, r]) => r)
   return tableFromParts(keyField, ...partsOf(keys, rows))
 }
 

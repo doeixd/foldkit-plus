@@ -4,9 +4,10 @@
  * (`markUnknown`, `asResumable`, `stepResumable`, `readResumable`,
  * `snapshotPipeline`).
  */
+import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import type { RowDelta } from './keptDelta.js'
-import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
+import { evaluateFold, foldOutcome, initFoldOver, stepFold, type FoldState } from './keptFolds.js'
 import { chainOf, type KeptPipeline } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { outputKeyOrder, sourceKeyOrder } from './keptKeyOrder.js'
@@ -46,7 +47,7 @@ export const initPipeline = <In, Out>(
 ): PipelineState<In, Out> => {
   const chain = chainOf(spec)
   const stages: Array<OperatorState<unknown, unknown>> = []
-  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = entries
+  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
   let keyOrder = sourceKeyOrder(spec.source)
   for (const op of chain.operators) {
     const stageState = initOperatorOver(keyOrder, op, currentEntries, outerEnv)
@@ -55,7 +56,12 @@ export const initPipeline = <In, Out>(
     keyOrder = outputKeyOrder(op, keyOrder)
   }
   return Option.match(chain.fold, {
-    onSome: fold => ({ spec, stages, fold: initFold(fold, currentEntries, outerEnv), outerEnv }),
+    onSome: fold => ({
+      spec,
+      stages,
+      fold: initFoldOver(fold, currentEntries, outerEnv),
+      outerEnv,
+    }),
     onNone: () => ({ spec, stages, outerEnv }),
   })
 }
@@ -122,7 +128,7 @@ export const evaluatePipeline = <In, Out>(
   outerEnv?: unknown,
 ): KeptOutcome<Out> => {
   const chain = chainOf(spec)
-  let current: ReadonlyArray<readonly [unknown, unknown]> = entries
+  let current: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
   let keyOrder = sourceKeyOrder(spec.source)
   for (const op of chain.operators) {
     const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)

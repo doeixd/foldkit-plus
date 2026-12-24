@@ -3,6 +3,7 @@
  * dispatch over all single-input collection operators (`initOperator`,
  * `stepOperator`, `operatorEntries`, `operatorOutcome`, `evaluateOperator`).
  */
+import { takeEntries } from './keptMap.js'
 import { Match } from 'effect'
 import { sameStored } from './storedSame.js'
 import {
@@ -161,7 +162,8 @@ export const initOperator = <S extends SourceList, Out>(
   spec: CollectionOp<RowOf<S>, Out>,
   entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
   outerEnv?: unknown,
-): OperatorState<RowOf<S>, Out> => initOperatorOver(sourceKeyOrder(source), spec, entries, outerEnv)
+): OperatorState<RowOf<S>, Out> =>
+  initOperatorOver(sourceKeyOrder(source), spec, takeEntries(entries), outerEnv)
 
 /** Initialize an operator whose input keys are ordered by `keyOrder`. */
 export const initOperatorOver = <In, Out>(
@@ -457,7 +459,7 @@ export const evaluateOperator = <S extends SourceList, Out>(
   entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
   outerEnv?: unknown,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> =>
-  evaluateOperatorOver(sourceKeyOrder(source), spec, entries, outerEnv)
+  evaluateOperatorOver(sourceKeyOrder(source), spec, takeEntries(entries), outerEnv)
 
 /** Evaluate an operator whose input keys are ordered by `keyOrder`. */
 export const evaluateOperatorOver = <In, Out>(

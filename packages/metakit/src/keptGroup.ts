@@ -8,7 +8,7 @@ import { Match, Result } from 'effect'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, rankOf } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
-import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
+import { evaluateFold, foldOutcome, initFoldOver, stepFold, type FoldState } from './keptFolds.js'
 import type { GroupBucket, GroupEntry, GroupOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { compareCanonicalKey, emptyMap, PersistentMap } from './keptMap.js'
@@ -88,7 +88,7 @@ export const initGroup = <Row, Out>(
   }> = []
   for (const [gKey, bucket] of buckets.entries()) {
     if (spec.fold !== undefined) {
-      const fState = initFold(spec.fold, entriesOfTable(bucket), outerEnv)
+      const fState = initFoldOver(spec.fold, entriesOfTable(bucket), outerEnv)
       folds = folds.set(gKey, fState)
       Match.valueTags(foldOutcome(fState), {
         Value: ({ value }) => {
@@ -176,7 +176,7 @@ export const stepGroupOne = <Row, Out>(
       const prevFold = folds.get(gKey)
       const nextFold =
         prevFold === undefined || bucketDelta === undefined
-          ? initFold(state.spec.fold, entriesOfTable(nextBucket), state.outerEnv)
+          ? initFoldOver(state.spec.fold, entriesOfTable(nextBucket), state.outerEnv)
           : stepFold(prevFold, [bucketDelta])
       folds = folds.set(gKey, nextFold)
       Match.valueTags(foldOutcome(nextFold), {

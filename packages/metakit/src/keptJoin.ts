@@ -14,7 +14,7 @@ import {
   updatedDelta,
   type RowDelta,
 } from './keptDelta.js'
-import { initFold, stepFold } from './keptFolds.js'
+import { initFoldOver, stepFold } from './keptFolds.js'
 import { buildJoinedOutput, readJoinKey, type JoinState } from './keptJoinState.js'
 import type { PersistentMap } from './keptMap.js'
 import {
@@ -189,7 +189,7 @@ export const stepJoin = <Parent, Child, Out>(
     childFolds = childFolds.set(
       fk,
       prev === undefined
-        ? initFold(spec.fold, entriesOfTable(bucket), outerEnv)
+        ? initFoldOver(spec.fold, entriesOfTable(bucket), outerEnv)
         : stepFold(prev, [d]),
     )
   }

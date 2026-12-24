@@ -6,10 +6,10 @@ import { valueKey, type KeyPart } from './logicalDomain.js'
 import { tupleText } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
-import { evaluateFold, foldOutcome, initFold, type FoldState } from './keptFolds.js'
+import { evaluateFold, foldOutcome, initFoldOver, type FoldState } from './keptFolds.js'
 import type { JoinOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { emptyMap, type PersistentMap } from './keptMap.js'
+import { emptyMap, takeEntries, type PersistentMap } from './keptMap.js'
 import { emptyAuxTable, entriesOfTable, makePositions, setAuxAt } from './keptPositions.js'
 import * as Node from './node.js'
 import { readSegments } from './ops/eval.js'
@@ -91,10 +91,12 @@ export const buildJoinedOutput = <Parent, Child, Out>(
 /** Initialize a persistent `JoinState` from initial parent and child `[key, row]` entries. */
 export const initJoin = <Parent, Child, Out>(
   spec: JoinOp<Parent, Child, Out>,
-  parentEntries: ReadonlyArray<readonly [unknown, Parent]>,
-  childEntries: ReadonlyArray<readonly [unknown, Child]>,
+  parentInput: ReadonlyArray<readonly [unknown, Parent]>,
+  childInput: ReadonlyArray<readonly [unknown, Child]>,
   outerEnv?: unknown,
 ): JoinState<Parent, Child, Out> => {
+  const parentEntries = takeEntries(parentInput)
+  const childEntries = takeEntries(childInput)
   const pKeys = parentEntries.map(([k]) => normKey(k))
   const cKeys = childEntries.map(([k]) => normKey(k))
   const parentPositions = makePositions(pKeys)
@@ -141,7 +143,7 @@ export const initJoin = <Parent, Child, Out>(
   let childFolds = emptyMap<unknown, FoldState<Child, unknown>>()
   if (spec.fold !== undefined) {
     for (const [fk, bucket] of childrenByParent.entries()) {
-      childFolds = childFolds.set(fk, initFold(spec.fold, entriesOfTable(bucket), outerEnv))
+      childFolds = childFolds.set(fk, initFoldOver(spec.fold, entriesOfTable(bucket), outerEnv))
     }
   }
 
@@ -206,10 +208,12 @@ export const joinEntries = <Parent, Child, Out>(
 /** Evaluate a `JoinOp` afresh over parent and child entries (the reference semantics). */
 export const evaluateJoin = <Parent, Child, Out>(
   spec: JoinOp<Parent, Child, Out>,
-  parentEntries: ReadonlyArray<readonly [unknown, Parent]>,
-  childEntries: ReadonlyArray<readonly [unknown, Child]>,
+  parentInput: ReadonlyArray<readonly [unknown, Parent]>,
+  childInput: ReadonlyArray<readonly [unknown, Child]>,
   outerEnv?: unknown,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> => {
+  const parentEntries = takeEntries(parentInput)
+  const childEntries = takeEntries(childInput)
   const parentKeyed: Array<readonly [unknown, Parent, unknown]> = []
   for (const [pk, row] of parentEntries) {
     const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')

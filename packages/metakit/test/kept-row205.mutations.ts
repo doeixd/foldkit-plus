@@ -13,6 +13,28 @@ const laws = 'packages/metakit/test/kept-laws.test.ts'
 
 export default [
   {
+    name: 'Kept reads a caller entry twice to obtain its row',
+    edits: [
+      {
+        file: '../src/keptMap.ts',
+        find: 'return [entry[0], entry[1]] as const',
+        replace: 'return [entry[0], entries[at]![1]] as const',
+      },
+    ],
+    tests: [row205],
+  },
+  {
+    name: 'a kept pipeline passes caller entries to its first operator',
+    edits: [
+      {
+        file: '../src/keptPipeline.ts',
+        find: 'let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)',
+        replace: 'let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = entries',
+      },
+    ],
+    tests: [row205],
+  },
+  {
     name: 'a composite join key reads only its first part',
     edits: [
       {
