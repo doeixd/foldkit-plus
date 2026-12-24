@@ -640,3 +640,85 @@ Set 46 ceilings higher and 6 lower to measured sizes. Preserve existing headroom
 | `keyedStep/rolldown` | 264094 | 267317 | 3223 | place resolution |
 | `judge/rolldown` | 149539 | 153281 | 3742 | place resolution |
 | `judge/esbuild` | 410643 | 414717 | 4074 | place resolution |
+
+## Reading nested text
+
+Measured 2026-12-24 with evaluation 42 at `8f8605b15` against `8fd4aaf64`. The intervening replay change touched tests alone. The same build also checks typed case proofs during artifact decoding. A shallow read left keys and list members in storage spelling. A whole read now normalizes its selected value and refuses colliding keys before sorting set members. Doing this during the initial state copy would change untouched fields and force unused rows.
+
+The general step grows by 2239 minified bytes under Rolldown and 2314 under esbuild. The standalone step grows by 2396 and 2468. The cold step adds 691 Brotli bytes. Twelve uses retain termText, ten of them through readDeclared. Eight also use transitionPatch to distinguish filtering the stored list from producing a new list. Compare drops heldOption. Checked scalar paths in the lowered counter and step omit all three modules and grow by 66 minified bytes each under both bundlers after sharing the Effect Option reader. Their limits stay unchanged. Both lowered carts can read whole rows and need the nested conversion.
+
+Set 69 ceilings higher and 2 lower, each to its measured size. Keep existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 142564 | 142899 | 335 | termText +2519, readDeclared +954 |
+| `./abstract` | 105664 | 106037 | 373 | termText +2521, readDeclared +942 |
+| `./domain` | 36332 | 36293 | -39 | loweredOption +207 |
+| `./aggregates` | 34976 | 35479 | 503 | termText +2507, readDeclared +938 |
+| `./aggregates/sql` | 63954 | 63977 | 23 | loweredOption +207 |
+| `./artifact` | 119517 | 120181 | 664 | termText +2519, loweredOption +1274 |
+| `./fn` | 61077 | 61504 | 427 | termText +2513, readDeclared +938 |
+| `./machine` | 134649 | 135159 | 510 | termText +2523, readDeclared +954 |
+| `./history` | 178679 | 179190 | 511 | termText +2525, readDeclared +954 |
+| `./migration` | 72684 | 73237 | 553 | termText +2509, readDeclared +942 |
+| `./inspect` | 46801 | 46809 | 8 | loweredOption +207 |
+| `./interpreter` | 86923 | 87652 | 729 | termText +2513, readDeclared +952 |
+| `./compile` | 90263 | 90850 | 587 | termText +2523, transitionPatch +525 |
+| `./compile/stored` | 98823 | 98992 | 169 | compileSets +381, compileNode +222 |
+| `./lowered` | 25943 | 26404 | 461 | termText +2513, loweredBase +261 |
+| `./lowered/structured` | 5734 | 5765 | 31 | loweredOption +207 |
+| `./lowered/observed` | 12481 | 12490 | 9 | loweredOption +207 |
+| `./vitest` | 83361 | 83489 | 128 | loweredOption +207 |
+| `./graph` | 62115 | 62802 | 687 | termText +2509, readDeclared +938 |
+| `./graph/prune` | 44609 | 45086 | 477 | termText +2503, readDeclared +938 |
+| `./graph/readiness` | 73245 | 73808 | 563 | termText +2503, readDeclared +938 |
+| `./policy` | 93324 | 93839 | 515 | termText +2511, readDeclared +942 |
+| `./operation` | 49094 | 49677 | 583 | termText +2509, readDeclared +938 |
+| `./syntax` | 96467 | 96831 | 364 | termText +2513, readDeclared +942 |
+| `./pairs` | 106361 | 106675 | 314 | termText +2519, readDeclared +942 |
+| `./temporal` | 172996 | 173416 | 420 | termText +2521, readDeclared +954 |
+| `./tooling` | 98479 | 99199 | 720 | termText +2513, loweredOption +1274 |
+| `./tooling/verify` | 231757 | 232100 | 343 | termText +2525, readDeclared +954 |
+| `./sql` | 121171 | 121686 | 515 | termText +2519, readDeclared +942 |
+| `./sql/stored` | 142224 | 142646 | 422 | termText +2519, readDeclared +942 |
+| `./sql/writer` | 112246 | 112899 | 653 | termText +2519, readDeclared +942 |
+| `./prove` | 186123 | 186485 | 362 | termText +2523, readDeclared +942 |
+| `./conformance` | 296909 | 297226 | 317 | termText +2529, readDeclared +954 |
+| `./build` | 77446 | 77908 | 462 | termText +2513, readDeclared +942 |
+| `./node` | 18989 | 19002 | 13 | loweredOption +207, termText +91 |
+| `./path` | 27558 | 27586 | 28 | loweredOption +207 |
+| `./expr` | 69392 | 69948 | 556 | termText +2509, readDeclared +938 |
+| `./transition` | 106687 | 107193 | 506 | termText +2519, readDeclared +942 |
+| `./eq` | 18597 | 18619 | 22 | loweredOption +207 |
+| `./str` | 11711 | 11727 | 16 | loweredOption +207 |
+| `./arr` | 62416 | 63015 | 599 | termText +2517, loweredOption +1272 |
+| `./change` | 68497 | 69146 | 649 | termText +2509, readDeclared +938 |
+| `./keyed` | 20413 | 20428 | 15 | loweredOption +207 |
+| `./kept` | 55345 | 55854 | 509 | termText +2511, readDeclared +938 |
+| `./key` | 50248 | 50284 | 36 | loweredOption +207 |
+| `./for` | 34311 | 34292 | -19 | loweredOption +207 |
+| `./rec` | 45535 | 45565 | 30 | loweredOption +207, termText +91 |
+| `./sets` | 41094 | 41949 | 855 | termText +2507, loweredOption +1274 |
+| `cold` | 70521 | 71212 | 691 | nested text and write classification |
+| `share` | 46044 | 46735 | 691 | nested text and write classification |
+| `path/rolldown` | 20077 | 20143 | 66 | nested text and write classification |
+| `path/esbuild` | 28665 | 28731 | 66 | nested text and write classification |
+| `compare/rolldown` | 45998 | 48036 | 2038 | nested text and write classification |
+| `compare/esbuild` | 54979 | 57056 | 2077 | nested text and write classification |
+| `step/rolldown` | 224466 | 226705 | 2239 | nested text and write classification |
+| `counter/rolldown` | 221013 | 223252 | 2239 | nested text and write classification |
+| `cart/rolldown` | 246901 | 248756 | 1855 | nested text and write classification |
+| `stepAlone/rolldown` | 52382 | 54778 | 2396 | nested text and write classification |
+| `stepAlone/esbuild` | 61024 | 63492 | 2468 | nested text and write classification |
+| `load/rolldown` | 95556 | 97667 | 2111 | nested text and write classification |
+| `load/esbuild` | 107416 | 109589 | 2173 | nested text and write classification |
+| `counterLoaded/rolldown` | 91382 | 93493 | 2111 | nested text and write classification |
+| `counterLoaded/esbuild` | 103222 | 105395 | 2173 | nested text and write classification |
+| `cartLowered/rolldown` | 38117 | 39513 | 1396 | nested text and write classification |
+| `cartLowered/esbuild` | 38884 | 40308 | 1424 | nested text and write classification |
+| `keyedCartLowered/rolldown` | 54883 | 56164 | 1281 | nested text and write classification |
+| `keyedCartLowered/esbuild` | 55821 | 57143 | 1322 | nested text and write classification |
+| `machine/rolldown` | 259070 | 261327 | 2257 | nested text and write classification |
+| `keyedStep/rolldown` | 267317 | 269172 | 1855 | nested text and write classification |
+| `judge/rolldown` | 153281 | 155284 | 2003 | nested text and write classification |
+| `judge/esbuild` | 414717 | 416783 | 2066 | nested text and write classification |
