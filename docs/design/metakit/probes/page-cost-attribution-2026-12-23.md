@@ -1,0 +1,139 @@
+# What the whole-entry pages run, 2026-12-23
+
+At `5860e47f8`, 50 whole-entry pages exceeded their Brotli ceilings in `scripts/test/metakitBudgets.test.ts`. Each page imports every export of one entry. The measurement is for that bundle. The source paths below explain the work behind the growth. Brotli compresses shared code together, so the bundle delta cannot be assigned byte for byte to individual modules.
+
+[Row 307](../decisions/307.md) asks which code can leave a page first. The whole-entry measurements and the smaller uses answer different questions. For example, the root exports the constructors for every kind of node, while a page that builds a literal needs only one. Retaining a module in the root gives no reason to add it to the literal's inventory.
+
+The baseline for row 307 C is `f0ab3a706`. For a page that was within budget then, check cumulative growth against that baseline, including the separate allowance for `./for`. For a page already over, judge the changes together. In either case the new limit is the measured size of the landing revision, without headroom.
+
+## Expressions and data
+
+| Entries | Cost and boundary |
+| --- | --- |
+| `.`, `./build`, `./node`, `./expr` | `nodeTree` and `nodeParts` check the provenance of child nodes and take the constructor's inputs once (`8db2a2cb8`). `Node.Opaque` in `node.ts` gives a caller a view and checks what the caller returns through `callerView` and `logicalDomain` (`e1a74ad2e`, `95df2673e`). The opaque constructor owns that work. A path can hash its own node without the general key reader (`68b25e7ad`). |
+| `./bool`, `./ord`, `./num`, `./opt`, `./str`, `./time`, `./for` | The builders accept terms and ordinary values. `ops/core` checks the term or takes a literal through `literalValue`. A caller can mutate an input after construction, so the copy belongs at construction. `a003f554e` removed the general parts reader from the data-literal path. |
+| `./eq`, `./arr`, `./rec` | `nodeText` and `ops/eq` read complete tables in row order. `ops/arr` and `ops/rec` must distinguish stored indexes from fields and take field descriptors once (`7c07b92c8`, `472e06b9d`, `ae802e6a4`). `loweredTable` lets a reader use a table without constructing its tree. |
+| `./fn`, `./operation`, `./policy` | `fnBuild` substitutes terms, `operationDefine` takes the operation signature and claims, and `policyMake` builds scoped terms. Checking descriptors and implementations where they enter prevents a caller changing a checked operation later (`cccc9ac0b`). Defining an operation needs its signature and the term constructors. Running it is a separate use. |
+| `./domain`, `./inspect` | `domain/decimal` and `domain/money` read numeric options through `optionReads` (`703557f56`). `inspect` reads domain annotations, expression refinements and field Schemas. Its distinction between a missing key and an admitted null depends on the Schema reader (`202b5bf86`). |
+| `./key`, `./address`, `./migration` | `keyCodec` takes wire data before decoding, and `address` uses its bounded segment reader (`f2d9fcf0e`). Checking canonical spelling requires the codec. `migrationRun` reads options and checks the resulting value. Supplied migration values are bound when crossing is requested (`1d44092ad`). |
+
+## Steps, storage and generated pages
+
+| Entries | Cost and boundary |
+| --- | --- |
+| `./transition`, `./machine`, `./interpreter` | A loaded step must keep its recorded checks through transforms (`ea76811c8`). `interpreterLoad` reads them through `listedChecks` and `loadedStages`. `transitionReassemble` compares them with live Schemas through `sameDuties`. Only the combination needs that comparison. `3b8da7166` split ordinary construction from reassembly. [Row 308](../decisions/308.md) identifies a further saving for machines that never combine the two. It requires changing how callers attach Schemas to a loaded step. |
+| `./compile`, `./compile/stored`, `./artifact`, `./syntax` | `compileRows` emits `indexedByField` to check that a lookup by field can use the table's index (`f149232ec`). Stored definitions must also preserve write checks and validate the artifact. `artifactDecode` captures receiver choices before decoding (`f0685e32c`). The syntax tests exercise the registry, round trip, fingerprint and evaluation of both terms, so decoding belongs there. |
+| `./lowered`, `./lowered/observed`, `./lowered/structured` | `loweredTable` supplies completeness and selector checks. Replay can reuse an index only if it matches the requested selector (`fd6b4016a`). Structured edits also require the matching declaration (`3d295f555`). [Row 309](../decisions/309.md) keeps the shared member order in `nodeOrder` off generated pages whose Schemas exclude sets. An unknown Schema cannot exclude them. |
+| `./kept`, `./aggregates`, `./aggregates/sql` | `keptTable` preserves explicit keys through edits and reordering (`38cdcbd33`, `6244b21ce`). Distinct values, joins and groups share scalar key rules (`631aff411`). `aggregatesRun` evaluates folds. The SQL entry also needs predicate rendering, including SQLite's treatment of unsettled values (`4f88b9313`). |
+| `./sql`, `./sql/stored`, `./graph/readiness` | SQL plans resolve column identity and bind related rows to a relation (`a8de383e1`, `f3f559f3e`). `sqlStoredCompile` also checks artifact evidence. `graph/readiness` lowers expressions to determine what SQL can answer. Keeping it separate lets callers match a graph without that lowering. |
+
+## Checks, evidence and diagnostics
+
+| Entries | Cost and boundary |
+| --- | --- |
+| `./graph`, `./graph/prune`, `./change`, `./pairs` | `graph/prune` rebuilds terms with the same checked constructors as other builders. `changePlan` uses path footprints to decide which changes matter (`842a5e03f`). `pairs` also dispatches both orders and compares the outcomes. A footprint alone cannot establish agreement. |
+| `./abstract`, `./prove`, `./conformance`, `./pass/laws` | `abstract/check` checks and replays the same goal (`6d5e1e810`). `prove/transition` must account for write preconditions in step order (`2cb4d0c89`, `6a4c4fede`). Conformance exports mutant equivalence, which uses the prover. `passes/laws` asks `comparedCases` whether every part of a claim was compared (`b4a8642f8`, `5a4995420`). It can distinguish an empty comparison from a success without calling the prover. |
+| `./tooling`, `./tooling/verify` | `toolingManifest` identifies artifacts and their definitions. The separate `toolingVerify` runs history, proof and temporal checks and scrubs witnesses. Manifest readers need the identities of those definitions without running their verifiers. |
+| `./history`, `./temporal`, `./vitest` | `historyPretty` and `temporalPretty` use the machine's value codecs to print even a failed check without exposing a secret. The matchers exercise those printers. `historyHidden`, `historyRedactedMarkers` and `historyEntryEncode` distinguish marker-shaped data from secrets and check what can be written (`188f37890`, `7a57e4c3c`). Bypassing the codecs for diagnostic output would break that guarantee. |
+
+### A remaining boundary in history
+
+`0284a5d7e` moved expression decoding out of `historySchema`. At the measured revision, `historyPretty.valuePrinter` still calls `getMachineCodecs` for its state and arm codecs. That function also constructs the recorded, authored, generated and witness schemas. Only `historyCodec` reads the resulting `historySchema` field. The full schema could be built at that read while keeping the shared secret-flow check and value codecs. The import graph still reaches `historyWire` through other readers. This is a candidate for a separate measurement, with no assumed byte saving.
+
+## Decision on measured costs
+
+The maintainer authorized documented adjustments on 2026-12-23. The two comparison builds use the same workspace toolchain, with each revision's published package built in isolation. The test is [metakitBudgets.test.ts](../../../../scripts/test/metakitBudgets.test.ts). The [last CI run before these reductions](https://github.com/doeixd/foldkit-plus/actions/runs/51497856407) reported 68 byte failures and no module failures. These tables record the new local measurements, not that CI run.
+
+We first tested which code could leave. The shared plain-record reader removed a module from twelve uses (`5860e47f8`). The expression prototype now takes the key reader it needs. Literal pages lost `foreignNames` and saved 1,927 minified bytes in Rolldown and 1,125 in esbuild (`a7bc716d7` versus `5860e47f8`). In `04df76424`, fixed-scale codecs go straight to the typed decimal reader. The domain entry still reaches `nodeOrder` through equality. Both loader examples lost `literalValue` because all bundle profiles require scalar literals. The module checks now enforce those removals.
+
+The adjustment sets 67 higher limits and five lower ones to the measured bytes. Two cold-step assertions share a test. Every other limit stays in place. If the shared costs shrink, lower the corresponding limits again. The recorded numbers do not justify carrying the same modules into another use.
+
+### Whole entries, Brotli bytes
+
+| Page | At `f0ab3a706` | Previous limit | Measured at `04df76424` | Change to limit |
+| --- | ---: | ---: | ---: | ---: |
+| `.` | 133746 | 127150 | 138389 | +11239 |
+| `./abstract` | 99709 | 94000 | 102763 | +8763 |
+| `./domain` | 37356 | 38046 | 36279 | -1767 |
+| `./aggregates` | 31861 | 29310 | 32774 | +3464 |
+| `./aggregates/sql` | 58180 | 61392 | 62155 | +763 |
+| `./artifact` | 117472 | 110520 | 123682 | +13162 |
+| `./fn` | 59808 | 56380 | 59191 | +2811 |
+| `./machine` | 127385 | 121470 | 130003 | +8533 |
+| `./history` | 163017 | 145890 | 174722 | +28832 |
+| `./migration` | 66478 | 65450 | 69205 | +3755 |
+| `./inspect` | 44612 | 46059 | 46538 | +479 |
+| `./interpreter` | 85941 | 77730 | 86032 | +8302 |
+| `./compile` | 80398 | 79130 | 84367 | +5237 |
+| `./compile/stored` | 84416 | 81630 | 89292 | +7662 |
+| `./pass/laws` | 6960 | 6400 | 6960 | +560 |
+| `./lowered` | 21146 | 19790 | 22936 | +3146 |
+| `./lowered/structured` | 4519 | 4070 | 4433 | +363 |
+| `./lowered/observed` | 11203 | 11550 | 12020 | +470 |
+| `./vitest` | 63935 | 46410 | 79957 | +33547 |
+| `./graph` | 63969 | 57720 | 61272 | +3552 |
+| `./graph/prune` | 46656 | 40560 | 43743 | +3183 |
+| `./graph/readiness` | 72695 | 65440 | 71002 | +5562 |
+| `./policy` | 88184 | 80900 | 89509 | +8609 |
+| `./operation` | 46650 | 41350 | 48690 | +7340 |
+| `./syntax` | 96350 | 87500 | 100797 | +13297 |
+| `./pairs` | 100629 | 97560 | 102657 | +5097 |
+| `./temporal` | 161366 | 147020 | 168876 | +21856 |
+| `./tooling` | 90950 | 88570 | 95062 | +6492 |
+| `./tooling/verify` | 217712 | 223563 | 226946 | +3383 |
+| `./sql` | 115632 | 110300 | 117200 | +6900 |
+| `./sql/stored` | 135602 | 127860 | 138217 | +10357 |
+| `./prove` | 177500 | 167000 | 181696 | +14696 |
+| `./conformance` | 281808 | 262670 | 292085 | +29415 |
+| `./build` | 73451 | 70340 | 73375 | +3035 |
+| `./node` | 14104 | 11250 | 18741 | +7491 |
+| `./expr` | 66709 | 58830 | 67376 | +8546 |
+| `./transition` | 100114 | 93990 | 102890 | +8900 |
+| `./bool` | 8045 | 7600 | 7853 | +253 |
+| `./eq` | 16833 | 16790 | 18493 | +1703 |
+| `./opt` | 8195 | 7800 | 9016 | +1216 |
+| `./ord` | 14886 | 14730 | 14757 | +27 |
+| `./num` | 9780 | 9330 | 9891 | +561 |
+| `./time` | 8974 | 8550 | 8812 | +262 |
+| `./str` | 10618 | 10440 | 11639 | +1199 |
+| `./arr` | 58000 | 56630 | 58788 | +2158 |
+| `./change` | 71297 | 63830 | 67675 | +3845 |
+| `./kept` | 53617 | 47470 | 53200 | +5730 |
+| `./key` | 45068 | 44670 | 47702 | +3032 |
+| `./address` | 32254 | 31930 | 32404 | +474 |
+| `./for` | 27768 | 29477 | 30425 | +948 |
+| `./rec` | 39707 | 41289 | 42252 | +963 |
+
+### Uses, minified bytes except cold and share
+
+| Page | At `f0ab3a706` | Previous limit | Measured at `04df76424` | Change to limit |
+| --- | ---: | ---: | ---: | ---: |
+| `cold` | 65815 | 65170 | 67045 | +1875 |
+| `share` | 41338 | 40290 | 42568 | +2278 |
+| `literal/rolldown` | 19171 | 18540 | 17626 | -914 |
+| `literal/esbuild` | 27713 | 26950 | 26926 | -24 |
+| `compare/rolldown` | 53081 | 37480 | 44988 | +7508 |
+| `compare/esbuild` | 62433 | 46680 | 53960 | +7280 |
+| `step/rolldown` | 212254 | 213110 | 214071 | +961 |
+| `counter/rolldown` | 209284 | 210110 | 210618 | +508 |
+| `cart/rolldown` | 232139 | 233060 | 235796 | +2736 |
+| `stepAlone/rolldown` | 53888 | 44960 | 51405 | +6445 |
+| `stepAlone/esbuild` | 62722 | 53920 | 60034 | +6114 |
+| `load/rolldown` | 94672 | 77610 | 94191 | +16581 |
+| `load/esbuild` | 106595 | 89600 | 106030 | +16430 |
+| `counterLoaded/rolldown` | 90939 | 73470 | 90017 | +16547 |
+| `counterLoaded/esbuild` | 102834 | 85420 | 101836 | +16416 |
+| `machine/rolldown` | 242098 | 236200 | 248771 | +12571 |
+| `keyedStep/rolldown` | 252080 | 252480 | 255904 | +3424 |
+| `judge/rolldown` | 159744 | 139590 | 147181 | +7591 |
+| `judge/esbuild` | 420789 | 405150 | 408271 | +3121 |
+| `operation/rolldown` | 78118 | 83416 | 83338 | -78 |
+| `operation/esbuild` | 338535 | 342813 | 342735 | -78 |
+
+`cold` is the Brotli size of decoding a stored state and running Add. `share` subtracts the Schema-only build. Both include the checks on transition inputs, output and recorded writes. The named usage limits apply independently to each bundler.
+
+- `compare`, `stepAlone` and `judge` share the evaluator's checks for held values, partial inputs and caller-supplied operations. `implementationTable` and `optionReads` verify what the reader is given. The evaluator must distinguish a complete list from a partial list before it can return an answer. Specializing the path reader remains a separate design problem.
+- `load` and `counterLoaded` also reconstruct checks through `loadedStages` and `listedChecks` (`ea76811c8`, `172d11f56`). Both must validate paths and per-write absence, even for a small machine. They stay free of Schema.
+- `step`, `counter`, `cart` and `keyedStep` preserve write duties, read indexes through `loweredTable` and restore storage under the selected write plan. The key on an explicit entry need not be the field value. The real-use growth in Rolldown is under 2% for each versus `f0ab3a706`.
+- `machine` still reaches `transitionReassemble` and `sameDuties` through `transitionPreserve` even without a loaded arm. This is a temporary cost until [row 308](../decisions/308.md) separates the APIs. Do not book its projected saving before measuring the replacement. [Row 309](../decisions/309.md) already lets compiled pages drop the set reader where the Schema rules out sets.
+- `operation` still validates a signature, but shares the definition error formatter. Keeping its limit separate from `literal` checks the combined cost of the specialized and general readers.
