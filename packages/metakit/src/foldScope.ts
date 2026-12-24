@@ -2,6 +2,14 @@
 import { Option } from 'effect'
 import { type Binder, ownBinder } from './nodeTree.js'
 
+/** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
+export const withoutEach = (env: unknown, binder: Binder): unknown => {
+  const { slot } = ownBinder(binder)
+  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, slot)) return env
+  const { [slot]: _, ...rest } = env as Record<PropertyKey, unknown>
+  return rest
+}
+
 /** The element a reader holds in `env` for `binder`, where it holds one. */
 export const held = (env: unknown, binder: Binder): Option.Option<unknown> => {
   const { slot } = ownBinder(binder)

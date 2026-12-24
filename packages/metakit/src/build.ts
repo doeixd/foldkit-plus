@@ -92,7 +92,13 @@ export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'
 export { isEffectCause, isEffectOption, isEffectRedacted } from './effectValue.js'
 export { isPlainObject } from './plain.js'
-export { ARRAY_INDEX } from './pathStore.js'
+export {
+  ARRAY_INDEX,
+  foldList,
+  isRecord as isRowObject,
+  partialListAt,
+  pinnedAt,
+} from './pathStore.js'
 export { readOf as pathReadOf, joinedReadForms, readForms } from './pathSchema.js'
 export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 export { askedAdmission as admission } from './transitionStep.js'

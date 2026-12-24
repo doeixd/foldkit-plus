@@ -82,7 +82,7 @@ export default [
     name: 'a fold over a held list that changes nothing does not return it',
     edits: [
       {
-        file: '../src/ops/rows.ts',
+        file: '../src/pathStore.ts',
         find: 'if (result === elements) return source',
         replace: '',
       },

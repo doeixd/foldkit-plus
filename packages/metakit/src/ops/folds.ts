@@ -19,7 +19,7 @@ import * as Node from '../node.js'
 import { kernelFold } from '../foldMade.js'
 import { readable } from '../path.js'
 import { putField } from '../putField.js'
-import { isHeldList, type HeldList } from '../pathStore.js'
+import { foldList, isRecord, pinnedAt, isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
 import { beforeWrite, givesStored, holdWrite } from '../writeHoldRun.js'
@@ -29,7 +29,6 @@ import type { ForeignImplementations } from './eval.js'
 import { applyForeign, EMPTY_FOREIGN, heldForeign } from '../implementationTable.js'
 import { partialRows } from './partialRows.js'
 import {
-  foldList,
   ambiguous,
   type Answers,
   answersBy,
@@ -39,9 +38,7 @@ import {
   Elements,
   elementsOf,
   indicesOf,
-  isRecord,
   passesOf,
-  pinnedAt,
 } from './rows.js'
 
 /**
@@ -63,7 +60,7 @@ const probe = (
   combine: Combine,
   fromPinned: FromPinned,
 ): Option.Option<unknown> => {
-  const pinned = pinnedAt(rows, list, node => Option.some(run(node, env)))
+  const pinned = pinnedAt(rows, list, pin => Option.some(run(pin.value, env)))
   if (Option.isNone(pinned)) return Option.none()
   const { pin, key } = pinned.value
   const one = Option.toArray(list.get(key))

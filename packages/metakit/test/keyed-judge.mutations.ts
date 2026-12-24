@@ -1,7 +1,7 @@
 // The judge over a partly known keyed list (W12 item 42 (e)).
 const partialRows = '../src/ops/partialRows.ts'
 const partial = '../src/ops/partial.ts'
-const rows = '../src/ops/rows.ts'
+const rows = '../src/pathStore.ts'
 const folds = '../src/ops/folds.ts'
 const evaluate = '../src/ops/eval.ts'
 

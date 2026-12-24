@@ -162,8 +162,8 @@ export default [
     edits: [
       {
         file: '../src/machineEachFold.ts',
-        find: '                    kept,\n                    admission,\n',
-        replace: '                    kept,\n                    undefined,\n',
+        find: '                kept,\n                admission,\n',
+        replace: '                kept,\n                undefined,\n',
       },
     ],
     tests,

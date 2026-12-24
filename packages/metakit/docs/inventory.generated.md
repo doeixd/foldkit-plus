@@ -418,6 +418,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `emitFieldsProblem` | const | formation rule: the judgement |
 | `evalNode` | const | boundary: reader |
 | `evaluateWith` | const | boundary: reader |
+| `foldList` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
@@ -427,6 +428,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isEffectRedacted` | const | boundary: reader |
 | `isExpr` | const | formation rule: the judgement |
 | `isPlainObject` | const | boundary: reader |
+| `isRowObject` | const | boundary: reader |
 | `joinedReadForms` | const | boundary: reader |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
@@ -438,7 +440,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `normalizeRead` | const | boundary: reader |
 | `nullWriteOf` | const | derived abstraction: absence read off a Schema |
 | `ownNode` | const | formation rule: the judgement |
+| `partialListAt` | const | boundary: reader |
 | `pathReadOf` | const | boundary: reader |
+| `pinnedAt` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readForms` | const | boundary: reader |
 | `readHeld` | const | boundary: reader |
@@ -1909,6 +1913,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `wellFormed` | const |
 | `withEach` | const |
 | `withRelated` | const |
+| `withoutEach` | const |
 
 ## `@doeixd/metakit/num`
 

@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../src/machineEachFold.ts',
-        find: '      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(before)]]',
+        find: '      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(source.get(key.value))]]',
         replace:
           '      if (Option.isSome(after)) return next.toArray().map(row => [row, undefined] as const)',
       },

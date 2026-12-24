@@ -38,8 +38,8 @@ export default [
   mutation(
     'an element is looked up by any binder',
     '../src/foldScope.ts',
-    'const { slot } = ownBinder(binder)',
-    'const { slot } = binder',
+    'const { slot } = ownBinder(binder)\n  return env',
+    'const { slot } = binder\n  return env',
   ),
   mutation(
     'an element is given to any binder',

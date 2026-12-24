@@ -20,7 +20,8 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'evaluation',
     keys: 'every kept proof (`proofKey`), a target identity (`Target.identity`) and the prepare reader`s evidence: what `evalNode` and partial evaluation answer',
-    roots: ['ops/eval.ts', 'ops/residualize.ts'],
+    // Folds dispatch through the node. Their implementations need not be imports of eval.
+    roots: ['ops/eval.ts', 'ops/residualize.ts', 'ops/folds.ts', 'machineEachFold.ts'],
     sites: ['evaluationVersion.ts#EVALUATION_VERSION'],
     history: [
       { version: '2', hash: '7709a15852e8e70c749849a8b01d96ce10abb5c19c64e2a6893b6c7d2d6f196a' },
@@ -484,6 +485,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Known-row folds now look up a pinned key before materializing the list. Missing and negated pins still stay open, and scans still use the same known rows.',
       },
+      { version: '31', hash: 'f820c0225008d7d24db61e44861a3621ae7c0100f2b3d97abddad953a959b2c4' },
     ],
   },
   {
@@ -1533,6 +1535,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The partial-list predicate is unchanged. A pinned lookup judges the same supplied row, and absent keys remain unknown.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '3a029321feb37f067e893b4800c89e338306c5dcf0d8f73777db0843a5427243',
+        unchanged:
+          'The evaluator now tracks the fold implementations called through nodes. Its version invalidates dependent proofs. The solver has the same rules.',
+      },
     ],
   },
   {
@@ -1635,6 +1643,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f8da962c2149770f62aff50c07c03a93973e8575f4f02ca9b7fca8a388b734ce',
         unchanged:
           "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
+      {
+        version: '+pairs@7',
+        hash: 'e3d88dd7700a1c54ff38c2e2f324961e42096abaea122e8e900884406a050140',
+        unchanged:
+          'The fold dependencies now belong to evaluation, whose version the pair check uses. Pair generation has not changed.',
       },
     ],
   },
@@ -2234,6 +2248,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '050edbddbc33a1574aac2715861271d1e4d19e258ca3605cb206d55b9222b43f',
         unchanged:
           'The partial-list refinement has the same runtime test. No generated code or page helper changed.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@3 4',
+        hash: '19ef483271523cb4c7d67bc254793fba311b222be7fcd9aabcebb9382c5ba232',
+        unchanged:
+          'The added evaluation roots account for shared fold code. Generated JavaScript still uses the same field check, scan and patch paths.',
       },
     ],
   },
@@ -2980,6 +3000,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same list completeness check precedes partial evaluation. No SQL operation or translation changed.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '0b780455f723579c994a191d6fb81874c5f829c2363b8042b8a38e97d7bcd374',
+        unchanged:
+          'Only the evaluator reads additional list representations. SQL still lowers the same rows and addressed predicates.',
+      },
     ],
   },
   {
@@ -3419,6 +3445,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '933b1f2b183de86336dde547c11c31d8362b256fb77989d2f7831af8a15adb7f',
         unchanged:
           'The judge uses the same pin and preserves open terms. Only the timing of reading the remaining rows changed.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'e2fb2da66dec506e7212221f98c417794d2d419eb75e75133fff44a1eacfa58f',
+        unchanged:
+          'The newly tracked fold implementations now belong to evaluation. Rewrites preserve the same fold terms and binder structure.',
       },
     ],
   },
@@ -4043,6 +4075,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a3f644877cbdfd5634acf231529a27ab0643d321496172e8bae991bdf816fdb5',
         unchanged:
           'The shared partial-list predicate tests the same frozen reader and completeness bit. A write still refuses an incomplete input.',
+      },
+      {
+        version: '2',
+        hash: '72be4f807940b967dc98ce3dd39a33a6d0b3922f698c64eb83886893bd9bfb48',
+        unchanged:
+          'Evaluation now covers the fold implementations the checker shares. The write check and its admitted targets are unchanged.',
       },
     ],
   },

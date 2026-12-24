@@ -179,6 +179,10 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
+| `foldList` | base | Rebuilds the index after a list fold or returns rows where explicit keys cannot be recovered. |
+| `isRowObject` | base | Tests whether a row is a non-null object outside an array, as a patch requires. |
+| `partialListAt` | base | Finds the partially held list a fold reads through a free path. |
+| `pinnedAt` | base | Resolves a fold's key constraint against the held list's field and key domain. |
 | `canonicalDistinctKey` | base | Gives the canonical tagged key for a `countDistinct` value (`null` when skipped, `Refusal` when invalid, or a tagged string), shared between `ops/folds.ts`, `ops/partialRows.ts`, and kept `countDistinct`. |
 | `caseProblem` | base | Says what is wrong with a `Match`'s case labels, as `Expr.match` checks them; a decoder applies the builder's check through it. |
 | `checkKindOfId` | base | Returns the `CheckKind` (`int`, `finite`, `noNul`) refined by a registered Schema check representation identity, or `Option.none()` for any other identity. |

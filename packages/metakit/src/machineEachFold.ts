@@ -22,12 +22,20 @@ import { duplicateKey } from './keyRow.js'
 import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import { ownFold } from './foldMade.js'
-import { withEach } from './foldScope.js'
+import { withEach, withoutEach } from './foldScope.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
 import { putField } from './putField.js'
-import { isPart } from './loweredTable.js'
-import { isHeldList, readAt, type HeldList } from './pathStore.js'
+import { listRows } from './loweredTable.js'
+import {
+  foldList,
+  isRecord,
+  pinnedAt,
+  partialListAt,
+  isHeldList,
+  readAt,
+  type HeldList,
+} from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
 import { Segment } from './storedPath.js'
@@ -99,17 +107,16 @@ export const wrapRefused = (refused: Refused): Node.Refusal =>
     { cause: refused },
   )
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-
-const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
-  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
-  const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
-  return rest
-}
-
-const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
-  isHeldList(source) ? source.toArray() : Array.isArray(source) ? source : undefined
+/** A negated pin addresses all the other rows. Do not evaluate its key as a single-row lookup. */
+const addressedKey = (
+  rows: Node.Rows,
+  list: HeldList,
+  valueOf: (node: Node.Node) => Option.Option<unknown>,
+) =>
+  Option.map(
+    pinnedAt(rows, list, pin => (pin.negated ? Option.none() : valueOf(pin.value))),
+    hit => hit.key,
+  )
 
 /** The refusal of a second row matching the key `element` holds, as a keyed list reads its key. */
 export const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal =>
@@ -187,19 +194,16 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
             return anyFold.evaluate(rows, source, env, run)
           }
           if (isHeldList(source)) {
-            const pin = source.pinOf(rows)
-            if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-              const key = source.keyOf(run(pin.value.value, env))
-              if (Option.isSome(key)) {
-                const found = source.get(key.value)
-                if (Option.isNone(found)) return false
-                return evalAddressedRow(rows, env, found.value, where.then, run, admission)
-              }
+            const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return false
+              return evalAddressedRow(rows, env, found.value, where.then, run, admission)
             }
           }
           if (source === null || source === undefined) return null
           if (Node.isRefusal(source)) return source
-          const elements = listElements(source)
+          const elements = listRows(source)
           if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
           let matched: unknown
           let matchCount = 0
@@ -239,40 +243,31 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           const outer = withoutEach(partialEnv, rows.binder)
           const sourceValue = reader.known(source)
           const kept = (): T => reader.kept(rows, source, outer)
-          const heldList: HeldList | undefined = Option.isSome(sourceValue)
-            ? isHeldList(sourceValue.value)
-              ? sourceValue.value
-              : undefined
-            : Node.$is('Path')(sourceNode) && sourceNode.bound === undefined
-              ? Option.getOrUndefined(Option.filter(lookup(sourceNode), isPart))
-              : undefined
-          if (heldList !== undefined) {
-            const pin = heldList.pinOf(rows)
-            if (Option.isSome(pin) && pin.value.field === heldList.keyField && !pin.value.negated) {
-              const pinVal = reader.known(reader.judge(pin.value.value, outer))
-              if (Option.isSome(pinVal)) {
-                const key = heldList.keyOf(pinVal.value)
-                if (Option.isSome(key)) {
-                  const found = heldList.get(key.value)
-                  if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
-                  return judgeAddressedRow(
-                    rows,
-                    outer,
-                    found.value,
-                    where.then,
-                    reader,
-                    kept,
-                    admission,
-                  )
-                }
-              }
+          const held = Option.isSome(sourceValue)
+            ? Option.filter(sourceValue, isHeldList)
+            : partialListAt(sourceNode, lookup)
+          if (Option.isSome(held)) {
+            const list = held.value
+            const key = addressedKey(rows, list, node => reader.known(reader.judge(node, outer)))
+            if (Option.isSome(key)) {
+              const found = list.get(key.value)
+              if (Option.isNone(found)) return list.whole ? reader.value(false) : kept()
+              return judgeAddressedRow(
+                rows,
+                outer,
+                found.value,
+                where.then,
+                reader,
+                kept,
+                admission,
+              )
             }
           }
           if (Option.isNone(sourceValue)) return kept()
           const rawSource = sourceValue.value
           if (rawSource === null || rawSource === undefined) return reader.value(null)
           if (Node.isRefusal(rawSource)) return reader.value(rawSource)
-          const elements = listElements(rawSource)
+          const elements = listRows(rawSource)
           if (elements === undefined) {
             return reader.value(Node.illTyped('rows.any', 'a list', rawSource))
           }
@@ -577,21 +572,18 @@ export const eachPatchFold = (
         id: 'patch' as const,
         evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
           if (isHeldList(source)) {
-            const pin = source.pinOf(rows)
-            if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-              const key = source.keyOf(run(pin.value.value, env))
-              if (Option.isSome(key)) {
-                const found = source.get(key.value)
-                if (Option.isNone(found)) return source
-                const next = patchElement(found.value, env, rows, run)
-                if (Node.isRefusal(next)) return next
-                return next === found.value ? source : source.replace(key.value, next)
-              }
+            const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return source
+              const next = patchElement(found.value, env, rows, run)
+              if (Node.isRefusal(next)) return next
+              return next === found.value ? source : source.replace(key.value, next)
             }
           }
           if (source === null || source === undefined) return null
           if (Node.isRefusal(source)) return source
-          const elements = listElements(source)
+          const elements = listRows(source)
           if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
           const where = Option.getOrUndefined(rows.where)
           let changed = false
@@ -610,7 +602,7 @@ export const eachPatchFold = (
             out.push(next)
           }
           if (!changed) return source
-          return isHeldList(source) ? source.rebuild(out) : out
+          return foldList(source, elements, out)
         },
         judge: patchFold.judge,
       },
@@ -649,16 +641,14 @@ const changedRows = (
   run: Node.Evaluate,
 ): ReadonlyArray<readonly [row: unknown, before: unknown]> => {
   if (isHeldList(source) && isHeldList(next)) {
-    const pin = source.pinOf(rows)
-    if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
-      const key = source.keyOf(run(pin.value.value, env))
-      const after = Option.flatMap(key, found => next.get(found))
-      const before = Option.flatMap(key, found => source.get(found))
-      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(before)]]
+    const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+    if (Option.isSome(key)) {
+      const after = next.get(key.value)
+      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(source.get(key.value))]]
     }
   }
-  const before = listElements(source) ?? []
-  const after = listElements(next) ?? []
+  const before = listRows(source) ?? []
+  const after = listRows(next) ?? []
   return after.flatMap((row, index) =>
     row === before[index] ? [] : [[row, before[index]] as const],
   )

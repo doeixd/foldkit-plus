@@ -11,9 +11,18 @@ import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
-import { isHeldList, isTable, listAt, listRows, type TableReader } from './loweredTable.js'
+import {
+  foldedRows,
+  isPart,
+  readerOf,
+  isHeldList,
+  isTable,
+  listAt,
+  listRows,
+  type TableReader,
+} from './loweredTable.js'
 import { HeldListId, isRefusal, readable, Refusal } from './nodeOps.js'
-import type { Rows } from './nodeTree.js'
+import type { Node, PathNode, Rows } from './nodeTree.js'
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps
 // off: a step's writes and `Written` stage call them too, after a trap may have swapped a global.
@@ -91,6 +100,48 @@ export const editTable = (reader: TableReader, edit: () => unknown): unknown => 
 }
 
 export { isHeldList }
+
+/** A possible record row. Class instances qualify, arrays and functions do not. */
+export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
+  value !== null && typeof value === 'object' && !isArray(value)
+
+/** A list-producing fold keeps the source index and its selector, even at an array path. */
+export const foldList = (
+  source: unknown,
+  elements: ReadonlyArray<unknown>,
+  result: unknown,
+): unknown => {
+  if (!isTable(source) || !isArray(result)) return result
+  if (result === elements) return source
+  const reader = readerOf(source)!
+  return editTable(reader, () => foldedRows(reader, source, result))
+}
+
+/**
+ * The key `rows`'s test pins on `list` and the pin: its value is read by
+ * `valueOf` (evaluated, or judged and known), and none where the test pins no
+ * key, pins another field, or the value is no key a row may hold. Both
+ * evaluation and the judge of a partly known list find the row through it.
+ */
+export const pinnedAt = (
+  rows: Rows,
+  list: HeldList,
+  valueOf: (pin: Pin) => Option.Option<unknown>,
+): Option.Option<{ readonly pin: Pin; readonly key: unknown }> =>
+  Option.flatMap(list.pinOf(rows), pin =>
+    pin.field !== list.keyField
+      ? Option.none()
+      : Option.flatMap(valueOf(pin), value => Option.map(list.keyOf(value), key => ({ pin, key }))),
+  )
+
+/** The rows the environment holds of the list `source` reads, where it is a path to a list it holds in part. */
+export const partialListAt = (
+  source: Node,
+  lookup: (path: PathNode) => Option.Option<unknown>,
+): Option.Option<HeldList> => {
+  if (source._tag !== 'Path' || source.bound !== undefined) return Option.none()
+  return Option.filter(lookup(source), isPart)
+}
 
 /** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
 export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>

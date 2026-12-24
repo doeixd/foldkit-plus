@@ -4,28 +4,15 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
-import { foldedRows, isPart, isTable, readerOf } from '../loweredTable.js'
+import { isPart } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
-import type { Pin } from '../keyedPin.js'
-import { editTable, type HeldList, rowsOf } from '../pathStore.js'
+import { isRecord, rowsOf } from '../pathStore.js'
 import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
-
-/** A list-producing fold keeps the source index and its selector, even at an array path. */
-export const foldList = (
-  source: unknown,
-  elements: ReadonlyArray<unknown>,
-  result: unknown,
-): unknown => {
-  if (!isTable(source) || !Array.isArray(result)) return result
-  if (result === elements) return source
-  const reader = readerOf(source)!
-  return editTable(reader, () => foldedRows(reader, source, result))
-}
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
 export type Elements = Data.TaggedEnum<{
@@ -46,9 +33,6 @@ export const ambiguous = (rows: Node.Rows): Node.Refusal =>
     at: at(rows),
     detail: 'expected at most one matching row, found more than one',
   })
-
-export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /**
  * The elements of `rows` from the value of its source: a list, or the row
@@ -96,25 +80,6 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
     },
   })
 }
-
-/**
- * The key `rows`'s test pins on `list` and the pin: its value is read by
- * `valueOf` (evaluated, or judged and known), and none where the test pins no
- * key, pins another field, or the value is no key a row may hold. Both
- * evaluation and the judge of a partly known list find the row through it.
- */
-export const pinnedAt = (
-  rows: Node.Rows,
-  list: HeldList,
-  valueOf: (node: Node.Node) => Option.Option<unknown>,
-): Option.Option<{ readonly pin: Pin; readonly key: unknown }> =>
-  Option.flatMap(list.pinOf(rows), pin =>
-    pin.field !== list.keyField
-      ? Option.none()
-      : Option.flatMap(valueOf(pin.value), value =>
-          Option.map(list.keyOf(value), key => ({ pin, key })),
-        ),
-  )
 
 /** What the body gives for element `index`, asked only when the fold needs it. */
 export interface Answers {

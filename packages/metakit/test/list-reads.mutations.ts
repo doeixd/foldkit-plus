@@ -13,7 +13,7 @@ export default [
   ),
   change(
     'a filtered list loses its index',
-    'ops/rows',
+    'pathStore',
     'return editTable(reader, () => foldedRows(reader, source, result))',
     'return result',
   ),

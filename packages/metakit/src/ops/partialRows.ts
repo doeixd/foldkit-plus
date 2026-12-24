@@ -8,9 +8,10 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import { isPart, isTable } from '../loweredTable.js'
+import { withoutEach } from '../foldScope.js'
+import { isTable } from '../loweredTable.js'
 import { readHeld } from '../nodeText.js'
-import { type HeldList, readable } from '../pathStore.js'
+import { foldList, isRecord, partialListAt, pinnedAt, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
@@ -18,16 +19,13 @@ import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { Authentic } from '../made.js'
 import { cannotRefuse } from './kind.js'
 import {
-  foldList,
   ambiguous,
   at,
   canonicalDistinctKey,
   type Combine,
   Elements,
   elementsOf,
-  isRecord,
   passing,
-  pinnedAt,
 } from './rows.js'
 
 const containsRelated = (node: Node.Node): boolean =>
@@ -61,22 +59,6 @@ const isAtomic = (value: unknown): boolean => {
   }
   return !isTable(value) && !(value instanceof Set) && !isPlainObject(value)
 }
-
-/** `env` without the element `binder` holds, which inside the fold's own body is that body's element. */
-const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
-  if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env
-  const { [binder.slot]: _, ...rest } = env as Record<PropertyKey, unknown>
-  return rest
-}
-
-/** The rows the environment holds of the list `source` reads, where it is a path to a list it holds in part. */
-const partialListAt = (
-  source: Node.Node,
-  lookup: (path: Node.PathNode) => Option.Option<unknown>,
-): Option.Option<HeldList> =>
-  Node.$is('Path')(source) && source.bound === undefined
-    ? Option.filter(lookup(source), isPart)
-    : Option.none()
 
 /**
  * An answer some held element's test gives that decides the fold whatever
@@ -145,7 +127,7 @@ export const partialRows = <T>(
   const pinned =
     pinnable && Option.isSome(knownRows)
       ? Option.map(
-          pinnedAt(rows, knownRows.value, node => reader.known(reader.judge(node, outer))),
+          pinnedAt(rows, knownRows.value, pin => reader.known(reader.judge(pin.value, outer))),
           ({ pin, key }) => ({ pin, row: knownRows.value.get(key) }),
         )
       : Option.none()
