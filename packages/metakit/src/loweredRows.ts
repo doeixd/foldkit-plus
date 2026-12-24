@@ -33,6 +33,7 @@ import {
   isPart,
   listAt,
   listRows,
+  wholeRows,
   PARTIAL_LIST,
   readerOf,
   setTableBuilder,
@@ -52,8 +53,8 @@ import {
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
   if (source === null || source === undefined) return null
-  if (isPart(source)) throw new Refusal('unsupported', `rows.${id}`, PARTIAL_LIST)
-  const items = listRows(source)
+  const items = wholeRows(source)
+  if (typeof items === 'string') throw new Refusal('unsupported', `rows.${id}`, items)
   if (items === undefined) throw ill(`rows.${id}`, 'a list', source)
   return items
 }

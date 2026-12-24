@@ -3,7 +3,7 @@
  * operations (`rec.ts`, `recGet.ts`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import type { FieldSpec } from '../loweredFields.js'
+import type { FieldSpec } from '../loweredTable.js'
 import { absenceOf } from '../absence.js'
 import { mayHold } from '../mayHold.js'
 import { carriedRecords, wrapOver } from './core.js'

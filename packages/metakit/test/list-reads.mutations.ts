@@ -39,7 +39,7 @@ export default [
   change(
     'a lowered fold counts a partial source',
     'loweredRows',
-    "if (isPart(source)) throw new Refusal('unsupported', `rows.${id}`, PARTIAL_LIST)",
+    "if (typeof items === 'string') throw new Refusal('unsupported', `rows.${id}`, items)",
   ),
   change(
     'a lowered path treats known rows as positions',

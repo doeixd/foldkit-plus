@@ -12,7 +12,7 @@ import type { Refusal } from './nodeOps.js'
 import type { SelectorShape } from './keySelection.js'
 import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
-import { facts, hasOwn, isArray, isInteger, marks } from './platform.js'
+import { add, dataOf, scratch, facts, hasOwn, isArray, isInteger, marks } from './platform.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
@@ -219,3 +219,64 @@ export const candidateMatch = <A extends boolean | null>(
 }
 
 export const PARTIAL_LIST = 'a list held in part'
+
+/** Read a whole list or give the reason its rows cannot be used. */
+export const wholeRows = (value: unknown) => {
+  if (isPart(value)) return PARTIAL_LIST
+  if (claimsList(value)) return LIST_NOT_MADE_HERE
+  return listRows(value)
+}
+
+/** A field of a `rec.make`: its name, whether an `Option` holds it, and whether a null leaves its key out. */
+export type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
+
+interface Field {
+  readonly tuple: FieldSpec
+  /** Only the original tuple can carry the declaration's hold. */
+  readonly original: object
+}
+
+type Operation = 'arr.append' | 'rec.make'
+
+const invalid = (at: Operation, detail?: string) =>
+  ({
+    ok: false,
+    error: {
+      reason: detail === undefined ? 'ill-typed' : 'unsupported',
+      at,
+      detail: detail ?? 'expected a field per value',
+    },
+  }) as const
+
+/** Snapshot positions and data properties once. Errors carry no input for a formatter to read again. */
+export const readFields = (input: unknown, op: Operation, count: number) => {
+  try {
+    const rows = wholeRows(input)
+    if (typeof rows === 'string') return invalid(op, rows)
+    if (rows === undefined || dataOf(rows, 'length') !== count) return invalid(op)
+    const fields = scratch<Field>()
+    for (let i = 0; i < count; i++) {
+      const original = dataOf(rows, i)
+      if (typeof original !== 'object' || original === null) return invalid(op)
+      const field = wholeRows(original)
+      if (typeof field === 'string') return invalid(op, field)
+      if (field === undefined) return invalid(op)
+      const size = dataOf(field, 'length')
+      const name = dataOf(field, 0)
+      const option = dataOf(field, 1)
+      if (typeof name !== 'string' || typeof option !== 'boolean') return invalid(op)
+      if (size === 2) {
+        add(fields, { original, tuple: [name, option] })
+      } else {
+        if (size !== 3 || op !== 'rec.make') return invalid(op)
+        const omit = dataOf(field, 2)
+        if (typeof omit !== 'boolean') return invalid(op)
+        add(fields, { original, tuple: [name, option, omit] })
+      }
+    }
+    return { ok: true, fields } as const
+  } catch {
+    // A revoked proxy or throwing descriptor trap has no readable field list.
+    return invalid(op)
+  }
+}

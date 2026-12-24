@@ -6,6 +6,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import { fieldSpec } from '../src/ops/recSchema.js'
 import { Arr, Sets } from '@doeixd/metakit'
 import { makeOp } from '../src/ops/rec.js'
+import { TableId } from '../src/loweredTable.js'
 import { appendOp } from '../src/ops/arrOps.js'
 
 const table = (rows: ReadonlyArray<unknown>) =>
@@ -75,4 +76,19 @@ it('rejects sparse or accessor-backed field lists without a read', () => {
     expect(() => Lowered.record(fields, 1)).toThrow(Lowered.Refusal)
   }
   expect(reads).toBe(0)
+})
+
+it('refuses a foreign list claim at either level and at a fold', () => {
+  const tuple = ['n', false]
+  const marked = Object.assign([tuple], { [TableId]: true })
+  const inner = Object.assign([...tuple], { [TableId]: true })
+  for (const fields of [marked, [inner]]) {
+    expect(makeOp.evaluate([fields, 1])).toMatchObject({ reason: 'unsupported' })
+    expect(() => Lowered.record(fields, 1)).toThrow(
+      expect.objectContaining({ reason: 'unsupported' }),
+    )
+  }
+  expect(() => Lowered.rows('count', marked)).toThrow(
+    expect.objectContaining({ reason: 'unsupported' }),
+  )
 })

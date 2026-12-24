@@ -23,7 +23,7 @@ import {
   useStructured,
   type Scope,
 } from './compileScope.js'
-import { type FieldSpec, readFields } from './loweredFields.js'
+import { type FieldSpec, readFields } from './loweredTable.js'
 import { type FieldHoldMeta, readFieldHold } from './fieldHold.js'
 import { readSelectorShape, sameSelector } from './keyRow.js'
 import type { StructuredKey } from './keySelection.js'
@@ -158,7 +158,10 @@ const fieldSpec = (
   if (!Node.$is('Lit')(node)) return undefined
   const read = readFields(node.value, op, count)
   if (!read.ok) return undefined
-  return read.fields.map(({ tuple, original }) => ({ tuple, hold: readFieldHold(original) }))
+  return Array.from(read.fields, ({ tuple, original }) => ({
+    tuple,
+    hold: readFieldHold(original),
+  }))
 }
 
 const specMarksOptionField = (

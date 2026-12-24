@@ -7,8 +7,15 @@
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
-import { readFields } from '../loweredFields.js'
-import { isList, isTable, isPart, PARTIAL_LIST, readerOf, listRows } from '../loweredTable.js'
+import {
+  readFields,
+  isList,
+  isTable,
+  isPart,
+  PARTIAL_LIST,
+  readerOf,
+  listRows,
+} from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'

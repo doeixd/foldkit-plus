@@ -2,8 +2,15 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import { readFields } from './loweredFields.js'
-import { isTable, readerOf, candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
+import {
+  readFields,
+  isTable,
+  readerOf,
+  candidateMatch,
+  isList,
+  isPart,
+  PARTIAL_LIST,
+} from './loweredTable.js'
 import { pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'

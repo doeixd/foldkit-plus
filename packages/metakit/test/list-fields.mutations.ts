@@ -6,31 +6,32 @@ const change = (name: string, file: string, find: string, replace = '') => ({
 
 export default [
   change(
+    'a foreign list claim passes as an array',
+    'loweredTable',
+    'if (claimsList(value)) return LIST_NOT_MADE_HERE',
+  ),
+  change(
     'the outer list must be an array',
-    'loweredFields',
-    'const rows = listRows(input)',
+    'loweredTable',
+    'const rows = wholeRows(input)',
     'const rows = Array.isArray(input) ? input : undefined',
   ),
   change(
     'a field tuple must be an array',
-    'loweredFields',
-    'const field = listRows(original)',
+    'loweredTable',
+    'const field = wholeRows(original)',
     'const field = Array.isArray(original) ? original : undefined',
   ),
   change(
     'append accepts an omission bit',
-    'loweredFields',
+    'loweredTable',
     "size !== 3 || op !== 'rec.make'",
     'size !== 3',
   ),
-  change(
-    'partial fields are complete',
-    'loweredFields',
-    'if (isPart(input)) return unsupported(op, PARTIAL_LIST)',
-  ),
+  change('partial fields are complete', 'loweredTable', 'if (isPart(value)) return PARTIAL_LIST'),
   change(
     'a field accessor runs',
-    'loweredFields',
+    'loweredTable',
     'const name = dataOf(field, 0)',
     'const name = field[0]',
   ),

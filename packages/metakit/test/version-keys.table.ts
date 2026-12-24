@@ -448,6 +448,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '28', hash: '0d9a1eb1c06f0429bbf766655ba42e0dc46aec95ae6b83d11a1f2346114e2a60' },
       { version: '29', hash: '0ec7b6127d26274d3b572f80abd0767e117b1a7471622189936d35aabb1d4ecf' },
       { version: '30', hash: '12a0349afe6460fc292815b0616b8531e72738d21b968f02b420175885e8c819' },
+      {
+        version: '30',
+        hash: 'f50fa3b80a354bb58293852b2064b05a05e4bffa2d58d08a3fc07f7a4db0faf1',
+        unchanged:
+          'The same outer list and inner tuples are admitted. Evaluation still rejects partial and foreign lists before reading fields.',
+      },
     ],
   },
   {
@@ -1467,6 +1473,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The move fallback preserves all rows and their keys. The prover still reasons over the same row permutation.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '61fae3e74e8c779b490f6868fe2479b7bf4493faab60bef0b922e42b911189eb',
+        unchanged:
+          'The shared list check changes only the handling of unrecognized table marks by a page runtime. The prover uses the same field meanings.',
+      },
     ],
   },
   {
@@ -2140,6 +2152,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@16 metakit/lowered-structured@2 4',
         hash: 'd061864cfe2225b087153984068dfa8019e18b188b9c169989353549f603d3cd',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@17 metakit/lowered-structured@2 4',
+        hash: '200945824b798f05cae1ea83e332306a6912a3a21897d17a47e3d3ea704aaca3',
       },
     ],
   },
@@ -2856,6 +2872,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The evaluator now moves rows in page tables. SQL has no such in-memory indexes.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '83f4e152f24e7f5078b19b40c2c712b19f80bad4e94902a094e7da963714f63e',
+        unchanged:
+          'The field reader still captures the original tuples. SQL compilation reads the same names and flags.',
+      },
     ],
   },
   {
@@ -3265,6 +3287,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '597befd7b87c2bf05fa51e3aa8ad895b0ccad50d72b633558a461f57ab4090e0',
         unchanged:
           'The same position and replacement are evaluated. Evaluation version 29 covers updates to the table index.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '8c690b78a81e761c19f5dca20e998ab353ecfcb0166d424973ccdf43c1640df5',
+        unchanged:
+          'The list check moves to the table reader. Record arguments and their rewrite rules are unchanged.',
       },
     ],
   },
@@ -3859,6 +3887,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '68536bfd02642e668a25d537037b5140e0741c95af75f1ea2fdf686500addd71',
         unchanged:
           'Moving an existing row changes its position only. No new row or field needs a hold.',
+      },
+      {
+        version: '2',
+        hash: '1af6c3595ee3c1cb8c72c25b2bde6cfb54660440c04fe3d5bdacff4e55271c9b',
+        unchanged:
+          'Field holds are looked up on the original tuple. The scratch list is consumed directly after the same validation.',
       },
     ],
   },

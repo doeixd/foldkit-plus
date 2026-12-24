@@ -266,7 +266,7 @@ export default [
     name: 'M4: compileNode fieldSpec rejects omitNull: true',
     edits: [
       {
-        file: '../src/loweredFields.ts',
+        file: '../src/loweredTable.ts',
         find: "        if (typeof omit !== 'boolean') return invalid(op)",
         replace: '        if (omit !== false) return invalid(op)',
       },
@@ -509,7 +509,7 @@ export default [
     name: 'R2-3: the shared field reader leaks a descriptor exception',
     edits: [
       {
-        file: '../src/loweredFields.ts',
+        file: '../src/loweredTable.ts',
         find: '  } catch {\n    // A revoked proxy or throwing descriptor trap has no readable field list.\n    return invalid(op)\n  }',
         replace: '  } catch (error) {\n    throw error\n  }',
       },
