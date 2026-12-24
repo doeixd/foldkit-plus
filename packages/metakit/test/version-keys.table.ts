@@ -486,6 +486,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'Known-row folds now look up a pinned key before materializing the list. Missing and negated pins still stay open, and scans still use the same known rows.',
       },
       { version: '31', hash: 'f820c0225008d7d24db61e44861a3621ae7c0100f2b3d97abddad953a959b2c4' },
+      {
+        version: '31',
+        hash: 'eb02b8d0f080f335ddfe0a9bdf5eb8316055b41552ab474cf95c1ef5bb05d3cd',
+        unchanged:
+          'Set canonicalization compacts the same sorted copy in place. It still compares every adjacent pair, reports symbol conflicts and keeps the first representative.',
+      },
     ],
   },
   {

@@ -17,7 +17,6 @@ import {
 import { optionOf } from './loweredOption.js'
 import { listRows } from './loweredTable.js'
 import {
-  append,
   asText,
   codeAt,
   dateTime,
@@ -259,10 +258,14 @@ export const scalarSet = <T extends number | string>(items: ReadonlyArray<T>): R
  */
 export const canonicalizeSet = <T>(items: ArrayLike<T>, apart: () => void): ReadonlyArray<T> => {
   const sorted = sort(listOf(items), compareCanonical)
-  const out: Array<T> = []
-  for (let at = 0; at < sorted.length; at++) {
-    if (at === 0 || compareCanonical(sorted[at - 1], sorted[at]) !== 0) append(out, sorted[at])
-    else if (apartWithin(sorted[at - 1], sorted[at], undefined)) apart()
+  // listOf owns every slot, so moving a survivor never calls an inherited setter.
+  let removed = 0
+  for (let at = 1; at < sorted.length; at++) {
+    if (compareCanonical(sorted[at - 1], sorted[at]) === 0) {
+      if (apartWithin(sorted[at - 1], sorted[at], undefined)) apart()
+      removed++
+    } else if (removed > 0) sorted[at - removed] = sorted[at]!
   }
-  return out
+  sorted.length -= removed
+  return sorted
 }

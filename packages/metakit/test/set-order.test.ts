@@ -12,7 +12,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import { read as mirrorRead, same as mirrorSame } from '../src/loweredBase.js'
 import { equalityRefusal } from '../src/loweredScreen.js'
 import { sets } from '../src/loweredSets.js'
-import { compareCanonical, UNORDERED_MEMBER } from '../src/nodeOrder.js'
+import { canonicalizeSet, compareCanonical, UNORDERED_MEMBER } from '../src/nodeOrder.js'
 import { readValue, refusedForEquality, same, textIdentity } from '../src/nodeText.js'
 
 const decimal = BigDecimal.fromStringUnsafe
@@ -191,6 +191,30 @@ describe('a set is one value whatever order its members were added in', () => {
   it('keeps the first given of two members that are one', () => {
     expect(readValue(new Set([decimal('1.0'), decimal('1')]))).toEqual([decimal('1.0')])
     expect(readValue(new Set([decimal('1'), decimal('1.0')]))).toEqual([decimal('1')])
+  })
+
+  it('keeps the first representative of every run and detects conflicts late in a run', () => {
+    const link = Symbol()
+    const first = { id: 1, [link]: 'a' }
+    const next = { id: 2 }
+    const last = { id: 3 }
+    const items = Object.freeze([
+      next,
+      first,
+      { ...first },
+      last,
+      { ...next },
+      { ...first, [link]: 'b' },
+    ])
+    let conflicts = 0
+    const rows = canonicalizeSet(items, () => {
+      conflicts++
+    })
+    expect(conflicts).toBe(1)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toBe(first)
+    expect(rows[1]).toBe(next)
+    expect(rows[2]).toBe(last)
   })
 
   it.each(unordered())(

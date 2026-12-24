@@ -38,6 +38,14 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  one('skips shifting survivors', order, 'if (removed > 0)', 'if (removed < 0)'),
+  one('keeps a stale tail', order, 'sorted.length -= removed', 'sorted.length -= 0'),
+  one(
+    'misses later conflicts',
+    order,
+    'if (apartWithin(sorted[at - 1]',
+    'if (removed === 0 && apartWithin(sorted[at - 1]',
+  ),
   ...compared,
   one('a DateTime has no order', order, '      : scalar(9, instant)', '      : UNORDERED'),
   one(
