@@ -299,6 +299,9 @@ export const roles = {
   'key.ts': 'reader',
   'keyAdmission.ts': 'reader',
   'keyCodec.ts': 'reader',
+  'collectionOrigin.ts': 'shared',
+  'keyDeclaration.ts': 'value',
+  'keyFields.ts': 'value',
   // The functions a structured key carries into a step, which call only captured built-ins (row 245).
   'keyRow.ts': 'shared',
   'keySelection.ts': 'shared',

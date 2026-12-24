@@ -11,13 +11,14 @@ import { rowKey } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
 import { isRefusal } from './nodeOps.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
+import { keyedInfoOf, historySetOf } from './collectionOrigin.js'
+import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { collectRedactedPaths, isRedactedTarget, nodeReadsRedacted } from './redactedFlow.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { classFields, mapOf } from './wholeCheckForms.js'
 import { mergeUnionMatches } from './historyEscape.js'
 import {
   HistoryEncodeError,
@@ -196,15 +197,7 @@ const keyedBranchesForField = (
     if (Option.isSome(keyed) && keyed.value.field === keyField) {
       const rowAst = keyed.value.list.rest[0]
       if (rowAst === undefined) continue
-      const meta =
-        SchemaAST.isDeclaration(branch) &&
-        branch.annotations !== undefined &&
-        Object.hasOwn(branch.annotations, KEYED_ANNOTATION_KEY)
-          ? (branch.annotations[KEYED_ANNOTATION_KEY] as
-              | { readonly structured?: StructuredKey }
-              | undefined)
-          : undefined
-      const structured = meta?.structured
+      const structured = keyedInfoOf(branch)?.structured
       const keyFields = new Set(structured !== undefined ? structured.fields : [keyField])
       const keyAst = structured === undefined ? childFieldAst(rowAst, keyField) : undefined
       out.push({ field: keyField, rowAst, structured, keyFields, keyAst })
@@ -252,11 +245,7 @@ const hasCollectionBranch = (ast: SchemaAST.AST): boolean =>
     branch =>
       SchemaAST.isArrays(branch) ||
       Option.isSome(keyedListOf(branch)) ||
-      (SchemaAST.isDeclaration(branch) &&
-        ((branch.annotations !== undefined &&
-          Object.hasOwn(branch.annotations, SET_ANNOTATION_KEY) &&
-          Option.isSome(setListOf(branch))) ||
-          representationOf(branch) === 'effect/schema/ReadonlySet')),
+      historySetOf(branch) !== undefined,
   )
 
 /** Resolve the Schema AST at `path` under `stateAst`, returning `undefined` if any segment is invalid. */

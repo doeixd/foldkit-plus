@@ -467,8 +467,8 @@ export default [
     edits: [
       {
         file: '../src/historyRedactedMarkers.ts',
-        find: `    representationOf(ast) === 'effect/schema/ReadonlySet' &&`,
-        replace: `    false && representationOf(ast) === 'effect/schema/ReadonlySet' &&`,
+        find: `!set.declared && SchemaAST.isDeclaration(ast)`,
+        replace: `false && !set.declared && SchemaAST.isDeclaration(ast)`,
       },
     ],
     tests,

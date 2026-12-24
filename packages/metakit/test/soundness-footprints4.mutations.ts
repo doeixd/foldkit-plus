@@ -11,7 +11,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  // H1: footprintWalk.ts & ops/reads.ts (Arr.with key-field reads and inner key-changing patches)
+  // H1: keyFields.ts, footprintWalk.ts & ops/reads.ts (Arr.with key-field reads and inner key-changing patches)
   edit(
     'H1: listProvenance skips emitKeyReads for arr.with',
     '../src/footprintWalk.ts',
@@ -26,19 +26,19 @@ export default [
   ),
   edit(
     'H1: keyFieldsOfAst drops union member key fields',
-    '../src/footprintWalk.ts',
+    '../src/keyFields.ts',
     '  if (SchemaAST.isUnion(current)) {',
     '  if (false && SchemaAST.isUnion(current)) {',
   ),
   edit(
     'H1: keyFieldsOfAst drops Option inner key fields',
-    '../src/footprintWalk.ts',
+    '../src/keyFields.ts',
     '  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)',
     '  if (false && Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)',
   ),
   edit(
     'H1: keyFieldsOfAst drops structured key parts',
-    '../src/footprintWalk.ts',
+    '../src/keyFields.ts',
     '    return Option.some(declared.structured?.fields ?? [declared.field])',
     '    return Option.some([declared.field])',
   ),

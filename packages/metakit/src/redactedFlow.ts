@@ -12,21 +12,13 @@ import { optionInner } from './absenceShape.js'
 import { signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
-import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
+import { historySetOf } from './collectionOrigin.js'
+import { keyedListOf } from './pathSchema.js'
 import { isObject } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
-const setElementOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
-  if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  if (ast.annotations !== undefined && Object.hasOwn(ast.annotations, SET_ANNOTATION_KEY)) {
-    return Option.map(setListOf(ast), s => s.element)
-  }
-  return representationOf(ast) === 'effect/schema/ReadonlySet' && ast.typeParameters.length === 1
-    ? Option.some(ast.typeParameters[0]!)
-    : Option.none()
-}
-
+const setElementOf = (ast: SchemaAST.AST) => Option.fromUndefinedOr(historySetOf(ast)?.element)
 /** Whether `ast` is directly a `Schema.Redacted` declaration. */
 export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 

@@ -5,9 +5,9 @@
  * none of this module. What a write stores is the writer's plan's
  * (`writePlanOf` in `writeHoldsOf.ts`), which reads this declaration.
  */
-import type { SchemaAST } from 'effect'
-import type { SetListInfo } from './pathSchema.js'
-import { setFromRows } from './platform.js'
+import { Effect, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { registerCollection, SET_ANNOTATION_KEY } from './collectionOrigin.js'
+import { freeze, isOf, setProto, setFromRows } from './platform.js'
 import { readable } from './pathStore.js'
 import { sameStored } from './storedSame.js'
 
@@ -25,10 +25,48 @@ export const makeSetHold =
     return next instanceof Set && prev instanceof Set && sameStored(prev, next) ? prev : next
   }
 
-/** The descriptor attached to a `Sets.of(Element)` declaration's `metakit/set` annotation. */
-export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): SetListInfo => ({
-  element,
-  list,
-  fromArray: setFromRows,
-  hold: makeSetHold(),
-})
+const setShape = <E extends Schema.Top>(element: E) => {
+  const info = freeze({
+    element: element.ast,
+    list: Schema.Array(element).ast,
+    fromArray: setFromRows,
+    hold: makeSetHold(),
+  })
+  const schema = Schema.ReadonlySet(element).annotate({ [SET_ANNOTATION_KEY]: info })
+  return { schema, info }
+}
+
+/** Make the declaration and its immutable set reader together. */
+export const declaredSet = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => {
+  const { schema, info } = setShape(element)
+  registerCollection(schema.ast, { key: SET_ANNOTATION_KEY, info })
+  return schema
+}
+
+/** A set shape for history's copy and whole-value walk. Only the original
+ * declaration may decide whether an input set satisfies its parser. */
+export const checkedSet = (
+  source: SchemaAST.Declaration,
+  member: SchemaAST.AST,
+): SchemaAST.Declaration => {
+  const { schema, info } = setShape(Schema.make<Schema.Top>(member))
+  const { run, typeParameters } = source
+  const local = new SchemaAST.Declaration(
+    schema.ast.typeParameters,
+    () => {
+      let parse: ReturnType<typeof run> | undefined
+      return (input, _self, options) => {
+        if (!isOf(input, setProto))
+          return Effect.fail(new SchemaIssue.InvalidType(source, input, options))
+        parse ??= Reflect.apply(run, source, [typeParameters])
+        return parse(input, source, options)
+      }
+    },
+    schema.ast.annotations,
+    source.checks,
+    undefined,
+    source.context,
+  )
+  registerCollection(local, { key: SET_ANNOTATION_KEY, info })
+  return local
+}

@@ -53,11 +53,6 @@ export const resolveBudget = (given: VerifyBudget | undefined): ResolvedBudget =
   }
 }
 
-/** AST node exposing Effect's structural `recur` helper. */
-export interface RecursAst {
-  readonly recur: (recur: (ast: SchemaAST.AST) => SchemaAST.AST) => SchemaAST.AST
-}
-
 /** Preserve `checks` and `context` when replacing an AST node during history adaptation. */
 export const withContextAndChecks = (decl: SchemaAST.AST, source: SchemaAST.AST): SchemaAST.AST =>
   source.checks !== undefined || source.context !== undefined

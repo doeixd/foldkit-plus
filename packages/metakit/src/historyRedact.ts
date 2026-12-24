@@ -20,7 +20,8 @@ import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
 import { heldOption } from './heldOption.js'
 import { isRefusal } from './nodeOps.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
+import { historySetOf, mapChildren, keyedInfoOf } from './collectionOrigin.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
@@ -33,7 +34,7 @@ import {
   takingNoSecret,
 } from './historyHidden.js'
 import { HistorySchemaError } from './historyTypes.js'
-import { type RecursAst, withContextAndChecks } from './historyBudget.js'
+import { withContextAndChecks } from './historyBudget.js'
 import {
   childElementAst,
   childFieldAst,
@@ -97,12 +98,7 @@ const containsRedacted = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): 
   return false
 }
 
-const isSetDeclaration = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
-  if (!SchemaAST.isDeclaration(ast) || ast.typeParameters.length !== 1) return Option.none()
-  return representationOf(ast) === 'effect/schema/ReadonlySet'
-    ? Option.some(ast.typeParameters[0]!)
-    : Option.none()
-}
+const isSetDeclaration = (ast: SchemaAST.AST) => Option.fromUndefinedOr(historySetOf(ast)?.element)
 
 const hasCustomCodecAnnotation = (ast: SchemaAST.Declaration): boolean => {
   const ann = ast.annotations
@@ -408,19 +404,12 @@ const rewriteAst = (
 
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed) && SchemaAST.isDeclaration(ast)) {
-    const row = keyed.value.list.rest[0]
-    const rowAst = row === undefined ? SchemaAST.unknown : rewriteAst(row, memos)
+    const rebuilt = mapChildren(ast, child => rewriteAst(child, memos))
+    if (!SchemaAST.isDeclaration(rebuilt))
+      throw new Error('[metakit] history: invalid keyed declaration')
+    const rowAst = rebuilt.typeParameters[0]!
     const rowSchema = Schema.make<Schema.Codec<unknown>>(rowAst)
-    const keyedMeta =
-      ast.annotations !== undefined && Object.hasOwn(ast.annotations, KEYED_ANNOTATION_KEY)
-        ? ast.annotations[KEYED_ANNOTATION_KEY]
-        : undefined
-    const buildRows =
-      typeof keyedMeta === 'object' &&
-      keyedMeta !== null &&
-      typeof (keyedMeta as { readonly rows?: unknown }).rows === 'function'
-        ? (keyedMeta as { readonly rows: (rows: ReadonlyArray<unknown>) => unknown }).rows
-        : undefined
+    const buildRows = keyedInfoOf(ast)?.rows
     const arrLink = Schema.link<unknown>()(Schema.Array(rowSchema), {
       decode: SchemaGetter.transformEffect((rows: ReadonlyArray<unknown>) => {
         if (buildRows === undefined) {
@@ -440,26 +429,16 @@ const rewriteAst = (
       ),
     })
     // The declaration's own check of a row reads its parameter, so that is the rewritten row too.
-    const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
-      typeParameters: [rowAst],
+    const made: SchemaAST.AST = Object.assign(create(protoOf(rebuilt)), rebuilt, {
       annotations: { ...ast.annotations, toCodecJson: () => arrLink },
     })
     memo.set(ast, made)
     return made
   }
 
-  if ('recur' in ast) {
-    const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
-    // cast: Effect AST nodes expose `recur` at runtime; Suspend's recur is lazy.
-    const recurred = recordedInOrder(
-      (ast as unknown as RecursAst).recur(child => rewriteAst(child, memos, childStrict)),
-    )
-    const made = takesAnything(ast) ? takingNoSecret(recurred) : recurred
-    memo.set(ast, made)
-    return made
-  }
-
-  const made = takesAnything(ast) ? takingNoSecret(ast) : ast
+  const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
+  const recurred = recordedInOrder(mapChildren(ast, child => rewriteAst(child, memos, childStrict)))
+  const made = takesAnything(ast) ? takingNoSecret(recurred) : recurred
   memo.set(ast, made)
   return made
 }

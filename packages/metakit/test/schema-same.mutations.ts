@@ -170,7 +170,7 @@ export default [
         `      true
 `,
       ],
-      ['a set is a list of its members', ` || declaresSet(a) !== declaresSet(b)`, ``],
+      ['a set is a list of its members', ` || kind(a) !== kind(b)`, ``],
     ] as const
   ).map(inFile('schemaSame.ts')),
 ]

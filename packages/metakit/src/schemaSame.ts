@@ -21,7 +21,7 @@ import {
   type SchemaPlace,
 } from './checkSame.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
-import { SET_ANNOTATION_KEY } from './pathSchemaLists.js'
+import { declaredSetInfoOf, keyedInfoOf } from './collectionOrigin.js'
 import { sameData } from './sameData.js'
 
 interface Walk {
@@ -156,6 +156,12 @@ const isKeyword = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isSymbol(ast) ||
   SchemaAST.isObjectKeyword(ast)
 
+const kind = (ast: SchemaAST.Declaration) => {
+  if (declaredSetInfoOf(ast) !== undefined) return 'set'
+  if (keyedInfoOf(ast) !== undefined) return 'keyed'
+  return 'opaque'
+}
+
 /** Two nodes of one tag, their checks aside. */
 const shapeWithin = (a: SchemaAST.AST, b: SchemaAST.AST, at: SchemaPlace, on: Walk): SameValues => {
   const when = (same: boolean): SameValues => (same ? Same : SameValues.Differs({ at }))
@@ -202,8 +208,7 @@ const shapeWithin = (a: SchemaAST.AST, b: SchemaAST.AST, at: SchemaPlace, on: Wa
       : when(false)
   }
   if (SchemaAST.isDeclaration(a) && SchemaAST.isDeclaration(b)) {
-    const declaresSet = (ast: SchemaAST.AST) => annotation(ast, SET_ANNOTATION_KEY) !== undefined
-    if (a.typeParameters.length !== b.typeParameters.length || declaresSet(a) !== declaresSet(b)) {
+    if (a.typeParameters.length !== b.typeParameters.length || kind(a) !== kind(b)) {
       return when(false)
     }
     const identity = sameIdentity(a, b, alikeWithin(a, b, on), 'a declaration', at, heldAt(at, on))

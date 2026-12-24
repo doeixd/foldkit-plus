@@ -526,6 +526,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '45', hash: '26588cabaaff25f7a7bf3aadd3873f34dfab5c209190cf1f84774421dbdafbbb' },
       { version: '46', hash: 'baff685187a229c6fb3f6c63f51ac36e9de13655ba8268a2fce61c20f05e8970' },
       { version: '47', hash: 'd35806f50c866fc9359c845315e6595ad33a31383099141a0d40ab77dd976deb' },
+      { version: '48', hash: '1fc6da2e4f855e2fb1daee56fd00af20fc9e938a1edb59080dc17623aedfd8d7' },
     ],
   },
   {
@@ -1689,6 +1690,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The solver representation is unchanged. Evaluation 46 covers the changed replay of a child row edit.',
       },
+      {
+        version: '+prove@21 1',
+        hash: '080364781422bdc2f573c52d69ee3a4f5ed5c4f03b0ea33d39b0bd6a2a524c12',
+        unchanged:
+          'No solver rule changes. Evaluation 48 keys the shared declaration checks used in replay.',
+      },
     ],
   },
   {
@@ -2454,6 +2461,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,8,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
         hash: 'a6e821c0faaf451cad06ed85a4f434ab22a1f07be3ead508766ceda897ff3a57',
+      },
+      {
+        version: '2,8,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
+        hash: '70e99cf1a4ab17595df0d7f2ffd7b297e10a410879e303b7df347de6737f26ac',
+        unchanged:
+          'The lowering and runtime representation are unchanged. Evaluation 48 covers collection admission before lowering.',
       },
     ],
   },
@@ -3280,6 +3293,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No SQL statement or parameter changed. Evaluation 46 keys the stored operands of a child row edit.',
       },
+      {
+        version: '2,2 2 8',
+        hash: '910bc9b9e076b960d5c828414eed3ec8e5134be68e8d0a648496955c77d54749',
+        unchanged:
+          'SQL generation is unchanged for genuine declarations. Evaluation 48 covers refusal of mismatched collection evidence.',
+      },
     ],
   },
   {
@@ -3774,6 +3793,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6105b07f500c8978312e2171853afc27332627502803cb465ada0894327c9330',
         unchanged:
           'The individual term passes are unchanged. Evaluation 46 covers which operands of a child row edit enter a front.',
+      },
+      {
+        version: '2,2,2 1 2,1 2',
+        hash: 'eecab9acbdf67cb5b4a65852ad83b149335a538dab7044b742417980653a2c8d',
+        unchanged:
+          'Key field discovery now shares the declaration check. No rewrite changes for genuine inputs. Evaluation 48 covers admission.',
       },
     ],
   },
@@ -4469,6 +4494,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0e1e3bb2b27d8bfc8354b7530050750eda6e3031f0d29c8504b4dfb14cbb2623',
         unchanged:
           'Child targets distinguish inherited fields from expressions during evaluation 46. The write checks and their order are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '1f4b6f2b5570700e4985c8f767f02f2851f8474e4ede990056f36abbd4d61626',
+        unchanged:
+          'The write pass has the same order and rules. Evaluation 48 keys the collection declarations it accepts.',
       },
     ],
   },

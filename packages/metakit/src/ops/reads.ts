@@ -3,76 +3,15 @@
  * that needs no partial evaluation, so a page that reads a transition's
  * footprint carries none.
  */
-import { Option, SchemaAST } from 'effect'
-import { optionInner } from '../absenceShape.js'
-import { flatChecks } from '../flatChecks.js'
+import { Option } from 'effect'
+import { keyFieldsOfAst } from '../keyFields.js'
 import * as Node from '../node.js'
-import { KEYED_ANNOTATION_KEY } from '../pathSchema.js'
 
 /** A place a term reads: of the environment, or, where `bound` is set, of the element that binder holds. */
 export type Read = Pick<Node.PathNode, 'segments' | 'bound'>
 
 interface ListRead extends Read {
   readonly keyFields: Option.Option<ReadonlyArray<string>>
-}
-
-const keyFieldsFromAnnotations = (
-  annotations: object | undefined,
-): ReadonlyArray<string> | undefined => {
-  if (annotations === undefined || !(KEYED_ANNOTATION_KEY in annotations)) return undefined
-  const raw: unknown = Reflect.get(annotations, KEYED_ANNOTATION_KEY)
-  if (
-    typeof raw !== 'object' ||
-    raw === null ||
-    !('field' in raw) ||
-    typeof raw.field !== 'string'
-  ) {
-    return undefined
-  }
-  if (
-    'structured' in raw &&
-    typeof raw.structured === 'object' &&
-    raw.structured !== null &&
-    'fields' in raw.structured &&
-    Array.isArray(raw.structured.fields)
-  ) {
-    return raw.structured.fields.filter((f): f is string => typeof f === 'string')
-  }
-  return [raw.field]
-}
-
-const keyFieldsOfAst = (
-  ast: SchemaAST.AST,
-  seen: ReadonlySet<SchemaAST.AST> = new Set(),
-): Option.Option<ReadonlyArray<string>> => {
-  let current = ast
-  const nextSeen = new Set(seen)
-  while (SchemaAST.isSuspend(current)) {
-    if (nextSeen.has(current)) return Option.some([])
-    nextSeen.add(current)
-    current = current.thunk()
-  }
-  const inner = optionInner(current)
-  if (Option.isSome(inner)) return keyFieldsOfAst(inner.value, nextSeen)
-  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return Option.some([])
-  if (SchemaAST.isUnion(current)) {
-    const collected = new Set<string>()
-    for (const member of current.types) {
-      const fields = keyFieldsOfAst(member, nextSeen)
-      if (Option.isNone(fields)) return Option.none()
-      for (const field of fields.value) collected.add(field)
-    }
-    return Option.some(Array.from(collected))
-  }
-  const direct = SchemaAST.isDeclaration(current)
-    ? keyFieldsFromAnnotations(current.annotations)
-    : flatChecks(current.checks)
-        .map(check => keyFieldsFromAnnotations(check.annotations))
-        .reverse()
-        .find(Boolean)
-  if (direct !== undefined) return Option.some(direct)
-  if (SchemaAST.isArrays(current)) return Option.some([])
-  return Option.none()
 }
 
 /**

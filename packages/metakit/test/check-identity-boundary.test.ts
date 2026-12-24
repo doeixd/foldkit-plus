@@ -21,8 +21,7 @@ const holders: Readonly<Record<string, string>> = {
   'schemaNumericChecks.ts': 'the numeric and text descriptors the table and the readers share',
   'intCheck.ts':
     'the one identity a bundle-light module (`aggregates`) must read without the table',
-  // `pathSchema`'s reading of a keyed or set declaration, a module of its own since row 244.
-  'pathSchemaLists.ts': "`Arr.keyed`'s check, which the declaration that makes it names",
+  'collectionOrigin.ts': "`Arr.keyed`'s check, which the declaration that makes it names",
   'domain/id.ts': 'defines the check it names (`Id.make`)',
   'domain/ordinal.ts': 'defines the check it names (`OrderedEnum`, `Ordinal`)',
   'domain/text.ts': 'defines the check it names (`Text.schema`)',

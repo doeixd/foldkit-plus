@@ -10,7 +10,7 @@ import type { CollectionOpTop } from './keptMake.js'
 import type { KeptSource } from './keptMakePipeline.js'
 import { compareCanonicalKey } from './keptMap.js'
 import type { StructuredKey } from './keySelection.js'
-import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
+import { keyedInfoOf } from './collectionOrigin.js'
 
 /** How a stage's keys are ordered: each key as the order reads it (once, when its row enters), and two such keys compared. */
 export interface KeyOrder {
@@ -50,13 +50,7 @@ const structuredKeyOrder = (structured: StructuredKey): KeyOrder => {
  * host hands them in.
  */
 export const sourceKeyOrder = (source: KeptSource): KeyOrder => {
-  // cast: `Arr.keyed` annotates its declaration with the key it declares; `arrKeyed`'s
-  // reader of it is not imported, since it would carry the whole keyed-list module into `/kept`.
-  const structured = (
-    source.ast.annotations as
-      | { readonly [KEYED_ANNOTATION_KEY]?: { readonly structured?: StructuredKey } }
-      | undefined
-  )?.[KEYED_ANNOTATION_KEY]?.structured
+  const structured = keyedInfoOf(source.ast)?.structured
   return structured === undefined ? canonicalKeyOrder : structuredKeyOrder(structured)
 }
 

@@ -81,8 +81,8 @@ export default [
   each(
     'the row of a keyed list is held to the secret as declared',
     'historyRedact',
-    '      typeParameters: [rowAst],\n',
-    '',
+    'Object.assign(create(protoOf(rebuilt)), rebuilt, {',
+    'Object.assign(create(protoOf(rebuilt)), ast, {',
   ),
   each(
     'a secret whose absence is no value is written',

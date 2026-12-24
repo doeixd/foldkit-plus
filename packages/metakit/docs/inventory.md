@@ -96,6 +96,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `path.ts` | kernel |
 | `pathRemove.ts` | kernel |
 | `pathSchema.ts` | kernel |
+| `keyDeclaration.ts` | kernel |
 | `pathSchemaLists.ts` | kernel |
 | `pathSegments.ts` | kernel |
 | `pathStore.ts` | kernel |

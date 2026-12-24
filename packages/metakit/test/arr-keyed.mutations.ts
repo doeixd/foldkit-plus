@@ -1,3 +1,4 @@
+const declarationFile = '../src/keyDeclaration.ts'
 const keyedFile = '../src/ops/arrKeyed.ts'
 const listsFile = '../src/transitionLists.ts'
 const tests = ['packages/metakit/test/arr-keyed.test.ts']
@@ -48,8 +49,9 @@ export default [
   ),
   edit(
     'declaredKeyOfAst: does not read a keyed declaration',
-    'if (SchemaAST.isDeclaration(ast)) return declarationOf(ast.annotations)',
+    'if (SchemaAST.isDeclaration(ast)) return keyedInfoOf(ast)',
     '',
+    declarationFile,
   ),
   edit(
     'byKey: does not attach record schema via withRecordSchema',
@@ -58,13 +60,15 @@ export default [
   ),
   edit(
     'declaredKeyOfAst: does not unwrap Option',
-    'const inner = Path.optionInner(ast)\n  if (Option.isSome(inner)) return keyDeclarationOfAst(inner.value)',
+    'const inner = optionInner(ast)\n  if (Option.isSome(inner)) return keyDeclarationOfAst(inner.value)',
     'void ast',
+    declarationFile,
   ),
   edit(
     'declaredKeyOfAst: does not unwrap nullish union',
     'if (SchemaAST.isUnion(ast)) {\n    const present = ast.types.filter(\n      member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),\n    )\n    return present.length === 1 ? keyDeclarationOfAst(present[0]!) : undefined\n  }',
     'if (SchemaAST.isUnion(ast)) return undefined',
+    declarationFile,
   ),
   edit(
     'byKey: does not throw when list has no Arr.keyed key',

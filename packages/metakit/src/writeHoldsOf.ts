@@ -5,7 +5,8 @@ import { absenceKinds, optionBeside } from './absenceWrite.js'
 import { mayHold } from './mayHold.js'
 import { declaredAt } from './indexSignatures.js'
 import * as Node from './node.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
+import { keyedInfoOf } from './collectionOrigin.js'
 import { NothingStood } from './placeBefore.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
@@ -48,29 +49,17 @@ const keyedHoldOf = (
   fallbackOnIllTyped?: boolean,
 ): Option.Option<HoldPlan> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
-  const keyed: unknown = ast.annotations?.[KEYED_ANNOTATION_KEY]
-  if (
-    typeof keyed !== 'object' ||
-    keyed === null ||
-    !('rows' in keyed) ||
-    !('field' in keyed) ||
-    typeof keyed.field !== 'string'
-  ) {
-    return Option.none()
-  }
-  const listInfo = keyedListOf(ast)
-  const rowAst = Option.flatMap(listInfo, ({ list }) =>
-    list.rest.length === 1 ? Option.some(list.rest[0]!) : Option.none(),
-  )
-  const row = Option.flatMap(rowAst, r => planAt(r, ancestors))
-  const structuredRef = 'structured' in keyed ? keyed.structured : undefined
+  const keyed = keyedInfoOf(ast)
+  if (keyed === undefined) return Option.none()
+  const row =
+    keyed.list.rest.length === 1 ? planAt(keyed.list.rest[0]!, ancestors) : Option.none<HoldPlan>()
+  const structuredRef = keyed.structured
   return Option.some(
     HoldPlan.Keyed({
       field: keyed.field,
       structured: structuredRef !== undefined,
       structuredRef,
-      // cast: `Arr.keyed` stores its row-holding constructor under KEYED_ANNOTATION_KEY
-      keyed: keyed.rows as (rows: ReadonlyArray<unknown>) => unknown,
+      keyed: keyed.rows,
       row,
       ...(fallbackOnIllTyped === true ? { fallbackOnIllTyped: true } : {}),
     }),

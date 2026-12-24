@@ -6,14 +6,13 @@
  */
 import { Function, Option, Schema, SchemaAST, SchemaGetter, SchemaParser } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
-import { flatChecks } from '../flatChecks.js'
+import { keyDeclarationOfAst, type KeyDeclaration, registerKeyCheck } from '../keyDeclaration.js'
 import {
   keyedDeclarations,
   type KeySelector,
   type SelectableFields,
   type Selection,
   type SelectorShape,
-  type StructuredKey,
 } from '../keySelection.js'
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
@@ -25,7 +24,8 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
-import { isScratch } from '../platform.js'
+import { registerCollection } from '../collectionOrigin.js'
+import { freeze, isScratch } from '../platform.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -78,38 +78,7 @@ type KeyValueFor<L> =
         : Path.Read<ElementOf<L>[KeyNameOf<L> & keyof ElementOf<L>]> | null
     : never
 
-interface KeyDeclaration {
-  readonly field: string
-  readonly structured: StructuredKey | undefined
-}
-
-const declarationOf = (annotations: object | undefined): KeyDeclaration | undefined =>
-  // cast: Arr.keyed attaches the declaration to the codec and to its uniqueness check.
-  (annotations as { readonly [KEYED_ANNOTATION_KEY]?: KeyDeclaration } | undefined)?.[
-    KEYED_ANNOTATION_KEY
-  ]
-
-/**
- * Read the key field declared by `Arr.keyed` on a `SchemaAST.AST`: the
- * Schema's own (a keyed declaration) or the list a path reads of it,
- * unwrapping `Option` and nullish unions.
- */
-export const keyDeclarationOfAst = (ast: SchemaAST.AST): KeyDeclaration | undefined => {
-  const inner = Path.optionInner(ast)
-  if (Option.isSome(inner)) return keyDeclarationOfAst(inner.value)
-  if (SchemaAST.isUnion(ast)) {
-    const present = ast.types.filter(
-      member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
-    )
-    return present.length === 1 ? keyDeclarationOfAst(present[0]!) : undefined
-  }
-  if (SchemaAST.isDeclaration(ast)) return declarationOf(ast.annotations)
-  return flatChecks(ast.checks)
-    .map(check => declarationOf(check.annotations))
-    .reverse()
-    .find(Boolean)
-}
-
+export { keyDeclarationOfAst } from '../keyDeclaration.js'
 export const declaredKeyOfAst = (ast: SchemaAST.AST): Option.Option<string> =>
   Option.fromUndefinedOr(keyDeclarationOfAst(ast)?.field)
 
@@ -220,21 +189,21 @@ const listOf = <S extends Schema.Top>(
 ) => {
   const { field: key, structured } = keyDeclaration
   const keyOf = (each: unknown) => rowKey(each, key, structured)
-  return Schema.Array(row).check(
-    Schema.makeFilter<ReadonlyArray<S['Type']>>(
-      rows => {
-        const keys = distinctKeys(key, rows, keyOf, Node.isRefusal)
-        return isScratch(keys) ? undefined : keys.detail
-      },
-      {
-        representation: { id: KEYED_ANNOTATION_KEY, payload },
-        [KEYED_ANNOTATION_KEY]: keyDeclaration,
-        expected: `an array of records with unique "${key}"`,
-        toJsonSchema: () => [{}, true],
-        arbitraryConstraint: { uniqueBy: keyOf },
-      },
-    ),
+  const check = Schema.makeFilter<ReadonlyArray<S['Type']>>(
+    rows => {
+      const keys = distinctKeys(key, rows, keyOf, Node.isRefusal)
+      return isScratch(keys) ? undefined : keys.detail
+    },
+    {
+      representation: { id: KEYED_ANNOTATION_KEY, payload },
+      [KEYED_ANNOTATION_KEY]: keyDeclaration,
+      expected: `an array of records with unique "${key}"`,
+      toJsonSchema: () => [{}, true],
+      arbitraryConstraint: { uniqueBy: keyOf },
+    },
   )
+  registerKeyCheck(check, keyDeclaration)
+  return Schema.Array(row).check(check)
 }
 
 /**
@@ -283,11 +252,18 @@ export function keyed<S extends Schema.Top>(
     )
   }
   const payload = { field: key, selector: structured?.shape ?? { field: key } }
-  const keyDeclaration = { field: key, structured }
+  const keyDeclaration = freeze({ field: key, structured })
   const list = listOf(row, keyDeclaration, payload)
   const rowType = Schema.toType(row)
   // What a step's parse of the list runs lives with the list (`keyedList.ts`), under its guard.
   const { fromRows, parse } = keyedParsing<S['Type']>(key, structured)
+  const info = freeze({
+    field: key,
+    structured,
+    list: list.ast,
+    rows: (rows: ReadonlyArray<unknown>) =>
+      keyedFromRows({ keyField: key, structured, whole: true }, rows),
+  })
   const declaration = Schema.declareConstructor<Keyed<S['Type']>>()(
     [rowType],
     ([rowCodec]) => parse(SchemaParser.decodeUnknownEffect(Schema.Array(rowCodec))),
@@ -296,13 +272,7 @@ export function keyed<S extends Schema.Top>(
       // What a reader of a path to the list reads (`pathSchema.ts`), and how rows are held by their
       // key: what is known about a keyed list travels with its declaration, so a page with no
       // keyed list does not hold this module.
-      [KEYED_ANNOTATION_KEY]: {
-        field: key,
-        structured,
-        list: list.ast,
-        rows: (rows: ReadonlyArray<unknown>) =>
-          keyedFromRows({ keyField: key, structured, whole: true }, rows),
-      },
+      [KEYED_ANNOTATION_KEY]: info,
       expected: `a keyed list by "${key}"`,
       toEquivalence:
         ([value]) =>
@@ -319,6 +289,7 @@ export function keyed<S extends Schema.Top>(
         }),
     },
   )
+  registerCollection(declaration.ast, { key: KEYED_ANNOTATION_KEY, info })
   // A hand-built structured key may read fields other than those it names: its list is checked whole.
   if (structured === undefined || madeByKeyBy.get(structured) !== undefined) {
     keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })

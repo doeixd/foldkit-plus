@@ -19,7 +19,8 @@ import {
   WIRE_UNDEFINED,
   WIRE_UNDEFINED_ID,
 } from './loweredObservedTable.js'
-import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
+import { historySetOf } from './collectionOrigin.js'
+import { keyedListOf } from './pathSchema.js'
 import { isNullOrRedacted, isOptionOfRedacted, isRedactedAst } from './redactedFlow.js'
 import {
   isRedactedMarker,
@@ -27,7 +28,7 @@ import {
   REDACTED_MARKER,
 } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { classFields, mapOf } from './wholeCheckForms.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
 /** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
@@ -95,20 +96,8 @@ export const childElementAst = (
   if (Option.isSome(opt)) return childElementAst(opt.value, index, seen)
   const keyed = keyedListOf(cur)
   if (Option.isSome(keyed)) return keyed.value.list.rest[0]
-  if (
-    SchemaAST.isDeclaration(cur) &&
-    cur.annotations !== undefined &&
-    Object.hasOwn(cur.annotations, SET_ANNOTATION_KEY)
-  ) {
-    const setList = setListOf(cur)
-    if (Option.isSome(setList)) return setList.value.element
-  } else if (
-    SchemaAST.isDeclaration(cur) &&
-    representationOf(cur) === 'effect/schema/ReadonlySet' &&
-    cur.typeParameters.length === 1
-  ) {
-    return cur.typeParameters[0]
-  }
+  const set = historySetOf(cur)
+  if (set !== undefined) return set.element
   const map = mapOf(cur)
   if (Option.isSome(map)) {
     return Schema.Tuple([Schema.make(map.value.key), Schema.make(map.value.value)]).ast

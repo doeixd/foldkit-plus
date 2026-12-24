@@ -1,8 +1,7 @@
 /** Whether a plain value at a Schema position could be either a stored Option or its neighbour. */
 import { SchemaAST } from 'effect'
 import { containsOption, flatUnion, keyOmitted } from './absenceShape.js'
-import { keyedDeclarations } from './keySelection.js'
-import { setDeclarations } from './pathSchemaLists.js'
+import { madeCollection } from './collectionOrigin.js'
 import { find, some } from './platform.js'
 
 // A refinement can narrow a declaration. Its annotations alone cannot prove
@@ -10,8 +9,7 @@ import { find, some } from './platform.js'
 const opaque = (member: SchemaAST.AST): boolean => {
   if (SchemaAST.isVoid(member)) return true
   if (!SchemaAST.isDeclaration(member) || containsOption(member)) return false
-  const { run } = member
-  return keyedDeclarations.get(run) === undefined && !setDeclarations.has(run)
+  return !madeCollection(member)
 }
 
 const tagAdmitsOption = (ast: SchemaAST.AST): boolean =>

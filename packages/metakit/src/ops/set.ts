@@ -18,9 +18,8 @@ import * as Node from '../node.js'
 import { scalarSet } from '../nodeOrder.js'
 import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
-import { SET_ANNOTATION_KEY } from '../pathSchema.js'
-import { ownValue, setDeclarations } from '../pathSchemaLists.js'
-import { setDeclaration } from '../setHeld.js'
+import { ownValue } from '../pathSchemaLists.js'
+import { declaredSet } from '../setHeld.js'
 import * as Arr from './arr.js'
 import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
@@ -73,12 +72,7 @@ export const of = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => 
       `[metakit] Sets.of: a set is read in the order of its elements, and there is none for ${unordered}`,
     )
   }
-  const list = Schema.Array(element)
-  const schema = Schema.ReadonlySet(element).annotate({
-    [SET_ANNOTATION_KEY]: setDeclaration(element.ast, list.ast),
-  })
-  setDeclarations.add(schema.ast.run)
-  return schema
+  return declaredSet(element)
 }
 
 /** A scalar element a set may hold. */

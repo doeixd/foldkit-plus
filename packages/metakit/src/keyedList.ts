@@ -4,7 +4,7 @@
  * Writes and copies use the built-ins captured in `platform.ts` and private
  * brands because a caller can replace a method or forge a prototype.
  */
-import { Equal, Hash, Inspectable, Option, Pipeable, Predicate } from 'effect'
+import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema } from 'effect'
 import type { SelectedKey, StructuredKey } from './keySelection.js'
 import { distinctKeys, duplicateKey } from './keyRow.js'
@@ -46,7 +46,7 @@ import {
   wellFormed,
 } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
-import { KEYED_ANNOTATION_KEY } from './pathSchema.js'
+import { type KeyedListInfo, keyedInfoOf } from './collectionOrigin.js'
 import { HeldListId, type HeldList } from './pathStore.js'
 import {
   add,
@@ -416,14 +416,14 @@ const keyOfSchema = <K extends string>(
   schema: Schema.Schema<Keyed<unknown, K>>,
 ): {
   readonly field: K
-  readonly structured?: StructuredKey
+  readonly structured: StructuredKey | undefined
 } => {
-  const meta: unknown = schema.ast.annotations?.[KEYED_ANNOTATION_KEY]
-  if (!Predicate.isObject(meta) || typeof meta['field'] !== 'string') {
+  const meta = keyedInfoOf(schema.ast)
+  if (meta === undefined) {
     throw new Error('[metakit] Keyed: the Schema is not one Arr.keyed declared')
   }
   // cast: `Arr.keyed` records the key its type names
-  return meta as { readonly field: K; readonly structured?: StructuredKey }
+  return meta as KeyedListInfo & { readonly field: K }
 }
 
 /** A keyed list of no rows, of the Schema `Arr.keyed` declared: `Keyed.empty(Lines)`. */

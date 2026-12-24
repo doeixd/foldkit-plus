@@ -128,7 +128,7 @@ export default [
     edits: [
       {
         file: holdsOf,
-        find: '  const row = Option.flatMap(rowAst, r => planAt(r, ancestors))',
+        find: '  const row =\n    keyed.list.rest.length === 1 ? planAt(keyed.list.rest[0]!, ancestors) : Option.none<HoldPlan>()',
         replace: '  const row = Option.none<HoldPlan>()',
       },
     ],

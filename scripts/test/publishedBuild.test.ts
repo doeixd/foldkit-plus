@@ -297,6 +297,8 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // through readDeclared. termText normalizes their nested keys before ordering (8f8605b15).
   /^(readDeclared|termText)$/,
   // Evaluation recognizes list operands retained in storage through the same classifier as a step.
+  // The judge reads key fields and projected array checks through the declaration's parser identity.
+  /^(collectionOrigin|keyDeclaration|keyFields)$/,
   /^ifArm$/,
   /^listEdit$/,
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`

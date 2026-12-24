@@ -8,7 +8,6 @@ import { absenceOf } from './absence.js'
 import { heldOption } from './heldOption.js'
 import {
   copyArrayOnce,
-  type RecursAst,
   snapshotCoreExpr,
   snapshotPayloadOnce,
   withContextAndChecks,
@@ -30,13 +29,12 @@ import {
 } from './historyTypes.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
-import { SET_ANNOTATION_KEY } from './pathSchema.js'
-import { create, protoOf } from './platform.js'
+import { historySetOf, mapChildren } from './collectionOrigin.js'
 import { nodeReadsRedacted } from './redactedFlow.js'
 import { isRedactedMarker } from './redactedMarker.js'
-import { setDeclaration } from './setHeld.js'
+import { checkedSet } from './setHeld.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import { redactedInner, representationOf } from './wholeCheckForms.js'
+import { redactedInner } from './wholeCheckForms.js'
 
 export const normalizeRedactedMarkers = (
   value: unknown,
@@ -146,10 +144,13 @@ const matchesInnerRedacted = (ast: SchemaAST.AST, value: unknown): boolean => {
  * for write codecs, `SECRET_STAND_IN` at redacted leaves) so sibling fields
  * keep full `checkOfType` + `holdsOnlyDeclared` validation.
  */
-export const wholeCheckAstFor = (
+export const wholeCheckAstFor = (ast: SchemaAST.AST, standIns = false): SchemaAST.AST =>
+  forHistory(ast, standIns, new Map())
+
+const forHistory = (
   ast: SchemaAST.AST,
-  standIns = false,
-  memo = new Map<SchemaAST.AST, SchemaAST.AST>(),
+  standIns: boolean,
+  memo: Map<SchemaAST.AST, SchemaAST.AST>,
 ): SchemaAST.AST => {
   const known = memo.get(ast)
   if (known !== undefined) return known
@@ -191,31 +192,17 @@ export const wholeCheckAstFor = (
     }
   }
 
-  if (
-    SchemaAST.isDeclaration(ast) &&
-    ast.typeParameters.length === 1 &&
-    representationOf(ast) === 'effect/schema/ReadonlySet' &&
-    !(ast.annotations !== undefined && Object.hasOwn(ast.annotations, SET_ANNOTATION_KEY))
-  ) {
-    const elemAst = wholeCheckAstFor(ast.typeParameters[0]!, standIns, memo)
-    const listAst = Schema.Array(Schema.make(elemAst)).ast
-    const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
-      annotations: { ...ast.annotations, [SET_ANNOTATION_KEY]: setDeclaration(elemAst, listAst) },
-    })
+  const set = historySetOf(ast)
+  if (set !== undefined && !set.declared && SchemaAST.isDeclaration(ast)) {
+    const elemAst = forHistory(set.element, standIns, memo)
+    const made = checkedSet(ast, elemAst)
     memo.set(ast, made)
     return made
   }
 
-  if ('recur' in ast) {
-    const made = (ast as unknown as RecursAst).recur(child =>
-      wholeCheckAstFor(child, standIns, memo),
-    )
-    memo.set(ast, made)
-    return made
-  }
-
-  memo.set(ast, ast)
-  return ast
+  const made = mapChildren(ast, child => forHistory(child, standIns, memo))
+  memo.set(ast, made)
+  return made
 }
 
 const snapshotPlainData = (

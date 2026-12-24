@@ -505,16 +505,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       "sets a union's undefined members aside from the members it guards",
     ),
   },
-  'footprintWalk.ts': {
-    'SchemaAST.isNull': nullNode(
-      1,
-      'skips null union members when walking keyed/struct write targets',
-    ),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'skips undefined union members when walking keyed/struct write targets',
-    ),
-  },
   'guardExplainRedact.ts': {
     'SchemaAST.isNull': nullNode(
       3,
@@ -564,22 +554,23 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'names a node undefined where a variant field is read',
     ),
   },
-  'ops/arrKeyed.ts': {
-    'SchemaAST.isNull': nullNode(
-      2,
-      "finds a keyed list's declaration inside a union of it and null, and accepts null as a key's Schema",
-    ),
-    'SchemaAST.isUndefined': undefinedNode(
-      2,
-      "finds a keyed list's declaration inside a union of it and undefined, and accepts undefined as a key's Schema",
-    ),
-  },
-  'ops/reads.ts': {
-    'SchemaAST.isNull': nullNode(1, 'skips null union members when collecting read footprints'),
+  'keyDeclaration.ts': {
+    'SchemaAST.isNull': nullNode(1, 'skips null alternatives when finding a key declaration'),
     'SchemaAST.isUndefined': undefinedNode(
       1,
-      'skips undefined union members when collecting read footprints',
+      'skips undefined alternatives when finding a key declaration',
     ),
+  },
+  'keyFields.ts': {
+    'SchemaAST.isNull': nullNode(1, 'skips null alternatives when collecting key fields'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'skips undefined alternatives when collecting key fields',
+    ),
+  },
+  'ops/arrKeyed.ts': {
+    'SchemaAST.isNull': nullNode(1, "accepts null as a key's Schema"),
+    'SchemaAST.isUndefined': undefinedNode(1, "accepts undefined as a key's Schema"),
   },
   'ops/recSchema.ts': {
     'SchemaAST.isNull': nullNode(2, "keeps the members of a field's union that hold a value"),

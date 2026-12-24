@@ -8,7 +8,8 @@ import { canonical, type Hashable } from './hash.js'
 import { escapeWireValue, wireLeaf } from './historyEscape.js'
 import { create, protoOf } from './platform.js'
 import { byCodePoint } from './textOrder.js'
-import { mapOf, representationOf } from './wholeCheckForms.js'
+import { historySetOf } from './collectionOrigin.js'
+import { mapOf } from './wholeCheckForms.js'
 
 /**
  * `items`, the encoded members of a set or entries of a map, by the canonical text
@@ -47,7 +48,7 @@ const ordered = (list: Schema.Codec<ReadonlyArray<unknown>>) =>
 /** `ast`, where it is a declared set or map whose parts have their codecs, writing them in the recorded order; any other node as it is. */
 export const recordedInOrder = (ast: SchemaAST.AST): SchemaAST.AST => {
   if (!SchemaAST.isDeclaration(ast)) return ast
-  const isSet = representationOf(ast) === 'effect/schema/ReadonlySet'
+  const isSet = historySetOf(ast) !== undefined
   if (!isSet && Option.isNone(mapOf(ast))) return ast
   const link = isSet
     ? ([member]: ReadonlyArray<Schema.Codec<unknown>>) =>
