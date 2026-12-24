@@ -8,6 +8,11 @@
 import { Option } from 'effect'
 import { copied } from '../copiedWith.js'
 import type { Machine } from '../machineTypes.js'
+import { mapNodes } from '../nodeWalks.js'
+import { mapTerm } from './frontTerm.js'
+import { Refusal } from '../nodeOps.js'
+import { listEdit } from '../transitionPatch.js'
+import { madeFrom } from './origin.js'
 import type * as Node from '../node.js'
 import { isTransition, notedAs, ownTransition } from '../transitionMade.js'
 import { remade } from '../transitionPreserve.js'
@@ -34,6 +39,42 @@ type AnyTransition = Transition<any, any, any, any, any>
 // any: as a transition, a machine is invariant in its state
 type AnyMachine = Machine<any, Readonly<Record<string, unknown>>>
 
+/** Storage sources stay out of term rewrites. Walk the same operands for a trace. */
+const writeTerms = (
+  write: AnyTransition['writes'][number],
+  node: Node.Node,
+  visit: (node: Node.Node) => Node.Node,
+): Node.Node => {
+  const afterSource = (held: Node.Node) => {
+    let index = 0
+    return madeFrom(
+      mapNodes(held, part => (index++ === 0 ? part : visit(part))),
+      held,
+    )
+  }
+  if (listEdit(write.target, node)) {
+    if (node._tag !== 'If') return afterSource(node)
+    let index = 0
+    return madeFrom(
+      mapNodes(node, part => {
+        const at = index++
+        if (at === 0) return visit(part)
+        if (at === 1) return part
+        return afterSource(part)
+      }),
+      node,
+    )
+  }
+  const changed = visit(node)
+  if (changed !== node && listEdit(write.target, changed))
+    throw new Refusal({
+      reason: 'unsupported',
+      at: 'front',
+      detail: 'a term rewrite introduced a stored list edit',
+    })
+  return changed
+}
+
 /**
  * `definition` with its guard, written values, emits and postcondition run
  * through `front`. Refuses one this copy of MetaKit did not build.
@@ -42,7 +83,7 @@ export const transition = <T extends AnyTransition>(front: Front, definition: T)
   const source = ownTransition<AnyTransition>(definition)
   const when = expr(front, definition.when)
   const writes = definition.writes.map(write => {
-    const value = expr(front, write.value)
+    const value = mapTerm(write.value, held => writeTerms(write, held, node => run(front, node)))
     return value === write.value ? write : copied(write, { value })
   })
   const emits = definition.emits.map(entry => emit(front, entry))
@@ -63,7 +104,14 @@ export const transitionTerms = (definition: AnyTransition): ReadonlyArray<Node.N
   const { when, writes, emits, ensures } = ownTransition(definition)
   return [
     when.node,
-    ...writes.map(write => write.value.node),
+    ...writes.flatMap(write => {
+      const terms: Array<Node.Node> = []
+      writeTerms(write, write.value.node, node => {
+        terms.push(node)
+        return node
+      })
+      return terms
+    }),
     ...emits.flatMap(entry => [
       ...entry.fields.map(field => field[1]),
       ...Option.toArray(entry.when),

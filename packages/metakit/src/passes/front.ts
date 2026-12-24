@@ -12,9 +12,7 @@ import { Result } from 'effect'
 import type * as Node from '../node.js'
 import { ownNode } from '../nodeTree.js'
 import type { Expr } from '../path.js'
-import { openCopy } from '../copiedWith.js'
-import { made } from '../made.js'
-import { nodeOf } from '../term.js'
+import { mapTerm } from './frontTerm.js'
 import { pass as normalizePass } from './normalize.js'
 import * as Pipeline from './pipeline.js'
 
@@ -31,9 +29,5 @@ export const run = (front: Front, node: Node.Node): Node.Node =>
   ownNode(Result.getOrThrow(Pipeline.runSync(front, ownNode(node))))
 
 /** `expression` with its term run through `front`; the same expression where nothing changed. */
-export const expr = <Env, A>(front: Front, expression: Expr<Env, A>): Expr<Env, A> => {
-  const held = nodeOf(expression)
-  const node = run(front, held)
-  // A path rewritten to another term is one no more, so what comes out is a term.
-  return node === held ? expression : made('term', openCopy(expression, { node }))
-}
+export const expr = <Env, A>(front: Front, expression: Expr<Env, A>): Expr<Env, A> =>
+  mapTerm(expression, held => run(front, held))

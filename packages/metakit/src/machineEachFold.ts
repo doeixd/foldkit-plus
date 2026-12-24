@@ -14,6 +14,7 @@
  * the node key names each by its identity, and no artifact carries them, since
  * a decoded name would read as the kernel fold.
  */
+import { fieldTakes } from './listEdit.js'
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
@@ -543,13 +544,13 @@ export const eachPatchFold = (
         : []
     const rhsValues: Array<unknown> = []
     for (let i = 0; i < plan.writeCount; i++) {
-      const value = run(packed[i]!, rowEnv, 'state')
+      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!))
       if (Node.isRefusal(value)) return value
       rhsValues.push(value)
     }
     const entries = new Map<string, Written>()
     for (const [field, valueNode] of rows.set) {
-      const value = run(valueNode, rowEnv, 'state')
+      const value = run(valueNode, rowEnv, fieldTakes(valueNode))
       if (Node.isRefusal(value)) return value
       entries.set(field, [value, valueNode])
     }

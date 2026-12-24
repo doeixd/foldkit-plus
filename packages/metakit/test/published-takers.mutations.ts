@@ -86,7 +86,7 @@ export default [
   {
     ...each(
       '',
-      'passes/front',
+      'passes/frontTerm',
       "made('term', openCopy(expression, { node }))",
       'openCopy(expression, { node })',
     ),

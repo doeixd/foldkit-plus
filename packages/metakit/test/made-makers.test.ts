@@ -26,7 +26,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   node: ['nodeTree.ts'],
   'opaque-result': ['node.ts'],
   binder: ['nodeTree.ts'],
-  term: ['ops/core.ts', 'passes/front.ts'],
+  term: ['ops/core.ts', 'passes/frontTerm.ts'],
   path: ['path.ts'],
   op: ['operationDefine.ts', 'ops/coreOp.ts'],
   fold: ['foldMade.ts'],

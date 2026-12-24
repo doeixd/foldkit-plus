@@ -4,6 +4,7 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
+import { fieldTakes } from '../listEdit.js'
 import { isPart } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
@@ -149,6 +150,9 @@ export const answersBy = (
       pinned ?? Option.match(rows.where, { onNone: () => true, onSome: n => run(n, envOf(index)) }),
     value: index =>
       Option.match(rows.value, { onNone: () => null, onSome: n => run(n, envOf(index)) }),
-    set: (index, field) => run(sets.get(field)!, envOf(index), 'state'),
+    set: (index, field) => {
+      const node = sets.get(field)!
+      return run(node, envOf(index), fieldTakes(node))
+    },
   }
 }

@@ -296,6 +296,8 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // Evaluation and the partial judge read declared fields and complete fold answers
   // through readDeclared. termText normalizes their nested keys before ordering (8f8605b15).
   /^(readDeclared|termText)$/,
+  // Evaluation recognizes list operands retained in storage through the same classifier as a step.
+  /^listEdit$/,
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`
   // known (`heldOption`) and opened at every level (12201f0b7), a keyed table known by its mark
   // (`loweredTable`). Evaluation, equality and a node's key ask them.

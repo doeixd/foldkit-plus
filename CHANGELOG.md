@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- MetaKit preserves untouched rows when editing a list in place. Writing a computed list elsewhere still normalizes its text. A compiler front visits the computed operands of a list edit and refuses a rewrite that turns a value into an edit. Rebuild cached results for evaluation 45 and JavaScript lowering 7.
+
 - MetaKit distinguishes expressions that read the same place differently, including in Effect collections, policy composition, dependency tracking and proofs. Use `Node.sameTerm` to compare expressions and `Node.termKey` or `Node.termKeyWithin` to index them. `Node.key` retains structural identity. Use `Node.placedRead` when prefixing a path to keep explicit storage distinct from an omitted form. `Transition.lift` rejects a bound fold element as a destination. Rebuild cached results for evaluation 44, proof evidence 21, SQL lowering 8 and specialization 2.
 
 - MetaKit refuses a path that mixes an Option with an opaque declaration, ObjectKeyword or Void, including a whole value decoded from an artifact. Give an opaque alternative such as Date a distinct record tag. Keyed lists and declared sets can still stand beside an Option. Rebuild cached results for evaluation 43 and proof evidence 20.

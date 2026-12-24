@@ -240,3 +240,33 @@ describe('a function that gives a term has no stored state to read', () => {
     expect(rest.some(each => Equal.equals(first, each))).toBe(false)
   })
 })
+
+it('a Machine.each patch with a held list field takes its opaque value in storage', () => {
+  const Items = Arr.keyed(Schema.Struct({ id: Schema.Int }), item => item.id)
+  const Child = Schema.Struct({ name: Schema.String, items: Items, number: Schema.Int })
+  const Children = Arr.keyed(Child, child => child.name)
+  const Root = Schema.Struct({ children: Children })
+  const stored = Node.Opaque({
+    name: 'held',
+    gives: Node.storedResult,
+    reads: Option.some([]),
+    run: () => 7,
+  })
+  const replace = Transition.make({
+    state: Child,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [
+      Transition.set(state.number, Expr.fromNode<unknown, number>(stored)),
+      Transition.append(state.items, { id: 1 }),
+    ],
+  })
+  const child = Machine.make({ state: Child, transitions: { replace } })
+  const placed = Machine.each(Path.from(Root).children, child).transitions.replace
+  const initial = {
+    children: Keyed.make(Children, [{ name: 'a', items: Keyed.empty(Items), number: 1 }]),
+  }
+  const next = Result.getOrThrow(Transition.step(placed, initial, { name: 'a' }))
+  const updated = Keyed.toArray(next.state.children)[0]!
+  expect(updated.number).toBe(7)
+  expect(Keyed.toArray(updated.items)).toEqual([{ id: 1 }])
+})

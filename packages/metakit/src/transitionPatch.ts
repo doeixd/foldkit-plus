@@ -1,4 +1,5 @@
 import { Option } from 'effect'
+import { fieldTakes, listCall } from './listEdit.js'
 import type * as Node from './node.js'
 import { every } from './platform.js'
 import type { WriteEquation } from './transition.js'
@@ -18,11 +19,21 @@ export const readsTargetOf =
 export const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boolean): boolean =>
   rows.over._tag === 'List' && readsTarget(rows.over.list)
 
-/** A filter of the destination changes membership and leaves the surviving rows in storage. */
+/** Only an edit of the destination can retain untouched rows in storage. */
+export const listEdit = (target: Write['target'], node: Node.Node): boolean => {
+  if (node._tag === 'Rows')
+    return (
+      (node.fold.id === 'keep' || node.fold.id === 'patch') &&
+      readsList(node, readsTargetOf(target))
+    )
+  const call = listCall(node)
+  return call !== undefined && readsTargetOf(target)(call.args[0]!)
+}
+
 export const writeTakes = ({ target, value: { node } }: Write): Node.OpaqueGives['kind'] => {
-  if (node._tag === 'Rows' && node.fold.id === 'keep' && !readsList(node, readsTargetOf(target)))
-    return 'term'
-  return 'state'
+  if (listEdit(target, node)) return 'state'
+  if (node._tag === 'Rows' && node.fold.id === 'keep') return 'term'
+  return fieldTakes(node)
 }
 
 /**

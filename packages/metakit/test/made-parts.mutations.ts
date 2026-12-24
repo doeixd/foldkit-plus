@@ -323,7 +323,7 @@ export default [
   ),
   mutation(
     'a front makes a term of a node in any object',
-    '../src/passes/front.ts',
+    '../src/passes/frontTerm.ts',
     '  const held = nodeOf(expression)',
     '  const held = expression.node',
   ),

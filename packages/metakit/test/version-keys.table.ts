@@ -523,6 +523,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '42', hash: '7f5ac26f815709880698aa00271c374bd5a24802e6e9a57cda9be8a7b5af14d4' },
       { version: '43', hash: 'beeb0415c6a013805a572cc194ccd613afff6fb1d9693b55701c3a6a2afbb174' },
       { version: '44', hash: '7a8f4b6f9bbfe8756750534e95d0369a7b5d7923b775cdb8e93c03d90b134f02' },
+      { version: '45', hash: '26588cabaaff25f7a7bf3aadd3873f34dfab5c209190cf1f84774421dbdafbbb' },
     ],
   },
   {
@@ -1674,6 +1675,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@21 1',
         hash: 'dc7756e08dd63bd53ea53949621c636ab80bbe0fe8853de27bb2302a7315de9c',
       },
+      {
+        version: '+prove@21 1',
+        hash: '18a1b7b25ed3b1deffb1eccd97aadcb86157dd05aea654f83972be02c71a2b17',
+        unchanged:
+          'The solver representation is unchanged. Evaluation 45 covers the changed replay of a list edit.',
+      },
     ],
   },
   {
@@ -2431,6 +2438,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,6,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
         hash: 'f58f26c7a92b033cec7f8274915627c0d46733ba951ac76fe07203738a73a859',
+      },
+      {
+        version: '2,7,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
+        hash: '208519eabf3c25a15344212d5c8dedbe8168b049beaef6bf2c88ed194f565cfe',
       },
     ],
   },
@@ -3245,6 +3256,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 8',
         hash: '031859fd6e5d433ae7afd6203bb13d6ab403f4aa9b85b5949438f28434d593b0',
       },
+      {
+        version: '2,2 2 8',
+        hash: '9ec040a9f655def6debcb85efaf5e903a933c043b9106d0cb66cbb6d73d981ff',
+        unchanged:
+          'No SQL statement or parameter changed. Evaluation 45 keys the stored operands of a list edit.',
+      },
     ],
   },
   {
@@ -3727,6 +3744,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2,2 1 2,1 2',
         hash: '2744aa0504704b2ede9cd9e089bb3f206bcac27fb217c2dacf0f24e5c0f9ca45',
+      },
+      {
+        version: '2,2,2 1 2,1 2',
+        hash: '050fb34e48b7d293c4e83af03102b4b811f833af02edc7045c391d5271cfa217',
+        unchanged:
+          'The individual term passes are unchanged. Evaluation 45 covers which operands of a list edit enter a front.',
       },
     ],
   },

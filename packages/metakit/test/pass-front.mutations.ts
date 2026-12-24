@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: front,
-        find: 'const value = expr(front, write.value)',
-        replace: 'const value = write.value',
+        find: 'writeTerms(write, held, node => run(front, node))',
+        replace: 'held',
       },
     ],
     tests,

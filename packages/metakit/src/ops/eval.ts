@@ -21,6 +21,7 @@ import { rowAtSegment } from '../pathStore.js'
 import { copyRead, leafStop, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
 import { descriptorOf, hasOwn } from '../platform.js'
+import { listCall } from '../listEdit.js'
 import { applyForeign, EMPTY_FOREIGN } from '../implementationTable.js'
 import { nodeListAst } from '../nodeListAst.js'
 import { formatValue } from './format.js'
@@ -370,6 +371,7 @@ const evalAs = (
   reads: Copying,
 ): unknown => {
   if (takes === 'state') {
+    if (listCall(node)) return evalRead(node, env, foreign, reads, 'held', true)
     const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
     if (Node.$is('Opaque')(node) && node.gives.kind === 'state') return node.run(env, foreign, each)
     // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
@@ -399,17 +401,20 @@ const evalRead = (
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
   opaque: OpaqueRead = 'held',
+  edit = false,
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
-    Path: path => readPath(path, env, reads),
+    Path: path => readPath(path, env, reads, edit),
     Call: ({ op, args }) => {
-      const values = args.map(arg => evalRead(arg, env, foreign, reads, opaque))
+      const values = args.map((arg, i) =>
+        evalRead(arg, env, foreign, reads, opaque, edit && i === 0),
+      )
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
     },
     If: node => {
       const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque, edit) : taken.value
     },
     Match: node => {
       const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))

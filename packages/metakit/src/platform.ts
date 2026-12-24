@@ -302,6 +302,14 @@ export const some = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boole
 export const every = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean =>
   !some(list, (item, at) => !test(item, at))
 
+/** Whether two lists are both absent or have identical items in order. */
+export const sameItems = <A>(
+  a: ReadonlyArray<A> | undefined,
+  b: ReadonlyArray<A> | undefined,
+): boolean =>
+  a === b ||
+  (a !== undefined && b !== undefined && a.length === b.length && every(a, (v, i) => v === b[i]))
+
 /** The first element of `list` `test` holds of; undefined where none. */
 export function find<A, B extends A>(
   list: ArrayLike<A>,

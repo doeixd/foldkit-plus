@@ -2,7 +2,7 @@
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
-import { freeze, isPlainObject } from './platform.js'
+import { freeze, isPlainObject, sameItems } from './platform.js'
 import {
   Opaque,
   Path,
@@ -82,13 +82,6 @@ export const rewriteReads = (
   return visit
 }
 
-const sameForms = (
-  a: ReadonlyArray<HeldRead> | undefined,
-  b: ReadonlyArray<HeldRead> | undefined,
-): boolean =>
-  a === b ||
-  ((a ?? []).length === (b ?? []).length && (a ?? []).every((form, i) => form === (b ?? [])[i]))
-
 /**
  * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
  * `outer` is how a read takes each position `segments` reach, the environment first and the
@@ -129,7 +122,7 @@ const rewritePrefix = (
     path => {
       if (place !== undefined && keepOuter(place, path)) return place
       const forms = placedRead(outer, path)
-      if (bound === undefined && segments.length === 0 && sameForms(forms.forms, path.forms))
+      if (bound === undefined && segments.length === 0 && sameItems(forms.forms, path.forms))
         return path
       const joined = [...segments, ...path.segments]
       if (bound !== undefined) return Path({ segments: joined, ast: path.ast, bound, ...forms })

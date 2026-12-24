@@ -443,6 +443,7 @@ export const roles = {
   'readDeclared.ts': 'shared',
   'nodeTree.ts': 'value',
   'nodeWalks.ts': 'value',
+  'listEdit.ts': 'value',
   // The environment a fold's body reads its element from.
   'foldScope.ts': 'value',
   'opProperties.ts': 'reader',
@@ -544,6 +545,7 @@ export const roles = {
   'passes/front.ts': 'reader',
   'passes/frontDefinition.ts': 'reader',
   'passes/frontOver.ts': 'reader',
+  'passes/frontTerm.ts': 'reader',
   'passes/held.ts': 'reader',
   'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',

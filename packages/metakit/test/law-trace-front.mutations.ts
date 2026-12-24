@@ -49,8 +49,8 @@ export default [
     edits: [
       {
         file: '../src/passes/frontDefinition.ts',
-        find: '    ...writes.map(write => write.value.node),\n',
-        replace: '',
+        find: '      return terms\n    }),',
+        replace: '      return []\n    }),',
       },
     ],
     tests,

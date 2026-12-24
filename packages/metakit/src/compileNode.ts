@@ -7,6 +7,7 @@
  * refusal by (`null.coalesce`, a branch not taken, `any` and `every`) is
  * written as anything but a call.
  */
+import { listCall } from './listEdit.js'
 import { Option } from 'effect'
 import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
@@ -324,8 +325,9 @@ const lowerRecordCall = (
   return J.sequence([...evals, call(heldValues)])
 }
 
-const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
+const lowerCall = (scope: Scope, call: Node.Call, edit = false): J.Js => {
   const { op, args } = call
+  const listSource = () => lower(scope, args[0]!, edit ? 'edit' : undefined)
   if (Node.isForeign(op))
     return refuse(scope, `the custom operation ${Node.foreignName(op)} has no lowering`, call)
   const unit = scope.unit
@@ -423,7 +425,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         fieldPlans.some(p => p !== undefined) || spec.some(entry => entry.hold !== undefined)
       if (!needsGuard) {
         return lowerRecordCall(scope, spec, valueNodes, heldValues =>
-          J.invoke(appendFn, [lower(scope, args[0]!), ...structuredArgs, plainSpec, ...heldValues]),
+          J.invoke(appendFn, [listSource(), ...structuredArgs, plainSpec, ...heldValues]),
         )
       }
       const listVar = temp(scope)
@@ -446,7 +448,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         return entry?.tuple[1] === true ? J.invoke(use(unit, 'toOption'), [raw]) : raw
       })
       return J.sequence([
-        J.assign(listVar, lower(scope, args[0]!)),
+        J.assign(listVar, listSource()),
         ...rawEvals,
         J.invoke(appendFn, [J.name(listVar), ...structuredArgs, plainSpec, ...heldValues]),
       ])
@@ -454,12 +456,12 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     const rowJs = lower(scope, args[1]!)
     const rowHold = rowHoldPlanOf(scope, listAsts, call)
     if (rowHold === undefined) {
-      return J.invoke(appendFn, [lower(scope, args[0]!), ...structuredArgs, rowJs])
+      return J.invoke(appendFn, [listSource(), ...structuredArgs, rowJs])
     }
     const listVar = temp(scope)
     const rowVar = temp(scope)
     return J.sequence([
-      J.assign(listVar, lower(scope, args[0]!)),
+      J.assign(listVar, listSource()),
       J.assign(rowVar, rowJs),
       J.invoke(appendFn, [
         J.name(listVar),
@@ -489,7 +491,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
           ? []
           : [J.arrow(['r', 'p'], [J.returns(termHold(unit, rowHold, J.name('r'), J.name('p')))])]
       return J.invoke(useStructured(unit, 'setAt'), [
-        lower(scope, list),
+        listSource(),
         J.value(declaration.id),
         lower(scope, selector),
         lower(scope, third),
@@ -505,7 +507,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       sameSelector(declaration.shape, shape)
     ) {
       return J.invoke(useStructured(unit, 'move'), [
-        lower(scope, list),
+        listSource(),
         J.value(declaration.shape),
         lower(scope, third),
         lower(scope, fourth),
@@ -591,8 +593,13 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
 }
 
 /** `node` as an expression of the function `scope` writes. */
-export const lower = (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['kind']): J.Js =>
-  Node.$match(node, {
+export const lower = (
+  scope: Scope,
+  node: Node.Node,
+  takes?: Node.OpaqueGives['kind'] | 'edit',
+): J.Js => {
+  const edit = takes === 'edit' || (takes === 'state' && listCall(node) !== undefined)
+  return Node.$match(node, {
     Lit: lit => {
       if (lit.value === Absent) return use(scope.unit, 'ABSENT')
       const plain = plainLiteral(lit.value, reason => refuse(scope, reason, lit))
@@ -600,8 +607,8 @@ export const lower = (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['k
         ? hoist(scope.unit, 'k', J.value(plain))
         : J.value(plain)
     },
-    Path: path => lowerPath(scope, path),
-    Call: call => lowerCall(scope, call),
+    Path: path => lowerPath(scope, path, edit),
+    Call: call => lowerCall(scope, call, edit),
     If: ({ cond, then, otherwise }) => {
       const held = temp(scope)
       return J.choose(
@@ -610,10 +617,10 @@ export const lower = (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['k
           J.assign(held, J.invoke(use(scope.unit, 'branch'), [lower(scope, cond)])),
           J.value(true),
         ),
-        lower(scope, then),
+        lower(scope, then, edit ? 'edit' : undefined),
         J.choose(
           J.binary('===', J.name(held), J.value(false)),
-          lower(scope, otherwise),
+          lower(scope, otherwise, edit ? 'edit' : undefined),
           J.value(null),
         ),
       )
@@ -648,3 +655,4 @@ export const lower = (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['k
       return J.invoke(termReader(scope), [endRead(scope, result)])
     },
   })
+}
