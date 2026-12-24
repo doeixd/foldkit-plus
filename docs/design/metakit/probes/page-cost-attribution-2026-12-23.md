@@ -1131,3 +1131,67 @@ Raise 51 limits to measured values. Preserve existing headroom elsewhere. The ta
 | `keyedStep/rolldown` | 272853 | 274221 | 1368 | collection evidence |
 | `judge/rolldown` | 155758 | 156328 | 570 | collection evidence |
 | `judge/esbuild` | 417273 | 417908 | 635 | collection evidence |
+
+## Suspended collection members
+
+Measured 2026-12-24 with evaluation 49 at `10c0e11ef` against `99b5407bc`. Rebuilding a suspended member gives its Effect type projection a new identity. Checking traversal before registering that projection preserves the keyed patch and child-machine cases without admitting a caller-selected replacement. Closing the parser over the original element instead would lose checks introduced on rebuilt children. The tuple key codec now reads collection identity before classifying Option, adding 357 Rolldown bytes. The cold step adds 139 Brotli bytes. The path, literal and standalone step stay flat.
+
+Raise 44 limits to measured values. Tighten 11 that fell. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 144244 | 144360 | 116 | collectionOrigin +976, absenceShape +2 |
+| `./abstract` | 108125 | 108179 | 54 | collectionOrigin +969, absenceShape +2 |
+| `./aggregates` | 37008 | 36995 | -13 | collectionOrigin +65, absenceShape +2 |
+| `./aggregates/sql` | 64259 | 64253 | -6 | collectionOrigin +65, absenceShape +4 |
+| `./artifact` | 121332 | 121348 | 16 | collectionOrigin +969, absenceShape +4 |
+| `./fn` | 63001 | 63034 | 33 | collectionOrigin +65, absenceShape +2 |
+| `./machine` | 136398 | 136494 | 96 | collectionOrigin +969, absenceShape +2 |
+| `./history` | 180559 | 180737 | 178 | collectionOrigin +974, absenceShape +2 |
+| `./migration` | 73771 | 73844 | 73 | collectionOrigin +967, absenceShape +2 |
+| `./inspect` | 47112 | 47082 | -30 | collectionOrigin +65, absenceShape +4 |
+| `./interpreter` | 88052 | 88105 | 53 | collectionOrigin +67, absenceShape +2 |
+| `./compile` | 92356 | 92421 | 65 | collectionOrigin +965, absenceShape +2 |
+| `./compile/stored` | 100280 | 100403 | 123 | collectionOrigin +969, absenceShape +4 |
+| `./vitest` | 84002 | 84177 | 175 | collectionOrigin +972, absenceShape +2 |
+| `./graph` | 62926 | 62961 | 35 | collectionOrigin +67, absenceShape +2 |
+| `./graph/prune` | 45325 | 45412 | 87 | collectionOrigin +67, absenceShape +2 |
+| `./graph/readiness` | 74213 | 74199 | -14 | collectionOrigin +67, absenceShape +2 |
+| `./policy` | 94568 | 94602 | 34 | collectionOrigin +65, absenceShape +2 |
+| `./operation` | 49999 | 49973 | -26 | collectionOrigin +65, absenceShape +2 |
+| `./language` | 34941 | 34949 | 8 | collectionOrigin +67, absenceShape +4 |
+| `./syntax` | 98119 | 98073 | -46 | collectionOrigin +67, absenceShape +2 |
+| `./pairs` | 107366 | 107463 | 97 | collectionOrigin +967, absenceShape +2 |
+| `./temporal` | 174027 | 174091 | 64 | collectionOrigin +974, absenceShape +2 |
+| `./tooling` | 100184 | 100226 | 42 | collectionOrigin +67, absenceShape +4 |
+| `./tooling/verify` | 234457 | 234432 | -25 | collectionOrigin +976, absenceShape +2 |
+| `./sql` | 123560 | 123717 | 157 | collectionOrigin +969, absenceShape +2 |
+| `./sql/stored` | 144050 | 144238 | 188 | collectionOrigin +969, absenceShape +2 |
+| `./sql/writer` | 114760 | 114865 | 105 | collectionOrigin +967, absenceShape +2 |
+| `./prove` | 188658 | 188730 | 72 | collectionOrigin +971, absenceShape +2 |
+| `./conformance` | 299377 | 299374 | -3 | collectionOrigin +976, absenceShape +2 |
+| `./build` | 78414 | 78299 | -115 | collectionOrigin +67, absenceShape +2 |
+| `./path` | 27765 | 27779 | 14 | collectionOrigin +65, absenceShape +4 |
+| `./expr` | 70297 | 70328 | 31 | collectionOrigin +67, absenceShape +2 |
+| `./transition` | 108253 | 108305 | 52 | collectionOrigin +967, absenceShape +2 |
+| `./eq` | 18672 | 18720 | 48 | collectionOrigin +337, absenceShape +4 |
+| `./ord` | 14874 | 14873 | -1 | collectionOrigin +337, absenceShape +4 |
+| `./arr` | 64277 | 64565 | 288 | collectionOrigin +1250, absenceShape +4 |
+| `./change` | 69278 | 69360 | 82 | collectionOrigin +67, absenceShape +2 |
+| `./keyed` | 20532 | 20554 | 22 | collectionOrigin +65, absenceShape +4 |
+| `./kept` | 57365 | 57427 | 62 | collectionOrigin +65, absenceShape +2 |
+| `./key` | 50409 | 50418 | 9 | collectionOrigin +65, absenceShape +4 |
+| `./address` | 32399 | 32598 | 199 | platform +535, collectionOrigin +337 |
+| `./for` | 34562 | 34565 | 3 | collectionOrigin +65, absenceShape +4 |
+| `./rec` | 45774 | 45740 | -34 | collectionOrigin +65, absenceShape +4 |
+| `./sets` | 43701 | 45780 | 2079 | collectionOrigin +1250, absenceShape +4 |
+| `cold` | 72028 | 72167 | 139 | collection evidence |
+| `share` | 47551 | 47690 | 139 | collection evidence |
+| `step/rolldown` | 229486 | 229942 | 456 | collection evidence |
+| `counter/rolldown` | 226033 | 226489 | 456 | collection evidence |
+| `cart/rolldown` | 252943 | 253401 | 458 | collection evidence |
+| `machine/rolldown` | 264309 | 264767 | 458 | collection evidence |
+| `keyedStep/rolldown` | 274221 | 274679 | 458 | collection evidence |
+| `encodeTupleKey/rolldown` | 91910 | 92267 | 357 | collection evidence |
+| `judge/rolldown` | 156328 | 156342 | 14 | collection evidence |
+| `judge/esbuild` | 417908 | 417913 | 5 | collection evidence |
