@@ -43,6 +43,7 @@ import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
 import type { WriteHolds } from '../writeHoldRun.js'
 import { HoldPlan } from '../writeHolds.js'
+import { holdCompatible } from '../writeHoldsJoin.js'
 import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { makesFinite, nullUnsaid, unionFits, writtenFits } from './fits.js'
@@ -582,23 +583,36 @@ const holdRecordGoals = (
 ): Node.Node => {
   const acceptsNull = nullWriteAt(held, target) === 'fits'
   return readRecordWrite(held, target, value, {
-    record: (member, given, specs) => {
+    record: (member, _given, specs) => {
       const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
       const own = shapeOf([[['state', ...target], memberSchema]])
-      const specByName = new Map(specs.map(s => [s.name, s] as const))
-      const goals = given.flatMap(([name, field]) => {
-        // `omitNull` omits the key on null; a field carrying its own `FieldHoldMeta` refuses
-        // during `WriteValues` (`Evaluation`), not during `Writes`'s `Hold` (`Invalid`).
-        const spec = specByName.get(name)
-        if (spec?.omitNull === true || spec?.hold !== undefined) return []
+      const fields = new Map(member.propertySignatures.map(p => [p.name, p.type]))
+      const goals = specs.flatMap(({ name, node: field, hold, omitNull }) => {
+        if (omitNull && Node.$is('Lit')(field) && field.value === null) return []
         const atSegs = [...target, name]
         const info = own.paths.get(Path.format(['state', ...atSegs]))
-        if (info === undefined) {
+        const receiver = fields.get(name)
+        if (info === undefined || receiver === undefined) {
           throw unsupported(
             `a write to "${Path.format(atSegs)}", whose Schema the solver does not read`,
           )
         }
-        return holdWriteGoals(own, info, atSegs, field, shape)
+        // The constructor ran during WriteValues. Only its own plan has passed,
+        // so ask a different receiver about the value the constructor produced.
+        if (hold !== undefined) {
+          if (holdCompatible(hold, receiver)) return []
+          if (!Node.$is('Lit')(field)) {
+            throw unsupported(
+              `a computed field "${Path.format(atSegs)}" with different constructor and destination holds`,
+            )
+          }
+          const made = hold.hold(field.value ?? null)
+          return Node.isRefusal(made) ? [] : unlessTrue(literalHoldGoal(receiver, made))
+        }
+        const checks = holdWriteGoals(own, info, atSegs, field, shape)
+        return omitNull && checks.length > 0
+          ? [call(orOp, call(isNullOp, field), conjoin(checks))]
+          : checks
       })
       return conjoin(goals)
     },
@@ -607,7 +621,9 @@ const holdRecordGoals = (
         onNone: () => lit(true),
         onSome: each => literalHoldGoal(held, each, destination),
       }),
-    stray: () => lit(true),
+    stray: () => {
+      throw unsupported('a record constructor with no matching destination member')
+    },
     ...holdBranches(acceptsNull, shape),
   })
 }
@@ -624,88 +640,83 @@ const holdElementGoals = (
   if (Node.$is('Lit')(element) && element.value !== null) {
     return unlessTrue(literalHoldGoal(elementAst, element.value))
   }
-  if (Node.$is('Path')(element)) {
-    const source = shape.paths.get(readName(element))
-    // A copied row can carry a null in a required child. Its field holds run
-    // before the destination builds its index.
-    if (source?.sort === 'struct' && source.ast !== elementAst) {
-      const row = shapeOf([[[], Schema.make(elementAst)]])
-      const root = row.paths.get(Path.format([]))
-      if (root?.sort === 'struct') return holdWriteGoals(row, root, [], element, shape)
-    }
+  if (isRecordWrite(element, [])) {
+    return unlessTrue(holdRecordGoals(elementAst, [], element, shape))
+  }
+  let source: PathInfo | undefined
+  if (Node.$is('Path')(element)) source = shape.paths.get(readName(element))
+  // A copied row can carry a null in a required child. A choice between
+  // a copy and a constructor owes the same checks on the arm it takes.
+  if (
+    (source?.sort === 'struct' && source.ast !== elementAst) ||
+    Node.$is('If')(element) ||
+    Node.$is('Match')(element)
+  ) {
+    const row = shapeOf([[[], Schema.make(elementAst)]])
+    const root = row.paths.get(Path.format([]))
+    if (root?.sort === 'struct') return holdWriteGoals(row, root, [], element, shape)
   }
   return elementRefusesNull(elementAst) ? nonNullGoal(element, shape) : []
 }
 
 const holdListGoals = (
   ast: SchemaAST.AST,
-  value: Node.Node,
+  { op, args }: Node.Call,
   shape: Shape,
+  sourceGoals: (source: Node.Node) => ReadonlyArray<Node.Node>,
 ): ReadonlyArray<Node.Node> => {
   const [list] = membersDroppingChecks(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) return []
-  return Node.$match(value, {
-    Lit: ({ value: written }) => unlessTrue(literalHoldGoal(ast, written)),
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) return []
-      if (op.id === 'arr.with') {
-        const [base, index, element] = args
-        if (
-          base === undefined ||
-          index === undefined ||
-          element === undefined ||
-          list.rest.length > 1
-        ) {
-          return []
-        }
-        const named: ReadonlyArray<readonly [SchemaAST.AST, Node.Node]> = [
-          ...list.elements.map((position, idx) => [position, call(isOp, index, lit(idx))] as const),
-          ...list.rest.map(
-            rest =>
-              [
-                rest,
-                call(
-                  coalesceOp,
-                  call(
-                    andOp,
-                    call(gteOp, index, lit(list.elements.length)),
-                    call(ltOp, index, call(countOp, base)),
-                  ),
-                  lit(false),
-                ),
-              ] as const,
-          ),
-        ]
-        return [
-          ...holdListGoals(ast, base, shape),
-          ...named.flatMap(([position, names]) =>
-            holdElementGoals(position, element, shape).map(goal =>
-              call(orOp, call(notOp, names), goal),
-            ),
-          ),
-        ]
-      }
-      if (
-        (op.id === 'arr.append' || op.id === 'arr.include') &&
-        args[0] !== undefined &&
-        args[1] !== undefined
-      ) {
-        const rest = list.rest[0]
-        return [
-          ...holdListGoals(ast, args[0], shape),
-          ...(rest !== undefined && (op.id === 'arr.append' || list.elements.length === 0)
-            ? holdElementGoals(rest, args[1], shape)
-            : []),
-        ]
-      }
+  if (Node.isForeign(op)) return []
+  // Include inserts only non-null scalars. A null argument leaves the source intact.
+  if (op.id === 'arr.move' || op.id === 'arr.exclude' || op.id === 'arr.include') {
+    return args[0] === undefined ? [] : sourceGoals(args[0])
+  }
+  if (op.id === 'arr.with') {
+    const [base, index, element] = args
+    if (
+      base === undefined ||
+      index === undefined ||
+      element === undefined ||
+      list.rest.length > 1
+    ) {
       return []
-    },
-    Path: () => [],
-    If: () => [],
-    Match: () => [],
-    Opaque: () => [],
-    Rows: () => [],
-  })
+    }
+    const named: ReadonlyArray<readonly [SchemaAST.AST, Node.Node]> = [
+      ...list.elements.map((position, idx) => [position, call(isOp, index, lit(idx))] as const),
+      ...list.rest.map(
+        rest =>
+          [
+            rest,
+            call(
+              coalesceOp,
+              call(
+                andOp,
+                call(gteOp, index, lit(list.elements.length)),
+                call(ltOp, index, call(countOp, base)),
+              ),
+              lit(false),
+            ),
+          ] as const,
+      ),
+    ]
+    return [
+      ...sourceGoals(base),
+      ...named.flatMap(([position, names]) =>
+        holdElementGoals(position, element, shape).map(goal =>
+          call(orOp, call(notOp, names), goal),
+        ),
+      ),
+    ]
+  }
+  if (op.id === 'arr.append' && args[0] !== undefined && args[1] !== undefined) {
+    const rest = list.rest[0]
+    return [
+      ...sourceGoals(args[0]),
+      ...(rest === undefined ? [] : holdElementGoals(rest, args[1], shape)),
+    ]
+  }
+  return []
 }
 
 /** Goals asserting that a write's `Hold` cannot refuse with `nullRefused` (`Why.Invalid`). */
@@ -723,9 +734,11 @@ const holdWriteGoals = (
   if (Node.$is('Lit')(value) && value.value !== null && typeof value.value === 'object') {
     return unlessTrue(literalHoldGoal(info.held ?? info.ast, value.value, destination))
   }
+  // A choice beneath a list operation owes the same destination holds as a direct write.
+  const sourceGoals = (node: Node.Node) =>
+    holdWriteGoals(targetShape, info, target, node, shape, destination)
   if (Node.$is('If')(value) || Node.$is('Match')(value)) {
-    const arm = (node: Node.Node) =>
-      conjoin(holdWriteGoals(targetShape, info, target, node, shape, destination))
+    const arm = (node: Node.Node) => conjoin(sourceGoals(node))
     const reader = holdBranches(info.nullWrite === 'fits', shape)
     if (Node.$is('If')(value)) {
       return unlessTrue(reader.branch(value, arm(value.then), arm(value.otherwise)))
@@ -768,8 +781,8 @@ const holdWriteGoals = (
           : call(notOp, call(isNullOp, read)),
       )
     }
-  } else if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
-    goals.push(...holdListGoals(info.ast, value, shape))
+  } else if (Node.$is('Call')(value) && membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
+    goals.push(...holdListGoals(info.ast, value, shape, sourceGoals))
   }
   return goals
 }

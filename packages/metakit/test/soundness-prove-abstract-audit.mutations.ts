@@ -13,6 +13,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit(
+    'H2: reuse the last reader before immutable proof requests',
+    '../src/prove/evidence.ts',
+    'version: `${PACKAGE_VERSION}+prove@',
+    'version: `${PACKAGE_VERSION}+prove@14`, //',
+  ),
   // H1: complete transition obligation comparison
   edit(
     'H1: sameTransitionSchemas omits stateSchema and owner checks (reverts to presence-only)',

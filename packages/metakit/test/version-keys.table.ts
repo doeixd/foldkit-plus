@@ -1600,6 +1600,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proof rules and goal ordering are unchanged. Literal checks consult the same writer as evaluation, whose version covers destination conversion.',
       },
+      {
+        version: '+prove@18 1',
+        hash: '5b0a35ac1f233e9e54bd862e21835bcd0421efa592b908112e065e32558ec83f',
+      },
     ],
   },
   {

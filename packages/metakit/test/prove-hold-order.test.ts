@@ -1,12 +1,153 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Opt, Rec, Transition } from '@doeixd/metakit'
+import * as Node from '@doeixd/metakit/node'
 import * as Prove from '@doeixd/metakit/prove'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Row = Schema.Struct({ id: Schema.Int })
 const State = Schema.Struct({
   lines: Arr.keyed(Row, row => row.id).check(Schema.isMaxLength(2)),
   x: Schema.Int,
+})
+
+describe('a list operation holds the selected source before a later parent check', () => {
+  const Line = Schema.Struct({ id: Schema.Int, v: Schema.Int })
+  const lines = Arr.keyed(Line, row => row.id).check(Schema.isMaxLength(3))
+  const Ledger = Schema.Struct({
+    lines,
+    parent: Schema.NullOr(Schema.Struct({ n: Schema.Int })),
+  })
+  const before = Schema.decodeUnknownSync(Ledger)({ lines: [], parent: null })
+  const bad = Expr.lit([
+    { id: 1, v: null },
+    { id: 2, v: 1 },
+  ])
+  it.each([
+    ['if', 'append', 'take'],
+    ['match', 'append', 'take'],
+    ['if', 'with', 'take'],
+    ['match', 'move', 'take'],
+    ['if', 'include', 'take'],
+    ['match', 'exclude', 'take'],
+    ['if', 'append', 'skip'],
+    ['match', 'append', 'skip'],
+  ] as const)(
+    '%s under %s, %s',
+    async (choice, operation, mode) => {
+      const write = Transition.make({
+        state: Ledger,
+        input: Schema.Struct({ mode: Schema.Literals(['take', 'skip']), row: Line }),
+        when: ({ state, input }) =>
+          Expr.all(Opt.isNone(state.parent), Eq.is(input.mode, mode), Eq.is(input.row.id, 3)),
+        apply: ({ state, input }) => {
+          const base =
+            choice === 'if'
+              ? Expr.when(Eq.is(input.mode, 'take'), { then: bad, else: state.lines })
+              : Expr.match(input.mode, { take: bad, skip: state.lines })
+          const operations = {
+            append: Node.Call({ op: Arr.appendOp, args: [base.node, input.row.node] }),
+            // Including or excluding null preserves the source without converting it to a scalar set.
+            include: Node.Call({ op: Arr.includeOp, args: [base.node, Expr.lit(null).node] }),
+            exclude: Node.Call({ op: Arr.excludeOp, args: [base.node, Expr.lit(null).node] }),
+            with: Node.Call({
+              op: Arr.withOp,
+              args: [base.node, Expr.lit(1).node, input.row.node],
+            }),
+            move: Node.Call({
+              op: Arr.moveOp,
+              args: [base.node, Expr.lit('id').node, Expr.lit(1).node, Expr.lit(1).node],
+            }),
+          }
+          return [
+            Transition.set(state.lines, Expr.fromNode(operations[operation])),
+            Transition.set(state.parent.n, 1),
+          ]
+        },
+      })
+      const result = Transition.run(write, before, { mode, row: { id: 3, v: 0 } })
+      expect(Result.isFailure(result) && result.failure.why._tag).toBe(
+        mode === 'take' ? 'Invalid' : 'Unwritable',
+      )
+      const proof = await Effect.runPromise(Prove.transition(Ledger, write))
+      if (mode === 'skip' && choice === 'match') {
+        // Once Hold passes, listFits still declines a Match at Written.
+        expectUnknown(proof, 'a write into a list', { kind: 'unsupported' })
+      } else {
+        expect(proof._tag).toBe(mode === 'take' ? 'False' : 'True')
+      }
+    },
+    30_000,
+  )
+})
+
+describe('the keyed destination holds fields after the record constructor', () => {
+  const amounts = Schema.Array(Schema.Int)
+  const Line = Schema.Struct({ id: Schema.Int, amounts })
+  const Producer = Schema.Struct({ id: Schema.Int, amounts: Schema.NullOr(amounts) })
+  const Ledger = Schema.Struct({
+    lines: Arr.keyed(Line, row => row.id).check(Schema.isMaxLength(2)),
+  })
+  const held = { id: 1, amounts: [1] }
+
+  it.each(['fresh', 'duplicate', 'guarded', 'computed', 'compatible arm'] as const)(
+    'checks the child the producer allows to be null (%s)',
+    async mode => {
+      const duplicate = mode === 'duplicate'
+      const append = Transition.make({
+        state: Ledger,
+        input: Schema.Struct({
+          take: Schema.Boolean,
+          other: Line,
+          amounts: Schema.NullOr(amounts),
+        }),
+        when: ({ state, input }) =>
+          Expr.all(
+            input.take,
+            Eq.is(Arr.count(state.lines), duplicate ? 1 : 0),
+            Eq.is(
+              Arr.any(state.lines, row => Eq.is(row.id, 1)),
+              duplicate,
+            ),
+          ),
+        apply: ({ state, input }) => {
+          const made = Rec.make(Producer, {
+            id: 1,
+            amounts: mode === 'computed' ? input.amounts : null,
+          })
+          const other =
+            mode === 'compatible arm'
+              ? Rec.make(Line, { id: 1, amounts: input.other.amounts })
+              : input.other
+          const row =
+            mode === 'guarded' || mode === 'compatible arm'
+              ? Expr.when(input.take, { then: made, else: other })
+              : made
+          // Reconstitute a term whose constructor and destination carry different plans.
+          return [Transition.append(state.lines, Expr.fromNode<{}, typeof Line.Type>(row.node))]
+        },
+      })
+      const before = Schema.decodeUnknownSync(Ledger)({ lines: duplicate ? [held] : [] })
+      const stepped = Transition.run(append, before, { take: true, other: held, amounts: null })
+      expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe(
+        duplicate ? 'Evaluation' : 'Invalid',
+      )
+      const verdict = await Effect.runPromise(Prove.transition(Ledger, append))
+      if (mode === 'computed') {
+        expectUnknown(verdict, 'different constructor and destination holds', {
+          kind: 'unsupported',
+        })
+      } else if (duplicate) {
+        expect(verdict).toMatchObject({
+          _tag: 'Unknown',
+          obligation: { value: { kind: 'unreplayed' } },
+        })
+      } else {
+        expect(verdict._tag).toBe('False')
+      }
+    },
+    30_000,
+  )
 })
 
 const step = (appendFirst: boolean) =>
