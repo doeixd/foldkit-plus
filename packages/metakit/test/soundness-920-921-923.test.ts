@@ -18,6 +18,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import { Segment } from '../src/storedPath.js'
 import { unchecked } from './support/unchecked.js'
 import { Why } from '../src/transitionStep.js'
+import { HoldPlan } from '../src/writeHolds.js'
 
 const profile = Language.safeIntK3
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
@@ -133,41 +134,42 @@ describe('#920 (P7): Transition.assemble drops stale write hold plans under a ne
     expect(Result.getOrThrow(reassembledOut).state).toEqual({ a: null })
   })
 
-  it('reassembling a Set write (holds) under a nullable Array (no hold) strips stale holds', () => {
+  it('reassembling a Set write under a nullable Array replaces the Set plan with the destination Array plan', () => {
     const SetState = Schema.Struct({ tags: Sets.of(Schema.String) })
     const ArrState = Schema.Struct({
       tags: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
     })
-    const TagsInput = Schema.Struct({
-      tags: Schema.NullOr(Schema.Array(Schema.NullOr(Schema.String))),
-    })
-
     const setTransition = Transition.make({
       state: SetState,
-      input: TagsInput,
-      apply: ({ state, input }) => [Transition.set(state.tags, input.tags as never)],
+      input: ArrState,
+      apply: ({ state, input }) => [Transition.set(state.tags, Expr.fromNode(input.tags.node))],
     })
-    expect(setTransition.writes[0]!.holds).toBeDefined()
+    const source = setTransition.writes[0]!
+    expect(source.holds).toBeDefined()
 
+    const fresh = Transition.make({
+      state: ArrState,
+      input: ArrState,
+      apply: ({ state, input }) => [Transition.set(state.tags, input.tags)],
+    })
     const reassembled = Transition.assemble({
-      ...setTransition,
-      stateSchema: Option.some(ArrState as unknown as Schema.Codec<typeof SetState.Type>),
+      ...fresh,
+      writes: [{ ...source, value: Expr.fromNode(source.value.node) }],
     })
     expect(reassembled.writes[0]!.holds).toBeUndefined()
-    expect(reassembled.writes[0]!.optionHold).toBeUndefined()
-
-    const stepped = Result.getOrThrow(
-      Transition.step(
-        reassembled as unknown as Transition.Transition<
-          typeof ArrState.Type,
-          typeof TagsInput.Type
-        >,
-        { tags: [] },
-        { tags: ['x'] },
-      ),
+    expect(reassembled.writes[0]!.optionHold?.held).toEqual(
+      HoldPlan.Array({ elements: [], rest: Option.none() }),
     )
-    expect(Array.isArray(stepped.state.tags)).toBe(true)
-    expect(stepped.state.tags).toEqual(['x'])
+
+    for (const tags of [['z', 'a', 'z'], ['x', null, 'x'], [], null]) {
+      const before = { tags: ['old'] }
+      const stepped = Result.getOrThrow(Transition.step(reassembled, before, { tags }))
+      if (tags !== null) expect(Array.isArray(stepped.state.tags)).toBe(true)
+      expect(stepped.state).toEqual({ tags })
+      expect(stepped.state).toEqual(
+        Result.getOrThrow(Transition.step(fresh, before, { tags })).state,
+      )
+    }
   })
 
   it('switching between holds and optionHold on reassembly drops the old field in both directions', () => {

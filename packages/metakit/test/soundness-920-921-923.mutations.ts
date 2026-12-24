@@ -15,6 +15,29 @@ const machineTypes = '../src/machineTypes.ts'
 export default [
   // #920 (P7): stale write hold plans on reassembly
   {
+    name: 'P7: drop the destination Array plan when no element needs a hold',
+    edits: [
+      {
+        file: '../src/writeHoldsOf.ts',
+        find: 'return Option.some(HoldPlan.Array({ elements: [], rest }))',
+        replace: 'return Option.none()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'P7: deduplicate a destination Array like a Set',
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: 'if (Node.isRefusal(rows) || (elements.length === 0 && Option.isNone(rest))) return rows',
+        replace:
+          'if (Node.isRefusal(rows)) return rows\n  if (elements.length === 0 && Option.isNone(rest)) return Array.from(new Set(rows))',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'P7: transitionAssemble spreads old write, leaking stale holds/optionHold',
     edits: [
       {
