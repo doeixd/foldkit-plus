@@ -27,7 +27,7 @@ export default [
     edits: [
       {
         file: '../src/loweredOps.ts',
-        find: "if (isPart(list)) throw new Refusal('unsupported', 'arr.append', PARTIAL_LIST)",
+        find: "requireWhole(list, 'arr.append')",
         replace: '',
       },
     ],

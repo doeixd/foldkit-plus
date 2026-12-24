@@ -16,7 +16,7 @@ import {
   tableReader,
 } from './keyedTable.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
-import { pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
+import { requireWhole, pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
@@ -31,11 +31,9 @@ import { keyFrom } from './loweredKey.js'
 import {
   foldedRows,
   indexedByField,
-  isPart,
   listAt,
   listRows,
   wholeRows,
-  PARTIAL_LIST,
   readerOf,
   setTableBuilder,
 } from './loweredTable.js'
@@ -213,10 +211,6 @@ export const keyOf = (value: unknown): unknown => {
 
 /** How a table reads a row's key: by its field, or by the declaration a `Key.by` list was made with. */
 type KeyedBy = Pick<KeyedTable, 'keyField' | 'structured'>
-
-const requireWhole = (list: KeyedTable, at: string): void => {
-  if (isPart(list)) throw new Refusal('unsupported', at, PARTIAL_LIST)
-}
 
 /** The rows of a keyed table a fold's pinned test can pass: the one whose key is `key`, or none. */
 export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> => {

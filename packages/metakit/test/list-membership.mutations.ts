@@ -36,6 +36,6 @@ export default [
   change(
     'an empty partial table is treated as empty',
     'loweredOps',
-    "if (isPart(candidates)) throw new Refusal('unsupported', 'eq.among', PARTIAL_LIST)",
+    "requireWhole(candidates, 'eq.among')",
   ),
 ]

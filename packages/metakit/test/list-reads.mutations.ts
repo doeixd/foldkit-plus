@@ -44,6 +44,6 @@ export default [
   change(
     'a lowered path treats known rows as positions',
     'loweredBase',
-    "if (isPart(from)) throw new Refusal('unsupported', 'path', PARTIAL_LIST)",
+    "requireWhole(from, 'path')",
   ),
 ]

@@ -1,5 +1,23 @@
 export default [
   {
+    name: 'two absent declarations count as a match',
+    edits: [
+      {
+        file: '../src/loweredStructured.ts',
+        find: 'value.structured !== undefined && value.structured.id === id',
+        replace: 'value.structured?.id === id',
+      },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
+    name: 'structured operations trust a partial source',
+    edits: [
+      { file: '../src/loweredStructured.ts', find: "requireWhole(value, 'keyed')", replace: '' },
+    ],
+    tests: ['packages/metakit/test/keyed-structured.test.ts'],
+  },
+  {
     name: 'Key.by skips admission of the selected fields',
     edits: [
       {

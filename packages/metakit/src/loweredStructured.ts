@@ -3,20 +3,23 @@ import type { StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyed.js'
 import { entryAt, isTable } from './keyedTable.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
-import { ill, Refusal } from './loweredRefusal.js'
+import { requireWhole, ill, Refusal } from './loweredRefusal.js'
+import { isHeldList } from './loweredTable.js'
 import { elementOf, is } from './loweredOps.js'
 import { screened, setRefusal } from './loweredScreen.js'
 import { isArray, isFiniteNumber, isInteger, isSafeInteger } from './platform.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
+const declaredBy = (value: unknown, id: string): value is StructuredTable =>
+  isHeldList(value) && value.structured !== undefined && value.structured.id === id
+
 const tableOf = (value: unknown, id: string): StructuredTable => {
-  // reads the chain: `rebuild` is a method of `Keyed`'s frozen prototype
-  if (!isTable(value) || value.structured?.id !== id || !('rebuild' in value)) {
+  if (!declaredBy(value, id)) {
     throw ill('keyed', 'a table made from the declared structured key', value)
   }
-  // cast: the structured held list carries the key and the methods that read its table.
-  return value as StructuredTable
+  requireWhole(value, 'keyed')
+  return value
 }
 
 const written = (answer: ReturnType<StructuredTable['append']>): unknown => {

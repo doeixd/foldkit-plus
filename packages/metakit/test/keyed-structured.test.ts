@@ -2,6 +2,8 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Num, Path, Transition } from '@doeixd/metakit'
 import { Id, Text } from '@doeixd/metakit/domain'
+import * as Structured from '@doeixd/metakit/lowered/structured'
+import * as Compile from '@doeixd/metakit/compile'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Graph from '@doeixd/metakit/graph'
@@ -98,6 +100,39 @@ it('refuses an inadmissible key Schema at definition time', () => {
       Key.by(each => [each.tenant, each.product]),
     ),
   ).toThrow(/not a key Schema.*0.*NUL/)
+})
+
+it('does not take a missing declaration for the key of a scalar table', () => {
+  const scalar = Keyed.make(
+    Arr.keyed(Row, each => each.product),
+    [],
+  )
+  expect(() => Reflect.apply(Structured.rows, undefined, [scalar, undefined])).toThrow(
+    expect.objectContaining({ reason: 'ill-typed' }),
+  )
+})
+
+it('requires a whole structured list for scans and edits', () => {
+  const Rows = Arr.keyed(
+    Row,
+    Key.by(each => [each.tenant, each.product]),
+  )
+  const state = Path.from(Schema.Struct({ rows: Rows }))
+  const count = Compile.expr(Arr.count(state.rows, each => Eq.is(each.qty, 9)))
+  const row = { tenant: 'a', product: 1, qty: 9 }
+  const whole = Keyed.make(Rows, [row])
+  const part = Keyed.partial(Rows, [row])
+  const id = whole.structured!.id
+  expect(count({ rows: whole })).toEqual({ ok: true, value: 1 })
+  expect(count({ rows: part })).toMatchObject({ ok: false })
+  expect(Structured.rows(whole, id)).toEqual([row])
+  expect(() => Structured.rows(part, id)).toThrow(
+    expect.objectContaining({ reason: 'unsupported' }),
+  )
+  expect(Structured.remove(whole, id, 'missing')).toBe(whole)
+  expect(() => Structured.remove(part, id, 'missing')).toThrow(
+    expect.objectContaining({ reason: 'unsupported' }),
+  )
 })
 
 it('pins every part in declaration order and leaves an incomplete conjunction as a scan', () => {

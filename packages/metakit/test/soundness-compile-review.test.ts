@@ -1731,11 +1731,11 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     })
   })
 
-  describe('F6: loweredOps.record narrowing predicate and lowered-structured@2 contract', () => {
-    it('declares metakit/lowered-structured@2 on jsTarget and validates record field specs safely', () => {
+  describe('F6: loweredOps.record narrowing predicate and lowered-structured@3 contract', () => {
+    it('declares metakit/lowered-structured@3 on jsTarget and validates record field specs safely', () => {
       expect(jsTarget.runtime).toContainEqual({
         entry: '@doeixd/metakit/lowered/structured',
-        contract: 'metakit/lowered-structured@2',
+        contract: 'metakit/lowered-structured@3',
       })
 
       const built = Lowered.record(

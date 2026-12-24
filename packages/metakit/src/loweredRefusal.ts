@@ -5,7 +5,13 @@
  * of them.
  */
 import type { Why } from './loweredBase.js'
-import { type TableReader, claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
+import {
+  type TableReader,
+  isPart,
+  PARTIAL_LIST,
+  claimsList,
+  LIST_NOT_MADE_HERE,
+} from './loweredTable.js'
 import { freeze, isArray } from './platform.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
@@ -41,6 +47,11 @@ export const pageEdit = <A>(reader: TableReader, edit: () => A): A => {
     if (isRefusal(error)) throw error
     throw new Refusal(error.reason, error.at, error.detail)
   }
+}
+
+/** Page reads and edits cannot treat the known rows as the entire list. */
+export const requireWhole = (list: unknown, at: string): void => {
+  if (isPart(list)) throw new Refusal('unsupported', at, PARTIAL_LIST)
 }
 
 // A caller reaches the class as a refusal's `constructor`: nothing it holds may change.

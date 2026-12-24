@@ -13,8 +13,8 @@ import { equalMethod } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
 import type { PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
-import { ill, isRefusal, Refusal } from './loweredRefusal.js'
-import { isTable, isPart, PARTIAL_LIST, listAt, tableRows } from './loweredTable.js'
+import { requireWhole, ill, isRefusal, Refusal } from './loweredRefusal.js'
+import { isTable, listAt, tableRows } from './loweredTable.js'
 import {
   append,
   apply,
@@ -253,7 +253,7 @@ export const at = (from: unknown, key: string): unknown => {
   if (from === null || typeof from !== 'object') return null
   if (isTable(from)) {
     if (!matches(ARRAY_INDEX, key)) return null
-    if (isPart(from)) throw new Refusal('unsupported', 'path', PARTIAL_LIST)
+    requireWhole(from, 'path')
     return listAt(from, +key) ?? null
   }
   return hasOwn(from, key) ? (from as Record<string, unknown>)[key] : null

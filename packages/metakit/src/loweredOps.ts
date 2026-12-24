@@ -2,16 +2,8 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import {
-  readFields,
-  isTable,
-  readerOf,
-  candidateMatch,
-  isList,
-  isPart,
-  PARTIAL_LIST,
-} from './loweredTable.js'
-import { pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
+import { readFields, isTable, readerOf, candidateMatch, isList } from './loweredTable.js'
+import { requireWhole, pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 import {
@@ -88,7 +80,7 @@ export const isIn = (needle: unknown, haystack: unknown, sets?: SetsRead): boole
 /** `eq.among`, SQL's `in`. */
 export const among = (needle: unknown, candidates: unknown, sets?: SetsRead): boolean | null => {
   if (candidates === null) return null
-  if (isPart(candidates)) throw new Refusal('unsupported', 'eq.among', PARTIAL_LIST)
+  requireWhole(candidates, 'eq.among')
   if (!isList(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
   if (candidates.length === 0) return false
   screenEquality('eq.among', [needle, candidates], sets)
@@ -278,7 +270,7 @@ export const record = (given: unknown, ...values: ReadonlyArray<unknown>): unkno
 export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
   if (list === null) return null
   if (!isList(list)) throw ill('arr.append', 'an array', list)
-  if (isPart(list)) throw new Refusal('unsupported', 'arr.append', PARTIAL_LIST)
+  requireWhole(list, 'arr.append')
   const row = elementOf(rest)
   if (!isTable(list)) return concatLists(list, [row])
   const reader = readerOf(list)!

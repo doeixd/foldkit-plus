@@ -1515,6 +1515,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The shared fold result preserves the existing evaluation rules. No formula or admission changed.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '79c1c5b1295f3c3ea8478ba0991f2b321be66fb87241b257499f5b8f2f581963',
+        unchanged:
+          'The partial-list guard moved between page runtime modules. No proof rule or model changed.',
+      },
     ],
   },
   {
@@ -2206,6 +2212,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@2 4',
         hash: 'e92db52fe40a290784043b5ed04c34845709af1966a05f1d62a22db6a1e6eae6',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@3 4',
+        hash: '872ce2add6fa40c88d2f07d25fc34294932f83574e38fadafb763a59790fe781',
       },
     ],
   },
@@ -2940,6 +2950,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The fold result is unchanged in evaluation, and the page reader is outside SQL lowering.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '6585ebd598590ad3f0b5ea34c663ffc72eab1bc064e0acb901674533281cb90d',
+        unchanged:
+          'The structured table checks apply only to the page runtime. SQL keys and row reads have not changed.',
+      },
     ],
   },
   {
@@ -3367,6 +3383,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '04262b085c945b4a2c2ff7ee77d3fa82d9350899ba0f8cb9d64836ce1ff4dfe1',
         unchanged:
           'The page reader changes no term, traversal or rewrite. The evaluator still returns rows for filtered entries.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '208a949d6543cf6aebac9464928e5f0a5f63eb8c74408a320a7fa73e18075f29',
+        unchanged:
+          'The existing partial-list refusal now has one throwing helper. The new checks run after lowering, outside rewrites.',
       },
     ],
   },
@@ -3979,6 +4001,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f031145a9c17049c57137eb821200f1ad47329a564c5e3260b885dc3020da8fb',
         unchanged:
           'Held table removals on the page now retain the declaration. No write check or interpreter transition changed.',
+      },
+      {
+        version: '2',
+        hash: '67858ff8e4518932436b2866f4fe8a01ac8603d2ef95ead81488e99e451aff69',
+        unchanged:
+          'The structured runtime admits only whole lists before editing. The static write checker has the same inputs and rules.',
       },
     ],
   },
