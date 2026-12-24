@@ -318,3 +318,58 @@ Raised 63 limits, with zero additional margin. Limits with existing headroom sta
 | `keyedStep/rolldown` | 256182 | 257665 | 257642 | term edits and destination checks |
 | `judge/rolldown` | 147181 | 148307 | 148254 | known list projection |
 | `judge/esbuild` | 408271 | 409414 | 409363 | known list projection |
+
+## Destination key admission
+
+Measured 2026-12-24 over `827bde404`. Units follow the preceding table. The earlier measurement assumed selector equality established key admission. Both a fractional key at an integer destination and a negative key copied into a positive-only index disproved that assumption. Deferring the error until the final state check can make a later duplicate hide the earlier failure.
+
+The stored compiler adds 6382 Brotli bytes. It now derives the same portable check as the rest of the compiler from the exact key Schema registered when the key was defined. The largest new modules are schema rebuilding, check compilation and schema freezing. Reading unchecked annotations would skip the rebuild that authenticates the check. Putting the check compiler on every key constructor would charge programs that never compile. Keep this cost at compilation. Generated pages receive data only and reuse their existing validator. A custom filter without a portable check refuses lowering. A direct scalar-keyed page keeps the common branch for incremental checks but no selector reader.
+
+The other material cost is looking up an old row after the writer has closed a nested key record. The writer probes only the selected fields and skips speculative conversion if an accessor could be read before an earlier refusal. Both interpreters use this operation. The cold step increases 97 Brotli bytes. The structured edit entry stays at 5526. Set 43 limits higher and 1 lower at the measurements with no new margin or module allowances.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 139125 | 139334 | 209 | placeBefore +1133, writeHolds +404, arrKeyed +11 |
+| `./abstract` | 103180 | 103501 | 321 | placeBefore +1131, writeHolds +402 |
+| `./artifact` | 116423 | 116580 | 157 | placeBefore +1127, writeHolds +402 |
+| `./machine` | 131045 | 131229 | 184 | placeBefore +1133, writeHolds +404 |
+| `./history` | 174911 | 175087 | 176 | placeBefore +1133, writeHolds +404 |
+| `./migration` | 69631 | 69765 | 134 | placeBefore +1131, writeHolds +402 |
+| `./interpreter` | 86561 | 86473 | -88 | loweredWrittenTable +10 |
+| `./compile` | 86596 | 86955 | 359 | placeBefore +1135, loweredRows +1067, writeHolds +404 |
+| `./compile/stored` | 89818 | 96200 | 6382 | schemaRebuild +6896, checkOf +4863, schemaFreeze +3402 |
+| `./lowered` | 25068 | 25408 | 340 | placeBefore +1133, loweredRows +1067, keyRow +173 |
+| `./lowered/observed` | 12400 | 12426 | 26 | loweredSelector +66 |
+| `./vitest` | 80084 | 80279 | 195 | placeBefore +1131, writeHolds +402 |
+| `./policy` | 90035 | 90156 | 121 | placeBefore +1131, writeHolds +402 |
+| `./syntax` | 93115 | 93217 | 102 | placeBefore +1133, writeHolds +402 |
+| `./pairs` | 103177 | 103350 | 173 | placeBefore +1131, writeHolds +402 |
+| `./temporal` | 169462 | 169787 | 325 | placeBefore +1131, writeHolds +404 |
+| `./tooling` | 95575 | 95759 | 184 | placeBefore +1127, writeHolds +402 |
+| `./tooling/verify` | 228166 | 228319 | 153 | placeBefore +1133, writeHolds +404 |
+| `./sql` | 117760 | 117968 | 208 | placeBefore +1133, writeHolds +402 |
+| `./sql/stored` | 138662 | 138926 | 264 | placeBefore +1133, writeHolds +402 |
+| `./prove` | 182723 | 183104 | 381 | placeBefore +1133, writeHolds +402 |
+| `./conformance` | 293026 | 293318 | 292 | placeBefore +1135, writeHolds +404 |
+| `./build` | 73976 | 74184 | 208 | placeBefore +1131, writeHolds +402 |
+| `./path` | 24194 | 24373 | 179 | placeBefore +1127, writeHolds +402 |
+| `./expr` | 67673 | 67706 | 33 | shared module compression |
+| `./transition` | 103523 | 103643 | 120 | placeBefore +1133, writeHolds +402 |
+| `./arr` | 59383 | 59638 | 255 | placeBefore +1127, writeHolds +404, arrKeyed +11 |
+| `./key` | 48028 | 48197 | 169 | placeBefore +1127, writeHolds +402, keyRow +173 |
+| `./for` | 30927 | 31128 | 201 | placeBefore +1127, writeHolds +402 |
+| `./rec` | 42530 | 42688 | 158 | placeBefore +1129, writeHolds +402 |
+| `cold` | 67347 | 67444 | 97 | matching prior rows |
+| `share` | 42870 | 42967 | 97 | matching prior rows |
+| `step/rolldown` | 214892 | 215567 | 675 | matching prior rows |
+| `counter/rolldown` | 211439 | 212114 | 675 | matching prior rows |
+| `cart/rolldown` | 237224 | 237900 | 676 | matching prior rows |
+| `stepAlone/esbuild` | 60151 | 60155 | 4 | matching prior rows |
+| `load/rolldown` | 94676 | 94685 | 9 | key declaration lookup |
+| `load/esbuild` | 106533 | 106539 | 6 | key declaration lookup |
+| `counterLoaded/rolldown` | 90502 | 90511 | 9 | key declaration lookup |
+| `counterLoaded/esbuild` | 102339 | 102345 | 6 | key declaration lookup |
+| `keyedCartLowered/rolldown` | 53619 | 54015 | 396 | incremental admission branch |
+| `keyedCartLowered/esbuild` | 54560 | 54954 | 394 | incremental admission branch |
+| `machine/rolldown` | 249833 | 250508 | 675 | matching prior rows |
+| `keyedStep/rolldown` | 257642 | 258325 | 683 | matching prior rows |
