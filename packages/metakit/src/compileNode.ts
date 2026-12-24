@@ -23,6 +23,7 @@ import {
   useStructured,
   type Scope,
 } from './compileScope.js'
+import { type FieldSpec, readFields } from './loweredFields.js'
 import { type FieldHoldMeta, readFieldHold } from './fieldHold.js'
 import { readSelectorShape, sameSelector } from './keyRow.js'
 import type { StructuredKey } from './keySelection.js'
@@ -144,55 +145,20 @@ const writtenRowHoldPlanOf = (
     : printableHoldPlan(compiled.value, refuser(scope, call), rowAsts)
 }
 
-type StaticFieldTuple = readonly [string, boolean] | readonly [string, boolean, boolean]
-
 interface StaticFieldSpec {
-  readonly tuple: StaticFieldTuple
+  readonly tuple: FieldSpec
   readonly hold: FieldHoldMeta | undefined
 }
 
-const ownData = (owner: object, key: PropertyKey): { readonly value: unknown } | undefined => {
-  const desc = Object.getOwnPropertyDescriptor(owner, key)
-  return desc !== undefined && Object.hasOwn(desc, 'value') ? { value: desc.value } : undefined
-}
-
-/**
- * A read-once validated snapshot of a static `[fieldName, isOption, omitNull?]` list
- * from `rec.make` or `arr.append`, or undefined if dynamic, malformed, accessor-backed,
- * or throwing.
- */
-const fieldSpec = (node: Node.Node): ReadonlyArray<StaticFieldSpec> | undefined => {
+const fieldSpec = (
+  node: Node.Node,
+  op: 'rec.make' | 'arr.append',
+  count: number,
+): ReadonlyArray<StaticFieldSpec> | undefined => {
   if (!Node.$is('Lit')(node)) return undefined
-  try {
-    const raw = node.value
-    if (!Array.isArray(raw)) return undefined
-    const length = raw.length
-    const out: Array<StaticFieldSpec> = []
-    for (let i = 0; i < length; i++) {
-      const entryDesc = ownData(raw, i)
-      if (entryDesc === undefined || !Array.isArray(entryDesc.value)) return undefined
-      const each = entryDesc.value
-      const eachLen = each.length
-      if (eachLen !== 2 && eachLen !== 3) return undefined
-      const nameDesc = ownData(each, 0)
-      const optDesc = ownData(each, 1)
-      if (typeof nameDesc?.value !== 'string' || typeof optDesc?.value !== 'boolean') {
-        return undefined
-      }
-      let tuple: StaticFieldTuple
-      if (eachLen === 3) {
-        const omitDesc = ownData(each, 2)
-        if (typeof omitDesc?.value !== 'boolean') return undefined
-        tuple = [nameDesc.value, optDesc.value, omitDesc.value]
-      } else {
-        tuple = [nameDesc.value, optDesc.value]
-      }
-      out.push({ tuple, hold: readFieldHold(each) })
-    }
-    return out
-  } catch {
-    return undefined
-  }
+  const read = readFields(node.value, op, count)
+  if (!read.ok) return undefined
+  return read.fields.map(({ tuple, original }) => ({ tuple, hold: readFieldHold(original) }))
 }
 
 const specMarksOptionField = (
@@ -245,7 +211,7 @@ const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): bo
       if (op.id === 'null.coalesce')
         return args.some(arg => rowNodeHasOptionField(scope, arg, field))
       if (op.id === 'rec.make' && args.length > 0) {
-        const spec = fieldSpec(args[0]!)
+        const spec = fieldSpec(args[0]!, 'rec.make', args.length - 1)
         return spec !== undefined && specMarksOptionField(spec, args.slice(1), field)
       }
       return false
@@ -275,7 +241,7 @@ const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean
       if (op.id === 'arr.append' && args.length >= 2) {
         if (nodeHasOptionKey(scope, args[0]!, field)) return true
         if (args.length > 2) {
-          const spec = fieldSpec(args[1]!)
+          const spec = fieldSpec(args[1]!, 'arr.append', args.length - 2)
           return spec !== undefined && specMarksOptionField(spec, args.slice(2), field)
         }
         return rowNodeHasOptionField(scope, args[1]!, field)
@@ -403,7 +369,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     )
   }
   if (op.id === 'rec.make') {
-    const spec = args.length > 0 ? fieldSpec(args[0]!) : undefined
+    const spec = args.length > 0 ? fieldSpec(args[0]!, 'rec.make', args.length - 1) : undefined
     if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known', call)
     const plainSpec = hoist(
       unit,
@@ -461,8 +427,8 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     }
     const rowAsts = listElementAsts(listAsts)
     if (args.length > 2) {
-      const spec = fieldSpec(args[1]!)
-      if (spec === undefined || !spec.every(entry => entry.tuple.length === 2))
+      const spec = fieldSpec(args[1]!, 'arr.append', args.length - 2)
+      if (spec === undefined)
         return refuse(scope, 'arr.append of fields not statically known', call)
       const plainSpec = hoist(
         unit,

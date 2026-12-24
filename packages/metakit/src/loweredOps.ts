@@ -2,6 +2,7 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
+import { readFields } from './loweredFields.js'
 import { candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
@@ -11,7 +12,6 @@ import {
   asText,
   codePointAt,
   concat as concatLists,
-  every,
   includes,
   indexWhere,
   isArray,
@@ -238,38 +238,28 @@ export const textGt = (a: unknown, b: unknown): boolean | null =>
 export const textGte = (a: unknown, b: unknown): boolean | null =>
   textual('str.gte', [a, b], (x, y) => byCodePoint(x, y) >= 0)
 
-type RecordFieldSpec = readonly [string, boolean, boolean?]
-
-const isRecordFieldSpec = (each: unknown): each is RecordFieldSpec =>
-  isArray(each) &&
-  (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
-  typeof each[0] === 'string' &&
-  typeof each[1] === 'boolean'
-
-const isRecordFieldList = (value: unknown): value is ReadonlyArray<RecordFieldSpec> =>
-  isArray(value) && every(value, isRecordFieldSpec)
-
 /** The element `arr.append` adds: the value, or a record of `fields` to `values`. */
 export const elementOf = (rest: ReadonlyArray<unknown>): unknown => {
   if (rest.length === 1) return rest[0]
-  const fields = rest[0]
   const count = rest.length - 1
-  if (!isRecordFieldList(fields) || fields.length !== count)
-    throw ill('arr.append', 'a field per value', fields)
+  const read = readFields(rest[0], 'arr.append', count)
+  if (!read.ok) throw new Refusal(read.error.reason, read.error.at, read.error.detail)
+  const { fields } = read
   const out: Record<string, unknown> = {}
   for (let index = 0; index < count; index++) {
-    put(out, fields[index]![0], rest[index + 1] ?? null)
+    put(out, fields[index]!.tuple[0], rest[index + 1] ?? null)
   }
   return out
 }
 
 /** `rec.make`: the record of `fields` to `values`. */
-export const record = (fields: unknown, ...values: ReadonlyArray<unknown>): unknown => {
-  if (!isRecordFieldList(fields) || fields.length !== values.length)
-    throw ill('rec.make', 'a field per value', fields)
+export const record = (given: unknown, ...values: ReadonlyArray<unknown>): unknown => {
+  const read = readFields(given, 'rec.make', values.length)
+  if (!read.ok) throw new Refusal(read.error.reason, read.error.at, read.error.detail)
+  const { fields } = read
   const out: Record<string, unknown> = {}
   for (let index = 0; index < fields.length; index++) {
-    const spec = fields[index]!
+    const spec = fields[index]!.tuple
     // Taken as its field holds it: a held `undefined` is not a null, whose hold has run.
     const value = values[index]
     if (spec[2] === true && value === null) continue

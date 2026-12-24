@@ -3,6 +3,7 @@
  * operations (`rec.ts`, `recGet.ts`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import type { FieldSpec } from '../loweredFields.js'
 import { absenceOf } from '../absence.js'
 import { mayHold } from '../mayHold.js'
 import { carriedRecords, wrapOver } from './core.js'
@@ -313,9 +314,6 @@ const astOfNode = (node: Node.Node, known: Known): Option.Option<SchemaAST.AST> 
     },
   })
 }
-
-/** A field of a `rec.make`: its name, whether an `Option` holds it, and whether a null leaves its key out. */
-export type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
 
 const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
   let current = ast

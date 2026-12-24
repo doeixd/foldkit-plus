@@ -28,8 +28,8 @@ export default [
   edit(
     'evaluation: a malformed field list is read, and throws',
     '../src/ops/rec.ts',
-    'if (!isFieldList(fields) ||',
-    'if (!Array.isArray(fields) ||',
+    'if (!read.ok) return new Node.Refusal(read.error)',
+    '',
     ['packages/metakit/test/lean-judge.differential.test.ts'],
   ),
   edit(

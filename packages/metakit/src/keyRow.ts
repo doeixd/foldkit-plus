@@ -14,7 +14,7 @@ import {
   add,
   asJson,
   asText,
-  descriptorOf,
+  dataOf,
   freeze,
   listOf,
   ownKeys,
@@ -35,11 +35,6 @@ import {
 } from './platform.js'
 import type { SelectorShape } from './keySelection.js'
 
-const dataAt = (object: object, key: PropertyKey): unknown => {
-  const data = descriptorOf(object, key)
-  return data !== undefined && hasOwn(data, 'value') ? data.value : undefined
-}
-
 /** Capture a selector once, including the field pairs used again on a page rebuild. */
 export const readSelectorShape = (v: unknown): SelectorShape | undefined => {
   if (typeof v !== 'object' || v === null) return undefined
@@ -48,15 +43,15 @@ export const readSelectorShape = (v: unknown): SelectorShape | undefined => {
   const keys = ownKeys(v)
   if (keys.length !== 1) return undefined
   const key = keys[0]!
-  const value = dataAt(v, key)
+  const value = dataOf(v, key)
   if (key === 'field') return typeof value === 'string' ? freeze({ field: value }) : undefined
   if (!isArray(value)) return undefined
-  const length = dataAt(value, 'length')
+  const length = dataOf(value, 'length')
   if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) return undefined
   if (key === 'tuple') {
     const fields = scratch<string>()
     for (let at = 0; at < length; at++) {
-      const field = dataAt(value, at)
+      const field = dataOf(value, at)
       if (typeof field !== 'string') return undefined
       add(fields, field)
     }
@@ -65,10 +60,10 @@ export const readSelectorShape = (v: unknown): SelectorShape | undefined => {
   if (key !== 'struct') return undefined
   const pairs = scratch<readonly [string, string]>()
   for (let at = 0; at < length; at++) {
-    const pair = dataAt(value, at)
-    if (!isArray(pair) || dataAt(pair, 'length') !== 2) return undefined
-    const name = dataAt(pair, 0)
-    const field = dataAt(pair, 1)
+    const pair = dataOf(value, at)
+    if (!isArray(pair) || dataOf(pair, 'length') !== 2) return undefined
+    const name = dataOf(pair, 0)
+    const field = dataOf(pair, 1)
     if (typeof name !== 'string' || typeof field !== 'string') return undefined
     add(pairs, freeze([name, field] as const))
   }

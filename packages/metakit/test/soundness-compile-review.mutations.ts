@@ -266,9 +266,9 @@ export default [
     name: 'M4: compileNode fieldSpec rejects omitNull: true',
     edits: [
       {
-        file: compileNode,
-        find: "        if (typeof omitDesc?.value !== 'boolean') return undefined",
-        replace: '        if (omitDesc?.value !== false) return undefined',
+        file: '../src/loweredFields.ts',
+        find: "        if (typeof omit !== 'boolean') return invalid(op)",
+        replace: '        if (omit !== false) return invalid(op)',
       },
     ],
     tests,
@@ -506,15 +506,15 @@ export default [
     tests,
   },
   {
-    name: 'R2-3: compileNode fieldSpec skips exception handling on hostile spec',
+    name: 'R2-3: the shared field reader leaks a descriptor exception',
     edits: [
       {
-        file: compileNode,
-        find: '  } catch {\n    return undefined\n  }',
+        file: '../src/loweredFields.ts',
+        find: '  } catch {\n    // A revoked proxy or throwing descriptor trap has no readable field list.\n    return invalid(op)\n  }',
         replace: '  } catch (error) {\n    throw error\n  }',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/list-fields.test.ts'],
   },
   {
     name: 'R2-1: a table keyed by a selector is rebuilt by the field its key text names',

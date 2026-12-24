@@ -88,6 +88,8 @@ A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `pr
 
 `isList`, `listAt` and `listRows` in `loweredTable.ts` serve counts, positions and fold sources. The table reader finds a position without flattening the tree. Evaluation and partial evaluation use `foldList` to preserve the source index on a list result. The reference and lowered membership operators screen all candidates before `candidateMatch` scans them. Scalar set operations use `listRows` for either operand. See `test/list-reads.test.ts`, `test/list-membership.test.ts` and `test/list-sets.test.ts`.
 
+Record construction and the field form of append read the list and each tuple through `loweredFields.ts` in evaluation, JavaScript compilation and the lowered runtime. The original tuple identifies its hold. Only a record has an omission bit. See `test/list-fields.test.ts`.
+
 A keyed list may hold only the known rows. The frozen reader distinguishes a held list from a plain table or a page selector. Only a held list can report that fact (`isPart` in `loweredTable.ts`). Evaluation, prepared paths and compiled expressions share the walk in `readOnce.ts`. A function cannot read such a list through its view or return it as a complete answer, and a literal cannot capture it. The judge and residualizer opt in to read known rows. See `test/partial-ingress.test.ts` and `test/keyed-judge.test.ts`.
 
 **Kernel:** `nodeTree.ts`, `heldRead.ts`, `openedOption.ts`, `pathSchema.ts`, `path.ts`, `nodePaths.ts`, `ops/eval.ts`.

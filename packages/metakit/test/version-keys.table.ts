@@ -437,6 +437,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The source reader recognizes the same branded refusal for each kind of table. Its reason, operation and detail are unchanged.',
       },
+      { version: '26', hash: '0b0189f3ba8c6c0bbbb8d1da9ad5313a925a9dd28805525762b32ec828f617b5' },
     ],
   },
   {
@@ -1420,6 +1421,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the dependency on the page refusal class moved. Solver obligations are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'ed9a2a0af683d239beaa5a8bab68fe600a81f5ec1adfdb7096d4baca5e9f00de',
+        unchanged:
+          'Only the runtime reads field lists from tables. The solver still receives the same declared fields and the evaluation key separates earlier answers.',
+      },
     ],
   },
   {
@@ -2073,6 +2080,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0ec2c47736de411e23039b81be97b036ee8f13f741545698df74c1adc0a68426',
         unchanged:
           'The same reader rebuilds each page table. Its private brand check is now available to the interpreter without importing the page runtime.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@12 metakit/lowered-structured@2 4',
+        hash: '2d15df2e70f10446cf032cdbfd8a2bf5c89c30ce72d3d9d804f8264983aedab3',
       },
     ],
   },
@@ -2759,6 +2770,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a09b14aad021a44dcbba1b99061a04cdc185615659203949aa6981f81682b698',
         unchanged: 'The table reader dependency changes no SQL expression or binding.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '46cc7c51fa9636e719354c876f8cc0aaae8b24c67b896cb9c75edc6759a1231f',
+        unchanged:
+          'The supported SQL fields and their order are unchanged. The field reader handles in-memory tables and malformed input.',
+      },
     ],
   },
   {
@@ -3144,6 +3161,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 2,1 1',
         hash: '9781365b966e22489cc392c821cbade3f4ee7c328f32c1469dcf9c96d474bb30',
         unchanged: 'The same fold results and refusals reach the rewriter.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '125eae1396531192fd50ce6979545789f8959d85afaa7c87ae3e328245656a95',
+        unchanged:
+          'No rule for a record or append changed. Evaluation version 26 covers the shared field reader.',
       },
     ],
   },
@@ -3708,6 +3731,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2',
         hash: 'e3041343cdf02fc114db3a6ace7441c3f8ac3cc7929db7806b494fb3a4449536',
         unchanged: 'The reader identifies its own errors. No row check or hold changed.',
+      },
+      {
+        version: '2',
+        hash: '0cf5a82aff694f898df73caa6359282f15cde0e7f9f2114a8b9b72014aed6534',
+        unchanged:
+          'The declaration still attaches the same holds to original tuples. The new reader captures the name and flags before looking up those holds.',
       },
     ],
   },

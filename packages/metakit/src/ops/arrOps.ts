@@ -7,6 +7,7 @@
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
+import { readFields } from '../loweredFields.js'
 import { isList, listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
@@ -103,21 +104,13 @@ const evaluateAppend = (
   }
   let element = rest[0]
   if (rest.length !== 1) {
-    const [fields, ...values] = rest
-    if (!Array.isArray(fields) || fields.length !== values.length) {
-      return Node.illTyped('arr.append', 'a field per value', fields)
-    }
+    const [given, ...values] = rest
+    const read = readFields(given, 'arr.append', values.length)
+    if (!read.ok) return new Node.Refusal(read.error)
+    const { fields } = read
     const entries: Array<readonly [string, unknown]> = []
     for (let index = 0; index < fields.length; index++) {
-      const field: unknown = fields[index]
-      if (
-        !Array.isArray(field) ||
-        field.length !== 2 ||
-        typeof field[0] !== 'string' ||
-        typeof field[1] !== 'boolean'
-      ) {
-        return Node.illTyped('arr.append', 'a [name, option] field descriptor', field)
-      }
+      const field = fields[index]!.tuple
       const value = values[index] ?? null
       entries.push([field[0], field[1] ? Option.fromNullOr(value) : value])
     }

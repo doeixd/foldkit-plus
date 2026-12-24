@@ -50,13 +50,13 @@ export default [
   mutation(
     'H3: makeOp skips FieldHoldMeta execution',
     'ops/rec.ts',
-    `      const meta = readFieldHold(spec)
+    `      const meta = readFieldHold(original)
       if (meta !== undefined) {
         value = meta.hold(value)
         if (Node.isRefusal(value)) return value
         entries.push([name, value])
       } else {`,
-    `      const meta = readFieldHold(spec)
+    `      const meta = readFieldHold(original)
       if (false && meta !== undefined) {
         value = meta.hold(value)
         if (Node.isRefusal(value)) return value

@@ -13,6 +13,7 @@ import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { mayReadNone } from '../readsNone.js'
 import { recordFields } from '../recordFields.js'
+import { type FieldSpec, readFields } from '../loweredFields.js'
 import { readFieldHold } from '../fieldHold.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
@@ -26,7 +27,6 @@ import {
   structAstOf,
   structFromAst,
   structFromRoot,
-  type FieldSpec,
   type StructSchema,
 } from './recSchema.js'
 
@@ -57,17 +57,6 @@ export type WithFields<M> = {
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
 export type Merged<A, B> = Simplify<Omit<A, keyof B> & B>
 
-/** A list of `[name, option, omitNull?]` tuples: anything else, from data, is refused, never thrown on. */
-const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
-  Array.isArray(value) &&
-  value.every(
-    field =>
-      Array.isArray(field) &&
-      typeof field[0] === 'string' &&
-      typeof field[1] === 'boolean' &&
-      (field.length === 2 || (field.length === 3 && typeof field[2] === 'boolean')),
-  )
-
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
  * each field a `[name, option, omitNull?]` tuple optionally carrying a compiled
@@ -83,17 +72,17 @@ export const makeOp: Node.Op<'rec.make'> = /* @__PURE__ */ coreOp({
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
-    const [fields, ...values] = args
-    if (!isFieldList(fields) || fields.length !== values.length) {
-      return Node.illTyped('rec.make', 'a field per value', fields)
-    }
+    const [given, ...values] = args
+    const read = readFields(given, 'rec.make', values.length)
+    if (!read.ok) return new Node.Refusal(read.error)
+    const { fields } = read
     const entries: Array<readonly [string, unknown]> = []
     for (let index = 0; index < fields.length; index++) {
-      const spec = fields[index]!
+      const { tuple: spec, original } = fields[index]!
       const [name, option, omitNull] = spec
       let value: unknown = values[index] ?? null
       if (omitNull === true && value === null) continue
-      const meta = readFieldHold(spec)
+      const meta = readFieldHold(original)
       if (meta !== undefined) {
         value = meta.hold(value)
         if (Node.isRefusal(value)) return value

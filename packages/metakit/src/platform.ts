@@ -263,8 +263,11 @@ export const getter = (proto: object, name: PropertyKey): Function | undefined =
   return typeof get === 'function' ? get : undefined
 }
 
-/** An own data property of a result the platform made, read without running a getter. */
-const dataOf = (step: object, key: PropertyKey): unknown => descriptorOf(step, key)?.value
+/** An own data property, without running a getter or reading an inherited value. */
+export const dataOf = (object: object, key: PropertyKey): unknown => {
+  const data = descriptorOf(object, key)
+  return data !== undefined && hasOwn(data, 'value') ? data.value : undefined
+}
 
 /** What a built-in iterator gives, by its `next` captured at load. */
 export const drained = (iterator: unknown, next: Function): Scratch<unknown> => {
