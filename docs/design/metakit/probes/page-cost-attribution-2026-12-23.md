@@ -242,3 +242,79 @@ The final column retains every module check. Set 9 limits higher and 18 lower, l
 | `counterLoaded/esbuild` | 101837 | 102063 | 101795 | smaller step |
 | `machine/rolldown` | 249113 | 249339 | 249313 | lifted writes |
 | `keyedStep/rolldown` | 256224 | 256450 | 256182 | smaller step |
+
+## List terms and keyed destinations
+
+Measured 2026-12-24 in isolated builds. The draft overlays `009606909`. The final build overlays `b3475f98c` with the sources committed as `0d467c882`. Entries show Brotli bytes. Named uses show minified bytes. Cold and share are Brotli. The final column identifies leading module increases in the uncompressed output where the bundler reports them. They overlap across pages and do not add up to the compressed change.
+
+A duplicate no longer aborts evaluation of an expression. The edit needs a fallback to ordered rows, while a keyed destination must still reject duplicates. The hold checks row fields first. This preserves an earlier invalid write and exposes a null inside a duplicate row. The prior version let both disappear behind an index error. A judge or residual that knows the rows must also project them inside Options and Sets. The general evaluator and its consumers carry these decisions even if an individual program has no duplicate.
+
+The first implementation pulled the selector module onto a page with a single scalar key. The compiler now selects the field-only hold when all keyed leaves use fields. The draft below already includes that saving. The final projection also preserves definitions by identity and visits data properties without invoking getters. The draft structured entry still linked the whole table implementation to edit an existing table. The final entry uses the operations supplied by its maker. Only pages that construct a table need its constructor.
+
+Raised 63 limits, with zero additional margin. Limits with existing headroom stay unchanged when the page fits. The keyed cart now uses `loweredEdit` for replacement and rebuilding, previously in `loweredRows`. It still excludes `loweredSelector`. In the initial combined implementation the cart measured 56370 and 57351 bytes in Rolldown and esbuild respectively. The other module and exclusion checks remain in force.
+
+| Entry or use | Previous limit | Draft | Final limit | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 138625 | 139201 | 139125 | loweredTable +2159, nodeText +886 |
+| `./abstract` | 102958 | 103180 | 103180 | loweredTable +831, writeHolds +629 |
+| `./domain` | 36279 | 36305 | 36305 | nodeText +248 |
+| `./aggregates` | 32774 | 32903 | 32903 | loweredTable +829, nodeText +248 |
+| `./artifact` | 115991 | 116453 | 116423 | loweredTable +2153, nodeText +884 |
+| `./fn` | 59191 | 59385 | 59385 | loweredTable +829, nodeText +248 |
+| `./machine` | 130463 | 131011 | 131045 | loweredTable +1642, nodeText +886 |
+| `./history` | 174384 | 174910 | 174911 | loweredTable +2157, nodeText +886 |
+| `./migration` | 69354 | 69631 | 69631 | loweredTable +978, writeHolds +647 |
+| `./interpreter` | 86072 | 86588 | 86561 | nodeText +1852, loweredTable +497 |
+| `./compile` | 84672 | 86519 | 86596 | keyedTable +2448, loweredTable +2155 |
+| `./compile/stored` | 89358 | 89810 | 89818 | loweredTable +1564, compileScope +905 |
+| `./lowered` | 23043 | 24518 | 25068 | keyRow +3599, keyedTable +2458 |
+| `./lowered/structured` | 4433 | 10249 | 5526 | keyRow +3064, loweredTable +2477 |
+| `./lowered/observed` | 12198 | 12301 | 12400 | loweredSelector +2052, keyedTable +835 |
+| `./vitest` | 79957 | 80211 | 80084 | loweredSelector +718, keyedTable +683 |
+| `./graph` | 61272 | 61626 | 61647 | nodeText +1850, platform +219 |
+| `./graph/prune` | 43751 | 44055 | 44053 | nodeText +1850, platform +219 |
+| `./graph/readiness` | 71002 | 71296 | 71344 | nodeText +1852, platform +219 |
+| `./policy` | 89617 | 90036 | 90035 | nodeText +1850, writeHolds +647 |
+| `./operation` | 48690 | 48707 | 48707 | nodeText +248 |
+| `./syntax` | 92773 | 93022 | 93115 | loweredTable +2151, nodeText +884 |
+| `./pairs` | 102697 | 103239 | 103177 | loweredTable +1521, nodeText +884 |
+| `./temporal` | 169072 | 169626 | 169462 | loweredTable +1525, nodeText +884 |
+| `./tooling` | 95071 | 95654 | 95575 | loweredTable +1640, nodeText +882 |
+| `./tooling/verify` | 227494 | 228095 | 228166 | loweredTable +1646, nodeText +886 |
+| `./sql` | 117303 | 117765 | 117760 | nodeText +1854, writeHolds +631 |
+| `./sql/stored` | 138420 | 138728 | 138662 | loweredTable +1523, nodeText +882 |
+| `./prove` | 182233 | 182840 | 182723 | loweredTable +1642, nodeText +880 |
+| `./conformance` | 292414 | 293203 | 293026 | loweredTable +2157, nodeText +882 |
+| `./build` | 73443 | 73931 | 73976 | loweredTable +2149, nodeText +882 |
+| `./node` | 18741 | 18752 | 18752 | nodeText +248 |
+| `./path` | 24054 | 24194 | 24194 | writeHolds +625, nodeText +246 |
+| `./expr` | 67351 | 67695 | 67673 | nodeText +1850, platform +229 |
+| `./transition` | 103065 | 103508 | 103523 | loweredTable +2153, nodeText +884 |
+| `./eq` | 18493 | 18559 | 18559 | nodeText +248 |
+| `./str` | 11645 | 11678 | 11678 | nodeText +248 |
+| `./arr` | 58870 | 59407 | 59383 | loweredTable +2155, nodeText +884 |
+| `./change` | 67683 | 67963 | 68011 | nodeText +1850, platform +221 |
+| `./keyed` | 20300 | 20328 | 20364 | keyedTable +683, loweredKey +89 |
+| `./kept` | 53235 | 53470 | 53470 | loweredTable +829, keyedTable +337 |
+| `./key` | 47753 | 48028 | 48028 | loweredTable +976, writeHolds +627 |
+| `./for` | 30528 | 30969 | 30927 | loweredTable +1517, nodeText +882 |
+| `./rec` | 42356 | 42530 | 42530 | writeHolds +643, nodeText +246 |
+| `cold` | 67133 | 67347 | 67347 | write plan and term evaluation |
+| `share` | 42656 | 42870 | 42870 | write plan and term evaluation |
+| `compare/rolldown` | 44988 | 45129 | 45129 | Option projection |
+| `compare/esbuild` | 53960 | 54099 | 54099 | Option projection |
+| `step/rolldown` | 214372 | 214892 | 214892 | write plan and term evaluation |
+| `counter/rolldown` | 210919 | 211439 | 211439 | write plan and term evaluation |
+| `cart/rolldown` | 236071 | 237278 | 237224 | term edits and destination checks |
+| `stepAlone/rolldown` | 51363 | 51509 | 51509 | write plan and term evaluation |
+| `stepAlone/esbuild` | 59992 | 60151 | 60151 | write plan and term evaluation |
+| `load/rolldown` | 94191 | 94676 | 94676 | write plan and term evaluation |
+| `load/esbuild` | 105989 | 106533 | 106533 | write plan and term evaluation |
+| `counterLoaded/rolldown` | 90017 | 90502 | 90502 | write plan and term evaluation |
+| `counterLoaded/esbuild` | 101795 | 102339 | 102339 | write plan and term evaluation |
+| `keyedCartLowered/rolldown` | 52230 | 53593 | 53619 | field hold and list edits |
+| `keyedCartLowered/esbuild` | 53096 | 54534 | 54560 | field hold and list edits |
+| `machine/rolldown` | 249313 | 249833 | 249833 | write plan and term evaluation |
+| `keyedStep/rolldown` | 256182 | 257665 | 257642 | term edits and destination checks |
+| `judge/rolldown` | 147181 | 148307 | 148254 | known list projection |
+| `judge/esbuild` | 408271 | 409414 | 409363 | known list projection |
