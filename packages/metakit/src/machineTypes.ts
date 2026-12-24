@@ -232,6 +232,19 @@ export const placementOf = (arm: unknown): Option.Option<Placement> =>
     ? Option.some(arm.place as Placement)
     : Option.none()
 
+/** Minimal signature needed to author a `History`: state Schema and named arms (contracts or transitions). */
+export interface MachineSignature<
+  State = any,
+  Transitions extends Readonly<Record<string, any>> = Readonly<Record<string, any>>,
+> {
+  readonly stateSchema: Schema.Codec<State, unknown, unknown, unknown>
+  readonly transitions: Transitions
+}
+
+/** State shared by a machine and its transition contracts. */
+export type MachineStateOf<M> =
+  M extends MachineSignature<infer S, Readonly<Record<string, unknown>>> ? S : never
+
 export interface Machine<State, Transitions extends Readonly<Record<string, unknown>>>
   extends Pipeable.Pipeable {
   readonly stateSchema: Schema.Codec<State, unknown, unknown, unknown>

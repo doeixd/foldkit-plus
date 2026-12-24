@@ -1260,6 +1260,14 @@ export const read = asked.ok ? asked.foreign : undefined`)
     '%s reads the values it is supplied once, at the call, and refuses ones it cannot read',
     async (_, supplied, others, answer, call) => {
       expect(await said(() => call({ supplied }))).toContain(answer)
+      const values = { by: 5 }
+      const nested = Array.isArray(supplied) ? [values] : values
+      expect(
+        await said(
+          () => call({ supplied: nested }),
+          () => (values.by = 7),
+        ),
+      ).toContain(answer)
       const given: Supplies<unknown> = { supplied }
       expect(
         await said(

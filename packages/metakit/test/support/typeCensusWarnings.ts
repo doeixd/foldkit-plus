@@ -52,7 +52,6 @@ export const warnings: Readonly<Record<string, Reason>> = {
   '/graph#access :: path :: extreme Path': 'step6',
   '/history#AnyMachine :: anyAlias': 'step5',
   '/history#PostPredicate :: anyAlias': 'step5',
-  '/history#StateOf :: anyAlias': 'step5',
   '/history#TransitionsOf :: anyAlias': 'step5',
   '/history#verifyContract :: <T> :: anyArgument Transition': 'step4',
   '/history#verifyContract :: contract :: anyArgument TransitionContract': 'step5',

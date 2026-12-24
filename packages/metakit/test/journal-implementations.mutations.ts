@@ -135,8 +135,8 @@ export default [
   each(
     'a migration that failed is in the log',
     'journalMigrate',
-    'hosted(implementations, foreign => migrated(mm, state, supplied, { foreign }))',
-    'Result.succeed(migrated(mm, state, supplied, { foreign: implementations }))',
+    'hosted(implementations, foreign => run(state, foreign))',
+    'Result.succeed(run(state, implementations))',
   ),
   each(
     'a migration loses the commands its host failed',
@@ -147,8 +147,8 @@ export default [
   each(
     'a migration that failed agrees with the start',
     'journalMigrate',
-    'hosted(implementations, table =>\n                migrated(mm, state, supplied[each], { foreign: table }),\n              )',
-    'Result.succeed(migrated(mm, state, supplied[each], { foreign: implementations }))',
+    'hosted(implementations, table => runs[each]!(state, table))',
+    'Result.succeed(runs[each]!(state, implementations))',
   ),
   each(
     'a crossing gives what a host threw as its refusal',

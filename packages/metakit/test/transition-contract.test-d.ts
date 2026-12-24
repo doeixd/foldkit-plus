@@ -2,6 +2,7 @@ import { Schema } from 'effect'
 import { Eq, Num, Ord, Transition } from '@doeixd/metakit'
 import type { NoSupplied, TransitionDef } from '@doeixd/metakit'
 import * as History from '@doeixd/metakit/history'
+import type { MachineStateOf } from '@doeixd/metakit/migration'
 import * as Machine from '@doeixd/metakit/machine'
 import { expectTypeOf } from 'vitest'
 
@@ -97,6 +98,12 @@ const AccountSpec = {
   stateSchema: Account,
   transitions: { Deposit: DepositContract, Withdraw: WithdrawContract },
 } as const
+
+expectTypeOf<MachineStateOf<typeof AccountSpec>>().toEqualTypeOf<typeof Account.Type>()
+expectTypeOf<MachineStateOf<typeof AccountSpec>>().toEqualTypeOf<
+  History.StateOf<typeof AccountSpec>
+>()
+expectTypeOf<MachineStateOf<{ stateSchema: typeof Account }>>().toBeNever()
 
 const scenario = History.author(AccountSpec, { balance: 100 })
   .send(AccountSpec.transitions.Deposit, { amount: 20 }, History.Expect.admitted())

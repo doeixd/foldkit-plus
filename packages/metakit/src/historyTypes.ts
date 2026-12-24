@@ -17,6 +17,7 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { TransitionPostEnv } from './transitionShape.js'
 import type { CheckingStage } from './writeStepOrder.js'
 import type { RejectedWhyWire, WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
+import type { MachineStateOf } from './machineTypes.js'
 import type { MachineSignature } from './historySignature.js'
 
 /** Wire format identifier for MetaKit histories. */
@@ -36,7 +37,7 @@ export type HistoryMode = 'host' | 'client'
 export type AnyMachine = Machine<any, Readonly<Record<string, any>>>
 
 /** State type of machine or machine signature `M`. */
-export type StateOf<M> = M extends MachineSignature<infer S, any> ? S : never
+export type StateOf<M> = MachineStateOf<M>
 
 /** Transitions record of machine or machine signature `M`. */
 export type TransitionsOf<M> =

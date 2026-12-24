@@ -1350,6 +1350,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proof closure includes command migration. Capturing commands before running their upcasts changes no solver input or verdict.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'f3a2a45e7401f317b1802f62b9e620e01f92eeae6d76a442d1a0821b6b4f4dd7',
+        unchanged:
+          'Capturing journal requests and sharing signature types changes no proof obligation or solver input.',
+      },
     ],
   },
   {
@@ -1959,6 +1965,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0940e27d3cc4533d4940b3f2309468b32a1c8dc42496c512b69093bd00aceaa5',
         unchanged:
           'A registered reader names its kind instead of checking a symbol on the table. All three readers handle the same tables as before.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: 'c17f4868535765eac2d2e49854c6cf47f47dc0f16aebeb3778fea6c41bb95975',
+        unchanged:
+          'Machine signatures moved between type declarations. No JavaScript lowering or runtime changed.',
       },
     ],
   },
@@ -3457,6 +3469,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The frozen reader now names its kind. The same tables are vouched for and no row or key check changes.',
       },
+      {
+        version: '2',
+        hash: 'bf06558ebd7a115c8933bda34f0e5d8fc7e9e032a180ae8f5258a4799ba636cf',
+        unchanged:
+          'The shared signature projection changes no write check or lowered representation.',
+      },
     ],
   },
   {
@@ -3728,6 +3746,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '96f7b183c63ab5add249325448111ca5d6420bcfd0014f0ab8ecb041ad1b18e2',
         unchanged:
           'the wire grammar and digest of each wire value are unchanged. A secret formerly miswritten as escaped data now gives different bytes and therefore a different digest. Ambiguous legacy values may be refused before hashing.',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '7bf959239ce8e0958f99d8776a9ed4685eca17f1a0fe3f608a72bc22c7798b01',
+        unchanged:
+          'Migration arguments are held before crossing a segment. The history encoding and interpretation of stored entries are unchanged.',
       },
     ],
   },

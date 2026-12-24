@@ -115,29 +115,43 @@ const unpackArgs = <Supplied>(
         options: rest[0] as MigrationRunOptions | undefined,
       }
 
+const checkSupplied = <From, To, Supplied>(
+  migration: Migration<From, To, Supplied>,
+  supplied: unknown,
+): Result.Result<unknown, MigrationRefused> => {
+  if (Option.isNone(migration.keeps.supplied)) return Result.succeed({})
+  const ast = Option.map(migration.suppliedSchema, schema => schema.ast)
+  return checkWhole(
+    migration.keeps.supplied.value,
+    supplied,
+    'Supplied',
+    Option.getOrUndefined(ast),
+  )
+}
+
+/** Bind checked supplied values now. A journal or history provides the state and host later. */
+export const prepareRun = <From, To, Supplied>(
+  migration: Migration<From, To, Supplied>,
+  supplied: unknown,
+) => {
+  const checked = checkSupplied(migration, supplied)
+  return (from: unknown, foreign: ForeignImplementations | undefined) =>
+    runWithForeign(migration, from, () => checked, foreign)
+}
+
 const checkGuardWithForeign = <From, To, Supplied>(
   migration: Migration<From, To, Supplied>,
   from: unknown,
-  supplied: unknown,
+  readSupplied: () => Result.Result<unknown, MigrationRefused>,
   foreign: ForeignImplementations | undefined,
 ): Result.Result<{ readonly from: unknown; readonly supplied: unknown }, MigrationRefused> => {
   const fromChecked = checkWhole(migration.keeps.from, from, 'From', migration.fromSchema.ast)
   if (Result.isFailure(fromChecked)) return Result.fail(fromChecked.failure)
 
-  let suppliedCopy: unknown = {}
-  if (Option.isSome(migration.keeps.supplied)) {
-    const supAst = Option.map(migration.suppliedSchema, s => s.ast)
-    const supChecked = checkWhole(
-      migration.keeps.supplied.value,
-      supplied,
-      'Supplied',
-      Option.getOrUndefined(supAst),
-    )
-    if (Result.isFailure(supChecked)) return Result.fail(supChecked.failure)
-    suppliedCopy = supChecked.success
-  }
+  const supplied = readSupplied()
+  if (Result.isFailure(supplied)) return Result.fail(supplied.failure)
 
-  const env = { from: fromChecked.success, supplied: suppliedCopy }
+  const env = { from: fromChecked.success, supplied: supplied.success }
   const whenVal = evalNode(migration.when.node, env, foreign)
   if (Node.isRefusal(whenVal)) return fail(MigrationWhy.GuardRefused({ refusal: whenVal }))
   if (whenVal === false || whenVal === null) return fail(MigrationWhy.Guard({ answer: whenVal }))
@@ -149,10 +163,10 @@ const checkGuardWithForeign = <From, To, Supplied>(
 const runWithForeign = <From, To, Supplied>(
   migration: Migration<From, To, Supplied>,
   from: unknown,
-  supplied: unknown,
+  readSupplied: () => Result.Result<unknown, MigrationRefused>,
   foreign: ForeignImplementations | undefined,
 ): Result.Result<To, MigrationRefused> => {
-  const envResult = checkGuardWithForeign(migration, from, supplied, foreign)
+  const envResult = checkGuardWithForeign(migration, from, readSupplied, foreign)
   if (Result.isFailure(envResult)) return Result.fail(envResult.failure)
 
   const rawOut = evalNode(migration.transform.node, envResult.success, foreign)
@@ -180,7 +194,7 @@ export const run = <From, To, Supplied>(
   const { supplied, options } = unpackArgs<Supplied>(Option.isSome(migration.suppliedSchema), rest)
   const foreign = foreignOf(options)
   if (Result.isFailure(foreign)) return Result.fail(foreign.failure)
-  return runWithForeign(migration, from, supplied, foreign.success)
+  return runWithForeign(migration, from, () => checkSupplied(migration, supplied), foreign.success)
 }
 
 /** Whether `migration` admits `from` (and `supplied`) and its `when` guard holds. */
@@ -192,7 +206,14 @@ export const can = <From, To, Supplied>(
   const { supplied, options } = unpackArgs<Supplied>(Option.isSome(migration.suppliedSchema), rest)
   const foreign = foreignOf(options)
   if (Result.isFailure(foreign)) return false
-  return Result.isSuccess(checkGuardWithForeign(migration, from, supplied, foreign.success))
+  return Result.isSuccess(
+    checkGuardWithForeign(
+      migration,
+      from,
+      () => checkSupplied(migration, supplied),
+      foreign.success,
+    ),
+  )
 }
 
 const sliceSuppliedForStep = (
@@ -239,7 +260,12 @@ export const runChain = <From, To, Supplied>(
   let current: unknown = from
   for (const step of chain.steps) {
     const stepSupplied = sliceSuppliedForStep(step.suppliedSchema, suppliedCopy)
-    const next = runWithForeign(step, current, stepSupplied, foreign.success)
+    const next = runWithForeign(
+      step,
+      current,
+      () => checkSupplied(step, stepSupplied),
+      foreign.success,
+    )
     if (Result.isFailure(next)) return Result.fail(next.failure)
     current = next.success
   }

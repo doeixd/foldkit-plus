@@ -22,9 +22,12 @@ import { followed, openLog, readHead } from './journalOps.js'
 import { pinnedAs, pinsOf } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
 import {
+  byPosition,
+  takeAtCall,
   requestedIds,
   requestedFlight,
   requestedRevision,
+  type RevisionOptions,
   ownList,
   ownStream,
   type ForeignIds,
@@ -36,7 +39,7 @@ import {
   type StreamId,
 } from './journalTypes.js'
 import { machineMigrationHashes } from './migrationHash.js'
-import { foreignOf, run as runMigration, suppliedOf } from './migrationRun.js'
+import { foreignOf, prepareRun, suppliedOf } from './migrationRun.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { collectRedactedPaths } from './redactedFlow.js'
@@ -65,28 +68,11 @@ const secretRead = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   return findNonIdentityRedactedRead(transform.node, secrets)
 }
 
-// cast: whether a migration takes supplied values is known only when it is run here, and picks the overload
-const runMigrationRaw = runMigration as (
-  ...args: ReadonlyArray<unknown>
-) => Result.Result<unknown, MigrationRefused>
-
-/** `mm` run on `state`, which holds no secret. */
-const migrated = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
-  mm: MachineMigration<M1, M2, Supplied>,
-  state: unknown,
-  supplied: unknown,
-  options: unknown,
-): Result.Result<unknown, MigrationRefused> =>
-  Option.isSome(mm.state.suppliedSchema)
-    ? runMigrationRaw(mm.state, state, supplied, options)
-    : runMigrationRaw(mm.state, state, options)
-
 /** Migrate a stream across `mm`: its head's state begins a new segment, and any commands in flight are carried over. */
 export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   stream: StreamId,
   mm: MachineMigration<M1, M2, Supplied>,
-  options?: {
-    readonly expectedRevision?: number
+  options?: RevisionOptions & {
     readonly supplied?: Supplied
     readonly foreign?: ForeignImplementations
     readonly foreignIdentities?: ForeignIds
@@ -94,7 +80,7 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   },
 ) => {
   const asked = foreignOf(options)
-  const given = suppliedOf(options)
+  const given = Result.map(suppliedOf(options), value => prepareRun(mm.state, value))
   const ids = requestedIds(options)
   const revision = requestedRevision(options)
   const flight = requestedFlight(options, command => prepareUpcast(mm, command))
@@ -122,11 +108,11 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       })
     }
 
-    const supplied = yield* Effect.fromResult(given)
+    const run = yield* Effect.fromResult(given)
     // cast: a machine's state Schema decodes its state
     const schema = mm.to.stateSchema as StateSchema<unknown>
     const implementations = yield* Effect.fromResult(asked)
-    const ran = hosted(implementations, foreign => migrated(mm, state, supplied, { foreign }))
+    const ran = hosted(implementations, foreign => run(state, foreign))
     const result = yield* Effect.fromResult(Result.flatMap(ran, identity))
     const start = yield* writeStart(schema, result)
     const hash = yield* migrationHash(mm)
@@ -157,12 +143,9 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       dropBefore: Option.none(),
       entriesSinceCompact: log.entriesSinceCompact,
     })
-    // cast: a migration's result is of `mm.to`'s own Schema
-    return { segment, finalStateV1: state, startV2: result as MachineState<M2>, upcast }
+    return { segment, finalStateV1: state, startV2: result, upcast }
   })
 }
-
-type MachineState<M extends AnyMachine> = Parameters<typeof readHead<M>>[1]['stateSchema']['Type']
 
 /** How a migration at hand stands to the start the log holds after it. */
 export type Crossing = {
@@ -208,17 +191,18 @@ export const replayAcross = (
   JournalLogError | JournalFoldError | HistorySchemaError | HistoryEncodeError
 > => {
   const foreign = foreignOf(options)
-  const asked = suppliedOf(options)
+  const request = takeAtCall(() => {
+    const { value: held } = ownList('migrations', migrations)
+    const given = Result.map(suppliedOf(options), values =>
+      byPosition(held, values, (mm, value) => prepareRun(mm.state, value)),
+    )
+    return { held, given }
+  })
   return Effect.gen(function* () {
     const crossings: Array<Crossing> = []
     const { stream, segments } = log
     const { value: named } = ownStream(stream)
-    const { value: held } = ownList('migrations', migrations)
-    const given = Result.map(
-      asked,
-      // cast: a list, as the options type it; `ownList` refuses any other value
-      list => ownList('supplied', list as ReadonlyArray<unknown> | undefined).value,
-    )
+    const { held, given } = yield* request
     let state: unknown = undefined
     let previous: Option.Option<JournalLog['segments'][number]> = Option.none()
     let schema: StateSchema<unknown> | undefined = held[0]?.from.stateSchema
@@ -238,11 +222,9 @@ export const replayAcross = (
         }
         const each = crossings.length
         const again = Result.flatMap(foreign, implementations =>
-          Result.flatMap(given, supplied =>
+          Result.flatMap(given, runs =>
             Result.flatMap(
-              hosted(implementations, table =>
-                migrated(mm, state, supplied[each], { foreign: table }),
-              ),
+              hosted(implementations, table => runs[each]!(state, table)),
               identity,
             ),
           ),

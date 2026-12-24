@@ -30,7 +30,7 @@ import {
 } from './historyTypes.js'
 import { stopStringPathAtRedacted } from './historyWire.js'
 import type { CarriedPlaces } from './migrationCarried.js'
-import { foreignOf, run as runMigration, suppliedOf } from './migrationRun.js'
+import { foreignOf, prepareRun, suppliedOf } from './migrationRun.js'
 import { storeTerm } from './migrationStore.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import { readForeignOption } from './optionReads.js'
@@ -150,7 +150,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
   | ImplementationError
 > => {
   const asked = foreignOf(options)
-  const given = suppliedOf(options)
+  const given = Result.map(suppliedOf(options), value => prepareRun(mm.state, value))
   const ids = requestedIds(options)
   return Effect.gen(function* () {
     if (!isBrandedHistory(segment)) {
@@ -211,26 +211,9 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       })
     }
 
-    const suppliedVal = yield* Effect.fromResult(given)
+    const run = yield* Effect.fromResult(given)
     const migrated = yield* Effect.fromResult(
-      hosted(implementations, foreign =>
-        Option.isSome(mm.state.suppliedSchema)
-          ? (
-              runMigration as (
-                m: unknown,
-                from: unknown,
-                supplied: unknown,
-                opts: unknown,
-              ) => Result.Result<StateOf<M2>, MigrationRefused>
-            )(mm.state, normalizedFinalStateV1, suppliedVal, { foreign })
-          : (
-              runMigration as (
-                m: unknown,
-                from: unknown,
-                opts: unknown,
-              ) => Result.Result<StateOf<M2>, MigrationRefused>
-            )(mm.state, normalizedFinalStateV1, { foreign }),
-      ),
+      hosted(implementations, foreign => run(normalizedFinalStateV1, foreign)),
     )
     const startV2 = yield* Effect.fromResult(migrated)
 

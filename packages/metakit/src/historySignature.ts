@@ -4,18 +4,10 @@
  *
  * Leaf type module kept separate from `historyTypes.ts` (Rule 17).
  */
-import type { Schema } from 'effect'
-import type { InputOf, SuppliedOf } from './machineTypes.js'
+import type { InputOf, MachineSignature, SuppliedOf } from './machineTypes.js'
 import type { Authored, StateOf, TagOf, TransitionsOf } from './historyTypes.js'
 
-/** Minimal signature needed to author a `History`: state Schema and named arms (contracts or transitions). */
-export interface MachineSignature<
-  State = any,
-  Transitions extends Readonly<Record<string, any>> = Readonly<Record<string, any>>,
-> {
-  readonly stateSchema: Schema.Codec<State, unknown, unknown, unknown>
-  readonly transitions: Transitions
-}
+export type { MachineSignature } from './machineTypes.js'
 
 /** Single-arm signature wrapper for a standalone `TransitionContract`. */
 export type ContractTarget<State, Input, Emit, Supplied> = MachineSignature<

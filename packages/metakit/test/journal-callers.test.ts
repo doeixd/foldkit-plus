@@ -1161,7 +1161,7 @@ describe('what is read once', () => {
     let asked = 0
     const options = new Proxy(
       {
-        foreign: table(1),
+        foreign: table(99),
         inFlight: [{ _tag: 'Sent' as const, arm: 'Set' as const, input: { to: 1 }, supplied: {} }],
       },
       {

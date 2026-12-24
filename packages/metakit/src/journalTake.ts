@@ -40,6 +40,22 @@ export const ownStream = (handle: StreamId): Own<StreamId> => new OwnCopy(stream
 export const ownAuthority = (handle: AuthorityId): Own<AuthorityId> =>
   new OwnCopy(authority(handle.name))
 
+const listOf = (name: string, given: unknown): ReadonlyArray<unknown> => {
+  if (!isArray(given)) throw new Error(`[metakit/journal] ${name} must be an array`)
+  return given
+}
+
+/** Pair the held migrations with their inputs before reading the next index. */
+export const byPosition = <A, B>(
+  items: ReadonlyArray<A>,
+  values: unknown,
+  take: (item: A, value: unknown) => B,
+) => {
+  const list = values === undefined ? [] : listOf('supplied', values)
+  const length = lengthOf(list)
+  return items.map((item, index) => take(item, index < length ? list[index] : undefined))
+}
+
 /** The list `given` as `name`, by its length and by index: no method of its own is called. */
 export function ownList<A>(name: string, given: ReadonlyArray<A> | undefined): Own<ReadonlyArray<A>>
 export function ownList<A, B>(
@@ -53,8 +69,7 @@ export function ownList<A, B>(
   project?: (value: A) => B,
 ): Own<ReadonlyArray<A | B>> {
   if (given === undefined) return new OwnCopy([])
-  if (!isArray(given)) throw new Error(`[metakit/journal] ${name} must be an array`)
-  const length = lengthOf(given)
+  const length = lengthOf(listOf(name, given))
   const held: Array<A | B> = []
   for (let i = 0; i < length; i++) {
     const value = given[i]!
@@ -89,7 +104,7 @@ export const ownIds = (given: ForeignIds | undefined): Own<ForeignIds> => {
 export const noIds: Own<ForeignIds> = /* @__PURE__ */ ownIds(undefined)
 
 /** Read now, keeping malformed JavaScript arguments on the Effect's defect channel. */
-const takeAtCall = <A>(take: () => A): Effect.Effect<A> => {
+export const takeAtCall = <A>(take: () => A): Effect.Effect<A> => {
   try {
     return Effect.succeed(take())
   } catch (defect) {
@@ -117,5 +132,10 @@ export const requestedFlight = <A, B>(
     return ownList('inFlight', read.value, take)
   })
 
-export const requestedRevision = (options?: { readonly expectedRevision?: number }) =>
+export interface RevisionOptions {
+  /** The head revision the caller read. A different one is a conflict. */
+  readonly expectedRevision?: number
+}
+
+export const requestedRevision = (options?: RevisionOptions) =>
   takeAtCall(() => numberOption(options, 'expectedRevision', undefined))

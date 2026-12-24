@@ -5,7 +5,7 @@
  * `compile`, `hash`, or `history*`).
  */
 import { Data, type Option, type Pipeable, type Schema } from 'effect'
-import type { InputOf, Machine, SuppliedOf } from './machineTypes.js'
+import type { InputOf, Machine, MachineStateOf, SuppliedOf } from './machineTypes.js'
 import type { CarriedPlaces } from './migrationCarried.js'
 import type * as Node from './node.js'
 import type { Expr, PathAccessor } from './path.js'
@@ -176,9 +176,7 @@ export interface ReversibleMigration<From, To, SupUp = NoSupplied, SupDown = NoS
 /** Any `Machine` regardless of its state and transitions types. */
 export type AnyMachine = Machine<any, Readonly<Record<string, any>>>
 
-/** Extract the state type of a `Machine`. */
-export type MachineStateOf<M> =
-  M extends Machine<infer S, Readonly<Record<string, unknown>>> ? S : never
+export type { MachineStateOf } from './machineTypes.js'
 
 /** Extract the union of arms of a `Machine`. */
 export type MachineArmOf<M> = M extends Machine<unknown, infer T> ? T[keyof T & string] : never

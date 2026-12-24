@@ -58,6 +58,7 @@ import {
   ownAuthority,
   requestedIds,
   requestedRevision,
+  type RevisionOptions,
   ownStream,
   type ForeignIds,
 } from './journalTake.js'
@@ -89,9 +90,7 @@ import { orThrow, readForeignOption } from './optionReads.js'
 import type { Refused, StepResult } from './transitionStep.js'
 
 /** Options for `Journal.append` and `Journal.appendRaw`. */
-export interface AppendOptions<M extends AnyMachine> {
-  /** The head revision the caller read; another one now is a conflict. */
-  readonly expectedRevision?: number
+export interface AppendOptions<M extends AnyMachine> extends RevisionOptions {
   readonly supplied?: unknown
   readonly foreign?: ForeignImplementations
   readonly foreignIdentities?: ForeignIds
@@ -266,7 +265,7 @@ export const open = <M extends AnyMachine>(
 export const compact = <S>(
   stream: StreamId,
   schema: Schema.Codec<S, unknown, unknown, unknown>,
-  options?: CompactOptions & { readonly expectedRevision?: number },
+  options?: CompactOptions & RevisionOptions,
 ): Effect.Effect<Compacted, CompactError | ReadError | JournalConflictError, JournalStore> => {
   const revision = requestedRevision(options)
   return Effect.gen(function* () {
@@ -429,7 +428,7 @@ export const install = <M extends AnyMachine>(
   machine: M,
   authority: AuthorityId,
   writes: ReadonlyArray<ObservedWrite>,
-  options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
+  options?: RevisionOptions & { readonly foreignIdentities?: ForeignIds },
 ) => {
   const ids = requestedIds(options)
   const revision = requestedRevision(options)
@@ -501,7 +500,7 @@ export const install = <M extends AnyMachine>(
 export const checkpoint = <M extends AnyMachine>(
   stream: StreamId,
   machine: M,
-  options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
+  options?: RevisionOptions & { readonly foreignIdentities?: ForeignIds },
 ) => {
   const ids = requestedIds(options)
   const revision = requestedRevision(options)

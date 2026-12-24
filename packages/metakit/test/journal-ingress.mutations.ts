@@ -20,8 +20,8 @@ export default [
   each(
     'what they were supplied is asked for at each',
     'journalMigrate',
-    'supplied[each]',
-    '(void supplied, options?.supplied?.[each])',
+    'runs[each]!(state, table)',
+    '(void runs, prepareRun(mm.state, options?.supplied?.[each])(state, table))',
   ),
   each(
     'a budget is read for each limit',
