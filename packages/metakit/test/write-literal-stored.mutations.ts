@@ -50,7 +50,7 @@ export default [
     name: "the prover asks a field's literal as written",
     edits: asWritten(
       '../src/prove/transition.ts',
-      "import { storesExactly } from '../writeHoldsOf.js'",
+      "import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'",
       'if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]',
     ).edits,
     tests,
@@ -59,7 +59,7 @@ export default [
     name: 'the prover asks a value written whole as written',
     edits: asWritten(
       '../src/prove/transition.ts',
-      "import { storesExactly } from '../writeHoldsOf.js'",
+      "import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'",
       'onSome: each => storesExactly(held, each) })),',
     ).edits,
     tests,

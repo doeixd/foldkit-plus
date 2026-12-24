@@ -13,10 +13,12 @@ import {
   readRecordWrite,
   rerooted,
   takesAbsence,
+  type RecordReader,
   type Unfollowable,
   type Write,
 } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
+import { refusesNull } from '../absenceWrite.js'
 import { mayHold, nullWriteOf, type NullWritePolicy } from '../mayHold.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -30,6 +32,7 @@ import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import { NothingStood } from '../placeBefore.js'
 import type { ProveOptions } from '../prove.js'
 import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 import { isInteger } from '../schemaAdmits.js'
@@ -38,8 +41,9 @@ import { formatPlace } from '../storedPath.js'
 import * as Transition from '../transition.js'
 import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
+import type { WriteHolds } from '../writeHoldRun.js'
 import { HoldPlan } from '../writeHolds.js'
-import { storesExactly } from '../writeHoldsOf.js'
+import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { makesFinite, nullUnsaid, unionFits, writtenFits } from './fits.js'
 import { literalKind, writtenKind } from './fitsKinds.js'
@@ -519,11 +523,62 @@ const concatGiven = (
   extra: ReadonlyArray<Node.Node>,
 ): ReadonlyArray<Node.Node> => (extra.length === 0 ? base : [...base, ...extra])
 
+// Run the destination's plan for a whole literal. A nested null refuses
+// during Hold, while a failed refinement is owed only at Written.
+const literalHoldGoal = (
+  held: SchemaAST.AST,
+  value: unknown,
+  destination?: WriteHolds,
+): Node.Node => {
+  const plan = destination ?? Option.getOrUndefined(holdPlanOf(held, []))
+  if (plan === undefined) return lit(true)
+  if (HoldPlan.$is('ByVariant')(plan.held)) {
+    throw unsupported('a literal whose hold depends on the enclosing variant')
+  }
+  const stored = plan.hold(value, NothingStood)
+  return lit(!Node.isRefusal(stored) || !refusesNull(stored))
+}
+
+const unlessTrue = (goal: Node.Node): ReadonlyArray<Node.Node> => (isTrueLit(goal) ? [] : [goal])
+
+const holdBranches = (
+  acceptsNull: boolean,
+  shape: Shape,
+): Pick<RecordReader<Node.Node>, 'branch' | 'match'> => ({
+  branch: ({ cond }, then, otherwise) => {
+    if (
+      isTrueLit(then) &&
+      isTrueLit(otherwise) &&
+      (acceptsNull || nonNullGoal(cond, shape).length === 0)
+    ) {
+      return lit(true)
+    }
+    const body = Node.If({ cond, then, otherwise })
+    return acceptsNull ? call(orOp, call(isNullOp, cond), body) : body
+  },
+  match: ({ on, cases }, arms, otherwise) => {
+    if (
+      arms.every(isTrueLit) &&
+      Option.match(otherwise, { onNone: () => true, onSome: isTrueLit }) &&
+      (acceptsNull || Option.isSome(otherwise) || nonNullGoal(on, shape).length === 0)
+    ) {
+      return lit(true)
+    }
+    const body = Node.Match({
+      on,
+      cases: cases.map(([label], index) => [label, arms[index]!] as const),
+      otherwise,
+    })
+    return acceptsNull && Option.isNone(otherwise) ? call(orOp, call(isNullOp, on), body) : body
+  },
+})
+
 const holdRecordGoals = (
   held: SchemaAST.AST,
   target: ReadonlyArray<string>,
   value: Node.Node,
   shape: Shape,
+  destination?: WriteHolds,
 ): Node.Node => {
   const acceptsNull = nullWriteAt(held, target) === 'fits'
   return readRecordWrite(held, target, value, {
@@ -548,39 +603,12 @@ const holdRecordGoals = (
       return conjoin(goals)
     },
     whole: literal =>
-      lit(
-        Option.match(literal, {
-          onNone: () => true,
-          onSome: each => (each ?? null) !== null || acceptsNull,
-        }),
-      ),
+      Option.match(literal, {
+        onNone: () => lit(true),
+        onSome: each => literalHoldGoal(held, each, destination),
+      }),
     stray: () => lit(true),
-    branch: ({ cond }, then, otherwise) => {
-      if (
-        isTrueLit(then) &&
-        isTrueLit(otherwise) &&
-        (acceptsNull || nonNullGoal(cond, shape).length === 0)
-      ) {
-        return lit(true)
-      }
-      const body = Node.If({ cond, then, otherwise })
-      return acceptsNull ? call(orOp, call(isNullOp, cond), body) : body
-    },
-    match: ({ on, cases }, arms, otherwise) => {
-      if (
-        arms.every(isTrueLit) &&
-        Option.match(otherwise, { onNone: () => true, onSome: isTrueLit }) &&
-        (acceptsNull || Option.isSome(otherwise) || nonNullGoal(on, shape).length === 0)
-      ) {
-        return lit(true)
-      }
-      const body = Node.Match({
-        on,
-        cases: cases.map(([label], index) => [label, arms[index]!] as const),
-        otherwise,
-      })
-      return acceptsNull && Option.isNone(otherwise) ? call(orOp, call(isNullOp, on), body) : body
-    },
+    ...holdBranches(acceptsNull, shape),
   })
 }
 
@@ -593,6 +621,9 @@ const holdElementGoals = (
   element: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
+  if (Node.$is('Lit')(element) && element.value !== null) {
+    return unlessTrue(literalHoldGoal(elementAst, element.value))
+  }
   if (Node.$is('Path')(element)) {
     const source = shape.paths.get(readName(element))
     // A copied row can carry a null in a required child. Its field holds run
@@ -614,16 +645,7 @@ const holdListGoals = (
   const [list] = membersDroppingChecks(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) return []
   return Node.$match(value, {
-    Lit: ({ value: written }) => {
-      if (!Array.isArray(written)) return []
-      for (let i = 0; i < written.length; i++) {
-        if ((written[i] ?? null) !== null) continue
-        const elAst = list.elements[i] ?? list.rest[0]
-        if (elAst === undefined) continue
-        if (elementRefusesNull(elAst)) return [lit(false)]
-      }
-      return []
-    },
+    Lit: ({ value: written }) => unlessTrue(literalHoldGoal(ast, written)),
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return []
       if (op.id === 'arr.with') {
@@ -693,10 +715,28 @@ const holdWriteGoals = (
   target: ReadonlyArray<string>,
   value: Node.Node,
   shape: Shape,
+  destination?: WriteHolds,
 ): ReadonlyArray<Node.Node> => {
   if (isRecordWrite(value, target)) {
-    const goal = holdRecordGoals(info.ast, target, value, shape)
-    return isTrueLit(goal) ? [] : [goal]
+    return unlessTrue(holdRecordGoals(info.ast, target, value, shape, destination))
+  }
+  if (Node.$is('Lit')(value) && value.value !== null && typeof value.value === 'object') {
+    return unlessTrue(literalHoldGoal(info.held ?? info.ast, value.value, destination))
+  }
+  if (Node.$is('If')(value) || Node.$is('Match')(value)) {
+    const arm = (node: Node.Node) =>
+      conjoin(holdWriteGoals(targetShape, info, target, node, shape, destination))
+    const reader = holdBranches(info.nullWrite === 'fits', shape)
+    if (Node.$is('If')(value)) {
+      return unlessTrue(reader.branch(value, arm(value.then), arm(value.otherwise)))
+    }
+    return unlessTrue(
+      reader.match(
+        value,
+        value.cases.map(([, each]) => arm(each)),
+        Option.map(value.otherwise, arm),
+      ),
+    )
   }
   const goals: Array<Node.Node> = []
   if (info.nullWrite === 'refused') {
@@ -954,7 +994,15 @@ const solveTransition = <State, Input, Emit, Supplied>(
       if (info === undefined) {
         throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
-      const holdGoals = holdWriteGoals(shape, info, write.target, write.value, shape)
+      const destination = tr.writes[i]!
+      const holdGoals = holdWriteGoals(
+        shape,
+        info,
+        write.target,
+        write.value,
+        shape,
+        destination.holds ?? destination.optionHold,
+      )
       if (holdGoals.length > 0) {
         earlyStages.push({ pre: [...reachSoFar], goals: holdGoals })
       }
