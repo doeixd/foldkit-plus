@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file: '../src/evaluationVersion.ts',
-        find: 'export const EVALUATION_VERSION = 42',
-        replace: 'export const EVALUATION_VERSION = 43',
+        find: 'export const EVALUATION_VERSION = 43',
+        replace: 'export const EVALUATION_VERSION = 44',
       },
     ],
     tests,
@@ -42,8 +42,8 @@ export default [
     edits: [
       {
         file: '../src/prove/evidence.ts',
-        find: '  version: `${PACKAGE_VERSION}+prove@19`,',
-        replace: '  version: `${PACKAGE_VERSION}+prove@20`,',
+        find: '  version: `${PACKAGE_VERSION}+prove@20`,',
+        replace: '  version: `${PACKAGE_VERSION}+prove@21`,',
       },
     ],
     tests,

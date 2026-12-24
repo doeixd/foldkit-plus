@@ -569,7 +569,7 @@ const decodeAgainstRoot = <Env, A>(
           ? Option.none()
           : Option.flatMap(fold.element, element => resolveRawSegments(element, segments))
       }
-      return segments.length === 0 ? Option.some(rootAst) : rawOfPlace(resolveRootSegment(segments))
+      return rawOfPlace(resolveRootSegment(segments))
     }
 
     /**
@@ -609,7 +609,6 @@ const decodeAgainstRoot = <Env, A>(
           binder = fold.binder
           resolved = resolvePlace(fold.element.value, segments)
         } else {
-          if (segments.length === 0) return found(undefined, Option.some(rootAst))
           resolved = resolveRootSegment(segments)
         }
         if (resolved.kind !== 'described') {
@@ -808,6 +807,7 @@ export const decodeExpr = <
     raw,
     rootAst,
     segments => {
+      if (segments.length === 0) return resolvePlace(rootAst, segments)
       const slice = slices.get(segments[0]!)
       return slice === undefined ? { kind: 'undeclared' } : resolvePlace(slice, segments.slice(1))
     },

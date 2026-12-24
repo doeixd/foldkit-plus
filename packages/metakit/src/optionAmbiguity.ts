@@ -1,12 +1,24 @@
 /** Whether a plain value at a Schema position could be either a stored Option or its neighbour. */
 import { SchemaAST } from 'effect'
 import { containsOption, flatUnion, keyOmitted } from './absenceShape.js'
+import { keyedDeclarations } from './keySelection.js'
+import { setDeclarations } from './pathSchemaLists.js'
 import { find, some } from './platform.js'
+
+// A refinement can narrow a declaration. Its annotations alone cannot prove
+// that the underlying parser excludes a plain Some or None.
+const opaque = (member: SchemaAST.AST): boolean => {
+  if (SchemaAST.isVoid(member)) return true
+  if (!SchemaAST.isDeclaration(member) || containsOption(member)) return false
+  const { run } = member
+  return keyedDeclarations.get(run) === undefined && !setDeclarations.has(run)
+}
 
 const tagAdmitsOption = (ast: SchemaAST.AST): boolean =>
   some(
     flatUnion(ast),
     member =>
+      opaque(member) ||
       SchemaAST.isString(member) ||
       SchemaAST.isUnknown(member) ||
       SchemaAST.isAny(member) ||
@@ -43,5 +55,7 @@ export const optionAmbiguity = (asts: ReadonlyArray<SchemaAST.AST>): string | un
     return 'a union mixing Option with a struct tagged Some or None'
   if (admits(member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member)))
     return 'a union mixing Option with Unknown or Any'
+  if (admits(member => SchemaAST.isObjectKeyword(member) || opaque(member)))
+    return 'a union mixing Option with a value whose shape is unknown'
   return undefined
 }

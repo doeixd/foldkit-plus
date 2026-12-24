@@ -521,6 +521,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '40', hash: 'a4825a2bdd11bdd5eb470181e70dd07f94b07efdc49c0b9278f060a41cd45043' },
       { version: '41', hash: '7a6ddb505244742f5ae34828be8aaae9ce3ec49b02f3f510ece704f3eef5bdca' },
       { version: '42', hash: '7f5ac26f815709880698aa00271c374bd5a24802e6e9a57cda9be8a7b5af14d4' },
+      { version: '43', hash: 'beeb0415c6a013805a572cc194ccd613afff6fb1d9693b55701c3a6a2afbb174' },
     ],
   },
   {
@@ -1663,6 +1664,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@19 1',
         hash: 'd84e2690161ef710d05da161bc2cc401673987bb43f83ccf4c9bc4c50dd25448',
+      },
+      {
+        version: '+prove@20 1',
+        hash: '76bfce622f9d858e26ed7ac274c55c96e75c438a5dd35ebd744a81325ae22d75',
       },
     ],
   },
@@ -3225,6 +3230,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 42 keys the new text reads. SQL expressions and statement rendering are unchanged.',
       },
+      {
+        version: '2,2 2 7',
+        hash: '6fafaf6325ee7d66ec7c8398c7682006912931e937a3635fc570f8b1c9e07eb5',
+        unchanged:
+          'Evaluation 43 separates the refused paths. SQL still uses the resolved parent only to distinguish an array index from a field name. No admitted path changed its parent kind or SQL text.',
+      },
     ],
   },
   {
@@ -4380,6 +4391,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7c8d8130bd95d5683d03124bcd9a6f594c66e6917e6847b5c0bc0532546a5103',
         unchanged:
           'The selected declarations change under evaluation 41. No pass changes how write obligations are checked.',
+      },
+      {
+        version: '2',
+        hash: 'e313c3d67315d10e8ae8a66fc02eeb71fd92cdde4d6bd46aaf8040018fdc007b',
+        unchanged:
+          'Evaluation 43 separates the changed admission rules. Commutation and idempotence still compare the same checks and results for admitted writes.',
       },
     ],
   },

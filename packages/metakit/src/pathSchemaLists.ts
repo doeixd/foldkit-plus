@@ -5,7 +5,7 @@
  * a step's check of the list, so it calls only built-ins captured at load.
  */
 import { Option, SchemaAST } from 'effect'
-import { append, create, descriptorOf, facts, hasOwn, protoOf } from './platform.js'
+import { append, create, descriptorOf, facts, hasOwn, marks, protoOf } from './platform.js'
 
 const assign = Object.assign // at load
 
@@ -80,6 +80,9 @@ export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
 
 /** The annotation key of a set declared with `Sets.of`. */
 export const SET_ANNOTATION_KEY = 'metakit/set' as const
+
+/** A copied annotation cannot certify that a parser requires a set. */
+export const setDeclarations = /* @__PURE__ */ marks() // state: one weak mark per parser made by Sets.of, retained across refinements
 
 export interface SetListInfo {
   readonly element: SchemaAST.AST

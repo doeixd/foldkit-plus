@@ -82,7 +82,7 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@19`,
+  version: `${PACKAGE_VERSION}+prove@20`,
 } as const
 
 const StoredAssumption = Schema.Struct({
