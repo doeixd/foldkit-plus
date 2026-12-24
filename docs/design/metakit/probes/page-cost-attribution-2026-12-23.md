@@ -204,3 +204,41 @@ The 32 raised whole-entry limits add 3801 bytes across separate fixtures. The th
 | `keyedCartLowered/esbuild` | 53040 | 52670 | 53096 | page hold and whole rows |
 | `machine/rolldown` | 248771 | 248768 | 249113 | writer and whole rows |
 | `keyedStep/rolldown` | 255904 | 255901 | 256224 | writer and whole rows |
+
+## Lifted writes and constructed rows
+
+The old limits are those at `5e4f838af`. The middle column includes the owner check at step time (`8947097e2`) and the constructed-row and conditional-source checks in proof revision 18 (`0b2eee3fd`). Only the prover, conformance and tooling verification entries grew when the proof changed. Checking the chosen list source and the receiving field before assuming that a later write fails prevents a false proof.
+
+The first budget experiment still failed in both bundlers. The standalone step had to import the path comparison just to decide whether a previous Option belonged to the parent. Prefixing the owner paths and target together preserves equality and ancestry, so decide once at lift time. An intermediate implementation passed the decision to every plan constructor. That made even a page that only builds a record load the previous-value wrapper. Keeping the wrapper in the shift operation removes that dependency.
+
+The final column retains every module check. Set 9 limits higher and 18 lower, leaving the rest of the 106 unchanged. Across separate whole-entry fixtures the increases total 658 bytes and the decreases total 254 bytes. The fixtures overlap. Whole entries and cold measurements use Brotli bytes, bundler fixtures use minified bytes, and module deltas use rendered bytes. Compression can move even where no module grew.
+
+| Fixture | Old limit | Runtime ownership | Lift-time ownership, new limit | Attribution |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 138614 | 138626 | 138625 | writeHolds +352, transitionLift +212 |
+| `./abstract` | 103032 | 103006 | 102958 | compression after writer changes |
+| `./artifact` | 115938 | 116172 | 115991 | compression after writer changes |
+| `./machine` | 130447 | 130540 | 130463 | writeHolds +352, transitionLift +212 |
+| `./history` | 174289 | 174191 | 174384 | writeHolds +352, transitionLift +212 |
+| `./interpreter` | 86074 | 86196 | 86072 | compression after writer changes |
+| `./compile/stored` | 89368 | 89358 | 89358 | compression after writer changes |
+| `./syntax` | 92625 | 92755 | 92773 | compression after writer changes |
+| `./pairs` | 102745 | 102836 | 102697 | compression after writer changes |
+| `./temporal` | 169087 | 169102 | 169072 | compression after writer changes |
+| `./tooling/verify` | 227458 | 227725 | 227494 | transition +643, writeHolds +352 |
+| `./sql/stored` | 138438 | 138424 | 138420 | compression after writer changes |
+| `./prove` | 182265 | 182459 | 182233 | transition +641 |
+| `./conformance` | 292233 | 292776 | 292414 | transition +645 |
+| `./expr` | 67406 | 67351 | 67351 | compression after writer changes |
+| `./transition` | 102947 | 103065 | 103065 | writeHolds +352, transitionLift +212 |
+| `cold` | 67160 | 67176 | 67133 | smaller step |
+| `share` | 42683 | 42699 | 42656 | smaller step |
+| `step/rolldown` | 214414 | 214640 | 214372 | smaller step |
+| `counter/rolldown` | 210961 | 211187 | 210919 | smaller step |
+| `cart/rolldown` | 236113 | 236339 | 236071 | smaller step |
+| `stepAlone/rolldown` | 51405 | 51733 | 51363 | smaller step |
+| `stepAlone/esbuild` | 60034 | 60366 | 59992 | smaller step |
+| `load/esbuild` | 106031 | 106257 | 105989 | smaller step |
+| `counterLoaded/esbuild` | 101837 | 102063 | 101795 | smaller step |
+| `machine/rolldown` | 249113 | 249339 | 249313 | lifted writes |
+| `keyedStep/rolldown` | 256224 | 256450 | 256182 | smaller step |
