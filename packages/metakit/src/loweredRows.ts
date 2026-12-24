@@ -6,7 +6,6 @@
  * refuses it.
  */
 import {
-  appended,
   isTable,
   type KeyedTable,
   ordOf,
@@ -29,7 +28,6 @@ import {
   unwrapOpt,
 } from './loweredHold.js'
 import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
-import { append, elementOf } from './loweredOps.js'
 import {
   indexedByField,
   isPart,
@@ -233,15 +231,6 @@ export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTabl
 export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
   const ord = ordOf(list, key)
   return ord === undefined ? list : tableOf(list, removedAt(list, ord, key))
-}
-
-/** `arr.append` on a list that may be a keyed table: there refused where a row holds the new row's key. */
-export const appendKeyed = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
-  const row = elementOf(rest)
-  if (!isTable(list)) return append(list, row)
-  const key = tableRowKey(row, list)
-  if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)
-  return tableOf(list, appended(list, key, row))
 }
 
 /**

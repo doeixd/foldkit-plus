@@ -8,12 +8,12 @@ import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
 import { readFields } from '../loweredFields.js'
-import { isList, listRows } from '../loweredTable.js'
+import { isList, isTable, isPart, PARTIAL_LIST, readerOf, listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
-import { isHeldList, rowsOf } from '../pathStore.js'
+import { editTable, isHeldList, rowsOf } from '../pathStore.js'
 import { NothingStood } from '../placeBefore.js'
 import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { isOp } from './eq.js'
@@ -99,9 +99,11 @@ const evaluateAppend = (
   if (refused !== undefined) return refused
   const [list, ...rest] = args
   if (list === null) return null
-  if (!Array.isArray(list) && !isHeldList(list)) {
+  if (!isList(list)) {
     return Node.illTyped('arr.append', 'an array', list)
   }
+  if (isPart(list))
+    return new Node.Refusal({ reason: 'unsupported', at: 'arr.append', detail: PARTIAL_LIST })
   let element = rest[0]
   if (rest.length !== 1) {
     const [given, ...values] = rest
@@ -125,7 +127,9 @@ const evaluateAppend = (
     }
   }
   // A held list refuses an element whose key a row holds (`duplicate-key`).
-  return Array.isArray(list) ? [...list, element] : list.append(element)
+  if (!isTable(list)) return [...list, element]
+  const reader = readerOf(list)!
+  return editTable(reader, () => reader.append(list, element))
 }
 
 /**

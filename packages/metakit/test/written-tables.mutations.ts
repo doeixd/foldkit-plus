@@ -297,10 +297,9 @@ export default [
     name: "drop a Key.by list's declaration on an append (row 232)",
     edits: [
       {
-        file: '../src/loweredRows.ts',
-        find: 'return tableOf(list, appended(list, key, row))',
-        replace:
-          'return tableOf({ ...list, structured: undefined } as never, appended(list, key, row))',
+        file: '../src/keyedList.ts',
+        find: 'if (isRefusal(next)) throw next\n    return next',
+        replace: 'if (isRefusal(next)) throw next\n    return { ...next, structured: undefined }',
       },
     ],
     tests,

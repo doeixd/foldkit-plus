@@ -1,9 +1,8 @@
 /** Kept tables may have explicit entry keys independent of the rows they hold. */
 import { Option } from 'effect'
 import { takeEntries, normalizeMapKey } from './keptMap.js'
-import { freeze, scratch } from './platform.js'
+import { concat, freeze, scratch } from './platform.js'
 import { columnInto, keysOf } from './keyedTree.js'
-import { tableRowKey } from './loweredKey.js'
 import {
   type TableReader,
   readerOf,
@@ -16,6 +15,7 @@ import {
   type KeyedTable,
   type Index,
   type Tree,
+  indexedRowKey,
   tableReader,
   tableFromParts,
   tableOf,
@@ -33,14 +33,14 @@ export const requireWhole = (table: KeyedTable): void => {
 export const checkRowKey = (table: KeyedTable, key: unknown, row: unknown): void => {
   const reader = readerOf(table)!
   if (reader.kind === 'entries') return
-  const expected = reader.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)
-  if (expected !== key)
+  if (indexedRowKey(table, row) !== key)
     throw new TypeError('[metakit] applyDelta: the supplied key differs from the row key')
 }
 
 const entryReader: Extract<TableReader, { readonly kind: 'entries' }> = /* @__PURE__ */ freeze({
   ...tableReader,
   kind: 'entries',
+  append: (table: KeyedTable, row: unknown) => concat(table.toArray(), [row]),
   rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => {
     if (rows.length !== table.size)
       throw new TypeError('[metakit] copying explicit keys requires one row per key')

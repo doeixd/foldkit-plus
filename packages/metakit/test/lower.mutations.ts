@@ -98,8 +98,8 @@ export default [
     name: 'an append to a keyed list takes a key a row holds',
     edits: [
       {
-        file: rows,
-        find: 'if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)',
+        file: '../src/keyedTable.ts',
+        find: 'if (ordOf(table, key) !== undefined) throw duplicate(table.keyField, key)',
         replace: '',
       },
     ],

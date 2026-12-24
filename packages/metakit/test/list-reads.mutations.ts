@@ -7,14 +7,14 @@ const change = (name: string, file: string, find: string, replace = '') => ({
 export default [
   change(
     'a page rebuild drops its duplicate refusal',
-    'ops/rows',
-    'return new Node.Refusal({ reason, at, detail })',
-    'return result',
+    'pathStore',
+    'return new Refusal({ reason, at, detail })',
+    'return null',
   ),
   change(
     'a filtered list loses its index',
     'ops/rows',
-    'return reader.rebuild(source, result)',
+    'return editTable(reader, () => reader.rebuild(source, result))',
     'return result',
   ),
   change(

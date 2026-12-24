@@ -151,12 +151,18 @@ const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTab
 }
 
 const keyedReader: TableReader = /* @__PURE__ */ freeze({
-  kind: 'held',
-  isRefusal,
   rowAtIndex: tableReader.rowAtIndex,
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,
+  kind: 'held',
+  isRefusal,
+  append: (table: KeyedTable, row: unknown) => {
+    if (!isKeyed(table)) throw new TypeError(LIST_NOT_MADE_HERE)
+    const next = table.append(row)
+    if (isRefusal(next)) throw next
+    return next
+  },
   replace: keyedReplace,
   rebuild: keyedRebuild,
 })

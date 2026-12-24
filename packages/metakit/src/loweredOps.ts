@@ -3,7 +3,7 @@
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
 import { readFields } from './loweredFields.js'
-import { candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
+import { isTable, readerOf, candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
@@ -14,7 +14,6 @@ import {
   concat as concatLists,
   includes,
   indexWhere,
-  isArray,
   isFiniteNumber,
   isInteger,
   isSafeInteger,
@@ -268,9 +267,18 @@ export const record = (given: unknown, ...values: ReadonlyArray<unknown>): unkno
   return out
 }
 
-/** `arr.append` on a list held as an array. */
+/** Append through the maker of the actual list, even at an array path. */
 export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
   if (list === null) return null
-  if (!isArray(list)) throw ill('arr.append', 'an array', list)
-  return concatLists(list, [elementOf(rest)])
+  if (!isList(list)) throw ill('arr.append', 'an array', list)
+  if (isPart(list)) throw new Refusal('unsupported', 'arr.append', PARTIAL_LIST)
+  const row = elementOf(rest)
+  if (!isTable(list)) return concatLists(list, [row])
+  const reader = readerOf(list)!
+  try {
+    return reader.append(list, row)
+  } catch (error) {
+    if (!reader.isRefusal(error)) throw error
+    throw new Refusal(error.reason, error.at, error.detail)
+  }
 }

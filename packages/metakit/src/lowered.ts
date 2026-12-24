@@ -35,6 +35,7 @@ export {
   among,
   and,
   append,
+  append as appendKeyed,
   concat,
   contains,
   endsWith,
@@ -64,7 +65,6 @@ export {
 } from './loweredOps.js'
 export {
   any,
-  appendKeyed,
   count,
   every,
   find,

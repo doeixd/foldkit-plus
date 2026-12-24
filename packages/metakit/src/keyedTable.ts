@@ -42,7 +42,7 @@ import {
   updated,
 } from './keyedTree.js'
 import { isRefusal } from './loweredRefusal.js'
-import { keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
+import { duplicate, keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
 import type { StructuredKey } from './keySelection.js'
 import { isTable, readerOf, TableId, type TableReader, vouch } from './loweredTable.js'
 import { add, facts, filled, freeze, hasOwn, isFrozen, max, min, scratch } from './platform.js'
@@ -113,13 +113,21 @@ export const tableOf = <Row, K extends string>(
   return tableFromParts(table.keyField, parts[0], parts[1], key)
 }
 
-/**
- * How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and
- * `rebuild`, which keep it one. Frozen: a check calls its functions.
- */
+/** The key a derived index assigns a new row. */
+export const indexedRowKey = (table: KeyedTable, row: unknown): unknown => {
+  const reader = readerOf(table)!
+  return reader.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)
+}
+
+/** Frozen because checks call its functions. */
 export const tableReader: TableReader = /* @__PURE__ */ freeze({
   kind: 'table',
   isRefusal,
+  append: (table: KeyedTable, row: unknown) => {
+    const key = indexedRowKey(table, row)
+    if (ordOf(table, key) !== undefined) throw duplicate(table.keyField, key)
+    return tableOf(table, appended(table, key, row))
+  },
   rowAtIndex: (table: KeyedTable, index: number) => entryAt(table, index)[2],
   rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
@@ -132,12 +140,7 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
   rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => tableOfRows(table, rows),
 })
 
-/**
- * Vouches for `table` (`loweredTable.ts`'s `readerOf`) where it is frozen and
- * holds an index and a tree this module made together. Only a maker of
- * the exact class calls it, after freezing the table whole, so no subclass
- * can change what the table holds after it is vouched for.
- */
+/** Called by exact-class makers only, after freezing the table and checking its parts together. */
 export const vouchIfMade = (table: KeyedTable, reader: TableReader = tableReader): void => {
   if (isFrozen(table) && madeTogether(table.tree, table.index)) vouch(table, reader)
 }

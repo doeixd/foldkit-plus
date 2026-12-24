@@ -11,7 +11,7 @@ import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import type { Pin } from '../keyedPin.js'
-import { type HeldList, rowsOf } from '../pathStore.js'
+import { editTable, type HeldList, rowsOf } from '../pathStore.js'
 import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
 
@@ -25,14 +25,7 @@ export const foldList = (
   if (result === elements) return source
   const reader = readerOf(source)!
   if (reader.kind === 'entries') return result
-  try {
-    return reader.rebuild(source, result)
-  } catch (error) {
-    if (!reader.isRefusal(error)) throw error
-    if (Node.isRefusal(error)) return error
-    const { reason, at, detail } = error
-    return new Node.Refusal({ reason, at, detail })
-  }
+  return editTable(reader, () => reader.rebuild(source, result))
 }
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */

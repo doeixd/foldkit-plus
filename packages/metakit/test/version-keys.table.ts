@@ -445,6 +445,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The new field index predicate is used by page holds only. Evaluation still reads the same ordered rows.',
       },
+      { version: '28', hash: '0d9a1eb1c06f0429bbf766655ba42e0dc46aec95ae6b83d11a1f2346114e2a60' },
     ],
   },
   {
@@ -1446,6 +1447,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only lowered page holds and observed writes consult the index predicate. Neither participates in a proof.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'b2ae917e4793b48f42148322568210b6461e957f48f6b9cbe25afc5b7bfa0649',
+        unchanged:
+          'Append still refuses repeated keys at the operation. The premise that a successful append preserves distinct keys stays valid.',
+      },
     ],
   },
   {
@@ -2111,6 +2118,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@14 metakit/lowered-structured@2 4',
         hash: 'f8fede322201454c714ec9df55a2c4d2323df58fb1c5334e093d801376b3ec45',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@15 metakit/lowered-structured@2 4',
+        hash: '1fb9344ff1f2e186af5c713c3891de996c65e032ac5873b9b7d0f8ccc0229329',
       },
     ],
   },
@@ -2809,6 +2820,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Explicit entry indexes live in memory. SQL still uses the primary key declared on the relation.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'a5655cd3a37c05c834baeebeb69e2d0c6cf9dbf3d0d6452645ba8c2096ad2d4c',
+        unchanged:
+          'Append dispatches on in-memory table readers. SQL has no table reader and its lowering is unchanged.',
+      },
     ],
   },
   {
@@ -3206,6 +3223,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ce517ffcdf2da92a7c69eb1241516a1f2dba56930981705e61d93e975fbf0b9c',
         unchanged:
           'No rewrite reads an entry index. Evaluation version 27 covers filters over these tables.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '9b43913c4e3a6a1da3c860bf80c1d739f266694c97a5904f605d3a8a682c63e5',
+        unchanged:
+          'The operation and its arguments have the same shape. Evaluation version 28 separates results over page tables.',
       },
     ],
   },
@@ -3782,6 +3805,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b2db73fe5b4cabbe76f8285e619eddcf993009a73d8314c032d0324a37ae85a9',
         unchanged:
           'Write checks still attach the declared key rule to the same paths. Entry keys are a property of the runtime table.',
+      },
+      {
+        version: '2',
+        hash: 'd114a91d8bda3d9803f3fbd88d7b8063278975f4c9926531d48f8429ec72ecea',
+        unchanged:
+          'No element plan or destination check changed. The table maker applies the existing key rule when appending.',
       },
     ],
   },

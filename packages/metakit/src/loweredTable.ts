@@ -53,7 +53,7 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
   : unknown
 
 /**
- * Internal protocol shared by the three frozen readers. The reader records
+ * Internal protocol shared by the frozen readers. The reader records
  * how this copy built the table. A caller's field or method cannot establish it.
  */
 export type TableReader = TableOperations &
@@ -72,6 +72,8 @@ interface TableOperations {
   readonly isRefusal: (error: unknown) => error is Refusal | PageRefusal
   /** A row at a checked position, without materializing the list. */
   readonly rowAtIndex: (table: KeyedTable, index: number) => unknown
+  /** A new row has no supplied entry key, so explicit entries yield their rows. */
+  readonly append: (table: KeyedTable, row: unknown) => KeyedTable | ReadonlyArray<unknown>
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**

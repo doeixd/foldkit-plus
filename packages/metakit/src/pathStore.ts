@@ -11,8 +11,8 @@ import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
-import { isHeldList, isTable, listAt, listRows } from './loweredTable.js'
-import { HeldListId, isRefusal, readable, type Refusal } from './nodeOps.js'
+import { isHeldList, isTable, listAt, listRows, type TableReader } from './loweredTable.js'
+import { HeldListId, isRefusal, readable, Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps
@@ -76,6 +76,18 @@ export interface HeldList {
   readonly rebuild: (rows: ReadonlyArray<unknown>) => HeldList | Refusal
   /** The key a fold's test pins, which only the row holding it can pass: read by the list, so the evaluator keeps no reader of it. */
   readonly pinOf: (rows: Rows) => Option.Option<Pin>
+}
+
+/** Translate only the refusal brand vouched for by this reader. */
+export const editTable = (reader: TableReader, edit: () => unknown): unknown => {
+  try {
+    return edit()
+  } catch (error) {
+    if (!reader.isRefusal(error)) throw error
+    if (isRefusal(error)) return error
+    const { reason, at, detail } = error
+    return new Refusal({ reason, at, detail })
+  }
 }
 
 export { isHeldList }

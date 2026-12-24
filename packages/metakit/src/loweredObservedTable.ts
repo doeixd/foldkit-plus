@@ -299,6 +299,7 @@ const bySelector = <Row>(
       if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
       return key
     },
+    append: tableReader.append,
     rowAtIndex: tableReader.rowAtIndex,
     rows: tableReader.rows,
     held: tableReader.held,
