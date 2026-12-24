@@ -59,7 +59,11 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
 export type TableReader = TableOperations &
   (
     | { readonly kind: 'table' | 'held' }
-    | { readonly kind: 'entries' }
+    | {
+        readonly kind: 'entries'
+        /** Carry each entry's key with its row through a permutation. */
+        readonly reorder: (table: KeyedTable, order: ReadonlyArray<number>) => KeyedTable
+      }
     | {
         readonly kind: 'selector'
         readonly selector: SelectorShape

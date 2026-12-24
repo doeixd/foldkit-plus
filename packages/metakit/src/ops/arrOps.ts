@@ -14,6 +14,7 @@ import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { editTable, isHeldList, rowsOf } from '../pathStore.js'
+import { listOf } from '../platform.js'
 import { NothingStood } from '../placeBefore.js'
 import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { isOp } from './eq.js'
@@ -291,8 +292,9 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
       }
     }
     if (held === null) return null
-    if (!Array.isArray(held) && !isHeldList(held))
-      return Node.illTyped('arr.move', 'an array', held)
+    if (!isList(held)) return Node.illTyped('arr.move', 'an array', held)
+    if (isPart(held))
+      return new Node.Refusal({ reason: 'unsupported', at: 'arr.move', detail: PARTIAL_LIST })
     if (selector === undefined) return Node.illTyped('arr.move', 'a string key field', keyField)
     if (keyValue === null) return held
     if (typeof toIndex !== 'number' || !Number.isInteger(toIndex)) {
@@ -303,7 +305,7 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
       const key = held.keyOf(keyValue)
       if (Option.isSome(key)) return held.move(key.value, toIndex)
     }
-    const list = Array.isArray(held) ? held : held.toArray()
+    const list = isTable(held) ? listRows(held)! : listOf(held)
     if (list.length === 0) return held
     const normKey =
       typeof keyValue === 'string'
@@ -312,12 +314,12 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
           ? 0
           : keyValue
     const access = typeof selector === 'string' ? selector : selectorReader(selector, readHeld)
-    const matched: Array<unknown> = []
-    const rest: Array<unknown> = []
+    const matched: Array<number> = []
+    const rest: Array<number> = []
     for (let i = 0; i < list.length; i++) {
       const item = list[i]
       if (item === null || typeof item !== 'object') {
-        rest.push(item)
+        rest.push(i)
         continue
       }
       if (typeof access !== 'string') {
@@ -326,7 +328,7 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
         if (badCand !== undefined) return badCand
         const match = isOp.evaluate([cand, keyValue])
         if (Node.isRefusal(match)) return match
-        ;(match === true ? matched : rest).push(item)
+        ;(match === true ? matched : rest).push(i)
         continue
       }
       // As a path reads it, so `patch` and `insert` match the same elements: an `Option` is its value or null.
@@ -351,18 +353,20 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
             ? 0
             : candidate
       if (normCand === normKey) {
-        matched.push(item)
+        matched.push(i)
       } else {
-        rest.push(item)
+        rest.push(i)
       }
     }
     if (matched.length === 0) return held
     const target = Math.max(0, Math.min(rest.length, toIndex))
-    const next = [...rest.slice(0, target), ...matched, ...rest.slice(target)]
-    if (next.length === list.length && next.every((item, i) => item === list[i])) {
-      return held
-    }
-    return isHeldList(held) ? held.rebuild(next) : next
+    const order = [...rest.slice(0, target), ...matched, ...rest.slice(target)]
+    if (order.every((from, to) => from === to)) return held
+    const reordered = () => order.map(i => list[i])
+    if (!isTable(held)) return reordered()
+    const reader = readerOf(held)!
+    if (reader.kind === 'entries') return reader.reorder(held, order)
+    return editTable(reader, () => reader.rebuild(held, reordered()))
   },
   properties: {},
 })

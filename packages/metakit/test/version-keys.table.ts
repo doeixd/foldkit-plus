@@ -447,6 +447,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '28', hash: '0d9a1eb1c06f0429bbf766655ba42e0dc46aec95ae6b83d11a1f2346114e2a60' },
       { version: '29', hash: '0ec7b6127d26274d3b572f80abd0767e117b1a7471622189936d35aabb1d4ecf' },
+      { version: '30', hash: '12a0349afe6460fc292815b0616b8531e72738d21b968f02b420175885e8c819' },
     ],
   },
   {
@@ -1459,6 +1460,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3c76bfc013f3e393fc870353a0be1c46cad830762913fa5b330ccfafceaf64e0',
         unchanged:
           'Replacement still refuses a duplicate key at the operator, so proofs use the same distinctness premise.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: '3aecd1a7028153eac3462181e94a9e63eda310a4928836ec8513dac4f4f638a7',
+        unchanged:
+          'The move fallback preserves all rows and their keys. The prover still reasons over the same row permutation.',
       },
     ],
   },
@@ -2843,6 +2850,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The change concerns in-memory replacement by key or position. The SQL writer has no page index to maintain.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'a77a789407769a235fb49575c342124cfad6f55d3adae129fd1323c3e9d1b6bd',
+        unchanged:
+          'The evaluator now moves rows in page tables. SQL has no such in-memory indexes.',
+      },
     ],
   },
   {
@@ -3840,6 +3853,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0144d94f2a5d000e397965c4c9069c677ef6721e8d6d6c81a1ea33a838fa7565',
         unchanged:
           'The row hold still precedes replacement and uses the previous value at that position. The write checks are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '68536bfd02642e668a25d537037b5140e0741c95af75f1ea2fdf686500addd71',
+        unchanged:
+          'Moving an existing row changes its position only. No new row or field needs a hold.',
       },
     ],
   },

@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: 'if (next.length === list.length && next.every((item, i) => item === list[i])) {',
-        replace: 'if (false) {',
+        find: 'if (order.every((from, to) => from === to)) return held',
+        replace: '',
       },
     ],
     tests,

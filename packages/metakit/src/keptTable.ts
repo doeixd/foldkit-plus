@@ -1,7 +1,7 @@
 /** Kept tables may have explicit entry keys independent of the rows they hold. */
 import { Option } from 'effect'
 import { takeEntries, normalizeMapKey } from './keptMap.js'
-import { concat, freeze, scratch } from './platform.js'
+import { concat, filled, freeze, scratch } from './platform.js'
 import { columnInto, keysOf } from './keyedTree.js'
 import {
   type TableReader,
@@ -37,6 +37,12 @@ export const checkRowKey = (table: KeyedTable, key: unknown, row: unknown): void
     throw new TypeError('[metakit] applyDelta: the supplied key differs from the row key')
 }
 
+const entryKeys = (table: KeyedTable) => {
+  const keys = scratch<unknown>()
+  columnInto(table.tree, keys, keysOf)
+  return keys
+}
+
 const entryReader: Extract<TableReader, { readonly kind: 'entries' }> = /* @__PURE__ */ freeze({
   ...tableReader,
   kind: 'entries',
@@ -44,9 +50,18 @@ const entryReader: Extract<TableReader, { readonly kind: 'entries' }> = /* @__PU
   rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => {
     if (rows.length !== table.size)
       throw new TypeError('[metakit] copying explicit keys requires one row per key')
-    const keys = scratch<unknown>()
-    columnInto(table.tree, keys, keysOf)
-    return tableOf(table, partsOf(keys, rows))
+    return tableOf(table, partsOf(entryKeys(table), rows))
+  },
+  reorder: (table: KeyedTable, order: ReadonlyArray<number>) => {
+    const keys = entryKeys(table)
+    const rows = table.toArray()
+    return tableOf(
+      table,
+      partsOf(
+        filled(order.length, i => keys[order[i]!]),
+        filled(order.length, i => rows[order[i]!]),
+      ),
+    )
   },
 })
 
