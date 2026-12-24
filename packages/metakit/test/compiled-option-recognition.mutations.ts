@@ -24,8 +24,14 @@ export default [
     edits: [
       {
         file: option,
-        find: '(effectOption(value) ?? plainOption(value))',
-        replace: '(effectOption(value) ?? plainOption(value) ?? jsonOption(value))',
+        find: "import { found, isEffectOption } from './effectValue.js'",
+        replace:
+          "import { found, isEffectOption } from './effectValue.js'\nimport { jsonOption } from './plainOption.js'",
+      },
+      {
+        file: option,
+        find: '(effectOption(value, shape) ?? plainOption(value, shape))',
+        replace: '(effectOption(value, shape) ?? plainOption(value, shape) ?? jsonOption(value))',
       },
     ],
     tests,
@@ -35,7 +41,7 @@ export default [
     edits: [
       {
         file: plain,
-        find: '  const keys = ownKeys(value).length - (withId ? 1 : 0)',
+        find: '  const keys = shape.ownKeys(value).length - (withId ? 1 : 0)',
         replace: '  const keys = Object.keys(value).length - (withId ? 1 : 0)',
       },
     ],

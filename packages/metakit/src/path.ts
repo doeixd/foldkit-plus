@@ -19,9 +19,10 @@ import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.j
 import { format, readable, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
 import { readHeld } from './nodeText.js'
 import { made } from './made.js'
-import { notMadeHere } from './nodeOps.js'
+import { freeze } from './platform.js'
+import { keepOuter } from './readFormsJoin.js'
 import { takenAst, takenSegments } from './nodeParts.js'
-import { ExprTypeId, isExpr, isPath, PathTypeId } from './term.js'
+import { ExprTypeId, isExpr, isPath, pathNode, PathTypeId } from './term.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
 export { optionInner } from './absenceShape.js'
@@ -187,14 +188,12 @@ const carrier = <Env, A>(
   })
 }
 
-/** The node of a path this copy made; throws for any other value, a term that is no path included. */
-const pathNode = (path: { readonly node: Node.PathNode }): Node.PathNode => {
-  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
-  return path.node
+/** A derived path must stop exposing its node when the body that made its source closes. */
+const finished = <P extends AnyPath>(path: P, source?: AnyPath): P => {
+  if (source !== undefined && path.node.bound !== undefined)
+    scopeNode(path, path.node, elementOf(source))
+  return made('path', path)
 }
-
-/** `path`, frozen and recorded as one this copy made, once nothing more is written on it. */
-const finished = <P extends object>(path: P): P => made('path', path)
 
 /** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
 export const make = <Env, A>(
@@ -236,10 +235,11 @@ export const child = <Env, A>(
       [...Node.formsAlong(node), formAtEnd(read)],
       underOption(path) || holdsOption(path),
     ),
+    path,
   )
 }
 
-/** Compose `Outer -> Mid` with `Mid -> Inner`. */
+/** Compose `Outer -> Mid` with a relative path `Mid -> Inner`. For a bound inner read use `Expr.lift`. */
 export function compose<Outer, Mid, Inner>(
   outer: StatePath<Outer, Mid>,
   inner: Path<Mid, Inner>,
@@ -251,9 +251,16 @@ export function compose<Outer, Mid, Inner>(
 export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
-): Path<Outer, Inner> {
+): Path<Outer, Mid> | Path<Outer, Inner> {
   const from = pathNode(outer)
   const along = pathNode(inner)
+  if (along.bound !== undefined)
+    throw new Error(
+      '[metakit] Path.compose: a bound element is not a relative path. Use Expr.lift for reads.',
+    )
+  // The identity suffix reaches no child. Keep the place itself, including a
+  // fold element's lifetime and the declaration its logical read stripped.
+  if (keepOuter(from, along)) return outer
   const outerAst = outer.ast
   const anchor: Node.PathRoot | undefined =
     from.bound !== undefined
@@ -283,6 +290,7 @@ export function compose<Outer, Mid, Inner>(
       ),
       rootOf(outer),
     ),
+    outer,
   )
 }
 
@@ -493,6 +501,29 @@ export interface Element {
 }
 
 const ElementKey: unique symbol = Symbol('metakit/Path.element')
+
+// Aliases share a lifetime. Reflection can see the element, but must never reopen it.
+const heldElement = ({ binder, open, name }: Element): Element => freeze({ binder, open, name })
+
+const elementOf = (path: AnyPath & { readonly [ElementKey]?: Element }) =>
+  Object.hasOwn(path, ElementKey) ? path[ElementKey] : undefined
+
+const scopeNode = (target: object, node: Node.PathNode, element: Element | undefined): void => {
+  if (element !== undefined) Object.defineProperty(target, ElementKey, { value: element })
+  Object.defineProperty(target, 'node', {
+    enumerable: true,
+    get: () => {
+      if (element !== undefined && !element.open()) {
+        const read = ['element', ...node.segments].join('.')
+        throw new Error(
+          `[metakit] ${element.name}: "${read}" reads the element of a body that has returned; build what reads it inside that body`,
+        )
+      }
+      return node
+    },
+  })
+}
+
 /**
  * An accessor over `ast` at `path`'s place, which reads the same element
  * where `path` reads one, and refuses to be used when `path` would.
@@ -503,7 +534,7 @@ export const reroot = <Env, A>(
 ): PathAccessor<Env, A> => {
   const { bound, root } = pathNode(path)
   const end = takenAst(ast)
-  const held = (path as { readonly [ElementKey]?: Element })[ElementKey]
+  const held = elementOf(path)
   const anchor =
     bound !== undefined
       ? undefined
@@ -511,7 +542,9 @@ export const reroot = <Env, A>(
   return rootedAccessor<Env, A>(
     path.segments,
     Option.map(end, schemaOf),
-    bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
+    bound === undefined
+      ? undefined
+      : (held ?? heldElement({ binder: bound, open: () => true, name: 'Path' })),
     rootOf(path),
     Node.formsAlong(path.node).slice(0, -1),
     anchor,
@@ -541,7 +574,7 @@ export const accessor = <Env, A>(
   return rootedAccessor(
     at,
     Option.map(end, schemaOf),
-    element,
+    element === undefined ? undefined : heldElement(element),
     Option.none(),
     stored(at),
     element === undefined ? start : undefined,
@@ -601,25 +634,13 @@ const rootedAccessor = <Env, A>(
       [HoldsOption]: holdsOption(base),
       [UnderOption]: isUnder(base),
       ...(Option.isSome(baseRawAst) ? { [RawAstKey]: baseRawAst.value } : {}),
-      [ElementKey]: element,
       ...(start === undefined ? {} : { [StartKey]: start }),
       segments: base.segments,
       ast: base.ast,
     }),
     root,
   )
-  Object.defineProperty(target, 'node', {
-    enumerable: true,
-    get: () => {
-      if (element !== undefined && !element.open()) {
-        const read = ['element', ...segments].join('.')
-        throw new Error(
-          `[metakit] ${element.name}: "${read}" reads the element of a body that has returned; build what reads it inside that body`,
-        )
-      }
-      return base.node
-    },
-  })
+  scopeNode(target, base.node, element)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (

@@ -83,9 +83,9 @@ export default [
     edits: [
       {
         file: '../src/readOnce.ts',
-        find: '  const read = effectOption(value)\n',
+        find: '  const read = effectOption(value, state.reads?.shape)\n',
         replace:
-          "  const read = ownKeys(value).length > 1 ? { read: 'accessor' as const } : effectOption(value)\n",
+          "  const read = Reflect.ownKeys(value).length > 1 ? { read: 'accessor' as const } : effectOption(value, state.reads?.shape)\n",
       },
     ],
     tests: [...tests, 'packages/metakit/test/compiled-option-recognition.test.ts'],
@@ -216,8 +216,13 @@ export default [
     edits: [
       {
         file: '../src/compileNode.ts',
-        find: "J.member(scope.reads, rows ? 'list' : 'end')",
-        replace: "J.member(scope.reads, 'list')",
+        find: "J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [expr])",
+        replace: "J.invoke(J.member(scope.reads, 'list'), [expr])",
+      },
+      {
+        file: '../src/compileNode.ts',
+        find: "J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])",
+        replace: "J.invoke(J.member(scope.reads, 'list'), [walked])",
       },
     ],
     tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],

@@ -16,8 +16,8 @@ import { put } from './platform.js'
  * `Option<A>` is assignable to it as well: a function `Compile` made runs in
  * host mode, reading both Effect and plain `Option`s and constructing Effect
  * `Option`s (matching `Transition.step`). The module `Compile.source` prints
- * runs in page mode without Effect, reading and constructing plain `Option`s
- * only and refusing an Effect `Option`.
+ * constructs plain `Option`s and requires them in copied transition state.
+ * Expression reads accept both representations in either runtime.
  */
 export type PlainOption<A> =
   | { readonly _tag: 'None' }

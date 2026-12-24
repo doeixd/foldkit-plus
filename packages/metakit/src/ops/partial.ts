@@ -411,7 +411,7 @@ export const lookupPartial = (
       current = held
     }
     // A form the Schema contradicts refuses as evaluation does.
-    current = safeHeldAt(current, formAt(forms, at))
+    current = safeHeldAt(current, formAt(forms, at), reads)
     if (Node.isRefusal(current)) return Option.some(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
@@ -433,11 +433,11 @@ export const lookupPartial = (
     const copy = copyRead(current, reads)
     // A hole is a position not known yet, as a missing key is; evaluation, given the whole, refuses one.
     if (isStop<unknown>(copy)) return copy.missing ? Option.none() : Option.some(unreadable(copy))
-    const leafBad = checkLeafReadable(copy)
+    const leafBad = checkLeafReadable(copy, reads)
     if (leafBad !== undefined) return Option.some(leafBad)
     current = copy
   }
-  current = safeHeldAt(current, formAt(forms, segments.length))
+  current = safeHeldAt(current, formAt(forms, segments.length), reads)
   if (Node.isRefusal(current)) return Option.some(current)
   if (current === undefined) return Option.none()
   return raw || isWhole(current, ast, new Set(), reads)

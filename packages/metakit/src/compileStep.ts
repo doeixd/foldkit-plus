@@ -110,7 +110,8 @@ export interface CompileOptions {
  * Effect's `Option` prototypes (read off public values), so host steps read
  * both Effect and plain `Option`s and construct Effect `Option`s as
  * `Transition.step` does. A printed module imports the page's runtime, which
- * reads and constructs plain `Option`s only and refuses Effect `Option`s.
+ * constructs plain `Option`s and requires them when copying transition state.
+ * Both runtimes share the expression reader, which accepts either form.
  */
 export const hostLowered: Readonly<Record<string, unknown>> = {
   ...Lowered,

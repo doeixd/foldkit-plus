@@ -102,9 +102,9 @@ export default [
     name: 'evaluation opens an Effect Option where the Schema declares none (#852)',
     edits: [
       {
-        file: '../src/heldRead.ts',
-        find: "  if (form === 'storage') return opened(value)",
-        replace: "  if (form !== 'option') return opened(value)",
+        file: '../src/loweredOption.ts',
+        find: "  if (form === 'value')",
+        replace: '  if (false)',
       },
     ],
     tests: [
@@ -225,8 +225,9 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'Node.formsAlong(nodeOf(path))',
-        replace: 'Node.formsAlong({ segments: path.segments })',
+        find: 'prefixAt(nodeOf(expr), pathNode(path))',
+        replace:
+          'Node.prefix(nodeOf(expr), path.segments, Node.formsAlong({ segments: path.segments }))',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],

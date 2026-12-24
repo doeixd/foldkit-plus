@@ -6,6 +6,14 @@
  */
 import { descriptorOf, hasOwn, objectProto, ownKeys, protoOf } from './platform.js'
 
+/** The same view of an object's own properties for recognition and for reading. */
+export interface OwnShape {
+  readonly descriptor: (owner: object, key: PropertyKey) => PropertyDescriptor | undefined
+  readonly ownKeys: (owner: object) => ReadonlyArray<PropertyKey>
+}
+
+export const directShape: OwnShape = { descriptor: descriptorOf, ownKeys }
+
 /** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
 export type OptionRead =
   | { readonly read: 'none' }
@@ -27,19 +35,19 @@ export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean 
   descriptor !== undefined && !hasOwn(descriptor, 'value')
 
 /** A plain object whose own keys are `_tag` and, for a `Some`, `value`, with `_id: 'Option'` beside them where `withId`. */
-const tagged = (value: unknown, withId: boolean): OptionRead | undefined => {
+const tagged = (value: unknown, withId: boolean, shape: OwnShape): OptionRead | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const proto: unknown = protoOf(value)
   if (proto !== objectProto && proto !== null) return undefined
   if (withId) {
-    const id = descriptorOf(value, '_id')
+    const id = shape.descriptor(value, '_id')
     if (id === undefined || isAccessor(id) || id.value !== 'Option') return undefined
   }
-  const tag = descriptorOf(value, '_tag')
+  const tag = shape.descriptor(value, '_tag')
   if (tag === undefined || isAccessor(tag)) return undefined
-  const keys = ownKeys(value).length - (withId ? 1 : 0)
+  const keys = shape.ownKeys(value).length - (withId ? 1 : 0)
   if (tag.value === 'None') return keys === 1 ? NONE : undefined
-  const held = tag.value === 'Some' && keys === 2 ? descriptorOf(value, 'value') : undefined
+  const held = tag.value === 'Some' && keys === 2 ? shape.descriptor(value, 'value') : undefined
   if (held === undefined) return undefined
   return isAccessor(held) ? ACCESSOR : { read: 'some', held: held.value }
 }
@@ -50,11 +58,13 @@ const tagged = (value: unknown, withId: boolean): OptionRead | undefined => {
  * `_tag` (`'Some'`) and `value`. Undefined for any other value, an
  * `Option.toJSON` record with its `_id` among them.
  */
-export const plainOption = (value: unknown): OptionRead | undefined => tagged(value, false)
+export const plainOption = (value: unknown, shape = directShape): OptionRead | undefined =>
+  tagged(value, false, shape)
 
 /**
  * The record `Option.toJSON` writes (`JSON.stringify` of an Effect Option):
  * the plain form with `_id: 'Option'` beside it. No Schema declares it; it is
  * read only where no Schema is carried to say which form a value holds.
  */
-export const jsonOption = (value: unknown): OptionRead | undefined => tagged(value, true)
+export const jsonOption = (value: unknown): OptionRead | undefined =>
+  tagged(value, true, directShape)

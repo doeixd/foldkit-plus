@@ -23,7 +23,7 @@ import {
 } from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { effectOption } from './loweredOption.js'
-import { opened } from './openedOption.js'
+import { heldAt } from './heldRead.js'
 import { madeAs } from './made.js'
 import { descriptorOf, ownKeys, isPlainObject, listOf, setFromRows, setItems } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
@@ -167,7 +167,7 @@ export const readValue = (value: unknown): unknown => {
 export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unknown => {
   let current: unknown = env
   for (const segment of segments) {
-    current = opened(current)
+    current = heldAt(current, 'storage')
     if (current === null || typeof current !== 'object') return null
     if (isRefusal(current)) return current
     if (isTable(current)) {
@@ -180,7 +180,7 @@ export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unk
     if (!Object.hasOwn(current, segment)) return null
     current = (current as Record<string, unknown>)[segment]
   }
-  return readValue(opened(current))
+  return readValue(heldAt(current, 'storage'))
 }
 
 const defineOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {

@@ -3,8 +3,15 @@
  * paths joins none. `pathSchema.ts`'s makers run while a step builds paths, so
  * what they call here reads by index and calls no built-in.
  */
-import type { HeldRead } from './nodeTree.js'
+import { Option } from 'effect'
+import type { HeldRead, PathNode } from './nodeTree.js'
 import { freeze } from './platform.js'
+
+/** An empty suffix reads the same place. Only an undescribed place takes its declaration from the suffix. */
+export const keepOuter = (
+  outer: Pick<PathNode, 'ast'>,
+  inner: Pick<PathNode, 'segments'>,
+): boolean => inner.segments.length === 0 && Option.isSome(outer.ast)
 
 /**
  * The forms of a read of one slice of an environment (`state`, `input`, `row`):

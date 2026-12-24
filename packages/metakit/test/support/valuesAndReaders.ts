@@ -202,7 +202,8 @@ export const roles = {
   'hashSha256.ts': 'reader',
   'heldForms.ts': 'shared',
   'heldOption.ts': 'value',
-  'heldRead.ts': 'reader',
+  // The host adapter to loweredOption and the form vocabulary. Neither walks a term.
+  'heldRead.ts': 'shared',
   'history.ts': 'reader',
   'historyAuthor.ts': 'reader',
   'historyBuild.ts': 'reader',
@@ -442,7 +443,6 @@ export const roles = {
   'nodeWalks.ts': 'value',
   // The environment a fold's body reads its element from.
   'foldScope.ts': 'value',
-  'openedOption.ts': 'shared',
   'opProperties.ts': 'reader',
   'operation.ts': 'entry',
   'operationChecks.ts': 'reader',

@@ -549,14 +549,18 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   // Where no Option is declared, the form the path carries says how evaluation reads the position.
   const offset = path.segments.length - segments.length
-  // Reading once, an Option is opened on its copy, so its own properties are read with the rest of it.
-  const ended = (expr: J.Js): J.Js =>
-    scope.reads === undefined ? expr : J.invoke(J.member(scope.reads, 'end'), [expr])
   const unwrap = (expr: J.Js, position: number, isOpt: boolean): J.Js => {
     const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms, offset + position)
+    if (scope.reads !== undefined && form !== 'exact') {
+      const source =
+        position === segments.length
+          ? J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [expr])
+          : expr
+      return J.invoke(J.member(scope.reads, 'open'), [source, J.value(form)])
+    }
     switch (form) {
       case 'option':
-        return J.invoke(use(scope.unit, 'unwrapOption'), [ended(expr)])
+        return J.invoke(use(scope.unit, 'unwrapOption'), [expr])
       case 'value':
         return J.invoke(use(scope.unit, 'declared'), [expr])
       case 'exact':

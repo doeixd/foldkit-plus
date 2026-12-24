@@ -23,8 +23,8 @@ export default [
   edit(
     'H1-heldAt-mid: lookupPartial swallows intermediate heldAt Refusal into Option.none()',
     'ops/partial.ts',
-    '    current = safeHeldAt(current, formAt(forms, at))\n    if (Node.isRefusal(current)) return Option.some(current)',
-    '    current = safeHeldAt(current, formAt(forms, at))\n    if (Node.isRefusal(current)) return Option.none()',
+    '    current = safeHeldAt(current, formAt(forms, at), reads)\n    if (Node.isRefusal(current)) return Option.some(current)',
+    '    current = safeHeldAt(current, formAt(forms, at), reads)\n    if (Node.isRefusal(current)) return Option.none()',
   ),
   edit(
     'H1-ownAt: lookupPartial swallows fieldOnce Stop into Option.none()',
@@ -41,8 +41,8 @@ export default [
   edit(
     'H1-heldAt-leaf: lookupPartial swallows leaf heldAt Refusal into Option.none()',
     'ops/partial.ts',
-    '  current = safeHeldAt(current, formAt(forms, segments.length))\n  if (Node.isRefusal(current)) return Option.some(current)',
-    '  current = safeHeldAt(current, formAt(forms, segments.length))\n  if (Node.isRefusal(current)) return Option.none()',
+    '  current = safeHeldAt(current, formAt(forms, segments.length), reads)\n  if (Node.isRefusal(current)) return Option.some(current)',
+    '  current = safeHeldAt(current, formAt(forms, segments.length), reads)\n  if (Node.isRefusal(current)) return Option.none()',
   ),
   edit(
     'H1-opaque-judge: judgeNode runs Opaque when a declared read resolves to Refusal',
@@ -141,9 +141,9 @@ export default [
   ),
   edit(
     'Confirm-M2-leaf-accessor: checkLeafReadable skips own accessor check on non-plain leaf',
-    'ops/eval.ts',
+    'readOnce.ts',
     `      if (descriptor !== undefined && !hasOwn(descriptor, 'value')) {
-        return unreadable(new Stop([], undefined))
+        return new Stop([], undefined)
       }`,
     '',
   ),

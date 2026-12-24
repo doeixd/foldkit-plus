@@ -6,9 +6,9 @@
  * declared form here and keep no Schema reader.
  */
 import { Refusal } from './nodeOps.js'
-import { effectOption, optionOf } from './loweredOption.js'
-import { heldIn, opened } from './openedOption.js'
+import { opened } from './loweredOption.js'
 import type { HeldRead } from './nodeTree.js'
+import type { OwnShape } from './plainOption.js'
 
 export type { HeldRead } from './nodeTree.js'
 
@@ -29,21 +29,8 @@ export const HELD_READS = [
  * Schema is carried (`storage`), by its runtime shape, an Effect `Option`
  * opened at every level.
  */
-export const heldAt = (value: unknown, form: HeldRead): unknown => {
-  if (typeof value !== 'object' || value === null || form === 'exact') return value
-  if (form === 'option') {
-    const option = optionOf(value)
-    return option === undefined ? value : heldIn(option)
-  }
-  if (form === 'storage') return opened(value)
-  return effectOption(value) === undefined
-    ? value
-    : new Refusal({
-        reason: 'unsupported',
-        at: 'path',
-        detail: 'an Effect Option where its Schema declares none',
-      })
-}
+export const heldAt = (value: unknown, form: HeldRead, shape?: OwnShape): unknown =>
+  opened(value, form, shape, detail => new Refusal({ reason: 'unsupported', at: 'path', detail }))
 
 /** The form of position `at` of a read whose path carries `forms`: storage where it carries none. */
 export const formAt = (forms: ReadonlyArray<HeldRead> | undefined, at: number): HeldRead =>

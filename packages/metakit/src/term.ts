@@ -6,7 +6,7 @@
  */
 import { madeAs } from './made.js'
 import { notMadeHere, type Refusal, unmadePart } from './nodeOps.js'
-import type { Node } from './nodeTree.js'
+import type { Node, PathNode } from './nodeTree.js'
 import type { AnyPath, Expr } from './path.js'
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a value that carries it and was not made here is refused by name (`claimsTerm`); it proves nothing
@@ -20,6 +20,12 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> => {
 
 /** True when `value` is a `Path` this copy of MetaKit made. */
 export const isPath = (value: unknown): value is AnyPath => madeAs(value) === 'path'
+
+/** The node of a path this copy made; throws for any other value, a term that is no path included. */
+export const pathNode = (path: { readonly node: PathNode }): PathNode => {
+  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+  return path.node
+}
 
 /** Whether `value` carries a term's mark though this copy did not make it: decoded data, a copy of a term, or another copy's term. */
 export const claimsTerm = (value: unknown): boolean =>

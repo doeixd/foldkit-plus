@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '  const leaf = safeHeldAt(current, formAt(forms, segments.length))',
-        replace: "  const leaf = safeHeldAt(current, 'storage')",
+        find: '  const leaf = safeHeldAt(current, formAt(forms, segments.length), reads)',
+        replace: "  const leaf = safeHeldAt(current, 'storage', reads)",
       },
     ],
     tests: readForms('evaluators'),

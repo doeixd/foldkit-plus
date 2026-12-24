@@ -36,6 +36,42 @@ export default [
     'if (prop === undefined) return unwrapped.indexSignatures[0] === undefined ? Option.none() : resolveRawSegments(unwrapped.indexSignatures[0].type, rest)',
   ),
   change(
+    'an empty suffix replaces a declared place with its logical read',
+    'path',
+    'if (keepOuter(from, along)) return outer',
+    '',
+  ),
+  change(
+    'an empty suffix cannot describe an untyped place',
+    'readFormsJoin',
+    'inner.segments.length === 0 && Option.isSome(outer.ast)',
+    'inner.segments.length === 0',
+  ),
+  change(
+    'a composed path outlives the body that supplied its element',
+    'path',
+    'scopeNode(path, path.node, elementOf(source))',
+    'scopeNode(path, path.node, undefined)',
+  ),
+  change(
+    'reflection can reopen a fold element',
+    'path',
+    'freeze({ binder, open, name })',
+    '({ binder, open, name })',
+  ),
+  change(
+    'an accessor retains a caller-owned element',
+    'path',
+    'element === undefined ? undefined : heldElement(element)',
+    'element',
+  ),
+  change(
+    'a bound suffix can replace a relative path',
+    'path',
+    'if (along.bound !== undefined)',
+    'if (false)',
+  ),
+  change(
     'composition loses the Option form at the join',
     'readFormsJoin',
     "out[last] = place === 'storage' ? inner[from]! : place",

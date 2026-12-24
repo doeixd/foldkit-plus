@@ -13,7 +13,7 @@ import {
   type PathNode,
 } from './nodeTree.js'
 import { labelled, mapNodes } from './nodeWalks.js'
-import { placedForms, SLICE_FORMS } from './readFormsJoin.js'
+import { keepOuter, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 
 /**
  * The printer's view of a node, handed to a `Note` by `Expr.show`: the
@@ -102,13 +102,29 @@ export const prefix = (
   node: Node,
   segments: ReadonlyArray<string>,
   outer: ReadonlyArray<HeldRead>,
-): Node =>
-  rewriteReads(
+): Node => rewritePrefix(node, segments, outer)
+
+/** Lift free reads to the place itself, including the row that binds it. */
+export const prefixAt = (node: Node, place: PathNode): Node =>
+  rewritePrefix(node, place.segments, formsAlong(place), place)
+
+const rewritePrefix = (
+  node: Node,
+  segments: ReadonlyArray<string>,
+  outer: ReadonlyArray<HeldRead>,
+  place?: PathNode,
+): Node => {
+  const bound = place?.bound
+  return rewriteReads(
     path => {
+      if (place !== undefined && keepOuter(place, path)) return place
       const forms = placedForms(outer, formsAlong(path))
-      if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path
+      if (bound === undefined && segments.length === 0 && sameForms(forms.forms, path.forms))
+        return path
+      const joined = [...segments, ...path.segments]
+      if (bound !== undefined) return Path({ segments: joined, ast: path.ast, bound, ...forms })
       return Path({
-        segments: [...segments, ...path.segments],
+        segments: joined,
         ast: path.ast,
         ...forms,
         ...(path.root === undefined
@@ -116,8 +132,11 @@ export const prefix = (
           : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
       })
     },
-    ({ name, gives, reads, run }) =>
-      Opaque({
+    ({ name, gives, reads, run }) => {
+      // An opaque read list has no binder. It cannot describe reads of an element.
+      if (bound !== undefined)
+        throw new Error(`[metakit] Expr.lift: cannot bind opaque term "${name}" to an element`)
+      return Opaque({
         name,
         gives,
         reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
@@ -125,8 +144,10 @@ export const prefix = (
           const sub = readHeldPath(env, segments)
           return sub === null || isRefusal(sub) ? sub : run(keepSlots(env, sub), foreign, evaluate)
         },
-      }),
+      })
+    },
   )(node)
+}
 
 /**
  * Where a Schema's value stands in an environment: it is the environment, or one named

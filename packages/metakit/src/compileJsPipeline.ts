@@ -197,7 +197,7 @@ export const jsTarget = Target.make({
   },
   endings: { print: printModulePass },
   runtime: [
-    { entry: runtime, contract: 'metakit/lowered@24' },
+    { entry: runtime, contract: 'metakit/lowered@25' },
     { entry: structuredRuntime, contract: 'metakit/lowered-structured@4' },
   ],
 })

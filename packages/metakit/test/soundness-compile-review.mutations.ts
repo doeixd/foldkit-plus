@@ -212,8 +212,9 @@ export default [
     edits: [
       {
         file: compileNode,
-        find: "      case 'storage':\n        return J.invoke(use(scope.unit, 'unwrapOption'), [expr, J.value(true)])",
-        replace: "      case 'storage':\n        return expr",
+        find: "    if (scope.reads !== undefined && form !== 'exact') {",
+        replace:
+          "    if (form === 'storage') return expr\n    if (scope.reads !== undefined && form !== 'exact') {",
       },
     ],
     tests,

@@ -29,7 +29,7 @@ import {
   protoOf,
   put,
 } from './platform.js'
-import type { OptionRead } from './plainOption.js'
+import { directShape, type OptionRead, type OwnShape } from './plainOption.js'
 import { isObject, made, ours, positionOf, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
@@ -67,7 +67,7 @@ export interface Reads {
   /** Shallow data already visited by partial readers that also project nested lists. */
   readonly snapshots: Facts<object, object> | undefined
   readonly options: Facts<object, OptionRead> | undefined
-  readonly fields: Facts<object, object>
+  readonly shape: OwnShape
   /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
   readonly lists: Facts<object, unknown>
   /** How a part is read once (`fieldOnce`): held here, so a page whose copies are not lazy keeps no lazy reader. */
@@ -75,6 +75,50 @@ export interface Reads {
 }
 
 export const copying = (): Copying => ({ fresh: marks(), open: marks() })
+
+const threw = Symbol('unreadable property')
+
+/** A missing descriptor and a trap that threw are both final answers for this read. */
+const shapeOnce = (): OwnShape => {
+  const fields = facts<object, object>()
+  const keys = facts<object, ReadonlyArray<PropertyKey> | typeof threw>()
+  return {
+    descriptor(owner, key) {
+      let seen = fields.get(owner)
+      if (seen === undefined) {
+        const record: object = create(null)
+        seen = record
+        fields.set(owner, seen)
+      }
+      const before = descriptorOf(seen, key)
+      if (before !== undefined) {
+        if (before.value === threw) throw threw
+        return before.value
+      }
+      try {
+        const descriptor = descriptorOf(owner, key)
+        put(seen, key, descriptor)
+        return descriptor
+      } catch {
+        put(seen, key, threw)
+        throw threw
+      }
+    },
+    ownKeys(owner) {
+      const before = keys.get(owner)
+      if (before === threw) throw threw
+      if (before !== undefined) return before
+      try {
+        const names = ownKeys(owner)
+        keys.set(owner, names)
+        return names
+      } catch {
+        keys.set(owner, threw)
+        throw threw
+      }
+    },
+  }
+}
 
 /**
  * The copying of a deciding reader that reads only what it is asked for (an
@@ -90,7 +134,7 @@ export const reading = (knownRows = false): Copying => ({
     knownRows,
     snapshots: knownRows ? facts<object, object>() : undefined,
     options: knownRows ? facts<object, OptionRead>() : undefined,
-    fields: facts(),
+    shape: shapeOnce(),
     lists: facts(),
     once: fieldOnce,
   },
@@ -113,28 +157,20 @@ export const fieldOnce = <S>(
   if (from !== owner || ours.has(owner) || state.fresh.has(owner)) return ownData<S>(from, key)
   const reads = state.reads
   if (reads === undefined) return ownData<S>(owner, key)
-  let seen = reads.fields.get(owner)
-  if (seen === undefined) {
-    const record: object = create(null)
-    seen = record
-    reads.fields.set(owner, seen)
-  }
-  // A property read before: what it read then (`any` off a descriptor of a record of its own).
-  const before = descriptorOf(seen, key)
-  if (before !== undefined) return before.value
-  let read: FieldRead | undefined | Stop<S>
   try {
-    read = ownData<S>(owner, key)
+    return ownData<S>(owner, key, reads.shape)
   } catch {
-    read = new Stop<S>([], 'a value whose reading throws')
+    return new Stop<S>([], 'a value whose reading throws')
   }
-  put(seen, key, read)
-  return read
 }
 
 /** `owner`'s own property `key` read by its descriptor: its value, undefined where it holds none, the `Stop` of an accessor. */
-const ownData = <S>(owner: object, key: PropertyKey): FieldRead | undefined | Stop<S> => {
-  const descriptor = descriptorOf(owner, key)
+const ownData = <S>(
+  owner: object,
+  key: PropertyKey,
+  shape = directShape,
+): FieldRead | undefined | Stop<S> => {
+  const descriptor = shape.descriptor(owner, key)
   if (descriptor === undefined) return undefined
   return hasOwn(descriptor, 'value')
     ? { ...descriptor, value: descriptor.value }
@@ -350,7 +386,7 @@ const recordCopy = <G, S>(
   const fieldOf = side.fields(guide, value)
   let deep = true
   let same = sharedAsRead(value, state)
-  const keys = ownKeys(value)
+  const keys = (state.reads?.shape ?? directShape).ownKeys(value)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     const { guide: below, segment } = fieldOf(key)
@@ -380,10 +416,11 @@ const arrayCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const size = descriptorOf(value, 'length')
+  const shape = state.reads?.shape ?? directShape
+  const size = shape.descriptor(value, 'length')
   const length: unknown = size?.value
   if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
-  const keys = ownKeys(value)
+  const keys = shape.ownKeys(value)
   for (let each = 0; each < keys.length; each++) {
     const key = keys[each]!
     const at = positionOf(key)

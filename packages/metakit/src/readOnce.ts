@@ -30,7 +30,9 @@ import {
   Stop,
   walkWith,
 } from './copyWalk.js'
-import { isPart, PARTIAL_LIST } from './loweredTable.js'
+import { directShape } from './plainOption.js'
+import { arrayProto, hasOwn, isArray, objectProto, protoOf } from './platform.js'
+import { isTable, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 
 /** The walk of a reader that reads every object neither plain nor an `Option` in place. */
@@ -43,7 +45,7 @@ export type Place =
 
 /** An Effect `Option` as Effect reads it: what a `Some` holds walked, an accessor refused unrun; the `Option` itself given back. */
 const optionRead = (value: object, state: Copying, walk: (held: unknown) => unknown): unknown => {
-  const read = effectOption(value)
+  const read = effectOption(value, state.reads?.shape)
   if (read === undefined) return NOT_MINE
   if (read.read === 'accessor')
     return new Stop<Place>([], 'an Option whose tag or value is an accessor')
@@ -97,3 +99,26 @@ export const listRead = (value: unknown, state: Copying): unknown => {
  */
 export const onTheWay = (value: unknown, state: Copying): unknown =>
   !isObject(value) || isPlainRecord(value) || isPlainArray(value) ? value : copyRead(value, state)
+
+/** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
+export const leafStop = (value: unknown, reads: Copying): Stop<Place> | undefined => {
+  if (value === null || typeof value !== 'object') return undefined
+  try {
+    const proto: object | null = protoOf(value)
+    if (proto === objectProto || proto === null || (isArray(value) && proto === arrayProto)) {
+      return undefined
+    }
+    if (isTable(value)) return undefined
+    const shape = reads.reads?.shape ?? directShape
+    const keys = shape.ownKeys(value)
+    for (let at = 0; at < keys.length; at++) {
+      const descriptor = shape.descriptor(value, keys[at]!)
+      if (descriptor !== undefined && !hasOwn(descriptor, 'value')) {
+        return new Stop([], undefined)
+      }
+    }
+    return undefined
+  } catch {
+    return new Stop([], 'a value whose reading throws')
+  }
+}

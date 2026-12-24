@@ -17,17 +17,9 @@ import { givenTable } from '../optionReads.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { rowAtSegment } from '../pathStore.js'
-import { copyRead, listRead, onTheWay } from '../readOnce.js'
+import { copyRead, leafStop, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
-import {
-  arrayProto,
-  descriptorOf,
-  hasOwn,
-  isArray,
-  objectProto,
-  ownKeys,
-  protoOf,
-} from '../platform.js'
+import { descriptorOf, hasOwn } from '../platform.js'
 import { applyForeign, EMPTY_FOREIGN } from '../implementationTable.js'
 import { nodeListAst } from '../nodeListAst.js'
 import { formatValue } from './format.js'
@@ -70,9 +62,9 @@ const safeListRead = (value: unknown, reads: Copying): unknown => {
 }
 
 /** `heldAt` guarded against throwing descriptor/prototype traps and revoked proxies. */
-export const safeHeldAt = (value: unknown, form: Node.HeldRead): unknown => {
+export const safeHeldAt = (value: unknown, form: Node.HeldRead, reads?: Copying): unknown => {
   try {
-    return heldAt(value, form)
+    return heldAt(value, form, reads?.reads?.shape)
   } catch {
     return unreadable(throwingStop())
   }
@@ -87,26 +79,9 @@ export const safeRootOf = (env: unknown): unknown => {
   }
 }
 
-/** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
-export const checkLeafReadable = (value: unknown): Node.Refusal | undefined => {
-  if (value === null || typeof value !== 'object') return undefined
-  try {
-    const proto: object | null = protoOf(value)
-    if (proto === objectProto || proto === null || (isArray(value) && proto === arrayProto)) {
-      return undefined
-    }
-    if (isTable(value)) return undefined
-    const keys = ownKeys(value)
-    for (let at = 0; at < keys.length; at++) {
-      const descriptor = descriptorOf(value, keys[at]!)
-      if (descriptor !== undefined && !hasOwn(descriptor, 'value')) {
-        return unreadable(new Stop([], undefined))
-      }
-    }
-    return undefined
-  } catch {
-    return unreadable(throwingStop())
-  }
+export const checkLeafReadable = (value: unknown, reads: Copying): Node.Refusal | undefined => {
+  const stop = leafStop(value, reads)
+  return stop === undefined ? undefined : unreadable(stop)
 }
 
 /**
@@ -117,7 +92,7 @@ export const checkLeafReadable = (value: unknown): Node.Refusal | undefined => {
 const whole = (value: unknown, reads: Copying, rows = false): unknown => {
   const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)
   if (isStop<unknown>(copy)) return unreadable(copy)
-  return checkLeafReadable(copy) ?? copy
+  return checkLeafReadable(copy, reads) ?? copy
 }
 
 /** A value on a path as `reads` walks it (`onTheWay`), or the refusal of one no copy reads. */
@@ -140,7 +115,7 @@ export const readSegment = (
 ): unknown => {
   const held = reads === undefined ? current : settled(current, reads)
   if (Node.isRefusal(held)) return held
-  const value = safeHeldAt(held, form)
+  const value = safeHeldAt(held, form, reads)
   if (Node.isRefusal(value)) return value
   if (isTable(value)) {
     return isPart(value) ? partialList() : Option.getOrNull(rowAtSegment(value, segment))
@@ -184,7 +159,7 @@ const readSegmentsRaw = (
   }
   if (reads !== undefined) current = whole(current, reads, rows)
   if (Node.isRefusal(current)) return current
-  const leaf = safeHeldAt(current, formAt(forms, segments.length))
+  const leaf = safeHeldAt(current, formAt(forms, segments.length), reads)
   if (Node.isRefusal(leaf)) return leaf
   return isPart(leaf) ? partialList() : readValue(leaf)
 }

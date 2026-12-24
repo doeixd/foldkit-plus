@@ -88,7 +88,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/nodePaths.ts',
-        find: 'if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path',
+        find: 'if (bound === undefined && segments.length === 0 && sameForms(forms.forms, path.forms))\n        return path',
         replace: '',
       },
     ],

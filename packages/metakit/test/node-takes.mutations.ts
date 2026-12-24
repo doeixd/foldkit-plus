@@ -146,13 +146,13 @@ export default [
     'any object with a node is a path',
     'if (!isPath(path)) throw',
     'if (path.node === undefined) throw',
-    '../src/path.ts',
+    '../src/term.ts',
   ),
   mutation(
     'any term is a path',
     'if (!isPath(path)) throw',
     'if (!isExpr(path)) throw',
-    '../src/path.ts',
+    '../src/term.ts',
   ),
   mutation(
     'Path.make reads the segments it was given again',

@@ -10,7 +10,7 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'a storage position opens one Option only',
-    'openedOption.ts',
+    'loweredOption.ts',
     '    held = heldIn(inner)\n  }',
     '    return heldIn(inner)\n  }',
   ),
@@ -29,7 +29,7 @@ export default [
   mutation(
     'an opaque term under a place reads one Option down',
     'nodeText.ts',
-    'readValue(opened(current))',
+    "readValue(heldAt(current, 'storage'))",
     'readHeld(current)',
   ),
 ]

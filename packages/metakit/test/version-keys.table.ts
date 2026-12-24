@@ -517,6 +517,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '36', hash: 'eecc7bfabb3c1c8649e6f7bd83f7742fc58b8c2171991ac1bc96f5c649144f0c' },
       { version: '37', hash: '8b7ddbc42b9203d5dc2e511a6e72b51d9eb7a46c4103f07fcc32fba807e32520' },
       { version: '38', hash: 'be84e905ca839a6e56820e31ab5179a7bd6b7e626082bc2c94eeb7c1df10964c' },
+      { version: '39', hash: 'caafeeff43f753e0572ed3d09800b51162076c494517304dec62ca5422d3166d' },
     ],
   },
   {
@@ -1644,6 +1645,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 38 invalidates prior outcomes for record writes and variant checks. No solver rule changed.',
       },
+      {
+        version: '+prove@18 1',
+        hash: '0c67b07c72461c6380da20c19a95296dda87781a812274c44a054ff2b747d830',
+        unchanged:
+          'Evaluation 39 keys the new path binding and Option observation. No rule for deriving a proof changed.',
+      },
     ],
   },
   {
@@ -2389,6 +2396,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@24 metakit/lowered-structured@4 4',
         hash: '8600e90ad8f9afdfc11a10efbfd0f26eb208931b4ab06ca28918536a7add35bd',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@25 metakit/lowered-structured@4 4',
+        hash: 'c6651fdcbccdfa398731ae41e4a39316d21b841da7fded73befed7d775e9a1dd',
       },
     ],
   },
@@ -3176,6 +3187,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '73ce724319524aae2f6096b6183f521f559f5e47644f0fcce345f0c163319507',
         unchanged:
           'Evaluation 37 covers the read of a partial value. SQL lowering never visits a caller snapshot.',
+      },
+      {
+        version: '2,2 2 6',
+        hash: 'f8fee983bd542fe05142567e25145ee3984c4ab7c50b8acbd0f56dae0229227f',
+        unchanged:
+          'Evaluation 39 covers the construction of composed paths. SQL receives the resulting path and does not inspect JavaScript Option descriptors.',
       },
     ],
   },

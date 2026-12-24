@@ -77,7 +77,8 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'prove/machine.ts': ['machine'],
   // The two public data constructors reach the literal maker through the strict domain.
   // partial-ingress.test.ts checks both against instances and mutable input.
-  'exprTerms.ts': ['lit'],
+  // lift rebuilds nodes through prefixAt after pathNode and nodeOf check both inputs (lift-bound.test.ts).
+  'exprTerms.ts': ['lift', 'lit'],
   'foldMade.ts': ['relationRef'],
   'relation.ts': ['define', 'inverse', 'make'],
   'path.ts': ['accessor', 'child', 'compose', 'forSchema', 'from', 'make', 'of', 'reroot'],

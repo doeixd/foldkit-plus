@@ -30,11 +30,16 @@ import type {
   SchemaAST,
 } from 'effect'
 import { descriptorOf, objectProto, protoOf } from './platform.js'
+import type { OwnShape } from './plainOption.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
-export const found = (value: object | null, key: PropertyKey): PropertyDescriptor | undefined => {
+export const found = (
+  value: object | null,
+  key: PropertyKey,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+): PropertyDescriptor | undefined => {
   for (let at = value; at !== null && at !== objectProto; at = protoOf(at)) {
-    const descriptor = descriptorOf(at, key)
+    const descriptor = descriptorAt(at, key)
     if (descriptor !== undefined) return descriptor
   }
   return undefined

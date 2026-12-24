@@ -21,8 +21,9 @@ import {
 } from './loweredRefusal.js'
 import { claimsList, isPart, PARTIAL_LIST } from './loweredTable.js'
 import type { EffectOptions } from './loweredCopy.js'
-import { effectOption, optionOf } from './loweredOption.js'
-import type { OptionRead } from './plainOption.js'
+import { effectOption, opened, optionOf } from './loweredOption.js'
+import type { HeldRead } from './nodeTree.js'
+import type { OptionRead, OwnShape } from './plainOption.js'
 import {
   create,
   dateTime,
@@ -236,22 +237,17 @@ export const screenEquality = (
   }
 }
 
-/** One read at a place whose Schema declares an Option (or, with `storage`, no Schema at all): what the Option holds, null for a `None`; any other value as it is. */
-export const unwrapOption = (value: unknown, storage?: boolean): unknown => {
-  if (storage === true) {
-    const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
-    return option === undefined ? value : heldOf('path', option)
-  }
-  const option = optionOf(value)
-  return option === undefined ? value : heldOf('path', option)
-}
+export const openRead = (value: unknown, form: HeldRead, shape?: OwnShape): unknown =>
+  opened(value, form, shape, detail => {
+    throw new Refusal('unsupported', 'path', detail)
+  })
 
-/** One read at a place whose Schema declares no Option but admits a value one could be: the value as it is, refused where it is an Effect `Option`, which the Schema contradicts (`heldRead.heldAt`'s `'value'`). */
-export const declared = (value: unknown): unknown => {
-  if (typeof value === 'object' && value !== null && effectOption(value) !== undefined)
-    throw new Refusal('unsupported', 'path', 'an Effect Option where its Schema declares none')
-  return value
-}
+/** Read a declared Option, or open nested Effect Options at a storage position. */
+export const unwrapOption = (value: unknown, storage?: boolean): unknown =>
+  openRead(value, storage === true ? 'storage' : 'option')
+
+/** Refuse an Effect Option at a place whose Schema declares none. */
+export const declared = (value: unknown): unknown => openRead(value, 'value')
 
 /** What a write of `value` stores where `held` is: `held` itself where it is an Option already holding `value`, `value` as an Option where `held` is one, and `value` otherwise. */
 export const optionSet = (held: unknown, value: unknown): unknown => {

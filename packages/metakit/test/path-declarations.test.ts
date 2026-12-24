@@ -1,8 +1,9 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
-import { Arr, Eq, Expr, Path } from '../src/index.js'
+import { Arr, Eq, Expr, Node, Path, Sets } from '../src/index.js'
 import { evalNode } from '../src/ops/eval.js'
+import { rawAstOf } from '../src/pathRoot.js'
 import { wayMayMiss } from '../src/pathSchema.js'
 import { resolveRawSegments } from '../src/schemaAt.js'
 
@@ -16,6 +17,8 @@ const Variant = Schema.Union([
   Schema.Struct({ tag: Schema.Literal('N') }),
 ])
 const Optional = Schema.Struct({ opt: Schema.Option(Schema.Int) })
+const Parent = Schema.Struct({ arg: Schema.Option(Row) })
+const Choices = Schema.Struct({ items: Schema.Array(Optional) })
 const opt = Path.forSchema(Optional).opt
 const MaybeInt = Schema.NullOr(Schema.Int)
 const options = [
@@ -151,13 +154,106 @@ it.each([
     MaybeInt,
     Path.compose(opt, Path.forSchema(MaybeInt)),
     options,
-    {
-      at: 'opt',
-      detail:
-        /carries the interface .*"Union".*receiver's Schema there gives .*"Declaration".*effect\/schema\/Option/,
-    },
+  ),
+  fixture(
+    'Option composed with a required child of a nullable root',
+    Parent,
+    MaybeInt,
+    Path.compose(Path.forSchema(Parent).arg, Path.forSchema(Schema.NullOr(Row)).nested.id),
+    [
+      [{ arg: Option.some(row) }, 7],
+      [{ arg: Option.none() }, null],
+    ],
+  ),
+  fixture(
+    'Option composed at the root of a bound read',
+    Choices,
+    Schema.Boolean,
+    Arr.any(Path.forSchema(Choices).items, item =>
+      Eq.is(Path.compose(item.opt, Path.forSchema(MaybeInt)), 7),
+    ),
+    [
+      [{ items: [{ opt: Option.some(7) }] }, true],
+      [{ items: [{ opt: Option.none() }] }, false],
+    ],
   ),
 ])('$name', ({ run }) => run())
+
+it('an empty suffix keeps the declared write form without a root Schema to recover it', () => {
+  const place = Path.forEnv(Optional.fields).opt
+  for (const inner of [Path.forSchema(MaybeInt), Path.root<number | null>()]) {
+    const joined = Path.compose(place, inner)
+    expect(Option.getOrThrow(rawAstOf(joined))).toBe(Optional.fields.opt.ast)
+    expect(Path.underOption(joined)).toBe(false)
+    const present = Path.set(joined, { opt: Option.none() }, 5)
+    expect(present).toStrictEqual({ opt: Option.some(5) })
+    expect(Path.set(joined, present, null)).toStrictEqual({ opt: Option.none() })
+  }
+  const items = Sets.of(Schema.Int)
+  const joined = Path.compose(
+    Path.forEnv({ items }).items,
+    Path.forSchema(Schema.Array(Schema.Int)),
+  )
+  expect(Option.getOrThrow(rawAstOf(joined))).toBe(items.ast)
+  expect(Path.set(joined, { items: new Set([0]) }, [1, 1, 2])).toStrictEqual({
+    items: new Set([1, 2]),
+  })
+})
+
+it('an untyped place can still take its first declaration from an empty suffix', () => {
+  const joined = Path.compose(Path.root<typeof Optional.Type>(), Path.forSchema(Optional))
+  expect(Option.getOrThrow(rawAstOf(joined))).toBe(Optional.ast)
+  expect(joined.node.forms).toEqual(Path.forSchema(Optional).node.forms)
+})
+
+it.each([
+  ['declared', Path.forSchema(Choices).items],
+  ['untyped', Path.of<typeof Choices.Type>().items],
+] as const)('a %s source keeps derived paths within its fold', (_, items) => {
+  const escaped: Array<Path.AnyPath> = []
+  const term = Arr.any(items, item => {
+    const joined = Path.compose(item.opt, Path.root<number | null>())
+    escaped.push(
+      item,
+      joined,
+      Path.compose(item, opt),
+      Path.child(item, 'opt', Optional.fields.opt.ast),
+      Path.reroot(item, Option.some(Optional.ast)),
+    )
+    return Eq.is(joined, 7)
+  })
+  expect(Expr.evaluate(term, { items: [{ opt: Option.some(7) }] })).toBe(true)
+  for (const path of escaped) {
+    for (const key of Object.getOwnPropertySymbols(path)) {
+      const value: unknown = Reflect.get(path, key)
+      if (typeof value === 'object' && value !== null && Object.hasOwn(value, 'open'))
+        Reflect.set(value, 'open', () => true)
+    }
+  }
+  for (const path of escaped) expect(() => path.node).toThrow(/element of a body that has returned/)
+})
+
+it('a bound suffix cannot be written through the outer place, even at the row root', () => {
+  const root = Path.forSchema(Choices)
+  const term = Arr.any(root.items, item => {
+    const message = /Path.compose.*bound element.*Expr.lift/
+    expect(() => Path.compose(root, item)).toThrow(message)
+    expect(() => Path.compose(root, item.opt)).toThrow(message)
+    return Eq.is(Expr.lift(root, item.opt), 7)
+  })
+  expect(Expr.evaluate(term, { items: [{ opt: Option.some(7) }] })).toBe(true)
+})
+
+it('a path takes its lifetime once without freezing the supplied element', () => {
+  let active = true
+  const source = { binder: Node.binder(), open: () => active, name: 'original' }
+  const path = Path.accessor([], Option.some(Optional.ast), source)
+  expect(path.node.bound).toBe(source.binder)
+  active = false
+  source.open = () => true
+  source.name = 'replacement'
+  expect(() => path.node).toThrow(/original.*body that has returned/)
+})
 
 it('a required integer at the end does not determine whether the way can miss', () => {
   for (const [schema, path, missing] of [

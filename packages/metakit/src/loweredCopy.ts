@@ -10,7 +10,9 @@
  * imports nothing of Effect.
  */
 import { at, type Segment } from './loweredBase.js'
-import { Refusal } from './loweredRefusal.js'
+import type { HeldRead } from './nodeTree.js'
+import { openRead } from './loweredScreen.js'
+import { Refusal, isRefusal } from './loweredRefusal.js'
 import { isEffectRedacted } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
@@ -51,7 +53,7 @@ import {
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-import { copyRead, listRead, onTheWay, type Place } from './readOnce.js'
+import { copyRead, leafStop, listRead, onTheWay, type Place } from './readOnce.js'
 
 type Checks = ArrayLike<PortableCheck>
 
@@ -372,6 +374,8 @@ export interface EnvReads {
   readonly at: (from: unknown, key: string) => unknown
   /** The value a read ends at, walked once: the caller's own where it is plain data. */
   readonly end: (value: unknown) => unknown
+  /** Interpret a path position through the same descriptors as the walk. */
+  readonly open: (value: unknown, form: HeldRead) => unknown
   /** The list a fold takes its rows from, read by its positions, its rows left to the fold. */
   readonly list: (value: unknown) => unknown
 }
@@ -389,6 +393,8 @@ export const reads = (env: unknown): EnvReads => {
   const whole = (value: unknown): unknown => {
     const copy = copyRead(value, state)
     if (isStop<Place>(copy)) throw unreadable(copy)
+    const stop = leafStop(copy, state)
+    if (stop !== undefined) throw unreadable(stop)
     return copy
   }
   const field = (owner: object, key: PropertyKey): unknown => {
@@ -411,6 +417,14 @@ export const reads = (env: unknown): EnvReads => {
       return value === undefined ? null : walked(value)
     },
     end: whole,
+    open: (value, form) => {
+      try {
+        return openRead(value, form, state.reads?.shape)
+      } catch (error) {
+        if (isRefusal(error)) throw error
+        throw new Refusal('unsupported', 'path', 'a value whose reading throws')
+      }
+    },
     list: value => {
       const read = listRead(value, state)
       if (isStop<Place>(read)) throw unreadable(read)

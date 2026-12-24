@@ -7,6 +7,8 @@
  */
 import { Data, Option, Schema } from 'effect'
 import * as Node from './node.js'
+import { pathNode } from './term.js'
+import { prefixAt } from './nodePaths.js'
 import * as Bool from './ops/bool.js'
 import * as Eq from './ops/eq.js'
 import {
@@ -221,8 +223,7 @@ export const inEnv = <Shape extends Readonly<Record<string, Schema.Top>>, A>(
 export const lift = <Outer, Inner, A>(
   path: PathType<Outer, Inner>,
   expr: ExprType<Inner, A>,
-): ExprType<Outer, A> =>
-  wrap(Node.prefix(nodeOf(expr), path.segments, Node.formsAlong(nodeOf(path))))
+): ExprType<Outer, A> => wrap(prefixAt(nodeOf(expr), pathNode(path)))
 
 /**
  * Static read footprint of `expr`. Returns `Option.some(paths)` when every
