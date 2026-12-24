@@ -925,3 +925,62 @@ Raise 48 limits and tighten 7 to their measured values. Preserve existing headro
 | `keyedStep/rolldown` | 269548 | 270299 | 751 | list edit recognition |
 | `judge/rolldown` | 155394 | 155416 | 22 | list edit recognition |
 | `judge/esbuild` | 416916 | 416938 | 22 | list edit recognition |
+
+## Child row edits
+
+Measured 2026-12-24 with evaluation 46 at `e3e7f46a5` against `4668685a5`. A placed child used to normalize existing rows and untouched record fields. An explicit record copy must still normalize them. The field reader uses the child write destinations to distinguish these cases. The cart and keyed step need the row reader because both can run patch folds. Moving conditional selection out of the evaluator keeps the fold implementation independent of the evaluator. All ten uses of the evaluator share this leaf.
+
+Importing the node tag predicates into listEdit brought nodeTree, nodeParts and literalValue into the lightweight step and violated the built-in checks. An exhaustive switch classifies node kinds without importing constructors or indexing a table with a caller-supplied tag. The reference evaluator also retains declared dynamic keys during a nested edit by copying the previous record before applying its fields. The SQL and child readers share the check for variant tags that collapse under text normalization.
+
+The standalone step changes by 292 Rolldown bytes and 296 esbuild bytes. The cold step adds 132 Brotli bytes. The path and literal uses remain unchanged.
+
+Raise 42 limits and tighten 4 to their measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 143360 | 143814 | 454 | readRowField +1614, listEdit +1153 |
+| `./abstract` | 106868 | 107659 | 791 | readRowField +1608, loweredTable +1375 |
+| `./aggregates` | 35783 | 36787 | 1004 | readRowField +1608, loweredTable +1500 |
+| `./artifact` | 120384 | 121020 | 636 | readRowField +1608, listEdit +1153 |
+| `./fn` | 61860 | 62758 | 898 | readRowField +1610, loweredTable +1500 |
+| `./machine` | 135415 | 136141 | 726 | readRowField +1610, listEdit +1151 |
+| `./history` | 179472 | 179984 | 512 | readRowField +1622, listEdit +1153 |
+| `./migration` | 73423 | 73427 | 4 | ifArm +250 |
+| `./compile` | 91332 | 92133 | 801 | readRowField +1612, frontDefinition +1330 |
+| `./compile/stored` | 99329 | 100017 | 688 | readRowField +1620, frontDefinition +1330 |
+| `./graph` | 62843 | 62824 | -19 | ifArm +250, listEdit +242 |
+| `./graph/prune` | 45172 | 45098 | -74 | ifArm +250 |
+| `./graph/readiness` | 74021 | 73873 | -148 | ifArm +250 |
+| `./policy` | 94299 | 94328 | 29 | ifArm +250 |
+| `./syntax` | 97353 | 97873 | 520 | readRowField +1610, listEdit +1153 |
+| `./pairs` | 106964 | 107167 | 203 | listEdit +1151, ifArm +250 |
+| `./temporal` | 173604 | 173629 | 25 | listEdit +1151, ifArm +252 |
+| `./tooling` | 99399 | 100011 | 612 | readRowField +1608, listEdit +1151 |
+| `./tooling/verify` | 233072 | 233763 | 691 | readRowField +1610, frontDefinition +1330 |
+| `./sql` | 122341 | 123143 | 802 | readRowField +1608, loweredTable +1371 |
+| `./sql/stored` | 143119 | 143841 | 722 | readRowField +1608, frontDefinition +1330 |
+| `./sql/writer` | 113366 | 114513 | 1147 | readRowField +1608, loweredTable +1351 |
+| `./prove` | 187504 | 188300 | 796 | readRowField +1608, frontDefinition +1330 |
+| `./conformance` | 298023 | 298816 | 793 | readRowField +1610, frontDefinition +1330 |
+| `./build` | 78218 | 78173 | -45 | ifArm +250 |
+| `./expr` | 70050 | 70119 | 69 | ifArm +250 |
+| `./transition` | 107393 | 108044 | 651 | readRowField +1608, listEdit +1151 |
+| `./arr` | 63346 | 63984 | 638 | readRowField +1610, listEdit +1153 |
+| `./change` | 69103 | 69204 | 101 | ifArm +250, listEdit +242 |
+| `./kept` | 56112 | 57196 | 1084 | readRowField +1610, loweredTable +1500 |
+| `./sets` | 42249 | 43424 | 1175 | loweredTable +1723, readRowField +1610 |
+| `cold` | 71543 | 71675 | 132 | row field evaluation |
+| `share` | 47066 | 47198 | 132 | row field evaluation |
+| `compare/esbuild` | 57227 | 57231 | 4 | row field evaluation |
+| `step/rolldown` | 227815 | 228107 | 292 | row field evaluation |
+| `counter/rolldown` | 224362 | 224654 | 292 | row field evaluation |
+| `cart/rolldown` | 249890 | 251409 | 1519 | row field evaluation |
+| `stepAlone/rolldown` | 55514 | 55806 | 292 | row field evaluation |
+| `stepAlone/esbuild` | 64241 | 64537 | 296 | row field evaluation |
+| `load/rolldown` | 98541 | 98833 | 292 | row field evaluation |
+| `load/esbuild` | 110483 | 110779 | 296 | row field evaluation |
+| `counterLoaded/rolldown` | 94367 | 94658 | 291 | row field evaluation |
+| `counterLoaded/esbuild` | 106289 | 106585 | 296 | row field evaluation |
+| `machine/rolldown` | 262631 | 262923 | 292 | row field evaluation |
+| `keyedStep/rolldown` | 270299 | 272513 | 2214 | row field evaluation |
+| `judge/esbuild` | 416938 | 416942 | 4 | row field evaluation |
