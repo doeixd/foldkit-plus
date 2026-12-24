@@ -35,7 +35,7 @@ import {
   relabelled,
   removed,
   rooted,
-  rowsInto,
+  columnInto,
   rowsOf,
   slotOf,
   type Tree,
@@ -86,20 +86,20 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
   return [index, tree]
 }
 
-type PageSelector = Extract<TableReader, { readonly kind: 'selector' }>
-const isPageSelector = (key: StructuredKey | PageSelector | undefined): key is PageSelector =>
-  key !== undefined && hasOwn(key, 'selector')
+type AttachedReader = Extract<TableReader, { readonly kind: 'selector' | 'entries' }>
+const isReader = (key: StructuredKey | AttachedReader | undefined): key is AttachedReader =>
+  key !== undefined && hasOwn(key, 'kind')
 
-/** Only the maker knows that the selector belongs to the parts. The constructor is reachable from every table. */
+/** A public constructor cannot establish the provenance of an index. */
 export const tableFromParts = <Row = unknown, K extends string = string>(
   field: K,
   index: Index,
   tree: Tree,
-  key?: StructuredKey | PageSelector,
+  key?: StructuredKey | AttachedReader,
 ): KeyedTable<Row, K> => {
-  const page = isPageSelector(key)
-  const table = new KeyedTable<Row, K>(field, index, tree, page ? undefined : key)
-  vouchIfMade(table, page ? key : tableReader)
+  const attached = isReader(key)
+  const table = new KeyedTable<Row, K>(field, index, tree, attached ? undefined : key)
+  vouchIfMade(table, attached ? key : tableReader)
   return table
 }
 
@@ -109,7 +109,7 @@ export const tableOf = <Row, K extends string>(
   parts: Parts,
 ): KeyedTable<Row, K> => {
   const reader = readerOf(table)
-  const key = reader?.kind === 'selector' ? reader : table.structured
+  const key = reader?.kind === 'selector' || reader?.kind === 'entries' ? reader : table.structured
   return tableFromParts(table.keyField, parts[0], parts[1], key)
 }
 
@@ -182,7 +182,7 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
   toArray(): ReadonlyArray<Row> {
     if (this.#rows === undefined) {
       const read = scratch<unknown>()
-      rowsInto(this.tree, read)
+      columnInto(this.tree, read, rowsOf)
       // cast: the tree holds this table's rows, which are `Row`s
       this.#rows = freeze(filled(read.length, at => read[at])) as ReadonlyArray<Row>
     }
@@ -218,7 +218,7 @@ export const tableBy = <Row, K extends string>(
   field: K,
   rows: ReadonlyArray<Row>,
   keyOf: (row: unknown) => unknown,
-  key?: StructuredKey | PageSelector,
+  key?: StructuredKey | AttachedReader,
 ): KeyedTable<Row, K> => {
   const held = filled(rows.length, at => rows[at])
   const keys = keysOfRows(field, held, keyOf)

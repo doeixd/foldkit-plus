@@ -10,7 +10,7 @@ import {
   insertedAt,
   insertedAtOrd,
   type KeyedTable,
-  tableFromParts,
+  tableOf,
   ordOf,
   partsOf,
   rankOf,
@@ -19,6 +19,8 @@ import {
   rowAt,
 } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
+import { entryTable } from './keptTable.js'
+import { normalizeMapKey } from './keptMap.js'
 import type { RowTerm } from './keptMakeFolds.js'
 import type { Authentic } from './made.js'
 import type * as Node from './node.js'
@@ -29,22 +31,17 @@ export type RelabelEntry = readonly [key: unknown, oldOrd: number, newOrd: numbe
 
 /** Build an empty `KeyedTable` for internal position/refusal tracking. */
 export const emptyAuxTable = <V>(): KeyedTable<V, string> =>
-  tableFromParts<V, string>('', ...partsOf([], []))
+  entryTable<V, string>('', ...partsOf([], []))
 
 /** Build a `positions` table from an ordered array of normalized keys. */
 export const makePositions = (keys: ReadonlyArray<unknown>): KeyedTable<undefined, string> =>
-  tableFromParts<undefined, string>(
+  entryTable<undefined, string>(
     '',
     ...partsOf(
       keys,
       keys.map(() => undefined),
     ),
   )
-
-const withParts = <V>(
-  table: KeyedTable<V, string>,
-  parts: readonly [import('./keyedTable.js').Index, import('./keyedTable.js').Tree],
-): KeyedTable<V, string> => tableFromParts<V, string>(table.keyField, parts[0], parts[1])
 
 /** Apply `relabelled` order-key updates to an auxiliary table sharing order keys with `positions`. */
 export const relabelAuxTable = <V>(
@@ -58,11 +55,11 @@ export const relabelAuxTable = <V>(
     const curOrd = ordOf(next, key)
     if (curOrd !== undefined) {
       present.push([key, newOrd, rowAt(next, curOrd) as V] as const)
-      next = withParts(next, removedAt(next, curOrd, key))
+      next = tableOf(next, removedAt(next, curOrd, key))
     }
   }
   for (const [key, newOrd, val] of present) {
-    next = withParts(next, insertedAtOrd(next, newOrd, key, val))
+    next = tableOf(next, insertedAtOrd(next, newOrd, key, val))
   }
   return next
 }
@@ -77,7 +74,7 @@ export const rankBeforeRelabel = <V>(
   table: KeyedTable<V, string>,
   key: unknown,
 ): number | undefined => {
-  const ord = ordOf(table, Object.is(key, -0) ? 0 : key)
+  const ord = ordOf(table, normalizeMapKey(key))
   return ord === undefined ? undefined : rankOf(table, ord)
 }
 
@@ -97,28 +94,28 @@ export const syncPositions = (
   }
   return Match.valueTags(delta, {
     Added: ({ key, at }) => {
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const existing = ordOf(positions, k)
       if (existing !== undefined) {
         throw new Error(`[metakit] Kept: Added delta requires key ${String(k)} to be absent`)
       }
       const next =
         at === undefined || at >= positions.size
-          ? withParts(positions, appended(positions, k, undefined))
-          : withParts(positions, insertedAt(positions, Math.max(0, at), k, undefined, onRelabel))
+          ? tableOf(positions, appended(positions, k, undefined))
+          : tableOf(positions, insertedAt(positions, Math.max(0, at), k, undefined, onRelabel))
       return { positions: next, oldOrd: undefined, newOrd: ordOf(next, k), relabelled }
     },
     Removed: ({ key }) => {
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const existing = ordOf(positions, k)
       if (existing === undefined) {
         throw new Error(`[metakit] Kept: Removed delta requires key ${String(k)} to be present`)
       }
-      const next = withParts(positions, removedAt(positions, existing, k))
+      const next = tableOf(positions, removedAt(positions, existing, k))
       return { positions: next, oldOrd: existing, newOrd: undefined, relabelled }
     },
     Updated: ({ key }) => {
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const existing = ordOf(positions, k)
       if (existing === undefined) {
         throw new Error(`[metakit] Kept: Updated delta requires key ${String(k)} to be present`)
@@ -126,14 +123,14 @@ export const syncPositions = (
       return { positions, oldOrd: existing, newOrd: existing, relabelled }
     },
     Moved: ({ key, to }) => {
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const existing = ordOf(positions, k)
       if (existing === undefined) {
         throw new Error(`[metakit] Kept: Moved delta requires key ${String(k)} to be present`)
       }
-      const without = withParts(positions, removedAt(positions, existing, k))
+      const without = tableOf(positions, removedAt(positions, existing, k))
       const clamped = Math.max(0, Math.min(without.size, to))
-      const next = withParts(without, insertedAt(without, clamped, k, undefined, onRelabel))
+      const next = tableOf(without, insertedAt(without, clamped, k, undefined, onRelabel))
       return { positions: next, oldOrd: existing, newOrd: ordOf(next, k), relabelled }
     },
   })
@@ -146,14 +143,14 @@ export const setAuxAt = <V>(
   ord: number,
   value: V,
 ): KeyedTable<V, string> => {
-  const k = Object.is(key, -0) ? 0 : key
+  const k = normalizeMapKey(key)
   const cur = ordOf(table, k)
   if (cur !== undefined) {
-    if (cur === ord) return withParts(table, replacedAt(table, cur, k, k, value))
-    const removed = withParts(table, removedAt(table, cur, k))
-    return withParts(removed, insertedAtOrd(removed, ord, k, value))
+    if (cur === ord) return tableOf(table, replacedAt(table, cur, k, k, value))
+    const removed = tableOf(table, removedAt(table, cur, k))
+    return tableOf(removed, insertedAtOrd(removed, ord, k, value))
   }
-  return withParts(table, insertedAtOrd(table, ord, k, value))
+  return tableOf(table, insertedAtOrd(table, ord, k, value))
 }
 
 /** Remove `key` from an auxiliary table if present. */
@@ -161,9 +158,9 @@ export const removeAuxKey = <V>(
   table: KeyedTable<V, string>,
   key: unknown,
 ): KeyedTable<V, string> => {
-  const k = Object.is(key, -0) ? 0 : key
+  const k = normalizeMapKey(key)
   const cur = ordOf(table, k)
-  return cur === undefined ? table : withParts(table, removedAt(table, cur, k))
+  return cur === undefined ? table : tableOf(table, removedAt(table, cur, k))
 }
 
 /** Move `key` to `newOrd` in an auxiliary table if present. */
@@ -172,12 +169,12 @@ export const moveAuxKey = <V>(
   key: unknown,
   newOrd: number,
 ): KeyedTable<V, string> => {
-  const k = Object.is(key, -0) ? 0 : key
+  const k = normalizeMapKey(key)
   const cur = ordOf(table, k)
   if (cur === undefined || cur === newOrd) return table
   const val = rowAt(table, cur) as V
-  const removed = withParts(table, removedAt(table, cur, k))
-  return withParts(removed, insertedAtOrd(removed, newOrd, k, val))
+  const removed = tableOf(table, removedAt(table, cur, k))
+  return tableOf(removed, insertedAtOrd(removed, newOrd, k, val))
 }
 
 /** Extract `[key, row]` entries in order from a `KeyedTable`. */

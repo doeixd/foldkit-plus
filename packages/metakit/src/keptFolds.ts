@@ -2,7 +2,7 @@
  * Persistent incremental fold keepers (`sum`, `count`, `min`, `max`, `every`,
  * `any`, and custom `reduce`) held to the kernel's `ops/folds.ts` reference.
  */
-import { takeEntries } from './keptMap.js'
+import { takeEntries, normalizeMapKey } from './keptMap.js'
 import { Match, Option, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
@@ -283,7 +283,7 @@ export const initFoldOver = <Row, Out>(
   entries: ReadonlyArray<readonly [unknown, Row]>,
   outerEnv?: unknown,
 ): FoldState<Row, Out> => {
-  const keys = entries.map(([k]) => (Object.is(k, -0) ? 0 : k))
+  const keys = entries.map(([k]) => normalizeMapKey(k))
   const positions = makePositions(keys)
   return Match.valueTags(spec as FoldSpec<Row, unknown>, {
     Sum: s => initSum(s, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
@@ -341,7 +341,7 @@ const stepCountOne = <Row>(
     },
     Removed: ({ key, row }) => {
       if (sync.oldOrd === undefined) return
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       if (ordOf(refusals, k) !== undefined) refusals = removeAuxKey(refusals, k)
       else if (spec.where === undefined) count--
       else {
@@ -447,7 +447,7 @@ const stepQuantifierOne = <Row, Tag extends 'Every' | 'Any'>(
     },
     Removed: ({ key, row }) => {
       if (sync.oldOrd === undefined) return
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       if (ordOf(refusals, k) !== undefined) refusals = removeAuxKey(refusals, k)
       else {
         const res = evalPred(row)

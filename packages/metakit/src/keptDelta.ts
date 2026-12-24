@@ -1,7 +1,7 @@
 /** Apply, compare and compose changes to ordered keyed collections. */
-import { takeEntries } from './keptMap.js'
-import { Match, Option } from 'effect'
-import { isPart, isTable, LIST_NOT_MADE_HERE, PARTIAL_LIST } from './loweredTable.js'
+import { Match } from 'effect'
+import { normalizeMapKey as normalizeKey } from './keptMap.js'
+import { requireWhole, checkRowKey } from './keptTable.js'
 import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
 import { sameStored } from './storedSame.js'
 import {
@@ -9,10 +9,8 @@ import {
   entryAt,
   insertedAt,
   type KeyedTable,
-  tableFromParts,
   tableOf,
   ordOf,
-  partsOf,
   rankOf,
   removedAt,
   replacedAt,
@@ -88,13 +86,6 @@ export const movedDelta = <Row, K = unknown>(
   row: Row,
 ): MovedDelta<Row, K> => ({ _tag: 'Moved', key, from, to, row })
 
-const normalizeKey = <K>(key: K): K => (Object.is(key, -0) ? (0 as K) : key)
-
-const requireWhole = (table: KeyedTable): void => {
-  if (!isTable(table)) throw new TypeError(LIST_NOT_MADE_HERE)
-  if (isPart(table)) throw new TypeError(PARTIAL_LIST)
-}
-
 /** Apply one `RowDelta` to a persistent `KeyedTable`, returning a new `KeyedTable`. */
 export const applyDelta = <Row, K extends string>(
   table: KeyedTable<Row, K>,
@@ -115,6 +106,7 @@ const applyOne = <Row, K extends string>(
       if (existingOrd !== undefined) {
         throw new Error(`[metakit] applyDelta: Added requires key ${String(k)} to be absent`)
       }
+      checkRowKey(table, k, row)
       if (at === undefined || at >= table.size) {
         return tableOf(table, appended(table, k, row))
       }
@@ -135,6 +127,7 @@ const applyOne = <Row, K extends string>(
       if (existingOrd === undefined) {
         throw new Error(`[metakit] applyDelta: Updated requires key ${String(k)} to be present`)
       }
+      checkRowKey(table, k, after)
       return tableOf(table, replacedAt(table, existingOrd, k, k, after))
     },
     Moved: ({ key, to, row }) => {
@@ -143,6 +136,7 @@ const applyOne = <Row, K extends string>(
       if (existingOrd === undefined) {
         throw new Error(`[metakit] applyDelta: Moved requires key ${String(k)} to be present`)
       }
+      checkRowKey(table, k, row)
       const curRank = rankOf(table, existingOrd)
       const clamped = Math.max(0, Math.min(table.size - 1, to))
       if (curRank === clamped) {
@@ -540,25 +534,4 @@ export const deltasFromObserved = <Row, K extends string>(
     }
   }
   return deltas
-}
-
-/** Build a `KeyedTable` from a key field and an array of `[key, row]` pairs. */
-export const tableFromEntries = <Row, K extends string>(
-  keyField: K,
-  entries: ReadonlyArray<readonly [unknown, Row]>,
-): KeyedTable<Row, K> => {
-  const pairs = takeEntries(entries)
-  const keys = pairs.map(([k]) => normalizeKey(k))
-  const rows = pairs.map(([, r]) => r)
-  return tableFromParts(keyField, ...partsOf(keys, rows))
-}
-
-/** Look up a row by key in a `KeyedTable`, returning `Option`. */
-export const tableGet = <Row, K extends string>(
-  table: KeyedTable<Row, K>,
-  key: unknown,
-): Option.Option<Row> => {
-  requireWhole(table)
-  const ord = ordOf(table, normalizeKey(key))
-  return ord === undefined ? Option.none() : Option.some(rowAt(table, ord) as Row)
 }

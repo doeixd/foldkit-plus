@@ -345,13 +345,17 @@ export const relabelled = (tree: Tree, from: number, ords: ArrayLike<number>): T
   return innerOf(kids)
 }
 
-/** The rows of `tree` in order, appended to `out`, a list `scratch` made. */
-export const rowsInto = (tree: Tree, out: Scratch<unknown>): void => {
+/** Read a column in row order in a single walk. */
+export const columnInto = (
+  tree: Tree,
+  out: Scratch<unknown>,
+  column: (leaf: Leaf) => ArrayLike<unknown>,
+): void => {
   if (tree.leaf) {
-    const rows = rowsOf(tree)
+    const rows = column(tree)
     for (let at = 0; at < rows.length; at++) add(out, rows[at])
     return
   }
   const kids = kidsOf(tree)
-  for (let at = 0; at < kids.length; at++) rowsInto(kids[at]!, out)
+  for (let at = 0; at < kids.length; at++) columnInto(kids[at]!, out, column)
 }

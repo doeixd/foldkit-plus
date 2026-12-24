@@ -16,7 +16,7 @@ import {
 } from './keptDelta.js'
 import { initFoldOver, stepFold } from './keptFolds.js'
 import { buildJoinedOutput, readJoinKey, type JoinState } from './keptJoinState.js'
-import type { PersistentMap } from './keptMap.js'
+import { normalizeMapKey, type PersistentMap } from './keptMap.js'
 import {
   emptyAuxTable,
   entriesOfTable,
@@ -28,8 +28,6 @@ import {
   syncPositions,
   type RelabelEntry,
 } from './keptPositions.js'
-
-const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
 /** Result of atomically stepping a kept `JoinState` with parent and child deltas from one commit. */
 export interface JoinStepResult<Parent, Child, Out> {
@@ -101,7 +99,7 @@ export const stepJoin = <Parent, Child, Out>(
     foldRefusals = relabelAuxTable(foldRefusals, sync.relabelled)
     parentsByJoinKey = relabelBucketMap(parentsByJoinKey, parentJoinKey, sync.relabelled)
 
-    const k = normKey(delta.key)
+    const k = normalizeMapKey(delta.key)
     placedParents.add(k)
     const detachParentKey = (): void => {
       if (!parentJoinKey.has(k)) return
@@ -214,7 +212,7 @@ export const stepJoin = <Parent, Child, Out>(
     childRefusals = relabelAuxTable(childRefusals, sync.relabelled)
     childrenByParent = relabelBucketMap(childrenByParent, childReverse, sync.relabelled)
 
-    const ck = normKey(delta.key)
+    const ck = normalizeMapKey(delta.key)
     Match.valueTags(delta, {
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return

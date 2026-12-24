@@ -24,6 +24,7 @@ export const foldList = (
   if (!isTable(source) || !Array.isArray(result)) return result
   if (result === elements) return source
   const reader = readerOf(source)!
+  if (reader.kind === 'entries') return result
   try {
     return reader.rebuild(source, result)
   } catch (error) {

@@ -532,7 +532,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: "const key = reader?.kind === 'selector' ? reader : table.structured",
+        find: "const key = reader?.kind === 'selector' || reader?.kind === 'entries' ? reader : table.structured",
         replace: 'const key = table.structured',
       },
     ],

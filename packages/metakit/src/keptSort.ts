@@ -10,7 +10,7 @@ import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } fro
 import type { SortOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import type { KeyOrder } from './keptKeyOrder.js'
-import { compareCanonicalKey, compareCodePoint } from './keptMap.js'
+import { normalizeMapKey, compareCanonicalKey, compareCodePoint } from './keptMap.js'
 import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
   emptyAuxTable,
@@ -23,8 +23,6 @@ import {
 } from './keptPositions.js'
 import * as Node from './node.js'
 import { hasNul } from './portable.js'
-
-const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
 /** The clauses' values, then the row's key as its stage's `KeyOrder` reads it. */
 type SortTuple = ReadonlyArray<unknown>
@@ -217,7 +215,7 @@ export const stepSortOne = <Row>(
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
   let index = state.index
   const { limit } = state.spec
-  const k = normKey(delta.key)
+  const k = normalizeMapKey(delta.key)
 
   Match.valueTags(delta, {
     Added: ({ row }) => {
@@ -313,7 +311,7 @@ export const evaluateSort = <Row>(
     readonly row: Row
   }> = []
   for (const [k, row] of entries) {
-    const key = normKey(k)
+    const key = normalizeMapKey(k)
     const res = evalSortKey(spec, keyOrder, key, row, outerEnv)
     if (Result.isFailure(res)) return keptRefused(res.failure)
     decorated.push({ key, sortKey: res.success, row })

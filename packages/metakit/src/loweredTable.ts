@@ -59,6 +59,7 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
 export type TableReader = TableOperations &
   (
     | { readonly kind: 'table' | 'held' }
+    | { readonly kind: 'entries' }
     | {
         readonly kind: 'selector'
         readonly selector: SelectorShape

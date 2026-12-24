@@ -388,16 +388,15 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
 }
 
 /**
- * The `Keyed` list of a page's table (`@doeixd/metakit/lowered`), sharing
- * its index and rows: O(1), and the table itself where it is one already.
- * Throws where this copy of the package did not make `table`, and where a page
- * keyed it by a selector (`Key.by`): such a table holds no declaration to read
- * a key by, so the list would find none of its rows.
+ * Share a field-indexed page table in O(1). A selector or explicit entry
+ * keys cannot supply the declaration needed by a keyed list.
  */
 export const fromTable = <Row, K extends string>(
   table: KeyedTable<Row, K> & KeyedByField<NoInfer<K>>,
 ): Keyed<Row, K> => {
   if (!isTable(table)) throw new Error(`[metakit] refused ${LIST_NOT_MADE_HERE}`)
+  if (readerOf(table)?.kind === 'entries')
+    throw new Error('[metakit] Keyed.fromTable: explicit entry keys are not a field index')
   if (readerOf(table)?.kind === 'selector') {
     throw new Error(
       '[metakit] Keyed.fromTable: a page keyed this table by a selector and holds no declaration of it; make the list from its rows with `Keyed.make(Rows, table.toArray())`',

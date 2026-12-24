@@ -19,7 +19,7 @@ export default [
     name: 'a delta accepts a relabeled table',
     edits: [
       {
-        file: delta,
+        file: '../src/keptTable.ts',
         find: '  if (!isTable(table)) throw new TypeError(LIST_NOT_MADE_HERE)\n',
         replace: '',
       },
@@ -30,7 +30,7 @@ export default [
     name: 'a delta treats known rows as the entire table',
     edits: [
       {
-        file: delta,
+        file: '../src/keptTable.ts',
         find: '  if (isPart(table)) throw new TypeError(PARTIAL_LIST)\n',
         replace: '',
       },

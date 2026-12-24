@@ -438,6 +438,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The source reader recognizes the same branded refusal for each kind of table. Its reason, operation and detail are unchanged.',
       },
       { version: '26', hash: '0b0189f3ba8c6c0bbbb8d1da9ad5313a925a9dd28805525762b32ec828f617b5' },
+      { version: '27', hash: 'dd7f992a7890a94102ddb86d16ae799b418b3f7d2d24333463219b7045ffcde3' },
     ],
   },
   {
@@ -1427,6 +1428,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the runtime reads field lists from tables. The solver still receives the same declared fields and the evaluation key separates earlier answers.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '7514e4f861fd75a6a5805969d80545a3452f578aa25bd6bb206b19ca253a303f',
+        unchanged:
+          'The solver has no entry indexes. The evaluation key separates answers for inputs with explicit keys.',
+      },
     ],
   },
   {
@@ -2084,6 +2091,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@12 metakit/lowered-structured@2 4',
         hash: '2d15df2e70f10446cf032cdbfd8a2bf5c89c30ce72d3d9d804f8264983aedab3',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@13 metakit/lowered-structured@2 4',
+        hash: '2284e1d3386ecb8596d7f3c1a9d9d0db75b11306181a347e5667f0f7dfa00b5c',
       },
     ],
   },
@@ -2776,6 +2787,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The supported SQL fields and their order are unchanged. The field reader handles in-memory tables and malformed input.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '01327f9772b08b9c65420ebbae9eb45b4a2b2a9d679d0f42237bb1c6351531f6',
+        unchanged:
+          'Explicit entry indexes live in memory. SQL still uses the primary key declared on the relation.',
+      },
     ],
   },
   {
@@ -3167,6 +3184,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '125eae1396531192fd50ce6979545789f8959d85afaa7c87ae3e328245656a95',
         unchanged:
           'No rule for a record or append changed. Evaluation version 26 covers the shared field reader.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'ce517ffcdf2da92a7c69eb1241516a1f2dba56930981705e61d93e975fbf0b9c',
+        unchanged:
+          'No rewrite reads an entry index. Evaluation version 27 covers filters over these tables.',
       },
     ],
   },
@@ -3737,6 +3760,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0cf5a82aff694f898df73caa6359282f15cde0e7f9f2114a8b9b72014aed6534',
         unchanged:
           'The declaration still attaches the same holds to original tuples. The new reader captures the name and flags before looking up those holds.',
+      },
+      {
+        version: '2',
+        hash: 'b2db73fe5b4cabbe76f8285e619eddcf993009a73d8314c032d0324a37ae85a9',
+        unchanged:
+          'Write checks still attach the declared key rule to the same paths. Entry keys are a property of the runtime table.',
       },
     ],
   },

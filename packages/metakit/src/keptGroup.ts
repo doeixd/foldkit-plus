@@ -11,7 +11,7 @@ import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } fro
 import { evaluateFold, foldOutcome, initFoldOver, stepFold, type FoldState } from './keptFolds.js'
 import type { GroupBucket, GroupEntry, GroupOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { compareCanonicalKey, emptyMap, PersistentMap } from './keptMap.js'
+import { normalizeMapKey, compareCanonicalKey, emptyMap, PersistentMap } from './keptMap.js'
 import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
   emptyAuxTable,
@@ -26,8 +26,6 @@ import {
   type RelabelEntry,
 } from './keptPositions.js'
 import * as Node from './node.js'
-
-const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
 /** Persistent state of a kept `GroupOp`. */
 export interface GroupState<Row, Out> {
@@ -136,7 +134,7 @@ export const stepGroupOne = <Row, Out>(
   let folds = state.folds
   let groupOrder = state.groupOrder
   let foldRefusals = state.foldRefusals
-  const k = normKey(delta.key)
+  const k = normalizeMapKey(delta.key)
 
   if (sync.relabelled.length > 0) {
     const byGroup = new Map<unknown, Array<RelabelEntry>>()

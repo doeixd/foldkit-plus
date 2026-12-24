@@ -33,8 +33,6 @@ export {
   diffTables,
   movedDelta,
   removedDelta,
-  tableFromEntries,
-  tableGet,
   updatedDelta,
   type AddedDelta,
   type MovedDelta,
@@ -42,6 +40,7 @@ export {
   type RowDelta,
   type UpdatedDelta,
 } from './keptDelta.js'
+export { tableFromEntries, tableGet } from './keptTable.js'
 export {
   any,
   count,

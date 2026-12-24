@@ -3,18 +3,11 @@
  * dispatch over all single-input collection operators (`initOperator`,
  * `stepOperator`, `operatorEntries`, `operatorOutcome`, `evaluateOperator`).
  */
-import { takeEntries } from './keptMap.js'
+import { entryTable } from './keptTable.js'
+import { normalizeMapKey, takeEntries } from './keptMap.js'
 import { Match } from 'effect'
 import { sameStored } from './storedSame.js'
-import {
-  entryAt,
-  type KeyedTable,
-  tableFromParts,
-  ordOf,
-  partsOf,
-  rankOf,
-  rowAt,
-} from './keyedTable.js'
+import { entryAt, type KeyedTable, ordOf, partsOf, rankOf, rowAt } from './keyedTable.js'
 import {
   addedDelta,
   diffTables,
@@ -55,8 +48,6 @@ import {
 } from './keptPositions.js'
 import { evaluateSort, initSort, sortEntries, stepSortOne, type SortState } from './keptSort.js'
 import * as Node from './node.js'
-
-const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
 /** Record of an operator that fell back to recomputing during a step. */
 export interface RecomputeEvent {
@@ -172,7 +163,7 @@ export const initOperatorOver = <In, Out>(
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
 ): OperatorState<In, Out> => {
-  const keys = entries.map(([k]) => normKey(k))
+  const keys = entries.map(([k]) => normalizeMapKey(k))
   const positions = makePositions(keys)
   return Match.valueTags(spec as CollectionOp<In, unknown>, {
     Filter: s => {
@@ -205,7 +196,7 @@ export const initOperatorOver = <In, Out>(
     Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Distinct: s => initDistinct(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Fallback: s => {
-      const source = tableFromParts<In, string>(
+      const source = entryTable<In, string>(
         '',
         ...partsOf(
           keys,
@@ -213,10 +204,10 @@ export const initOperatorOver = <In, Out>(
         ),
       )
       const computed = s.compute(source.toArray())
-      const output = tableFromParts<unknown, string>(
+      const output = entryTable<unknown, string>(
         '',
         ...partsOf(
-          computed.map(r => normKey(s.keyOf(r))),
+          computed.map(r => normalizeMapKey(s.keyOf(r))),
           computed,
         ),
       )
@@ -233,7 +224,7 @@ const stepFilterOne = <Row>(
   const sync = syncPositions(state.positions, delta)
   let table = relabelAuxTable(state.table, sync.relabelled)
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
-  const k = normKey(delta.key)
+  const k = normalizeMapKey(delta.key)
 
   Match.valueTags(delta, {
     Added: ({ row }) => {
@@ -305,7 +296,7 @@ const stepMapOne = <In, Out>(
   const sync = syncPositions(state.positions, delta)
   let table = relabelAuxTable(state.table, sync.relabelled)
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
-  const k = normKey(delta.key)
+  const k = normalizeMapKey(delta.key)
 
   Match.valueTags(delta, {
     Added: ({ row }) => {
@@ -372,11 +363,8 @@ const stepFallback = <In, Out>(
 ): OperatorStepResult<In, Out> => {
   let source = state.source
   for (const delta of deltas) {
-    const sync = syncPositions(
-      tableFromParts<undefined, string>('', source.index, source.tree),
-      delta,
-    )
-    const k = normKey(delta.key)
+    const sync = syncPositions(entryTable<undefined, string>('', source.index, source.tree), delta)
+    const k = normalizeMapKey(delta.key)
     source = relabelAuxTable(source, sync.relabelled)
     Match.valueTags(delta, {
       Added: ({ row }) => {
@@ -396,10 +384,10 @@ const stepFallback = <In, Out>(
     })
   }
   const computed = state.spec.compute(source.toArray())
-  const nextOutput = tableFromParts<Out, string>(
+  const nextOutput = entryTable<Out, string>(
     '',
     ...partsOf(
-      computed.map(r => normKey(state.spec.keyOf(r))),
+      computed.map(r => normalizeMapKey(state.spec.keyOf(r))),
       computed,
     ),
   )
@@ -475,7 +463,7 @@ export const evaluateOperatorOver = <In, Out>(
       for (const [k, row] of entries) {
         const res = evalRowTerm(s.predicate, row, outerEnv)
         if (Node.isRefusal(res)) return keptRefused(res)
-        if (res === true) out.push([normKey(k), row] as const)
+        if (res === true) out.push([normalizeMapKey(k), row] as const)
       }
       return keptValue(out)
     },
@@ -484,7 +472,7 @@ export const evaluateOperatorOver = <In, Out>(
       for (const [k, row] of entries) {
         const res = evalRowTerm(s.transform, row, outerEnv)
         if (Node.isRefusal(res)) return keptRefused(res)
-        out.push([normKey(k), res] as const)
+        out.push([normalizeMapKey(k), res] as const)
       }
       return keptValue(out)
     },
@@ -493,6 +481,6 @@ export const evaluateOperatorOver = <In, Out>(
     Distinct: s => evaluateDistinct(s, entries, outerEnv),
     Fallback: s => {
       const computed = s.compute(entries.map(([, r]) => r))
-      return keptValue(computed.map(r => [normKey(s.keyOf(r)), r] as const))
+      return keptValue(computed.map(r => [normalizeMapKey(s.keyOf(r)), r] as const))
     },
   }) as KeptOutcome<ReadonlyArray<readonly [unknown, Out]>>
