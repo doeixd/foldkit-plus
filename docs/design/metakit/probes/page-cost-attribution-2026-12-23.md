@@ -577,3 +577,66 @@ A first measurement before the version change missed six compressed limits. This
 | `cart/rolldown` | 242937 | 243679 | 742 | closed record projection |
 | `machine/rolldown` | 255689 | 256373 | 684 | closed record projection |
 | `keyedStep/rolldown` | 263426 | 264094 | 668 | closed record projection |
+
+## Resolving stored places
+
+Measured 2026-12-24 with evaluation 41 at `8c56e7661` against `ca5ba1963`. The intervening Drizzle commit changes one test. The original probe lost eleven of twenty path round trips. Resolving only explicit fields misses record keys and variable positions. Using every index declaration instead can open an unrelated plain value as an Option. Checking overlaps and distinguishing plain records at construction avoids both errors. Proving an artifact result also checks that a tag did not come from an unconstrained extra field.
+
+Exposing the existing resolver and ambiguity check through the build entry’s Facts namespace adds 53 Brotli bytes to that entry alone. The general step grows by 3220 minified bytes in Rolldown and 3571 in esbuild. Step, counter, cart, machine, keyed step and judge now keep optionAmbiguity and placeIntersection. Judge also keeps indexSignatures to select the applicable declarations. Path.of alone grows by 254 and 233 bytes in the two bundlers for the shared accessor and scope checks, without pulling in the resolver. The cold step grows by 1036 Brotli bytes. Standalone, loaded and lowered examples are unchanged in size in both bundlers.
+
+Set 46 ceilings higher and 6 lower to measured sizes. Preserve existing headroom elsewhere. The table compares limits, so a delta can be smaller than the change from the previous build. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 141746 | 142564 | 818 | placeIntersection +3020, optionAmbiguity +1238 |
+| `./abstract` | 105451 | 105664 | 213 | optionAmbiguity +1236, path +187 |
+| `./aggregates` | 33441 | 34976 | 1535 | placeIntersection +2996, optionAmbiguity +1226 |
+| `./aggregates/sql` | 62307 | 63954 | 1647 | placeIntersection +2984, pathSchema +2805 |
+| `./artifact` | 118570 | 119517 | 947 | placeIntersection +3016, optionAmbiguity +1244 |
+| `./fn` | 59900 | 61077 | 1177 | placeIntersection +2988, optionAmbiguity +1232 |
+| `./machine` | 133747 | 134649 | 902 | placeIntersection +2996, optionAmbiguity +1232 |
+| `./history` | 177597 | 178679 | 1082 | placeIntersection +3020, optionAmbiguity +1244 |
+| `./migration` | 71827 | 72684 | 857 | placeIntersection +2992, optionAmbiguity +1228 |
+| `./inspect` | 46865 | 46801 | -64 | optionAmbiguity +234, indexSignatures +112 |
+| `./interpreter` | 87025 | 86923 | -102 | absenceShape +29 |
+| `./compile` | 89106 | 90263 | 1157 | pathSchema +4428, placeIntersection +3014 |
+| `./compile/stored` | 97936 | 98823 | 887 | placeIntersection +3002, optionAmbiguity +1228 |
+| `./vitest` | 82605 | 83361 | 756 | placeIntersection +2986, optionAmbiguity +1236 |
+| `./graph` | 62160 | 62115 | -45 | optionAmbiguity +234, absenceShape +29 |
+| `./graph/readiness` | 71898 | 73245 | 1347 | placeIntersection +2992, pathSchema +2682 |
+| `./policy` | 92375 | 93324 | 949 | placeIntersection +3000, optionAmbiguity +1236 |
+| `./operation` | 49062 | 49094 | 32 | absenceShape +29 |
+| `./syntax` | 95466 | 96467 | 1001 | placeIntersection +3012, optionAmbiguity +1244 |
+| `./pairs` | 105330 | 106361 | 1031 | placeIntersection +2992, optionAmbiguity +1228 |
+| `./temporal` | 172042 | 172996 | 954 | placeIntersection +2998, optionAmbiguity +1232 |
+| `./tooling` | 97510 | 98479 | 969 | placeIntersection +2990, optionAmbiguity +1228 |
+| `./tooling/verify` | 230807 | 231757 | 950 | placeIntersection +3008, optionAmbiguity +1236 |
+| `./sql` | 120211 | 121171 | 960 | placeIntersection +2996, optionAmbiguity +1232 |
+| `./sql/stored` | 141265 | 142224 | 959 | placeIntersection +3002, optionAmbiguity +1232 |
+| `./sql/writer` | 111168 | 112246 | 1078 | placeIntersection +2996, pathSchema +2809 |
+| `./prove` | 185268 | 186123 | 855 | placeIntersection +3012, optionAmbiguity +1236 |
+| `./conformance` | 295796 | 296909 | 1113 | placeIntersection +3012, optionAmbiguity +1236 |
+| `./build` | 76434 | 77446 | 1012 | placeIntersection +2984, optionAmbiguity +1232 |
+| `./path` | 26456 | 27558 | 1102 | placeIntersection +2982, optionAmbiguity +1226 |
+| `./expr` | 68356 | 69392 | 1036 | placeIntersection +2988, optionAmbiguity +1232 |
+| `./transition` | 105847 | 106687 | 840 | placeIntersection +2996, optionAmbiguity +1232 |
+| `./eq` | 18593 | 18597 | 4 | absenceShape +29 |
+| `./arr` | 61288 | 62416 | 1128 | placeIntersection +2998, optionAmbiguity +1230 |
+| `./change` | 68568 | 68497 | -71 | optionAmbiguity +234, absenceShape +29 |
+| `./kept` | 53761 | 55345 | 1584 | placeIntersection +3000, optionAmbiguity +1238 |
+| `./key` | 50251 | 50248 | -3 | optionAmbiguity +234, absenceShape +29 |
+| `./address` | 32404 | 32399 | -5 | absenceShape +29 |
+| `./for` | 33238 | 34311 | 1073 | placeIntersection +2996, optionAmbiguity +1226 |
+| `./rec` | 44437 | 45535 | 1098 | placeIntersection +2984, optionAmbiguity +1240 |
+| `./sets` | 39589 | 41094 | 1505 | placeIntersection +2988, platform +1280 |
+| `cold` | 69485 | 70521 | 1036 | place resolution |
+| `share` | 45008 | 46044 | 1036 | place resolution |
+| `path/rolldown` | 19980 | 20077 | 97 | accessor checks |
+| `path/esbuild` | 28520 | 28665 | 145 | accessor checks |
+| `step/rolldown` | 221246 | 224466 | 3220 | place resolution |
+| `counter/rolldown` | 217793 | 221013 | 3220 | place resolution |
+| `cart/rolldown` | 243679 | 246901 | 3222 | place resolution |
+| `machine/rolldown` | 256373 | 259070 | 2697 | place resolution |
+| `keyedStep/rolldown` | 264094 | 267317 | 3223 | place resolution |
+| `judge/rolldown` | 149539 | 153281 | 3742 | place resolution |
+| `judge/esbuild` | 410643 | 414717 | 4074 | place resolution |
