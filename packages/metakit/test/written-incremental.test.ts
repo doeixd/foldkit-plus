@@ -15,7 +15,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { keyed } from '@doeixd/metakit/lowered'
-import { Keyed as KeyedList, rowsSince } from '../src/keyedList.js'
+import { Keyed as KeyedList, keyedOfParts, rowsSince } from '../src/keyedList.js'
 import { entryAt, insertedAtOrd, partsOf, replacedAt, type Tree } from '../src/keyedTable.js'
 import { Refusal } from '../src/nodeOps.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
@@ -189,19 +189,19 @@ const forgedWrite = (gen: Gen, list: KeyedList<{ readonly id: string }, 'id'>): 
   const id = gen.pick([...ids, 'new'])
   switch (gen.int(0, 4)) {
     case 0:
-      return new KeyedList(list, [list.index, plainTree([...rows, lineOf(gen, id)])])
+      return keyedOfParts(list, [list.index, plainTree([...rows, lineOf(gen, id)])])
     case 1:
-      return new KeyedList(list, [list.index, plainTree(rows.map(row => ({ ...row })))])
+      return keyedOfParts(list, [list.index, plainTree(rows.map(row => ({ ...row })))])
     case 2:
-      return new KeyedList(list, partsOf([...ids].reverse(), rows))
+      return keyedOfParts(list, partsOf([...ids].reverse(), rows))
     case 3: {
       const last = rows.length === 0 ? 0 : entryAt(list, rows.length - 1)[0] + 1
-      return new KeyedList(list, insertedAtOrd(list, last, id, lineOf(gen, id)))
+      return keyedOfParts(list, insertedAtOrd(list, last, id, lineOf(gen, id)))
     }
     default: {
       if (rows.length === 0) return list
       const [ord, key] = entryAt(list, gen.int(0, rows.length - 1))
-      return new KeyedList(list, replacedAt(list, ord, key, key, lineOf(gen, id)))
+      return keyedOfParts(list, replacedAt(list, ord, key, key, lineOf(gen, id)))
     }
   }
 }

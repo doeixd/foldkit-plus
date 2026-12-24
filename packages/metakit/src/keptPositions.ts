@@ -9,7 +9,8 @@ import {
   entryAt,
   insertedAt,
   insertedAtOrd,
-  KeyedTable,
+  type KeyedTable,
+  tableFromParts,
   ordOf,
   partsOf,
   rankOf,
@@ -28,11 +29,11 @@ export type RelabelEntry = readonly [key: unknown, oldOrd: number, newOrd: numbe
 
 /** Build an empty `KeyedTable` for internal position/refusal tracking. */
 export const emptyAuxTable = <V>(): KeyedTable<V, string> =>
-  new KeyedTable<V, string>('', ...partsOf([], []))
+  tableFromParts<V, string>('', ...partsOf([], []))
 
 /** Build a `positions` table from an ordered array of normalized keys. */
 export const makePositions = (keys: ReadonlyArray<unknown>): KeyedTable<undefined, string> =>
-  new KeyedTable<undefined, string>(
+  tableFromParts<undefined, string>(
     '',
     ...partsOf(
       keys,
@@ -43,7 +44,7 @@ export const makePositions = (keys: ReadonlyArray<unknown>): KeyedTable<undefine
 const withParts = <V>(
   table: KeyedTable<V, string>,
   parts: readonly [import('./keyedTable.js').Index, import('./keyedTable.js').Tree],
-): KeyedTable<V, string> => new KeyedTable<V, string>(table.keyField, parts[0], parts[1])
+): KeyedTable<V, string> => tableFromParts<V, string>(table.keyField, parts[0], parts[1])
 
 /** Apply `relabelled` order-key updates to an auxiliary table sharing order keys with `positions`. */
 export const relabelAuxTable = <V>(

@@ -5,7 +5,15 @@
  */
 import { Match } from 'effect'
 import { sameStored } from './storedSame.js'
-import { entryAt, KeyedTable, ordOf, partsOf, rankOf, rowAt } from './keyedTable.js'
+import {
+  entryAt,
+  type KeyedTable,
+  tableFromParts,
+  ordOf,
+  partsOf,
+  rankOf,
+  rowAt,
+} from './keyedTable.js'
 import {
   addedDelta,
   diffTables,
@@ -195,7 +203,7 @@ export const initOperatorOver = <In, Out>(
     Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Distinct: s => initDistinct(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Fallback: s => {
-      const source = new KeyedTable<In, string>(
+      const source = tableFromParts<In, string>(
         '',
         ...partsOf(
           keys,
@@ -203,7 +211,7 @@ export const initOperatorOver = <In, Out>(
         ),
       )
       const computed = s.compute(source.toArray())
-      const output = new KeyedTable<unknown, string>(
+      const output = tableFromParts<unknown, string>(
         '',
         ...partsOf(
           computed.map(r => normKey(s.keyOf(r))),
@@ -363,7 +371,7 @@ const stepFallback = <In, Out>(
   let source = state.source
   for (const delta of deltas) {
     const sync = syncPositions(
-      new KeyedTable<undefined, string>('', source.index, source.tree),
+      tableFromParts<undefined, string>('', source.index, source.tree),
       delta,
     )
     const k = normKey(delta.key)
@@ -386,7 +394,7 @@ const stepFallback = <In, Out>(
     })
   }
   const computed = state.spec.compute(source.toArray())
-  const nextOutput = new KeyedTable<Out, string>(
+  const nextOutput = tableFromParts<Out, string>(
     '',
     ...partsOf(
       computed.map(r => normKey(state.spec.keyOf(r))),

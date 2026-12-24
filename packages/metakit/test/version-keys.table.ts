@@ -1356,6 +1356,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Capturing journal requests and sharing signature types changes no proof obligation or solver input.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '7a730ca92d080b220810bb338da26e96d8fd33a062b2615745fbb27e6f6bb376',
+        unchanged:
+          'Table makers only control the trust of constructed values. No proof rule or admitted key changes.',
+      },
     ],
   },
   {
@@ -1971,6 +1977,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c17f4868535765eac2d2e49854c6cf47f47dc0f16aebeb3778fea6c41bb95975',
         unchanged:
           'Machine signatures moved between type declarations. No JavaScript lowering or runtime changed.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '77b2681db2ce60e96fd48d7a1cb387f7a8b5806c081ba51b949f6adefe63da00',
+        unchanged:
+          'Lists and tables built by the runtime retain their reader and keys. A caller invoking their constructors directly cannot supply a trusted table. Generated code and wire data are unchanged.',
       },
     ],
   },
@@ -2610,6 +2622,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Table reader classification is internal to JavaScript. No SQL or key encoding changes.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '1fe68f322b99d4eae3d186df826f366cd026349fe39b93912045796dd9115f3c',
+        unchanged:
+          'SQL lowering and key representation are unchanged. Only in-memory table construction changed.',
+      },
     ],
   },
   {
@@ -2956,6 +2974,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c4bcc37fdd4ca70ed2f31686dab0afac6b299ef86f1b887a56f296b2789770e9',
         unchanged:
           'The same held lists are recognized without looking up their symbol. The set of literals and rewrites is unchanged.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '20d62ba73e282af7a5535e0d3aa1b9b54cdf4d9bfc9681360023f33739ef617b',
+        unchanged:
+          'Rebuilt lists keep the same selector and completeness. No rewrite or equality law changed.',
       },
     ],
   },
@@ -3474,6 +3498,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bf06558ebd7a115c8933bda34f0e5d8fc7e9e032a180ae8f5258a4799ba636cf',
         unchanged:
           'The shared signature projection changes no write check or lowered representation.',
+      },
+      {
+        version: '2',
+        hash: '06ec1fa651890ec946d21f6d84cffaeb09238baf7ac9707b6d0eb1e9a7323c18',
+        unchanged:
+          'The table maker registers the reader after freezing the table. The lowered checks and their answers on stored rows stay the same.',
       },
     ],
   },

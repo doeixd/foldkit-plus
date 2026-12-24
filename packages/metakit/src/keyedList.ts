@@ -1,19 +1,8 @@
 /**
- * A list whose rows are found by a key, held the way a database holds a
- * table with a primary key: the persistent table of `keyedTable.ts`, an index
- * from each row's key to its order key and the rows in a tree ordered by it.
- * Finding, replacing, adding or dropping one row costs O(log n) and copies no
- * other row, where an array copies them all.
- *
- * `Keyed` is that table as the interpreter reads it: a held list
- * (`HeldList`), with Effect's `Equal` and `Hash`. Every reader still reads it
- * as the list of its rows in order: its JSON and its `Hash` are the array's,
- * and two lists of the same rows in the same order are `Equal`, whatever
- * history built them. A page holds the table itself (`@doeixd/metakit/lowered`),
- * which a `Keyed` is, and `fromTable` makes a page's table a `Keyed` without
- * copying it. A step's writes and its copy run this module, so it calls
- * built-ins only as `platform.ts` captured them, and knows a list or a
- * refusal by its brand, never `instanceof`.
+ * The interpreter's persistent keyed table with Effect equality and hashing.
+ * A page's field-keyed table shares its index and tree through `fromTable`.
+ * Writes and copies use the built-ins captured in `platform.ts` and private
+ * brands because a caller can replace a method or forge a prototype.
  */
 import { Equal, Hash, Inspectable, Option, Pipeable, Predicate } from 'effect'
 import type { Schema } from 'effect'
@@ -185,6 +174,16 @@ type ListSource<K extends string> = Pick<HeldList, 'whole' | 'structured'> & {
   readonly keyField: K
 }
 
+/** Only this maker pairs a list's completeness and selector with its parts. */
+export const keyedOfParts = <Row, K extends string, Q = unknown>(
+  source: ListSource<K>,
+  parts: Parts,
+): Keyed<Row, K, Q> => {
+  const list = new Keyed<Row, K, Q>(source, parts, keyedOfParts)
+  vouchIfMade(list, keyedReader)
+  return list
+}
+
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
   extends KeyedTable<Row, K>
@@ -197,12 +196,12 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   readonly whole: boolean
 
-  constructor(source: ListSource<K>, parts: Parts) {
+  constructor(source: ListSource<K>, parts: Parts, maker: typeof keyedOfParts) {
+    if (maker !== keyedOfParts) throw new TypeError(LIST_NOT_MADE_HERE)
     super(source.keyField, parts[0], parts[1], source.structured)
     this.whole = source.whole
     freeze(this)
     setTableBuilder(keyedOfRows)
-    if (new.target === Keyed) vouchIfMade(this, keyedReader)
   }
 
   static {
@@ -212,7 +211,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   /** The list of `parts`, vouched for where this one is and the row it adds, if any, reads its key alike both ways. */
   #with(parts: Parts, added?: unknown): Keyed<Row, K, Q> {
-    const made = new Keyed<Row, K, Q>(this, parts)
+    const made = keyedOfParts<Row, K, Q>(this, parts)
     if (
       keyedByRows.has(this) &&
       (added === undefined || keyReadAgrees(added, this.keyField, this.structured))
@@ -272,6 +271,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 
   move(key: unknown, index: number): Keyed<Row, K, Q> {
+    if (!isKeyed(this)) throw new TypeError(LIST_NOT_MADE_HERE)
     const ord = ordOf(this, key)
     if (ord === undefined) return this
     // Written so NaN changes nothing: it is the one number not equal to itself.
@@ -287,6 +287,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
+    if (!isKeyed(this)) throw new TypeError(LIST_NOT_MADE_HERE)
     // cast: a fold over this list's rows gives rows of its type
     return keyedFromRows(this, rows as ReadonlyArray<Row>)
   }
@@ -379,7 +380,7 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
   if (isRefusal(keys)) return keys
   if (!isScratch(keys)) return new Refusal(keys)
   const parts = partsOf(keys, held)
-  const made = new Keyed<Row, K, Q>(source, parts)
+  const made = keyedOfParts<Row, K, Q>(source, parts)
   if (agrees) keyedByRows.add(made)
   return made
 }
@@ -403,7 +404,7 @@ export const fromTable = <Row, K extends string>(
   return isKeyed(table)
     ? // cast: a `Keyed` is the list of its own rows by its own field
       (table as Keyed<Row, K>)
-    : new Keyed({ keyField: table.keyField, structured: table.structured, whole: true }, [
+    : keyedOfParts({ keyField: table.keyField, structured: table.structured, whole: true }, [
         table.index,
         table.tree,
       ])
@@ -430,7 +431,7 @@ export const empty = <Row, K extends string, Q>(
 ): Keyed<Row, K, Q> => {
   const { field, structured } = keyOfSchema(schema)
   const parts = partsOf(scratch(), scratch())
-  const made = new Keyed<Row, K, Q>({ keyField: field, structured, whole: true }, parts)
+  const made = keyedOfParts<Row, K, Q>({ keyField: field, structured, whole: true }, parts)
   keyedByRows.add(made)
   return made
 }

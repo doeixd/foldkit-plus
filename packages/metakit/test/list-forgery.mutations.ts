@@ -3,6 +3,50 @@ const src = '../src'
 
 export default [
   {
+    name: 'the list constructor accepts parts from a caller',
+    edits: [
+      {
+        file: '../src/keyedList.ts',
+        find: '    if (maker !== keyedOfParts) throw new TypeError(LIST_NOT_MADE_HERE)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the table constructor vouches for any matching parts',
+    edits: [
+      {
+        file: '../src/keyedTable.ts',
+        find: 'if (new.target === KeyedTable) freeze(this)',
+        replace: 'if (new.target === KeyedTable) { freeze(this); vouchIfMade(this) }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a borrowed move makes a list',
+    edits: [
+      {
+        file: '../src/keyedList.ts',
+        find: 'move(key: unknown, index: number): Keyed<Row, K, Q> {\n    if (!isKeyed(this)) throw new TypeError(LIST_NOT_MADE_HERE)',
+        replace: 'move(key: unknown, index: number): Keyed<Row, K, Q> {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a borrowed rebuild makes a list',
+    edits: [
+      {
+        file: '../src/keyedList.ts',
+        find: 'rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {\n    if (!isKeyed(this)) throw new TypeError(LIST_NOT_MADE_HERE)',
+        replace: 'rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a value that carries the mark is a table',
     edits: [
       {
@@ -76,7 +120,7 @@ export default [
     tests,
   },
   {
-    name: 'a subclass of a keyed list is one',
+    name: 'the brand alone vouches for mismatched parts',
     edits: [
       {
         file: `${src}/keyedList.ts`,

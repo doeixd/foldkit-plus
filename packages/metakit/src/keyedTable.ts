@@ -96,9 +96,21 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
   return [index, tree]
 }
 
+/** Only the maker knows that the selector belongs to the parts. The constructor is reachable from every table. */
+export const tableFromParts = <Row = unknown, K extends string = string>(
+  field: K,
+  index: Index,
+  tree: Tree,
+  structured?: import('./keySelection.js').StructuredKey,
+): KeyedTable<Row, K> => {
+  const table = new KeyedTable<Row, K>(field, index, tree, structured)
+  vouchIfMade(table)
+  return table
+}
+
 /** A plain `KeyedTable` of `parts`, keyed as `table` is. */
 export const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
-  new KeyedTable(table.keyField, parts[0], parts[1], table.structured)
+  tableFromParts(table.keyField, parts[0], parts[1], table.structured)
 
 /**
  * How a check reads a plain `KeyedTable`; `Keyed` adds its own `replace` and
@@ -119,7 +131,7 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
 
 /**
  * Vouches for `table` (`loweredTable.ts`'s `readerOf`) where it is frozen and
- * holds an index and a tree this module made together. Only a constructor of
+ * holds an index and a tree this module made together. Only a maker of
  * the exact class calls it, after freezing the table whole, so no subclass
  * can change what the table holds after it is vouched for.
  */
@@ -152,11 +164,7 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
     // Its methods are the table module's own: no holder of a table may replace one a check calls,
     // nor change the class it reaches as `constructor`.
     if (!sealed) sealed = isFrozen(freeze(KeyedTable.prototype)) && isFrozen(freeze(KeyedTable))
-    // A subclass (`Keyed`) freezes itself once its own fields are set, and vouches then.
-    if (new.target === KeyedTable) {
-      freeze(this)
-      vouchIfMade(this)
-    }
+    if (new.target === KeyedTable) freeze(this)
   }
 
   get size(): number {
@@ -199,7 +207,7 @@ export const tableOfRows = (
 ): KeyedTable => {
   const keys = keysOfRows(by.keyField, rows, row => tableRowKey(row, by))
   const parts = partsOf(keys, rows)
-  return new KeyedTable(by.keyField, parts[0], parts[1], by.structured)
+  return tableFromParts(by.keyField, parts[0], parts[1], by.structured)
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */

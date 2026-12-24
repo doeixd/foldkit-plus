@@ -13,9 +13,9 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'new Keyed<Row, K, Q>(this, parts)',
+        find: 'keyedOfParts<Row, K, Q>(this, parts)',
         replace:
-          'new Keyed<Row, K, Q>({ keyField: this.keyField, structured: this.structured, whole: true }, parts)',
+          'keyedOfParts<Row, K, Q>({ keyField: this.keyField, structured: this.structured, whole: true }, parts)',
       },
     ],
     tests: [test],

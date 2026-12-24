@@ -83,7 +83,9 @@ export default [
   },
   {
     name: "leave a page's table unfrozen",
-    edits: [{ file: table, find: '      freeze(this)\n', replace: '' }],
+    edits: [
+      { file: table, find: '    if (new.target === KeyedTable) freeze(this)\n', replace: '' },
+    ],
     tests,
   },
   {
@@ -331,8 +333,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'return new KeyedTable(by.keyField, parts[0], parts[1], by.structured)',
-        replace: 'return new KeyedTable(by.keyField, parts[0], parts[1])',
+        find: 'return tableFromParts(by.keyField, parts[0], parts[1], by.structured)',
+        replace: 'return tableFromParts(by.keyField, parts[0], parts[1])',
       },
     ],
     tests,

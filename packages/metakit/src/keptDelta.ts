@@ -11,7 +11,8 @@ import {
   appended,
   entryAt,
   insertedAt,
-  KeyedTable,
+  type KeyedTable,
+  tableFromParts,
   ordOf,
   partsOf,
   rankOf,
@@ -94,7 +95,7 @@ const normalizeKey = <K>(key: K): K => (Object.is(key, -0) ? (0 as K) : key)
 const withParts = <Row, K extends string>(
   table: KeyedTable<Row, K>,
   parts: readonly [import('./keyedTable.js').Index, import('./keyedTable.js').Tree],
-): KeyedTable<Row, K> => new KeyedTable(table.keyField, parts[0], parts[1], table.structured)
+): KeyedTable<Row, K> => tableFromParts(table.keyField, parts[0], parts[1], table.structured)
 
 /** Apply one `RowDelta` to a persistent `KeyedTable`, returning a new `KeyedTable`. */
 export const applyDelta = <Row, K extends string>(
@@ -550,7 +551,7 @@ export const tableFromEntries = <Row, K extends string>(
 ): KeyedTable<Row, K> => {
   const keys = entries.map(([k]) => normalizeKey(k))
   const rows = entries.map(([, r]) => r)
-  return new KeyedTable(keyField, ...partsOf(keys, rows))
+  return tableFromParts(keyField, ...partsOf(keys, rows))
 }
 
 /** Look up a row by key in a `KeyedTable`, returning `Option`. */

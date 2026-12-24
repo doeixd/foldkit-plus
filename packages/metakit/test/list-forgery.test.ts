@@ -10,6 +10,8 @@ import { Arr, Eq, Expr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
+import { KeyedTable } from '../src/keyedTable.js'
+import { keyedOfParts } from '../src/keyedList.js'
 import { sameStored } from '../src/storedSame.js'
 
 const Bag = Schema.StructWithRest(Schema.Struct({}), [
@@ -104,6 +106,39 @@ it('reads a genuine list, and one that a lowered table became', () => {
   expect(Expr.evaluate(Eq.is(state.held, rows), { state: { held } })).toBe(true)
 })
 
+it('does not let the list constructor turn partial rows into a complete list', () => {
+  const part = Keyed.partial(Lines, rows)
+  const source = { keyField: 'id', whole: true }
+  expect(() => Reflect.construct(part.constructor, [source, [part.index, part.tree]])).toThrow(
+    TypeError,
+  )
+})
+
+it('does not let the table constructor relabel a partial list by a different field', () => {
+  const part = Keyed.partial(Lines, rows)
+  const Table = Object.getPrototypeOf(part.constructor)
+  const relabeled = Reflect.construct(Table, ['n', part.index, part.tree])
+  if (!(relabeled instanceof KeyedTable)) throw new Error('expected a raw table')
+  expect(Lowered.isTable(relabeled)).toBe(false)
+  expect(() => Keyed.fromTable<typeof Row.Type, 'n'>(relabeled)).toThrow(
+    /this copy of MetaKit did not make/,
+  )
+})
+
+it('does not let a borrowed list method vouch for a different receiver', () => {
+  const held = Keyed.make(Lines, [...rows, { id: 2, n: 2 }])
+  const receiver = {
+    keyField: 'n',
+    whole: true,
+    index: held.index,
+    tree: held.tree,
+    size: held.size,
+    remove: () => held,
+  }
+  expect(() => Reflect.apply(held.rebuild, receiver, [rows])).toThrow(TypeError)
+  expect(() => Reflect.apply(held.move, receiver, [1, 1])).toThrow(TypeError)
+})
+
 it('takes no subclass of a keyed list, whose methods are its own, for one', () => {
   const genuine = Schema.decodeUnknownSync(Lines)(rows)
   // cast: a caller reaches the class only as a list's constructor
@@ -113,11 +148,21 @@ it('takes no subclass of a keyed list, whose methods are its own, for one', () =
       return [{ id: 999, n: 999 }]
     }
   }
-  const lying = new Lying(genuine, [genuine.index, genuine.tree])
+  expect(() => new Lying(genuine, [genuine.index, genuine.tree])).toThrow(TypeError)
+  const lying: unknown = Object.create(Lying.prototype)
+  if (!(lying instanceof KeyedTable)) throw new Error('expected the table prototype')
   expect(Path.isHeldList(lying)).toBe(false)
   expect(Keyed.isKeyed(lying)).toBe(false)
-  // cast: the subclass is a table to the types
-  expect(() => Keyed.fromTable(lying as never)).toThrow(/this copy of MetaKit did not make/)
+  expect(() => Keyed.fromTable<typeof Row.Type, 'id'>(lying)).toThrow(
+    /this copy of MetaKit did not make/,
+  )
+})
+
+it('refuses even a list made here if its index and tree do not belong together', () => {
+  const genuine = Keyed.make(Lines, rows)
+  const other = Keyed.make(Lines, [{ id: 2, n: 1 }])
+  const mixed = keyedOfParts(genuine, [other.index, genuine.tree])
+  expect(Keyed.isKeyed(mixed)).toBe(false)
 })
 
 it('keeps a list known in part apart from the whole list of the same rows', () => {

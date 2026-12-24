@@ -22,6 +22,7 @@ import {
   insertedAt,
   insertedAtOrd,
   KeyedTable,
+  tableFromParts,
   partsOf,
   replacedAt,
   rowsNotIn,
@@ -208,17 +209,17 @@ describe('the lowered check refuses a key two rows hold, read from the rows (M1)
       rows: [line('a'), line('a')],
       size: 2,
     }
-    const forged = new KeyedTable('id', t0.index, tree)
+    const forged = tableFromParts('id', t0.index, tree)
     expect(oracleRefuses(forged)).toBe(true)
     expect(refuses(undefined, { lines: forged, total: 0 })).toBe(true)
     expect(refuses(s0, { lines: forged, total: 0 })).toBe(true)
   })
 
   it('parts the module made from keys the rows do not hold: read by the rows, as the oracle reads them', () => {
-    const swapped = new KeyedTable('id', ...partsOf(['b', 'a'], [line('a'), line('b')]))
+    const swapped = tableFromParts('id', ...partsOf(['b', 'a'], [line('a'), line('b')]))
     expect(oracleRefuses(swapped)).toBe(false)
     expect(refuses(undefined, { lines: swapped, total: 0 })).toBe(false)
-    const twice = new KeyedTable('id', ...partsOf(['x', 'y'], [keptLine('a'), keptLine('a')]))
+    const twice = tableFromParts('id', ...partsOf(['x', 'y'], [keptLine('a'), keptLine('a')]))
     expect(oracleRefuses(twice)).toBe(true)
     expect(refuses(undefined, { lines: twice, total: 0 })).toBe(true)
   })
@@ -226,18 +227,18 @@ describe('the lowered check refuses a key two rows hold, read from the rows (M1)
   it('a write whose caller broke its precondition, from a table the check trusts', () => {
     expect(refuses(undefined, s0)).toBe(false)
     // A row of a key the table holds, added under that key.
-    const added = new KeyedTable('id', ...insertedAtOrd(t0, 9, 'a', keptLine('a', 2)))
+    const added = tableFromParts('id', ...insertedAtOrd(t0, 9, 'a', keptLine('a', 2)))
     expect(oracleRefuses(added)).toBe(true)
     expect(refuses(s0, { lines: added, total: 0 })).toBe(true)
     // A row stored under its neighbour's key, whose own key another row holds.
-    const renamed = new KeyedTable('id', ...replacedAt(t0, 1, 'b', 'b', keptLine('a', 3)))
+    const renamed = tableFromParts('id', ...replacedAt(t0, 1, 'b', 'b', keptLine('a', 3)))
     expect(oracleRefuses(renamed)).toBe(true)
     expect(refuses(s0, { lines: renamed, total: 0 })).toBe(true)
     // One new row added twice under one key.
     const twice = keptLine('z')
-    const doubled = new KeyedTable(
+    const doubled = tableFromParts(
       'id',
-      ...insertedAtOrd(new KeyedTable('id', ...insertedAtOrd(t0, 9, 'z', twice)), 10, 'z', twice),
+      ...insertedAtOrd(tableFromParts('id', ...insertedAtOrd(t0, 9, 'z', twice)), 10, 'z', twice),
     )
     expect(oracleRefuses(doubled)).toBe(true)
     expect(refuses(s0, { lines: doubled, total: 0 })).toBe(true)
@@ -254,21 +255,21 @@ describe('the lowered check refuses a key two rows hold, read from the rows (M1)
     }
     let crowded = kept([line('a'), line('b')])
     for (let i = 0; i < 200 && !renumbersA(crowded); i++) {
-      crowded = new KeyedTable('id', ...insertedAt(crowded, 1, `x${i}`, keptLine(`x${i}`)))
+      crowded = tableFromParts('id', ...insertedAt(crowded, 1, `x${i}`, keptLine(`x${i}`)))
     }
     expect(renumbersA(crowded)).toBe(true)
     const before = { lines: crowded, total: 0 }
     expect(refuses(undefined, before)).toBe(false)
-    const again = new KeyedTable('id', ...insertedAt(crowded, 1, 'a', keptLine('a', 2)))
+    const again = tableFromParts('id', ...insertedAt(crowded, 1, 'a', keptLine('a', 2)))
     expect(oracleRefuses(again)).toBe(true)
     expect(refuses(before, { lines: again, total: 0 })).toBe(true)
   })
 
   it('a table whose stored keys its rows do not hold is not trusted for its keys', () => {
-    const stored = new KeyedTable('id', ...partsOf(['x', 'y'], [keptLine('a'), keptLine('b')]))
+    const stored = tableFromParts('id', ...partsOf(['x', 'y'], [keptLine('a'), keptLine('b')]))
     const before = { lines: stored, total: 0 }
     expect(refuses(undefined, before)).toBe(false)
-    const added = new KeyedTable('id', ...insertedAtOrd(stored, 9, 'a', keptLine('a', 2)))
+    const added = tableFromParts('id', ...insertedAtOrd(stored, 9, 'a', keptLine('a', 2)))
     expect(oracleRefuses(added)).toBe(true)
     expect(refuses(before, { lines: added, total: 0 })).toBe(true)
   })
@@ -279,9 +280,9 @@ describe('a table is vouched for only where its module made its parts together',
     const one = keyed('id', [line('a')])
     const two = keyed('id', [line('b')])
     expect(readerOf(one)).not.toBeUndefined()
-    expect(readerOf(new KeyedTable('id', two.index, one.tree))).toBeUndefined()
+    expect(readerOf(tableFromParts('id', two.index, one.tree))).toBeUndefined()
     const byHand = { hash: 0, keys: ['a'], ords: [0] }
-    expect(readerOf(new KeyedTable('id', byHand, one.tree))).toBeUndefined()
+    expect(readerOf(tableFromParts('id', byHand, one.tree))).toBeUndefined()
   })
 })
 
@@ -348,7 +349,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
 
   it('a table holding a key twice is refused, from before and whole', () => {
     // Stored under a key text no row reads: what the writers made before row 232.
-    const forged = new KeyedTable(
+    const forged = tableFromParts(
       made.keyField,
       ...insertedAtOrd(made, 9, 'stray', { id: 1, n: 5 }),
       made.structured,
@@ -368,7 +369,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
       { id: 1, n: 5 },
     ]
     const heldBy = (structured: KeyedTable['structured']) =>
-      new KeyedTable(made.keyField, ...partsOf(['p', 'q'], twice), structured)
+      tableFromParts(made.keyField, ...partsOf(['p', 'q'], twice), structured)
     let count = 0
     const handMade = { ...made.structured!, rowKey: () => `k${count++}` }
     const byN = Keyed.make(
@@ -394,7 +395,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
       ),
       [],
     ).structured
-    const swapped = new KeyedTable(made.keyField, made.index, made.tree, byFlag)
+    const swapped = tableFromParts(made.keyField, made.index, made.tree, byFlag)
     expect(byOracleRefuses(swapped)).toBe(false)
     expect(byRefuses(undefined, swapped)).toBe(true)
   })
@@ -413,7 +414,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
       const { default: lowered }: { readonly default: typeof compiled } = await import(
         pathToFileURL(file).href
       )
-      const doubled = new KeyedTable(
+      const doubled = tableFromParts(
         made.keyField,
         ...insertedAtOrd(made, 9, 'stray', { id: 1, n: 5 }),
         made.structured,
@@ -457,7 +458,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
       case 4: {
         // A row stored under a key text no row reads, past the last row.
         const last = list.size === 0 ? 0 : entryAt(list, list.size - 1)[0] + 1
-        return new KeyedTable(
+        return tableFromParts(
           list.keyField,
           ...insertedAtOrd(list, last, `stray${pick(3)}`, row),
           list.structured,
@@ -467,7 +468,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
         // The same row object again, under its own key, at another place.
         if (at === undefined) return list
         const last = entryAt(list, list.size - 1)[0] + 1
-        return new KeyedTable(
+        return tableFromParts(
           list.keyField,
           ...insertedAtOrd(list, last, at[1], at[2]),
           list.structured,
@@ -520,14 +521,14 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
   it('the incremental check finds the second place and refuses the key held twice', () => {
     const t0 = kept([line('a'), line('b')])
     const [, , a] = entryAt(t0, 0)
-    const doubled = new KeyedTable('id', ...insertedAtOrd(t0, 9, 'a', a))
+    const doubled = tableFromParts('id', ...insertedAtOrd(t0, 9, 'a', a))
     expect(rowsNotIn(doubled, t0)).toBeUndefined()
     expect(oracleRefuses(doubled)).toBe(true)
     expect(refuses({ lines: t0, total: 0 }, { lines: doubled, total: 0 })).toBe(true)
     // In a tree of many leaves, the first place is in a leaf both tables share.
     const big = kept(many)
     const [, key, row] = entryAt(big, 0)
-    const far = new KeyedTable('id', ...insertedAtOrd(big, 1000, key, row))
+    const far = tableFromParts('id', ...insertedAtOrd(big, 1000, key, row))
     expect(rowsNotIn(far, big)).toBeUndefined()
     expect(refuses({ lines: big, total: 0 }, { lines: far, total: 0 })).toBe(true)
   })
@@ -536,7 +537,7 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
     const t0 = kept([line('a'), line('b'), line('c')])
     const [, key, row] = entryAt(t0, 1)
     // `b` leaves its place and is put before it.
-    const moved = new KeyedTable('id', ...insertedAtOrd(remove(t0, key), 0.5, key, row))
+    const moved = tableFromParts('id', ...insertedAtOrd(remove(t0, key), 0.5, key, row))
     expect(rowsNotIn(moved, t0)).toEqual([[key, row]])
   })
 
@@ -544,10 +545,10 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
     const t0 = kept([line('a'), line('b')])
     const [ord, key, row] = entryAt(t0, 0)
     // The row of `a` stays where it was, stored under `z`, which its own key does not read.
-    const renamed = new KeyedTable('id', ...replacedAt(t0, ord, key, 'z', row))
+    const renamed = tableFromParts('id', ...replacedAt(t0, ord, key, 'z', row))
     expect(rowsNotIn(renamed, t0)).toEqual([['z', row]])
     expect(refuses({ lines: t0, total: 0 }, { lines: renamed, total: 0 })).toBe(false)
-    const again = new KeyedTable('id', ...insertedAtOrd(renamed, 9, 'a', keptLine('a', 2)))
+    const again = tableFromParts('id', ...insertedAtOrd(renamed, 9, 'a', keptLine('a', 2)))
     expect(oracleRefuses(again)).toBe(true)
     expect(refuses({ lines: renamed, total: 0 }, { lines: again, total: 0 })).toBe(true)
   })
@@ -556,10 +557,10 @@ describe('a row object held at two places is a new row (row 232, M)', () => {
     const t0 = kept([line('a'), line('b')])
     const [ord, key, row] = entryAt(t0, 0)
     // The index drops `b` while the tree keeps its row: rows unchanged, keys no longer found.
-    const lost = new KeyedTable('id', ...replacedAt(t0, ord, 'b', key, row))
+    const lost = tableFromParts('id', ...replacedAt(t0, ord, 'b', key, row))
     expect(rowsNotIn(lost, t0)).toBeUndefined()
     expect(refuses({ lines: t0, total: 0 }, { lines: lost, total: 0 })).toBe(false)
-    const again = new KeyedTable('id', ...insertedAtOrd(lost, 9, 'b', keptLine('b', 2)))
+    const again = tableFromParts('id', ...insertedAtOrd(lost, 9, 'b', keptLine('b', 2)))
     expect(oracleRefuses(again)).toBe(true)
     expect(refuses({ lines: lost, total: 0 }, { lines: again, total: 0 })).toBe(true)
   })
@@ -667,7 +668,7 @@ describe('a table holds each order key once, and a write is read place by place 
   /** The table with a second row of key `key` placed at the order key of the row at `index`. */
   const doubledAt = (table: KeyedTable, index: number, qty: number): KeyedTable => {
     const [ord, key] = entryAt(table, index)
-    return new KeyedTable('id', ...insertedAtOrd(table, ord, key, keptLine(String(key), qty)))
+    return tableFromParts('id', ...insertedAtOrd(table, ord, key, keptLine(String(key), qty)))
   }
 
   it.each([
@@ -690,13 +691,13 @@ describe('a table holds each order key once, and a write is read place by place 
   it('a table holding one order key under two keys is not trusted for its keys by the next step', () => {
     const big = kept(many)
     const [ord] = entryAt(big, 0)
-    const shared = new KeyedTable('id', ...insertedAtOrd(big, ord, 'z', keptLine('z')))
+    const shared = tableFromParts('id', ...insertedAtOrd(big, ord, 'z', keptLine('z')))
     const before = { lines: shared, total: 0 }
     // Its keys are distinct, so it passes; its order keys are not.
     expect(oracleRefuses(shared)).toBe(false)
     expect(refuses(undefined, before)).toBe(false)
     // `id0` again, past the last row: its old place, under the order key `z` holds too, is a leaf away.
-    const again = new KeyedTable('id', ...insertedAtOrd(shared, 1000, 'id0', keptLine('id0', 2)))
+    const again = tableFromParts('id', ...insertedAtOrd(shared, 1000, 'id0', keptLine('id0', 2)))
     expect(oracleRefuses(again)).toBe(true)
     expect(refuses(before, { lines: again, total: 0 })).toBe(true)
   })
@@ -706,7 +707,7 @@ describe('a table holds each order key once, and a write is read place by place 
     const s0 = { lines: t0, total: 0 }
     expect(refuses(undefined, s0)).toBe(false)
     // An order key no row holds: the leaf gains a row and a key, but no order key.
-    const overrun = new KeyedTable('id', ...replacedAt(t0, 99, 'b', 'b', bad))
+    const overrun = tableFromParts('id', ...replacedAt(t0, 99, 'b', 'b', bad))
     expect(oracleRefuses(overrun)).toBe(true)
     expect(rowsNotIn(overrun, t0)).toBeUndefined()
     expect(refuses(s0, { lines: overrun, total: 0 })).toBe(true)

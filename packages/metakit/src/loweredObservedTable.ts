@@ -8,7 +8,8 @@
 import {
   entryAt,
   isTable,
-  KeyedTable,
+  type KeyedTable,
+  tableFromParts,
   ordOf,
   partsOf,
   rankOf,
@@ -254,7 +255,7 @@ const writtenScalarKey = (row: unknown, field: string): unknown => {
 }
 
 const keyedScalar = (field: string, rows: ReadonlyArray<unknown>): KeyedTable =>
-  new KeyedTable(
+  tableFromParts(
     field,
     ...partsOf(
       keysOf(field, rows, row => writtenScalarKey(row, field)),
@@ -295,7 +296,7 @@ export const keyedStructured = <Row>(
 ): KeyedTable<Row, SelectorText> => {
   const field = selectorId(selector)
   const keys = keysOf(field, rows, row => selectedKey(selector, row))
-  return selected(new KeyedTable<Row, SelectorText>(field, ...partsOf(keys, rows)), selector)
+  return selected(tableFromParts<Row, SelectorText>(field, ...partsOf(keys, rows)), selector)
 }
 
 /**
@@ -326,7 +327,7 @@ export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): K
   const structured = prior.structured
   if (structured !== undefined) {
     const keys = keysOf(prior.keyField, rows, row => structuredRowKey(structured, row))
-    return new KeyedTable(prior.keyField, ...partsOf(keys, rows), structured)
+    return tableFromParts(prior.keyField, ...partsOf(keys, rows), structured)
   }
   const selector = selectors.get(prior)
   if (selector !== undefined) return keyedStructured(selector, rows)
@@ -730,7 +731,7 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     return {
       encodeKey: raw => structured.encode(raw),
       rowKeyOf: row => structuredRowKey(structured, row),
-      make: parts => new KeyedTable(table.keyField, parts[0], parts[1], structured),
+      make: parts => tableFromParts(table.keyField, parts[0], parts[1], structured),
     }
   }
   const selector = selectors.get(table)
@@ -738,13 +739,13 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     return {
       encodeKey: raw => canonicalKey(raw),
       rowKeyOf: row => selectedKey(selector, row),
-      make: parts => selected(new KeyedTable(table.keyField, parts[0], parts[1]), selector),
+      make: parts => selected(tableFromParts(table.keyField, parts[0], parts[1]), selector),
     }
   }
   return {
     encodeKey: scalarLookupKey,
     rowKeyOf: row => writtenScalarKey(row, table.keyField),
-    make: parts => new KeyedTable(table.keyField, parts[0], parts[1]),
+    make: parts => tableFromParts(table.keyField, parts[0], parts[1]),
   }
 }
 
