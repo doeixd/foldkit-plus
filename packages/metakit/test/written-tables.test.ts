@@ -15,6 +15,7 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { appendKeyed, keyed, rekeyed, remove, replace } from '@doeixd/metakit/lowered'
+import { keyedStructured } from '@doeixd/metakit/lowered/observed'
 import { checkOf } from '../src/checkOf.js'
 import { assoc, type Change, changes, dissoc, hashOf, indexed } from '../src/keyedIndex.js'
 import {
@@ -29,6 +30,7 @@ import {
   type Tree,
 } from '../src/keyedTable.js'
 import { written } from '../src/loweredWritten.js'
+import { indexedBy } from '../src/loweredSelector.js'
 import { readerOf, TableId } from '../src/loweredTable.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
@@ -128,6 +130,11 @@ const oracleRefuses = (lines: KeyedTable, total = 0): boolean => {
 /** Rows of 70, so the tree has inner nodes. */
 const many = Array.from({ length: 70 }, (_, i) => line(`id${i}`))
 
+const expectTable = (value: unknown): KeyedTable => {
+  if (!(value instanceof KeyedTable)) throw new Error('expected the write to keep its index')
+  return value
+}
+
 describe("a keyed list's table is frozen whole when made (H1, H2)", () => {
   it('a list a step left cannot have a row of its tree replaced, and its reads agree', () => {
     const first = Transition.step(SetTotal, { lines: Keyed.make(Lines, many), total: 0 }, { b: 1 })
@@ -148,7 +155,7 @@ describe("a keyed list's table is frozen whole when made (H1, H2)", () => {
 
   it("a page's table, and each table a write makes of it, is frozen whole", () => {
     const made = keyed('id', many)
-    const written = replace(made, 'id5', line('id5', 2))
+    const written = expectTable(replace(made, 'id5', line('id5', 2)))
     for (const table of [made, written]) {
       expect(frozenWhole(table)).toBe(true)
       expect(Reflect.set(nodes(table.tree)[0]!, 'size', 0)).toBe(false)
@@ -315,10 +322,15 @@ const ByRows = Arr.keyed(
 )
 const ByState = Schema.Struct({ rows: ByRows, x: Schema.Int })
 const byCheck = Option.getOrThrow(portableCheck(checkOf(ByState)))
-const byRefuses = (before: unknown, rows: KeyedTable): boolean =>
+type PageRows = KeyedTable | ReadonlyArray<unknown>
+const pageRows = (result: unknown): PageRows =>
+  Array.isArray(result) ? result : expectTable(result)
+const byRefuses = (before: unknown, rows: PageRows): boolean =>
   !written([[byCheck, []]], settled([[byCheck, []]], before), { rows, x: 0 }, []).ok
-const byOracleRefuses = (rows: KeyedTable): boolean =>
-  Result.isFailure(checkerOf(ByState)({ rows: Keyed.fromTable(rows), x: 0 }))
+const byOracleRefuses = (rows: PageRows): boolean =>
+  Result.isFailure(
+    checkerOf(ByState)({ rows: rows instanceof KeyedTable ? Keyed.fromTable(rows) : rows, x: 0 }),
+  )
 
 describe('a Key.by list on the lowered side (row 232, H)', () => {
   const made = Keyed.make(ByRows, [
@@ -326,25 +338,47 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
     { id: 2, n: 0 },
   ])
   const start = { rows: made, x: 0 }
+  const selector = { tuple: ['id'] } as const
+  const sources = [made, keyedStructured(selector, made.toArray())]
   const duplicateKey = expect.objectContaining({ reason: 'duplicate-key' })
 
   it("the lowered writers read a row's key by the declaration and keep it", () => {
-    expect(() => appendKeyed(made, { id: 1, n: 5 })).toThrow(duplicateKey)
-    const added = appendKeyed(made, { id: 3, n: 5 }) as KeyedTable
-    expect(added.structured).toBe(made.structured)
-    expect(byOracleRefuses(added)).toBe(false)
-    expect(byRefuses(start, added)).toBe(false)
-    const [, held] = entryAt(made, 0)
-    expect(() => replace(made, held, { id: 2, n: 1 })).toThrow(duplicateKey)
-    expect(replace(made, held, { id: 1, n: 9 }).structured).toBe(made.structured)
-    expect(remove(made, held).structured).toBe(made.structured)
-    expect(() =>
-      rekeyed(made, [
-        { id: 4, n: 0 },
-        { id: 4, n: 1 },
-      ]),
-    ).toThrow(duplicateKey)
-    expect((rekeyed(made, [{ id: 4, n: 0 }]) as KeyedTable).structured).toBe(made.structured)
+    for (const source of sources) {
+      const added = expectTable(appendKeyed(source, { id: 3, n: 5 }))
+      if (source === made) {
+        expect(byOracleRefuses(added)).toBe(false)
+        expect(byRefuses(start, added)).toBe(false)
+      }
+      const [, held] = entryAt(source, 0)
+      for (const result of [
+        added,
+        expectTable(replace(source, held, { id: 1, n: 9 })),
+        remove(source, held),
+        expectTable(rekeyed(source, [{ id: 4, n: 0 }])),
+      ]) {
+        expect(result.structured).toBe(source.structured)
+        expect(indexedBy(result, selector)).toBe(true)
+      }
+    }
+  })
+
+  it('keeps both rows in a term but refuses a repeated key in storage', () => {
+    const repeated = { id: 2, n: 1 }
+    const rows = made.toArray()
+    const duplicates = [repeated, rows[1]!]
+    for (const source of sources) {
+      const [, held] = entryAt(source, 0)
+      for (const [term, expected, strict] of [
+        [appendKeyed(source, repeated), [...rows, repeated], made.append(repeated)],
+        [replace(source, held, repeated), duplicates, made.replace(held, repeated)],
+        [rekeyed(source, duplicates), duplicates, made.rebuild(duplicates)],
+      ] as const) {
+        expect(term).toStrictEqual(expected)
+        expect(strict).toEqual(duplicateKey)
+        expect(byRefuses(start, pageRows(term))).toBe(true)
+        expect(byOracleRefuses(pageRows(term))).toBe(true)
+      }
+    }
   })
 
   it('a table holding a key twice is refused, from before and whole', () => {
@@ -439,22 +473,24 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
   })
 
   /** A write a page's lowered step or a caller could make of a `Key.by` list. */
-  const pageWrite = (gen: () => number, list: KeyedTable): KeyedTable => {
+  const pageWrite = (gen: () => number, list: KeyedTable): PageRows => {
     const pick = (n: number) => Math.floor(gen() * n)
     const row = { id: pick(6), n: pick(3) === 0 ? 0.5 : pick(3) }
     const at = list.size === 0 ? undefined : entryAt(list, pick(list.size))
     switch (pick(6)) {
       case 0:
-        return appendKeyed(list, row) as KeyedTable
+        return pageRows(appendKeyed(list, row))
       case 1:
         return at === undefined ? list : replace(list, at[1], row)
       case 2:
         return at === undefined ? list : remove(list, at[1])
-      case 3:
-        return rekeyed(
+      case 3: {
+        const result = rekeyed(
           list,
           list.toArray().filter(() => pick(3) > 0),
-        ) as KeyedTable
+        )
+        return pageRows(result)
+      }
       case 4: {
         // A row stored under a key text no row reads, past the last row.
         const last = list.size === 0 ? 0 : entryAt(list, list.size - 1)[0] + 1
@@ -495,19 +531,16 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
           Array.from({ length: Math.floor(gen() * 40) }, (_, id) => ({ id: id + 10, n: 0 })),
         )
         for (let step = 0; step < 12; step++) {
-          let next: KeyedTable
-          try {
-            next = pageWrite(gen, rows)
-          } catch {
-            continue
-          }
+          const next = pageWrite(gen, rows)
           const oracle = byOracleRefuses(next)
           const before = gen() < 0.25 ? undefined : { rows, x: 0 }
           if (byRefuses(before, next) !== oracle)
-            disagreements.push(`${JSON.stringify(next.toArray())}: oracle refuses ${oracle}`)
+            disagreements.push(
+              `${JSON.stringify(next instanceof KeyedTable ? next.toArray() : next)}: oracle refuses ${oracle}`,
+            )
           if (!oracle) {
             admitted++
-            rows = next
+            rows = expectTable(next)
           }
         }
       }
@@ -588,7 +621,7 @@ describe('a write to a table built by hand is not vouched for (row 232)', () => 
     }
     // Its constructor reaches any page through a table it holds, with no import.
     const forged: KeyedTable = Reflect.construct(made.constructor, ['id', made.index, tree])
-    const written = replace(forged, 'id60', line('id60', 2))
+    const written = expectTable(replace(forged, 'id60', line('id60', 2)))
     expect(readerOf(written)).toBeUndefined()
     const state = { lines: written, total: 0 }
     expect(refuses(undefined, state)).toBe(false)

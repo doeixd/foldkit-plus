@@ -7,6 +7,7 @@ import * as Lowered from '@doeixd/metakit/lowered'
 import { keyedStructured } from '@doeixd/metakit/lowered/observed'
 import { appendOp } from '../src/ops/arrOps.js'
 import { readerOf } from '../src/loweredTable.js'
+import { pageEdit } from '../src/loweredRefusal.js'
 
 const Lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
 const a = { id: 7 }
@@ -31,14 +32,21 @@ it('appends through the table maker in evaluation and on a page', () => {
   }
 })
 
-it('reports duplicate keys in the refusal language of the caller', () => {
+it('keeps both rows of a duplicate key in an append term', () => {
   for (const lines of tables) {
-    expect(appendOp.evaluate([lines, a])).toMatchObject({ reason: 'duplicate-key' })
+    expect(appendOp.evaluate([lines, a])).toEqual([a, a])
     for (const append of [Lowered.append, Lowered.appendKeyed]) {
-      expect(() => append(lines, a)).toThrow(Lowered.Refusal)
-      expect(() => append(lines, a)).toThrow(expect.objectContaining({ reason: 'duplicate-key' }))
+      expect(append(lines, a)).toEqual([a, a])
     }
   }
+})
+
+it('translates a strict storage refusal into the page language', () => {
+  const list = Keyed.make(Lines, [a])
+  const reader = readerOf(list)!
+  const store = () => pageEdit(reader, () => reader.append(list, a))
+  expect(store).toThrow(Lowered.Refusal)
+  expect(store).toThrow(expect.objectContaining({ at: 'keyed', reason: 'duplicate-key' }))
 })
 
 it('appends to explicitly keyed rows without deriving a new key', () => {

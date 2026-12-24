@@ -281,7 +281,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
   const Box = Schema.Struct({ items: Items, label: Text.wellFormed })
   const State = Schema.Struct({ x: Schema.Int, box: Box, dyn: Schema.Unknown })
 
-  it('refuses duplicate keys in emitted Rec.make in lowered JS with zero writes', async () => {
+  it('emits the rows of a Rec.make whose repeated key prevents indexing', async () => {
     const T = Transition.make({
       state: State,
       input: Schema.Struct({ n: Schema.Int }),
@@ -310,20 +310,24 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     const rIn = compiled(s0, { n: 5 })
     const rOut = lowered(s0, { n: 5 })
 
-    expect(Result.isFailure(rStep)).toBe(true)
-    expect(rIn.ok).toBe(false)
-    expect(rOut.ok).toBe(false)
-    if (!rIn.ok && !rOut.ok) {
-      expect(rOut.why._tag).toBe('Evaluation')
-      expect(rIn.why._tag).toBe('Evaluation')
-      if (rOut.why._tag === 'Evaluation' && rIn.why._tag === 'Evaluation') {
-        expect(rOut.why.refusal.reason).toBe('duplicate-key')
-        expect(rOut.why.refusal.reason).toBe(rIn.why.refusal.reason)
-      }
-    }
+    const emitted = [
+      {
+        _tag: 'BoxBuilt',
+        box: {
+          items: [
+            { id: 'a', v: 1 },
+            { id: 'a', v: 2 },
+          ],
+          label: 'hi',
+        },
+      },
+    ]
+    expect(Result.isSuccess(rStep) && rStep.success.emitted).toEqual(emitted)
+    expect(rIn.ok && rIn.emitted).toEqual(emitted)
+    expect(rOut.ok && rOut.emitted).toEqual(emitted)
   })
 
-  it('refuses duplicate keys in guarded Rec.make with GuardRefused in lowered JS', async () => {
+  it("a repeated key in a guard's record cannot refuse the guard", async () => {
     const T = Transition.make({
       state: State,
       input: Schema.Struct({ n: Schema.Int }),
@@ -347,16 +351,8 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
 
     const rIn = compiled(s0, { n: 5 })
     const rOut = lowered(s0, { n: 5 })
-    expect(rIn.ok).toBe(false)
-    expect(rOut.ok).toBe(false)
-    if (!rIn.ok && !rOut.ok) {
-      expect(rOut.why._tag).toBe('GuardRefused')
-      expect(rIn.why._tag).toBe('GuardRefused')
-      if (rOut.why._tag === 'GuardRefused' && rIn.why._tag === 'GuardRefused') {
-        expect(rOut.why.refusal.reason).toBe('duplicate-key')
-        expect(rOut.why.refusal.reason).toBe(rIn.why.refusal.reason)
-      }
-    }
+    expect(rIn.ok && rIn.state.x).toBe(5)
+    expect(rOut.ok && rOut.state.x).toBe(5)
   })
 
   it('holds valid Rec.make keyed fields as KeyedTable in emits and Schema.Unknown writes', async () => {
@@ -452,7 +448,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
       }
     }
 
-    // Duplicate `id` when re-keying from a `v`-keyed table must refuse in both.
+    // The term keeps the rows when its own index cannot represent them.
     const sDupId = {
       other: Lowered.keyed('v', [
         { id: 'same', v: 1 },
@@ -462,11 +458,16 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     }
     const rDupIn = compiled(sDupId, { useNull: false })
     const rDupOut = lowered(sDupId, { useNull: false })
-    expect(rDupIn.ok).toBe(false)
-    expect(rDupOut.ok).toBe(false)
+    const rows = sDupId.other.toArray()
+    expect(rDupIn.ok && rDupIn.emitted).toEqual([
+      { _tag: 'OptBuilt', box: { items: Option.some(rows), label: 'ok' } },
+    ])
+    expect(rDupOut.ok && rDupOut.emitted).toEqual([
+      { _tag: 'OptBuilt', box: { items: { _tag: 'Some', value: rows }, label: 'ok' } },
+    ])
   })
 
-  it('refuses structured-keyed Rec.make fields with LowerUnsupportedError', () => {
+  it('prints the declaration of a structured-keyed Rec.make field', async () => {
     const StructItems = Arr.keyed(
       Item,
       Key.by(i => [i.id, i.v]),
@@ -483,7 +484,12 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
         }),
       ],
     })
-    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
+    const compiled = Compile.transition(T)
+    const { fn: lowered } = await printed(compiled)
+    for (const run of [compiled, lowered]) {
+      const result = run({ x: 0 }, {})
+      expect(result.ok && result.emitted[0]!.box.items.toArray()).toEqual([{ id: 'a', v: 1 }])
+    }
   })
 
   it('refuses Option-keyed Rec.make fields with LowerUnsupportedError', () => {

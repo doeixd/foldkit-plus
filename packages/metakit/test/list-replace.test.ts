@@ -29,7 +29,8 @@ it('changes the correct index entry when replacing by position or key', () => {
       expect(Kept.tableGet(result, newKey)).toEqual(Option.some(c))
     }
     expect(withOp.evaluate([list, 0, a])).toBe(list)
-    expect(withOp.evaluate([list, 0, b])).toMatchObject({ reason: 'duplicate-key' })
+    expect(withOp.evaluate([list, 0, b])).toEqual([b, b])
+    expect(Lowered.replace(list, oldKey, b)).toEqual([b, b])
     expect(list.toArray()).toEqual(rows)
   }
 })

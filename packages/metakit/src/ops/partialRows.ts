@@ -11,7 +11,7 @@ import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
 import { isTable } from '../loweredTable.js'
 import { readHeld } from '../nodeText.js'
-import { foldList, isRecord, partialListAt, pinnedAt, readable } from '../pathStore.js'
+import { isRecord, partialListAt, pinnedAt, readable } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
 import { readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
@@ -101,7 +101,6 @@ export const partialRows = <T>(
   reader: Node.RowsReader<T>,
   lookup: (path: Node.PathNode) => Option.Option<unknown>,
   foreign?: Authentic<Node.ForeignImplementations>,
-  writes = false,
   pinnable = false,
 ): T => {
   const sourceNode = Node.rowsSource(rows.over)
@@ -207,16 +206,12 @@ export const partialRows = <T>(
         rows.fold.id === 'patch' ||
         ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
       if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
-      const result =
-        writes && Option.isSome(sourceValue)
-          ? foldList(sourceValue.value, elements, combined)
-          : combined
       const normalized =
         (rows.fold.id === 'find' || rows.fold.id === 'the') &&
         Option.isNone(rows.value) &&
-        !Node.isRefusal(result)
-          ? readHeld(result)
-          : result
+        !Node.isRefusal(combined)
+          ? readHeld(combined)
+          : combined
       return reader.value(normalized)
     }
   }

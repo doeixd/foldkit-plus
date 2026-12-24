@@ -28,12 +28,14 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { Arr, Expr, Node, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { coreOps, same } from '@doeixd/metakit/build'
+import { coreArity, coreOps, same } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Kept from '@doeixd/metakit/kept'
 import * as Language from '@doeixd/metakit/language'
 import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
+import { readSegments } from '../../src/ops/eval.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { isHeldList, rowsOf } from '../../src/pathStore.js'
 import { isPlainObject } from '../../src/platform.js'
@@ -381,7 +383,15 @@ const placeFrom = (
   sourcePool: ReadonlyArray<unknown>,
   hole: unknown,
 ): ReadonlyArray<ReadonlyArray<unknown>> => {
-  const out: Array<ReadonlyArray<unknown>> = [[hole], [[hole]], [{ k: hole }]]
+  const out: Array<ReadonlyArray<unknown>> = [
+    [hole],
+    [[hole]],
+    [{ k: hole }],
+    [hole, 'id', 1, 1],
+    [1, hole, 1, 1],
+    [1, 1, hole, 1],
+    [1, 1, 1, hole],
+  ]
   for (const other of sourcePool) {
     out.push([hole, other], [other, hole], [[hole], other], [other, [hole]])
     for (const third of sourcePool.slice(0, 2))
@@ -392,29 +402,7 @@ const placeFrom = (
 
 const place = (hole: unknown): ReadonlyArray<ReadonlyArray<unknown>> => placeFrom(pool, hole)
 
-/** Minimum valid argument count for core operators whose JS implementation requires all operands. */
-const minArity: Readonly<Partial<Record<Node.CoreOpId, number>>> = {
-  'null.coalesce': 2,
-  'num.add': 2,
-  'num.sub': 2,
-  'num.mul': 2,
-  'num.div': 2,
-  'arr.with': 3,
-  'arr.move': 3,
-}
-
-const run = (op: Node.Op, args: ReadonlyArray<unknown>): Answer => {
-  try {
-    return { kind: 'value', value: Node.apply(op, args) }
-  } catch (error) {
-    return {
-      kind: 'value',
-      value: `threw: ${error instanceof Error ? error.message : String(error)}`,
-    }
-  }
-}
-
-const ops = Object.values(coreOps)
+const run = (op: Node.Op, args: ReadonlyArray<unknown>): Answer => value(Node.apply(op, args))
 
 const found = (reader: string, label: string, at: unknown, want: Answer, got: Answer): Found => ({
   reader,
@@ -523,7 +511,10 @@ const askPair = (
   if (seen.has(key)) return
   const lefts = place(left)
   const rights = place(right)
-  const at = lefts.findIndex((args, index) => !compare1(run(op, args), run(op, rights[index]!)))
+  const at = lefts.findIndex(
+    (args, index) =>
+      args.length >= coreArity[op.id] && !compare1(run(op, args), run(op, rights[index]!)),
+  )
   bump(result.answers, 'congruence')
   if (at === -1) return
   seen.add(key)
@@ -558,7 +549,7 @@ const congruence = (result: Tally, all: ReadonlyArray<State>): void => {
       const whole = referenceEval(typedRead(Held, read.segments), state.held)
       if (Node.isRefusal(whole)) continue
       for (const pair of pairsOf(whole))
-        for (const op of ops)
+        for (const op of operators)
           askPair(
             result,
             seen,
@@ -573,7 +564,7 @@ const congruence = (result: Tally, all: ReadonlyArray<State>): void => {
     const held = referenceEval(typedRead(Held, ['lines']), state.held)
     const rows = referenceEval(plainLinesNode, state.plain)
     if (!Node.isRefusal(held) && !Node.isRefusal(rows) && same(held, rows))
-      for (const op of ops)
+      for (const op of operators)
         askPair(
           result,
           seen,
@@ -628,7 +619,7 @@ const congruence = (result: Tally, all: ReadonlyArray<State>): void => {
   ]
   for (const pair of h3Pairs) {
     if (!same(pair.left, pair.right)) continue
-    for (const op of ops)
+    for (const op of operators)
       askPair(result, seen, `${op.id} | ${pair.name}`, op, pair.name, pair.left, pair.right)
   }
 }
@@ -986,9 +977,9 @@ const logicalAnswers = async (result: Tally, all: ReadonlyArray<State>): Promise
   const seenOp = new Set<string>()
   for (const operand of logicalOperands) {
     const lists = placeFrom(logicalPool, operand)
-    for (const op of ops) {
+    for (const op of operators) {
       if (seenOp.has(op.id)) continue
-      const need = minArity[op.id as Node.CoreOpId] ?? 1
+      const need = coreArity[op.id]
       for (const args of lists) {
         if (args.length < need) continue
         const got = run(op, args)
@@ -1208,25 +1199,53 @@ const partsOfValue = async (result: Tally, all: ReadonlyArray<State>): Promise<v
 // ---------------------------------------------------------------------------
 // Law 4: an index changes no answer (H2)
 
-const listOps: ReadonlyArray<Node.CoreOpId> = [
-  'arr.count',
-  'arr.isEmpty',
-  'arr.has',
-  'arr.at',
-  'arr.append',
-  'arr.with',
-  'arr.move',
-  'arr.include',
-  'arr.exclude',
-  'eq.in',
-  'eq.among',
-  'eq.is',
-  'eq.equals',
-  'set.union',
-  'set.intersect',
-  'set.difference',
-  'rec.make',
-]
+type ListOp = Extract<
+  Node.CoreOpId,
+  `arr.${string}` | `set.${string}` | `eq.${string}` | 'rec.make'
+>
+
+const first = { id: 1 }
+const second = { id: 2 }
+const rows = [first, second]
+const records = { rows, held: Keyed.make(Lines, rows) }
+const numbers = {
+  rows: [3, 1],
+  held: Kept.tableFromEntries('position', [
+    [0, 3],
+    [1, 1],
+  ]),
+}
+
+/** A pair of identical refusals cannot stand in for a successful operation. */
+const witnesses: Record<
+  ListOp,
+  readonly [
+    fixture: { readonly rows: ReadonlyArray<unknown>; readonly held: Keyed.KeyedTable },
+    args: (list: unknown) => ReadonlyArray<unknown>,
+    expected: unknown,
+  ]
+> = {
+  'arr.count': [records, list => [list], 2],
+  'arr.isEmpty': [records, list => [list], false],
+  'arr.has': [numbers, list => [list, 1], true],
+  'arr.at': [records, list => [list, 1], second],
+  'arr.append': [records, list => [list, first], [first, second, first]],
+  'arr.with': [records, list => [list, 1, first], [first, first]],
+  'arr.move': [records, list => [list, 'id', 1, 1], [second, first]],
+  'arr.include': [numbers, list => [list, 2], [1, 2, 3]],
+  'arr.exclude': [numbers, list => [list, 1], [3]],
+  'eq.in': [numbers, list => [1, list], true],
+  'eq.among': [numbers, list => [1, list], true],
+  'eq.is': [records, list => [list, rows], true],
+  'eq.equals': [records, list => [rows, list], true],
+  'set.union': [numbers, list => [list, [2, 3]], [1, 2, 3]],
+  'set.intersect': [numbers, list => [[2, 3], list], [3]],
+  'set.difference': [numbers, list => [list, [2, 3]], [1]],
+  'rec.make': [{ rows: [], held: Keyed.empty(Lines) }, list => [list], {}],
+}
+
+const isListOp = (id: Node.CoreOpId): id is ListOp => Object.hasOwn(witnesses, id)
+const listOps = operators.map(op => op.id).filter(isListOp)
 
 const indexTransparent = (result: Tally): void => {
   const reader = 'an index changes no answer'
@@ -1236,8 +1255,37 @@ const indexTransparent = (result: Tally): void => {
   }> = [
     { label: 'empty keyed', list: Keyed.empty(Lines) },
     { label: 'single row keyed', list: Keyed.make(Lines, [{ id: 1 }]) },
-    { label: 'two row keyed', list: Keyed.make(Lines, [{ id: 1 }, { id: 2 }]) },
+    { label: 'two row keyed', list: records.held },
   ]
+  const partials = [[], rows].map(known => ({ lines: Keyed.partial(Lines, known) }))
+  const expectPartial = (label: string, env: unknown, answer: unknown) => {
+    bump(result.answers, reader)
+    if (!Node.isRefusal(answer) || answer.reason !== 'unsupported' || answer.at !== 'path')
+      result.found.push(found(reader, label, env, value('unsupported at path'), value(answer)))
+  }
+  // The public evaluator snapshots its input first. Also exercise the path
+  // reader without that earlier rejection, as a trusted caller can.
+  const segments = ['lines']
+  for (const env of partials)
+    expectPartial('direct partial read', env, readSegments(env, segments, undefined, []))
+  const path = typedRead(Held, segments)
+  for (const id of listOps) {
+    const [fixture, args, expected] = witnesses[id]
+    for (const list of [fixture.held, fixture.rows]) {
+      const inputs = args(list)
+      if (inputs.length !== coreArity[id]) throw new Error(`wrong arity for ${id}`)
+      const answer = run(coreOps[id], inputs)
+      bump(result.answers, reader)
+      if (!compare1(value(expected), answer))
+        result.found.push(found(reader, `${id} success`, inputs, value(expected), answer))
+    }
+    // Completeness is checked at the path, before a primitive sees its arguments.
+    const term = call(
+      id,
+      ...args(path).map(arg => (arg === path ? path : Node.Lit({ value: arg }))),
+    )
+    for (const env of partials) expectPartial(`${id} partial`, env, referenceEval(term, env))
+  }
   const argPool: ReadonlyArray<unknown> = [1, null, { id: 1 }, { id: 99 }, 0, [{ id: 1 }]]
   const seen = new Set<string>()
 
@@ -1274,9 +1322,14 @@ const indexTransparent = (result: Tally): void => {
         },
         { label: `${opId}(list, 0, 1)`, keyedArgs: [k, 0, 1], rowsArgs: [rows, 0, 1] },
         { label: `${opId}(list, 0, null)`, keyedArgs: [k, 0, null], rowsArgs: [rows, 0, null] },
+        {
+          label: `${opId}(list, id, 1, 1)`,
+          keyedArgs: [k, 'id', 1, 1],
+          rowsArgs: [rows, 'id', 1, 1],
+        },
       )
 
-      const need = minArity[opId] ?? 1
+      const need = coreArity[opId]
       for (const pair of argPairs) {
         if (pair.keyedArgs.length < need) continue
         bump(result.answers, reader)

@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '    if (inner !== descriptor.value) changes.push([key, inner])\n',
-        replace: '',
+        find: 'const next = visit(field.value)',
+        replace: 'const next = field.value',
       },
     ],
     tests: ['packages/metakit/test/transition-list-of-keyed.test.ts'],

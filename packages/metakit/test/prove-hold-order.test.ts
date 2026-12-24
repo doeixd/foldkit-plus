@@ -129,18 +129,11 @@ describe('the keyed destination holds fields after the record constructor', () =
       })
       const before = Schema.decodeUnknownSync(Ledger)({ lines: duplicate ? [held] : [] })
       const stepped = Transition.run(append, before, { take: true, other: held, amounts: null })
-      expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe(
-        duplicate ? 'Evaluation' : 'Invalid',
-      )
+      expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
       const verdict = await Effect.runPromise(Prove.transition(Ledger, append))
       if (mode === 'computed') {
         expectUnknown(verdict, 'different constructor and destination holds', {
           kind: 'unsupported',
-        })
-      } else if (duplicate) {
-        expect(verdict).toMatchObject({
-          _tag: 'Unknown',
-          obligation: { value: { kind: 'unreplayed' } },
         })
       } else {
         expect(verdict._tag).toBe('False')
@@ -172,10 +165,12 @@ const step = (appendFirst: boolean) =>
 describe('a successful keyed hold constrains only later writes', () => {
   it('cannot prove an earlier null safe from a later duplicate refusal', async () => {
     const verdict = await Effect.runPromise(Prove.transition(State, step(false)))
-    // Until duplicate refusal moves from evaluation to Hold, replay cannot refute this step.
-    expect(verdict).toMatchObject({
-      _tag: 'Unknown',
-      obligation: { value: { kind: 'unreplayed' } },
+    expect(verdict._tag).toBe('False')
+    const start = Schema.decodeUnknownSync(State)({ lines: [{ id: 1 }], x: 0 })
+    const result = Transition.run(step(false), start, { row: { id: 1 } })
+    expect(Result.isFailure(result) && result.failure.why).toMatchObject({
+      _tag: 'Invalid',
+      origin: { target: ['x'] },
     })
   }, 30_000)
 
@@ -209,15 +204,14 @@ describe('a successful keyed hold constrains only later writes', () => {
         ],
         ensures: ({ next }) => Eq.is(Arr.count(next.lines), 2),
       })
+      const start = Schema.decodeUnknownSync(Ledger)({ lines: [{ id: 1, amount: 2 }] })
+      const result = Transition.run(append, start, { row: { id: duplicate ? 1 : 2, amount: null } })
+      expect(Result.isFailure(result) && result.failure.why).toMatchObject({
+        _tag: 'Invalid',
+        origin: { target: ['lines'] },
+      })
       const verdict = await Effect.runPromise(Prove.transition(Ledger, append))
-      if (duplicate) {
-        expect(verdict).toMatchObject({
-          _tag: 'Unknown',
-          obligation: { value: { kind: 'unreplayed' } },
-        })
-      } else {
-        expect(verdict._tag).toBe('False')
-      }
+      expect(verdict._tag).toBe('False')
     },
     30_000,
   )

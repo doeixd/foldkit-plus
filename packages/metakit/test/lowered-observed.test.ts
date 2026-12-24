@@ -19,7 +19,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { cart, LineMachine, Lines } from './support/eachRows.js'
 import { CartMachine, idle } from './support/messagesCart.js'
-import { loweredLeaves, loweredOrder } from './support/loweredRuntime.js'
+import { loweredLeaves, loweredOrder, observedModules } from './support/loweredRuntime.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -943,14 +943,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
         '<stdin>',
         ...loweredLeaves.filter(name => !loweredOrder.includes(name)).map(name => `src/${name}.ts`),
         'src/loadables.ts',
-        'src/loweredBase.ts',
-        'src/loweredKey.ts',
-        'src/loweredObserved.ts',
-        'src/loweredObservedTable.ts',
-        'src/loweredOption.ts',
-        'src/loweredRefusal.ts',
-        'src/loweredScreen.ts',
-        'src/loweredTable.ts',
+        ...observedModules.map(name => `src/${name}.ts`),
       ].sort(),
     )
   })

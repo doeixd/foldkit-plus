@@ -7,6 +7,9 @@ import { Absent } from './absent.js'
 import type { AbsenceForms, AbsentWrite } from './absenceWrite.js'
 import { hasOwn, same, seen, type Seen } from './platform.js'
 
+/** A term may lose its index. A place requires the declared index. */
+export type HoldPhase = 'term' | 'place'
+
 declare const heldThere: unique symbol
 
 /** A value a place held, `undefined` and `null` among them: made by `heldBefore` alone. */

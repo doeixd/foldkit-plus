@@ -21,9 +21,9 @@ export default [
     name: 'move moves only the first match',
     edits: [
       {
-        file: '../src/ops/arrOps.ts',
-        find: 'if (normCand === normKey) {',
-        replace: 'if (normCand === normKey && matched.length === 0) {',
+        file: '../src/loweredTable.ts',
+        find: 'add(match ? matched : rest, i)',
+        replace: 'add(match && matched.length === 0 ? matched : rest, i)',
       },
     ],
     tests: own,
@@ -32,9 +32,9 @@ export default [
     name: 'move does not clamp a negative index to 0',
     edits: [
       {
-        file: '../src/ops/arrOps.ts',
-        find: 'Math.max(0, Math.min(rest.length, toIndex))',
-        replace: 'Math.min(rest.length, toIndex)',
+        file: '../src/loweredTable.ts',
+        find: 'max(0, min(rest.length, target))',
+        replace: 'min(rest.length, target)',
       },
     ],
     tests: own,

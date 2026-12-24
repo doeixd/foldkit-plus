@@ -17,6 +17,7 @@ import { type OptionRead, plainOption } from './plainOption.js'
 import {
   absenceOver,
   type Before,
+  type HoldPhase,
   elementsBefore,
   fieldBefore,
   heldBefore,
@@ -36,6 +37,7 @@ import {
   put,
   same as objectIs,
 } from './platform.js'
+import type { SelectorShape } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
 
 const deleteOwn = Reflect.deleteProperty // at load
@@ -82,14 +84,17 @@ export type PlanOf<K> =
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<PlanOf<K>> }
 
 /** A keyed list's place in a plan: the field its rows are found by, and the plan of each row. */
-export interface KeyedPlan {
+export interface KeyedPlan<Field extends string | SelectorShape = string | SelectorShape> {
   readonly _tag: 'Keyed'
-  readonly field: string
-  readonly row?: Plan | undefined
+  readonly field: Field
+  readonly row?: PlanOf<KeyedPlan<Field>> | undefined
 }
 
 /** Where a written value holds keyed lists or plain `Option`s, as `writeHolds.ts` plans it and a lowering prints it; `holdKeyed` holds it. */
 export type Plan = PlanOf<KeyedPlan>
+
+/** A plan whose keyed lists all use a scalar field, including nested rows. */
+export type FieldPlan = PlanOf<KeyedPlan<string>>
 
 /** A plan that holds no keyed list anywhere, which `hold` takes. */
 export type UnkeyedPlan = PlanOf<never>
@@ -109,6 +114,7 @@ export interface KeyedHolding {
     state: unknown,
     holdAt: HoldAt,
     effect: EffectOptions | undefined,
+    phase: HoldPhase,
   ) => unknown
 }
 
@@ -214,6 +220,7 @@ const absenceHeld = (
 }
 
 const holdAt = (
+  phase: HoldPhase,
   keyed: KeyedHolding | undefined,
   effect: EffectOptions | undefined,
   value: unknown,
@@ -227,7 +234,7 @@ const holdAt = (
         ? absenceHeld(plan, before, effect)
         : plan.inner === undefined
           ? value
-          : holdAt(keyed, effect, value, plan.inner, before, state)
+          : holdAt(phase, keyed, effect, value, plan.inner, before, state)
     case 'Option': {
       if (value === undefined) return undefined
       const stood = readOpt(before, effect)
@@ -243,7 +250,7 @@ const holdAt = (
       const kept =
         plan.inner === undefined || raw === null
           ? raw
-          : holdAt(keyed, effect, raw, plan.inner, inner, state)
+          : holdAt(phase, keyed, effect, raw, plan.inner, inner, state)
       if (inner !== NothingStood && objectIs(inner, kept)) return before
       return asGiven && objectIs(raw, kept) ? value : makeSome(kept, effect)
     }
@@ -253,8 +260,9 @@ const holdAt = (
         plan,
         before,
         state,
-        (v, p, stood, st) => holdAt(keyed, effect, v, p, stood, st),
+        (v, p, stood, st) => holdAt(phase, keyed, effect, v, p, stood, st),
         effect,
+        phase,
       )
     case 'Array': {
       const rows = rowsToHold(value)
@@ -275,7 +283,7 @@ const holdAt = (
             : prevArr !== undefined && i < prevArr.length
               ? heldBefore(prevArr[i])
               : NothingStood
-        const kept = positioned(holdAt(keyed, effect, rows[i], slot, elementBefore, state))
+        const kept = positioned(holdAt(phase, keyed, effect, rows[i], slot, elementBefore, state))
         if (objectIs(kept, rows[i])) continue
         next ??= listOf(rows)
         put(next, i, kept)
@@ -304,6 +312,7 @@ const holdAt = (
         const field = entry[0]
         if (!hasOwn(record, field)) continue
         const kept = holdAt(
+          phase,
           keyed,
           effect,
           record[field],
@@ -322,6 +331,7 @@ const holdAt = (
           const key = keys[i]!
           if (plan.known !== undefined && includes(plan.known, key)) continue
           const kept = holdAt(
+            phase,
             keyed,
             effect,
             record[key],
@@ -360,7 +370,7 @@ const holdAt = (
         objectIs((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
           ? heldBefore(prevRaw)
           : NothingStood
-      return holdAt(keyed, effect, value, member[1], samePrev, state)
+      return holdAt(phase, keyed, effect, value, member[1], samePrev, state)
     }
     case 'ByVariant': {
       const union = readSlot(keyed, state, plan.at)
@@ -374,11 +384,13 @@ const holdAt = (
       }
       const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
       const member = find(plan.members, each => objectIs(each[0], currentTag))
-      return member === undefined ? value : holdAt(keyed, effect, value, member[1], before, state)
+      return member === undefined
+        ? value
+        : holdAt(phase, keyed, effect, value, member[1], before, state)
     }
     case 'Union': {
       for (let i = 0; i < plan.members.length; i++) {
-        const next = holdAt(keyed, effect, value, plan.members[i]!, before, state)
+        const next = holdAt(phase, keyed, effect, value, plan.members[i]!, before, state)
         if (!objectIs(next, value)) return next
       }
       return value
@@ -395,6 +407,7 @@ export const holdWith = (
   target?: ReadonlyArray<string>,
   own?: boolean,
   effect?: EffectOptions,
+  phase: HoldPhase = 'place',
 ): unknown => {
   if (value === ABSENT) return ABSENT
   const before =
@@ -406,7 +419,7 @@ export const holdWith = (
           ? NothingStood
           : heldBefore(state)
   try {
-    return holdAt(keyed, effect, value, plan, before, state)
+    return holdAt(phase, keyed, effect, value, plan, before, state)
   } catch (error) {
     // A null its place holds no absence for refuses the step as `Invalid` at the write's place.
     if (target === undefined || !isRefusal(error) || error.at !== nullSite) throw error
@@ -425,7 +438,8 @@ export const hold = (
   state?: unknown,
   target?: ReadonlyArray<string>,
   own?: boolean,
-): unknown => holdWith(undefined, value, plan, state, target, own)
+  phase?: HoldPhase,
+): unknown => holdWith(undefined, value, plan, state, target, own, undefined, phase)
 
 /** Host-mode `hold` that recognizes plain and Effect `Option`s and constructs Effect `Option`s. */
 export const hostHold =
@@ -436,8 +450,9 @@ export const hostHold =
     state?: unknown,
     target?: ReadonlyArray<string>,
     own?: boolean,
+    phase?: HoldPhase,
   ): unknown =>
-    holdWith(undefined, value, plan, state, target, own, effect)
+    holdWith(undefined, value, plan, state, target, own, effect, phase)
 
 /** Host-mode `toOption` that constructs Effect `Option`s for fresh record and row fields. */
 export const hostToOption =

@@ -22,7 +22,7 @@ import {
   readInState,
   variantChecks,
 } from './compileLowerWriteChecks.js'
-import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
+import { lower } from './compileNode.js'
 import { checkedWhole } from './compileSets.js'
 import {
   fresh,
@@ -247,25 +247,11 @@ const lowerStep = (
     if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list', write.value.node)
     const { options, leaf } = at
     if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)
-    // Each keyed list and Option the written value holds is rebuilt by the plan the step itself
-    // holds it by; a keyed list already held by the same key (and same row schema when rows hold
-    // nested forms) needs no re-hold.
+    // A keyed term may have fallen back to rows. Only the place enforces its index.
     const heldByPlan = Option.isSome(at.plan)
     const stored = Option.match(at.plan, {
       onNone: () => value,
       onSome: holdPlan => {
-        const info = keyedInfoOf(atScope, write.value.node)
-        // Structured keyed operations (`loweredStructured.ts`'s `tableOf`) already refuse plain
-        // arrays; scalar keyed writes always run `hold`, which is O(1) on an already-held matching
-        // `KeyedTable` and enforces keying and duplicate-key refusal on plain-array inputs.
-        const alreadyHeldStructured =
-          holdPlan._tag === 'Keyed' &&
-          holdPlan.structured === true &&
-          info !== undefined &&
-          info.field === holdPlan.field &&
-          info.structured === holdPlan.structuredRef &&
-          (Option.isNone(holdPlan.row) || sameStateList(write.value.node, write.target))
-        if (alreadyHeldStructured) return value
         const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)
         return J.invoke(useHold(unit, printed), [
           value,

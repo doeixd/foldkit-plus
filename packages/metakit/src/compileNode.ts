@@ -19,14 +19,13 @@ import {
   refuser,
   temp,
   use,
-  useHold,
+  termHold,
   useStructured,
   type Scope,
 } from './compileScope.js'
 import { type FieldSpec, readFields } from './loweredTable.js'
 import { type FieldHoldMeta, readFieldHold } from './fieldHold.js'
 import { readSelectorShape, sameSelector } from './keyRow.js'
-import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
 import { readLiteral } from './loadableWrite.js'
@@ -86,38 +85,6 @@ const calls: Partial<
   'str.gt': { fn: 'textGt', arity: 2 },
   'str.gte': { fn: 'textGte', arity: 2 },
 }
-
-/** The key field and structured descriptor of a keyed-list-valued node, where statically known and uniform across branches. */
-export const keyedInfoOf = (
-  scope: Scope,
-  node: Node.Node,
-): { readonly field: string; readonly structured: StructuredKey | undefined } | undefined => {
-  const source = keyedSourceOf(scope, node)
-  return source.kind === 'declared'
-    ? { field: source.field, structured: source.structured }
-    : undefined
-}
-
-/** Whether `node` is an in-place list operation rooted at `['state', ...target]`. */
-export const sameStateList = (node: Node.Node, target: ReadonlyArray<string>): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: path =>
-      path.bound === undefined &&
-      path.segments.length === target.length + 1 &&
-      path.segments[0] === 'state' &&
-      target.every((segment, index) => path.segments[index + 1] === segment),
-    Call: ({ op, args }) =>
-      ['arr.append', 'arr.move', 'arr.with'].some(id => op.id === id) &&
-      args.length > 0 &&
-      sameStateList(args[0]!, target),
-    If: ({ then, otherwise }) => sameStateList(then, target) && sameStateList(otherwise, target),
-    Match: () => false,
-    Opaque: () => false,
-    Rows: rows =>
-      (rows.fold.id === 'patch' || rows.fold.id === 'keep') &&
-      sameStateList(Node.rowsSource(rows.over), target),
-  })
 
 /** Printable `HoldPlan` for a row element of `listAsts`, if any held form exists in the row Schema. */
 const rowHoldPlanOf = (
@@ -293,7 +260,7 @@ const applyRecordField = (
       return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
     }
     const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
-    return J.invoke(useHold(scope.unit, printed), [expr, hoist(scope.unit, 'h', J.value(printed))])
+    return termHold(scope.unit, printed, expr)
   }
   return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [expr]) : expr
 }
@@ -422,7 +389,6 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     const structuredArgs: ReadonlyArray<J.Js> =
       structured !== undefined ? [J.value(structured.id)] : []
     const isList = (listVar: J.Js): J.Js => {
-      if (structured !== undefined) return J.invoke(use(unit, 'isTable'), [listVar])
       const isPlainList = J.invoke(use(unit, 'isArray'), [listVar])
       return keyed
         ? J.binary('||', J.invoke(use(unit, 'isTable'), [listVar]), isPlainList)
@@ -474,11 +440,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         }
         const printed = fieldPlans[index]
         if (printed !== undefined) {
-          return J.choose(
-            isList(J.name(listVar)),
-            J.invoke(useHold(unit, printed), [raw, hoist(unit, 'h', J.value(printed))]),
-            raw,
-          )
+          return J.choose(isList(J.name(listVar)), termHold(unit, printed, raw), raw)
         }
         return entry?.tuple[1] === true ? J.invoke(use(unit, 'toOption'), [raw]) : raw
       })
@@ -501,11 +463,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       J.invoke(appendFn, [
         J.name(listVar),
         ...structuredArgs,
-        J.choose(
-          isList(J.name(listVar)),
-          J.invoke(useHold(unit, rowHold), [J.name(rowVar), hoist(unit, 'h', J.value(rowHold))]),
-          J.name(rowVar),
-        ),
+        J.choose(isList(J.name(listVar)), termHold(unit, rowHold, J.name(rowVar)), J.name(rowVar)),
       ]),
     ])
   }
@@ -528,20 +486,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       const holdArg: ReadonlyArray<J.Js> =
         rowHold === undefined
           ? []
-          : [
-              J.arrow(
-                ['r', 'p'],
-                [
-                  J.returns(
-                    J.invoke(useHold(unit, rowHold), [
-                      J.name('r'),
-                      hoist(unit, 'h', J.value(rowHold)),
-                      J.name('p'),
-                    ]),
-                  ),
-                ],
-              ),
-            ]
+          : [J.arrow(['r', 'p'], [J.returns(termHold(unit, rowHold, J.name('r'), J.name('p')))])]
       return J.invoke(useStructured(unit, 'setAt'), [
         lower(scope, list),
         J.value(declaration.id),
@@ -560,7 +505,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     ) {
       return J.invoke(useStructured(unit, 'move'), [
         lower(scope, list),
-        J.value(declaration.id),
+        J.value(declaration.shape),
         lower(scope, third),
         lower(scope, fourth),
       ])

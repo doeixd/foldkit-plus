@@ -32,6 +32,20 @@ export const loweredLeaves = [
   'portable',
 ]
 
+/** The observed-write fold needs the selector shared with keyed holds, but no
+ * state copier, step or whole check. */
+export const observedModules = [
+  'loweredBase',
+  'loweredKey',
+  'loweredObserved',
+  'loweredObservedTable',
+  'loweredOption',
+  'loweredRefusal',
+  'loweredScreen',
+  'loweredSelector',
+  'loweredTable',
+]
+
 /** What a lowered step has beside those, to copy the state it checks and to write it. */
 export const loweredCopying = [
   // The one walk over own data, on which both copies build.

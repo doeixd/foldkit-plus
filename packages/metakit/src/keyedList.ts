@@ -11,7 +11,7 @@ import { distinctKeys, duplicateKey } from './keyRow.js'
 import {
   appended,
   entryAt,
-  insertedAt,
+  movedParts,
   KeyedTable,
   ordOf,
   partsOf,
@@ -28,6 +28,7 @@ import {
   isTable,
   LIST_NOT_MADE_HERE,
   type KeyedByField,
+  rejectIndex,
   readerOf,
   setTableBuilder,
   type TableReader,
@@ -57,11 +58,8 @@ import {
   isScratch,
   map,
   marks,
-  max,
-  min,
   same,
   scratch,
-  trunc,
 } from './platform.js'
 import { hasNul, type KeyRefusals, scalarKey } from './portable.js'
 
@@ -140,31 +138,34 @@ const heldTable = (table: KeyedTable): Keyed<unknown> => {
   return table
 }
 
-const written = (next: Keyed<unknown> | Refusal): KeyedTable => {
-  if (isRefusal(next)) throw next
+const written = (next: Keyed<unknown> | Refusal, reject = rejectIndex): KeyedTable => {
+  if (isRefusal(next)) return reject(next)
   return next
 }
 
 const keyedReader = /* @__PURE__ */ freeze<TableReader>({
   rowAtIndex: tableReader.rowAtIndex,
+  positionOf: tableReader.positionOf,
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,
   kind: 'held',
   remove: (table, key) => heldTable(table).remove(key), // frozen method
+  move: (table, key, at) => heldTable(table).move(key, at), // frozen method
   isRefusal,
-  append: (table, row) => written(heldTable(table).append(row)),
-  write: (table, position, row) => {
+  append: (table, row, reject) => written(heldTable(table).append(row), reject),
+  write: (table, position, row, reject) => {
     const list = heldTable(table)
     return written(
       typeof position === 'number' ? list.setAt(position, row) : list.replace(position.key, row), // frozen method
+      reject,
     )
   },
   replace: (table, key, row) => {
     const copy = heldTable(table).replace(key, row) // frozen method
     return isRefusal(copy) ? undefined : copy
   },
-  rebuild: (table, rows) => written(heldTable(table).rebuild(rows)),
+  rebuild: (table, rows, reject) => written(heldTable(table).rebuild(rows), reject),
 })
 
 /** A list of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where two rows hold one key. */
@@ -249,8 +250,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   /** The index of the row whose key is `key`. */
   indexOf(key: unknown): Option.Option<number> {
-    const ord = ordOf(this, key)
-    return ord === undefined ? Option.none() : Option.some(rankOf(this, ord))
+    return Option.fromUndefinedOr(tableReader.positionOf(this, key))
   }
 
   replace(key: unknown, row: unknown): Keyed<Row, K, Q> | Refusal {
@@ -280,14 +280,8 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   move(key: unknown, index: number): Keyed<Row, K, Q> {
     if (!isKeyed(this)) throw new TypeError(LIST_NOT_MADE_HERE)
-    const ord = ordOf(this, key)
-    if (ord === undefined) return this
-    // Written so NaN changes nothing: it is the one number not equal to itself.
-    if (index !== index) return this
-    const to = max(0, min(this.size - 1, trunc(index)))
-    if (rankOf(this, ord) === to) return this
-    const rest = this.remove(key)
-    return rest.#with(insertedAt(rest, to, key, rowAt(this, ord)))
+    const parts = movedParts(this, key, index)
+    return parts === undefined ? this : this.#with(parts)
   }
 
   pinOf(rows: Rows): Option.Option<Pin> {

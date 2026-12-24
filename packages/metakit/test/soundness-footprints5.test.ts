@@ -830,6 +830,23 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
     }
   })
 
+  it('H5: a structured setAt term holds the row before any destination can re-hold it', () => {
+    const note = { _tag: 'Some', value: 'same' } as const
+    const table = LoweredObserved.keyedStructured({ tuple: ['org', 'seq'] }, [
+      { org: 'a', seq: 1, note },
+    ])
+    const next = LoweredStructured.setAt(
+      table,
+      table.keyField,
+      0,
+      { org: 'b', seq: 2, note: 'same' },
+      (raw, previous) =>
+        Lowered.hold(raw, { _tag: 'Fields', fields: [['note', { _tag: 'Option' }]] }, previous),
+    )
+    if (!Lowered.isTable(next)) throw Error('expected the new row to be indexed')
+    expect(Object.getOwnPropertyDescriptor(next.toArray()[0], 'note')?.value).toBe(note)
+  })
+
   it('H5 witness: structured Transition.setAt applies row HoldPlan for Option and nested KeyedTable', () => {
     const Sub = Schema.Struct({ sid: Text.wellFormed, n: Schema.Int })
     const Subs = Arr.keyed(Sub, s => s.sid)

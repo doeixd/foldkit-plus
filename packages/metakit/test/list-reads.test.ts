@@ -1,10 +1,12 @@
 import { Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Arr, Eq, Path, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Node, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import { keyedStructured } from '@doeixd/metakit/lowered/observed'
 import { evalNode, readSegments } from '../src/ops/eval.js'
+import { readerOf } from '../src/loweredTable.js'
+import { editTable } from '../src/pathStore.js'
 
 const Row = Schema.Struct({ id: Schema.Int })
 const Lines = Arr.keyed(Row, row => row.id)
@@ -56,17 +58,22 @@ it('keeps the index on a filtered list and preserves identity when all rows pass
   }
 })
 
-it('reports a repeated key from a page rebuild as a term refusal', () => {
+it('translates a strict page rebuild refusal to the interpreter', () => {
+  const table = Lowered.keyed('id', rows)
+  const reader = readerOf(table)!
+  const result = editTable(reader, () => reader.rebuild(table, [rows[0], rows[0]]))
+  expect(Node.isRefusal(result)).toBe(true)
+  expect(result).toMatchObject({ reason: 'duplicate-key', at: 'keyed' })
+})
+
+it('keeps both rows when a patch makes a repeated key', () => {
   const patch = Transition.make({
     state: Schema.Struct({ lines: Lines }),
     input: Schema.Struct({ id: Schema.Int }),
     apply: ({ state, input }) => [Transition.patch(state.lines, 7, () => ({ id: input.id }))],
   }).writes[0]!.value.node
   for (const lines of sources(rows)) {
-    if (!Lowered.isTable(lines)) continue
-    expect(evalNode(patch, { state: { lines }, input: { id: 3 } })).toMatchObject({
-      reason: 'duplicate-key',
-    })
+    expect(evalNode(patch, { state: { lines }, input: { id: 3 } })).toEqual([{ id: 3 }, { id: 3 }])
   }
 })
 

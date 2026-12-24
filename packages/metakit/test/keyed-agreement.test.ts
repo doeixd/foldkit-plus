@@ -11,11 +11,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 
-// Rule 24: a keyed list and the array of its rows give every fold and every
-// list write the same answer, the same refusal and the same reason; where the
-// array's answer holds two rows of one key, the keyed list refuses it with
-// `duplicate-key`. The terms are evaluated by the reference evaluator over an
-// environment holding the list each way.
+// Terms keep all rows, even where only an array can represent the result.
 // `qty` is an integer, so a conjunct over it cannot refuse and pins the key beside it.
 const Line = Schema.Struct({ id: Schema.String, qty: Schema.Int, on: Schema.Boolean })
 type Line = typeof Line.Type
@@ -68,16 +64,9 @@ const seen = (value: unknown): unknown =>
       ? Keyed.toArray(value)
       : value
 
-/** The refusal a keyed list gives a list of rows the array holds: of a key no row may hold (as `eq.is` refuses it), then of two rows of one key. */
-const refusedRows = (value: unknown): unknown => {
-  if (!Array.isArray(value)) return undefined
-  const keys: Array<unknown> = value.map(row => row.id)
-  if (keys.some(key => typeof key === 'string' && key.includes('\u0000')))
-    return { refused: 'unportable' }
-  return new Set(keys.map(key => (typeof key === 'string' ? Node.wellFormed(key) : key))).size !==
-    keys.length
-    ? { refused: 'duplicate-key' }
-    : undefined
+const indexable = (rows: ReadonlyArray<Line>) => {
+  const keys = rows.map(row => Node.wellFormed(row.id))
+  return !keys.some(key => key.includes('\u0000')) && new Set(keys).size === keys.length
 }
 
 const agree = (
@@ -90,11 +79,10 @@ const agree = (
     const held = Keyed.make(Lines, rows)
     const plain = evalNode(node, env({ input, lines: rows }))
     const keyed = evalNode(node, env({ input, lines: held }))
-    expect(seen(keyed), `seed ${seed}`).toEqual(refusedRows(plain) ?? seen(plain))
-    // A list the array leaves as it was, the keyed list leaves as it was too; one it changes stays keyed.
+    expect(seen(keyed), `seed ${seed}`).toEqual(seen(plain))
     if (plain === rows) expect(keyed, `seed ${seed}`).toBe(held)
-    else if (Array.isArray(plain) && refusedRows(plain) === undefined)
-      expect(Keyed.isKeyed(keyed), `seed ${seed}`).toBe(true)
+    else if (Array.isArray(plain))
+      expect(Keyed.isKeyed(keyed), `seed ${seed}`).toBe(indexable(plain))
   }
 }
 

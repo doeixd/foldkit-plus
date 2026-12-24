@@ -9,11 +9,11 @@ export default [
         find: `      const normalized =
         (rows.fold.id === 'find' || rows.fold.id === 'the') &&
         Option.isNone(rows.value) &&
-        !Node.isRefusal(result)
-          ? readHeld(result)
-          : result
+        !Node.isRefusal(combined)
+          ? readHeld(combined)
+          : combined
       return reader.value(normalized)`,
-        replace: '      return reader.value(result)',
+        replace: '      return reader.value(combined)',
       },
     ],
     tests,

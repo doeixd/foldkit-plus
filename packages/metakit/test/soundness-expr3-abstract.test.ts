@@ -222,7 +222,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
     expect(Verdict.isFalse(Expr.judge(Bool.and(E.b, false), {}, { facts }))).toBe(true)
   })
 
-  it('does not treat arr.append on a keyed list as guaranteed valued', () => {
+  it('evaluates a duplicate append but stays conservative with only schema facts', () => {
     const Item = Schema.Struct({ id: Text.wellFormed })
     const Items = Arr.keyed(Item, i => i.id)
     const Env = Schema.Struct({
@@ -240,7 +240,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
       extra: { id: 'a' },
     }
     const ref = Expr.evalResult(q, dupEnv)
-    expect(Result.isFailure(ref) && ref.failure.reason === 'duplicate-key').toBe(true)
+    expect(ref).toEqual(Result.succeed(false))
     expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
     const countIsNone = Opt.isNone(Arr.count(E.items))
     expect(Expr.specialize(countIsNone, {}, { facts }).expr.node).toMatchObject({

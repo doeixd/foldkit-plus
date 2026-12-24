@@ -329,7 +329,7 @@ export default [
   },
   {
     name: 'move a keyed row to no index',
-    edits: [{ file: keyed, find: '    if (index !== index) return this\n', replace: '' }],
+    edits: [{ file: '../src/keyedTable.ts', find: ' || index !== index', replace: '' }],
     tests: law,
   },
   {

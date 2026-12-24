@@ -5,7 +5,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: 'return editTable(reader, () => reader.append(list, element))',
+        find: 'return editTable(reader, () => termAppend(list, element))',
         replace: 'return list',
       },
     ],
@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/loweredOps.ts',
-        find: 'return pageEdit(reader, () => reader.append(list, row))',
+        find: 'return pageEdit(reader, () => termAppend(list, row))',
         replace: 'return list',
       },
     ],
@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: "reader?.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)",
-        replace: 'tableRowKey(row, table)',
+        find: "reader?.kind === 'selector' ? reader.keyOf(row, reject) : tableRowKey(row, table, reject)",
+        replace: 'tableRowKey(row, table, reject)',
       },
     ],
     tests,

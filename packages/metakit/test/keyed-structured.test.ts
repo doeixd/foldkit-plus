@@ -344,7 +344,8 @@ describe('every write that can make a duplicate structured key refuses with dupl
   const second = { tenant: 'a', product: 2, qty: 4 }
   const state = { rows: Keyed.make(Rows, [first, second]) }
 
-  const expectDuplicate = (result: Result.Result<unknown, Transition.Refused>) => {
+  const expectDuplicate = (tr: Transition.Transition<typeof State.Type, typeof Empty.Type>) => {
+    const result = Transition.step(tr, state, {})
     expect(Result.isFailure(result)).toBe(true)
     if (Result.isFailure(result)) {
       expect(result.failure.why).toMatchObject({
@@ -352,6 +353,10 @@ describe('every write that can make a duplicate structured key refuses with dupl
         refusal: { reason: 'duplicate-key' },
       })
     }
+    expect(Compile.transition(tr)(state, {})).toMatchObject({
+      ok: false,
+      why: { _tag: 'Evaluation', refusal: { reason: 'duplicate-key' } },
+    })
   }
 
   it('Transition.set refuses duplicate structured keys', () => {
@@ -360,7 +365,7 @@ describe('every write that can make a duplicate structured key refuses with dupl
       input: Empty,
       apply: ({ state }) => [Transition.set(state.rows, [first, { ...first, qty: 9 }])],
     })
-    expectDuplicate(Transition.step(tr, state, {}))
+    expectDuplicate(tr)
   })
 
   it('Transition.append refuses an existing structured key', () => {
@@ -369,7 +374,7 @@ describe('every write that can make a duplicate structured key refuses with dupl
       input: Empty,
       apply: ({ state }) => [Transition.append(state.rows, { ...second, qty: 9 })],
     })
-    expectDuplicate(Transition.step(tr, state, {}))
+    expectDuplicate(tr)
   })
 
   it('Transition.patch refuses changing a key part to an existing structured key', () => {
@@ -378,7 +383,7 @@ describe('every write that can make a duplicate structured key refuses with dupl
       input: Empty,
       apply: ({ state }) => [Transition.patch(state.rows, ['a', 1], () => ({ product: 2 }))],
     })
-    expectDuplicate(Transition.step(tr, state, {}))
+    expectDuplicate(tr)
   })
 
   it('Transition.patchWhere refuses changing a key part to an existing structured key', () => {
@@ -393,7 +398,7 @@ describe('every write that can make a duplicate structured key refuses with dupl
         ),
       ],
     })
-    expectDuplicate(Transition.step(tr, state, {}))
+    expectDuplicate(tr)
   })
 
   it('Transition.setAt refuses replacing a row with another row’s structured key', () => {
@@ -402,6 +407,6 @@ describe('every write that can make a duplicate structured key refuses with dupl
       input: Empty,
       apply: ({ state }) => [Transition.setAt(state.rows, 0, { ...second, qty: 9 })],
     })
-    expectDuplicate(Transition.step(tr, state, {}))
+    expectDuplicate(tr)
   })
 })

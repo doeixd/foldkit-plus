@@ -32,7 +32,7 @@ export default [
   ),
   edit(
     'the observed table writes a text for any object',
-    'loweredObservedTable.ts',
+    'loweredSelector.ts',
     '  isKeyData(value) ? keyText(value) : undefined',
     '  keyText(value)',
   ),

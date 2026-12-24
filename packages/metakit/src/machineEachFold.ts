@@ -26,7 +26,7 @@ import { withEach, withoutEach } from './foldScope.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
 import { putField } from './putField.js'
-import { listRows } from './loweredTable.js'
+import { isTable, termWrite, listRows } from './loweredTable.js'
 import {
   foldList,
   isRecord,
@@ -193,7 +193,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           if (where === undefined || !Node.$is('If')(where)) {
             return anyFold.evaluate(rows, source, env, run)
           }
-          if (isHeldList(source)) {
+          if (isHeldList(source) && isTable(source)) {
             const key = addressedKey(rows, source, node => Option.some(run(node, env)))
             if (Option.isSome(key)) {
               const found = source.get(key.value)
@@ -571,14 +571,14 @@ export const eachPatchFold = (
       {
         id: 'patch' as const,
         evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
-          if (isHeldList(source)) {
+          if (isHeldList(source) && isTable(source)) {
             const key = addressedKey(rows, source, node => Option.some(run(node, env)))
             if (Option.isSome(key)) {
               const found = source.get(key.value)
               if (Option.isNone(found)) return source
               const next = patchElement(found.value, env, rows, run)
               if (Node.isRefusal(next)) return next
-              return next === found.value ? source : source.replace(key.value, next)
+              return next === found.value ? source : termWrite(source, { key: key.value }, next)
             }
           }
           if (source === null || source === undefined) return null

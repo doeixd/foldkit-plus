@@ -58,7 +58,7 @@ export default [
     name: 'canonicalKey admits NUL and lone surrogates in structured keys',
     edits: [
       {
-        file: table,
+        file: '../src/loweredSelector.ts',
         find: "if (typeof value === 'string') return !(hasNul(value) || holdsLoneSurrogate(value))",
         replace: "if (typeof value === 'string') return true",
       },

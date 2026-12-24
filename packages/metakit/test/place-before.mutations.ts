@@ -42,13 +42,13 @@ export default [
   mutation(
     'a new row is held against the one that stood at its index',
     'writeHolds.ts',
-    'return eachHeld(rows, row => applyHoldPlan(row, rowPlan.value, rowBefore(row), state))',
+    'return eachHeld(rows, row => applyHoldPlan(row, rowPlan.value, rowBefore(row), state, phase))',
     `return eachHeld(rows, (row, at) =>
       applyHoldPlan(
         row,
         rowPlan.value,
         isHeldList(held) && at < held.length ? heldBefore(held.toArray()[at]) : rowBefore(row),
-        state,
+        state,phase,
       ),
     )`,
   ),

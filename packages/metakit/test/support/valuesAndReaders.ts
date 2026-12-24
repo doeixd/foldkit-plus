@@ -367,6 +367,8 @@ export const roles = {
   'loweredStoredPlace.ts': 'reader',
   'loweredScreen.ts': 'reader',
   'loweredSets.ts': 'reader',
+  'loweredEdit.ts': 'reader',
+  'loweredSelector.ts': 'reader',
   'loweredRows.ts': 'reader',
   // A check's rules and a list's places, shared by the step's `admits` and the lowered whole check.
   'loweredRules.ts': 'value',

@@ -346,7 +346,7 @@ const rowsPass = (
   if (read.keyField !== field || check.elements.length > 0 || check.rest.length !== 1) {
     return undefined
   }
-  const keyOf = keyReader(field, check.selected === true, read)
+  const keyOf = keyReader(field, check.selected === true, vouched)
   if (keyOf === undefined) return undefined
   const prior = was()
   const fresh =

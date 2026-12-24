@@ -39,10 +39,10 @@ export default [
     'const holdMeta = undefined',
   ),
   edit(
-    'H2: printableHoldPlan stops refusing structured keyed Rec.make fields',
+    'H2: printableHoldPlan loses the structured selector on Rec.make',
     '../src/passes/held.ts',
-    "      if (structured) {\n        return refuse('a write constructing a structured keyed list; hold it with Keyed.make')\n      }",
-    '      if (false) {}',
+    '        const selector = readSelectorShape(key.shape)',
+    "        const selector = readSelectorShape({field: 'missing'})",
   ),
   edit(
     'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
@@ -53,7 +53,7 @@ export default [
   edit(
     'H2: Lowered.hold skips re-keying a KeyedTable keyed by a different field',
     '../src/loweredRows.ts',
-    '  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)',
+    '  const alreadyKeyed = isTable(value) && index.matches(value)',
     '  const alreadyKeyed = isTable(value)',
   ),
 

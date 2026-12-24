@@ -34,7 +34,7 @@ export default [
   mutation(
     'H6: rec.make drops Set rebuilding for Sets.of fields',
     'writeHolds.ts',
-    'applySetPlan(value, setHold, element, before, state)',
+    'applySetPlan(value, setHold, element, before, state, phase)',
     'value',
   ),
   mutation(

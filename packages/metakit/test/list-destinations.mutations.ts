@@ -56,8 +56,14 @@ export default [
   change(
     'a page patch drops the previous key declaration',
     'loweredRows',
-    "if (reader.kind === 'held') return pageEdit(reader, () => reader.rebuild(prior, value))",
+    "if (reader.kind === 'held') return pageEdit(reader, () => termRebuild(prior, value))",
     '',
+  ),
+  change(
+    'a page patch requires a term to fit the previous key declaration',
+    'loweredRows',
+    'termRebuild(prior, value)',
+    'reader.rebuild(prior, value)',
   ),
   change(
     'a host patch forgets the Effect Option wrapper',

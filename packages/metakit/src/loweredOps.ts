@@ -2,7 +2,14 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import { readFields, isTable, readerOf, candidateMatch, isList } from './loweredTable.js'
+import {
+  termAppend,
+  readFields,
+  isTable,
+  readerOf,
+  candidateMatch,
+  isList,
+} from './loweredTable.js'
 import { requireWhole, pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
@@ -10,7 +17,6 @@ import {
   apply,
   asText,
   codePointAt,
-  concat as concatLists,
   includes,
   indexWhere,
   isFiniteNumber,
@@ -272,7 +278,7 @@ export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown 
   if (!isList(list)) throw ill('arr.append', 'an array', list)
   requireWhole(list, 'arr.append')
   const row = elementOf(rest)
-  if (!isTable(list)) return concatLists(list, [row])
+  if (!isTable(list)) return termAppend(list, row)
   const reader = readerOf(list)!
-  return pageEdit(reader, () => reader.append(list, row))
+  return pageEdit(reader, () => termAppend(list, row))
 }

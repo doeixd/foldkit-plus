@@ -97,12 +97,12 @@ describe('Refusal — evaluation declined to answer', () => {
     expect(Expr.evalResult(expr, {}, options)).toMatchObject({ failure: { reason } })
   })
 
-  it('declines to answer with a duplicate-key Refusal where a keyed list would hold one key twice', () => {
+  it('retains both rows when an edit invalidates the key index', () => {
     const Ids = Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id)
     const { held } = Path.forEnv({ held: Ids })
     const env = { held: Keyed.make(Ids, [{ id: 'a' }, { id: 'b' }]) }
     expect(Expr.evalResult(Arr.with(held, 1, { id: 'a' }), env)).toMatchObject({
-      failure: { reason: 'duplicate-key' },
+      success: [{ id: 'a' }, { id: 'a' }],
     })
   })
 })

@@ -1,16 +1,55 @@
 /**
  * `pnpm mutate packages/metakit/test/small-agreement-equality.mutations.ts`:
  * mutations against existing code and the independent oracle that are killed
- * right now by `small-agreement-equality.test.ts`. The ten design-note
- * mutations covering Steps 2–9's new guarantees (shallow read, eager keyed
- * read, `arr.append` refusing non-row or
- * `duplicate-key`, `rec.make` building Option, kernel equating Option/plain,
- * kernel ignoring non-enumerable prop, operator calling `readHeld`, union
- * choosing first admitting member) join this spec as each step lands.
+ * by `small-agreement-equality.test.ts`. Each step adds its new guarantees.
  */
 const tests = ['packages/metakit/test/small-agreement-equality.test.ts']
 
 export default [
+  {
+    name: 'equality laws: an indexed move leaves the row in place',
+    edits: [
+      {
+        file: '../src/ops/arrOps.ts',
+        find: 'return held.move(key.value, toIndex)',
+        replace: 'return held',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: union drops the right operand on both representations',
+    edits: [
+      {
+        file: '../src/ops/set.ts',
+        find: 'return scalarSet([...a, ...b])',
+        replace: 'return scalarSet(a)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: a path treats known rows as a complete list',
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: 'return isPart(leaf) ? partialList() : readValue(leaf)',
+        replace: 'return readValue(leaf)',
+      },
+    ],
+    tests,
+  },
+  ...['duplicate-key', 'ill-typed'].map(reason => ({
+    name: 'equality laws: a list term refuses ' + reason + ' at its source index',
+    edits: [
+      {
+        file: '../src/loweredTable.ts',
+        find: "error.reason === '" + reason + "' ||",
+        replace: '',
+      },
+    ],
+    tests,
+  })),
   {
     name: 'equality laws: eq.in refuses keyed candidates',
     edits: [

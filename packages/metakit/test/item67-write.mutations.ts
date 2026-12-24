@@ -106,8 +106,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: 'Option.isSome(plan) ? plan',
-        replace: 'Option.isSome(plan) && value !== null ? plan',
+        find: 'const held = Option.isSome(plan)',
+        replace: 'const held = Option.isSome(plan) && value !== null',
       },
     ],
     tests,

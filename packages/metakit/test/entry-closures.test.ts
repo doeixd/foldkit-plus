@@ -5,7 +5,13 @@ import { build, type Metafile } from 'esbuild'
 import ts from 'typescript-6'
 import { expect, it } from 'vitest'
 import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
-import { loweredCopying, loweredLeaves, outside, outsideLowered } from './support/loweredRuntime.js'
+import {
+  loweredCopying,
+  loweredLeaves,
+  observedModules,
+  outside,
+  outsideLowered,
+} from './support/loweredRuntime.js'
 
 const packageDir = new URL('../', import.meta.url)
 const manifest: {
@@ -89,19 +95,7 @@ const entries = [
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
-    // Of the `lowered*` modules only these: no step, no check and no write but the fold's own.
-    excludes: [
-      outside([
-        'loweredObserved\\w*',
-        'loweredBase',
-        'loweredKey',
-        'loweredRefusal',
-        'loweredScreen',
-        'loweredOption',
-        'loweredTable',
-        ...loweredLeaves,
-      ]),
-    ],
+    excludes: [outside([...observedModules, ...loweredLeaves])],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
   {

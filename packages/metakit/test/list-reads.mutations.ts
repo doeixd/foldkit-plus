@@ -6,10 +6,22 @@ const change = (name: string, file: string, find: string, replace = '') => ({
 
 export default [
   change(
-    'a page rebuild drops its duplicate refusal',
+    'a strict page rebuild drops its duplicate refusal',
     'pathStore',
     'return new Refusal({ reason, at, detail })',
     'return null',
+  ),
+  change(
+    'a page rebuild refuses duplicate rows inside a patch',
+    'loweredTable',
+    'return termRebuild(source, result)',
+    'return reader.rebuild(source, result)',
+  ),
+  change(
+    'a pinned keep loses its source index',
+    'ops/folds',
+    'return Option.some(termRebuild(list, result))',
+    'return Option.some(result)',
   ),
   change(
     'a filtered list loses its index',

@@ -12,9 +12,9 @@
  * Item 74's enumerators are not built yet; until they are, the values are the
  * table below, which holds each pair the kernel calls equal without being
  * identical (`-0` and `0`, a lone surrogate and U+FFFD, records in two key
- * orders, sets in two insertion orders) and the runtime forms the kernel
+ * orders, sets in two insertion orders, a held list and its rows) and the runtime forms the kernel
  * equates but operators read apart (the two forms of an `Option`, a set and
- * its canonical list, a held list and its rows; #904), which the referee
+ * its canonical list; #904), which the referee
  * keeps apart. Each pair is listed, so none drops out unseen.
  */
 import { Option, Schema } from 'effect'
@@ -117,6 +117,7 @@ describe('sameAnswer, the referee of every agreement test (W12 item 78 (c))', ()
       '{ x: 1, y: 2 } ~ { y: 2, x: 1 }',
       '{ x: -0 } ~ { x: 0 }',
       'a set {1, 2} ~ a set {2, 1}',
+      'a held list ~ its rows',
     ])
   })
 
@@ -138,13 +139,27 @@ describe('sameAnswer, the referee of every agreement test (W12 item 78 (c))', ()
   it('tells apart the runtime forms the kernel equates and operators read apart (#904)', () => {
     const forms: ReadonlyArray<readonly [string, unknown, unknown]> = [
       ['a list and a set', [1, 2], new Set([1, 2])],
-      ['a held list and its rows', Keyed.make(Lines, [{ id: 1 }]), [{ id: 1 }]],
       ['an Effect some and a plain some', Option.some(1), { _tag: 'Some', value: 1 }],
       ['an Effect none and a plain none', Option.none(), { _tag: 'None' }],
       ['the same, inside a list', [Option.some(1)], [{ _tag: 'Some', value: 1 }]],
       ['the same, inside a record', { x: Option.none() }, { x: { _tag: 'None' } }],
     ]
     expect(forms.filter(([, a, b]) => sameAnswer(a, b)).map(([name]) => name)).toEqual([])
+  })
+
+  it('compares whole lists by their rows, including the forms and related rows inside', () => {
+    const rows = [{ id: 1 }]
+    const held = Keyed.make(Lines, rows)
+    const partial = Keyed.partial(Lines, rows)
+    expect(sameAnswer(partial, held)).toBe(false)
+    expect(sameAnswer(rows, partial)).toBe(false)
+    expect(sameAnswer(Option.some(held), Option.some(rows))).toBe(true)
+    const WithValue = Arr.keyed(Schema.Struct({ id: Schema.Int, v: Schema.Unknown }), row => row.id)
+    const table = (v: unknown) => Keyed.make(WithValue, [{ id: 1, v }])
+    expect(sameAnswer(table(new Set([1])), table([1]))).toBe(false)
+    expect(sameAnswer(table(Option.some(1)), table({ _tag: 'Some', value: 1 }))).toBe(false)
+    const related = Symbol()
+    expect(sameAnswer(table({ [related]: 1 }), table({ [related]: 2 }))).toBe(false)
   })
 
   it('reads -0 as 0, as semantics.md\'s "Equality" says', () => {

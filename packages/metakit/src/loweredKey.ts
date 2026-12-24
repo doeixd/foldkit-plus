@@ -5,8 +5,17 @@
  * checks. Like `keyRow.ts` it is a leaf that loads no reader.
  */
 import type { KeyedTable } from './keyedTable.js'
-import { distinctKeys, duplicateKey } from './keyRow.js'
+import type { SelectorShape as KeySelectorShape } from './keySelection.js'
+import {
+  distinctKeys,
+  duplicateKey,
+  keyText,
+  fieldShape,
+  tupleShape,
+  readSelectorShape,
+} from './keyRow.js'
 import { effectOption } from './loweredOption.js'
+import { rejectIndex, type SelectorText } from './loweredTable.js'
 import {
   accessorRefusal,
   ill,
@@ -62,10 +71,11 @@ export const keysOf = (
   field: string,
   rows: ReadonlyArray<unknown>,
   keyOf: (row: unknown) => unknown,
+  reject = rejectIndex,
 ): ArrayLike<unknown> => {
   const keys = distinctKeys(field, rows, keyOf, isRefusal)
-  if (isRefusal(keys)) throw keys
-  if (!isScratch(keys)) throw refusalFrom(keys)
+  if (isRefusal(keys)) return reject(keys)
+  if (!isScratch(keys)) return reject(refusalFrom(keys))
   return keys
 }
 
@@ -85,14 +95,27 @@ export const rowKey = (row: unknown, field: string): unknown =>
 export const tableRowKey = (
   row: unknown,
   by: Pick<KeyedTable, 'keyField' | 'structured'>,
+  reject = rejectIndex,
 ): unknown => {
-  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
+  if (row === null || typeof row !== 'object') return reject(ill('keyed', 'a record', row))
   if (by.structured !== undefined) {
     const key = by.structured.rowKey(row)
-    if (typeof key !== 'string') throw ill('keyed', 'a key admitted by Key.by', row)
+    if (typeof key !== 'string') return reject(ill('keyed', 'a key admitted by Key.by', row))
     return key
   }
   const key = rowKey(row, by.keyField)
-  if (isRefusal(key)) throw key
+  if (isRefusal(key)) return reject(key)
   return key
+}
+
+export const captureSelector = (given: KeySelectorShape): KeySelectorShape => {
+  const selector = readSelectorShape(given)
+  if (selector === undefined) throw ill('keyed', 'a key selector', given)
+  return selector
+}
+
+export const selectorId = (selector: KeySelectorShape): SelectorText => {
+  if (fieldShape(selector)) return `{"field":${keyText(selector.field)}}`
+  if (tupleShape(selector)) return `{"tuple":${keyText(selector.tuple)}}`
+  return `{"struct":${keyText(selector.struct)}}`
 }

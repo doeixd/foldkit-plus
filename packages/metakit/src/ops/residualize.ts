@@ -54,6 +54,7 @@ import {
   type Receipt,
 } from './factSource.js'
 import { madeFrom } from '../passes/origin.js'
+import { unheld } from '../nodeText.js'
 import {
   callCannotRefuse,
   cannotRefuse,
@@ -193,6 +194,11 @@ const runSpecialize = (
   ): Node.Node => {
     handed.add(current)
     const made = visitOnce(current, env, activeFacts, inBranch)
+    if (Node.$is('Lit')(made)) {
+      const value = unheld(made.value)
+      if (!Object.is(value, made.value))
+        return madeFrom(Node.Lit({ value, label: made.label }), current)
+    }
     return handed.has(made) ? made : madeFrom(made, current)
   }
 

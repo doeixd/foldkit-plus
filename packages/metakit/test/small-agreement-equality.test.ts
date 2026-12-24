@@ -11,10 +11,10 @@
  * 4. An index changes no answer (`f(k, …)` agrees with `f(rowsOf(k), …)`)
  * 5. Stored equality is finer than logical equality (qualified)
  *
- * Red until Steps 2–9 land: every current `#904` class (the original 9 plus
- * H1, H2, H3, H4 and H5 findings) is recorded as a known entry keyed `#904`
- * that must keep reproducing, so each step deletes its entries as the
- * guarantee lands. `METAKIT_SCOPE=nightly` runs the scope one size larger.
+ * Law 4 has no known exceptions. Every list primitive has a successful
+ * witness and must refuse a partial path. The remaining `#904` entries
+ * must keep reproducing until their guarantees land.
+ * `METAKIT_SCOPE=nightly` runs the scope one size larger.
  * `pnpm mutate packages/metakit/test/small-agreement-equality.mutations.ts`.
  */
 import { BigDecimal, DateTime, Duration, HashSet, Option, Schema } from 'effect'
@@ -66,7 +66,6 @@ const known: ReadonlyArray<Known> = [
       'answers are logical: ingress',
       ...allPartsReaders,
       'a whole value reads as its parts: list positions',
-      'an index changes no answer',
     ],
     cases: [
       // Law 1: Congruence
@@ -74,11 +73,6 @@ const known: ReadonlyArray<Known> = [
         name: 'rec.get tells an Effect Option from its plain record, which the kernel equates',
         is: found =>
           found.reader === 'congruence' && found.label.startsWith('rec.get | an Effect Option'),
-      },
-      {
-        name: 'arr.append refuses a held list where it answers for its rows',
-        is: found =>
-          found.reader === 'congruence' && /^arr\.append \| a held list/.test(found.label),
       },
       {
         name: 'rec.make field hold metadata builds a Set while an equal plain field list builds an array (H1)',
@@ -171,24 +165,6 @@ const known: ReadonlyArray<Known> = [
         is: found =>
           found.reader === 'a whole value reads as its parts: list positions' &&
           /^arr\.at\(rows, \d+\) holds logical row$/.test(found.label),
-      },
-
-      // Law 4: An index changes no answer (H2)
-      {
-        name: 'arr.append and arr.with refuse non-row or null elements on a keyed list where an array answers (H2)',
-        is: found =>
-          found.reader === 'an index changes no answer' &&
-          /^(arr\.append|arr\.with) \| .* \| (arr\.append\(list, (1|0|null)\)|arr\.with\(list, 0, (1|null)\))$/.test(
-            found.label,
-          ),
-      },
-      {
-        name: 'arr.append refuses duplicate-key on a keyed list where an array appends the row (H2)',
-        is: found =>
-          found.reader === 'an index changes no answer' &&
-          /^arr\.append \| (single|two) row keyed \| arr\.append\(list, \{"id":1\}\)$/.test(
-            found.label,
-          ),
       },
     ],
   },

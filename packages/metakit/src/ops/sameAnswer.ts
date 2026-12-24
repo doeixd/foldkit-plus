@@ -5,10 +5,10 @@
  * - two values are one where the language's equality calls them equal
  *   (`nodeText.same`, the one kernel every reader compares by, as
  *   `semantics.md`'s "Equality" says: text after its lone surrogates become
- *   U+FFFD, `-0` as `0`, records in any key order) and they are held in one
- *   runtime form at every depth: a set, a held list and an Effect `Option`
- *   only to their own kind. The kernel equates a set with its canonical list,
- *   a held list with its rows and an Effect `Option` with its plain record,
+ *   U+FFFD, `-0` as `0`, records in any key order). A whole table is the list
+ *   of its rows. A set and an Effect `Option` compare only to their own kind
+ *   at every depth. The kernel equates a set with its canonical list
+ *   and an Effect `Option` with its plain record,
  *   and primitive operators still read those forms apart, so a referee that
  *   equated them would call two answers one that an operator tells apart (its
  *   second law) and would hide a reader that answers in the wrong form. A value equality has no meaning for (a `Map`, a class instance) is
@@ -26,7 +26,7 @@ import { Option } from 'effect'
 import { isEffectOption } from '../effectValue.js'
 import { isRefusal } from '../node.js'
 import { same } from '../nodeText.js'
-import { isHeldList } from '../pathStore.js'
+import { isPart, listRows } from '../loweredTable.js'
 import { isPlainObject } from '../platform.js'
 
 /**
@@ -47,23 +47,23 @@ const sameBeside = (left: object, right: object): boolean => {
 
 /**
  * Whether two values the kernel equates are held in one runtime form wherever
- * it looked inside them: a set only with a set, a held list with a held list,
- * an Effect `Option` with an Effect `Option`, a list with a list.
+ * it looked inside them, including inside indexed rows.
  */
 const oneForm = (left: unknown, right: unknown): boolean => {
   if (left instanceof Set || right instanceof Set)
     return left instanceof Set && right instanceof Set
-  if (isHeldList(left) || isHeldList(right)) return isHeldList(left) && isHeldList(right)
+  if (isPart(left) || isPart(right)) return left === right
   if (isEffectOption(left) || isEffectOption(right)) {
     if (!isEffectOption(left) || !isEffectOption(right)) return false
     return Option.isSome(left) && Option.isSome(right) ? oneForm(left.value, right.value) : true
   }
-  if (Array.isArray(left) || Array.isArray(right))
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.every((each, at) => oneForm(each, right[at]))
-    )
+  const a = listRows(left)
+  const b = listRows(right)
+  if (a !== undefined || b !== undefined) {
+    if (a === undefined || b === undefined) return false
+    for (let i = 0; i < a.length; i++) if (!oneForm(a[i], b[i])) return false
+    return true
+  }
   if (isPlainObject(left) && isPlainObject(right))
     return Object.keys(left).every(key => oneForm(left[key], right[key])) && sameBeside(left, right)
   return true

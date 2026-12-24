@@ -13,7 +13,7 @@ import {
   refuser,
   temp,
   use,
-  useHold,
+  termHold,
   useStructured,
   type Scope,
 } from './compileScope.js'
@@ -371,12 +371,13 @@ export const lowerRows = (
                       J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)])),
                     ),
                     J.value(null),
-                    J.invoke(useHold(unit, spec.printed), [
+                    termHold(
+                      unit,
+                      spec.printed,
                       raw,
-                      hoist(unit, 'h', J.value(spec.printed)),
                       elem,
                       hoist(unit, 'w', J.value([spec.field])),
-                    ]),
+                    ),
                   )
                 }
                 return J.invoke(use(unit, spec.isOptField ? 'optionSet' : 'patchList'), [
@@ -507,18 +508,13 @@ export const lowerRows = (
     J.choose(
       J.binary(
         '&&',
-        // The declared field can also label a table built with unrelated entry keys.
-        J.binary(
-          '&&',
-          table,
-          structured === undefined
-            ? J.invoke(use(unit, 'indexedByField'), [J.name(list), J.value(pin.value.field)])
-            : J.binary(
-                '&&',
-                J.binary('!==', J.member(J.name(list), 'structured'), J.value(undefined)),
-                J.binary('===', J.member(J.name(list), 'keyField'), J.value(pin.value.field)),
-              ),
-        ),
+        structured === undefined
+          ? J.binary(
+              '&&',
+              table,
+              J.invoke(use(unit, 'indexedByField'), [J.name(list), J.value(pin.value.field)]),
+            )
+          : table,
         J.binary(
           '!==',
           J.assign(

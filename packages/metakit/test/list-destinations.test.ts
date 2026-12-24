@@ -127,9 +127,12 @@ it.each([
     if (infer) check(Option.some(new Set()), src, Option.some(new Set(rows)))
   }
   check(empty, rows, held)
+  const repeated = [rows[1], rows[1]]
+  check(empty, repeated, repeated)
   check({ _tag: 'Some', value: new Set() }, rows, rows)
   if (infer) {
     check(Option.some(empty), rows, Option.some(held))
+    check(Option.some(empty), repeated, Option.some(repeated))
     check(Option.none(), rows, Option.some(rows))
     check(Option.some(1), 2, Option.some(2))
     check(Option.some(1), null, Option.none())

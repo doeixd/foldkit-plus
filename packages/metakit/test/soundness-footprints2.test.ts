@@ -886,10 +886,10 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     }
 
     // Null source checks: key and index validation still run before returning null.
-    const tableId = empty.structured!.id
-    expect(LoweredStructured.move(null, tableId, ['a', 1], null)).toBeNull()
-    expect(() => LoweredStructured.move(null, tableId, ['a\0', 1], 0)).toThrow()
-    expect(() => LoweredStructured.move(null, tableId, ['a', 1], 1e20)).toThrow()
+    const selector = empty.structured!.shape
+    expect(LoweredStructured.move(null, selector, ['a', 1], null)).toBeNull()
+    expect(() => LoweredStructured.move(null, selector, ['a\0', 1], 0)).toThrow()
+    expect(() => LoweredStructured.move(null, selector, ['a', 1], 1e20)).toThrow()
   })
 
   it('refuses structured-object key with NUL or non-finite values on empty list', async () => {
@@ -1065,7 +1065,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     // What the reads compared answered: a comparison of two refusals sees no value.
     const found = { value: 0, null: 0, refused: 0 }
     const lifted = { stepped: 0, refused: 0 }
-    const made = { boxed: 0, refused: 0 }
+    const made = { boxed: 0, plain: 0 }
 
     for (let trial = 0; trial < 40; trial++) {
       const s0: typeof State.Type = {
@@ -1138,11 +1138,14 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
       const rIn = compiledEmitRec({ x: 0 }, recInput)
       const rOut = loweredEmitRec({ x: 0 }, recInput)
       expect(rOut.ok).toBe(rIn.ok)
-      made[rIn.ok ? 'boxed' : 'refused']++
-      if (rIn.ok && rOut.ok) {
-        expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
-        expect(rOut.emitted[0]!.box.items.toArray()).toEqual(rIn.emitted[0]!.box.items.toArray())
+      expect(rIn.ok).toBe(true)
+      for (const result of [rIn, rOut]) {
+        if (!result.ok) throw Error('an emitted value is a term')
+        const items = result.emitted[0]!.box.items
+        expect(Lowered.isTable(items)).toBe(!dup)
+        expect(dup ? items : items.toArray()).toEqual(recInput.items)
       }
+      made[dup ? 'plain' : 'boxed']++
       recMakeTrials++
 
       for (const [stepRes, obsRes] of [
@@ -1185,7 +1188,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     for (const [answers, least] of [
       [found, { value: 16, refused: 19 }],
       [lifted, { stepped: 16, refused: 19 }],
-      [made, { boxed: 23, refused: 12 }],
+      [made, { boxed: 23, plain: 12 }],
     ] as const)
       for (const [kind, floor] of Object.entries(least))
         expect(

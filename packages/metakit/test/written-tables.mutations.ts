@@ -298,8 +298,9 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'written(heldTable(table).append(row))',
-        replace: '({ ...written(heldTable(table).append(row)), structured: undefined })',
+        find: 'return this.#with(appended(this, key, row), row)',
+        replace:
+          'return keyedOfParts({ keyField: this.keyField, structured: undefined, whole: this.whole }, appended(this, key, row))',
       },
     ],
     tests,
@@ -309,8 +310,9 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'list.replace(position.key, row)',
-        replace: '({ ...list.replace(position.key, row), structured: undefined })',
+        find: 'return this.#with(replacedAt(this, ord, key, next, row), row)',
+        replace:
+          'return keyedOfParts({ keyField: this.keyField, structured: undefined, whole: this.whole }, replacedAt(this, ord, key, next, row))',
       },
     ],
     tests,
@@ -319,9 +321,10 @@ export default [
     name: "drop a Key.by list's declaration on a remove (row 232)",
     edits: [
       {
-        file: '../src/loweredRows.ts',
-        find: 'tableOf(list, removedAt(list, ord, key))',
-        replace: 'tableOf({ ...list, structured: undefined } as never, removedAt(list, ord, key))',
+        file: '../src/keyedTable.ts',
+        find: 'return ord === undefined ? table : tableOf(table, removedAt(table, ord, key))',
+        replace:
+          'return ord === undefined ? table : tableOf({ ...table, structured: undefined }, removedAt(table, ord, key))',
       },
     ],
     tests,
@@ -331,8 +334,20 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'return tableBy(keyField, rows, row => tableRowKey(row, source), structured)',
-        replace: 'return tableBy(keyField, rows, row => tableRowKey(row, source))',
+        find: 'return tableBy(keyField, rows, row => tableRowKey(row, source, reject), structured, reject)',
+        replace:
+          'return tableBy(keyField, rows, row => tableRowKey(row, source, reject), undefined, reject)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a repeated key silently drops a term edit instead of returning both rows',
+    edits: [
+      {
+        file: '../src/loweredTable.ts',
+        find: '() => fallback(reader),',
+        replace: '() => table,',
       },
     ],
     tests,

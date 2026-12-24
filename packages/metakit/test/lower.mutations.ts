@@ -99,7 +99,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'if (ordOf(table, key) !== undefined) throw duplicate(table.keyField, key)',
+        find: 'if (ordOf(table, key) !== undefined) return reject(duplicate(table.keyField, key))',
         replace: '',
       },
     ],
@@ -110,7 +110,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'const keys = keysOfRows(field, held, keyOf)',
+        find: 'const keys = keysOfRows(field, held, keyOf, reject)',
         replace: 'const keys = held.map(keyOf)',
       },
     ],
@@ -285,7 +285,7 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          fieldBefore(prevRec, field),\n          state,\n        )',
+        find: '        const kept = holdAt(\n          phase,\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          fieldBefore(prevRec, field),\n          state,\n        )',
         replace: '        const kept = record[field]',
       },
     ],
@@ -296,7 +296,7 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: 'return holdAt(keyed, effect, value, member[1], samePrev, state)',
+        find: 'return holdAt(phase, keyed, effect, value, member[1], samePrev, state)',
         replace: 'return value',
       },
     ],
@@ -331,7 +331,7 @@ export default [
     name: 'a fold that writes a keyed table gives an array',
     edits: [
       {
-        file: rows,
+        file: '../src/loweredEdit.ts',
         find: 'pageEdit(reader, () => foldedRows(reader, list, rows))',
         replace: 'rows',
       },

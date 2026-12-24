@@ -12,12 +12,18 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit(
+    'H4: print the selector runtime on a field-only page',
+    '../src/compileScope.ts',
+    "return Option.isSome(fieldPlan(plan)) ? 'holdFieldKeyed' : 'holdKeyed'",
+    "return 'holdKeyed'",
+  ),
   // H4: scalar keyed writes always run Lowered.hold (enforcing keying & duplicate-key refusal on plain arrays)
   edit(
     'H4: compileLower skips hold on scalar keyed writes',
     '../src/compileLower.ts',
-    "        const alreadyHeldStructured =\n          holdPlan._tag === 'Keyed' &&\n          holdPlan.structured === true &&",
-    "        const alreadyHeldStructured =\n          holdPlan._tag === 'Keyed' &&",
+    '        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)',
+    "        if (holdPlan._tag === 'Keyed' && !holdPlan.structured) return value\n        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)",
   ),
 
   // H8: observed replay follows the plan, never sniffs `{ _id: 'Option' }`, and escapes plain user records

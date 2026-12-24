@@ -513,21 +513,25 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
         if (choice < 0.55) {
           const row = { k: key, n }
           if (held === -1) {
-            table = Lowered.appendKeyed(table, row) as Lowered.KeyedTable
+            const appended = Lowered.appendKeyed(table, row)
+            if (!Lowered.isTable(appended)) throw new Error('expected an indexed append')
+            table = appended
             model = [...model, row]
-          } else expect(() => Lowered.appendKeyed(table, row)).toThrow(Lowered.Refusal)
+          } else expect(Lowered.appendKeyed(table, row)).toEqual([...model, row])
         } else if (choice < 0.8) {
           table = Lowered.remove(table, key)
           model = model.filter(row => row.k !== key)
         } else if (held !== -1) {
-          // A replacement under another key, refused where a row holds that key.
+          // A replacement under a taken key loses the index but preserves every row.
           const next = pick(random, keys)
           const taken = next !== key && model.some(row => row.k === next)
-          if (taken)
-            expect(() => Lowered.replace(table, key, { k: next, n })).toThrow(Lowered.Refusal)
+          const replaced = Lowered.replace(table, key, { k: next, n })
+          const expected = model.map((row, i) => (i === held ? { k: next, n } : row))
+          if (taken) expect(replaced).toEqual(expected)
           else {
-            table = Lowered.replace(table, key, { k: next, n })
-            model = model.map((row, i) => (i === held ? { k: next, n } : row))
+            if (!Lowered.isTable(replaced)) throw new Error('expected an indexed replacement')
+            table = replaced
+            model = expected
           }
         }
         expect(table.toArray(), `seed ${seed} write ${n}`).toEqual(model)

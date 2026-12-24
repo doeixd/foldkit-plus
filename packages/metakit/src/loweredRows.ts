@@ -9,17 +9,18 @@ import {
   isTable,
   type KeyedTable,
   ordOf,
-  removedAt,
   rowAt,
-  tableOf,
   tableOfRows,
+  removeFromTable,
   tableReader,
 } from './keyedTable.js'
+import { replaceAt } from './loweredEdit.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
 import { rowsToHold, requireWhole, pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
+  type FieldPlan,
   holdWith,
   hostToOption,
   type KeyedHolding,
@@ -28,21 +29,32 @@ import {
   positioned,
   unwrapOpt,
 } from './loweredHold.js'
-import { keyFrom } from './loweredKey.js'
+import { indexedBy, probeKey, bySelector } from './loweredSelector.js'
+import { keyFrom, captureSelector } from './loweredKey.js'
 import { effectOption } from './loweredOption.js'
 import { heldOf } from './loweredScreen.js'
 import {
-  foldedRows,
   indexedByField,
+  termRebuild,
+  withIndex,
+  type RejectIndex,
+  isPart,
   listAt,
   listRows,
   wholeRows,
   readerOf,
   setTableBuilder,
 } from './loweredTable.js'
-import { type Before, heldBefore, NothingStood, valueBefore } from './placeBefore.js'
+import {
+  type Before,
+  type HoldPhase,
+  heldBefore,
+  NothingStood,
+  valueBefore,
+} from './placeBefore.js'
 import {
   append as pushItem,
+  dataOf,
   every as everyItem,
   isOf,
   setProto,
@@ -136,7 +148,7 @@ export const keep = (
   return kept.length === elements.length ? elements : kept
 }
 
-/** A patch without a field plan takes the list's storage form from the previous field. */
+/** A patch without a field plan reuses the previous index only if it fits. */
 export const patchList = (prior: unknown, value: unknown): unknown => {
   if (isOf(prior, setProto)) {
     const rows = rowsToHold(value)
@@ -144,7 +156,7 @@ export const patchList = (prior: unknown, value: unknown): unknown => {
   }
   if (isArray(value) && isTable(prior)) {
     const reader = readerOf(prior)!
-    if (reader.kind === 'held') return pageEdit(reader, () => reader.rebuild(prior, value))
+    if (reader.kind === 'held') return pageEdit(reader, () => termRebuild(prior, value))
   }
   return value
 }
@@ -250,48 +262,79 @@ export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> =
   return ord === undefined ? [] : [rowAt(list, ord)]
 }
 
-/** The keyed `list` with its row at `key` replaced by `row`; refused where `row` takes another row's key. */
-export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTable => {
-  // Raw parts can be edited too. Only the maker of both parts may vouch for the result.
-  const reader = readerOf(list) ?? tableReader
+/** Raw parts can be edited too. Only their maker may vouch for the result. */
+export const replace = (
+  list: KeyedTable,
+  key: unknown,
+  row: unknown,
+): KeyedTable | ReadonlyArray<unknown> => {
   requireWhole(list, 'replace')
-  return pageEdit(reader, () => reader.write(list, { key }, row))
+  const reader = readerOf(list)
+  if (reader === undefined) return tableReader.write(list, { key }, row)
+  return replaceAt(reader, list, key, row)
 }
 
-/** The keyed `list` without the row at `key`. */
+/** The keyed list without the row at key. */
 export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
   requireWhole(list, 'remove')
   const reader = readerOf(list)
-  if (reader?.kind === 'held') return reader.remove(list, key)
-  const ord = ordOf(list, key)
-  return ord === undefined ? list : tableOf(list, removedAt(list, ord, key))
-}
-
-/**
- * What a fold that writes rows gives over `list`: rebuild a derived index, or
- * return the rows where no key can be derived.
- */
-export const rekeyed = (list: unknown, rows: unknown): unknown => {
-  if (!isTable(list) || !isArray(rows)) return rows
-  requireWhole(list, 'rekeyed')
-  const reader = readerOf(list)!
-  return pageEdit(reader, () => foldedRows(reader, list, rows))
+  if (reader?.kind === 'held' || reader?.kind === 'selector') return reader.remove(list, key)
+  return removeFromTable(list, key)
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
-const buildKeyed = (by: KeyedBy, rows: ReadonlyArray<unknown>): KeyedTable => {
+const buildKeyed = (
+  by: KeyedBy,
+  rows: ReadonlyArray<unknown>,
+  reject?: RejectIndex,
+): KeyedTable => {
   setTableBuilder(tableByField)
-  return tableOfRows(by, rows)
+  return tableOfRows(by, rows, reject)
 }
 
 /** A table of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where a row holds no key a row may hold, or two hold one. */
 const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTable | undefined => {
-  try {
-    return buildKeyed({ keyField }, rows)
-  } catch (error) {
-    if (isRefusal(error)) return undefined
-    throw error
+  return withIndex(
+    reject => buildKeyed({ keyField }, rows, reject),
+    () => undefined,
+  )
+}
+
+interface Index {
+  readonly matches: (table: KeyedTable) => boolean
+  readonly build: (rows: ReadonlyArray<unknown>, reject?: RejectIndex) => KeyedTable
+  readonly probe: (row: object) => unknown
+}
+
+type IndexOf = (field: KeyedPlan['field']) => Index
+
+const fieldIndex: IndexOf = field => {
+  if (typeof field !== 'string') throw ill('keyed', 'a scalar key field', field)
+  return {
+    matches: table => indexedByField(table, field),
+    build: (rows, reject) => buildKeyed({ keyField: field }, rows, reject),
+    probe: row => keyOf(dataOf(row, field)),
+  }
+}
+
+const indexOfPlan: IndexOf = field => {
+  if (typeof field === 'string') return fieldIndex(field)
+  const selector = captureSelector(field)
+  return {
+    matches: table => {
+      // Selector equality cannot establish the declaration of a partial list.
+      if (isPart(table)) {
+        throw new Refusal(
+          'unsupported',
+          'keyed',
+          'a partial list without its exact Key.by declaration',
+        )
+      }
+      return indexedBy(table, selector)
+    },
+    build: (rows, reject) => bySelector(selector, rows, reject),
+    probe: probeKey(selector),
   }
 }
 
@@ -324,37 +367,40 @@ const rowAtSegment = (table: KeyedTable, segment: string): unknown => {
   return listAt(table, at)
 }
 
-const previousIndex = (value: unknown, field: string): KeyedTable | undefined => {
-  if (isTable(value) && indexedByField(value, field)) return value
+const previousIndex = (value: unknown, index: Index): KeyedTable | undefined => {
+  if (isTable(value) && index.matches(value)) return value
+  if (isPart(value)) return undefined
   const rows = listRows(value)
-  return rows === undefined ? undefined : tableByField(field, rows)
+  return rows === undefined
+    ? undefined
+    : withIndex(
+        reject => index.build(rows, reject),
+        () => undefined,
+      )
 }
 
-/** The row `table` holds under the key of `row`: what stood where that row is written, wherever either stands. */
-const rowBefore = (table: KeyedTable | undefined, row: unknown): Before => {
-  if (
-    table === undefined ||
-    row === null ||
-    typeof row !== 'object' ||
-    !hasOwn(row, table.keyField)
-  ) {
-    return NothingStood
+const rowBefore = (table: KeyedTable | undefined, index: Index): ((row: unknown) => Before) => {
+  if (table === undefined) return () => NothingStood
+  return row => {
+    if (row === null || typeof row !== 'object') return NothingStood
+    const key = index.probe(row)
+    const ord = key === undefined ? undefined : ordOf(table, key)
+    return ord === undefined ? NothingStood : heldBefore(rowAt(table, ord))
   }
-  const key = keyOf((row as Readonly<Record<string, unknown>>)[table.keyField])
-  const ord = key === undefined ? undefined : ordOf(table, key)
-  return ord === undefined ? NothingStood : heldBefore(rowAt(table, ord))
 }
 
 /** `value` held as the keyed list `plan` says: its rows by `plan.row`, the list as a table by its key field. */
 const holdKeyedList = (
+  index: Index,
   value: unknown,
   plan: KeyedPlan,
   before: Before,
   state: unknown,
   holdAt: HoldAt,
   effect: EffectOptions | undefined,
+  phase: HoldPhase,
 ): unknown => {
-  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)
+  const alreadyKeyed = isTable(value) && index.matches(value)
   if (alreadyKeyed && plan.row === undefined) return value
   // A row-local plan runs only at the rows the write changed (`writeHolds.rowLocal`); the list
   // is given back unless one of them comes back other than it went in.
@@ -379,41 +425,62 @@ const holdKeyedList = (
   ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
     if (plan.row === undefined) return { rows, changed: false }
     const earlier = unwrapOpt(valueBefore(before), effect)
-    const table = previousIndex(earlier, plan.field)
+    const prior = rowBefore(previousIndex(earlier, index), index)
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
-      const kept = positioned(holdAt(row, plan.row, rowBefore(table, row), state))
+      const kept = positioned(holdAt(row, plan.row, prior(row), state))
       if (objectIs(kept, row)) continue
       next ??= listOf(rows)
       put(next, i, kept)
     }
     return next === undefined ? { rows, changed: false } : { rows: next, changed: true }
   }
-  // A plan names a plain key field: a `Key.by` list's plan is refused where it is printed.
-  const by = { keyField: plan.field }
   if (alreadyKeyed) {
     const held = holdRows(value.toArray())
     if (!held.changed) return value
     const reader = readerOf(value)!
-    return pageEdit(reader, () => reader.rebuild(value, held.rows))
+    return pageEdit(reader, () =>
+      phase === 'term' ? termRebuild(value, held.rows) : reader.rebuild(value, held.rows),
+    )
   }
   const source = rowsToHold(value)
   if (source === undefined) return value
   const held = holdRows(source)
-  return buildKeyed(by, held.rows)
+  return phase === 'term'
+    ? withIndex(
+        reject => index.build(held.rows, reject),
+        () => held.rows,
+      )
+    : index.build(held.rows)
 }
 
-const keyedHolding: KeyedHolding = { rowAt: rowAtSegment, keyed: holdKeyedList }
+const holding = (index: IndexOf): KeyedHolding => ({
+  rowAt: rowAtSegment,
+  keyed: (value, plan, before, state, holdAt, effect, phase) =>
+    holdKeyedList(index(plan.field), value, plan, before, state, holdAt, effect, phase),
+})
 
-/** `value` with each keyed list, `Option` and absence of `plan` held in its page shape, as `Transition.step` holds it (`hold` for a plan that holds no keyed list). */
-export const holdKeyed = (
-  value: unknown,
-  plan: Plan,
-  state?: unknown,
-  target?: ReadonlyArray<string>,
-  own?: boolean,
-): unknown => holdWith(keyedHolding, value, plan, state, target, own)
+const keyedHolding = /* @__PURE__ */ holding(indexOfPlan)
+const fieldHolding = /* @__PURE__ */ holding(fieldIndex)
+
+const pageHold =
+  <P extends Plan>(holding: KeyedHolding) =>
+  (
+    value: unknown,
+    plan: P,
+    state?: unknown,
+    target?: ReadonlyArray<string>,
+    own?: boolean,
+    phase?: HoldPhase,
+  ): unknown =>
+    holdWith(holding, value, plan, state, target, own, undefined, phase)
+
+/** Hold a page value by its declaration, including structured selectors. */
+export const holdKeyed = /* @__PURE__ */ pageHold<Plan>(keyedHolding)
+
+/** Hold a page value whose keyed lists all use scalar fields. */
+export const holdFieldKeyed = /* @__PURE__ */ pageHold<FieldPlan>(fieldHolding)
 
 /** Host-mode `holdKeyed` that recognizes and preserves Effect `Option` values alongside plain options. */
 export const hostHoldKeyed =
@@ -424,8 +491,9 @@ export const hostHoldKeyed =
     state?: unknown,
     target?: ReadonlyArray<string>,
     own?: boolean,
+    phase?: HoldPhase,
   ): unknown =>
-    holdWith(keyedHolding, value, plan, state, target, own, effect)
+    holdWith(keyedHolding, value, plan, state, target, own, effect, phase)
 
 /** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */
 type ScalarKeyField<Row> = {

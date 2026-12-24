@@ -20,6 +20,7 @@ import {
   type ForeignImplementations,
 } from './eval.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
+import { unheld } from '../nodeText.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -153,6 +154,16 @@ const settleWithTracker = (
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch = false,
+  ): unknown => {
+    const answer = visitOnce(node, env, activeFacts, inBranch)
+    return isLeftover(answer) ? answer : unheld(answer)
+  }
+
+  const visitOnce = (
+    node: Node.Node,
+    env: unknown,
+    activeFacts: ReadonlyArray<FactSource>,
+    inBranch: boolean,
   ): unknown => {
     const settleRewrite = (made: Node.Rewrite<unknown>): unknown => {
       if ('value' in made) return made.value

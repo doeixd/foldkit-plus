@@ -157,7 +157,7 @@ describe('H6: Rec.* preserves Sets.of and Arr.keyed held forms', () => {
     expect(merged.extra).toBe(42)
   })
 
-  it('Rec.make builds Set and Keyed held forms and propagates duplicate-key refusals', () => {
+  it('Rec.make builds Set and Keyed held forms and keeps duplicate rows in order', () => {
     const made = Expr.evaluate(
       Rec.make(Row, {
         name: 'b',
@@ -187,7 +187,7 @@ describe('H6: Rec.* preserves Sets.of and Arr.keyed held forms', () => {
       }),
       {},
     )
-    expectRefusal(dup, 'duplicate-key')
+    expect(dup).toMatchObject({ success: { items: [{ id: 'x' }, { id: 'x' }] } })
   })
 })
 

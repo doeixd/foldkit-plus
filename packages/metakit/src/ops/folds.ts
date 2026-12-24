@@ -22,8 +22,10 @@ import { putField } from '../putField.js'
 import { foldList, isRecord, pinnedAt, isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
-import { beforeWrite, givesStored, holdWrite, rowsToHold } from '../writeHoldRun.js'
+import { beforeWrite, givesStored, finishHold, rowsToHold } from '../writeHoldRun.js'
 import { isOf, setProto, setFromRows } from '../platform.js'
+import { applyHoldPlan } from '../writeHolds.js'
+import { isTable, termWrite, termRebuild } from '../loweredTable.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
 import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
@@ -123,16 +125,7 @@ const fold = (
       })
     },
     judge: (rows, partialEnv, reader, lookup, foreign) =>
-      partialRows(
-        combine,
-        rows,
-        partialEnv,
-        reader,
-        lookup,
-        foreign,
-        writes,
-        fromPinned === selecting,
-      ),
+      partialRows(combine, rows, partialEnv, reader, lookup, foreign, fromPinned === selecting),
   })
 
 /** `any` is `bool.or` of the passes (`decisive` true), `every` is `bool.and` (false). */
@@ -274,7 +267,10 @@ const writeFields = (
     if (Option.isSome(fieldPlan)) {
       const { writeHolds } = fieldPlan.value
       const before = beforeWrite(node, value, fieldBefore(element, field), writeHolds)
-      const kept = holdWrite(value, before, element, writeHolds)
+      const kept = finishHold(
+        applyHoldPlan(value, writeHolds.held, before, element, 'term'),
+        before,
+      )
       if (Node.isRefusal(kept)) return kept
       stored = kept
     } else if (givesStored(node)) stored = value
@@ -285,7 +281,8 @@ const writeFields = (
       const inner = readable(held)
       if (Object.is(inner, value)) continue
       let kept = value
-      if (isHeldList(inner) && Array.isArray(value)) kept = inner.rebuild(value)
+      if (isHeldList(inner) && isTable(inner) && Array.isArray(value))
+        kept = termRebuild(inner, value)
       if (isOf(inner, setProto)) {
         const rows = rowsToHold(value)
         if (Node.isRefusal(rows)) return rows
@@ -425,11 +422,9 @@ export const keepFold: Node.Fold = /* @__PURE__ */ fold(
     if (Node.isRefusal(result)) return Option.some(result)
     // Kept by the negation: every other row stays, and the pinned one where it passes.
     if (negated) return Option.some(result === one ? list : list.remove(key))
-    return Option.some(
-      result === one && list.size === one.length
-        ? list
-        : list.rebuild(result as ReadonlyArray<unknown>),
-    )
+    if (result === one && list.size === one.length) return Option.some(list)
+    if (!isTable(list) || !Array.isArray(result)) return Option.none()
+    return Option.some(termRebuild(list, result))
   },
   true,
 )
@@ -469,7 +464,8 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
     if (negated) return Option.none()
     if (Node.isRefusal(result)) return Option.some(result)
     if (result === one) return Option.some(list)
-    return Option.some(list.replace(key, (result as ReadonlyArray<unknown>)[0]))
+    if (!isTable(list)) return Option.none()
+    return Option.some(termWrite(list, { key }, (result as ReadonlyArray<unknown>)[0]))
   },
   true,
 )

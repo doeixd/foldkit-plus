@@ -3,6 +3,18 @@ const tests = ['packages/metakit/test/entry-closures.test.ts']
 
 export default [
   {
+    name: 'the observed fold reaches an unlisted sibling with the same prefix',
+    edits: [
+      {
+        file: './entry-closures.test.ts',
+        find: '    const closure = new Set([',
+        replace:
+          "    const closure = new Set([\n      ...(entry === './lowered/observed' ? ['loweredObservedExtra.ts'] : []),",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the shared SQL test harness imports a type from the detached adapter library',
     edits: [
       {

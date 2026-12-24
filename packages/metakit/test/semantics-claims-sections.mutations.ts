@@ -24,7 +24,7 @@ export default [
   edit(
     'null written onto an absent key is stored as a null key',
     'writeHoldRun.ts',
-    'return kept === null && before === KeyLeftOut ? Absent : kept',
+    'return finishHold(kept, before)',
     'return kept',
     // An optional field's own hold plan says so first: a record's key, which has none, is that file's.
     ['packages/metakit/test/each-absence.test.ts'],

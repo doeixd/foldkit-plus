@@ -56,7 +56,7 @@ export default [
     edits: [
       {
         file: '../src/writeHoldRun.ts',
-        find: 'return kept === null && before === KeyLeftOut ? Absent : kept',
+        find: 'return finishHold(kept, before)',
         replace: 'return kept',
       },
     ],

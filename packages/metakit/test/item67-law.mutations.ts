@@ -9,6 +9,18 @@ const tests = ['packages/metakit/test/item67-law.test.ts']
 
 export default [
   {
+    name: 'the differential law distinguishes a whole list from its rows',
+    edits: [
+      {
+        file: '../src/ops/sameAnswer.ts',
+        find: '  const a = listRows(left)',
+        replace:
+          '  if (Array.isArray(left) !== Array.isArray(right)) return false\n  const a = listRows(left)',
+      },
+    ],
+    tests,
+  },
+  {
     name: "residualize replaces Arr.with's list operand with a literal, dropping the Schema it writes through",
     edits: [
       {

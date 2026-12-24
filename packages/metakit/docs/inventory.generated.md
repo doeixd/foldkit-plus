@@ -1532,6 +1532,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Answer` | type |
 | `Blocked` | class |
 | `EnvReads` | interface |
+| `FieldPlan` | type |
 | `KeyedTable` | type |
 | `Origin` | type |
 | `Outcome` | type |
@@ -1571,6 +1572,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `hasNul` | const |
 | `hasOwn` | const |
 | `hold` | const |
+| `holdFieldKeyed` | const |
 | `holdKeyed` | const |
 | `ill` | const |
 | `indexedByField` | const |

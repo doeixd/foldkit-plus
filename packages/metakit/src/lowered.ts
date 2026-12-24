@@ -68,6 +68,7 @@ export {
   count,
   every,
   find,
+  holdFieldKeyed,
   holdKeyed,
   keep,
   keyed,
@@ -76,13 +77,13 @@ export {
   patch,
   patchList,
   pinned,
-  rekeyed,
   remove,
   replace,
   rowOf,
   rows,
 } from './loweredRows.js'
-export { hold, type Plan, type UnkeyedPlan } from './loweredHold.js'
+export { rekeyed } from './loweredEdit.js'
+export { hold, type FieldPlan, type Plan, type UnkeyedPlan } from './loweredHold.js'
 export { carry } from './loweredCarry.js'
 export { indexedByField } from './loweredTable.js'
 export { isTable, type KeyedTable } from './keyedTable.js'

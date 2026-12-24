@@ -27,7 +27,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: 'return editTable(reader, () => reader.rebuild(held, reordered()))',
+        find: 'return editTable(reader, () => termRebuild(held, reordered()))',
         replace: 'return reordered()',
       },
     ],

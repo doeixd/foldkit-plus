@@ -118,6 +118,7 @@ export const hostLowered: Readonly<Record<string, unknown>> = {
   ...hostRootStages(effectOptions),
   hold: hostHold(effectOptions),
   holdKeyed: hostHoldKeyed(effectOptions),
+  holdFieldKeyed: hostHoldKeyed(effectOptions),
   optionSet: hostOptionSet(effectOptions),
   patchList: hostPatchList(effectOptions),
   toOption: hostToOption(effectOptions),

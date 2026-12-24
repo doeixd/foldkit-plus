@@ -22,40 +22,77 @@ import {
 } from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { opened } from './openedOption.js'
-import { isPlainObject } from './platform.js'
+import { madeAs } from './made.js'
+import { descriptorOf, ownKeys, isPlainObject, listOf, setFromRows, setItems } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
 // Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
 export { HeldListId, readable, unordered, unportable, wellFormed }
 
-/**
- * `value` with every held list (a `Keyed`) in it as the array of its rows, which is how a reader
- * reads one; the value itself where it holds none. A cyclic or unreadable value is left for
- * `outsideDomain` to refuse.
- */
-export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set()): unknown => {
-  if (typeof value !== 'object' || value === null || ancestors.has(value)) return value
-  const inside = new Set(ancestors).add(value)
-  const rows = tableRows(value)
-  if (rows !== undefined) return rows.map(row => unheld(row, inside))
-  const isArray = Array.isArray(value)
-  const prototype: unknown = Object.getPrototypeOf(value)
-  if (
-    isArray ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null
-  )
-    return value
-  const changes: Array<readonly [string, unknown]> = []
-  for (const key of Object.keys(value)) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!
-    if (!('value' in descriptor)) continue
-    const inner = unheld(descriptor.value, inside)
-    if (inner !== descriptor.value) changes.push([key, inner])
+/** Only real Options hold a value to visit. Never invoke an accessor. */
+const mappedOption = (
+  part: object,
+  visit: (value: unknown) => unknown,
+): Option.Option<unknown> | undefined => {
+  if (!isEffectOption(part)) return undefined
+  const held = Object.getOwnPropertyDescriptor(part, 'value')
+  if (!held || !Object.hasOwn(held, 'value')) return part
+  const next = visit(held.value)
+  return Object.is(next, held.value) ? part : Option.some(next)
+}
+
+/** Project whole tables to rows, preserving containers, related rows and partial tables. */
+export const unheld = (value: unknown): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  const copies = new Map<object, unknown>()
+  const visit = (part: unknown): unknown => {
+    if (typeof part !== 'object' || part === null || isPart(part)) return part
+    if (copies.has(part)) return copies.get(part)
+    copies.set(part, part)
+    const result = project(part)
+    copies.set(part, result)
+    return result
   }
-  if (changes.length === 0) return value
-  const copy = isArray ? [...value] : { ...value }
-  for (const [key, inner] of changes) Reflect.set(copy, key, inner)
-  return copy
+  const project = (part: object): unknown => {
+    const rows = tableRows(part)
+    if (rows !== undefined) return visit(rows)
+    // Only data is projected. A definition's private identity would be lost on a copy.
+    if (madeAs(part) !== undefined) return part
+    const option = mappedOption(part, visit)
+    if (option !== undefined) return option
+    const proto: unknown = Object.getPrototypeOf(part)
+    if (proto === Set.prototype) {
+      const items = setItems(part)
+      let changed = false
+      for (let at = 0; at < items.length; at++) {
+        const next = visit(items[at])
+        if (!Object.is(next, items[at])) {
+          items[at] = next
+          changed = true
+        }
+      }
+      return changed ? setFromRows(listOf(items)) : part
+    }
+    const list = Array.isArray(part)
+    if (list ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return part
+    const out: object = list ? [] : {}
+    if (proto === null) Object.setPrototypeOf(out, null)
+    let changed = false
+    for (const key of ownKeys(part)) {
+      const field = descriptorOf(part, key)!
+      if (Object.hasOwn(field, 'value')) {
+        const next = visit(field.value)
+        if (!Object.is(next, field.value)) {
+          field.value = next
+          changed = true
+        }
+      }
+      Object.defineProperty(out, key, field)
+    }
+    return changed ? out : part
+  }
+  return visit(value)
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
@@ -96,21 +133,11 @@ const canonicalList = (value: ReadonlySet<unknown>, walk: Normalizing): Readonly
   return result
 }
 
-/**
- * Canonicalize a `ReadonlySet` to its sorted unique array, normalizing each
- * element through `textIdentity`, or refuse it where two members that are one
- * hold different related rows. Exported for `ops/set.ts` to register as
- * the single `Set` reader when a page uses sets.
- */
+/** A set's sorted unique members. Equal members with different related rows refuse. */
 export const canonicalSetFrom = (value: ReadonlySet<unknown>): ReadonlyArray<unknown> | Refusal =>
   normalized(value, canonicalList)
 
-/**
- * One storage-to-value boundary for held values: unwraps `Option` (`None` ->
- * `null`), maps `undefined` -> `null`, normalizes `-0` -> `0`, and reads any
- * `Set` through the registered canonical set reader. A `HeldList` (`Keyed`)
- * stays held so list-returning operations preserve its index.
- */
+/** Unwrap an Option before reading the value. Keep a table's index for list operations. */
 export const readHeld = (value: unknown): unknown => readValue(readable(value))
 
 /** A value no `Option` holds as a read gives it: `undefined` as null, text well formed, `-0` as `0`, a `Set` as its canonical list. */
@@ -162,14 +189,15 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
   if (value === null || typeof value !== 'object') return value
   if (walk.memo.has(value)) return walk.memo.get(value)
   if (walk.seen.has(value)) return value
-  if (isEffectOption(value)) {
-    if (Option.isNone(value)) return value
+  const option = mappedOption(value, held => {
     walk.seen.add(value)
-    const next = textIdentityInner(value.value, walk)
+    const next = textIdentityInner(held, walk)
     walk.seen.delete(value)
-    const result = Object.is(next, value.value) ? value : Option.some(next)
-    walk.memo.set(value, result)
-    return result
+    return next
+  })
+  if (option !== undefined) {
+    walk.memo.set(value, option)
+    return option
   }
   if (value instanceof Set) {
     return canonicalList(value, walk)
@@ -219,13 +247,9 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
 }
 
 /**
- * A value as every reader compares it: text as a database holds it
- * (`wellFormed`), so `'\uD800'` and `'�'` are one text to equality, a
- * `Match`, the checker and the solver alike; arrays, `Option.some` values and
- * plain objects are normalized recursively, returning the input unchanged when
- * nothing differs. A set in it that has no one list (`membersApart`) is refused:
- * the answer is then a `Refusal`, which the type cannot say of an `unknown`. Give it text, a number or a literal,
- * none of which holds a set, or ask `isRefusal` of the answer.
+ * Equality, Match, the checker and the solver compare well-formed text at
+ * every depth. Unchanged parts keep their identity. Check `isRefusal` when
+ * the value can contain a set whose equal members differ in related rows.
  */
 export const textIdentity = (value: unknown): unknown => {
   if (typeof value === 'string') return wellFormed(value)

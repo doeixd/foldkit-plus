@@ -106,24 +106,11 @@ export default [
 
   // H3: Compile rekeying when copying Keyed(id) into Keyed(sku) or rekeying structured table
   {
-    name: 'H3: compileLower skips key field comparison in alreadyHeldKeyed check',
-    edits: [
-      {
-        file: compileLower,
-        find: '          info.field === holdPlan.field &&\n          info.structured === holdPlan.structuredRef &&',
-        replace: '          true &&',
-      },
-    ],
-    tests,
-    survives:
-      "from every start its Schema admits, a probe with the comparison removed gives the same state (the target keyed by sku) and the same duplicate-key refusal, because the runtime hold's Keyed arm (killed by the next mutation) rekeys what this compile-time check lets through.",
-  },
-  {
     name: 'H3: lowered hold Keyed skips rekeying a KeyedTable with different keyField or structured descriptor',
     edits: [
       {
         file: loweredRows,
-        find: '  const alreadyKeyed = isTable(value) && indexedByField(value, plan.field)',
+        find: '  const alreadyKeyed = isTable(value) && index.matches(value)',
         replace: '  const alreadyKeyed = isTable(value)',
       },
     ],

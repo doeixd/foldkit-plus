@@ -12,7 +12,7 @@ import { Absent } from '../src/absent.js'
 import { checkOf } from '../src/checkOf.js'
 import * as Compile from '../src/compile.js'
 import * as J from '../src/compileJs.js'
-import { jsTarget, printModulePass } from '../src/compileJsPipeline.js'
+import { jsTarget, jsTransitionPipeline, printModulePass } from '../src/compileJsPipeline.js'
 import { effectOptions } from '../src/effectOptions.js'
 import { Arr, Eq, Expr, Num, Path, Rec, Str, Transition } from '../src/index.js'
 import * as Key from '../src/key.js'
@@ -657,8 +657,8 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     const Row = Schema.Struct({ id: Schema.String, sub: Arr.keyed(Sub, s => s.k) })
     const State = Schema.Struct({ lines: Schema.NullOr(Schema.Array(Row)) })
 
-    it('returns null on both single-arg and multi-arg arr.append(null, duplicate-key row)', async () => {
-      const badSub = [{ k: 'dup' }, { k: 'dup' }]
+    it('returns null on both single-arg and multi-arg arr.append(null, row with a forbidden null)', async () => {
+      const badSub = null
       // Single-arg arr.append
       const Single = Transition.make({
         state: State,
@@ -684,6 +684,25 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         ],
       })
 
+      // Term holds may now return plain rows. Count actual row holds even when
+      // running one unnecessarily would leave the null answer unchanged.
+      const program = Result.getOrThrow(Pipeline.runSync(jsTransitionPipeline, Single))
+      let held = 0
+      const countHold = (...args: Parameters<typeof Lowered.holdKeyed>) => {
+        if (args[5] === 'term') held++
+        return Lowered.holdKeyed(...args)
+      }
+      const run = J.executeModule(
+        program,
+        { ...Lowered, holdKeyed: countHold, holdFieldKeyed: countHold },
+        {},
+      )
+      if (typeof run !== 'function') throw new Error('expected a compiled transition')
+      const input = { row: { id: 'a', sub: [{ k: 'b' }] } }
+      expect(run({ lines: null }, input)).toMatchObject({ ok: true, state: { lines: null } })
+      expect(held).toBe(0)
+      expect(run({ lines: [] }, input)).toMatchObject({ ok: true })
+      expect(held).toBe(1)
       const cSingle = Compile.transition(Single)
       const { fn: pSingle } = await printed(cSingle)
       const cMulti = Compile.transition(Multi)
@@ -1731,11 +1750,11 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     })
   })
 
-  describe('F6: loweredOps.record narrowing predicate and lowered-structured@3 contract', () => {
-    it('declares metakit/lowered-structured@3 on jsTarget and validates record field specs safely', () => {
+  describe('F6: loweredOps.record narrowing predicate and lowered-structured@4 contract', () => {
+    it('declares metakit/lowered-structured@4 on jsTarget and validates record field specs safely', () => {
       expect(jsTarget.runtime).toContainEqual({
         entry: '@doeixd/metakit/lowered/structured',
-        contract: 'metakit/lowered-structured@3',
+        contract: 'metakit/lowered-structured@4',
       })
 
       const built = Lowered.record(
@@ -1949,12 +1968,8 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         Array.isArray = origIsArray
         expect(inA.ok).toBe(false)
         expect(prA.ok).toBe(false)
-        expect(inExprA.ok).toBe(false)
-        expect(prExprA.ok).toBe(false)
-        if (!inExprA.ok && !prExprA.ok) {
-          expect(inExprA.refusal.reason).toBe('duplicate-key')
-          expect(prExprA.refusal.reason).toBe('duplicate-key')
-        }
+        for (const result of [inExprA, prExprA])
+          expect(result).toMatchObject({ ok: true, value: [{ id: 'a', sub: dupSub }] })
         if (!inA.ok && !prA.ok) {
           expect((normalizeWhy(inA.why) as { reason: string }).reason).toBe('duplicate-key')
           expect(normalizeWhy(prA.why)).toEqual(normalizeWhy(inA.why))

@@ -117,7 +117,7 @@ export default [
   edit(
     'H5: loweredStructured setAt ignores holdRow callback',
     '../src/loweredStructured.ts',
-    'const nextRow = holdRow === undefined ? row : holdRow(row, entryAt(list, at)[2])',
+    'const nextRow = holdRow === undefined ? row : holdRow(row, listAt(list, at))',
     'const nextRow = row',
   ),
 ]

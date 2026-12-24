@@ -16,9 +16,9 @@ export default [
     name: 'arr.move allocates a new array when element is already at target index',
     edits: [
       {
-        file: '../src/ops/arrOps.ts',
-        find: 'if (order.every((from, to) => from === to)) return held',
-        replace: '',
+        file: '../src/loweredTable.ts',
+        find: 'return every(order, (from, to) => from === to) ? undefined : order',
+        replace: 'return order',
       },
     ],
     tests,

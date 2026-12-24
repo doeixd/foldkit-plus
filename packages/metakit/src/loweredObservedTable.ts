@@ -14,28 +14,20 @@ import {
   tableBy,
   rankOf,
   rowAt,
-  tableReader,
   type Parts,
 } from './keyedTable.js'
-import {
-  keyText,
-  sameSelector,
-  fieldShape,
-  tupleShape,
-  readSelectorShape,
-  selectorReader,
-} from './keyRow.js'
+import { bySelector, canonicalKey, indexedBy } from './loweredSelector.js'
+export { canonicalKey, indexedBy, isKeyData, keyedStructured } from './loweredSelector.js'
+export { selectorId } from './loweredKey.js'
 import { ill, isRefusal, pageEdit, rowsToHold } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import { heldOf } from './loweredScreen.js'
-import { keyFrom, refusalFrom } from './loweredKey.js'
+import { keyFrom, refusalFrom, captureSelector } from './loweredKey.js'
 import { isEffectOption } from './effectValue.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { SelectorShape } from './keySelection.js'
-import { indexedByField, readerOf, type SelectorText, type TableReader } from './loweredTable.js'
+import { readerOf } from './loweredTable.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
-import { freeze } from './platform.js'
-import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
@@ -196,32 +188,6 @@ export const unwrapSome = (value: unknown): unknown => {
   return option === undefined || option.read === 'none' ? NOT_SOME : heldOf('keyed', option)
 }
 
-/**
- * Whether `value` is data some admitted key Schema gives: text holding no NUL
- * and no lone surrogate, a finite number, a boolean, and a list or a plain
- * record of these. A lowered plan carries no key Schema to ask, so this is
- * what `Key.by`'s admission (`keyAdmission.ts`) promises of every key.
- */
-export const isKeyData = (value: unknown): boolean => {
-  if (typeof value === 'string') return !(hasNul(value) || holdsLoneSurrogate(value))
-  if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'boolean') return true
-  if (Array.isArray(value)) return value.every(isKeyData)
-  if (typeof value === 'object' && value !== null && isPlain(value))
-    return Object.values(value).every(isKeyData)
-  return false
-}
-
-/** A structured key's text (`keyRow.keyText`, the reference's), or undefined for a value no admitted key Schema gives. */
-export const canonicalKey = (value: unknown): string | undefined =>
-  isKeyData(value) ? keyText(value) : undefined
-
-export const selectorId = (selector: KeySelectorShape): SelectorText => {
-  if (fieldShape(selector)) return `{"field":${JSON.stringify(selector.field)}}`
-  if (tupleShape(selector)) return `{"tuple":${JSON.stringify(selector.tuple)}}`
-  return `{"struct":${JSON.stringify(selector.struct)}}`
-}
-
 export const scalarLookupKey = (raw: unknown): unknown => {
   const key = keyFrom(raw)
   return key === null || isRefusal(key) ? undefined : key
@@ -264,51 +230,6 @@ const structuredRowKey = (
   throw refusalFrom(
     key as { readonly reason: RefusalReason; readonly at: string; readonly detail: string },
   )
-}
-
-/**
- * Build a `KeyedTable` keyed by a structured `selector` (`Key.by` shape) with
- * no Effect import, indexing each row by its canonical JSON key string.
- */
-export const keyedStructured = <Row>(
-  given: KeySelectorShape,
-  rows: ReadonlyArray<Row>,
-): KeyedTable<Row, SelectorText> => {
-  return bySelector(captureSelector(given), rows)
-}
-
-const captureSelector = (given: KeySelectorShape): KeySelectorShape => {
-  const selector = readSelectorShape(given)
-  if (selector === undefined) throw ill('keyed', 'a key selector', given)
-  return selector
-}
-
-const bySelector = <Row>(
-  selector: KeySelectorShape,
-  rows: ReadonlyArray<Row>,
-): KeyedTable<Row, SelectorText> => {
-  const read = selectorReader(selector)
-  const reader: Extract<TableReader, { readonly kind: 'selector' }> = freeze({
-    kind: 'selector',
-    isRefusal,
-    selector,
-    keyOf: (row: unknown) => {
-      if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-      const raw = read(row)
-      const key = canonicalKey(raw)
-      if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
-      return key
-    },
-    append: tableReader.append,
-    write: tableReader.write,
-    rowAtIndex: tableReader.rowAtIndex,
-    rows: tableReader.rows,
-    held: tableReader.held,
-    since: tableReader.since,
-    replace: tableReader.replace,
-    rebuild: rebuildTable,
-  })
-  return tableBy(selectorId(selector), rows, reader.keyOf, reader)
 }
 
 export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
@@ -423,13 +344,6 @@ const holdArray = (
     }
   }
   return next ?? items
-}
-
-export const indexedBy = (table: KeyedTable, by: string | KeySelectorShape): boolean => {
-  if (typeof by === 'string') return indexedByField(table, by)
-  const reader = readerOf(table)
-  const shape = reader?.kind === 'selector' ? reader.selector : table.structured?.shape
-  return shape !== undefined && sameSelector(shape, by)
 }
 
 const holdKeyed = (

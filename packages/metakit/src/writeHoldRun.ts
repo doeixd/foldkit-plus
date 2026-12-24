@@ -90,8 +90,10 @@ export const holdWrite = (
     plan === undefined
       ? holdOuter(rebuildList(value, valueBefore(before)), before)
       : plan.hold(value, before, state)
-  return kept === null && before === KeyLeftOut ? Absent : kept
+  return finishHold(kept, before)
 }
+export const finishHold = (kept: unknown, before: Before): unknown =>
+  kept === null && before === KeyLeftOut ? Absent : kept
 
 export const holdOuter = (planned: unknown, before: Before): unknown => {
   if (isRefusal(planned)) return planned

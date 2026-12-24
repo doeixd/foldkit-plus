@@ -13,7 +13,7 @@ export default [
     'the table keeps a mutable selector',
     'const selector = readSelectorShape(given)',
     'const selector = given',
-    '../src/loweredObservedTable.ts',
+    '../src/loweredKey.ts',
   ),
   edit(
     'move lets a selector name two shapes',
@@ -65,7 +65,7 @@ export default [
     'a table keyed by a selector does not say so',
     "    kind: 'selector',\n",
     "  kind: 'table',\n",
-    '../src/loweredObservedTable.ts',
+    '../src/loweredSelector.ts',
   ),
   edit(
     'lookupOrd: skips keyFrom normalization before index lookup',

@@ -12,6 +12,22 @@ const referee = '../src/ops/sameAnswer.ts'
 
 export default [
   {
+    name: 'the referee treats a partial list as its known rows',
+    edits: [
+      {
+        file: referee,
+        find: 'if (isPart(left) || isPart(right)) return left === right',
+        replace: '',
+      },
+    ],
+    tests: laws,
+  },
+  {
+    name: 'the referee misses different forms inside held lists',
+    edits: [{ file: referee, find: 'if (!oneForm(a[i], b[i])) return false', replace: 'continue' }],
+    tests: laws,
+  },
+  {
     name: "the referee compares values by Effect's Equal.equals, not the kernel",
     edits: [
       {

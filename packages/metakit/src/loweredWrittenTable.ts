@@ -21,6 +21,7 @@ import {
   readerOf,
   readMadeNode,
   type TableReader,
+  withIndex,
 } from './loweredTable.js'
 import {
   append,
@@ -116,18 +117,31 @@ export type KeyOf = (row: unknown) => unknown
 /**
  * How the check reads a row's key, as the oracle's rebuild of the list reads
  * it: from the row's own `field`; for a `Key.by` selection (`selected`), by
- * the declaration's codec, which a plain check does not carry, so only by the
- * one a vouched table holds where `Key.by` made it for this selection.
+ * a vouched reader of that exact selection. The row check supplies the Schema
+ * constraints for a page that holds the selector alone.
  * Undefined where the check cannot read the keys: the list is then refused.
  */
-export const keyReader = (field: string, selected: boolean, read: TableRead): KeyOf | undefined => {
+export const keyReader = (
+  field: string,
+  selected: boolean,
+  vouched: Vouched | undefined,
+): KeyOf | undefined => {
+  const reader = vouched?.reader
+  if (reader?.kind === 'selector') {
+    if (!selected || !reader.indexes(field)) return undefined
+    return row =>
+      withIndex(
+        reject => reader.keyOf(row, reject),
+        () => NO_KEY,
+      )
+  }
   if (!selected) {
     return row => {
       const key = rowKey(row, field)
       return isRefusal(key) ? NO_KEY : key
     }
   }
-  const structured = read.vouched?.table.structured
+  const structured = vouched?.table.structured
   if (structured === undefined || structured.id !== field || !madeByKeyBy.has(structured)) {
     return undefined
   }
@@ -139,7 +153,7 @@ export const keyReader = (field: string, selected: boolean, read: TableRead): Ke
 
 /** Whether the rows of `read`, which its row check admits, hold distinct keys a row may hold, as the oracle asks. */
 export const keysDistinct = (field: string, selected: boolean, read: TableRead): boolean => {
-  const keyOf = keyReader(field, selected, read)
+  const keyOf = keyReader(field, selected, read.vouched)
   if (keyOf === undefined) return false
   const keys = seen()
   const rows = read.rows()

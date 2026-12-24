@@ -161,7 +161,7 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: 'applyHoldPlan(value, matched[1], before, state)\n    },\n',
+        find: 'applyHoldPlan(value, matched[1], before, state, phase)\n    },\n',
         replace: 'value\n    },\n',
       },
     ],

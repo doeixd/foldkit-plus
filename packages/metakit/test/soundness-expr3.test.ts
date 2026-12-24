@@ -218,7 +218,7 @@ describe('H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions',
     expect(outStr.u).toBe('hello')
   })
 
-  it('rebuilds Arr.keyed, refuses duplicate keys, and keeps String untouched in multi-member union', () => {
+  it('rebuilds Arr.keyed, keeps duplicates as rows, and keeps String untouched in multi-member union', () => {
     const Env = Schema.Struct({ row: RowKeyed, raw: Schema.Array(Item) })
     const E = Path.from(Env)
     const madeKeyed = Expr.evaluate(Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }] }), {})
@@ -226,7 +226,7 @@ describe('H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions',
     expect(Keyed.isKeyed(madeKeyed.u)).toBe(true)
 
     const dup = Expr.evalResult(Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }, { id: 'a' }] }), {})
-    expectRefusal(dup, 'duplicate-key')
+    expect(dup).toMatchObject({ success: { u: [{ id: 'a' }, { id: 'a' }] } })
 
     const withStr = Expr.evaluate(Rec.with(E.row, { a: 2 }), {
       row: { a: 1, u: 'keep' },
@@ -288,7 +288,7 @@ describe('H4: Arr.with, arr.append, and patchFold preserve Sets.of and Keyed in 
       klist: [],
       raw: [{ id: 'a' }, { id: 'a' }],
     })
-    expectNodeRefusal(dupKeyed, 'duplicate-key')
+    expect(dupKeyed).toEqual([[{ id: 'a' }, { id: 'a' }]])
   })
 
   it('patchFold rebuilds Sets.of and Keyed when target Option field currently holds Option.none()', () => {
@@ -373,7 +373,8 @@ describe('H5: rec.make hold metadata participates in Node.key, Equal.equals, Art
     expect(Equal.equals(decoded, r1)).toBe(true)
     expect(Effect.runSync(Artifact.fingerprint(decoded))).toBe(fp1)
 
-    expectRefusal(Expr.evalResult(decoded, { raw: [{ id: 'a' }, { id: 'a' }] }), 'duplicate-key')
+    const raw = [{ id: 'a' }, { id: 'a' }]
+    expect(Expr.evaluate(decoded, { raw })).toEqual({ items: raw })
     const ok = Expr.evaluate(decoded, { raw: [{ id: 'a' }] })
     expect(Keyed.isKeyed(ok.items)).toBe(true)
     expect(Schema.is(RKeyed)(ok)).toBe(true)

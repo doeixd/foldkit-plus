@@ -11,12 +11,11 @@
  */
 import { at, type Segment } from './loweredBase.js'
 import { Refusal } from './loweredRefusal.js'
-import { rowKey } from './loweredKey.js'
 import { isEffectRedacted } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, claimsTable, isTable, readerOf, type TableReader } from './loweredTable.js'
-import { type ListCheck, tableRead } from './loweredWrittenTable.js'
+import { keyReader, type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
 import {
   add,
@@ -308,6 +307,12 @@ const sinceCopy = (
   guide: Checks,
   copy: Copy<Checks>,
 ): Stop<Segment> | { readonly table: KeyedTable; readonly deep: boolean } | undefined => {
+  const keyOf = keyReader(
+    table.keyField,
+    table.structured !== undefined || reader.kind === 'selector',
+    { table, reader },
+  )
+  if (keyOf === undefined) return undefined
   let out = table
   let deep = true
   for (let at = 0; at < fresh.length; at++) {
@@ -315,9 +320,7 @@ const sinceCopy = (
     const row = fresh[at]![1]
     const part = copy(guide, row, undefined)
     if (isStop<Segment>(part)) return part.under(key(stored))
-    const read =
-      table.structured === undefined ? rowKey(part, table.keyField) : table.structured.rowKey(part)
-    if (read !== stored) return undefined
+    if (keyOf(part) !== stored) return undefined
     // frozen method: a table reader is frozen, and the table module's own
     const replaced = part === row ? out : reader.replace(out, stored, part)
     if (replaced === undefined) return undefined

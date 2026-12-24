@@ -33,6 +33,7 @@ import {
   minOf,
   ordAt,
   ordsOf,
+  rankOf,
   relabelled,
   removed,
   rooted,
@@ -45,7 +46,7 @@ import {
 import { isRefusal } from './loweredRefusal.js'
 import { duplicate, keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
 import type { StructuredKey } from './keySelection.js'
-import { isTable, readerOf, TableId, type TableReader, vouch } from './loweredTable.js'
+import { isTable, readerOf, rejectIndex, TableId, type TableReader, vouch } from './loweredTable.js'
 import {
   add,
   facts,
@@ -55,6 +56,7 @@ import {
   isFrozen,
   max,
   min,
+  trunc,
   same,
   scratch,
 } from './platform.js'
@@ -67,19 +69,18 @@ const minGap = (a: number, b: number): number => max(1, a < 0 ? -a : a, b < 0 ? 
 
 export { isTable, TableId }
 
-/** A table's index and rows, which a write gives for the caller to hold in its own kind of table. */
+/** A write returns parts so the caller can retain its kind of table. */
 export type Parts = readonly [Index, Tree]
 
 const madeParts = /* @__PURE__ */ facts<Tree, Index | 'none'>() // state: each tree this module made, with the index it made beside it ('none' for no index); a table of the two is one this module vouches for; each dies with its tree
 
-/** A table's index and tree, each read once, and whether this module made the two together. */
+/** Read each part once before checking their provenance. */
 interface Source {
   readonly index: Index
   readonly tree: Tree
   readonly made: boolean
 }
 
-/** Whether this module made `tree` with `index` beside it. */
 const madeTogether = (tree: Tree, index: Index): boolean =>
   madeParts.get(tree) === (index === undefined ? 'none' : index)
 
@@ -127,21 +128,26 @@ export const tableOf = <Row, K extends string>(
 }
 
 /** The key a derived index assigns a new row. */
-export const indexedRowKey = (table: KeyedTable, row: unknown): unknown => {
+export const indexedRowKey = (table: KeyedTable, row: unknown, reject = rejectIndex): unknown => {
   const reader = readerOf(table)
-  return reader?.kind === 'selector' ? reader.keyOf(row) : tableRowKey(row, table)
+  return reader?.kind === 'selector' ? reader.keyOf(row, reject) : tableRowKey(row, table, reject)
 }
 
 /** Frozen because checks call its functions. */
 export const tableReader: TableReader = /* @__PURE__ */ freeze({
   kind: 'table',
   isRefusal,
-  append: (table: KeyedTable, row: unknown) => {
-    const key = indexedRowKey(table, row)
-    if (ordOf(table, key) !== undefined) throw duplicate(table.keyField, key)
+  append: (table: KeyedTable, row: unknown, reject = rejectIndex) => {
+    const key = indexedRowKey(table, row, reject)
+    if (ordOf(table, key) !== undefined) return reject(duplicate(table.keyField, key))
     return tableOf(table, appended(table, key, row))
   },
-  write: (table: KeyedTable, position: number | { readonly key: unknown }, row: unknown) => {
+  write: (
+    table: KeyedTable,
+    position: number | { readonly key: unknown },
+    row: unknown,
+    reject = rejectIndex,
+  ) => {
     const entry =
       typeof position === 'number'
         ? entryAt(table, position)
@@ -149,11 +155,16 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
     const ord = entry[0]
     const key = entry[1]
     if (ord === undefined || same(rowAt(table, ord), row)) return table
-    const next = readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row)
-    if (next !== key && ordOf(table, next) !== undefined) throw duplicate(table.keyField, next)
+    const next = readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row, reject)
+    if (next !== key && ordOf(table, next) !== undefined)
+      return reject(duplicate(table.keyField, next))
     return tableOf(table, replacedAt(table, ord, key, next, row))
   },
   rowAtIndex: (table: KeyedTable, index: number) => entryAt(table, index)[2],
+  positionOf: (table: KeyedTable, key: unknown) => {
+    const ord = ordOf(table, key)
+    return ord === undefined ? undefined : rankOf(table, ord)
+  },
   rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
   held: (table: KeyedTable, keyOf: (row: unknown) => unknown) => heldInOrder(table, keyOf),
@@ -162,7 +173,8 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
     const ord = ordOf(table, key)
     return ord === undefined ? undefined : tableOf(table, replacedAt(table, ord, key, key, row))
   },
-  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => tableOfRows(table, rows),
+  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>, reject = rejectIndex) =>
+    tableOfRows(table, rows, reject),
 })
 
 /** Called by exact-class makers only, after freezing the table and checking its parts together. */
@@ -227,18 +239,15 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
   }
 }
 
-/**
- * The table of `rows` keyed as `by` reads each row's key: the one way a plain
- * table is made from rows, so no table holds a row under a key the row does
- * not hold. Throws the refusal of a key no row may hold, or two rows hold.
- */
+/** Derive each stored key from the same row the table holds. */
 export const tableOfRows = (
   by: Pick<KeyedTable, 'keyField' | 'structured'>,
   rows: ReadonlyArray<unknown>,
+  reject = rejectIndex,
 ): KeyedTable => {
   const { keyField, structured } = by
   const source = { keyField, structured }
-  return tableBy(keyField, rows, row => tableRowKey(row, source), structured)
+  return tableBy(keyField, rows, row => tableRowKey(row, source, reject), structured, reject)
 }
 
 /** An array index can yield a different row the next time. Index exactly the rows the tree stores. */
@@ -247,9 +256,10 @@ export const tableBy = <Row, K extends string>(
   rows: ReadonlyArray<Row>,
   keyOf: (row: unknown) => unknown,
   key?: StructuredKey | AttachedReader,
+  reject = rejectIndex,
 ): KeyedTable<Row, K> => {
   const held = filled(rows.length, at => rows[at])
-  const keys = keysOfRows(field, held, keyOf)
+  const keys = keysOfRows(field, held, keyOf, reject)
   const parts = partsOf(keys, held)
   return tableFromParts(field, parts[0], parts[1], key)
 }
@@ -258,11 +268,10 @@ export const tableBy = <Row, K extends string>(
 export const partsOf = (keys: ArrayLike<unknown>, rows: ArrayLike<unknown>): Parts =>
   made(undefined, indexed(keys), bulk(keys, rows))
 
-/** The order key of the row whose key is `key`, or undefined where no row holds it. */
+/** The order key for a stored key, if present. */
 export const ordOf = (table: KeyedTable, key: unknown): number | undefined =>
   lookup(table.index, key)
 
-/** The row at order key `ord`, one the table holds. */
 export const rowAt = (table: KeyedTable, ord: number): unknown => {
   const leaf = leafAt(table.tree, ord)
   return rowsOf(leaf)[slotOf(ordsOf(leaf), ord)]
@@ -395,7 +404,7 @@ export const rowsNotIn = (
   return visit(table.tree) ? fresh : undefined
 }
 
-/** The table with the row at `ord`, whose key is `was`, replaced by `row` of key `key`, one no other row holds. */
+/** The caller has checked that no other row holds the new key. */
 export const replacedAt = (
   table: KeyedTable,
   ord: number,
@@ -413,7 +422,6 @@ export const replacedAt = (
   )
 }
 
-/** The table without the row whose key is `key`, at order key `ord`. */
 export const removedAt = (table: KeyedTable, ord: number, key: unknown): Parts => {
   const from = sourceOf(table)
   return made(from, dissoc(from.index, hashOf(key), key, 0), removed(from.tree, ord) ?? EMPTY)
@@ -498,4 +506,20 @@ export const insertedAt = (
       rooted(inserted(relabelled(tree, lo, existing), ord, key, row)),
     )
   }
+}
+
+/** Move the unique matching row without materializing the list. */
+export const movedParts = (table: KeyedTable, key: unknown, index: number): Parts | undefined => {
+  const ord = ordOf(table, key)
+  if (ord === undefined || index !== index) return undefined
+  const to = max(0, min(table.size - 1, trunc(index)))
+  if (rankOf(table, ord) === to) return undefined
+  const rest = tableOf(table, removedAt(table, ord, key))
+  return insertedAt(rest, to, key, rowAt(table, ord))
+}
+
+/** Remove a row while preserving the original table reader and its selector. */
+export const removeFromTable = (table: KeyedTable, key: unknown): KeyedTable => {
+  const ord = ordOf(table, key)
+  return ord === undefined ? table : tableOf(table, removedAt(table, ord, key))
 }

@@ -19,10 +19,19 @@ import {
   patchFold,
   sumFold,
 } from '@doeixd/metakit'
-import { attestClaims, coreOps, evalNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
+import {
+  attestClaims,
+  coreOps,
+  evalNode,
+  residualizeNode,
+  sameAnswer,
+  settleNode,
+  Settled,
+} from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Key from '@doeixd/metakit/key'
+import { unheld } from '../src/nodeText.js'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -58,7 +67,7 @@ const expectResidualNodeAgrees = (
 }
 
 describe('Expr.residualize reader review (2026-12-06)', () => {
-  describe('H1: partialRows preserves HeldList (Keyed) on keep and patch', () => {
+  describe('H1: a known keyed list in a residual is its rows', () => {
     const Line = Schema.Struct({
       id: Schema.String,
       qty: Schema.Int,
@@ -87,7 +96,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     ])
     const base: E = { lines, grid, minQty: 2 }
 
-    it('preserves Keyed representation on keep and non-conflicting patch', () => {
+    it('agrees with evaluation on keep and non-conflicting patch', () => {
       const keepSome = Arr.keep($.lines, each => Ord.gt(each.qty, $.minQty))
       const keepAll = Arr.keep($.lines, each => Ord.gte(each.qty, 0))
       const keepGrid = Arr.keep($.grid, each => Ord.gt(each.val, 1))
@@ -111,10 +120,10 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       expectResidualAgrees(patchQty, { lines }, base)
 
       const keepRes = answerOf(Expr.residualize(keepSome, { lines, minQty: 2 }), base)
-      expect(Keyed.isKeyed(keepRes)).toBe(true)
+      expect(keepRes).toEqual([Keyed.toArray(lines)[1]])
     })
 
-    it('refuses duplicate keys on scalar and structured Key.by patch', () => {
+    it('keeps duplicate rows on scalar and structured Key.by patch', () => {
       const b1 = Node.binder()
       const patchDup = Expr.fromNode<E, unknown>(
         Node.Rows({
@@ -130,7 +139,9 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       )
       expectResidualAgrees(patchDup, { lines }, base)
       const dupAns = answerOf(Expr.residualize(patchDup, { lines }), base)
-      expect(Node.isRefusal(dupAns) && dupAns.reason === 'duplicate-key').toBe(true)
+      expect(dupAns).toEqual(
+        Keyed.toArray(lines).map(row => (row.id === 'b' ? { ...row, id: 'a' } : row)),
+      )
 
       const b2 = Node.binder()
       const patchGridDup = Expr.fromNode<E, unknown>(
@@ -150,7 +161,48 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       )
       expectResidualAgrees(patchGridDup, { grid }, base)
       const gridDupAns = answerOf(Expr.residualize(patchGridDup, { grid }), base)
-      expect(Node.isRefusal(gridDupAns) && gridDupAns.reason === 'duplicate-key').toBe(true)
+      expect(gridDupAns).toEqual(Keyed.toArray(grid).map(row => ({ ...row, col: 0 })))
+    })
+
+    it('projects only data and preserves the identity of a definition beside it', () => {
+      const literal = Node.Lit({ value: lines })
+      const projected = unheld({ literal, lines })
+      expect(projected).toMatchObject({ lines: Keyed.toArray(lines) })
+      expect(
+        projected && typeof projected === 'object' && 'literal' in projected && projected.literal,
+      ).toBe(literal)
+    })
+
+    it('projects whole nested lists into both readers and leaves partial sources open', () => {
+      const full = { lines }
+      const plain = { lines: Keyed.toArray(lines) }
+      const root = Path.forSchema(Schema.Struct({ lines: Lines }))
+      expect(residualizeNode(root.lines.node, full)).toEqual(Node.Lit({ value: plain.lines }))
+      expect(settleNode(root.lines.node, full)).toEqual(Settled.Known({ value: plain.lines }))
+      const related = Symbol()
+      const value = Node.Lit({
+        value: { held: Option.some(full), set: new Set([lines]), [related]: full },
+      })
+      const expected = { held: Option.some(plain), set: new Set([plain.lines]), [related]: plain }
+      expect(residualizeNode(value, {})).toEqual(Node.Lit({ value: expected }))
+      expect(settleNode(value, {})).toEqual(Settled.Known({ value: expected }))
+      const part = { lines: Keyed.partial(Lines, Keyed.toArray(lines)) }
+      expect(residualizeNode(root.lines.node, part)).toEqual(root.lines.node)
+      expect(Settled.$is('Open')(settleNode(root.lines.node, part))).toBe(true)
+    })
+
+    it('counts an appended row even when its key is already present', () => {
+      const input = Path.forSchema(Schema.Struct({ row: Line }))
+      const appended = Node.Call({
+        op: coreOps['arr.append'],
+        args: [$.lines.node, input.row.node],
+      })
+      const count = Node.Call({ op: coreOps['arr.count'], args: [appended] })
+      const env = { lines, row: Keyed.toArray(lines)[0] }
+      expect(evalNode(count, env)).toBe(4)
+      expectResidualNodeAgrees(count, { lines }, env)
+      expect(residualizeNode(count, env)).toEqual(Node.Lit({ value: 4 }))
+      expect(settleNode(count, env)).toEqual(Settled.Known({ value: 4 }))
     })
   })
 

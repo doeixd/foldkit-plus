@@ -5,7 +5,7 @@ export default [
     edits: [
       {
         file: '../src/loweredRows.ts',
-        find: "if (reader?.kind === 'held') return reader.remove(list, key)",
+        find: "if (reader?.kind === 'held' || reader?.kind === 'selector') return reader.remove(list, key)",
         replace: '',
       },
     ],
@@ -15,7 +15,7 @@ export default [
     name: at + ' accepts a partial list',
     edits: [
       {
-        file: '../src/loweredRows.ts',
+        file: at !== 'rekeyed' ? '../src/loweredRows.ts' : '../src/loweredEdit.ts',
         find: "requireWhole(list, '" + at + "')",
         replace: '',
       },
@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: 'reader.write(list, at, nextValue)',
-        replace: 'reader.write(list, 0, nextValue)',
+        find: 'return editTable(reader, () => termWrite(list, at, nextValue))',
+        replace: 'return editTable(reader, () => termWrite(list, 0, nextValue))',
       },
     ],
     tests,
@@ -37,9 +37,9 @@ export default [
     name: 'stored key writes skip replacement',
     edits: [
       {
-        file: '../src/loweredRows.ts',
-        find: 'return pageEdit(reader, () => reader.write(list, { key }, row))',
-        replace: 'return list',
+        file: '../src/loweredEdit.ts',
+        find: 'pageEdit(reader, () => termWrite(list, { key }, row))',
+        replace: 'list',
       },
     ],
     tests,
@@ -49,7 +49,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: "readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row)",
+        find: "readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row, reject)",
         replace: 'key',
       },
     ],
@@ -60,8 +60,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: "readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row)",
-        replace: 'indexedRowKey(table, row)',
+        find: "readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row, reject)",
+        replace: 'indexedRowKey(table, row, reject)',
       },
     ],
     tests,
@@ -71,7 +71,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'if (next !== key && ordOf(table, next) !== undefined) throw duplicate(table.keyField, next)',
+        find: 'if (next !== key && ordOf(table, next) !== undefined)\n      return reject(duplicate(table.keyField, next))',
         replace: '',
       },
     ],

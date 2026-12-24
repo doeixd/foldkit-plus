@@ -102,12 +102,47 @@ export default [
     '',
     bothTests,
   ),
-  // Cause 5: partialRows preserves Keyed rebuild, skips partial Related rows, and guards sparse arrays (R-H1, R-H6, J-H6)
+  // Cause 5: whole lists become row literals. Partial sources remain open (R-H1, R-H6, J-H6).
   edit(
-    'folds.judge omits writes flag to partialRows',
-    'ops/folds.ts',
-    '        writes,\n        fromPinned === selecting,\n',
-    '        false,\n        fromPinned === selecting,\n',
+    'an append silently drops a repeated key on fallback',
+    'loweredTable.ts',
+    'appended(reader.rows(list))',
+    'reader.rows(list)',
+    residualizeTests,
+  ),
+  edit(
+    'a residual retains the index of a whole list',
+    'ops/residualize.ts',
+    'const value = unheld(made.value)',
+    'const value = made.value',
+    residualizeTests,
+  ),
+  edit(
+    'a settled value retains the index of a whole list',
+    'ops/judge.ts',
+    'return isLeftover(answer) ? answer : unheld(answer)',
+    'return answer',
+    residualizeTests,
+  ),
+  edit(
+    'list projection copies a definition as data',
+    'nodeText.ts',
+    'if (madeAs(part) !== undefined) return part',
+    '',
+    residualizeTests,
+  ),
+  edit(
+    'a nested whole list stays indexed inside an Option',
+    'nodeText.ts',
+    'const next = visit(held.value)',
+    'const next = held.value',
+    residualizeTests,
+  ),
+  edit(
+    'a nested whole list stays indexed inside a Set',
+    'nodeText.ts',
+    'const next = visit(items[at])',
+    'const next = items[at]',
     residualizeTests,
   ),
   edit(

@@ -9,7 +9,15 @@ import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { unheld } from '../nodeText.js'
 import { editTable } from '../pathStore.js'
-import { isList, isTable, listAt, readerOf, isPart, PARTIAL_LIST } from '../loweredTable.js'
+import {
+  isList,
+  isTable,
+  listAt,
+  readerOf,
+  isPart,
+  PARTIAL_LIST,
+  termWrite,
+} from '../loweredTable.js'
 import { heldBefore } from '../placeBefore.js'
 import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
 import { schemaOf } from '../pathSchema.js'
@@ -30,6 +38,7 @@ import {
 type Items = ReadonlyArray<unknown> | null
 import { leftOut, membersDroppingChecks } from '../absenceShape.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
+import { applyHoldPlan } from '../writeHolds.js'
 import { writePlanOf } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
 import { coreOp } from './coreOp.js'
@@ -67,7 +76,9 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
     // Every value through the element's plan, a null as the element holds absence (`Absence`); an
     // element with no plan holds neither an absence but null nor a held form, so it is stored as it is.
     const plan = writePlanOf(element.value, [])
-    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, heldBefore(prev)) : value
+    const held = Option.isSome(plan)
+      ? applyHoldPlan(value, plan.value.writeHolds.held, heldBefore(prev), undefined, 'term')
+      : value
     if (Node.isRefusal(held)) return held
     if (held === leftOut) {
       return new Node.Refusal({
@@ -78,15 +89,9 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
     }
     nextValue = held
   }
-  // A held list refuses a row that takes a key another row holds (`duplicate-key`).
-  if (isTable(list)) {
-    const reader = readerOf(list)!
-    return editTable(reader, () => reader.write(list, at, nextValue))
-  }
-  if (Object.is(list[at], nextValue)) return list
-  const written = [...list]
-  written[at] = nextValue
-  return written
+  if (!isTable(list)) return termWrite(list, at, nextValue)
+  const reader = readerOf(list)!
+  return editTable(reader, () => termWrite(list, at, nextValue))
 }
 
 /**

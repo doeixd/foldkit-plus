@@ -24,7 +24,6 @@ import { boundary, shapeCounts } from './support/shapes.js'
 const seed = 20261218
 const draws = 120
 
-const kept = ['kept, fresh', 'kept, initialised', 'kept, stepped'] as const
 const visible = ['visible, made', 'visible, enqueued'] as const
 
 /**
@@ -39,13 +38,8 @@ const known: ReadonlyArray<Known> = [
     readers: ['abstract'],
     why: 'presence proved of a Struct({}) place holding an admitted Option.none',
   },
-  {
-    issue: 809,
-    family: 'collectionForm',
-    readers: [...kept, ...visible],
-    holds: /^keep\(keyed/,
-    why: 'a kept Arr.keep of a keyed list answers a plain array',
-  },
+  // A whole table and its rows agree here. The separate promise that Visible
+  // retains the index is still checked by item67-visible.test.ts (#809).
   {
     issue: 807,
     family: 'collectionForm',

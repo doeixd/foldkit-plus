@@ -5,8 +5,8 @@ export default [
     edits: [
       {
         file: '../src/loweredRows.ts',
-        find: 'return pageEdit(reader, () => reader.rebuild(value, held.rows))',
-        replace: 'return buildKeyed(by, held.rows)',
+        find: "phase === 'term' ? termRebuild(value, held.rows) : reader.rebuild(value, held.rows)",
+        replace: 'index.build(held.rows)',
       },
     ],
     tests,
@@ -114,7 +114,7 @@ export default [
     name: 'a selector plan accepts a different shape',
     edits: [
       {
-        file: '../src/loweredObservedTable.ts',
+        file: '../src/loweredSelector.ts',
         find: 'shape !== undefined && sameSelector(shape, by)',
         replace: 'shape !== undefined',
       },

@@ -513,6 +513,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same exact-owner and strict-ancestor test runs on the child at lift time. Adding the same nonempty prefix preserves both relations. The step applies the resulting hold without inspecting owners.',
       },
+      { version: '35', hash: '529d7f6a44312660c656a30a69e8f2f204ade0cd5dbff4c5b34434570b2eb2e2' },
     ],
   },
   {
@@ -1616,6 +1617,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The lift precomputes the previous outer Option fallback. No stage, destination plan or proof goal changes.',
       },
+      {
+        version: '+prove@18 1',
+        hash: 'e8f3f6b7ce08cd08a28a4dee31c9fa882430477a7c9e00e05b6d3caa12792c91',
+        unchanged:
+          'The changed replay of a list term is keyed by evaluation 35. No assumption, proof rule or solver encoding changes.',
+      },
     ],
   },
   {
@@ -2349,6 +2356,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@21 metakit/lowered-structured@3 4',
         hash: '7a42ea752ab4f5b9a956a7d494f5f96410a09fdbe7c7fbbec700cc95529952e5',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@22 metakit/lowered-structured@4 4',
+        hash: '644c3113ff8b44bdb0060664b28052760e2a7a6cebd2836548dd40dc50a65b68',
       },
     ],
   },
@@ -3125,6 +3136,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL still reads the same field descriptors. In-memory table storage is handled by the destination outside SQL.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '91cbfaca2340a43d9f7b6e76315b2a4409b4df987a106a4bba72068463e04d09',
+        unchanged:
+          'No SQL lowering or binding changed. The shared list evaluation dependency has its own key at evaluation 35.',
+      },
     ],
   },
   {
@@ -3570,6 +3587,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e2fb2da66dec506e7212221f98c417794d2d419eb75e75133fff44a1eacfa58f',
         unchanged:
           'The newly tracked fold implementations now belong to evaluation. Rewrites preserve the same fold terms and binder structure.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '6e8e6be651d77f3c09340a929a12317c7117ad9409aa1ac36dd6c9362db8033f',
+        unchanged:
+          'The held facts still describe the same places. Only printing those facts into a page changed, covered by the JS target contracts. Residual list answers use evaluation 35.',
       },
     ],
   },
@@ -4229,6 +4252,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '538e78516a84a995b0f98a5aa9dc33a0c20d8526e9e50c57b8d114c31f02f849',
         unchanged:
           'Only the lift supplies the outer-slot decision. The declared hold plan and the fields read by the write-check pass are unchanged.',
+      },
+      {
+        version: '2',
+        hash: 'd4128e2cae36b1119b677b9bba0557809583a2b47d6bc08fb3dcb512992cc0ed',
+        unchanged:
+          'The same checks are requested at the same destinations. Term evaluation and the page implementation carry separate version bumps.',
       },
     ],
   },

@@ -242,6 +242,18 @@ describe('H4: Compile holds scalar keyed writes on plain-array inputs and refuse
     apply: ({ state, input }) => [Transition.remove(state.rows, input.id)],
   })
 
+  it('refuses a duplicate at the destination after append falls back to rows', () => {
+    const compiled = Compile.transition(tAppend)
+    const printed = Compile.source(compiled)
+    expect(printed).toContain('holdFieldKeyed')
+    const source = evalSource(printed)
+    const first = { id: 'a', n: 1 }
+    const next = { ...first, n: 2 }
+    const refusal = { ok: false, why: { _tag: 'Evaluation', refusal: { reason: 'duplicate-key' } } }
+    expect(compiled({ rows: Keyed.make(Rows, [first]) }, next)).toMatchObject(refusal)
+    expect(source({ rows: Lowered.keyed('id', [first]) }, next)).toMatchObject(refusal)
+  })
+
   // Plain arrays are no value of the declared keyed list: every door refuses such a start as the
   // caller's (row 291), with or without duplicate keys, before any write could hold it.
   it('refuses a plain-array start, duplicate keys or not, in the step, in-process Compile and Compile.source', () => {

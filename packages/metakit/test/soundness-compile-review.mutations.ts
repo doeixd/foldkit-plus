@@ -25,7 +25,7 @@ export default [
     edits: [
       {
         file: compileStep,
-        find: '  hold: hostHold(effectOptions),\n  holdKeyed: hostHoldKeyed(effectOptions),',
+        find: '  hold: hostHold(effectOptions),\n  holdKeyed: hostHoldKeyed(effectOptions),\n  holdFieldKeyed: hostHoldKeyed(effectOptions),',
         replace: '',
       },
     ],
@@ -144,8 +144,8 @@ export default [
     edits: [
       {
         file: compileNode,
-        find: '          isList(J.name(listVar)),\n          J.invoke(useHold(unit, rowHold),',
-        replace: '          J.value(true),\n          J.invoke(useHold(unit, rowHold),',
+        find: 'J.choose(isList(J.name(listVar)), termHold(unit, rowHold,',
+        replace: 'J.choose(J.value(true), termHold(unit, rowHold,',
       },
     ],
     tests,
@@ -414,12 +414,12 @@ export default [
     tests,
   },
   {
-    name: 'F6: compileJsPipeline retains lowered-structured@2 instead of @3',
+    name: 'F6: compileJsPipeline retains lowered-structured@3 instead of @4',
     edits: [
       {
         file: compileJsPipeline,
-        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@3' },",
-        replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@2' },",
+        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@4' },",
+        replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@3' },",
       },
     ],
     tests,
@@ -429,7 +429,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: '  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => tableOfRows(table, rows),',
+        find: '  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>, reject = rejectIndex) =>\n    tableOfRows(table, rows, reject),',
         replace:
           '  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>\n    tableOf(table, partsOf(filled(table.size, at => entryAt(table, at)[1]), rows)),',
       },
@@ -520,9 +520,9 @@ export default [
     name: 'R2-1: a table keyed by a selector is rebuilt by the field its key text names',
     edits: [
       {
-        file: '../src/loweredObservedTable.ts',
-        find: 'tableBy(selectorId(selector), rows, reader.keyOf, reader)',
-        replace: 'tableBy(selectorId(selector), rows, reader.keyOf)',
+        file: '../src/loweredSelector.ts',
+        find: 'tableBy(id, rows, row => reader.keyOf(row, reject), reader, reject)',
+        replace: 'tableBy(id, rows, row => reader.keyOf(row, reject))',
       },
     ],
     tests,
