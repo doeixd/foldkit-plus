@@ -59,8 +59,9 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: "  current.annotations.representation['id'] === 'effect/schema/Option' &&",
-        replace: "  current.annotations.representation['id'] === 'effect/schema/NotOption' &&",
+        find: "  ownValue(ownValue(current.annotations, 'representation'), 'id') === 'effect/schema/Option' &&",
+        replace:
+          "  ownValue(ownValue(current.annotations, 'representation'), 'id') === 'effect/schema/NotOption' &&",
       },
     ],
     tests,

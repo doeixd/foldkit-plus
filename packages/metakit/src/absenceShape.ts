@@ -4,7 +4,8 @@
  * (`absence.ts`) builds its answer from `declaredFormsOf`, and the writer's plan
  * (`writeHoldsOf.ts`) what a write stores from `absenceOf`, so none can disagree.
  */
-import { Option, Predicate, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { collectionParser, ownValue } from './collectionOrigin.js'
 import { leftOut, writtenForm, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
 import { append, some } from './platform.js'
 
@@ -48,8 +49,8 @@ export const opened = (ast: SchemaAST.AST): SchemaAST.AST => {
 export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const current = unwrapSuspend(ast, undefined).ast
   return SchemaAST.isDeclaration(current) &&
-    Predicate.isObject(current.annotations?.representation) &&
-    current.annotations.representation['id'] === 'effect/schema/Option' &&
+    !collectionParser(current) &&
+    ownValue(ownValue(current.annotations, 'representation'), 'id') === 'effect/schema/Option' &&
     current.typeParameters.length === 1
     ? Option.some(current.typeParameters[0]!)
     : Option.none()

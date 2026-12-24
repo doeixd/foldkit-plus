@@ -1,6 +1,8 @@
 import { Effect, Result, Option, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
+import { optionInner } from '../src/absenceShape.js'
+import { formOf } from '../src/pathSchema.js'
 import { wholeCheckAstFor } from '../src/historyRedactedMarkers.js'
 import { setInfoOf, SET_ANNOTATION_KEY, KEYED_ANNOTATION_KEY } from '../src/pathSchemaLists.js'
 import { rebuiltType } from '../src/schemaRebuild.js'
@@ -41,6 +43,25 @@ describe.each(cases)('collection evidence from $name', ({ name, key, schema, inf
       const stored = hold(derived)
       expect(stored instanceof Set).toBe(schema === set)
       expect(stored).toMatchObject({ size: 0 })
+    }
+  })
+  it('cannot acquire an Option hold from a replacement representation', () => {
+    const representation = Schema.Option(row).ast.annotations?.representation
+    if (representation === undefined) throw Error('expected Option metadata')
+    const masked = schema.annotate({ representation })
+    for (const derived of [masked.ast, SchemaAST.toType(masked.ast), rebuiltType(masked.ast)]) {
+      expect(formOf(derived)).toBe(formOf(ast))
+      const stored = hold(derived)
+      expect(stored instanceof Set).toBe(schema === set)
+      expect(Schema.is(masked)(stored)).toBe(true)
+    }
+    expect(() => hold(schema.annotate({ representation, [key]: {} }).ast)).toThrow(name)
+    for (const wrapper of [Schema.Option(masked), Schema.OptionFromNullOr(masked)]) {
+      expect(formOf(wrapper.ast)).toBe('option')
+      const held = hold(wrapper.ast)
+      expect(Option.isOption(held) && Option.isSome(held) && Schema.is(masked)(held.value)).toBe(
+        true,
+      )
     }
   })
   it('never executes copied hooks when only the parser matches', () => {
@@ -248,6 +269,29 @@ it('keeps the raw set element and declaration checks exactly once', () => {
   expect([members, sets]).toEqual([1, 1])
   expect(Result.isFailure(checkOfType(checked, new Set([1])))).toBe(true)
 })
+it('retains the projection of rebuilt collections with suspended members', () => {
+  const child = Schema.Struct({ id: Schema.Int, payload: Schema.suspend(() => Schema.Int) })
+  for (const schema of [Arr.keyed(child, r => r.id), Sets.of(child)]) {
+    const rebuilt = rebuiltType(schema.ast)
+    const projected = SchemaAST.toType(rebuilt)
+    expect(projected).not.toBe(rebuilt)
+    for (const ast of [rebuilt, projected, rebuiltType(rebuilt)]) {
+      expect(Schema.is(schema)(hold(ast))).toBe(true)
+    }
+  }
+})
+it('a rebuilt member cannot choose a different type projection', () => {
+  const child = Schema.Struct({ id: Schema.Int, payload: Schema.suspend(() => Schema.Int) })
+  const rows = Arr.keyed(child, r => r.id)
+  const ast = SchemaAST.toType(rows.ast)
+  if (!SchemaAST.isDeclaration(ast)) throw Error('expected declaration')
+  const recur = vi.fn(() => Schema.Number.ast)
+  Object.assign(SchemaAST.toType(child.ast), { recur })
+  expect(() => rebuiltType(ast)).toThrow('overrides Effect child traversal')
+  expect(recur).not.toHaveBeenCalled()
+  const other = new SchemaAST.Declaration([Schema.Number.ast], ast.run, ast.annotations)
+  expect(() => keyedInfoOf(other)).toThrow('Arr.keyed')
+})
 it('a permissive parser cannot use a copied set claim to admit an ordinary value', () => {
   const raw = Schema.ReadonlySet(Schema.Int)
   const mimic = new SchemaAST.Declaration(
@@ -257,6 +301,29 @@ it('a permissive parser cannot use a copied set claim to admit an ordinary value
   )
   const checked = wholeCheckAstFor(mimic)
   expect(Schema.is(Schema.make<Schema.Top>(checked))({})).toBe(false)
+})
+it('reads only own Option representation data', () => {
+  const ast = Schema.Option(row).ast
+  let reads = 0
+  const viaGetter = {
+    get representation() {
+      reads++
+      throw Error('read representation')
+    },
+  }
+  const viaId = {
+    representation: {
+      get id() {
+        reads++
+        throw Error('read id')
+      },
+    },
+  }
+  for (const annotations of [viaGetter, viaId]) {
+    const spoof = new SchemaAST.Declaration(ast.typeParameters, ast.run, annotations)
+    expect(Option.isNone(optionInner(spoof))).toBe(true)
+  }
+  expect(reads).toBe(0)
 })
 it('reads a keyed constructor and its row from the same authenticated descriptor', () => {
   const ast = keyed.ast

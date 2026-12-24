@@ -1,6 +1,6 @@
 import { keyedDeclarations, type StructuredKey } from './keySelection.js'
 import { Option, SchemaAST } from 'effect'
-import { apply, descriptorOf, facts, hasOwn, marks } from './platform.js'
+import { apply, descriptorOf, facts, hasOwn, marks, protoOf } from './platform.js'
 
 /** What `from` holds at its own data property `key` (a Schema's annotation), never read through its prototype; undefined otherwise. */
 export const ownValue = (from: unknown, key: PropertyKey): unknown => {
@@ -43,11 +43,16 @@ interface Origin {
 
 const origins = /* @__PURE__ */ facts<SchemaAST.Declaration['run'], Origin>() // state: one entry per factory parser, retained by refinements only while that parser is live
 
+/** A registered parser still belongs to its collection when annotations are
+ * replaced. Only the collection reader may authenticate its descriptor. */
+export const collectionParser = (ast: SchemaAST.Declaration): boolean =>
+  origins.get(ast.run) !== undefined
+
 /** Effect projects a codec's element to its type without changing its parser.
  * Install this check at declaration so a path alone keeps no Schema conversion. */
 export const registerCollection = (ast: SchemaAST.Declaration, collection: Collection): void => {
   const member = ast.typeParameters[0]!
-  const projected = SchemaAST.toType(member)
+  const projected = projectMember(member)
   const rebuilt = marks()
   const accepts = (actual: SchemaAST.AST) =>
     actual === member || actual === projected || rebuilt.has(actual)
@@ -87,6 +92,38 @@ const childPrototype = (ast: SchemaAST.AST): object | undefined => {
   return undefined
 }
 
+// A leaf has no traversal. Even an inherited getter would be called by Effect.
+const leafOverrides = (node: object): boolean => {
+  const visited = marks()
+  for (let current: object | null = node; current !== null; current = protoOf(current)) {
+    if (visited.has(current) || hasOwn(current, 'recur')) return true
+    visited.add(current)
+  }
+  return false
+}
+
+// Effect's toType calls each node's recur. A rebuilt struct can have
+// inherited an override through Effect's shallow copy. Validate that walk
+// before granting its result a collection identity. Suspensions stay lazy.
+const projectMember = (member: SchemaAST.AST): SchemaAST.AST => {
+  const seen = marks()
+  const visit = (node: SchemaAST.AST): SchemaAST.AST => {
+    if (seen.has(node)) return node
+    seen.add(node)
+    const proto = childPrototype(node)
+    if (
+      proto === undefined ? leafOverrides(node) : hasOwn(node, 'recur') || protoOf(node) !== proto
+    )
+      throw new Error('[metakit] a collection member overrides Effect child traversal')
+    if (proto !== undefined && !SchemaAST.isSuspend(node)) {
+      if (!recurs(proto)) throw new Error('[metakit] missing Effect child traversal')
+      apply(proto.recur, node, [visit])
+    }
+    return node
+  }
+  return SchemaAST.toType(visit(member))
+}
+
 export const mapChildren = (
   source: SchemaAST.AST,
   visit: (child: SchemaAST.AST) => SchemaAST.AST,
@@ -113,7 +150,11 @@ export const mapChildren = (
     source.encodingChecks,
     source.encodingRun,
   )
+  // An Effect Suspend is projected afresh after a rebuild. Its enclosing
+  // member, too, then has a distinct type-side identity.
+  const projected = projectMember(child)
   origin.remember(child)
+  origin.remember(projected)
   return result
 }
 

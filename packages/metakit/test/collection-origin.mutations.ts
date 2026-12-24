@@ -5,6 +5,30 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 })
 export default [
   each(
+    'a collection can claim an Option representation',
+    'absenceShape',
+    '!collectionParser(current) &&',
+    '',
+  ),
+  each(
+    'an Option representation is read by property access',
+    'absenceShape',
+    "ownValue(ownValue(current.annotations, 'representation'), 'id')",
+    'current.annotations?.representation?.id',
+  ),
+  each(
+    'rebuilt suspended members lose type recognition',
+    'collectionOrigin',
+    'origin.remember(projected)',
+    '',
+  ),
+  each(
+    'an own traversal decides a rebuilt collection member',
+    'collectionOrigin',
+    "hasOwn(node, 'recur') ||",
+    '',
+  ),
+  each(
     'copied annotation need not be the factory object',
     'collectionOrigin',
     'if (annotation !== origin.collection.info) return undefined',
