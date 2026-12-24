@@ -320,7 +320,7 @@ export function keyed<S extends Schema.Top>(
     },
   )
   // A hand-built structured key may read fields other than those it names: its list is checked whole.
-  if (structured === undefined || madeByKeyBy.has(structured)) {
+  if (structured === undefined || madeByKeyBy.get(structured) !== undefined) {
     keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })
   }
   // cast: `decodeTo` keeps the declaration's `Keyed` type and the array's encoded side; the codec's type names them so

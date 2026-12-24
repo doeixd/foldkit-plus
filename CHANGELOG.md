@@ -9,7 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
-- MetaKit list expressions keep ordered rows when an edit invalidates the index. A keyed destination checks the rows at each write. Recompile generated pages for `metakit/lowered@22` and `metakit/lowered-structured@4`. Evaluation version 35 invalidates earlier cached answers.
+- MetaKit list expressions keep ordered rows when an edit invalidates the index. A keyed destination checks the rows at each write. Recompile generated pages for `metakit/lowered@23` and `metakit/lowered-structured@4`. A structured key is checked against its destination Schema even when selectors match. Prior rows are found using the key after conversion. Evaluation version 36 invalidates earlier cached answers.
 
 - `readBigDecimal` from `@doeixd/metakit/build` reads exact safe integer units at a declared scale. It refuses a missing scale or a value that would need rounding. `Interpreter.load` refuses list and record literals at their node positions, as all bundle profiles require.
 

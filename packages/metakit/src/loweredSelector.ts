@@ -64,9 +64,19 @@ export const bySelector = <Row>(
   selector: KeySelectorShape,
   rows: ReadonlyArray<Row>,
   reject?: RejectIndex,
+  admits?: (key: unknown) => boolean,
 ): KeyedTable<Row, SelectorText> => {
   const id = selectorId(selector)
   const read = selectorReader(selector)
+  // Admission belongs to this destination. A later edit can use the same selector under another Schema.
+  const keyOf = (row: unknown, reject = rejectIndex, accepts?: (key: unknown) => boolean) => {
+    if (row === null || typeof row !== 'object') return reject(ill('keyed', 'a record', row))
+    const raw = read(row)
+    const key = canonicalKey(raw)
+    if (key === undefined || (accepts !== undefined && !accepts(raw)))
+      return reject(ill('keyed', 'a key admitted by Key.by', raw))
+    return key
+  }
   const reader: Extract<TableReader, { readonly kind: 'selector' }> = freeze({
     kind: 'selector',
     isRefusal,
@@ -78,13 +88,7 @@ export const bySelector = <Row>(
       const parts = movedParts(table, key, at)
       return parts === undefined ? table : tableOf(table, parts)
     },
-    keyOf: (row: unknown, reject = rejectIndex) => {
-      if (row === null || typeof row !== 'object') return reject(ill('keyed', 'a record', row))
-      const raw = read(row)
-      const key = canonicalKey(raw)
-      if (key === undefined) return reject(ill('keyed', 'a key admitted by Key.by', raw))
-      return key
-    },
+    keyOf,
     append: tableReader.append,
     write: tableReader.write,
     rowAtIndex: tableReader.rowAtIndex,
@@ -96,7 +100,7 @@ export const bySelector = <Row>(
     rebuild: (table: KeyedTable, next: ReadonlyArray<unknown>, reject?: RejectIndex) =>
       tableBy(table.keyField, next, row => reader.keyOf(row, reject), reader, reject),
   })
-  return tableBy(id, rows, row => reader.keyOf(row, reject), reader, reject)
+  return tableBy(id, rows, row => keyOf(row, reject, admits), reader, reject)
 }
 
 export const indexedBy = (table: KeyedTable, by: string | KeySelectorShape): boolean => {

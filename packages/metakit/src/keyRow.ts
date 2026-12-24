@@ -79,6 +79,13 @@ export const tupleShape = (
 ): shape is Extract<SelectorShape, { readonly tuple: ReadonlyArray<string> }> =>
   hasOwn(shape, 'tuple')
 
+/** Source fields in selector order, independent of aliases in the key. */
+export const selectorFields = (shape: SelectorShape): ReadonlyArray<string> => {
+  if (fieldShape(shape)) return [shape.field]
+  if (tupleShape(shape)) return shape.tuple
+  return map(shape.struct, pair => pair[1])
+}
+
 /** A scalar field name can be byte-for-byte identical to a printed structured selector. */
 export const sameSelector = (a: string | SelectorShape, b: string | SelectorShape): boolean => {
   if (typeof a === 'string' || typeof b === 'string') return a === b

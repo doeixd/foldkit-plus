@@ -9,6 +9,7 @@
  */
 import type { Refusal as PageRefusal } from './loweredRefusal.js'
 import type { Refusal } from './nodeOps.js'
+import type { KeySchema } from './keyCodec.js'
 import type { SelectorShape } from './keySelection.js'
 import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
@@ -20,7 +21,6 @@ import {
   hasOwn,
   isArray,
   isInteger,
-  marks,
   every,
   max,
   min,
@@ -188,7 +188,7 @@ export const readMadeNode = (node: unknown): MadeNode | undefined => madeNodeRea
  * lowered check reads a `Key.by` list's keys only by one of these. Here, not
  * in `keySelection.ts`, so a page's lowered check keeps it without Effect.
  */
-export const madeByKeyBy = /* @__PURE__ */ marks() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
+export const madeByKeyBy = /* @__PURE__ */ facts<object, KeySchema>() // state: a fact of a key fixed when `Key.by` makes it; it dies with the key
 
 /**
  * The reader of `value` where this copy of the package made it, from parts

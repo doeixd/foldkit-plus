@@ -19,7 +19,11 @@ const row = {
   _tag: 'Fields',
   fields: [['price', { _tag: 'Option' }]],
 } as const
-const plan = { _tag: 'Keyed', field, row } as const satisfies Plan
+const selected = {
+  selector: field,
+  admission: Option.getOrThrow(portableCheck(checkOf(Schema.Tuple([Schema.String, Schema.Int])))),
+}
+const plan = { _tag: 'Keyed', field: selected, row } as const satisfies Plan
 
 it('reuses the Option at the prior key across a reorder', () => {
   const first = { _tag: 'Some', value: 3 } as const
@@ -140,7 +144,7 @@ it('cannot establish declaration identity from a partial list with the same sele
     reason: 'unsupported',
     detail: expect.stringContaining('Key.by'),
   })
-  expect(() => holdKeyed(source, { _tag: 'Keyed', field })).toThrow(unsupported)
+  expect(() => holdKeyed(source, { _tag: 'Keyed', field: selected })).toThrow(unsupported)
   expect(() => holdKeyed([{ tenant: 2, product: 1, price: 4 }], plan, source)).toThrow(unsupported)
 })
 

@@ -514,6 +514,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The same exact-owner and strict-ancestor test runs on the child at lift time. Adding the same nonempty prefix preserves both relations. The step applies the resulting hold without inspecting owners.',
       },
       { version: '35', hash: '529d7f6a44312660c656a30a69e8f2f204ade0cd5dbff4c5b34434570b2eb2e2' },
+      { version: '36', hash: 'eecc7bfabb3c1c8649e6f7bd83f7742fc58b8c2171991ac1bc96f5c649144f0c' },
     ],
   },
   {
@@ -1623,6 +1624,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The changed replay of a list term is keyed by evaluation 35. No assumption, proof rule or solver encoding changes.',
       },
+      {
+        version: '+prove@18 1',
+        hash: 'a5b312c30254ba0dd5f864b04e43614120c7be2d9c3efc70e8c14070e330ed9e',
+        unchanged:
+          'The projection affects the replay of a write under evaluation 36. Solver clauses and checked proof obligations are unchanged.',
+      },
     ],
   },
   {
@@ -2360,6 +2367,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@22 metakit/lowered-structured@4 4',
         hash: '644c3113ff8b44bdb0060664b28052760e2a7a6cebd2836548dd40dc50a65b68',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@23 metakit/lowered-structured@4 4',
+        hash: '565c0beb080a0109766eed154c4478c730c4820b8cab3c05729a8e152423cce6',
       },
     ],
   },
@@ -3593,6 +3604,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6e8e6be651d77f3c09340a929a12317c7117ad9409aa1ac36dd6c9362db8033f',
         unchanged:
           'The held facts still describe the same places. Only printing those facts into a page changed, covered by the JS target contracts. Residual list answers use evaluation 35.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'ca1481642df4da92a0a190575785a793dd0d84662dc7c4258fc5a526a170c601',
+        unchanged:
+          'The held facts are unchanged. Printing a structured hold adds its admission check under lowered@23. Evaluation 36 keys residual evaluation.',
       },
     ],
   },

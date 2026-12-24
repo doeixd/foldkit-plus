@@ -11,6 +11,7 @@
  */
 import { Array as Arr, Option, SchemaAST } from 'effect'
 import { optionInner } from '../absenceShape.js'
+import { checkOf } from '../checkOf.js'
 import { readSelectorShape } from '../keyRow.js'
 import { madeByKeyBy } from '../loweredTable.js'
 import type * as Lowered from '../lowered.js'
@@ -111,14 +112,20 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
       const rowAsts = listElementAsts(asts)
       if (structured) {
         const key = keyedPlan.structuredRef
-        if (typeof key !== 'object' || key === null || !madeByKeyBy.has(key) || !('shape' in key))
+        if (typeof key !== 'object' || key === null)
           return refuse('a structured keyed write without its declared selector')
+        const schema = madeByKeyBy.get(key)
+        if (schema === undefined || !('shape' in key))
+          return refuse('an unrecognized structured key')
+        const admission = portableCheck(checkOf(schema))
+        if (Option.isNone(admission)) return refuse('a nonportable Key.by admission check')
         const selector = readSelectorShape(key.shape)
         if (selector === undefined)
           return refuse('a structured keyed write with an unprintable selector')
+        const selected = { selector, admission: admission.value }
         return Option.isNone(row)
-          ? { _tag: 'Keyed', field: selector }
-          : { _tag: 'Keyed', field: selector, row: printableHoldPlan(row.value, refuse, rowAsts) }
+          ? { _tag: 'Keyed', field: selected }
+          : { _tag: 'Keyed', field: selected, row: printableHoldPlan(row.value, refuse, rowAsts) }
       }
       if (keyedByOptionField(asts, field) || Option.exists(row, r => planFieldIsOption(r, field))) {
         return refuse(`a write to a keyed list keyed by an Option field "${field}"`)

@@ -337,7 +337,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arrKeyed.ts',
-        find: 'structured === undefined || madeByKeyBy.has(structured)',
+        find: 'structured === undefined || madeByKeyBy.get(structured) !== undefined',
         replace: 'structured === undefined || structured !== null',
       },
     ],

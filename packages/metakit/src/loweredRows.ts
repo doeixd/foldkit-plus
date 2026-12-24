@@ -29,6 +29,8 @@ import {
   positioned,
   unwrapOpt,
 } from './loweredHold.js'
+import { dataAt } from './loweredWrittenCheck.js'
+import { selectorFields, selectorReader } from './keyRow.js'
 import { indexedBy, probeKey, bySelector } from './loweredSelector.js'
 import { keyFrom, captureSelector } from './loweredKey.js'
 import { effectOption } from './loweredOption.js'
@@ -50,6 +52,7 @@ import {
   type HoldPhase,
   heldBefore,
   NothingStood,
+  projectKeyFields,
   valueBefore,
 } from './placeBefore.js'
 import {
@@ -302,6 +305,8 @@ const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTabl
 }
 
 interface Index {
+  readonly project?: ReturnType<typeof projectKeyFields>
+  readonly admits?: (row: unknown) => boolean
   readonly matches: (table: KeyedTable) => boolean
   readonly build: (rows: ReadonlyArray<unknown>, reject?: RejectIndex) => KeyedTable
   readonly probe: (row: object) => unknown
@@ -320,7 +325,9 @@ const fieldIndex: IndexOf = field => {
 
 const indexOfPlan: IndexOf = field => {
   if (typeof field === 'string') return fieldIndex(field)
-  const selector = captureSelector(field)
+  const selector = captureSelector(field.selector)
+  const read = selectorReader(selector)
+  const accepted = (key: unknown) => dataAt(field.admission, key) === undefined
   return {
     matches: table => {
       // Selector equality cannot establish the declaration of a partial list.
@@ -333,7 +340,9 @@ const indexOfPlan: IndexOf = field => {
       }
       return indexedBy(table, selector)
     },
-    build: (rows, reject) => bySelector(selector, rows, reject),
+    admits: row => typeof row === 'object' && row !== null && accepted(read(row)),
+    build: (rows, reject) => bySelector(selector, rows, reject, accepted),
+    project: projectKeyFields(selectorFields(selector)),
     probe: probeKey(selector),
   }
 }
@@ -379,11 +388,17 @@ const previousIndex = (value: unknown, index: Index): KeyedTable | undefined => 
       )
 }
 
-const rowBefore = (table: KeyedTable | undefined, index: Index): ((row: unknown) => Before) => {
+const rowBefore = (
+  table: KeyedTable | undefined,
+  index: Index,
+  hold: (fields: object) => unknown,
+): ((row: unknown) => Before) => {
   if (table === undefined) return () => NothingStood
   return row => {
     if (row === null || typeof row !== 'object') return NothingStood
-    const key = index.probe(row)
+    const candidate = index.project === undefined ? row : index.project(row, hold)
+    if (candidate === undefined) return NothingStood
+    const key = index.probe(candidate)
     const ord = key === undefined ? undefined : ordOf(table, key)
     return ord === undefined ? NothingStood : heldBefore(rowAt(table, ord))
   }
@@ -401,7 +416,7 @@ const holdKeyedList = (
   phase: HoldPhase,
 ): unknown => {
   const alreadyKeyed = isTable(value) && index.matches(value)
-  if (alreadyKeyed && plan.row === undefined) return value
+  if (alreadyKeyed && index.admits === undefined && plan.row === undefined) return value
   // A row-local plan runs only at the rows the write changed (`writeHolds.rowLocal`); the list
   // is given back unless one of them comes back other than it went in.
   if (alreadyKeyed && rowLocal(plan.row)) {
@@ -411,13 +426,24 @@ const holdKeyedList = (
       reader === undefined || !isTable(earlier) || readerOf(earlier) === undefined
         ? undefined
         : reader.since(value, earlier)
-    if (changed !== undefined && plan.row !== undefined) {
+    if (
+      changed !== undefined &&
+      (index.admits === undefined ||
+        (phase === 'place' && earlier !== value && isTable(earlier) && index.matches(earlier)))
+    ) {
       let rowsKept = true
-      for (let at = 0; at < changed.length && rowsKept; at++) {
+      for (let at = 0; plan.row !== undefined && at < changed.length && rowsKept; at++) {
         const row = changed[at]![1]
         rowsKept = objectIs(positioned(holdAt(row, plan.row, NothingStood, state)), row)
       }
-      if (rowsKept) return value
+      if (rowsKept) {
+        // Only an edit of the checked destination may reuse its unchanged rows.
+        if (index.admits !== undefined)
+          for (let at = 0; at < changed.length; at++)
+            if (!index.admits(changed[at]![1]))
+              throw ill('keyed', 'a key admitted by Key.by', changed[at]![1])
+        return value
+      }
     }
   }
   const holdRows = (
@@ -425,7 +451,15 @@ const holdKeyedList = (
   ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
     if (plan.row === undefined) return { rows, changed: false }
     const earlier = unwrapOpt(valueBefore(before), effect)
-    const prior = rowBefore(previousIndex(earlier, index), index)
+    const rowPlan = plan.row
+    const prior = rowBefore(previousIndex(earlier, index), index, fields => {
+      try {
+        return holdAt(fields, rowPlan, NothingStood, state)
+      } catch (error) {
+        refusalOf(error)
+        return undefined
+      }
+    })
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
@@ -436,8 +470,19 @@ const holdKeyedList = (
     }
     return next === undefined ? { rows, changed: false } : { rows: next, changed: true }
   }
+  const build = (rows: ReadonlyArray<unknown>) =>
+    phase === 'term'
+      ? withIndex(
+          reject => index.build(rows, reject),
+          () => rows,
+        )
+      : index.build(rows)
   if (alreadyKeyed) {
     const held = holdRows(value.toArray())
+    if (index.admits !== undefined) {
+      if (!held.changed && everyItem(held.rows, index.admits)) return value
+      return build(held.rows)
+    }
     if (!held.changed) return value
     const reader = readerOf(value)!
     return pageEdit(reader, () =>
@@ -447,12 +492,7 @@ const holdKeyedList = (
   const source = rowsToHold(value)
   if (source === undefined) return value
   const held = holdRows(source)
-  return phase === 'term'
-    ? withIndex(
-        reject => index.build(held.rows, reject),
-        () => held.rows,
-      )
-    : index.build(held.rows)
+  return build(held.rows)
 }
 
 const holding = (index: IndexOf): KeyedHolding => ({

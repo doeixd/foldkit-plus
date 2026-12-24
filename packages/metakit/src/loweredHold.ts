@@ -37,6 +37,7 @@ import {
   put,
   same as objectIs,
 } from './platform.js'
+import type { PortableCheck } from './valueCheck.js'
 import type { SelectorShape } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
 
@@ -83,8 +84,13 @@ export type PlanOf<K> =
     }
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<PlanOf<K>> }
 
+interface CheckedSelector {
+  readonly selector: SelectorShape
+  readonly admission: PortableCheck
+}
+
 /** A keyed list's place in a plan: the field its rows are found by, and the plan of each row. */
-export interface KeyedPlan<Field extends string | SelectorShape = string | SelectorShape> {
+export interface KeyedPlan<Field extends string | CheckedSelector = string | CheckedSelector> {
   readonly _tag: 'Keyed'
   readonly field: Field
   readonly row?: PlanOf<KeyedPlan<Field>> | undefined

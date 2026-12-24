@@ -5,7 +5,18 @@
  */
 import { Absent } from './absent.js'
 import type { AbsenceForms, AbsentWrite } from './absenceWrite.js'
-import { hasOwn, same, seen, type Seen } from './platform.js'
+import {
+  append,
+  dataOf,
+  descriptorOf,
+  hasOwn,
+  marks,
+  ownKeys,
+  put,
+  same,
+  seen,
+  type Seen,
+} from './platform.js'
 
 /** A term may lose its index. A place requires the declared index. */
 export type HoldPhase = 'term' | 'place'
@@ -32,6 +43,50 @@ export type Before = HeldBefore | typeof KeyLeftOut | typeof NothingStood
 
 /** `value`, which the place holds; `KeyLeftOut` where a reader of a slot gave that mark. */
 export const heldBefore = (value: unknown): Before => value as Before // cast: the one maker of `HeldBefore`, which is any value a place held
+
+// A speculative hold must not invoke accessors ahead of an earlier field's refusal.
+const dataOnly = (root: object): boolean => {
+  const pending = [root]
+  const visited = marks()
+  for (let at = 0; at < pending.length; at++) {
+    const item = pending[at]!
+    if (visited.has(item)) continue
+    visited.add(item)
+    const keys = ownKeys(item)
+    for (let i = 0; i < keys.length; i++) {
+      const descriptor = descriptorOf(item, keys[i]!)
+      if (descriptor === undefined || !hasOwn(descriptor, 'value')) return false
+      const value: unknown = descriptor.value
+      if (value !== null && typeof value === 'object') append(pending, value)
+    }
+  }
+  return true
+}
+
+/**
+ * Probe the key the row will store. A nested record can lose excess fields in
+ * the row writer. Only project selected data through that same writer, leaving
+ * refusal and the order of field reads to the full hold.
+ */
+export const projectKeyFields =
+  (fields: ReadonlyArray<string>) =>
+  (row: object, hold: (fields: object) => unknown): object | undefined => {
+    let nested = false
+    for (let at = 0; at < fields.length; at++) {
+      const value = dataOf(row, fields[at]!)
+      if (value === undefined || value === null) return undefined
+      if (typeof value === 'object') nested = true
+    }
+    if (!nested) return row
+    const selection = {}
+    for (let at = 0; at < fields.length; at++) {
+      const field = fields[at]!
+      put(selection, field, dataOf(row, field))
+    }
+    if (!dataOnly(selection)) return undefined
+    const held = hold(selection)
+    return held !== null && typeof held === 'object' ? held : undefined
+  }
 
 /** The value that stood there, or undefined where none did. */
 export const valueBefore = (before: Before): unknown =>

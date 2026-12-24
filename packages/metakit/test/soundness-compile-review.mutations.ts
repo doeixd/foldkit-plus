@@ -521,8 +521,8 @@ export default [
     edits: [
       {
         file: '../src/loweredSelector.ts',
-        find: 'tableBy(id, rows, row => reader.keyOf(row, reject), reader, reject)',
-        replace: 'tableBy(id, rows, row => reader.keyOf(row, reject))',
+        find: 'tableBy(id, rows, row => keyOf(row, reject, admits), reader, reject)',
+        replace: 'tableBy(id, rows, row => keyOf(row, reject, admits))',
       },
     ],
     tests,

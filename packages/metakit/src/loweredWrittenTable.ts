@@ -142,7 +142,11 @@ export const keyReader = (
     }
   }
   const structured = vouched?.table.structured
-  if (structured === undefined || structured.id !== field || !madeByKeyBy.has(structured)) {
+  if (
+    structured === undefined ||
+    structured.id !== field ||
+    madeByKeyBy.get(structured) === undefined
+  ) {
     return undefined
   }
   return row => {

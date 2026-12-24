@@ -128,8 +128,8 @@ export default [
     edits: [
       {
         file: '../src/loweredRows.ts',
-        find: '      if (rowsKept) return value',
-        replace: '      return value',
+        find: 'if (rowsKept) {',
+        replace: 'if (true) {',
       },
     ],
     tests,

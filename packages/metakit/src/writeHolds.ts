@@ -32,6 +32,7 @@ import {
   fieldBefore,
   heldBefore,
   NothingStood,
+  projectKeyFields,
   valueBefore,
 } from './placeBefore.js'
 import { hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
@@ -328,19 +329,23 @@ const changedRows = (
 }
 
 /** The row `list` holds under the key of a row: what stood where that row is written. */
-const rowIn =
-  (list: HeldList) =>
-  (row: unknown): Before => {
+const rowIn = (list: HeldList, hold: (fields: object) => unknown) => {
+  const project =
+    list.structured === undefined ? undefined : projectKeyFields(list.structured.fields)
+  return (row: unknown): Before => {
     if (row === null || typeof row !== 'object') return NothingStood
+    const candidate = project === undefined ? row : project(row, hold)
+    if (candidate === undefined) return NothingStood
     const key =
       list.structured !== undefined
-        ? Option.fromUndefinedOr(list.structured.encode(list.structured.read(row)))
+        ? Option.fromUndefinedOr(list.structured.encode(list.structured.read(candidate)))
         : hasOwn(row, list.keyField)
           ? list.keyOf((row as Readonly<Record<string, unknown>>)[list.keyField])
           : Option.none()
     const held = Option.flatMap(key, each => list.get(each))
     return Option.isSome(held) ? heldBefore(held.value) : NothingStood
   }
+}
 
 const applyKeyedPlan = (
   value: unknown,
@@ -383,7 +388,12 @@ const applyKeyedPlan = (
     const prior = matches || isPart(earlier) ? undefined : listRows(earlier)
     const held = prior === undefined ? earlier : keyed(prior)
     const rowBefore =
-      (matches || prior !== undefined) && isHeldList(held) ? rowIn(held) : () => NothingStood
+      (matches || prior !== undefined) && isHeldList(held)
+        ? rowIn(held, fields => {
+            const projected = applyHoldPlan(fields, rowPlan.value, NothingStood, state, phase)
+            return Node.isRefusal(projected) ? undefined : projected
+          })
+        : () => NothingStood
     return eachHeld(rows, row => applyHoldPlan(row, rowPlan.value, rowBefore(row), state, phase))
   }
 

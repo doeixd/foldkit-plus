@@ -265,8 +265,8 @@ export default [
     edits: [
       {
         file: read,
-        find: ' || !madeByKeyBy.has(structured)) {\n',
-        replace: ') {\n',
+        find: 'madeByKeyBy.get(structured) === undefined',
+        replace: 'false',
       },
     ],
     tests,
@@ -276,8 +276,8 @@ export default [
     edits: [
       {
         file: read,
-        find: '  if (structured === undefined || structured.id !== field || ',
-        replace: '  if (structured === undefined || ',
+        find: 'structured.id !== field ||',
+        replace: '',
       },
     ],
     tests,

@@ -34,8 +34,8 @@ export default [
   edit(
     'refuse an unindexable nested term',
     '../src/loweredRows.ts',
-    "return phase === 'term'",
-    'return false',
+    "phase === 'term'\n      ? withIndex",
+    'false\n      ? withIndex',
   ),
   edit(
     'Written trusts a mismatched selector',

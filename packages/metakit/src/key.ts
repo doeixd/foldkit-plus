@@ -41,7 +41,7 @@ import {
   type SelectorShape,
   type StructuredKey,
 } from './keySelection.js'
-import { keyRowOf } from './keyRow.js'
+import { keyRowOf, selectorFields } from './keyRow.js'
 import { madeByKeyBy } from './loweredTable.js'
 import type { KeyTypeCheck } from './keyTypes.js'
 import * as Node from './node.js'
@@ -79,12 +79,7 @@ export const by = <Each, const Chosen extends Selection>(
       return value as (typeof entries)[number][1]
     }
     const make = (shape: SelectorShape, keySchema: KeySchema): StructuredKey => {
-      const names =
-        'field' in shape
-          ? [shape.field]
-          : 'tuple' in shape
-            ? shape.tuple
-            : shape.struct.map(([, field]) => field)
+      const names = selectorFields(shape)
       const seen = new Set<string>()
       for (const field of names) {
         if (seen.has(field)) throw new Error(`[metakit] Key.by: duplicate field "${field}"`)
@@ -137,7 +132,7 @@ export const by = <Each, const Chosen extends Selection>(
         // cast: `read` returns this Schema's keys, which `orderForAst` compares part by part.
         order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
       }
-      madeByKeyBy.add(structured)
+      madeByKeyBy.set(structured, admittedKey)
       return sealedKey(structured)
     }
     // cast: the selector returns field references, which are inspected here and never evaluated as paths.
