@@ -407,12 +407,6 @@ const DOUBLE_CALLER_WALKS: ReadonlyArray<CensusRow> = [
   },
   {
     file: 'loweredObservedTable.ts',
-    fn: 'keyedStructured',
-    detail: 'rows',
-    why: 'walks caller rows twice (keysOf then partsOf) without snapshotting rows into one array (Rule 35 debt)',
-  },
-  {
-    file: 'loweredObservedTable.ts',
     fn: 'planAt',
     detail: 'state',
     why: 'passes raw state to resolveVariantPlan, unwrapSome, stepPlan, and childAt without a shared snapshot when called directly via /lowered/observed (compiled steps pass already-copied state)',

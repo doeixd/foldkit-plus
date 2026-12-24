@@ -167,9 +167,9 @@ export default [
         file: './read-once-boundary.test.ts',
         find,
         replace: replacing(
-          'loweredObservedTable.ts',
-          'const keys = keysOf(field, rows, row => selectedKey(selector, row))',
-          'const snap = copyRead(rows, copying()) as ReadonlyArray<Row>\n  const keys = keysOf(field, snap, row => selectedKey(selector, row))',
+          'artifactEvidence.ts',
+          '  const identities =\n    input.foreignIdentities === undefined',
+          '  const snap = copyRead(input, copying())\n  const identities =\n    snap.foreignIdentities === undefined',
         ),
       },
     ],

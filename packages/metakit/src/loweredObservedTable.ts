@@ -11,7 +11,7 @@ import {
   type KeyedTable,
   tableFromParts,
   ordOf,
-  partsOf,
+  tableBy,
   rankOf,
   rowAt,
   tableReader,
@@ -22,7 +22,7 @@ import { keyText } from './keyRow.js'
 import { ill, isRefusal } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import { heldOf } from './loweredScreen.js'
-import { keyFrom, keysOf, refusalFrom } from './loweredKey.js'
+import { keyFrom, refusalFrom } from './loweredKey.js'
 import { isEffectOption } from './effectValue.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { SelectorText, TableReader } from './loweredTable.js'
@@ -255,13 +255,7 @@ const writtenScalarKey = (row: unknown, field: string): unknown => {
 }
 
 const keyedScalar = (field: string, rows: ReadonlyArray<unknown>): KeyedTable =>
-  tableFromParts(
-    field,
-    ...partsOf(
-      keysOf(field, rows, row => writtenScalarKey(row, field)),
-      rows,
-    ),
-  )
+  tableBy(field, rows, row => writtenScalarKey(row, field))
 
 /** The text a `Key.by` list's declaration reads of `row`; refused for a row that is no record, or as the declaration refuses its key. */
 const structuredRowKey = (
@@ -295,8 +289,10 @@ export const keyedStructured = <Row>(
   rows: ReadonlyArray<Row>,
 ): KeyedTable<Row, SelectorText> => {
   const field = selectorId(selector)
-  const keys = keysOf(field, rows, row => selectedKey(selector, row))
-  return selected(tableFromParts<Row, SelectorText>(field, ...partsOf(keys, rows)), selector)
+  return selected(
+    tableBy(field, rows, row => selectedKey(selector, row)),
+    selector,
+  )
 }
 
 /**
@@ -326,8 +322,7 @@ const selectorReader: TableReader = /* @__PURE__ */ freeze({
 export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
   const structured = prior.structured
   if (structured !== undefined) {
-    const keys = keysOf(prior.keyField, rows, row => structuredRowKey(structured, row))
-    return tableFromParts(prior.keyField, ...partsOf(keys, rows), structured)
+    return tableBy(prior.keyField, rows, row => structuredRowKey(structured, row), structured)
   }
   const selector = selectors.get(prior)
   if (selector !== undefined) return keyedStructured(selector, rows)

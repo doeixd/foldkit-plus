@@ -1362,6 +1362,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Table makers only control the trust of constructed values. No proof rule or admitted key changes.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '6fae43158a00eebee8be12af3577bf8ae1b4eb6fbb506315d872e616dc2417a1',
+        unchanged:
+          'The table builder captures row positions at JavaScript ingress. The prover reads the same list and proof terms.',
+      },
     ],
   },
   {
@@ -1983,6 +1989,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '77b2681db2ce60e96fd48d7a1cb387f7a8b5806c081ba51b949f6adefe63da00',
         unchanged:
           'Lists and tables built by the runtime retain their reader and keys. A caller invoking their constructors directly cannot supply a trusted table. Generated code and wire data are unchanged.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '9d1892f680a736237db52ab952004151d7d486f9438251b7cddf0cde26577b97',
+        unchanged:
+          'Constructing an index and its tree now shares one captured row array. Stored input, lowered instructions and results on data are unchanged.',
       },
     ],
   },
@@ -2628,6 +2640,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL lowering and key representation are unchanged. Only in-memory table construction changed.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'd211c575461005d90a5d4d9c764fd7a6d97d75730542933cd9d66366b32d470d',
+        unchanged:
+          'Table assembly now reads each input position once. The SQL translator and key encoding are unchanged.',
+      },
     ],
   },
   {
@@ -2980,6 +2998,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '20d62ba73e282af7a5535e0d3aa1b9b54cdf4d9bfc9681360023f33739ef617b',
         unchanged:
           'Rebuilt lists keep the same selector and completeness. No rewrite or equality law changed.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '9606f22af9c3376e56f6f87d9a024843531b6de5aeca507493f0319a18813218',
+        unchanged: 'Sharing the captured rows changes no rewriting rule or term.',
       },
     ],
   },
@@ -3504,6 +3527,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '06ec1fa651890ec946d21f6d84cffaeb09238baf7ac9707b6d0eb1e9a7323c18',
         unchanged:
           'The table maker registers the reader after freezing the table. The lowered checks and their answers on stored rows stay the same.',
+      },
+      {
+        version: '2',
+        hash: '7c6fdcb550c15705089648f96cb668aec5ef8fea4193552a950057755856ad14',
+        unchanged:
+          'The same rows reach index and storage. The checks and their answers on data are unchanged.',
       },
     ],
   },

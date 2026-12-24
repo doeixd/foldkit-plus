@@ -110,8 +110,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'const keys = keysOfRows(by.keyField, rows, row => tableRowKey(row, by))',
-        replace: 'const keys = rows.map(row => tableRowKey(row, by))',
+        find: 'const keys = keysOfRows(field, held, keyOf)',
+        replace: 'const keys = held.map(keyOf)',
       },
     ],
     tests,

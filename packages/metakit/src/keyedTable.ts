@@ -1,24 +1,12 @@
 /**
- * The table a keyed list is held in, on a page and in the interpreter alike:
- * an index from each row's key to a number that says where the row sits (its
- * order key, `keyedIndex.ts`), and the rows in a persistent tree ordered by
- * that number (`keyedTree.ts`). Finding, replacing, adding or dropping one row
- * costs O(log n) and copies no other row, and a table never changes: a write
- * gives a new one sharing the rest, so every older table stays as it was.
- * Every node of its tree and index is frozen when made and keeps its arrays
- * where no caller reaches them, and a table this module made from parts it
- * made together is vouched for (`loweredTable.ts`'s `readerOf`): the only
- * tables a check that read one before may trust again.
+ * A persistent index maps row keys to positions in an ordered tree. Edits
+ * copy only the paths they touch. If adjacent positions have no number
+ * between them, insertion renumbers a window around the new row.
  *
- * It imports only its index, its tree, the mark every table carries (`loweredTable.ts`), the reading
- * of a row's key (`loweredKey.ts`, a leaf) and the platform's captured functions, so a page running a lowered step (`@doeixd/metakit/lowered`) holds
- * it without Effect, and a step's writes and checks, which run it, call no built-in a caller can
- * replace. Keys arrive as callers compare them (scalars, text
- * well-formed, -0 as 0, never NaN), and a write's preconditions (the key is
- * held, or is not) are the caller's: `Keyed` and the lowered runtime refuse
- * with their own refusals before they call here. Where an order key would fall
- * between two that leave no number between them, the rows of a window around
- * it are numbered again.
+ * The lowered page and interpreter share this table. A check can reuse a
+ * frozen table only when its maker registered the index and tree together.
+ * Use the captured platform functions because a step calls this code.
+ * Callers normalize keys and check the write's preconditions.
  */
 import {
   assoc,
@@ -205,9 +193,22 @@ export const tableOfRows = (
   by: Pick<KeyedTable, 'keyField' | 'structured'>,
   rows: ReadonlyArray<unknown>,
 ): KeyedTable => {
-  const keys = keysOfRows(by.keyField, rows, row => tableRowKey(row, by))
-  const parts = partsOf(keys, rows)
-  return tableFromParts(by.keyField, parts[0], parts[1], by.structured)
+  const { keyField, structured } = by
+  const source = { keyField, structured }
+  return tableBy(keyField, rows, row => tableRowKey(row, source), structured)
+}
+
+/** An array index can yield a different row the next time. Index exactly the rows the tree stores. */
+export const tableBy = <Row, K extends string>(
+  field: K,
+  rows: ReadonlyArray<Row>,
+  keyOf: (row: unknown) => unknown,
+  structured?: import('./keySelection.js').StructuredKey,
+): KeyedTable<Row, K> => {
+  const held = filled(rows.length, at => rows[at])
+  const keys = keysOfRows(field, held, keyOf)
+  const parts = partsOf(keys, held)
+  return tableFromParts(field, parts[0], parts[1], structured)
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */

@@ -10,6 +10,12 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 
 export default [
   edit(
+    'the table stores rows from a second walk of the source',
+    'const parts = partsOf(keys, held)',
+    'const parts = partsOf(keys, rows)',
+    '../src/keyedTable.ts',
+  ),
+  edit(
     'every table is a held list',
     "readerOf(value)?.kind === 'held'",
     'readerOf(value) !== undefined',

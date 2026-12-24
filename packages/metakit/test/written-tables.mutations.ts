@@ -333,8 +333,8 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'return tableFromParts(by.keyField, parts[0], parts[1], by.structured)',
-        replace: 'return tableFromParts(by.keyField, parts[0], parts[1])',
+        find: 'return tableBy(keyField, rows, row => tableRowKey(row, source), structured)',
+        replace: 'return tableBy(keyField, rows, row => tableRowKey(row, source))',
       },
     ],
     tests,

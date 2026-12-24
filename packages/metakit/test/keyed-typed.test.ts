@@ -178,6 +178,28 @@ describe('Keyed typed readers (get, has, indexOf, keys)', () => {
 })
 
 describe('lowered rowOf', () => {
+  it.each([
+    ['field', (rows: ReadonlyArray<ItemType>) => Lowered.keyed('sku', rows), 'a'],
+    [
+      'selector',
+      (rows: ReadonlyArray<ItemType>) => keyedStructured({ tuple: ['sku'] }, rows),
+      '["a"]',
+    ],
+  ] as const)('indexes and stores the same row by %s', (_, build, key) => {
+    const first = { sku: 'a', qty: 2 }
+    let reads = 0
+    const rows = new Proxy([first], {
+      get(target, name, receiver) {
+        if (name === '0' && ++reads > 1) return { sku: 'b', qty: 3 }
+        return Reflect.get(target, name, receiver)
+      },
+    })
+    const table = build(rows)
+    expect(table.toArray()).toEqual([first])
+    expect(readerOf(table)!.held(table, () => key)).toBe(true)
+    expect(reads).toBe(1)
+  })
+
   it('reads present rows and returns null for absent rows on a lowered table', () => {
     const emptyRows: ReadonlyArray<{ id: string; qty: number }> = []
     const empty = Lowered.keyed('id', emptyRows)
