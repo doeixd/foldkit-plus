@@ -1,5 +1,6 @@
 import { Option } from 'effect'
-import * as Node from './node.js'
+import type * as Node from './node.js'
+import { every } from './platform.js'
 import type { WriteEquation } from './transition.js'
 
 type Write = Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value'>
@@ -8,14 +9,21 @@ type Write = Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value
 export const readsTargetOf =
   (target: ReadonlyArray<string>) =>
   (node: Node.Node): boolean =>
-    Node.$is('Path')(node) &&
+    node._tag === 'Path' &&
     node.bound === undefined &&
     node.segments.length === target.length + 1 &&
     node.segments[0] === 'state' &&
-    target.every((segment, index) => node.segments[index + 1] === segment)
+    every(target, (segment, index) => node.segments[index + 1] === segment)
 
 export const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boolean): boolean =>
-  Node.RowsOver.$is('List')(rows.over) && readsTarget(rows.over.list)
+  rows.over._tag === 'List' && readsTarget(rows.over.list)
+
+/** A filter of the destination changes membership and leaves the surviving rows in storage. */
+export const writeTakes = ({ target, value: { node } }: Write): Node.OpaqueGives['kind'] => {
+  if (node._tag === 'Rows' && node.fold.id === 'keep' && !readsList(node, readsTargetOf(target)))
+    return 'term'
+  return 'state'
+}
 
 /**
  * The fields a write sets of the rows it patches, or `undefined` for any other write. It is the
@@ -25,10 +33,13 @@ export const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boo
 export const patchedFields = ({
   target,
   value: { node },
-}: Write): ReadonlyArray<readonly [string, Node.Node]> | undefined =>
-  Node.$is('Rows')(node) &&
-  node.fold.id === 'patch' &&
-  Option.isSome(node.where) &&
-  readsList(node, readsTargetOf(target))
-    ? node.set
-    : undefined
+}: Write): ReadonlyArray<readonly [string, Node.Node]> | undefined => {
+  if (
+    node._tag === 'Rows' &&
+    node.fold.id === 'patch' &&
+    Option.isSome(node.where) &&
+    readsList(node, readsTargetOf(target))
+  )
+    return node.set
+  return undefined
+}

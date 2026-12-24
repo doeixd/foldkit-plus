@@ -78,10 +78,11 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * `False` came out as Unknown.
  * 15: a place whose Schema takes a `null` itself may hold no value; every `True`
  * that rested on such a place holding one is withdrawn.
+ * 19: coverage checks normalized record keys and rejects collisions before replay.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@18`,
+  version: `${PACKAGE_VERSION}+prove@19`,
 } as const
 
 const StoredAssumption = Schema.Struct({

@@ -12,7 +12,7 @@ import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
-import { readValue, setsFor } from './compileSets.js'
+import { readValue, setsFor, termReader } from './compileSets.js'
 import {
   hoist,
   refuse,
@@ -526,6 +526,12 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   ])
 }
 
+/** A fold reads only positions on the way in. The rows it gives back must pass the whole read. */
+const endRead = (scope: Scope, walked: J.Js, rows = false): J.Js =>
+  scope.reads === undefined
+    ? walked
+    : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
+
 /** `path`'s read; `rows` where it is the list a fold takes its rows from, read by its positions (`reads.list`). */
 const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
   const [base, segments] =
@@ -581,15 +587,11 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
       ),
     start,
   )
-  const last =
-    scope.reads === undefined
-      ? walked
-      : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
-  return readValue(scope, path, last)
+  return readValue(scope, path, endRead(scope, walked, rows), rows)
 }
 
 /** `node` as an expression of the function `scope` writes. */
-export const lower = (scope: Scope, node: Node.Node): J.Js =>
+export const lower = (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['kind']): J.Js =>
   Node.$match(node, {
     Lit: lit => {
       if (lit.value === Absent) return use(scope.unit, 'ABSENT')
@@ -639,5 +641,10 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
       return J.sequence([J.assign(held, J.invoke(use(scope.unit, 'subject'), [given])), chosen])
     },
     Opaque: opaque => refuse(scope, `the opaque term ${opaque.name}`, opaque),
-    Rows: rows => lowerRows(scope, rows, lower, (inner, path) => lowerPath(inner, path, true)),
+    Rows: rows => {
+      const result = lowerRows(scope, rows, lower, (inner, path) => lowerPath(inner, path, true))
+      // A removal carries the surviving storage unchanged. A filter gives a term its rows.
+      if (rows.fold.id !== 'keep' || takes === 'state') return result
+      return J.invoke(termReader(scope), [endRead(scope, result)])
+    },
   })

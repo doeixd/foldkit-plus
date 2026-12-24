@@ -59,6 +59,7 @@ import {
   setItems,
   setProto,
 } from './platform.js'
+import { SAME_TEXT } from './termText.js'
 import { holdsLoneSurrogate, wellFormed, scalarKey, type KeyRefusals } from './portable.js'
 import { isRelationSlot } from './foldMade.js'
 
@@ -100,8 +101,6 @@ const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
 
 const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
 const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
-
-const SAME_TEXT = 'a record with distinct keys that normalize to the same well-formed text'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 

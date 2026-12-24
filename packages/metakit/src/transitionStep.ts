@@ -16,6 +16,7 @@ import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
+import { writeTakes } from './transitionPatch.js'
 import { ownTransition } from './transitionMade.js'
 import type {
   Accepts,
@@ -223,7 +224,8 @@ const stages = <State, Input, Emit, Supplied>(
       case 'WriteValues': {
         const { writes } = transition
         for (let at = 0; at < writes.length; at++) {
-          add(computed, valueOf(writes[at]!.value.node, 'state'))
+          const write = writes[at]!
+          add(computed, valueOf(write.value.node, writeTakes(write)))
         }
         break
       }

@@ -9,7 +9,7 @@
  * is refused: this side imports nothing of Effect and cannot read it. It
  * imports nothing of Effect.
  */
-import { at, type Segment } from './loweredBase.js'
+import { at, readTerm, type Segment, type SetsRead } from './loweredBase.js'
 import type { HeldRead } from './nodeTree.js'
 import { openRead } from './loweredScreen.js'
 import { Refusal, isRefusal } from './loweredRefusal.js'
@@ -374,6 +374,8 @@ export interface EnvReads {
   readonly at: (from: unknown, key: string) => unknown
   /** The value a read ends at, walked once: the caller's own where it is plain data. */
   readonly end: (value: unknown) => unknown
+  /** Read the opened leaf through the descriptors the walk already saw. */
+  readonly term: (value: unknown, sets?: SetsRead) => unknown
   /** Interpret a path position through the same descriptors as the walk. */
   readonly open: (value: unknown, form: HeldRead) => unknown
   /** The list a fold takes its rows from, read by its positions, its rows left to the fold. */
@@ -417,6 +419,7 @@ export const reads = (env: unknown): EnvReads => {
       return value === undefined ? null : walked(value)
     },
     end: whole,
+    term: (value, sets) => readTerm(value, sets, state.reads?.shape),
     open: (value, form) => {
       try {
         return openRead(value, form, state.reads?.shape)

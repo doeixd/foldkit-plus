@@ -30,6 +30,8 @@ export const loweredLeaves = [
   'platform',
   // Whether text is portable (#899).
   'portable',
+  // Terminal reads share the evaluator’s normalization of nested text and record keys.
+  'termText',
 ]
 
 /** The observed-write fold needs the selector shared with keyed holds, but no

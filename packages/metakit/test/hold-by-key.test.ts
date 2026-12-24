@@ -95,16 +95,19 @@ describe('a record whose keys choose the form', () => {
     const { state } = Result.getOrThrow(Transition.step(Put, { held: {} }, given))
     expect(state).toStrictEqual(given)
     expect(() => Compile.transition(Put)).toThrow(LowerUnsupportedError)
-    const live = Option.getOrThrow(writePlanOf(Held.ast, [])).plan
-    expect(() =>
+    const print = (schema: Schema.Top) =>
       printableHoldPlan(
-        live,
+        Option.getOrThrow(writePlanOf(schema.ast, [])).plan,
         reason => {
           throw new Error(reason)
         },
-        [Held.ast],
-      ),
-    ).toThrow('keys choose')
+        [schema.ast],
+      )
+    expect(() => print(Held)).toThrow(
+      'cannot resolve "o_named" through overlapping field and record declarations',
+    )
+    const signatures = Schema.StructWithRest(Schema.Struct({}), Held.records)
+    expect(() => print(signatures)).toThrow('keys choose')
   })
 
   it('is read back from the plan as data only where the Schema says which key is which', () => {

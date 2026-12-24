@@ -1079,7 +1079,7 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     expect(() =>
       Compile.machine(Machine.make({ state: State, transitions: { Good: GoodArm, Div: DivArm } })),
     ).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@4\] Div, the write to n: the operator num\.div has no lowering$/,
+      /^\[js\/metakit\.js\.lowerMachine@6\] Div, the write to n: the operator num\.div has no lowering$/,
     )
 
     // Ambiguous union mixing Option with a struct tagged Some or None is refused cleanly.

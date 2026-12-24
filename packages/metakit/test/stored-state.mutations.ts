@@ -45,8 +45,8 @@ export default [
   mutation(
     'a step takes a write as a term',
     'transitionStep.ts',
-    "valueOf(writes[at]!.value.node, 'state')",
-    'valueOf(writes[at]!.value.node)',
+    'valueOf(write.value.node, writeTakes(write))',
+    'valueOf(write.value.node)',
   ),
   mutation(
     'a guard may give a stored state',

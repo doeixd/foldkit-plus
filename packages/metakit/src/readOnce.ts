@@ -84,12 +84,16 @@ export const copyRead = (value: unknown, state: Copying): unknown =>
  * other value walked whole (`copyRead`). The value, or the `Stop` that refuses it.
  */
 export const listRead = (value: unknown, state: Copying): unknown => {
-  if (!isPlainArray(value)) return copyRead(value, state)
-  const known = state.wholes?.get(value) ?? state.reads?.lists.get(value)
-  if (known !== undefined) return known
-  const read = positionsOf<Place>(value, atIndex, atKey)
-  state.reads?.lists.set(value, read)
-  return read
+  try {
+    if (!isPlainArray(value)) return copyRead(value, state)
+    const known = state.wholes?.get(value) ?? state.reads?.lists.get(value)
+    if (known !== undefined) return known
+    const read = positionsOf<Place>(value, atIndex, atKey, state)
+    state.reads?.lists.set(value, read)
+    return read
+  } catch {
+    return new Stop<Place>([], 'a value whose reading throws')
+  }
 }
 
 /**

@@ -77,38 +77,47 @@ export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment =
 
 // --- Reading ---
 
-/** What a read of a held value gives, or that it met an `Option` its Schema does not declare. */
-export type Read = Result.Result<unknown, 'undeclared Option'>
+export type Read = Result.Result<unknown, 'undeclared Option' | 'colliding keys'>
 
 /**
- * A held value as a term reads it: each of the four absences as null, a
- * declared `Option` by what it holds, `-0` as `0`, text and record keys well
- * formed. `Option.none()` stands for a path that carries no Schema, which
+ * Open a path position without reading its siblings. A path with no Schema
  * opens an `Option` inside an `Option` too.
  */
-export const readHeld = (place: Option.Option<Place>, held: unknown): Read => {
+const opened = (place: Option.Option<Place>, held: unknown): Read => {
   if (held === undefined || held === null) return Result.succeed(null)
   if (Option.isOption(held)) {
     if (Option.exists(place, each => insidesOf(each).length === 0))
       return Result.fail('undeclared Option')
     if (Option.isNone(held)) return Result.succeed(null)
-    return Option.isNone(place)
-      ? readHeld(place, held.value)
-      : Result.succeed(held.value === 0 ? 0 : wellFormed(held.value ?? null))
+    return Option.isNone(place) ? opened(place, held.value) : Result.succeed(held.value ?? null)
   }
-  return Result.succeed(held === 0 ? 0 : wellFormed(held))
+  return Result.succeed(held)
 }
 
-/** Each lone surrogate as U+FFFD, in keys too; `value` itself where it has none. */
-export const wellFormed = (value: unknown): unknown => {
-  if (typeof value === 'string') return value.replace(/\p{Surrogate}/gu, '\uFFFD')
-  if (Array.isArray(value)) return unlessSame(value, value.map(wellFormed))
-  if (!isRecord(value)) return value
-  const entries = Object.entries(value).map(([key, each]) => [
-    key.replace(/\p{Surrogate}/gu, '\uFFFD'),
-    wellFormed(each),
-  ])
-  return unlessSame(value, Object.fromEntries(entries))
+export const formedText = (text: string): string => text.replace(/\p{Surrogate}/gu, '\uFFFD')
+
+/** Only the selected value is normalized. Its nested Options keep their form. */
+const normalize = (value: unknown): Read => {
+  if (typeof value === 'string') return Result.succeed(formedText(value))
+  if (Option.isOption(value)) {
+    if (Option.isNone(value)) return Result.succeed(value)
+    const held = value.value
+    return Result.map(normalize(held), part => (Object.is(part, held) ? value : Option.some(part)))
+  }
+  if (Array.isArray(value))
+    return Result.map(Result.all(value.map(normalize)), parts => unlessSame(value, parts))
+  if (!isRecord(value)) return Result.succeed(value)
+  const entries: Array<[string, unknown]> = []
+  const seen = new Set<string>()
+  for (const [key, each] of Object.entries(value)) {
+    const name = formedText(key)
+    if (seen.has(name)) return Result.fail('colliding keys')
+    seen.add(name)
+    const part = normalize(each)
+    if (Result.isFailure(part)) return part
+    entries.push([name, part.success])
+  }
+  return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
 }
 
 /** `built`, or `from` itself where it was built from `from` and no part differs by identity. */
@@ -175,9 +184,9 @@ export const readAt = (
   segments: ReadonlyArray<string>,
 ): Read => {
   const [name, ...rest] = segments
-  return Result.flatMap(readHeld(place, held), value =>
+  return Result.flatMap(opened(place, held), value =>
     name === undefined
-      ? Result.succeed(value)
+      ? normalize(value === 0 ? 0 : value)
       : readAt(
           Option.map(place, each => placeUnder(each, name)),
           Option.getOrNull(ownOf(value, name)),

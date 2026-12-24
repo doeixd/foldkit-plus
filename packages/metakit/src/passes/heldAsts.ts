@@ -137,6 +137,14 @@ const isScalar = (ast: SchemaAST.AST): boolean => {
   }
 }
 
+/** Only a declaration covering the entire path rules out a composite extra field. */
+export const scalarPath = (roots: Places, segments: ReadonlyArray<string>): boolean =>
+  roots.length > 0 &&
+  roots.every(root => {
+    const place = resolvePlace(root, segments)
+    return place.kind === 'described' && !place.excess && isScalar(place.raw)
+  })
+
 /**
  * Whether a value `asts` admit may be a `Set`, or with `inside` hold one at
  * any depth: yes wherever a Schema does not rule it out, an unknown place

@@ -28,9 +28,15 @@ export default [
     edits: [
       {
         file: '../../metakit/src/transitionStep.ts',
-        find: "          add(computed, valueOf(writes[at]!.value.node, 'state'))\n        }",
-        replace:
-          "        }\n        let seen = state\n        for (let at = 0; at < writes.length; at++) { const eq = writes[at]!; const value = evaluate(eq.value.node, { ...env, state: seen }, 'state'); if (isRefusal(value)) add(refusals, value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } add(computed, value) }",
+        find: 'add(computed, valueOf(write.value.node, writeTakes(write)))\n        }',
+        replace: `const value = valueOf(write.value.node, writeTakes(write))
+          add(computed, value)
+          if (!isRefusal(value)) {
+            const written = writeOne(read, env.state, write, value, write.value.node)
+            if (Result.isSuccess(written)) env = { ...env, state: written.success }
+          }
+        }
+        env = { ...env, state: read }`,
       },
     ],
     tests,

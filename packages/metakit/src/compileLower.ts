@@ -53,6 +53,7 @@ import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionMade.js'
 import type { Checks, Transition } from './transitionShape.js'
+import { writeTakes } from './transitionPatch.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { patchesInPlace } from './writeHoldRun.js'
 import { rowLocal } from './writeHolds.js'
@@ -224,7 +225,11 @@ const lowerStep = (
   const values = transition.writes.map((write, index) =>
     J.constant(
       `v${index}`,
-      lower(scope(`the write to ${Path.format(write.target)}`), write.value.node),
+      lower(
+        scope(`the write to ${Path.format(write.target)}`),
+        write.value.node,
+        writeTakes(write),
+      ),
     ),
   )
   const emits = transition.emits.map(entry => {

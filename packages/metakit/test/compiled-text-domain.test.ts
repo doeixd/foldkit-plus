@@ -261,8 +261,7 @@ describe('a compiled step reads stored text well formed', () => {
       expect(answered(answer)).toEqual(expected)
   })
 
-  // Row 296 step 3 decides text below a value's top. Until every reader follows it, none may go first.
-  it('leaves text below the top of a value as it is stored: in a record, a list and a key', async () => {
+  it('normalizes the copied record, list and keys while leaving their sources alone', async () => {
     const Held = Schema.Struct({
       record: Schema.Struct({ text: Schema.String }),
       list: Schema.Array(Schema.String),
@@ -280,13 +279,26 @@ describe('a compiled step reads stored text well formed', () => {
         Transition.append(state.opens, state.open),
       ],
     })
-    const below = { record: { text: lone }, list: [lone], open: { [lone]: [lone] } }
+    const pair = lone + '\udfff'
+    const below = { record: { text: lone }, list: [lone], open: { [lone]: [lone], [pair]: [pair] } }
     const from = { ...below, records: [], lists: [], opens: [] }
-    const kept = { records: [below.record], lists: [below.list], opens: [below.open] }
-    expect(Result.getOrThrow(Transition.step(Copy, from, {})).state).toEqual({ ...below, ...kept })
+    const expected = {
+      ...below,
+      records: [{ text: '\ufffd' }],
+      lists: [['\ufffd']],
+      opens: [{ '\ufffd': ['\ufffd'], [pair]: [pair] }],
+    }
+    expect(Result.getOrThrow(Transition.step(Copy, from, {})).state).toEqual(expected)
     const compiled = Compile.transition(Copy)
-    for (const answer of [compiled(from, {}), (await onPage(compiled))(from, {})])
-      expect(answered(answer).state).toEqual({ ...below, ...kept })
+    const page = await onPage(compiled)
+    for (const answer of [compiled(from, {}), page(from, {})])
+      expect(answered(answer).state).toEqual(expected)
+    const collision = { ...from, open: { [lone]: 1, '\ufffd': 2 } }
+    for (const answer of [compiled(collision, {}), page(collision, {})])
+      expect(answer).toMatchObject({
+        ok: false,
+        why: { _tag: 'Evaluation', refusal: { reason: 'unsupported', at: 'path' } },
+      })
   })
 
   it('input and supplied values', async () => {

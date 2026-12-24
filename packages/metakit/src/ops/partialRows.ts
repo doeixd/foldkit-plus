@@ -10,7 +10,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
 import { isTable } from '../loweredTable.js'
-import { readHeld } from '../nodeText.js'
+import { readFoldResult } from '../readDeclared.js'
 import { isRecord, partialListAt, pinnedAt, readable } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
 import { readRelated } from '../foldMade.js'
@@ -206,13 +206,7 @@ export const partialRows = <T>(
         rows.fold.id === 'patch' ||
         ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
       if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
-      const normalized =
-        (rows.fold.id === 'find' || rows.fold.id === 'the') &&
-        Option.isNone(rows.value) &&
-        !Node.isRefusal(combined)
-          ? readHeld(combined)
-          : combined
-      return reader.value(normalized)
+      return reader.value(readFoldResult(rows, combined))
     }
   }
   if (rows.fold.id === 'count' || rows.fold.id === 'countDistinct') {

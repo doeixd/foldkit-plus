@@ -1608,6 +1608,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `push` | const |
 | `put` | const |
 | `read` | const |
+| `readTerm` | const |
 | `reads` | const |
 | `record` | const |
 | `refused` | const |

@@ -2,6 +2,17 @@ const tests = ['packages/metakit/test/hold-overlap.test.ts']
 
 export default [
   {
+    name: 'treat unsupported overlap as an undeclared read',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: "if (fixed || name === 'then') return Option.none()",
+        replace: 'return Option.none()',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'drop implicit null when intersecting overlapping signatures',
     edits: [
       {

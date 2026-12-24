@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Sets, Transition } from '@doeixd/metakit'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
+import { declaredCheck, domainCheck } from '../src/abstract/domain.js'
 import { outside } from '../src/abstract/replay.js'
 import { show } from './support/holdLaw.js'
 import { seeded } from './support/holdLawCases.js'
@@ -128,7 +129,15 @@ const wrappers: ReadonlyArray<(inner: Place, other: Place) => Place> = [
     ...inner,
     name: `Record(${inner.name})`,
     field: Schema.Record(Schema.String, inner.field),
-    values: [{}, ...inner.values.flatMap(each => [{ k: each }, { [lone]: each }])],
+    values: [
+      {},
+      ...inner.values.flatMap(each => [
+        { k: each },
+        { [lone]: each },
+        { [lone]: each, [replacement]: each },
+        { [replacement]: each, [lone]: each },
+      ]),
+    ],
     parts: alone,
   }),
   inner => ({
@@ -265,6 +274,26 @@ describe('a value is covered as it is held and as it is read', () => {
         )
       }
     }
+  })
+
+  it('requires the declared key after reading, even when the held value is unchanged', () => {
+    const Required = Schema.Struct({ [lone]: Schema.String })
+    const value = { [lone]: 'x' }
+    expect(Result.isSuccess(declaredCheck(Required)(value))).toBe(true)
+    expect(covers(Required)(value)).toBe(false)
+    expect(covers(Schema.Record(Schema.String, Schema.String))(value)).toBe(true)
+  })
+
+  it.each([
+    { order: 'replacement first', record: { [replacement]: 1, [lone]: 2 } },
+    { order: 'replacement last', record: { [lone]: 2, [replacement]: 1 } },
+  ])('a nested collision is outside the domain, $order', ({ record }) => {
+    const List = Schema.Array(Schema.Record(Schema.String, Schema.Int))
+    const value = [record]
+    expect(Result.isSuccess(declaredCheck(List)(value))).toBe(true)
+    const result = domainCheck(List)(value)
+    expect(Result.isFailure(result) && result.failure).toMatchObject({ _tag: 'Invalid' })
+    expect(covers(List)(value)).toBe(false)
   })
 
   it('keeps what is read in another form and stored again in its own', () => {

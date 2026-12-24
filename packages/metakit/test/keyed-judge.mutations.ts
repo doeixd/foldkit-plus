@@ -138,8 +138,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '  return isPart(leaf) ? partialList() : readValue(leaf)',
-        replace: '  return readValue(leaf)',
+        find: '  return isPart(leaf) ? partialList() : leaf',
+        replace: '  return leaf',
       },
     ],
     tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],

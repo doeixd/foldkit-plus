@@ -150,8 +150,8 @@ export default [
     edits: [
       {
         file: js,
-        find: 'const meta: PassMeta = { id, version: 5 }',
-        replace: 'const meta: PassMeta = { id, version: 4 }',
+        find: 'const meta: PassMeta = { id, version: 6 }',
+        replace: 'const meta: PassMeta = { id, version: 5 }',
       },
     ],
     tests,

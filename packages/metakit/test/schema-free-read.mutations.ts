@@ -23,7 +23,7 @@ export default [
   mutation(
     'a partial read with no Schema gives text as it is held',
     'ops/partial.ts',
-    'return raw ? found : Option.map(found, value => enterRead(value, path.forms))',
+    'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
     'return found',
   ),
   mutation(

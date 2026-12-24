@@ -6,7 +6,6 @@
 import { Option, Redacted, SchemaAST } from 'effect'
 import { isEffectRedacted } from '../effectValue.js'
 import * as Node from '../node.js'
-import { readValue } from '../nodeText.js'
 import { formAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
@@ -441,7 +440,7 @@ export const lookupPartial = (
   if (Node.isRefusal(current)) return Option.some(current)
   if (current === undefined) return Option.none()
   return raw || isWhole(current, ast, new Set(), reads)
-    ? Option.some(raw ? normalizeRead(current) : readValue(current))
+    ? Option.some(raw ? normalizeRead(current) : current)
     : Option.none()
 }
 
@@ -468,10 +467,10 @@ const readPartial = (
   raw = false,
 ): Option.Option<unknown> => {
   const found = heldAtPath(partial, path, reads, raw)
-  return raw ? found : Option.map(found, value => enterRead(value, path.forms))
+  return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))
 }
 
-/** The value `partial` holds whole at `path`, not yet a term's (`enterRead`). */
+/** An opaque dependency needs evidence that a value is present, without entering it as a term. */
 const heldAtPath = (
   partial: unknown,
   path: Node.PathNode,

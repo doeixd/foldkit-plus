@@ -5,6 +5,7 @@
  * is read by descriptors, so a getter never runs and a proxy's `get` and `has`
  * traps are never asked.
  */
+import type { Option } from 'effect'
 import { marks, type Marks } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { found, isEffectOption } from './effectValue.js'
@@ -18,6 +19,11 @@ import {
   plainOption,
 } from './plainOption.js'
 
+export const asEffectOption = (value: unknown): Option.Option<unknown> | undefined => {
+  if (!isEffectOption(value)) return undefined
+  return value
+}
+
 /**
  * An Effect `Option`, whatever other own keys it has: a `Some` or a `None`, by
  * its `_tag`; undefined for a value Effect did not make one, a record that
@@ -25,7 +31,14 @@ import {
  * among them. Effect's own `Option.map` takes that last one for a `Some`.
  */
 export const effectOption = (value: unknown, shape = directShape): OptionRead | undefined => {
-  if (!isEffectOption(value)) return undefined
+  const option = asEffectOption(value)
+  return option === undefined ? undefined : readEffectOption(option, shape)
+}
+
+export const readEffectOption = (
+  value: Option.Option<unknown>,
+  shape: OwnShape,
+): OptionRead | undefined => {
   const tag = found(value, '_tag', shape.descriptor)
   if (isAccessor(tag)) return ACCESSOR
   if (tag?.value !== 'Some') return tag?.value === 'None' ? NONE : undefined

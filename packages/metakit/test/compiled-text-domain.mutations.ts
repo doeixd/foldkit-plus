@@ -11,4 +11,26 @@ export default [
     edits: [{ file: '../src/loweredBase.ts', find, replace: '  return isSet(value) ?' }],
     tests,
   },
+  {
+    name: 'a checked transition assumes every path ends in a scalar',
+    edits: [
+      {
+        file: '../src/compileSets.ts',
+        find: "scalar ? use(scope.unit, 'read') : termReader(scope)",
+        replace: "use(scope.unit, 'read')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a compiled collision is attributed to a write instead of its read',
+    edits: [
+      {
+        file: '../src/loweredBase.ts',
+        find: "throw new Refusal('unsupported', 'path', detail)",
+        replace: "throw new Refusal('unsupported', 'write', detail)",
+      },
+    ],
+    tests,
+  },
 ]

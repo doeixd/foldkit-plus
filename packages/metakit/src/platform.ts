@@ -195,7 +195,7 @@ const setHas: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.has))() 
 const setAdd: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.add))() // at load
 
 /** Read each row by position. Set's iterable constructor would call the current iterator and add method. */
-export const setFromRows = (rows: ReadonlyArray<unknown>): ReadonlySet<unknown> => {
+export const setFromRows = (rows: ArrayLike<unknown>): ReadonlySet<unknown> => {
   const set = new SetOf<unknown>()
   for (let i = 0; i < rows.length; i++) setAdd(set, rows[i])
   return set
@@ -405,7 +405,7 @@ export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown
 export const isOf = (value: unknown, proto: object): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === proto
 
-const recordPrototype = (proto: unknown): boolean => proto === objectProto || proto === null
+export const recordPrototype = (proto: unknown): boolean => proto === objectProto || proto === null
 
 const mayBeBuiltin = (value: object): boolean => {
   const proto: unknown = protoOf(value)

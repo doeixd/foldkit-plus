@@ -9,12 +9,13 @@
  */
 import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
-import { toLogicalValue, wellFormed } from '../logicalDomain.js'
+import { toLogicalValue } from '../logicalDomain.js'
 import { type Authentic, isAuthentic } from '../made.js'
 import * as Node from '../node.js'
 import { askNode } from '../nodeTree.js'
 import { givenTable } from '../optionReads.js'
-import { readHeld, readValue } from '../nodeText.js'
+import { readDeclared, readFoldResult } from '../readDeclared.js'
+import { readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { rowAtSegment } from '../pathStore.js'
 import { copyRead, leafStop, listRead, onTheWay } from '../readOnce.js'
@@ -161,7 +162,7 @@ const readSegmentsRaw = (
   if (Node.isRefusal(current)) return current
   const leaf = safeHeldAt(current, formAt(forms, segments.length), reads)
   if (Node.isRefusal(leaf)) return leaf
-  return isPart(leaf) ? partialList() : readValue(leaf)
+  return isPart(leaf) ? partialList() : leaf
 }
 
 /**
@@ -169,14 +170,16 @@ const readSegmentsRaw = (
  * the one way a read with no Schema (`forms` left out) enters a term, asked by
  * evaluation, the prepared interpreter and partial evaluation. A non-finite
  * number is let through for the operators to refuse. A read whose Schema says
- * how it is held needs its text made well formed and no walk.
+ * how it is held retains nested storage while normalizing its text.
  */
-export const enterRead = (value: unknown, forms?: ReadonlyArray<Node.HeldRead>): unknown =>
-  forms === undefined
-    ? toLogicalValue(value, 'path', { allowNonFinite: true })
-    : typeof value === 'string'
-      ? wellFormed(value)
-      : value
+export const enterRead = (
+  value: unknown,
+  forms?: ReadonlyArray<Node.HeldRead>,
+  reads?: Copying,
+): unknown => {
+  if (forms === undefined) return toLogicalValue(value, 'path', { allowNonFinite: true })
+  return readDeclared(value, reads)
+}
 
 export const readSegments = (
   env: unknown,
@@ -187,7 +190,7 @@ export const readSegments = (
 ): unknown => {
   const raw = readSegmentsRaw(env, segments, reads, forms, rows)
   if (Node.isRefusal(raw)) return raw
-  return forms === undefined && rows ? raw : enterRead(raw, forms)
+  return rows ? readValue(raw) : enterRead(raw, forms, reads)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
@@ -370,7 +373,7 @@ const evalAs = (
     const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
     if (Node.$is('Opaque')(node) && node.gives.kind === 'state') return node.run(env, foreign, each)
     // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
-    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, 'held', each)
+    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, 'held', each, true)
   }
   return evalRead(node, env, foreign, reads)
 }
@@ -427,6 +430,7 @@ const evalRows = (
   reads: Copying,
   opaque: OpaqueRead,
   each: Node.Evaluate,
+  stored = false,
 ): unknown => {
   const source = Node.rowsSource(rows.over)
   const result = rows.fold.evaluate(
@@ -439,7 +443,6 @@ const evalRows = (
     each,
     foreign,
   )
-  return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
-    ? readHeld(result)
-    : result
+  if (stored && rows.fold.id === 'keep') return result
+  return readFoldResult(rows, result, reads, value => whole(value, reads))
 }

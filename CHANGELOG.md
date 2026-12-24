@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- MetaKit normalizes lone surrogates to U+FFFD throughout a declared read, including record keys. A read refuses distinct keys that normalize to one spelling. Filtering the destination list keeps surviving rows as stored. Rebuild cached results for evaluation 42, proof evidence 19 and JavaScript lowering 6 (machine requests 5). Generated modules use `metakit/lowered@26`, which adds `readTerm` for complete path values.
+
 - MetaKit exposes `Facts.resolvePlace`, `Facts.Place` and `Facts.optionAmbiguity` in `@doeixd/metakit/build`. Paths now retain declarations through string records, variable list positions, and fields found in only some variants. Missing positions affect reads without adding null to the stored type. Paths reject checked key filters, unsupported template keys, ambiguous overlaps and positions after a variable tuple part that require knowing its length. SQL distinguishes nested numeric record keys from list positions. Typed accessors refuse reads that could confuse a plain record with an Option. Artifact results and machine records need a guard when a variant leaves the selected field unconstrained. Rebuild cached answers for evaluation 41, JavaScript lowering 5 (machine requests 4), held facts 2 and SQL lowering 7.
 
 - MetaKit now accepts overlapping closed record declarations with compatible storage. A write keeps the fields known to either declaration and satisfies both at every shared field. Required fields cannot be omitted by writing null. Rebuild cached answers for evaluation 40.

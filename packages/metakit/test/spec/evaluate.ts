@@ -11,7 +11,7 @@
  */
 import type { Node } from '@doeixd/metakit'
 import { Match, Option, Predicate, Result, Schema } from 'effect'
-import { readAt } from './held.js'
+import { formedText, readAt } from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
@@ -45,9 +45,6 @@ const answerOf = (answer: unknown): Evaluated =>
   Predicate.hasProperty(answer, 'at')
     ? Result.fail(Refused.named(String(answer.reason), String(answer.at)))
     : Result.succeed(answer)
-
-/** Text as it is compared: each lone surrogate as U+FFFD. */
-const compared = (text: string): string => text.replace(/\p{Surrogate}/gu, '\uFFFD')
 
 /** `null.coalesce`: the first operand where it has a value, whatever the fallback is. */
 const coalesce = ([first, fallback]: ReadonlyArray<Evaluated>): Evaluated => {
@@ -92,7 +89,10 @@ export const evaluate = (node: Node.Node, schema: Schema.Top, env: unknown): Eva
           env,
           path.segments,
         ),
-        () => Refused.unstated('an Effect Option read where the Schema declares none'),
+        reason =>
+          reason === 'colliding keys'
+            ? Refused.named('unsupported', 'path')
+            : Refused.unstated('an Effect Option read where the Schema declares none'),
       )
     },
     Call: each => call(each, ask),
@@ -111,7 +111,7 @@ export const evaluate = (node: Node.Node, schema: Schema.Top, env: unknown): Eva
         if (typeof subject === 'string' && subject.includes('\u0000'))
           return Result.fail(Refused.named('unportable', 'match'))
         const taken = cases.find(
-          ([label]) => typeof subject === 'string' && compared(label) === compared(subject),
+          ([label]) => typeof subject === 'string' && formedText(label) === formedText(subject),
         )
         if (taken !== undefined) return ask(taken[1])
         return Option.getOrElse(fallback, () => Result.fail(Refused.named('unmatched', 'match')))

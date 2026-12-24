@@ -11,8 +11,9 @@
 import { Absent } from './absent.js'
 import { equalMethod } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
-import type { PlainOption } from './plainOption.js'
+import type { OwnShape, PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
+import { termText } from './termText.js'
 import { requireWhole, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import { isTable, listAt, tableRows } from './loweredTable.js'
 import {
@@ -269,6 +270,16 @@ export const read = (value: unknown, sets?: SetsRead): unknown => {
   if (value === 0) return 0
   if (typeof value === 'string') return wellFormed(value)
   return isSet(value) ? listOfSet(value, sets) : value
+}
+
+const rejectText = (detail: string): never => {
+  throw new Refusal('unsupported', 'path', detail)
+}
+
+/** Opened terminal value. Normalize keys before a set orders or deduplicates its members. */
+export const readTerm = (value: unknown, sets?: SetsRead, shape?: OwnShape): unknown => {
+  if (typeof value !== 'object' || value === null) return read(value, sets)
+  return read(termText(value, rejectText, shape), sets)
 }
 
 // Choosing --------------------------------------------------------------

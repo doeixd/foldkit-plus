@@ -6,13 +6,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: `      const normalized =
-        (rows.fold.id === 'find' || rows.fold.id === 'the') &&
-        Option.isNone(rows.value) &&
-        !Node.isRefusal(combined)
-          ? readHeld(combined)
-          : combined
-      return reader.value(normalized)`,
+        find: '      return reader.value(readFoldResult(rows, combined))',
         replace: '      return reader.value(combined)',
       },
     ],
@@ -23,11 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: `  return raw || isWhole(current, ast, new Set(), reads)
-    ? Option.some(raw ? normalizeRead(current) : readValue(current))
-    : Option.none()`,
-        replace:
-          '  return raw || isWhole(current, ast, new Set(), reads) ? Option.some(normalizeRead(current)) : Option.none()',
+        find: 'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
+        replace: 'return raw ? found : Option.map(found, normalizeRead)',
       },
     ],
     tests,

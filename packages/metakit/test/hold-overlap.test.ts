@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Transition } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
 import * as Journal from '@doeixd/metakit/journal'
 import * as Machine from '@doeixd/metakit/machine'
 import { NothingStood } from '../src/placeBefore.js'
@@ -43,10 +43,15 @@ describe.each([
   it('holds a direct null and leaves an omitted key omitted', () => {
     const plan = Option.getOrThrow(holdPlanOf(State.ast, ['held', 'n_a']))
     expect(plan.hold(null, NothingStood)).toBeNull()
+    // No single declaration describes this read. The write only needs the storage position.
+    expect(() => Path.forSchema(held).n_a).toThrow(
+      'cannot resolve "n_a" through overlapping field and record declarations',
+    )
+    const entry = Path.of<typeof held.Type>().n_a!
     const clear = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.held.n_a!, null)],
+      apply: ({ state }) => [Transition.set(Path.compose(state.held, entry), null)],
     })
     check(Result.getOrThrow(Transition.step(clear, expected, {})).state)
     const untouched = Result.getOrThrow(Transition.step(clear, start, {})).state

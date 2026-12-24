@@ -383,32 +383,75 @@ describe('H3 + H4 + M5: OptionBeside, Key.by collision resistance, and hydrateHo
 // H5 + H6 + M4: Match narrowing coupled (read, forms) + raw Sets.of / Keyed + PathNode.set
 // ---------------------------------------------------------------------------
 describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.set', () => {
-  it('H5: refuses splicing narrowed Unknown read with wide Option form inside Match', async () => {
-    const U = Schema.Union([
-      Schema.TaggedStruct('A', { x: Schema.Unknown }),
-      Schema.TaggedStruct('B', { x: Schema.Option(Schema.Int) }),
-    ])
-    const Env = { row: Schema.Struct({ u: U }) }
-    const expr = Expr.in(Env, ({ row }) =>
-      Expr.matchTagsExhaustive(row.u, {
-        A: a => a.x,
-        B: b => b.x,
-      }),
-    )
-    const wire = await run(Artifact.encodeExpr(expr))
-    const tampered: Artifact.PortableArtifact = {
-      ...wire,
-      nodes: wire.nodes.map(entry =>
-        entry._tag === 'Path' &&
-        entry.segments.join('.') === 'row.u.x' &&
-        JSON.stringify(entry.read) === JSON.stringify({ _tag: 'Unknown', checks: [] })
-          ? { ...entry, forms: ['storage', 'exact', 'exact', 'option'] }
-          : entry,
-      ),
-    }
-    const err = await failOf(Artifact.decodeExpr(tampered, { env: Env, result: Schema.Unknown }))
-    expect(err).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u.x' })
-  })
+  it.each([
+    ['Unknown', Schema.Unknown, 'value'],
+    ['String', Schema.String, 'exact'],
+  ] as const)(
+    'H5: refuses splicing narrowed %s read with Option form inside Match',
+    async (tag, field, form) => {
+      const U = Schema.Union([
+        Schema.TaggedStruct('A', { x: field }),
+        Schema.TaggedStruct('B', { x: Schema.Option(Schema.Int) }),
+      ])
+      const Env = { row: Schema.Struct({ u: U }) }
+      const expr = Expr.in(Env, ({ row }) =>
+        Expr.matchTagsExhaustive(row.u, {
+          A: a => a.x,
+          B: b => b.x,
+        }),
+      )
+      const wire = await run(Artifact.encodeExpr(expr))
+      const honest = await run(Artifact.decodeExpr(wire, { env: Env, result: Schema.Unknown }))
+      expect(Expr.evaluate(honest, { row: { u: { _tag: 'A', x: 'a' } } })).toBe('a')
+      expect(Expr.evaluate(honest, { row: { u: { _tag: 'B', x: Option.some(7) } } })).toBe(7)
+      const narrowed = wire.nodes.find(
+        entry =>
+          entry._tag === 'Path' &&
+          entry.segments.join('.') === 'row.u.x' &&
+          JSON.stringify(entry.read) === JSON.stringify({ _tag: tag, checks: [] }),
+      )
+      expect(narrowed).toMatchObject({ forms: ['storage', 'exact', 'exact', form] })
+      const tampered: Artifact.PortableArtifact = {
+        ...wire,
+        nodes: wire.nodes.map(entry =>
+          entry._tag === 'Path' && entry === narrowed
+            ? { ...entry, forms: ['storage', 'exact', 'exact', 'option'] }
+            : entry,
+        ),
+      }
+      const err = await failOf(Artifact.decodeExpr(tampered, { env: Env, result: Schema.Unknown }))
+      expect(err).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u.x' })
+      if (tag !== 'Unknown') return
+      if (narrowed?._tag !== 'Path') throw new Error('missing narrowed path')
+      const plain = { _tag: 'Some', value: 'plain' }
+      expect(Expr.evaluate(honest, { row: { u: { _tag: 'A', x: plain } } })).toEqual(plain)
+
+      const untyped: Artifact.PortableArtifact = {
+        ...wire,
+        nodes: wire.nodes.map(entry =>
+          entry === narrowed
+            ? { ...narrowed, read: null, forms: ['storage', 'storage', 'storage', 'storage'] }
+            : entry,
+        ),
+      }
+      const open = { row: Schema.Union([Env.row, Schema.Struct({ other: Schema.Int })]) }
+      for (const [artifact, env] of [
+        [{ ...wire, nodes: [narrowed] }, Env],
+        [untyped, Env],
+        [wire, open],
+      ] as const) {
+        const error = await failOf(
+          Artifact.decodeExpr(artifact, { env, result: Schema.Unknown, allowUntypedReads: true }),
+        )
+        expect(error).toMatchObject({
+          _tag: 'ArtifactDecodeError',
+          phase: 'scope',
+          path: 'row.u.x',
+          detail: 'a union mixing Option with Unknown or Any',
+        })
+      }
+    },
+  )
 
   it('H6: refuses tampering Sets.of / Arr.keyed narrowed forms in decodeExpr and Match path forms in decodeBundle', async () => {
     const SetUnion = Schema.Union([

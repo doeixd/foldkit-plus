@@ -49,7 +49,7 @@ import {
 } from './support/smallTerms.js'
 import { evaluate, type Refused } from './spec/evaluate.js'
 import { stageSteps, type Stepped } from './support/stageSteps.js'
-import { isRecord, wellFormed } from './spec/held.js'
+import { isRecord } from './spec/held.js'
 import { specStep, type SpecWhy } from './spec/step.js'
 
 const scopes = {
@@ -262,74 +262,6 @@ const optionAtExact: Open = {
   is: found => !found.admitted && found.want.kind === 'value' && found.got.kind === 'refused',
 }
 
-/** The referee takes text with a lone surrogate for its replacement, so a difference shows only in a key. */
-const nestedSurrogate: Open = {
-  name: 'a read by a declared Schema leaves a lone surrogate inside a list or record',
-  tracked: 'row 296, step 3: the read plan reaches every depth',
-  rule: '§1, "Text normalization": a read gives each lone surrogate as U+FFFD, in a value and in a record\'s key, at every depth',
-  is: ({ want, got }) =>
-    want.kind === 'value' &&
-    got.kind === 'value' &&
-    JSON.stringify(want.value)?.replace(/\\ud[89a-f][\da-f]{2}/g, '\uFFFD') ===
-      JSON.stringify(got.value),
-}
-
-/** Whether `value` holds a lone surrogate, in a value or in a record's key. */
-const holdsHalf = (value: unknown): boolean => wellFormed(value) !== value
-
-const isSameValue = (left: unknown, right: unknown): boolean =>
-  agrees({ kind: 'value', value: left }, { kind: 'value', value: right })
-
-/**
- * The same fault met by a step. The start or the input holds a lone surrogate,
- * and only that may differ: what is stored is equal once it is replaced, and
- * the emits are equal. Whether the step changed anything is equal too, with one
- * allowance that follows from the fault: `a := a` over a start that holds the
- * surrogate gives the start itself back, so the reference says nothing changed,
- * and the specification, which replaced the text, says something did.
- */
-const storedSurrogate: Open = {
-  name: 'a step stores a lone surrogate it read inside a list or record',
-  tracked: 'row 304, step C: a lone surrogate reads as U+FFFD at every depth',
-  rule: nestedSurrogate.rule,
-  is: ({ at, want, got }) => {
-    if (want.kind !== 'value' || got.kind !== 'value') return false
-    const [stored, specified] = [want.value, got.value]
-    if (!isRecord(at) || !isRecord(stored) || !isRecord(specified)) return false
-    const isGivenBack =
-      stored['isUnchanged'] === true &&
-      specified['isUnchanged'] === false &&
-      holdsHalf(at['state']) &&
-      Object.is(stored['state'], at['state'])
-    return (
-      (holdsHalf(at['state']) || holdsHalf(at['input'])) &&
-      isSameValue(wellFormed(stored['state']), specified['state']) &&
-      isSameValue(stored['emitted'], specified['emitted']) &&
-      (stored['isUnchanged'] === specified['isUnchanged'] || isGivenBack)
-    )
-  },
-}
-
-/** The field a small step writes, as the start holds it. */
-const heldAtField = ({ at }: Found): unknown => {
-  const state = isRecord(at) ? at['state'] : undefined
-  if (!isRecord(state)) return undefined
-  const parent = state['p']
-  return isRecord(parent) ? parent['a'] : state['a']
-}
-
-/** No answer covers such a start, so neither side is wrong: the reference writes into the `Option` held. */
-const optionAtUnknown: Open = {
-  name: 'a write over an Effect Option held at a place typed Unknown is stored in an Option',
-  tracked: 'W12 item 80',
-  rule: '§1, "What a reader\'s answer covers": no Effect Option at any depth of a place typed Unknown',
-  is: found =>
-    found.label.includes('Unknown') &&
-    Option.isOption(heldAtField(found)) &&
-    found.want.kind === 'value' &&
-    found.got.kind === 'value',
-}
-
 /** Asks a row, whose every disagreement is of a class in `open`, each of which is still found. */
 const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) => void): Reached => {
   const started = performance.now()
@@ -378,7 +310,7 @@ const sweepSteps = (
 
 describe('the reference agrees with the specification step on every small input', () => {
   it(`absence, a written value and the step's stages, within scope ${scope.name}`, () => {
-    const open = { covered: [storedSurrogate], outside: [storedSurrogate, optionAtUnknown] }
+    const open = { covered: [], outside: [] }
     sweepSteps("absence and the step's stages, against the specification", open, result =>
       askSmall(result, [
         ...smallSteps(scope.schemaSize),
@@ -411,11 +343,7 @@ describe('the reference agrees with the specification step on every small input'
   }, 600_000)
 
   it.each([
-    [
-      'read forms',
-      [nestedSurrogate, optionAtExact],
-      () => readFormFamilies(scope.schemaSize, scope.valueSize),
-    ],
+    ['read forms', [optionAtExact], () => readFormFamilies(scope.schemaSize, scope.valueSize)],
     [
       'refusal and its order',
       [optionAtExact],

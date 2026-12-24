@@ -520,6 +520,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '39', hash: 'caafeeff43f753e0572ed3d09800b51162076c494517304dec62ca5422d3166d' },
       { version: '40', hash: 'a4825a2bdd11bdd5eb470181e70dd07f94b07efdc49c0b9278f060a41cd45043' },
       { version: '41', hash: '7a6ddb505244742f5ae34828be8aaae9ce3ec49b02f3f510ece704f3eef5bdca' },
+      { version: '42', hash: '7f5ac26f815709880698aa00271c374bd5a24802e6e9a57cda9be8a7b5af14d4' },
     ],
   },
   {
@@ -1659,6 +1660,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 41 keys the newly described places. No entailment or replay rule changed.',
       },
+      {
+        version: '+prove@19 1',
+        hash: 'd84e2690161ef710d05da161bc2cc401673987bb43f83ccf4c9bc4c50dd25448',
+      },
     ],
   },
   {
@@ -2412,6 +2417,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,5,2,4,2 metakit/lowered@25 metakit/lowered-structured@4 5',
         hash: '135b7e599fc489c5b45cdd55c97ca2ca42bcb74d86fdb546db467f762d045865',
+      },
+      {
+        version: '2,6,2,5,2 metakit/lowered@26 metakit/lowered-structured@4 6',
+        hash: 'f58f26c7a92b033cec7f8274915627c0d46733ba951ac76fe07203738a73a859',
       },
     ],
   },
@@ -3210,6 +3219,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 7',
         hash: 'b4598af2e9c0ab16585cfe64656ba956a6984803b6847831690fc5754821ffea',
       },
+      {
+        version: '2,2 2 7',
+        hash: '94cdbd610358eca7494bc790a414b7b37b819623f10926f084bec3b6da46bf07',
+        unchanged:
+          'Evaluation 42 keys the new text reads. SQL expressions and statement rendering are unchanged.',
+      },
     ],
   },
   {
@@ -3683,6 +3698,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2,2 1 2,1 1',
         hash: '914dc7fd6bffb24e29d348aabb9881bfe3ca2327bbe89e148f4e7c24bcbe9d64',
+      },
+      {
+        version: '2,2,2 1 2,1 1',
+        hash: '4b47e8b6780ac3acdf038eff07d1e14e965fd404fc41b8348dd41f55ffe2e61d',
+        unchanged: 'The terminal read runs after the held analysis. No fact or rewrite changes.',
       },
     ],
   },

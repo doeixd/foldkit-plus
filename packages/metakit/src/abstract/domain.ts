@@ -1,10 +1,9 @@
-import { Option, Result, type Schema, type SchemaAST } from 'effect'
+import { Result, type Schema, type SchemaAST } from 'effect'
 import { effectOption } from '../loweredOption.js'
-import { readHeld } from '../nodeText.js'
-import * as Path from '../path.js'
-
-import { isPlainObject, put } from '../platform.js'
+import { isPlainObject } from '../platform.js'
 import { rebuiltType } from '../schemaRebuild.js'
+import { normalizeRead } from '../ops/eval.js'
+import { termText } from '../termText.js'
 import {
   checkOfType,
   holdsOnlyDeclared,
@@ -48,53 +47,21 @@ export const domainCheck = (schema: Schema.Top): WholeCheck => {
   return value => {
     const checked = declared(value)
     if (Result.isFailure(checked)) return checked
-    const read = asRead(checked.success)
-    if (Object.is(read, checked.success)) return checked
-    const admitted = declared(read)
-    return Result.isFailure(admitted) ? admitted : checked
+    let rejected: WholeFailure | undefined
+    const reject = (): never => {
+      rejected = WholeFailure.Invalid({ at: [] })
+      throw rejected
+    }
+    try {
+      const read = termText(checked.success, reject, undefined, normalizeRead)
+      if (Object.is(read, checked.success)) return checked
+      const admitted = declared(read)
+      return Result.isFailure(admitted) ? admitted : checked
+    } catch (error) {
+      if (rejected === undefined || error !== rejected) throw error
+      return Result.fail(rejected)
+    }
   }
-}
-
-/**
- * `value`, a copy the whole check made, with each text and number it holds as
- * a step's read gives it (`readHeld`): itself where a read changes none. What
- * holds them keeps its form: a read gives a `Set` as a list, an `Option` as
- * what it holds and `undefined` as null, and the write stores each again in
- * the form its place declares. A record's keys stay, as a read of a record
- * gives them as they are.
- */
-const asRead = (value: unknown): unknown => {
-  if (typeof value === 'string' || typeof value === 'number') return readHeld(value)
-  if (typeof value !== 'object' || value === null) return value
-  const option = effectOption(value)
-  if (option !== undefined) {
-    if (option.read !== 'some') return value
-    const held = asRead(option.held)
-    return Object.is(held, option.held) ? value : Option.some(held)
-  }
-  if (Array.isArray(value)) return eachRead(value) ?? value
-  if (value instanceof Set) {
-    const read = eachRead([...value])
-    return read === undefined ? value : new Set(read)
-  }
-  if (Path.isHeldList(value)) {
-    const read = eachRead(value.toArray())
-    return read === undefined ? value : value.rebuild(read)
-  }
-  if (!isPlainObject(value)) return value
-  const keys = Object.keys(value)
-  const read = eachRead(Object.values(value))
-  if (read === undefined) return value
-  // A field under a symbol is one no path names, so no step reads it: it stays.
-  const out = { ...value }
-  keys.forEach((key, at) => put(out, key, read[at]))
-  return out
-}
-
-/** `items` as they are read; undefined where a read changes none. */
-const eachRead = (items: ReadonlyArray<unknown>): ReadonlyArray<unknown> | undefined => {
-  const read = items.map(asRead)
-  return read.some((each, at) => !Object.is(each, items[at])) ? read : undefined
 }
 
 /** Whether `copy`, which the whole check of `type` passed, holds no undeclared key and no undeclared Effect `Option`. */
@@ -121,7 +88,7 @@ const noUndeclaredOption: Leaf = value =>
  * Whether `value` is one a reader's answer covers: admitted by `Schema.is`
  * and plain data in its declared form, with no accessor, no cycle, no hole
  * in a list, no Effect `Option` where `schema` declares none, no key it does
- * not declare, and nothing `schema` refuses once a step has read it (a lone
+ * not declare, no colliding keys and nothing `schema` refuses once read (a lone
  * surrogate is read as U+FFFD, `-0` as `0`). A checker's `True` holds of
  * every such value, and the counterexample its `False` carries is one.
  */

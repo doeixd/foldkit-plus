@@ -9,7 +9,13 @@ import { Option } from 'effect'
 import * as J from './compileJs.js'
 import { refuser, use, type Scope } from './compileScope.js'
 import * as Node from './node.js'
-import { mayBeSet, mayContainSet, walkAstOptions, type Places } from './passes/heldAsts.js'
+import {
+  mayBeSet,
+  mayContainSet,
+  scalarPath,
+  walkAstOptions,
+  type Places,
+} from './passes/heldAsts.js'
 import type { Transition } from './transitionShape.js'
 
 // any: a transition is invariant in its types, and its checks are read whatever they are
@@ -59,9 +65,20 @@ const nodeMayContainSet = (scope: Scope, node: Node.Node): boolean => {
 const handed = (scope: Scope, may: boolean): ReadonlyArray<J.Js> =>
   may ? [use(scope.unit, 'sets')] : []
 
-/** The read of `path`, whose value `js` gives, as evaluation has it: a set as its canonical list. */
-export const readValue = (scope: Scope, path: Node.PathNode, js: J.Js): J.Js =>
-  J.invoke(use(scope.unit, 'read'), [js, ...handed(scope, mayBeSet(checkedPlaces(scope, path)))])
+/** An expression shares its descriptor cache with the read of the result. A step has its copy. */
+export const termReader = (scope: Scope): J.Js =>
+  scope.reads === undefined ? use(scope.unit, 'readTerm') : J.member(scope.reads, 'term')
+
+/** Fold sources leave rows to the fold. Only a checked scalar can skip reading a whole term. */
+export const readValue = (scope: Scope, path: Node.PathNode, js: J.Js, rows: boolean): J.Js => {
+  const args = [js, ...handed(scope, mayBeSet(checkedPlaces(scope, path)))]
+  if (rows) return J.invoke(use(scope.unit, 'read'), args)
+  const scalar =
+    scope.checked &&
+    path.bound === undefined &&
+    scalarPath(scope.read(path.segments.slice(0, 1), path).leaf, path.segments.slice(1))
+  return J.invoke(scalar ? use(scope.unit, 'read') : termReader(scope), args)
+}
 
 /** What an equality of `args` is handed after them. */
 export const setsFor = (scope: Scope, args: ReadonlyArray<Node.Node>): ReadonlyArray<J.Js> =>

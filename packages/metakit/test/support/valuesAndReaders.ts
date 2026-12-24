@@ -351,6 +351,7 @@ export const roles = {
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
   'logicalDomain.ts': 'shared',
+  'termText.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
   'lowered.ts': 'reader',
   'loweredForms.ts': 'shared',
@@ -439,6 +440,7 @@ export const roles = {
   'nodePaths.ts': 'value',
   'nodeReads.ts': 'value',
   'nodeText.ts': 'shared',
+  'readDeclared.ts': 'shared',
   'nodeTree.ts': 'value',
   'nodeWalks.ts': 'value',
   // The environment a fold's body reads its element from.

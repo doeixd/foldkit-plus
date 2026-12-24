@@ -19,6 +19,7 @@ export {
   branch,
   isOption,
   read,
+  readTerm,
   toOption,
   unmatched,
   type Answer,

@@ -108,13 +108,6 @@ const known: ReadonlyArray<Known> = [
             'read ambiguous optional-key union: expected refusal (ambiguous), got value',
       },
       {
-        name: 'a read of text or record keys leaves lone surrogates unnormalized across readers including Interpreter.load (H3)',
-        is: found =>
-          found.reader.startsWith('answers are logical: ') &&
-          (found.label === 'read text with lone surrogate: $ contains a lone surrogate' ||
-            found.label === 'read record with lone-surrogate key: $ has a lone-surrogate key'),
-      },
-      {
         name: 'Rec.make and raw rec.make construct storage forms (Set/Option) instead of logical values (H1)',
         is: found =>
           found.reader.startsWith('answers are logical: ') &&

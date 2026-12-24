@@ -255,7 +255,7 @@ interface PathCandidate {
   readonly formsAt: (position: number) => ReadonlyArray<HeldRead>
 }
 
-/** Build the ordered `[narrowed, wide]` (or `[wide]`) coupled candidate views for a path. */
+/** Couple each read with its own forms, preferring the narrowed view when both exist. */
 export const pathCandidates = (
   narrowed: ReadonlyArray<Narrowing>,
   binder: Node.Binder | undefined,
@@ -281,16 +281,14 @@ export const pathCandidates = (
   }
   const narrowedEndRaw = narrowedRaw(narrowed, binder, segments)
   if (Option.isNone(narrowedEndRaw)) return [wideCandidate]
-  return [
-    {
-      raw: narrowedEndRaw,
-      read: Option.map(narrowedEndRaw, readerAst),
-      formsAt: formsBy(prefix =>
-        Option.orElse(narrowedRaw(narrowed, binder, prefix, true), () => declaredAt(prefix)),
-      ),
-    },
-    wideCandidate,
-  ]
+  const selected: PathCandidate = {
+    raw: narrowedEndRaw,
+    read: Option.map(narrowedEndRaw, readerAst),
+    formsAt: formsBy(prefix =>
+      Option.orElse(narrowedRaw(narrowed, binder, prefix, true), () => declaredAt(prefix)),
+    ),
+  }
+  return Option.isNone(wideRaw) ? [selected] : [selected, wideCandidate]
 }
 
 /**

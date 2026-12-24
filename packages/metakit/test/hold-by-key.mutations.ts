@@ -92,6 +92,12 @@ export default [
     'return undefined',
   ),
   mutation(
+    'skip an unresolved explicit field when printing a record plan',
+    'passes/heldAsts.ts',
+    'return refuse(`cannot resolve "${segment}" through ${place.detail}`)',
+    'continue',
+  ),
+  mutation(
     'a compiled step takes such a record as holding no form',
     'passes/held.ts',
     'if (rest.signatures.length > 0 && Option.isNone(every)) {',

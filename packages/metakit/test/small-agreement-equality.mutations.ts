@@ -55,8 +55,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'return isPart(leaf) ? partialList() : readValue(leaf)',
-        replace: 'return readValue(leaf)',
+        find: 'return isPart(leaf) ? partialList() : leaf',
+        replace: 'return leaf',
       },
     ],
     tests,

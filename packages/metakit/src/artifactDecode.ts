@@ -15,7 +15,13 @@ import {
   UNDESCRIBED,
   type Start,
 } from './artifactClaims.js'
-import { caseNarrowings, narrowedRead, readReach, type Narrowing } from './caseNarrowing.js'
+import {
+  caseNarrowings,
+  narrowedRaw,
+  narrowedRead,
+  readReach,
+  type Narrowing,
+} from './caseNarrowing.js'
 import {
   boundStrings,
   callsProblem,
@@ -398,7 +404,12 @@ const decodeAgainstRoot = <Env, A>(
         // The read the case around it narrows the path to, or the whole one: whichever the artifact carries.
         Path: ({ segments, bound: distance, read, forms: carried }) =>
           Effect.gen(function* () {
-            const { binder, raw } = yield* resolvePath(segments, distance, scope.bound)
+            const { binder, raw } = yield* resolvePath(
+              segments,
+              distance,
+              scope.bound,
+              read === null ? [] : scope.narrowed,
+            )
             const formed = yield* formsOf(segments, carried)
             const parts = {
               ...(binder === undefined ? {} : { bound: binder }),
@@ -411,7 +422,7 @@ const decodeAgainstRoot = <Env, A>(
             const wideAt = (prefix: ReadonlyArray<string>) =>
               declaredAt(prefix, distance, scope.bound)
             const candidates = pathCandidates(scope.narrowed, binder, segments, raw, wideAt, start)
-            const wideCandidate = candidates[candidates.length - 1]!
+            const fallback = candidates[candidates.length - 1]!
             const reach = readReach(scope.narrowed, binder, segments, wideAt)
             const given = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
               if (reach === 'open') return Option.none()
@@ -446,7 +457,7 @@ const decodeAgainstRoot = <Env, A>(
               segments.length + 1,
               candidates,
               at,
-            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wideCandidate)))
+            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, fallback)))
             const path = Node.Path({
               segments: [...segments],
               ast: matched.read,
@@ -521,10 +532,13 @@ const decodeAgainstRoot = <Env, A>(
     ): Effect.Effect<ReadonlyMap<string, Narrowing>, ArtifactDecodeError> => {
       if (on._tag !== 'Path' || on.segments.length === 0) return Effect.succeed(new Map())
       const prefix = on.segments.slice(0, -1)
-      return Effect.map(resolvePath(prefix, on.bound, scope.bound), ({ binder, raw }) => {
-        const narrowed = narrowedRead(scope.narrowed, binder, prefix)
-        return caseNarrowings(binder, on.segments, Option.isSome(narrowed) ? narrowed : raw)
-      })
+      return Effect.map(
+        resolvePath(prefix, on.bound, scope.bound, scope.narrowed),
+        ({ binder, raw }) => {
+          const narrowed = narrowedRead(scope.narrowed, binder, prefix)
+          return caseNarrowings(binder, on.segments, Option.isSome(narrowed) ? narrowed : raw)
+        },
+      )
     }
 
     /**
@@ -560,12 +574,14 @@ const decodeAgainstRoot = <Env, A>(
 
     /**
      * The fold `segments` reads from (none: the root) and its Schema there, before any case
-     * narrows it: as declared (`raw`).
+     * narrows it. A typed case can supply the only declaration when the wide
+     * path has no supported form. An excess field cannot prove that case.
      */
     const resolvePath = (
       segments: ReadonlyArray<string>,
       distance: number | undefined,
       bound: ReadonlyArray<Fold>,
+      narrowed: ReadonlyArray<Narrowing>,
     ): Effect.Effect<
       {
         readonly binder: Node.Binder | undefined
@@ -597,6 +613,13 @@ const decodeAgainstRoot = <Env, A>(
           resolved = resolveRootSegment(segments)
         }
         if (resolved.kind !== 'described') {
+          if (
+            resolved.kind === 'unsupported' &&
+            Option.isSome(narrowedRaw(narrowed, binder, segments, true)) &&
+            readReach(narrowed, binder, segments, prefix => declaredAt(prefix, distance, bound)) !==
+              'open'
+          )
+            return found(binder, Option.none())
           const path = formatPath(segments)
           const missing =
             distance === undefined

@@ -170,9 +170,9 @@ export default [
     name: 'a read keeps the lone surrogate a state holds',
     edits: [
       {
-        file: '../../../packages/metakit/src/ops/eval.ts',
-        find: "typeof value === 'string'\n      ? wellFormed(value)\n      : value",
-        replace: 'value',
+        file: '../../../packages/metakit/src/portable.ts',
+        find: 'if (!holdsLoneSurrogate(text)) return text',
+        replace: 'return text',
       },
     ],
     tests,

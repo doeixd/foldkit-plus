@@ -84,9 +84,7 @@ export default [
   mutation(
     'H3/M5: evalNode find fold skips readHeld on returned element',
     'ops/eval.ts',
-    `  return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
-    ? readHeld(result)
-    : result`,
+    `  return readFoldResult(rows, result, reads, value => whole(value, reads))`,
     `  return result`,
   ),
   mutation(

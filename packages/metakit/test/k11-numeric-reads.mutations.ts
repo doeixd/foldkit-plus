@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'Option.some(raw ? normalizeRead(current) : readValue(current))',
-        replace: 'Option.some(current)',
+        find: 'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
+        replace: 'return found',
       },
     ],
     tests,

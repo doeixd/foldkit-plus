@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: '../src/transitionPatch.ts',
-        find: 'target.every((segment, index) => node.segments[index + 1] === segment)',
+        find: 'every(target, (segment, index) => node.segments[index + 1] === segment)',
         replace: 'true',
       },
     ],

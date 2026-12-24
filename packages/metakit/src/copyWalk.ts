@@ -356,10 +356,13 @@ export const positionsOf = <S>(
   value: ReadonlyArray<unknown>,
   indexSegment: (at: number) => S,
   keySegment: (key: PropertyKey) => S,
+  state: Copying,
 ): ReadonlyArray<unknown> | Stop<S> => {
-  const length: unknown = descriptorOf(value, 'length')?.value
+  // A filter may yield the source itself. Its terminal read must see these same positions.
+  const shape = state.reads?.shape ?? directShape
+  const length: unknown = shape.descriptor(value, 'length')?.value
   if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
-  const keys = ownKeys(value)
+  const keys = shape.ownKeys(value)
   for (let each = 0; each < keys.length; each++) {
     const key = keys[each]!
     const at = positionOf(key)
@@ -367,7 +370,7 @@ export const positionsOf = <S>(
       return new Stop<S>([keySegment(key)], undefined)
   }
   for (let at = 0; at < length; at++) {
-    const read = dataOf<S>(value, `${at}`)
+    const read = dataOf<S>(value, `${at}`, state)
     if (isStop(read)) return read.under(indexSegment(at))
   }
   return value

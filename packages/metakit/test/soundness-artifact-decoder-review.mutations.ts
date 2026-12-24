@@ -84,6 +84,39 @@ export default [
     tests,
   },
   {
+    name: 'H5: require a wide declaration inside a selected case',
+    edits: [
+      {
+        file: decode,
+        find: 'Option.isSome(narrowedRaw(narrowed, binder, segments, true)) &&',
+        replace: 'false &&',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H5: let an untyped path borrow a case declaration',
+    edits: [
+      {
+        file: decode,
+        find: 'read === null ? [] : scope.narrowed',
+        replace: 'scope.narrowed',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H5: accept the tag of an excess field as proof of a case',
+    edits: [
+      {
+        file: decode,
+        find: 'readReach(narrowed, binder, segments, prefix => declaredAt(prefix, distance, bound))',
+        replace: "'required'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'H5: choosePathClaim checks forms against all candidates instead of matchedRead',
     edits: [
       {
