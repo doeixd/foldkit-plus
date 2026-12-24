@@ -532,3 +532,48 @@ Under the maintainer's authorization, 70 limits increase and 0 decrease. Set eac
 | `judge/esbuild` | 409821 | 410643 | 822 | path and Option reader |
 | `operation/rolldown` | 83338 | 83339 | 1 | shared output |
 | `operation/esbuild` | 342735 | 342736 | 1 | shared output |
+
+## Shared fields under record signatures
+
+Measured 2026-12-24 with evaluation 40 at `cb942e17e` against `83dbf0de5`. CI at `6c9f33097` found eight cases where the writer rejected compatible projections before the parser could check which fields survived. A closed writer now keeps the keys known to either side and intersects the allowed absences at shared fields. Dropping either projection can lose a required key. Treating an optional field as permission to omit it loses the other declaration's requirement. A direct write down the same path carries those constraints too.
+
+A first measurement before the version change missed six compressed limits. This table includes the changed version constant. The general step grows by 680 minified bytes under Rolldown and 791 under esbuild. Its standalone and lowered forms stay at their previous measurements for both bundlers. The cold step grows by 166 Brotli bytes. No module list changes. Under the maintainer's authorization, set 36 limits higher and 0 lower, each to the measured size. Retain existing headroom elsewhere. Contributors are rendered sizes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 141536 | 141746 | 210 | writeHoldsShape +1224, writeHoldsOf +110 |
+| `./abstract` | 105235 | 105451 | 216 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./artifact` | 118284 | 118570 | 286 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./machine` | 133626 | 133747 | 121 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./history` | 177385 | 177597 | 212 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./migration` | 71522 | 71827 | 305 | writeHoldsShape +1216, writeHoldsOf +108 |
+| `./interpreter` | 86951 | 87025 | 74 | compression across modules |
+| `./compile` | 88868 | 89106 | 238 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./compile/stored` | 97735 | 97936 | 201 | writeHoldsShape +1224, writeHoldsOf +110 |
+| `./vitest` | 82204 | 82605 | 401 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./policy` | 92075 | 92375 | 300 | writeHoldsShape +1232, writeHoldsOf +108 |
+| `./syntax` | 95040 | 95466 | 426 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./pairs` | 104914 | 105330 | 416 | writeHoldsShape +1216, writeHoldsOf +108 |
+| `./temporal` | 171876 | 172042 | 166 | writeHoldsShape +1224, writeHoldsOf +110 |
+| `./tooling` | 97343 | 97510 | 167 | writeHoldsShape +1224, writeHoldsOf +110 |
+| `./tooling/verify` | 230690 | 230807 | 117 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./sql` | 119942 | 120211 | 269 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./sql/stored` | 140989 | 141265 | 276 | writeHoldsShape +1224, writeHoldsOf +110 |
+| `./sql/writer` | 110983 | 111168 | 185 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./prove` | 185027 | 185268 | 241 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./conformance` | 295605 | 295796 | 191 | writeHoldsShape +1224, writeHoldsOf +108 |
+| `./build` | 76159 | 76434 | 275 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./path` | 26228 | 26456 | 228 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./expr` | 68347 | 68356 | 9 | compression across modules |
+| `./transition` | 105552 | 105847 | 295 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./arr` | 61099 | 61288 | 189 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./key` | 49920 | 50251 | 331 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./for` | 32973 | 33238 | 265 | writeHoldsShape +1216, writeHoldsOf +110 |
+| `./rec` | 44228 | 44437 | 209 | writeHoldsShape +1218, writeHoldsOf +110 |
+| `cold` | 69319 | 69485 | 166 | closed record projection |
+| `share` | 44842 | 45008 | 166 | closed record projection |
+| `step/rolldown` | 220566 | 221246 | 680 | closed record projection |
+| `counter/rolldown` | 217113 | 217793 | 680 | closed record projection |
+| `cart/rolldown` | 242937 | 243679 | 742 | closed record projection |
+| `machine/rolldown` | 255689 | 256373 | 684 | closed record projection |
+| `keyedStep/rolldown` | 263426 | 264094 | 668 | closed record projection |
