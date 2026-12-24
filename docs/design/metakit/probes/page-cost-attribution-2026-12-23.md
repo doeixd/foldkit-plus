@@ -780,3 +780,82 @@ Raise 43 limits and tighten 4 to their measured values. Preserve existing headro
 | `keyedStep/rolldown` | 269172 | 269392 | 220 | Option ambiguity checks |
 | `judge/rolldown` | 155284 | 155510 | 226 | Option ambiguity checks |
 | `judge/esbuild` | 416783 | 417035 | 252 | Option ambiguity checks |
+
+## Read-aware term identity
+
+Measured 2026-12-24 with evaluation 44 at `6dc168f18` against `7679ae882`. Structural keys intentionally identify the same place. Using them to substitute expressions can collapse different reads of that place, even inside a larger expression. The term key uses the existing traversal with a distinct path encoding and cache. Placement preserves explicit storage forms when adding a prefix.
+
+The path entry changes by 59 compressed bytes. The cold step adds 53 Brotli bytes. The lowered standalone step changes by 0 Rolldown bytes. Accept the cost to keep rewrites, facts and dependencies consistent with evaluation.
+
+Raise 57 limits and tighten 11 to their measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 143160 | 143152 | -8 | nodeKey +508, checkSame +188 |
+| `./abstract` | 106160 | 106806 | 646 | fields +1433, nodeKey +510 |
+| `./domain` | 36293 | 36380 | 87 | nodeKey +366, core +29 |
+| `./aggregates` | 35494 | 35579 | 85 | nodeKey +432, nodePaths +182 |
+| `./aggregates/sql` | 64100 | 64089 | -11 | nodeKey +383, checkSame +188 |
+| `./artifact` | 120296 | 120193 | -103 | nodeKey +508, checkSame +188 |
+| `./fn` | 61579 | 61677 | 98 | nodeKey +442, nodePaths +184 |
+| `./machine` | 135164 | 135251 | 87 | nodeKey +498, nodePaths +199 |
+| `./history` | 179232 | 179254 | 22 | nodeKey +508, nodePaths +195 |
+| `./migration` | 73321 | 73403 | 82 | nodeKey +508, checkSame +188 |
+| `./inspect` | 46895 | 46954 | 59 | nodeKey +366, nodePaths +182 |
+| `./interpreter` | 87547 | 87573 | 26 | nodeKey +432, core +29 |
+| `./compile/stored` | 99052 | 98940 | -112 | nodeKey +442, recordFields +159 |
+| `./vitest` | 83511 | 83631 | 120 | nodeKey +432, core +29 |
+| `./graph` | 62759 | 62809 | 50 | nodeKey +432, nodePaths +182 |
+| `./graph/prune` | 45086 | 45112 | 26 | nodeKey +432, core +29 |
+| `./graph/readiness` | 73899 | 73947 | 48 | nodeKey +498, checkSame +188 |
+| `./policy` | 93939 | 94374 | 435 | fields +1431, nodeKey +508 |
+| `./operation` | 49677 | 49755 | 78 | nodeKey +366, core +29 |
+| `./syntax` | 96956 | 97079 | 123 | nodeKey +508, checkSame +188 |
+| `./pairs` | 106825 | 106740 | -85 | nodeKey +508, checkSame +188 |
+| `./temporal` | 173337 | 173417 | 80 | nodeKey +498, nodePaths +182 |
+| `./tooling` | 99286 | 99214 | -72 | nodeKey +432, recordFields +159 |
+| `./tooling/verify` | 232238 | 232589 | 351 | fields +1431, nodeKey +508 |
+| `./sql` | 121884 | 121859 | -25 | nodeKey +508, checkSame +188 |
+| `./sql/stored` | 142679 | 142801 | 122 | nodeKey +508, checkSame +188 |
+| `./sql/writer` | 113031 | 113067 | 36 | nodeKey +508, checkSame +188 |
+| `./prove` | 186600 | 187266 | 666 | fields +1431, nodeKey +508 |
+| `./conformance` | 297308 | 297679 | 371 | fields +1433, nodeKey +508 |
+| `./build` | 77993 | 77970 | -23 | nodeKey +498, checkSame +188 |
+| `./node` | 19002 | 19126 | 124 | nodeKey +432, nodePaths +182 |
+| `./path` | 27629 | 27688 | 59 | nodeKey +228, path +8 |
+| `./expr` | 70022 | 70058 | 36 | nodeKey +498, checkSame +188 |
+| `./transition` | 107197 | 107198 | 1 | nodeKey +508, nodePaths +197 |
+| `./bool` | 7854 | 7908 | 54 | nodeKey +366, core +29 |
+| `./eq` | 18619 | 18659 | 40 | nodeKey +366, core +29 |
+| `./opt` | 9054 | 9096 | 42 | nodeKey +366, core +29 |
+| `./ord` | 14757 | 14862 | 105 | nodeKey +366, core +29 |
+| `./num` | 9898 | 9939 | 41 | nodeKey +366, core +29 |
+| `./time` | 8812 | 8843 | 31 | nodeKey +366, core +29 |
+| `./str` | 11727 | 11776 | 49 | nodeKey +366, core +29 |
+| `./arr` | 63067 | 63175 | 108 | nodeKey +442, core +29 |
+| `./change` | 69114 | 69177 | 63 | nodeKey +432, nodePaths +184 |
+| `./kept` | 55948 | 55936 | -12 | nodeKey +432, core +29 |
+| `./for` | 34428 | 34512 | 84 | nodeKey +498, core +29 |
+| `./rec` | 45657 | 45718 | 61 | nodeKey +432, core +29 |
+| `./sets` | 42025 | 42102 | 77 | nodeKey +442, core +29 |
+| `cold` | 71309 | 71362 | 53 | read-aware term identity |
+| `share` | 46832 | 46885 | 53 | read-aware term identity |
+| `path/rolldown` | 20143 | 20228 | 85 | read-aware term identity |
+| `path/esbuild` | 28731 | 28816 | 85 | read-aware term identity |
+| `literal/rolldown` | 17626 | 17633 | 7 | read-aware term identity |
+| `literal/esbuild` | 26926 | 26933 | 7 | read-aware term identity |
+| `compare/rolldown` | 48036 | 48177 | 141 | read-aware term identity |
+| `compare/esbuild` | 57056 | 57205 | 149 | read-aware term identity |
+| `step/rolldown` | 226923 | 227079 | 156 | read-aware term identity |
+| `counter/rolldown` | 223470 | 223626 | 156 | read-aware term identity |
+| `cart/rolldown` | 248976 | 249138 | 162 | read-aware term identity |
+| `load/rolldown` | 97667 | 97805 | 138 | read-aware term identity |
+| `load/esbuild` | 109589 | 109735 | 146 | read-aware term identity |
+| `counterLoaded/rolldown` | 93493 | 93630 | 137 | read-aware term identity |
+| `counterLoaded/esbuild` | 105395 | 105541 | 146 | read-aware term identity |
+| `machine/rolldown` | 261547 | 261894 | 347 | read-aware term identity |
+| `keyedStep/rolldown` | 269392 | 269548 | 156 | read-aware term identity |
+| `judge/rolldown` | 155510 | 155394 | -116 | read-aware term identity |
+| `judge/esbuild` | 417035 | 416916 | -119 | read-aware term identity |
+| `operation/rolldown` | 83339 | 83481 | 142 | shared output |
+| `operation/esbuild` | 342736 | 342886 | 150 | shared output |
