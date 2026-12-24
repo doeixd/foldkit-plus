@@ -252,14 +252,7 @@ const stages = <State, Input, Emit, Supplied>(
         }
         for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
-          const written = writeOne(
-            read,
-            nextState,
-            write,
-            computed[index],
-            write.value.node,
-            transition.keeps.owners,
-          )
+          const written = writeOne(read, nextState, write, computed[index], write.value.node)
           if (Result.isFailure(written)) return Result.fail(written.failure)
           if (notices !== undefined && !same(nextState, written.success))
             add(notices, { write, before: nextState, after: written.success })
@@ -393,7 +386,6 @@ const writeOne = <State>(
   >,
   computedValue: unknown,
   node: Node,
-  owners: Keeps['owners'],
 ): Result.Result<State, Refused> => {
   const { target } = write
   let value = computedValue
@@ -420,7 +412,7 @@ const writeOne = <State>(
         if (value !== Absent) {
           const plan = write.holds ?? write.optionHold
           const before = beforeWrite(node, value, beforeOf(readAt(target, current)), plan)
-          value = holdWrite(value, before, current, plan, target, owners)
+          value = holdWrite(value, before, current, plan)
           if (isRefusal(value)) {
             return Result.fail(new Refused({ why: holdRefusal(value, current, target) }))
           }

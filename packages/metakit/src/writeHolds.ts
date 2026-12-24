@@ -35,7 +35,7 @@ import {
 } from './placeBefore.js'
 import { hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
-import { isPlainRecord, rowsToHold, type WriteHolds } from './writeHoldRun.js'
+import { holdOuter, isPlainRecord, rowsToHold, type WriteHolds } from './writeHoldRun.js'
 
 export type { FieldHoldMeta } from './fieldHold.js'
 export type { WriteHolds } from './writeHoldRun.js'
@@ -148,7 +148,7 @@ export const containsKeyed = (plan: HoldPlan): boolean =>
   })
 
 /** Shift every `ByVariant.at` inside `plan` by `prefix` when lifting without an outer state Schema. */
-export const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan =>
+const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan =>
   prefix.length === 0
     ? plan
     : HoldPlan.$match(plan, {
@@ -584,6 +584,21 @@ export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   choosesForm: !rowLocal(plan),
   hold: (value, before, state) => applyHoldPlan(value, plan, before, state),
 })
+
+/** Only an unbound lift has an outer storage slot that the shifted plan cannot see. */
+export const shiftHolds = (
+  holds: WriteHolds | undefined,
+  prefix: ReadonlyArray<string>,
+  outerSlot: boolean,
+): WriteHolds | undefined => {
+  if (holds === undefined || prefix.length === 0) return holds
+  const shifted = makeWriteHolds(shiftHoldPlan(holds.held, prefix))
+  if (!outerSlot || shifted.holdsOption) return shifted
+  return {
+    ...shifted,
+    hold: (value, before, state) => holdOuter(shifted.hold(value, before, state), before),
+  }
+}
 
 /** Canonical JSON-portable description of a `HoldPlan`, for `Node.key`, `Artifact.fingerprint`, and wire round-trip. */
 export type HoldPlanDescriptor =

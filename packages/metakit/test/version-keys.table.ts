@@ -507,6 +507,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '33', hash: '56b82571f460e38a5ea3ba118f09724adeb37cd7d545c28e63fb3fc20a23c730' },
       { version: '34', hash: '20cec6a70702e10266404bc2afbdca51ebb826b2086a4ccd3cc608b411f7739b' },
+      {
+        version: '34',
+        hash: 'fd39401fe9bfd2febccdaa28eaef5e07480cfe3f713aa2bd38b5b5d72c3ee296',
+        unchanged:
+          'The same exact-owner and strict-ancestor test runs on the child at lift time. Adding the same nonempty prefix preserves both relations. The step applies the resulting hold without inspecting owners.',
+      },
     ],
   },
   {
@@ -1603,6 +1609,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@18 1',
         hash: '5b0a35ac1f233e9e54bd862e21835bcd0421efa592b908112e065e32558ec83f',
+      },
+      {
+        version: '+prove@18 1',
+        hash: 'aa58e82cb0c383b34f3938b6092fc257a272afc0f25f37e1a9d40ac29d54aa76',
+        unchanged:
+          'The lift precomputes the previous outer Option fallback. No stage, destination plan or proof goal changes.',
       },
     ],
   },
@@ -4211,6 +4223,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '771f4a2b26da1d7f11bb5672c6b011096473353d84b11535c2e56854a08fc1d8',
         unchanged:
           'The generated schema checks still validate the final stored rows. Table projection is versioned in evaluation and the lowered runtime.',
+      },
+      {
+        version: '2',
+        hash: '538e78516a84a995b0f98a5aa9dc33a0c20d8526e9e50c57b8d114c31f02f849',
+        unchanged:
+          'Only the lift supplies the outer-slot decision. The declared hold plan and the fields read by the write-check pass are unchanged.',
       },
     ],
   },

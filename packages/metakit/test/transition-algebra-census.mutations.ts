@@ -7,7 +7,7 @@
  */
 const tests = ['packages/metakit/test/transition-algebra-census.test.ts']
 
-const anchor = 'const shiftHolds = ('
+const anchor = 'const unboundRoot = ('
 const T = 'Transition<unknown, unknown, unknown, unknown, unknown>'
 
 /** `code` written into `transitionLift.ts`, which holds the names it uses. */

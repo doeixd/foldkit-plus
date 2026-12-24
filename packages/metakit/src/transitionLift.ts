@@ -18,6 +18,7 @@ import { liftTransitionParts } from './transitionPreserve.js'
 import { ownTransition } from './transitionMade.js'
 import { snapshotStrings } from './transitionRecorded.js'
 import {
+  type Keeps,
   type EmitSpec,
   type NoSupplied,
   type Transition,
@@ -27,7 +28,7 @@ import {
   type VariantWrite,
   type WriteEquation,
 } from './transitionShape.js'
-import { makeWriteHolds, shiftHoldPlan, type WriteHolds } from './writeHolds.js'
+import { shiftHolds } from './writeHolds.js'
 
 const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false
@@ -154,13 +155,17 @@ const shiftVariant = (
         tagWrite: Option.map(tagWrite, write => ({ ...write, at: [...prefix, ...write.at] })),
       }))
 
-const shiftHolds = (
-  holds: WriteHolds | undefined,
-  prefix: ReadonlyArray<string>,
-): WriteHolds | undefined =>
-  holds === undefined || prefix.length === 0
-    ? holds
-    : makeWriteHolds(shiftHoldPlan(holds.held, prefix))
+/** A lifted root's plan knows its own value, but only a strict ancestor knows how the outer slot stores it. */
+const unboundRoot = (target: ReadonlyArray<string>, owners: Keeps['owners']): boolean => {
+  let root = false
+  for (let i = 0; i < owners.length; i++) {
+    const { at } = owners[i]!
+    if (!Path.isLiteralPrefix(at, target)) continue
+    if (at.length < target.length) return false
+    root = true
+  }
+  return root
+}
 
 /**
  * Lift a child `Transition<Inner, Input, Emit>` along `Path<Outer, Inner>` so
@@ -259,8 +264,9 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   const shiftedWrites = Object.freeze(
     parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
       const eq = transition.writes[index]!
-      const holds = shiftHolds(eq.holds, segments)
-      const optionHold = shiftHolds(eq.optionHold, segments)
+      const outerSlot = unboundRoot(eq.target, transition.keeps.owners)
+      const holds = shiftHolds(eq.holds, segments, outerSlot)
+      const optionHold = shiftHolds(eq.optionHold, segments, outerSlot)
       return {
         ...write,
         variant: shiftVariant(eq.variant, segments),

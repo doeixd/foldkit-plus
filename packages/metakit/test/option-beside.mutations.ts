@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldRun.ts',
-        find: '  if (plan !== undefined && (plan.holdsOption || !unboundRoot(target, owners))) return planned',
-        replace: '',
+        find: 'plan.hold(value, before, state)',
+        replace: 'holdOuter(plan.hold(value, before, state), before)',
       },
     ],
     tests,
