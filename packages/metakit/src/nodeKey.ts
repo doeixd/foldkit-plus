@@ -41,7 +41,7 @@ const litKey = (value: unknown): string => {
   if (typeof value === 'string') return 'string:' + JSON.stringify(value)
   if (value === Absent) return 'absent'
   if (typeof value === 'symbol') {
-    throw new Error('[metakit] a symbol has no literal key')
+    throw new TypeError('a literal cannot hold a symbol')
   }
   if (typeof value !== 'object' && typeof value !== 'function') return typeof value + ':' + value
   if (Array.isArray(value)) {

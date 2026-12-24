@@ -499,6 +499,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Expr.lit uses the literal arm of the same node key. Primitive keys retain their exact spelling, and general wrappers still require a node this copy made.',
       },
+      {
+        version: '32',
+        hash: '17a36820eff53d3889ed9e997341ce83e18d622fb125b684c8b1359f680d3b99',
+        unchanged:
+          'The key of every admitted literal is unchanged. An unsupported symbol still has no key, with the original diagnostic restored.',
+      },
     ],
   },
   {
