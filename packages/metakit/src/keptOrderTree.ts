@@ -422,11 +422,21 @@ export const emptyOrderIndex = <K, S, V>(
   )
 
 /** Bulk-build a persistent `OrderIndex` from `entries` in O(n log n). */
-export const orderIndexFromEntries = <K, S, V>(
+export function orderIndexFromEntries<K, S, V>(
+  entries: ReadonlyArray<OrderEntry<K, S, V>>,
+  compareSort: (a: S, b: S) => number,
+  compareKey?: (a: K, b: K) => number,
+): OrderIndex<K, S, V>
+export function orderIndexFromEntries<Entry extends OrderEntry<unknown, unknown, unknown>>(
+  entries: ReadonlyArray<Entry>,
+  compareSort: (a: Entry['sortKey'], b: Entry['sortKey']) => number,
+  compareKey?: (a: Entry['key'], b: Entry['key']) => number,
+): OrderIndex<Entry['key'], Entry['sortKey'], Entry['value']>
+export function orderIndexFromEntries<K, S, V>(
   entries: ReadonlyArray<OrderEntry<K, S, V>>,
   compareSort: (a: S, b: S) => number,
   compareKey: (a: K, b: K) => number = compareCanonicalKey,
-): OrderIndex<K, S, V> => {
+): OrderIndex<K, S, V> {
   if (entries.length === 0) return emptyOrderIndex(compareSort, compareKey)
   let byKey = emptyMap<K, OrderEntry<K, S, V>>()
   for (const entry of entries) {

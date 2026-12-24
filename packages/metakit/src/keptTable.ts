@@ -72,10 +72,18 @@ export const entryTable = <Row, K extends string>(
 ): KeyedTable<Row, K> => tableFromParts(field, index, tree, entryReader)
 
 /** Store each row under its explicit key. The field name does not declare how to derive it. */
-export const tableFromEntries = <Row, K extends string>(
+export function tableFromEntries<Row, K extends string>(
   keyField: K,
   entries: ReadonlyArray<readonly [unknown, Row]>,
-): KeyedTable<Row, K> => {
+): KeyedTable<Row, K>
+export function tableFromEntries<K extends string, Entry extends readonly [unknown, unknown]>(
+  keyField: K,
+  entries: ReadonlyArray<Entry>,
+): KeyedTable<Entry[1], K>
+export function tableFromEntries<Row, K extends string>(
+  keyField: K,
+  entries: ReadonlyArray<readonly [unknown, Row]>,
+): KeyedTable<Row, K> {
   const pairs = takeEntries(entries)
   const keys = pairs.map(([k]) => normalizeMapKey(k))
   const rows = pairs.map(([, r]) => r)

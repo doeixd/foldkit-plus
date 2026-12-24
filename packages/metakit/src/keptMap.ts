@@ -328,7 +328,11 @@ const EMPTY_MAP: PersistentMap<never, never> = /* @__PURE__ */ new PersistentMap
 export const emptyMap = <K, V>(): PersistentMap<K, V> => EMPTY_MAP as unknown as PersistentMap<K, V>
 
 /** Build a persistent HAMT from an iterable of `[key, value]` entries. */
-export const mapFromEntries = <K, V>(entries: Iterable<readonly [K, V]>): PersistentMap<K, V> => {
+export function mapFromEntries<K, V>(entries: Iterable<readonly [K, V]>): PersistentMap<K, V>
+export function mapFromEntries<Entry extends readonly [unknown, unknown]>(
+  entries: Iterable<Entry>,
+): PersistentMap<Entry[0], Entry[1]>
+export function mapFromEntries<K, V>(entries: Iterable<readonly [K, V]>): PersistentMap<K, V> {
   let map = emptyMap<K, V>()
   for (const [k, v] of entries) map = map.set(k, v)
   return map

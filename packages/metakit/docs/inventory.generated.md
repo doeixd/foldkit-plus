@@ -1292,14 +1292,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `keptRefused` | const |
 | `keptValue` | const |
 | `map` | const |
-| `mapFromEntries` | const |
+| `mapFromEntries` | function |
 | `markUnknown` | const |
 | `max` | const |
 | `min` | const |
 | `movedDelta` | const |
 | `operatorEntries` | const |
 | `operatorOutcome` | const |
-| `orderIndexFromEntries` | const |
+| `orderIndexFromEntries` | function |
 | `parts` | function |
 | `pipe` | function |
 | `pipeFold` | const |
@@ -1317,7 +1317,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `stepPipeline` | const |
 | `stepResumable` | const |
 | `sum` | const |
-| `tableFromEntries` | const |
+| `tableFromEntries` | function |
 | `tableGet` | const |
 | `the` | const |
 | `updatedDelta` | const |

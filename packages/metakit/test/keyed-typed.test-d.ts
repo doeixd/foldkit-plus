@@ -2,6 +2,7 @@ import { Option, Schema } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Kept from '@doeixd/metakit/kept'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { indexedByField, keyed, rowOf, type KeyedTable } from '@doeixd/metakit/lowered'
 import { applyObserved, keyedStructured } from '@doeixd/metakit/lowered/observed'
@@ -42,6 +43,44 @@ const LiteralRows = Arr.keyed(LiteralRow, each => each.code)
 const OnlyMeta = Schema.Struct({ meta: Schema.Struct({ x: Schema.Int }) })
 const BigIntRow = Schema.Struct({ id: Schema.BigInt })
 const UnknownRow = Schema.Struct({ id: Schema.Unknown })
+
+it('infers nullable nested data from every entry', () => {
+  const a = { id: 'a', meta: { seen: false } }
+  const b = { id: 'b', meta: null }
+  type Row = typeof a | typeof b
+  const table = Kept.tableFromEntries('id', [
+    ['a', b],
+    ['b', a],
+  ])
+  expectTypeOf(table).toEqualTypeOf<KeyedTable<Row, 'id'>>()
+  expectTypeOf(Kept.tableGet(table, 'a')).toEqualTypeOf<Option.Option<Row>>()
+  const map = Kept.mapFromEntries([
+    ['a', a],
+    ['b', b],
+  ])
+  expectTypeOf(map).toEqualTypeOf<Kept.PersistentMap<string, Row>>()
+  const order = Kept.orderIndexFromEntries(
+    [
+      { key: 'a', sortKey: 1, value: a },
+      { key: 'b', sortKey: 2, value: b },
+    ],
+    (x, y) => x - y,
+  )
+  expectTypeOf(order).toEqualTypeOf<Kept.OrderIndex<string, number, Row>>()
+})
+
+it('keeps the declared row and key domains when starting empty', () => {
+  expectTypeOf(Kept.tableFromEntries('id', [])).toEqualTypeOf<KeyedTable<unknown, 'id'>>()
+  const map = Kept.mapFromEntries<string, number>([])
+  expectTypeOf(map.set('a', 1)).toEqualTypeOf<Kept.PersistentMap<string, number>>()
+  const index = Kept.orderIndexFromEntries<string, number, boolean>([], (x, y) => x - y)
+  expectTypeOf(index).toEqualTypeOf<Kept.OrderIndex<string, number, boolean>>()
+  type Pair = readonly [string, number]
+  const pairs = Kept.tableFromEntries<Pair, 'id'>('id', [['a', ['b', 2]]])
+  expectTypeOf(pairs).toEqualTypeOf<KeyedTable<Pair, 'id'>>()
+  // @ts-expect-error A declared tuple row cannot be reinterpreted as the entire entry.
+  Kept.tableFromEntries<Pair, 'id'>('id', [['a', 2]])
+})
 
 describe('Keyed typed readers', () => {
   it('types get, has, indexOf, and keys by the declared key field', () => {
