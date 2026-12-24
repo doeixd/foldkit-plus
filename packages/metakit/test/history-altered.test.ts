@@ -93,14 +93,12 @@ const rowsIn = (holder: string) =>
 const stores = (name: string) => name !== 'a bigint'
 
 /**
- * Two values a step reads as one, and so answers the same to, by the holders it does so in. A number is
- * read without the sign of its zero, and text with U+FFFD for a lone surrogate, where the value
- * is read itself; within a list, a record or a map it is copied as it is held. The test fails both
- * where a holder is missing here and where one is no longer needed.
+ * A step drops the sign of zero on a direct read. Text also becomes well
+ * formed inside records and lists. A map keeps its stored values.
  */
 const readAlike: Readonly<Record<string, ReadonlyArray<string>>> = {
   'the sign of zero': ['alone', 'in an Option'],
-  'a lone surrogate': ['alone', 'in an Option'],
+  'a lone surrogate': ['alone', 'in an Option', 'in a record', 'in a list'],
 }
 
 /** One step, which stores its input where `writes` says so, and emits it beside what the state held. */
@@ -174,12 +172,19 @@ describe('a history altered at one value', () => {
       const [text, other] = [await textOf(two, one), await textOf(one, two)]
       expect(await run(answerTo(machine, text))).toBe('Agreed')
       expect(await run(answerTo(machine, other))).toBe('Agreed')
+      const projected = readAlike[name]?.includes(holder) ?? false
       let alike = false
       for (const [place, find] of Object.entries(places)) {
         const [altered, from] = [JSON.parse(text), JSON.parse(other)]
         if (place === 'a write' && !stores(name)) continue
         const [to, source] = [find(altered), find(from)]
-        if (isDeepStrictEqual(to.at[to.key], source.at[source.key])) {
+        const sameWire = isDeepStrictEqual(to.at[to.key], source.at[source.key])
+        if (name === 'a lone surrogate') {
+          // The two inputs remain distinct on the wire. Only the answers
+          // record the projection made when the step read the input.
+          expect(sameWire, place).toBe(projected && !(place in reruns))
+        }
+        if (sameWire) {
           // One stored form of two values is no place to tell them apart.
           expect(Object.keys(readAlike)).toContain(name)
           continue
@@ -199,7 +204,7 @@ describe('a history altered at one value', () => {
           expect([place, answer]).toEqual([place, same ? 'Agreed' : 'Differs'])
         }
       }
-      expect(alike).toBe(readAlike[name]?.includes(holder) ?? false)
+      expect(alike).toBe(projected)
     })
   }
 

@@ -9,6 +9,12 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'a step copies nested text into history without making it well formed',
+    'termText',
+    'const next = data ? visit(field.value) : field.value',
+    'const next = field.value',
+  ),
+  each(
     'exact unreadable state masks a known emission difference',
     'historyVerify',
     'if (Option.isNone(act.next)) return judgedOf(unreadState, emissions)',

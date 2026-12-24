@@ -96,7 +96,7 @@ The [sixth round](../../probes/code-review-journal-head-6-codex-2026-12-22.md) r
 
 *The same, of a filter the program changes something under:* two filters with one function and no `representation` are found the same by annotations that are equal and two objects (`meta`, `examples`, text). MetaKit does not freeze those, so the program may change one of them later, and the two part where the filter reads it. Such a filter answers by state outside itself, as one that reads a variable does (`WHOLE` in `test/support/annotationReads.ts`).
 
-*The same meaning, and where it is held.* A read joins such text at the top of a place and inside an `Option`, and leaves it as it is inside a list, a record or a map. [Row 304](../../decisions/304.md)'s part C makes it one at every depth. `history-altered.test.ts` lists the holders text is joined in and fails when the list is wrong either way; C adds list, record and map to it.
+*The same meaning, and where it is held (2026-12-24).* After [row 304](../../decisions/304.md) C, a read joins such text directly and inside an Option, list or record. `history-altered.test.ts` checks each holder separately. Recorded starts and inputs retain their original code units. Writes and emissions carry the step’s answer. The earlier forecast included a Map, but the current declared read leaves a Map intact. Keep that case visible until the joint switch decides which stored values can enter a term.
 
 *Known entries, repairs being built, from the outside review of the held pieces (2026-12-22); each was run at `3b0dbbe92`:*
 
