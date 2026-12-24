@@ -11,7 +11,7 @@ import {
   type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import { MOST_NESTED } from './termLimits.js'
 import { describeRefusal, takeWire, type Taken, type WireRefusal } from './wireTake.js'
 

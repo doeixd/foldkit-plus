@@ -27,7 +27,7 @@ import { isEffectOption } from '../effectValue.js'
 import { isRefusal } from '../node.js'
 import { same } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
-import { isPlainObject } from '../plain.js'
+import { isPlainObject } from '../platform.js'
 
 /**
  * Whether two records hold the same under every symbol. Equality does not look

@@ -23,11 +23,10 @@ import {
   dateTime,
   hasOwn,
   isArray,
+  isPlainObject as isPlain,
   map,
   marks,
-  type Marks,
   matches,
-  objectProto,
   ownNames,
   protoOf,
   put,
@@ -35,6 +34,7 @@ import {
   same as objectIs,
   setItems,
   setProto,
+  type Marks,
 } from './platform.js'
 import type { CheckingStage } from './writeStepOrder.js'
 
@@ -117,10 +117,7 @@ export { Absent as ABSENT }
 
 export const MAX = Number.MAX_SAFE_INTEGER
 
-export const isPlain = (value: object): boolean => {
-  const proto: unknown = protoOf(value)
-  return proto === objectProto || proto === null
-}
+export { isPlain }
 
 /** The value as JSON, or as text, for a refusal's words. */
 export const shown = (value: unknown): string => {

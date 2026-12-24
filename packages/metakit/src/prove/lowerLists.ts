@@ -1,3 +1,4 @@
+import { isPlainObject as isPlainRecord } from '../platform.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
@@ -75,12 +76,6 @@ export const boundCounts = (ctx: LowerCtx): void => {
 interface Element {
   readonly held: ZBool
   readonly read: (path: Node.PathNode) => Node.Node
-}
-
-const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object') return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
 }
 
 /** The value at `segments` inside a literal element, as a bound read gives it: null where none is held. */

@@ -6,6 +6,7 @@
  * (`delete` / `keyed-field-delete`) so journals round-trip through JSON
  * without loss and `applyObserved` rebuilds the stepped state exactly.
  */
+import { isPlainObject as isPlainRecord } from './platform.js'
 import { Option, Schema } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import type { Json } from './keyCodec.js'
@@ -15,11 +16,7 @@ import { jsonOption, plainOption } from './plainOption.js'
 import { isHeldList } from './pathStore.js'
 
 /** Whether `value` is a plain record (`Object.prototype` or `null` prototype). */
-export const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
+export { isPlainRecord }
 
 /** Whether `value` is `undefined` or holds an `undefined` anywhere inside plain records, arrays, `Set`s, `Option`s or held lists. */
 export const hasUndefined = (value: unknown, seen: Set<object> = new Set()): boolean => {

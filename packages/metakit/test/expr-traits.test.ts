@@ -4,7 +4,7 @@ import { Arr, Eq, Expr, Node, Num, Path } from '@doeixd/metakit'
 import { Equal, Hash, HashMap, HashSet, Inspectable, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { wrap } from '../src/ops/core.js'
-import { isPlainObject } from '../src/plain.js'
+import { isPlainObject } from '../src/platform.js'
 import { generate } from './support/generate.js'
 
 const Sample = Schema.Struct({

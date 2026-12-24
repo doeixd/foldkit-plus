@@ -98,7 +98,10 @@ export default [
       {
         file: './seams-map.test.ts',
         find: sourcesAnchor,
-        replace: plant('plain.ts', "export const stages = ['Input', 'Supplied', 'State'] as const"),
+        replace: plant(
+          'portable.ts',
+          "export const stages = ['Input', 'Supplied', 'State'] as const",
+        ),
       },
     ],
     tests,
@@ -109,7 +112,10 @@ export default [
       {
         file: './seams-map.test.ts',
         find: sourcesAnchor,
-        replace: plant('plain.ts', "export const Gone: unique symbol = Symbol('metakit/leftOut')"),
+        replace: plant(
+          'portable.ts',
+          "export const Gone: unique symbol = Symbol('metakit/leftOut')",
+        ),
       },
     ],
     tests,
@@ -182,7 +188,7 @@ export default [
         "import { heldAt as formAt } from './heldRead.js'",
       ),
       plant: plant(
-        'plain.ts',
+        'portable.ts',
         "export const p = Node.Path({ segments: ['a'], ast: Option.some(ast) })",
       ),
     },
@@ -193,13 +199,16 @@ export default [
         "import { nullBesideUnrefused, rewrite } from './laws.js'",
         "import { rewrite } from './laws.js'",
       ),
-      plant: plant('plain.ts', 'export class Refusal { constructor(readonly reason: string) {} }'),
+      plant: plant(
+        'portable.ts',
+        'export class Refusal { constructor(readonly reason: string) {} }',
+      ),
     },
     {
       row: 'numeric and text portability',
       drop: edit('ops/arith.ts', "import { notFinite } from './nonFinite.js'", ''),
       plant: plant(
-        'plain.ts',
+        'portable.ts',
         "export const holdsNul = (text: string) => text.includes('\\u0000')",
       ),
     },
@@ -211,14 +220,14 @@ export default [
         'import { keyedFromRows, rowsSince,',
       ),
       plant: plant(
-        'plain.ts',
+        'portable.ts',
         "export const twice = () => new Refusal({ reason: 'duplicate-key', at: 'keyed', detail: '' })",
       ),
     },
     {
       row: 'redaction and printing',
       drop: edit('provePretty.ts', "import { safeJsonStringify } from './valueJson.js'", ''),
-      plant: plant('plain.ts', "export const hidden = '[Redacted]'"),
+      plant: plant('portable.ts', "export const hidden = '[Redacted]'"),
     },
   ].flatMap(({ row, drop, plant: planted }) => [
     {

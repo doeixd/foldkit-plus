@@ -12,6 +12,17 @@ const projection = [
 
 export default [
   {
+    name: 'an array with a record prototype passes as a struct',
+    edits: [
+      {
+        file: '../src/platform.ts',
+        find: "typeof value !== 'object' || value === null || isArray(value)",
+        replace: "typeof value !== 'object' || value === null",
+      },
+    ],
+    tests: oracle,
+  },
+  {
     name: 'delete the stage',
     edits: [
       {

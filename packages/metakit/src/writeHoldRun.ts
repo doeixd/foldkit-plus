@@ -11,7 +11,7 @@ import { isHeldList, readable } from './pathStore.js'
 import {
   append,
   isArray,
-  objectProto,
+  isPlainObject as isPlainRecord,
   ownNames,
   protoOf,
   put,
@@ -39,11 +39,7 @@ export interface WriteHolds {
   readonly hold: (value: unknown, before: Before, state?: unknown) => unknown
 }
 
-export const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null || isArray(value)) return false
-  const proto: unknown = protoOf(value)
-  return proto === objectProto || proto === null
-}
+export { isPlainRecord }
 
 const rebuildList = (value: unknown, previous: unknown): unknown =>
   // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses

@@ -42,7 +42,7 @@ import {
   freeze,
   hasOwn,
   isOf,
-  objectProto,
+  isPlainObject,
   ownKeys,
   prepend,
   protoOf,
@@ -209,11 +209,7 @@ const acceptedMember = (
   return Result.succeed(chosen)
 }
 
-export const isPlainObject = (value: unknown): value is object => {
-  if (typeof value !== 'object' || value === null) return false
-  const proto: unknown = protoOf(value)
-  return proto === objectProto || proto === null
-}
+export { isPlainObject }
 
 /**
  * A struct's own keys in decoded form, then each field under its Schema:

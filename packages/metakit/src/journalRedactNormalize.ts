@@ -6,6 +6,7 @@
  * Only a live `Redacted` is one. A record shaped as the marker a stored secret
  * leaves is data here: decoding a stored value already gives its absent form.
  */
+import { isPlainObject as isPlainRecord } from './platform.js'
 import { Match, Option, Result, SchemaAST } from 'effect'
 import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { absenceOf } from './absence.js'
@@ -97,12 +98,6 @@ type RedactedPlan =
 
 // state: derived redaction plans cached per Schema AST so repeated calls walk each Schema once.
 const planCache = new WeakMap<SchemaAST.AST, Option.Option<RedactedPlan>>()
-
-const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
 
 const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' &&

@@ -407,13 +407,18 @@ export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown
 export const isOf = (value: unknown, proto: object): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === proto
 
+const recordPrototype = (proto: unknown): boolean => proto === objectProto || proto === null
+
+const mayBeBuiltin = (value: object): boolean => {
+  const proto: unknown = protoOf(value)
+  return !recordPrototype(proto) && proto !== arrayProto
+}
+
 const dateGetTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
 
 /** The timestamp of `value` where it is a `Date` (by `Date.prototype.getTime` at load); undefined otherwise. */
 export const dateTime = (value: unknown): number | undefined => {
-  if (typeof value !== 'object' || value === null) return undefined
-  const proto: unknown = protoOf(value)
-  if (proto === objectProto || proto === null || proto === arrayProto) return undefined
+  if (typeof value !== 'object' || value === null || !mayBeBuiltin(value)) return undefined
   try {
     // cast: `Date.prototype.getTime` returns a number or throws on a non-Date
     return apply(dateGetTime, value, []) as number
@@ -428,12 +433,17 @@ const regexpFlags = /* @__PURE__ */ (() => getter(RegExp.prototype, 'flags'))() 
 
 /** `/${source}/${flags}` where `value` is a `RegExp` (by captured getters at load); undefined otherwise. */
 export const regExpText = (value: unknown): string | undefined => {
-  if (typeof value !== 'object' || value === null || value === regexpProto) return undefined
-  const proto: unknown = protoOf(value)
-  if (proto === objectProto || proto === null || proto === arrayProto) return undefined
+  if (typeof value !== 'object' || value === null || value === regexpProto || !mayBeBuiltin(value))
+    return undefined
   try {
     return `/${textOf(regexpSource, value)}/${textOf(regexpFlags, value)}`
   } catch {
     return undefined
   }
+}
+
+/** A replaced prototype never turns an array into a record. */
+export const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (typeof value !== 'object' || value === null || isArray(value)) return false
+  return recordPrototype(protoOf(value))
 }

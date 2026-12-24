@@ -2,7 +2,7 @@
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import {
   Opaque,
   Path,

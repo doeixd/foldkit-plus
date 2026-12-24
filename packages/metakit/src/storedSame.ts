@@ -21,7 +21,7 @@
 import { Equal, Option } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { isHeldList } from './pathStore.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 
 export const sameStored = (x: unknown, y: unknown): boolean => {
   if (Object.is(x, y)) return true

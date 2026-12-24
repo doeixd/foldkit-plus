@@ -22,7 +22,7 @@ import {
 } from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { opened } from './openedOption.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 

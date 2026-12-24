@@ -2,8 +2,8 @@ import { Option, Result, type Schema, type SchemaAST } from 'effect'
 import { effectOption } from '../loweredOption.js'
 import { readHeld } from '../nodeText.js'
 import * as Path from '../path.js'
-import { isPlainObject } from '../plain.js'
-import { put } from '../platform.js'
+
+import { isPlainObject, put } from '../platform.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import {
   checkOfType,

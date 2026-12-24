@@ -12,7 +12,7 @@ import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
 import { isTable, isPart, listRows } from '../loweredTable.js'
 import { rowAtSegment } from '../pathStore.js'
-import { descriptorOf, hasOwn, isArray, objectProto, ownKeys, protoOf } from '../platform.js'
+import { descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
 import { copyRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
 import {
@@ -27,10 +27,8 @@ import {
 import { membersDroppingChecks } from '../absenceShape.js'
 
 const isPlainSafe = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object') return false
   try {
-    const proto: object | null = protoOf(value)
-    return proto === objectProto || proto === null
+    return isPlainObject(value)
   } catch {
     return false
   }

@@ -87,7 +87,7 @@ export default [
         file: './support/importGraph.ts',
         find,
         replace: reading(
-          `read(file, srcDir).replace("from './${to.replace('.ts', '.js')}'", "from './plain.js'")`,
+          `read(file, srcDir).replace("from './${to.replace('.ts', '.js')}'", "from './portable.js'")`,
           from,
         ),
       },
@@ -99,7 +99,7 @@ export default [
     edits: [
       {
         file: './support/valuesAndReaders.ts',
-        find: "  'plain.ts': 'shared',\n",
+        find: "  'portable.ts': 'shared',\n",
         replace: '',
       },
     ],

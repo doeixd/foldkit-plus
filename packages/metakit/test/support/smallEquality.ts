@@ -36,7 +36,7 @@ import * as Language from '@doeixd/metakit/language'
 import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { isHeldList, rowsOf } from '../../src/pathStore.js'
-import { isPlainObject } from '../../src/plain.js'
+import { isPlainObject } from '../../src/platform.js'
 import { sameStored } from '../../src/storedSame.js'
 import {
   domainViolations,

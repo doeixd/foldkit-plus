@@ -1,5 +1,5 @@
 import { Formatter } from 'effect'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import { sameBag, sameStored } from './storedSame.js'
 
 export interface Outcome {

@@ -11,7 +11,7 @@
  */
 import { entryAt, insertedAt, isTable, ordOf, removedAt, replacedAt, rowAt } from './keyedTable.js'
 import { isEffectOption } from './effectValue.js'
-import { isPlain } from './loweredBase.js'
+import { isPlain as isPlainRecord } from './loweredBase.js'
 import { duplicate } from './loweredKey.js'
 import {
   codecOf,
@@ -52,9 +52,6 @@ export interface ObservedOptions {
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 const MISSING: unique symbol = Symbol('missing')
-
-const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && isPlain(value)
 
 const requireDefined = (value: unknown): void => {
   if (value === undefined) {

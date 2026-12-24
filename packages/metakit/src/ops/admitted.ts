@@ -2,7 +2,7 @@
 import { SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
-import { isPlainObject } from '../plain.js'
+import { isPlainObject } from '../platform.js'
 import { hasNul } from '../portable.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isText } from '../schemaAdmits.js'

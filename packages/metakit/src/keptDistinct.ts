@@ -23,7 +23,7 @@ import {
   syncPositions,
 } from './keptPositions.js'
 import * as Node from './node.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 
 const AT = 'kept.distinct'
 

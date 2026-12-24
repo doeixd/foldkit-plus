@@ -20,7 +20,7 @@ import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
 import { evalNode } from '../src/ops/eval.js'
 import { isHeldList, type HeldList } from '../src/pathStore.js'
-import { isPlainObject } from '../src/plain.js'
+import { isPlainObject } from '../src/platform.js'
 import { Bump, BumpInner, Freeze, Reopen, ReopenAndBump, UpdateCounter } from './corpus/rules.js'
 import { unchecked } from './support/unchecked.js'
 

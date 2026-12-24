@@ -91,7 +91,7 @@ export { compareCanonical } from './nodeOrder.js'
 export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'
 export { isEffectCause, isEffectOption, isEffectRedacted } from './effectValue.js'
-export { isPlainObject } from './plain.js'
+export { isPlainObject } from './platform.js'
 export {
   ARRAY_INDEX,
   foldList,

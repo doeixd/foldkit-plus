@@ -12,7 +12,6 @@ import {
   isArray,
   isInteger,
   marks,
-  objectProto,
   protoOf,
   put,
 } from './platform.js'
@@ -116,10 +115,7 @@ export const oursAt = (earlier: unknown, key: PropertyKey): unknown =>
   isObject(earlier) && ours.has(earlier) ? priorAt(earlier, key) : undefined
 
 /** An object whose prototype is `Object.prototype` or none, as decoded form holds a struct. */
-export const isPlainRecord = (value: object): boolean => {
-  const proto: unknown = protoOf(value)
-  return proto === objectProto || proto === null
-}
+export { isPlainObject as isPlainRecord } from './platform.js'
 
 /** An array whose prototype is `Array.prototype`, as decoded form holds a list. */
 export const isPlainArray = (value: unknown): value is ReadonlyArray<unknown> =>

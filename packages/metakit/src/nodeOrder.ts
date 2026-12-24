@@ -22,13 +22,12 @@ import {
   dateTime,
   hasOwn,
   isArray,
+  isPlainObject,
   listOf,
   max,
   min,
-  objectProto,
   ownNames,
   ownSymbols,
-  protoOf,
   sort,
   toBigInt,
 } from './platform.js'
@@ -101,11 +100,7 @@ const placed = (value: unknown): Placed => {
   if (option?.read === 'none') return { place: 7, held: [] }
   if (option?.read === 'some') return { place: 7, held: [option.held] }
   if (option !== undefined) return UNORDERED
-  const proto: unknown = protoOf(value)
-  if (proto === objectProto || proto === null) {
-    // cast: a plain object, read by its own names alone
-    return { place: 5, held: value as Readonly<Record<string, unknown>> }
-  }
+  if (isPlainObject(value)) return { place: 5, held: value }
   const time = dateTime(value)
   if (time !== undefined) return scalar(6, time)
   if (isEffectDateTime(value)) {

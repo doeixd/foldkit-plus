@@ -8,6 +8,7 @@
  * match across processes and versions. Not `effect/crypto/Digest`: it is
  * unstable, asynchronous, and requires a service.
  */
+import { isPlainObject } from './platform.js'
 import { Effect, Result, Schema } from 'effect'
 import { sha256Hex } from './hashSha256.js'
 
@@ -141,11 +142,6 @@ export type Hashable =
 
 const leaf = (at: string, what: string) =>
   new Unhashable({ reason: 'leaf', detail: `${what} at ${at === '' ? 'the root' : at}` })
-
-const isPlainObject = (value: object): boolean => {
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
 
 // Code-unit order, as `Array.prototype.sort` with no comparator and RFC 8785 order keys.
 const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

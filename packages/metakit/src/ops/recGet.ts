@@ -11,7 +11,7 @@ import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import type * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { isPlainObject } from '../plain.js'
+import { isPlainObject } from '../platform.js'
 import { wrapOver } from './core.js'
 import {
   schemaOf,

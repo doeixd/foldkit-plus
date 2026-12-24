@@ -492,6 +492,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Set canonicalization compacts the same sorted copy in place. It still compares every adjacent pair, reports symbol conflicts and keeps the first representative.',
       },
+      { version: '32', hash: '903016aa6237c359bc0a2147189f531c114490d09f8bbbd858d25db1d7de38d3' },
     ],
   },
   {
@@ -1547,6 +1548,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The evaluator now tracks the fold implementations called through nodes. Its version invalidates dependent proofs. The solver has the same rules.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'c6c613fefd9b60c107fa12e3b021a417400997fac8342f70c0b4c73ed41691fa',
+        unchanged:
+          'Literal list lowering already distinguishes lists from records. The evaluation key covers the shared record classifier. No solver encoding changed.',
+      },
     ],
   },
   {
@@ -1656,6 +1663,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The fold dependencies now belong to evaluation, whose version the pair check uses. Pair generation has not changed.',
       },
+      {
+        version: '+pairs@7',
+        hash: '04a4df0ffae1bcf3d81c91c99b8ba0cd97aa15837b8b2d1c2a2163c7aec6cef2',
+        unchanged:
+          'The shared record test moved to platform. Pair evidence already includes the evaluation version, and the pairing rules are unchanged.',
+      },
     ],
   },
   {
@@ -1709,6 +1722,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2a5301f01d01fd37f4e07965cda558c654432a527d1a3750a400eb0b149d7ad3',
         unchanged:
           'Each request uses one profile and environment throughout. The loadable data and checks for a fixed profile are identical.',
+      },
+      {
+        version: '+loadable@6',
+        hash: '0b13df498d55a321e8e897263a53222449ea9771617dfe8e6f96fd2c7a5d71de',
+        unchanged:
+          'The bundle reader imports the shared record test. The emitted loadable format and evidence fields are unchanged.',
       },
     ],
   },
@@ -2260,6 +2279,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '19ef483271523cb4c7d67bc254793fba311b222be7fcd9aabcebb9382c5ba232',
         unchanged:
           'The added evaluation roots account for shared fold code. Generated JavaScript still uses the same field check, scan and patch paths.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@20 metakit/lowered-structured@3 4',
+        hash: '14c3e9cc7294347bae74564da286f681ed42e7ff6420d198ac096855a0efb56c',
       },
     ],
   },
@@ -3011,6 +3034,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0b780455f723579c994a191d6fb81874c5f829c2363b8042b8a38e97d7bcd374',
         unchanged:
           'Only the evaluator reads additional list representations. SQL still lowers the same rows and addressed predicates.',
+      },
+      {
+        version: '2,2 2 6',
+        hash: 'b01a1d93ac2f8971364273c14dbaaa0713492979574ef2477077f62d187e0e54',
+        unchanged:
+          'The renderer still produces the same SQL. The shared JavaScript record check changes no SQL translation.',
       },
     ],
   },
@@ -4088,6 +4117,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation now covers the fold implementations the checker shares. The write check and its admitted targets are unchanged.',
       },
+      {
+        version: '2',
+        hash: '8fd57130a53558fd4ada34a80572bcd4617cdb536d9668e91b85170d1f542903',
+        unchanged:
+          'The write pass builds the same schema checks. Their interpretation is versioned by evaluation and the lowered runtime.',
+      },
     ],
   },
   {
@@ -4223,6 +4258,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4757758f0359d84708e895e5462575f59f40271d289eec5afa27d7501bb009a0',
         unchanged:
           'The same bounds apply to the same table for fixed options. Request snapshots do not change wire entries or the codec.',
+      },
+      {
+        version: '5',
+        hash: '76f00b870951659e993da6048affef0be52635fa4a90eb99edbcbeeb826c5a40',
+        unchanged:
+          'Only the record predicate import moved in the artifact schema. JSON arrays already have a distinct wire form. Neither emitted fields nor tags changed.',
       },
     ],
   },
@@ -4623,6 +4664,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fe8ed10fce810bdc18636fde2952663e7a54c4b1d6ac731f6539a1c7c779da54',
         unchanged:
           'Capturing bounds before hashing leaves the transition parts, node hashes and executable payload intact.',
+      },
+      {
+        version: '7 2',
+        hash: 'ae3d2d0d90d08e3a7d35cdd0dc160a2270ef3ccbd79e4bb797a187269bc62833',
+        unchanged:
+          'The bundle import moved. Arrays already hash through the list branch before records, and no transition or contract hash input changed.',
       },
     ],
   },

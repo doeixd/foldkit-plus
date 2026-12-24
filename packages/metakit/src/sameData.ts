@@ -1,5 +1,5 @@
 /** Whether two values of plain data (records, lists and leaves) are the same; a value of any other kind is the same as itself alone. */
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 
 /** The deepest nesting compared; a cycle passes it. */
 const MAX_DEPTH = 512

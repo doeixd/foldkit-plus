@@ -11,8 +11,8 @@ import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
-import { isPlainObject } from '../plain.js'
-import { descriptorOf, hasOwn, isArray, ownKeys } from '../platform.js'
+
+import { descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'

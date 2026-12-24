@@ -8,6 +8,7 @@
 import { Effect, HashMap, Option, Redacted, Result, Schema, SchemaIssue } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
+import { isPlainObject } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { Segment } from '../src/storedPath.js'
 import { wholeCheck, WholeFailure } from '../src/wholeCheck.js'
@@ -113,11 +114,22 @@ describe('decoded form, under the member Effect accepted', () => {
 
   it('owes a plain object at Struct({}), which Effect accepts any non-nullish value at', () => {
     const empty = Schema.Struct({})
-    for (const value of ['str', [], 1]) {
+    for (const value of ['str', [], 1, new Date()]) {
+      expect(isPlainObject(value)).toBe(false)
       expect(Schema.is(empty)(value)).toBe(true)
       expect(invalidAt(empty, value)).toEqual([])
     }
-    expect(invalidAt(empty, {})).toBe('passed')
+    for (const proto of [null, Object.prototype]) {
+      const value = Object.setPrototypeOf([], proto)
+      expect(isPlainObject(value)).toBe(false)
+      expect(Option.getOrThrow(failureOf(empty, value))).toEqual(
+        WholeFailure.Unreadable({ at: [], kind: 'an array of a class of its own' }),
+      )
+    }
+    for (const value of [{}, Object.create(null)]) {
+      expect(isPlainObject(value)).toBe(true)
+      expect(invalidAt(empty, value)).toBe('passed')
+    }
   })
 
   it('refuses a set element with a hidden field', () => {

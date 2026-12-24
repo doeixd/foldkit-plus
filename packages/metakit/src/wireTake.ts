@@ -17,7 +17,7 @@
  * `JSON.parse` reads it, for every check after this as well. It imports
  * nothing of Effect: a page that decodes a key holds it.
  */
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 
 /** What `takeWire` admits: nesting below the root, values (each key and each value counts), text length. */
 export interface WireLimits {

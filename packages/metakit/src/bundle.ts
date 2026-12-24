@@ -8,7 +8,7 @@
  */
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import { positions } from './optionReads.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import { hashTable } from './artifactCalls.js'
 import { tableHashes } from './artifactEntry.js'
 import { resolveLimits } from './artifactLimits.js'

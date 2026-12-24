@@ -5,8 +5,8 @@ import { Absent } from './absent.js'
 import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
-import { facts } from './platform.js'
-import { isPlainObject } from './plain.js'
+
+import { facts, isPlainObject } from './platform.js'
 import { $match, ownNode, RowsOver, type Binder, type Node, type PathNode } from './nodeTree.js'
 
 const identities = /* @__PURE__ */ facts<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys

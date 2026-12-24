@@ -38,7 +38,7 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
 import type { Expr } from './path.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 import { nodeOf } from './term.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 

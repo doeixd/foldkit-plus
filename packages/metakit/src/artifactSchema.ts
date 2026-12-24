@@ -3,7 +3,7 @@ import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
 import { HELD_READS } from './heldRead.js'
 import { rowsFolds } from './nodeTree.js'
-import { isPlainObject } from './plain.js'
+import { isPlainObject } from './platform.js'
 
 /**
  * Current wire format version for portable artifacts and bundles. Version 2 is

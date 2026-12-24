@@ -14,7 +14,7 @@ export default [
       {
         file: './exports-census.test.ts',
         find: anchor,
-        replace: `${anchor}\nconst plantedName = '__census' + 'Planted'\ncontents.set('plain.ts', contents.get('plain.ts') + '\\nexport const ' + plantedName + ' = () => true')\ninfos.set('plain.ts', infoOf('plain.ts', contents.get('plain.ts')!))`,
+        replace: `${anchor}\nconst plantedName = '__census' + 'Planted'\ncontents.set('portable.ts', contents.get('portable.ts') + '\\nexport const ' + plantedName + ' = () => true')\ninfos.set('portable.ts', infoOf('portable.ts', contents.get('portable.ts')!))`,
       },
     ],
     tests,
@@ -26,7 +26,7 @@ export default [
         file: './exports-census.test.ts',
         find: 'const deliberate: Readonly<Record<string, string>> = {}',
         replace:
-          "const deliberate: Readonly<Record<string, string>> = { 'plain.ts :: __never': 'kept for a consumer this census cannot see, which is a lie' }",
+          "const deliberate: Readonly<Record<string, string>> = { 'portable.ts :: __never': 'kept for a consumer this census cannot see, which is a lie' }",
       },
     ],
     tests,
@@ -37,7 +37,7 @@ export default [
       {
         file: './exports-census.test.ts',
         find: anchor,
-        replace: `${anchor}\ncontents.set('plain.ts', contents.get('plain.ts') + "\\nconst planted = 'metakit.js.lowerExpr'")`,
+        replace: `${anchor}\ncontents.set('portable.ts', contents.get('portable.ts') + "\\nconst planted = 'metakit.js.lowerExpr'")`,
       },
     ],
     tests,
