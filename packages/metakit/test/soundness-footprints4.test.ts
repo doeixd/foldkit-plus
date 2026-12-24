@@ -79,7 +79,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     }
     const v0 = evalNode(term.node, s0)
     const v1 = evalNode(term.node, s1)
-    expect(Node.isRefusal(v0)).toBe(true)
+    expect(v0).toBe(2)
     expect(v1).toBe(2)
 
     expect(Graph.access(reads, Path.make(['rows', '1', 'id']), State)).toEqual(Graph.Access.May())
@@ -360,7 +360,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
         ]),
       },
     }
-    expect(Node.isRefusal(evalNode(outerDirect.node, s0))).toBe(true)
+    expect(evalNode(outerDirect.node, s0)).toBe(2)
     expect(evalNode(outerDirect.node, s1)).toBe(2)
     expect(
       Graph.disjoint(

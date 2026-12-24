@@ -11,6 +11,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit(
+    'a record with duplicate keys loses its optional fields and rows',
+    '../src/loweredRows.ts',
+    'reject => index.build(rows, reject),\n          () => rows,',
+    'reject => index.build(rows, reject),\n          () => [],',
+  ),
   // H2: passes/held.ts (HoldPlan-driven Option-keyed list refusal)
   edit(
     'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',

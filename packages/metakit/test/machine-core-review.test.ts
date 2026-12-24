@@ -15,7 +15,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
-import * as Lowered from '@doeixd/metakit/lowered'
+import { RecItem, RecItems, emittedRows, expectEmittedRows } from './support/emittedKeyed.js'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
 import * as Relation from '@doeixd/metakit/relation'
@@ -425,13 +425,11 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     )
     const loweredMoveGrid = moveMod.default
 
-    const KeyedItem = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
-    const KeyedItems = Arr.keyed(KeyedItem, i => i.id)
-    const KeyedBox = Schema.Struct({ items: KeyedItems })
+    const KeyedBox = Schema.Struct({ items: RecItems })
     const RecBoxState = Schema.Struct({ x: Schema.Int })
     const EmitRecKeyed = Transition.make({
       state: RecBoxState,
-      input: Schema.Struct({ items: Schema.Array(KeyedItem), n: Schema.Int }),
+      input: Schema.Struct({ items: Schema.Array(RecItem), n: Schema.Int }),
       apply: ({ state, input }) => [Transition.set(state.x, input.n)],
       emits: ({ input }) => [
         Transition.emit('KeyedBox', { box: Rec.make(KeyedBox, { items: input.items }) }),
@@ -706,29 +704,15 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       }
       compiledMoveChecked++
 
-      const recInput =
-        trial % 2 === 0
-          ? {
-              items: [
-                { id: 'a', v: trial },
-                { id: 'a', v: trial + 1 },
-              ],
-              n: trial,
-            }
-          : {
-              items: [
-                { id: 'a', v: trial },
-                { id: 'b', v: trial + 1 },
-              ],
-              n: trial,
-            }
+      const recInput = { items: emittedRows(trial), n: trial }
       const inProcRec = compiledEmitRecKeyed({ x: 0 }, recInput)
       const loweredRec = loweredEmitRecKeyed({ x: 0 }, recInput)
-      expect(loweredRec.ok).toBe(inProcRec.ok)
-      if (inProcRec.ok && loweredRec.ok) {
-        expect(Lowered.isTable(loweredRec.emitted[0]!.box.items)).toBe(true)
-        expect(loweredRec.writes).toEqual(inProcRec.writes)
+      if (!inProcRec.ok || !loweredRec.ok) throw Error('the emitted record is a term')
+      const reference = Result.getOrThrow(Transition.step(EmitRecKeyed, { x: 0 }, recInput))
+      for (const result of [reference, inProcRec, loweredRec]) {
+        expectEmittedRows(result.emitted[0]!.box.items, recInput.items)
       }
+      expect(loweredRec.writes).toEqual(inProcRec.writes)
       compiledRecKeyedChecked++
 
       const placedStepsBefore = Result.isSuccess(Transition.step(PlacedSetSubX, state, placedInput))

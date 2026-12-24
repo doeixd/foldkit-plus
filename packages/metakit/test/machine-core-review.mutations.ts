@@ -12,6 +12,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit(
+    'emitting a record refuses duplicate keys as a write',
+    '../src/loweredRows.ts',
+    'reject => index.build(rows, reject),\n          () => rows,',
+    '() => index.build(rows),\n          () => rows,',
+  ),
   // H1 & M4: footprintWalk.ts & footprint.ts
   edit(
     'H1: whole-row find/byKey does not emit row bases',

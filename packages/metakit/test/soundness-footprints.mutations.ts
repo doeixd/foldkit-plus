@@ -11,6 +11,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit(
+    'emitting a record loses the index even for distinct keys',
+    '../src/loweredRows.ts',
+    'reject => index.build(rows, reject),\n          () => rows,',
+    '() => rows,\n          () => rows,',
+  ),
   // H1: keyedRegion.ts
   edit(
     'H1: If inherits keyed declaration from one arm even when the other is unkeyed',

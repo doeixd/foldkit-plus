@@ -325,7 +325,8 @@ describe('the JavaScript pipeline holds its laws', () => {
   })
 
   it('a part the JavaScript target cannot lower is one LowerUnsupportedError, failed by the pipeline and thrown by Compile', () => {
-    const Item = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
+    const Even = Schema.Int.check(Schema.makeFilter(n => n % 2 === 0))
+    const Item = Schema.Struct({ id: Text.wellFormed, v: Even })
     const Box = Schema.Struct({
       items: Arr.keyed(
         Item,
@@ -337,7 +338,7 @@ describe('the JavaScript pipeline holds its laws', () => {
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.x, 1)],
       emits: () => [
-        Transition.emit('Made', { box: Rec.make(Box, { items: [{ id: 'a', v: 1 }] }) }),
+        Transition.emit('Made', { box: Rec.make(Box, { items: [{ id: 'a', v: 2 }] }) }),
       ],
     })
     const outcome = Pipeline.runSync(jsTransitionPipeline, Unlowerable)

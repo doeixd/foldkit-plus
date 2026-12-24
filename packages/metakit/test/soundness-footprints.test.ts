@@ -13,7 +13,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
-import * as Lowered from '@doeixd/metakit/lowered'
+import { RecItem, RecItems, emittedRows, expectEmittedRows } from './support/emittedKeyed.js'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
@@ -903,8 +903,6 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }),
       apply: ({ state, input }) => [Transition.move(state.grid, input.key, input.to)],
     })
-    const RecItem = Schema.Struct({ id: Text.wellFormed, v: Schema.Int })
-    const RecItems = Arr.keyed(RecItem, item => item.id)
     const RecBox = Schema.Struct({ items: RecItems, tag: Text.wellFormed })
     const RecState = Schema.Struct({ x: Schema.Int })
     const EmitRecBox = Transition.make({
@@ -1527,34 +1525,15 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     for (let trial = 0; trial < 30; trial++) {
       const state = makeState()
       // Compiled Rec.make into keyed field agreement check (unique and duplicate keys)
-      const recInput =
-        trial % 2 === 0
-          ? {
-              rows: [
-                { id: 'k1', v: trial },
-                { id: 'k1', v: trial + 1 },
-              ],
-              n: trial,
-            }
-          : {
-              rows: [
-                { id: 'k1', v: trial },
-                { id: 'k2', v: trial + 1 },
-              ],
-              n: trial,
-            }
+      const recInput = { rows: emittedRows(trial), n: trial }
       const inProcRec = compiledEmitRecBox({ x: 0 }, recInput)
       const loweredRec = loweredEmitRecBox({ x: 0 }, recInput)
-      expect(loweredRec.ok).toBe(inProcRec.ok)
-      if (inProcRec.ok && loweredRec.ok) {
-        expect(Lowered.isTable(loweredRec.emitted[0]!.box.items)).toBe(true)
-        expect(loweredRec.emitted[0]!.box.items.toArray()).toEqual(
-          inProcRec.emitted[0]!.box.items.toArray(),
-        )
-        expect(loweredRec.writes).toEqual(inProcRec.writes)
-      } else if (!inProcRec.ok && !loweredRec.ok) {
-        expect(loweredRec.why._tag).toBe(inProcRec.why._tag)
+      if (!inProcRec.ok || !loweredRec.ok) throw Error('the emitted record is a term')
+      const reference = Result.getOrThrow(Transition.step(EmitRecBox, { x: 0 }, recInput))
+      for (const result of [reference, inProcRec, loweredRec]) {
+        expectEmittedRows(result.emitted[0]!.box.items, recInput.rows)
       }
+      expect(loweredRec.writes).toEqual(inProcRec.writes)
       compiledRecKeyedChecks++
 
       // Lowered -0 literal agreement check across trials

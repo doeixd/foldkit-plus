@@ -41,6 +41,7 @@ import { observedPlanOf } from '../src/transitionObserve.js'
 import { readsAt } from './footprintRoots.js'
 import { drawBelow } from './support/keys.js'
 import { toHeldOptions } from './support/smallAgreement.js'
+import { expectEmittedRows } from './support/emittedKeyed.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -623,22 +624,6 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       x: 0,
       raw: [{ id: 'a', note: { _tag: 'Some', value: 'hi' }, v: 1 }],
     }
-    const rIn = compiled(s0Page, {})
-    const rOut = lowered(s0Page, {})
-    expect(rIn.ok).toBe(true)
-    expect(rOut.ok).toBe(true)
-    if (rIn.ok && rOut.ok) {
-      expect(Lowered.isTable(rIn.emitted[0]!.box.items)).toBe(true)
-      expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
-      // The printed step builds the plain `Option` of a page, the one run here Effect's.
-      expect(rOut.emitted[0]!.box.items.toArray()).toEqual(
-        toHeldOptions(rIn.emitted[0]!.box.items.toArray()),
-      )
-      expect(rOut.writes).toEqual(rIn.writes)
-      expect(rOut.state).toEqual(rIn.state)
-    }
-
-    // Duplicate key on the non-Path branch must refuse identically in both.
     const sDupPage: Compile.Held<typeof SNote.Type> = {
       flag: true,
       x: 0,
@@ -647,13 +632,14 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         { id: 'dup', note: { _tag: 'Some', value: 'x' }, v: 2 },
       ],
     }
-    const rDupIn = compiled(sDupPage, {})
-    const rDupOut = lowered(sDupPage, {})
-    expect(rDupIn.ok).toBe(false)
-    expect(rDupOut.ok).toBe(false)
-    if (!rDupIn.ok && !rDupOut.ok) {
-      expect(rDupOut.why._tag).toBe('Evaluation')
-      expect(rDupIn.why._tag).toBe('Evaluation')
+    for (const page of [s0Page, sDupPage]) {
+      const rIn = compiled(page, {})
+      const rOut = lowered(page, {})
+      if (!rIn.ok || !rOut.ok) throw Error('expected a successful record emission')
+      expectEmittedRows(rIn.emitted[0]!.box.items, page.raw, toHeldOptions)
+      expectEmittedRows(rOut.emitted[0]!.box.items, page.raw)
+      expect(rOut.writes).toEqual(rIn.writes)
+      expect(rOut.state).toEqual(rIn.state)
     }
   })
 })
@@ -1257,20 +1243,21 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
       }
       const input = { n: nextInt(10) }
 
-      for (const { c, fn } of compiledList) {
+      const expected = [
+        state.flag ? state.raw : [],
+        state.kind === 'a' ? state.raw : [],
+        state.maybeRaw ?? [],
+        state.raw.filter(row => row.v > 0),
+      ]
+      for (const [at, { c, fn }] of compiledList.entries()) {
         runs++
         const rIn = c(state, input)
         const rOut = fn(state, input)
-        expect(rOut.ok).toBe(rIn.ok)
-        if (rIn.ok && rOut.ok) {
-          expect(rOut.writes).toEqual(rIn.writes)
-          expect(rOut.state).toEqual(rIn.state)
-          expect(rOut.emitted[0]!.box.items.toArray()).toEqual(
-            toHeldOptions(rIn.emitted[0]!.box.items.toArray()),
-          )
-        } else if (!rIn.ok && !rOut.ok) {
-          expect(rOut.why._tag).toBe(rIn.why._tag)
-        }
+        if (!rIn.ok || !rOut.ok) throw Error('expected a successful record emission')
+        expect(rOut.writes).toEqual(rIn.writes)
+        expect(rOut.state).toEqual(rIn.state)
+        expectEmittedRows(rIn.emitted[0]!.box.items, expected[at]!, toHeldOptions)
+        expectEmittedRows(rOut.emitted[0]!.box.items, expected[at]!)
       }
     }
     expect(runs).toBe(160)
