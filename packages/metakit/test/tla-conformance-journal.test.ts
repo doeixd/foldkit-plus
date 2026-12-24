@@ -13,6 +13,7 @@
  * mutants in tla-conformance-journal.mutations.ts.
  */
 import { Effect, Exit, Option, Result, Schema } from 'effect'
+import { parseConfig } from 'tla'
 import { describe, expect, it } from 'vitest'
 import * as Journal from '../src/journal.js'
 import { segmentHash } from '../src/journalHead.js'
@@ -22,7 +23,7 @@ import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Rec from '../src/ops/rec.js'
 import * as Transition from '../src/transition.js'
-import { stateGraph, type TlaState } from './tla/stateGraph.js'
+import { readTla, stateGraph, type TlaState } from './tla/stateGraph.js'
 
 const State = Schema.Struct({ count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) })
 const NoInput = Schema.Struct({})
@@ -277,6 +278,41 @@ const actions = {
 type Action = keyof typeof actions
 const isAction = (name: string): name is Action => Object.hasOwn(actions, name)
 
+const constants = parseConfig(readTla('JournalLifecycle.cfg')).constants
+const bound = (name: 'MaxRev' | 'MaxSegs') => {
+  const value = constants.find(entry => entry.name === name)?.value
+  if (value?.kind !== 'Number') throw new Error(`Missing numeric bound ${name}`)
+  return Number(value.value)
+}
+const maxRev = bound('MaxRev')
+const maxSegs = bound('MaxSegs')
+
+/** Enumerate the bounded calls independently of the edges TLC reported.
+ * An invalid head refuses even at a bound because refusal grows no log. */
+const candidates = ({ rev, segs, held }: Seen, state: TlaState) => {
+  const invalid = segs.at(-1)?.start === INVALID
+  const canHold = held === 'none' && state['tampered'] === false
+  const room = segs.length < maxSegs
+  const enabled: Record<Action, boolean> = {
+    AppendAdmitted: invalid || rev < maxRev,
+    AppendRefused: true,
+    Checkpoint: invalid || room,
+    Migrate: invalid || (room && rev < maxRev),
+    Compact: true,
+    CompactAccepting: true,
+    CompactAcceptingLater: segs.slice(1).filter(seg => seg.kind === 'Migration').length >= 2,
+    Restart: Number(state['remembered']) >= 0,
+    Hold: canHold,
+    AppendHeld: held === 'moved' || (held === 'current' && rev < maxRev),
+    TamperFirstWrong: canHold,
+    TamperFirstInvalid: canHold,
+    TamperSecondWrong: canHold && segs.length >= 2,
+    TamperSecondInvalid: canHold && segs.length >= 2,
+    Verify: true,
+  }
+  return new Set(Object.entries(enabled).flatMap(([name, allowed]) => (allowed ? [name] : [])))
+}
+
 /** The public observation for each bounded model answer. AppendRefused
  * reads the head before it can ask the machine to refuse the command. */
 const yes = { yes: 'yes' } as const
@@ -309,6 +345,7 @@ interface Edge {
 interface Source {
   readonly key: string
   readonly seen: Seen
+  readonly expected: ReadonlySet<string>
   readonly enabled: Map<Action, Edge>
 }
 
@@ -328,7 +365,7 @@ describe('W12 item 81 Bridge A: JournalLifecycle.tla against the public Journal 
       if (!source) {
         const seen = seenInModel(state)
         const key = JSON.stringify([seen, Number(state['remembered']) >= 0, state['tampered']])
-        source = { key, seen, enabled: new Map<Action, Edge>() }
+        source = { key, seen, expected: candidates(seen, state), enabled: new Map<Action, Edge>() }
         sources.set(id, source)
       }
       return source
@@ -349,7 +386,8 @@ describe('W12 item 81 Bridge A: JournalLifecycle.tla against the public Journal 
       source.enabled.set(action, { to: target.key, seen: target.seen, said })
     }
     const edges = new Map<string, Map<Action, Edge>>()
-    for (const { key, enabled } of sources.values()) {
+    for (const { key, enabled, expected } of sources.values()) {
+      expect(new Set(enabled.keys()), `Incomplete actions at ${key}`).toEqual(expected)
       const known = edges.get(key)
       if (known) expect(enabled, `Merged states disagree at ${key}`).toEqual(known)
       else edges.set(key, enabled)

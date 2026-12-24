@@ -5,6 +5,18 @@ const file = './tla-conformance-journal.test.ts'
 
 export default [
   {
+    name: 'JournalLifecycle drops Verify only at the initial projected source',
+    edits: [
+      {
+        file,
+        find: 'const source = sourceOf(from)',
+        replace:
+          "const source = sourceOf(from)\n      if (action === 'Verify' && source.key === initial.key) continue",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'JournalLifecycle merges sources before and after tampering',
     edits: [{ file, find: ", state['tampered']", replace: '' }],
     tests,
