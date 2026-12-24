@@ -61,7 +61,7 @@ export default [
   edit(
     'isWhole skips unwrapping Option.some',
     'ops/partial.ts',
-    '    const unwrapped = Path.readable(value)\n    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
+    '    const unwrapped = option === undefined ? Path.readable(value) : option.held\n    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
     '',
     bothTests,
   ),
@@ -113,16 +113,23 @@ export default [
   edit(
     'a residual retains the index of a whole list',
     'ops/residualize.ts',
-    'const value = unheld(made.value)',
+    'const value = unheld(made.value, reads)',
     'const value = made.value',
     residualizeTests,
   ),
   edit(
     'a settled value retains the index of a whole list',
     'ops/judge.ts',
-    'return isLeftover(answer) ? answer : unheld(answer)',
+    'return isLeftover(answer) ? answer : unheld(answer, walk)',
     'return answer',
     residualizeTests,
+  ),
+  edit(
+    'a settled projection reads a caller descriptor again',
+    'ops/judge.ts',
+    'unheld(answer, walk)',
+    'unheld(answer)',
+    ['packages/metakit/test/soundness-can-review.test.ts'],
   ),
   edit(
     'list projection copies a definition as data',
@@ -134,8 +141,8 @@ export default [
   edit(
     'a nested whole list stays indexed inside an Option',
     'nodeText.ts',
-    'const next = visit(held.value)',
-    'const next = held.value',
+    'const next = visit(held.held)',
+    'const next = held.held',
     residualizeTests,
   ),
   edit(

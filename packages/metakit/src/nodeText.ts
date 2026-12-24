@@ -1,5 +1,6 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set form, and NaN. */
 import { Option } from 'effect'
+import type { Copying } from './copyWalk.js'
 import { equalMethod, isEffectOption } from './effectValue.js'
 import {
   HeldListId,
@@ -21,29 +22,34 @@ import {
   PARTIAL_LIST,
 } from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
+import { effectOption } from './loweredOption.js'
 import { opened } from './openedOption.js'
 import { madeAs } from './made.js'
 import { descriptorOf, ownKeys, isPlainObject, listOf, setFromRows, setItems } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
-// Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
 export { HeldListId, readable, unordered, unportable, wellFormed }
 
 /** Only real Options hold a value to visit. Never invoke an accessor. */
 const mappedOption = (
   part: object,
   visit: (value: unknown) => unknown,
+  read?: OptionRead,
 ): Option.Option<unknown> | undefined => {
   if (!isEffectOption(part)) return undefined
-  const held = Object.getOwnPropertyDescriptor(part, 'value')
-  if (!held || !Object.hasOwn(held, 'value')) return part
-  const next = visit(held.value)
-  return Object.is(next, held.value) ? part : Option.some(next)
+  const held = read ?? effectOption(part)
+  if (held?.read !== 'some') return part
+  const next = visit(held.held)
+  return Object.is(next, held.held) ? part : Option.some(next)
 }
 
 /** Project whole tables to rows, preserving containers, related rows and partial tables. */
-export const unheld = (value: unknown): unknown => {
+export const unheld = (
+  value: unknown,
+  walk?: Copying,
+  mode: 'read' | 'literal' = 'read',
+): unknown => {
   if (typeof value !== 'object' || value === null) return value
   const copies = new Map<object, unknown>()
   const visit = (part: unknown): unknown => {
@@ -59,9 +65,10 @@ export const unheld = (value: unknown): unknown => {
     if (rows !== undefined) return visit(rows)
     // Only data is projected. A definition's private identity would be lost on a copy.
     if (madeAs(part) !== undefined) return part
-    const option = mappedOption(part, visit)
+    const source = walk?.reads?.snapshots?.get(part) ?? part
+    const option = mappedOption(part, visit, walk?.reads?.options?.get(part))
     if (option !== undefined) return option
-    const proto: unknown = Object.getPrototypeOf(part)
+    const proto: unknown = Object.getPrototypeOf(source)
     if (proto === Set.prototype) {
       const items = setItems(part)
       let changed = false
@@ -79,8 +86,9 @@ export const unheld = (value: unknown): unknown => {
     const out: object = list ? [] : {}
     if (proto === null) Object.setPrototypeOf(out, null)
     let changed = false
-    for (const key of ownKeys(part)) {
-      const field = descriptorOf(part, key)!
+    for (const key of ownKeys(source)) {
+      const field = descriptorOf(source, key)
+      if (!field) continue
       if (Object.hasOwn(field, 'value')) {
         const next = visit(field.value)
         if (!Object.is(next, field.value)) {
@@ -90,7 +98,8 @@ export const unheld = (value: unknown): unknown => {
       }
       Object.defineProperty(out, key, field)
     }
-    return changed ? out : part
+    // Literal construction reads every field again, so give it the snapshot even when no table changed.
+    return changed || (mode === 'literal' && source !== part) ? out : part
   }
   return visit(value)
 }

@@ -195,7 +195,7 @@ const runSpecialize = (
     handed.add(current)
     const made = visitOnce(current, env, activeFacts, inBranch)
     if (Node.$is('Lit')(made)) {
-      const value = unheld(made.value)
+      const value = unheld(made.value, reads)
       if (!Object.is(value, made.value))
         return madeFrom(Node.Lit({ value, label: made.label }), current)
     }
@@ -217,7 +217,7 @@ const runSpecialize = (
             : lit,
       Path: path =>
         Option.match(lookupRead(env, path, reads), {
-          onSome: value => Node.Lit({ value }),
+          onSome: value => Node.Lit({ value: unheld(value, reads, 'literal') }),
           onNone: () => {
             const settled = settlePathWithFacts(path, activeFacts, sink)
             if (Option.isSome(settled)) return Node.Lit({ value: settled.value })

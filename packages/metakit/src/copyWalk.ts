@@ -16,6 +16,7 @@ import {
   arrayProto,
   create,
   descriptorOf,
+  define,
   facts,
   type Facts,
   freeze,
@@ -28,6 +29,7 @@ import {
   protoOf,
   put,
 } from './platform.js'
+import type { OptionRead } from './plainOption.js'
 import { isObject, made, ours, positionOf, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
@@ -62,6 +64,9 @@ interface FieldRead {
  */
 export interface Reads {
   readonly knownRows: boolean
+  /** Shallow data already visited by partial readers that also project nested lists. */
+  readonly snapshots: Facts<object, object> | undefined
+  readonly options: Facts<object, OptionRead> | undefined
   readonly fields: Facts<object, object>
   /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
   readonly lists: Facts<object, unknown>
@@ -81,7 +86,14 @@ export const reading = (knownRows = false): Copying => ({
   fresh: marks(),
   open: marks(),
   wholes: facts(),
-  reads: { knownRows, fields: facts(), lists: facts(), once: fieldOnce },
+  reads: {
+    knownRows,
+    snapshots: knownRows ? facts<object, object>() : undefined,
+    options: knownRows ? facts<object, OptionRead>() : undefined,
+    fields: facts(),
+    lists: facts(),
+    once: fieldOnce,
+  },
 })
 
 /**
@@ -125,7 +137,7 @@ const ownData = <S>(owner: object, key: PropertyKey): FieldRead | undefined | St
   const descriptor = descriptorOf(owner, key)
   if (descriptor === undefined) return undefined
   return hasOwn(descriptor, 'value')
-    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }
+    ? { ...descriptor, value: descriptor.value }
     : new Stop<S>([], undefined)
 }
 
@@ -347,11 +359,13 @@ const recordCopy = <G, S>(
     const part = copy(below, read.value, priorAt(earlier, key))
     if (isStop(part)) return part.under(segment)
     // Defined, not assigned: `__proto__` as an own key is a field, and no inherited setter runs.
-    put(out, key, part)
+    if (state.reads?.snapshots !== undefined) define(out, key, { ...read, value: part })
+    else put(out, key, part)
     deep &&= settled(part)
     same &&= part === read.value
   }
   // A frozen copy whose parts read the same is that copy.
+  state.reads?.snapshots?.set(value, out)
   if (same) return value
   const unowned = side.inherited(guide, out)
   if (unowned !== undefined) return new Stop<S>([unowned], undefined)
@@ -366,7 +380,8 @@ const arrayCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const length: unknown = descriptorOf(value, 'length')?.value
+  const size = descriptorOf(value, 'length')
+  const length: unknown = size?.value
   if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
   const keys = ownKeys(value)
   for (let each = 0; each < keys.length; each++) {
@@ -385,9 +400,16 @@ const arrayCopy = <G, S>(
     if (isStop(read)) return read.under(segment)
     const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
     if (isStop(part)) return part.under(segment)
-    append(out, part)
+    if (state.reads?.snapshots !== undefined) define(out, at, { ...read, value: part })
+    else {
+      append(out, part)
+    }
     deep &&= settled(part)
     same &&= part === read.value
+  }
+  if (state.reads?.snapshots && size) {
+    define(out, 'length', size)
+    state.reads.snapshots.set(value, out)
   }
   return same ? value : keep(out, deep, state)
 }

@@ -38,9 +38,9 @@ export default [
     edits: [
       {
         file: '../src/copyWalk.ts',
-        find: "  return hasOwn(descriptor, 'value')\n    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }\n    : new Stop<S>([], undefined)",
+        find: "  return hasOwn(descriptor, 'value')\n    ? { ...descriptor, value: descriptor.value }\n    : new Stop<S>([], undefined)",
         replace:
-          "  return hasOwn(descriptor, 'value')\n    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }\n    : { value: Reflect.get(owner, key), enumerable: descriptor.enumerable === true }",
+          "  return hasOwn(descriptor, 'value')\n    ? { ...descriptor, value: descriptor.value }\n    : { value: Reflect.get(owner, key), enumerable: descriptor.enumerable === true }",
       },
     ],
     tests,

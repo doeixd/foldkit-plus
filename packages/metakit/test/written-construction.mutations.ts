@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file: '../src/copyWalk.ts',
-        find: '    append(out, part)\n',
-        replace: '    out.push(part)\n',
+        find: '      append(out, part)\n',
+        replace: '      out.push(part)\n',
       },
     ],
     tests: cases,

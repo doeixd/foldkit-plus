@@ -42,11 +42,12 @@ export type Place =
   | { readonly _tag: 'Key'; readonly key: unknown }
 
 /** An Effect `Option` as Effect reads it: what a `Some` holds walked, an accessor refused unrun; the `Option` itself given back. */
-const optionRead = (value: object, walk: (held: unknown) => unknown): unknown => {
+const optionRead = (value: object, state: Copying, walk: (held: unknown) => unknown): unknown => {
   const read = effectOption(value)
   if (read === undefined) return NOT_MINE
   if (read.read === 'accessor')
     return new Stop<Place>([], 'an Option whose tag or value is an accessor')
+  state.reads?.options?.set(value, read)
   if (read.read === 'none') return value
   const part = walk(read.held)
   return isStop(part) ? part : value
@@ -64,7 +65,7 @@ const readGuide: Guide<undefined, Place> = {
   entry: () => [undefined, undefined],
   kind: (_, value, _proto, _earlier, copy, state) => {
     if (!state.reads?.knownRows && isPart(value)) return new Stop<Place>([], PARTIAL_LIST)
-    return optionRead(value, held => copy(undefined, held, undefined))
+    return optionRead(value, state, held => copy(undefined, held, undefined))
   },
   indexSegment: atIndex,
   keySegment: atKey,

@@ -515,6 +515,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '35', hash: '529d7f6a44312660c656a30a69e8f2f204ade0cd5dbff4c5b34434570b2eb2e2' },
       { version: '36', hash: 'eecc7bfabb3c1c8649e6f7bd83f7742fc58b8c2171991ac1bc96f5c649144f0c' },
+      { version: '37', hash: '8b7ddbc42b9203d5dc2e511a6e72b51d9eb7a46c4103f07fcc32fba807e32520' },
     ],
   },
   {
@@ -1629,6 +1630,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a5b312c30254ba0dd5f864b04e43614120c7be2d9c3efc70e8c14070e330ed9e',
         unchanged:
           'The projection affects the replay of a write under evaluation 36. Solver clauses and checked proof obligations are unchanged.',
+      },
+      {
+        version: '+prove@18 1',
+        hash: 'bdd0e1192ad7ab966fe22230bd6e7771ceeed729f5badd777a05da57f9d113ea',
+        unchanged:
+          'Evaluation 37 keys the replay of nested lists. No solver clauses or proof obligations changed.',
       },
     ],
   },
@@ -3153,6 +3160,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No SQL lowering or binding changed. The shared list evaluation dependency has its own key at evaluation 35.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '73ce724319524aae2f6096b6183f521f559f5e47644f0fcce345f0c163319507',
+        unchanged:
+          'Evaluation 37 covers the read of a partial value. SQL lowering never visits a caller snapshot.',
+      },
     ],
   },
   {
@@ -3610,6 +3623,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ca1481642df4da92a0a190575785a793dd0d84662dc7c4258fc5a526a170c601',
         unchanged:
           'The held facts are unchanged. Printing a structured hold adds its admission check under lowered@23. Evaluation 36 keys residual evaluation.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'd9a577a4e7053a5055c30117d5adf7489b8e276d0b4daaa35ac2624bf62062f9',
+        unchanged:
+          'The residual reads the same input snapshot as the judge under evaluation 37. No rewrite rule changed.',
       },
     ],
   },
@@ -4275,6 +4294,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd4128e2cae36b1119b677b9bba0557809583a2b47d6bc08fb3dcb512992cc0ed',
         unchanged:
           'The same checks are requested at the same destinations. Term evaluation and the page implementation carry separate version bumps.',
+      },
+      {
+        version: '2',
+        hash: 'aa24b5dd3db0f1a0c06594026e64dae0c1d382eeae156380d9a06f4a0ce80c06',
+        unchanged:
+          'The snapshot is for partial readers. No write obligation or choice of destination changed.',
       },
     ],
   },

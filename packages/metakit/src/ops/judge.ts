@@ -156,7 +156,7 @@ const settleWithTracker = (
     inBranch = false,
   ): unknown => {
     const answer = visitOnce(node, env, activeFacts, inBranch)
-    return isLeftover(answer) ? answer : unheld(answer)
+    return isLeftover(answer) ? answer : unheld(answer, walk)
   }
 
   const visitOnce = (

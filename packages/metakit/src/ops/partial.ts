@@ -333,13 +333,17 @@ const isWhole = (
 }
 
 const objectWhole = (
-  value: object,
+  given: object,
   ast: Option.Option<SchemaAST.AST>,
   open: Set<object>,
   reads?: Copying,
 ): boolean => {
   try {
-    const unwrapped = Path.readable(value)
+    const value = reads?.reads?.snapshots?.get(given) ?? given
+    const option = reads?.reads?.options?.get(given)
+    if (option?.read === 'accessor') return false
+    if (option?.read === 'none') return true
+    const unwrapped = option === undefined ? Path.readable(value) : option.held
     if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
     if (isEffectRedacted(value))
       return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
