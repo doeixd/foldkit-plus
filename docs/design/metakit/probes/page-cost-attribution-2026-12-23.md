@@ -859,3 +859,69 @@ Raise 57 limits and tighten 11 to their measured values. Preserve existing headr
 | `judge/esbuild` | 417035 | 416916 | -119 | read-aware term identity |
 | `operation/rolldown` | 83339 | 83481 | 142 | shared output |
 | `operation/esbuild` | 342736 | 342886 | 150 | shared output |
+
+## In-place list edits
+
+Measured 2026-12-24 with evaluation 45 at `f1766bb9a` against `c82043c08`. The insert gate saw 2,000 unrelated rows read by a single insert. A stored edit needs to distinguish an unchanged row from a projected value. Both the reference evaluator and the JavaScript compiler use the same recognition, and a front can specialize operands without replacing the destination.
+
+Comparing the two reads with the full term key pulled fieldHold and nodeKey into the standalone step and added 2,641 Rolldown bytes. Using just the path key still reached the expression builder through nodeKey. A step cannot rely on prototype methods that a callback can replace. The final classifier compares the path binder, segments and read forms through captured primitives. Eight uses that already contain transitionPatch now include listEdit. The standalone step adds 736 Rolldown bytes and 749 esbuild bytes. The cold step adds 181 Brotli bytes.
+
+Raise 48 limits and tighten 7 to their measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 143152 | 143360 | 208 | listEdit +815, transitionPatch +274 |
+| `./abstract` | 106806 | 106868 | 62 | listEdit +815, transitionPatch +274 |
+| `./aggregates` | 35579 | 35783 | 204 | listEdit +815, platform +128 |
+| `./artifact` | 120193 | 120384 | 191 | listEdit +815, platform +128 |
+| `./fn` | 61677 | 61860 | 183 | listEdit +815, platform +126 |
+| `./machine` | 135251 | 135415 | 164 | listEdit +815, transitionPatch +274 |
+| `./history` | 179254 | 179472 | 218 | listEdit +815, transitionPatch +274 |
+| `./migration` | 73403 | 73423 | 20 | eval +46 |
+| `./inspect` | 46954 | 46946 | -8 | platform +198 |
+| `./interpreter` | 87573 | 87789 | 216 | listEdit +815, transitionPatch +274 |
+| `./compile` | 90932 | 91332 | 400 | frontDefinition +887, listEdit +815 |
+| `./compile/stored` | 98940 | 99329 | 389 | frontDefinition +887, listEdit +815 |
+| `./graph` | 62809 | 62843 | 34 | platform +126, eval +46 |
+| `./graph/prune` | 45112 | 45172 | 60 | eval +46 |
+| `./graph/readiness` | 73947 | 74021 | 74 | eval +46 |
+| `./policy` | 94374 | 94299 | -75 | platform +126, eval +46 |
+| `./operation` | 49755 | 49815 | 60 | eval +46 |
+| `./syntax` | 97079 | 97353 | 274 | listEdit +815, platform +128 |
+| `./pairs` | 106740 | 106964 | 224 | listEdit +815, transitionPatch +274 |
+| `./temporal` | 173417 | 173604 | 187 | listEdit +815, transitionPatch +274 |
+| `./tooling` | 99214 | 99399 | 185 | listEdit +815, platform +126 |
+| `./tooling/verify` | 232589 | 233072 | 483 | frontDefinition +889, listEdit +815 |
+| `./sql` | 121859 | 122341 | 482 | frontDefinition +887, listEdit +730 |
+| `./sql/stored` | 142801 | 143119 | 318 | frontDefinition +887, listEdit +730 |
+| `./sql/writer` | 113067 | 113366 | 299 | frontDefinition +887, listEdit +730 |
+| `./prove` | 187266 | 187504 | 238 | frontDefinition +889, listEdit +815 |
+| `./conformance` | 297679 | 298023 | 344 | frontDefinition +889, listEdit +815 |
+| `./build` | 77970 | 78218 | 248 | listEdit +730, eval +126 |
+| `./node` | 19126 | 19155 | 29 | platform +341, callerView +4 |
+| `./expr` | 70058 | 70050 | -8 | platform +126, eval +46 |
+| `./transition` | 107198 | 107393 | 195 | listEdit +815, transitionPatch +274 |
+| `./arr` | 63175 | 63346 | 171 | listEdit +815, platform +128 |
+| `./change` | 69177 | 69103 | -74 | platform +126, eval +46 |
+| `./kept` | 55936 | 56112 | 176 | listEdit +815, platform +128 |
+| `./sets` | 42102 | 42249 | 147 | listEdit +815, platform +126 |
+| `cold` | 71362 | 71543 | 181 | list edit recognition |
+| `share` | 46885 | 47066 | 181 | list edit recognition |
+| `compare/rolldown` | 48177 | 48199 | 22 | list edit recognition |
+| `compare/esbuild` | 57205 | 57227 | 22 | list edit recognition |
+| `step/rolldown` | 227079 | 227815 | 736 | list edit recognition |
+| `counter/rolldown` | 223626 | 224362 | 736 | list edit recognition |
+| `cart/rolldown` | 249138 | 249890 | 752 | list edit recognition |
+| `stepAlone/rolldown` | 54778 | 55514 | 736 | list edit recognition |
+| `stepAlone/esbuild` | 63492 | 64241 | 749 | list edit recognition |
+| `load/rolldown` | 97805 | 98541 | 736 | list edit recognition |
+| `load/esbuild` | 109735 | 110483 | 748 | list edit recognition |
+| `counterLoaded/rolldown` | 93630 | 94367 | 737 | list edit recognition |
+| `counterLoaded/esbuild` | 105541 | 106289 | 748 | list edit recognition |
+| `cartLowered/rolldown` | 39513 | 39512 | -1 | list edit recognition |
+| `keyedCartLowered/rolldown` | 56164 | 56162 | -2 | list edit recognition |
+| `keyedCartLowered/esbuild` | 57143 | 57141 | -2 | list edit recognition |
+| `machine/rolldown` | 261894 | 262631 | 737 | list edit recognition |
+| `keyedStep/rolldown` | 269548 | 270299 | 751 | list edit recognition |
+| `judge/rolldown` | 155394 | 155416 | 22 | list edit recognition |
+| `judge/esbuild` | 416916 | 416938 | 22 | list edit recognition |
