@@ -1273,3 +1273,67 @@ Raise 61 limits to measured values. Tighten 6 that fell. The table compares limi
 | `keyedStep/rolldown` | 274679 | 275505 | 826 | shared traversal |
 | `judge/rolldown` | 156342 | 156413 | 71 | shared traversal |
 | `judge/esbuild` | 417913 | 417980 | 67 | shared traversal |
+
+## Foreign parameter admission
+
+Measured 2026-12-24 at `8a185df1e` against `841032702`. Holding an argument according to its parameter declaration preserves Options, sets and keyed lists. The implementation and the evidence for the call must agree about admission. Compiling the receiver at definition time added 50,558 bytes over the Rolldown operation limit and 61,573 over the esbuild limit, even for a page that never evaluates a term. Compile once when the guard is consumed. The definition sample now fits the Rolldown limit and needs 106 additional esbuild bytes.
+
+Calls share descriptor observations through foreignFrame. The standalone step adds 334 rendered Rolldown bytes for the frame and argument snapshot. The cold step adds 187 Brotli bytes. Neither the planner nor the implementation runner belongs on a page that only looks up a supplied implementation.
+
+Raise 49 limits to measured values. Tighten 4 that fell. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 144620 | 145837 | 1217 | receiverPolicy +3037, receiver +1781 |
+| `./abstract` | 108427 | 108578 | 151 | foreignFrame +615, implementationTable +136 |
+| `./aggregates` | 37082 | 37196 | 114 | foreignFrame +554, implementationTable +136 |
+| `./aggregates/sql` | 64307 | 77652 | 13345 | writeHolds +15962, stateCopyForms +10319 |
+| `./artifact` | 121632 | 128747 | 7115 | stateCopyForms +10311, copyWalk +6768 |
+| `./fn` | 63048 | 63200 | 152 | foreignFrame +554, implementationTable +136 |
+| `./machine` | 136723 | 136918 | 195 | foreignFrame +554, implementationTable +138 |
+| `./history` | 181132 | 182050 | 918 | receiverPolicy +3021, receiver +1779 |
+| `./migration` | 74276 | 74372 | 96 | foreignFrame +554, implementationTable +136 |
+| `./interpreter` | 88141 | 88317 | 176 | foreignFrame +554, implementationTable +138 |
+| `./compile/stored` | 100758 | 100646 | -112 | compression across modules |
+| `./graph` | 62967 | 63100 | 133 | foreignFrame +554, implementationTable +136 |
+| `./graph/prune` | 45432 | 45487 | 55 | foreignFrame +554, implementationTable +136 |
+| `./graph/readiness` | 74299 | 85493 | 11194 | writeHolds +15958, stateCopyForms +10327 |
+| `./policy` | 94948 | 94921 | -27 | foreignFrame +615, implementationTable +136 |
+| `./operation` | 50047 | 61168 | 11121 | writeHolds +15964, stateCopyForms +10319 |
+| `./language` | 34942 | 34930 | -12 | compression across modules |
+| `./syntax` | 98354 | 104173 | 5819 | stateCopyForms +10315, stateCopyBuiltins +6149 |
+| `./pairs` | 107779 | 107954 | 175 | foreignFrame +554, implementationTable +136 |
+| `./temporal` | 174571 | 174662 | 91 | foreignFrame +556, implementationTable +136 |
+| `./tooling` | 100463 | 100512 | 49 | folds +49, partialRows +14 |
+| `./tooling/verify` | 234752 | 235020 | 268 | foreignFrame +615, implementationTable +138 |
+| `./sql` | 123873 | 129330 | 5457 | stateCopyForms +10339, stateCopyBuiltins +6157 |
+| `./sql/stored` | 144629 | 150090 | 5461 | stateCopyForms +10331, stateCopyBuiltins +6157 |
+| `./sql/writer` | 115057 | 120716 | 5659 | stateCopyForms +10339, stateCopyBuiltins +6153 |
+| `./prove` | 189309 | 189688 | 379 | foreignFrame +615, implementationTable +136 |
+| `./conformance` | 299548 | 300862 | 1314 | receiverPolicy +3054, receiver +1779 |
+| `./build` | 78636 | 84385 | 5749 | stateCopyForms +10323, stateCopyBuiltins +6157 |
+| `./expr` | 70362 | 80220 | 9858 | writeHolds +15958, stateCopyForms +10323 |
+| `./transition` | 108775 | 108853 | 78 | foreignFrame +554, implementationTable +136 |
+| `./arr` | 64787 | 64864 | 77 | implementationTable +136, folds +63 |
+| `./change` | 69399 | 69501 | 102 | foreignFrame +554, implementationTable +136 |
+| `./kept` | 57394 | 57523 | 129 | foreignFrame +554, implementationTable +136 |
+| `./sets` | 45734 | 45777 | 43 | folds +49, partialRows +14 |
+| `cold` | 72430 | 72617 | 187 | shared traversal |
+| `share` | 47953 | 48140 | 187 | shared traversal |
+| `compare/rolldown` | 48609 | 48943 | 334 | shared traversal |
+| `compare/esbuild` | 57634 | 57986 | 352 | shared traversal |
+| `step/rolldown` | 230771 | 231105 | 334 | shared traversal |
+| `counter/rolldown` | 227318 | 227652 | 334 | shared traversal |
+| `cart/rolldown` | 254229 | 254585 | 356 | shared traversal |
+| `stepAlone/rolldown` | 56234 | 56568 | 334 | shared traversal |
+| `stepAlone/esbuild` | 64965 | 65317 | 352 | shared traversal |
+| `load/rolldown` | 99261 | 99595 | 334 | shared traversal |
+| `load/esbuild` | 111207 | 111559 | 352 | shared traversal |
+| `counterLoaded/rolldown` | 95087 | 95421 | 334 | shared traversal |
+| `counterLoaded/esbuild` | 107013 | 107365 | 352 | shared traversal |
+| `machine/rolldown` | 265607 | 265941 | 334 | shared traversal |
+| `keyedStep/rolldown` | 275505 | 275857 | 352 | shared traversal |
+| `judge/rolldown` | 156413 | 156759 | 346 | shared traversal |
+| `judge/esbuild` | 417980 | 418347 | 367 | shared traversal |
+| `operation/rolldown` | 83481 | 83310 | -171 | shared output |
+| `operation/esbuild` | 342886 | 342992 | 106 | shared output |
