@@ -722,3 +722,61 @@ Set 69 ceilings higher and 2 lower, each to its measured size. Keep existing hea
 | `keyedStep/rolldown` | 267317 | 269172 | 1855 | nested text and write classification |
 | `judge/rolldown` | 153281 | 155284 | 2003 | nested text and write classification |
 | `judge/esbuild` | 414717 | 416783 | 2066 | nested text and write classification |
+
+## Ambiguous root and field reads
+
+Measured 2026-12-24 with evaluation 43 at `09d98367b` against `8257c9ae1`. A receiver checks every path prefix for a possible ordinary Some or None, including an empty path. A custom declaration can copy annotations. The check recognizes sets and keyed lists by their factories' parsers, which also brings keySelection into judge. No predicate runs to identify a parser.
+
+The first implementation imported five Effect schemas to recognize built-ins. It added 16,221 compressed bytes to the path entry and retained Schema and SchemaParser in both lightweight entries. We rejected that dependency. The path entry now grows by 43 compressed bytes with this change. The cold step adds 97 Brotli bytes. The lowered standalone step changes by 0 Rolldown bytes. These checks run when defining or receiving a path.
+
+Raise 43 limits and tighten 4 to their measured values. Preserve existing headroom elsewhere. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 142899 | 143160 | 261 | optionAmbiguity +394, set +62 |
+| `./abstract` | 106037 | 106160 | 123 | optionAmbiguity +388, keySelection +51 |
+| `./aggregates` | 35479 | 35494 | 15 | optionAmbiguity +388, keySelection +49 |
+| `./aggregates/sql` | 63977 | 64100 | 123 | optionAmbiguity +388, keySelection +49 |
+| `./artifact` | 120181 | 120296 | 115 | optionAmbiguity +388, keySelection +49 |
+| `./fn` | 61504 | 61579 | 75 | optionAmbiguity +388, keySelection +49 |
+| `./machine` | 135159 | 135164 | 5 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./history` | 179190 | 179232 | 42 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./migration` | 73237 | 73321 | 84 | optionAmbiguity +388, keySelection +49 |
+| `./inspect` | 46809 | 46895 | 86 | compression across modules |
+| `./interpreter` | 87652 | 87547 | -105 | compression across modules |
+| `./compile` | 90850 | 90932 | 82 | optionAmbiguity +388, keySelection +49 |
+| `./compile/stored` | 98992 | 99052 | 60 | optionAmbiguity +388, keySelection +49 |
+| `./vitest` | 83489 | 83511 | 22 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./graph` | 62802 | 62759 | -43 | compression across modules |
+| `./graph/readiness` | 73808 | 73899 | 91 | optionAmbiguity +388, keySelection +49 |
+| `./policy` | 93839 | 93939 | 100 | optionAmbiguity +388, keySelection +49 |
+| `./syntax` | 96831 | 96956 | 125 | optionAmbiguity +388, keySelection +49 |
+| `./pairs` | 106675 | 106825 | 150 | optionAmbiguity +388, keySelection +49 |
+| `./temporal` | 173416 | 173337 | -79 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./tooling` | 99199 | 99286 | 87 | optionAmbiguity +388, keySelection +49 |
+| `./tooling/verify` | 232100 | 232238 | 138 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./sql` | 121686 | 121884 | 198 | optionAmbiguity +388, keySelection +49 |
+| `./sql/stored` | 142646 | 142679 | 33 | optionAmbiguity +388, keySelection +49 |
+| `./sql/writer` | 112899 | 113031 | 132 | optionAmbiguity +388, keySelection +49 |
+| `./prove` | 186485 | 186600 | 115 | optionAmbiguity +388, keySelection +49 |
+| `./conformance` | 297226 | 297308 | 82 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./build` | 77908 | 77993 | 85 | optionAmbiguity +388, keySelection +49 |
+| `./path` | 27586 | 27629 | 43 | optionAmbiguity +388, keySelection +49 |
+| `./expr` | 69948 | 70022 | 74 | optionAmbiguity +394, keySelection +49 |
+| `./transition` | 107193 | 107197 | 4 | optionAmbiguity +394, pathSchemaLists +47 |
+| `./arr` | 63015 | 63067 | 52 | optionAmbiguity +388, pathSchemaLists +47 |
+| `./change` | 69146 | 69114 | -32 | compression across modules |
+| `./kept` | 55854 | 55948 | 94 | optionAmbiguity +388, keySelection +49 |
+| `./key` | 50284 | 50295 | 11 | compression across modules |
+| `./for` | 34292 | 34428 | 136 | optionAmbiguity +388, keySelection +49 |
+| `./rec` | 45565 | 45657 | 92 | optionAmbiguity +388, keySelection +49 |
+| `./sets` | 41949 | 42025 | 76 | optionAmbiguity +388, set +62 |
+| `cold` | 71212 | 71309 | 97 | Option ambiguity checks |
+| `share` | 46735 | 46832 | 97 | Option ambiguity checks |
+| `step/rolldown` | 226705 | 226923 | 218 | Option ambiguity checks |
+| `counter/rolldown` | 223252 | 223470 | 218 | Option ambiguity checks |
+| `cart/rolldown` | 248756 | 248976 | 220 | Option ambiguity checks |
+| `machine/rolldown` | 261327 | 261547 | 220 | Option ambiguity checks |
+| `keyedStep/rolldown` | 269172 | 269392 | 220 | Option ambiguity checks |
+| `judge/rolldown` | 155284 | 155510 | 226 | Option ambiguity checks |
+| `judge/esbuild` | 416783 | 417035 | 252 | Option ambiguity checks |
