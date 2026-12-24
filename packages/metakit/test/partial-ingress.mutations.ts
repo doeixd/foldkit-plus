@@ -6,6 +6,18 @@ const change = (name: string, file: string, find: string, replace = '') => ({
 
 export default [
   change(
+    'data literals accept instances by identity',
+    'literalValue',
+    'copy(value, { outside })',
+    'copy(value, held)',
+  ),
+  change(
+    'a data literal holds its mutable input',
+    'nodeTree',
+    'part => dataValue(part, outside)',
+    'part => part',
+  ),
+  change(
     'the compiled walk trusts partial lists',
     'readOnce',
     'if (!state.reads?.knownRows && isPart(value)) return new Stop<Place>([], PARTIAL_LIST)',

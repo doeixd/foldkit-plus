@@ -29,27 +29,36 @@ import { MOST_NESTED } from './termLimits.js'
 /** Why a value outside MetaKit's value domain is refused. */
 export type Outside = (value: unknown) => string
 
+type Domain =
+  | { readonly outside: Outside }
+  | {
+      readonly outside: undefined
+      readonly instance: (value: unknown, refuse: (why: string) => never) => unknown
+    }
+
 interface Walk {
   /** The copy of each value met, or this, while the walk is inside it. */
   readonly copies: Facts<object, unknown>
   /** How many lists and records deep each copy is, itself counted. */
   readonly depths: Facts<object, number>
-  readonly outside: Outside | undefined
+  readonly domain: Domain
   /** Why the walk stopped; undefined where a read threw. */
   why?: string | undefined
 }
 
 const copyOf = (value: unknown, walk: Walk): unknown => {
-  const { copies, depths, outside } = walk
+  const { copies, depths, domain } = walk
+  const { outside } = domain
   const refuse = (why = outside?.(value)): never => {
     walk.why = why
     throw walk
   }
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value
-  if (isPart(value)) refuse('must not contain ' + PARTIAL_LIST)
   const list = isArray(value)
-  if (typeof value !== 'object' || !(list ? isPlainArray(value) : isPlainRecord(value)))
-    return outside !== undefined || list || typeof value === 'function' ? refuse() : value
+  if (typeof value !== 'object' || !(list ? isPlainArray(value) : isPlainRecord(value))) {
+    if (outside !== undefined || list || typeof value === 'function') return refuse()
+    return domain.instance(value, refuse)
+  }
   const known = copies.get(value)
   if (known === walk) refuse('must not contain itself: a cyclic object has no finite value')
   if (known !== undefined) return known
@@ -87,15 +96,8 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
   return out
 }
 
-/**
- * `value` as a literal holds it: a copy MetaKit made as it is, and one held at
- * several places one copy at each. Throws where it is no data that can be read
- * once: an accessor, a hole, a function, a value that holds itself or is
- * nested past the stack; and, where `outside` is given, where it holds
- * anything but numbers, booleans, strings, null, plain lists and records.
- */
-export const literalValue = (value: unknown, outside?: Outside): unknown => {
-  const walk: Walk = { copies: facts(), depths: facts(), outside }
+const copy = (value: unknown, domain: Domain): unknown => {
+  const walk: Walk = { copies: facts(), depths: facts(), domain }
   try {
     return copyOf(value, walk)
   } catch {
@@ -104,3 +106,16 @@ export const literalValue = (value: unknown, outside?: Outside): unknown => {
     )
   }
 }
+
+/** Public expressions take only data. A node written by hand may hold an instance by identity. */
+export const dataValue = (value: unknown, outside: Outside): unknown => copy(value, { outside })
+
+const held: Domain = {
+  outside: undefined,
+  instance(value, refuse) {
+    if (isPart(value)) refuse('must not contain ' + PARTIAL_LIST)
+    return value
+  },
+}
+
+export const literalValue = (value: unknown): unknown => copy(value, held)

@@ -90,6 +90,8 @@ A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `pr
 
 Evaluation, JavaScript compilation and the lowered runtime use `readFields` for record construction and the field form of append. It checks the list and each tuple with `wholeRows` in `loweredTable.ts`. Page folds use the same check for partial lists and foreign table marks. The original tuple identifies its hold. Only a record has an omission bit. See `test/list-fields.test.ts`.
 
+The literal constructor takes its value once. `Expr.lit` and `Build.toNode` accept only plain literal data. Hand-built nodes may hold an instance by identity, so only that reader needs to recognize a partial list. Both use `copyOf` in `literalValue.ts` and the same node constructor. See `test/partial-ingress.test.ts`.
+
 A keyed list may hold only the known rows. The frozen reader distinguishes a held list from a plain table or a page selector. Only a held list can report that fact (`isPart` in `loweredTable.ts`). Evaluation, prepared paths and compiled expressions share the walk in `readOnce.ts`. A function cannot read such a list through its view or return it as a complete answer, and a literal cannot capture it. The judge and residualizer opt in to read known rows. See `test/partial-ingress.test.ts` and `test/keyed-judge.test.ts`.
 
 **Kernel:** `nodeTree.ts`, `heldRead.ts`, `openedOption.ts`, `pathSchema.ts`, `path.ts`, `nodePaths.ts`, `ops/eval.ts`.

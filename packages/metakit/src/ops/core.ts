@@ -4,7 +4,7 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
-import { literalValue } from '../literalValue.js'
+import { dataLiteral } from '../nodeTree.js'
 import { made } from '../made.js'
 import { ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
@@ -164,8 +164,7 @@ const outsideDomain = (value: unknown): string =>
       : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
-export const literal = (value: unknown): Node.Node =>
-  Node.Lit({ value: literalValue(value, outsideDomain) })
+export const literal = (value: unknown): Node.Node => dataLiteral(value, outsideDomain)
 
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>

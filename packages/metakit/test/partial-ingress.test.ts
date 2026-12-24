@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Path } from '@doeixd/metakit'
+import * as Build from '@doeixd/metakit/build'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { readSegments } from '../src/ops/eval.js'
@@ -47,6 +48,21 @@ it('refuses a partial list even when an opaque function catches the failed read'
 it('refuses a nested partial list returned by an opaque function', () => {
   const answer = Expr.opaque({}, () => ({ lines: partial }))
   expect(referenceOutcome(answer, {})).toEqual(refused('unsupported'))
+})
+
+it('data literal constructors reject nested instances and keep only the snapshot', () => {
+  const data = { nested: [1] }
+  const nodes = [Expr.lit(data).node, Build.toNode(data)]
+  data.nested[0] = 2
+  for (const node of nodes) {
+    if (!Node.$is('Lit')(node)) throw new Error('expected a literal')
+    expect(node.value).toEqual({ nested: [1] })
+  }
+  for (const item of [partial, complete, new Date(0)]) {
+    // @ts-expect-error Instances are outside PlainLiteral even when nested. Check JavaScript callers too.
+    expect(() => Expr.lit({ nested: [item] })).toThrow(/literal/)
+    expect(() => Build.toNode({ nested: [item] })).toThrow(/literal/)
+  }
 })
 
 it('refuses a literal containing a partial list at construction', () => {

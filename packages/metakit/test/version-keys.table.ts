@@ -454,6 +454,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same outer list and inner tuples are admitted. Evaluation still rejects partial and foreign lists before reading fields.',
       },
+      {
+        version: '30',
+        hash: '45e872a5ca7050e222e94831e61bcd7e4ec5bc1337ec25f1084ad59f79b95b59',
+        unchanged:
+          'Both literal constructors hold the same frozen data. Expressions still reject instances and nodes still refuse partial lists before evaluation.',
+      },
     ],
   },
   {
@@ -1479,6 +1485,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The shared list check changes only the handling of unrecognized table marks by a page runtime. The prover uses the same field meanings.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '4d5426f8f8e328fd8bb7a5c8e6fbefdd7f4fce2e2287290dffabbb6b4a149078',
+        unchanged:
+          'A literal still supplies the same node and value to the solver. Only the route to the constructor changed.',
+      },
     ],
   },
   {
@@ -2156,6 +2168,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@17 metakit/lowered-structured@2 4',
         hash: '200945824b798f05cae1ea83e332306a6912a3a21897d17a47e3d3ea704aaca3',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@17 metakit/lowered-structured@2 4',
+        hash: 'b173757936bdcb6c066269d22a9a9cbba6e2d3ee7c54c55012f2522cdd262d66',
+        unchanged:
+          'The literal node and its serialized value are unchanged. No page code is emitted for the construction check.',
       },
     ],
   },
@@ -2878,6 +2896,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The field reader still captures the original tuples. SQL compilation reads the same names and flags.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '264f98d04442df0943bdbb053557e41609505394cf181d4418afbada6c4021d6',
+        unchanged:
+          'The SQL lowerer receives the same frozen values and labels. Public expression literals still exclude instances.',
+      },
     ],
   },
   {
@@ -3293,6 +3317,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8c690b78a81e761c19f5dca20e998ab353ecfcb0166d424973ccdf43c1640df5',
         unchanged:
           'The list check moves to the table reader. Record arguments and their rewrite rules are unchanged.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'b618074e852e46bf102aa736e465b7f324269e3909195b5357af88793b08db91',
+        unchanged:
+          'Rewrites receive the same literal nodes. A hand-built literal still preserves the identity of a field carrying a hold.',
       },
     ],
   },
@@ -3893,6 +3923,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1af6c3595ee3c1cb8c72c25b2bde6cfb54660440c04fe3d5bdacff4e55271c9b',
         unchanged:
           'Field holds are looked up on the original tuple. The scratch list is consumed directly after the same validation.',
+      },
+      {
+        version: '2',
+        hash: '5687426146916fc50c06aae5a77f9302e22d8b19abdf669865c11dea49bcbce2',
+        unchanged:
+          'The constructor still preserves the original field tuple on internal nodes. No field hold has changed.',
       },
     ],
   },

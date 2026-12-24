@@ -68,13 +68,16 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'operationDefine.ts': ['define'],
   'operationDerived.ts': ['derived'],
   'operationImplementations.ts': ['implement', 'implementations', 'override', 'restrict'],
-  'ops/core.ts': ['wrap'],
+  'ops/core.ts': ['toNode', 'wrap'],
   'ops/rewritePolicy.ts': ['verified'],
   'passes/front.ts': ['expr'],
   'passes/frontDefinition.ts': ['transition'],
   'prove.ts': ['transition'],
   'prove/implements.ts': ['proveImplements'],
   'prove/machine.ts': ['machine'],
+  // The two public data constructors reach the literal maker through the strict domain.
+  // partial-ingress.test.ts checks both against instances and mutable input.
+  'exprTerms.ts': ['lit'],
   'foldMade.ts': ['relationRef'],
   'relation.ts': ['define', 'inverse', 'make'],
   'path.ts': ['accessor', 'child', 'compose', 'forSchema', 'from', 'make', 'of', 'reroot'],

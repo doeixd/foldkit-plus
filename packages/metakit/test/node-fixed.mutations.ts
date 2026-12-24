@@ -157,8 +157,8 @@ export default [
   mutation(
     'a literal a caller writes holds a date',
     literal,
-    'return outside !== undefined || list',
-    'return list',
+    'copy(value, { outside })',
+    'copy(value, held)',
   ),
   mutation(
     'a literal a caller writes holds a field no text names',

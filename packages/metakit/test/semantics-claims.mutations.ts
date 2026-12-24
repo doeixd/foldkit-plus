@@ -76,8 +76,8 @@ export default [
   edit(
     'a literal outside the value domain is built',
     'literalValue.ts',
-    'return outside !== undefined || list',
-    'return list',
+    'copy(value, { outside })',
+    'copy(value, held)',
   ),
   // §4: strictness.
   edit(

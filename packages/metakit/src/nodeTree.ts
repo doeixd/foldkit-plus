@@ -1,7 +1,7 @@
 /** The seven node kinds, a `Rows` node's folds, and the constructors, which alone make a node. */
 import { Data, Option, type SchemaAST } from 'effect'
 import type { Copying } from './copyWalk.js'
-import { literalValue } from './literalValue.js'
+import { literalValue, dataValue, type Outside } from './literalValue.js'
 import { type Authentic, isAuthentic, made } from './made.js'
 import {
   idOf,
@@ -360,12 +360,14 @@ export const ownNode = (node: Node): Authentic<Node> => {
  */
 export const finished = <N extends Node>(node: N): N => made('node', node)
 
-const litParts: Takes<Parts<'Lit'>> = {
-  value: part => literalValue(part),
-  label: maybeText,
-}
+const makeLiteral = (parts: Parts<'Lit'>, value: (part: unknown) => unknown): Lit =>
+  finished(constructors.Lit(taken<Parts<'Lit'>>({ value, label: maybeText }, parts)))
 
-export const Lit = (parts: Parts<'Lit'>): Lit => finished(constructors.Lit(taken(litParts, parts)))
+export const Lit = (parts: Parts<'Lit'>): Lit => makeLiteral(parts, literalValue)
+
+/** Apply the expression domain while taking the value, so no second snapshot is needed. */
+export const dataLiteral = (value: unknown, outside: Outside): Lit =>
+  makeLiteral({ value }, part => dataValue(part, outside))
 
 /** A value that cannot change, which a literal holds as it is. */
 export type Scalar = string | number | boolean | null
