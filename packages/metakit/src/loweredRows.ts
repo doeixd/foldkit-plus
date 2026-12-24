@@ -29,6 +29,7 @@ import {
 } from './loweredHold.js'
 import { keyFrom } from './loweredKey.js'
 import {
+  foldedRows,
   indexedByField,
   isPart,
   listAt,
@@ -213,8 +214,13 @@ export const keyOf = (value: unknown): unknown => {
 /** How a table reads a row's key: by its field, or by the declaration a `Key.by` list was made with. */
 type KeyedBy = Pick<KeyedTable, 'keyField' | 'structured'>
 
+const requireWhole = (list: KeyedTable, at: string): void => {
+  if (isPart(list)) throw new Refusal('unsupported', at, PARTIAL_LIST)
+}
+
 /** The rows of a keyed table a fold's pinned test can pass: the one whose key is `key`, or none. */
 export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> => {
+  requireWhole(list, 'pinned')
   const ord = ordOf(list, key)
   return ord === undefined ? [] : [rowAt(list, ord)]
 }
@@ -223,23 +229,29 @@ export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> =
 export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTable => {
   // Raw parts can be edited too. Only the maker of both parts may vouch for the result.
   const reader = readerOf(list) ?? tableReader
-  if (isPart(list)) throw new Refusal('unsupported', 'replace', PARTIAL_LIST)
+  requireWhole(list, 'replace')
   return pageEdit(reader, () => reader.write(list, { key }, row))
 }
 
 /** The keyed `list` without the row at `key`. */
 export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
+  requireWhole(list, 'remove')
+  const reader = readerOf(list)
+  if (reader?.kind === 'held') return reader.remove(list, key)
   const ord = ordOf(list, key)
   return ord === undefined ? list : tableOf(list, removedAt(list, ord, key))
 }
 
 /**
- * What a fold that writes rows gives over `list`: where `list` is a keyed
- * table, the rows held by its key (refused where two hold one), as a held
- * list rebuilds them; the rows themselves otherwise.
+ * What a fold that writes rows gives over `list`: rebuild a derived index, or
+ * return the rows where no key can be derived.
  */
-export const rekeyed = (list: unknown, rows: unknown): unknown =>
-  isTable(list) && isArray(rows) ? buildKeyed(list, rows) : rows
+export const rekeyed = (list: unknown, rows: unknown): unknown => {
+  if (!isTable(list) || !isArray(rows)) return rows
+  requireWhole(list, 'rekeyed')
+  const reader = readerOf(list)!
+  return pageEdit(reader, () => foldedRows(reader, list, rows))
+}
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 

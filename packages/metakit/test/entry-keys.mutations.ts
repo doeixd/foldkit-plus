@@ -37,7 +37,7 @@ export default [
     name: 'filter derives keys for scalar entries',
     edits: [
       {
-        file: '../src/ops/rows.ts',
+        file: '../src/loweredTable.ts',
         find: "if (reader.kind === 'entries') return result",
         replace: '',
       },

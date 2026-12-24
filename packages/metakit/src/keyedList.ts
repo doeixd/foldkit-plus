@@ -145,26 +145,26 @@ const written = (next: Keyed<unknown> | Refusal): KeyedTable => {
   return next
 }
 
-const keyedReader: TableReader = /* @__PURE__ */ freeze({
+const keyedReader = /* @__PURE__ */ freeze<TableReader>({
   rowAtIndex: tableReader.rowAtIndex,
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,
   kind: 'held',
+  remove: (table, key) => heldTable(table).remove(key), // frozen method
   isRefusal,
-  append: (table: KeyedTable, row: unknown) => written(heldTable(table).append(row)),
-  write: (table: KeyedTable, position: number | { readonly key: unknown }, row: unknown) => {
+  append: (table, row) => written(heldTable(table).append(row)),
+  write: (table, position, row) => {
     const list = heldTable(table)
     return written(
       typeof position === 'number' ? list.setAt(position, row) : list.replace(position.key, row), // frozen method
     )
   },
-  replace: (table: KeyedTable, key: unknown, row: unknown) => {
+  replace: (table, key, row) => {
     const copy = heldTable(table).replace(key, row) // frozen method
     return isRefusal(copy) ? undefined : copy
   },
-  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>
-    written(heldTable(table).rebuild(rows)),
+  rebuild: (table, rows) => written(heldTable(table).rebuild(rows)),
 })
 
 /** A list of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where two rows hold one key. */

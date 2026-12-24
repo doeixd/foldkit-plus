@@ -332,7 +332,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: 'isTable(list) && isArray(rows) ? buildKeyed(list, rows) : rows',
+        find: 'pageEdit(reader, () => foldedRows(reader, list, rows))',
         replace: 'rows',
       },
     ],

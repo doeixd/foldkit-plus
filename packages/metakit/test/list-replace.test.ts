@@ -34,6 +34,29 @@ it('changes the correct index entry when replacing by position or key', () => {
   }
 })
 
+it('removes by stored key and rebuilds filtered rows by their original selector', () => {
+  for (const [list, key] of indexes) {
+    expect(Lowered.remove(list, 999)).toBe(list)
+    for (const result of [Lowered.remove(list, key), Lowered.rekeyed(list, [b])]) {
+      if (!Lowered.isTable(result)) throw new Error('expected a table')
+      expect(readerOf(result)?.kind).toBe(readerOf(list)?.kind)
+      expect(result.toArray()).toEqual([b])
+      expect(Lowered.pinned(result, key)).toEqual([])
+      expect(Lowered.pinned(result, typeof key === 'string' ? '[3]' : 3)).toEqual([b])
+    }
+  }
+})
+
+it('keeps explicit keys on removal but cannot infer them from filtered rows', () => {
+  const list = Kept.tableFromEntries('id', [
+    [2, a],
+    [1, b],
+  ])
+  const rest = Lowered.remove(list, 2)
+  expect(Kept.tableGet(rest, 1)).toEqual(Option.some(b))
+  expect(Lowered.rekeyed(list, [b])).toEqual([b])
+})
+
 it('keeps an explicit key attached to its position', () => {
   const list = Kept.tableFromEntries('id', [
     [2, a],
@@ -47,11 +70,15 @@ it('keeps an explicit key attached to its position', () => {
   }
 })
 
-it('refuses a positional edit on known rows alone', () => {
+it('refuses whole-list operations on known rows alone', () => {
   const partial = Keyed.partial(Lines, rows)
-  expect(() => Lowered.replace(partial, 7, c)).toThrow(
-    expect.objectContaining({ reason: 'unsupported' }),
-  )
+  for (const read of [
+    () => Lowered.remove(partial, 7),
+    () => Lowered.replace(partial, 7, c),
+    () => Lowered.pinned(partial, 7),
+    () => Lowered.rekeyed(partial, [b]),
+  ])
+    expect(read).toThrow(expect.objectContaining({ reason: 'unsupported' }))
   expect(withOp.evaluate([partial, 0, c])).toMatchObject({
     reason: 'unsupported',
   })

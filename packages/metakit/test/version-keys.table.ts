@@ -466,6 +466,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Expression literals still copy caller data once. Array indices are already canonical decimal strings, and number interpolation names both signs of zero as 0.',
       },
+      {
+        version: '30',
+        hash: 'f3dfe2d80f9fc3f0cf55af649fcc1923515663103ca7e150c54036f9ff34344c',
+        unchanged:
+          'Evaluation already kept the source when unchanged, returned filtered rows for explicit entries and rebuilt derived keys. The page now shares that last choice.',
+      },
     ],
   },
   {
@@ -1497,6 +1503,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A literal still supplies the same node and value to the solver. Only the route to the constructor changed.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '96b50668b0326260cd355f76c544c53d3582cb4bd9cfc11f737cf1f86e915f85',
+        unchanged:
+          'The shared fold result preserves the existing evaluation rules. No formula or admission changed.',
+      },
     ],
   },
   {
@@ -2180,6 +2192,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b173757936bdcb6c066269d22a9a9cbba6e2d3ee7c54c55012f2522cdd262d66',
         unchanged:
           'The literal node and its serialized value are unchanged. No page code is emitted for the construction check.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@18 metakit/lowered-structured@2 4',
+        hash: '39ba8562d7900d8b4a1c856d07052e4030624a1b057925d3df1ed5486d386312',
       },
     ],
   },
@@ -2908,6 +2924,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL lowerer receives the same frozen values and labels. Public expression literals still exclude instances.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'ff3e6ee94ff4a4bac8ed14ac07b4e8d19e0cedc89d35b5af13463f88ce2094c0',
+        unchanged:
+          'The fold result is unchanged in evaluation, and the page reader is outside SQL lowering.',
+      },
     ],
   },
   {
@@ -3329,6 +3351,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b618074e852e46bf102aa736e465b7f324269e3909195b5357af88793b08db91',
         unchanged:
           'Rewrites receive the same literal nodes. A hand-built literal still preserves the identity of a field carrying a hold.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '04262b085c945b4a2c2ff7ee77d3fa82d9350899ba0f8cb9d64836ce1ff4dfe1',
+        unchanged:
+          'The page reader changes no term, traversal or rewrite. The evaluator still returns rows for filtered entries.',
       },
     ],
   },
@@ -3935,6 +3963,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5687426146916fc50c06aae5a77f9302e22d8b19abdf669865c11dea49bcbce2',
         unchanged:
           'The constructor still preserves the original field tuple on internal nodes. No field hold has changed.',
+      },
+      {
+        version: '2',
+        hash: 'f031145a9c17049c57137eb821200f1ad47329a564c5e3260b885dc3020da8fb',
+        unchanged:
+          'Held table removals on the page now retain the declaration. No write check or interpreter transition changed.',
       },
     ],
   },

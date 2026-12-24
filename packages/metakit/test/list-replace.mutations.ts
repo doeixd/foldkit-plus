@@ -1,6 +1,28 @@
 const tests = ['packages/metakit/test/list-replace.test.ts']
 export default [
   {
+    name: 'a held list loses its declaration on removal',
+    edits: [
+      {
+        file: '../src/loweredRows.ts',
+        find: "if (reader?.kind === 'held') return reader.remove(list, key)",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  ...['pinned', 'remove', 'rekeyed'].map(at => ({
+    name: at + ' accepts a partial list',
+    edits: [
+      {
+        file: '../src/loweredRows.ts',
+        find: "requireWhole(list, '" + at + "')",
+        replace: '',
+      },
+    ],
+    tests,
+  })),
+  {
     name: 'position writes always edit the first row',
     edits: [
       {
@@ -65,7 +87,7 @@ export default [
     edits: [
       {
         file: '../src/loweredRows.ts',
-        find: "if (isPart(list)) throw new Refusal('unsupported', 'replace', PARTIAL_LIST)",
+        find: "requireWhole(list, 'replace')",
         replace: '',
       },
     ],

@@ -4,7 +4,7 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
-import { isPart, isTable, readerOf } from '../loweredTable.js'
+import { foldedRows, isPart, isTable, readerOf } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
@@ -24,8 +24,7 @@ export const foldList = (
   if (!isTable(source) || !Array.isArray(result)) return result
   if (result === elements) return source
   const reader = readerOf(source)!
-  if (reader.kind === 'entries') return result
-  return editTable(reader, () => reader.rebuild(source, result))
+  return editTable(reader, () => foldedRows(reader, source, result))
 }
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */

@@ -58,7 +58,12 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
  */
 export type TableReader = TableOperations &
   (
-    | { readonly kind: 'table' | 'held' }
+    | { readonly kind: 'table' }
+    | {
+        readonly kind: 'held'
+        /** A held list owns its list declaration as well as the tree. */
+        readonly remove: (table: KeyedTable, key: unknown) => KeyedTable
+      }
     | {
         readonly kind: 'entries'
         /** Carry each entry's key with its row through a permutation. */
@@ -169,6 +174,16 @@ export const madeByKeyBy = /* @__PURE__ */ marks() // state: a fact of a key fix
  */
 export const readerOf = (value: unknown): TableReader | undefined =>
   typeof value === 'object' && value !== null ? vouched.get(value) : undefined
+
+/** A fold returns rows without positions, so only a derived key can be rebuilt. */
+export const foldedRows = (
+  reader: TableReader,
+  source: KeyedTable,
+  result: ReadonlyArray<unknown>,
+) => {
+  if (reader.kind === 'entries') return result
+  return reader.rebuild(source, result)
+}
 
 /** A table label alone does not prove that its index reads this field. */
 export const indexedByField = (table: KeyedTable, field: string): boolean => {

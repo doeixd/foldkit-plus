@@ -14,7 +14,7 @@ export default [
   change(
     'a filtered list loses its index',
     'ops/rows',
-    'return editTable(reader, () => reader.rebuild(source, result))',
+    'return editTable(reader, () => foldedRows(reader, source, result))',
     'return result',
   ),
   change(
