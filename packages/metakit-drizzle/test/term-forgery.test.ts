@@ -139,7 +139,6 @@ it('refuses a value given where only a term belongs, before any of it is read', 
     () => Expr.reads(claim),
     () => Expr.match(claim as unknown as Expr.Expr<unknown, 'a'>, { a: 1 }),
     () => Expr.lift(Path.root<{ readonly row: typeof Row.Type }>(), claim),
-    () => Expr.lift(claim as unknown as Path.Path<unknown, { readonly s: typeof Every.Type }>, s.n),
     () => Compile.expr(claim),
     () => Effect.runSync(Interpreter.prepare(claim)),
     () => Language.readiness(claim, { _tag: 'portable' }),
@@ -164,6 +163,7 @@ it('refuses a value given where only a term belongs, before any of it is read', 
   ]
   for (const read of readers) expect(read, String(read)).toThrow(NAMED)
   const paths: ReadonlyArray<() => unknown> = [
+    () => Expr.lift(claim as unknown as Path.Path<unknown, { readonly s: typeof Every.Type }>, s.n),
     () => Path.compose(claim as unknown as Path.Path<unknown, unknown>, Path.root()),
     () => Path.compose(Path.root(), claim as unknown as Path.Path<unknown, unknown>),
   ]
