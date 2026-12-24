@@ -16,7 +16,7 @@ import { astFitsTarget } from '../src/passes/shapeKind.js'
 import { NothingStood } from '../src/placeBefore.js'
 import { sameWriteHoldsOpt } from '../src/sameDuties.js'
 import { readFieldHold } from '../src/fieldHold.js'
-import { attachFieldHold, HoldPlan, makeWriteHolds } from '../src/writeHolds.js'
+import { agreedHoldPlan, attachFieldHold, HoldPlan, makeWriteHolds } from '../src/writeHolds.js'
 import { holdCompatible } from '../src/writeHoldsJoin.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
@@ -26,20 +26,29 @@ const tagged = (zero: number) =>
     Schema.Struct({ _tag: Schema.Literal(1), y: Schema.Int }),
   ])
 
-describe('two plans of a union are one only where its tags are', () => {
+describe('union selection and descriptor identity', () => {
   const [negative, positive] = [-0, 0].map(zero =>
     Option.getOrThrow(writePlanOf(tagged(zero).ast, [])),
   )
 
-  it('since each stores a value of its own tag', () => {
-    const value = { _tag: 0, x: null }
-    expect(negative!.writeHolds.hold(value, NothingStood)).toEqual(value)
-    expect(positive!.writeHolds.hold(value, NothingStood)).toEqual({ _tag: 0, x: Option.none() })
+  it('selects either sign of zero without erasing the sign in the plan', () => {
+    for (const tag of [-0, 0]) {
+      const value = { _tag: tag, x: null }
+      for (const compiled of [negative!, positive!]) {
+        expect(compiled.writeHolds.hold(value, NothingStood)).toEqual({
+          _tag: tag,
+          x: Option.none(),
+        })
+      }
+    }
+    expect(agreedHoldPlan([Option.some(negative!.plan), Option.some(positive!.plan)])).toEqual(
+      Option.none(),
+    )
     expect(sameWriteHoldsOpt(negative!.writeHolds, positive!.writeHolds)).toBe(false)
     expect(sameWriteHoldsOpt(negative!.writeHolds, negative!.writeHolds)).toBe(true)
   })
 
-  it('and so where the variant chooses', () => {
+  it('keeps the tag in a variant-specific descriptor', () => {
     const by = (zero: number) =>
       makeWriteHolds(
         HoldPlan.ByVariant({
@@ -51,7 +60,7 @@ describe('two plans of a union are one only where its tags are', () => {
     expect(sameWriteHoldsOpt(by(-0), by(0))).toBe(false)
   })
 
-  it('and to the field of a record held by one of them', () => {
+  it('keeps the tag in a record field descriptor', () => {
     const { plan } = negative!
     const hold = readFieldHold(attachFieldHold('u', false, false, Option.some(plan)))!
     expect([holdCompatible(hold, tagged(-0).ast), holdCompatible(hold, tagged(0).ast)]).toEqual([

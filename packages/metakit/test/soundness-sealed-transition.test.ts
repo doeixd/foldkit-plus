@@ -501,10 +501,11 @@ const loadedAsking = async <S, I>(
 describe('what a loaded write must find in the state stays beside what the Schema asks', () => {
   const NoInput = Schema.Struct({})
 
-  it('where the two differ in the sign of a zero', async () => {
+  it('matches both signs of zero but still enforces a loaded restriction', async () => {
     const Tagged = Schema.Union([
       Schema.Struct({ _tag: Schema.Literal(0), x: Schema.Int }),
-      Schema.Struct({ _tag: Schema.Literal(1), y: Schema.Int }),
+      Schema.Struct({ _tag: Schema.Literal(1), x: Schema.Int }),
+      Schema.Struct({ _tag: Schema.Literal(2), y: Schema.Int }),
     ])
     const loaded = await loadedAsking(
       Transition.make({
@@ -519,13 +520,18 @@ describe('what a loaded write must find in the state stays beside what the Schem
       // cast: the Schema of another state is what is asked about
       stateSchema: Option.some(Tagged as unknown as Schema.Codec<{ _tag: number; x: number }>),
     })
-    for (const step of [loaded, beside])
+    for (const step of [loaded, beside]) {
+      expect(Result.getOrThrow(Transition.step(step, { _tag: 0, x: 1 }, {})).state).toEqual({
+        _tag: 0,
+        x: 42,
+      })
       expect(
         Option.map(
-          Result.getFailure(Transition.step(step, { _tag: 0, x: 1 }, {})),
+          Result.getFailure(Transition.step(step, { _tag: 1, x: 1 }, {})),
           ({ why }) => why._tag,
         ),
       ).toEqual(Option.some('Unwritable'))
+    }
   })
 
   it('and a definition whose write keeps two tags is refused', async () => {

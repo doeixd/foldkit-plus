@@ -14,6 +14,12 @@ const each = (
 
 export default [
   each(
+    'a loaded permission relies on the sign of zero',
+    'writeStepChecks',
+    'matchesTag(tag, variant)',
+    'Object.is(tag, variant)',
+  ),
+  each(
     'a concrete path compares a star as a footprint wildcard',
     'pathSegments',
     'if (prefix[at] !== target[at]) return false',

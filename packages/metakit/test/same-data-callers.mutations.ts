@@ -14,6 +14,12 @@ const each = (
 
 export default [
   each(
+    'union selection distinguishes the sign of zero',
+    'writeHolds',
+    'matchesTag(each, currentTag))\n      if (matched === undefined)',
+    'Object.is(each, currentTag))\n      if (matched === undefined)',
+  ),
+  each(
     'two hold plans are compared as text',
     'writeHolds',
     '!sameData(describeHoldPlan(candidate, refs), firstDesc)',
