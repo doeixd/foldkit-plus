@@ -8,7 +8,7 @@
  */
 import { Data, Option, Result } from 'effect'
 import { refName } from './artifactOpRef.js'
-import type { ArtifactEntry, PortableLiteral } from './artifactSchema.js'
+import type { ArtifactEntry } from './artifactSchema.js'
 import type { PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
 import {
   entryOf,
@@ -19,6 +19,7 @@ import {
 import { listedChecks, listedForms, listedOwners } from './listedChecks.js'
 import { absenceHold, keepsOf } from './loadedStages.js'
 import * as Node from './node.js'
+import { scalar } from './nodeTree.js'
 import { wrap } from './ops/core.js'
 import { isLiteralPrefix } from './pathSegments.js'
 import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
@@ -140,23 +141,16 @@ type Builders = {
   ) => Result.Result<Node.Node, MissingOperator>
 }
 
-const cloneLiteral = (value: PortableLiteral): PortableLiteral => {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return Object.freeze(value.map(cloneLiteral))
-  const out: Record<string, PortableLiteral> = {}
-  for (const key of Object.keys(value)) {
-    Object.defineProperty(out, key, {
-      value: cloneLiteral((value as Readonly<Record<string, PortableLiteral>>)[key]!),
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    })
-  }
-  return Object.freeze(out)
-}
-
 const builders: Builders = {
-  Lit: ({ value }) => Result.succeed(Node.Lit({ value: cloneLiteral(value) })),
+  Lit: ({ value }, _at, _operator, index) => {
+    // Every bundle profile admits only scalar literals, even though artifacts can hold records.
+    if (value !== null && typeof value === 'object')
+      throw new MalformedDefinition({
+        at: ['bundle', 'nodes', index, 'value'],
+        detail: 'a bundle literal must be a scalar',
+      })
+    return Result.succeed(scalar(value))
+  },
   // A trusted step reads a path by its segments and the forms the bundle carries; no Schema is needed.
   Path: ({ segments, forms }, _at, _operator, index) =>
     Result.succeed(
@@ -190,7 +184,8 @@ const builders: Builders = {
  * `MissingAdmission` where `definition.keeps` is empty or no list, or `accepts` holds no
  * list of checks of the input or the supplied values, `MissingOperator`
  * naming the first operator its table calls that `operators` lacks, and
- * `MalformedDefinition`, naming the place, for a path that leaves out how a position is read and for a node, a check, a rule or a record of a write tagged as none
+ * `MalformedDefinition`, naming the place, for a list or record literal, a path that leaves out
+ * how a position is read, or a node, check, rule or record of a write tagged as none
  * this version knows, such as one a newer version wrote. Nothing else is
  * decoded and no Schema is read: the definition's records (each write's
  * `absence`, `accepts`, and `keeps`) are believed, which is right for one this

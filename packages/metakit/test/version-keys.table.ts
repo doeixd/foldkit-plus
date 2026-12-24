@@ -1566,6 +1566,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A literal and a general wrapper keep the same term key. The proof encoding and evaluation of terms are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '63abfc461cf0f14243842b6ff947c3b41b682d3ec3e64db33bab2a2e0f6eb7c8',
+        unchanged:
+          'Fixed-scale codecs call the BigDecimal arm directly with the same normalized scale. They produce the same units and refusals. No solver rule changed.',
+      },
     ],
   },
   {
@@ -3059,6 +3065,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The literal key reader and the shared operation diagnostic change no SQL translation.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '44d23409ac10385798921d313ae9d36447362a934c6948054a8dc3220a23ea1b',
+        unchanged:
+          'The fixed-scale encoder still uses the same exact safe integer units. No SQL operation or type changed.',
+      },
     ],
   },
   {
@@ -4145,6 +4157,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2',
         hash: 'f809522cebd7c17a0b7f347ca3118d22783fd5928c578929c45d4f50921b968f',
         unchanged: 'The expression wrapper changes neither the write plan nor its checks.',
+      },
+      {
+        version: '2',
+        hash: 'decad0cfca176deed2970189c16d4be8ebd0e2204197180ef912c68e942780d5',
+        unchanged:
+          'The decimal reader was exported without changing its body. Neither the accepted held forms nor the write checks changed.',
       },
     ],
   },

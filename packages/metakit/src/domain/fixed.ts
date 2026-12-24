@@ -18,7 +18,7 @@ import {
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
 import { scalarCall, scalarNode, type ExprInput } from '../ops/core.js'
-import { HeldForm, readHeldValue } from '../heldForms.js'
+import { readBigDecimal } from '../heldForms.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
 import * as Num from '../ops/num.js'
@@ -229,14 +229,14 @@ export const fromBigDecimalCodec = (
   const annotations = { [DOMAIN_ANNOTATION_KEY]: meta } as Schema.Annotations.Annotations
   const encoded = Schema.Int.annotate(annotations)
   const decoded = Schema.BigDecimal.annotate(annotations)
-  const heldForm = HeldForm.BigDecimal({ scale: Option.some(normalizedScale) })
+  const declaredScale = Option.some(normalizedScale)
   return encoded.pipe(
     Schema.decodeTo(
       decoded,
       SchemaTransformation.transformEffect({
         decode: units => Effect.succeed(BigDecimal.make(BigInt(units), normalizedScale)),
         encode: value => {
-          const res = readHeldValue(heldForm, value)
+          const res = readBigDecimal(declaredScale, value)
           if (Result.isFailure(res)) {
             return Effect.fail(
               new SchemaIssue.InvalidValue(
@@ -245,7 +245,7 @@ export const fromBigDecimalCodec = (
               ),
             )
           }
-          return Effect.succeed(res.success as number)
+          return Effect.succeed(res.success)
         },
       }),
     ),

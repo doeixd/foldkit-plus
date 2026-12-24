@@ -1,8 +1,8 @@
 import { BigDecimal, Effect, Option, Result, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
-import { Expr, Num, Ord, Path, Verdict } from '@doeixd/metakit'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { Expr, Node, Num, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { HeldForm, heldFormOf, readHeldValue } from '@doeixd/metakit/build'
+import { HeldForm, heldFormOf, readBigDecimal, readHeldValue } from '@doeixd/metakit/build'
 import { Decimal, Domain, Money } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
@@ -49,6 +49,9 @@ describe('Decimal.fromBigDecimal and Money.fromBigDecimal', () => {
 
     for (const [label, schema, input, expectedUnits, expectedScale] of cases) {
       const bd = BigDecimal.fromStringUnsafe(input)
+      const units = readBigDecimal(Option.some(expectedScale), bd)
+      expectTypeOf(units).toEqualTypeOf<Result.Result<number, Node.Refusal>>()
+      expect(units, label).toEqual(Result.succeed(expectedUnits))
       const encoded = Schema.encodeSync(schema)(bd)
       expect(encoded, `${label} encode`).toBe(expectedUnits)
       expect(Object.is(encoded, -0), `${label} not -0`).toBe(false)

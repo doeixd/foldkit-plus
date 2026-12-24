@@ -39,7 +39,7 @@
  */
 export { absenceOf, type AbsenceForms, type AbsenceInfo } from './absence.js'
 export { mayHold, nullWriteOf, takenForms, type MayHold, type NullWritePolicy } from './mayHold.js'
-export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
+export { HeldForm, heldFormOf, readBigDecimal, readHeldValue } from './heldForms.js'
 export {
   checkKindOfId,
   CheckMeaning,

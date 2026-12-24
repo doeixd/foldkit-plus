@@ -12,9 +12,9 @@ export default [
     edits: [
       {
         file: '../src/domain/fixed.ts',
-        find: '          const res = readHeldValue(heldForm, value)\n',
+        find: '          const res = readBigDecimal(declaredScale, value)\n',
         replace:
-          "          const res = readHeldValue(heldForm, BigDecimal.round(value, { scale: normalizedScale, mode: 'half-even' }))\n",
+          "          const res = readBigDecimal(declaredScale, BigDecimal.round(value, { scale: normalizedScale, mode: 'half-even' }))\n",
       },
     ],
     tests,

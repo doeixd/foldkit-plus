@@ -60,6 +60,28 @@ const agreesWithAdd = (
 }
 
 describe('a definition the build wrote', () => {
+  it('refuses non-scalar literals by position without reading their fields', async () => {
+    const written = structuredClone(await run(Artifact.encodeLoadable(Add, { profile })))
+    const index = written.bundle.nodes.findIndex(entry => entry._tag === 'Lit')
+    const entry = written.bundle.nodes[index]!
+    let reads = 0
+    const accessor = {
+      get field() {
+        reads++
+        return 1
+      },
+    }
+    for (const value of [{ x: 1 }, [2], Expr.lit(1), new Date(0), accessor]) {
+      Object.defineProperty(entry, 'value', { value })
+      const loaded = Interpreter.load(written, operators)
+      expect(Result.isFailure(loaded) && loaded.failure).toMatchObject({
+        _tag: 'MalformedDefinition',
+        at: ['bundle', 'nodes', index, 'value'],
+      })
+    }
+    expect(reads).toBe(0)
+  })
+
   it('loads with its operators and steps as the transition it came from', async () => {
     // As a build writes it into a module, and the page reads it back.
     const written = structuredClone(await run(Artifact.encodeLoadable(Add, { profile })))

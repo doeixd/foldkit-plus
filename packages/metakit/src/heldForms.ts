@@ -330,7 +330,8 @@ const readDuration = (value: unknown): Result.Result<number, Node.Refusal> => {
   })
 }
 
-const readBigDecimal = (
+/** Exact safe integer units at the declared scale. Refuses a missing scale or any need to round. */
+export const readBigDecimal = (
   scale: Option.Option<number>,
   value: unknown,
 ): Result.Result<number, Node.Refusal> => {

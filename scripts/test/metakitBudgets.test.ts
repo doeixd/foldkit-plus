@@ -1465,6 +1465,9 @@ const madeOperators = [
   'ops/coreOp',
 ]
 
+// Every bundle profile limits literals to scalars. A loader never copies a literal tree.
+const loadedOperators = madeOperators.filter(name => name !== 'literalValue')
+
 /**
  * 2026-12-22, row 305: what a page that steps asks of its caller's options. What runs a custom
  * operation is on its implementation, so such a page no longer holds `ops/foreignCall`; "a step
@@ -2007,7 +2010,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       // The loader checks variant ancestry with literal path segments.
       'pathSegments',
       ...madeTerms,
-      ...madeOperators,
+      ...loadedOperators,
       ...entering,
       ...stepping,
       'absent',
@@ -2093,7 +2096,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       // The loader checks variant ancestry with literal path segments.
       'pathSegments',
       ...madeTerms,
-      ...madeOperators,
+      ...loadedOperators,
       ...entering,
       ...stepping,
       'absent',

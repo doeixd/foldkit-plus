@@ -443,6 +443,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `partialListAt` | const | boundary: reader |
 | `pathReadOf` | const | boundary: reader |
 | `pinnedAt` | const | boundary: reader |
+| `readBigDecimal` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readForms` | const | boundary: reader |
 | `readHeld` | const | boundary: reader |

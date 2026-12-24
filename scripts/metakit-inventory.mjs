@@ -296,6 +296,7 @@ const kernelClasses = {
     readCheck: schemaChecks,
     readForms: reader,
     readHeld: reader,
+    readBigDecimal: reader,
     readHeldValue: reader,
     readSegment: reader,
     readSegments: reader,

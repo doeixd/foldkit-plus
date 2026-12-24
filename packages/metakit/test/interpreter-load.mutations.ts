@@ -9,6 +9,22 @@ const loadable = '../src/bundleLoadable.ts'
 
 export default [
   {
+    name: 'the loaded table accepts a record literal outside every bundle profile',
+    edits: [
+      {
+        file: load,
+        find: `    if (value !== null && typeof value === 'object')
+      throw new MalformedDefinition({
+        at: ['bundle', 'nodes', index, 'value'],
+        detail: 'a bundle literal must be a scalar',
+      })`,
+        replace:
+          "    if (value !== null && typeof value === 'object') return Result.succeed(Node.Lit({ value }))",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an operator the load was not given is taken from those it was',
     edits: [
       {
