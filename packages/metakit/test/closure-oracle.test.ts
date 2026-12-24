@@ -7,7 +7,14 @@ import { Arr, Eq, Expr, Num, Opt, Path, Transition } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Account, AccountMachine } from './support/accountMachine.js'
 import * as M from './support/closureMachines.js'
-import { captured, closed, coarsest, sampled, type Request } from './support/closureOracle.js'
+import {
+  captured,
+  change,
+  closed,
+  coarsest,
+  sampled,
+  type Request,
+} from './support/closureOracle.js'
 
 type AccountState = typeof Account.Type
 const { Withdraw, Freeze } = AccountMachine.transitions
@@ -277,17 +284,42 @@ describe('closure oracle: what tells two states apart', () => {
 
   it('reads a supplied value once and replays it for both states', () => {
     let reads = 0
-    const stamp = captured(
-      'Stamp',
-      () => ({ now: ++reads }),
-      (state: typeof M.Clock.Type, supplied) => Transition.step(M.Stamp, state, {}, supplied),
-    )
+    let calls = 0
+    const stamp = captured('Stamp', M.Stamp, {}, () => {
+      calls++
+      return new Proxy(
+        { now: 0 },
+        {
+          getOwnPropertyDescriptor: (target, key) =>
+            key === 'now'
+              ? { ...Reflect.getOwnPropertyDescriptor(target, key), value: ++reads }
+              : Reflect.getOwnPropertyDescriptor(target, key),
+        },
+      )
+    })
     const result = closed([{ on: false }, { on: true }], [stamp], {
       shows: nothing,
       retained: nothing,
     })
     expect(result.answer).toBe('closed')
+    expect(calls).toBe(1)
     expect(reads).toBe(1)
+  })
+
+  it('compares and refines the same steps that checked the successors', () => {
+    let steps = 0
+    const counted = requests.map(({ name, step }): Request<AccountState> => ({
+      name,
+      step: state => {
+        steps++
+        return step(state)
+      },
+    }))
+    expect(closed(accounts, counted, { shows: shown, retained: predicting })).toMatchObject({
+      answer: 'closed',
+      needed: Option.some(6),
+    })
+    expect(steps).toBe(36)
   })
 
   it('is closed over a branch that reads a hidden field to no effect, which the footprint lists', () => {
@@ -398,13 +430,13 @@ describe('closure oracle: a count badge', () => {
   })
 
   it('is closed under a change that carries the row before', () => {
-    const message = ({ ids }: State) => ({ id: 7, before: ids.includes(7) ? { id: 7 } : null })
-    const change = {
-      name: 'Deleted(7)',
-      message,
-      step: (state: State) => Transition.step(M.Deleted, state, message(state)),
-    }
-    const result = closed(states, [change], question)
+    let sent = 0
+    const deleted = change('Deleted(7)', M.Deleted, ({ ids }) => {
+      sent++
+      return { id: 7, before: ids.includes(7) ? { id: 7 } : null }
+    })
+    const result = closed(states, [deleted], question)
+    expect(sent).toBe(states.length)
     expect(result).toMatchObject({ answer: 'closed', needed: Option.none() })
     // Pairs of equal count hearing the same message exist, so this is not vacuous.
     expect(result).toHaveProperty('compared', 2)

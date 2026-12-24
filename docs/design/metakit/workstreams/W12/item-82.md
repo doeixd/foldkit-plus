@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 82". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-21).** In progress. Part (a) is built (`f65990e42`; `test/closure-oracle.test.ts`, 23 tests; `closure-oracle.mutations.ts`, 25 of 25 killed). Its bout review is owed. Parts (b) and (c) are not started. Added by the review of `#925` ([report](../../probes/rfc-review-925-2026-12-21.md)). Decided in [row 300](../../decisions/300.md). Part (b) waits on a design review and the stage 1 gate.
+**Status (2026-12-23).** Part (a) is built and reviewed. Review of `f65990e42` found that the supplier ran once but its object stayed live. State-dependent messages and steps could also be recomputed during comparison. The finite oracle now admits valid schema-backed inputs and supplied values once and uses one table of observations for walking, comparing and refining. The omitted-request mutation now reaches the intended count assertion. All 24 tests passed and all 27 mutations were killed. Parts (b) and (c) are not started. Added by the review of `#925` ([report](../../probes/rfc-review-925-2026-12-21.md)). Decided in [row 300](../../decisions/300.md). Part (b) waits on a design review and the stage 1 gate.
 
 **Found by part (a), for (b)'s design.** A path reads a missing key and a null alike, so a representation made of paths cannot tell them apart; the step can, where the record holding the key is emitted or kept whole. And a message that carries the row before depends on the state it is sent in, so two states are compared only where their messages are equal; for such requests the pairs do not form groups, and the count of groups needed is unknown.
 

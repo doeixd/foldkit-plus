@@ -7,9 +7,9 @@
  * imports no `temporal` module. The kernel's equality has no hash key and an
  * enumerated set is tens of states, so it looks states up pairwise.
  */
-import { Option, Result } from 'effect'
-import type { Transition } from '@doeixd/metakit'
-import { sameAnswer } from '@doeixd/metakit/build'
+import { Option, Result, Schema } from 'effect'
+import { Transition } from '@doeixd/metakit'
+import { admission, sameAnswer } from '@doeixd/metakit/build'
 
 type Stepped<State> = Result.Result<Transition.StepResult<State, unknown>, Transition.Refused>
 
@@ -24,23 +24,49 @@ export interface Request<State> {
  * change carrying the row before). A consumer holding two states tells them
  * apart by it where the two messages differ.
  */
-export interface Change<State> extends Request<State> {
-  readonly message: (state: State) => unknown
+interface Change<State> {
+  readonly name: string
+  readonly send: (state: State) => {
+    readonly message: Option.Option<unknown>
+    readonly stepped: Stepped<State>
+  }
 }
 
-type Fixed<State> = Request<State> & { readonly message?: never }
+// Admission returns an untyped snapshot. Narrow only that copy with the
+// transition's own Schema, never the caller's value.
+const checked = <A>(
+  schema: Option.Option<Schema.Codec<A, unknown, unknown, unknown>>,
+  admitted: Result.Result<unknown, Transition.Refused>,
+): A => {
+  const copy = Result.getOrThrow(admitted)
+  if (!Schema.is(Option.getOrThrow(schema))(copy))
+    throw new Error('admitted value disagrees with its Schema')
+  return copy
+}
 
-const isFixed = <State>(request: Request<State> | Change<State>): request is Fixed<State> =>
-  !('message' in request)
+/** Compare the very message that the step received. */
+export const change = <State, Input, Emit>(
+  name: string,
+  transition: Transition.Transition<State, Input, Emit>,
+  produce: (state: State) => NoInfer<Input>,
+): Change<State> => ({
+  name,
+  send: state => {
+    const message = checked(transition.inputSchema, admission(transition, 'Input', produce(state)))
+    return { message: Option.some(message), stepped: Transition.step(transition, state, message) }
+  },
+})
 
 /** A request whose supplied value is read here, once, and handed to every run. */
-export const captured = <State, Value>(
+export const captured = <State, Input, Emit, Supplied>(
   name: string,
-  supply: () => Value,
-  step: (state: State, supplied: Value) => Stepped<State>,
+  transition: Transition.Transition<State, Input, Emit, Supplied>,
+  input: NoInfer<Input>,
+  supply: () => NoInfer<Supplied>,
 ): Request<State> => {
-  const supplied = supply()
-  return { name, step: state => step(state, supplied) }
+  const message = checked(transition.inputSchema, admission(transition, 'Input', input))
+  const supplied = checked(transition.suppliedSchema, admission(transition, 'Supplied', supply()))
+  return { name, step: state => Transition.step(transition, state, message, supplied) }
 }
 
 /** What the consumer shows and what it keeps, both of one state. */
@@ -101,23 +127,29 @@ const group = (values: ReadonlyArray<unknown>): ReadonlyArray<number> => {
 }
 
 /**
- * Every request stepped once from every state. An accepted successor that is
- * not among the states would leave the answer about part of the machine, so it
- * throws.
+ * Every request stepped once from every state. Only a sample can have
+ * accepted successors outside the enumeration.
  */
-const walk = <State>(states: ReadonlyArray<State>, requests: ReadonlyArray<Request<State>>) => {
+const walk = <State>(
+  states: ReadonlyArray<State>,
+  requests: ReadonlyArray<Request<State> | Change<State>>,
+  scope: 'complete' | 'sample',
+) => {
   let steps = 0
   const table = states.map((state, at) =>
     requests.map(request => {
-      const stepped = request.step(state)
+      const { message, stepped } =
+        'send' in request
+          ? request.send(state)
+          : { message: Option.none(), stepped: request.step(state) }
       steps++
-      if (Result.isFailure(stepped)) return { stepped, next: at }
+      if (Result.isFailure(stepped)) return { message, stepped, next: at }
       const next = states.findIndex(each => sameAnswer(each, stepped.success.state))
-      if (next < 0)
+      if (scope === 'complete' && next < 0)
         throw new Error(
           `${request.name} from ${JSON.stringify(state)} leaves the set of states: ${JSON.stringify(stepped.success.state)}`,
         )
-      return { stepped, next }
+      return { message, stepped, next }
     }),
   )
   return { table, steps }
@@ -129,10 +161,16 @@ const walk = <State>(states: ReadonlyArray<State>, requests: ReadonlyArray<Reque
  */
 export const coarsest = <State>(
   states: ReadonlyArray<State>,
-  requests: ReadonlyArray<Fixed<State>>,
+  requests: ReadonlyArray<Request<State>>,
   observe: (state: State) => unknown,
+) => refine(states, requests, observe, walk(states, requests, 'complete'))
+
+const refine = <State>(
+  states: ReadonlyArray<State>,
+  requests: ReadonlyArray<Request<State>>,
+  observe: (state: State) => unknown,
+  { table, steps }: ReturnType<typeof walk<State>>,
 ) => {
-  const { table, steps } = walk(states, requests)
   let classes = group(states.map(observe))
   const counts = [new Set(classes).size]
   const traces = new Map<string, ReadonlyArray<string>>()
@@ -185,23 +223,26 @@ const firstPair = <State>(
   states: ReadonlyArray<State>,
   requests: ReadonlyArray<Request<State> | Change<State>>,
   { shows, retained }: Question<State>,
+  { table }: ReturnType<typeof walk<State>>,
 ): { readonly found: Option.Option<Refutation<State>>; readonly compared: number } => {
   const sameRetained = (a: State, b: State) => sameAnswer(retained(a), retained(b))
   let compared = 0
   for (const [at, left] of states.entries())
-    for (const right of states.slice(at + 1)) {
+    for (let other = at + 1; other < states.length; other++) {
+      const right = states[other]!
       if (!sameRetained(left, right)) continue
       if (!sameAnswer(shows(left), shows(right)))
         return {
           found: Option.some({ answer: 'refuted', because: 'shows', left, right }),
           compared,
         }
-      for (const request of requests) {
+      for (const [r, request] of requests.entries()) {
+        const a = table[at]![r]!
+        const b = table[other]![r]!
         // Two different messages are two different things to have heard.
-        if ('message' in request && !sameAnswer(request.message(left), request.message(right)))
-          continue
+        if ('send' in request && !sameAnswer(a.message, b.message)) continue
         compared++
-        if (differs(request.step(left), request.step(right), sameRetained))
+        if (differs(a.stepped, b.stepped, sameRetained))
           return {
             found: Option.some({
               answer: 'refuted',
@@ -227,12 +268,12 @@ export const closed = <State>(
   requests: ReadonlyArray<Request<State> | Change<State>>,
   question: Question<State>,
 ) => {
-  walk(states, requests)
-  const { found, compared } = firstPair(states, requests, question)
+  const walked = walk(states, requests, 'complete')
+  const { found, compared } = firstPair(states, requests, question, walked)
   if (Option.isSome(found)) return found.value
   const groups = new Set(group(states.map(question.retained))).size
-  const needed = requests.every(isFixed)
-    ? Option.some(coarsest(states, requests, question.shows).counts.at(-1)!)
+  const needed = requests.every(request => 'step' in request)
+    ? Option.some(refine(states, requests, question.shows, walked).counts.at(-1)!)
     : Option.none()
   return {
     answer: 'closed' as const,
@@ -252,7 +293,12 @@ export const sampled = <State>(
   requests: ReadonlyArray<Request<State> | Change<State>>,
   question: Question<State>,
 ) => {
-  const { found, compared } = firstPair(sample, requests, question)
+  const { found, compared } = firstPair(
+    sample,
+    requests,
+    question,
+    walk(sample, requests, 'sample'),
+  )
   return Option.getOrElse(found, () => ({
     answer: 'unknown' as const,
     because: 'sampled' as const,

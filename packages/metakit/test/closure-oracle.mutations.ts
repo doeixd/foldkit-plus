@@ -17,9 +17,9 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   mutation(
     'a request is left out of the walk',
-    oracle,
-    'requests.map(request => {',
-    'requests.slice(0, 2).map(request => {',
+    test,
+    'const result = coarsest(accounts, requests, shown)',
+    'const result = coarsest(accounts, requests.slice(0, 2), shown)',
   ),
   mutation(
     'the groups are not refined',
@@ -33,12 +33,12 @@ export default [
     'return !sameAnswer(a.failure.why, b.failure.why)',
     'return true',
   ),
-  mutation('a successor outside the states is kept', oracle, 'if (next < 0)\n', 'if (next < -1)\n'),
+  mutation('a successor outside the states is kept', oracle, '&& next < 0)', '&& next < -1)'),
   mutation(
     'successors are compared as whole states',
     oracle,
-    'differs(request.step(left), request.step(right), sameRetained)',
-    'differs(request.step(left), request.step(right), sameAnswer)',
+    'differs(a.stepped, b.stepped, sameRetained)',
+    'differs(a.stepped, b.stepped, sameAnswer)',
   ),
   mutation(
     'nothing is larger than needed',
@@ -107,10 +107,22 @@ export default [
     'apply: () => [],',
   ),
   mutation(
-    'a supplied value is read again for every run',
+    'a supplied object stays live across runs',
     oracle,
-    'return { name, step: state => step(state, supplied) }',
-    'return { name, step: state => step(state, supply()) }',
+    "checked(transition.suppliedSchema, admission(transition, 'Supplied', supply()))",
+    'supply()',
+  ),
+  mutation(
+    'refinement steps requests again instead of reading the checked table',
+    oracle,
+    'refine(states, requests, question.shows, walked)',
+    'coarsest(states, requests, question.shows)',
+  ),
+  mutation(
+    'a change produces a second message to step',
+    oracle,
+    'stepped: Transition.step(transition, state, message)',
+    'stepped: Transition.step(transition, state, produce(state))',
   ),
   mutation(
     'the hidden field matters to the branch',
@@ -157,7 +169,7 @@ export default [
   mutation(
     'a change’s message does not tell two states apart',
     oracle,
-    "if ('message' in request && !sameAnswer(request.message(left), request.message(right)))",
+    "if ('send' in request && !sameAnswer(a.message, b.message))",
     'if (false)',
   ),
 ]
