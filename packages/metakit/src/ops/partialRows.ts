@@ -8,9 +8,9 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import { isTable } from '../loweredTable.js'
+import { isPart, isTable } from '../loweredTable.js'
 import { readHeld } from '../nodeText.js'
-import { type HeldList, isHeldList, readable } from '../pathStore.js'
+import { type HeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
@@ -75,7 +75,7 @@ const partialListAt = (
   lookup: (path: Node.PathNode) => Option.Option<unknown>,
 ): Option.Option<HeldList> =>
   Node.$is('Path')(source) && source.bound === undefined
-    ? Option.filter(lookup(source), (value): value is HeldList => isHeldList(value) && !value.whole)
+    ? Option.filter(lookup(source), isPart)
     : Option.none()
 
 /**
@@ -141,11 +141,27 @@ export const partialRows = <T>(
         Related: () => Option.none(),
       })
     : Option.none()
+  // A fold whose test pins the key reads only the row at it, and a partial list holds that row or lacks it.
+  const pinned =
+    pinnable && Option.isSome(knownRows)
+      ? Option.map(
+          pinnedAt(rows, knownRows.value, node => reader.known(reader.judge(node, outer))),
+          ({ pin, key }) => ({ pin, row: knownRows.value.get(key) }),
+        )
+      : Option.none()
+  // The rows but the pinned one pass a negated pin, and a partial list lacks some.
+  if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()
+  // A pinned row the list lacks may sit among the rows it does not hold.
+  if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
     ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
         List: () =>
-          Option.map(knownRows, list => Elements.Held({ elements: list.toArray(), whole: false })),
+          Option.map(knownRows, list =>
+            Option.isSome(pinned)
+              ? Elements.Held({ elements: Option.toArray(pinned.value.row), whole: true })
+              : elementsOf(rows, list, true),
+          ),
         // The row may be known only in part: its related rows can be held all the same.
         Related: ({ of, relation }) => {
           if (!Node.$is('Path')(of)) return Option.none()
@@ -162,24 +178,7 @@ export const partialRows = <T>(
   // Narrowed, not matched: `$match` over a reader's own type does not unify to it.
   if (Elements.$is('Value')(held.value)) return reader.value(held.value.value)
   if (Elements.$is('Absent')(held.value)) return kept(true)
-  const listed = held.value
-  // A fold whose test pins the key reads only the row at it, and a partial list holds that row or lacks it.
-  const pinned =
-    pinnable && Option.isSome(knownRows)
-      ? Option.map(
-          pinnedAt(rows, knownRows.value, node => reader.known(reader.judge(node, outer))),
-          ({ pin, key }) => ({ pin, row: knownRows.value.get(key) }),
-        )
-      : Option.none()
-  // The rows but the pinned one pass a negated pin, and a partial list lacks some.
-  if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()
-  // A pinned row the list lacks may sit among the rows it does not hold.
-  if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()
-  const elements = Option.match(pinned, {
-    onNone: () => listed.elements,
-    onSome: ({ row }) => Option.toArray(row),
-  })
-  const whole = Option.isSome(pinned) || listed.whole
+  const { elements, whole } = held.value
   for (let index = 0; index < elements.length; index++) {
     if (!Object.hasOwn(elements, index)) return keptOpen()
   }

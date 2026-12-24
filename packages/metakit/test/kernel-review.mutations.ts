@@ -68,7 +68,7 @@ export default [
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
     'ops/partial.ts',
-    '  if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)',
+    '  if (rows !== undefined) return listWhole(rows, ast, open, reads)',
     '  if (rows !== undefined) return true',
     bothTests,
   ),

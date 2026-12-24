@@ -201,7 +201,8 @@ export const indexedByField = <Row>(
 export const isHeldList = (value: unknown): value is HeldList => readerOf(value)?.kind === 'held'
 
 /** Only a held list made here can represent the known rows of a longer list. */
-export const isPart = (value: unknown): boolean => isHeldList(value) && !value.whole
+export const isPart = (value: unknown): value is HeldList & { readonly whole: false } =>
+  isHeldList(value) && !value.whole
 
 type List = ReadonlyArray<unknown> | KeyedTable
 

@@ -26,6 +26,7 @@ import { withEach } from './foldScope.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
 import { putField } from './putField.js'
+import { isPart } from './loweredTable.js'
 import { isHeldList, readAt, type HeldList } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
@@ -243,12 +244,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
               ? sourceValue.value
               : undefined
             : Node.$is('Path')(sourceNode) && sourceNode.bound === undefined
-              ? Option.getOrUndefined(
-                  Option.filter(
-                    lookup(sourceNode),
-                    (value): value is HeldList => isHeldList(value) && !value.whole,
-                  ),
-                )
+              ? Option.getOrUndefined(Option.filter(lookup(sourceNode), isPart))
               : undefined
           if (heldList !== undefined) {
             const pin = heldList.pinOf(rows)

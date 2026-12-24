@@ -9,6 +9,17 @@ const test = 'packages/metakit/test/keyed-judge.test.ts'
 
 export default [
   {
+    name: 'pin eagerly materializes every known row',
+    edits: [
+      {
+        file: partial,
+        find: 'if (isPart(value)) return false',
+        replace: 'if (isPart(value)) { listRows(value); return false }',
+      },
+    ],
+    tests: [test],
+  },
+  {
     name: 'an edit turns a list of known rows into a whole list',
     edits: [
       {
@@ -37,7 +48,7 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: 'if (isHeldList(value) && !value.whole) {',
+        find: 'if (isPart(value)) {',
         replace: 'if (false) {',
       },
     ],
@@ -48,8 +59,8 @@ export default [
     edits: [
       {
         file: partialRows,
-        find: 'const whole = Option.isSome(pinned) || listed.whole',
-        replace: 'const whole = true',
+        find: 'const { elements, whole } = held.value',
+        replace: 'const elements = held.value.elements, whole = true',
       },
     ],
     tests: [test],
@@ -105,8 +116,8 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'return !isPart(value) && listWhole(rows, ast, open, reads)',
-        replace: 'return listWhole(rows, ast, open, reads)',
+        find: 'if (isPart(value)) return false',
+        replace: '',
       },
     ],
     tests: [test],

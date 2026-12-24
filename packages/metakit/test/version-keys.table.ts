@@ -478,6 +478,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the TypeScript field parameter of indexedByField changed in the evaluator. Its runtime comparison and the list readers are unchanged.',
       },
+      {
+        version: '30',
+        hash: 'eb4ebae66bdae36ba11726e01f63bae4a850fe054deb670deb1c2ccd53849ef6',
+        unchanged:
+          'Known-row folds now look up a pinned key before materializing the list. Missing and negated pins still stay open, and scans still use the same known rows.',
+      },
     ],
   },
   {
@@ -1521,6 +1527,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The partial-list guard moved between page runtime modules. No proof rule or model changed.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'a76614593d6f2ba219144e6fedfde416c4320eeb9d6c6df2c4c75998944fad58',
+        unchanged:
+          'The partial-list predicate is unchanged. A pinned lookup judges the same supplied row, and absent keys remain unknown.',
+      },
     ],
   },
   {
@@ -2216,6 +2228,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@3 4',
         hash: '872ce2add6fa40c88d2f07d25fc34294932f83574e38fadafb763a59790fe781',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@19 metakit/lowered-structured@3 4',
+        hash: '050edbddbc33a1574aac2715861271d1e4d19e258ca3605cb206d55b9222b43f',
+        unchanged:
+          'The partial-list refinement has the same runtime test. No generated code or page helper changed.',
       },
     ],
   },
@@ -2956,6 +2974,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The structured table checks apply only to the page runtime. SQL keys and row reads have not changed.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '8fe72aaff235c1625bbc695bd35dcb069070a45c4320429ea7607241a40bb323',
+        unchanged:
+          'The same list completeness check precedes partial evaluation. No SQL operation or translation changed.',
+      },
     ],
   },
   {
@@ -3389,6 +3413,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '208a949d6543cf6aebac9464928e5f0a5f63eb8c74408a320a7fa73e18075f29',
         unchanged:
           'The existing partial-list refusal now has one throwing helper. The new checks run after lowering, outside rewrites.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '933b1f2b183de86336dde547c11c31d8362b256fb77989d2f7831af8a15adb7f',
+        unchanged:
+          'The judge uses the same pin and preserves open terms. Only the timing of reading the remaining rows changed.',
       },
     ],
   },
@@ -4007,6 +4037,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '67858ff8e4518932436b2866f4fe8a01ac8603d2ef95ead81488e99e451aff69',
         unchanged:
           'The structured runtime admits only whole lists before editing. The static write checker has the same inputs and rules.',
+      },
+      {
+        version: '2',
+        hash: 'a3f644877cbdfd5634acf231529a27ab0643d321496172e8bae991bdf816fdb5',
+        unchanged:
+          'The shared partial-list predicate tests the same frozen reader and completeness bit. A write still refuses an incomplete input.',
       },
     ],
   },

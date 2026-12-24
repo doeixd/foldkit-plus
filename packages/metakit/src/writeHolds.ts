@@ -22,7 +22,7 @@ import { type FieldHoldMeta, heldField } from './fieldHold.js'
 import { literalValue } from './literalValue.js'
 import type { DeclaredKeys } from './holdPlanParts.js'
 import * as Node from './node.js'
-import { isTable, readerOf } from './loweredTable.js'
+import { isPart, isTable, readerOf } from './loweredTable.js'
 import { sameData } from './sameData.js'
 import { type HeldList, isHeldList, readable, readAt } from './pathStore.js'
 import {
@@ -382,7 +382,7 @@ const applyKeyedPlan = (
     if (Node.isRefusal(held)) return held
     return held === rows ? value : value.rebuild(held)
   }
-  if (isHeldList(value) && !value.whole) {
+  if (isPart(value)) {
     // Built again under the declared key it would read as every row there is.
     return new Node.Refusal({
       reason: 'unsupported',

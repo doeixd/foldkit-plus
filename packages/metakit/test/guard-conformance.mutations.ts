@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)',
-        replace: 'if (rows !== undefined) return listWhole(rows, ast, open, reads)',
+        find: 'if (isPart(value)) return false',
+        replace: '',
       },
     ],
     tests,

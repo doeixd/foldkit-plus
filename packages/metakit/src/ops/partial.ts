@@ -345,8 +345,9 @@ const objectWhole = (
     if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
     if (isEffectRedacted(value))
       return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
+    if (isPart(value)) return false
     const rows = listRows(value)
-    if (rows !== undefined) return !isPart(value) && listWhole(rows, ast, open, reads)
+    if (rows !== undefined) return listWhole(rows, ast, open, reads)
     if (value instanceof Set) {
       const elementAt = elementAsts(ast)
       for (const element of value) {

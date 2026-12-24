@@ -9,7 +9,8 @@
  * `pnpm mutate packages/metakit/test/keyed-judge.mutations.ts`
  */
 import { Option, Result, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as Tree from '../src/keyedTree.js'
 import { Arr, Bool, Eq, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { evalNode, Settled, settleNode } from '@doeixd/metakit/build'
 import * as Key from '@doeixd/metakit/key'
@@ -95,6 +96,21 @@ const draws = (seed: number) => {
 }
 
 describe('the judge over a partly known keyed list', () => {
+  it('answers a pinned count without materializing the partial list', () => {
+    const lines = Keyed.partial(Lines, [{ id: 'a', qty: 1, on: true }])
+    const input = { id: 'a', qty: 1 }
+    const count = Arr.count($.lines, pinned)
+    const columns = vi.spyOn(Tree, 'columnInto')
+    try {
+      expect(settleNode(count.node, { lines, input })).toEqual(Settled.Known({ value: 1 }))
+      expect(columns.mock.calls.length).toBe(0)
+      expect(lines.toArray()).toHaveLength(1)
+      expect(columns.mock.calls.length).toBeGreaterThan(0)
+    } finally {
+      columns.mockRestore()
+    }
+  })
+
   it('gives only answers every completion of the lacking rows gives', () => {
     const answered = new Map<string, { known: number; open: number }>()
     for (let seed = 1; seed <= 150; seed++) {
