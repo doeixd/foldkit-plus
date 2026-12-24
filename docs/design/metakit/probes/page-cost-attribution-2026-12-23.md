@@ -373,3 +373,81 @@ The other material cost is looking up an old row after the writer has closed a n
 | `keyedCartLowered/esbuild` | 54560 | 54954 | 394 | incremental admission branch |
 | `machine/rolldown` | 249833 | 250508 | 675 | matching prior rows |
 | `keyedStep/rolldown` | 257642 | 258325 | 683 | matching prior rows |
+
+## Record keys and partial reads
+
+Measured 2026-12-24 against the sizes at `3908823e1`. Units follow the preceding table. The maintainer approved budget changes with recorded reasons. These are the exact observed sizes. No module allowances change.
+
+Two failures require the extra work. A reader checked a property once and then consulted the caller again while projecting a nested table. An independent run with just the initial snapshot repair raised the Rolldown machine by 312 bytes. The final implementation shares the existing Option reader. A record writer combined all index signatures into one type even for keys covered by just one of them. This changed literal null to an Option and lost live Options in replay. Retaining each declaration and checking overlaps at construction accounts for most of the remaining increase. The shared plan also reaches scalar examples because they use the general Schema compiler.
+
+The standalone Rolldown step changes by 210 bytes. The general Rolldown step changes by 4178 bytes. The cold step changes by 1658 Brotli bytes. The journal entry changes by -914 Brotli bytes because it reuses the schema-aware replay implementation. Passing executable selectors on a page would move Schema work into the generated program. A page instead refuses an unsupported key-dependent plan by name.
+
+62 ceilings increase and 3 decrease. Unchanged ceilings retain the previous headroom or exact measurement. The last column names growing source modules before compression, so the figures do not add up to the Brotli delta.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 139334 | 140983 | 1649 | writeHoldsShape +5200, variantWrite +1006 |
+| `./abstract` | 103501 | 104735 | 1234 | writeHoldsShape +5196, writeHolds +704 |
+| `./domain` | 36305 | 36260 | -45 | shared module compression |
+| `./aggregates` | 32903 | 32989 | 86 | copyWalk +426, readOnce +55 |
+| `./aggregates/sql` | 62155 | 62248 | 93 | absenceWrite +175 |
+| `./artifact` | 116580 | 118284 | 1704 | writeHoldsShape +5198, variantWrite +1004 |
+| `./fn` | 59385 | 59463 | 78 | copyWalk +426, readOnce +55 |
+| `./machine` | 131229 | 133220 | 1991 | writeHoldsShape +5190, transitionObserveReplay +3886 |
+| `./history` | 175087 | 177054 | 1967 | writeHoldsShape +5208, transitionObserveReplay +3884 |
+| `./migration` | 69765 | 71273 | 1508 | writeHoldsShape +5176, writeHolds +702 |
+| `./interpreter` | 86473 | 86729 | 256 | copyWalk +426, partial +241 |
+| `./compile` | 86955 | 88440 | 1485 | writeHoldsShape +5190, writeHolds +704 |
+| `./compile/stored` | 96200 | 97435 | 1235 | writeHoldsShape +5194, writeHolds +704 |
+| `./lowered` | 25408 | 25546 | 138 | copyWalk +426, readOnce +55 |
+| `./lowered/observed` | 12426 | 12434 | 8 | loweredObservedTable +104, loweredObserved +40 |
+| `./vitest` | 80279 | 82130 | 1851 | writeHoldsShape +5178, transitionObservePlan +1626 |
+| `./graph` | 61647 | 61778 | 131 | copyWalk +426, partial +241 |
+| `./graph/prune` | 44053 | 44276 | 223 | copyWalk +426, partial +241 |
+| `./graph/readiness` | 71344 | 71577 | 233 | copyWalk +426, partial +241 |
+| `./policy` | 90156 | 91681 | 1525 | writeHoldsShape +5202, writeHolds +708 |
+| `./operation` | 48707 | 48786 | 79 | copyWalk +432, readOnce +55 |
+| `./syntax` | 93217 | 94900 | 1683 | writeHoldsShape +5194, writeHoldsRestCodec +764 |
+| `./pairs` | 103350 | 104645 | 1295 | writeHoldsShape +5180, writeHolds +702 |
+| `./temporal` | 169787 | 171380 | 1593 | writeHoldsShape +5208, transitionObservePlan +1626 |
+| `./tooling` | 95759 | 97090 | 1331 | writeHoldsShape +5190, writeHolds +704 |
+| `./tooling/verify` | 228319 | 230197 | 1878 | writeHoldsShape +5210, transitionObserveReplay +3878 |
+| `./sql` | 117968 | 119528 | 1560 | writeHoldsShape +5184, variantWrite +1000 |
+| `./sql/stored` | 138926 | 140580 | 1654 | writeHoldsShape +5198, variantWrite +1004 |
+| `./sql/writer` | 108919 | 110628 | 1709 | writeHoldsShape +5184, variantWrite +1000 |
+| `./prove` | 183104 | 184405 | 1301 | writeHoldsShape +5200, variantWrite +1002 |
+| `./conformance` | 293318 | 295260 | 1942 | writeHoldsShape +5204, transitionObserveReplay +3888 |
+| `./build` | 74184 | 75825 | 1641 | writeHoldsShape +5176, writeHolds +702 |
+| `./node` | 18752 | 18757 | 5 | shared module compression |
+| `./path` | 24373 | 26032 | 1659 | writeHoldsShape +5166, writeHolds +702 |
+| `./expr` | 67706 | 67838 | 132 | copyWalk +426, partial +241 |
+| `./transition` | 103643 | 105256 | 1613 | writeHoldsShape +5180, variantWrite +1004 |
+| `./eq` | 18559 | 18525 | -34 | shared module compression |
+| `./str` | 11678 | 11675 | -3 | shared module compression |
+| `./arr` | 59638 | 61012 | 1374 | writeHoldsShape +5180, writeHolds +702 |
+| `./change` | 68011 | 68199 | 188 | copyWalk +426, partial +241 |
+| `./kept` | 53470 | 53552 | 82 | copyWalk +426, readOnce +55 |
+| `./key` | 48197 | 49880 | 1683 | writeHoldsShape +5172, writeHolds +702 |
+| `./for` | 31128 | 32821 | 1693 | writeHoldsShape +5166, writeHolds +702 |
+| `./rec` | 42688 | 44136 | 1448 | writeHoldsShape +5162, writeHolds +704 |
+| `cold` | 67444 | 69102 | 1658 | record storage and first-read snapshot |
+| `share` | 42967 | 44625 | 1658 | record storage and first-read snapshot |
+| `compare/rolldown` | 45129 | 45337 | 208 | first-read snapshot |
+| `compare/esbuild` | 54099 | 54313 | 214 | first-read snapshot |
+| `step/rolldown` | 215567 | 219745 | 4178 | record storage and first-read snapshot |
+| `counter/rolldown` | 212114 | 216292 | 4178 | record storage and first-read snapshot |
+| `cart/rolldown` | 237900 | 242117 | 4217 | record storage and first-read snapshot |
+| `stepAlone/rolldown` | 51509 | 51719 | 210 | first-read snapshot |
+| `stepAlone/esbuild` | 60155 | 60365 | 210 | first-read snapshot |
+| `load/rolldown` | 94685 | 94894 | 209 | first-read snapshot |
+| `load/esbuild` | 106539 | 106759 | 220 | first-read snapshot |
+| `counterLoaded/rolldown` | 90511 | 90720 | 209 | record storage and first-read snapshot |
+| `counterLoaded/esbuild` | 102345 | 102565 | 220 | record storage and first-read snapshot |
+| `cartLowered/rolldown` | 37320 | 37332 | 12 | record storage and first-read snapshot |
+| `cartLowered/esbuild` | 37990 | 38093 | 103 | record storage and first-read snapshot |
+| `keyedCartLowered/rolldown` | 54015 | 54219 | 204 | record storage and first-read snapshot |
+| `keyedCartLowered/esbuild` | 54954 | 55158 | 204 | record storage and first-read snapshot |
+| `machine/rolldown` | 250508 | 254769 | 4261 | record storage and first-read snapshot |
+| `keyedStep/rolldown` | 258325 | 262605 | 4280 | record storage and first-read snapshot |
+| `judge/rolldown` | 148254 | 148711 | 457 | first-read snapshot |
+| `judge/esbuild` | 409363 | 409821 | 458 | first-read snapshot |
