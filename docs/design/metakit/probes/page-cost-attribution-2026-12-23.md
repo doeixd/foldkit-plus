@@ -145,3 +145,62 @@ Against `ab2d2e07d`, the isolated proof change grew only `prove/transition.ts` i
 ## History printers and decoding
 
 Against `2811d670c`, moving envelope construction to the decoder cuts `Temporal.pretty(result, machine)` from 69845 to 69563 Brotli bytes with Rolldown and 158455 to 158210 with esbuild. The whole temporal entry falls from 168876 to 168751. `History.pretty` already omits machine codecs and stays at 25401 and 94917 respectively. The whole history entry grows from 174722 to 174827. It still needs both the machine checks and the decoder, including a separate cache for the envelope. The smaller printer and avoiding envelope work for every machine that only prints justify those 105 bytes. The decoder shares exact entry fields with recorded histories and caches by state codec identity. Every machine still passes its own secret-flow and arm checks.
+
+## Destination measurements
+
+The comparison separates the proof, diagnostic and history changes through `46fe2587e` from the destination change in `2d36ed5b7`. All three measurements use the same published-package build. Entry and cold sizes are Brotli bytes, uses are minified bytes. The last column names the largest growing modules in rendered bytes since the ordered proof change. It does not divide compressed bytes among modules.
+
+- An artifact field has exactly one receiver plan after descriptor checking. Reusing that plan removes the independent reconstruction caches, keyed tree and set constructors from the artifact and syntax pages. Those two limits and the history entry limit drop to their measurements. History also uses the receiver check and saves more there than its own new envelope cache costs.
+- A destination that takes an array or set must read whole rows and reject a partial list. The shared step and counter use the writer even when one particular state contains only numbers. A loaded counter already skips that derivation. Lowered pages have their own throwing boundary for the same row reader. A page patch without a field declaration has to honor a previous set or held list. A declared field uses its plan instead. The two loaded esbuild fixtures are one byte past their old limits with unchanged module lists. Neither loads the general planner. The new platform helper captures Set insertion for patches and declared sets, and uses positions so a replaced iterator cannot supply different rows.
+- Replay checks the index against the destination selector. Dropping that check trusts an entry label that can disagree with the row. A prover asking about a nested literal now uses the actual destination plan, so an unreachable later write cannot hide an invalid child.
+- Restoring the required symbol diagnostic reduced the rendered key reader by three bytes. On several entries Brotli still produced a larger stream. The isolated diagnostic build reproduced that change even without the destination work. A page that compares literals needs the key reader. The test still demands the original wording. An equal rendered length is not byte identity. The evaluation version changed too, and compression can move in either direction.
+
+The 32 raised whole-entry limits add 3801 bytes across separate fixtures. The three lowered limits remove 16349. These sums describe the test inventory, not one download. All changes are exact, with no allowance for future growth. The module checks, timing limits and fixture programs remain unchanged.
+
+| Page | Old limit | Before destinations | New limit | Measured cause |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 138389 | 138409 | 138614 | writeHoldRun +182, platform +137 |
+| `./abstract` | 102763 | 102756 | 103032 | writeHoldRun +180, loweredTable +151 |
+| `./artifact` | 123682 | 123607 | 115938 | receiver plan replaces reconstruction |
+| `./machine` | 130003 | 130020 | 130447 | keyRow +507, loweredObservedTable +452 |
+| `./history` | 174722 | 174798 | 174289 | historyCodec +2245, loweredObservedTable +454 |
+| `./migration` | 69205 | 69166 | 69354 | writeHoldRun +180, writeHolds +135 |
+| `./interpreter` | 86032 | 86106 | 86074 | compression after literal key and version changes |
+| `./compile` | 84367 | 84367 | 84672 | loweredRows +729, writeHoldRun +184 |
+| `./compile/stored` | 89292 | 89310 | 89368 | writeHoldRun +180, writeHolds +131 |
+| `./lowered` | 22936 | 22936 | 23043 | loweredRows +372, loweredRefusal +158 |
+| `./lowered/observed` | 12020 | 12020 | 12198 | loweredTable +464, loweredRefusal +383 |
+| `./graph/prune` | 43743 | 43751 | 43751 | compression after literal key and version changes |
+| `./policy` | 89509 | 89476 | 89617 | writeHoldRun +180, writeHolds +135 |
+| `./syntax` | 100797 | 100711 | 92625 | receiver plan replaces reconstruction |
+| `./pairs` | 102657 | 102613 | 102745 | writeHoldRun +180, writeHolds +131 |
+| `./temporal` | 168876 | 168694 | 169087 | keyRow +507, loweredObservedTable +454 |
+| `./tooling` | 95062 | 95136 | 95071 | writeHoldRun +180, writeHolds +131 |
+| `./tooling/verify` | 227215 | 226954 | 227458 | transition +1054, keyRow +507 |
+| `./sql` | 117200 | 117256 | 117303 | writeHoldRun +180, loweredTable +151 |
+| `./sql/stored` | 138217 | 138244 | 138438 | writeHoldRun +180, writeHolds +135 |
+| `./prove` | 181861 | 182140 | 182265 | transition +1052, writeHoldsOf +218 |
+| `./build` | 73375 | 73362 | 73443 | writeHoldRun +180, writeHolds +131 |
+| `./path` | 24033 | 23859 | 24054 | loweredTable +540, writeHoldRun +180 |
+| `./expr` | 67376 | 67335 | 67406 | compression after literal key and version changes |
+| `./transition` | 102890 | 102828 | 102947 | writeHoldRun +180, platform +137 |
+| `./bool` | 7853 | 7854 | 7854 | compression after literal key and version changes |
+| `./opt` | 9016 | 9054 | 9054 | compression after literal key and version changes |
+| `./num` | 9891 | 9898 | 9898 | compression after literal key and version changes |
+| `./str` | 11639 | 11645 | 11645 | compression after literal key and version changes |
+| `./arr` | 58788 | 58738 | 58870 | writeHoldRun +182, writeHolds +135 |
+| `./change` | 67675 | 67683 | 67683 | compression after literal key and version changes |
+| `./kept` | 53200 | 53235 | 53235 | compression after literal key and version changes |
+| `./key` | 47702 | 47702 | 47753 | writeHoldRun +182, writeHolds +135 |
+| `./for` | 30425 | 30422 | 30528 | writeHoldRun +180, writeHolds +135 |
+| `./rec` | 42252 | 42275 | 42356 | writeHoldRun +180, writeHolds +131 |
+| `cold` | 67045 | 67038 | 67160 | writer and whole rows |
+| `share` | 42568 | 42561 | 42683 | writer and whole rows |
+| `step/rolldown` | 214071 | 214068 | 214414 | writer and whole rows |
+| `counter/rolldown` | 210618 | 210615 | 210961 | writer and whole rows |
+| `cart/rolldown` | 235796 | 235793 | 236113 | writer and whole rows |
+| `load/esbuild` | 106030 | 106027 | 106031 | minified output, module list unchanged |
+| `counterLoaded/esbuild` | 101836 | 101833 | 101837 | minified output, module list unchanged |
+| `keyedCartLowered/esbuild` | 53040 | 52670 | 53096 | page hold and whole rows |
+| `machine/rolldown` | 248771 | 248768 | 249113 | writer and whole rows |
+| `keyedStep/rolldown` | 255904 | 255901 | 256224 | writer and whole rows |
