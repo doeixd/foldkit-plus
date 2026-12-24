@@ -145,7 +145,7 @@ export default [
   mutation(
     'H5: arr.include/exclude skip refusedForSet before null check',
     'ops/arrOps.ts',
-    `      const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
+    `      const screened = refusedForSet(id, source) ?? refusedForSet(id, raw)
       if (screened !== undefined) return screened`,
     ``,
   ),

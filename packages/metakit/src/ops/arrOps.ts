@@ -7,7 +7,7 @@
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
-import { isList } from '../loweredTable.js'
+import { isList, listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
@@ -191,12 +191,13 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     evaluate: args => {
       const refused = refusedOf(args)
       if (refused !== undefined) return refused
-      const [list, raw] = args
-      const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
+      const [source, raw] = args
+      const screened = refusedForSet(id, source) ?? refusedForSet(id, raw)
       if (screened !== undefined) return screened
-      if (list === null) return null
-      if (!Array.isArray(list)) return Node.illTyped(id, 'an array', list)
-      if (raw === null) return list
+      if (source === null) return null
+      const list = listRows(source)
+      if (list === undefined) return Node.illTyped(id, 'an array', source)
+      if (raw === null) return source
       const value = setScalar(id, raw)
       if (Node.isRefusal(value)) return value
       let at = list.length
@@ -229,11 +230,11 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
         if (id === 'arr.include') {
           return found
             ? normalized
-              ? list
+              ? source
               : seen
             : [...seen.slice(0, at), value, ...seen.slice(at)]
         }
-        return found ? seen : normalized ? list : seen
+        return found ? seen : normalized ? source : seen
       }
       // Unsorted or duplicate input: canonicalize to ascending unique order so
       // include/exclude agree in either order on any array.

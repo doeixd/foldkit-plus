@@ -13,6 +13,7 @@
  */
 import { coreOp } from './coreOp.js'
 import { Schema, SchemaAST } from 'effect'
+import { listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet } from '../nodeOrder.js'
 import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
@@ -95,14 +96,16 @@ export type SetElementOf<S> =
       ? Extract<E, SetElement>
       : SetElement
 
-/** Validate and normalize both array operands to sorted unique scalar lists of one kind. */
+/** Validate both lists and normalize their scalars to one kind. */
 const readPair = (
   id: Node.CoreOpId,
   rawA: unknown,
   rawB: unknown,
 ): readonly [ReadonlyArray<number | string>, ReadonlyArray<number | string>] | Node.Refusal => {
-  if (!Array.isArray(rawA)) return Node.illTyped(id, 'an array', rawA)
-  if (!Array.isArray(rawB)) return Node.illTyped(id, 'an array', rawB)
+  const left = listRows(rawA)
+  if (left === undefined) return Node.illTyped(id, 'an array', rawA)
+  const right = listRows(rawB)
+  if (right === undefined) return Node.illTyped(id, 'an array', rawB)
   let kind: 'number' | 'string' | undefined
   const parse = (items: ReadonlyArray<unknown>): Array<number | string> | Node.Refusal => {
     const out: Array<number | string> = []
@@ -116,9 +119,9 @@ const readPair = (
     }
     return out
   }
-  const a = parse(rawA)
+  const a = parse(left)
   if (Node.isRefusal(a)) return a
-  const b = parse(rawB)
+  const b = parse(right)
   if (Node.isRefusal(b)) return b
   return [a, b]
 }

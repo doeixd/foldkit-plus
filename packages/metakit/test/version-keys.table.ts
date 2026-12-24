@@ -430,6 +430,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '23', hash: 'ef61d50ba752a617a319d086e75007ecec213f6c04fc60652400d1a9c7a35cff' },
       { version: '24', hash: '01e5c267fad5332ff796faac6a37a3c2c7d1e17555a7c010f57e6a0b76305cbe' },
+      { version: '25', hash: '0b38b790e334b5ca207e60fb82ad61b28e2d98347a5f905014c72dfcb1c38b79' },
     ],
   },
   {
@@ -1400,6 +1401,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7523b9759bca8f5b69e52d824444cee61457fdc60a2dc4f084d42d7399160d98',
         unchanged:
           'The solver still tests membership against the same literal candidates. Evaluation version 24 separates cached proofs.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: 'df729ebce2c3115032ed15a4ce5348a6b43c6a1bd5b9a7a3645eda57511373c4',
+        unchanged:
+          'The set rules still apply to the same scalar domain. Evaluation version 25 distinguishes the new in-memory list inputs.',
       },
     ],
   },
@@ -2723,6 +2730,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL emitter accepts the same literal candidate lists and binds the same values.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '45b63c9c7d6312fbf360141c93059d760f8dca55b011bd8b4049f78f46728e26',
+        unchanged:
+          'Set lowering to SQL still uses the same scalar operations. In-memory tables are handled during evaluation.',
+      },
     ],
   },
   {
@@ -3656,6 +3669,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '923d9c2b008e1b379d76d0473b61614a888bbd92956d78de7f2463f88435327b',
         unchanged:
           'This changes candidate comparisons at evaluation. Row admission and write checks are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '42af75675222ea166803033d559de549886115ca6a8a6df00388faca9743fee5',
+        unchanged:
+          'List input normalization changes operator evaluation, not the checks a write owes.',
       },
     ],
   },

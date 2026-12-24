@@ -79,9 +79,7 @@ const known: ReadonlyArray<Known> = [
         name: 'other operators answer for a held list or refuse it, where they do the other for its rows',
         is: found =>
           found.reader === 'congruence' &&
-          /^(arr\.append|arr\.include|arr\.exclude|set\.\w+|rec\.make) \| a held list/.test(
-            found.label,
-          ),
+          /^(arr\.append|rec\.make) \| a held list/.test(found.label),
       },
       {
         name: 'rec.make field hold metadata builds a Set while an equal plain field list builds an array (H1)',
@@ -194,10 +192,9 @@ const known: ReadonlyArray<Known> = [
           ),
       },
       {
-        name: 'arr.include, arr.exclude, set.* and rec.make refuse a keyed list where an array answers (H2)',
+        name: 'rec.make refuses a keyed list where an array answers (H2)',
         is: found =>
-          found.reader === 'an index changes no answer' &&
-          /^(arr\.include|arr\.exclude|set\.\w+|rec\.make) \|/.test(found.label),
+          found.reader === 'an index changes no answer' && /^rec\.make \|/.test(found.label),
       },
     ],
   },
