@@ -6,6 +6,33 @@ const tests = ['packages/metakit/test/expr-traits.test.ts']
 
 export default [
   {
+    name: 'a borrowed expression method reads the receiver',
+    edits: [
+      {
+        file: '../src/ops/core.ts',
+        find: 'const left = nodeOf(this)',
+        replace: 'const left = this.node',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'literal keys use a different spelling from wrapped literals',
+    edits: [
+      {
+        file: '../src/nodeKey.ts',
+        find: 'return rootKey(node, literalWithin)',
+        replace: "return 'literal:' + rootKey(node, literalWithin)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a borrowed literal hash seeds the cache for a call',
+    edits: [{ file: '../src/nodeKey.ts', find: " || node._tag !== 'Lit'", replace: '' }],
+    tests,
+  },
+  {
     name: 'hashing a borrowed path method reads an unverified receiver',
     edits: [
       { file: '../src/path.ts', find: 'pathKey(pathNode(this))', replace: 'pathKey(this.node)' },
@@ -28,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    return isExpr(that) && Node.key(this.node) === Node.key(that.node)',
+        find: 'return left._tag === right._tag && id === key(right)',
         replace: '    return isExpr(that)',
       },
     ],
@@ -39,8 +66,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    return isExpr(that) && Node.key(this.node) === Node.key(that.node)',
-        replace: '    return true',
+        find: 'if (!isExpr(that)) return false',
+        replace: 'if (!isExpr(that)) return true',
       },
     ],
     tests,
@@ -50,9 +77,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  [Hash.symbol](this: { readonly node: Node.Node }): number {\n    return Hash.string(Node.key(this.node))\n  },',
-        replace:
-          '  [Hash.symbol](this: { readonly node: Node.Node }): number {\n    return Hash.random(this)\n  },',
+        find: 'return Hash.string(key(nodeOf(this)))',
+        replace: 'return Hash.random(this)',
       },
     ],
     tests,

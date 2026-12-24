@@ -4,34 +4,57 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
-import { dataLiteral } from '../nodeTree.js'
-import { made } from '../made.js'
-import { ownNode, scalar, type Scalar } from '../nodeTree.js'
+import { literalKey } from '../nodeKey.js'
+import { type Authentic, made } from '../made.js'
+import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
-import { claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
+import { nodeOf, claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
 
 export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
 
-function shown(this: { readonly node: Node.Node }): string {
-  return `Expr(${Node.key(this.node)})`
+const prototypeFor = (key: typeof Node.key) => {
+  function shown(this: { readonly node: Node.Node }): string {
+    return `Expr(${key(nodeOf(this))})`
+  }
+
+  return {
+    pipe(this: unknown) {
+      return Pipeable.pipeArguments(this, arguments)
+    },
+    [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
+      if (!isExpr(that)) return false
+      const left = nodeOf(this)
+      const id = key(left)
+      const right = that.node
+      return left._tag === right._tag && id === key(right)
+    },
+    [Hash.symbol](this: { readonly node: Node.Node }): number {
+      return Hash.string(key(nodeOf(this)))
+    },
+    toJSON(this: { readonly node: Node.Node }) {
+      return { _id: 'metakit/Expr', expr: key(nodeOf(this)) }
+    },
+    toString: shown,
+    [Inspectable.NodeInspectSymbol]: shown,
+  }
 }
 
-const exprProto = /*#__PURE__*/ (() => ({
-  pipe(this: unknown) {
-    return Pipeable.pipeArguments(this, arguments)
-  },
-  [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
-    return isExpr(that) && Node.key(this.node) === Node.key(that.node)
-  },
-  [Hash.symbol](this: { readonly node: Node.Node }): number {
-    return Hash.string(Node.key(this.node))
-  },
-  toJSON(this: { readonly node: Node.Node }) {
-    return { _id: 'metakit/Expr', expr: Node.key(this.node) }
-  },
-  toString: shown,
-  [Inspectable.NodeInspectSymbol]: shown,
-}))()
+const wrapped = <Env, A, Own extends object = {}>(
+  exprProto: object,
+  node: Authentic<Node.Node> | Node.Lit,
+  own?: Own,
+): Expr<Env, A> & Own =>
+  made(
+    'term',
+    Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
+      // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
+      [ExprTypeId]: undefined as never,
+      node,
+    }),
+  )
+
+const general = /* @__PURE__ */ prototypeFor(Node.key)
+const asLiteral = /* @__PURE__ */ prototypeFor(literalKey)
 
 /**
  * Either an `Expr<Env, A>` or a plain literal value `A`. `Path` is named beside `Expr`, though
@@ -100,15 +123,8 @@ export type EnvOfEach<V> = [V] extends [never]
 export const wrap = <Env, A, Own extends object = {}>(
   node: Node.Node,
   own?: Own,
-): Expr<Env, A> & Own =>
-  made(
-    'term',
-    Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
-      // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
-      [ExprTypeId]: undefined as never,
-      node: ownNode(node),
-    }),
-  )
+): Expr<Env, A> & Own => wrapped(general, ownNode(node), own)
+export const literalTerm = <A>(value: A): Expr<unknown, A> => wrapped(asLiteral, literal(value))
 
 /**
  * The record Schemas an expression knows for nodes inside it, by node identity, until a node
@@ -164,7 +180,7 @@ const outsideDomain = (value: unknown): string =>
       : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
-export const literal = (value: unknown): Node.Node => dataLiteral(value, outsideDomain)
+export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideDomain)
 
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>

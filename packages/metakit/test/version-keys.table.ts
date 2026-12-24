@@ -493,6 +493,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'Set canonicalization compacts the same sorted copy in place. It still compares every adjacent pair, reports symbol conflicts and keeps the first representative.',
       },
       { version: '32', hash: '903016aa6237c359bc0a2147189f531c114490d09f8bbbd858d25db1d7de38d3' },
+      {
+        version: '32',
+        hash: 'bdce928583e6d030bf9824d568237830666a6c0504572aae3f693055c1d1ad01',
+        unchanged:
+          'Expr.lit uses the literal arm of the same node key. Primitive keys retain their exact spelling, and general wrappers still require a node this copy made.',
+      },
     ],
   },
   {
@@ -1553,6 +1559,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c6c613fefd9b60c107fa12e3b021a417400997fac8342f70c0b4c73ed41691fa',
         unchanged:
           'Literal list lowering already distinguishes lists from records. The evaluation key covers the shared record classifier. No solver encoding changed.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: 'c2301a565d5fe21fc1167af56d4d4a73072a39e63c01275d1bde5153e30668de',
+        unchanged:
+          'A literal and a general wrapper keep the same term key. The proof encoding and evaluation of terms are unchanged.',
       },
     ],
   },
@@ -3041,6 +3053,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The renderer still produces the same SQL. The shared JavaScript record check changes no SQL translation.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '56f1821c83b5a60107f3f1a3da9c90645d7f0d4d7e0f8f82906d9389419e5961',
+        unchanged:
+          'The literal key reader and the shared operation diagnostic change no SQL translation.',
+      },
     ],
   },
   {
@@ -4122,6 +4140,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8fd57130a53558fd4ada34a80572bcd4617cdb536d9668e91b85170d1f542903',
         unchanged:
           'The write pass builds the same schema checks. Their interpretation is versioned by evaluation and the lowered runtime.',
+      },
+      {
+        version: '2',
+        hash: 'f809522cebd7c17a0b7f347ca3118d22783fd5928c578929c45d4f50921b968f',
+        unchanged: 'The expression wrapper changes neither the write plan nor its checks.',
       },
     ],
   },

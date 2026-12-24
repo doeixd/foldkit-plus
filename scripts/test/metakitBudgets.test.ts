@@ -1447,8 +1447,6 @@ const madeTerms = ['made', 'term']
 
 /** 2026-12-22, row 305: what a page needs to make a node, since only a constructor does, of parts this copy made. */
 const literalModules = [
-  // Names a custom operation (`id@version`) in a key and a refusal; cut out of `nodeOps`.
-  'foreignNames',
   // The record of what a keyed field of `rec.make` stores: the key of a term says it; cut out of `writeHolds`.
   'fieldHold',
   // The record of the folds MetaKit made, which the constructor of a node over rows asks; cut out of `nodeTree`.
@@ -1458,7 +1456,8 @@ const literalModules = [
 ]
 
 // Only constructors taking a caller's parts object need the generic parts reader.
-const madeNodes = [...literalModules, 'nodeParts']
+// A literal uses only the literal arm of Node.key. Other nodes can name a foreign operation.
+const madeNodes = [...literalModules, 'foreignNames', 'nodeParts']
 
 const madeOperators = [
   ...madeNodes,

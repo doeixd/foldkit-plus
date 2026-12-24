@@ -166,8 +166,8 @@ export function define(
 ): Top | ((...schemas: ReadonlyArray<Schema.Top>) => Top) {
   if (!('over' in spec)) return declare(spec, {})
   if ('args' in spec || 'returns' in spec || 'claims' in spec) {
-    throw new Error(
-      `[metakit] Operation.define: "${spec.id}" gives both over and a fixed signature; give args and returns, or over, which returns the claims with them.`,
+    throw invalidDefinition(
+      `"${spec.id}" gives both over and a fixed signature; give args and returns, or over, which returns the claims with them.`,
     )
   }
   return generic(spec)
@@ -253,8 +253,8 @@ const generic = (given: AnyGenericSignature) => {
   const version = checkHead(spec.id, spec.version)
   const { over } = spec
   if (typeof over !== 'function') {
-    throw new Error(
-      `[metakit] Operation.define: over of "${spec.id}" is ${String(over)}; give a function from Schemas to the signature.`,
+    throw invalidDefinition(
+      `over of "${spec.id}" is ${String(over)}; give a function from Schemas to the signature.`,
     )
   }
   const root: Instances = { next: new WeakMap() }
@@ -293,19 +293,19 @@ const generic = (given: AnyGenericSignature) => {
 const checkHead = (id: string, given: number | undefined): number => {
   const reserved = Node.RESERVED_PREFIXES.find(prefix => id.startsWith(prefix))
   if (reserved !== undefined) {
-    throw new Error(
-      `[metakit] Operation.define: "${id}" is under the core prefix "${reserved}"; choose an id outside ${Node.RESERVED_PREFIXES.join(', ')}.`,
+    throw invalidDefinition(
+      `"${id}" is under the core prefix "${reserved}"; choose an id outside ${Node.RESERVED_PREFIXES.join(', ')}.`,
     )
   }
   if (id.includes('@')) {
-    throw new Error(
-      `[metakit] Operation.define: "${id}" contains "@", which separates an operation id from its version; choose an id without "@".`,
+    throw invalidDefinition(
+      `"${id}" contains "@", which separates an operation id from its version; choose an id without "@".`,
     )
   }
   const version = given ?? 1
   if (!Number.isSafeInteger(version) || version < 1) {
-    throw new Error(
-      `[metakit] Operation.define: the version of "${id}" is ${String(version)}; a version is a positive integer, and a changed meaning takes a new one.`,
+    throw invalidDefinition(
+      `the version of "${id}" is ${String(version)}; a version is a positive integer, and a changed meaning takes a new one.`,
     )
   }
   return version
@@ -462,14 +462,14 @@ export const declare = <
   const version = checkHead(id, spec.version) as V
   const claims = toForeignClaims(spec.claims)
   if (claims.monotone !== undefined && claims.monotone.length !== args.length) {
-    throw new Error(
-      `[metakit] Operation.define: monotone claim of "${id}" has length ${claims.monotone.length}, expected ${args.length} to match args.`,
+    throw invalidDefinition(
+      `monotone claim of "${id}" has length ${claims.monotone.length}, expected ${args.length} to match args.`,
     )
   }
   const undone = claims.retraction?.of
   if (undone !== undefined && (args.length !== 1 || undone.args?.length !== 1)) {
-    throw new Error(
-      `[metakit] Operation.define: retraction claim of "${id}" undoes ${Node.foreignName(undone)}; a retraction and the operation it undoes each take one argument.`,
+    throw invalidDefinition(
+      `retraction claim of "${id}" undoes ${Node.foreignName(undone)}; a retraction and the operation it undoes each take one argument.`,
     )
   }
 
@@ -506,4 +506,8 @@ export const declare = <
   }) as unknown as Operation<Id, V, Args, R, N, C> & {
     readonly descriptor: X
   }
+}
+
+function invalidDefinition(detail: string) {
+  return new Error('[metakit] Operation.define: ' + detail)
 }

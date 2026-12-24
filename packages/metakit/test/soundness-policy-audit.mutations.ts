@@ -106,8 +106,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '      node: ownNode(node),\n    }),\n',
-        replace: '      node: ownNode(node),\n    }),\n    {},\n',
+        find: '      node,\n    }),\n',
+        replace: '      node,\n    }),\n    {},\n',
       },
     ],
     tests,

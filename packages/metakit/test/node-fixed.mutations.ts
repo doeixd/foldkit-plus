@@ -223,8 +223,8 @@ export default [
   mutation(
     'a term keeps a node nobody asked about',
     '../src/ops/core.ts',
-    'node: ownNode(node),',
-    'node,',
+    'wrapped(general, ownNode(node), own)',
+    'wrapped(general, node, own)',
     ['packages/metakit/test/made-parts.test.ts'],
   ),
 ]

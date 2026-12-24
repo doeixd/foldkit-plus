@@ -136,6 +136,38 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     expect(path[Equal.symbol]($.a)).toBe(false)
   })
 
+  it('shares the literal key with a general wrapper in either cache order', () => {
+    for (const warm of [true, false]) {
+      const literal = Expr.lit({ items: [true, '3', 0, null] })
+      const other = wrap(Node.Lit({ value: { items: [true, '3', 0, null] } }))
+      if (warm) Node.key(literal.node)
+      expect(literal[Equal.symbol](other)).toBe(true)
+      expect(other[Equal.symbol](literal)).toBe(true)
+      expect(literal[Equal.symbol](Num.add(1, 2))).toBe(false)
+      expect(Hash.hash(literal)).toBe(Hash.hash(other))
+      expect(String(literal)).toBe(String(other))
+      expect(inspect(literal)).toBe(inspect(other))
+      expect(JSON.stringify(literal)).toBe(JSON.stringify(other))
+    }
+  })
+
+  it('rejects borrowed expression methods before reading a receiver or caching a different kind', () => {
+    const literal = Expr.lit(1)
+    const sum = Num.add(1, 2)
+    const receiver = {
+      get node() {
+        throw new Error('read forged receiver')
+      },
+    }
+    for (const expr of [literal, sum]) {
+      for (const method of [expr[Equal.symbol], expr[Hash.symbol], expr.toString, expr.toJSON]) {
+        expect(() => Reflect.apply(method, receiver, [expr])).toThrow(/an expression this copy/)
+      }
+    }
+    expect(() => Reflect.apply(literal[Hash.symbol], sum, [])).toThrow(/literal/)
+    expect(Node.key(sum.node)).toBe(Node.key(Num.add(1, 2).node))
+  })
+
   it('checks a borrowed path method’s receiver before reading its node', () => {
     const path = Path.make(['x'])
     const other = wrap(path.node)

@@ -5,9 +5,17 @@ import { Absent } from './absent.js'
 import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
-
+import { isAuthentic } from './made.js'
 import { facts, isPlainObject } from './platform.js'
-import { $match, ownNode, RowsOver, type Binder, type Node, type PathNode } from './nodeTree.js'
+import {
+  $match,
+  ownNode,
+  RowsOver,
+  type Binder,
+  type Lit,
+  type Node,
+  type PathNode,
+} from './nodeTree.js'
 
 const identities = /* @__PURE__ */ facts<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
@@ -30,17 +38,12 @@ const identityOf = (value: object): number => {
  */
 const litKey = (value: unknown): string => {
   if (value === null || value === undefined) return 'null'
-  if (typeof value === 'number') return `number:${value}`
-  if (typeof value === 'bigint') return `bigint:${value}`
-  if (typeof value === 'string' || typeof value === 'boolean') {
-    return `${typeof value}:${JSON.stringify(value)}`
-  }
+  if (typeof value === 'string') return 'string:' + JSON.stringify(value)
   if (value === Absent) return 'absent'
   if (typeof value === 'symbol') {
-    throw new Error(
-      '[metakit] a literal cannot hold a symbol; a Lit node built by hand with one has no key',
-    )
+    throw new Error('[metakit] a symbol has no literal key')
   }
+  if (typeof value !== 'object' && typeof value !== 'function') return typeof value + ':' + value
   if (Array.isArray(value)) {
     const body = `[${value.map(litKey).join(',')}]`
     const desc = readFieldHold(value)?.descriptor
@@ -107,7 +110,7 @@ export const relatedKey = (of: string, relation: RelationRef): string =>
 export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
   const at = (current: Node): string => keyWithin(current, scope)
   return $match(ownNode(node), {
-    Lit: ({ value }) => litKey(value),
+    Lit: literalWithin,
     Path: path => pathKeyWithin(path, scope),
     Call: ({ op, args }) => `${opKey(op)}(${args.map(at).join(',')})`,
     If: ({ cond, then, otherwise }) => `if(${at(cond)},${at(then)},${at(otherwise)})`,
@@ -129,4 +132,12 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
       })};${optional(rows.where)};${optional(rows.value)};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${opKey(rows.op)}`})`
     },
   })
+}
+
+const literalWithin = (node: Lit): string => litKey(node.value)
+
+/** Only the literal arm of the key reader is needed to print or compare a literal. */
+export const literalKey = (node: Node): string => {
+  if (!isAuthentic('node', node) || node._tag !== 'Lit') throw new TypeError('expected a literal')
+  return rootKey(node, literalWithin)
 }

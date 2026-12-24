@@ -10,7 +10,7 @@ import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
 import * as Eq from './ops/eq.js'
 import {
-  literal,
+  literalTerm,
   nodeOf,
   toNode,
   wrap,
@@ -38,7 +38,7 @@ export type PlainLiteral =
 
 /** Construct a constant expression. */
 export const lit = <const A extends PlainLiteral>(value: A): ExprType<unknown, A> =>
-  wrap(literal(value))
+  literalTerm(value)
 
 /** Balance the tree without changing leaf order, so the first refusal still wins. */
 const joined = (
