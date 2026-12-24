@@ -6,7 +6,13 @@
  */
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
-import type { SelectorShape } from '../keySelection.js'
+import {
+  fieldShape,
+  tupleShape,
+  isSelectorShape,
+  sameSelector,
+  type SelectorShape,
+} from '../keySelection.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
@@ -250,6 +256,13 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
 export const includeOp: Node.Op<'arr.include'> = /* @__PURE__ */ setOp('arr.include')
 export const excludeOp: Node.Op<'arr.exclude'> = /* @__PURE__ */ setOp('arr.exclude')
 
+const readShape = (shape: SelectorShape, item: object): unknown => {
+  const get = (k: string) => (Object.hasOwn(item, k) ? readHeld(Reflect.get(item, k)) : null)
+  if (fieldShape(shape)) return get(shape.field)
+  if (tupleShape(shape)) return shape.tuple.map(get)
+  return Object.fromEntries(shape.struct.map(([name, k]) => [name, get(k)]))
+}
+
 /**
  * `arr.move(list, keyField, keyValue, toIndex)`: move every element whose
  * `elem[keyField]` equals `keyValue` (an `Option` field reads as its value) as
@@ -257,28 +270,6 @@ export const excludeOp: Node.Op<'arr.exclude'> = /* @__PURE__ */ setOp('arr.excl
  * `[0, rest.length]`). Returns `list` unchanged (preserving identity) when no
  * element matches or the block is already there, so `move` is idempotent.
  */
-const isShape = (v: unknown): v is SelectorShape =>
-  typeof v === 'object' &&
-  v !== null &&
-  (('field' in v && typeof v.field === 'string') ||
-    ('tuple' in v && Array.isArray(v.tuple) && v.tuple.every(f => typeof f === 'string')) ||
-    ('struct' in v &&
-      Array.isArray(v.struct) &&
-      v.struct.every(
-        p =>
-          Array.isArray(p) &&
-          p.length === 2 &&
-          typeof p[0] === 'string' &&
-          typeof p[1] === 'string',
-      )))
-
-const readShape = (shape: SelectorShape, item: object): unknown => {
-  const get = (k: string) => (Object.hasOwn(item, k) ? readHeld(Reflect.get(item, k)) : null)
-  if ('field' in shape) return get(shape.field)
-  if ('tuple' in shape) return shape.tuple.map(get)
-  return Object.fromEntries(shape.struct.map(([name, k]) => [name, get(k)]))
-}
-
 export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
   id: 'arr.move',
   returns: 'operand',
@@ -287,13 +278,9 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
     const refused = refusedOf(args)
     if (refused !== undefined) return refused
     const [held, keyField, keyValue, toIndex] = args
-    const shape = isShape(keyField) ? keyField : undefined
-    if (
-      keyField !== null &&
-      keyField !== undefined &&
-      typeof keyField !== 'string' &&
-      shape === undefined
-    ) {
+    const selector =
+      typeof keyField === 'string' || isSelectorShape(keyField) ? keyField : undefined
+    if (keyField !== null && keyField !== undefined && selector === undefined) {
       return Node.illTyped('arr.move', 'a string key field', keyField)
     }
     if (keyValue !== null) {
@@ -325,17 +312,13 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
     if (held === null) return null
     if (!Array.isArray(held) && !isHeldList(held))
       return Node.illTyped('arr.move', 'an array', held)
-    if (typeof keyField !== 'string' && shape === undefined)
-      return Node.illTyped('arr.move', 'a string key field', keyField)
+    if (selector === undefined) return Node.illTyped('arr.move', 'a string key field', keyField)
     if (keyValue === null) return held
     if (typeof toIndex !== 'number' || !Number.isInteger(toIndex)) {
       return Node.illTyped('arr.move', 'an integer index', toIndex)
     }
     // A held list found by this field moves the one row by its index.
-    if (
-      isHeldList(held) &&
-      held.keyField === (shape === undefined ? keyField : JSON.stringify(shape))
-    ) {
+    if (isHeldList(held) && sameSelector(held.structured?.shape ?? held.keyField, selector)) {
       const key = held.keyOf(keyValue)
       if (Option.isSome(key)) return held.move(key.value, toIndex)
     }
@@ -355,8 +338,8 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
         rest.push(item)
         continue
       }
-      if (shape !== undefined) {
-        const cand = readShape(shape, item)
+      if (typeof selector !== 'string') {
+        const cand = readShape(selector, item)
         const badCand = refusedForSet('arr.move', cand)
         if (badCand !== undefined) return badCand
         const match = isOp.evaluate([cand, keyValue])
@@ -365,8 +348,7 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
         continue
       }
       // As a path reads it, so `patch` and `insert` match the same elements: an `Option` is its value or null.
-      // The scalar selector guard above establishes the field name here.
-      const field = keyField as string
+      const field = selector
       const candidate = Object.hasOwn(item, field)
         ? readable((item as Record<string, unknown>)[field])
         : undefined

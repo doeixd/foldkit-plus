@@ -10,6 +10,30 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 
 export default [
   edit(
+    'move lets a selector name two shapes',
+    '  if (keys.length !== 1) return false\n',
+    '',
+    '../src/keySelection.ts',
+  ),
+  edit(
+    'tuple keys agree by arity alone',
+    'every(a.tuple, (name, at) => name === b.tuple[at])',
+    'true',
+    '../src/keySelection.ts',
+  ),
+  edit(
+    'struct keys agree by label alone',
+    'pair[0] === b.struct[at]![0] && pair[1] === b.struct[at]![1]',
+    'pair[0] === b.struct[at]![0]',
+    '../src/keySelection.ts',
+  ),
+  edit(
+    'move treats the printed selector as a field name',
+    'sameSelector(held.structured?.shape ?? held.keyField, selector)',
+    "held.keyField === (typeof selector === 'string' ? selector : JSON.stringify(selector))",
+    '../src/ops/arrOps.ts',
+  ),
+  edit(
     'the table stores rows from a second walk of the source',
     'const parts = partsOf(keys, held)',
     'const parts = partsOf(keys, rows)',

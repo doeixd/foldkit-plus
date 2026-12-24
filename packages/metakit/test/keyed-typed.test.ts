@@ -177,6 +177,60 @@ describe('Keyed typed readers (get, has, indexOf, keys)', () => {
   })
 })
 
+it('moves by the selected field even when another field is named like its selector', () => {
+  const printed = '{"field":"x"}'
+  const Row = Schema.Struct({ x: Schema.String, [printed]: Schema.String })
+  const Rows = Arr.keyed(Row, row => row[printed])
+  const first = { x: 'a', [printed]: 'b' }
+  const second = { x: 'b', [printed]: 'a' }
+  const list = Keyed.make(Rows, [first, second])
+  const moved = Arr.moveOp.evaluate([list, { field: 'x' }, 'a', 1])
+  if (!Keyed.isKeyed(moved)) throw new Error('expected a keyed list')
+  expect(moved.toArray()).toEqual([second, first])
+  expect(Arr.moveOp.evaluate([list, printed, 'a', 1])).toBe(list)
+})
+
+describe('moving by a different selector of the same shape', () => {
+  const Row = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+  const first = { x: 1, y: 2 }
+  const second = { x: 2, y: 1 }
+  const rows = [first, second]
+  const Tuple = Arr.keyed(
+    Row,
+    Key.by(row => [row.x, row.y]),
+  )
+  const Struct = Arr.keyed(
+    Row,
+    Key.by(row => ({ p: row.x, q: row.y })),
+  )
+
+  it.each([
+    [Keyed.make(Tuple, rows), { tuple: ['y', 'x'] }, [2, 1]],
+    [
+      Keyed.make(Struct, rows),
+      {
+        struct: [
+          ['p', 'y'],
+          ['q', 'x'],
+        ],
+      },
+      { p: 2, q: 1 },
+    ],
+  ] as const)('scans for the selected row in case %#', (list, selector, key) => {
+    const moved = Arr.moveOp.evaluate([list, selector, key, 1])
+    if (!Keyed.isKeyed(moved)) throw new Error('expected a keyed list')
+    expect(moved.toArray()).toEqual([second, first])
+  })
+
+  it('refuses a selector with two incompatible readings', () => {
+    const both = { field: 'x', tuple: ['x', 'y'] }
+    expect(Arr.moveOp.evaluate([rows, both, 1, 1])).toMatchObject({
+      at: 'arr.move',
+      reason: 'ill-typed',
+    })
+  })
+})
+
 describe('lowered rowOf', () => {
   it.each([
     ['field', (rows: ReadonlyArray<ItemType>) => Lowered.keyed('sku', rows), 'a'],

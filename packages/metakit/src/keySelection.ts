@@ -1,6 +1,17 @@
 import type { Option, SchemaAST } from 'effect'
 import type { Pin } from './keyedPin.js'
-import { add, descriptorOf, facts, freeze, hasOwn, marks, ownKeys, scratch } from './platform.js'
+import {
+  add,
+  descriptorOf,
+  every,
+  facts,
+  freeze,
+  hasOwn,
+  isArray,
+  marks,
+  ownKeys,
+  scratch,
+} from './platform.js'
 import type { Binder, Node } from './node.js'
 import type { Read } from './path.js'
 import type { HeldList } from './pathStore.js'
@@ -25,6 +36,57 @@ export type SelectorShape =
   | { readonly field: string }
   | { readonly tuple: ReadonlyArray<string> }
   | { readonly struct: ReadonlyArray<readonly [name: string, field: string]> }
+
+export const isSelectorShape = (v: unknown): v is SelectorShape => {
+  if (typeof v !== 'object' || v === null) return false
+  const keys = ownKeys(v)
+  if (keys.length !== 1) return false
+  const key = keys[0]!
+  const data = descriptorOf(v, key)
+  if (data === undefined || !hasOwn(data, 'value')) return false
+  const value: unknown = data.value
+  if (key === 'field') return typeof value === 'string'
+  if (!isArray(value)) return false
+  if (key === 'tuple') return every(value, field => typeof field === 'string')
+  return (
+    key === 'struct' &&
+    every(
+      value,
+      pair =>
+        isArray(pair) &&
+        pair.length === 2 &&
+        typeof pair[0] === 'string' &&
+        typeof pair[1] === 'string',
+    )
+  )
+}
+
+export const fieldShape = (
+  shape: SelectorShape,
+): shape is Extract<SelectorShape, { readonly field: string }> => hasOwn(shape, 'field')
+
+export const tupleShape = (
+  shape: SelectorShape,
+): shape is Extract<SelectorShape, { readonly tuple: ReadonlyArray<string> }> =>
+  hasOwn(shape, 'tuple')
+
+/** A scalar field name can be byte-for-byte identical to a printed structured selector. */
+export const sameSelector = (a: string | SelectorShape, b: string | SelectorShape): boolean => {
+  if (typeof a === 'string' || typeof b === 'string') return a === b
+  if (fieldShape(a) || fieldShape(b)) return fieldShape(a) && fieldShape(b) && a.field === b.field
+  if (tupleShape(a) || tupleShape(b)) {
+    return (
+      tupleShape(a) &&
+      tupleShape(b) &&
+      a.tuple.length === b.tuple.length &&
+      every(a.tuple, (name, at) => name === b.tuple[at])
+    )
+  }
+  return (
+    a.struct.length === b.struct.length &&
+    every(a.struct, (pair, at) => pair[0] === b.struct[at]![0] && pair[1] === b.struct[at]![1])
+  )
+}
 
 /**
  * What `Arr.keyed` made a declaration with, found by the declaration's parser

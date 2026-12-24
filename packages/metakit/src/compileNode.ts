@@ -24,7 +24,7 @@ import {
   type Scope,
 } from './compileScope.js'
 import { type FieldHoldMeta, readFieldHold } from './fieldHold.js'
-import type { StructuredKey } from './keySelection.js'
+import { isSelectorShape, sameSelector, type StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
 import { readLiteral } from './loadableWrite.js'
@@ -585,7 +585,8 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       fourth !== undefined &&
       args.length === 4 &&
       Node.$is('Lit')(selector) &&
-      JSON.stringify(selector.value) === declaration.id
+      isSelectorShape(selector.value) &&
+      sameSelector(declaration.shape, selector.value)
     ) {
       return J.invoke(useStructured(unit, 'move'), [
         lower(scope, list),

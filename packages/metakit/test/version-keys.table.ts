@@ -421,6 +421,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the journal option name inFlight was added to the option key types. No evaluator path changed.',
       },
+      { version: '22', hash: '77117bb9331785c6d9805afd546eac6899be8f87e69bf50885d0e55f6514af89' },
     ],
   },
   {
@@ -1368,6 +1369,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The table builder captures row positions at JavaScript ingress. The prover reads the same list and proof terms.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '74cb5df77f32f67e1d4c7e48a72fba54d72fd0478cb9803c34365dfd045568f1',
+        unchanged:
+          'Evaluation version 22 retires proofs made before selector matching distinguished field names from shapes. No solver rule changes.',
+      },
     ],
   },
   {
@@ -1995,6 +2002,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9d1892f680a736237db52ab952004151d7d486f9438251b7cddf0cde26577b97',
         unchanged:
           'Constructing an index and its tree now shares one captured row array. Stored input, lowered instructions and results on data are unchanged.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '28c2ff7d646077b7fe029f5e1198eb3b1097683fe37f694137e9ba0dc2a93c91',
+        unchanged:
+          'Structured move still emits the declaration id only for the declared shape. The compiler already refuses a scalar list here. No instruction or admitted selector changed.',
       },
     ],
   },
@@ -2646,6 +2659,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Table assembly now reads each input position once. The SQL translator and key encoding are unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'a9a48823b945e7e78faf76606e94ff678b3f7cc136daba1923d3eb261c0f114d',
+        unchanged:
+          'Move selector matching changed in the interpreter and JavaScript compiler. SQL has no new lowering.',
+      },
     ],
   },
   {
@@ -3003,6 +3022,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 2,1 1',
         hash: '9606f22af9c3376e56f6f87d9a024843531b6de5aeca507493f0319a18813218',
         unchanged: 'Sharing the captured rows changes no rewriting rule or term.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '1f8ed0f3f1050617baeb137b33f97ef8cd3b8236fa94e7cad2205a526d098e8d',
+        unchanged: 'The shared comparison selects the move index. No rewrite rule changed.',
       },
     ],
   },
@@ -3533,6 +3557,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7c6fdcb550c15705089648f96cb668aec5ef8fea4193552a950057755856ad14',
         unchanged:
           'The same rows reach index and storage. The checks and their answers on data are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '8bc4226b8501572df97210c4d8c8d5427528d59d38a2b0d483d033bb7292bdae',
+        unchanged: 'Selector matching changes no lowered write check or held representation.',
       },
     ],
   },
