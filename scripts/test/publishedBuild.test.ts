@@ -296,7 +296,7 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`
   // known (`heldOption`) and opened at every level (12201f0b7), a keyed table known by its mark
   // (`loweredTable`). Evaluation, equality and a node's key ask them.
-  /^(logicalDomain|openedOption|heldOption|loweredTable)$/,
+  /^(logicalDomain|heldOption|loweredTable)$/,
   // Entity takes any MetaKit term as an operand, an application's `Expr.opaque` included, so the judge
   // runs its function over a view of the environment (`callerView`, 29d60cc95), and `Node.Opaque`
   // hands a function copies (`handedOver`, 9ebe60477); both rebuild a built-in or a class instance by

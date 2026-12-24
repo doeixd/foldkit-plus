@@ -451,3 +451,84 @@ The standalone Rolldown step changes by 210 bytes. The general Rolldown step cha
 | `keyedStep/rolldown` | 258325 | 262605 | 4280 | record storage and first-read snapshot |
 | `judge/rolldown` | 148254 | 148711 | 457 | first-read snapshot |
 | `judge/esbuild` | 409363 | 409821 | 458 | first-read snapshot |
+
+## Composed paths and Option reads
+
+Measured 2026-12-24 against `6c9f33097`. A single read could ask for an Option payload three times in evaluation and twice in generated code. A changing descriptor then gave different answers. Sharing descriptors and own keys per evaluation lets the Option reader, the path walk and the copied leaf see the same input. Missing fields and throwing traps are cached too. Eagerly copying the input instead would read unused fold rows. The regression test puts a getter on an unused row, then changes the fold to reach it and checks refusal.
+
+The standalone Rolldown step grows by 663 minified bytes, the general step by 821 and the cold step by 217 Brotli bytes. The path entry grows by 196 Brotli bytes for composition and scope checks. The smallest literal stays at 17623 Rolldown bytes. Both the host and page now open Options in `loweredOption`. Remove the retired `openedOption` from the expected modules. No new page module is admitted.
+
+Under the maintainer's authorization, 70 limits increase and 0 decrease. Set each changed limit to its measurement. Remaining cases keep their existing headroom. The last column reports source contributions before compression where available.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 140983 | 141536 | 553 | loweredOption +1159, copyWalk +793 |
+| `./abstract` | 104735 | 105235 | 500 | loweredOption +1159, copyWalk +795 |
+| `./domain` | 36260 | 36332 | 72 | plainOption +112, loweredOption +92 |
+| `./aggregates` | 32989 | 33441 | 452 | loweredOption +1159, copyWalk +775 |
+| `./aggregates/sql` | 62248 | 62307 | 59 | path +228, term +132 |
+| `./fn` | 59463 | 59900 | 437 | loweredOption +1159, copyWalk +775 |
+| `./machine` | 133220 | 133626 | 406 | loweredOption +1159, copyWalk +795 |
+| `./history` | 177054 | 177385 | 331 | loweredOption +1159, copyWalk +795 |
+| `./migration` | 71273 | 71522 | 249 | loweredOption +1159, copyWalk +793 |
+| `./inspect` | 46538 | 46865 | 327 | loweredOption +1159, nodePaths +504 |
+| `./interpreter` | 86729 | 86951 | 222 | loweredOption +1159, copyWalk +773 |
+| `./compile` | 88440 | 88868 | 428 | loweredOption +1157, copyWalk +777 |
+| `./compile/stored` | 97435 | 97735 | 300 | path +199, compileNode +155 |
+| `./lowered` | 25546 | 25943 | 397 | loweredOption +1157, copyWalk +777 |
+| `./lowered/structured` | 5526 | 5734 | 208 | loweredOption +1157, plainOption +112 |
+| `./lowered/observed` | 12434 | 12481 | 47 | plainOption +125, loweredOption +92 |
+| `./vitest` | 82130 | 82204 | 74 | plainOption +125, copyWalk +96 |
+| `./graph` | 61778 | 62160 | 382 | loweredOption +1157, copyWalk +775 |
+| `./graph/prune` | 44276 | 44609 | 333 | loweredOption +1159, copyWalk +775 |
+| `./graph/readiness` | 71577 | 71898 | 321 | loweredOption +1159, copyWalk +775 |
+| `./policy` | 91681 | 92075 | 394 | loweredOption +1159, copyWalk +775 |
+| `./operation` | 48786 | 49062 | 276 | loweredOption +1159, copyWalk +775 |
+| `./syntax` | 94900 | 95040 | 140 | loweredOption +1159, copyWalk +773 |
+| `./pairs` | 104645 | 104914 | 269 | loweredOption +1159, copyWalk +793 |
+| `./temporal` | 171380 | 171876 | 496 | loweredOption +1159, copyWalk +793 |
+| `./tooling` | 97090 | 97343 | 253 | path +199, term +132 |
+| `./tooling/verify` | 230197 | 230690 | 493 | loweredOption +1159, copyWalk +795 |
+| `./sql` | 119528 | 119942 | 414 | loweredOption +1159, copyWalk +777 |
+| `./sql/stored` | 140580 | 140989 | 409 | loweredOption +1159, copyWalk +777 |
+| `./sql/writer` | 110628 | 110983 | 355 | loweredOption +1159, copyWalk +777 |
+| `./prove` | 184405 | 185027 | 622 | loweredOption +1159, copyWalk +795 |
+| `./conformance` | 295260 | 295605 | 345 | loweredOption +1159, copyWalk +795 |
+| `./build` | 75825 | 76159 | 334 | loweredOption +1159, copyWalk +775 |
+| `./node` | 18757 | 18989 | 232 | loweredOption +1157, nodePaths +504 |
+| `./path` | 26032 | 26228 | 196 | path +558, term +132 |
+| `./expr` | 67838 | 68347 | 509 | loweredOption +1159, copyWalk +775 |
+| `./transition` | 105256 | 105552 | 296 | loweredOption +1159, copyWalk +793 |
+| `./eq` | 18525 | 18593 | 68 | plainOption +121, loweredOption +92 |
+| `./str` | 11675 | 11711 | 36 | plainOption +121, loweredOption +92 |
+| `./arr` | 61012 | 61099 | 87 | path +242, term +132 |
+| `./change` | 68199 | 68568 | 369 | loweredOption +1159, copyWalk +775 |
+| `./keyed` | 20364 | 20413 | 49 | plainOption +59, loweredOption +57 |
+| `./kept` | 53552 | 53761 | 209 | loweredOption +1159, copyWalk +773 |
+| `./key` | 49880 | 49920 | 40 | plainOption +112, loweredOption +92 |
+| `./for` | 32821 | 32973 | 152 | path +509, term +132 |
+| `./rec` | 44136 | 44228 | 92 | path +358, term +132 |
+| `./sets` | 39550 | 39589 | 39 | path +143, term +132 |
+| `cold` | 69102 | 69319 | 217 | path and Option reader |
+| `share` | 44625 | 44842 | 217 | path and Option reader |
+| `compare/rolldown` | 45337 | 45998 | 661 | path and Option reader |
+| `compare/esbuild` | 54313 | 54979 | 666 | path and Option reader |
+| `step/rolldown` | 219745 | 220566 | 821 | path and Option reader |
+| `counter/rolldown` | 216292 | 217113 | 821 | path and Option reader |
+| `cart/rolldown` | 242117 | 242937 | 820 | path and Option reader |
+| `stepAlone/rolldown` | 51719 | 52382 | 663 | path and Option reader |
+| `stepAlone/esbuild` | 60365 | 61024 | 659 | path and Option reader |
+| `load/rolldown` | 94894 | 95556 | 662 | path and Option reader |
+| `load/esbuild` | 106759 | 107416 | 657 | path and Option reader |
+| `counterLoaded/rolldown` | 90720 | 91382 | 662 | path and Option reader |
+| `counterLoaded/esbuild` | 102565 | 103222 | 657 | path and Option reader |
+| `cartLowered/rolldown` | 37332 | 38117 | 785 | path and Option reader |
+| `cartLowered/esbuild` | 38093 | 38884 | 791 | path and Option reader |
+| `keyedCartLowered/rolldown` | 54219 | 54883 | 664 | path and Option reader |
+| `keyedCartLowered/esbuild` | 55158 | 55821 | 663 | path and Option reader |
+| `machine/rolldown` | 254769 | 255689 | 920 | path and Option reader |
+| `keyedStep/rolldown` | 262605 | 263426 | 821 | path and Option reader |
+| `judge/rolldown` | 148711 | 149539 | 828 | path and Option reader |
+| `judge/esbuild` | 409821 | 410643 | 822 | path and Option reader |
+| `operation/rolldown` | 83338 | 83339 | 1 | shared output |
+| `operation/esbuild` | 342735 | 342736 | 1 | shared output |
