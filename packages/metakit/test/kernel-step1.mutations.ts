@@ -201,9 +201,9 @@ const operations = [
   mutation(
     opsTests,
     'among answers false where no match sits beside a null candidate',
-    '../src/ops/eq.ts',
-    'return present.length < candidates.length ? null : false',
-    'return false',
+    '../src/loweredTable.ts',
+    'if (match === null) answer = match',
+    '',
   ),
   mutation(
     opsTests,

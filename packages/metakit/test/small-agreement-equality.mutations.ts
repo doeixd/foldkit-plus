@@ -3,7 +3,7 @@
  * mutations against existing code and the independent oracle that are killed
  * right now by `small-agreement-equality.test.ts`. The ten design-note
  * mutations covering Steps 2–9's new guarantees (shallow read, eager keyed
- * read, `eq.in` refusing `Keyed`, `arr.append` refusing non-row or
+ * read, `arr.append` refusing non-row or
  * `duplicate-key`, `rec.make` building Option, kernel equating Option/plain,
  * kernel ignoring non-enumerable prop, operator calling `readHeld`, union
  * choosing first admitting member) join this spec as each step lands.
@@ -11,6 +11,17 @@
 const tests = ['packages/metakit/test/small-agreement-equality.test.ts']
 
 export default [
+  {
+    name: 'equality laws: eq.in refuses keyed candidates',
+    edits: [
+      {
+        file: '../src/ops/eq.ts',
+        find: 'if (!isList(haystack))',
+        replace: 'if (!Array.isArray(haystack))',
+      },
+    ],
+    tests,
+  },
   {
     name: 'equality laws: stored equality that calls any two stored values the same is caught',
     edits: [

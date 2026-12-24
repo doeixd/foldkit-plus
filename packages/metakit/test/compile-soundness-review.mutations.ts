@@ -25,29 +25,25 @@ export default [
     tests,
   },
   {
-    name: 'H2a: isIn checks Array.isArray before screening needle',
+    name: 'H2a: isIn checks the list before screening needle',
     edits: [
       {
         file: loweredOps,
         find: `  screenEquality('eq.in', [needle], sets)
-  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)`,
-        replace: `  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
+  if (!isList(haystack)) throw ill('eq.in', 'an array of candidates', haystack)`,
+        replace: `  if (!isList(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
   screenEquality('eq.in', [needle], sets)`,
       },
     ],
     tests,
   },
   {
-    name: 'H2b: isIn uses Array.prototype.some skipping sparse holes',
+    name: 'H2b: isIn skips sparse holes',
     edits: [
       {
-        file: loweredOps,
-        find: `  for (let i = 0; i < haystack.length; i++) {
-    const item = haystack[i]
-    if (same(needle, item === undefined ? null : item, sets)) return true
-  }
-  return false`,
-        replace: `  return haystack.some(item => same(needle, item === undefined ? null : item, sets))`,
+        file: '../src/loweredTable.ts',
+        find: '    const item = hasOwn(rows, i) ? rows[i] : undefined',
+        replace: '    if (!hasOwn(rows, i)) continue\n    const item = rows[i]',
       },
     ],
     tests,

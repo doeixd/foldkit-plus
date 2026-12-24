@@ -118,14 +118,10 @@ export default [
   ),
   // H13: eq.in treats sparse array holes as null
   mutation(
-    'H13: eq.in uses haystack.some which skips sparse array holes',
-    'ops/eq.ts',
-    `    for (let i = 0; i < haystack.length; i++) {
-      const item = haystack[i]
-      if (sameValue(needle, item === undefined ? null : item)) return true
-    }
-    return false`,
-    `    return haystack.some(item => sameValue(needle, item === undefined ? null : item))`,
+    'H13: eq.in skips sparse array holes',
+    'loweredTable.ts',
+    '    const item = hasOwn(rows, i) ? rows[i] : undefined',
+    '    if (!hasOwn(rows, i)) continue\n    const item = rows[i]',
   ),
   // H14: arr.move screens fractional toIndex before null
   mutation(

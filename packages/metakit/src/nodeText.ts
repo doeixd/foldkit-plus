@@ -10,26 +10,24 @@ import {
   unportable,
   wellFormed,
 } from './nodeOps.js'
-import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
+import {
+  claimsList,
+  isPart,
+  isTable,
+  listAt,
+  listRows,
+  tableRows,
+  LIST_NOT_MADE_HERE,
+  PARTIAL_LIST,
+} from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { opened } from './openedOption.js'
 import { isPlainObject } from './plain.js'
-import { hasOwn } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
 // Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
 export { HeldListId, readable, unordered, unportable, wellFormed }
-
-interface ReadableHeldList {
-  readonly [HeldListId]: true
-  readonly toArray: () => ReadonlyArray<unknown>
-  readonly at: (index: number) => Option.Option<unknown>
-}
-
-// cast: a table with this mark is a `Keyed`, which has the members `ReadableHeldList` names
-const isReadableHeldList = (value: unknown): value is ReadableHeldList =>
-  isTable(value) && hasOwn(value, HeldListId)
 
 /**
  * `value` with every held list (a `Keyed`) in it as the array of its rows, which is how a reader
@@ -39,7 +37,8 @@ const isReadableHeldList = (value: unknown): value is ReadableHeldList =>
 export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set()): unknown => {
   if (typeof value !== 'object' || value === null || ancestors.has(value)) return value
   const inside = new Set(ancestors).add(value)
-  if (isReadableHeldList(value)) return value.toArray().map(row => unheld(row, inside))
+  const rows = tableRows(value)
+  if (rows !== undefined) return rows.map(row => unheld(row, inside))
   const isArray = Array.isArray(value)
   const prototype: unknown = Object.getPrototypeOf(value)
   if (
@@ -135,11 +134,11 @@ export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unk
     current = opened(current)
     if (current === null || typeof current !== 'object') return null
     if (isRefusal(current)) return current
-    if (isReadableHeldList(current)) {
+    if (isTable(current)) {
+      if (isPart(current))
+        return new Refusal({ reason: 'unsupported', at: 'path', detail: PARTIAL_LIST })
       if (!ARRAY_INDEX.test(segment)) return null
-      const row = current.at(Number(segment))
-      if (Option.isNone(row)) return null
-      current = row.value
+      current = listAt(current, Number(segment))
       continue
     }
     if (!Object.hasOwn(current, segment)) return null
@@ -175,11 +174,7 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
   if (value instanceof Set) {
     return canonicalList(value, walk)
   }
-  const list = isReadableHeldList(value)
-    ? value.toArray()
-    : Array.isArray(value)
-      ? value
-      : undefined
+  const list = listRows(value)
   if (list !== undefined) {
     walk.seen.add(value)
     let out: Array<unknown> | undefined = list !== value ? list.slice() : undefined
@@ -257,11 +252,7 @@ const optionHeld = (value: object): OptionRead | undefined => {
 
 /** A side of an equality as it is compared: a set as its canonical list, a held list as its rows. */
 const compared = (value: unknown): unknown =>
-  value instanceof Set
-    ? canonicalSetFrom(value)
-    : isReadableHeldList(value)
-      ? value.toArray()
-      : value
+  value instanceof Set ? canonicalSetFrom(value) : (tableRows(value) ?? value)
 
 /**
  * Two values as every equality compares them: the one kernel every reader
@@ -317,7 +308,7 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
   if (seen.has(value)) return false
   seen.add(value)
   if (isEffectOption(value)) return Option.isSome(value) && valueHoldsNul(value.value, seen)
-  const items = isReadableHeldList(value) ? value.toArray() : value
+  const items = tableRows(value) ?? value
   if (items instanceof Set || Array.isArray(items)) {
     for (const item of items) if (valueHoldsNul(item, seen)) return true
     return false
@@ -409,10 +400,11 @@ const refusedParts = (
         })
     }
   }
+  if (isPart(value)) return new Refusal({ reason: 'unsupported', at, detail: PARTIAL_LIST })
   if (claimsList(value)) {
     return new Refusal({ reason: 'unsupported', at, detail: LIST_NOT_MADE_HERE })
   }
-  const rows = isReadableHeldList(value) ? value.toArray() : value
+  const rows = tableRows(value) ?? value
   if (rows instanceof Set || Array.isArray(rows)) {
     const isSet = rows instanceof Set
     // A part screened outside a set is screened again inside one, by the narrower rule.

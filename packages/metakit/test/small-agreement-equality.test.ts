@@ -76,11 +76,6 @@ const known: ReadonlyArray<Known> = [
           found.reader === 'congruence' && found.label.startsWith('rec.get | an Effect Option'),
       },
       {
-        name: 'eq.in and eq.among refuse a held list that they answer for as its rows',
-        is: found =>
-          found.reader === 'congruence' && /^eq\.(in|among) \| a held list/.test(found.label),
-      },
-      {
         name: 'other operators answer for a held list or refuse it, where they do the other for its rows',
         is: found =>
           found.reader === 'congruence' &&
@@ -199,10 +194,10 @@ const known: ReadonlyArray<Known> = [
           ),
       },
       {
-        name: 'eq.in, eq.among, arr.include, arr.exclude, set.* and rec.make refuse a keyed list where an array answers (H2)',
+        name: 'arr.include, arr.exclude, set.* and rec.make refuse a keyed list where an array answers (H2)',
         is: found =>
           found.reader === 'an index changes no answer' &&
-          /^(eq\.in|eq\.among|arr\.include|arr\.exclude|set\.\w+|rec\.make) \|/.test(found.label),
+          /^(arr\.include|arr\.exclude|set\.\w+|rec\.make) \|/.test(found.label),
       },
     ],
   },

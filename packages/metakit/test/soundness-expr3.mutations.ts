@@ -237,14 +237,14 @@ export default [
     '  const items = value instanceof Set || isHeldList(value) ? undefined : value\n',
   ),
 
-  // H14: eq.in screens needle before checking Array.isArray(haystack)
+  // H14: eq.in screens needle before checking isList(haystack)
   mutation(
-    'H14: eq.in checks Array.isArray(haystack) before screening needle',
+    'H14: eq.in checks isList(haystack) before screening needle',
     'ops/eq.ts',
     `    const badNeedle = Node.refusedForEquality('eq.in', needle)
     if (badNeedle !== undefined) return badNeedle
-    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)`,
-    `    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
+    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)`,
+    `    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
     const badNeedle = Node.refusedForEquality('eq.in', needle)
     if (badNeedle !== undefined) return badNeedle`,
   ),

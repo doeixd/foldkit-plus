@@ -18,9 +18,9 @@ export default [
     edits: [
       {
         file: '../src/ops/eq.ts',
-        find: "    const badNeedle = Node.refusedForEquality('eq.in', needle)\n    if (badNeedle !== undefined) return badNeedle\n    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)\n    const badHaystack = Node.refusedForEquality('eq.in', haystack)\n    if (badHaystack !== undefined) return badHaystack\n",
+        find: "    const badNeedle = Node.refusedForEquality('eq.in', needle)\n    if (badNeedle !== undefined) return badNeedle\n    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)\n    const badHaystack = Node.refusedForEquality('eq.in', haystack)\n    if (badHaystack !== undefined) return badHaystack\n",
         replace:
-          "    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)\n",
+          "    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)\n",
       },
     ],
     tests,

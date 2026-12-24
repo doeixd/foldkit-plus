@@ -19,7 +19,7 @@ import {
   unordered,
   unportable,
 } from './loweredRefusal.js'
-import { claimsList } from './loweredTable.js'
+import { claimsList, isPart, PARTIAL_LIST } from './loweredTable.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { OptionRead } from './plainOption.js'
@@ -160,6 +160,7 @@ export const setRefusal = (at: string, value: unknown): Refusal | undefined =>
 
 const refusedParts = (at: string, value: object, within: Within): Refusal | undefined => {
   within.seen.add(value)
+  if (isPart(value)) return new Refusal('unsupported', at, PARTIAL_LIST)
   if (claimsList(value)) return listNotMadeHere(at)
   const option = effectOption(value)
   if (option !== undefined) {

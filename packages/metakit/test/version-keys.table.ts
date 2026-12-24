@@ -429,6 +429,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'Evaluation version 22 already distinguishes selectors by shape. Sharing the field reader preserves readHeld on term fields. Only mutable JavaScript callers can change a selector after capture.',
       },
       { version: '23', hash: 'ef61d50ba752a617a319d086e75007ecec213f6c04fc60652400d1a9c7a35cff' },
+      { version: '24', hash: '01e5c267fad5332ff796faac6a37a3c2c7d1e17555a7c010f57e6a0b76305cbe' },
     ],
   },
   {
@@ -1394,6 +1395,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The solver receives the same obligations. Evaluation version 23 separates cached proofs about list reads.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '7523b9759bca8f5b69e52d824444cee61457fdc60a2dc4f084d42d7399160d98',
+        unchanged:
+          'The solver still tests membership against the same literal candidates. Evaluation version 24 separates cached proofs.',
+      },
     ],
   },
   {
@@ -2037,6 +2044,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@10 metakit/lowered-structured@2 4',
         hash: '5119525b9813adb88c8236850664d701b44e44499cbe47cd400474c91f50bd0a',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@11 metakit/lowered-structured@2 4',
+        hash: '1303dc7fcd71453c3538dcb780b1da9a3dccfdb1838724b1fda8857bc85a5de5',
       },
     ],
   },
@@ -2706,6 +2717,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL reads columns, never in-memory page tables. Its slots and generated text are unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'e1a339fe37272d5a35932c88ac0ce17ffc9b5e894b408332c6c26217ddd7fb20',
+        unchanged:
+          'The SQL emitter accepts the same literal candidate lists and binds the same values.',
+      },
     ],
   },
   {
@@ -3080,6 +3097,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b88902d574bc8200360d46cc704d64f0826ce0ad104fa2130cda342d6d8c58e0',
         unchanged:
           'The rules are unchanged. The evaluation version separates answers that read a page table.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '899e44e3c30d8cc1b9435fa5d6240734d47db14b0836be0de8cebb5b889b0165',
+        unchanged:
+          'The singleton and empty candidate rewrites still require an array literal. Runtime comparisons use the evaluation version.',
       },
     ],
   },
@@ -3627,6 +3650,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7a93f3ec984c22212e9b864094e074706c05a3522c19850ccf885ad73f4cdd6c',
         unchanged:
           'The row checks and key validation are unchanged. Fold evaluation now preserves the source index.',
+      },
+      {
+        version: '2',
+        hash: '923d9c2b008e1b379d76d0473b61614a888bbd92956d78de7f2463f88435327b',
+        unchanged:
+          'This changes candidate comparisons at evaluation. Row admission and write checks are unchanged.',
       },
     ],
   },

@@ -2,6 +2,7 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
+import { candidateMatch, isList, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
@@ -11,7 +12,6 @@ import {
   codePointAt,
   concat as concatLists,
   every,
-  filter,
   includes,
   indexWhere,
   isArray,
@@ -20,7 +20,6 @@ import {
   isSafeInteger,
   put,
   same as objectIs,
-  some,
 } from './platform.js'
 import { wellFormed } from './portable.js'
 import { byCodePoint } from './textOrder.js'
@@ -75,25 +74,20 @@ export const equals = (left: unknown, right: unknown, sets?: SetsRead): boolean 
 /** `eq.in`. */
 export const isIn = (needle: unknown, haystack: unknown, sets?: SetsRead): boolean => {
   screenEquality('eq.in', [needle], sets)
-  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
+  if (!isList(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
   screenEquality('eq.in', [haystack], sets)
-  for (let i = 0; i < haystack.length; i++) {
-    const item = haystack[i]
-    if (same(needle, item === undefined ? null : item, sets)) return true
-  }
-  return false
+  return candidateMatch(haystack, item => same(needle, item, sets))
 }
 
 /** `eq.among`, SQL's `in`. */
 export const among = (needle: unknown, candidates: unknown, sets?: SetsRead): boolean | null => {
   if (candidates === null) return null
-  if (!isArray(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
+  if (isPart(candidates)) throw new Refusal('unsupported', 'eq.among', PARTIAL_LIST)
+  if (!isList(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
   if (candidates.length === 0) return false
   screenEquality('eq.among', [needle, candidates], sets)
   if (needle === null) return null
-  const present = filter(candidates, item => item !== null && item !== undefined)
-  if (some(present, item => same(needle, item, sets))) return true
-  return present.length < candidates.length ? null : false
+  return candidateMatch(candidates, item => (item === null ? null : same(needle, item, sets)))
 }
 
 /** `null.isNull`. */

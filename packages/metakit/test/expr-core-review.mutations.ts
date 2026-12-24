@@ -23,17 +23,13 @@ export default [
   mutation(
     'H1: textIdentity skips HeldList (Keyed)',
     'nodeText.ts',
-    `  const list = isReadableHeldList(value)
-    ? value.toArray()
-    : Array.isArray(value)
-      ? value
-      : undefined`,
+    `  const list = listRows(value)`,
     `  const list = Array.isArray(value) ? value : undefined`,
   ),
   mutation(
     'H1: refusedForEqualityInner skips HeldList (Keyed)',
     'nodeText.ts',
-    '  const rows = isReadableHeldList(value) ? value.toArray() : value',
+    '  const rows = tableRows(value) ?? value',
     '  const rows = value',
   ),
   mutation(

@@ -12,6 +12,7 @@
  */
 import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
+import { candidateMatch, isList, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { same as sameValue } from '../nodeText.js'
 import type { Expr } from '../path.js'
@@ -57,14 +58,10 @@ export const inOp: Node.Op<'eq.in'> = /* @__PURE__ */ coreOp({
     const [needle, haystack] = args
     const badNeedle = Node.refusedForEquality('eq.in', needle)
     if (badNeedle !== undefined) return badNeedle
-    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
+    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
     const badHaystack = Node.refusedForEquality('eq.in', haystack)
     if (badHaystack !== undefined) return badHaystack
-    for (let i = 0; i < haystack.length; i++) {
-      const item = haystack[i]
-      if (sameValue(needle, item === undefined ? null : item)) return true
-    }
-    return false
+    return candidateMatch(haystack, item => sameValue(needle, item))
   },
   properties: {},
   partial: isAmong,
@@ -116,16 +113,16 @@ export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
     const [needle, candidates] = args
     // A list not given (an optional filter's input) is null, as a strict operand is.
     if (candidates === null) return null
-    if (!Array.isArray(candidates)) {
+    if (isPart(candidates))
+      return new Node.Refusal({ reason: 'unsupported', at: 'eq.among', detail: PARTIAL_LIST })
+    if (!isList(candidates)) {
       return Node.illTyped('eq.among', 'an array of candidates', candidates)
     }
     if (candidates.length === 0) return false
     const screened = Node.refusedForEquality('eq.among', [needle, candidates])
     if (screened !== undefined) return screened
     if (needle === null) return null
-    const present = candidates.filter(item => item !== null && item !== undefined)
-    if (present.some(item => sameValue(needle, item))) return true
-    return present.length < candidates.length ? null : false
+    return candidateMatch(candidates, item => (item === null ? null : sameValue(needle, item)))
   },
   properties: {},
   partial: equalsAmong,

@@ -176,4 +176,20 @@ export const listAt = (list: List, index: number): unknown => {
   return hasOwn(list, index) ? list[index] : undefined
 }
 
+/** A sparse position is null. SQL comparison can stay undecided until a later match. */
+export const candidateMatch = <A extends boolean | null>(
+  list: List,
+  test: (item: unknown) => A,
+): A | false => {
+  const rows = listRows(list)!
+  let answer: A | false = false
+  for (let i = 0; i < rows.length; i++) {
+    const item = hasOwn(rows, i) ? rows[i] : undefined
+    const match = test(item === undefined ? null : item)
+    if (match === true) return match
+    if (match === null) answer = match
+  }
+  return answer
+}
+
 export const PARTIAL_LIST = 'a list held in part'

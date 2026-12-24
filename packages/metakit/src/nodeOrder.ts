@@ -15,7 +15,7 @@ import {
   isEffectTimeZone,
 } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
-import { isTable, readerOf } from './loweredTable.js'
+import { listRows } from './loweredTable.js'
 import {
   append,
   asText,
@@ -95,7 +95,7 @@ const placed = (value: unknown): Placed => {
   if (typeof value === 'bigint') return scalar(8, value)
   if (value === undefined) return scalar(12, 0)
   if (typeof value !== 'object') return UNORDERED
-  const list = isArray(value) ? value : isTable(value) ? readerOf(value)?.rows(value) : undefined
+  const list = listRows(value)
   if (list !== undefined) return { place: 4, held: list }
   const option = optionOf(value)
   // A none is before every some, as the shorter of two lists is.
