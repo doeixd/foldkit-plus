@@ -1195,3 +1195,81 @@ Raise 44 limits to measured values. Tighten 11 that fell. The table compares lim
 | `encodeTupleKey/rolldown` | 91910 | 92267 | 357 | collection evidence |
 | `judge/rolldown` | 156328 | 156342 | 14 | collection evidence |
 | `judge/esbuild` | 417908 | 417913 | 5 | collection evidence |
+
+## Receiving plans and variant selection
+
+Measured 2026-12-24 at `c3b68cbbf` against `3a9eeb7a5`. The interpreter and the lowered writer must select the same member for either sign of a zero tag. The shared literal comparison adds 89 bytes to the standalone step in both bundlers. The path and literal measurements remain flat.
+
+The first implementation put receiver-only decisions directly in the shared writer, adding 743 cold-step Brotli bytes and 2,241 rendered bytes to the Rolldown step. Passing the policy to the same walk when constructing a receiver instead keeps receiverPolicy out of that step. The measured increases are now 263 compressed and 829 rendered bytes. The new schemaUnion and variantTags modules replace traversals previously inside the journal, absence and write readers.
+
+Raise 61 limits to measured values. Tighten 6 that fell. The table compares limits. Module contributions are rendered bytes before compression.
+
+| Entry or use | Previous limit | New limit | Change | Main contributor |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 144360 | 144620 | 260 | writeHolds +1062, variantTags +920 |
+| `./abstract` | 108179 | 108427 | 248 | writeHolds +1038, variantTags +930 |
+| `./aggregates` | 36995 | 37082 | 87 | schemaUnion +886, copyWalk +164 |
+| `./aggregates/sql` | 64253 | 64307 | 54 | variantTags +918, schemaUnion +890 |
+| `./artifact` | 121348 | 121632 | 284 | writeHolds +1036, variantTags +930 |
+| `./fn` | 63034 | 63048 | 14 | schemaUnion +892, copyWalk +164 |
+| `./machine` | 136494 | 136723 | 229 | writeHolds +1062, variantTags +920 |
+| `./history` | 180737 | 181132 | 395 | writeHolds +1062, variantTags +932 |
+| `./migration` | 73844 | 74276 | 432 | writeHolds +1036, variantTags +918 |
+| `./inspect` | 47082 | 47066 | -16 | schemaUnion +892 |
+| `./interpreter` | 88105 | 88141 | 36 | schemaUnion +427, copyWalk +164 |
+| `./compile` | 92421 | 92666 | 245 | writeHolds +1046, variantTags +918 |
+| `./compile/stored` | 100403 | 100758 | 355 | writeHolds +1036, variantTags +928 |
+| `./lowered` | 26415 | 26423 | 8 | copyWalk +164, portable +50 |
+| `./lowered/observed` | 12502 | 12488 | -14 | portable +50, loweredObservedTable +1 |
+| `./vitest` | 84177 | 84497 | 320 | writeHolds +1036, variantTags +922 |
+| `./graph` | 62961 | 62967 | 6 | schemaUnion +890, copyWalk +164 |
+| `./graph/prune` | 45412 | 45432 | 20 | schemaUnion +427, copyWalk +164 |
+| `./graph/readiness` | 74199 | 74299 | 100 | variantTags +920, schemaUnion +890 |
+| `./policy` | 94602 | 94948 | 346 | writeHolds +1036, variantTags +930 |
+| `./operation` | 49973 | 50047 | 74 | schemaUnion +886, copyWalk +164 |
+| `./language` | 34949 | 34942 | -7 | schemaUnion +886 |
+| `./syntax` | 98073 | 98354 | 281 | writeHolds +1036, variantTags +930 |
+| `./pairs` | 107463 | 107779 | 316 | writeHolds +1036, variantTags +920 |
+| `./temporal` | 174091 | 174571 | 480 | writeHolds +1040, variantTags +932 |
+| `./tooling` | 100226 | 100463 | 237 | writeHolds +1036, variantTags +928 |
+| `./tooling/verify` | 234432 | 234752 | 320 | writeHolds +1062, variantTags +934 |
+| `./sql` | 123717 | 123873 | 156 | writeHolds +1036, variantTags +920 |
+| `./sql/stored` | 144238 | 144629 | 391 | writeHolds +1036, variantTags +930 |
+| `./sql/writer` | 114865 | 115057 | 192 | writeHolds +1036, variantTags +920 |
+| `./prove` | 188730 | 189309 | 579 | writeHolds +1036, variantTags +932 |
+| `./conformance` | 299374 | 299548 | 174 | writeHolds +1040, variantTags +934 |
+| `./build` | 78299 | 78636 | 337 | writeHolds +1036, variantTags +920 |
+| `./path` | 27779 | 28086 | 307 | writeHolds +1036, variantTags +918 |
+| `./expr` | 70328 | 70362 | 34 | schemaUnion +892, absenceWrite +323 |
+| `./transition` | 108305 | 108775 | 470 | writeHolds +1058, variantTags +920 |
+| `./eq` | 18720 | 18726 | 6 | schemaUnion +886 |
+| `./ord` | 14873 | 14874 | 1 | schemaUnion +886 |
+| `./arr` | 64565 | 64787 | 222 | writeHolds +1040, variantTags +920 |
+| `./change` | 69360 | 69399 | 39 | schemaUnion +890, copyWalk +164 |
+| `./kept` | 57427 | 57394 | -33 | schemaUnion +886, copyWalk +164 |
+| `./key` | 50418 | 50735 | 317 | writeHolds +1040, variantTags +918 |
+| `./address` | 32598 | 32565 | -33 | schemaUnion +886 |
+| `./for` | 34565 | 34891 | 326 | writeHolds +1036, variantTags +918 |
+| `./rec` | 45740 | 46055 | 315 | writeHolds +1036, variantTags +916 |
+| `./sets` | 45780 | 45734 | -46 | schemaUnion +886 |
+| `cold` | 72167 | 72430 | 263 | shared traversal |
+| `share` | 47690 | 47953 | 263 | shared traversal |
+| `compare/rolldown` | 48538 | 48609 | 71 | shared traversal |
+| `compare/esbuild` | 57567 | 57634 | 67 | shared traversal |
+| `step/rolldown` | 229942 | 230771 | 829 | shared traversal |
+| `counter/rolldown` | 226489 | 227318 | 829 | shared traversal |
+| `cart/rolldown` | 253401 | 254229 | 828 | shared traversal |
+| `stepAlone/rolldown` | 56145 | 56234 | 89 | shared traversal |
+| `stepAlone/esbuild` | 64876 | 64965 | 89 | shared traversal |
+| `load/rolldown` | 99172 | 99261 | 89 | shared traversal |
+| `load/esbuild` | 111122 | 111207 | 85 | shared traversal |
+| `counterLoaded/rolldown` | 94998 | 95087 | 89 | shared traversal |
+| `counterLoaded/esbuild` | 106928 | 107013 | 85 | shared traversal |
+| `cartLowered/rolldown` | 39544 | 39634 | 90 | shared traversal |
+| `cartLowered/esbuild` | 40340 | 40426 | 86 | shared traversal |
+| `keyedCartLowered/rolldown` | 56194 | 56284 | 90 | shared traversal |
+| `keyedCartLowered/esbuild` | 57173 | 57259 | 86 | shared traversal |
+| `machine/rolldown` | 264767 | 265607 | 840 | shared traversal |
+| `keyedStep/rolldown` | 274679 | 275505 | 826 | shared traversal |
+| `judge/rolldown` | 156342 | 156413 | 71 | shared traversal |
+| `judge/esbuild` | 417913 | 417980 | 67 | shared traversal |
