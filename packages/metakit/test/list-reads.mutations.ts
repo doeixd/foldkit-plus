@@ -14,7 +14,7 @@ export default [
   change(
     'a filtered list loses its index',
     'ops/rows',
-    'return readerOf(source)!.rebuild(source, result)',
+    'return reader.rebuild(source, result)',
     'return result',
   ),
   change(

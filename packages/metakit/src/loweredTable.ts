@@ -7,6 +7,8 @@
  * it holds is taken for a list's. It imports only the platform's functions
  * captured at load.
  */
+import type { Refusal as PageRefusal } from './loweredRefusal.js'
+import type { Refusal } from './nodeOps.js'
 import type { SelectorShape } from './keySelection.js'
 import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
@@ -65,6 +67,8 @@ export type TableReader = TableOperations &
   )
 
 interface TableOperations {
+  /** Only the maker knows the brand its rebuild throws. */
+  readonly isRefusal: (error: unknown) => error is Refusal | PageRefusal
   /** A row at a checked position, without materializing the list. */
   readonly rowAtIndex: (table: KeyedTable, index: number) => unknown
   /** Its rows in order. */

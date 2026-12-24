@@ -4,7 +4,6 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
-import { isRefusal as isPageRefusal } from '../loweredRefusal.js'
 import { isPart, isTable, readerOf } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
@@ -24,15 +23,14 @@ export const foldList = (
 ): unknown => {
   if (!isTable(source) || !Array.isArray(result)) return result
   if (result === elements) return source
+  const reader = readerOf(source)!
   try {
-    return readerOf(source)!.rebuild(source, result)
+    return reader.rebuild(source, result)
   } catch (error) {
+    if (!reader.isRefusal(error)) throw error
     if (Node.isRefusal(error)) return error
-    if (isPageRefusal(error)) {
-      const { reason, at, detail } = error
-      return new Node.Refusal({ reason, at, detail })
-    }
-    throw error
+    const { reason, at, detail } = error
+    return new Node.Refusal({ reason, at, detail })
   }
 }
 

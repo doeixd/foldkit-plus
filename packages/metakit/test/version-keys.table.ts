@@ -431,6 +431,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '23', hash: 'ef61d50ba752a617a319d086e75007ecec213f6c04fc60652400d1a9c7a35cff' },
       { version: '24', hash: '01e5c267fad5332ff796faac6a37a3c2c7d1e17555a7c010f57e6a0b76305cbe' },
       { version: '25', hash: '0b38b790e334b5ca207e60fb82ad61b28e2d98347a5f905014c72dfcb1c38b79' },
+      {
+        version: '25',
+        hash: 'd63172a421e2e13ac69e4aafe8ec166aa4f95f128e6849edd9ce95f652ef9e28',
+        unchanged:
+          'The source reader recognizes the same branded refusal for each kind of table. Its reason, operation and detail are unchanged.',
+      },
     ],
   },
   {
@@ -1408,6 +1414,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The set rules still apply to the same scalar domain. Evaluation version 25 distinguishes the new in-memory list inputs.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '6cfdf19e8f170040a37d06c53a2afe6db442d492102a8d029e2ece7361792337',
+        unchanged:
+          'Only the dependency on the page refusal class moved. Solver obligations are unchanged.',
+      },
     ],
   },
   {
@@ -2055,6 +2067,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@11 metakit/lowered-structured@2 4',
         hash: '1303dc7fcd71453c3538dcb780b1da9a3dccfdb1838724b1fda8857bc85a5de5',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@11 metakit/lowered-structured@2 4',
+        hash: '0ec2c47736de411e23039b81be97b036ee8f13f741545698df74c1adc0a68426',
+        unchanged:
+          'The same reader rebuilds each page table. Its private brand check is now available to the interpreter without importing the page runtime.',
       },
     ],
   },
@@ -2736,6 +2754,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Set lowering to SQL still uses the same scalar operations. In-memory tables are handled during evaluation.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'a09b14aad021a44dcbba1b99061a04cdc185615659203949aa6981f81682b698',
+        unchanged: 'The table reader dependency changes no SQL expression or binding.',
+      },
     ],
   },
   {
@@ -3116,6 +3139,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '899e44e3c30d8cc1b9435fa5d6240734d47db14b0836be0de8cebb5b889b0165',
         unchanged:
           'The singleton and empty candidate rewrites still require an array literal. Runtime comparisons use the evaluation version.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '9781365b966e22489cc392c821cbade3f4ee7c328f32c1469dcf9c96d474bb30',
+        unchanged: 'The same fold results and refusals reach the rewriter.',
       },
     ],
   },
@@ -3675,6 +3703,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '42af75675222ea166803033d559de549886115ca6a8a6df00388faca9743fee5',
         unchanged:
           'List input normalization changes operator evaluation, not the checks a write owes.',
+      },
+      {
+        version: '2',
+        hash: 'e3041343cdf02fc114db3a6ace7441c3f8ac3cc7929db7806b494fb3a4449536',
+        unchanged: 'The reader identifies its own errors. No row check or hold changed.',
       },
     ],
   },

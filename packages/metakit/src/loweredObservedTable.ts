@@ -272,6 +272,7 @@ export const keyedStructured = <Row>(
   const read = selectorReader(selector)
   const reader: Extract<TableReader, { readonly kind: 'selector' }> = freeze({
     kind: 'selector',
+    isRefusal,
     selector,
     keyOf: (row: unknown) => {
       if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)

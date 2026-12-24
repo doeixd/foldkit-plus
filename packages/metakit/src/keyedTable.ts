@@ -41,6 +41,7 @@ import {
   type Tree,
   updated,
 } from './keyedTree.js'
+import { isRefusal } from './loweredRefusal.js'
 import { keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
 import type { StructuredKey } from './keySelection.js'
 import { isTable, readerOf, TableId, type TableReader, vouch } from './loweredTable.js'
@@ -118,6 +119,7 @@ export const tableOf = <Row, K extends string>(
  */
 export const tableReader: TableReader = /* @__PURE__ */ freeze({
   kind: 'table',
+  isRefusal,
   rowAtIndex: (table: KeyedTable, index: number) => entryAt(table, index)[2],
   rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
