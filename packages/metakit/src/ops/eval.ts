@@ -179,7 +179,8 @@ export const enterRead = (
   forms?: ReadonlyArray<Node.HeldRead>,
   reads?: Copying,
 ): unknown => {
-  if (forms === undefined) return toLogicalValue(value, 'path', { allowNonFinite: true })
+  if (forms === undefined)
+    return toLogicalValue(value, 'path', { allowNonFinite: true, shape: reads?.reads?.shape })
   return readDeclared(value, reads)
 }
 

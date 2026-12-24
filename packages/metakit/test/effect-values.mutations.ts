@@ -46,7 +46,7 @@ export default [
   one(
     'an instance of a class with an equality and a field of that name is a HashSet',
     'effectValue.ts',
-    " &&\n  typeof found(protoOf(value), iterator)?.value === 'function'",
+    " &&\n  typeof found(protoOf(value), iterator, descriptorAt)?.value === 'function'",
     '',
   ),
   one(
@@ -58,7 +58,7 @@ export default [
   one(
     'any iterable value with an equality is a HashSet',
     'effectValue.ts',
-    "  descriptorOf(value, '~effect/HashSet') !== undefined &&\n",
+    "  descriptorAt(value, '~effect/HashSet') !== undefined &&\n",
     '',
   ),
   one(
@@ -70,7 +70,7 @@ export default [
   one(
     'a module walks a prototype chain itself',
     'logicalDomain.ts',
-    "  const toArray = heldBy(found(value, 'toArray'))\n",
+    "  const toArray = heldBy(found(value, 'toArray', shape.descriptor))\n",
     "  let toArray: unknown\n  for (let at: object | null = value; at !== null; at = protoOf(at)) {\n    const own = descriptorOf(at, 'toArray')\n    if (own !== undefined) {\n      toArray = heldBy(own)\n      break\n    }\n  }\n",
   ),
   one(

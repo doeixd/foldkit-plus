@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file: `${src}/loweredTable.ts`,
-        find: '(hasOwn(value, TableId) || hasOwn(value, HeldListId))',
-        replace: 'hasOwn(value, TableId)',
+        find: '(descriptorAt(value, TableId) !== undefined || descriptorAt(value, HeldListId) !== undefined)',
+        replace: 'descriptorAt(value, TableId) !== undefined',
       },
     ],
     tests,
@@ -73,7 +73,7 @@ export default [
     edits: [
       {
         file: `${src}/logicalDomain.ts`,
-        find: '  if (claimsList(value)) return unsupported(at, LIST_NOT_MADE_HERE)\n',
+        find: '  if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)\n',
         replace: '',
       },
     ],

@@ -60,7 +60,7 @@ export default [
   edit(
     'logicalDomain: fails to unwrap genuine Effect Option',
     logical,
-    '  const option = effectOption(value)',
+    '  const option = effectOption(value, shape)',
     '  const option = undefined',
   ),
   edit(
@@ -78,14 +78,14 @@ export default [
   edit(
     'logicalDomain: accepts arbitrary class instances',
     logical,
-    '  return unsupported(at, `a value outside the logical domain (class instance: ${ctorLabel(value)})`)',
+    '  return unsupported(\n    at,\n    `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,\n  )',
     '  return value',
   ),
   edit(
     'logicalDomain: accepts sparse arrays',
     logical,
-    '    if (!hasOwn(value, index)) {',
-    '    if (false && !hasOwn(value, index)) {',
+    '    if (shape.descriptor(value, index) === undefined) {',
+    '    if (false && shape.descriptor(value, index) === undefined) {',
   ),
   edit(
     'logicalDomain: accepts extra own properties on arrays',
@@ -162,8 +162,8 @@ export default [
   edit(
     'ops/eval: Schema-free Path skips logical ingress',
     evalFile,
-    'if (forms === undefined) return toLogicalValue(',
-    'if (false) return toLogicalValue(',
+    'if (forms === undefined)',
+    'if (false)',
   ),
   edit(
     'node: Opaque skips logical ingress',

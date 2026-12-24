@@ -7,6 +7,7 @@
  * it holds is taken for a list's. It imports only the platform's functions
  * captured at load.
  */
+import type { OwnShape } from './plainOption.js'
 import type { Refusal as PageRefusal } from './loweredRefusal.js'
 import type { Refusal } from './nodeOps.js'
 import type { KeySchema } from './keyCodec.js'
@@ -16,6 +17,7 @@ import type { KeyedTable } from './keyedTable.js'
 import {
   add,
   dataOf,
+  descriptorOf,
   scratch,
   facts,
   hasOwn,
@@ -36,13 +38,19 @@ export const HeldListId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/met
 export const isTable = (value: unknown): value is KeyedTable => readerOf(value) !== undefined
 
 /** Whether `value` carries a keyed list's mark: a table this copy made, or a value that only claims to be one. */
-export const claimsTable = (value: unknown): value is object =>
+export const claimsTable = (
+  value: unknown,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+): value is object =>
   typeof value === 'object' &&
   value !== null &&
-  (hasOwn(value, TableId) || hasOwn(value, HeldListId))
+  (descriptorAt(value, TableId) !== undefined || descriptorAt(value, HeldListId) !== undefined)
 
 /** Whether `value` carries a keyed list's mark though this copy did not make it: decoded data, a copy of a list, or another copy's list. */
-export const claimsList = (value: unknown): boolean => claimsTable(value) && !isTable(value)
+export const claimsList = (
+  value: unknown,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+): boolean => claimsTable(value, descriptorAt) && !isTable(value)
 
 /**
  * Why a value that claims to be a keyed list is refused: data that carries the mark, a copy of a

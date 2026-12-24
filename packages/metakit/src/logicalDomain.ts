@@ -32,6 +32,8 @@ import {
   isEffectDuration,
   isEffectHashSet,
 } from './effectValue.js'
+import type { OwnShape } from './plainOption.js'
+import { shapeOnce } from './copyWalk.js'
 import { effectOption } from './loweredOption.js'
 import { claimsList, isPart, PARTIAL_LIST, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { illTyped, isRefusal, Refusal } from './nodeOps.js'
@@ -50,7 +52,6 @@ import {
   marks,
   matches,
   objectProto,
-  ownKeys,
   ownNames,
   protoOf,
   put,
@@ -111,26 +112,27 @@ const accessor = (at: string): Refusal =>
   unsupported(at, 'an accessor property, which no reader runs')
 
 /** True iff `value` has any own accessor property (getter/setter). */
-const hasOwnAccessor = (value: object): boolean => {
-  const keys = ownKeys(value)
+const hasOwnAccessor = (value: object, shape: OwnShape): boolean => {
+  const keys = shape.ownKeys(value)
   for (let at = 0; at < keys.length; at++) {
-    const desc = descriptorOf(value, keys[at]!)
+    const desc = shape.descriptor(value, keys[at]!)
     if (desc !== undefined && !hasOwn(desc, 'value')) return true
   }
   return false
 }
 
-const ctorLabel = (value: object): string => {
-  const proto: object | null = protoOf(value)
+const ctorLabel = (proto: object | null, shape: OwnShape): string => {
   if (proto === null) return 'null-prototype object'
-  const ctor = heldBy(descriptorOf(proto, 'constructor'))
-  const name = typeof ctor === 'function' ? heldBy(descriptorOf(ctor, 'name')) : undefined
+  const ctor = heldBy(shape.descriptor(proto, 'constructor'))
+  const name = typeof ctor === 'function' ? heldBy(shape.descriptor(ctor, 'name')) : undefined
   return typeof name === 'string' && name.length > 0 ? name : 'Object'
 }
 
 interface LogicalIngressOptions {
   /** Allow `NaN` / `±Infinity` to pass through for operator-level screening (default false). */
   readonly allowNonFinite?: boolean
+  /** The walk that already checked these properties, where conversion follows a path read. */
+  readonly shape?: OwnShape | undefined
 }
 
 /** A value that is no object, as the domain holds it. */
@@ -191,17 +193,24 @@ const setOf = (items: ArrayLike<unknown>, at: string, read: Read): unknown => {
  * holds beside its elements, a non-enumerable property, an accessor and two
  * keys of one well-formed text are refused by name.
  */
-const plainOf = (value: object, proto: object | null, at: string, read: Read): unknown => {
+const plainOf = (
+  value: object,
+  proto: object | null,
+  at: string,
+  read: Read,
+  shape: OwnShape,
+): unknown => {
   const list = isArray(value)
-  const length = list ? value.length : 0
+  const length = list ? heldBy(shape.descriptor(value, 'length')) : 0
+  if (typeof length !== 'number') return unsupported(at, 'an array whose length cannot be read')
   for (let index = 0; index < length; index++) {
-    if (!hasOwn(value, index)) {
+    if (shape.descriptor(value, index) === undefined) {
       return unsupported(at, 'a sparse array is outside the logical domain')
     }
   }
   const what = list ? 'an array' : 'a record'
   const out: object = list ? [] : proto === null ? create(null) : {}
-  const keys = ownKeys(value)
+  const keys = shape.ownKeys(value)
   let changed = false
   for (let k = 0; k < keys.length; k++) {
     const key = keys[k]!
@@ -212,12 +221,12 @@ const plainOf = (value: object, proto: object | null, at: string, read: Read): u
     if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {
       return unsupported(at, 'an array with an extra own property')
     }
-    const descriptor = descriptorOf(value, key)
+    const descriptor = shape.descriptor(value, key)
     if (descriptor === undefined || !descriptor.enumerable) {
       return unsupported(at, `${what} with a non-enumerable own ${list ? 'element' : 'property'}`)
     }
     if (!hasOwn(descriptor, 'value')) return accessor(at)
-    const name = typeof key === 'symbol' ? key : wellFormed(key)
+    const name = typeof key === 'string' ? wellFormed(key) : key
     if (hasOwn(out, name)) {
       return unsupported(at, SAME_TEXT)
     }
@@ -230,8 +239,8 @@ const plainOf = (value: object, proto: object | null, at: string, read: Read): u
 }
 
 /** A held list with its rows read: itself where none changed, else rebuilt from them, or their plain list where it does not rebuild. */
-const heldListOf = (value: object, at: string, read: Read): unknown => {
-  const toArray = heldBy(found(value, 'toArray'))
+const heldListOf = (value: object, at: string, read: Read, shape: OwnShape): unknown => {
+  const toArray = heldBy(found(value, 'toArray', shape.descriptor))
   if (typeof toArray !== 'function') {
     return unsupported(at, 'a held list with no readable toArray')
   }
@@ -240,16 +249,16 @@ const heldListOf = (value: object, at: string, read: Read): unknown => {
   const next = membersOf(rows, read)
   if (isRefusal(next)) return next
   if (next === rows) return value
-  const rebuild = heldBy(found(value, 'rebuild'))
+  const rebuild = heldBy(found(value, 'rebuild', shape.descriptor))
   const rebuilt: unknown = typeof rebuild === 'function' ? apply(rebuild, value, [next]) : undefined
   return !isRefusal(rebuilt) && rebuilt !== null && typeof rebuilt === 'object' ? rebuilt : next
 }
 
 /** An object that is no refusal and no ancestor of itself. */
-const objectOf = (value: object, at: string, read: Read): unknown => {
+const objectOf = (value: object, at: string, read: Read, shape: OwnShape): unknown => {
   // Genuine Effect Option -> unwrap to logical value or null.
   // Plain `{ _tag: 'Some', value }` records lack `'~effect/Option'` and stay records.
-  const option = effectOption(value)
+  const option = effectOption(value, shape)
   if (option !== undefined) {
     if (option.read === 'accessor') {
       return unsupported(at, 'an Option whose tag or value is an accessor, which no reader runs')
@@ -259,19 +268,19 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
   const proto: object | null = protoOf(value)
   // JavaScript Set: exact Set.prototype, no own properties.
   if (proto === setProto) {
-    return ownKeys(value).length > 0
+    return shape.ownKeys(value).length > 0
       ? unsupported(at, 'a Set with own properties is outside the logical domain')
       : setOf(setItems(value), at, read)
   }
-  if (isEffectHashSet(value)) {
-    if (hasOwnAccessor(value)) return accessor(at)
+  if (isEffectHashSet(value, shape.descriptor)) {
+    if (hasOwnAccessor(value, shape)) return accessor(at)
     const items: Array<unknown> = []
     for (const item of value) append(items, item)
     return setOf(items, at, read)
   }
   if (isPart(value)) return unsupported(at, PARTIAL_LIST)
-  if (isTable(value)) return heldListOf(value, at, read)
-  if (claimsList(value)) return unsupported(at, LIST_NOT_MADE_HERE)
+  if (isTable(value)) return heldListOf(value, at, read, shape)
+  if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)
 
   // Allowed atomic Effect / host data types (L2 table in design doc):
   // Date, RegExp, DateTime.Utc (not Zoned), Duration, BigDecimal.
@@ -279,17 +288,20 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
     (proto === dateProto && dateTime(value) !== undefined) ||
     (proto === regExpProto && regExpText(value) !== undefined)
   const time = !host && isEffectDateTime(value)
-  if (time && heldBy(found(value, '_tag')) !== 'Utc') {
+  if (time && heldBy(found(value, '_tag', shape.descriptor)) !== 'Utc') {
     return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')
   }
   if (host || time || isEffectDuration(value) || isEffectDecimal(value)) {
-    return hasOwnAccessor(value) ? accessor(at) : value
+    return hasOwnAccessor(value, shape) ? accessor(at) : value
   }
   // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).
   if (isArray(value) ? proto === arrayProto : proto === objectProto || proto === null) {
-    return plainOf(value, proto, at, read)
+    return plainOf(value, proto, at, read, shape)
   }
-  return unsupported(at, `a value outside the logical domain (class instance: ${ctorLabel(value)})`)
+  return unsupported(
+    at,
+    `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,
+  )
 }
 
 const normalizeInner = (
@@ -297,13 +309,14 @@ const normalizeInner = (
   at: string,
   options: LogicalIngressOptions,
   ancestors: ReturnType<typeof marks>,
+  shape: OwnShape,
 ): unknown => {
   if (typeof value !== 'object' || value === null) return scalar(value, at, options)
   if (isRefusal(value)) return value
   if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
   ancestors.add(value)
   try {
-    return objectOf(value, at, held => normalizeInner(held, at, options, ancestors))
+    return objectOf(value, at, held => normalizeInner(held, at, options, ancestors, shape), shape)
   } finally {
     ancestors.delete(value)
   }
@@ -321,7 +334,7 @@ export const toLogicalValue = (
 ): unknown => {
   if (typeof value !== 'object' || value === null) return scalar(value, at, options)
   try {
-    return normalizeInner(value, at, options, marks())
+    return normalizeInner(value, at, options, marks(), options.shape ?? shapeOnce())
   } catch {
     return unsupported(at, 'a value whose reading throws')
   }

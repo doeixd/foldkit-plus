@@ -79,7 +79,7 @@ export const copying = (): Copying => ({ fresh: marks(), open: marks() })
 const threw = Symbol('unreadable property')
 
 /** A missing descriptor and a trap that threw are both final answers for this read. */
-const shapeOnce = (): OwnShape => {
+export const shapeOnce = (): OwnShape => {
   const fields = facts<object, object>()
   const keys = facts<object, ReadonlyArray<PropertyKey> | typeof threw>()
   return {

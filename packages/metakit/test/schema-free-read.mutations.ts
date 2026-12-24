@@ -17,8 +17,8 @@ export default [
   mutation(
     'a read with no Schema refuses a number that is not finite',
     'ops/eval.ts',
-    "toLogicalValue(value, 'path', { allowNonFinite: true })",
-    "toLogicalValue(value, 'path')",
+    "toLogicalValue(value, 'path', { allowNonFinite: true, shape: reads?.reads?.shape })",
+    "toLogicalValue(value, 'path', { shape: reads?.reads?.shape })",
   ),
   mutation(
     'a partial read with no Schema gives text as it is held',

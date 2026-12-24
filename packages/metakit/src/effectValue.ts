@@ -75,10 +75,13 @@ export const isEffectTimeZone = /* @__PURE__ */ made<DateTime.TimeZone>('~effect
 const iterator: symbol = Symbol.iterator // at load
 
 /** A `HashSet` holds its key itself, so it is told by the iterator its prototype has beside the equality. */
-export const isEffectHashSet = (value: unknown): value is HashSet.HashSet<unknown> =>
+export const isEffectHashSet = (
+  value: unknown,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+): value is HashSet.HashSet<unknown> =>
   byEffect(value) &&
-  descriptorOf(value, '~effect/HashSet') !== undefined &&
-  typeof found(protoOf(value), iterator)?.value === 'function'
+  descriptorAt(value, '~effect/HashSet') !== undefined &&
+  typeof found(protoOf(value), iterator, descriptorAt)?.value === 'function'
 
 /** An AST holds its key itself and has no equality; it is told by the `toString` its class gives. It asks for none of Effect's Schema code, so a page that reads no Schema carries none. */
 export const isEffectAst = (value: unknown): value is SchemaAST.AST =>
