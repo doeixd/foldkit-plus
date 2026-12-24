@@ -4,8 +4,9 @@
  * of every small value rather than of a sample.
  */
 import { Option, Schema, SchemaAST } from 'effect'
+import { put } from './platform.js'
 import { absenceOf } from './absence.js'
-import { declaredAt, indexKeys } from './indexSignatures.js'
+import { type Declared, declaredAt } from './indexSignatures.js'
 import {
   MAX_DEPTH,
   heldOf,
@@ -52,19 +53,37 @@ const productWithin = <A>(
     [{ values: [], size: 0 }],
   )
 
-/** For each index signature of `ast` a key it takes, `k` where it does, so an entry stands under each. */
-const entryKeys = (ast: SchemaAST.Objects): ReadonlySet<string> =>
-  new Set(
-    ast.indexSignatures.flatMap(({ parameter }) => {
-      const keySchema = Schema.make<Schema.Codec<unknown>>(parameter)
-      const takes = (key: unknown): key is string =>
-        typeof key === 'string' &&
-        Schema.is(keySchema)(key) &&
-        indexKeys({ [key]: true }, parameter).includes(key)
-      const key = takes('k') ? 'k' : valuesForSchema(keySchema, { count: 8 }).values.find(takes)
-      return key === undefined ? [] : [key]
-    }),
-  )
+/**
+ * One free key per distinct set of signatures in the bounded draws. The usual
+ * key k may name a field, or land in the overlap of two signatures, leaving
+ * the values that only the broader one takes untried.
+ */
+const entryKeys = (ast: SchemaAST.Objects): ReadonlyArray<string> => {
+  const ids = new Map<Declared, number>(ast.indexSignatures.map((sig, at) => [sig, at]))
+  const represented = new Set<string>()
+  return ast.indexSignatures.flatMap(({ parameter }) => {
+    const keySchema = Schema.make<Schema.Codec<unknown>>(parameter)
+    const takes = Schema.is(keySchema)
+    const candidates = takes('k') ? ['k'] : []
+    if (
+      candidates.length === 0 ||
+      ast.indexSignatures.length > 1 ||
+      ast.propertySignatures.length > 0
+    ) {
+      for (const key of valuesForSchema(keySchema, { count: 8 }).values) {
+        if (typeof key === 'string') candidates.push(key)
+      }
+    }
+    return candidates.filter(key => {
+      const declarations = declaredAt(ast, key)
+      if (declarations.length === 0 || declarations.some(d => !ids.has(d))) return false
+      const group = declarations.map(d => ids.get(d)).join(',')
+      if (represented.has(group)) return false
+      represented.add(group)
+      return true
+    })
+  })
+}
 
 /** The values a position whose Schema is `ast` may refuse, with `plain` its plainest value. */
 const outsideOf = (ast: SchemaAST.AST, plain: unknown): ReadonlyArray<Sized> => {
@@ -185,7 +204,7 @@ const enumerateAt = (
     }> = productWithin(fields, budget).map(({ values, size }) => {
       const record: Record<string, unknown> = {}
       values.forEach((choice, at) => {
-        if (Option.isSome(choice)) record[props[at]!.name] = choice.value
+        if (Option.isSome(choice)) put(record, props[at]!.name, choice.value)
       })
       return { value: record, size }
     })
@@ -229,10 +248,15 @@ export const enumerateForSchema = (
   schema: Schema.Top,
   options: EnumerateOptions,
 ): ReadonlyArray<{ readonly value: unknown; readonly size: number }> => {
+  const admitted = Schema.is(schema)
+  const outside = options.outside ?? false
   const seen = new Set<string>()
-  return [...enumerateAt(schema.ast, options.size, options.outside ?? false, 0)]
+  return [...enumerateAt(schema.ast, options.size, outside, 0)]
     .sort((left, right) => left.size - right.size)
     .filter(each => {
+      // Leaf atoms and the union of draws from overlapping signatures are
+      // candidates. Only the whole Schema knows all their joint obligations.
+      if (!outside && !admitted(each.value)) return false
       const key = valueKey(each.value)
       if (seen.has(key)) return false
       seen.add(key)
