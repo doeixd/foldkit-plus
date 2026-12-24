@@ -275,18 +275,23 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
       z: Schema.Union([PlainNone, Schema.Option(Schema.Int)]),
       y: Schema.Int,
     })
+    const ambiguous = /union mixing Option with a struct tagged Some or None/
+    expect(() => Path.forSchema(State).x).toThrow(ambiguous)
+    expect(() => Path.forSchema(State).z).toThrow(ambiguous)
     const TInc = Transition.make({
       state: State,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.y, Num.add(state.y, 1))],
     })
+    // Only the target is needed. No term reads x to decide which Some it holds.
+    const target = Path.of<typeof State.Type>().x
     const setXTo = (val: typeof State.Type.x) =>
       Transition.make({
         state: State,
         input: Schema.Struct({}),
         apply: ({ state }) => [
           Transition.set(
-            state.x,
+            Path.compose(state, target),
             Expr.fromNode<unknown, Path.Read<typeof State.Type.x>>(Node.Lit({ value: val })),
           ),
         ],
@@ -669,20 +674,21 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
 
   it('replay property: plain arrays beside Sets.of(Option) and Union([PlainSome, Option]) stay intact', () => {
     const PlainSome = Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Int })
-    const State = Schema.Struct({
-      plainArr: Schema.Array(Schema.Int),
-      optSet: Sets.of(Schema.Option(Schema.Int)),
-      ambig: Schema.Union([PlainSome, Schema.Option(Schema.String)]),
-    })
-    const T = Transition.opaque({
-      name: 'SetAll',
-      state: State,
-      input: Schema.Struct({
+    const shape = () =>
+      Schema.Struct({
         plainArr: Schema.Array(Schema.Int),
         optSet: Sets.of(Schema.Option(Schema.Int)),
         ambig: Schema.Union([PlainSome, Schema.Option(Schema.String)]),
-      }),
-      reads: ({ input }) => [input.plainArr, input.optSet, input.ambig],
+      })
+    const State = shape()
+    const Input = shape()
+    // The footprint records segments. The opaque body takes the stored value directly.
+    const ambig = Path.of<typeof Input.Type>().ambig
+    const T = Transition.opaque({
+      name: 'SetAll',
+      state: State,
+      input: Input,
+      reads: ({ input }) => [input.plainArr, input.optSet, Path.compose(input, ambig)],
       writes: ({ state }) => [state],
       run: (_state, input) => ({
         plainArr: input.plainArr,
@@ -712,7 +718,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
     }
     let pageState = toCompilePage(state)
     for (let step = 0; step < 50; step++) {
-      const input: typeof State.Type = {
+      const input: typeof Input.Type = {
         plainArr: Array.from({ length: Math.floor(rng() * 4) }, () => Math.floor(rng() * 10)),
         optSet: mkSet(),
         ambig: mkAmbig(),

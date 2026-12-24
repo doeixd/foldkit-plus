@@ -13,6 +13,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   // H1: observedPlanOf / fromHoldPlan preserves Option.onlyIfOption and replay respects it
   edit(
+    'H1: admit a term read that confuses a plain Some or None with an Option',
+    '../src/optionAmbiguity.ts',
+    "return 'a union mixing Option with a struct tagged Some or None'",
+    'return undefined',
+  ),
+  edit(
     'H1: fromHoldPlan drops onlyIfOption from HoldPlan.Option',
     '../src/transitionObservePlan.ts',
     '        ...(onlyIfOption === true ? { onlyIfOption: true as const } : {}),',
