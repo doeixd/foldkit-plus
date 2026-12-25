@@ -30,7 +30,7 @@ export default [
     "if (values.some(value => typeof value === 'string' && value.includes(NUL))) {",
     'if (false) {',
   ),
-  edit('a checked table checks nothing', reading, 'return operators.checked &&', 'return false &&'),
+  edit('a checked table checks nothing', reading, 'return checked &&', 'return false &&'),
   {
     name: 'one table answers for another',
     edits: [

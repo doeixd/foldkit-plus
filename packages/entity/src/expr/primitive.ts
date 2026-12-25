@@ -10,7 +10,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
 import type { ForeignImplementations } from '@doeixd/metakit/build'
-import type { Implementation } from '@doeixd/metakit/operation'
+import type { Implementation, Top } from '@doeixd/metakit/operation'
 import type { Collation } from '../collation.js'
 import { kindOfAst } from './kind.js'
 import { folded } from './operand.js'
@@ -58,6 +58,7 @@ const scalarInput = (operator: OperatorDescriptor): boolean =>
  * page that defines none holds none of `@doeixd/metakit/operation`.
  */
 export interface ForeignOperation {
+  readonly operation: Top
   readonly op: Node.ForeignOp
   /** The operation, run by `run`; a `Node.Refusal` that `run` answers is the call's answer. */
   readonly implement: (run: (values: ReadonlyArray<unknown>) => unknown) => Implementation

@@ -1,2 +1,2 @@
 /** The members of `Conformance`. */
-export { memory, operator } from './operator.js'
+export { claims, memory, operator } from './operator.js'

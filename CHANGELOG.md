@@ -641,6 +641,10 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
 
 ### Fixed
+
+- `foldkit-remote-drizzle` and `foldkit-entity` (#941): `RewritePolicy.verified` lets a computed assignment land without an `expect`. **The writer refused it whatever the evidence, so only `RewritePolicy.trusted`, which tests nothing, worked.**
+  - `Conformance.claims(operator, memory)` from `foldkit-entity/conformance` tests the claims an `Expr.operator` declares against your memory table's implementation, and answers MetaKit's report. Pass its `evidence` to `RewritePolicy.verified`.
+  - Evidence holds for the implementation it tested: another table's, or the same table under `Operators.checked`, is refused.
 - `covers` from `@doeixd/metakit/abstract` leaves out a value whose Schema refuses it once a step has copied it whole: with its text made well formed and a `-0` inside it kept. It asked only of the value with both changed, so the checker and the prover answered `True` for a step that was refused where one check reads text and a number together. No proof is lost. Prover 27.
 - `Prove.transition` proves again a step that copies a tagged union one of whose members lacks a field of another. It asked for that field whichever member was held. Prover 26.
 - `@doeixd/metakit/abstract` proves again what a rule and a step that read one list, record or union say together. Each was named by how it was read, so a rule on `Arr.count` of a list did not reach a guard on the same count, and `Sync.make` accepted a transition its laws make unreachable. Reads that can give two values, as of an `Option` in an `Option`, stay apart. Prover 25.

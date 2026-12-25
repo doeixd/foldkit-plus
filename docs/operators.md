@@ -186,7 +186,7 @@ const report = checkOperation(either, memory)
 
 `report.ok` is `true` for this implementation. Read `report.failures` to see why a check failed, including the arguments and results when a call breaks a claim. The checks combine fixed cases with seeded samples. Pass SQL runners in the `sql` option to compare the recorded calls that returned a value or null in memory.
 
-If you declare an operator using `Expr.operator`, use `claims` to declare its algebraic properties. Check its Entity implementations against each other with `Conformance.operator` from `foldkit-entity/conformance`.
+If you declare an operator using `Expr.operator`, use `claims` to declare its algebraic properties. `Conformance.claims(operator, memory)` from `foldkit-entity/conformance` tests them against your memory table and gives the same report. Its `evidence` holds for that table's implementation alone: pass it to `RewritePolicy.verified` where a writer or reader asks for a `rewritePolicy`. Check the Entity implementations against each other with `Conformance.operator`.
 
 ## Publishing what a server runs
 

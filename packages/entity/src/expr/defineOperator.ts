@@ -106,6 +106,7 @@ export const operator = <const In extends ReadonlyArray<Schema.Top>, Out extends
         Operation.Claims<ReadonlyArray<Schema.Top>, Schema.Top>
       >)
       return {
+        operation,
         op: operation.descriptor,
         // cast: `run` takes the values as a list, and may answer with a refusal, which MetaKit passes on.
         implement: run =>

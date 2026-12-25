@@ -1512,10 +1512,22 @@ transaction that writes the row, and answers a retry of that operation from the
 record instead of writing again. So an increment of an integer needs no
 `expect`: two made from one read both land, and a lost answer's retry is not
 written again. A computed assignment `field := op(field, amount)`, its amount
-reading no field, lands without one too when both of the binding's tables record
-`op`'s commutativity and associativity as tested over every value (`Operators.withEvidence`,
-`DrizzleOperators.withEvidence`, from `Conformance.laws` and `Conformance.lawsBy`
-over `compileCall`); any other needs `expect`. It is
+reading no field, lands without one too when both of the binding's tables
+implement `op` and the writer's `rewritePolicy` applies its `commutative` and
+`associative` claims. `RewritePolicy.verified` applies the claims
+`Conformance.claims` tested of the memory table the binding runs, and of no other:
+
+```ts
+import { Expr } from '@doeixd/metakit'
+import { Conformance } from 'foldkit-entity/conformance'
+
+const report = Conformance.claims(larger, memory) // report.failures says why a claim broke
+writer(Db.Part, { ledger, rewritePolicy: Expr.RewritePolicy.verified(report.evidence) })
+```
+
+`RewritePolicy.trusted` applies the claims as declared. Neither tests the SQL
+implementation: compare the two with `Conformance.operator` over `compileCall`.
+Any other computed assignment needs `expect`. It is
 answered, as every write is, with the row as it now is, read back under its
 reader's rules: a later write's values, and none it may no longer see.
 

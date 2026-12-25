@@ -156,7 +156,7 @@ export default [
   edit(
     'one version of an operator is given for every version of it',
     reading,
-    '[...reading.foreign.values()].flatMap(',
-    '[...new Map([...reading.foreign.values()].map(each => [each.id, each])).values()].flatMap(',
+    'implementedOf(reading.foreign.values(), operators)',
+    'implementedOf(new Map([...reading.foreign.values()].map(each => [each.id, each])).values(), operators)',
   ),
 ]

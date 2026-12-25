@@ -64,8 +64,8 @@ export default [
   mutation(
     'the writer reads the policy again',
     'remote-drizzle/src/index.ts',
-    "RewritePolicy.applies(asked.rewritePolicy, op, 'associative')",
-    "RewritePolicy.applies(options.rewritePolicy, op, 'associative')",
+    "RewritePolicy.applies(asked.rewritePolicy, op, 'associative', bound)",
+    "RewritePolicy.applies(options.rewritePolicy, op, 'associative', bound)",
   ),
   mutation(
     'convergence reads the options again',

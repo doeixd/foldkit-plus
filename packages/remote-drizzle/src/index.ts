@@ -59,7 +59,7 @@ import {
   wrap,
   type ForeignRewritePolicy,
 } from '@doeixd/metakit/build'
-import { foreignOpOf } from 'foldkit-entity/lowering'
+import { foreignOf, foreignOpOf, readingOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity } from 'foldkit-remote'
 import {
@@ -1474,9 +1474,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * What lets the writer answer from an operator's `commutative` and
      * `associative` claims, to let `field := op(field, amount)` land in any
      * order (`EntityWriter.commutes`). With none it applies no claim, and such
-     * a write is ordered like any other. `RewritePolicy.trusted`
-     * applies them as declared; no evidence names this binding's memory
-     * implementation of an operator yet, so `verified` applies none.
+     * a write with no `expect` is refused where it is served.
+     * `RewritePolicy.verified(evidence)` applies the claims tested of this
+     * binding's memory implementation (`Conformance.claims` of
+     * `foldkit-entity/conformance`); `RewritePolicy.trusted` applies them as
+     * declared.
      */
     readonly rewritePolicy?: ForeignRewritePolicy | undefined
   } = {},
@@ -1726,9 +1728,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     )
       return false
     const op = foreignOpOf(operator)
+    // Evidence names the implementation it tested, so it is asked of this binding's.
+    const bound = foreignOf(readingOf([expr]), binding.operators.memory)
     return (
-      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative') &&
-      RewritePolicy.applies(asked.rewritePolicy, op, 'associative')
+      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative', bound) &&
+      RewritePolicy.applies(asked.rewritePolicy, op, 'associative', bound)
     )
   }
 

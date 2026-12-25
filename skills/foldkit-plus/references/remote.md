@@ -1550,7 +1550,9 @@ An increment with neither an `expect` nor a ledger is refused, and so is one of 
 assignment (`compute`) is its compiled computation in the same `set`; without `expect` it needs a ledger
 and a writer that `pins` the row it read, or an operator the writer `commutes`: `op(field, amount)`, implemented
 in both of the binding's tables, whose `commutative` and `associative` claims the writer's `rewritePolicy` applies
-(`writer(binding, { rewritePolicy: Expr.RewritePolicy.trusted })`; with none, no claim applies).
+(`writer(binding, { rewritePolicy: Expr.RewritePolicy.verified(Conformance.claims(op, memory).evidence) })`,
+`Conformance` from `foldkit-entity/conformance` and `memory` the binding's own memory table; `trusted` applies
+them untested; with none, no claim applies).
 The ledger records a write atomically with it: in a transaction on SQLite and Postgres, and on D1,
 which refuses `BEGIN`, by reading the record first and then pruning, writing the row and recording it
 in one `batch` that commits whole or not at all, the record decided in SQL (`changes() > 0`). Two

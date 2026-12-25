@@ -3,6 +3,7 @@
  * implementation given, their answers and refusals compared (`Conformance.operator`),
  * plus `checkOperation` and `lawObligations` from `@doeixd/metakit/conformance`.
  */
+import { checkOperation, type OperationReport } from '@doeixd/metakit/conformance'
 import { Data, Option, Schema, SchemaAST } from 'effect'
 import {
   Collation,
@@ -12,6 +13,8 @@ import {
   type AnyExpr as Operandish,
   type Operator,
 } from '../index.js'
+import { foreignOperationOf } from '../expr/primitive.js'
+import { implementedOf } from '../reading.js'
 import { tuplesOf } from './tuples.js'
 
 type AnyOperator = Operator<ReadonlyArray<Schema.Top>, Schema.Top>
@@ -136,6 +139,37 @@ export const memory =
   (table: MemoryOperators = Operators.kernel): Runner =>
   call =>
     valueOfOperand(call, { operators: table })
+
+/**
+ * The claims `op` declares, each tried over generated calls of `table`'s
+ * implementation: `checkOperation`'s report. Its `evidence` names that
+ * implementation, so `RewritePolicy.verified(report.evidence)` lets a reader
+ * answer from a claim only while it runs the same one. It says nothing of the
+ * SQL implementation: run both through `operator` for that.
+ */
+export const claims = <In extends ReadonlyArray<Schema.Top>, Out extends Schema.Top>(
+  op: Operator<In, Out>,
+  table: MemoryOperators,
+  options?: { readonly seed?: number },
+): OperationReport => {
+  const operator: AnyOperator = op
+  const { descriptor } = operator
+  if (Option.isSome(descriptor.definedAs)) {
+    throw new Error(
+      `[foldkit-entity] Conformance.claims: ${nameOf(operator)} is defined by an expression, so it declares no claim of its own`,
+    )
+  }
+  if (Option.isNone(table.get(descriptor))) {
+    throw new Error(
+      `[foldkit-entity] Conformance.claims: the table does not implement ${nameOf(operator)}`,
+    )
+  }
+  return checkOperation(
+    foreignOperationOf(descriptor).operation,
+    implementedOf([descriptor], table),
+    options,
+  )
+}
 
 /**
  * Runs one set of calls of `op` through every implementation and compares
