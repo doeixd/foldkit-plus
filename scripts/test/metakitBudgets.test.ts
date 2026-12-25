@@ -1004,12 +1004,18 @@ test('every entry a page may import has a ceiling, and no ceiling names a missin
   )
 })
 
+/** Holds a page to its ceiling, and prints its size, so CI's log also shows the ceilings that are too high. */
+const withinCeiling = (page: string, bytes: number, ceiling: number) => {
+  console.info(`page size | ${page} | ${bytes} | ${ceiling}`)
+  expect(bytes, `${page} is ${bytes} bytes`).toBeLessThanOrEqual(ceiling)
+}
+
 test.each(Object.keys(manifest.exports).filter(subpath => !buildOnly.includes(subpath)))(
   'a page reading every export of metakit entry %s stays under its byte ceiling',
   async subpath => {
     const file = join(dirname(index), manifest.exports[subpath]!.import.replace('./dist/', ''))
     const { brotli } = await measure(root, `export * from 'pkg'`, file)
-    expect(brotli).toBeLessThanOrEqual(ceilings[subpath]!)
+    withinCeiling(subpath, brotli, ceilings[subpath]!)
   },
   120_000,
 )
@@ -1116,8 +1122,8 @@ test('the cold step floor: decoding one stored state and running one transition 
   expect(schema.modules.some(({ id }) => id.includes('/effect/dist/Schema.js'))).toBe(true)
   // Naming a write's way is tooling's job; a page that only steps never loads it (row 51).
   expect(modules.map(({ id }) => id).filter(id => id.includes('/dist/transitionWay.'))).toEqual([])
-  expect(brotli).toBeLessThanOrEqual(coldStepCeiling)
-  expect(brotli - schema.brotli).toBeLessThanOrEqual(coldStepShareCeiling)
+  withinCeiling('cold step', brotli, coldStepCeiling)
+  withinCeiling('cold step above Schema', brotli - schema.brotli, coldStepShareCeiling)
 }, 120_000)
 
 test('a page that builds a Machine holds no module that names a write’s way', async () => {
@@ -3056,9 +3062,7 @@ test.each(Object.keys(uses).flatMap(name => bundlers.map(bundler => ({ name, bun
     const missing = expected.filter(module => !kept.modules.includes(module))
     expect(unexpected, `${name} in ${bundler} now keeps: ${unexpected.join(', ')}`).toEqual([])
     expect(missing, `${name} in ${bundler} no longer keeps: ${missing.join(', ')}`).toEqual([])
-    expect(kept.bytes, `${name} in ${bundler} reads ${kept.bytes} bytes`).toBeLessThanOrEqual(
-      use.ceilings[bundler],
-    )
+    withinCeiling(`${name} in ${bundler}`, kept.bytes, use.ceilings[bundler])
   },
   120_000,
 )
