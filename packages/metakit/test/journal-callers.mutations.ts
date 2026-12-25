@@ -4,10 +4,15 @@
  */
 const tests = ['packages/metakit/test/journal-callers.test.ts']
 
-const each = (name: string, file: string, find: string, replace: string) => ({
+/** Why no test sees these copies missing, and what would make one matter. */
+const HANDS_COPIES =
+  'the only code of the caller’s a step runs is an operation’s implementation, which is handed copies and whose answer is held as a copy (`ops/foreignCall.ts`); a journal takes no filter of the caller’s, which has no identity it can rebuild. This copy starts to matter, and needs a test that kills this, when an operation’s arguments or answer are no longer copied, or when a journal takes a caller’s filter'
+
+const each = (name: string, file: string, find: string, replace: string, survives?: string) => ({
   name,
   edits: [{ file: `../src/${file}.ts`, find, replace }],
   tests,
+  ...(survives === undefined ? {} : { survives }),
 })
 
 export default [
@@ -58,18 +63,21 @@ export default [
     'journalEntry',
     'if (settled(absent)) return',
     'if ((void settled, true)) return',
+    HANDS_COPIES,
   ),
   each(
     'a step runs on the input that is recorded',
     'transitionStep',
     'env = { ...env, input: admitted.success as Input }',
     '',
+    HANDS_COPIES,
   ),
   each(
     'the caller’s code runs on the state the log is written from',
     'journalOps',
     'const given = yield* lent(schema, state)',
     'const given = (void lent, state)',
+    HANDS_COPIES,
   ),
   each(
     'the runner is given the state it is compared with',
@@ -188,9 +196,15 @@ export default [
   ),
   each(
     'a runner that says nothing is believed',
-    'journalVerify',
-    "compareHash(own, hashes.get(arm) ?? Option.none()) === 'Changed'",
-    "compareHash(own, Option.orElse(hashes.get(arm) ?? Option.none(), () => own)) === 'Changed'",
+    'historyIdentity',
+    "compareHash(own, prepared.get(name) ?? Option.none()) === 'Changed'",
+    "compareHash(own, Option.orElse(prepared.get(name) ?? Option.none(), () => own)) === 'Changed'",
+  ),
+  each(
+    'a history is run by a runner of other definitions',
+    'historyVerify',
+    'others.length > 0',
+    'others.length < 0',
   ),
   each(
     'a length is coerced',

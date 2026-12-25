@@ -243,6 +243,7 @@ export const roles = {
   'historyTake.ts': 'reader',
   'historyTypes.ts': 'reader',
   'historyVerdict.ts': 'reader',
+  'historyVerified.ts': 'reader',
   'historyVerify.ts': 'reader',
   'historyVerifyContract.ts': 'reader',
   'historyWire.ts': 'reader',

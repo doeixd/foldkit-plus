@@ -3,11 +3,12 @@
  * store's answer, handles and text. None of it reaches the log but through
  * what the journal read once and checked.
  */
-import { Cause, Effect, Exit, Option, Redacted, Result, Schema } from 'effect'
+import { Cause, Effect, Exit, Option, Predicate, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Fn from '../src/fn.js'
 import { foreignLayer, runner as referenceRunner } from '../src/historyRunner.js'
 import type { Runner } from '../src/historyTypes.js'
+import * as History from '../src/history.js'
 import * as Journal from '../src/journal.js'
 import { begin, restore as restoreSegment } from '../src/journalSegment.js'
 import * as Machine from '../src/machine.js'
@@ -232,6 +233,61 @@ describe('a part of the state or the input that a foreign operation keeps', () =
           Effect.provide(foreignLayer(pure, identities)),
         )
         expect(Journal.passed(report)).toBe(true)
+      }),
+    )
+  })
+
+  it('nor does one it gave the step', async () => {
+    const Part = Schema.Struct({ k: Schema.Int })
+    const Parted = Schema.Struct({ part: Part, n: Schema.Int })
+    const now = Operation.define({
+      id: 'test.journal.now',
+      version: 1,
+      args: [Schema.Int],
+      returns: Part,
+    })
+    const Stamping = Machine.make({
+      state: Parted,
+      transitions: {
+        Stamp: Transition.make({
+          state: Parted,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.part, now(state.n))],
+        }),
+      },
+    })
+    const given = { k: 7 }
+    const s = Journal.stream('given')
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(
+          s,
+          Stamping,
+          { part: { k: 5 }, n: 0 },
+          {
+            policy: Journal.makeRetention({ collapseStreamsOnExit: true }),
+          },
+        )
+        const { state, result } = yield* Journal.append(
+          s,
+          Stamping,
+          { _tag: 'Stamp', input: {} },
+          {
+            foreign: Operation.implementations(
+              'test.journal',
+              Operation.implement(now, () => given),
+            ),
+            foreignIdentities: { 'test.journal.now@1': Option.some('n1') },
+            collapseOnExit: () => {
+              given.k = 9
+              return true
+            },
+          },
+        )
+        expect(result).toMatchObject({ _tag: 'Success' })
+        expect(state).toEqual({ part: { k: 7 }, n: 0 })
+        const { segments } = yield* readLog(s)
+        expect(segments.at(-1)!.start).toEqual({ part: { k: 7 }, n: 0 })
       }),
     )
   })
@@ -645,7 +701,59 @@ describe('a runner', () => {
         run: { _tag: 'OtherDefinitions', arms: ['Add'] },
       })
       expect(Journal.passed(report)).toBe(false)
+
+      const begun = Result.getOrThrow(History.recording(Counter, { count: 1 }))
+      const { recording } = Result.getOrThrow(History.record(begun, add))
+      const checked = await Effect.runPromise(
+        Effect.flatMap(History.finish(recording), history =>
+          History.verify(Counter, history, runner, { budget }),
+        ),
+      )
+      expect(checked).toEqual({
+        identity: { _tag: 'Pinned' },
+        run: { _tag: 'OtherDefinitions', arms: ['Add'] },
+        verified: Option.none(),
+      })
     }
+  })
+
+  it('cannot change the state its answer is compared with', async () => {
+    const Dated = Machine.make({
+      state: Timed,
+      transitions: {
+        Next: Transition.make({
+          state: Timed,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+        }),
+      },
+    })
+    const changing: Runner = {
+      ...referenceRunner,
+      prepare: (machine, arms, mode) =>
+        Effect.map(referenceRunner.prepare(machine, arms, mode), prepared => ({
+          ...prepared,
+          step: (state, command) =>
+            Effect.map(prepared.step(state, command), answer => {
+              // The answer is right, and holds a date of its own; what it was given is changed after.
+              const own = structuredClone(answer)
+              if (Predicate.hasProperty(state, 'when') && state.when instanceof Date) {
+                state.when.setTime(9)
+              }
+              return own
+            }),
+        })),
+    }
+    const report = await inMemory(
+      Effect.gen(function* () {
+        const dated = Journal.stream('dated')
+        yield* Journal.open(dated, Dated, start())
+        yield* Journal.append(dated, Dated, { _tag: 'Next', input: {} })
+        yield* Journal.append(dated, Dated, { _tag: 'Next', input: {} })
+        return yield* Journal.verify(dated, Dated, { budget, runner: changing })
+      }),
+    )
+    expect(Journal.passed(report)).toBe(true)
   })
 
   it('says its fidelity once', async () => {
@@ -899,6 +1007,24 @@ describe('what is written can be read back', () => {
     expect(
       await Effect.runPromise(Effect.flip(Journal.encodePending(strict, queue))),
     ).toMatchObject({ _tag: 'HistoryEncodeError', entry: 0 })
+  })
+
+  it('a pending command that is read back as another one is refused', async () => {
+    // A date's text is read as the string it is.
+    const Loose = Schema.Struct({ at: Schema.Union([Schema.String, Schema.Date]) })
+    const Marking = Machine.make({
+      state: Count,
+      transitions: { Mark: Transition.make({ state: Count, input: Loose, apply: () => [] }) },
+    })
+    const pending = (at: string | Date) =>
+      Journal.encodePending(Marking, [
+        { id: 'a', command: { _tag: 'Sent', arm: 'Mark', input: { at }, supplied: {} } },
+      ])
+    expect(await Effect.runPromise(pending('noon'))).toContain('noon')
+    expect(await Effect.runPromise(Effect.flip(pending(new Date(5))))).toMatchObject({
+      _tag: 'HistoryEncodeError',
+      entry: 0,
+    })
   })
 
   it('a log no store could have given is not written', async () => {

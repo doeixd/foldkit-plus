@@ -9,29 +9,25 @@ import { evalNode } from './ops/eval.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
-import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
-import { checkIdentity } from './historyIdentity.js'
-import { hosted, ownCopy, resolveRequiredForeign } from './historyRecord.js'
-import { containsMutableBuiltin, type ArmSnapshotAsts } from './historySnapshot.js'
+import { checkIdentity, otherDefinitions } from './historyIdentity.js'
+import { hosted, ownCopy } from './historyRecord.js'
+import type { ArmSnapshotAsts } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
-  brandVerified,
   type AnyMachine,
   type Decoded,
   type History,
   type Outcome,
-  type Pins,
   type RawCommand,
   type RejectedOutcome,
   type Runner,
   type SentCommand,
   type StateOf,
-  type StatePredicate,
   type TagOf,
   type VerifyBudget,
-  type WitnessClaim,
 } from './historyTypes.js'
+import { heldTo, sealed } from './historyVerified.js'
 import type {
   Difference,
   Reached,
@@ -40,7 +36,7 @@ import type {
   VerificationRun,
 } from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
-import { snapshotCommand, snapshotHistory, startedHistory } from './historyReplay.js'
+import { snapshotCommand, startedHistory } from './historyReplay.js'
 import {
   armReadsTainted,
   checkWitnessClaim,
@@ -90,22 +86,7 @@ export const verify = <M extends AnyMachine, R = never>(
     const someDiff = (...fields: ReadonlyArray<Difference>): Option.Option<Judged> =>
       Option.some({ _tag: 'Differs', fields })
 
-    const noInvariants: ReadonlyArray<StatePredicate<M>> = []
-    const noClaim = Option.none<WitnessClaim<M>>()
-    const meta = Match.valueTags(h, {
-      Authored: x => ({
-        pins: Option.none<Pins>(),
-        invariants: x.invariants as ReadonlyArray<StatePredicate<M>>,
-        claim: noClaim,
-      }),
-      Recorded: x => ({ pins: Option.some(x.pins), invariants: noInvariants, claim: noClaim }),
-      Generated: x => ({ pins: Option.some(x.pins), invariants: noInvariants, claim: noClaim }),
-      Witness: x => ({
-        pins: Option.some(x.pins),
-        invariants: noInvariants,
-        claim: Option.some(x.claim),
-      }),
-    })
+    const meta = heldTo(h)
 
     if (Option.isSome(invalid)) {
       return notRun(
@@ -154,6 +135,8 @@ export const verify = <M extends AnyMachine, R = never>(
       return notRun(identity, err)
     }
     const prepared = preparedRes.success
+    const others = yield* otherDefinitions(machine, uniqueArms, prepared.hashes)
+    if (others.length > 0) return notRun(identity, { _tag: 'OtherDefinitions', arms: others })
     const armCache = new Map<string, ArmSnapshotAsts>()
 
     const stateAst = machine.stateSchema.ast
@@ -180,26 +163,8 @@ export const verify = <M extends AnyMachine, R = never>(
       Effect.gen(function* () {
         const base: Verification<M> = { identity, run, verified: Option.none() }
         if (!passed(base)) return base
-        const resolved = resolveRequiredForeign(machine, uniqueArms, foreignIdentities)
-        if (Option.isNone(resolved)) return base
-        const hashed = yield* hashAny(machine, h).pipe(Effect.result)
-        if (Result.isFailure(hashed)) return base
-        const hasMutable = containsMutableBuiltin(h)
-        return {
-          identity,
-          run,
-          verified: Option.some(
-            brandVerified<M>(
-              {
-                history: h,
-                hash: hashed.success,
-                target: runner.target,
-                foreignIdentities: resolved.value,
-              },
-              hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,
-            ),
-          ),
-        }
+        const verified = yield* sealed(machine, h, uniqueArms, foreignIdentities, runner.target)
+        return { identity, run, verified }
       })
 
     const evalBool = (

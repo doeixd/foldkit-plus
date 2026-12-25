@@ -84,8 +84,12 @@ describe('History: transfer between two accounts', () => {
   ] as const)('reports a runner’s %s without verifying', (_, result) => {
     const runner: History.Runner = {
       ...History.runner,
-      // @ts-expect-error a JavaScript runner can break its contract
-      prepare: () => Effect.succeed({ hashes: new Map(), step: () => result }),
+      prepare: (machine, arms, mode) =>
+        // @ts-expect-error a JavaScript runner can break its contract
+        Effect.map(History.runner.prepare(machine, arms, mode), ({ hashes }) => ({
+          hashes,
+          step: () => result,
+        })),
     }
     const report = run(History.verify(Bank, transfer, runner))
     expect(report.run).toEqual({ _tag: 'Failed', entry: 0, reason: 'invalid-answer' })

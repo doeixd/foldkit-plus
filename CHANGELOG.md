@@ -63,6 +63,8 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history` (#935): `History.verify` answers `OtherDefinitions { arms }`, which is not a pass, where the `hashes` a runner's `prepare` gives are not those of the machine's arms, or are missing. A runner made from another definition passed when its answers happened to agree. Give the hashes of the definitions your runner runs. `Journal.verify` answered so already, and no longer does where only the state Schema has no hash.
+
 - `@doeixd/metakit/journal/visible` (#929): `Visible.rebase` takes no `confirmedWrites`. **A derived value stayed wrong where they left out a change.** Drop the option: what is derived is worked out from the confirmed state you pass.
 
 - `@doeixd/metakit/history`, `/journal`, `/journal/visible` (#933): a step that writes a secret runs once. It ran twice, so an operation of yours was called twice, and a step that was admitted could be refused as unrecordable.

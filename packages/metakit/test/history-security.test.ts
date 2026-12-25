@@ -1125,9 +1125,9 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       name: 'evil-map-runner',
       fidelity: 'full',
       target: Option.none(),
-      prepare: () =>
-        Effect.succeed({
-          hashes: new Map(),
+      prepare: (machine, arms, mode) =>
+        Effect.map(History.runner.prepare(machine, arms, mode), ({ hashes }) => ({
+          hashes,
           step: () =>
             Effect.succeed({
               _tag: 'Admitted' as const,
@@ -1137,7 +1137,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
               } as never,
               emitted: [],
             }),
-        }),
+        })),
     }
     const mapVer = run(History.verify(MapM, recMap, evilMapRunner, { budget: BUDGET }))
     expect(mapVer.run._tag).toBe('Differs')
@@ -1180,16 +1180,16 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       name: 'evil-keyed-runner',
       fidelity: 'full',
       target: Option.none(),
-      prepare: () =>
-        Effect.succeed({
-          hashes: new Map(),
+      prepare: (machine, arms, mode) =>
+        Effect.map(History.runner.prepare(machine, arms, mode), ({ hashes }) => ({
+          hashes,
           step: () =>
             Effect.succeed({
               _tag: 'Admitted' as const,
               next: evilNextKeyed as never,
               emitted: [],
             }),
-        }),
+        })),
     }
     const keyedVer = run(History.verify(KeyedM, recKeyed, evilKeyedRunner, { budget: BUDGET }))
     expect(keyedVer.run._tag).toBe('Differs')

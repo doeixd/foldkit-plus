@@ -270,6 +270,9 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
       `  Unsupported: the runner cannot run it (${refusal.kind}: ${refusal.id}).`,
     ],
     Missing: ({ arm }) => [`  Missing: the machine has no arm ${arm} with the pinned hash.`],
+    OtherDefinitions: ({ arms }) => [
+      `  Not run: the runner was not made from the machine's own ${arms.join(', ')}.`,
+    ],
     Exceeded: ({ budget, limit, entry, defaulted }) => [
       `  Exceeded: the ${defaulted ? 'default ' : ''}${budget} budget (${limit}) ran out at step ${entry + 1}.`,
     ],

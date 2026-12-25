@@ -1810,6 +1810,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c79d6999dad05ec9f68c9eeeeb04327bcfcdc47310c4cbb88df990ae09f42d6f',
         unchanged: 'what an exploration may be narrowed by is typed by its arm: no answer moves',
       },
+      {
+        version: '+prove@27 1',
+        hash: 'a5cefb82699fed369795d5b9052ee4d87bacc003c6b83242d7dcd916064f06e1',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a verification also asks which definitions its runner was made from',
+      },
     ],
   },
   {

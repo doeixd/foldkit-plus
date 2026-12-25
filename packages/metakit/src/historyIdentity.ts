@@ -31,6 +31,24 @@ const answered = <A>(all: ReadonlyArray<Compared<A>>, asked: HashAnswer) =>
 const noHash = (unidentified: Option.Option<string>) =>
   Effect.succeed({ running: Option.none<Digest<'schema'>>(), unidentified })
 
+/** The arms a runner was prepared to run from another definition than `machine`'s, or of which it cannot say. */
+export const otherDefinitions = (
+  machine: AnyMachine,
+  arms: ReadonlyArray<string>,
+  prepared: ReadonlyMap<string, Option.Option<string>>,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.filter(arms, name =>
+    Effect.map(
+      // cast: `arms` names arms of `machine`
+      Effect.option(
+        transitionFingerprint(
+          machine.transitions[name] as Transition<unknown, unknown, unknown, unknown>,
+        ),
+      ),
+      own => compareHash(own, prepared.get(name) ?? Option.none()) === 'Changed',
+    ),
+  )
+
 /** The hashes `pins` holds against those of `machine` and `foreignIdentities` now. */
 export const checkIdentity = (
   machine: AnyMachine,

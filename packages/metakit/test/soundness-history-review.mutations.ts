@@ -540,8 +540,8 @@ export default [
     name: 'Round2-H2: verify omits defensive cloneHistory on Verified certificates with mutable built-ins',
     edits: [
       {
-        file: '../src/historyVerify.ts',
-        find: `              hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,`,
+        file: '../src/historyVerified.ts',
+        find: `        containsMutableBuiltin(history) ? copy => snapshotHistory(copy, machine) : undefined,`,
         replace: `              undefined,`,
       },
     ],

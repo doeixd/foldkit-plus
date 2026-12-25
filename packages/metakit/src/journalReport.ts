@@ -15,8 +15,6 @@ export type SegmentRun =
   | VerificationRun
   /** No one machine to run it with (`SegmentIdentity`). */
   | { readonly _tag: 'NotRun' }
-  /** The runner says it was made from other definitions of these arms than the machine's, or does not say. */
-  | { readonly _tag: 'OtherDefinitions'; readonly arms: ReadonlyArray<string> }
   /** The state Schema refuses the start the segment holds. */
   | { readonly _tag: 'StartRefused'; readonly at: ReadonlyArray<string> }
   /** An entry whose command its arm's Schemas refuse, or whose writes give no state. */

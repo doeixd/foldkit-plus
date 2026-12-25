@@ -399,6 +399,11 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
         Missing: ({ arm }) => {
           warnings.push(`history #${i} references missing arm "${arm}" on original`)
         },
+        OtherDefinitions: ({ arms }) => {
+          warnings.push(
+            `history #${i} not run on original: the runner was made from other definitions (${arms.join(', ')})`,
+          )
+        },
       })
     }
     const baseline: MutantBaseline = { ok: failedIndices.length === 0, failedIndices, warnings }
@@ -438,6 +443,7 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
           Exceeded: () => Option.none(),
           Unsupported: () => Option.none(),
           Missing: () => Option.none(),
+          OtherDefinitions: () => Option.none(),
         })
         if (Option.isSome(killedEntry)) {
           status = Option.some(

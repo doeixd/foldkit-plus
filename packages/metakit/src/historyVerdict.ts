@@ -108,6 +108,8 @@ export type VerificationRun =
       readonly arm: string
       readonly hash: Option.Option<Digest<'transition'>>
     }
+  /** The runner says it was made from other definitions of these arms than the machine's, or does not say. */
+  | { readonly _tag: 'OtherDefinitions'; readonly arms: ReadonlyArray<string> }
   | {
       readonly _tag: 'Exceeded'
       readonly budget: 'steps' | 'evaluations'

@@ -4,10 +4,10 @@
  * it, and compares what the runner gives with the state after it.
  */
 import { Effect, Match, Option, Result, SchemaAST } from 'effect'
-import { compareHash } from './hashAnswer.js'
 import type { Hashable } from './hash.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
+import { otherDefinitions } from './historyIdentity.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
@@ -35,7 +35,6 @@ import {
   secretsAbsent,
   stateDifference,
 } from './journalHead.js'
-import { pinsOf } from './journalPins.js'
 import type {
   GivenStart,
   JournalVerifyReport,
@@ -45,9 +44,8 @@ import type {
 import { routeOf } from './journalRoute.js'
 import { resolveBudget, type ResolvedBudget } from './historyBudget.js'
 import { ownRunner, type OwnPrepared } from './historyRunnerInput.js'
-import { fromLog } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
-import { noIds, ownList, ownStream } from './journalTake.js'
+import { ownList, ownStream } from './journalTake.js'
 import {
   numberOf,
   type BoundaryFailure,
@@ -301,7 +299,7 @@ const verifyLog = <R = never>(
                 : failure,
             )
           } else {
-            const others = yield* preparedFromOthers(own.value, arms, ready.success)
+            const others = yield* otherDefinitions(own.value, arms, ready.success.hashes)
             if (others.length > 0) stopped = Option.some({ _tag: 'OtherDefinitions', arms: others })
             else prepared = Option.some(ready.success)
           }
@@ -377,23 +375,6 @@ const verifyLog = <R = never>(
       totalSkipped,
     }
   })
-
-/** The arms a runner was prepared to run from another definition than `machine`'s, or of which it cannot say. */
-const preparedFromOthers = <R>(
-  machine: AnyMachine,
-  arms: ReadonlyArray<TagOf<AnyMachine>>,
-  { hashes }: OwnPrepared<R>,
-): Effect.Effect<ReadonlyArray<string>> =>
-  Effect.option(pinsOf(machine, arms, noIds)).pipe(
-    Effect.map(now =>
-      arms.filter(arm => {
-        const own = Option.flatMap(now, pins =>
-          hasOwn(pins.arms, arm) ? fromLog(pins.arms[arm]!) : Option.none(),
-        )
-        return compareHash(own, hashes.get(arm) ?? Option.none()) === 'Changed'
-      }),
-    ),
-  )
 
 /** Whether two texts, both as the log holds them, are one. */
 const sameText = (a: Hashable, b: Hashable): boolean =>
