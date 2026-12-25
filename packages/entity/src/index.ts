@@ -618,6 +618,7 @@ export {
   Write,
   type AnyWrite,
   type BoundWrite,
+  type Unwritable,
   type ConditionedWrite,
   Computation,
   lowerAsciiName,

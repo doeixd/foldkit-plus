@@ -1,5 +1,5 @@
 /** A JSON value that spells an `Option` is the object its sender wrote: kept and judged whole, never opened. */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Relation, Write } from '../src/index.js'
 
@@ -41,7 +41,9 @@ describe('a decoded value that spells an Option', () => {
 
   it.each(spelled)('$what is written as the object it is', ({ data }) => {
     expect(Option.isOption(decode({ id: 'd1', data }).data)).toBe(true)
-    expect(Write.bind(write, decode({ id: 'd1', data })).values).toEqual({ data })
+    expect(Result.getOrThrow(Write.bind(write, decode({ id: 'd1', data }))).values).toEqual({
+      data,
+    })
   })
 
   it('a None is judged as any other object is', () => {
@@ -78,7 +80,9 @@ describe('a decoded value that spells an Option', () => {
   it('leaves an Option an input is typed by as it was', () => {
     const Maybe = Schema.Struct({ id: Schema.String, data: Schema.Option(Schema.Json) })
     const set = Write.update(Entity.input(Doc, Maybe), { id: 'id' })
-    expect(Write.bind(set, { id: 'd1', data: Option.some('x') }).values).toEqual({ data: 'x' })
-    expect(Write.bind(set, { id: 'd1', data: Option.none() }).values).toEqual({})
+    expect(Result.getOrThrow(Write.bind(set, { id: 'd1', data: Option.some('x') })).values).toEqual(
+      { data: 'x' },
+    )
+    expect(Result.getOrThrow(Write.bind(set, { id: 'd1', data: Option.none() })).values).toEqual({})
   })
 })

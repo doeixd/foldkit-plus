@@ -231,7 +231,7 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
     outcomes.skipped++
     return
   }
-  const bound = Write.bind(write, typed.success)
+  const bound = Result.getOrThrow(Write.bind(write, typed.success))
 
   // A row: random, with the values of the input keys that name its fields often copied.
   const named = new Map<string, string>(
@@ -311,7 +311,7 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
   const { supplied } = Effect.runSync(suppliedOf(write, by, read))
 
   // Before: the writer's guard, then `Write.apply`.
-  const expected = Write.expected(write, typed.success)
+  const expected = Result.getOrThrow(Write.expected(write, typed.success))
   const before = ((): Option.Option<{
     readonly row: Row
     readonly unknown: ReadonlyArray<string>

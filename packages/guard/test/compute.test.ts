@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { Entity, Expr, Operators, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import {
@@ -167,7 +167,9 @@ const open = (
 const direct = (guarded: Guarded) => {
   const sqlite = seeded()
   const update = (prefix: string) => {
-    const bound = Write.bind(Retag.write, { id: 't1', revision: 1, title: 'New', prefix, by: 0 })
+    const bound = Result.getOrThrow(
+      Write.bind(Retag.write, { id: 't1', revision: 1, title: 'New', prefix, by: 0 }),
+    )
     return Effect.runPromise(
       guarded
         .update({
@@ -303,13 +305,15 @@ describe('A guarded write that sets, moves and computes', () => {
     const sqlite = seeded()
     const collected = Diagnostics.collect()
     const guarded = GuardServer.writer(Tag, Policy, writer(Db.Tag), { revision: 'revision' })
-    const bound = Write.bind(Retag.write, {
-      id: 't1',
-      revision: 1,
-      title: 'New',
-      prefix: REFUSED,
-      by: 0,
-    })
+    const bound = Result.getOrThrow(
+      Write.bind(Retag.write, {
+        id: 't1',
+        revision: 1,
+        title: 'New',
+        prefix: REFUSED,
+        by: 0,
+      }),
+    )
     const answer = await Effect.runPromise(
       guarded
         .update({

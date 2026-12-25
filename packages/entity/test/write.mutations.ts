@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.some(encoded(field, held))',
-        replace: 'Option.some(held)',
+        find: 'Result.map(encoded(entity, { key, field: field.key }, field.schema, held), Option.some)',
+        replace: 'Result.succeed(Option.some(held))',
       },
     ],
     tests,
@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.map(Option.fromNullishOr(pointed), id => ({',
-        replace: 'Option.map(Option.some(pointed), id => ({',
+        find: 'Option.flatMap(said(own(input, key)), Option.fromNullishOr)',
+        replace: 'said(own(input, key))',
       },
     ],
     tests,

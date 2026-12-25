@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: server,
-        find: 'const named = Write.bind(write, given, keys)',
-        replace: 'const named = Write.bind(write, given)',
+        find: 'yield* fitting(Write.bind(write, given, keys))',
+        replace: 'yield* fitting(Write.bind(write, given))',
       },
     ],
     tests,

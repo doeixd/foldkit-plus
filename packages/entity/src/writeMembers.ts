@@ -11,6 +11,7 @@ export {
   insert,
   reads,
   remove as delete,
+  rowId,
   update,
   writes,
 } from './write.js'

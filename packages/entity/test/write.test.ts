@@ -2,7 +2,7 @@
  * A write as a value: `Write.update` over an operation's input, what it may
  * write, and the row and values one invocation writes, as the store holds them.
  */
-import { Option, Schema, SchemaGetter } from 'effect'
+import { Option, Result, Schema, SchemaGetter } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Relation, Write, evaluate, type Predicate } from '../src/index.js'
 
@@ -143,7 +143,7 @@ describe('Write.bind', () => {
   }
 
   it('names the row and its new values as the store holds them', () => {
-    expect(Write.bind(write, value)).toEqual({
+    expect(Result.getOrThrow(Write.bind(write, value))).toEqual({
       entity: 'Post',
       id: 'p1',
       values: { title: 'Compilers', due: '2026-03-01T00:00:00.000Z' },
@@ -154,13 +154,19 @@ describe('Write.bind', () => {
   })
 
   it('says the revision the row was read at, encoded, when the write expects one', () => {
-    expect(Write.expected(write, value)).toEqual(Option.some({ field: 'revision', revision: 4 }))
-    expect(Write.expected(Write.update(EditPost, { id: 'id' }), value)).toEqual(Option.none())
+    expect(Result.getOrThrow(Write.expected(write, value))).toEqual(
+      Option.some({ field: 'revision', revision: 4 }),
+    )
+    expect(Result.getOrThrow(Write.expected(Write.update(EditPost, { id: 'id' }), value))).toEqual(
+      Option.none(),
+    )
   })
 
   it('writes only the keys asked for, when asked for some', () => {
-    expect(Write.bind(write, value, ['title', 'note']).values).toEqual({ title: 'Compilers' })
-    expect(Write.bind(write, value, []).values).toEqual({})
+    expect(Result.getOrThrow(Write.bind(write, value, ['title', 'note'])).values).toEqual({
+      title: 'Compilers',
+    })
+    expect(Result.getOrThrow(Write.bind(write, value, [])).values).toEqual({})
   })
 })
 
@@ -190,7 +196,9 @@ describe('A write that points a one relation', () => {
   })
 
   it('binds it to the row it points at, or to none for nothing', () => {
-    expect(Write.bind(Reassign, { id: 'p1', authorId: 'a1', editorId: null })).toEqual({
+    expect(
+      Result.getOrThrow(Write.bind(Reassign, { id: 'p1', authorId: 'a1', editorId: null })),
+    ).toEqual({
       entity: 'Post',
       id: 'p1',
       values: {},
@@ -206,7 +214,9 @@ describe('A write that points a one relation', () => {
   it('binds only the relations asked for, when asked for some', () => {
     expect(
       Object.keys(
-        Write.bind(Reassign, { id: 'p1', authorId: 'a1', editorId: null }, ['editorId']).links,
+        Result.getOrThrow(
+          Write.bind(Reassign, { id: 'p1', authorId: 'a1', editorId: null }, ['editorId']),
+        ).links,
       ),
     ).toEqual(['editor'])
   })
@@ -224,10 +234,15 @@ describe('A write over keys that may be absent', () => {
   const write = Write.update(Partial, { id: 'id' })
 
   it('writes what an Option holds, and nothing for one that holds nothing or a key left out', () => {
-    expect(Write.bind(write, { id: 'p1', revision: Option.some(3) }).values).toEqual({
+    expect(
+      Result.getOrThrow(Write.bind(write, { id: 'p1', revision: Option.some(3) })).values,
+    ).toEqual({
       revision: 3,
     })
-    expect(Write.bind(write, { id: 'p1', title: 'T', revision: Option.none() }).values).toEqual({
+    expect(
+      Result.getOrThrow(Write.bind(write, { id: 'p1', title: 'T', revision: Option.none() }))
+        .values,
+    ).toEqual({
       title: 'T',
     })
   })
@@ -342,13 +357,15 @@ describe('A write that increments a field', () => {
 
   it('binds each amount apart from the values, encoded, for the server to add', () => {
     const value = { id: 'i1', revision: 3, quantity: -2, name: 'Bolt', label: 'x' }
-    expect(Write.bind(restock, value)).toMatchObject({
+    expect(Result.getOrThrow(Write.bind(restock, value))).toMatchObject({
       values: { name: 'Bolt' },
       increments: { stock: -2 },
     })
     // `keys` names input keys: the amount's.
-    expect(Write.bind(restock, value, ['name']).increments).toEqual({})
-    expect(Write.bind(restock, value, ['quantity']).increments).toEqual({ stock: -2 })
+    expect(Result.getOrThrow(Write.bind(restock, value, ['name'])).increments).toEqual({})
+    expect(Result.getOrThrow(Write.bind(restock, value, ['quantity'])).increments).toEqual({
+      stock: -2,
+    })
   })
 
   it('writes the field it increments, and reads it with the revision and what `when` reads', () => {
@@ -439,8 +456,10 @@ describe('A write that increments a field', () => {
       { by: Entity.unmapped },
     )
     const bump = Write.update(Maybe, { id: 'id', expect: 'revision', increment: { stock: 'by' } })
-    expect(Write.bind(bump, { id: 'i1', revision: 1 }).increments).toEqual({})
-    expect(Write.bind(bump, { id: 'i1', revision: 1, by: 2 }).increments).toEqual({ stock: 2 })
+    expect(Result.getOrThrow(Write.bind(bump, { id: 'i1', revision: 1 })).increments).toEqual({})
+    expect(
+      Result.getOrThrow(Write.bind(bump, { id: 'i1', revision: 1, by: 2 })).increments,
+    ).toEqual({ stock: 2 })
   })
 
   it('counts as something to set', () => {

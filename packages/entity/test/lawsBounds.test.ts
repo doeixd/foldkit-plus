@@ -5,7 +5,7 @@
  * with really breaks it, judged by `Entity.judge` over the row `Write.apply`
  * leaves. Seeded; a failure prints its seed.
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
@@ -159,7 +159,7 @@ const breaks = (
     },
   })
   if (!meets) return 'outside'
-  const after = Write.apply(before, Write.bind(write, given), { operators }).row
+  const after = Write.apply(before, Result.getOrThrow(Write.bind(write, given)), { operators }).row
   const judged = Entity.judge(Thing, { before, after }, operators)
   return judged._tag === 'Invalid' && judged.failures.some(failure => failure.id === 'rule')
     ? 'breaks'
@@ -236,9 +236,13 @@ describe('The bounds pass against the reference judge', () => {
           completions.some(row => breaks(domain, row, amount) === 'breaks'),
           `seed ${seed}: ${JSON.stringify(witness)}`,
         ).toBe(true)
-        const after = Write.apply(before, Write.bind(domain.write, { id: 'r', amount }), {
-          operators,
-        }).row
+        const after = Write.apply(
+          before,
+          Result.getOrThrow(Write.bind(domain.write, { id: 'r', amount })),
+          {
+            operators,
+          },
+        ).row
         expect(after['x'], `seed ${seed}`).toBe(witness.after['x'])
         continue
       }

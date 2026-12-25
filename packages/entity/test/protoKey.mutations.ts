@@ -43,14 +43,14 @@ export default [
   edit(
     'a bound link is assigned',
     write,
-    '    put(\n      links,\n      relation.key,\n',
-    '    ((k: string, v: Option.Option<EntityRef>) => void (links[k] = v))(\n      relation.key,\n',
+    'put(links, relation.key, Option.some({ entity: target.name, id: String(id) }))',
+    'links[relation.key] = Option.some({ entity: target.name, id: String(id) })',
   ),
   edit(
     'a bound assignment is assigned',
     write,
-    'put(assignments, field.key, computationOf(write, expr.node, input))',
-    'assignments[field.key] = computationOf(write, expr.node, input)',
+    'put(assignments, field.key, yield* computationOf(write, field.key, expr.node, input))',
+    'assignments[field.key] = yield* computationOf(write, field.key, expr.node, input)',
   ),
   edit(
     'a computed field is assigned to the row after',
@@ -73,8 +73,8 @@ export default [
   edit(
     'an input key is read with what it inherits',
     write,
-    'setValue(field, own(input, key))',
-    'setValue(field, input[key])',
+    'setValue(entity, { key, field }, own(input, key))',
+    'setValue(entity, { key, field }, input[key])',
   ),
   edit(
     'a key a write names is read with what the members inherit',

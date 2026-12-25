@@ -16,6 +16,7 @@ import {
   Match,
   Option,
   Queue,
+  Result,
   Schema,
   Stream,
 } from 'effect'
@@ -42,6 +43,7 @@ import {
   type EntityRelation,
   type Invariant,
   type Row,
+  type Unwritable,
   type WriteAssignment,
 } from 'foldkit-entity'
 import {
@@ -3010,7 +3012,28 @@ export const RemoteServer = {
           ? RemoteServer.unauthenticated()
           : RemoteServer.forbid()
         const given = input as never
-        const expect = Write.expected(write, given)
+        const refusedAs = (refused: {
+          readonly rule: Option.Option<string>
+          readonly message: string
+          readonly path: ReadonlyArray<string>
+        }) =>
+          RemoteServer.refuse(
+            mutation,
+            {
+              _tag: 'Invalid',
+              // A write is judged by its own Entity, whichever row it writes.
+              entity: Option.some(write.input.entity.name),
+              rule: refused.rule,
+              message: refused.message,
+              path: refused.path,
+            },
+            refused.message,
+          )
+        /** What the input binds to, refused where a field does not accept what its key was given. */
+        const fitting = <A>(bound: Result.Result<A, Unwritable>) =>
+          Effect.mapError(Effect.fromResult(bound), ({ field, message }) =>
+            refusedAs({ rule: Option.none(), message, path: [field] }),
+          )
         const conflict = (bound: { readonly entity: string; readonly id: string }) =>
           RemoteServer.refuse(
             mutation,
@@ -3071,23 +3094,7 @@ export const RemoteServer = {
             | RemoteInvalid,
             R
           >,
-        ) =>
-          Effect.catchTag(writing, 'RemoteInvalid', refused =>
-            Effect.fail(
-              RemoteServer.refuse(
-                mutation,
-                {
-                  _tag: 'Invalid',
-                  // A writer judges the row it writes, so the invariant is that row's Entity's.
-                  entity: Option.some(write.input.entity.name),
-                  rule: refused.rule,
-                  message: refused.message,
-                  path: refused.path,
-                },
-                refused.message,
-              ),
-            ),
-          )
+        ) => Effect.catchTag(writing, 'RemoteInvalid', refused => Effect.fail(refusedAs(refused)))
         // The revision an update left the row at, as its writer answered it (`EntityWriter.revision`).
         const revisionOf = (values: Readonly<Record<string, unknown>>): Option.Option<number> => {
           const field = writer.revision
@@ -3147,7 +3154,8 @@ export const RemoteServer = {
           Match.tagsExhaustive({
             Update: () =>
               Effect.gen(function* () {
-                const named = Write.bind(write, given, keys)
+                const named = yield* fitting(Write.bind(write, given, keys))
+                const expect = yield* fitting(Write.expected(write, given))
                 // An update sets what its Entity sets `on: 'write'`, whichever keys it names.
                 const set = yield* context
                 if (set.unfilled.length > 0) return yield* Effect.fail(unfilled)
@@ -3199,7 +3207,7 @@ export const RemoteServer = {
             // Written whole: there is no row a client could have changed some keys of.
             Insert: () =>
               Effect.gen(function* () {
-                const bound = Write.bind(write, given)
+                const bound = yield* fitting(Write.bind(write, given))
                 const set = yield* context
                 // A visitor, a viewer of another Entity, or a path reaching no row.
                 if (set.unfilled.length > 0) return yield* Effect.fail(unfilled)
@@ -3236,7 +3244,8 @@ export const RemoteServer = {
               }),
             Delete: () =>
               Effect.gen(function* () {
-                const bound = Write.bind(write, given)
+                const bound = yield* fitting(Write.bind(write, given))
+                const expect = yield* fitting(Write.expected(write, given))
                 const before = yield* pointedAt(bound.id, principal)
                 const outcome = yield* invalid(
                   unmet(

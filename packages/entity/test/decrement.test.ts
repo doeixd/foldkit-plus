@@ -3,7 +3,7 @@
  * amount negated, so every writer adds it as it adds an increment's, and one
  * field moved by one amount.
  */
-import { Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Operators, Write } from '../src/index.js'
 
@@ -52,23 +52,33 @@ describe('A write that decrements a field', () => {
   })
 
   it('binds the amount negated, a zero as zero', () => {
-    expect(Write.bind(withdraw, value).increments).toEqual({ withdrawnToday: 30, balance: -30 })
-    expect(Object.is(Write.bind(withdraw, { ...value, amount: 0 }).increments.balance, 0)).toBe(
-      true,
-    )
+    expect(Result.getOrThrow(Write.bind(withdraw, value)).increments).toEqual({
+      withdrawnToday: 30,
+      balance: -30,
+    })
+    expect(
+      Object.is(
+        Result.getOrThrow(Write.bind(withdraw, { ...value, amount: 0 })).increments.balance,
+        0,
+      ),
+    ).toBe(true)
   })
 
   it('leaves the row the amount lower, as a client predicts it', () => {
     expect(
-      Write.apply({ balance: 100, withdrawnToday: 0 }, Write.bind(withdraw, value), {
-        operators: Operators.kernel,
-      }).row,
+      Write.apply(
+        { balance: 100, withdrawnToday: 0 },
+        Result.getOrThrow(Write.bind(withdraw, value)),
+        {
+          operators: Operators.kernel,
+        },
+      ).row,
     ).toEqual({ balance: 70, withdrawnToday: 30 })
   })
 
   it('takes a whole amount from an integer field', () => {
     const write = Write.update(Withdraw, { id: 'id', decrement: { cents: 'whole' } })
-    expect(Write.bind(write, value).increments).toEqual({ cents: -2 })
+    expect(Result.getOrThrow(Write.bind(write, value)).increments).toEqual({ cents: -2 })
   })
 
   it.each([

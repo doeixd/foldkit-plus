@@ -49,8 +49,8 @@ export default [
   ),
   edit(
     'it is not bound',
-    'put(assignments, field.key, computationOf(write, expr.node, input))',
-    'void computationOf(write, expr.node, input)',
+    'put(assignments, field.key, yield* computationOf(write, field.key, expr.node, input))',
+    'void (yield* computationOf(write, field.key, expr.node, input))',
   ),
 
   // ---- the row it leaves

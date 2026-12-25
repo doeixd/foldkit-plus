@@ -1150,13 +1150,16 @@ const Edit = Write.update(EditPost, { id: 'id' })
 
 Write.writes(Edit) // the fields and `one` relations any invocation may change
 Write.bind(Edit, { id: 'p1', title: 'Compilers' })
-// { entity: 'Post', id: 'p1', values: { title: 'Compilers' }, links: {}, increments: {}, assignments: {} }
+// Result.succeed({ entity: 'Post', id: 'p1', values: { title: 'Compilers' }, links: {}, increments: {}, assignments: {} })
 ```
 
 A `Write` is pure data, like a query body: an interpreter executes it, and only
 fields mapped by the operation can be set. `bind` encodes each value through its
-value through its field's schema, so the patch is in the store's shape, and
-takes the keys to write when an author changed only some. `expect` names a key
+field's schema, so the patch is in the store's shape, and takes the keys to
+write when an author changed only some. An input's schema may accept a value the
+field does not (any integer, for a score under 12). `bind` then fails with the
+input's `key`, the `field` and a `message`, and `RemoteServer.write` refuses the
+mutation as `Invalid`, naming the field. `Write.rowId` gives the row's id alone. `expect` names a key
 holding the revision the row was read at, for an interpreter to write only a row
 still at it. An unmapped key is not written. A key mapped to a `one` relation
 points the row elsewhere: `bind` gives it as a ref in `links` (none for an

@@ -98,11 +98,6 @@ interface Case {
   readonly revision?: true
   /** The row it makes, for an insert. */
   readonly inserts?: true
-  /**
-   * Refused today before a writer is called, as an internal error and not the
-   * field's own refusal: #943.
-   */
-  readonly unencoded?: true
   /** Why the memory writer has no such write. */
   readonly notInMemory?: string
 }
@@ -150,7 +145,6 @@ const ways: Readonly<Record<Way, ReadonlyArray<Case>>> = {
       serve: insert,
       input: { ...made, id: REFUSED_TEXT },
       inserts: true,
-      unencoded: true,
     },
   ],
   sets: [
@@ -168,7 +162,6 @@ const ways: Readonly<Record<Way, ReadonlyArray<Case>>> = {
           through,
         ),
       input: { id: 'p1', revision: 4, score: REFUSED },
-      unencoded: true,
     },
     {
       name: 'an insert sets it',
@@ -178,7 +171,6 @@ const ways: Readonly<Record<Way, ReadonlyArray<Case>>> = {
       serve: insert,
       input: { ...made, score: REFUSED },
       inserts: true,
-      unencoded: true,
     },
   ],
   increments: [
@@ -446,10 +438,10 @@ const clockAt = (at: number): Clock.Clock => ({
   sleep: () => Effect.void,
 })
 
-const refusal = ({ field, unencoded }: Case) =>
-  unencoded === true
-    ? { _tag: 'Failure', failure: { message: 'Internal error' } }
-    : { _tag: 'Failure', failure: { refusal: { _tag: 'Invalid', path: [field] } } }
+const refusal = ({ field }: Case) => ({
+  _tag: 'Failure',
+  failure: { refusal: { _tag: 'Invalid', path: [field] } },
+})
 
 interface Store {
   readonly tables: Tables

@@ -16,7 +16,7 @@
  * - an assignment is `set` of the expression it computes, read under `row`;
  * - an insert is `set` of `present` to true, and a delete to false.
  */
-import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
+import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
@@ -232,7 +232,11 @@ const build = (write: AnyWrite): WriteTransition => {
         const { input, state } = env as { input: WriteInput; state: WriteState }
         const value =
           Object.hasOwn(input, key) && input[key] !== undefined ? decodeKey(input[key]) : undefined
-        return Option.getOrElse(setValue(field, value), () =>
+        const stored = Result.getOrThrowWith(
+          setValue(entity, { key, field }, value),
+          unwritable => new Error(unwritable.message),
+        )
+        return Option.getOrElse(stored, () =>
           Object.hasOwn(state.row, field.key) ? state.row[field.key] : Node.Absent,
         )
       },

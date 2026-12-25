@@ -2,7 +2,7 @@
  * Computed assignments and the one row a write leaves: `Write.update`'s
  * `compute`, its data form, and `Write.apply`. expr-operations-DESIGN §9.
  */
-import { Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Computation, Entity, Expr, Operators, Write } from '../src/index.js'
 
@@ -56,7 +56,9 @@ describe('A computed assignment', () => {
   })
 
   it('binds to data: fields by key, the input encoded, operators by name', () => {
-    expect(Write.bind(relabel, { id: 'p1', suffix: ' (draft)', by: 2 }).assignments).toEqual({
+    expect(
+      Result.getOrThrow(Write.bind(relabel, { id: 'p1', suffix: ' (draft)', by: 2 })).assignments,
+    ).toEqual({
       label: Computation.Call({
         operator: 'acme.concat',
         args: [Computation.Field({ key: 'title' }), Computation.Value({ value: ' (draft)' })],
@@ -69,7 +71,9 @@ describe('A computed assignment', () => {
       id: 'id',
       compute: { label: ({ row }) => marked(row.title) },
     })
-    expect(Write.bind(write, { id: 'p1', suffix: '', by: 0 }).assignments.label).toEqual(
+    expect(
+      Result.getOrThrow(Write.bind(write, { id: 'p1', suffix: '', by: 0 })).assignments.label,
+    ).toEqual(
       Computation.Call({
         operator: 'acme.concat',
         args: [Computation.Field({ key: 'title' }), Computation.Value({ value: '!' })],
@@ -191,7 +195,8 @@ describe('A computed assignment', () => {
 })
 
 describe('The row a write leaves', () => {
-  const bound = (by: number) => Write.bind(relabel, { id: 'p1', suffix: '+', by })
+  const bound = (by: number) =>
+    Result.getOrThrow(Write.bind(relabel, { id: 'p1', suffix: '+', by }))
   const row = { id: 'p1', title: 'T', label: 'old', views: null, score: 5, revision: 1 }
 
   it('sets, adds and computes over the row before', () => {
@@ -233,16 +238,20 @@ describe('The row a write leaves', () => {
       compute: { label: ({ row: fields }) => concat(fields.title, 'x') },
     })
     expect(
-      Write.apply({ ...row, title: null }, Write.bind(write, { id: 'p1', suffix: '', by: 0 }), {
-        operators,
-      }).row.label,
+      Write.apply(
+        { ...row, title: null },
+        Result.getOrThrow(Write.bind(write, { id: 'p1', suffix: '', by: 0 })),
+        {
+          operators,
+        },
+      ).row.label,
     ).toBe(null)
   })
 })
 
 describe('Computation', () => {
   it('is JSON, so a pending patch can hold it and work it out after', () => {
-    const bound = Write.bind(relabel, { id: 'p1', suffix: '+', by: 1 })
+    const bound = Result.getOrThrow(Write.bind(relabel, { id: 'p1', suffix: '+', by: 1 }))
     const carried = JSON.parse(JSON.stringify(bound.assignments))
     expect(carried).toEqual(bound.assignments)
     const row = { id: 'p1', title: 'Hi', label: 'old', views: null, score: 1, revision: 1 }
