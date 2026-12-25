@@ -422,10 +422,11 @@ describe('the stored snapshot', () => {
       const { statSync } = await import('node:fs')
       await withJournal(
         function* (journal) {
-          // Large payloads that leave the snapshot small, so the file is mostly payload.
-          for (let index = 1; index <= 400; index++)
-            yield* journal.append(todos, remove(index, 'x'.repeat(2000) + index), principal)
-          yield* journal.compact(todos, sequence(400))
+          // Large payloads that leave the snapshot small, so the file is mostly payload; few, since each
+          // is a write to disk, and over 4 MB in all, since SQLite moves its log into the file only then.
+          for (let index = 1; index <= 40; index++)
+            yield* journal.append(todos, remove(index, 'x'.repeat(200_000) + index), principal)
+          yield* journal.compact(todos, sequence(40))
           const compacted = statSync(path).size
           yield* journal.vacuum()
           expect(statSync(path).size).toBeLessThan(compacted / 2)
