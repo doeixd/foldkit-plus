@@ -571,6 +571,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
 
 ### Fixed
+- `Prove.transition` proves again a step that copies a tagged union one of whose members lacks a field of another. It asked for that field whichever member was held. Prover 26.
 - `@doeixd/metakit/abstract` proves again what a rule and a step that read one list, record or union say together. Each was named by how it was read, so a rule on `Arr.count` of a list did not reach a guard on the same count, and `Sync.make` accepted a transition its laws make unreachable. Reads that can give two values, as of an `Option` in an `Option`, stay apart. Prover 25.
 - `@doeixd/metakit/abstract` and `/prove` no longer answer `True` where a path built with no Schema (`Path.of()`) reads a bigint, a symbol, a map, bytes or another class instance, which evaluation refuses. Read it through `Path.from`. They prove again what is read under a union, a record or a list, which the last versions answered `Unknown`. Prover 24.
 - `@doeixd/metakit` now stores a replacement in an explicit `Schema.Unknown` slot without wrapping it in the old value’s `Option`. A child lifted into a slot without a parent schema still preserves the outer wrapper. This changes evaluation to version 34.

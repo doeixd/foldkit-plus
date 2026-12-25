@@ -767,7 +767,8 @@ const holdWriteGoals = (
       }
       const srcSegs = [...value.segments, ...sub.segments.slice(info.segments.length)]
       const source = shape.paths.get(Path.format(srcSegs))
-      if (source === undefined || source.flags.length === 0) continue
+      // A field its own variant leaves out is no null held: the copy leaves it out as well.
+      if (source === undefined || takesAbsence(sub.takes, source.absent)) continue
       const read = Node.Path({ segments: srcSegs, ast: Option.none() })
       const parent = srcSegs.slice(0, -1)
       const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0

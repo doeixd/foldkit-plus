@@ -82,10 +82,11 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * 24: a read with no Schema of a place that may hold a value outside the logical domain
  * is refused, not read; a read under a union, a record or a list is known again.
  * 25: every declared read of a place that gives one value is one term.
+ * 26: a tagged union copied whole owes no value for a field the member held leaves out.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@25`,
+  version: `${PACKAGE_VERSION}+prove@26`,
 } as const
 
 const StoredAssumption = Schema.Struct({
