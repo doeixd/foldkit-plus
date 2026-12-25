@@ -179,13 +179,13 @@ jobs:
   unit:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: unit (${{ matrix.shard }}/3)
+    name: unit (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       # The site's link-check tests read a release tag's tree (`githubLinks.test.ts`).
       - uses: actions/checkout@v7
@@ -195,7 +195,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
 
       # `foldkit-domains` is upstream's copy, happy-dom like the rest of these.
-      - run: pnpm test --project unit --project foldkit-domains --shard=${{ matrix.shard }}/3
+      - run: pnpm test --project unit --project foldkit-domains --shard=${{ matrix.shard }}/6
 
   # Fast unit check for docs-only PRs: runs only the suites that read docs/blog/skill.
   unit-docs:
