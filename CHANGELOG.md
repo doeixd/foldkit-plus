@@ -19,6 +19,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- SQL refuses `Opt.isNone` and `Opt.isSome` of a path that carries no Schema, such as `Path.make(['row', 'a'])`: where `a` is a struct the statement named a column the table does not have (#896). Make the path from the Schema, with `Path.forEnv` or `Path.forSchema`. Rebuild cached statements for SQL lowering 13.
 - `foldkit-remote-server`: a writer's words reach the caller only where what they rest on is known. **An `Invalid` from a writer of your own was sent whole when it named a rule the write is not judged by, or neither a rule nor a path.** It is now `The row would be invalid`. To have your message sent, name the fields it rests on as the path: `RemoteServer.invalid('Stock is short', Option.none(), ['quantity'])`.
 - `foldkit-remote-server`, `foldkit-guard`, `foldkit-remote-drizzle` and `foldkit-entity` (#946): a declared write no longer tells its caller of a field they may not read. **A write computing a served field from an unserved one copied it to every reader, and an `Invalid` named rules over fields the caller was never shown.**
   - `RemoteServer.make` refuses a write that computes a field it serves from one it does not, wherever in the expression it is read. Serve the field, or say it is meant: `RemoteServer.write(Relabel, writer, { discloses: [Part.fields.secret] })`. An entry no computed field reads is refused.

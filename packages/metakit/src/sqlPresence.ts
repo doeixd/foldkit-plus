@@ -301,7 +301,13 @@ export const rowsOfSchema = (
  * a struct, since the row has no column of the struct; `node` itself otherwise.
  */
 export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, LowerUnsupportedError> => {
-  if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Result.succeed(node)
+  if (!Node.$is('Path')(node)) return Result.succeed(node)
+  if (Option.isNone(node.ast)) {
+    return unsupported(
+      `whether "${Path.format(node.segments)}" holds no value: its path carries no Schema, and a struct has no column of its own; read it by a path made from the Schema`,
+      node,
+    )
+  }
   const ast = node.ast.value
   if (Option.isNone(fieldsOf(ast)) && !membersDroppingChecks(ast).some(SchemaAST.isObjects)) {
     return Result.succeed(node)

@@ -11,8 +11,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Node } from '@doeixd/metakit'
-import { outsideDomain, type Answer, type Floors, type Known } from './smallAgreement.js'
+import { outsideDomain, type Floors } from './smallAgreement.js'
 import { readFormFamilies } from './smallTerms.js'
 import { everyReader, sweepTerms, type TermReaders, type TermScope } from './termAgreement.js'
 
@@ -22,26 +21,6 @@ const scopes = {
 } as const satisfies Record<string, TermScope>
 
 const scope: TermScope = process.env['METAKIT_SCOPE'] === 'nightly' ? scopes.nightly : scopes.ci
-
-const refused = (answer: Answer): boolean => answer.kind === 'value' && Node.isRefusal(answer.value)
-
-/** The disagreements the code still gives, keyed by the issue of their class. */
-const known: ReadonlyArray<Known> = [
-  {
-    issue: 896,
-    readers: ['SQLite', 'Postgres'],
-    cases: [
-      {
-        name: 'SQL lowers null.isNull of a path with no Schema as a column of its own name',
-        is: found =>
-          /null\.isNull\(storage (p\.)?a\)$/.test(found.label) &&
-          found.label.includes('Struct({ b?: Int })') &&
-          !refused(found.want) &&
-          found.got.kind === 'refused',
-      },
-    ],
-  },
-]
 
 /**
  * The answers compared outside the Schema's domain, a little under what the CI
@@ -63,7 +42,7 @@ export const sweepReadForms = (part: TermReaders): void => {
         "a value's read forms",
         scope,
         readFormFamilies(scope.schemaSize, scope.valueSize),
-        known,
+        [],
         [part],
         part === 'evaluators' ? outside : {},
       )

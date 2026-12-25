@@ -22,6 +22,7 @@ import * as Sql from '@doeixd/metakit/sql'
 import * as SqlStored from '@doeixd/metakit/sql/stored'
 import * as SqlWriter from '@doeixd/metakit/sql/writer'
 import { queryReadiness } from '../src/graph/readiness.js'
+import { columnNames } from '../src/sqlRender.js'
 
 const dialects = ['sqlite', 'postgres'] as const
 type Dialect = (typeof dialects)[number]
@@ -284,6 +285,13 @@ describe.each(dialects)('columns of a row on %s', dialect => {
   })
 })
 
+it('names no column for a struct, which no reader asks of a path it cannot tell the kind of', () => {
+  const named = columnNames(at => at.join('_'), [{ at: [], ast: Schema.Struct({ s: A }).ast }])
+  expect(named(['s', 'a'])).toEqual(Result.succeed('s_a'))
+  const found = named(['s'])
+  expect(Result.isFailure(found) && found.failure.message).toMatch(/"s" is a struct/)
+})
+
 describe.each(dialects)('a place with no column on %s', dialect => {
   const Rows = Schema.Struct({
     p: Open,
@@ -309,9 +317,9 @@ describe.each(dialects)('a place with no column on %s', dialect => {
     ['whether such a key is there', Opt.isNone(row.p['a']!), /"p\.a" is a key of an open record/],
     ['a struct inside itself', Eq.is(row.tree.next.next.v, 1), /a struct that holds itself/],
     [
-      'a struct read by a path with no Schema, beside one with a Schema',
-      Bool.and(Opt.isNone(Path.make<Env, number>(['row', 's'])), Eq.is(row.p_a, 1)),
-      /"s" is a struct/,
+      'whether a struct read by a path with no Schema is there',
+      Opt.isNone(Path.make<Env, number>(['row', 's'])),
+      /whether "row\.s" holds no value: its path carries no Schema/,
     ],
   ])('declines %s by name', (_, expr, why) => {
     const found = where(expr)

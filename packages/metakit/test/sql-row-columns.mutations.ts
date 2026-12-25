@@ -19,6 +19,12 @@ export default [
     'if (false) {',
   ),
   change(
+    'whether a place of unknown kind holds no value is read off a column of its name',
+    'sqlPresence.ts',
+    'if (Option.isNone(node.ast)) {',
+    'if (Option.isNone(node.ast)) return Result.succeed(node)\n  if (Option.isNone(node.ast)) {',
+  ),
+  change(
     'a struct is read as a column',
     'sqlPresence.ts',
     'if (structs.has(key)) {',
