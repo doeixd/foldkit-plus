@@ -19,6 +19,7 @@ import {
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
+import { madeLifted, ownMachine } from './machineMade.js'
 import { handedAsHeld } from './handedOver.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
@@ -337,6 +338,7 @@ export function each(
   list: EachTarget,
   child: Machine<unknown, Readonly<Record<string, unknown>>>,
 ): unknown {
+  ownMachine('Machine.each', child)
   if (!Path.isPath(list)) {
     const declared = keyDeclarationOfAst(list.ast)
     if (declared === undefined) {
@@ -436,6 +438,5 @@ export const eachAt = <
       ]),
     ) as EachLifted<Outer, K, unknown, Transitions>['transitions'],
   }
-  Object.defineProperty(lifted, Symbol.for('metakit/Machine.places'), { value: [placement] })
-  return lifted
+  return madeLifted(lifted, placement)
 }

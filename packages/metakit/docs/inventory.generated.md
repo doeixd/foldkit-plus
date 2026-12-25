@@ -1760,6 +1760,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `each` | function |
 | `intent` | const |
 | `internal` | const |
+| `isMachine` | const |
 | `lazyChild` | const |
 | `lift` | const |
 | `make` | function |

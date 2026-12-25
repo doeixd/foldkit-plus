@@ -7,6 +7,7 @@
  */
 import { Option } from 'effect'
 import { copied } from '../copiedWith.js'
+import { withTransitions } from '../machineMade.js'
 import type { Machine } from '../machineTypes.js'
 import { mapNodes } from '../nodeWalks.js'
 import { mapTerm } from './frontTerm.js'
@@ -188,8 +189,5 @@ export const machine = <M extends AnyMachine>(front: Front, definition: M): M =>
     return next === arm ? [] : [[tag, next] as const]
   })
   if (arms.length === 0) return definition
-  // cast: a copy whose arms are each `transition`'s copy keeps the machine's types
-  return copied(definition, {
-    transitions: copied(definition.transitions, Object.fromEntries(arms)),
-  }) as M
+  return withTransitions(definition, copied(definition.transitions, Object.fromEntries(arms)))
 }

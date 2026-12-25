@@ -40,7 +40,6 @@ const marks: Readonly<Record<string, Verdict>> = {
   'metakit/ForTable': 'open',
   'metakit/Kept': 'types',
   'metakit/Machine.lift': 'function',
-  'metakit/Machine.places': 'function',
   'metakit/Machine.states': 'function',
   'metakit/Operation': 'types',
   'metakit/Path': 'refusal',

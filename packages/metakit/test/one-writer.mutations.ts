@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file,
-        find: '  const places = oneWriter(arms, stateSchema.ast, config.places)\n',
-        replace: '  const places = config.places ?? []\n',
+        find: '  const places = oneWriter(arms, stateSchema.ast, placed?.places)\n',
+        replace: '  const places = placed?.places ?? []\n',
       },
     ],
     tests,
@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file,
-        find: 'placedBy.find(([by, earlier]) => by !== name && samePlacement(earlier, place))',
-        replace: 'placedBy.find(() => false)',
+        find: 'later.find(mine => earlier.some(other => samePlacement(other, mine)))',
+        replace: 'undefined',
       },
     ],
     tests,

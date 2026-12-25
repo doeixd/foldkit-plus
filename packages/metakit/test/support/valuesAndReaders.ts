@@ -402,6 +402,7 @@ export const roles = {
   'machineEachRow.ts': 'shared',
   'machineEachRewrite.ts': 'value',
   'machineEachSubstitute.ts': 'value',
+  'machineMade.ts': 'value',
   'machineMake.ts': 'value',
   'machineMakeStateShapeTypes.ts': 'value',
   'machineMakeStateTypes.ts': 'value',

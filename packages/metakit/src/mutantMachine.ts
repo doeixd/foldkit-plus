@@ -2,13 +2,14 @@
  * Structural mutator for MetaKit `Machine` values.
  *
  * Selects arms by typed `ArmOf<M>` reference (Rule 22), mutates one arm at a
- * time via `mutantsOfTransition`, clones arm metadata and machine prototypes /
- * non-enumerable `PLACED_CHILDREN` descriptors without mutating frozen objects,
+ * time via `mutantsOfTransition`, records each mutant as a machine with the
+ * placements of the one it was made from (`machineMade.ts`),
  * and checks `oneWriter` invariants on machines with placed children.
  */
 import { givenBound } from './givenBound.js'
 import type * as History from './history.js'
-import { oneWriter, placementsOf } from './machineMake.js'
+import { ownMachine, placementsOf, withTransitions } from './machineMade.js'
+import { oneWriter } from './machineMake.js'
 import { memberName } from './member.js'
 import { isTransition, notedAs } from './transitionMade.js'
 import { mutantsOfTransition } from './mutantTransition.js'
@@ -22,21 +23,6 @@ import {
 
 /** Default maximum number of mutants generated across all arms of a machine. */
 const DEFAULT_MACHINE_MAX_MUTANTS = 512
-
-/** Clone `machine` with `transitions` replaced, preserving prototype, `PLACED_CHILDREN`, and frozen state. */
-const cloneMachine = <M extends History.AnyMachine>(
-  machine: M,
-  transitions: Readonly<Record<string, unknown>>,
-): M => {
-  const nextTransitions = Object.isFrozen(machine.transitions)
-    ? Object.freeze(transitions)
-    : transitions
-  const copy: M = Object.create(Object.getPrototypeOf(machine), {
-    ...Object.getOwnPropertyDescriptors(machine),
-    ...Object.getOwnPropertyDescriptors({ transitions: nextTransitions }),
-  })
-  return Object.isFrozen(machine) ? Object.freeze(copy) : copy
-}
 
 /** Generate structural mutants of `machine`, mutating one arm at a time. */
 export const mutantsOfMachine = <M extends History.AnyMachine>(
@@ -64,7 +50,7 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
           ),
         )
 
-  const places = placementsOf(machine)
+  const places = placementsOf(ownMachine('mutantsOfMachine', machine))
   const mutants: Array<GeneratedMutant<M>> = []
   let skippedByCap = 0
 
@@ -124,7 +110,7 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
               kind: valid.kind,
               location,
               description: valid.description,
-              definition: cloneMachine(machine, nextTransitions),
+              definition: withTransitions(machine, Object.freeze(nextTransitions)),
             }),
           )
         },

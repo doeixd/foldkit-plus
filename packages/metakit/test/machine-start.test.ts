@@ -60,7 +60,9 @@ describe('Machine.make start (plan §9.3 row 38)', () => {
       when: ({ state }) => Eq.is(state.status, 'frozen'),
       apply: ({ state }) => [Transition.set(state.status, 'open')],
     })
-    expect(Machine.attach(m, 'Sub', { transitions: { Thaw } }).start).toEqual(Option.some(opened))
+    expect(
+      Machine.attach(m, 'Sub', Machine.make({ state: Account, transitions: { Thaw } })).start,
+    ).toEqual(Option.some(opened))
   })
 })
 

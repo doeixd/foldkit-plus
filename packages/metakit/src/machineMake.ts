@@ -15,7 +15,6 @@ import {
   placed,
   placementOf,
   preserveOrigin,
-  withOwnArms,
   withStateSchema,
   type AnswerArm,
   type AnyTransition,
@@ -42,6 +41,7 @@ import type {
   StateShape,
   StatesSpec,
 } from './machineMakeStateTypes.js'
+import { madeLifted, madeMachine, ownChild, ownMachine, placementsOf } from './machineMade.js'
 import { checkedState } from './machineStart.js'
 import { same } from './nodeText.js'
 import * as Path from './path.js'
@@ -53,17 +53,6 @@ import { impossibleInState } from './variantWrite.js'
 import { plainHeld } from './writeHoldRun.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
-const PLACED_CHILDREN = /*#__PURE__*/ Symbol.for('metakit/Machine.places')
-
-const withPlacements = <T extends object>(target: T, places: ReadonlyArray<Placement>): T => {
-  if (places.length > 0) Object.defineProperty(target, PLACED_CHILDREN, { value: places })
-  return target
-}
-
-export const placementsOf = (value: unknown): ReadonlyArray<Placement> =>
-  typeof value === 'object' && value !== null && PLACED_CHILDREN in value
-    ? (value as { readonly [PLACED_CHILDREN]: ReadonlyArray<Placement> })[PLACED_CHILDREN]
-    : []
 
 const machineProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
@@ -429,6 +418,12 @@ const allowsAncestor = (
   return false
 }
 
+/** A machine that both place at one part: under two names it is two writers of that part. */
+const placedTwice = (
+  earlier: ReadonlyArray<Placement>,
+  later: ReadonlyArray<Placement>,
+): Placement | undefined => later.find(mine => earlier.some(other => samePlacement(other, mine)))
+
 const placementsOverlap = (left: Placement, right: Placement): boolean =>
   !samePlacement(left, right) &&
   (isPrefix(left.at, right.at) || isPrefix(right.at, left.at)) &&
@@ -622,7 +617,11 @@ const rowStartInfo = (rowMachine: Machine<unknown, Readonly<Record<string, unkno
       addPath(arm.phaseEdges.path as ReadonlyArray<string>)
     }
   }
-  return { constraints, childPlaces: placementsOf(rowMachine), rowAst }
+  return {
+    constraints,
+    childPlaces: placementsOf(ownMachine('Machine.each', rowMachine)),
+    rowAst,
+  }
 }
 
 const astSatisfiesPathLiteral = (
@@ -882,15 +881,19 @@ const initializesEachList = (node: Node.Node, place: Placement): boolean =>
       }),
   })
 
+/**
+ * The machine over `config` that places `placed.places` beside what its arms
+ * place, holding the members of `placed.own` too: they are given here, since a
+ * machine is recorded whole and takes none later.
+ */
 const makeOver = <
   S extends Schema.Top,
   Given extends Readonly<Record<string, AnyTransition<S['Type']>>>,
->(config: {
-  readonly state: S
-  readonly start?: S['Type']
-  readonly transitions: Given
-  readonly places?: ReadonlyArray<Placement>
-}): Machine<S['Type'], Arms<Given>> => {
+  Own extends object = {},
+>(
+  config: { readonly state: S; readonly start?: S['Type']; readonly transitions: Given },
+  placed?: { readonly places: ReadonlyArray<Placement>; readonly own: Own },
+): Machine<S['Type'], Arms<Given>> & Own => {
   type State = S['Type']
   type Transitions = Arms<Given>
   const stateSchema = config.state as Schema.Codec<State, unknown, unknown, unknown>
@@ -901,17 +904,17 @@ const makeOver = <
     ]),
   ) as Given
   const arms = armsOf(bound)
-  const places = oneWriter(arms, stateSchema.ast, config.places)
+  const places = oneWriter(arms, stateSchema.ast, placed?.places)
   const start = Option.map(Option.fromUndefinedOr(config.start), value =>
     checkedState(stateSchema, value as State, 'Machine.make start'),
   )
 
-  return withPlacements(
-    Object.assign(Object.create(machineProto) as Machine<State, Transitions>, {
-      stateSchema,
-      start,
-      transitions: arms,
-    }),
+  return madeMachine(
+    Object.assign(
+      Object.create(machineProto) as Machine<State, Transitions> & Own,
+      { stateSchema, start, transitions: arms },
+      placed?.own,
+    ),
     places,
   )
 }
@@ -944,6 +947,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
   machine: Machine<Child, Transitions>,
 ): Lifted<Outer, Transitions> => {
   assertLiftablePath(path)
+  ownMachine('Machine.lift', machine)
   const placement: Placement = {
     at: path.segments,
     state: Option.none(),
@@ -969,7 +973,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
       }),
     ) as Lifted<Outer, Transitions>['transitions'],
   }
-  return withPlacements(result, [placement])
+  return madeLifted(result, placement)
 }
 
 type Parts<State> = Readonly<
@@ -1040,7 +1044,7 @@ export const lazyChild = <State, M extends LazyMachineLike<State>>(
     if (inflight !== undefined) return inflight
     inflight = Promise.resolve()
       .then(loader)
-      .then(mod => withOwnArms('default' in mod ? mod.default : mod))
+      .then(mod => ownChild('Machine.lazyChild', prefix, 'default' in mod ? mod.default : mod))
       .then(
         machine => {
           loaded = Option.some(machine)
@@ -1113,17 +1117,17 @@ export const compose = <
   for (const [tag, transition] of Object.entries(config.transitions)) {
     add(tag, transition, 'the transitions')
   }
-  const placedBy: Array<readonly [string, Placement]> = []
+  const placedBy: Array<readonly [string, ReadonlyArray<Placement>]> = []
   for (const [name, child] of Object.entries(children)) {
-    for (const place of placementsOf(child)) {
-      // One machine placed at one part under two names is two writers of that part.
-      const other = placedBy.find(([by, earlier]) => by !== name && samePlacement(earlier, place))
-      if (other !== undefined)
+    const places = placementsOf(ownChild('Machine.compose', name, child))
+    for (const [other, earlier] of placedBy) {
+      const twice = placedTwice(earlier, places)
+      if (twice !== undefined)
         throw new Error(
-          `[metakit] Machine.compose: the children "${other[0]}" and "${name}" both place one machine at "${Path.format(place.at)}"; one part has one writer`,
+          `[metakit] Machine.compose: the children "${other}" and "${name}" both place one machine at "${Path.format(twice.at)}"; one part has one writer`,
         )
-      placedBy.push([name, place])
     }
+    placedBy.push([name, places])
     for (const [tag, transition] of Object.entries(child.transitions)) {
       add(`${name}${tag}`, transition, `the child "${name}"`)
     }
@@ -1139,20 +1143,24 @@ export const compose = <
       lazyMap[name] = lazyChild(name, loader)
     }
   }
-  const base = makeOver({
-    state: config.state,
-    ...(config.start === undefined ? {} : { start: config.start }),
-    transitions: Object.fromEntries(transitions) as Composed<Own, Children>,
-    places: Object.values(children).flatMap(placementsOf),
-  })
-  return Object.assign(base, {
-    lazyChildren: lazyMap as {
-      readonly [K in keyof Lazy & string]: LazyChild<
-        S['Type'],
-        Extract<LazyChildResult<Lazy[K]>, LazyMachineLike<S['Type']>>
-      >
+  return makeOver(
+    {
+      state: config.state,
+      ...(config.start === undefined ? {} : { start: config.start }),
+      transitions: Object.fromEntries(transitions) as Composed<Own, Children>,
     },
-  })
+    {
+      places: placedBy.flatMap(([, places]) => places),
+      own: {
+        lazyChildren: lazyMap as {
+          readonly [K in keyof Lazy & string]: LazyChild<
+            S['Type'],
+            Extract<LazyChildResult<Lazy[K]>, LazyMachineLike<S['Type']>>
+          >
+        },
+      },
+    },
+  )
 }
 
 /**
@@ -1180,6 +1188,13 @@ export const attach = <
     }>
 > &
   Pick<M, Extract<keyof M, 'lazyChildren' | 'states'>> => {
+  const earlier = placementsOf(ownMachine('Machine.attach', machine))
+  const places = placementsOf(ownChild('Machine.attach', prefix, child))
+  const twice = placedTwice(earlier, places)
+  if (twice !== undefined)
+    throw new Error(
+      `[metakit] Machine.attach: the child "${prefix}" places a machine at "${Path.format(twice.at)}", where the machine already places it; one part has one writer`,
+    )
   const merged: Record<string, AnyTransition<State>> = { ...machine.transitions }
   for (const [tag, transition] of Object.entries(child.transitions)) {
     const full = `${prefix}${tag}`
@@ -1190,18 +1205,19 @@ export const attach = <
     }
     merged[full] = transition
   }
-  const next = makeOver({
-    state: machine.stateSchema,
-    ...Option.match(machine.start, { onNone: () => ({}), onSome: start => ({ start }) }),
-    transitions: merged,
-    places: [...placementsOf(machine), ...placementsOf(child)],
-  })
   const extras: Record<PropertyKey, unknown> = {}
   if ('lazyChildren' in machine) extras['lazyChildren'] = machine.lazyChildren
   if ('states' in machine) extras['states'] = machine.states
   // Each of `Own` is already named by its key, so `Arms` of it is `Own` again.
   // cast: make infers its Arms from the merged record, which is keyed by string; the prefixed key map is what the caller typed
-  return Object.assign(next, extras) as unknown as Machine<
+  return makeOver(
+    {
+      state: machine.stateSchema,
+      ...Option.match(machine.start, { onNone: () => ({}), onSome: start => ({ start }) }),
+      transitions: merged,
+    },
+    { places: [...earlier, ...places], own: extras },
+  ) as unknown as Machine<
     State,
     Own &
       Arms<{

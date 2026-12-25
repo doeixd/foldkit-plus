@@ -536,6 +536,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
       },
+      {
+        version: '51',
+        hash: '62a3050ae8d57b7c1383c5c073149663dbed814a70e28c9a3e0b964398bba8f5',
+        unchanged:
+          'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
+      },
     ],
   },
   {
@@ -1743,6 +1749,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@26 1',
         hash: '32a74b4c826ec148d3cae8c030170d024ac9360a6233a39e64bd8e1494da700b',
       },
+      {
+        version: '+prove@26 1',
+        hash: '021cb0cbf32c24efa42a54cf5cccfe5b2736ef4f6caaf87e88180a77bbe91896',
+        unchanged:
+          'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
+      },
     ],
   },
   {
@@ -2530,6 +2542,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,9,2,6,2 metakit/lowered@27 metakit/lowered-structured@4 7',
         hash: '74e0bfce5e19911ee195ab6870cc3515743d3082479635366294858ecc6b9bac',
+      },
+      {
+        version: '2,9,2,6,2 metakit/lowered@27 metakit/lowered-structured@4 7',
+        hash: '11716cacad3e8c53df276e50460e250870184b891e2a0ee001362f4b7a7a41d3',
+        unchanged:
+          'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
       },
     ],
   },
@@ -3387,6 +3405,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '04bea901a2f036aa70dcfcbf2f1c10508ceb0ab81be567a549471ebd9bb2c7f3',
         unchanged:
           'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which key the checker names a read by, which no pass asks.',
+      },
+      {
+        version: '2,2 2 10',
+        hash: 'd4dd3e58c762fff326096696a03a7a1493c7261e3656b7203fd7e8a9ab548814',
+        unchanged:
+          'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
       },
     ],
   },

@@ -83,12 +83,14 @@ export interface States<Shape extends StateShape, Spec extends StatesSpec> {
   readonly _spec?: () => Spec
   readonly [lowerStates]: (
     config: StatesConfig,
-    make: (config: {
-      readonly state: Schema.Top
-      readonly start?: unknown
-      readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
-      readonly places?: ReadonlyArray<Placement>
-    }) => AnyMachine,
+    make: <Own extends object>(
+      config: {
+        readonly state: Schema.Top
+        readonly start?: unknown
+        readonly transitions: Readonly<Record<string, AnyTransition<unknown>>>
+      },
+      placed: { readonly places: ReadonlyArray<Placement>; readonly own: Own },
+    ) => AnyMachine & Own,
   ) => AnyMachine & { readonly states: StateRefs<StateShape> }
 }
 

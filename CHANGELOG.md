@@ -34,6 +34,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 - Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
 
+- `@doeixd/metakit`: a machine knows where its children are placed, and a copy of it made by hand is refused. `Machine.compose` refused one lifted child under two names, and accepted `{ ...lifted }` under both, so one part of the state had two writers.
+  - `Machine.compose`, `attach`, `lift`, `each`, `lazyChild`, a child in `Machine.states` and `mutantsOfMachine` throw for a machine or a lifted child that MetaKit did not return itself: a spread, a proxy, or `{ transitions }` written by hand. Give `Machine.make({ state, transitions })` instead.
+  - `Machine.attach` refuses a child the machine already places at the same part, as `compose` does.
+  - A machine is frozen, with its `transitions`.
+  - `Machine.isMachine(value)` says whether `value` is a machine this copy of MetaKit built.
+
 - `@doeixd/metakit`: a loadable definition (`Artifact.encodeLoadable`) means the same after JSON text. Over a state with `x: Schema.UndefinedOr(Schema.Int)` it held a raw `undefined`, which JSON turns into `null`: the loaded step refused the `undefined` the original takes, and took the `null` it refuses. A bigint literal could not be written as JSON at all.
   - `accepts` and `keeps` hold `{ _t: 'undefined' }`, `{ _t: 'bigint', v }` and `{ _t: 'num', v }` for the values JSON has no form for, and `Interpreter.load` reads them back.
   - `Interpreter.load` refuses a definition that holds such a value itself (`MalformedDefinition`, naming the place). One already kept as JSON has a `null` there and cannot be told apart: write the definitions you keep again. The Vite plugin does so by itself.

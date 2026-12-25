@@ -39,6 +39,7 @@ export {
   type MessageServicesOf,
 } from './machineMessages.js'
 export { records, type Records } from './machineRecords.js'
+export { isMachine } from './machineMade.js'
 export { startsOf } from './machineStart.js'
 export { each, type EachLifted } from './machineEach.js'
 export type { KeyedInput } from './machineEachInput.js'

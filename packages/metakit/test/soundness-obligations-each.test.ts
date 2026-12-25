@@ -1,8 +1,8 @@
 /**
  * `Machine.each` places a child's transitions, and seals the obligations of
  * what it places: it takes only ones MetaKit sealed (item 80 (a), High 2 of
- * its confirming review). `Machine.make` refuses an arm that holds others, so
- * they reach `Machine.each` by a machine a caller spread by hand.
+ * its confirming review). `Machine.make` refuses an arm that holds others, and
+ * `Machine.each` a machine a caller spread by hand to hold one.
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +18,11 @@ const setN = Transition.make({
 })
 const child = Machine.make({ state: Row, transitions: { SetN: setN } })
 const place = (arm: typeof setN) =>
-  Machine.each(Path.from(Table).rows, { ...child, transitions: { SetN: arm } }).transitions.SetN
+  Machine.each(
+    Path.from(Table).rows,
+    arm === setN ? child : { ...child, transitions: { SetN: arm } },
+  ).transitions.SetN
+const refused = 'Machine.each: the machine is not a machine of this copy of MetaKit'
 
 describe('Machine.each takes only obligations MetaKit sealed', () => {
   let ran = 0
@@ -44,12 +48,19 @@ describe('Machine.each takes only obligations MetaKit sealed', () => {
       enumerable: true,
       get: () => (read++, setN.keeps),
     })
-    expect(() => place(forged)).toThrow(/untrusted or forged/)
+    expect(() => place(forged)).toThrow(refused)
+    expect(read).toBe(0)
+    expect(() => Machine.make({ state: Row, transitions: { SetN: forged } })).toThrow(
+      /untrusted or forged/,
+    )
     expect(read).toBe(0)
   })
 
   it.each(Object.entries(forgeries))('refuses %s, and runs none of it', (_, forged) => {
-    expect(() => place(forged)).toThrow(/untrusted or forged/)
+    expect(() => place(forged)).toThrow(refused)
+    expect(() => Machine.make({ state: Row, transitions: { SetN: forged } })).toThrow(
+      /untrusted or forged/,
+    )
     expect(ran).toBe(0)
   })
 

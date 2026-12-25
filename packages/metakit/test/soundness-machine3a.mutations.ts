@@ -155,13 +155,12 @@ export default [
 
   // H13: Zero-transition placed children are tracked by oneWriter
   {
-    name: 'H13: withPlacements stops attaching PLACED_CHILDREN metadata',
+    name: 'H13: a machine records no placement',
     edits: [
       {
-        file: machineMake,
-        find: '  if (places.length > 0) Object.defineProperty(target, PLACED_CHILDREN, { value: places })',
-        replace:
-          '  if (false && places.length > 0) Object.defineProperty(target, PLACED_CHILDREN, { value: places })',
+        file: '../src/machineMade.ts',
+        find: '  if (places.length > 0) held.set(part, freeze([...places]))',
+        replace: '',
       },
     ],
     tests,
@@ -178,12 +177,12 @@ export default [
     tests,
   },
   {
-    name: 'H13: Machine.each omits PLACED_CHILDREN metadata on EachLifted',
+    name: 'H13: Machine.each records no placement of its child',
     edits: [
       {
         file: machineEach,
-        find: "  Object.defineProperty(lifted, Symbol.for('metakit/Machine.places'), { value: [placement] })\n",
-        replace: '',
+        find: '  return madeLifted(lifted, placement)',
+        replace: '  return lifted',
       },
     ],
     tests,

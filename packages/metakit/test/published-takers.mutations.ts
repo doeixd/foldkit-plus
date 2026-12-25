@@ -122,10 +122,4 @@ export default [
     'computeTransition(transition)',
   ),
   each('Definition.machine', 'toolingDefinitions', 'withOwnArms(ref.def)', 'ref.def'),
-  each(
-    'Machine.lazyChild',
-    'machineMake',
-    "withOwnArms('default' in mod ? mod.default : mod)",
-    "'default' in mod ? mod.default : mod",
-  ),
 ]

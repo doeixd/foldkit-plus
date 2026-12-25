@@ -159,7 +159,6 @@ const COPIED: Readonly<Record<string, string>> = {
   'sqlParameters.ts#copied': HELD,
   'journalRedactNormalize.ts#normalizeRecordFields': HELD,
   'copiedWith.ts#openCopy': 'the one copy of any value; a transition stays one by `madeLike`',
-  'mutantMachine.ts#cloneMachine': 'a machine, whose arms are transitions of their own',
 }
 
 /** The functions that make a transition or an obligation, by the module that declares them. */
@@ -188,6 +187,8 @@ const OTHER_KINDS: ReadonlySet<string> = new Set([
   'binding',
   'table',
   'policy',
+  'machine',
+  'lifted',
 ] satisfies Array<MadeKind>)
 
 const relative = (file: ts.SourceFile): string | undefined =>

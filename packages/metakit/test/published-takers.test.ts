@@ -164,9 +164,11 @@ const calls: Readonly<Record<string, (given: Step, as: Copy) => unknown>> = {
   '/compile#Front.transition': t => Compile.Front.transition(Kit.Front.standard, t),
   '/compile#Front.transitionTerms': t => Compile.Front.transitionTerms(t),
   '/machine#attach': t =>
-    Machine.attach(Machine.make({ state: Row, transitions: { Own: other } }), 'a/', {
-      transitions: { Set: t },
-    }),
+    Machine.attach(
+      Machine.make({ state: Row, transitions: { Own: other } }),
+      'a/',
+      Machine.make({ state: Row, transitions: { Set: t } }),
+    ),
   '/machine#compose': t => Machine.compose({ state: Row, transitions: { Set: t } }),
   // What `Machine.make` calls for a machine of named states.
   '/machine#States.[lowerStates]': (_, as) =>
@@ -183,9 +185,8 @@ const calls: Readonly<Record<string, (given: Step, as: Copy) => unknown>> = {
   '/machine#internal': t => Machine.internal(t),
   '/machine#lazyChild': t =>
     Effect.promise(() =>
-      Machine.lazyChild<typeof Row.Type, Machine.LazyMachineLike<typeof Row.Type>>(
-        'a/',
-        async () => ({ transitions: { Set: t } }),
+      Machine.lazyChild<typeof Row.Type, Machine.LazyMachineLike<typeof Row.Type>>('a/', async () =>
+        Machine.make({ state: Row, transitions: { Set: t } }),
       ).resolve(),
     ),
   '/machine#make': t => Machine.make({ state: Row, transitions: { Set: t } }),

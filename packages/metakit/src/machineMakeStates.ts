@@ -31,6 +31,7 @@ import {
   type Machine,
   type Placement,
 } from './machineTypes.js'
+import { ownMachine } from './machineMade.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -73,7 +74,8 @@ type AnyMachine = Machine<unknown, Readonly<Record<string, AnyTransition<unknown
 const isEachPlace = (member: Member): member is AnyEachPlace =>
   typeof member === 'object' && member !== null && '_tag' in member && member._tag === 'EachPlace'
 
-const isMachine = (member: Member): member is AnyMachine =>
+/** Whether `member` is given as a child machine; `makeStates` asks who made it. */
+const isChildMachine = (member: Member): member is AnyMachine =>
   typeof member === 'object' &&
   member !== null &&
   'transitions' in member &&
@@ -112,7 +114,7 @@ const schemaOfMember = (member: Member): Schema.Top =>
 const childStart = (member: Member, state: string, field: string): Option.Option<unknown> =>
   isEachPlace(member)
     ? Option.some(member.empty)
-    : isMachine(member)
+    : isChildMachine(member)
       ? Option.some(
           Option.getOrThrowWith(
             member.start,
@@ -137,7 +139,12 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
           `[metakit] Machine.make: state ${name} has a member "_tag", the field that names the state`,
         )
       }
-      if (isEachPlace(member) || isMachine(member)) {
+      if (isEachPlace(member) || isChildMachine(member)) {
+        ownMachine(
+          'Machine.make',
+          isEachPlace(member) ? member.child : member,
+          `the child "${field}" of state ${name}`,
+        )
         places.push({ state: name, field, member })
       }
     }
@@ -528,15 +535,19 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
     each: isEachPlace(place.member),
     key: Option.none(),
   }))
-  const machine = make({
-    state: stateSchema,
-    ...(start === undefined ? {} : { start }),
-    transitions: Object.fromEntries(
-      [...transitions].map(([tag, [transition]]) => [tag, transition]),
-    ),
-    places: declaredPlaces,
-  })
-  return Object.assign(machine, { states: state })
+  return make(
+    {
+      state: stateSchema,
+      ...(start === undefined ? {} : { start }),
+      transitions: Object.fromEntries(
+        [...transitions].map(([tag, [transition]]) => [tag, transition]),
+      ),
+    },
+    {
+      places: declaredPlaces,
+      own: { states: state },
+    },
+  )
 }
 
 /** Declare named states for `Machine.make({ states })` (fields, child machines, or `Machine.each`). */
