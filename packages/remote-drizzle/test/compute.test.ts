@@ -25,6 +25,7 @@ import {
   compileCall,
   databaseLayer,
   entity,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -254,7 +255,7 @@ const backends = [
 describe.each(backends)('A computed assignment on %s', (_, backend) => {
   const send = async (input: unknown) => {
     const server = RemoteServer.make<null, DrizzleDatabase>({
-      entities: [],
+      entities: [source(backend.Db().Part)],
       mutations: [RemoteServer.write(Relabel, writer(backend.Db().Part))],
     })
     return Effect.runPromise(
@@ -293,7 +294,7 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
   it('orders a computed value second, beside a stored field, under its collation', async () => {
     await backend.fresh()
     const server = RemoteServer.make<null, DrizzleDatabase>({
-      entities: [],
+      entities: [source(backend.Ordered().Part)],
       mutations: [RemoteServer.write(RelabelOrdered, writer(backend.Ordered().Part))],
     })
     const answer = await Effect.runPromise(
@@ -324,7 +325,7 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
       await backend.fresh()
       const Part = labelled(label)
       const server = RemoteServer.make<null, DrizzleDatabase>({
-        entities: [],
+        entities: [source(backend.Unnamed(Part))],
         mutations: [RemoteServer.write(copyName(Part), writer(backend.Unnamed(Part)))],
       })
       const answer = await Effect.runPromise(

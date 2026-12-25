@@ -714,10 +714,11 @@ describe('Shared fields on the live hub', () => {
     principals: ReadonlyArray<string>,
     act: (hub: LiveHub<string>) => Effect.Effect<unknown, unknown>,
     windows?: Readonly<Record<string, { readonly first: number }>>,
+    source = personSource,
   ) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const hub = yield* RemoteServer.liveHub([personSource])
+        const hub = yield* RemoteServer.liveHub([source])
         const fibers = yield* Effect.forEach(principals, principal =>
           Effect.forkChild(
             Effect.scoped(
@@ -776,6 +777,32 @@ describe('Shared fields on the live hub', () => {
     expect(member).toMatchObject({ values: { name: 'Ada' }, changed: ['name'] })
     expect(admin).toMatchObject({ values: { email: 'ada@y' }, changed: ['email'] })
     expect(sourceReads).toEqual([['email']])
+  })
+
+  it.each([
+    ['does not serve', { ...personSource, fields: new Set(['id', 'email']) }],
+    [
+      'keeps from the subscriber',
+      {
+        ...personSource,
+        authorize: (_: string, fields: ReadonlyArray<string>) =>
+          fields.filter(field => field !== 'name'),
+      },
+    ],
+  ])('sends no written value of a shared field its source %s (#946)', async (_, source) => {
+    people.u1 = { name: 'HIDDEN', email: 'ada@x' }
+    const [admin] = await observe(
+      ['admin'],
+      hub =>
+        Effect.andThen(
+          hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'HIDDEN' }),
+          hub.changed({ entity: 'Person', id: 'u1' }, ['email'], { email: 'ada@x' }),
+        ),
+      undefined,
+      source,
+    )
+    // The first event is the email's: the name said nothing.
+    expect(admin).toMatchObject({ values: { email: 'ada@x' }, changed: ['email'] })
   })
 
   it('re-reads a shared field its subscriber selected with a window', async () => {

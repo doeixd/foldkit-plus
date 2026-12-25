@@ -3,6 +3,7 @@
  * `pnpm mutate packages/remote-server/test/answerReadable.mutations.ts`.
  */
 const tests = ['packages/remote-server/test/answerReadable.test.ts']
+const settled = 'packages/remote-server/test/answerSettles.test.ts'
 const index = '../src/index.ts'
 
 export default [
@@ -44,8 +45,43 @@ export default [
     edits: [
       {
         file: index,
-        find: '        if (keys.has(key)) values[key] = patch.values[key]\n',
-        replace: '        values[key] = patch.values[key]\n',
+        find: 'const values = pickKeys(patch.values, keys)',
+        replace: 'const values = patch.values',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a source with no rule answers a field it does not serve',
+    edits: [
+      {
+        file: index,
+        find: '? [] : allowedFields(source, principal, Object.keys(patch.values))',
+        replace: '? [] : Object.keys(patch.values)',
+      },
+    ],
+    tests: [...tests, settled],
+  },
+  {
+    name: 'an entity with no source is answered as it is',
+    edits: [
+      {
+        file: index,
+        find: '? [] : allowedFields(source, principal, Object.keys(patch.values))',
+        replace:
+          '? Object.keys(patch.values) : allowedFields(source, principal, Object.keys(patch.values))',
+      },
+    ],
+    tests: [...tests, settled],
+  },
+  {
+    name: 'a row with no value a read shows is not named',
+    edits: [
+      {
+        file: index,
+        find: 'return [{ ...patch, values: pickKeys(patch.values, new Set(shown)) }]',
+        replace:
+          'return shown.length === 0 ? [] : [{ ...patch, values: pickKeys(patch.values, new Set(shown)) }]',
       },
     ],
     tests,
@@ -128,5 +164,32 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'a write is set from a field of the viewer’s row the server does not serve',
+    edits: [
+      {
+        file: index,
+        find: 'readAs(source, { ids: [ref.id], fields, principal, viewer: viewerOf(server, principal) }),',
+        replace:
+          'Effect.map(source.read({ ids: [ref.id], fields, principal }), records => Option.some(records)),',
+      },
+    ],
+    tests: ['packages/remote-server/test/viewerField.test.ts'],
+  },
+  {
+    name: 'the live hub sends a written value its source does not serve',
+    edits: [
+      {
+        file: index,
+        find: `allowedFields(
+            source,
+            subscriber.principal,
+            selects.filter(field => given(field) && !selected.windows.has(field)),
+          )`,
+        replace: 'selects.filter(field => given(field) && !selected.windows.has(field))',
+      },
+    ],
+    tests: ['packages/remote-server/test/liveHub.test.ts'],
   },
 ]

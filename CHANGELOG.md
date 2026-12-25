@@ -13,6 +13,10 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server` (#946): what a server tells a caller of a row is held to the fields its Source serves, in three places that did not ask. **Each could disclose a field you left out of `fields`.**
+  - A mutation's answer holds only what a read of the row could show. A field the Source leaves out was answered when the Source had no `authorize`, `filter` or `visible`, so a write that moved or computed it told the caller its value. A row of an Entity the server serves no Source for is answered as its id and revision alone. If a client read such a field from an answer, serve the field, or return it in the mutation's `output`.
+  - A member set from the viewer's row (`Entity.sets` with `Expr.path(Expr.viewer(User), …)`) is not filled from a field the User Source does not serve. The write is refused as `Forbidden`, or stores null where the member takes one. Serve the field, or set the member in a handler.
+  - The live hub sends a written value of a `shared` field only to a subscriber who may read it: one the Source leaves out of `fields`, or keeps from them in `authorize`, was sent to everyone who asked for it.
 - `foldkit-remote-server` and `foldkit-remote-drizzle` (#942): a declared write is held to the invariants of the Entity it is declared on, and the revision an update moves on is judged like any other value. **Rows that break an invariant could be stored before this**, and answered as a success. If you use `entity(...)` bindings with declared writes, or a revision field with a limit, check the rows you have.
   - An Entity's invariants were not judged at all through a binding `entity(...)` made, for an update or an insert.
   - The revision an update moves on was judged by nothing, through `bind` too.

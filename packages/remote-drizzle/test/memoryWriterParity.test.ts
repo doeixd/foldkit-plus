@@ -12,7 +12,7 @@ import { Entity, Expr, Operators, Relation, Write } from 'foldkit-entity'
 import { Mutation, Remote, refParts } from 'foldkit-remote'
 import { RemoteServer, type EntityWriter, type MemoryStore } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
-import { DrizzleOperators, bind, databaseLayer, writer } from '../src/index.js'
+import { DrizzleOperators, bind, databaseLayer, source, writer } from '../src/index.js'
 
 const concat = Expr.operator('acme.concat', {
   input: [Schema.String, Schema.String],
@@ -261,7 +261,7 @@ const overSqlite: Run = async sends => {
       refParts(String(each['owner'])).id,
     )
   const server = RemoteServer.make({
-    entities: [],
+    entities: [source(Db.Stock)],
     mutations: writes(writer(Db.Stock)),
   })
   const layer = databaseLayer(drizzle({ client: database }))

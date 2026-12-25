@@ -288,6 +288,16 @@ describe('A declared write over D1', () => {
       { id: 'id', increment: { stock: 'quantity' } },
     ),
   )
+  const Note = Entity.define(
+    'Note',
+    Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean }),
+  )
+  const notes = sqliteTable('notes', {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    done: integer('done', { mode: 'boolean' }).notNull(),
+  })
+  const NoteDb = bind({ Note }, { Note: { table: notes } })
   let requests = 0
   const send = (
     mutations: ReadonlyArray<MutationSource<string, DrizzleDatabase>>,
@@ -296,7 +306,10 @@ describe('A declared write over D1', () => {
     operation?: string,
   ) =>
     Effect.runPromise(
-      RemoteServer.handlers(RemoteServer.make({ entities: [], mutations }), 'ada')
+      RemoteServer.handlers(
+        RemoteServer.make({ entities: [source(ItemDb.Item), source(NoteDb.Note)], mutations }),
+        'ada',
+      )
         .FoldkitRemoteMutate({
           requestId: `r${++requests}`,
           mutation,
@@ -420,16 +433,6 @@ describe('A declared write over D1', () => {
   }, 30_000)
 
   describe('with a ledger, in one batch', () => {
-    const Note = Entity.define(
-      'Note',
-      Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean }),
-    )
-    const notes = sqliteTable('notes', {
-      id: text('id').primaryKey(),
-      title: text('title').notNull(),
-      done: integer('done', { mode: 'boolean' }).notNull(),
-    })
-    const NoteDb = bind({ Note }, { Note: { table: notes } })
     const CreateNote = Mutation.write(
       'CreateNote',
       Write.insert(

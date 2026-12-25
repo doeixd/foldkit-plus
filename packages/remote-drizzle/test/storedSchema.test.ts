@@ -19,7 +19,7 @@ import { Entity, Write } from 'foldkit-entity'
 import { Mutation, Remote } from 'foldkit-remote'
 import { RemoteServer, type EntityWriter, type MemoryStore } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer } from '../src/index.js'
+import { bind, databaseLayer, source, writer } from '../src/index.js'
 
 postgres()
 
@@ -123,9 +123,10 @@ const storeOver = (
   reset: (start: Row) => Promise<void>,
   read: () => Promise<unknown>,
 ): Store => {
-  const through = writer(bind({ Item }, { Item: { table } }).Item)
+  const Db = bind({ Item }, { Item: { table } })
+  const through = writer(Db.Item)
   const handlers = RemoteServer.handlers(
-    RemoteServer.make({ entities: [], mutations: writesThrough(through) }),
+    RemoteServer.make({ entities: [source(Db.Item)], mutations: writesThrough(through) }),
     undefined,
   )
   return {

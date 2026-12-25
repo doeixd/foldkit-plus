@@ -17,7 +17,7 @@ import { outbox, outboxStatus } from 'foldkit-remote/outbox'
 import { RemoteServer } from 'foldkit-remote-server'
 import { Surface } from 'foldkit-surface'
 import { expect, it } from 'vitest'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 
 const Item = Entity.define('Item', Schema.Struct({ id: Schema.String, stock: Schema.Int }))
 const items = sqliteTable('items', {
@@ -59,7 +59,7 @@ sqlite.exec(`
   insert into items values ('i1', 10);`)
 
 const server = RemoteServer.make<string, DrizzleDatabase>({
-  entities: [],
+  entities: [source(Db.Item)],
   mutations: [
     RemoteServer.write(
       Restock,

@@ -18,7 +18,7 @@ import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation, Refusal } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 
 postgres()
 
@@ -147,7 +147,7 @@ const outOfStock = refusedAs({
 describe.each(backends)('A becomes held where the write commits, over %s', (_, backend) => {
   const handlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(backend.Db.Item)],
       mutations: [
         RemoteServer.write(Sell, writer(backend.Db.Item)),
         RemoteServer.write(SellOpen, writer(backend.Db.Item)),

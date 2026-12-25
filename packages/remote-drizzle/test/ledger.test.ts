@@ -21,7 +21,7 @@ import { Entity, Expr, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 
 postgres()
 
@@ -124,7 +124,7 @@ const serving = (retention?: number) => {
     },
   })
   return RemoteServer.make<string, DrizzleDatabase>({
-    entities: [],
+    entities: [source(Db.Item)],
     mutations: [
       RemoteServer.write(Restock, ledgered),
       RemoteServer.write(Return, ledgered),
@@ -499,7 +499,7 @@ describe('A writer with a ledger, on Postgres', () => {
       ledger: { table: pgLedger, scope: principal => principal },
     })
     return RemoteServer.make<string, DrizzleDatabase>({
-      entities: [],
+      entities: [source(PgDb.Item)],
       mutations: [RemoteServer.write(Restock, ledgered), RemoteServer.write(Create, ledgered)],
     })
   }

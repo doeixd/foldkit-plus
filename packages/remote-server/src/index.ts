@@ -288,7 +288,8 @@ export interface EntitySource<P, R = never> {
    * The fields every principal reads alike, of every row: no rule about who
    * is asking hides the row or the field, or changes its value. A promise the
    * server keeps by trusting it: the live hub sends a declared write's value
-   * of one to every subscriber as it is, with no read per principal.
+   * of one as it is, with no read per principal, to every subscriber
+   * `fields` and `authorize` let have it.
    */
   readonly shared?: ReadonlySet<string> | undefined
   /**
@@ -1071,8 +1072,8 @@ const madeFor = <P, R>(
 
 /**
  * One row as `principal` may see it, through the server's own source for its
- * Entity: the fields its `authorize` allows, filtered as the source filters.
- * None for a row hidden or not there.
+ * Entity (`readAs`). None for a row hidden or not there, and where none of
+ * `fields` is theirs to read.
  */
 const rowAs =
   <P, R>(server: ServerDefinition<P, R>, principal: P) =>
@@ -1084,17 +1085,9 @@ const rowAs =
     if (source === undefined) {
       return Effect.fail(new RemoteServerError({ message: `No source serves ${ref.entity}` }))
     }
-    const allowed = source.authorize?.(principal, fields) ?? fields
     return Effect.map(
-      readFiltered(source, principal, allowed, read =>
-        source.read({
-          ids: [ref.id],
-          fields: read,
-          principal,
-          viewer: viewerOf(server, principal),
-        }),
-      ),
-      records => Option.map(Option.fromUndefinedOr(records[0]), record => record.values),
+      readAs(source, { ids: [ref.id], fields, principal, viewer: viewerOf(server, principal) }),
+      Option.flatMap(records => Option.fromUndefinedOr(records[0]?.values)),
     )
   }
 
@@ -1429,7 +1422,11 @@ const liveHub = <P, R>(
           }
           const selects = fields.filter(field => selected.fields.has(field))
           // A paged field is read with its subscriber's window, so it is never sent as written.
-          const sent = selects.filter(field => given(field) && !selected.windows.has(field))
+          const sent = allowedFields(
+            source,
+            subscriber.principal,
+            selects.filter(field => given(field) && !selected.windows.has(field)),
+          )
           if (sent.length > 0) {
             const patch: Record<string, unknown> = Object.create(null)
             for (const field of sent) patch[field] = values![field]
@@ -2135,13 +2132,14 @@ const pickKeys = <T>(
   Object.fromEntries(Object.entries(record).filter(([key]) => keys.has(key)))
 
 /**
- * What a mutation's answer may say of the rows its handler patched (#578): of
- * each, the keys the caller may read, with the handler's own values. A source
- * with no `authorize`, `filter` or `visible` declares no reader rule, so its
- * rows are answered as they are, with no read. Otherwise each such entity is read as
- * the caller reads it, once, and a row the read does not return, or no field of
- * it, is not answered. A read that fails answers none of that entity's rows:
- * the write has committed, and the client reads what it lacks.
+ * What a mutation's answer may say of the rows its handler patched (#578, #946):
+ * of each, the keys a read by the caller could show, with the handler's own
+ * values. With no source no read shows any, so the row is answered as its id and
+ * revision. A source with no `authorize`, `filter` or `visible` declares no
+ * reader rule, so `allowedFields` settles it with no read. Otherwise each such
+ * entity is read as the caller reads it, once, and a row the read does not
+ * return, or no field of it, is not answered. A read that fails answers none of
+ * that entity's rows: the write has committed, and the client reads what it lacks.
  */
 const readablePatches = <P, R>(
   server: ServerDefinition<P, R>,
@@ -2165,8 +2163,6 @@ const readablePatches = <P, R>(
       group.push(patch)
       ruled.set(patch.entity, group)
     }
-    if (ruled.size === 0) return patches
-
     const maxIds = Math.max(1, options.maxIdsPerEntity ?? DEFAULT_MAX_IDS_PER_ENTITY)
     // Per ruled entity, the keys the caller may read of each row it read; an entity
     // whose read failed has none, so none of its patches is sent.
@@ -2206,13 +2202,15 @@ const readablePatches = <P, R>(
 
     return patches.flatMap(patch => {
       const rows = readable.get(patch.entity)
-      if (rows === undefined) return [patch]
+      if (rows === undefined) {
+        const source = server.entities.get(patch.entity)
+        const shown =
+          source === undefined ? [] : allowedFields(source, principal, Object.keys(patch.values))
+        return [{ ...patch, values: pickKeys(patch.values, new Set(shown)) }]
+      }
       const keys = rows.get(patch.id)
       if (keys === undefined) return []
-      const values: Record<string, unknown> = Object.create(null)
-      for (const key of Object.keys(patch.values)) {
-        if (keys.has(key)) values[key] = patch.values[key]
-      }
+      const values = pickKeys(patch.values, keys)
       return Object.keys(values).length === 0 ? [] : [{ ...patch, values }]
     })
   })

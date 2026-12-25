@@ -17,7 +17,7 @@ import { Entity, Relation, Write } from 'foldkit-entity'
 import { Mutation, Remote } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { databaseLayer, entity, one, writer, type DrizzleDatabase } from '../src/index.js'
+import { databaseLayer, entity, one, source, writer, type DrizzleDatabase } from '../src/index.js'
 import { postgres } from '../src/pg.js'
 
 postgres()
@@ -145,14 +145,13 @@ describe('a link’s text id in a Postgres bigint column', () => {
     const input = Entity.input(Part, Schema.Struct({ id, owner: Schema.String }), {
       owner: 'owner',
     })
-    const through = writer<null>(
-      entity('Part', parts, {
-        relations: { owner: one(entity('Owner', owners), { field: parts.ownerId }) },
-      }),
-    )
+    const binding = entity('Part', parts, {
+      relations: { owner: one(entity('Owner', owners), { field: parts.ownerId }) },
+    })
+    const through = writer<null>(binding)
     const handlers = RemoteServer.handlers(
       RemoteServer.make<null, DrizzleDatabase>({
-        entities: [],
+        entities: [source(binding)],
         mutations: [
           RemoteServer.write(Mutation.write('Set', Write.update(input, { id: 'id' })), through),
           RemoteServer.write(Mutation.write('Make', Write.insert(input, { id: 'id' })), through),

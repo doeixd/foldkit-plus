@@ -18,7 +18,7 @@ import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer } from '../src/index.js'
+import { bind, databaseLayer, source, writer } from '../src/index.js'
 
 postgres()
 
@@ -128,7 +128,7 @@ describe.each(dialects)('an unledgered pinned update sent again, on $name', ({ o
     Effect.runPromise(
       RemoteServer.handlers(
         RemoteServer.make({
-          entities: [],
+          entities: [source(database.binding)],
           mutations: [RemoteServer.write(EditNote, writer(database.binding))],
         }),
         undefined,

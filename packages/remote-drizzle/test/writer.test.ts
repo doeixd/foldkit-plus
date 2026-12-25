@@ -14,7 +14,14 @@ import { Entity, Relation, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer, type LiveHub } from 'foldkit-remote-server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { applyEdits, bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import {
+  applyEdits,
+  bind,
+  databaseLayer,
+  source,
+  writer,
+  type DrizzleDatabase,
+} from '../src/index.js'
 
 postgres()
 
@@ -60,7 +67,7 @@ const seed = () => sqlite.exec("insert into projects values ('p1', 'Apollo', 'ac
 const row = (id: string) => sqlite.prepare('select * from projects where id = ?').get(id)
 
 const server = RemoteServer.make({
-  entities: [],
+  entities: [source(Db.Project)],
   mutations: [
     RemoteServer.write(Edit, writer(Db.Project)),
     RemoteServer.write(Guarded, writer(Db.Project)),
@@ -190,7 +197,7 @@ describe('A write that expects a revision, on Postgres', () => {
     ),
   )
   const pgServer = RemoteServer.make({
-    entities: [],
+    entities: [source(PgDb.Project)],
     mutations: [
       RemoteServer.write(Guarded, writer(PgDb.Project)),
       RemoteServer.write(PgCreate, writer(PgDb.Project)),
@@ -345,7 +352,7 @@ describe('A write that points a one relation', () => {
   db.exec("insert into tasks values ('t1', 'Write', null)")
   const assigned = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(WorkDb.Task)],
       mutations: [RemoteServer.write(Assign, writer(WorkDb.Task))],
     }),
     undefined,
@@ -402,7 +409,7 @@ describe('Inserting and deleting a declared write', () => {
   )
   const served = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(Db.Project)],
       mutations: [
         RemoteServer.write(Create, writer(Db.Project)),
         RemoteServer.write(Remove, writer(Db.Project)),

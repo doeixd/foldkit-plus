@@ -14,7 +14,7 @@ import { Entity, Expr, Write, type AnyWrite } from 'foldkit-entity'
 import { Mutation, Remote } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
-import { databaseLayer, entity, writer, type DrizzleDatabase } from '../src/index.js'
+import { databaseLayer, entity, source, writer, type DrizzleDatabase } from '../src/index.js'
 
 const Fields = Schema.Struct({
   id: Schema.String,
@@ -64,9 +64,10 @@ const overDrizzle = (): Opened => {
   client
     .prepare('insert into parts values (?, ?, ?, ?)')
     .run(start.id, start.name, start.version, start.revision)
-  const through = writer<null>(entity('Part', parts), { revision: 'revision' })
+  const binding = entity('Part', parts)
+  const through = writer<null>(binding, { revision: 'revision' })
   const server = RemoteServer.make<null, DrizzleDatabase>({
-    entities: [],
+    entities: [source(binding)],
     mutations: renames.map(rename => RemoteServer.write(rename, through)),
   })
   return {

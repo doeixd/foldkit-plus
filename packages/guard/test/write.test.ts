@@ -214,7 +214,7 @@ const Remove = Mutation.write(
 
 const guarded = GuardServer.writer(Todo, Policy, writer(Db.Todo))
 const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-  entities: [],
+  entities: [source(Db.Todo, { filter: GuardServer.filter(Todo, Policy) })],
   mutations: [
     ...[Edit, Move, Claim, Create, CreateFull, CreateBare, Remove].map(mutation =>
       RemoteServer.write(mutation, guarded),
@@ -629,8 +629,16 @@ describe('GuardServer.mutation', () => {
   })
   const seen: Array<unknown> = []
   let database = new DatabaseSync(':memory:')
+  // Served with no rule of its own, so what an answer leaves out is left out by the mutation's guard.
+  const Unruled = bind(
+    { Todo, Project: Related.Project },
+    {
+      Todo: { table: todos, relations: { project: { field: todos.projectId } } },
+      Project: { table: projects },
+    },
+  )
   const handled = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-    entities: [],
+    entities: [source(Unruled.Todo)],
     mutations: [
       GuardServer.mutation(
         ArchiveTodo,

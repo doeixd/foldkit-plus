@@ -12,6 +12,8 @@ const Fields = { id: Schema.String, title: Schema.String, secret: Schema.String 
 const Doc = Entity.make('Doc', Schema.Struct(Fields))
 const Open = Entity.make('Open', Schema.Struct(Fields))
 const Flaky = Entity.make('Flaky', Schema.Struct(Fields))
+const Shelf = Entity.make('Shelf', Schema.Struct(Fields))
+const Unserved = Entity.make('Unserved', Schema.Struct(Fields))
 const Absent = Entity.make('Absent', Schema.Struct(Fields))
 const Sealed = Entity.make('Sealed', Schema.Struct(Fields))
 
@@ -44,6 +46,13 @@ const server = RemoteServer.make({
     RemoteServer.entity<string>(Open, {
       read: ({ ids, fields }) => Effect.sync(() => (counted('Open'), rowsOf(ids, fields))),
     }),
+    // No reader rule either, but it serves no `secret`: no read of a row shows one.
+    {
+      ...RemoteServer.entity<string>(Shelf, {
+        read: ({ ids, fields }) => Effect.sync(() => (counted('Shelf'), rowsOf(ids, fields))),
+      }),
+      fields: new Set(['id', 'title']),
+    },
     RemoteServer.entity<string>(Flaky, {
       authorize: (_, fields) => fields,
       read: () =>
@@ -74,6 +83,9 @@ const server = RemoteServer.make({
           Remote.patch(Doc, 'hidden', { title: 'Hidden', secret: 'Hush' }),
           Remote.patch(Doc, 'p2', { secret: 'Only' }),
           Remote.patch(Open, 'o1', { title: 'Open', secret: 'Said' }),
+          { ...Remote.patch(Shelf, 'b1', { title: 'Shelved', secret: 'Hush' }), revision: 2 },
+          { ...Remote.patch(Shelf, 'b2', { secret: 'Only' }), revision: 3 },
+          { ...Remote.patch(Unserved, 'u1', { title: 'Unread', secret: 'Hush' }), revision: 4 },
           Remote.patch(Flaky, 'f1', { title: 'Flaky' }),
           Remote.patch(Absent, 'a1', { title: 'Gone' }),
           Remote.patch(Sealed, 's1', { title: 'Seen' }),
@@ -118,6 +130,11 @@ describe('what a mutation answers of the rows its handler patched', () => {
       // A patch of only a withheld field says nothing, and so is not sent.
       // `filter` left the row `hidden` no member to read: not sent either.
       { entity: 'Open', id: 'o1', values: { title: 'Open', secret: 'Said' } },
+      // With no rule to read, a field the source does not serve is cut all the same.
+      { entity: 'Shelf', id: 'b1', values: { title: 'Shelved' }, revision: 2 },
+      { entity: 'Shelf', id: 'b2', values: {}, revision: 3 },
+      // No source: no read shows any of the row, so it is only named, at its revision.
+      { entity: 'Unserved', id: 'u1', values: {}, revision: 4 },
       // A source whose rows are hidden by `visible` alone is read too: `s2` is not the caller's.
       { entity: 'Sealed', id: 's1', values: { title: 'Seen' } },
     ])
@@ -141,6 +158,7 @@ describe('what a mutation answers of the rows its handler patched', () => {
   it('reads an entity with no reader rule not at all, and each ruled one once', async () => {
     await touch()
     expect(reads.get('Open')).toBeUndefined()
+    expect(reads.get('Shelf')).toBeUndefined()
     expect(reads.get('Doc')).toBe(1)
   })
 
@@ -151,6 +169,9 @@ describe('what a mutation answers of the rows its handler patched', () => {
       { entity: 'Doc', id: 'hidden', fields: ['title', 'secret'] },
       { entity: 'Doc', id: 'p2', fields: ['secret'] },
       { entity: 'Open', id: 'o1', fields: ['title', 'secret'] },
+      { entity: 'Shelf', id: 'b1', fields: ['title', 'secret'] },
+      { entity: 'Shelf', id: 'b2', fields: ['secret'] },
+      { entity: 'Unserved', id: 'u1', fields: ['title', 'secret'] },
       { entity: 'Flaky', id: 'f1', fields: ['title'] },
       { entity: 'Absent', id: 'a1', fields: ['title'] },
       { entity: 'Sealed', id: 's1', fields: ['title'] },
