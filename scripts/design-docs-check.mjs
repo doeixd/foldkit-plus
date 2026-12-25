@@ -36,18 +36,25 @@ const decisionPath = /^docs\/design\/metakit\/decisions\/(\d+)\.md$/
 const itemPath = /^docs\/design\/metakit\/workstreams\/W12\/item-(\d+)\.md$/
 const notePath = /^docs\/design\/[^/]+-DESIGN\.md$/
 
-let atCutoff
-const existedAtCutoff = path => {
-  atCutoff ??= new Set(
-    spawnSync('git', ['ls-tree', '--name-only', `${CUTOFF.commit}:docs/design`], {
-      cwd: root,
-      encoding: 'utf8',
-    })
-      .stdout.split('\n')
-      .map(name => `docs/design/${name}`),
+/**
+ * The design notes that stood at `CUTOFF`, asked from `cwd`. The commit gate asks from a
+ * tree inside the checkout, where git lists only that folder's files unless told otherwise.
+ */
+export const notesAtCutoff = (cwd, commit = CUTOFF.commit) => {
+  const listed = spawnSync(
+    'git',
+    ['ls-tree', '--full-tree', '--name-only', `${commit}:docs/design`],
+    { cwd, encoding: 'utf8' },
   )
-  return atCutoff.has(path)
+  const names = (listed.stdout ?? '').split('\n').filter(name => name !== '')
+  // With none listed every old note would count as new.
+  if (listed.status !== 0 || names.length === 0)
+    throw new Error(`design-docs: cannot list the notes at ${commit}: ${listed.stderr}`)
+  return new Set(names.map(name => `docs/design/${name}`))
 }
+
+let atCutoff
+const existedAtCutoff = path => (atCutoff ??= notesAtCutoff(root)).has(path)
 
 /** Which kind of design document a repo-relative path is, if the lint covers it. */
 export const kindOf = (path, isOld = existedAtCutoff) => {
@@ -90,7 +97,9 @@ export const problemsOf = (kind, text) => {
     // The note's head: what comes before its first section.
     const head = text.split(/^## /m)[0]
     if (status === undefined || !namesRow.test(head)) {
-      problems.push('no decision line (a "**Status**" line, and its decision row named before the first section)')
+      problems.push(
+        'no decision line (a "**Status**" line, and its decision row named before the first section)',
+      )
     }
     const reviewed =
       (status !== undefined && saysReviewed.test(status)) || /^\*\*Reviews?\b/m.test(text)
