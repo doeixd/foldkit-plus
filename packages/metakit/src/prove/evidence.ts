@@ -83,10 +83,11 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * is refused, not read; a read under a union, a record or a list is known again.
  * 25: every declared read of a place that gives one value is one term.
  * 26: a tagged union copied whole owes no value for a field the member held leaves out.
+ * 27: a covered value is admitted as a whole read of it gives it too, not only as its fields are read.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@26`,
+  version: `${PACKAGE_VERSION}+prove@27`,
 } as const
 
 const StoredAssumption = Schema.Struct({

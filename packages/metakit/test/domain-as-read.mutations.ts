@@ -11,8 +11,8 @@ const mutation = (name: string, find: string, replace: string, file = 'abstract/
 export default [
   mutation(
     'a value is covered as it is held alone',
-    'const read = termText(checked.success, reject, undefined, normalizeRead)',
-    'const read = checked.success',
+    'const apart = termText(held, reject, undefined, normalizeRead)',
+    'const apart = held',
   ),
   mutation(
     'any value a read changes is left out',

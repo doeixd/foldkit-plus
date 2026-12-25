@@ -39,8 +39,10 @@ export const checkDeclaredForm = (type: SchemaAST.AST, value: unknown): ReturnTy
  * declared form (`declaredCheck`) that `schema` admits as it is held and as it
  * is read. A step that copies a place writes what it read there, so a value
  * the Schema refuses once read (`'\uD800'` at `Schema.Literal('\uD800')`, read
- * as U+FFFD) is one no copy keeps. A `True` is claimed of no value outside
- * the domain, and a witness is one inside it.
+ * as U+FFFD) is one no copy keeps. There are two such reads: a whole value
+ * read with its Schema has its text made well formed and keeps a `-0` inside
+ * it (`readDeclared`), and one read a field at a time has neither. A `True` is
+ * claimed of no value outside the domain, and a witness is one inside it.
  */
 export const domainCheck = (schema: Schema.Top): WholeCheck => {
   const declared = declaredCheck(schema)
@@ -53,9 +55,14 @@ export const domainCheck = (schema: Schema.Top): WholeCheck => {
       throw rejected
     }
     try {
-      const read = termText(checked.success, reject, undefined, normalizeRead)
-      if (Object.is(read, checked.success)) return checked
-      const admitted = declared(read)
+      const held = checked.success
+      const apart = termText(held, reject, undefined, normalizeRead)
+      if (Object.is(apart, held)) return checked
+      const refused = declared(apart)
+      if (Result.isFailure(refused)) return refused
+      const whole = termText(held, reject)
+      if (Object.is(whole, held)) return checked
+      const admitted = declared(whole)
       return Result.isFailure(admitted) ? admitted : checked
     } catch (error) {
       if (rejected === undefined || error !== rejected) throw error

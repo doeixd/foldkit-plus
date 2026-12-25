@@ -1755,6 +1755,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
       },
+      {
+        version: '+prove@27 1',
+        hash: '681a7a6f5fb5bf135c5aa4dd603d6b5216a4a29846454d439813b5bf84c38319',
+      },
     ],
   },
   {
@@ -3411,6 +3415,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd4dd3e58c762fff326096696a03a7a1493c7261e3656b7203fd7e8a9ab548814',
         unchanged:
           'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
+      },
+      {
+        version: '2,2 2 10',
+        hash: 'f3e4a6eb29ba63676253419428f60c02e40d5e83b6aeed40950ea0a412cdcedd',
+        unchanged:
+          'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which values a proof covers, which no pass asks.',
       },
     ],
   },
