@@ -226,25 +226,28 @@ describe('placement machine lifting', () => {
     expect(outerNext.nested.counter).toEqual({ count: 7 })
   })
 
-  it('runs no function a value only holds under the mark of Machine.lift', () => {
-    const lift = vi.fn()
-    const mark = Symbol.for('metakit/Machine.lift')
-    for (const machine of [{ ...CounterMachine, [mark]: lift }, { ...CounterMachine }]) {
-      const Forged = Bundle.make('Forged', {
-        Model: CounterModel,
-        Message: CounterMessage,
-        init: () => ({ model: { count: 0 } }),
-        update: model => ({ model }),
-        machine,
-      })
-      expect(() => Forged.at(Link.field<ParentModel>()('counter', GotCounter))).toThrow(
-        "Forged: the bundle's machine is not one Machine.make",
-      )
-    }
-    expect(lift).not.toHaveBeenCalled()
+  const placing = (machine: typeof CounterMachine) =>
+    Bundle.make('Forged', {
+      Model: CounterModel,
+      Message: CounterMessage,
+      init: () => ({ model: { count: 0 } }),
+      update: model => ({ model }),
+      machine,
+    }).at(Link.field<ParentModel>()('counter', GotCounter))
+
+  it('refuses a copy of a machine, which has not its method, by the name of the bundle', () => {
+    expect(() => placing({ ...CounterMachine })).toThrow(
+      "[foldkit-bundle] Forged: the bundle's machine is not one Machine.make",
+    )
   })
 
-  it('refuses a machine that a second copy of MetaKit made, and says to load one', async () => {
+  it('refuses a copy that kept the method, which asks the record of machines', () => {
+    const refused = 'Machine.lift: the machine is not a machine of this copy of MetaKit'
+    expect(() => placing(Object.create(CounterMachine))).toThrow(refused)
+    expect(() => placing(new Proxy(CounterMachine, {}))).toThrow(refused)
+  })
+
+  it('lifts a machine of a second copy of MetaKit for that copy, and this one refuses the result', async () => {
     vi.resetModules()
     const second = await import('@doeixd/metakit/machine')
     expect(second.make).not.toBe(Machine.make)
@@ -255,8 +258,11 @@ describe('placement machine lifting', () => {
       update: model => ({ model }),
       machine: second.make({ state: CounterModel, transitions: {} }),
     })
-    expect(() => Foreign.at(Link.field<ParentModel>()('counter', GotCounter))).toThrow(
-      /^\[foldkit-bundle\] Foreign: the bundle's machine is not one .*load every entry from one version of @doeixd\/metakit$/,
+    const { machine } = Foreign.at(Link.field<ParentModel>()('counter', GotCounter))
+    const parent = { state: ParentModel, transitions: {}, children: { Counter: machine } }
+    expect(second.isMachine(second.compose(parent))).toBe(true)
+    expect(() => Machine.compose(parent)).toThrow(
+      'Machine.compose: the child "Counter" is not a machine of this copy of MetaKit',
     )
   })
 })

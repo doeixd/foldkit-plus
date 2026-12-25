@@ -45,16 +45,31 @@ export default [
     edits: [
       {
         file: '../src/placed.ts',
-        find: '  )[MACHINE_LIFT](path)',
-        replace: '  )[MACHINE_LIFT]([])',
+        find: 'held[MACHINE_LIFT](path)',
+        replace: 'held[MACHINE_LIFT]([])',
       },
     ],
     tests,
   },
   {
-    name: 'placement runs what a mark holds',
+    name: 'placement does not name the bundle whose machine is a copy',
     edits: [
-      { file: '../src/placed.ts', find: '  if (!isMachine(machine))', replace: '  if (false)' },
+      {
+        file: '../src/placed.ts',
+        find: "typeof held[MACHINE_LIFT] !== 'function'",
+        replace: 'typeof held[MACHINE_LIFT] === undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the method of a machine lifts what nobody recorded',
+    edits: [
+      {
+        file: '../../metakit/src/machineMake.ts',
+        find: "  ownMachine('Machine.lift', machine)\n",
+        replace: '',
+      },
     ],
     tests,
   },

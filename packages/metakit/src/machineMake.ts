@@ -53,7 +53,7 @@ import { discriminantOf } from './unionDiscriminant.js'
 import { impossibleInState } from './variantWrite.js'
 import { plainHeld } from './writeHoldRun.js'
 
-const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // foldkit-bundle calls it on a machine it asked about (`isMachine`), so a page that lifts none loads no lift.
+const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // foldkit-bundle calls it by this key and imports no MetaKit value; `lift` asks the record about the machine it is called on.
 
 const machineProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {

@@ -118,12 +118,12 @@ export default [
     tests: kitTests,
   },
   {
-    name: 'readerOf returns undefined instead of throwing when slot is absent',
+    name: 'readerOf returns an error instead of throwing it when slot is absent',
     edits: [
       {
         file: '../src/kitCarrier.ts',
-        find: '    () => new Error(`[metakit/kit] readerOf:',
-        replace: '    (): any => undefined && new Error(`[metakit/kit] readerOf:',
+        find: '  return Option.getOrThrowWith(\n    findReader(value, slot),',
+        replace: '  return Option.getOrElse(\n    findReader(value, slot),',
       },
     ],
     tests: kitTests,

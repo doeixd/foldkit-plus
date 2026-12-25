@@ -21,8 +21,8 @@ import * as Operation from '@doeixd/metakit/operation'
  * Why a mark on data decides nothing. `types`: only the type checker reads it.
  * `tool`: Node or the build plugin reads it, off a function. `refusal`: it
  * words a refusal. `function`: it is read to reach a function beside it, which
- * data cannot hold, off a fold this copy is known to have made. `made`: it is
- * read only off a value this copy is known to have made. There is no verdict for
+ * data cannot hold, off a fold this copy is known to have made, or a function that
+ * itself asks who made the machine it is called on. `made`: it is read only off a value this copy is known to have made. There is no verdict for
  * a mark that decides: a value that is believed is recorded (`made.ts`).
  */
 type Verdict = 'types' | 'tool' | 'refusal' | 'function' | 'made'
@@ -36,7 +36,7 @@ const marks: Readonly<Record<string, Verdict>> = {
   'metakit/Expr': 'refusal',
   'metakit/Fn': 'types',
   'metakit/Kept': 'types',
-  'metakit/Machine.lift': 'made',
+  'metakit/Machine.lift': 'function',
   'metakit/Operation': 'types',
   'metakit/Path': 'refusal',
   'metakit/Path.holdsOption': 'made',

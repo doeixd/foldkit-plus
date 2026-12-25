@@ -58,7 +58,7 @@ version changed; `pnpm` skips versions already in the registry.
   - `For.count` and the rest take a source `For.range`, `For.table` or `For.fields` returned, `Kit.lookup` a table `Kit.table` returned, and `Machine.make` the states `Machine.states` returned. A spread or a copy throws. `Kit.isRef` and `Kit.hasReader` answer `false` for one, and an object that has a reference's parts no longer equals it.
   - `Kit.carry` on a term, a path or a `For` source gives one that still works; it gave a copy that evaluation refused. It throws on a reference, an operator, a relation and the other values known by who they are.
   - `For.table` and `Machine.states` keep a copy of what they are given, so a later change to it is not read.
-  - `foldkit-bundle` refuses a bundle whose `machine` is not one MetaKit made.
+  - `foldkit-bundle` refuses a bundle whose `machine` is a copy of one.
   - Two copies of the package do not share these values, as they do not share terms. Load every entry from one version.
 
 - `@doeixd/metakit`: a machine knows where its children are placed, and a copy of it made by hand is refused. `Machine.compose` refused one lifted child under two names, and accepted `{ ...lifted }` under both, so one part of the state had two writers.
