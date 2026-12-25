@@ -4,7 +4,7 @@
  * where its children are placed, so each reader of that refuses it by name.
  */
 import { Option, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Machine from '../src/machine.js'
 import { Arr, Path, Transition } from '../src/index.js'
 import { mutantsOfMachine } from '../src/mutantMachine.js'
@@ -98,6 +98,24 @@ describe.each(copies)('%s of a machine or a lifted child', (_, copy) => {
   it('is not a machine to isMachine', () => {
     expect(Machine.isMachine(copy(counter))).toBe(false)
   })
+})
+
+it('refuses a child of another copy of the package, given or loaded later', async () => {
+  vi.resetModules()
+  const other = await import('../src/machine.js')
+  expect(other.make).not.toBe(Machine.make)
+  const foreign = other.make({ state: State, transitions: {} })
+  const refused = 'is not a machine of this copy of MetaKit'
+  expect(Machine.isMachine(foreign)).toBe(false)
+  expect(() =>
+    Machine.compose({ state: State, transitions: {}, children: { X: foreign } }),
+  ).toThrow(refused)
+  const { X } = Machine.compose({
+    state: State,
+    transitions: {},
+    lazyChildren: { X: () => Promise.resolve(foreign) },
+  }).lazyChildren
+  await expect(X.resolve()).rejects.toThrow(refused)
 })
 
 describe('what this copy made', () => {

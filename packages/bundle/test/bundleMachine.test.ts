@@ -243,4 +243,20 @@ describe('placement machine lifting', () => {
     }
     expect(lift).not.toHaveBeenCalled()
   })
+
+  it('refuses a machine that a second copy of MetaKit made, and says to load one', async () => {
+    vi.resetModules()
+    const second = await import('@doeixd/metakit/machine')
+    expect(second.make).not.toBe(Machine.make)
+    const Foreign = Bundle.make('Foreign', {
+      Model: CounterModel,
+      Message: CounterMessage,
+      init: () => ({ model: { count: 0 } }),
+      update: model => ({ model }),
+      machine: second.make({ state: CounterModel, transitions: {} }),
+    })
+    expect(() => Foreign.at(Link.field<ParentModel>()('counter', GotCounter))).toThrow(
+      /^\[foldkit-bundle\] Foreign: the bundle's machine is not one .*load every entry from one version of @doeixd\/metakit$/,
+    )
+  })
 })

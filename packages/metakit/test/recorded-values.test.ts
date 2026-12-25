@@ -110,7 +110,7 @@ describe('a carried reader', () => {
     const cell: unknown = Reflect.get(real, Slot.symbol)
     for (const forged of [
       { [Slot.symbol]: read },
-      { [Slot.symbol]: { id: Slot.id, reader: read } },
+      { [Slot.symbol]: { symbol: Slot.symbol, reader: read } },
       { [Second.symbol]: cell },
     ]) {
       for (const slot of [Slot, Second]) {

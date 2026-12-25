@@ -66,8 +66,8 @@ export default [
   each(
     'a path that carries a reader forgets the body it reads',
     'carriedCopy',
-    '  const target: object = create(protoOf(path))\n',
-    '  const target: object = openCopy(path, own)\n',
+    'define(target, key, descriptorOf(from, key)!)',
+    'define(target, key, { value: Reflect.get(from, key) })',
   ),
   each(
     'a machine that carries a reader forgets its placements',
