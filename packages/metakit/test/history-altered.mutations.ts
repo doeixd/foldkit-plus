@@ -74,8 +74,8 @@ export default [
   each(
     'a write that has no form throws',
     'historyRecord',
-    "return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))\n        }\n",
-    "throw new Error('unencodable')\n        }\n",
+    'Result.getSuccess(\n            Result.try(() => writesWithoutContent(transition, state, stepped.state)),\n          )',
+    'Option.some(writesWithoutContent(transition, state, stepped.state))',
   ),
   each(
     'any two secrets are one',

@@ -178,18 +178,20 @@ const rewritesTarget = (target: ReadonlyArray<string>, node: Node.Node): boolean
 }
 
 /**
- * Run one step and return the observed state writes when it succeeds. Where
- * the transition keeps its state Schema, a written value an observed write
- * cannot carry exactly refuses the step as `Unobservable`
- * (`transitionObserveDomain.ts`), and no write is reported.
+ * What a step gave and wrote, with the first place, if any, where a written
+ * value is one no observed write carries. The step has run and is not refused:
+ * a reader that can say such a value otherwise does so, and none runs it again.
  */
-export const stepObserved = <State, Input, Emit, Supplied>(
+export const stepObserving = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   state: NoInfer<State>,
   input: NoInfer<Input>,
   ...args: SuppliedArgs<Supplied>
 ): Result.Result<
-  StepResult<State, Emit> & { readonly writes: ReadonlyArray<ObservedWrite> },
+  StepResult<State, Emit> & {
+    readonly writes: ReadonlyArray<ObservedWrite>
+    readonly unobservable: Option.Option<ReadonlyArray<Segment>>
+  },
   Refused
 > => {
   const writes: Array<ObservedWrite> = []
@@ -236,13 +238,32 @@ export const stepObserved = <State, Input, Emit, Supplied>(
       }
     },
   )
-  return Result.flatMap(stepped, result =>
-    Option.match(unobservable, {
-      onNone: () => Result.succeed({ ...result, writes }),
-      onSome: at => Result.fail(new Refused({ why: Why.Unobservable({ at }) })),
-    }),
-  )
+  return Result.map(stepped, result => ({ ...result, writes, unobservable }))
 }
+
+/**
+ * Run one step and return the observed state writes when it succeeds. Where
+ * the transition keeps its state Schema, a written value an observed write
+ * cannot carry exactly refuses the step as `Unobservable`
+ * (`transitionObserveDomain.ts`), and no write is reported.
+ */
+export const stepObserved = <State, Input, Emit, Supplied>(
+  transition: Transition<State, Input, Emit, Supplied>,
+  state: NoInfer<State>,
+  input: NoInfer<Input>,
+  ...args: SuppliedArgs<Supplied>
+): Result.Result<
+  StepResult<State, Emit> & { readonly writes: ReadonlyArray<ObservedWrite> },
+  Refused
+> =>
+  Result.flatMap(
+    stepObserving(transition, state, input, ...args),
+    ({ unobservable, ...observed }) =>
+      Option.match(unobservable, {
+        onNone: () => Result.succeed(observed),
+        onSome: at => Result.fail(new Refused({ why: Why.Unobservable({ at }) })),
+      }),
+  )
 
 /**
  * `state` with each of `writes` applied in order: the writes of

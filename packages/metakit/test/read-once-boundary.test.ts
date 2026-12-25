@@ -425,11 +425,16 @@ const DOUBLE_CALLER_WALKS: ReadonlyArray<CensusRow> = [
   },
   {
     file: 'transitionObserve.ts',
-    fn: 'stepObserved',
+    fn: 'stepObserving',
     detail: 'input, state',
     why: 'passes raw state and input to evaluateStep and also captures raw { state, input } in env evaluated by valueOf per write (Rule 35 debt)',
   },
 ]
+
+/** Functions no caller reaches by name, to which a public one of the same file hands what its caller gave. */
+const HANDED_ON: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ['transitionObserve.ts', ['stepObserving']],
+])
 
 interface ModuleInfo {
   readonly sf: ts.SourceFile
@@ -1044,8 +1049,8 @@ const scan = (): {
     readonly fn: ts.FunctionLikeDeclarationBase
   }> = []
   for (const [file, { sf }] of infos) {
-    const pubs = publics.get(file)
-    if (pubs === undefined || pubs.size === 0) continue
+    const pubs = new Set([...(publics.get(file) ?? []), ...(HANDED_ON.get(file) ?? [])])
+    if (pubs.size === 0) continue
     for (const st of sf.statements) {
       if (
         ts.isFunctionDeclaration(st) &&

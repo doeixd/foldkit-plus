@@ -772,7 +772,6 @@ export const rebase = <
   nextBaseRevision: number,
   options?: {
     readonly confirmedIds?: ReadonlySet<string>
-    readonly confirmedWrites?: ReadonlyArray<ObservedWrite>
     readonly foreign?: ForeignImplementations
   },
 ): VisibleModel<M, Specs>
@@ -781,7 +780,7 @@ export const rebase = <
 **Soundness rules inside `enqueue` / `drop` / `rebase` (M1):**
 1. **Duplicate / empty `id`:** empty `intent.id` throws (Rule 11); duplicate `intent.id` already in `visible.pending` returns `Result.fail(new DuplicateIntentError({ id }))`.
 2. **Client-mode enforcement:** when `visible.mode === 'client'`, non-client arms are refused before stepping (recording `{ _tag: 'UnknownMessage' }` in `rejected`, matching `History.record`).
-3. **Rule 1 parity on `Schema.Redacted` writes:** `enqueue` runs `Machine.stepObserved` and, on `Why.Unobservable`, falls back to `runTransitionStep` + `fallbackObservedWrites` (mirroring `historyRecord.ts:208-223`) so transitions writing `Schema.Redacted` succeed identically to `Machine.dispatch` while emitting zero records.
+3. **Rule 1 parity on `Schema.Redacted` writes:** `enqueue` runs the step once with `stepWritten` (`historyRecord.ts`), as `History.record` does, which says the write of a secret without its content, so transitions writing `Schema.Redacted` succeed identically to `Machine.dispatch` while emitting zero records.
 4. **Redacted-safe `RejectedIntent.why`:** refused intents convert `Why` via `whyToWire(why, machine.stateSchema.ast)` (which stops every path at the first redacted ancestor).
 5. **No stale `Kept` `PipelineState`:** for each derived spec `k` on an admitted step:
    - `Plan.Keep` / `Plan.KeepWhile` (condition holds): retain `held` and `currentKept[k]` unchanged ($O(1)$).

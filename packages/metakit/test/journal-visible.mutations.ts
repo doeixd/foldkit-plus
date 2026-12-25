@@ -28,12 +28,12 @@ export default [
     tests,
   },
   {
-    name: 'stepOne drops Unobservable fallback for Schema.Redacted writes',
+    name: 'rebase keeps the kept values of the state before',
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: `  if (why._tag === 'Unobservable') {`,
-        replace: `  if (false && why._tag === 'Unobservable') {`,
+        find: 'const nextBaseKept = keptOver(int.keptBindings, nextBase)',
+        replace: 'const nextBaseKept = (void keptOver, int.baseKept)',
       },
     ],
     tests,
@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: `    if (\n      b !== undefined &&\n      !updatedViaRows &&\n      (ranEvaluate || writesOverlap(writes, b.sourcePath))\n    ) {`,
+        find: `    if (\n      b !== undefined &&\n      !updatedViaRows &&\n      (ranEvaluate || !Option.exists(wrote, all => !writesOverlap(all, b.sourcePath)))\n    ) {`,
         replace: `    if (false) {`,
       },
     ],

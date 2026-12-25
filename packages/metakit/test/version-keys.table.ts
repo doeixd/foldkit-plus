@@ -1799,6 +1799,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a fingerprint takes a collection`s identity from its factory (collectionOrigin.ts, schemaInterface.ts): the solver encodings and the checker decide as they did',
       },
+      {
+        version: '+prove@27 1',
+        hash: 'e061159168b95243e38257f4ebcc5315c7699af68e500bf0b95b0e1401b7bfb0',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: `stepObserved` answers as it did, and a history or a page takes the result of the one run it made',
+      },
     ],
   },
   {

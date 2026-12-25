@@ -100,7 +100,10 @@ export const compareEmitted = (
   )
 }
 
-/** The fields of a state that differ, or else those that cannot be compared; its root where no field says it. */
+/**
+ * The fields of a state that differ, or else those that cannot be compared; its root where no field
+ * says it. `actual` is a copy the runner does not hold (`ownAnswer`), so reading it cannot throw.
+ */
 export const compareStates = (
   expected: unknown,
   actual: unknown,
@@ -115,19 +118,14 @@ export const compareStates = (
         ),
         _tag,
       )
-    // An answer that throws when it is asked for its keys is one no field of can be named.
-    const fields = Result.getOrElse(
-      Result.try(() =>
-        isPlainRecord(expected) && isPlainRecord(actual)
-          ? [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
-              .sort()
-              .filter(
-                key => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || unlike(key),
-              )
-          : [],
-      ),
-      (): ReadonlyArray<string> => [],
-    )
+    const fields =
+      isPlainRecord(expected) && isPlainRecord(actual)
+        ? [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+            .sort()
+            .filter(
+              key => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || unlike(key),
+            )
+        : []
     return {
       _tag,
       fields: (fields.length > 0 ? fields.map(key => [key]) : [[]]).map(place => ({

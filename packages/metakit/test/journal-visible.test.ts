@@ -170,19 +170,24 @@ describe('VisibleModel: make, enqueue, drop, rebase & soundness', () => {
     }
     const vRebased = Visible.rebase(v2, nextBase, 2, {
       confirmedIds: new Set(['i1']),
-      confirmedWrites: [
-        {
-          kind: 'keyed-field',
-          path: ['lines'],
-          key: { field: 'id', value: 'r1' },
-          field: 'qty',
-          value: 5,
-        },
-      ],
     })
     expect(vRebased.baseRevision).toBe(2)
     expect(vRebased.pending.map(p => p.id)).toEqual(['i2'])
     expect(vRebased.derived.total).toBe(125)
+  })
+
+  it('derives from the confirmed state alone, however much of it is new (#929)', () => {
+    const row = (id: string, price: number, qty: number) => ({ id, price, qty })
+    const v0 = Visible.make(OrderMachine, baseOrder, { derived: { total: { expr: totalExpr } } })
+    for (const [lines, total] of [
+      [[row('r1', 10, 50), row('r2', 25, 60)], 2000],
+      [[row('r2', 25, 60)], 1500],
+      [[row('r3', 1, 1), row('r1', 10, 2)], 21],
+      [[], 0],
+    ] as const) {
+      const next = { ...baseOrder, lines: keyed(lines) }
+      expect(Visible.rebase(v0, next, 1).derived.total).toBe(total)
+    }
   })
 
   it('drops refused intents with redacted-stopped WhyWire and enforces client mode', () => {

@@ -550,7 +550,7 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
     expect(v2.derived.maxBal).toBe(10)
   })
 
-  it('M2: Visible.rebase refreshes Kept pipeline when confirmedWrites updates outer state or is empty', () => {
+  it('M2: Visible.rebase refreshes Kept pipeline when the confirmed state changes outside the list', () => {
     const sPath = Path.from(LedgerState)
     const highCountExpr = Arr.count(sPath.accounts, r => Ord.gt(r.balance, sPath.minPrice))
     const base = {
@@ -562,15 +562,8 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
     })
     expect(v0.derived.highCount).toBe(1)
 
-    const rebasedOuter = Visible.rebase(v0, { minPrice: 20, accounts: v0.base.accounts }, 1, {
-      confirmedWrites: [{ kind: 'path', path: ['minPrice'], value: 20 }],
-    })
-    expect(rebasedOuter.derived.highCount).toBe(0)
-
-    const rebasedEmpty = Visible.rebase(v0, { minPrice: 20, accounts: v0.base.accounts }, 1, {
-      confirmedWrites: [],
-    })
-    expect(rebasedEmpty.derived.highCount).toBe(0)
+    const rebased = Visible.rebase(v0, { minPrice: 20, accounts: v0.base.accounts }, 1)
+    expect(rebased.derived.highCount).toBe(0)
   })
 
   it('L1: rejects "." identifier and bounds PendingIntent.id length & control chars', async () => {

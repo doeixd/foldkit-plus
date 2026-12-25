@@ -24,25 +24,9 @@ export default [
         find: `    if (
       b !== undefined &&
       !updatedViaRows &&
-      (ranEvaluate || writesOverlap(writes, b.sourcePath))
+      (ranEvaluate || !Option.exists(wrote, all => !writesOverlap(all, b.sourcePath)))
     ) {`,
         replace: `    if (b !== undefined && !updatedViaRows && ranEvaluate) {`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'M2: drop allWritesWithin guard in Visible.rebase',
-    edits: [
-      {
-        file: '../src/journalVisibleCore.ts',
-        find: `    if (
-      cw !== undefined &&
-      cw.length > 0 &&
-      prevPipe !== undefined &&
-      allWritesWithin(cw, b.sourcePath)
-    ) {`,
-        replace: `    if (cw !== undefined && prevPipe !== undefined) {`,
       },
     ],
     tests,

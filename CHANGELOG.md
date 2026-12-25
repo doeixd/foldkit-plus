@@ -61,6 +61,10 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/journal/visible` (#929): `Visible.rebase` takes no `confirmedWrites`. **A derived value stayed wrong where they left out a change.** Drop the option: what is derived is worked out from the confirmed state you pass.
+
+- `@doeixd/metakit/history`, `/journal`, `/journal/visible` (#933): a step that writes a secret runs once. It ran twice, so an operation of yours was called twice, and a step that was admitted could be refused as unrecordable.
+
 - Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
 
 - `@doeixd/metakit`: decoded data and hand-written objects no longer pass for what `For`, `Kit` and `Machine.states` make. A symbol said what they were, and JSON decoded with symbol keys can hold one: a range written that way ran `0.5..3` as three positions.

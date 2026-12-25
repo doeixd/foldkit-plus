@@ -17,10 +17,9 @@ import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import { ownTransition } from './transitionMade.js'
 import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
-import { stepObserved } from './transitionObserve.js'
+import { stepObserving } from './transitionObserve.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { askedAdmission as admission, Refused, Why, type StepResult } from './transitionStep.js'
 import { withoutContent } from './historyEntryEncode.js'
@@ -135,7 +134,8 @@ const copiedUnder = <A>(
     onSome: each => ownCopy(each, value),
   })
 
-export const fallbackObservedWrites = <State>(
+/** The writes that took `before` to `after`, without the content of a secret. It throws on a value no history holds. */
+const writesWithoutContent = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
   before: State,
   after: State,
@@ -153,12 +153,39 @@ export const fallbackObservedWrites = <State>(
     writes.push({
       kind: 'path',
       path: w.target,
-      // As a write of `stepObserved`: data that spells an envelope is escaped in both.
+      // As a write of `stepObserving`: data that spells an envelope is escaped in both.
       value: prepareObserved(withoutContent(next.value)),
     })
   }
   return writes
 }
+
+/**
+ * A step run once, and its writes as a history holds them: where one writes a
+ * secret they are said without its content. No writes where a written value is
+ * one no history holds.
+ */
+export const stepWritten = <State, Emit>(
+  transition: Transition<State, unknown, Emit, unknown>,
+  state: State,
+  input: unknown,
+  supplied: unknown,
+  options?: { readonly foreign?: ForeignImplementations },
+): Result.Result<
+  StepResult<State, Emit> & { readonly writes: Option.Option<ReadonlyArray<ObservedWrite>> },
+  Refused
+> =>
+  Result.map(
+    stepObserving(transition, state, input, supplied, options),
+    ({ unobservable, writes, ...stepped }) => ({
+      ...stepped,
+      writes: Option.isNone(unobservable)
+        ? Option.some(writes)
+        : Result.getSuccess(
+            Result.try(() => writesWithoutContent(transition, state, stepped.state)),
+          ),
+    }),
+  )
 
 /**
  * What `run` gives with the implementations `foreign` gives, or in place of
@@ -287,31 +314,10 @@ const recordBy = <M extends AnyMachine>(
   const input = inputCopy.value
   const supplied = suppliedCopy.value
 
-  const stepped = stepObserved(transition, rec.state, input, supplied, implementations)
+  const stepped = stepWritten(transition, rec.state, input, supplied, implementations)
 
   if (Result.isFailure(stepped)) {
     const { why } = stepped.failure
-    if (why._tag === 'Unobservable') {
-      // Values such as `Schema.Redacted` are rejected by `stepObserved`'s plain-JSON wire;
-      // step via the reference and record redacted writes using the history marker.
-      const fallback = runTransitionStep(transition, rec.state, input, supplied, implementations)
-      if (Result.isSuccess(fallback)) {
-        const { state: nextState, emitted } = fallback.success
-        let writes: ReadonlyArray<ObservedWrite>
-        try {
-          writes = fallbackObservedWrites(transition, rec.state, nextState)
-        } catch {
-          return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
-        }
-        const command = { _tag: 'Sent', arm: tag, input, supplied } as SentCommand<M>
-        const outcome: Outcome<M> = { _tag: 'Admitted', writes, emitted }
-        const entry: RecordedEntry<M> = { command, outcome }
-        return Result.succeed({
-          recording: { ...rec, state: nextState, entries: [...rec.entries, entry] },
-          result: Result.succeed({ state: nextState, emitted }),
-        })
-      }
-    }
     if (isStepOneRefusal(why)) return Result.succeed(unreadable(stepped.failure))
 
     const wireWhy = whyToWire(why, rec.machine.stateSchema.ast)
@@ -331,7 +337,11 @@ const recordBy = <M extends AnyMachine>(
     })
   }
 
-  const { state: nextState, emitted, writes } = stepped.success
+  const { state: nextState, emitted } = stepped.success
+  if (Option.isNone(stepped.success.writes)) {
+    return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
+  }
+  const writes = stepped.success.writes.value
   const command = {
     _tag: 'Sent',
     arm: tag,

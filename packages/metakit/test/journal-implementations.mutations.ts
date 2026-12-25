@@ -129,8 +129,8 @@ export default [
   each(
     'a generated history holds steps that failed',
     'historyBuild',
-    'hosted(implementations, foreign =>\n          stepObserved',
-    '((table: never, run: (table: never) => never) => Result.succeed(run(table)))(implementations as never, foreign =>\n          stepObserved',
+    'hosted(implementations, foreign => stepWritten',
+    '((table: never, run: (table: never) => never) => Result.succeed(run(table)))(implementations as never, foreign => stepWritten',
   ),
   each(
     'a migration that failed is in the log',
@@ -201,8 +201,9 @@ export default [
   ),
   each(
     'a state that throws when it is read goes through a verification',
-    'historyWitness',
-    'Result.getOrElse(\n      Result.try(() =>',
-    'Result.getOrElse(\n      ((run: () => ReadonlyArray<string>) => Result.succeed(run()))(() =>',
+    'historyRunnerInput',
+    // Both the copy and the admission refuse one that throws, so both go.
+    'Option.flatMap(ownCopy(schema, given.next), next =>\n      Result.getSuccess(admit(schema, next)),\n    )',
+    '(void [ownCopy, admit, Result], Option.some(given.next))',
   ),
 ]

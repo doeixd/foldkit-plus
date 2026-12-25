@@ -11,12 +11,10 @@ import { checkedState } from './machineStart.js'
 import { isClientArm } from './machineTypes.js'
 import { isRefusal } from './nodeOps.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import { stepObserved } from './transitionObserve.js'
-import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { setOwnSafe } from './historyEscape.js'
 import { isPortableFinite } from './historyFlow.js'
-import { computePins, fallbackObservedWrites, hosted } from './historyRecord.js'
+import { computePins, hosted, stepWritten } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import type { ImplementationError } from './historyFault.js'
 import {
@@ -112,18 +110,7 @@ const stepCommands = <M extends AnyMachine>(
 
       const from = state
       const stepped = yield* Effect.fromResult(
-        hosted(implementations, foreign =>
-          stepObserved(
-            tr,
-            from,
-            cmd.input,
-            ...([supplied, { foreign }] as unknown as Parameters<
-              typeof stepObserved<StateOf<M>, unknown, unknown, unknown>
-            > extends [any, any, any, ...infer Rest]
-              ? Rest
-              : never),
-          ),
-        ),
+        hosted(implementations, foreign => stepWritten(tr, from, cmd.input, supplied, { foreign })),
       )
 
       prevState = state
@@ -131,31 +118,6 @@ const stepCommands = <M extends AnyMachine>(
 
       if (Result.isFailure(stepped)) {
         const { why } = stepped.failure
-        if (why._tag === 'Unobservable') {
-          const fallback = yield* Effect.fromResult(
-            hosted(implementations, foreign =>
-              runTransitionStep(tr, from, cmd.input, supplied, { foreign }),
-            ),
-          )
-          if (Result.isSuccess(fallback)) {
-            const writes = fallbackObservedWrites(tr, state, fallback.success.state)
-            const outcome: Outcome<M> = {
-              _tag: 'Admitted',
-              writes,
-              emitted: fallback.success.emitted as ReadonlyArray<any>,
-            }
-            entries.push({ command, outcome })
-            state = fallback.success.state
-            continue
-          }
-          if (isStepOneRefusal(fallback.failure.why)) {
-            return yield* new UnrecordableError({ reason: 'unencodable', at: [] })
-          }
-          const wire = whyToWire(fallback.failure.why, machine.stateSchema.ast)
-          if (Result.isFailure(wire)) return yield* wire.failure
-          entries.push({ command, outcome: { _tag: 'Refused', why: wire.success } })
-          continue
-        }
         if (isStepOneRefusal(why)) {
           return yield* new UnrecordableError({ reason: 'unencodable', at: [] })
         }
@@ -165,9 +127,12 @@ const stepCommands = <M extends AnyMachine>(
         continue
       }
 
+      if (Option.isNone(stepped.success.writes)) {
+        return yield* new UnrecordableError({ reason: 'unencodable', at: [cmd.arm] })
+      }
       const outcome: Outcome<M> = {
         _tag: 'Admitted',
-        writes: stepped.success.writes,
+        writes: stepped.success.writes.value,
         emitted: stepped.success.emitted as ReadonlyArray<any>,
       }
       entries.push({ command, outcome })

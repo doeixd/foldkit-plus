@@ -309,10 +309,10 @@ export default [
     '    : Result.succeed(undefined)',
   ),
   mutation(
-    'a step nobody can observe runs under the options, read again',
+    'a recorded step runs under the options, read again',
     'historyRecord.ts',
-    'const fallback = runTransitionStep(transition, rec.state, input, supplied, implementations)',
-    'const fallback = runTransitionStep(transition, rec.state, input, supplied, options as any)',
+    'const stepped = stepWritten(transition, rec.state, input, supplied, implementations)',
+    'const stepped = stepWritten(transition, rec.state, input, supplied, options as any)',
   ),
   mutation(
     'a journal reads the table of an append when its Effect runs',
