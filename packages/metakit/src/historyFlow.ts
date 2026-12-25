@@ -15,7 +15,6 @@ import { keyedInfoOf, historySetOf } from './collectionOrigin.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { collectRedactedPaths, isRedactedTarget, nodeReadsRedacted } from './redactedFlow.js'
-import { isRedactedMarker } from './redactedMarker.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf } from './wholeCheckForms.js'
@@ -377,7 +376,7 @@ export const findRedactedPlacesInStart = (
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       const held = readable(value)
-      if (held === null || isRedactedMarker(held)) {
+      if (held === null) {
         out.push(prefix)
       }
       return out

@@ -643,6 +643,7 @@ export const roles = {
   'receiver.ts': 'value',
   'receiverPolicy.ts': 'value',
   'redactedMarker.ts': 'shared',
+  'redactedStandIn.ts': 'reader',
   'refusalReasons.ts': 'shared',
   'relation.ts': 'value',
   'relationCheck.ts': 'value',

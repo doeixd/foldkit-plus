@@ -1,13 +1,13 @@
 /**
  * A step that writes a secret whose key may be left out records the marker as
- * that write's whole value. What `History.encode` writes, `History.decode` reads.
+ * that write's whole value, which is read back as a secret with no content. What `History.encode` writes, `History.decode` reads.
  */
 import { Effect, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as History from '../src/history.js'
 import * as Machine from '../src/machine.js'
 import * as Transition from '../src/transition.js'
-import { REDACTED_MARKER } from '../src/redactedMarker.js'
+import { SECRET_STAND_IN } from '../src/redactedStandIn.js'
 
 const Secret = Schema.Redacted(Schema.String)
 const Account = Schema.Struct({ id: Schema.String, token: Schema.optionalKey(Secret) })
@@ -36,7 +36,7 @@ describe('a written secret whose key may be left out', () => {
     expect(written).not.toContain('t-1')
     const back = Effect.runSync(History.decode(machine, written, limits))
     expect(back.entries).toMatchObject([
-      { outcome: { writes: [{ kind: 'path', path: ['token'], value: REDACTED_MARKER }] } },
+      { outcome: { writes: [{ kind: 'path', path: ['token'], value: SECRET_STAND_IN }] } },
     ])
   })
 })

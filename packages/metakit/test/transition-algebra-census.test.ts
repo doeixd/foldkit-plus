@@ -154,7 +154,7 @@ const NAMED: Readonly<Record<string, string>> = {
 /** Where an object of an open type is copied with its prototype or its descriptors: `file#declaration`, and what it is a copy of. */
 const COPIED: Readonly<Record<string, string>> = {
   'historyBudget.ts#snapshotPayloadOnce': HELD,
-  'historyEntryEncode.ts#sanitizeValue': HELD,
+  'historyEntryEncode.ts#withoutContent': HELD,
   'loweredPlaces.ts#putOwned': HELD,
   'sqlParameters.ts#copied': HELD,
   'journalRedactNormalize.ts#normalizeRecordFields': HELD,

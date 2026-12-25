@@ -6,7 +6,7 @@ const tests = ['packages/metakit/test/journal-security.test.ts']
 
 export default [
   {
-    name: 'H4: skip Map sanitization in sanitizeWriteValue',
+    name: 'H4: a Map keeps the content of its secrets',
     edits: [
       {
         file: '../src/historyEntryEncode.ts',

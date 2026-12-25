@@ -208,7 +208,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
     if (Option.isSome(badRead)) {
       return yield* new CrossSegmentError({
         reason: 'redacted-read',
-        detail: `migration transform applies a non-identity read to redacted place "${badRead.value.join('.')}" overwritten with REDACTED_MARKER`,
+        detail: `migration transform applies a non-identity read to redacted place "${badRead.value.join('.')}" whose content the segment does not hold`,
       })
     }
 

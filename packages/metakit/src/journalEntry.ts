@@ -50,6 +50,11 @@ export const writtenEntry = <M extends AnyMachine, S>(
 ): Effect.Effect<WrittenEntry<S>, UnrecordableError | HistoryEncodeError | HistorySchemaError> =>
   Effect.gen(function* () {
     const place = armsOf(ran.command)
+    // First, so a state no log can hold is refused by what it holds and not by how a write of it reads.
+    const absent = yield* Match.valueTags(ran.outcome, {
+      Refused: () => Effect.succeed(state),
+      Admitted: () => settledState(schema, after),
+    })
     const data = yield* toLog(yield* encodeRecordedEntry(machine, mode, ran, 0), place)
     const read = yield* decodeRecordedEntry(machine, mode, data, 0).pipe(
       Effect.catchTag('HistoryDecodeError', () =>
@@ -80,7 +85,6 @@ export const writtenEntry = <M extends AnyMachine, S>(
         at: folded.failure.at,
       })
     }
-    const absent = yield* settledState(schema, after)
     yield* readsBack(absent, folded.success, [])
     // Nothing can change it, so it is what the log gives from here on.
     if (settled(absent)) return { entry, next: absent }

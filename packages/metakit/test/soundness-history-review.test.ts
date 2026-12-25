@@ -14,7 +14,6 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { digest } from '../src/hash.js'
 import { hashAny } from '../src/historyEncode.js'
-import { sanitizeObservedWrites } from '../src/historyEntryEncode.js'
 import { escapeWireValue } from '../src/historyEscape.js'
 import { isValidWritePlace } from '../src/historyFlow.js'
 import { snapshotHistory } from '../src/historyReplay.js'
@@ -882,7 +881,7 @@ describe('History outside reader + security review fixes', () => {
     })
   })
 
-  describe('M1 & M2: encode rejects excess keys & undeclared Option, and encodes live Redacted in Raw as REDACTED_MARKER', () => {
+  describe('M1 & M2: encode rejects excess keys & undeclared Option, and refuses a live Redacted in Raw', () => {
     const PlainSome = Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Int })
     const S = Schema.Struct({ n: Schema.Int, p: PlainSome })
     const M = Machine.make({ state: S, transitions: {} })
@@ -906,26 +905,21 @@ describe('History outside reader + security review fixes', () => {
       ).toBe(true)
     })
 
-    it('M2: encodes live Redacted in Raw.message and Raw.supplied as REDACTED_MARKER (never "<redacted>")', async () => {
-      const h = History.author(M, { n: 1, p: { _tag: 'Some', value: 1 } })
-        .sendRaw(
-          {
-            message: { pw: Redacted.make('SECRET_RAW') },
-            supplied: { tok: Redacted.make('SECRET_SUP') },
-          },
-          History.Expect.refused('UnknownMessage'),
-        )
-        .done()
+    it.each([
+      { message: { pw: Redacted.make('SECRET_RAW') } },
+      { message: {}, supplied: { tok: Redacted.make('SECRET_RAW') } },
+    ])(
+      'M2: refuses a live Redacted in a Raw command, whose marker could not be read back',
+      async raw => {
+        const h = History.author(M, { n: 1, p: { _tag: 'Some', value: 1 } })
+          .sendRaw(raw, History.Expect.refused('UnknownMessage'))
+          .done()
 
-      const json = await Effect.runPromise(History.encode(M, h))
-      expect(json).not.toContain('SECRET_RAW')
-      expect(json).not.toContain('SECRET_SUP')
-      expect(json).not.toContain('<redacted>')
-      expect(json).toContain(History.WIRE_REDACTED_ID)
-
-      const digest = await Effect.runPromise(History.hash(M, h))
-      expect(typeof digest).toBe('string')
-    })
+        const refused = await Effect.runPromise(Effect.flip(History.encode(M, h)))
+        expect(refused).toMatchObject({ _tag: 'HistoryEncodeError', entry: 0 })
+        expect(String(refused)).not.toContain('SECRET_RAW')
+      },
+    )
   })
 
   describe('M3 & M4: Rejected arms, step-1 refusals on Sent, Witness.Ensures arm, and unstopped refusal places', () => {
@@ -2384,20 +2378,6 @@ describe('History outside reader + security review fixes', () => {
       expect(mapCalled).toBe(false)
       expect(encTampered).not.toContain('hijacked')
       expect(JSON.parse(encTampered).entries[0].command.message).toEqual([1, 2])
-
-      // sanitizeObservedWrites also avoids calling tampered .map()
-      const tamperedWrites = [{ kind: 'path' as const, path: ['n'], value: 2 }]
-      let writesMapCalled = false
-      Object.defineProperty(tamperedWrites, 'map', {
-        enumerable: false,
-        value: () => {
-          writesMapCalled = true
-          return []
-        },
-      })
-      const sanitized = sanitizeObservedWrites(S.ast, tamperedWrites)
-      expect(writesMapCalled).toBe(false)
-      expect(sanitized).toHaveLength(1)
     })
 
     it('Round2-M2: keyed snapshot restoration fails loudly on mismatched keyField or rebuild refusal, and handles keyed unions in both orders', async () => {

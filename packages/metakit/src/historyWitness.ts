@@ -23,7 +23,6 @@ import {
   isRedactedAst,
 } from './historyEscape.js'
 import { liveDifference, type Reading } from './journalSame.js'
-import { isRedactedMarker } from './redactedMarker.js'
 import {
   type AnyMachine,
   type Outcome,
@@ -169,9 +168,9 @@ const valueHasRedactedForAst = (
   try {
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
-      // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
+      // Any value (a secret, or its absence as decoded) at a redacted schema position counts as redacted.
       const held = readable(value)
-      return held === null || isEffectRedacted(held) || isRedactedMarker(held)
+      return held === null || isEffectRedacted(held)
     }
     const opt = optionInner(cur)
     if (Option.isSome(opt)) {

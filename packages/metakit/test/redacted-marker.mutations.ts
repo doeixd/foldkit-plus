@@ -29,25 +29,25 @@ export default [
     tests,
   },
   {
-    name: 'migration recognises any plain record carrying the id again',
+    name: 'migration takes the marker in a live value for a secret again',
     edits: [
       {
-        file: '../src/historyRedactedMarkers.ts',
-        find: "import { isRedactedMarker } from './redactedMarker.js'",
+        file: '../src/redactedStandIn.ts',
+        find: '  isEffectRedacted(value) &&',
         replace:
-          "const isRedactedMarker = (value: unknown): boolean =>\n  isPlainRecord(value) && value._id === 'metakit/Redacted'",
+          '  JSON.stringify(value) === \'{"_id":"metakit/Redacted"}\' ||\n  isEffectRedacted(value) &&',
       },
     ],
     tests,
   },
   {
-    name: 'flow recognises any plain record carrying the id again',
+    name: 'flow takes the marker in a live value for a secret again',
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: '      if (held === null || isRedactedMarker(held)) {',
+        find: 'if (held === null) {\n        out.push(prefix)',
         replace:
-          "      if (held === null || (isPlainRecord(held) && held._id === 'metakit/Redacted')) {",
+          'if (held === null || JSON.stringify(held) === \'{"_id":"metakit/Redacted"}\') {\n        out.push(prefix)',
       },
     ],
     tests,

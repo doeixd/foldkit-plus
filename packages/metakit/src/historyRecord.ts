@@ -18,11 +18,12 @@ import { ownTransition } from './transitionMade.js'
 import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { stepObserved } from './transitionObserve.js'
+import { prepareObserved } from './transitionObservePrepare.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { askedAdmission as admission, Refused, Why, type StepResult } from './transitionStep.js'
-import { sanitizeValue } from './historyEntryEncode.js'
+import { withoutContent } from './historyEntryEncode.js'
 import { setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import { ImplementationError } from './historyFault.js'
@@ -152,7 +153,8 @@ export const fallbackObservedWrites = <State>(
     writes.push({
       kind: 'path',
       path: w.target,
-      value: sanitizeValue(next.value, { preserveOption: true }),
+      // As a write of `stepObserved`: data that spells an envelope is escaped in both.
+      value: prepareObserved(withoutContent(next.value)),
     })
   }
   return writes

@@ -16,6 +16,7 @@ import {
   SchemaGetter,
   SchemaIssue,
 } from 'effect'
+import { SECRET_STAND_IN } from './redactedStandIn.js'
 import { escapeWireValue, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
 import { misplacedSecret, placesIn } from './historySecretsWritten.js'
@@ -53,6 +54,15 @@ export const nullSecretLink = Schema.link<Secret | null>()(Schema.Union([Schema.
 /** A secret whose key may be left out, as its JSON; read back, the key is left out. */
 export const keySecretLink = Schema.link<Secret>()(Hidden, {
   decode: SchemaGetter.omit(),
+  encode: SchemaGetter.transform(() => HIDDEN),
+})
+
+/**
+ * A secret that is the whole value of a write, whose place may be left out: there is no
+ * key to leave out here, so read back it is a secret whose content is gone.
+ */
+export const writtenSecretLink = Schema.link<Secret>()(Hidden, {
+  decode: SchemaGetter.transform(() => SECRET_STAND_IN),
   encode: SchemaGetter.transform(() => HIDDEN),
 })
 
@@ -135,7 +145,7 @@ export const closedCodec = (
       }
       // The absence of a secret may be no value where the secret was one, as in a union that
       // takes one member alone: such a text would be written and never read.
-      if (!standIns && placesIn(wire, isSecret).length > 0) {
+      if (placesIn(wire, isSecret).length > 0) {
         const absent = checkOfType(checked, decode(wire, { onExcessProperty: 'error' }))
         if (Result.isFailure(absent)) return Result.fail(MISFIT)
       }

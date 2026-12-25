@@ -9,8 +9,6 @@ import { Effect, Result, Schema, SchemaAST } from 'effect'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import { buildHistoryValueCodec, getWriteValueCodec } from './historyRedact.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
-import { isRedactedAst } from './redactedFlow.js'
-import { isRedactedMarker, REDACTED_MARKER } from './redactedMarker.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObserveSchema.js'
 
@@ -23,12 +21,7 @@ const decodeWritePair = (
       new HistoryDecodeError({ phase: 'write-place', detail: 'write place has no schema' }),
     )
   }
-  const typeAst = SchemaAST.toType(targetAst)
-  // The whole value is a secret whose key may be left out: absence there is no value a codec can give.
-  if (isRedactedMarker(raw) && isRedactedAst(typeAst)) {
-    return Result.succeed({ decoded: undefined, observed: REDACTED_MARKER })
-  }
-  const codec = getWriteValueCodec(typeAst)
+  const codec = getWriteValueCodec(targetAst)
   let decoded: unknown
   try {
     decoded = Schema.decodeUnknownSync(codec)(raw, { onExcessProperty: 'error' })

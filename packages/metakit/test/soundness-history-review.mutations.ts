@@ -56,7 +56,7 @@ export default [
     tests,
   },
   {
-    name: 'H3: sanitizeValue recurses into atomic BigDecimal instead of returning it',
+    name: 'H3: withoutContent recurses into atomic BigDecimal instead of returning it',
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
@@ -230,12 +230,12 @@ export default [
     tests,
   },
   {
-    name: 'M2: sanitizeValue skips converting live Redacted to REDACTED_MARKER',
+    name: 'M2: a secret in a raw command is written as the marker, which is never read back',
     edits: [
       {
-        file: '../src/historyEntryEncode.ts',
-        find: '  if (isEffectRedacted(value)) return REDACTED_MARKER',
-        replace: '',
+        file: '../src/historyEscape.ts',
+        find: "  if (isEffectRedacted(value)) throw new Error('a secret no Schema declares cannot be written')",
+        replace: '  if (isEffectRedacted(value)) return REDACTED_MARKER',
       },
     ],
     tests,
@@ -474,16 +474,12 @@ export default [
     tests,
   },
   {
-    name: 'Confirm-M2: sanitizeValue allows non-plain objects in Raw payloads',
+    name: 'Confirm-M2: escapeWireValue allows non-plain objects in Raw payloads',
     edits: [
       {
-        file: '../src/historyEntryEncode.ts',
-        find: `    if (options.rejectNonPlain) {
-      throw new Error('non-plain object cannot be wire-encoded')
-    }`,
-        replace: `    if (false && options.rejectNonPlain) {
-      throw new Error('non-plain object cannot be wire-encoded')
-    }`,
+        file: '../src/historyEscape.ts',
+        find: "    if (!isPlainRecord(value)) throw new Error('non-plain object cannot be wire-encoded')",
+        replace: '',
       },
     ],
     tests,
@@ -581,17 +577,6 @@ export default [
         file: '../src/historyReplay.ts',
         find: `      const entRaw = copyArrayOnce(h.entries, 'entries')`,
         replace: `      const entRaw = Array.isArray(h.entries) ? h.entries : []`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Round2-M1a: sanitizeValue skips non-plain array subclass check',
-    edits: [
-      {
-        file: '../src/historyEntryEncode.ts',
-        find: `      if (options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
-        replace: `      if (false && options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
       },
     ],
     tests,

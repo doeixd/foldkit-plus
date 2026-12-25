@@ -31,7 +31,7 @@ import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import { historySetOf, mapChildren } from './collectionOrigin.js'
 import { nodeReadsRedacted } from './redactedFlow.js'
-import { isRedactedMarker } from './redactedMarker.js'
+import { isStandIn } from './redactedStandIn.js'
 import { checkedSet } from './setHeld.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { redactedInner } from './wholeCheckForms.js'
@@ -44,18 +44,14 @@ export const normalizeRedactedMarkers = (
 ): unknown => {
   const ast = SchemaAST.isSuspend(rawAst) ? rawAst.thunk() : SchemaAST.toType(rawAst)
   if (isOptionOfRedacted(ast)) {
-    if (isRedactedMarker(value)) {
-      markerPaths.push(path)
-      return Option.none()
-    }
-    if (Option.exists(Option.flatten(heldOption(value)), isRedactedMarker)) {
+    if (Option.exists(Option.flatten(heldOption(value)), isStandIn)) {
       markerPaths.push(path)
       return Option.none()
     }
     return value
   }
   if (Option.isSome(isNullOrRedacted(ast))) {
-    if (isRedactedMarker(value)) {
+    if (isStandIn(value)) {
       markerPaths.push(path)
       return null
     }
@@ -74,7 +70,7 @@ export const normalizeRedactedMarkers = (
       const val = value[key]
       if (prop !== undefined) {
         const propAst = SchemaAST.isSuspend(prop.type) ? prop.type.thunk() : prop.type
-        if (absenceOf(propAst).forms.omitted && isRedactedAst(propAst) && isRedactedMarker(val)) {
+        if (absenceOf(propAst).forms.omitted && isRedactedAst(propAst) && isStandIn(val)) {
           markerPaths.push([...path, key])
           changed = true
           continue
@@ -126,22 +122,19 @@ export const findNonIdentityRedactedRead = (
   })
 }
 
-const GONE = Symbol('the content of a secret is gone')
-
-/** What stands for a secret whose content is gone, where a write that held one is encoded: it says nothing of what it was. */
-export const SECRET_STAND_IN = Redacted.make(GONE)
-
 const matchesInnerRedacted = (ast: SchemaAST.AST, value: unknown): boolean => {
   if (!isEffectRedacted(value)) return false
-  // The whole check copies what it reads, so a stand-in is known by its content.
-  const held = Redacted.value(value)
   const inner = redactedInner(ast)
-  return held === GONE || Option.isNone(inner) || Schema.is(Schema.make(inner.value))(held)
+  return (
+    isStandIn(value) ||
+    Option.isNone(inner) ||
+    Schema.is(Schema.make(inner.value))(Redacted.value(value))
+  )
 }
 
 /**
  * Scope `wholeCheck` adaptations strictly to raw `ReadonlySet` leaves (and,
- * for write codecs, `SECRET_STAND_IN` at redacted leaves) so sibling fields
+ * for write codecs, a stand-in at redacted leaves) so sibling fields
  * keep full `checkOfType` + `holdsOnlyDeclared` validation.
  */
 export const wholeCheckAstFor = (ast: SchemaAST.AST, standIns = false): SchemaAST.AST =>

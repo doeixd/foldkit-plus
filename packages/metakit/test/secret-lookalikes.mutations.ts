@@ -33,8 +33,8 @@ export default [
   each(
     'a record with the id of an envelope is written as it is',
     'historyEscape',
-    "if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {",
-    "if (false && Object.hasOwn(value, '_id')) {",
+    "if (key === '_id' && isMetakitId(held)) isEnvelope = true",
+    '',
   ),
   each(
     'a marker is a hidden secret where no Schema reads it',
@@ -47,18 +47,6 @@ export default [
     'journalRedactNormalize',
     'if (SchemaAST.isUnion(current) && Option.isNone(isNullOrRedacted(current))) {',
     'if (SchemaAST.isUnion(current)) {',
-  ),
-  each(
-    'an Option of a write is written out before its Schema is asked',
-    'historyEntryEncode',
-    'value: sanitizeValue(w.value, { preserveOption: true })',
-    'value: sanitizeValue(w.value, { preserveOption: false })',
-  ),
-  each(
-    'a copy of the marker in a write is a secret',
-    'historyEntryEncode',
-    'value === REDACTED_MARKER) return SECRET_STAND_IN',
-    'JSON.stringify(value) === JSON.stringify(REDACTED_MARKER)) return SECRET_STAND_IN',
   ),
   each(
     'a secret an older version wrote as data is refused',

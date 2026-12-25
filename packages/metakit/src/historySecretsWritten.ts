@@ -11,8 +11,8 @@ import { optionInner } from './absenceShape.js'
 import { childElementAst, childFieldAst, HIDDEN } from './historyEscape.js'
 import { isHeldList } from './pathStore.js'
 
-type Place = ReadonlyArray<string | number>
-type Part = readonly [key: string, held: unknown]
+type Place = ReadonlyArray<PropertyKey>
+type Part = readonly [key: string | symbol, held: unknown]
 
 /** The parts of a value, or of what was written for it, by the keys both have them at. */
 export const partsOf = (value: object): ReadonlyArray<Part> => {
@@ -29,7 +29,7 @@ export const partsOf = (value: object): ReadonlyArray<Part> => {
   if (isHeldList(value)) return listed(value.toArray())
   if (value instanceof Map || value instanceof Set) return listed([...value])
   if (ArrayBuffer.isView(value)) return []
-  return Reflect.ownKeys(value).map((key): Part => [String(key), Reflect.get(value, key)])
+  return Reflect.ownKeys(value).map((key): Part => [key, Reflect.get(value, key)])
 }
 
 /** The places of what `isSecret` takes in `value`, each list's items at one place: the order of a map is not that of its text. */
@@ -43,7 +43,9 @@ export const placesIn = (
   const under = new Set([...within, value])
   const oneByOne = !Array.isArray(value) && !(value instanceof Map) && !isHeldList(value)
   return partsOf(value).flatMap(([key, held]) =>
-    placesIn(held, isSecret, under).map(place => JSON.stringify([oneByOne ? key : '*', place])),
+    placesIn(held, isSecret, under).map(place =>
+      JSON.stringify([oneByOne ? String(key) : '*', place]),
+    ),
   )
 }
 
@@ -92,7 +94,7 @@ export const shownPath = (ast: SchemaAST.AST, place: Place): ReadonlyArray<strin
       if (current !== undefined) current = childElementAst(current, key)
       return String(key)
     }
-    if (current === undefined) return '*'
+    if (current === undefined || typeof key === 'symbol') return '*'
     const node: SchemaAST.AST = SchemaAST.isSuspend(current) ? current.thunk() : current
     const option = optionInner(node)
     if (key === 'value' && Option.isSome(option)) {

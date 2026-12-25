@@ -372,6 +372,8 @@ export class HistorySchemaError extends Data.TaggedError('HistorySchemaError')<{
     | 'redacted-key'
     | 'unsupported-declaration'
     | 'custom-codec'
+    /** A field or a record is under a symbol, which no JSON key can say. */
+    | 'symbol-key'
     | 'unguarded-dynamic'
     | 'secret-flow'
   readonly place: ReadonlyArray<string>

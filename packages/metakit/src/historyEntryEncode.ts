@@ -5,18 +5,16 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectDecimal, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { type Hashable } from './hash.js'
-import { encodeNonFinite, WIRE_ESCAPE_ID, WIRE_UNDEFINED } from './loweredObservedTable.js'
 import { readerOf } from './loweredTable.js'
 import { isClientArm } from './machineTypes.js'
-import { REDACTED_MARKER } from './redactedMarker.js'
+import { SECRET_STAND_IN } from './redactedStandIn.js'
 import { holdInterp, livePlanOf } from './transitionObservePlan.js'
 import { decodeWire, isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
-import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
+import { escapeWireValue, MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { writeValueAst } from './historyFlow.js'
 import { getMachineCodecs } from './historySchema.js'
 import { writtenBy } from './historyHidden.js'
-import { SECRET_STAND_IN } from './historyRedactedMarkers.js'
 import { getWriteValueCodec } from './historyRedact.js'
 import {
   HistoryEncodeError,
@@ -34,82 +32,44 @@ const isAtomicBuiltin = (value: object): boolean =>
   value instanceof Date || value instanceof URL || isEffectDecimal(value)
 
 /**
- * `value` made again with the marker for each live secret, cycle-safe and
- * bounded in depth. With `standIns` it is the other way round: a value whose
- * secrets are the marker itself, as a write holds them, gets a stand-in for
- * each that a codec takes for a secret. A record that only spells the marker
- * is data.
+ * `value` made again with a stand-in for each secret, whose content no write of a
+ * history keeps; cycle-safe and bounded in depth. A record that spells the
+ * marker is data, and stays as it is.
  */
-export const sanitizeValue = (
+export const withoutContent = (
   value: unknown,
-  options: {
-    readonly preserveOption: boolean
-    readonly rejectNonPlain?: boolean
-    readonly standIns?: boolean
-  },
   depth = 0,
   ancestors = new Set<object>(),
 ): unknown => {
-  if (options.standIns === true) {
-    if (value === REDACTED_MARKER) return SECRET_STAND_IN
-    if (isEffectRedacted(value)) return value
-  }
-  if (isEffectRedacted(value)) return REDACTED_MARKER
+  if (isEffectRedacted(value)) return SECRET_STAND_IN
   if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
     throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
-  }
-  if (options.rejectNonPlain) {
-    if (value === undefined) return WIRE_UNDEFINED
-    if (typeof value === 'number') return encodeNonFinite(value) ?? value
-    if (typeof value === 'object' && value !== null && isAtomicBuiltin(value)) {
-      throw new Error('non-plain object cannot be wire-encoded')
-    }
   }
   if (value === null || typeof value !== 'object' || isAtomicBuiltin(value)) return value
   if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum nesting depth')
   if (ancestors.has(value)) throw new Error('cyclic value is not supported')
   ancestors.add(value)
-  const recur = (v: unknown) => sanitizeValue(v, options, depth + 1, ancestors)
+  const recur = (v: unknown) => withoutContent(v, depth + 1, ancestors)
   try {
-    if (isEffectOption(value)) {
-      if (options.preserveOption)
-        return Option.isNone(value) ? value : Option.some(recur(value.value))
-      return Option.match(value, {
-        onNone: () => ({ _tag: 'None' as const }),
-        onSome: inner => ({ _tag: 'Some' as const, value: recur(inner) }),
-      })
-    }
+    if (isEffectOption(value)) return Option.map(value, recur)
     if (Array.isArray(value)) {
-      if (options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {
-        throw new Error('non-plain array cannot be wire-encoded')
-      }
       const len = value.length
       const out: Array<unknown> = []
       for (let i = 0; i < len; i++) out.push(recur(value[i]))
       return out
     }
-    if (!options.rejectNonPlain) {
-      if (value instanceof Map)
-        return new Map(Array.from(value.entries(), ([k, v]) => [recur(k), recur(v)]))
-      if (value instanceof Set) return new Set(Array.from(value, recur))
-      const reader = readerOf(value)
-      if (reader !== undefined) {
-        // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
-        return reader.rebuild(value as never, reader.rows(value as never).map(recur))
-      }
+    if (value instanceof Map)
+      return new Map(Array.from(value.entries(), ([k, v]) => [recur(k), recur(v)]))
+    if (value instanceof Set) return new Set(Array.from(value, recur))
+    const reader = readerOf(value)
+    if (reader !== undefined) {
+      // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
+      return reader.rebuild(value as never, reader.rows(value as never).map(recur))
     }
     if (isPlainRecord(value)) {
       const out: Record<string, unknown> = {}
-      let hasMetakitId = false
-      for (const k of Object.keys(value)) {
-        const v = value[k]
-        if (k === '_id' && typeof v === 'string' && v.startsWith('metakit/')) hasMetakitId = true
-        setOwnSafe(out, k, recur(v))
-      }
-      return options.rejectNonPlain && hasMetakitId ? { _id: WIRE_ESCAPE_ID, value: out } : out
-    }
-    if (options.rejectNonPlain) {
-      throw new Error('non-plain object cannot be wire-encoded')
+      for (const k of Object.keys(value)) setOwnSafe(out, k, recur(value[k]))
+      return out
     }
     const keys = Object.keys(value)
     if (keys.length === 0) return value
@@ -143,33 +103,17 @@ export const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
-/** `writes` with the marker for each live secret. An `Option` stays one: written out, a union could not tell it from a record of its form. */
-export const sanitizeObservedWrites = (
-  _stateAst: SchemaAST.AST,
-  writes: ReadonlyArray<ObservedWrite>,
-): ReadonlyArray<ObservedWrite> => {
-  const out: Array<ObservedWrite> = []
-  for (let i = 0; i < writes.length; i++) {
-    const w = writes[i]!
-    out.push('value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: true }) } : w)
-  }
-  return out
-}
-
 /** What a write puts at a place of `targetAst`, as JSON; it throws on a value the place does not take. */
 export const encodeWriteTargetValue = (
   targetAst: SchemaAST.AST | undefined,
   raw: unknown,
 ): Hashable => {
-  if (targetAst === undefined) {
-    return sanitizeValue(raw, { preserveOption: false, rejectNonPlain: true }) as Hashable
-  }
+  if (targetAst === undefined) throw new Error('write place has no schema')
   const decoded = decodeWire(raw)
   const plan = livePlanOf(Schema.make(targetAst))
   const runtime = plan !== undefined ? holdInterp(decoded, plan) : decoded
-  const held = sanitizeValue(runtime, { preserveOption: true, standIns: true })
   return Result.getOrThrowWith(
-    writtenBy(getWriteValueCodec(targetAst), held),
+    writtenBy(getWriteValueCodec(targetAst), runtime),
     detail => new Error(detail),
   ) as Hashable
 }
@@ -282,9 +226,7 @@ export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMod
           }
         }
         try {
-          return list.map(
-            e => sanitizeValue(e, { preserveOption: false, rejectNonPlain: true }) as Hashable,
-          )
+          return list.map(e => escapeWireValue(e) as Hashable)
         } catch (err) {
           return yield* new HistoryEncodeError({
             phase: 'schema',

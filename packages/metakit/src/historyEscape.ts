@@ -8,6 +8,8 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { isEffectOption, isEffectRedacted } from './effectValue.js'
+import { isRelationSlot } from './foldMade.js'
 import { signaturesOf } from './indexSignatures.js'
 import {
   decodeWireLeaf,
@@ -142,6 +144,16 @@ export const setOwnSafe = (target: Record<string, unknown>, key: string, value: 
 }
 
 /**
+ * Whether `value` holds something under a symbol, which no text can say. The rows
+ * `Relation.withRows` gave a row are no part of it: a history leaves them out, and a
+ * journal refuses them by name (`historyRelated.ts`).
+ */
+export const hasSymbolKey = (value: object): boolean =>
+  Object.getOwnPropertySymbols(value).some(
+    key => !isRelationSlot(key) && Object.getOwnPropertyDescriptor(value, key)?.enumerable === true,
+  )
+
+/**
  * A value on its way to a text, as JSON: a hidden secret is the marker, a number
  * JSON has no form for and `undefined` are an envelope, and a record whose
  * `_id` starts with `metakit/` is escaped, so what is data never reads as one.
@@ -158,11 +170,19 @@ export const escapeWireValue = (
     throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
   }
   if (value === null || typeof value !== 'object') return value
+  // No codec leaves one: this is a value no Schema was asked of, and its text could not be read back.
+  if (isEffectRedacted(value)) throw new Error('a secret no Schema declares cannot be written')
   if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum wire nesting depth')
   if (ancestors.has(value)) throw new Error('cyclic value cannot be wire-encoded')
 
   ancestors.add(value)
   try {
+    if (isEffectOption(value)) {
+      return Option.match(value, {
+        onNone: () => ({ _tag: 'None' }),
+        onSome: held => ({ _tag: 'Some', value: escapeWireValue(held, depth + 1, ancestors) }),
+      })
+    }
     if (Array.isArray(value)) {
       if (Object.getPrototypeOf(value) !== Array.prototype) {
         throw new Error('non-plain array cannot be wire-encoded')
@@ -173,15 +193,16 @@ export const escapeWireValue = (
       return out
     }
     if (!isPlainRecord(value)) throw new Error('non-plain object cannot be wire-encoded')
+    if (hasSymbolKey(value)) throw new Error('a symbol key cannot be wire-encoded')
 
     const out: Record<string, unknown> = {}
+    let isEnvelope = false
     for (const key of Object.keys(value)) {
-      setOwnSafe(out, key, escapeWireValue(value[key], depth + 1, ancestors))
+      const held = value[key]
+      if (key === '_id' && isMetakitId(held)) isEnvelope = true
+      setOwnSafe(out, key, escapeWireValue(held, depth + 1, ancestors))
     }
-    if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {
-      return { _id: WIRE_ESCAPE_ID, value: out }
-    }
-    return out
+    return isEnvelope ? { _id: WIRE_ESCAPE_ID, value: out } : out
   } finally {
     ancestors.delete(value)
   }
@@ -237,7 +258,7 @@ export const unescapeWireValue = (
 
     const id = Object.hasOwn(value, '_id') ? value._id : undefined
     if (!isMetakitId(id)) return fields(value)
-    if (!KNOWN_METAKIT_IDS.has(id)) return envelope(`unknown metakit envelope "${id}"`)
+    if (!KNOWN_METAKIT_IDS.has(id)) return envelope('unknown metakit envelope')
     if (id === WIRE_REDACTED_ID) {
       if (!isRedactedMarker(value)) return envelope('metakit/Redacted envelope must have only _id')
       return marker === 'refused'

@@ -14,7 +14,7 @@ import * as History from '@doeixd/metakit/history'
 import * as Journal from '@doeixd/metakit/journal'
 import * as Machine from '@doeixd/metakit/machine'
 import { decodeState, decodeWriteWire } from '../src/historyValueCodec.js'
-import { encodeState, encodeWriteWire, sanitizeObservedWrites } from '../src/historyEntryEncode.js'
+import { encodeState, encodeWriteWire, withoutContent } from '../src/historyEntryEncode.js'
 import { HIDDEN, unescapeWireValue } from '../src/historyEscape.js'
 import { valuePrinter } from '../src/historyPretty.js'
 import { BUILTIN_DECLARATIONS, buildHistoryValueCodec } from '../src/historyRedact.js'
@@ -180,8 +180,8 @@ const throughAll = async (schema: Schema.Top, value: unknown) => {
   const json = await run(encodeState(State, { held: value }))
   const state = await run(decodeState(State, JSON.parse(JSON.stringify(json))))
 
-  const [write] = sanitizeObservedWrites(State.ast, [{ kind: 'path', path: ['held'], value }])
-  const wire = encodeWriteWire(State.ast, write!)
+  const write = { kind: 'path', path: ['held'], value: withoutContent(value) } as const
+  const wire = encodeWriteWire(State.ast, write)
   // cast: a write as JSON, which is what `decodeWriteWire` reads
   const written = Result.getOrThrow(decodeWriteWire(State.ast, JSON.parse(JSON.stringify(wire))))
 
@@ -207,7 +207,7 @@ const throughAll = async (schema: Schema.Top, value: unknown) => {
   const printer = valuePrinter(Option.some(machine))
   return {
     texts: [JSON.stringify(json), JSON.stringify(wire), text, journal.text],
-    printed: [printer.state(start), printer.input('Set', command.input), printer.write(write!)],
+    printed: [printer.state(start), printer.input('Set', command.input), printer.write(write)],
     again: [JSON.stringify(JSON.parse(text)), again],
     values: { state, start: decoded.start, journal: journal.state, written, decoded },
   }

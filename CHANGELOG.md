@@ -13,6 +13,16 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/history`, `/journal`: a secret in a live value is always a `Redacted`, and nothing else is one. **Data that spelled the secret marker could be read as a secret, and a history holding a secret inside a union or an Option could be written and then refused when read.** What changes for you:
+  - A write in a recorded or decoded history holds a `Redacted` with no content where it held `History.REDACTED_MARKER`. Test it with `Redacted.isRedacted`. The exported marker inside a value is ordinary data, and is written escaped.
+  - `History.encode` refuses a secret in a raw command or an emitted record no Schema declares, a value under a symbol key, and a value it could not read back. It used to write the first as a marker nobody could read and leave the second out. Rows from `Relation.withRows` are still left out of a history and refused by a journal.
+  - A Schema with a symbol key, or with a `ReadonlyMap` key that could hold a secret (`Schema.Unknown`), has no history codec: `HistorySchemaError` with reason `symbol-key` or `unguarded-dynamic`.
+  - A refused text no longer repeats an unknown envelope's name or a record key in its error.
+
+  Histories and journals written before are read as they were.
+
+- Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
+
 - `@doeixd/metakit`: a loadable definition (`Artifact.encodeLoadable`) means the same after JSON text. Over a state with `x: Schema.UndefinedOr(Schema.Int)` it held a raw `undefined`, which JSON turns into `null`: the loaded step refused the `undefined` the original takes, and took the `null` it refuses. A bigint literal could not be written as JSON at all.
   - `accepts` and `keeps` hold `{ _t: 'undefined' }`, `{ _t: 'bigint', v }` and `{ _t: 'num', v }` for the values JSON has no form for, and `Interpreter.load` reads them back.
   - `Interpreter.load` refuses a definition that holds such a value itself (`MalformedDefinition`, naming the place). One already kept as JSON has a `null` there and cannot be told apart: write the definitions you keep again. The Vite plugin does so by itself.

@@ -13,7 +13,7 @@ import { encodeValue } from '../src/historyEncode.js'
 import { computePins, resolveRequiredForeign } from '../src/historyRecord.js'
 import { normalizeRedactedMarkers } from '../src/historyRedactedMarkers.js'
 import { brandHistory } from '../src/historyTypes.js'
-import { REDACTED_MARKER } from '../src/redactedMarker.js'
+import { SECRET_STAND_IN } from '../src/redactedStandIn.js'
 
 const run = <A, E>(eff: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(eff)
 
@@ -262,9 +262,9 @@ describe('W12 item 80(d) audit — A2 (High) & B5 (Medium)', () => {
       expect(Object.entries(history.assumptions)).toEqual([['__proto__', 'narrowed']])
     })
 
-    it('keeps an undeclared field beside a redacted marker, so its refusal is not lost', () => {
+    it('keeps an undeclared field beside a secret with no content, so its refusal is not lost', () => {
       const schema = Schema.Struct({ secret: Schema.optionalKey(Schema.Redacted(Schema.String)) })
-      const value = { secret: REDACTED_MARKER, ['__proto__']: 1 }
+      const value = { secret: SECRET_STAND_IN, ['__proto__']: 1 }
       const kept = normalizeRedactedMarkers(value, schema.ast, [], [])
       expect(Object.entries(Object(kept))).toEqual([['__proto__', 1]])
     })

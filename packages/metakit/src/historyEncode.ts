@@ -2,13 +2,8 @@
 import { Effect, Match, Option, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { collectRedactedPaths } from './redactedFlow.js'
-import {
-  encodeOptionString,
-  encodePins,
-  encodeState,
-  entryEncoders,
-  sanitizeValue,
-} from './historyEntryEncode.js'
+import { encodeOptionString, encodePins, encodeState, entryEncoders } from './historyEntryEncode.js'
+import { escapeWireValue } from './historyEscape.js'
 import { validateGeneratedMeta } from './historyFlow.js'
 import { snapshotEncodeInput } from './historyRedactedMarkers.js'
 import { encodeExprCore, getMachineCodecs, postRedactedPaths } from './historySchema.js'
@@ -76,17 +71,11 @@ export const encodeValue = <M extends AnyMachine>(
                 break
               case 'Raw':
                 try {
-                  const msgWire = sanitizeValue(e.command.message, {
-                    preserveOption: false,
-                    rejectNonPlain: true,
-                  }) as Hashable
+                  const msgWire = escapeWireValue(e.command.message) as Hashable
                   const supWire =
                     e.command.supplied === undefined
                       ? undefined
-                      : (sanitizeValue(e.command.supplied, {
-                          preserveOption: false,
-                          rejectNonPlain: true,
-                        }) as Hashable)
+                      : (escapeWireValue(e.command.supplied) as Hashable)
                   command = {
                     _tag: 'Raw',
                     message: msgWire,

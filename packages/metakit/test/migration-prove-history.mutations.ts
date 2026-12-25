@@ -153,8 +153,8 @@ export default [
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: `    if (Option.isSome(badRead)) {\n      return yield* new CrossSegmentError({\n        reason: 'redacted-read',\n        detail: \`migration transform applies a non-identity read to redacted place "\${badRead.value.join('.')}" overwritten with REDACTED_MARKER\`,\n      })\n    }`,
-        replace: `    if (false && Option.isSome(badRead)) {\n      return yield* new CrossSegmentError({\n        reason: 'redacted-read',\n        detail: \`migration transform applies a non-identity read to redacted place "\${badRead.value.join('.')}" overwritten with REDACTED_MARKER\`,\n      })\n    }`,
+        find: '    if (Option.isSome(badRead)) {',
+        replace: '    if (false && Option.isSome(badRead)) {',
       },
     ],
     tests,

@@ -10,9 +10,8 @@ import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
-import { REDACTED_MARKER } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
+import { hasSymbolKey, MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { DEFAULT_BUDGET, type VerifyBudget } from './historyTypes.js'
 import type { VerificationRun } from './historyVerdict.js'
 
@@ -359,8 +358,7 @@ export const snapshotPayloadOnce = (
 ): unknown => {
   if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum nesting depth')
   if (value === null || typeof value !== 'object') return value
-  // The marker itself says a write held a secret, and a copy of it is data.
-  if (isEffectRedacted(value) || isHeldList(value) || value === REDACTED_MARKER) return value
+  if (isEffectRedacted(value) || isHeldList(value)) return value
   if (isEffectDecimal(value)) {
     return Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
   }
@@ -406,6 +404,8 @@ export const snapshotPayloadOnce = (
     const out: Record<string, unknown> = isPlainRecord(value)
       ? {}
       : (create(protoOf(value)) as Record<string, unknown>)
+    // Left out, it would be lost with no word of it: no text holds one.
+    if (hasSymbolKey(value)) throw new Error('a symbol key is not allowed')
     for (const k of Object.keys(value)) {
       const desc = Object.getOwnPropertyDescriptor(value, k)
       if (desc === undefined || 'get' in desc || 'set' in desc) {

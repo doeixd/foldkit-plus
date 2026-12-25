@@ -32,6 +32,7 @@ import {
   nullSecretLink,
   optionSecretLink,
   takingNoSecret,
+  writtenSecretLink,
 } from './historyHidden.js'
 import { HistorySchemaError } from './historyTypes.js'
 import { withContextAndChecks } from './historyBudget.js'
@@ -142,6 +143,15 @@ export const failSchema = (
 ): Result.Result<never, HistorySchemaError> =>
   Result.fail(new HistorySchemaError({ reason, place, detail }))
 
+/** JSON has no symbol key: written as a text, one would be taken for the field of that text, and read back as it. */
+const symbolKey = (place: ReadonlyArray<string>) =>
+  failSchema('symbol-key', place, 'a symbol key has no form in JSON of its own')
+
+const takesSymbols = (key: SchemaAST.AST): boolean =>
+  SchemaAST.isSymbol(key) ||
+  SchemaAST.isUniqueSymbol(key) ||
+  (SchemaAST.isUnion(key) && key.types.some(takesSymbols))
+
 const validateAst = (
   ast: SchemaAST.AST,
   place: ReadonlyArray<string>,
@@ -207,12 +217,14 @@ const validateAstInner = (
 
   if (SchemaAST.isObjects(ast)) {
     for (const prop of ast.propertySignatures) {
-      const keyName = typeof prop.name === 'string' ? prop.name : String(prop.name)
+      if (typeof prop.name === 'symbol') return symbolKey(place)
+      const keyName = String(prop.name)
       const isOptional = absenceOf(prop.type).forms.omitted
       const checked = validateAst(prop.type, [...place, keyName], isOptional, seen)
       if (Result.isFailure(checked)) return checked
     }
     for (const sig of ast.indexSignatures) {
+      if (takesSymbols(sig.parameter)) return symbolKey(place)
       if (containsRedacted(sig.parameter)) {
         return failSchema('redacted-key', place, 'a record key cannot contain Schema.Redacted')
       }
@@ -240,6 +252,8 @@ const validateAstInner = (
       if (containsRedacted(map.value.key)) {
         return failSchema('redacted-key', place, 'a ReadonlyMap key cannot contain Schema.Redacted')
       }
+      const key = validateAst(map.value.key, [...place, '*'], false, seen)
+      if (Result.isFailure(key)) return key
       return validateAst(map.value.value, [...place, '*'], false, seen)
     }
 
@@ -348,6 +362,21 @@ const keySecret = Schema.declare((u): u is Redacted.Redacted<unknown> => isEffec
   toCodecJson: () => keySecretLink,
 }).ast
 
+const writtenSecret = Schema.declare((u): u is Redacted.Redacted<unknown> => isEffectRedacted(u), {
+  toCodecJson: () => writtenSecretLink,
+}).ast
+
+/** `ast`, what a write puts at a place, with each secret that may be the whole of it declared as one. */
+const asWritten = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaAST.AST => {
+  if (seen.has(ast)) return ast
+  seen.add(ast)
+  if (SchemaAST.isSuspend(ast)) return asWritten(ast.thunk(), seen)
+  if (isRedactedAst(ast)) return writtenSecret
+  return SchemaAST.isUnion(ast) && Option.isNone(isNullOrRedacted(ast))
+    ? mapChildren(ast, member => asWritten(member, seen))
+    : ast
+}
+
 /** A node a secret beside it in a union could be taken by. */
 const takesAnything = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isObjects(ast) ||
@@ -450,7 +479,7 @@ export const getWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, un
   const typeAst = SchemaAST.toType(ast)
   const cached = writeValueCodecCache.get(typeAst)
   if (cached !== undefined) return cached
-  const codec = closedCodec(typeAst, rewriteAst(typeAst), true)
+  const codec = closedCodec(typeAst, rewriteAst(asWritten(typeAst)), true)
   writeValueCodecCache.set(typeAst, codec)
   return codec
 }

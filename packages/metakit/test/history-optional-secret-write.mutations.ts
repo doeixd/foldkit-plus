@@ -3,12 +3,12 @@ const tests = ['packages/metakit/test/history-optional-secret-write.test.ts']
 
 export default [
   {
-    name: 'a marker that is the whole value of a written secret is decoded as a value',
+    name: 'a written secret whose key may be left out is read back as a key left out',
     edits: [
       {
-        file: '../src/historyValueCodec.ts',
-        find: 'if (isRedactedMarker(raw) && isRedactedAst(typeAst)) {',
-        replace: 'if (isRedactedMarker(raw) && isRedactedAst(typeAst) && raw === undefined) {',
+        file: '../src/historyHidden.ts',
+        find: 'decode: SchemaGetter.transform(() => SECRET_STAND_IN),',
+        replace: 'decode: SchemaGetter.omit(),',
       },
     ],
     tests,

@@ -5,7 +5,7 @@
  */
 import { Effect, Option, Result, type Schema } from 'effect'
 import { snapshotPayloadOnce } from './historyBudget.js'
-import { encodeWriteWire, sanitizeObservedWrites } from './historyEntryEncode.js'
+import { encodeWriteWire } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { recording, recordUnder } from './historyRecord.js'
 import { getMachineCodecs } from './historySchema.js'
@@ -464,7 +464,7 @@ export const install = <M extends AnyMachine>(
     const installed = yield* settledState(schema, admitted)
 
     const stored: Array<LogData> = []
-    for (const write of sanitizeObservedWrites(ast, copied)) {
+    for (const write of copied) {
       const encoded = yield* Effect.try({
         try: () => encodeWriteWire(ast, write),
         catch: () =>

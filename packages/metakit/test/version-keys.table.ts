@@ -1725,6 +1725,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a loadable definition writes the scalars JSON does not carry as tagged records and reads them back (writtenCheck.ts, listedChecks.ts), so the check that is loaded is the check that was written; a recorded check is hashed as the same records',
       },
+      {
+        version: '+prove@23 1',
+        hash: 'ffc2f20d825a9d351588921f257b2479d85aaadbc3f994306e82bfa8573d3a59',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: the change is in what a history and a journal hold in the place of a secret, and in which values and Schemas they refuse to write',
+      },
     ],
   },
   {
@@ -4887,6 +4893,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '43dec18e4592236586358fe2504d1e8ce48c7e5e7c022a4ed9736dd44a066eb7',
         unchanged:
           'Replay uses the Schema to restore held forms per key. The history envelope and content-hash domain are unchanged.',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'd950404326dc568bb22e9e004c8fdea11231e8af4872c6e9ad3829bda7742fda',
+        unchanged:
+          'the wire grammar and the digest of each wire value are unchanged, and a text written before is read as it was. A write that spells an envelope, made by a step that wrote a secret too, was written unescaped and is escaped now, so its text and digest differ. A value that could not be read back is refused before hashing.',
       },
     ],
   },

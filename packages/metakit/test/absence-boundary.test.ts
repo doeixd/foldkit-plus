@@ -161,7 +161,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'historyEntryEncode.ts': {
     isEffectOption: heldValue(
       1,
-      'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
+      'takes the content out of a secret held in an Option of an observed write',
+    ),
+  },
+  'historyEscape.ts': {
+    isEffectOption: heldValue(
+      1,
+      'writes an Option held in a raw command, which has no Schema, as the plain record of its form',
     ),
   },
   'historyHidden.ts': {

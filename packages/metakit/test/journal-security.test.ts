@@ -25,7 +25,8 @@ import * as Path from '../src/path.js'
 import * as Transition from '../src/transition.js'
 import * as Journal from '../src/journal.js'
 import * as Visible from '../src/journalVisible.js'
-import { sanitizeObservedWrites } from '../src/historyEntryEncode.js'
+import { withoutContent } from '../src/historyEntryEncode.js'
+import { isStandIn } from '../src/redactedStandIn.js'
 import { HistoryDecodeError } from '../src/historyTypes.js'
 import { withoutSecrets } from '../src/journalRedactNormalize.js'
 import { keyedFromRows } from '../src/keyedList.js'
@@ -322,7 +323,7 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
   })
 
   it('H4: scrubs live Redacted inside Schema.Class, Map, Set, KeyedTable and prevents __proto__ pollution', () => {
-    // 1. __proto__ prototype safety in sanitizeObservedWrites
+    // 1. __proto__ prototype safety in withoutContent
     const protoPayload: Record<string, unknown> = {}
     Object.defineProperty(protoPayload, '__proto__', {
       value: { polluted: true },
@@ -330,41 +331,23 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
       writable: true,
       configurable: true,
     })
-    const [sanitizedProto] = sanitizeObservedWrites(PlainNoteState.ast, [
-      { kind: 'path', path: ['note'], value: protoPayload },
-    ])
-    const sanVal = (sanitizedProto as { value: Record<string, unknown> }).value
+    const sanVal = Object(withoutContent(protoPayload))
     expect(Object.hasOwn(sanVal, '__proto__')).toBe(true)
     expect('polluted' in sanVal).toBe(false)
 
     // 2. Schema.Class, Map, Set, KeyedTable sanitization
-    const RowSchema = Schema.Struct({
-      id: Schema.String,
-      secret: Schema.Option(Schema.Redacted(Schema.String)),
-    })
     const prof = new Profile({ name: 'alice', secret: Option.some(Redacted.make(SENTINEL)) })
     const tbl = keyed([{ id: 'r1', secret: Option.some(Redacted.make(SENTINEL)) }])
     const map = new Map([['k1', Redacted.make(SENTINEL)]])
     const set = new Set([Redacted.make(SENTINEL)])
-    const sanitized = sanitizeObservedWrites(RowSchema.ast, [
-      { kind: 'path', path: ['profile'], value: prof },
-      { kind: 'path', path: ['tbl'], value: tbl },
-      { kind: 'path', path: ['map'], value: map },
-      { kind: 'path', path: ['set'], value: set },
-    ])
-    const sanProfile = (sanitized[0] as { value: Profile }).value
+    const sanProfile = Object(withoutContent(prof))
     expect(sanProfile).toBeInstanceOf(Profile)
-    expect(sanProfile.secret).toEqual(Option.some({ _id: 'metakit/Redacted' }))
-    expect(JSON.stringify(sanProfile)).not.toContain(SENTINEL)
-    expect(JSON.stringify(sanProfile)).not.toContain('<redacted>')
-
-    const sanMap = (sanitized[2] as { value: Map<string, unknown> }).value
-    expect(Redacted.isRedacted(sanMap.get('k1'))).toBe(false)
-    expect(sanMap.get('k1')).toEqual({ _id: 'metakit/Redacted' })
-    const sanSet = (sanitized[3] as { value: Set<unknown> }).value
-    const [setElem] = Array.from(sanSet)
-    expect(Redacted.isRedacted(setElem)).toBe(false)
-    expect(setElem).toEqual({ _id: 'metakit/Redacted' })
+    expect(Option.exists(sanProfile.secret, isStandIn)).toBe(true)
+    const sanTable = Object(withoutContent(tbl))
+    expect(Option.exists(sanTable.toArray()[0].secret, isStandIn)).toBe(true)
+    expect(isStandIn(Object(withoutContent(map)).get('k1'))).toBe(true)
+    const [setElem] = Object(withoutContent(set))
+    expect(isStandIn(setElem)).toBe(true)
   })
 
   it('M3: removes secrets inside Schema.Class, ReadonlyMap, and recursive Schema.suspend', () => {

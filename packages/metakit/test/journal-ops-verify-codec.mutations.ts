@@ -18,19 +18,6 @@ export default [
     tests,
   },
   {
-    name: 'install stores a live secret',
-    survives:
-      'the codec a write is encoded with writes the marker of a live secret too; an installed write goes through both, as a recorded one does',
-    edits: [
-      {
-        file: '../src/journalOps.ts',
-        find: 'of sanitizeObservedWrites(ast, copied)',
-        replace: 'of copied',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'install takes a write at no place of the Schema',
     edits: [
       {

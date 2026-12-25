@@ -7,6 +7,7 @@ import { isClientArm } from './machineTypes.js'
 import { type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { unescapeWireValue } from './historyEscape.js'
+import { shownPath } from './historySecretsWritten.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { getMachineCodecs, recordedEntryCodec, type RecordedEntryWire } from './historySchema.js'
 import {
@@ -32,7 +33,7 @@ export const entryDecoders = (machine: AnyMachine) =>
           : Effect.fail(
               new HistoryDecodeError({
                 phase: 'write-place',
-                detail: `entry ${entryIndex}: write place "${w.path.join('.')}" is not a valid place of the state Schema`,
+                detail: `entry ${entryIndex}: write place "${shownPath(stateAst, w.path).join('.')}" is not a valid place of the state Schema`,
               }),
             ),
       )

@@ -469,7 +469,6 @@ describe('a journal takes no state that holds related rows', () => {
       Journal.open(stream, machine, plain),
       Effect.flip(Journal.append(stream, machine, { _tag: 'Tell', input: {} })),
     )
-    // The write is of the list, so the place is read within it.
     expect(await run(appended)).toMatchObject({
       _tag: 'HistoryEncodeError',
       detail: expect.stringContaining('holds the rows of "lines" that Relation.withRows gave it'),
