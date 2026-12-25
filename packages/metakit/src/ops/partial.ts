@@ -12,7 +12,7 @@ import { readerAst } from '../pathSchema.js'
 import { isTable, isPart, listRows } from '../loweredTable.js'
 import { rowAtSegment } from '../pathStore.js'
 import { descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
-import { copyRead } from '../readOnce.js'
+import { copyRead, listRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
 import {
   checkLeafReadable,
@@ -429,7 +429,8 @@ export const lookupPartial = (
     current = next
   }
   if (reads !== undefined) {
-    const copy = copyRead(current, reads)
+    // A list looked at raw is read by its positions: a row no reader opens refuses nothing.
+    const copy = raw ? listRead(current, reads) : copyRead(current, reads)
     // A hole is a position not known yet, as a missing key is; evaluation, given the whole, refuses one.
     if (isStop<unknown>(copy)) return copy.missing ? Option.none() : Option.some(unreadable(copy))
     const leafBad = checkLeafReadable(copy, reads)
@@ -497,6 +498,19 @@ export const lookupHeld = (
   path: Node.PathNode,
   reads: Copying,
 ): Option.Option<unknown> => readPartial(partial, path, reads, true)
+
+/**
+ * Whether `list`, which an operator or a fold reads by its positions, is
+ * refused only for a row: evaluation then answers unless it reads that row, so
+ * what `partial` holds of the list settles nothing.
+ */
+export const refusedForRow = (
+  partial: unknown,
+  list: Node.PathNode,
+  found: unknown,
+  reads: Copying,
+): boolean =>
+  Node.isRefusal(found) && !Option.exists(lookupHeld(partial, list, reads), Node.isRefusal)
 
 /**
  * The value `partial` holds whole where `path` reads: of the element its

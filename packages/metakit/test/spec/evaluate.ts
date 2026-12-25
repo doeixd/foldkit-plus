@@ -11,7 +11,7 @@
  */
 import type { Node } from '@doeixd/metakit'
 import { Match, Option, Predicate, Result, Schema } from 'effect'
-import { formedText, readAt } from './held.js'
+import { formedText, listAt, type Read, readAt, rowOf } from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
@@ -63,36 +63,51 @@ const strict = (op: Node.Op, args: ReadonlyArray<unknown>): Evaluated => {
   return args.includes(null) ? Result.succeed(null) : answerOf(op.evaluate(args))
 }
 
+/** The operators that read positions only ("Lists are read row by row"). */
+const positional = new Set(['arr.count', 'arr.isEmpty', 'arr.at'])
+
+const refusedRead = (read: Read): Evaluated =>
+  Result.mapError(read, reason =>
+    reason === 'colliding keys'
+      ? Refused.named('unsupported', 'path')
+      : Refused.unstated('an Effect Option read where the Schema declares none'),
+  )
+
 const call = (node: Extract<Node.Node, { readonly _tag: 'Call' }>, ask: Ask): Evaluated => {
   const { op } = node
   if (op._tag === 'Foreign') throw new NotSpecified(`the custom operation ${op.id}`)
   // Every operand is evaluated, left to right, whatever an earlier one gave.
-  const operands = node.args.map(ask)
+  const byRows = positional.has(op.id)
+  const operands = node.args.map((arg, at) => ask(arg, byRows && at === 0))
   if (op.id === 'null.coalesce') return coalesce(operands)
-  return Result.flatMap(Result.all(operands), args =>
+  const answered = Result.flatMap(Result.all(operands), args =>
     op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args)),
   )
+  // The row it gives is the one row it reads.
+  return op.id === 'arr.at' ? Result.flatMap(answered, row => refusedRead(rowOf(row))) : answered
 }
 
-type Ask = (node: Node.Node) => Evaluated
+type Ask = (node: Node.Node, asList?: boolean) => Evaluated
 
 /** `node`'s value over `env`, a record `schema` types. */
-export const evaluate = (node: Node.Node, schema: Schema.Top, env: unknown): Evaluated => {
-  const ask: Ask = each => evaluate(each, schema, env)
+export const evaluate = (
+  node: Node.Node,
+  schema: Schema.Top,
+  env: unknown,
+  asList = false,
+): Evaluated => {
+  const ask: Ask = (each, list) => evaluate(each, schema, env, list)
   return Match.valueTags(node, {
     Lit: ({ value }) => Result.succeed(value),
     Path: path => {
       if (path.bound !== undefined) throw new NotSpecified("a fold's element")
-      return Result.mapError(
-        readAt(
+      const read = asList ? listAt : readAt
+      return refusedRead(
+        read(
           Option.map(path.ast, () => [schema.ast]),
           env,
           path.segments,
         ),
-        reason =>
-          reason === 'colliding keys'
-            ? Refused.named('unsupported', 'path')
-            : Refused.unstated('an Effect Option read where the Schema declares none'),
       )
     },
     Call: each => call(each, ask),
@@ -106,7 +121,7 @@ export const evaluate = (node: Node.Node, schema: Schema.Top, env: unknown): Eva
       }),
     Match: ({ on, cases, otherwise }) =>
       Result.flatMap(ask(on), (subject): Evaluated => {
-        const fallback = Option.map(otherwise, ask)
+        const fallback = Option.map(otherwise, each => ask(each))
         if (subject === null) return Option.getOrElse(fallback, () => Result.succeed(null))
         if (typeof subject === 'string' && subject.includes('\u0000'))
           return Result.fail(Refused.named('unportable', 'match'))

@@ -40,8 +40,8 @@ export default [
   change(
     'prepared paths skip the shared walk',
     'interpreterPrepare',
-    'readSegments(env, segments, reads, forms)',
-    'readSegments(env, segments, undefined, forms)',
+    'readSegments(env, segments, reads, forms, rows)',
+    'readSegments(env, segments, undefined, forms, rows)',
   ),
   change(
     'a delegated callback reads the caller again',

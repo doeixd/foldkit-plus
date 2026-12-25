@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)',
+        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms, rows)',
         replace:
           'const read = (env: unknown) => valueOf(segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)',
+        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms, rows)',
         replace:
           'const read = (env: unknown) => (segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
@@ -35,8 +35,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: '(values: ReadonlyArray<unknown>) => applyCallOp(op, values, args)',
-        replace: '(values: ReadonlyArray<unknown>) => Node.apply(op, values)',
+        find: '(values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)',
+        replace: '(values: ReadonlyArray<unknown>, _reads: Copying) => Node.apply(op, values)',
       },
     ],
     tests,

@@ -13,6 +13,10 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: `Expr.judge` answered `False` where evaluation answers true, for a fold over a plain list with a getter in a row the fold does not read (`Arr.any` settled by an earlier row). It now answers as evaluation does, and `Expr.residualize` no longer refuses such a fold.
+
+- `@doeixd/metakit`: `Arr.count`, `Arr.isEmpty` and `Arr.at` no longer read the rows they do not ask about. Counting 4,000 rows took 30 ms and takes about 10 µs. **They used to refuse a list for any row MetaKit cannot read** (a getter, or two keys whose text reads alike). Now only `Arr.at` refuses, and only for the row it gives, which holds for a keyed list too. A set whose members read as one counts once in every fold. `Keyed.make`, and a check of a keyed list, take time in proportion to the rows: 16,000 rows took 0.8 s and take 0.13 s. A reader of your own asks `readsRows` (`@doeixd/metakit/build`) which calls these are. Rebuild caches for evaluation 52, JavaScript lowering 10, machine request lowering 7, migration lowering 8 and the lowered runtime 28.
+
 - `foldkit-remote-server` (#946): what a server tells a caller of a row is held to the fields its Source serves, in three places that did not ask. **Each could disclose a field you left out of `fields`.**
   - A mutation's answer holds only what a read of the row could show. A field the Source leaves out was answered when the Source had no `authorize`, `filter` or `visible`, so a write that moved or computed it told the caller its value. A row of an Entity the server serves no Source for is answered as its id and revision alone. If a client read such a field from an answer, serve the field, or return it in the mutation's `output`.
   - A member set from the viewer's row (`Entity.sets` with `Expr.path(Expr.viewer(User), …)`) is not filled from a field the User Source does not serve. The write is refused as `Forbidden`, or stores null where the member takes one. Serve the field, or set the member in a handler.

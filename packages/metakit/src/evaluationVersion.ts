@@ -4,4 +4,4 @@
  * so a stored proof or lowering about outcomes is not served for the new evaluator.
  * Kept in its own shared module so `Target.identity` does not pull the evaluator.
  */
-export const EVALUATION_VERSION = 51
+export const EVALUATION_VERSION = 52

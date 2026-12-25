@@ -13,7 +13,8 @@
  * `Match` takes), `applyForeign` (a foreign call's refusals and Schema checks)
  * and `formatValue` (a value in a refusal's detail); a reader that prepares
  * its evaluation ahead of the call also shares `applyCallOp` (a core call's
- * values, with its argument nodes for Schema-aware builders) and `readSegment`
+ * values, with its argument nodes for Schema-aware builders), `readsRows`
+ * (whether a call takes its list by its positions) and `readSegment`
  * (one step of a path read), `valueOf` (what a literal or an opaque result
  * reads as) and `readHeld` (a held value as a read gives it), so it cannot
  * drift from evaluation. A decoder rebuilds what a builder makes through
@@ -83,6 +84,7 @@ export {
   normalizeRead,
   readSegment,
   readSegments,
+  readsRows,
   valueOf,
   type ForeignImplementation,
   type ForeignImplementations,

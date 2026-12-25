@@ -19,5 +19,15 @@ export default [
     tests: ['packages/metakit/test/substitution.test.ts'],
   },
   omitRead('pass a stored field through the projection', 'recGet.ts', 'raw'),
-  omitRead('pass a stored element through the projection', 'arrAt.ts', 'listAt(list, index)'),
+  {
+    name: 'pass a stored element through the projection',
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: 'withRows(checked, enterRow(list.forms, reads))',
+        replace: 'withRows(checked, row => row)',
+      },
+    ],
+    tests: ['packages/metakit/test/substitution.test.ts'],
+  },
 ]

@@ -18,10 +18,10 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '      return Node.isForeign(op)\n        ? applyForeign(op, values, foreign, frameOf(foreign, reads))\n        : applyCallOp(op, values, args)',
+        find: '      return Node.isForeign(op)\n        ? applyForeign(op, values, foreign, frameOf(foreign, reads))\n        : applyCallOp(op, values, args, reads)',
         // The operator is shared. Reverse the comparison only at the reference call site.
         replace: `      if (Node.isForeign(op)) return applyForeign(op, values, foreign, frameOf(foreign, reads))
-      const answer = applyCallOp(op, values, args)
+      const answer = applyCallOp(op, values, args, reads)
       return op.id === 'ord.lt' && typeof answer === 'boolean'
         ? Node.apply(op, [values[1], values[0]])
         : answer`,

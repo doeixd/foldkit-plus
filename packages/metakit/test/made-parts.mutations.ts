@@ -140,8 +140,8 @@ export default [
   mutation(
     'a call of an operator that takes its nodes asks nobody who made it',
     '../src/ops/eval.ts',
-    "return isAuthentic('op', op)\n    ?",
-    "return isAuthentic('op', op) || true\n    ?",
+    "if (!isAuthentic('op', op)) return Node.unmadeOp(op)\n  const list",
+    'const list',
   ),
   mutation(
     'a call of a core operator asks nobody who made it',

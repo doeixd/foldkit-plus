@@ -8,7 +8,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit('an append reads every existing row as a term', 'ops/eval', 'edit && i === 0', 'false'),
+  edit(
+    'an append reads every existing row as a term',
+    'ops/eval',
+    'edit || readsRows(op, args)',
+    'readsRows(op, args)',
+  ),
   edit(
     'a duplicate insert projects its unchanged rows',
     'ops/eval',

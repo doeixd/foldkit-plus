@@ -12,8 +12,11 @@ import { expect, it } from 'vitest'
  *
  * Bundled with esbuild and run with `node` (never timed under Vitest's
  * transform; `docs/agents/traps-tests-general.md`). A keyed `arr.count` must
- * stay O(1) and a pinned lookup O(log n): making the keyed read eager in
- * Step 3 turns the 100,000 / 1,000 ratio from ~1–2x to >50x.
+ * stay O(1) and a pinned lookup O(log n), read with a Schema and without one:
+ * a read that converts every row turns the 100,000 / 1,000 ratio from ~1–2x to
+ * >50x. An append and a replacement asked for as values hold every row, so
+ * they read every row of a list the caller made and have no bound here.
+ * `list-by-rows.test.ts` counts the rows read, and fails where this one is slow.
  */
 const probe = fileURLToPath(new URL('./equality-read-cost.probe.ts', import.meta.url))
 const cache = fileURLToPath(new URL('../node_modules/.cache/', import.meta.url))
@@ -32,7 +35,10 @@ const runProbe = async (): Promise<Timings> => {
     outfile,
     logLevel: 'silent',
   })
-  return JSON.parse(execFileSync('node', [outfile], { encoding: 'utf8' })) as Timings
+  return JSON.parse(
+    // It blocks Vitest's own timeout, so it carries one: a healthy run takes about 20 s.
+    execFileSync('node', [outfile], { encoding: 'utf8', timeout: 55_000, killSignal: 'SIGKILL' }),
+  ) as Timings
 }
 
 const bounds: Readonly<Record<string, number>> = {
@@ -40,6 +46,9 @@ const bounds: Readonly<Record<string, number>> = {
   indexedAccess: 4,
   pinnedLookup: 4,
   nestedSet: 4,
+  freeCount: 3,
+  freeIndexedAccess: 4,
+  freePinnedLookup: 4,
 }
 
 it('keyed count stays O(1) and pinned lookup / indexed access stay O(log n) across 1k, 10k and 100k rows', async () => {
@@ -72,6 +81,9 @@ it('keyed count stays O(1) and pinned lookup / indexed access stay O(log n) acro
   expect(Object.keys(last['1000']!).sort()).toEqual([
     'append',
     'count',
+    'freeCount',
+    'freeIndexedAccess',
+    'freePinnedLookup',
     'indexedAccess',
     'nestedSet',
     'pinnedLookup',

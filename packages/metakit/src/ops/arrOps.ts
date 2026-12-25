@@ -35,22 +35,33 @@ import { wellFormed } from './str.js'
 const lengthOf = (id: Node.CoreOpId, items: unknown): number | Node.Refusal =>
   isList(items) ? items.length : Node.illTyped(id, 'an array', items)
 
-export const countOp: Node.Op<'arr.count'> = /* @__PURE__ */ coreOp({
+/** An operator that asks its list for its length alone. */
+type LengthOp<Id extends Node.CoreOpId> = Node.Op<Id> & {
+  readonly evaluateRows: Node.Op<Id>['evaluate']
+}
+
+const count = ([items]: ReadonlyArray<unknown>) => lengthOf('arr.count', items)
+
+export const countOp: LengthOp<'arr.count'> = /* @__PURE__ */ coreOp({
   id: 'arr.count',
   returns: 'number',
   nulls: 'strict',
-  evaluate: ([items]) => lengthOf('arr.count', items),
+  evaluate: count,
+  evaluateRows: count,
   properties: {},
 })
 
-export const isEmptyOp: Node.Op<'arr.isEmpty'> = /* @__PURE__ */ coreOp({
+const isEmpty = ([items]: ReadonlyArray<unknown>) => {
+  const length = lengthOf('arr.isEmpty', items)
+  return Node.isRefusal(length) ? length : length === 0
+}
+
+export const isEmptyOp: LengthOp<'arr.isEmpty'> = /* @__PURE__ */ coreOp({
   id: 'arr.isEmpty',
   returns: 'boolean',
   nulls: 'strict',
-  evaluate: ([items]) => {
-    const length = lengthOf('arr.isEmpty', items)
-    return Node.isRefusal(length) ? length : length === 0
-  },
+  evaluate: isEmpty,
+  evaluateRows: isEmpty,
   properties: {},
 })
 

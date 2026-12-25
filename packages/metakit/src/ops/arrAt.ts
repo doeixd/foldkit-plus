@@ -29,21 +29,32 @@ export const badIndex = (at: 'arr.at' | 'arr.with', value: unknown): Node.Refusa
   return undefined
 }
 
+const elementOf = (
+  [list, index]: ReadonlyArray<unknown>,
+  enter: (row: unknown) => unknown,
+): unknown => {
+  if (!isList(list)) return Node.illTyped('arr.at', 'an array', list)
+  if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
+  return enter(listAt(list, index))
+}
+
 /**
  * `arr.at(list, index)`: the element at `index` of `list`, counted from 0,
  * read as a path reads one (an `Option` element is its value or null); null
  * where the list holds no element there (a negative index or one past the
  * end), where either operand is null, or where the element is null.
  */
-export const atOp: Node.Op<'arr.at'> = /* @__PURE__ */ coreOp({
+export const atOp: Node.Op<'arr.at'> & {
+  readonly evaluateRows: (
+    values: ReadonlyArray<unknown>,
+    enter: (row: unknown) => unknown,
+  ) => unknown
+} = /* @__PURE__ */ coreOp({
   id: 'arr.at',
   returns: 'operand',
   nulls: 'strict',
   refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
-  evaluate: ([list, index]) => {
-    if (!isList(list)) return Node.illTyped('arr.at', 'an array', list)
-    if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
-    return readHeld(listAt(list, index))
-  },
+  evaluate: values => elementOf(values, row => readHeld(row)),
+  evaluateRows: elementOf,
   properties: {},
 })

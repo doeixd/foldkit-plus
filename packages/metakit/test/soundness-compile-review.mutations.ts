@@ -97,9 +97,9 @@ export default [
     edits: [
       {
         file: '../src/loweredSets.ts',
-        find: '    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen, apart))',
+        find: '    put(out, name, normalizeCanonical((value as Record<string, unknown>)[k], seen, apart))',
         replace:
-          '    out[k] = normalizeCanonical((value as Record<string, unknown>)[k], seen, apart)',
+          '    out[name] = normalizeCanonical((value as Record<string, unknown>)[k], seen, apart)',
       },
     ],
     tests,

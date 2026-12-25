@@ -25,10 +25,4 @@ export default [
     "useStructured(unit, 'setAt'), [\n        listSource(),",
     "useStructured(unit, 'setAt'), [\n        lower(scope, list),",
   ),
-  edit(
-    'treat the supplied row as already stored',
-    'ops/eval.ts',
-    'opaque, edit && i === 0',
-    'opaque, edit',
-  ),
 ]

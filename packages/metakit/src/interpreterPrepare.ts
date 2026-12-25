@@ -16,6 +16,7 @@ import {
   evalNode,
   EVALUATION_VERSION,
   matchArm,
+  readsRows,
   readSegments,
   valueOf,
 } from './ops/eval.js'
@@ -57,7 +58,7 @@ const compileNode = (
     (env, reads) =>
       evalNode(node, env, foreign, reads, 'view')
 
-  const visit = (node: Node.Node): CompiledFn =>
+  const visit = (node: Node.Node, rows = false): CompiledFn =>
     Node.$match(node, {
       Lit: ({ value }): CompiledFn => {
         const resolved = valueOf(value)
@@ -65,19 +66,20 @@ const compileNode = (
       },
       Path: ({ segments, bound, forms }): CompiledFn => {
         // Evaluation's own whole read, so a path of any length reads here as `Expr.evaluate` reads it.
-        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)
+        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms, rows)
         return bound === undefined ? read : (env, reads) => read(Node.element(env, bound), reads)
       },
       Call: ({ op, args }): CompiledFn => {
-        const argFns = args.map(visit)
+        const byRows = readsRows(op, args) !== undefined
+        const argFns = args.map((arg, i) => visit(arg, byRows && i === 0))
         // As `evalNode` applies a call, so a Schema-aware list builder gets its argument nodes.
         const apply = Node.isForeign(op)
-          ? (values: ReadonlyArray<unknown>) => applyForeign(op, values, foreign)
-          : (values: ReadonlyArray<unknown>) => applyCallOp(op, values, args)
+          ? (values: ReadonlyArray<unknown>, _reads: Copying) => applyForeign(op, values, foreign)
+          : (values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)
         return (env, reads) => {
           const values = new Array<unknown>(argFns.length)
           for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env, reads)
-          return apply(values)
+          return apply(values, reads)
         }
       },
       If: ({ cond, then: t, otherwise }): CompiledFn => {

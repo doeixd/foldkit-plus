@@ -548,6 +548,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
+      {
+        version: '52',
+        hash: '69826075ff21c866efcbde9aadc98d1c60cd9d05d8f930f1d7527a9ac68b8047',
+      },
     ],
   },
   {
@@ -1771,6 +1775,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
+      {
+        version: '+prove@27 1',
+        hash: '4c56052ff524088f6bc71fe3aad255513297f093bc8a1e05d2c6c97e43c89596',
+        unchanged:
+          '`arr.at`, `arr.count` and `arr.isEmpty` read a list by its positions, and the judge no longer refuses a fold for a row it does not read. Those answers move only over a value holding a row no reader converts, which `covers` excludes from every claim. The encodings are unchanged, and `proofKey` carries evaluation 52.',
+      },
     ],
   },
   {
@@ -2570,6 +2580,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e59e9eb8832f4a2ed92aeb7a7430d5498ab208e96abd6e18a5a02b426d0eddb1',
         unchanged:
           'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
+      },
+      {
+        version: '2,10,2,7,2 metakit/lowered@28 metakit/lowered-structured@4 8',
+        hash: '86ffbedbc33cf6ee7c3befc5f3b20c7008b76454f83b42570c503da10d025f66',
       },
     ],
   },
@@ -3446,6 +3460,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
+      {
+        version: '2,2 2 10',
+        hash: '2f8a58daaa243ce49de5c43369aab1aab89aa2b9d3c59b655eec093943f99006',
+        unchanged:
+          'The SQL passes write the same text for every term: they read an operator by its id, not by how it evaluates. `specialize` moves under its own version.',
+      },
     ],
   },
   {
@@ -3960,6 +3980,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0a713d044ebf92873c42a634a9f515dfa77a1f680d4b17ffdee1fa690abd87a7',
         unchanged:
           'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
+      },
+      {
+        version: '3,3,3 1 3,1 4',
+        hash: '13292ade83e5ed4232d7f8662e02a510b6300e1f4da834e7fd5fffaf6d8a5bfa',
       },
     ],
   },
@@ -4685,6 +4709,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fc29a4720730feb69a49dfb21117c9c1ae738a01611b45ae595657a461e070e2',
         unchanged:
           'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
+      },
+      {
+        version: '2',
+        hash: '118ec82958ea5e812cf76ae9f23c5f66e004175995df6320a3f393a2c985e20c',
+        unchanged:
+          'The pass asks the judge about declared states, which hold no row that a reader refuses. How the list operators evaluate is keyed by evaluation 52.',
       },
     ],
   },

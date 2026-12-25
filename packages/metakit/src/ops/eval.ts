@@ -8,7 +8,7 @@
  * evaluating an expression never pulls unused operators into a bundle.
  */
 import { ifArm } from '../ifArm.js'
-import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
+import { isList, isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue } from '../logicalDomain.js'
 import { type Authentic, isAuthentic } from '../made.js'
@@ -16,7 +16,6 @@ import * as Node from '../node.js'
 import { askNode } from '../nodeTree.js'
 import { givenTable } from '../optionReads.js'
 import { readDeclared, readFoldResult } from '../readDeclared.js'
-import { readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { rowAtSegment } from '../pathStore.js'
 import { copyRead, leafStop, listRead, onTheWay } from '../readOnce.js'
@@ -193,8 +192,16 @@ export const readSegments = (
 ): unknown => {
   const raw = readSegmentsRaw(env, segments, reads, forms, rows)
   if (Node.isRefusal(raw)) return raw
-  return rows ? readValue(raw) : enterRead(raw, forms, reads)
+  // A set's members are converted before it is a list: two texts may read as one member.
+  return rows && isList(raw) ? raw : enterRead(raw, forms, reads)
 }
+
+/** The row an operator takes of a list read by its positions (`readsRows`), as the list's own whole read gives it. */
+const enterRow =
+  (forms: Node.PathNode['forms'], reads: Copying) =>
+  (row: unknown): unknown =>
+    // The list's forms end at the list: a row is read in storage, by the domain its path reads in.
+    readSegments(row, [], reads, forms && [])
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
 const matchHoldsNul = (target: unknown): boolean => {
@@ -248,6 +255,26 @@ type CallAwareOp = Node.Op & {
     values: ReadonlyArray<unknown>,
     args: ReadonlyArray<Node.Node>,
   ) => unknown
+  readonly evaluateRows?: (
+    values: ReadonlyArray<unknown>,
+    enter: (row: unknown) => unknown,
+  ) => unknown
+}
+
+/**
+ * The read `op` takes its list from by its positions, as a fold does
+ * (`arr.count`, `arr.isEmpty`, `arr.at`): a row it does not read is not
+ * converted and refuses nothing. None for any other operator, and for a list
+ * that is no read: that one is a term, whole.
+ */
+export const readsRows = (
+  op: Node.AnyOp,
+  args: ReadonlyArray<Node.Node>,
+): Node.PathNode | undefined => {
+  if (Node.isForeign(op) || (op as CallAwareOp).evaluateRows === undefined) return undefined
+  const list = args[0]
+  if (list !== undefined && Node.$is('Path')(list)) return list
+  return undefined
 }
 
 /** Whether `op` reads its argument nodes as well as their values (`arr.with`, `arr.append`: the list's Schema). */
@@ -279,17 +306,22 @@ export const keepsGivenOperand = <T>(
   !view.isRead(left[0]!) &&
   Option.isSome(nodeListAst(given[0]!))
 
-/** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`). */
+/** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`) and converting the row `arr.at` gives. */
 export const applyCallOp = (
   op: Node.Op,
   values: ReadonlyArray<unknown>,
   args: ReadonlyArray<Node.Node>,
+  reads: Copying = reading(),
 ): unknown => {
-  const withNodes = (op as CallAwareOp).evaluateCall
-  if (withNodes === undefined) return Node.apply(op, values)
-  return isAuthentic('op', op)
-    ? Node.applying(op, values, checked => withNodes(checked, args))
-    : Node.unmadeOp(op)
+  const { evaluateCall: withNodes, evaluateRows: withRows } = op as CallAwareOp
+  if (withNodes === undefined && withRows === undefined) return Node.apply(op, values)
+  if (!isAuthentic('op', op)) return Node.unmadeOp(op)
+  const list = readsRows(op, args)
+  if (withRows !== undefined && list !== undefined)
+    return Node.applying(op, values, checked => withRows(checked, enterRow(list.forms, reads)))
+  return Node.applying(op, values, checked =>
+    withNodes === undefined ? op.evaluate(checked) : withNodes(checked, args),
+  )
 }
 
 export { EVALUATION_VERSION } from '../evaluationVersion.js'
@@ -398,12 +430,13 @@ const evalRead = (
     Lit: ({ value }) => valueOf(value),
     Path: path => readPath(path, env, reads, edit),
     Call: ({ op, args }) => {
+      const byRows = edit || readsRows(op, args) !== undefined
       const values = args.map((arg, i) =>
-        evalRead(arg, env, foreign, reads, opaque, edit && i === 0),
+        evalRead(arg, env, foreign, reads, opaque, byRows && i === 0),
       )
       return Node.isForeign(op)
         ? applyForeign(op, values, foreign, frameOf(foreign, reads))
-        : applyCallOp(op, values, args)
+        : applyCallOp(op, values, args, reads)
     },
     If: node => {
       const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))

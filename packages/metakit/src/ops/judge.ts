@@ -17,6 +17,7 @@ import {
   keepsGivenOperand,
   matchArm,
   normalizeRead,
+  readsRows,
   type ForeignImplementations,
 } from './eval.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
@@ -47,7 +48,7 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
-import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
+import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.js'
 import { readsOfRows, readsOfTerm } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import {
@@ -210,9 +211,11 @@ const settleWithTracker = (
         ),
       Call: ({ op, args }) => {
         const parts = args.map(arg => visit(arg, env, activeFacts, inBranch))
-        const judged = keepsGivenOperand(view, op, args, parts)
-          ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)]
-          : parts
+        const list = readsRows(op, args)
+        const isKeptGiven =
+          (list !== undefined && refusedForRow(env, list, parts[0], walk)) ||
+          keepsGivenOperand(view, op, args, parts)
+        const judged = isKeptGiven ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)] : parts
         if (nullBesideUnrefused(view, op, judged)) return null
         const known = !judged.some(isLeftover)
         const builtNode = (): Node.Call | undefined =>
@@ -240,7 +243,7 @@ const settleWithTracker = (
             onSome: settleRewrite,
           })
         }
-        if (known) return applyCallOp(op, judged, args)
+        if (known) return applyCallOp(op, judged, args, walk)
         return Option.match(rewrite(view, op, judged), {
           onNone: openOrFacts,
           onSome: settleRewrite,

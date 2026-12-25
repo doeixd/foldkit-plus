@@ -301,6 +301,7 @@ const kernelClasses = {
     readSegment: reader,
     readSegments: reader,
     readsOfNode: reader,
+    readsRows: reader,
     readsOfTerm: reader,
     reduceProperties: laws,
     refuseClaim: `${formation}: the judgement`,

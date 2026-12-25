@@ -3,7 +3,7 @@
 // rows hold `Option` and nested `Set` fields at 1,000, 10,000 and 100,000 rows,
 // printed as JSON on stdout. Not a test file itself.
 import { Option, Result, Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Node, Ord, Rec, Sets } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Ord, Path, Rec, Sets } from '../src/index.js'
 import * as Keyed from '../src/keyed.js'
 
 const Row = Schema.Struct({
@@ -30,7 +30,16 @@ const Input = Schema.Struct({
 
 const envSpec = { state: State, input: Input }
 
+/** The same list read by a path that carries no Schema. */
+const free = Path.of<{
+  readonly state: typeof State.Type
+  readonly input: typeof Input.Type
+}>()
+
 const exprs = {
+  freeCount: Arr.count(free.state.lines),
+  freeIndexedAccess: Arr.at(free.state.lines, free.input.index),
+  freePinnedLookup: Arr.any(free.state.lines, row => Eq.is(row.id, free.input.id)),
   count: Expr.in(envSpec, ({ state }) => Arr.count(state.lines)),
   indexedAccess: Expr.in(envSpec, ({ state, input }) => Arr.at(state.lines, input.index)),
   pinnedLookup: Expr.in(envSpec, ({ state, input }) =>
@@ -50,14 +59,24 @@ const exprs = {
 
 const median = (xs: ReadonlyArray<number>): number => [...xs].sort((a, b) => a - b)[xs.length >> 1]!
 
-const timed = (name: string, run: (i: number) => Result.Result<unknown, unknown>): number => {
+interface Rounds {
+  readonly warm: number
+  readonly count: number
+  readonly steps: number
+}
+const short: Rounds = { warm: 300, count: 15, steps: 200 }
+// The answer holds every row, so each run reads every row of a list its caller made.
+const whole: Rounds = { warm: 0, count: 1, steps: 1 }
+
+const timed = (
+  name: string,
+  run: (i: number) => Result.Result<unknown, unknown>,
+  { warm, count, steps }: Rounds = short,
+): number => {
   const first = run(0)
   if (Result.isFailure(first)) {
     throw new Error(`${name} refused: ${JSON.stringify(first.failure)}`)
   }
-  const warm = 300
-  const count = 15
-  const steps = 200
   for (let i = 0; i < warm; i++) run(i)
   const rounds: Array<number> = []
   for (let round = 0; round < count; round++) {
@@ -105,8 +124,13 @@ for (const n of sizes) {
     count: timed('count', () => Expr.evalResult(exprs.count, env)),
     indexedAccess: timed('indexedAccess', () => Expr.evalResult(exprs.indexedAccess, env)),
     pinnedLookup: timed('pinnedLookup', () => Expr.evalResult(exprs.pinnedLookup, env)),
-    append: timed('append', () => Expr.evalResult(exprs.append, env)),
-    replacement: timed('replacement', () => Expr.evalResult(exprs.replacement, env)),
+    append: timed('append', () => Expr.evalResult(exprs.append, env), whole),
+    replacement: timed('replacement', () => Expr.evalResult(exprs.replacement, env), whole),
+    freeCount: timed('freeCount', () => Expr.evalResult(exprs.freeCount, env)),
+    freeIndexedAccess: timed('freeIndexedAccess', () =>
+      Expr.evalResult(exprs.freeIndexedAccess, env),
+    ),
+    freePinnedLookup: timed('freePinnedLookup', () => Expr.evalResult(exprs.freePinnedLookup, env)),
     wholeRecordEq: timed('wholeRecordEq', () => Expr.evalResult(exprs.wholeRecordEq, env)),
     nestedSet: timed('nestedSet', () => Expr.evalResult(exprs.nestedSet, env)),
   }

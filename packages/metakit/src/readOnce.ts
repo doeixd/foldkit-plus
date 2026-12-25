@@ -80,14 +80,17 @@ export const copyRead = (value: unknown, state: Copying): unknown =>
 /**
  * The list a fold or a patch takes its rows from, as a reader in lazy mode
  * reads it: a plain list by its positions alone (`positionsOf`), its rows
- * left to the fold; a list walked whole already, as that walk gave it; any
+ * left to the fold; a list a walk read whole already, as that walk gave it; any
  * other value walked whole (`copyRead`). The value, or the `Stop` that refuses it.
  */
 export const listRead = (value: unknown, state: Copying): unknown => {
   try {
     if (!isPlainArray(value)) return copyRead(value, state)
-    const known = state.wholes?.get(value) ?? state.reads?.lists.get(value)
-    if (known !== undefined) return known
+    // A whole walk stops at a row no reader opens, which refuses nothing of a list read by its positions.
+    const walked = state.wholes?.get(value)
+    const known = isStop(walked) ? undefined : walked
+    const seen = known ?? state.reads?.lists.get(value)
+    if (seen !== undefined) return seen
     const read = positionsOf<Place>(value, atIndex, atKey, state)
     state.reads?.lists.set(value, read)
     return read

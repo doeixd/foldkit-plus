@@ -8,6 +8,7 @@ import { Refusal } from './loweredRefusal.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import {
   append,
+  hasOwn,
   isArray,
   map,
   marks,
@@ -18,6 +19,7 @@ import {
   setItems,
 } from './platform.js'
 import { wellFormed } from './portable.js'
+import { SAME_TEXT } from './termText.js'
 
 const normalizeCanonical = (value: unknown, seen: Marks, apart: () => void): unknown => {
   if (typeof value === 'string') return wellFormed(value)
@@ -43,7 +45,10 @@ const normalizeCanonical = (value: unknown, seen: Marks, apart: () => void): unk
   const keys = ownNames(value)
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i]!
-    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen, apart))
+    // Formed before members are told apart, as the text they hold is.
+    const name = wellFormed(k)
+    if (hasOwn(out, name)) throw new Refusal('unsupported', 'path', SAME_TEXT)
+    put(out, name, normalizeCanonical((value as Record<string, unknown>)[k], seen, apart))
   }
   // What the record holds beside its value goes with it: its related rows.
   const symbols = ownSymbols(value)

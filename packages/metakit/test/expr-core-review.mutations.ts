@@ -77,9 +77,9 @@ export default [
   ),
   mutation(
     'H3: Arr.at skips readHeld on returned element',
-    'ops/arrAt.ts',
-    '    return readHeld(listAt(list, index))',
-    '    return listAt(list, index) ?? null',
+    'ops/eval.ts',
+    'withRows(checked, enterRow(list.forms, reads))',
+    'withRows(checked, row => row ?? null)',
   ),
   mutation(
     'H3/M5: evalNode find fold skips readHeld on returned element',

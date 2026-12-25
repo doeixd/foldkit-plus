@@ -83,13 +83,13 @@ export default [
   edit(
     'a call stops evaluating its arguments at the first null, false or refused one',
     'ops/eval.ts',
-    'const values = args.map((arg, i) =>\n        evalRead(arg, env, foreign, reads, opaque, edit && i === 0),\n      )',
+    'const values = args.map((arg, i) =>\n        evalRead(arg, env, foreign, reads, opaque, byRows && i === 0),\n      )',
     'const values: Array<unknown> = []\n      for (const arg of args) {\n        const value = evalRead(arg, env, foreign, reads, opaque)\n        values.push(value)\n        if (value === null || value === false || Node.isRefusal(value)) break\n      }',
   ),
   edit(
     'a call evaluates its arguments right to left',
     'ops/eval.ts',
-    'const values = args.map((arg, i) =>\n        evalRead(arg, env, foreign, reads, opaque, edit && i === 0),\n      )',
+    'const values = args.map((arg, i) =>\n        evalRead(arg, env, foreign, reads, opaque, byRows && i === 0),\n      )',
     'const values = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads, opaque)).reverse()',
   ),
   edit(

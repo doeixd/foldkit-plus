@@ -195,6 +195,32 @@ export const readAt = (
   )
 }
 
+/**
+ * The list at `segments` as an operator that reads only positions takes it:
+ * its rows as they are stored, none of them read. Any other value is read whole.
+ */
+export const listAt = (
+  place: Option.Option<Place>,
+  held: unknown,
+  segments: ReadonlyArray<string>,
+): Read => {
+  const [name, ...rest] = segments
+  return Result.flatMap(opened(place, held), value =>
+    name === undefined
+      ? Array.isArray(value)
+        ? Result.succeed(value)
+        : normalize(value === 0 ? 0 : value)
+      : listAt(
+          Option.map(place, each => placeUnder(each, name)),
+          Option.getOrNull(ownOf(value, name)),
+          rest,
+        ),
+  )
+}
+
+/** One stored row of a list, read. */
+export const rowOf = (row: unknown): Read => normalize(row)
+
 // --- Writing ---
 
 /** What a write leaves at a place: a value, or the key left out (`Option.none()`). */

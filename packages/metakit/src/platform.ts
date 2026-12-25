@@ -370,12 +370,11 @@ export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Reado
 /** `first`, then the elements of `rest`, in a new array. */
 export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => splicedOf(rest, 0, 0, [first])
 
-/** The elements of `list` from index `from` up to `to` (its length where none), in a new array. */
+/** The elements of `list` from index `from` up to `to` (its length where none), in a new array, reading no other element. */
 export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.length): Array<A> => {
   const end = to < list.length ? to : list.length
   const start = max(0, from)
-  if (start >= end) return []
-  return splicedOf(splicedOf(list, end, list.length - end), 0, start)
+  return start >= end ? [] : filled(end - start, at => list[start + at]!)
 }
 
 /** The elements of `a`, then those of `b`, in a new array. */

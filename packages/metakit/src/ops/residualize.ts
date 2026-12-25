@@ -27,6 +27,7 @@ import {
   evalNode,
   keepsGivenOperand,
   matchArm,
+  readsRows,
   normalizeRead,
   type ForeignImplementations,
 } from './eval.js'
@@ -65,7 +66,7 @@ import {
   partialFoldCannotRefuse,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
+import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.js'
 import { reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -234,9 +235,14 @@ const runSpecialize = (
         }),
       Call: ({ op, args }) => {
         const visited = args.map(arg => visit(arg, env, activeFacts, inBranch))
-        const nextArgs = keepsGivenOperand(residual, op, args, visited)
-          ? [args[0]!, ...visited.slice(1)]
-          : visited
+        const list = readsRows(op, args)
+        const [first] = visited
+        const isKeptGiven =
+          (list !== undefined &&
+            first?._tag === 'Lit' &&
+            refusedForRow(env, list, first.value, reads)) ||
+          keepsGivenOperand(residual, op, args, visited)
+        const nextArgs = isKeptGiven ? [args[0]!, ...visited.slice(1)] : visited
         discardPendingTotals(trace)
         if (nullBesideUnrefused(residual, op, nextArgs)) {
           flushPendingTotals(trace)
@@ -354,6 +360,7 @@ const runSpecialize = (
               op,
               nextArgs.map(arg => arg.value),
               args,
+              reads,
             ),
           })
         }

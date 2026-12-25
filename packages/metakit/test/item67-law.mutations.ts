@@ -25,8 +25,8 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: '          ? [args[0]!, ...visited.slice(1)]',
-        replace: '          ? visited',
+        find: 'isKeptGiven ? [args[0]!, ...visited.slice(1)] : visited',
+        replace: 'visited',
       },
     ],
     // conformance.test.ts's `arr.with` case kills it too (a null written at a text element).

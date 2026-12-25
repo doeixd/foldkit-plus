@@ -108,11 +108,20 @@ export const partialRows = <T>(
   const sourceNode = Node.rowsSource(rows.over)
   const source = reader.judge(sourceNode, partialEnv)
   const outer = withoutEach(partialEnv, rows.binder)
-  const sourceValue = reader.known(source)
+  const found = reader.known(source)
+  // Evaluation refuses such a list only where the fold reads the row, so its rows are asked one by one.
+  const isRefusedForRow =
+    Node.RowsOver.$is('List')(rows.over) &&
+    Node.$is('Path')(sourceNode) &&
+    Option.exists(found, Node.isRefusal) &&
+    !Option.exists(lookup(sourceNode), Node.isRefusal)
+  const sourceValue = isRefusedForRow ? lookup(sourceNode) : found
   const kept = (dropBakedSource = false, lowerBound?: number): T =>
     reader.kept(
       rows,
-      dropBakedSource && Option.isSome(sourceValue) ? reader.judge(sourceNode, {}) : source,
+      (dropBakedSource || isRefusedForRow) && Option.isSome(sourceValue)
+        ? reader.judge(sourceNode, {})
+        : source,
       outer,
       lowerBound,
     )
@@ -208,6 +217,8 @@ export const partialRows = <T>(
         rows.fold.id === 'keep' ||
         rows.fold.id === 'patch' ||
         ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
+      // The rows of such a list are as they are held: only evaluation reads the one it gives.
+      if (isRefusedForRow && emitsRows) return keptOpen()
       if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
       return reader.value(readFoldResult(rows, combined))
     }

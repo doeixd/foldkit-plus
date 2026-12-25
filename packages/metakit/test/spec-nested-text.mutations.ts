@@ -8,8 +8,8 @@ export default [
   edit('overwrite a colliding key', "if (seen.has(name)) return Result.fail('colliding keys')", ''),
   edit(
     'normalize unread siblings',
-    'Result.flatMap(opened(place, held), value =>',
-    'Result.flatMap(Result.flatMap(opened(place, held), normalize), value =>',
+    'Result.flatMap(opened(place, held), value =>\n    name === undefined\n      ? normalize(',
+    'Result.flatMap(Result.flatMap(opened(place, held), normalize), value =>\n    name === undefined\n      ? normalize(',
   ),
   edit('leave keys raw', 'const name = formedText(key)', 'const name = key'),
   edit('split valid surrogate pairs', String.raw`\p{Surrogate}/gu`, String.raw`[\ud800-\udfff]/g`),

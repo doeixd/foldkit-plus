@@ -47,7 +47,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 9 }
+  const meta: PassMeta = { id, version: 10 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
@@ -97,7 +97,7 @@ const lowerMachineClientPass = lower<AnyMachine>(
   [heldOfMachine.meta],
 )
 const lowerMachineRequestPass = (() => {
-  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 6 }
+  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 7 }
   return Pass.sync<
     { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean },
     Module,
@@ -197,7 +197,7 @@ export const jsTarget = Target.make({
   },
   endings: { print: printModulePass },
   runtime: [
-    { entry: runtime, contract: 'metakit/lowered@27' },
+    { entry: runtime, contract: 'metakit/lowered@28' },
     { entry: structuredRuntime, contract: 'metakit/lowered-structured@4' },
   ],
 })

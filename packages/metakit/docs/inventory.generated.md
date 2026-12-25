@@ -452,6 +452,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readSegments` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |
+| `readsRows` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `refuseClaim` | const | formation rule: the judgement |
 | `residualizeNode` | const | boundary: reader |
