@@ -22,7 +22,8 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterAll, describe, expect, test, vi } from 'vitest'
 import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
-import { CUTOFF, kindOf, notesAtCutoff, problemsOf as docProblems } from '../design-docs-check.mjs'
+import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
+import { OLD_NOTES } from '../design-notes-before-rule-47.mjs'
 import { root, withAdded } from '../changed-projects.mjs'
 import {
   batches,
@@ -459,12 +460,9 @@ describe('the design-document lint (rule 47)', () => {
     expect(kindOf(`docs/design/metakit/decisions/${CUTOFF.row - 1}.md`)).toBeUndefined()
     expect(kindOf(`docs/design/metakit/workstreams/W12/item-${CUTOFF.item}.md`)).toBe('item')
     expect(kindOf(`docs/design/metakit/workstreams/W12/item-${CUTOFF.item - 1}.md`)).toBeUndefined()
-    // From a folder of the checkout too, as the commit gate asks.
-    const old = notesAtCutoff(import.meta.dirname)
-    expect(old).toContain('docs/design/metakit-journal-DESIGN.md')
-    expect(() => notesAtCutoff(import.meta.dirname, '0'.repeat(40))).toThrow(
-      'cannot list the notes',
-    )
+    expect(OLD_NOTES.size).toBe(168)
+    expect(kindOf('docs/design/metakit-journal-DESIGN.md')).toBeUndefined()
+    expect(kindOf('docs/design/metakit-construction-DESIGN.md')).toBe('note')
     expect(kindOf('docs/design/new-DESIGN.md', () => false)).toBe('note')
     expect(kindOf('docs/design/old-DESIGN.md', () => true)).toBeUndefined()
   })

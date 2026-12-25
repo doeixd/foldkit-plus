@@ -3,7 +3,7 @@
  * since that rule carry a *Seams* section and a decision line, and a design
  * note that has been reviewed links its review.
  *
- * Linted, by path (the cutoff is where rule 47 landed, commit `CUTOFF`):
+ * Linted, by path (the cutoff is where rule 47 landed):
  *
  * - a decision row `docs/design/metakit/decisions/<n>.md`, n >= 292: a Seams
  *   heading or bold lead, and a `## Decision` heading followed by its
@@ -11,7 +11,7 @@
  * - a W12 item `docs/design/metakit/workstreams/W12/item-<n>.md`, n >= 73: a
  *   Seams heading or lead, and a status line naming the row it was decided in
  *   (`Decided in [row 292]`);
- * - a design note `docs/design/*-DESIGN.md` that did not exist at `CUTOFF`: a
+ * - a design note `docs/design/*-DESIGN.md` not in `OLD_NOTES`: a
  *   Seams section, a `**Status**` line naming its decision row, and, where the
  *   note says it was reviewed, a link to the review.
  *
@@ -21,43 +21,23 @@
  *   node scripts/design-docs-check.mjs <path...>   lint these (others are ignored)
  *   node scripts/design-docs-check.mjs --all       lint every file the cutoff covers
  */
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { OLD_NOTES } from './design-notes-before-rule-47.mjs'
 import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
-/** Rule 47's commit, and the first row and W12 item written under it. */
-export const CUTOFF = { commit: '9af86bf2022ec1335fa494cf52f775d329ec9dd0', row: 292, item: 73 }
+/** The first row and W12 item written under rule 47. */
+export const CUTOFF = { row: 292, item: 73 }
 
 const decisionPath = /^docs\/design\/metakit\/decisions\/(\d+)\.md$/
 const itemPath = /^docs\/design\/metakit\/workstreams\/W12\/item-(\d+)\.md$/
 const notePath = /^docs\/design\/[^/]+-DESIGN\.md$/
 
-/**
- * The design notes that stood at `CUTOFF`, asked from `cwd`. The commit gate asks from a
- * tree inside the checkout, where git lists only that folder's files unless told otherwise.
- */
-export const notesAtCutoff = (cwd, commit = CUTOFF.commit) => {
-  const listed = spawnSync(
-    'git',
-    ['ls-tree', '--full-tree', '--name-only', `${commit}:docs/design`],
-    { cwd, encoding: 'utf8' },
-  )
-  const names = (listed.stdout ?? '').split('\n').filter(name => name !== '')
-  // With none listed every old note would count as new.
-  if (listed.status !== 0 || names.length === 0)
-    throw new Error(`design-docs: cannot list the notes at ${commit}: ${listed.stderr}`)
-  return new Set(names.map(name => `docs/design/${name}`))
-}
-
-let atCutoff
-const existedAtCutoff = path => (atCutoff ??= notesAtCutoff(root)).has(path)
-
 /** Which kind of design document a repo-relative path is, if the lint covers it. */
-export const kindOf = (path, isOld = existedAtCutoff) => {
+export const kindOf = (path, isOld = note => OLD_NOTES.has(note)) => {
   const decision = decisionPath.exec(path)
   if (decision !== null) return Number(decision[1]) >= CUTOFF.row ? 'decision' : undefined
   const item = itemPath.exec(path)

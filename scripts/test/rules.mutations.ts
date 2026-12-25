@@ -305,13 +305,8 @@ export default [
     tests,
   },
   {
-    name: 'the old design notes are looked for in the folder asked from',
-    edits: [{ file: docs, find: "'--full-tree', ", replace: '' }],
-    tests,
-  },
-  {
-    name: 'old design notes that cannot be listed are taken for new ones',
-    edits: [{ file: docs, find: 'listed.status !== 0 || names.length === 0', replace: 'false' }],
+    name: 'an old design note counts as a new one',
+    edits: [{ file: docs, find: 'OLD_NOTES.has(note)', replace: 'false' }],
     tests,
   },
   {
