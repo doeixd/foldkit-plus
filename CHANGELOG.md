@@ -34,6 +34,13 @@ version changed; `pnpm` skips versions already in the registry.
 
 - Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
 
+- `@doeixd/metakit`: decoded data and hand-written objects no longer pass for what `For`, `Kit` and `Machine.states` make. A symbol said what they were, and JSON decoded with symbol keys can hold one: a range written that way ran `0.5..3` as three positions.
+  - `For.count` and the rest take a source `For.range`, `For.table` or `For.fields` returned, `Kit.lookup` a table `Kit.table` returned, and `Machine.make` the states `Machine.states` returned. A spread or a copy throws. `Kit.isRef` and `Kit.hasReader` answer `false` for one, and an object that has a reference's parts no longer equals it.
+  - `Kit.carry` on a term, a path or a `For` source gives one that still works; it gave a copy that evaluation refused. It throws on a reference, an operator, a relation and the other values known by who they are.
+  - `For.table` and `Machine.states` keep a copy of what they are given, so a later change to it is not read.
+  - `foldkit-bundle` refuses a bundle whose `machine` is not one MetaKit made.
+  - Two copies of the package do not share these values, as they do not share terms. Load every entry from one version.
+
 - `@doeixd/metakit`: a machine knows where its children are placed, and a copy of it made by hand is refused. `Machine.compose` refused one lifted child under two names, and accepted `{ ...lifted }` under both, so one part of the state had two writers.
   - `Machine.compose`, `attach`, `lift`, `each`, `lazyChild`, a child in `Machine.states` and `mutantsOfMachine` throw for a machine or a lifted child that MetaKit did not return itself: a spread, a proxy, or `{ transitions }` written by hand. Give `Machine.make({ state, transitions })` instead.
   - `Machine.attach` refuses a child the machine already places at the same part, as `compose` does.

@@ -8,7 +8,7 @@ import { defineMessageUnion } from 'foldkit/message'
 import { Num, Ord, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Bundle, Link } from '../src/index.js'
 
 const CounterModel = Schema.Struct({ count: Schema.Number })
@@ -224,5 +224,23 @@ describe('placement machine lifting', () => {
       input: CounterMessage.Incremented({ by: 6 }),
     })
     expect(outerNext.nested.counter).toEqual({ count: 7 })
+  })
+
+  it('runs no function a value only holds under the mark of Machine.lift', () => {
+    const lift = vi.fn()
+    const mark = Symbol.for('metakit/Machine.lift')
+    for (const machine of [{ ...CounterMachine, [mark]: lift }, { ...CounterMachine }]) {
+      const Forged = Bundle.make('Forged', {
+        Model: CounterModel,
+        Message: CounterMessage,
+        init: () => ({ model: { count: 0 } }),
+        update: model => ({ model }),
+        machine,
+      })
+      expect(() => Forged.at(Link.field<ParentModel>()('counter', GotCounter))).toThrow(
+        "Forged: the bundle's machine is not one Machine.make",
+      )
+    }
+    expect(lift).not.toHaveBeenCalled()
   })
 })

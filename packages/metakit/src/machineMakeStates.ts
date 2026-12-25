@@ -31,6 +31,7 @@ import {
   type Machine,
   type Placement,
 } from './machineTypes.js'
+import { made } from './made.js'
 import { ownMachine } from './machineMade.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
@@ -289,8 +290,8 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
         if (conditions.length === 0) {
           return finish(
             builder.to(target, (env: Paths) => {
-              const made = outcome(env)
-              return 'writes' in made ? made.writes : made
+              const chosen = outcome(env)
+              return 'writes' in chosen ? chosen.writes : chosen
             }),
           )
         }
@@ -556,7 +557,13 @@ export const states = <const Spec extends StatesSpec>(
 ): States<
   { readonly [N in keyof Spec]: { readonly [F in keyof Spec[N]]: ShapeMember<Spec[N][F]> } },
   Spec
-> => ({
-  spec,
-  [lowerStates]: makeStates,
-})
+> =>
+  made('states', {
+    // What was declared: the caller's record may change after.
+    spec: Object.freeze(
+      Object.fromEntries(
+        Object.entries(spec).map(([name, members]) => [name, Object.freeze({ ...members })]),
+      ),
+    ),
+    [lowerStates]: makeStates,
+  })

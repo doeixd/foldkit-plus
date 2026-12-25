@@ -10,6 +10,7 @@ import type * as Submodel from 'foldkit/submodel'
 import * as Subscription from 'foldkit/subscription'
 import * as Update from 'foldkit/update'
 import type * as Machine from '@doeixd/metakit/machine'
+import { isMachine } from '@doeixd/metakit/machine'
 import type { AnyMessage, Link } from './link.js'
 import type { AnyMachine, BundleSpec, Helper, ResourceEntries } from './bundle.js'
 import { helpersFor, readsArgs } from './helpers.js'
@@ -17,6 +18,20 @@ import { keptDrawing } from './memo.js'
 
 const PlacedTypeId: unique symbol = Symbol.for('foldkit-bundle/Placed')
 const MACHINE_LIFT = Symbol.for('metakit/Machine.lift')
+
+/** A bundle's machine lifted to `path` by its own `lift`, once it is known to be a machine: what else holds a function under that symbol is not run. */
+const liftMachine = (name: string, machine: unknown, path: ReadonlyArray<string>): unknown => {
+  if (!isMachine(machine))
+    throw new Error(
+      `[foldkit-bundle] ${name}: the bundle's machine is not one Machine.make, Machine.compose or Machine.attach returned; give that very value, not a copy, and load every entry from one version of @doeixd/metakit`,
+    )
+  // cast: every machine has its lift under this symbol
+  return (
+    machine as unknown as {
+      readonly [MACHINE_LIFT]: (segments: ReadonlyArray<string>) => unknown
+    }
+  )[MACHINE_LIFT](path)
+}
 
 declare const NoViewTypeId: unique symbol
 
@@ -660,11 +675,7 @@ const placeErased = (bundle: ErasedSpec, link: ErasedLink, config: ErasedConfig 
     ...(bundle.machine === undefined
       ? {}
       : {
-          machine: (
-            bundle.machine as unknown as {
-              readonly [MACHINE_LIFT]: (segments: ReadonlyArray<string>) => unknown
-            }
-          )[MACHINE_LIFT](link.path),
+          machine: liftMachine(bundle.name, bundle.machine, link.path),
         }),
   }
 }

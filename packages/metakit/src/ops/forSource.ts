@@ -8,6 +8,7 @@
 import { Option, SchemaAST } from 'effect'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import { ForOriginSource, type ForCombination } from '../forOrigin.js'
+import { isAuthentic, made } from '../made.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr, Read } from '../path.js'
@@ -16,9 +17,9 @@ import * as ArrIndex from './arrIndex.js'
 import { isExpr } from './core.js'
 import { mayReadNone } from '../readsNone.js'
 
-export const ForRangeTypeId: unique symbol = Symbol.for('metakit/ForRange')
-export const ForFieldsTypeId: unique symbol = Symbol.for('metakit/ForFields')
-export const ForTableTypeId: unique symbol = Symbol.for('metakit/ForTable')
+export const ForRangeTypeId: unique symbol = Symbol('metakit/ForRange')
+export const ForFieldsTypeId: unique symbol = Symbol('metakit/ForFields')
+export const ForTableTypeId: unique symbol = Symbol('metakit/ForTable')
 
 /** A constant table with the name the printer gives it, built by `For.table`. */
 export interface ForTable<T extends ReadonlyArray<unknown>> {
@@ -174,15 +175,15 @@ type StructPath<P> =
     : never
 
 const isForRange = (value: unknown): value is ForRange<number, number> =>
-  typeof value === 'object' && value !== null && ForRangeTypeId in value
+  isAuthentic('for-range', value)
 
 const isForFields = (
   value: unknown,
 ): value is ForFields<unknown, Readonly<Record<string, unknown>>> =>
-  typeof value === 'object' && value !== null && ForFieldsTypeId in value
+  isAuthentic('for-fields', value)
 
 const isForTable = (value: unknown): value is ForTable<ReadonlyArray<unknown>> =>
-  typeof value === 'object' && value !== null && ForTableTypeId in value
+  isAuthentic('for-table', value)
 
 /**
  * Static inclusive integer range `[start, end]`, matching Effect's
@@ -208,7 +209,7 @@ export const range = <const Start extends number, const End extends number>(
       `[metakit] For.range: range ${start}..${end} has ${length} elements, exceeding the ${DEFAULT_LIMITS.maxNodes}-node limit`,
     )
   }
-  return Object.freeze({ [ForRangeTypeId]: true as const, start, end })
+  return made('for-range', { [ForRangeTypeId]: true as const, start, end })
 }
 
 /**
@@ -221,7 +222,9 @@ export const table = <const T extends ReadonlyArray<unknown>>(
   values: T,
 ): ForTable<T> => {
   if (name.trim().length === 0) throw new Error('[metakit] For.table: the name must not be empty')
-  return Object.freeze({ [ForTableTypeId]: true as const, name, values })
+  // cast: the same elements in the same places, in a list the caller cannot change
+  const held = Object.freeze([...values]) as unknown as T
+  return made('for-table', { [ForTableTypeId]: true as const, name, values: held })
 }
 
 /**
@@ -258,12 +261,14 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
     if (typeof prop.name !== 'string') continue
     const childAst = Option.some(prop.type)
     const childPath = Path.compose(path, Path.field(prop.name, childAst))
-    entries.push({
-      name: prop.name,
-      each: Path.reroot<never, unknown>(childPath, childAst),
-    })
+    entries.push(
+      Object.freeze({
+        name: prop.name,
+        each: Path.reroot<never, unknown>(childPath, childAst),
+      }),
+    )
   }
-  const result: ForFields<never, Readonly<Record<string, unknown>>> = Object.freeze({
+  const result: ForFields<never, Readonly<Record<string, unknown>>> = made('for-fields', {
     // cast: phantom brand carrying Env and A only at the type level
     [ForFieldsTypeId]: undefined as never,
     path,
@@ -380,6 +385,6 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
     }
   }
   throw new Error(
-    `[metakit] For.${combination}: unsupported source; expected a constant array, For.table, a fixed Schema.Tuple path, For.range, or For.fields`,
+    `[metakit] For.${combination}: unsupported source; expected a constant array, For.table, a fixed Schema.Tuple path, For.range, or For.fields, the last three made by this copy of MetaKit and given as they were returned`,
   )
 }

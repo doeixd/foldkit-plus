@@ -542,6 +542,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
       },
+      {
+        version: '51',
+        hash: '5f824884aa5aca32ca8fb87afc0a9c7fe14c8de232cf847d1dd51ecfaf80978d',
+        unchanged:
+          'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
+      },
     ],
   },
   {
@@ -1759,6 +1765,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@27 1',
         hash: '681a7a6f5fb5bf135c5aa4dd603d6b5216a4a29846454d439813b5bf84c38319',
       },
+      {
+        version: '+prove@27 1',
+        hash: 'aea4043d6ce5c841631fd6711c6f5d0293d06907ef775d329cfdf1dc10e4bc66',
+        unchanged:
+          'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
+      },
     ],
   },
   {
@@ -2552,6 +2564,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '11716cacad3e8c53df276e50460e250870184b891e2a0ee001362f4b7a7a41d3',
         unchanged:
           'a machine and a lifted child are recorded as made with their placements (machineMade.ts), and a copy of one is refused where it is placed: a term, a step and a proof of what is taken read as they did',
+      },
+      {
+        version: '2,9,2,6,2 metakit/lowered@27 metakit/lowered-structured@4 7',
+        hash: 'e59e9eb8832f4a2ed92aeb7a7430d5498ab208e96abd6e18a5a02b426d0eddb1',
+        unchanged:
+          'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
     ],
   },
@@ -3421,6 +3439,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f3e4a6eb29ba63676253419428f60c02e40d5e83b6aeed40950ea0a412cdcedd',
         unchanged:
           'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which values a proof covers, which no pass asks.',
+      },
+      {
+        version: '2,2 2 10',
+        hash: '2722c2cbc4c712d9a2036a27e0058710649f403938b9429c7d7ab1c8293a784c',
+        unchanged:
+          'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
     ],
   },
@@ -4655,6 +4679,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ea69bf34416f5bec6b33071ccb92d54b950b45896e5f4fc7adb0bab55fc601a2',
         unchanged:
           'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
+      },
+      {
+        version: '2',
+        hash: 'fc29a4720730feb69a49dfb21117c9c1ae738a01611b45ae595657a461e070e2',
+        unchanged:
+          'what For, Kit and Machine.states made is asked of the record and not of a mark (#958), and For.table holds a copy of its list: what is taken reads as it did',
       },
     ],
   },

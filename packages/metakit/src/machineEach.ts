@@ -438,5 +438,5 @@ export const eachAt = <
       ]),
     ) as EachLifted<Outer, K, unknown, Transitions>['transitions'],
   }
-  return madeLifted(lifted, placement)
+  return madeLifted(lifted, [placement])
 }

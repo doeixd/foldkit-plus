@@ -5,10 +5,10 @@
  * that value never bundle its reader.
  */
 import { Option } from 'effect'
-import { copied } from './copiedWith.js'
-import { isTransition, noted } from './transitionMade.js'
+import { copiedAs } from './carriedCopy.js'
+import { isAuthentic, made } from './made.js'
 
-export const CarrierTypeId: unique symbol = Symbol.for('metakit/kit/Carrier') // global: shared across copies so carried types align
+export const CarrierTypeId: unique symbol = Symbol('metakit/kit/Carrier')
 
 /**
  * A typed symbol slot naming a reader capability `R` that a definition value
@@ -28,6 +28,12 @@ export type Carried<V, Id extends string, R> = V & {
 
 /** Extract the reader type `R` from a `ReaderSlot`. */
 export type ReaderOf<S> = S extends ReaderSlot<string, infer R> ? R : never
+
+/** What `carry` puts under a slot's symbol, recorded as its own: the reader, and the slot it is for. */
+interface Cell {
+  readonly symbol: symbol
+  readonly reader: unknown
+}
 
 const symbolOf = (id: string): symbol => Symbol.for(`metakit/carrier:${id}`)
 
@@ -66,6 +72,8 @@ const taken = (
  * Return a frozen shallow copy of `value` carrying `reader` under `slot` as a
  * non-enumerable symbol property. Preserves `value`'s prototype, properties, and
  * any previously carried slots; throws if `slot` is already carried on `value`.
+ * A term, a path, a transition, a machine and a source of `For` are still that.
+ * What is known by who it is (a reference, an operator, a relation) throws.
  */
 export const carry = <V extends object, Id extends string, R>(
   value: V,
@@ -79,29 +87,35 @@ export const carry = <V extends object, Id extends string, R>(
   if (Object.hasOwn(value, symbol)) {
     throw new Error(`[metakit/kit] carry: slot "${id}" is already carried on this value`)
   }
-  const carried = Object.defineProperty({}, symbol, { value: reader })
-  // A transition that carries a reader is still one.
-  const copy = isTransition(value) ? noted(value, carried) : copied(value, carried)
+  const cell: Cell = made('carried', { symbol, reader })
+  const copy = copiedAs(`carry("${id}")`, value, Object.defineProperty({}, symbol, { value: cell }))
   // cast: the slot was just written
   return copy as Carried<V, Id, R>
+}
+
+/** What `value` holds under `slot`, where `carry` put it there: a mark under the slot's symbol is a claim any code or data can make. */
+const cellOf = (value: unknown, slot: ReaderSlot<string, unknown>): Cell | undefined => {
+  const { symbol } = taken(slot)
+  if (typeof value !== 'object' || value === null || !Object.hasOwn(value, symbol)) return undefined
+  // cast: what a slot holds is a cell, which the record then says
+  const cell = Reflect.get(value, symbol) as Cell
+  return isAuthentic('carried', cell) && cell.symbol === symbol ? cell : undefined
 }
 
 /** True when `value` carries a reader for `slot`. */
 export const hasReader = <Id extends string, R>(
   value: unknown,
   slot: ReaderSlot<Id, R>,
-): value is Carried<unknown, Id, R> =>
-  typeof value === 'object' && value !== null && Object.hasOwn(value, taken(slot).symbol)
+): value is Carried<unknown, Id, R> => cellOf(value, slot) !== undefined
 
 /** Read the carried reader for `slot` from `value`, or `Option.none()` when absent. */
 export const findReader = <Id extends string, R>(
   value: unknown,
   slot: ReaderSlot<Id, R>,
 ): Option.Option<R> => {
-  const { symbol } = taken(slot)
-  return typeof value === 'object' && value !== null && Object.hasOwn(value, symbol)
-    ? Option.some(Reflect.get(value, symbol) as R)
-    : Option.none()
+  const cell = cellOf(value, slot)
+  // cast: the slot's type names the reader `carry` was given for it
+  return cell === undefined ? Option.none() : Option.some(cell.reader as R)
 }
 
 /**

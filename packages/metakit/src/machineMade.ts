@@ -30,9 +30,12 @@ export const madeMachine = <M extends Part>(
   return made('machine', machine)
 }
 
-/** The transitions of a child lifted to `placement`, recorded in the same way. */
-export const madeLifted = <L extends Part>(lifted: L, placement: Placement): L & Authentic<L> => {
-  place(lifted, [placement])
+/** The transitions of a child lifted to `places`, recorded in the same way. */
+export const madeLifted = <L extends Part>(
+  lifted: L,
+  places: ReadonlyArray<Placement>,
+): L & Authentic<L> => {
+  place(lifted, places)
   return made('lifted', lifted)
 }
 

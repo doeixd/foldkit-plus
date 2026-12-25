@@ -113,9 +113,9 @@ const NAMED: Readonly<Record<string, string>> = {
     'sealStage made stage',
     'sealValue made admission-value',
   ]),
-  ...of('kitCarrier.ts', 'a carried reader is a note beside the parts', [
+  ...of('carriedCopy.ts', 'a carried reader is a note beside the parts', [
     'import noted',
-    'carry noted',
+    'again noted',
   ]),
   ...of(
     'passes/frontDefinition.ts',
@@ -159,6 +159,7 @@ const COPIED: Readonly<Record<string, string>> = {
   'sqlParameters.ts#copied': HELD,
   'journalRedactNormalize.ts#normalizeRecordFields': HELD,
   'copiedWith.ts#openCopy': 'the one copy of any value; a transition stays one by `madeLike`',
+  'carriedCopy.ts#pathWith': 'a path, which is read through a proxy',
 }
 
 /** The functions that make a transition or an obligation, by the module that declares them. */
@@ -189,6 +190,13 @@ const OTHER_KINDS: ReadonlySet<string> = new Set([
   'policy',
   'machine',
   'lifted',
+  'states',
+  'for-range',
+  'for-fields',
+  'for-table',
+  'ref',
+  'ref-table',
+  'carried',
 ] satisfies Array<MadeKind>)
 
 const relative = (file: ts.SourceFile): string | undefined =>

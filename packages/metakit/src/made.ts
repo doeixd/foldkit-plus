@@ -34,6 +34,13 @@ export type MadeKind =
   | 'stage'
   | 'machine'
   | 'lifted'
+  | 'states'
+  | 'for-range'
+  | 'for-fields'
+  | 'for-table'
+  | 'ref'
+  | 'ref-table'
+  | 'carried'
 
 /** A constructor that gives back the object it is handed, so that a class under it writes its private field on that object. */
 class Handed {

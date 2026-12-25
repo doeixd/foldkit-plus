@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/placed.ts',
-        find: '    ...(bundle.machine === undefined\n      ? {}\n      : {\n          machine: (\n            bundle.machine as unknown as {\n              readonly [MACHINE_LIFT]: (segments: ReadonlyArray<string>) => unknown\n            }\n          )[MACHINE_LIFT](link.path),\n        }),',
+        find: '    ...(bundle.machine === undefined\n      ? {}\n      : {\n          machine: liftMachine(bundle.name, bundle.machine, link.path),\n        }),',
         replace: '',
       },
     ],
@@ -45,9 +45,16 @@ export default [
     edits: [
       {
         file: '../src/placed.ts',
-        find: '          )[MACHINE_LIFT](link.path),',
-        replace: '          )[MACHINE_LIFT]([]),',
+        find: '  )[MACHINE_LIFT](path)',
+        replace: '  )[MACHINE_LIFT]([])',
       },
+    ],
+    tests,
+  },
+  {
+    name: 'placement runs what a mark holds',
+    edits: [
+      { file: '../src/placed.ts', find: '  if (!isMachine(machine))', replace: '  if (false)' },
     ],
     tests,
   },

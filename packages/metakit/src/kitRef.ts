@@ -10,10 +10,11 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, PrimaryKey } from 'effect'
 import type { AddressText } from './address.js'
+import { authentic, isAuthentic, made } from './made.js'
 
-export const RefTypeId: unique symbol = Symbol.for('metakit/kit/Ref') // global: a ref built by one copy of the package is recognised by another through this shared key
+export const RefTypeId: unique symbol = Symbol('metakit/kit/Ref')
 const RefToken: unique symbol = Symbol('metakit/kit/Ref.token')
-const RefTableTypeId: unique symbol = Symbol.for('metakit/kit/RefTable') // global: same reason as RefTypeId
+const RefTableTypeId: unique symbol = Symbol('metakit/kit/RefTable')
 const RefTableMap: unique symbol = Symbol('metakit/kit/RefTable.map')
 
 const RESERVED_REF_NAMES = new Set(['__proto__', 'constructor', 'prototype', 'then'])
@@ -87,7 +88,10 @@ const refProto = /*#__PURE__*/ (() => ({
   },
   [Equal.symbol](this: RefInternal, that: unknown): boolean {
     return (
-      isRef(that) && this[RefToken] === (that as RefInternal)[RefToken] && this.name === that.name
+      isRef(this) &&
+      isRef(that) &&
+      this[RefToken] === (that as RefInternal)[RefToken] &&
+      this.name === that.name
     )
   },
   [Hash.symbol](this: RefInternal): number {
@@ -107,9 +111,8 @@ const refProto = /*#__PURE__*/ (() => ({
   },
 }))()
 
-/** True when `value` is a `Ref` created by `Kit.refs`. */
-export const isRef = (value: unknown): value is AnyRef =>
-  typeof value === 'object' && value !== null && RefTypeId in value
+/** True when `value` is a `Ref` that `Kit.refs` of this copy of MetaKit made, not a copy of one. */
+export const isRef = (value: unknown): value is AnyRef => isAuthentic('ref', value)
 
 const addressTextOf = (owner: string, name: string): AddressText =>
   // cast: canonical JSON of `[owner, name]` is byte-identical to `Address.text(Address.make(Address.define(owner, name)))`.
@@ -128,7 +131,8 @@ const makeRef = <Owner extends string, Name extends string, Def>(
     writable: false,
     configurable: false,
   })
-  return Object.freeze(
+  return made(
+    'ref',
     Object.assign(ref, {
       // cast: phantom brand present only in the type.
       [RefTypeId]: undefined as never,
@@ -176,6 +180,11 @@ export const refs = <
 export const has = <R extends AnyRefs>(collection: R, ref: unknown): ref is RefOf<R> =>
   isRef(ref) && Object.hasOwn(collection, ref.name) && collection[ref.name] === ref
 
+const notMember = (who: string, ref: unknown): Error =>
+  new Error(
+    `[metakit/kit] ${who}: the ref "${isRef(ref) ? `${ref.owner}.${ref.name}` : String(ref)}" is not a member of this definition; take it from the one you pass`,
+  )
+
 /**
  * Verify by identity that `ref` belongs to `collection` and return it narrowed.
  * Throws loudly for a ref from another collection or a forged object.
@@ -190,13 +199,7 @@ export const resolve = <
   ref: T,
   who = 'Kit.resolve',
 ): T => {
-  if (!has(collection, ref)) {
-    const raw: unknown = ref
-    const label = isRef(raw) ? `${raw.owner}.${raw.name}` : String(raw)
-    throw new Error(
-      `[metakit/kit] ${who}: the ref "${label}" is not a member of this definition; take it from the one you pass`,
-    )
-  }
+  if (!has(collection, ref)) throw notMember(who, ref)
   return ref
 }
 
@@ -280,7 +283,7 @@ export const table = <
     writable: false,
     configurable: false,
   })
-  return Object.freeze(out) as RefTable<R, TableValues<R, Entries>>
+  return made('ref-table', out) as RefTable<R, TableValues<R, Entries>>
 }
 
 /** Look up `ref` in an exhaustive `RefTable`, verifying identity and narrowing the return type to `ref`'s entry. */
@@ -292,7 +295,12 @@ export const lookup = <
   refTable: RefTable<R, Values>,
   ref: T,
 ): Values[T['name']] => {
-  const verified = resolve(refTable.refs, ref, 'Kit.lookup')
-  const map = (refTable as RefTableInternal<R, Values>)[RefTableMap]
-  return map.get(verified) as Values[T['name']]
+  const held = authentic(
+    'ref-table',
+    refTable as RefTableInternal<R, Values>,
+    '[metakit/kit] Kit.lookup: the table is not one Kit.table of this copy of MetaKit made; give the very value it returned',
+  )[RefTableMap]
+  // The table's own references: the collection it was made over may be a record that changed.
+  if (!held.has(ref)) throw notMember('Kit.lookup', ref)
+  return held.get(ref) as Values[T['name']]
 }

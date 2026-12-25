@@ -93,12 +93,7 @@ export default [
     name: 'a term a front rewrote is a copy nobody made',
   },
   {
-    ...each(
-      '',
-      'kitCarrier',
-      'isTransition(value) ? noted(value, carried) : copied(value, carried)',
-      'copied(value, carried)',
-    ),
+    ...each('', 'carriedCopy', '  transition: noted,\n', '  transition: copied,\n'),
     name: 'what carries a reader is a copy nobody made',
   },
   each(

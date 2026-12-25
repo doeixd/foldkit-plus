@@ -7,6 +7,7 @@
  */
 import { Option, Pipeable, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { authentic } from './made.js'
 import * as Node from './node.js'
 import {
   armOf,
@@ -52,7 +53,7 @@ import { discriminantOf } from './unionDiscriminant.js'
 import { impossibleInState } from './variantWrite.js'
 import { plainHeld } from './writeHoldRun.js'
 
-const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // Bundle can lift machines from both copies without importing the runtime. The same key resolves to a separate method slot on each copy's prototype.
+const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // foldkit-bundle calls it on a machine it asked about (`isMachine`), so a page that lifts none loads no lift.
 
 const machineProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
@@ -130,8 +131,14 @@ export function make(
       }
     | StatesConfig,
 ): Machine<unknown, Readonly<Record<string, unknown>>> {
+  if (!('states' in config)) return makeOver(config)
   // The states carry their own lowering, so a machine of a given state imports none of it.
-  return 'states' in config ? config.states[lowerStates](config, makeOver) : makeOver(config)
+  authentic(
+    'states',
+    config.states,
+    '[metakit] Machine.make: the states are not what Machine.states of this copy of MetaKit gave; declare them with Machine.states({ … }) and give the very value it returned',
+  )
+  return config.states[lowerStates](config, makeOver)
 }
 
 interface ArmShape {
@@ -973,7 +980,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
       }),
     ) as Lifted<Outer, Transitions>['transitions'],
   }
-  return madeLifted(result, placement)
+  return madeLifted(result, [placement])
 }
 
 type Parts<State> = Readonly<

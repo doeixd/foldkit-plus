@@ -715,6 +715,7 @@ export const roles = {
   'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
   'callerView.ts': 'shared',
+  'carriedCopy.ts': 'value',
   'copiedWith.ts': 'value',
   // The member a case of a tag selects, for the decoders and `readBy`.
   'caseNarrowing.ts': 'value',

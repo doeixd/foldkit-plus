@@ -63,7 +63,7 @@ export default [
   each(
     'a lifted child is recorded without its placement',
     'machineMade',
-    '  place(lifted, [placement])\n',
+    '  place(lifted, places)\n',
     '',
   ),
   each('the arms of a machine take another', 'machineMade', '  freeze(part.transitions)\n', ''),

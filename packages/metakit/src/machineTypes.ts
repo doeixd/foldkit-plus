@@ -169,10 +169,9 @@ export const placed = <T extends object>(
 
 /**
  * The key under which `Machine.states` keeps the lowering of its states, which
- * `Machine.make` calls: a machine of a given state imports none of it. The
- * same key on each copy of the package, so either copy's `make` reads it.
+ * `Machine.make` calls: a machine of a given state imports none of it.
  */
-export const lowerStates: unique symbol = /*#__PURE__*/ Symbol.for('metakit/Machine.states')
+export const lowerStates: unique symbol = /*#__PURE__*/ Symbol('metakit/Machine.states')
 
 /** A frozen copy of `transition` recording the states whose running work it answers. */
 export const asAnswer = <T extends object>(

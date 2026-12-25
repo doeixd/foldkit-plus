@@ -21,11 +21,11 @@ import * as Operation from '@doeixd/metakit/operation'
  * Why a mark on data decides nothing. `types`: only the type checker reads it.
  * `tool`: Node or the build plugin reads it, off a function. `refusal`: it
  * words a refusal. `function`: it is read to reach a function beside it, which
- * data cannot hold; code that builds such an object by hand still can, which is
- * row 305's to close. `made`: it is read only off a value this copy is known to
- * have made. `open`: it still decides (`known`).
+ * data cannot hold, off a fold this copy is known to have made. `made`: it is
+ * read only off a value this copy is known to have made. There is no verdict for
+ * a mark that decides: a value that is believed is recorded (`made.ts`).
  */
-type Verdict = 'types' | 'tool' | 'refusal' | 'function' | 'made' | 'open'
+type Verdict = 'types' | 'tool' | 'refusal' | 'function' | 'made'
 
 const marks: Readonly<Record<string, Verdict>> = {
   '@doeixd/metakit/Compiled': 'tool',
@@ -35,12 +35,8 @@ const marks: Readonly<Record<string, Verdict>> = {
   '@doeixd/metakit/pass/Annotated': 'types',
   'metakit/Expr': 'refusal',
   'metakit/Fn': 'types',
-  'metakit/ForFields': 'open',
-  'metakit/ForRange': 'open',
-  'metakit/ForTable': 'open',
   'metakit/Kept': 'types',
-  'metakit/Machine.lift': 'function',
-  'metakit/Machine.states': 'function',
+  'metakit/Machine.lift': 'made',
   'metakit/Operation': 'types',
   'metakit/Path': 'refusal',
   'metakit/Path.holdsOption': 'made',
@@ -48,23 +44,11 @@ const marks: Readonly<Record<string, Verdict>> = {
   'metakit/Path.underOption': 'made',
   'metakit/Rec.schemas': 'made',
   'metakit/Relation': 'types',
-  'metakit/carrier:${id}': 'open',
+  'metakit/carrier:${id}': 'made',
   'metakit/eachGuard': 'function',
   'metakit/eachPatch': 'function',
   'metakit/eachRow': 'function',
-  'metakit/kit/Carrier': 'types',
-  'metakit/kit/Ref': 'open',
-  'metakit/kit/RefTable': 'types',
   'nodejs.util.inspect.custom': 'tool',
-}
-
-/** The readers an `open` mark still decides something for, until row 305's first build. The list may only shrink. */
-const known: Readonly<Record<string, ReadonlyArray<string>>> = {
-  'metakit/ForFields': ['a source of For'],
-  'metakit/ForRange': ['a source of For'],
-  'metakit/ForTable': ['a source of For'],
-  'metakit/carrier:${id}': ['a carried reader'],
-  'metakit/kit/Ref': ['a reference'],
 }
 
 /** A name read from a wire: it only steps to a symbol key the receiver's own Schema declares. */
@@ -110,7 +94,6 @@ const Bag = Schema.StructWithRest(Schema.Struct({}), [
 ])
 const stranger = 'nobody/knows'
 const Slot = Kit.readerSlot<() => string>()('slot')
-const slotMark = 'metakit/carrier:slot'
 
 /** A value a sender wrote, carrying `name` beside every field a reader of some mark looks for. */
 const sent = (name: string, payload: unknown): object =>
@@ -248,11 +231,6 @@ const answer = (read: (value: object) => unknown, name: string, payload: unknown
 }
 
 describe('a registered symbol', () => {
-  it('is `open` in its row exactly where a reader is known to heed it', () => {
-    const open = Object.keys(marks).filter(name => marks[name] === 'open')
-    expect(Object.keys(known)).toEqual(open)
-  })
-
   it('has a row for each name the source registers, and no other', () => {
     expect([...new Set(registered())].sort()).toEqual([...Object.keys(marks), fromWire].sort())
   })
@@ -269,7 +247,7 @@ describe('a registered symbol', () => {
           }),
         )
         .map(([reader]) => reader)
-      expect(decided).toEqual(known[name === slotMark ? 'metakit/carrier:${id}' : name] ?? [])
+      expect(decided).toEqual([])
     },
   )
 

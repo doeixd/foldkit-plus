@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/kitRef.ts',
-        find: '      isRef(that) && this[RefToken] === (that as RefInternal)[RefToken] && this.name === that.name',
-        replace: '      isRef(that) && this.owner === that.owner && this.name === that.name',
+        find: '      this[RefToken] === (that as RefInternal)[RefToken] &&',
+        replace: '      this.owner === that.owner &&',
       },
     ],
     tests: kitTests,
@@ -110,9 +110,9 @@ export default [
     name: 'carry drops previously carried symbol slots when composing a second slot',
     edits: [
       {
-        file: '../src/kitCarrier.ts',
-        find: ': copied(value, carried)',
-        replace: ': copied({ ...value, [CarrierTypeId]: undefined }, carried)',
+        file: '../src/carriedCopy.ts',
+        find: '  if (kind === undefined) return copied(value, own)',
+        replace: '  if (kind === undefined) return copied({ ...value }, own)',
       },
     ],
     tests: kitTests,

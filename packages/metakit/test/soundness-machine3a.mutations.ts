@@ -181,7 +181,7 @@ export default [
     edits: [
       {
         file: machineEach,
-        find: '  return madeLifted(lifted, placement)',
+        find: '  return madeLifted(lifted, [placement])',
         replace: '  return lifted',
       },
     ],
