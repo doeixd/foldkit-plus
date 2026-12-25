@@ -33,7 +33,7 @@ export default [
   one(
     'an unknown rule is taken as it is',
     'listedChecks.ts',
-    "      entryOf(ruleKinds, copy._tag, 'rule of a check', [...at, 'rules', index, '_tag'])\n",
+    "      entryOf(ruleKinds, copy._tag, 'rule of a check', [...place, '_tag'])\n",
     '',
   ),
   one(

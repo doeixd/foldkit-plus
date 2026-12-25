@@ -17,8 +17,9 @@ import { interfaceOfAst } from './schemaInterface.js'
 import { ownTransition } from './transitionMade.js'
 import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
-import type { Check, Rule } from './valueCheck.js'
+import { portableCheck, type Check } from './valueCheck.js'
 import { describeHoldPlan, type WriteHolds } from './writeHolds.js'
+import { writeCheck } from './writtenCheck.js'
 
 /** One expression of a transition, labelled as a report names it (`when`, `write:count`, `emit:Tag:field`). */
 export interface TransitionPart {
@@ -86,103 +87,44 @@ const schemaPayload = (schema: Option.Option<Schema.Top>, where: string) =>
     onSome: known => interfaceOfAst(known.ast, where),
   })
 
-const hashableNumber = (n: number): Hashable =>
-  Object.is(n, -0) ? { _t: 'num', v: '-0' } : Number.isFinite(n) ? n : { _t: 'num', v: String(n) }
-
-const hashableLiteral = (
-  value: string | number | boolean | bigint | null | undefined,
-): Hashable => {
-  if (value === undefined) return { _t: 'undefined' }
-  if (typeof value === 'bigint') return { _t: 'bigint', v: value.toString() }
-  if (typeof value === 'number') return hashableNumber(value)
-  return value
-}
-
-const hashableRule = (rule: Rule): Hashable => {
-  switch (rule._tag) {
-    case 'Finite':
-    case 'Int':
-    case 'NoNul':
-      return { _tag: rule._tag }
-    case 'Min':
-    case 'Max':
-      return { _tag: rule._tag, bound: hashableNumber(rule.bound), exclusive: rule.exclusive }
-    case 'MinLength':
-    case 'MaxLength':
-      return { _tag: rule._tag, length: hashableNumber(rule.length) }
-    case 'Pattern':
-      return { _tag: rule._tag, source: rule.source, flags: rule.flags }
-    default:
-      return rule satisfies never
-  }
-}
-
-/** Lossless canonical hash representation of a recorded `Check`; fails with `Unhashable` on `Tested`. */
-const hashableCheck = (check: Check, where: string): Effect.Effect<Hashable, Unhashable> => {
+/** The places in `check`, itself at `at`, of a `Tested`, which has no plain form. */
+const testedIn = (check: Check, at: string): ReadonlyArray<string> => {
   switch (check._tag) {
+    case 'Struct':
+      return check.fields.flatMap(field => testedIn(field.check, `${at}.${field.name}`))
+    case 'List':
+      return [
+        ...check.elements.flatMap((element, i) => testedIn(element.check, `${at}[${i}]`)),
+        ...check.rest.flatMap((each, i) => testedIn(each, `${at}[...${i}]`)),
+      ]
+    case 'Union':
+      return check.members.flatMap((member, i) => testedIn(member, `${at}|${i}`))
+    case 'Option':
+      return testedIn(check.value, `${at}.value`)
+    case 'Set':
+      return testedIn(check.element, `${at}.element`)
+    case 'Tested':
+      return [at]
     case 'Anything':
-      return Effect.succeed({ _tag: 'Anything' })
     case 'Literals':
-      return Effect.succeed({ _tag: 'Literals', values: check.values.map(hashableLiteral) })
     case 'Number':
     case 'Text':
-      return Effect.succeed({ _tag: check._tag, rules: check.rules.map(hashableRule) })
-    case 'Struct':
-      return Effect.map(
-        Effect.forEach(check.fields, field =>
-          Effect.map(hashableCheck(field.check, `${where}.${field.name}`), inner => ({
-            name: field.name,
-            optional: field.optional,
-            check: inner,
-          })),
-        ),
-        fields => ({ _tag: 'Struct', fields }),
-      )
-    case 'List':
-      return Effect.all({
-        elements: Effect.forEach(check.elements, (el, i) =>
-          Effect.map(hashableCheck(el.check, `${where}[${i}]`), inner => ({
-            optional: el.optional,
-            check: inner,
-          })),
-        ),
-        rest: Effect.forEach(check.rest, (r, i) => hashableCheck(r, `${where}[...${i}]`)),
-      }).pipe(
-        Effect.map(({ elements, rest }) => ({
-          _tag: 'List',
-          ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
-          ...(check.selected === undefined ? {} : { selected: check.selected }),
-          elements,
-          rest,
-          rules: check.rules.map(hashableRule),
-        })),
-      )
-    case 'Union':
-      return Effect.map(
-        Effect.forEach(check.members, (m, i) => hashableCheck(m, `${where}|${i}`)),
-        members => ({ _tag: 'Union', members }),
-      )
-    case 'Option':
-      return Effect.map(hashableCheck(check.value, `${where}.value`), value => ({
-        _tag: 'Option',
-        value,
-      }))
-    case 'Set':
-      return Effect.map(hashableCheck(check.element, `${where}.element`), element => ({
-        _tag: 'Set',
-        element,
-      }))
-    case 'Tested':
-      return Effect.fail(
-        new Unhashable({
-          reason: 'unidentified',
-          detail: `recorded admission check at ${where} has no hashable plain-data form`,
-        }),
-      )
-    default:
-      return check satisfies never
+      return []
   }
 }
+
+/** A recorded check in the form text carries (`writeCheck`); fails with `Unhashable`, naming the place, where it holds a `Tested`. */
+const hashableCheck = (check: Check, where: string): Effect.Effect<Hashable, Unhashable> =>
+  Option.match(portableCheck(check), {
+    onSome: portable => Effect.succeed(writeCheck(portable)),
+    onNone: () =>
+      Effect.fail(
+        new Unhashable({
+          reason: 'unidentified',
+          detail: `recorded admission check at ${testedIn(check, where).join(', ')} has no hashable plain-data form`,
+        }),
+      ),
+  })
 
 /**
  * What a transition's executable hash reads: its terms, every Schema its

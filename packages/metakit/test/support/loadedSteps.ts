@@ -21,7 +21,9 @@ export const loadedFrom = async <S, I, E, P>(
   )
   return Result.isFailure(written)
     ? Option.none()
-    : Result.getSuccess(Interpreter.load(structuredClone(written.success), Object.values(coreOps)))
+    : Result.getSuccess(
+        Interpreter.load(JSON.parse(JSON.stringify(written.success)), Object.values(coreOps)),
+      )
 }
 
 /** `transition` loaded and assembled beside the Schemas it was made of, with its `ensures`, which no page is sent. */

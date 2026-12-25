@@ -24,24 +24,28 @@ import { wrap } from './ops/core.js'
 import { isLiteralPrefix } from './pathSegments.js'
 import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
 import { produced } from './transitionRecorded.js'
-import type { PortableCheck } from './valueCheck.js'
+import type { WrittenCheck, WrittenOrTested } from './writtenCheck.js'
 
 /**
  * A transition as a page loads it: its bundle (`docs/bundles.md`), what its
  * step checks of its input and supplied values, and the check of each Schema
  * its `State` and `Written` stages keep, at its place, the state's at the
  * root first. `Artifact.encodeLoadable` writes one at build time,
- * where `accepts` and `keeps` are plain data the build writes into a module;
+ * where `accepts` and `keeps` are plain data the build writes into a module,
+ * and which JSON text gives back unchanged;
  * `Artifact.decodeLoadable` makes one from a bundle received from elsewhere,
  * after every check `decodeBundle` makes, with `accepts` and `keeps` read from
  * the receiver's own Schemas. Nothing else should make one: `load` believes it.
  */
 export interface Loadable<State = unknown, Input = unknown, Emit = unknown, Supplied = unknown> {
   readonly bundle: PortableTransitionBundle
-  readonly accepts: Accepts
+  readonly accepts: {
+    readonly input: ReadonlyArray<WrittenOrTested>
+    readonly supplied: ReadonlyArray<WrittenOrTested>
+  }
   readonly keeps: ReadonlyArray<{
     readonly at: ReadonlyArray<string>
-    readonly check: PortableCheck
+    readonly check: WrittenCheck
   }>
   readonly _types?: (state: State, input: Input, supplied: Supplied) => Emit
 }
@@ -214,7 +218,7 @@ export const load = <State, Input, Emit, Supplied>(
       const kept = Option.getOrElse(listedOwners(definition.keeps), () => [])
       if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))
       // A definition kept as JSON may have no such part, whatever its type says.
-      const rawAccepts: Partial<Accepts> | undefined = definition.accepts
+      const rawAccepts: Partial<typeof definition.accepts> | undefined = definition.accepts
       const input = listedChecks(rawAccepts?.input, ['accepts', 'input'])
       if (Option.isNone(input)) return Result.fail(new MissingAdmission({ of: 'input' }))
       const supplied = listedChecks(rawAccepts?.supplied, ['accepts', 'supplied'])

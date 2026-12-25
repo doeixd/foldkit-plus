@@ -85,8 +85,8 @@ export default [
     edits: [
       {
         file: loadable,
-        find: 'accepts: { input: [checkOf(options.env.input)], supplied: [checkOf(options.env.supplied)] },',
-        replace: 'accepts: { input: [], supplied: [] },',
+        find: 'input: [writeCheck(checkOf(options.env.input))],',
+        replace: 'input: [],',
       },
     ],
     tests,

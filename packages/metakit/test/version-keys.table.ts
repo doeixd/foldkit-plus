@@ -1719,6 +1719,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
       },
+      {
+        version: '+prove@23 1',
+        hash: '16871004462278d5e163e19da645174a3d6ebfbadb9fbebed589dfb7f32b0dac',
+        unchanged:
+          'a loadable definition writes the scalars JSON does not carry as tagged records and reads them back (writtenCheck.ts, listedChecks.ts), so the check that is loaded is the check that was written; a recorded check is hashed as the same records',
+      },
     ],
   },
   {
@@ -1899,6 +1905,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0b13df498d55a321e8e897263a53222449ea9771617dfe8e6f96fd2c7a5d71de',
         unchanged:
           'The bundle reader imports the shared record test. The emitted loadable format and evidence fields are unchanged.',
+      },
+      // #945: undefined, a bigint, -0, NaN and the infinities are tagged records in a written check,
+      // where the raw value was
+      {
+        version: '+loadable@7',
+        hash: '751aeb0ff40abfdb636a252bb526bc09f5203ff2434b42c8efe5c27b75dfa0d9',
       },
     ],
   },
@@ -5139,6 +5151,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ae3d2d0d90d08e3a7d35cdd0dc160a2270ef3ccbd79e4bb797a187269bc62833',
         unchanged:
           'The bundle import moved. Arrays already hash through the list branch before records, and no transition or contract hash input changed.',
+      },
+      {
+        version: '7 2',
+        hash: '37bab435bbe986c536931b9d2300ccd68339c2f7b42e180ca0f5d6d3827dc0ee',
+        unchanged:
+          'a recorded check is written by writeCheck (writtenCheck.ts), which a loadable definition shares: the same records for undefined, a bigint, -0, NaN and the infinities, and the same keys, so the same hash',
       },
     ],
   },

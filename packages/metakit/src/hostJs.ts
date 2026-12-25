@@ -28,7 +28,7 @@ import {
   type UnloadableReason,
 } from './hostBatch.js'
 import { hostedLaw, hostedLawWith, type HostedLawReport, type HostedLawSpec } from './hostLaw.js'
-import { load } from './interpreterLoad.js'
+import { load, type Loadable } from './interpreterLoad.js'
 import {
   readiness,
   safeIntK3,
@@ -50,7 +50,7 @@ import {
 } from './targetTable.js'
 import { assemble } from './transitionReassemble.js'
 import { stepObserved } from './transitionObserve.js'
-import type { Accepts, Transition } from './transitionShape.js'
+import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 
 const DEFAULT_HOST_ID = 'metakit/js-bundle-host'
@@ -80,7 +80,8 @@ interface JsHostOptions {
   readonly requireIdentityMatch?: boolean | undefined
   readonly wireRoundTrip?: boolean | undefined
   readonly schemas?: JsHostSchemas | undefined
-  readonly accepts?: Accepts | undefined
+  /** What the step checks of its input and supplied values, as a loadable definition holds it (`Artifact.encodeLoadable`). */
+  readonly accepts?: Loadable['accepts'] | undefined
 }
 
 /** Static capability report derived from the host's sealed operator table and profile. */
@@ -282,7 +283,7 @@ const buildTransition = (
       }),
     )
   }
-  const accepts: Accepts = options?.accepts ?? {
+  const accepts: Loadable['accepts'] = options?.accepts ?? {
     input: [],
     supplied: [],
   }

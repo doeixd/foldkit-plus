@@ -853,6 +853,7 @@ export const roles = {
   'writeStepChecks.ts': 'value',
   // The order of a step's stages, as plain constants every reader of a step walks.
   'writeStepOrder.ts': 'shared',
+  'writtenCheck.ts': 'shared',
   // The step's `Written` stage, built where a transition is assembled, as `checkerOf` is.
   'writtenStage.ts': 'value',
 } as const satisfies Record<string, Role>

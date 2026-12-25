@@ -314,7 +314,7 @@ export const stepsFor = async <S, I>(
     ]
   }
   // As a build writes it into a module and a page reads it back.
-  const page = structuredClone(written.success)
+  const page: typeof written.success = JSON.parse(JSON.stringify(written.success))
   // As a page receives the bundle from elsewhere, as JSON.
   const received = await Effect.runPromise(
     Artifact.decodeLoadable(JSON.parse(JSON.stringify(page.bundle)), {

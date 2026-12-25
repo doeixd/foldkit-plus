@@ -97,7 +97,7 @@ export default [
     edits: [
       {
         file: listedChecks,
-        find: "      check: cloneCheck(check, ['keeps', index, 'check']),\n",
+        find: "      check: readCheck(check, ['keeps', index, 'check']),\n",
         replace: '      check,\n',
       },
     ],
@@ -108,7 +108,7 @@ export default [
     edits: [
       {
         file: listedChecks,
-        find: '(check, index) => cloneCheck(check as Check, [...at, index])',
+        find: '(check, index) => readCheck(check as WrittenOrTested, [...at, index])',
         replace: 'check => check as Check',
       },
     ],

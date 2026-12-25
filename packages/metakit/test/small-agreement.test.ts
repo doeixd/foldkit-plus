@@ -268,7 +268,7 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
       loaded.push(['loaded, written', Result.fail(written.failure._tag)])
       loaded.push(['loaded, received', Result.fail(written.failure._tag)])
     } else {
-      const page = structuredClone(written.success)
+      const page: typeof written.success = JSON.parse(JSON.stringify(written.success))
       const received = await Effect.runPromise(
         Effect.result(
           Artifact.decodeLoadable(JSON.parse(JSON.stringify(page.bundle)), {

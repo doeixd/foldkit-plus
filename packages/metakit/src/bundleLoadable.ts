@@ -14,6 +14,7 @@ import type { Loadable } from './interpreterLoad.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import type { Checks, Transition } from './transitionShape.js'
 import { portableCheck, type Check } from './valueCheck.js'
+import { writeCheck } from './writtenCheck.js'
 
 /**
  * The operators a bundle's table calls, each once, in table order: a core
@@ -29,7 +30,7 @@ export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string>
   return [...names]
 }
 
-/** `check` as plain data, or `BundleRefusedError` (`accepts`) naming the Schema at `at` whose check has none. */
+/** `check` as text can carry it, or `BundleRefusedError` (`accepts`) naming the Schema at `at` whose check has none. */
 const portable = (profile: ReadinessProfile, check: Check, at: string) =>
   Option.match(portableCheck(check), {
     onNone: () =>
@@ -45,13 +46,14 @@ const portable = (profile: ReadinessProfile, check: Check, at: string) =>
           ],
         }),
       ),
-    onSome: Effect.succeed,
+    onSome: plain => Effect.succeed(writeCheck(plain)),
   })
 
 /**
  * `transition` as its build writes it for a page: its bundle of `profile`,
  * its step's input and supplied checks, and the check of each Schema its
- * `State` and `Written` stages keep, as plain data. Fails as
+ * `State` and `Written` stages keep, as plain data that JSON text gives back
+ * unchanged. Fails as
  * `encodeTransitionBundle` does, and with `BundleRefusedError` (`accepts`)
  * where one of those Schemas has a check with no plain-data form (a filter
  * with no identity, a class), whose test cannot be written down.
@@ -131,7 +133,10 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
     )
     return {
       bundle,
-      accepts: { input: [checkOf(options.env.input)], supplied: [checkOf(options.env.supplied)] },
+      accepts: {
+        input: [writeCheck(checkOf(options.env.input))],
+        supplied: [writeCheck(checkOf(options.env.supplied))],
+      },
       keeps: [
         { at: [], check: yield* portable(options.profile, checkOf(options.env.state), 'state') },
       ],
