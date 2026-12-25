@@ -397,3 +397,11 @@ export {
   type TransitionCase,
 } from './mutantReport.js'
 export { calibrateLawRuns } from './mutantCalibrate.js'
+export {
+  checkMachineMigration,
+  type MachineMigrationCheckOptions,
+  type MachineMigrationReport,
+  type MigrationArmReport,
+  type MigrationCounterexample,
+  type MigrationRoute,
+} from './conformanceMigration.js'

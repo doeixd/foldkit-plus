@@ -252,6 +252,60 @@ console.log(report.format())
 
 `maxMutants: 30` keeps 30 of the machine's 523 mutants, drawn at random but spread over its arms and the kinds of change, so the killed count is a sample, not the machine's score. `report.summary.seed` is the seed of the draw (set it with `seed`, default 1): the same seed draws the same 30, and the `Summary:` line of `report.format()` says it was capped and how many of how many were kept. A `choose` arm's cases are changed one at a time, and each mutant is named for its case (`Play:case[0:Won]:`), so a survivor tells you which case no history exercised. `report.format()` lists each mutant with the history that killed it, or `SURVIVED` and what was changed. `INCOMPARABLE` means that no history killed it and one stopped at an answer it could not compare, so the mutant counts neither as killed nor as survived. Each line names the arm, the part of it that was changed and the change. A survivor means no history of yours would notice that wrong rule. Write a history that sends an input where the original and the mutant differ, and assert the difference (a `refused`, or an `admitted` predicate on `$.next`; a bare `admitted()` notices only a refusal). Some mutants change nothing a caller can see; those stay survivors. Each mutant is checked against every history, and the 2×2 machine has 523 of them, so the full run takes about 25 seconds: cap them with `maxMutants`, choose arms with `arms`, and give the test a long timeout.
 
+## Check a migration that says it commutes
+
+You changed your machine's state and moves, and wrote a [migration](./entries.md) from the old machine to the new one. An arm marked `commutes: true` says it does not matter whether a move happens before or after the migration. Nothing checks that where you write it. `Conformance.checkMachineMigration` tries it: it runs both orders on values drawn from your Schemas.
+
+```ts
+import { Option, Schema } from 'effect'
+import { Num, Rec, Transition } from '@doeixd/metakit'
+import * as Conformance from '@doeixd/metakit/conformance'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Migration from '@doeixd/metakit/migration'
+
+const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 40 }))
+const Before = Schema.Struct({ count: Small })
+const After = Schema.Struct({ total: Small })
+const By = Schema.Struct({ by: Small })
+
+const Inc = Transition.make({
+  state: Before,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.count, Num.add(state.count, input.by))],
+})
+const Grow = Transition.make({
+  state: After,
+  input: By,
+  apply: ({ state, input }) => [Transition.set(state.total, Num.add(state.total, input.by))],
+})
+const Counter = Machine.make({ state: Before, transitions: { Inc } })
+
+const toTotal = Migration.machine({
+  from: Counter,
+  to: Machine.make({ state: After, transitions: { Grow } }),
+  state: Migration.make({
+    from: Before,
+    to: After,
+    transform: ({ from }) => Rec.make(After, { total: from.count }),
+  }),
+  commands: ({ from, to }) => [
+    Migration.upcast(from.Inc, to.Grow, {
+      // The mistake: the new move adds twice what the old one did.
+      input: ({ input }) => Rec.make(By, { by: Num.mul(input.by, 2) }),
+      commutes: true,
+    }),
+  ],
+})
+
+const checked = Conformance.checkMachineMigration(toTotal)
+const inc = checked.arms.find(each => each.arm === Counter.transitions.Inc)
+console.log(checked.ok, Option.isSome(inc!.counterexample)) // false true
+```
+
+The counterexample holds the old state, the input, the supplied values and where each order ended. The two orders agree where both refuse, or both accept and leave the same stored state and the same emitted records. One accepting what the other refuses is a counterexample. Why each refused is not compared.
+
+A passing report is evidence from the cases drawn, not a proof: `samples` caps the cases of each arm (default 200) and `seed` draws them again. An arm no case of which both orders accepted is `untested` and the report is not `ok`, and neither is a migration with no arm marked. Where a guard needs values that random draws rarely give, put them in the Schema's `examples`. Give `foreign` where a machine or the migration calls your own operations.
+
 ## Prove a rule instead of testing it
 
 A walk visits states and answers for those. When the machine is too large to walk, or you want the answer for every state the Schema allows, ask the prover. `Prove.machine` shows that no transition can leave a state that breaks a rule of the state, or returns the input that does. It is a different tool and a different guide: [Verify a state machine in CI](./proving-transitions.md). In a test, `expect(report).toBeProved(Game)` passes only when every arm is proved, none vacuously (true only because no step can commit), and the start was checked; `toBeRefuted` passes when some arm is refuted. A failure prints `Prove.pretty(report, Game)`, whose counterexample values pass through the machine's Schemas.

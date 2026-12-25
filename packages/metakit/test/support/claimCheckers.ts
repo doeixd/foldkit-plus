@@ -11,6 +11,7 @@ import * as Conformance from '@doeixd/metakit/conformance'
 import { Pass, Pipeline } from '@doeixd/metakit/kit'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Migration from '@doeixd/metakit/migration'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Pairs from '@doeixd/metakit/pairs'
 import { Law } from '@doeixd/metakit/pass/laws'
@@ -174,6 +175,40 @@ const Bounded = Operation.define({
   returns: Schema.Int,
   claims: { monotone: ['up', 'down'], identity: { value: 0, side: 'right' } },
 })
+
+// ── checkMachineMigration ────────────────────────────────────────────────────
+
+const Few = Schema.Struct({ n: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 })) })
+const Step = Transition.make({
+  state: Few,
+  input: Nothing,
+  apply: ({ state }) => [Transition.set(state.n, state.n)],
+})
+const Refuses = Transition.make({
+  state: Few,
+  input: Nothing,
+  when: () => Expr.lit(false),
+  apply: ({ state }) => [Transition.set(state.n, state.n)],
+})
+
+/** Whether the migration of each arm to itself, commuting or not, is reported to hold. */
+const migrated = (arms: ReadonlyArray<readonly [typeof Step, boolean]>): boolean => {
+  const machine = Machine.make({
+    state: Few,
+    transitions: Object.fromEntries(arms.map(([arm], at) => [`arm${at}`, arm])),
+  })
+  return Conformance.checkMachineMigration(
+    Migration.machine({
+      from: machine,
+      to: machine,
+      state: Migration.make({ from: Few, to: Few, transform: ({ from }) => from }),
+      commands: ({ from, to }) =>
+        arms.map(([, commutes], at) =>
+          Migration.keep(from[`arm${at}`]!, to[`arm${at}`]!, { commutes }),
+        ),
+    }),
+  ).ok
+}
 
 // ── the readers of an operator ───────────────────────────────────────────────
 
@@ -526,6 +561,19 @@ export const claimCheckers: Readonly<Record<string, ClaimChecker>> = {
     files: ['writeChecks.ts'],
     holds: () => Conformance.checkWriteProperties('set', writeProperties.set).ok,
     hidden: {},
+  },
+  checkMachineMigration: {
+    exports: ['conformance.checkMachineMigration'],
+    files: ['conformanceMigration.ts'],
+    holds: () => migrated([[Step, true]]),
+    hidden: {
+      'no arm that claims to commute': () => migrated([[Step, false]]),
+      'an arm no case of which both routes accept': () =>
+        migrated([
+          [Step, true],
+          [Refuses, true],
+        ]),
+    },
   },
   checkOpSoundness: {
     exports: ['conformance.checkOpSoundness', 'conformance.checkAllOps'],

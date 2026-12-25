@@ -496,6 +496,7 @@ Entry source [src/conformance.ts](../src/conformance.ts).
 | `checkAllProperties` | Adapters and tooling | checks all primitive algebraic claims | 0 | No | Yes, maps checkProperties over core descriptors and laws |
 | `checkAllWriteProperties` | Adapters and tooling | checks every built-in write-law row | 0 | No | Yes, maps checkWriteProperties over writeProperties |
 | `checkFoldProperties` | Adapters and tooling | checks declared fold laws over evaluator samples | 0 | No | Yes, from sample folds, the evaluator and fold claims |
+| `checkMachineMigration` | Adapters and tooling | tries each arm a machine migration marks as commuting, by both orders of step and migration | 0 | No | Yes, from Transition.step, Migration.run, the history upcast and drawn values |
 | `checkOpSoundness` | Adapters and tooling | runs operator parity checks on an edge-case corpus | 0 | No | Yes, from the evaluator, readers and the operand corpus |
 | `checkOperation` | Adapters and tooling | checks custom claims and optional SQL parity and attests sampled laws | 1 · [packages/entity/src/conformance/index.ts](../../../packages/entity/src/conformance/index.ts) | No | Yes, from operation calls, samples, claim equations and temporal evidence |
 | `checkProperties` | Adapters and tooling | checks an operator's declared laws against samples | 0 | No | Yes, from the core evaluator and sampled property equations |

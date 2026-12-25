@@ -27,4 +27,6 @@ An operation generic in a Schema is item 40. This item is the rest of what a lan
 
 **What is left of (f) (2026-12-23, [row 319](../../decisions/319.md) B).** The probe and its design review are done; the review's changes stand in [row 238](../../decisions/238.md). Next is the one published check they name, `Conformance.checkMachineMigration`: it steps the old machine and migrates, migrates and steps the new one, with one set of supplied values for both, and compares what they leave: the state as stored, the emitted records, and whether each refused. A refusal's place and reason are not compared, since the new machine names its own fields. It closes `#785`: a migration's `commutes: true` is recorded, the prover answers `Unknown` for it (`prove/machineMigration.ts`), and nothing runs the two routes. The four laws keep their own generated tests. It shares no file with step 3 of the plan's §7, so it may run beside it, once step 1 is done.
 
+**Note (2026-12-25).** `Conformance.checkMachineMigration` is built (`src/conformanceMigration.ts`, `#785`). It compares emitted records, which the 2026-12-15 design review had left out of its first version: this item, newer than the review, asks for them.
+
 *Reviewed* ([kinds](../../reviews.md)): bout; a types review of (e) before its build and of (b); a cold reader of the guide section.

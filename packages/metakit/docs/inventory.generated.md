@@ -560,6 +560,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `LoweringOptions` | interface |
 | `LoweringReport` | interface |
 | `MUTANT_KINDS` | const |
+| `MachineMigrationCheckOptions` | interface |
+| `MachineMigrationReport` | interface |
+| `MigrationArmReport` | interface |
+| `MigrationCounterexample` | interface |
+| `MigrationRoute` | type |
 | `Mutant` | interface |
 | `MutantBaseline` | interface |
 | `MutantEntry` | interface |
@@ -603,6 +608,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `checkAllWriteProperties` | const |
 | `checkExprMutants` | const |
 | `checkFoldProperties` | const |
+| `checkMachineMigration` | const |
 | `checkMachineMutants` | const |
 | `checkOpLowerings` | const |
 | `checkOpSoundness` | const |

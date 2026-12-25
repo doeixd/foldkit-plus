@@ -7,6 +7,10 @@ version changed; `pnpm` skips versions already in the registry.
 
 ## Unreleased
 
+### Added
+
+- `@doeixd/metakit/conformance` adds `checkMachineMigration`, which tries each arm a machine migration marks `commutes: true`: it steps the old machine and migrates, migrates and steps the new one, and reports a case where the stored state, the emitted records or a refusal differ.
+
 ### Breaking
 
 - `@doeixd/metakit`: a loadable definition (`Artifact.encodeLoadable`) means the same after JSON text. Over a state with `x: Schema.UndefinedOr(Schema.Int)` it held a raw `undefined`, which JSON turns into `null`: the loaded step refused the `undefined` the original takes, and took the `null` it refuses. A bigint literal could not be written as JSON at all.

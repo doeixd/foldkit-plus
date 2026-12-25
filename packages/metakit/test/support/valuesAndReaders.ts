@@ -135,6 +135,7 @@ export const roles = {
   'conformance.ts': 'reader',
   'conformanceEnumerate.ts': 'reader',
   'conformanceLowerings.ts': 'reader',
+  'conformanceMigration.ts': 'reader',
   'conformanceSamples.ts': 'reader',
   'conformanceShapes.ts': 'reader',
   'conformanceValues.ts': 'reader',
