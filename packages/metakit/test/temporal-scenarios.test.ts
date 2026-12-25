@@ -424,11 +424,12 @@ describe('Phase 2: Temporal.narrow and 3-tier input drawing', () => {
     const NoStart = Machine.make({ state: CounterState, transitions: { Inc } })
     expect(() => Temporal.explore(NoStart)).toThrow(/Temporal\.explore/)
 
-    // Foreign arm in assumptions.arms throws.
+    // An arm of another machine with the same arms has the same type, and throws.
+    const SameArms = Machine.make({ state: CounterState, transitions: { Inc } })
     expect(() =>
       Temporal.explore(CounterMachine, {
         assumptions: {
-          arms: [Temporal.narrow(EnsuresMachine.transitions.Bump as never, { input: Empty })],
+          arms: [Temporal.narrow(SameArms.transitions.Inc, { input: StepInput })],
         },
       }),
     ).toThrow(/not a transition of this machine/)

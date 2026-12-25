@@ -65,11 +65,11 @@ export interface ExploreBounds {
 }
 
 /** Narrowed Schema assumptions for bounded exploration or generation. */
-export interface ExploreAssumptions<State> {
+export interface ExploreAssumptions<M extends History.AnyMachine> {
   /** Narrowed Schema from which to draw start states (mutually exclusive with `from`). */
-  readonly start?: Schema.Codec<NoInfer<State>, unknown, unknown, unknown>
+  readonly start?: Schema.Codec<NoInfer<History.StateOf<M>>, unknown, unknown, unknown>
   /** Per-arm narrowed input/supplied Schemas, built with `Temporal.narrow(arm, ...)`. */
-  readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<State>>>
+  readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<History.ArmOf<M>>>>
 }
 
 /** Options shared by `Temporal.explore`, `Temporal.reach` and `Temporal.generate` (the last two omit `invariants`). */
@@ -82,7 +82,7 @@ export interface ExploreOptions<M extends History.AnyMachine> {
   readonly arms?: ReadonlyArray<NoInfer<History.ArmOf<M>>>
   /** Additional state invariants (validated up front with `hasOnlyCoreOps`, Rule 11). */
   readonly invariants?: ReadonlyArray<History.StatePredicateBuilder<History.StateOf<M>>>
-  readonly assumptions?: ExploreAssumptions<History.StateOf<M>>
+  readonly assumptions?: ExploreAssumptions<M>
   readonly bounds?: ExploreBounds
 }
 

@@ -151,8 +151,8 @@ Per row 210 D and Rule 22, per-arm narrowed Schemas are bound by typed arm refer
 
 ```ts
 /** A per-arm Schema narrowing, bound to the arm by typed reference (Rule 22). */
-export interface ArmAssumption<State> {
-  readonly arm: Transition<State, any, any, any>
+export interface ArmAssumption<Arm> {
+  readonly arm: Arm
   readonly input: Option.Option<Schema.Top>
   readonly supplied: Option.Option<Schema.Top>
   readonly label: Option.Option<string>
@@ -181,6 +181,7 @@ export type NarrowSchemas<Input, Supplied, NI extends Input, NS extends Supplied
  * no `inputSchema` (resp. `suppliedSchema`).
  */
 export const narrow: <
+  Arm extends { readonly name: string },
   State,
   Input,
   Emit,
@@ -188,9 +189,9 @@ export const narrow: <
   NI extends Input = Input,
   NS extends Supplied = Supplied,
 >(
-  arm: Transition<State, Input, Emit, Supplied>,
+  arm: Arm & Transition<State, Input, Emit, Supplied>,
   schemas: NarrowSchemas<Input, Supplied, NI, NS>,
-) => ArmAssumption<State>
+) => ArmAssumption<Arm>
 ```
 
 **Assumption recording:**
@@ -232,11 +233,11 @@ export interface ExploreBounds {
   readonly maxDeadEnds?: number
 }
 
-export interface ExploreAssumptions<State> {
+export interface ExploreAssumptions<M extends AnyMachine> {
   /** Narrowed Schema from which to draw start states (mutually exclusive with `from`). */
-  readonly start?: Schema.Codec<NoInfer<State>, unknown, unknown, unknown>
+  readonly start?: Schema.Codec<NoInfer<StateOf<M>>, unknown, unknown, unknown>
   /** Per-arm narrowed input/supplied Schemas, built with `Temporal.narrow(arm, ...)`. */
-  readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<State>>>
+  readonly arms?: ReadonlyArray<ArmAssumption<NoInfer<ArmOf<M>>>>
 }
 
 export interface ExploreOptions<M extends AnyMachine> {
@@ -248,7 +249,7 @@ export interface ExploreOptions<M extends AnyMachine> {
   readonly arms?: ReadonlyArray<NoInfer<ArmOf<M>>>
   /** Additional state invariants (validated up front with `hasOnlyCoreOps`, Rule 11). */
   readonly invariants?: ReadonlyArray<StatePredicateBuilder<StateOf<M>>>
-  readonly assumptions?: ExploreAssumptions<StateOf<M>>
+  readonly assumptions?: ExploreAssumptions<M>
   readonly bounds?: ExploreBounds
 }
 ```

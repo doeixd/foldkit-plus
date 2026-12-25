@@ -52,6 +52,8 @@ const other = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.n, input.n)],
 })
 type Step = typeof step
+/** `step` as an arm, for what takes no transition a machine has not named. */
+const arm = Machine.make({ state: Row, transitions: { Set: step } }).transitions.Set
 
 /** A copy of a transition, with the type of what it copies. */
 type Copy = <T extends object>(transition: T) => T
@@ -214,7 +216,7 @@ const calls: Readonly<Record<string, (given: Step, as: Copy) => unknown>> = {
   '/tooling#obligations': t => Tooling.obligations(indexed(t)),
   '/tooling/verify#diffDirection': t =>
     ToolingVerify.diffDirection(indexed(step), indexed(t), { totalTimeoutMs: 2_000 }),
-  '/temporal#narrow': t => Temporal.narrow(t, { input: Given }),
+  '/temporal#narrow': (_, as) => Temporal.narrow(as(arm), { input: Given }),
 }
 
 const said = (value: unknown): string => {

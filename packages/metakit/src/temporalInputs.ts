@@ -25,8 +25,8 @@ import { ownTransition } from './transitionMade.js'
 import { declaresSupplied } from './transitionSupplied.js'
 
 /** A per-arm Schema narrowing, bound to the arm by typed reference (Rule 22). */
-export interface ArmAssumption<State> {
-  readonly arm: Transition<State, any, any, any>
+export interface ArmAssumption<Arm> {
+  readonly arm: Arm
   readonly input: Option.Option<Schema.Top>
   readonly supplied: Option.Option<Schema.Top>
   readonly label: Option.Option<string>
@@ -80,13 +80,16 @@ export interface DrawnArm<Tag extends string> {
 /**
  * Narrow an arm's input and/or supplied Schema for bounded exploration or
  * scenario generation. Compile-time checked: narrowed types must be subtypes
- * of the arm's declared `Input` and `Supplied` types.
+ * of the arm's declared `Input` and `Supplied` types. Take the arm from a
+ * machine (`machine.transitions.Add`): it is that machine's exploration that
+ * reads the narrowing.
  *
  * Throws at definition time (Rule 11) if neither `input` nor `supplied` is
  * given, if `input` is passed for an arm that declares no input, or if
  * `supplied` is passed for one that declares none (`Transition.declaresSupplied`).
  */
 export const narrow = <
+  Arm extends { readonly name: string },
   State,
   Input,
   Emit,
@@ -94,9 +97,9 @@ export const narrow = <
   NI extends Input = Input,
   NS extends Supplied = Supplied,
 >(
-  arm: Transition<State, Input, Emit, Supplied>,
+  arm: Arm & Transition<State, Input, Emit, Supplied>,
   schemas: NarrowSchemas<Input, Supplied, NI, NS>,
-): ArmAssumption<State> => {
+): ArmAssumption<Arm> => {
   const { accepts } = ownTransition(arm)
   if (schemas.input === undefined && schemas.supplied === undefined) {
     throw new Error('[metakit] Temporal.narrow: at least one of input or supplied must be provided')

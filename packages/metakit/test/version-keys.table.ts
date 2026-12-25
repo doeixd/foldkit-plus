@@ -1805,6 +1805,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: `stepObserved` answers as it did, and a history or a page takes the result of the one run it made',
       },
+      {
+        version: '+prove@27 1',
+        hash: 'c79d6999dad05ec9f68c9eeeeb04327bcfcdc47310c4cbb88df990ae09f42d6f',
+        unchanged: 'what an exploration may be narrowed by is typed by its arm: no answer moves',
+      },
     ],
   },
   {

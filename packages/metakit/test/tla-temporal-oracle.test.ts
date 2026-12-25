@@ -275,7 +275,7 @@ interface Compared<M extends History.AnyMachine> {
   /** A state TLC found, typed and admitted by the machine's Schema. */
   readonly decode: (state: unknown) => History.StateOf<M>
   readonly arms: ReadonlyArray<readonly [tag: string, arm: History.ArmOf<M>]>
-  readonly assumptions?: Temporal.ExploreAssumptions<History.StateOf<M>>
+  readonly assumptions?: Temporal.ExploreAssumptions<M>
 }
 
 /**

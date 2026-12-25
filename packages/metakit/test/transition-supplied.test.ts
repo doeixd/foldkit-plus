@@ -9,6 +9,7 @@ import { Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
+import * as Machine from '@doeixd/metakit/machine'
 import * as Temporal from '@doeixd/metakit/temporal'
 
 const State = Schema.Struct({ n: Schema.Int })
@@ -24,6 +25,10 @@ const stamped = Transition.make({
   supplied: { now: Schema.Int },
   apply: ({ state, supplied }) => [Transition.set(state.n, supplied.now)],
 })
+/** `transition` as the arm of a machine. */
+const armOf = <Input, Supplied>(
+  transition: Transition.Transition<{ readonly n: number }, Input, never, Supplied>,
+) => Machine.make({ state: State, transitions: { Set: transition } }).transitions.Set
 /** `plain` with its supplied Schema another. */
 const supplying = (schema: Schema.Codec<unknown, unknown, unknown, unknown>) =>
   Transition.assemble({
@@ -48,15 +53,18 @@ describe('a transition declares supplied values', () => {
       ),
     )
     expect(Option.isNone(loaded.suppliedSchema)).toBe(true)
-    for (const arm of [stamped, loaded, supplying(Now)])
+    for (const transition of [stamped, loaded, supplying(Now)]) {
       // cast: the supplied values of a loaded definition have no type
-      expect(Temporal.narrow(arm as typeof stamped, { supplied: Now }).arm).toBe(arm)
+      const arm = armOf(transition as typeof stamped)
+      expect(Temporal.narrow(arm, { supplied: Now }).arm).toBe(arm)
+    }
     expect(Option.isNone(loaded.inputSchema)).toBe(true)
     // cast: the input of a loaded definition has no type
-    expect(Temporal.narrow(loaded as typeof stamped, { input: Input }).arm).toBe(loaded)
+    const arm = armOf(loaded as typeof stamped)
+    expect(Temporal.narrow(arm, { input: Input }).arm).toBe(arm)
     const bare = Transition.assemble({ ...plain, inputSchema: Option.none() })
-    expect(() => Temporal.narrow(bare, { input: Input })).toThrow('declares no input')
-    expect(() => Temporal.narrow(plain, { supplied: Schema.Struct({}) })).toThrow(
+    expect(() => Temporal.narrow(armOf(bare), { input: Input })).toThrow('declares no input')
+    expect(() => Temporal.narrow(armOf(plain), { supplied: Schema.Struct({}) })).toThrow(
       'declares no supplied values',
     )
   })
