@@ -22,7 +22,7 @@ import {
   type SqlDialect,
   type SqlPiece,
 } from './sqlPieces.js'
-import { fieldsOf } from './sqlPresence.js'
+import { columnOfRows, fieldsOf, type RowSchema } from './sqlPresence.js'
 import {
   PARAMETER_LIMIT,
   bound,
@@ -135,6 +135,10 @@ export const rendering = <Table, Key, Ref, Out>(
   options: {
     readonly dialect: SqlDialect
     readonly table: Table
+    /** The Schemas of the table's rows, which say which columns it has; none where no Schema is known. */
+    readonly rows: ReadonlyArray<RowSchema>
+    /** The Schemas of the rows it leaves, where they are not `rows` (a migration's). */
+    readonly into?: ReadonlyArray<RowSchema> | undefined
     readonly inline: boolean
     readonly foreign?: ForeignLowerings | undefined
     readonly relations?: RelatedTables<Table, Key> | undefined
@@ -166,16 +170,33 @@ export const rendering = <Table, Key, Ref, Out>(
       ? b.schema === undefined
       : b.schema !== undefined && sameIdent(a.schema, b.schema, dialect))
   /** Each table as it was given, and what holds each of its columns to one path. */
-  const described = new Map<
-    Table,
-    { readonly as: Described; readonly held: ReturnType<typeof onePathPerColumn> }
-  >()
-  const describe = (given: Table): Described => {
-    const known = described.get(given)
+  const described: Array<{
+    readonly given: Table
+    readonly rows: ReadonlyArray<RowSchema>
+    readonly as: Described
+    readonly held: ReturnType<typeof onePathPerColumn>
+  }> = []
+  const describe = (given: Table, rows: ReadonlyArray<RowSchema>): Described => {
+    const known = described.find(each => each.given === given && each.rows === rows)
     if (known !== undefined) return known.as
     const table = writer.table(given)
     const { schema, name } = table
     const found = new Map<string, Found<Ref>>()
+    // The writer is asked once for a column, whether it is read or only named.
+    const asked = new Map<string, Found<Ref>>()
+    const ask = (segments: ReadonlyArray<string>): Found<Ref> => {
+      const path = Path.format(segments)
+      const known = asked.get(path)
+      if (known !== undefined) return known
+      const column = table.at(segments)
+      asked.set(path, column)
+      return column
+    }
+    const inRows = columnOfRows(
+      rows,
+      segments => Option.map(Result.getSuccess(ask(segments)), ({ label }) => label),
+      () => onePathPerColumn(dialect),
+    )
     const as: Described = {
       schema,
       name,
@@ -184,33 +205,40 @@ export const rendering = <Table, Key, Ref, Out>(
         const path = Path.format(segments)
         const known = found.get(path)
         if (known !== undefined) return known
-        const column = Result.flatMap(table.at(segments), column =>
-          Result.map(entry.held(column.label, path), () => column),
+        const column = Result.flatMap(ask(segments), column =>
+          Result.map(
+            Result.flatMap(inRows(segments, column.label), () => entry.held(column.label, path)),
+            () => column,
+          ),
         )
         found.set(path, column)
         return column
       },
     }
     const entry = {
+      given,
+      rows,
       as,
       held:
-        Array.from(described.values()).find(each => sameTable(each.as, as))?.held ??
+        described.find(each => each.given === given || sameTable(each.as, as))?.held ??
         onePathPerColumn(dialect),
     }
-    described.set(given, entry)
+    described.push(entry)
     return as
   }
 
-  const root = describe(options.table)
+  const root = describe(options.table, options.rows)
   const relations = relationTables(
-    (options.relations ?? []).map(
-      ([relation, related]) => [relation, { ...related, row: relation.from.ast }] as const,
-    ),
+    (options.relations ?? []).map(([relation, related]) => {
+      const row = relation.from.ast
+      return [relation, { ...related, row, rows: [{ at: [], ast: row }] }] as const
+    }),
   )
   const freshAlias = selfAliases(
-    [root, ...Array.from(relations.values(), related => describe(related.table))].flatMap(
-      ({ name }) => (name === undefined ? [] : [name]),
-    ),
+    [
+      root,
+      ...Array.from(relations.values(), related => describe(related.table, related.rows)),
+    ].flatMap(({ name }) => (name === undefined ? [] : [name])),
     dialect,
   )
   const validName = (
@@ -312,7 +340,7 @@ export const rendering = <Table, Key, Ref, Out>(
         : scopes[scopes.length - 1 - piece.ofDepth]
     if (target === undefined) return unsupported(outside)
     return Result.flatMap(relationSql(relations, piece.relation), related => {
-      const table = describe(related.table)
+      const table = describe(related.table, related.rows)
       const role = `relation ${piece.relation.name}`
       const valid = validTable(table, 'relation table')
       if (Result.isFailure(valid)) return Result.fail(valid.failure)
@@ -411,5 +439,6 @@ export const rendering = <Table, Key, Ref, Out>(
       })
     })
   }
-  return { column: root.at, render: sql => render(sql) }
+  const written = options.into === undefined ? root : describe(options.table, options.into)
+  return { column: written.at, render: sql => render(sql) }
 }

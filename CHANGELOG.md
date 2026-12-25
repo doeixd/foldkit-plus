@@ -13,6 +13,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/sql`, `/aggregates/sql`, `/graph/readiness` and `@doeixd/metakit-drizzle`: a statement reads and writes only the columns its row's Schema declares. **A WHERE could keep rows evaluation rejects**: over `{ p: Schema.Record(Schema.String, Schema.Int), p_a: Schema.Int }`, `$.p.a` was read from the column of `p_a`.
+  - A key of an open record is refused by name, since a flattened table has no column for it. Declare the key as a field to give it one.
+  - A table where two fields come to one column name (`{ p: { a }, p_a }`) is refused whichever of them a statement names, where it was refused only if it named both. Give one another name, or pass `column`.
+  - `Sql.toCheck` of a struct that holds itself is refused, where it overflowed the stack.
+  - Rebuild cached statements for SQL lowering 11.
 - Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
 
 - `foldkit-entity`, `foldkit-remote` and `foldkit-remote-server` (#943): a value a declared write's input accepts and its Entity's field does not is refused as `Invalid`, naming the field. It answered `Internal error` and was reported as the server's own failure. Nothing was stored, then or now.

@@ -37,6 +37,7 @@ import {
 } from './sqlMigrationPrep.js'
 import { holdsSymbol, joined, q, Sql, sqlBool, sqlIsTrue, unsupportedError } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
+import { rowsOfSchema } from './sqlPresence.js'
 import { quoteIdentFor } from './sqlRender.js'
 import {
   askClaims,
@@ -293,6 +294,22 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   })
 }
 
+/** Reads the rows as they were, and names the columns of the rows they become. */
+const migrationRenderer = <D extends SqlDialect>(
+  { dialect, column, foreign }: SnapshottedMigrationOptions<D>,
+  { fromRebuilt, toRebuilt }: PreparedMigration,
+  table: string,
+) =>
+  renderer<D>({
+    dialect,
+    column,
+    rows: rowsOfSchema(Option.some(fromRebuilt)),
+    into: rowsOfSchema(Option.some(toRebuilt)),
+    inline: false,
+    foreign,
+    table,
+  })
+
 const succeedingWhere = (prep: PreparedMigration): Sql => {
   const f = sqlBool(prep.dialect, false)
   const branches: Array<Sql> = []
@@ -342,13 +359,7 @@ export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDiale
       ? q`NOT (${prep.toFitSql})`
       : q`(CASE ${joined(branches, ' ')} ELSE NOT (${prep.toFitSql}) END)`
 
-  const { params, render } = renderer<D>({
-    dialect,
-    column: snap.column,
-    inline: false,
-    foreign: snap.foreign,
-    table,
-  })
+  const { params, render } = migrationRenderer(snap, prep, table)
   return Result.map(render(whereSql), predicate => ({
     sql: { text: `SELECT * FROM ${quotedTable.success} WHERE ${predicate}`, params },
     omitted,
@@ -407,13 +418,7 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
     return Result.fail(unsupportedError('Sql.migrationUpdate: migration changes no columns to SET'))
   }
 
-  const { params, column, render } = renderer<D>({
-    dialect,
-    column: snap.column,
-    inline: false,
-    foreign: snap.foreign,
-    table,
-  })
+  const { params, column, render } = migrationRenderer(snap, prep, table)
   const assignments: Array<string> = []
   for (const col of changed) {
     const colName = column(col.target)
@@ -452,13 +457,7 @@ export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'post
   const exact = exactCheck({ sql: prep, omitted: prep.toOmitted })
   if (Result.isFailure(exact)) return Result.fail(exact.failure)
 
-  const { params, column, render } = renderer<D>({
-    dialect,
-    column: snap.column,
-    inline: false,
-    foreign: snap.foreign,
-    table: fromTable,
-  })
+  const { params, column, render } = migrationRenderer(snap, prep, fromTable)
   const projections: Array<string> = []
   for (const col of prep.columns) {
     const colName = column(col.target)

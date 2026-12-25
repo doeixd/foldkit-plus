@@ -32,6 +32,7 @@ import {
   type Lowered,
 } from './sqlPieces.js'
 import { exactMatch, exactText, sqliteCollation } from './sqlExact.js'
+import { rowsOfSchema, rowsOfTerm, type RowSchema } from './sqlPresence.js'
 import { quoteIdentFor } from './sqlRender.js'
 import { atNode } from './sqlSource.js'
 import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
@@ -64,6 +65,7 @@ export {
 const templateRenderer = <D extends SqlDialect>(options: {
   readonly dialect: D
   readonly column: ColumnName
+  readonly rows: ReadonlyArray<RowSchema>
   readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
   readonly relations?: RelationTables | undefined
@@ -173,6 +175,7 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
   const { slots, column, render } = templateRenderer({
     dialect,
     column: options?.column ?? defaultColumn,
+    rows: rowsOfSchema(transition.stateSchema),
     foreign: options?.foreign,
   })
   const updated = lowerStep(transition, front, {
@@ -267,6 +270,7 @@ export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
   const { slots, render } = templateRenderer({
     dialect: options.dialect,
     column: options.column ?? defaultColumn,
+    rows: rowsOfTerm(prepared, rowPrefix.segments),
     foreign: options.foreign,
     table: options.table,
     relations: options.relations,

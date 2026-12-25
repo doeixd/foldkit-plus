@@ -303,8 +303,8 @@ export default [
   mutation(
     'Drizzle binds a literal of a CHECK as a parameter',
     '../src/sqlWriter.ts',
-    '{ dialect, table, inline: true }',
-    '{ dialect, table, inline: false }',
+    'inline: true,',
+    'inline: false,',
     loweringTests,
   ),
 ]

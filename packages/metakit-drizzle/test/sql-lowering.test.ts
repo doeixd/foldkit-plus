@@ -270,7 +270,11 @@ describe('what the lowering refuses', () => {
 
   it('lowers a fraction beside a column that is not an integer, and Postgres runs it', async () => {
     const where = Result.getOrThrow(
-      Sql.toWhere(Expr.in({ row: Row }, ({ row }) => Ord.gt(Num.add(row.x, 0.5), 1))),
+      Sql.toWhere(
+        Expr.in({ row: Schema.Struct({ x: Schema.Finite }) }, ({ row }) =>
+          Ord.gt(Num.add(row.x, 0.5), 1),
+        ),
+      ),
     )
     await pg.exec(
       `CREATE TABLE "fx" ("x" DOUBLE PRECISION); INSERT INTO "fx" VALUES (0.25), (0.75)`,

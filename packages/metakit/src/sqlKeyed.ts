@@ -260,6 +260,8 @@ export const toKeyWhere = <Q extends Selection, D extends SqlDialect>(
   const { render, params } = renderer({
     dialect: table[plan].dialect,
     column: defaultColumn,
+    // `toKeyedTable` holds each column to one field, and the statement names them by its table.
+    rows: [],
     inline: false,
   })
   return Result.map(Result.flatMap(predicate(table, key, options?.front), render), text => ({
@@ -395,6 +397,8 @@ export const toKeyedUpdate = <
   const { render, params } = renderer({
     dialect: declared.dialect,
     column: defaultColumn,
+    // `toKeyedTable` holds each column to one field, and the statement names them by its table.
+    rows: [],
     inline: false,
   })
   const assignments: string[] = []

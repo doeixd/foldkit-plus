@@ -174,16 +174,13 @@ describe('a refusal under specialization names the refused operand', () => {
   })
 })
 
-it('names the second colliding read, including in Drizzle', () => {
+it('names the first read of a table where two places share a column, including in Drizzle', () => {
   const Collision = Schema.Struct({ x_y: Schema.Int, x: Schema.Struct({ y: Schema.Int }) })
   const { row } = Path.forEnv({ row: Collision })
-  const second = row.x.y
-  const predicate = Eq.is(row.x_y, second)
-  refused(Sql.toWhere(predicate), second.node)
-  refused(
-    Drizzle.toWhere(predicate, sqliteTable('collision', { x_y: integer('x_y') })),
-    second.node,
-  )
+  const first = row.x_y
+  const predicate = Eq.is(first, row.x.y)
+  refused(Sql.toWhere(predicate), first.node)
+  refused(Drizzle.toWhere(predicate, sqliteTable('collision', { x_y: integer('x_y') })), first.node)
 })
 
 it('keeps the offending write distinct from the guard and other writes', () => {

@@ -3,7 +3,7 @@
  * `Sql.toWhere`, `toValue`, `toUpdate` and `toCheckPartial` run them, and a
  * stored statement is keyed by their identity (`sqlStoredCompile.ts`).
  */
-import { Result, type Schema } from 'effect'
+import { Option, Result, type Schema } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
 import * as DefinitionFront from './passes/frontDefinition.js'
@@ -22,6 +22,7 @@ import {
   type StepRequest,
 } from './sqlPipeline.js'
 import { sqlLowerPass, sqlTargetId, type SqlDialect } from './sqlPieces.js'
+import { rowsOfSchema } from './sqlPresence.js'
 import { quoteIdentFor } from './sqlRender.js'
 import { lowerCheckPartial, type PartialCheck } from './sqlStatements.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
@@ -55,7 +56,12 @@ const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupp
   ...sqlLowerPass,
   kind: 'lower',
   run: ({ schema, dialect, column }) => {
-    const { render } = renderer({ dialect, column, inline: true })
+    const { render } = renderer({
+      dialect,
+      column,
+      rows: rowsOfSchema(Option.some(schema)),
+      inline: true,
+    })
     return Result.flatMap(lowerCheckPartial(schema, dialect), ({ sql, omitted }) =>
       Result.map(render(sql), clause => ({ sql: `CHECK (${clause})`, omitted })),
     )
@@ -75,10 +81,11 @@ const textForm: SqlForm<
   SqlFragment,
   SqlFragment
 > = {
-  expr: (options, dialect) => {
+  expr: (options, dialect, rows) => {
     const { params, column, render } = renderer({
       dialect,
       column: options?.column ?? defaultColumn,
+      rows,
       inline: false,
       foreign: options?.foreign,
       table: options?.table,
@@ -86,11 +93,12 @@ const textForm: SqlForm<
     })
     return { column, render, finish: text => ({ text, params }) }
   },
-  step: (table, options, dialect) =>
+  step: (table, options, dialect, rows) =>
     Result.map(quoteIdentFor(table, dialect, 'table name'), quoted => {
       const { params, column, render } = renderer({
         dialect,
         column: options?.column ?? defaultColumn,
+        rows,
         inline: false,
         foreign: options?.foreign,
       })

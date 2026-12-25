@@ -44,6 +44,7 @@ import {
   updateGuard,
   type ClaimOptions,
 } from './sqlStatements.js'
+import { rowsOfSchema, rowsOfTerm, type RowSchema } from './sqlPresence.js'
 import type { ColumnName, RelationTables } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { ownTransition } from './transitionMade.js'
@@ -125,14 +126,17 @@ export interface SqlForm<
   Fragment,
   Update,
 > {
+  /** `rows` are the Schemas of the rows it reads (`rowsOfTerm`, `rowsOfSchema`). */
   readonly expr: (
     options: Options,
     dialect: SqlDialect,
+    rows: ReadonlyArray<RowSchema>,
   ) => Writing<Column, Out> & { readonly finish: (written: Out) => Fragment }
   readonly step: (
     table: Table,
     options: StepOptions,
     dialect: SqlDialect,
+    rows: ReadonlyArray<RowSchema>,
   ) => Result.Result<
     Writing<Column, Out> & {
       readonly finish: (sets: ReadonlyArray<readonly [Column, Out]>, where: Out) => Update
@@ -194,10 +198,11 @@ const lowerExprPass = <
       const asked = askClaims(options)
       if (Result.isFailure(asked)) return Result.fail(asked.failure)
       const dialect = options?.dialect ?? 'postgres'
-      const { render, finish } = form.expr(options, dialect)
+      const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
+      const { render, finish } = form.expr(options, dialect, rowsOfTerm(node, rowPrefix.segments))
       const total = totalUnder(asked.success)
       const claim = claimUnder(asked.success)
-      const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }
+      const at = { dialect, rowPrefix, total, claim }
       const lowered =
         observe === 'truth'
           ? lowerPredicate(node, at, 'toWhere')
@@ -242,7 +247,7 @@ const lowerStepPass = <
       const asked = askClaims(options)
       if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
       const dialect = options?.dialect ?? 'postgres'
-      const opened = form.step(table, options, dialect)
+      const opened = form.step(table, options, dialect, rowsOfSchema(transition.stateSchema))
       if (Result.isFailure(opened)) return namingTransition(transition, Result.fail(opened.failure))
       const { column, render, finish } = opened.success
       const total = totalUnder(asked.success)

@@ -41,6 +41,7 @@ import { lowerNode, lowerRefusal, type SqlDialect } from './sqlLowering.js'
 import { checkArgDomain } from './sqlOperandKinds.js'
 import { joined, Sql, unsupportedError } from './sqlPieces.js'
 import * as Front from './passes/front.js'
+import { rowsOfTerm } from './sqlPresence.js'
 import { PARAMETER_LIMIT } from './sqlRender.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
@@ -86,16 +87,6 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
   // cast: `options.dialect` is `D`, defaulting to `'postgres'` when absent.
   const dialect = (options?.dialect ?? 'postgres') as D
   const postgres = dialect === 'postgres'
-  const { params, render } = renderer({
-    dialect,
-    column: options?.column ?? defaultColumn,
-    inline: false,
-  })
-  // One renderer for both fragments, so Postgres numbers their parameters apart.
-  const rendered = (sql: Sql): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
-    const start = params.length
-    return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
-  }
   const fold = aggregate._tag.toLowerCase()
   /**
    * `shape` of `expr`'s SQL (and, for a sum, the test that its total leaves
@@ -115,6 +106,17 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
       readonly settles?: (x: string) => string
     },
   ): Result.Result<AggregateSql<D>, LowerUnsupportedError> => {
+    const { params, render } = renderer({
+      dialect,
+      column: options?.column ?? defaultColumn,
+      rows: rowsOfTerm(expr.node, []),
+      inline: false,
+    })
+    // One renderer for both fragments, so Postgres numbers their parameters apart.
+    const rendered = (sql: Sql): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+      const start = params.length
+      return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
+    }
     const at = { dialect, rowPrefix: Path.root() }
     const node = Front.run(options?.front ?? Front.standard, expr.node)
     const locate = (error: LowerUnsupportedError) => atNode(error, expr.node, node)

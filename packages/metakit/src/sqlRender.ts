@@ -25,6 +25,7 @@ import {
   type SqlPiece,
 } from './sqlPieces.js'
 import { sqliteCollation } from './sqlExact.js'
+import { columnOfRows, type RowSchema } from './sqlPresence.js'
 
 /** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
 export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
@@ -246,15 +247,24 @@ export const onePathPerColumn = (
   }
 }
 
-/** Names each path's column, and refuses two paths of one. */
+/** Names each path's column in `rows`, and refuses two paths of one. */
 export const columnNames = (
   name: (segments: ReadonlyArray<string>) => string,
+  rows: ReadonlyArray<RowSchema>,
   dialect: SqlDialect = 'postgres',
 ): ((segments: ReadonlyArray<string>) => Result.Result<string, LowerUnsupportedError>) => {
   const held = onePathPerColumn(dialect)
+  const inRows = columnOfRows(
+    rows,
+    segments => Option.some(name(segments)),
+    () => onePathPerColumn(dialect),
+  )
   return segments => {
     const column = name(segments)
-    return Result.map(held(column, Path.format(segments)), () => column)
+    return Result.map(
+      Result.flatMap(inRows(segments, column), () => held(column, Path.format(segments))),
+      () => column,
+    )
   }
 }
 

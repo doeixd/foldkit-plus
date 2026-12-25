@@ -3472,6 +3472,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes write the same text for every term: they read an operator by its id, not by how it evaluates. `specialize` moves under its own version.',
       },
+      {
+        version: '2,2 2 11',
+        hash: '04a229cb7671937eafcae58186b05e4af123e136205244add85058516caeed6b',
+      },
     ],
   },
   {

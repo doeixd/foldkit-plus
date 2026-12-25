@@ -9,6 +9,7 @@ import * as Node from './node.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { LowerUnsupportedError } from './passes/error.js'
+import { resolveRawSegments } from './schemaAt.js'
 import { unsupported } from './sqlPieces.js'
 import { taggedUnion } from './variantWrite.js'
 
@@ -103,6 +104,197 @@ export const columnsUnder = (
   }
   return { all, witnesses: witnessing }
 }
+
+/** A Schema of the rows a statement is asked of, and the place in the row it describes. */
+export interface RowSchema {
+  readonly at: ReadonlyArray<string>
+  readonly ast: SchemaAST.AST
+}
+
+/**
+ * The columns a flattened row declares: one for each place that may hold a
+ * value which is not a struct, under each struct a place may hold. A struct
+ * met again inside itself is not entered.
+ */
+interface RowColumns {
+  readonly all: ReadonlyArray<ReadonlyArray<string>>
+  /** Whether the place at `segments` is a column, why it has none, or none where the Schema does not describe it. */
+  readonly at: (segments: ReadonlyArray<string>) => Option.Option<Result.Result<void, string>>
+  /** The first place a struct holds itself at, whose columns have no end. */
+  readonly endless: Option.Option<string>
+}
+
+const rowColumns = new WeakMap<SchemaAST.AST, RowColumns>() // state: each row Schema's columns, derived once
+
+const columnsOfRow = (row: SchemaAST.AST): RowColumns => {
+  const known = rowColumns.get(row)
+  if (known !== undefined) return known
+  const all: Array<ReadonlyArray<string>> = []
+  const own = new Set<string>()
+  const structs = new Set<string>()
+  const recursive = new Set<string>()
+  const open = new Set<string>()
+  const walk = (
+    ast: SchemaAST.AST,
+    at: ReadonlyArray<string>,
+    above: ReadonlyArray<SchemaAST.AST>,
+  ): void => {
+    const key = Path.format(at)
+    const members = membersDroppingChecks(ast).map(Path.readerAst)
+    if ((members.length === 0 || !members.every(SchemaAST.isObjects)) && !own.has(key)) {
+      own.add(key)
+      if (at.length > 0) all.push(at)
+    }
+    for (const member of members) {
+      if (!SchemaAST.isObjects(member)) continue
+      structs.add(key)
+      if (above.includes(member)) {
+        recursive.add(key)
+        continue
+      }
+      if (member.indexSignatures.length > 0) open.add(key)
+      for (const { name, type } of member.propertySignatures) {
+        if (typeof name !== 'symbol') walk(type, [...at, String(name)], [...above, member])
+      }
+    }
+  }
+  walk(row, [], [])
+  const none = (why: string) => Option.some(Result.fail(why))
+  const column = Option.some(Result.void)
+  const place: RowColumns['at'] = segments => {
+    const key = Path.format(segments)
+    if (own.has(key)) return column
+    if (structs.has(key)) {
+      return none(
+        `"${key}" is a struct: a flattened table has a column for each of its fields and none for the struct`,
+      )
+    }
+    for (let length = segments.length - 1; length >= 0; length--) {
+      const above = Path.format(segments.slice(0, length))
+      if (recursive.has(above)) {
+        return none(
+          `"${key}" is inside a struct that holds itself, which has no fixed set of columns`,
+        )
+      }
+      if (open.has(above)) {
+        return none(
+          `"${key}" is a key of an open record: a flattened table has a column for each declared field and none for such a key`,
+        )
+      }
+      if (own.has(above) || structs.has(above)) break
+    }
+    return Option.none()
+  }
+  const columns: RowColumns = {
+    all,
+    at: place,
+    endless: Option.fromUndefinedOr([...recursive][0]),
+  }
+  rowColumns.set(row, columns)
+  return columns
+}
+
+/** Refuses a table for a Schema with a struct inside itself, whose columns have no end. */
+export const finiteColumns = (row: SchemaAST.AST): Result.Result<void, LowerUnsupportedError> =>
+  Option.match(columnsOfRow(row).endless, {
+    onNone: () => Result.void,
+    onSome: at =>
+      unsupported(
+        `"${at}" is a struct inside itself, and a flattened table has a fixed set of columns`,
+      ),
+  })
+
+type OnePath = (column: string, path: string) => Result.Result<void, LowerUnsupportedError>
+
+/**
+ * Checks a column against the Schemas of the rows before it is read or
+ * written. A place the Schema gives no column is refused, and so is any column
+ * of a table where two places come to one name: a statement would take one
+ * field for the other, whichever of them it names. `nameOf` is the name a
+ * place is stored under, none where the table has no such column, and
+ * `onePath` holds each name to one path. The names are worked out at the
+ * first column asked for.
+ */
+export const columnOfRows = (
+  rows: ReadonlyArray<RowSchema>,
+  nameOf: (segments: ReadonlyArray<string>) => Option.Option<string>,
+  onePath: () => OnePath,
+): ((
+  segments: ReadonlyArray<string>,
+  name: string,
+) => Result.Result<void, LowerUnsupportedError>) => {
+  const described = rows.map(({ at, ast }) => {
+    const { all, at: place } = columnsOfRow(ast)
+    let names: OnePath | undefined
+    let clash: Result.Result<void, LowerUnsupportedError> = Result.void
+    return {
+      place: (segments: ReadonlyArray<string>) =>
+        Path.isPrefix(at, segments) ? place(segments.slice(at.length)) : Option.none(),
+      named: (segments: ReadonlyArray<string>, name: string) => {
+        if (names === undefined) {
+          names = onePath()
+          for (const column of all) {
+            const place = [...at, ...column]
+            const given = nameOf(place)
+            if (Option.isSome(given) && Result.isSuccess(clash)) {
+              clash = names(given.value, Path.format(place))
+            }
+          }
+        }
+        return Result.isFailure(clash) ? clash : names(name, Path.format(segments))
+      },
+    }
+  })
+  return (segments, name) => {
+    // Two Schemas may each describe a part of one row: a place is a column where either says it is.
+    const said = described.flatMap(row => Option.toArray(row.place(segments)))
+    const [first] = said
+    if (first !== undefined && Result.isFailure(first) && !said.some(Result.isSuccess)) {
+      return unsupported(first.failure)
+    }
+    for (const row of described) {
+      const named = row.named(segments, name)
+      if (Result.isFailure(named)) return named
+    }
+    return Result.void
+  }
+}
+
+/** The Schemas that `node`'s reads of the row under `rowPrefix` were built from. */
+export const rowsOfTerm = (
+  node: Node.Node,
+  rowPrefix: ReadonlyArray<string>,
+): ReadonlyArray<RowSchema> => {
+  const rows: Array<RowSchema> = []
+  const roots = new Set<SchemaAST.AST>()
+  const visited = new Set<Node.Node>()
+  const visit = (term: Node.Node): void => {
+    if (visited.has(term)) return
+    visited.add(term)
+    if (!Node.$is('Path')(term)) {
+      for (const part of Node.partsOf(term)) visit(part)
+      return
+    }
+    const { root } = term
+    if (root === undefined || roots.has(root.ast) || !Path.isPrefix(rowPrefix, term.segments)) {
+      return
+    }
+    roots.add(root.ast)
+    if (Path.isPrefix(rowPrefix, root.at)) {
+      rows.push({ at: root.at.slice(rowPrefix.length), ast: root.ast })
+      return
+    }
+    const row = resolveRawSegments(root.ast, rowPrefix.slice(root.at.length))
+    if (Option.isSome(row)) rows.push({ at: [], ast: row.value })
+  }
+  visit(node)
+  return rows
+}
+
+/** The rows a step writes, described whole by its state's Schema, where it has one. */
+export const rowsOfSchema = (
+  schema: Option.Option<{ readonly ast: SchemaAST.AST }>,
+): ReadonlyArray<RowSchema> => (Option.isNone(schema) ? [] : [{ at: [], ast: schema.value.ast }])
 
 /**
  * What `isNull` reads of `node`: a struct's presence column where `node` reads

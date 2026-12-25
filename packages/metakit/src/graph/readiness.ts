@@ -17,6 +17,7 @@ import { readForms } from '../pathSchema.js'
 import { put } from '../platform.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
+import { rowsOfTerm, type RowSchema } from '../sqlPresence.js'
 import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
 import { atPiece } from '../sqlSource.js'
 import { defaultColumn } from '../sqlText.js'
@@ -220,9 +221,12 @@ const isBoundInPartial = (
   return false
 }
 
-const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> => {
+const checkStructural = (
+  sql: Sql,
+  rows: ReadonlyArray<RowSchema>,
+): Result.Result<void, LowerUnsupportedError> => {
   let paramCount = 0
-  const column = columnNames(defaultColumn)
+  const column = columnNames(defaultColumn, rows)
   const relatedColumnNames = new Map<symbol, ReturnType<typeof columnNames>>()
   const walk = (
     lowered: Sql,
@@ -266,7 +270,7 @@ const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> =
           }
           let relColumn = relatedColumnNames.get(relation.slot)
           if (relColumn === undefined) {
-            relColumn = columnNames(defaultColumn)
+            relColumn = columnNames(defaultColumn, [])
             relatedColumnNames.set(relation.slot, relColumn)
           }
           const nextStack = [...relatedStack, relColumn]
@@ -380,7 +384,7 @@ export const queryReadiness = <Env, A>(
     prepare === undefined
       ? Result.flatMap(
           lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),
-          checkStructural,
+          sql => checkStructural(sql, rowsOfTerm(residual.node, rowPrefix.segments)),
         )
       : prepare(residual)
   return Result.match(prepared, {

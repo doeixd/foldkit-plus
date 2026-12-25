@@ -81,11 +81,16 @@ const comparisons = (value: Expr.Expr<Env, number | null>) => ({
 })
 
 const places = {
+  field: row.extra.base!,
+  array: integer(row.nums, '0'),
+  variant: integer(row.choice, 'n'),
+}
+
+/** Keys no Schema names, for which a flattened table has no column. */
+const openKeys = {
   record: row.prices['apple']!,
   numeric: row.prices['0']!,
   option: row.held['n']!,
-  array: integer(row.nums, '0'),
-  variant: integer(row.choice, 'n'),
   rest: row.extra['n']!,
   nestedNumeric: row.groups['a']!['0']!,
 }
@@ -96,29 +101,34 @@ describe.each(dialects)('%s reads declared paths', dialect => {
     db = await open(dialect)
     const list = dialect === 'postgres' ? 'bigint[]' : 'text'
     await db.exec(`CREATE TABLE samples (
-      id integer, prices_apple bigint, prices_0 bigint, held_n bigint, nums ${list},
-      choice_n bigint, extra_n bigint, groups_a_0 bigint)`)
-    const params = Array.from({ length: 8 }, (_, i) =>
+      id integer, extra_base bigint, nums ${list}, choice_n bigint)`)
+    const params = Array.from({ length: 4 }, (_, i) =>
       dialect === 'postgres' ? '$' + (i + 1) : '?',
     )
     for (const [id, sample] of rows.entries()) {
       expect(Schema.is(Row)(sample)).toBe(true)
-      const { prices, held, nums, choice, extra, groups } = sample
+      const { nums, choice, extra } = sample
       Result.getOrThrow(
         await db.run(`INSERT INTO samples VALUES (${params.join(', ')})`, [
           id,
-          prices['apple'] ?? null,
-          prices['0'] ?? null,
-          Option.getOrNull(held['n'] ?? Option.none()),
+          extra.base,
           dialect === 'postgres' ? pgArray(2, nums) : JSON.stringify(nums),
           'n' in choice ? choice.n : null,
-          extra['n'] ?? null,
-          groups['a']?.['0'] ?? null,
         ]),
       )
     }
   }, 30_000)
   afterAll(() => db.close())
+
+  it.each(Object.entries(openKeys))('declines %s, a key with no column', (_, place) => {
+    for (const term of Object.values(comparisons(place))) {
+      expect(rows.map(row => Expr.evaluate(term, { row }))).toHaveLength(rows.length)
+      for (const found of [Sql.toValue(term, { dialect }), Sql.toWhere(term, { dialect })]) {
+        expect(Result.isFailure(found)).toBe(true)
+        if (Result.isFailure(found)) expect(found.failure.message).toMatch(/key of an open record/)
+      }
+    }
+  })
 
   for (const [name, place] of Object.entries(places)) {
     it.each(Object.entries(comparisons(place)))(name + ' %s', async (_, term) => {

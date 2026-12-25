@@ -72,7 +72,7 @@ import {
 import { exactValue, sqliteCollation } from './sqlExact.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
-import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
+import { fieldsOf, finiteColumns, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
 import type { Refused, Transition } from './transition.js'
 import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Owner } from './transitionShape.js'
@@ -100,6 +100,8 @@ export const lowerCheckPartial = (
   schema: Schema.Top,
   dialect: SqlDialect,
 ): Result.Result<PartialCheck<Sql>, LowerUnsupportedError> => {
+  const finite = finiteColumns(schema.ast)
+  if (Result.isFailure(finite)) return Result.fail(finite.failure)
   const { rules: schemaRules, unread: baseUnread } = Expr.rulesOfExact(schema)
   const unread: Array<Expr.UnreadCheck> = []
   const kinds: Array<Sql> = []

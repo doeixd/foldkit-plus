@@ -19,6 +19,7 @@ import type * as Path from './path.js'
 import { columnRead, type SqlColumnType } from './sqlColumns.js'
 import { pipelinesOf, type SharedOptions, type SqlForm } from './sqlPipeline.js'
 import { unsupported, unsupportedError, type SqlDialect } from './sqlPieces.js'
+import { rowsOfSchema } from './sqlPresence.js'
 import { quoteIdentFor, snapshotRelations } from './sqlRender.js'
 import {
   rendering,
@@ -187,9 +188,10 @@ export const make = <Table, Key, Ref, Out, Update>(
     readonly relations?: RelatedTables<Table, Key> | undefined
   }
   const form: SqlForm<Table, Options, UpdateOptions, FoundColumn<Ref>, Out, Out, Update> = {
-    expr: (options, dialect) => ({
+    expr: (options, dialect, rows) => ({
       ...rendering(written(dialect), {
         dialect,
+        rows,
         inline: false,
         table: options.table,
         foreign: options.foreign,
@@ -197,10 +199,11 @@ export const make = <Table, Key, Ref, Out, Update>(
       }),
       finish: out => out,
     }),
-    step: (table, options, dialect) =>
+    step: (table, options, dialect, rows) =>
       Result.succeed({
         ...rendering(written(dialect), {
           dialect,
+          rows,
           inline: false,
           table,
           foreign: options.foreign,
@@ -250,7 +253,12 @@ export const make = <Table, Key, Ref, Out, Update>(
     options,
   ) => {
     const dialect = options?.dialect ?? 'postgres'
-    const { render } = rendering(written(dialect), { dialect, table, inline: true })
+    const { render } = rendering(written(dialect), {
+      dialect,
+      table,
+      rows: rowsOfSchema(Option.some(schema)),
+      inline: true,
+    })
     return Result.flatMap(lowerCheckPartial(schema, dialect), ({ sql, omitted }) =>
       Result.map(render(sql), rendered => ({ sql: rendered, omitted })),
     )

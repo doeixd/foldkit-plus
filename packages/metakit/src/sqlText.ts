@@ -7,6 +7,7 @@ import { Result, type Option } from 'effect'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import type { ParameterCast, Sql, SqlDialect } from './sqlPieces.js'
+import type { RowSchema } from './sqlPresence.js'
 import { quoteIdentFor } from './sqlRender.js'
 import {
   rendering,
@@ -54,6 +55,10 @@ const joinText = (parts: ReadonlyArray<string>): string => parts.join('')
 export const renderer = <D extends SqlDialect>(options: {
   readonly dialect: D
   readonly column: ColumnName
+  /** The Schemas of the rows read and written; none where no Schema is known. */
+  readonly rows: ReadonlyArray<RowSchema>
+  /** The Schemas of the rows it leaves, where they are not `rows`. */
+  readonly into?: ReadonlyArray<RowSchema> | undefined
   readonly inline: boolean
   readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
