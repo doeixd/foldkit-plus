@@ -6,7 +6,7 @@
  * `Decoded<M>`, `Authored<M>`, `Witness<M>`, `Verified<M>`, and plain object
  * literals are compile errors.
  */
-import { BigDecimal, Match, Option, Result, SchemaAST } from 'effect'
+import { BigDecimal, Match, Option, Result, type Schema, SchemaAST } from 'effect'
 import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { rebuilt } from './schemaRebuild.js'
@@ -20,6 +20,10 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
 import { copyArrayOnce, makeSnapshotExpr } from './historyBudget.js'
 import { childElementAst, childFieldAst } from './historyEscape.js'
+import { encodeWriteWire } from './historyEntryEncode.js'
+import { placesIn } from './historySecretsWritten.js'
+import { decodeWriteWire, withoutSecret } from './historyValueCodec.js'
+import { isStandIn } from './redactedStandIn.js'
 import { writeValueAst } from './historyFlow.js'
 import {
   armAstsOf,
@@ -44,6 +48,34 @@ import {
 } from './historyTypes.js'
 import { stopStringPathAtRedacted } from './historyWire.js'
 
+/** Whether `value` holds a secret whose content is gone. */
+export const holdsStandIn = (value: unknown): boolean => placesIn(value, isStandIn).length > 0
+
+/**
+ * `state` with the writes of an entry applied. A secret whose content they do not hold is
+ * absent there, as where the history was written as a text and read back. It throws on a write that does not fit.
+ */
+export const applyRecorded = <S>(
+  schema: Schema.Codec<S, unknown, unknown, unknown>,
+  state: S,
+  writes: ReadonlyArray<ObservedWrite>,
+): S => {
+  const absent = holdsStandIn(writes)
+    ? writes.map(write =>
+        withoutSecret(
+          // cast: an encoded write has the shape of a write
+          Result.getOrThrow(
+            decodeWriteWire(
+              schema.ast,
+              encodeWriteWire(schema.ast, write) as unknown as ObservedWrite,
+            ),
+          ),
+        ),
+      )
+    : writes
+  return applyObserved(state, absent, { schema })
+}
+
 const replayPrefix = <M extends AnyMachine>(
   machine: M,
   history: Replayable<M>,
@@ -66,7 +98,7 @@ const replayPrefix = <M extends AnyMachine>(
     const { writes } = entry.outcome
     if (writes.length === 0) continue
     try {
-      current = applyObserved(current, writes, { schema: machine.stateSchema })
+      current = applyRecorded(machine.stateSchema, current, writes)
     } catch {
       const firstPath = writes[0]?.path ?? []
       return Result.fail(
@@ -83,7 +115,8 @@ const replayPrefix = <M extends AnyMachine>(
 
 /**
  * Rebuild the state of `machine` by folding every admitted entry's observed
- * writes onto `history.start`, without running any transition rule.
+ * writes onto `history.start`, without running any transition rule. A write
+ * holds no secret's content, so a secret a step wrote is absent in the state.
  *
  * Accepts only an in-process `Recorded<M>` (with `previous: Option.none()`)
  * or `Generated<M>` history. Returns a typed `ReplayError` (with places

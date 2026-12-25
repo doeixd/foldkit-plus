@@ -6,6 +6,7 @@
  * journal can read one (`journalReplay.ts`).
  */
 import { Effect, Result, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import { buildHistoryValueCodec, getWriteValueCodec } from './historyRedact.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
@@ -125,3 +126,12 @@ export const decodeState = <S>(
       }),
     ),
   )
+
+/** A secret written whole at a key that may be left out: what is stored is that key left out. */
+export const withoutSecret = (write: ObservedWrite): ObservedWrite => {
+  if (!('value' in write) || !isEffectRedacted(write.value)) return write
+  if (write.kind === 'path') return { kind: 'delete', path: write.path }
+  return write.kind === 'keyed-field'
+    ? { kind: 'keyed-field-delete', path: write.path, key: write.key, field: write.field }
+    : write
+}

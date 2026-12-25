@@ -21,7 +21,7 @@ import {
   type TagOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import type { Difference } from './historyVerdict.js'
+import { skippedOf, type Difference, type PassedOver } from './historyVerdict.js'
 import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
@@ -75,7 +75,7 @@ interface Tally {
   compared: number
   admitted: number
   readonly refused: Record<string, number>
-  readonly skipped: { rejected: number; redacted: number; tainted: number }
+  readonly passedOver: Array<PassedOver>
 }
 
 /** Whether `arm` can be given a secret. */
@@ -123,7 +123,7 @@ const verifyLog = <R = never>(
           Option.some([run, route] as const)
         const raw = segment.entries[at]!
         if (raw.command._tag === 'Rejected') {
-          tally.skipped.rejected++
+          tally.passedOver.push({ entry: at, because: 'rejected' })
           return Option.none()
         }
         const taken = yield* Effect.option(
@@ -147,7 +147,7 @@ const verifyLog = <R = never>(
           // than the log holds. Without its secret, the step is another step than the one that ran.
           const written = yield* Effect.option(encodeSent(command, at))
           if (!Option.exists(written, text => sameText(raw.command, text))) {
-            tally.skipped.redacted++
+            tally.passedOver.push({ entry: at, because: 'redacted' })
             return Option.none()
           }
         }
@@ -249,7 +249,7 @@ const verifyLog = <R = never>(
         compared: 0,
         admitted: 0,
         refused: {},
-        skipped: { rejected: 0, redacted: 0, tainted: 0 },
+        passedOver: [],
       }
       let stopped: Option.Option<SegmentRun> = Option.isNone(own)
         ? Option.some({ _tag: 'NotRun' })
@@ -347,12 +347,12 @@ const verifyLog = <R = never>(
         }
       }
 
-      const { compared, skipped } = tally
+      const { compared, passedOver } = tally
+      const skipped = skippedOf(passedOver)
       const reached = { admitted: tally.admitted, refused: tally.refused }
-      const skippedAny = skipped.rejected + skipped.redacted > 0
       const run: SegmentRun = Option.getOrElse(stopped, () =>
-        skippedAny
-          ? { _tag: 'Partial', fidelity, compared, skipped, reached }
+        passedOver.length > 0
+          ? { _tag: 'Partial', fidelity, compared, skipped, passedOver, reached }
           : { _tag: 'Agreed', fidelity, compared, reached },
       )
       totalCompared += compared

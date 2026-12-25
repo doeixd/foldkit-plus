@@ -45,9 +45,9 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: 'if (held === null) {\n        out.push(prefix)',
+        find: 'if (held === null || held === undefined) out.push(prefix)',
         replace:
-          'if (held === null || JSON.stringify(held) === \'{"_id":"metakit/Redacted"}\') {\n        out.push(prefix)',
+          'if (held === null || held === undefined || JSON.stringify(held) === \'{"_id":"metakit/Redacted"}\') out.push(prefix)',
       },
     ],
     tests,

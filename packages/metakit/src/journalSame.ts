@@ -35,6 +35,7 @@ import {
   type Table,
 } from './platform.js'
 import { isRelationSlot } from './foldMade.js'
+import { isStandIn } from './redactedStandIn.js'
 import { isObject, settled } from './stateCopyMarks.js'
 import type { KeyedTable } from './keyedTable.js'
 
@@ -46,7 +47,7 @@ const MAX_TRIES = 10_000
 
 /** What is said of a value the comparison does not look into on its own account. */
 export interface Reading {
-  /** Two live secrets: apart whatever they hold, or compared by it. */
+  /** Two live secrets: apart whatever they hold, or compared by it; one whose content is gone is then as any other. */
   readonly secrets: 'apart' | 'compared'
   /** A value of a kind that cannot be looked into: apart from any other, or passed over. */
   readonly unread: 'apart' | 'passed'
@@ -160,6 +161,7 @@ const objectHint = (value: object, depth: number, asked: Asked): Hint => {
   if (value instanceof URL) return leaf(`url ${JSON.stringify(value.href)}`)
   // The hint dies with the comparison: nothing shows it.
   if (isEffectRedacted(value)) {
+    if (isStandIn(value)) return UNREAD
     return asked.secrets === 'apart'
       ? leaf('secret')
       : joined('secret', [inner(Redacted.value(value))])
@@ -406,6 +408,7 @@ const shown = (value: object, proto: unknown): boolean =>
 /** A secret's own value is compared as any other is, and never shown. */
 const redacted = (a: object, b: object, depth: number, reading: Asked): Place | undefined => {
   if (reading.secrets === 'apart' || !isEffectRedacted(a) || !isEffectRedacted(b)) return HERE
+  if (isStandIn(a) || isStandIn(b)) return undefined
   return differs(Redacted.value(a), Redacted.value(b), depth, reading) === undefined
     ? undefined
     : HERE

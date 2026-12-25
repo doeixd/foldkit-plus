@@ -953,6 +953,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `MessageOfMachine` | type |
 | `OriginWire` | const, type |
 | `Outcome` | type |
+| `PassedOver` | interface |
 | `Pins` | interface |
 | `PostPredicate` | type |
 | `PostPredicateBuilder` | type |

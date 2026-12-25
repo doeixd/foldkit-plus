@@ -70,6 +70,12 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history`: a history whose steps wrote a secret can be replayed and verified. **`History.replay` failed with `write-failed` for every one, and `History.verify` said `Differs` of a step that moved a secret from one field to another.** What changes for you:
+  - `History.replay` leaves the secret absent (the key left out, `null` or a none) and applies the rest: a write does not hold a secret's content.
+  - `History.verify` compares all else in such a step and answers `Partial`. Its new `passedOver` names each entry it did not compare in full, and why: `rejected`, `redacted`, `tainted` or `withheld`, which is only the content of a secret the step wrote.
+  - A step that is not run and whose recorded writes do not fit the state is now `Differs`, or `Incomparable` after a step whose writes the history does not say. It was passed over with the old state left standing.
+  - A secret whose key a decoded history's start leaves out is taken as unknown, as a `null` or a none is, so a step that reads it is skipped and no difference is reported.
+
 - `@doeixd/metakit/history` (#935): `History.verify` answers `OtherDefinitions { arms }`, which is not a pass, where the `hashes` a runner's `prepare` gives are not those of the machine's arms, or are missing. A runner made from another definition passed when its answers happened to agree. Give the hashes of the definitions your runner runs. `Journal.verify` answered so already, and no longer does where only the state Schema has no hash.
 
 - `@doeixd/metakit/journal/visible` (#929): `Visible.rebase` takes no `confirmedWrites`. **A derived value stayed wrong where they left out a change.** Drop the option: what is derived is worked out from the confirmed state you pass.

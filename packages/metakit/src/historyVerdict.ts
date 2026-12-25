@@ -19,6 +19,29 @@ export interface Skipped {
   readonly tainted: number
 }
 
+/**
+ * What a `Partial` run did not compare, and why: a step whose command was not
+ * understood (`rejected`), that was given a secret (`redacted`), or that reads
+ * what an earlier one left unknown (`tainted`, a predicate too), so none of it;
+ * or only the content of a secret it wrote (`withheld`), which the
+ * history does not hold, while all else in that step agreed.
+ */
+export interface PassedOver {
+  readonly entry: 'start' | number
+  readonly because: 'rejected' | 'redacted' | 'tainted' | 'withheld'
+}
+
+/** How many of a run were passed over for each reason. */
+export const skippedOf = (passedOver: ReadonlyArray<PassedOver>): Skipped => {
+  const count = (...reasons: ReadonlyArray<PassedOver['because']>) =>
+    passedOver.filter(({ because }) => reasons.includes(because)).length
+  return {
+    rejected: count('rejected'),
+    redacted: count('redacted', 'withheld'),
+    tainted: count('tainted'),
+  }
+}
+
 /** One differing field reported by `verify`. */
 export type Difference =
   | {
@@ -80,7 +103,9 @@ export type VerificationRun =
       readonly _tag: 'Partial'
       readonly fidelity: 'full' | 'state-only'
       readonly compared: number
+      /** `redacted` counts the `withheld` too. */
       readonly skipped: Skipped
+      readonly passedOver: ReadonlyArray<PassedOver>
       readonly reached: Reached
     }
   | {
@@ -92,7 +117,9 @@ export type VerificationRun =
    * The step answered a value of a kind no comparison can look into (bytes, a
    * pattern, an object of a caller's own), so nothing is said of whether it is
    * the one the history holds. The unaltered history answers the same. Give
-   * the step's operation a result of a kind a history can hold.
+   * the step's operation a result of a kind a history can hold. The state is
+   * also unread at its root where the entry's writes do not fit what is known of
+   * it, after a step whose own writes the history does not say.
    */
   | {
       readonly _tag: 'Incomparable'

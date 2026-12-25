@@ -72,6 +72,7 @@ export {
 } from './historyTypes.js'
 export type {
   Difference,
+  PassedOver,
   Reached,
   Skipped,
   Verification,

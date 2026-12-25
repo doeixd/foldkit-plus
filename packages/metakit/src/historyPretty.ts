@@ -247,8 +247,13 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
       fidelity === 'full'
         ? [`  Every step agreed (${compared} compared).`]
         : [`  The steps agreed, but the runner compares state only (${compared} compared).`],
-    Partial: ({ compared, skipped }) => [
+    Partial: ({ compared, skipped, passedOver }) => [
       `  Partial: ${compared} steps compared; skipped ${skipped.rejected} rejected, ${skipped.redacted} redacted and ${skipped.tainted} tainted.`,
+      ...passedOver.flatMap(({ entry, because }) =>
+        because === 'withheld'
+          ? [`  ${stepName(entry)}: all but the content of a secret agreed.`]
+          : [],
+      ),
     ],
     Differs: ({ entry, fields }) => [
       `  ${stepName(entry)} differs.`,

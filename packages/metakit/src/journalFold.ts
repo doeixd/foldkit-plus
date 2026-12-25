@@ -6,10 +6,9 @@
 import { Effect, Match, Option, Result, type Schema, type SchemaAST } from 'effect'
 import { isValidWritePlace } from './historyFlow.js'
 import type { HistorySchemaError } from './historyTypes.js'
-import { decodeState, decodeWriteWire } from './historyValueCodec.js'
+import { decodeState, decodeWriteWire, withoutSecret } from './historyValueCodec.js'
 import type { LogData } from './journalData.js'
 import { JournalFoldError, type JournalSegment } from './journalTypes.js'
-import { isEffectRedacted } from './effectValue.js'
 import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { livePlanOf } from './transitionObservePlan.js'
 import { applyWrites } from './transitionObserveReplay.js'
@@ -19,15 +18,6 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 export type StateSchema<S> = Schema.Codec<S, unknown, unknown, unknown>
 
 type WriteFailure = Pick<JournalFoldError, 'reason' | 'at'>
-
-/** A secret written whole at a key that may be left out: what is stored is that key left out. */
-const withoutSecret = (write: ObservedWrite): ObservedWrite => {
-  if (!('value' in write) || !isEffectRedacted(write.value)) return write
-  if (write.kind === 'path') return { kind: 'delete', path: write.path }
-  return write.kind === 'keyed-field'
-    ? { kind: 'keyed-field-delete', path: write.path, key: write.key, field: write.field }
-    : write
-}
 
 /** `raw`, the writes of an entry or an install, as they are applied to a state of `ast`. */
 export const decodeWrites = (

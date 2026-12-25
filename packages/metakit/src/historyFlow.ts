@@ -375,10 +375,9 @@ export const findRedactedPlacesInStart = (
   try {
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
+      // Decoding leaves the key of a secret out, or gives null or a none: which it was, the text does not say.
       const held = readable(value)
-      if (held === null) {
-        out.push(prefix)
-      }
+      if (held === null || held === undefined) out.push(prefix)
       return out
     }
     const opt = optionInner(cur)

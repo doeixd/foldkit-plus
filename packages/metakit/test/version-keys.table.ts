@@ -1826,6 +1826,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@28 1',
         hash: '623fff698e8f2bde1987614917d8364cf7d1a6c8f47702326b047f43f7d4b694',
       },
+      {
+        version: '+prove@28 1',
+        hash: '01f9e24f19cfffc8b10d08f9ab64a67aeeeabbc97e9f7c164384ce1ce0283607',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a replay and a verification apply the writes of a history that name a secret in another way',
+      },
     ],
   },
   {
@@ -5097,6 +5103,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the wire grammar and the digest of each wire value are unchanged, and a text written before is read as it was. A write that spells an envelope, made by a step that wrote a secret too, was written unescaped and is escaped now, so its text and digest differ. A value that could not be read back is refused before hashing.',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '21976b7ffc51011b34975de5e3aeef61e31426b5e5d59724268f106203b3416b',
+        unchanged:
+          'the text written and what it is read as are unchanged: `withoutSecret` moved here from the fold of a journal, and a replay asks it too',
+      },
     ],
   },
   {
@@ -5152,6 +5164,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
         unchanged:
           'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; what is written is the same text, and what a journal written by an encoder reads back as is the same',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
+        unchanged: 'the text written and what it is read as are unchanged',
       },
     ],
   },

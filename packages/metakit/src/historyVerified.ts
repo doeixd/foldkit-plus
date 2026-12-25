@@ -8,13 +8,16 @@ import {
   brandVerified,
   type AnyMachine,
   type Decoded,
+  type Outcome,
   type Pins,
+  type RejectedOutcome,
   type Runner,
   type StatePredicate,
   type TagOf,
   type Verified,
   type WitnessClaim,
 } from './historyTypes.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** What a history is held to, whichever way it was made. */
 interface HeldTo<M> {
@@ -39,6 +42,27 @@ export const heldTo = <M extends AnyMachine>(history: Decoded<M>): HeldTo<M> => 
     Witness: ({ pins, claim }) => pinned(pins, Option.some(claim)),
   })
 }
+
+/** The outcome an entry says its step had; none where it says only what is expected of it. */
+export const saidOutcome = <M extends AnyMachine>(
+  entry: Decoded<M>['entries'][number],
+): Option.Option<Outcome<M> | RejectedOutcome> =>
+  'outcome' in entry
+    ? Option.some(entry.outcome)
+    : Match.valueTags(entry.expect, {
+        Exact: ({ outcome }) => Option.some(outcome),
+        Admitted: () => Option.none(),
+        Refused: () => Option.none(),
+      })
+
+/** What a step of this outcome wrote; none where it was refused. */
+export const writesOf = <M extends AnyMachine>(
+  outcome: Outcome<M> | RejectedOutcome,
+): Option.Option<ReadonlyArray<ObservedWrite>> =>
+  Match.valueTags(outcome, {
+    Admitted: ({ writes }) => Option.some(writes),
+    Refused: () => Option.none(),
+  })
 
 /** `history` as one that passed; none where an operation it needs is not identified, or it has no hash. */
 export const sealed = <M extends AnyMachine>(

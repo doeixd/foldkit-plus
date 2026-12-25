@@ -6,7 +6,9 @@ import { givenForeign } from './historyForeign.js'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { evalNode } from './ops/eval.js'
-import { applyObserved } from './transitionObserve.js'
+import { livePlanOf } from './transitionObservePlan.js'
+import { applyWrites } from './transitionObserveReplay.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
@@ -20,23 +22,24 @@ import {
   type History,
   type Outcome,
   type RawCommand,
-  type RejectedOutcome,
   type Runner,
   type SentCommand,
   type StateOf,
   type TagOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import { heldTo, sealed } from './historyVerified.js'
+import { heldTo, saidOutcome, sealed, writesOf } from './historyVerified.js'
 import type {
   Difference,
   Reached,
   Verification,
   VerificationIdentity,
+  PassedOver,
   VerificationRun,
 } from './historyVerdict.js'
+import { skippedOf } from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
-import { snapshotCommand, startedHistory } from './historyReplay.js'
+import { applyRecorded, snapshotCommand, startedHistory, holdsStandIn } from './historyReplay.js'
 import {
   armReadsTainted,
   checkWitnessClaim,
@@ -144,7 +147,16 @@ export const verify = <M extends AnyMachine, R = never>(
     let compared = 0
     let admittedCount = 0
     const refusedCounts: Record<string, number> = {}
-    const skipped = { rejected: 0, redacted: 0, tainted: 0 }
+    const passedOver: Array<PassedOver> = []
+    const passOver = (entry: PassedOver['entry'], because: PassedOver['because']): void => {
+      passedOver.push({ entry, because })
+    }
+    /** Whether a step was skipped whose writes the history does not say: `currentState` is without them. */
+    let behind = false
+    const misfit = (): Judged => ({
+      _tag: behind ? 'Incomparable' : 'Differs',
+      fields: [{ _tag: 'State', place: [] }],
+    })
 
     for (const p of findRedactedPlacesInStart(stateAst, h.start)) tainted.add(pathKey(p))
 
@@ -191,7 +203,7 @@ export const verify = <M extends AnyMachine, R = never>(
       for (let idx = 0; idx < meta.invariants.length; idx++) {
         const node = meta.invariants[idx]!.node
         if (nodeReadsTainted(node, tainted)) {
-          skipped.tainted++
+          passOver(entry, 'tainted')
           continue
         }
         const res = evalBool(node, currentState, entry)
@@ -209,7 +221,6 @@ export const verify = <M extends AnyMachine, R = never>(
 
     const startInvFail = checkInvariants('start')
     if (Option.isSome(startInvFail)) return yield* finishRun(startInvFail.value)
-    const totalSkipped = () => skipped.rejected + skipped.redacted + skipped.tainted
 
     for (let i = 0; i < h.entries.length; i++) {
       if (stepsUsed >= budget.steps) {
@@ -220,44 +231,30 @@ export const verify = <M extends AnyMachine, R = never>(
       const entry = h.entries[i]!
       const cmd = entry.command
 
+      /** The state after an entry that is not run; what is wrong with its writes, where they do not fit. */
       const taintSkippedEntry = (
-        arm: Transition<unknown, unknown, unknown, unknown> | undefined,
-      ): void => {
-        const outcomeOpt: Option.Option<Outcome<M> | RejectedOutcome> =
-          'outcome' in entry
-            ? Option.some(entry.outcome)
-            : Match.valueTags(entry.expect, {
-                Exact: ({ outcome }) => Option.some(outcome),
-                Admitted: () => Option.none(),
-                Refused: () => Option.none(),
-              })
-        const applied = Option.match(outcomeOpt, {
-          onNone: () => false,
-          onSome: outcome =>
-            Match.valueTags(outcome, {
-              Admitted: ({ writes }) => {
-                for (const p of writeTargetPaths(writes)) tainted.add(pathKey(p))
-                try {
-                  currentState = applyObserved(currentState, writes, {
-                    schema: machine.stateSchema,
-                  })
-                } catch {
-                  // Tainted fold failure leaves current state tainted.
-                }
-                return true
-              },
-              Refused: () => false,
-            }),
-        })
-        if (!applied && arm !== undefined) {
+        arm: Transition<unknown, unknown, unknown, unknown>,
+      ): Option.Option<Judged> => {
+        const said = saidOutcome(entry)
+        const written = Option.flatMap(said, writesOf)
+        if (Option.isNone(written)) {
           for (const w of arm.writes) tainted.add(pathKey(w.target))
+          behind = behind || (Option.isNone(said) && arm.writes.length > 0)
+          return Option.none()
+        }
+        for (const p of writeTargetPaths(written.value)) tainted.add(pathKey(p))
+        try {
+          currentState = applyRecorded(machine.stateSchema, currentState, written.value)
+          return Option.none()
+        } catch {
+          return Option.some(misfit())
         }
       }
 
       let execCmd: SentCommand<M> | RawCommand
       switch (cmd._tag) {
         case 'Rejected':
-          skipped.rejected++
+          passOver(i, 'rejected')
           continue
         case 'Sent': {
           const arm = Object.hasOwn(machine.transitions, cmd.arm)
@@ -265,10 +262,10 @@ export const verify = <M extends AnyMachine, R = never>(
             : undefined
           const isRedCmd = arm !== undefined && commandHasRedacted(arm, cmd)
           const isTaintRead = arm !== undefined && armReadsTainted(arm, tainted)
-          if (isRedCmd || isTaintRead) {
-            if (isRedCmd) skipped.redacted++
-            else skipped.tainted++
-            taintSkippedEntry(arm)
+          if (arm !== undefined && (isRedCmd || isTaintRead)) {
+            passOver(i, isRedCmd ? 'redacted' : 'tainted')
+            const wrong = taintSkippedEntry(arm)
+            if (Option.isSome(wrong)) return yield* finishRun({ ...wrong.value, entry: i })
             continue
           }
           execCmd = cmd
@@ -285,8 +282,9 @@ export const verify = <M extends AnyMachine, R = never>(
             if (target.ok) {
               const arm = target.arm as Transition<unknown, unknown, unknown, unknown>
               if (armReadsTainted(arm, tainted)) {
-                skipped.tainted++
-                taintSkippedEntry(arm)
+                passOver(i, 'tainted')
+                const wrong = taintSkippedEntry(arm)
+                if (Option.isSome(wrong)) return yield* finishRun({ ...wrong.value, entry: i })
                 continue
               }
             }
@@ -347,6 +345,19 @@ export const verify = <M extends AnyMachine, R = never>(
         },
       })
 
+      let withheld = false
+      /**
+       * The state the history says follows. A secret whose content it does not hold stands in it
+       * as such: the state Schema would refuse one, and the answer beside it says what was there.
+       */
+      const recordedNext = (writes: ReadonlyArray<ObservedWrite>): StateOf<M> => {
+        if (!holdsStandIn(writes)) {
+          return applyRecorded(machine.stateSchema, currentState, writes)
+        }
+        withheld = true
+        return applyWrites(currentState, writes, livePlanOf(machine.stateSchema))
+      }
+
       const compareExact = (expectedOutcome: Outcome<M>): Option.Option<Judged> =>
         Match.valueTags(expectedOutcome, {
           Admitted: exp =>
@@ -356,11 +367,9 @@ export const verify = <M extends AnyMachine, R = never>(
               Admitted: act => {
                 let expectedNext: StateOf<M>
                 try {
-                  expectedNext = applyObserved(currentState, exp.writes, {
-                    schema: machine.stateSchema,
-                  })
+                  expectedNext = recordedNext(exp.writes)
                 } catch {
-                  return someDiff({ _tag: 'State', place: [] })
+                  return Option.some(misfit())
                 }
                 const emissions = compareEmissions(Option.some(exp.emitted), act.emitted)
                 if (Option.isNone(act.next)) return judgedOf(unreadState, emissions)
@@ -424,7 +433,7 @@ export const verify = <M extends AnyMachine, R = never>(
               for (let pIdx = 0; pIdx < predicates.length; pIdx++) {
                 const pNode = predicates[pIdx]!.node
                 if (nodeReadsPostTainted(pNode, tainted)) {
-                  skipped.tainted++
+                  passOver(i, 'tainted')
                   continue
                 }
                 const res = evalBool(pNode, postEnv, i)
@@ -470,7 +479,8 @@ export const verify = <M extends AnyMachine, R = never>(
         Admitted: answer => ({ ...answer, next: currentState }),
         Refused: answer => answer,
       })
-      compared++
+      if (withheld) passOver(i, 'withheld')
+      else compared++
     }
 
     const reached: Reached = { admitted: admittedCount, refused: refusedCounts }
@@ -478,16 +488,17 @@ export const verify = <M extends AnyMachine, R = never>(
       _tag: 'Partial',
       fidelity: runner.fidelity,
       compared,
-      skipped,
+      skipped: skippedOf(passedOver),
+      passedOver,
       reached,
     })
 
-    if (totalSkipped() > 0) return yield* finishRun(partialRun())
+    if (passedOver.length > 0) return yield* finishRun(partialRun())
 
     if (Option.isSome(meta.claim)) {
       const claim = meta.claim.value
       if (claim._tag === 'Predicate' && nodeReadsTainted(claim.expr.node, tainted)) {
-        skipped.tainted++
+        passOver(h.entries.length === 0 ? 'start' : h.entries.length - 1, 'tainted')
         return yield* finishRun(partialRun())
       }
       if (h.entries.length === 0 || lastAnswer === undefined) {

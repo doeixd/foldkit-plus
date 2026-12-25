@@ -206,11 +206,11 @@ export default [
       {
         file: '../src/historyVerify.ts',
         find: `        if (nodeReadsTainted(node, tainted)) {
-          skipped.tainted++
+          passOver(entry, 'tainted')
           continue
         }`,
         replace: `        if (false && nodeReadsTainted(node, tainted)) {
-          skipped.tainted++
+          passOver(entry, 'tainted')
           continue
         }`,
       },
@@ -503,11 +503,11 @@ export default [
       {
         file: '../src/historyVerify.ts',
         find: `                if (nodeReadsPostTainted(pNode, tainted)) {
-                  skipped.tainted++
+                  passOver(i, 'tainted')
                   continue
                 }`,
         replace: `                if (false && nodeReadsPostTainted(pNode, tainted)) {
-                  skipped.tainted++
+                  passOver(i, 'tainted')
                   continue
                 }`,
       },
