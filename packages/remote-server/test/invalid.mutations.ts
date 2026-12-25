@@ -21,8 +21,8 @@ export default [
   edit(
     'the row before is taken for the caller’s own',
     server,
-    '                      ...held.before,\n',
-    '                      ...unset(held.before),\n',
+    '...before,\n                      ...unset([',
+    '...unset(before),\n                      ...unset([',
   ),
   edit(
     'a value given in the input is not the caller’s own',
@@ -33,14 +33,32 @@ export default [
   edit(
     'a rule over another row is told by its own members',
     server,
-    'if (broken.some(({ reaches }) => reaches)) return untold',
-    '',
+    'return broken.length === 0 || broken.some(held => beyond.has(held))',
+    'return broken.length === 0',
   ),
   edit(
     'a path outside any rule is told',
     server,
-    '[{ entity: writer.entity, fields: unset(refused.path) }]',
-    '[]',
+    ': Option.some(unset(refused.path)),',
+    ': Option.some([]),',
+  ),
+  edit(
+    'a rule the write is not judged by is told',
+    server,
+    'return broken.length === 0 || broken.some(held => beyond.has(held))',
+    'return broken.some(held => beyond.has(held))',
+  ),
+  edit(
+    'words that rest on nothing named are told',
+    server,
+    'refused.path.length === 0\n',
+    'false\n',
+  ),
+  edit(
+    'the path beside a rule is told unasked',
+    server,
+    '...unset([...after, ...path, ...refused.path]),',
+    '...unset([...after, ...path]),',
   ),
   edit(
     'any invalid refusal matches every invariant',

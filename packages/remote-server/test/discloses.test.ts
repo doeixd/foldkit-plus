@@ -204,6 +204,17 @@ describe('a write computing from a field only some callers are served', () => {
     expect(touched).toEqual([])
   })
 
+  it('lets a caller move a field they are not shown over itself, as an increment would', async () => {
+    const { rows, store, writer } = stored()
+    const answer = await send(
+      [serving(store, all, { authorize: staffOnly })],
+      RemoteServer.write(Raise, writer),
+    )
+    expect(answer).toMatchObject({ _tag: 'Success' })
+    expect(JSON.stringify(answer)).not.toContain('HIDDEN')
+    expect(rows.get('p1')).toMatchObject({ secret: 'HIDDEN' })
+  })
+
   it('lands for a caller who is served it, and for all once disclosed', async () => {
     const { store, writer } = stored()
     const source = serving(store, all, { authorize: staffOnly })

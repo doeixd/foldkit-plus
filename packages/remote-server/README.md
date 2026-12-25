@@ -373,7 +373,10 @@ through the whole path; what this package does with each part of a write:
   caller's own input or is one the Entity's source shows them on every row
   (`fields`, `authorize`, and not in the `hides` of its `filter`). Otherwise
   the caller hears `The row would be invalid`, with no rule and an empty path,
-  so an Entity whose source serves few fields names few rules.
+  so an Entity whose source serves few fields names few rules. The same goes
+  for a rule that reads another row, an id the write is not judged by, and a
+  message sent with neither rule nor path: name the fields it rests on as the
+  path, or your words are not sent.
 - **The Entity the write is declared on** is handed over as `entity`, and says
   what each field accepts and which invariants hold. Judge by it, not by a
   descriptor the writer was made with: a value moved, computed or stamped is

@@ -37,11 +37,7 @@ export default [
     'owner.token !== write.input.entity.identity.token ||',
     '',
   ),
-  edit(
-    'who asks is not looked at',
-    'if (!(yield* showsAll(writer.entity, from))) {',
-    'if (false) {',
-  ),
+  edit('who asks is not looked at', 'if (!(yield* showsAll(from))) {', 'if (false) {'),
   edit(
     'what the filter may hide counts as shown',
     'return allowed.filter(field => !hidden.has(field))',

@@ -209,8 +209,9 @@ export class RemoteTaken extends Schema.TaggedError<RemoteTaken>()('RemoteTaken'
 /**
  * A writer's word that the row a write would leave breaks one of its Entity's
  * invariants: `RemoteServer.write` answers it as the mutation's `Invalid`
- * refusal. `rule` and `path` are none and empty when saying them would tell
- * the caller what a member hidden from them holds.
+ * refusal. The row is always the one the write is declared on. `rule` or
+ * `path` says what the message rests on, and only where the caller may be told
+ * of that are the three sent (`RemoteServer.invalid`).
  */
 export class RemoteInvalid extends Schema.TaggedError<RemoteInvalid>()('RemoteInvalid', {
   message: Schema.String,
@@ -2700,9 +2701,12 @@ export const RemoteServer = {
 
   /**
    * A writer's refusal of a row that would break an invariant: fail `update`
-   * or `insert` with it, naming the invariant's id and path when the caller
-   * may be told them, and `RemoteServer.write` answers the mutation's
-   * `Invalid` refusal.
+   * or `insert` with it, naming the invariant's id, or the fields the message
+   * rests on as the path. `RemoteServer.write` answers the mutation's
+   * `Invalid` refusal, in these words only where each field the rule reads, or
+   * the path names, was given in the input or is shown to the caller on every
+   * row. A rule the write is not judged by, one that reads another row, or
+   * neither rule nor path, is answered as `The row would be invalid`.
    */
   invalid: (
     message: string,
@@ -2862,18 +2866,8 @@ export const RemoteServer = {
       )
     }
     const judged = [...declared, ...Option.toArray(write.ensures)]
-    /** Every rule a refusal of this write may name, by the Entity whose row it judges. */
-    const judgedBy = [
-      ...judged.map(held => ({ entity: write.input.entity.name, held })),
-      ...(kind.deletes
-        ? Entity.clearing(write.input.entity).flatMap(({ owner }) =>
-            Entity.invariants(owner).map(held => ({ entity: owner.name, held })),
-          )
-        : []),
-    ].map(rule => ({
-      ...rule,
-      reaches: dependenciesOf(rule.held.predicate).reaches.length > 0,
-    }))
+    /** Those reading another row: what the asker is shown of it, no source is asked. */
+    const beyond = new Set(judged.filter(held => dependenciesOf(held.predicate).reaches.length > 0))
     // Writers that judge in-statement do so in UPDATE/DELETE statements; Insert checks its
     // invariants in memory before executing INSERT, so an Insert's rules are always read-first.
     const judgedWhere =
@@ -3197,40 +3191,26 @@ export const RemoteServer = {
               ),
             ),
         })
-        const unmet = <A>(
-          bound: { readonly entity: string; readonly id: string },
-          writing: Effect.Effect<
-            A,
-            | RemoteServerError
-            | RemoteForbidden
-            | RemoteUnauthenticated
-            | RemoteUnmet
-            | RemoteInvalid,
-            R
-          >,
-        ) =>
-          Effect.catchTag(
-            writing,
-            'RemoteUnmet',
-            (): Effect.Effect<never, RemoteServerError | MutationRefused> =>
-              Option.isNone(write.when)
-                ? // A writer unmet with no precondition to meet is wrong, and the
-                  // mutation declares no such refusal: the server's error, not one.
-                  Effect.fail(
-                    new RemoteServerError({
-                      message: `${writer.entity}'s writer refused ${mutation.name}, which has no precondition, as unmet`,
-                    }),
-                  )
-                : Effect.fail(
-                    RemoteServer.refuse(
-                      mutation,
-                      { _tag: 'Unmet' },
-                      `${bound.entity} ${bound.id} does not hold what ${mutation.name} asks of it`,
-                    ),
+        const unmet =
+          (bound: { readonly entity: string; readonly id: string }) =>
+          (): Effect.Effect<never, RemoteServerError | MutationRefused> =>
+            Option.isNone(write.when)
+              ? // A writer unmet with no precondition to meet is wrong, and the
+                // mutation declares no such refusal: the server's error, not one.
+                Effect.fail(
+                  new RemoteServerError({
+                    message: `${writer.entity}'s writer refused ${mutation.name}, which has no precondition, as unmet`,
+                  }),
+                )
+              : Effect.fail(
+                  RemoteServer.refuse(
+                    mutation,
+                    { _tag: 'Unmet' },
+                    `${bound.entity} ${bound.id} does not hold what ${mutation.name} asks of it`,
                   ),
-          )
-        const showsAll = (entity: string, fields: ReadonlyArray<string>) =>
-          Effect.map(shows(entity, fields), shown => {
+                )
+        const showsAll = (fields: ReadonlyArray<string>) =>
+          Effect.map(shows(writer.entity, fields), shown => {
             const seen = new Set(shown)
             return fields.every(field => seen.has(field))
           })
@@ -3238,45 +3218,45 @@ export const RemoteServer = {
          * What the client is told of a row its writer refused: the writer's words
          * where each field they rest on was `given` in its input or is shown to it
          * on every row. Otherwise only that the row would be invalid: a rule's
-         * name, its message or its path tells of the values it judged, and of the
-         * other rows it reached.
+         * name, its message or its path tells of the values it judged. What the
+         * words rest on must be known: a rule this write is not judged by, one that
+         * reads another row, or neither a rule nor a path, says nothing of it.
          */
         const toldOf = (
           refused: RemoteInvalid,
           given: Readonly<Record<string, unknown>>,
-        ): Effect.Effect<MutationRefused, RemoteServerError> =>
-          Effect.gen(function* () {
-            const untold = refusedAs({
-              rule: Option.none(),
-              message: 'The row would be invalid',
-              path: [],
-            })
-            const own = new Set(
-              Object.keys(given).flatMap(key => [key, ...(writer.storedWith?.(key) ?? [])]),
-            )
-            const unset = (keys: ReadonlyArray<string>) => keys.filter(key => !own.has(key))
-            const broken = Option.match(refused.rule, {
-              onNone: () => [],
-              onSome: rule => judgedBy.filter(({ held }) => held.id === rule),
-            })
-            if (broken.some(({ reaches }) => reaches)) return untold
-            const rests =
-              broken.length === 0
-                ? [{ entity: writer.entity, fields: unset(refused.path) }]
-                : broken.map(({ entity, held }) => ({
-                    entity,
-                    fields: [
-                      ...held.before,
-                      ...(entity === writer.entity
-                        ? unset([...held.after, ...held.path])
-                        : [...held.after, ...held.path]),
-                    ],
-                  }))
-            for (const { entity, fields } of rests) {
-              if (!(yield* showsAll(entity, fields))) return untold
-            }
-            return refusedAs(refused)
+        ): Effect.Effect<MutationRefused, RemoteServerError> => {
+          const own = new Set(
+            Object.keys(given).flatMap(key => [key, ...(writer.storedWith?.(key) ?? [])]),
+          )
+          const unset = (keys: ReadonlyArray<string>) => keys.filter(key => !own.has(key))
+          const restsOn = Option.match(refused.rule, {
+            onNone: () =>
+              refused.path.length === 0
+                ? Option.none<ReadonlyArray<string>>()
+                : Option.some(unset(refused.path)),
+            onSome: rule => {
+              const broken = judged.filter(held => held.id === rule)
+              return broken.length === 0 || broken.some(held => beyond.has(held))
+                ? Option.none<ReadonlyArray<string>>()
+                : Option.some(
+                    broken.flatMap(({ before, after, path }) => [
+                      ...before,
+                      ...unset([...after, ...path, ...refused.path]),
+                    ]),
+                  )
+            },
           })
+          return Effect.map(
+            Option.match(restsOn, { onNone: () => Effect.succeed(false), onSome: showsAll }),
+            may =>
+              refusedAs(
+                may
+                  ? refused
+                  : { rule: Option.none(), message: 'The row would be invalid', path: [] },
+              ),
+          )
+        }
         const invalid = <A>(
           given: Readonly<Record<string, unknown>>,
           writing: Effect.Effect<
@@ -3357,7 +3337,7 @@ export const RemoteServer = {
                 for (const { field, into, from } of undisclosed) {
                   if (!Object.hasOwn(named.assignments, field)) continue
                   if (serves(writer.entity, into).length === 0) continue
-                  if (!(yield* showsAll(writer.entity, from))) {
+                  if (!(yield* showsAll(from))) {
                     return yield* Effect.fail(RemoteServer.forbid())
                   }
                 }
@@ -3382,8 +3362,7 @@ export const RemoteServer = {
                 }
                 const written = yield* invalid(
                   { id: named.id, ...named.values, ...named.links },
-                  unmet(
-                    bound,
+                  Effect.catchTag(
                     writer.update({
                       entity: write.input.entity,
                       id: bound.id,
@@ -3398,6 +3377,8 @@ export const RemoteServer = {
                       ensures: Option.getOrUndefined(write.ensures),
                       principal,
                     }),
+                    'RemoteUnmet',
+                    unmet(bound),
                   ),
                 )
                 if (Option.isSome(written))
@@ -3454,12 +3435,10 @@ export const RemoteServer = {
                 const bound = yield* fitting(Write.bind(write, given))
                 const expect = yield* fitting(Write.expected(write, given))
                 const before = yield* pointedAt(bound.id, principal)
-                const outcome = yield* invalid(
-                  {},
-                  unmet(
-                    bound,
-                    writer.delete({ id: bound.id, expect, when: yield* when, principal }),
-                  ),
+                const outcome = yield* Effect.catchTag(
+                  writer.delete({ id: bound.id, expect, when: yield* when, principal }),
+                  'RemoteUnmet',
+                  unmet(bound),
                 )
                 const gone = (cascaded: ReadonlyArray<CascadedRow>) => ({
                   output: {},

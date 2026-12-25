@@ -151,6 +151,41 @@ describe('An invalid row', () => {
     expect(() => loose(Other)).toThrow('is declared on Stock already')
   })
 
+  it.each([
+    [
+      'a rule the write is not judged by',
+      RemoteServer.invalid('The secret cost is 40', Option.some('costCap')),
+    ],
+    [
+      'such a rule, beside a field the caller is shown',
+      RemoteServer.invalid('The secret cost is 40', Option.some('costCap'), ['quantity']),
+    ],
+    ['neither a rule nor a path', RemoteServer.invalid('The secret cost is 40')],
+  ])('does not send words that rest on %s', async (_, refusal) => {
+    expect(await send(refusing(refusal))).toMatchObject({
+      failure: { refusal: { rule: null, message: 'The row would be invalid', path: [] } },
+    })
+  })
+
+  it('does not send a path the caller is not shown beside a rule they are', async () => {
+    const beside = RemoteServer.invalid(
+      'The quantity cannot be negative',
+      Option.some('quantityNotNegative'),
+      ['reserved'],
+    )
+    const entities = [serving({ fields: new Set(['id', 'quantity']) })]
+    expect(await send(refusing(beside), entities)).toMatchObject({
+      failure: { refusal: { rule: null, path: [] } },
+    })
+  })
+
+  it('is of the row a write declares, so a delete, which leaves none, has no such refusal', () => {
+    const cleared: EntityWriter<unknown>['delete'] = () =>
+      // @ts-expect-error another Entity's row a delete clears is answered as Referenced
+      Effect.fail(RemoteServer.invalid('Bo needs a folder', Option.none(), ['folder']))
+    expect(cleared).toBeTypeOf('function')
+  })
+
   it('names nothing when the writer may not say which invariant', async () => {
     const failed = await send(refusing(RemoteServer.invalid('The row would be invalid')))
     expect(failed).toMatchObject({
@@ -242,7 +277,7 @@ describe('An invalid row', () => {
             Expr.eq(after.quantity, 0),
             Expr.eq(Expr.path(Placed.relations.shelf, Shelf.fields.closed), false),
           ),
-        { message: 'The shelf is closed', path: ['shelf'] },
+        { message: 'The shelf is closed', path: ['quantity'] },
       ),
     )
     const Move = Mutation.write(
@@ -253,7 +288,7 @@ describe('An invalid row', () => {
       ),
     )
     const closed = refusing(
-      RemoteServer.invalid('The shelf is closed', Option.some('shelfOpen'), ['shelf']),
+      RemoteServer.invalid('The shelf is closed', Option.some('shelfOpen'), ['quantity']),
     )
     expect(await send(closed, [serving()], Move)).toMatchObject({
       failure: { refusal: { rule: null, message: 'The row would be invalid', path: [] } },
