@@ -81,10 +81,11 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * 19: coverage checks normalized record keys and rejects collisions before replay.
  * 24: a read with no Schema of a place that may hold a value outside the logical domain
  * is refused, not read; a read under a union, a record or a list is known again.
+ * 25: every declared read of a place that gives one value is one term.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@24`,
+  version: `${PACKAGE_VERSION}+prove@25`,
 } as const
 
 const StoredAssumption = Schema.Struct({

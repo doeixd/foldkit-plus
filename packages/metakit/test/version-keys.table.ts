@@ -1735,6 +1735,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@24 1',
         hash: '94c3522c9eba07c2ccc6f3b3b12fb46771d5a58c5dac40d9c7e3ad474e5290a4',
       },
+      {
+        version: '+prove@25 1',
+        hash: '5acecea39ac5c09f5218fdfed5f9deb6da655f4387a98a485eeaf9f497b63198',
+      },
     ],
   },
   {
@@ -3373,6 +3377,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3602834ffc7812d9a758d14c84e0a3e8ddf09fa89ef77dcd0f83c6e1f1ea5049',
         unchanged:
           'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which path reads the checker takes as declared, which no pass asks.',
+      },
+      {
+        version: '2,2 2 10',
+        hash: '04bea901a2f036aa70dcfcbf2f1c10508ceb0ab81be567a549471ebd9bb2c7f3',
+        unchanged:
+          'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which key the checker names a read by, which no pass asks.',
       },
     ],
   },

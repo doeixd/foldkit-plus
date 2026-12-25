@@ -196,7 +196,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
  * it orders or compares numbers). What a refusal is not absorbed by.
  */
 export function notRefused(this: AbstractState, node: Node.Node): boolean {
-  if (isRead(this, node) || this.hasValue(node) || this.unrefused.has(Node.termKey(node)))
+  if (isRead(this, node) || this.hasValue(node) || this.unrefused.has(this.factKey(node)))
     return true
   if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return false
   const row = abstractOf(node.op, this)

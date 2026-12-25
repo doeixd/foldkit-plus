@@ -197,6 +197,11 @@ export class AbstractState {
     return this.reads.of(node).key
   }
 
+  /** Whether two terms evaluate to one value in the domain, by what they are and how they read. */
+  sameRead(a: Node.Node, b: Node.Node): boolean {
+    return this.factKey(a) === this.factKey(b)
+  }
+
   presenceKey(node: Node.Node): string {
     return this.reads.of(node).presence
   }
@@ -235,7 +240,7 @@ export class AbstractState {
         Match.valueTags(abstractOf(op, this), {
           Term: ({ relation }) => {
             const isInt = this.isIntNode(node)
-            const id = this.register(Node.termKey(node), isInt)
+            const id = this.register(this.factKey(node), isInt)
             this.termNodes.set(id, node)
             // Sums and differences of doubles round, so only integers relate
             // exactly; `propagate` reads of a double what rounding keeps.
@@ -269,7 +274,7 @@ export class AbstractState {
   private collectCount(node: Node.Node): void {
     const bounds = countBounds(node)
     if (Option.isNone(bounds)) return
-    this.termNodes.set(this.register(Node.termKey(node), true), node)
+    this.termNodes.set(this.register(this.factKey(node), true), node)
     this.collectTerms(bounds.value.base)
     this.counted.push([node, bounds.value])
   }
@@ -291,7 +296,7 @@ export class AbstractState {
       Value: () => true,
       Term: ({ refuses, unrefused }) =>
         !refuses ||
-        this.unrefused.has(Node.termKey(node)) ||
+        this.unrefused.has(this.factKey(node)) ||
         (unrefused === undefined
           ? // Evaluation refuses an operand past the safe range as it does a result.
             [node, ...node.args].every(term => Interval.within(this.evalInterval(term), SAFE))

@@ -105,7 +105,7 @@ const needsCollect = (node: Node.Node, base: AbstractState): boolean =>
     Lit: () => false,
     Path: () => false,
     Opaque: () => false,
-    Rows: () => !base.varIndex.has(Node.termKey(node)),
+    Rows: () => !base.varIndex.has(base.factKey(node)),
     If: ({ cond, then, otherwise }) =>
       needsCollect(cond, base) || needsCollect(then, base) || needsCollect(otherwise, base),
     Match: ({ on, cases, otherwise }) =>
@@ -115,8 +115,8 @@ const needsCollect = (node: Node.Node, base: AbstractState): boolean =>
     Call: ({ op, args }) => {
       if (args.some(arg => needsCollect(arg, base))) return true
       return Match.valueTags(abstractOf(op, base), {
-        Term: () => !base.varIndex.has(Node.termKey(node)),
-        Predicate: ({ measures }) => measures(args).some(m => !base.varIndex.has(Node.termKey(m))),
+        Term: () => !base.varIndex.has(base.factKey(node)),
+        Predicate: ({ measures }) => measures(args).some(m => !base.varIndex.has(base.factKey(m))),
         Value: () => false,
       })
     },

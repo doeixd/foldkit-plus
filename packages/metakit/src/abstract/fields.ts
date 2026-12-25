@@ -3,7 +3,7 @@ import { absenceOf, mayHold } from '../build.js'
 import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { formAt } from '../heldRead.js'
-import { readsLogically } from '../logicalSchema.js'
+import { opensOnce, readsLogically } from '../logicalSchema.js'
 import { formOf, resolvePlace } from '../pathSchema.js'
 import { facts } from '../platform.js'
 import { membersDroppingChecks } from '../absenceShape.js'
@@ -100,7 +100,26 @@ export const declaredRead = (
   return field !== undefined && readsAsDeclared(fields, path) ? field : undefined
 }
 
+/**
+ * `path` with the forms every declared read of its place is named by, where
+ * all of them give one value: a storage read and the declared one differ only
+ * at a position `opensOnce` does not hold of. A read that carries no form is
+ * kept apart from them, since it also converts what the value holds inside.
+ */
+const oneRead = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): Node.PathNode => {
+  if (path.forms === undefined || !readsAsDeclared(fields, path)) return path
+  const forms = Array.from({ length: path.segments.length + 1 }, () => 'storage' as const)
+  const same = forms.every((_, at) =>
+    Option.match(declaredAstAt(fields, path.segments.slice(0, at)), {
+      onNone: () => true,
+      onSome: opensOnce,
+    }),
+  )
+  return same ? Node.Path({ segments: path.segments, ast: path.ast, forms }) : path
+}
+
 interface FieldRead {
+  /** One for every read of a place that gives the same value, within a larger term too. */
   readonly key: string
   readonly presence: string
   readonly field: FieldInfo | undefined
@@ -116,7 +135,7 @@ export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
   const of = (node: Node.Node): FieldRead => {
     const cached = known.get(node)
     if (cached !== undefined) return cached
-    const term = Node.termKey(node)
+    const term = Node.termKey(Node.mapPaths(node, path => oneRead(fields, path)))
     const field = Node.$is('Path')(node) ? declaredRead(fields, node) : undefined
     const scalar = field !== undefined && field.kind !== 'other' && field.kind !== 'struct'
     if (field !== undefined && !scalar) {

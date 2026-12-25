@@ -16,13 +16,13 @@ export default [
   mutation(
     'abstract reflexivity ignores the read',
     '../src/abstract/opsDecide.ts',
-    'Node.sameTerm(a, b)',
+    'state.sameRead(a, b)',
     'Node.key(a) === Node.key(b)',
   ),
   mutation(
     'abstract inequality rejects distinct projections',
     '../src/abstract/opsDecide.ts',
-    'Node.sameTerm(args[0]!, args[1]!)',
+    'state.sameRead(args[0]!, args[1]!)',
     'Node.key(args[0]!) === Node.key(args[1]!)',
   ),
   mutation(
@@ -52,7 +52,7 @@ export default [
   mutation(
     'abstract count registration loses read forms',
     '../src/abstract/state.ts',
-    'this.register(Node.termKey(node), isInt)',
+    'this.register(this.factKey(node), isInt)',
     'this.register(Node.key(node), isInt)',
   ),
   mutation(

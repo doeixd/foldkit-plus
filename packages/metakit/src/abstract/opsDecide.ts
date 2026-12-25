@@ -40,7 +40,7 @@ export const decideEqual = (
 ): Verdict.Verdict<never> => {
   const [a, b] = [args[0]!, args[1]!]
   const settled = (node: Node.Node): boolean => isRead(state, node) || state.hasValue(node)
-  if (Node.sameTerm(a, b) && settled(a)) return proved('concrete')
+  if (state.sameRead(a, b) && settled(a)) return proved('concrete')
   const compared = termAndLiteral(args)
   if (Option.isSome(compared)) {
     const [term, literal] = compared.value
@@ -158,7 +158,7 @@ export const assumeUnequal = (args: ReadonlyArray<Node.Node>, state: AbstractSta
   const compared = termAndLiteral(args)
   if (Option.isNone(compared)) {
     // A term is never unequal to itself, null included (`eq.is` is null-safe).
-    if (Node.sameTerm(args[0]!, args[1]!)) state.markBottom()
+    if (state.sameRead(args[0]!, args[1]!)) state.markBottom()
     else state.drop('unsupported', 'eq.is')
     return
   }

@@ -4,8 +4,11 @@
  * the conversion refuses what is outside that domain.
  */
 import { Option, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { HeldForm, heldFormOf } from './heldForms.js'
+import { optionAmbiguity } from './optionAmbiguity.js'
+import { formOf } from './pathSchema.js'
 import { keyedListOf, setListOf } from './pathSchemaLists.js'
 
 /** A Schema with more parts than this, or one whose Suspend makes new ones each time, is not read to its end. */
@@ -67,4 +70,19 @@ export const readsLogically = (ast: SchemaAST.AST): boolean => {
     for (const part of parts) seen.add(part)
   }
   return true
+}
+
+/**
+ * Whether opening an Option of `ast` once, as the Schema declares, gives what
+ * opening it at every level does: it holds no Option in an Option, and beside
+ * it stands no record that could be read as one.
+ */
+export const opensOnce = (ast: SchemaAST.AST): boolean => {
+  if (formOf(ast) !== 'option') return true
+  if (optionAmbiguity([ast]) !== undefined) return false
+  const { isOption, inner } = absenceOf(ast)
+  return (isOption ? [ast] : SchemaAST.isUnion(inner) ? inner.types : [ast]).every(member => {
+    const absence = absenceOf(member)
+    return absence.isOption ? !absence.isNestedOption : formOf(member) !== 'option'
+  })
 }

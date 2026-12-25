@@ -171,7 +171,7 @@ export function assumeEvaluated(this: AbstractState, node: Node.Node): void {
         return
       }
       for (const arg of call.args) this.assumeEvaluated(arg)
-      this.unrefused.add(Node.termKey(call))
+      this.unrefused.add(this.factKey(call))
       if (call.args.every(arg => this.hasValue(arg))) keepInRange.call(this, call)
       if (call.op.id === 'num.div' || call.op.id === 'num.rem') {
         const onZeroIndex = call.op.id === 'num.div' ? 3 : 2

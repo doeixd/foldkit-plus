@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/opsDecide.ts',
-        find: "    if (Node.sameTerm(args[0]!, args[1]!)) state.markBottom()\n    else state.drop('unsupported', 'eq.is')",
+        find: "    if (state.sameRead(args[0]!, args[1]!)) state.markBottom()\n    else state.drop('unsupported', 'eq.is')",
         replace: "    state.drop('unsupported', 'eq.is')",
       },
     ],
