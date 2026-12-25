@@ -59,6 +59,27 @@ A *logical value* is one of: `null`; a boolean; a number (a read passes `NaN` an
 10. **The referee is the kernel, last** (review H5). `sameAnswer` deletes `oneForm` only after the independent check of the logical domain (below) is green and its mutations are killed; two values are then one answer exactly where `same` calls them equal.
 11. **The types say what is read and built, to every depth** (finishes row 267 G; review L2). A path's read type, and `Rec.make`'s result, is the logical type of its Schema, recursively: `ReadonlyArray<E>` for a declared set, `A | null` for a declared `Option`, a struct's declared fields each present, an absence as `| null`. The mapped type keeps atomic types (`Date`, `BigDecimal`, `DateTime`), tuples, brands and readonly-ness, and stops at a `Keyed` (read as `ReadonlyArray<Row>`). `Expr.evaluate($.p, …)` is typed `{ tags: ReadonlyArray<string>; a: number | null }`, and `Eq.is($.p, { tags: ['a', 'b'], a: 1 })` needs no cast.
 
+    **What `Read` becomes, and what F does with it** (#917, 2026-12-25; accepted by the coordinator, no code yet). `Path.Read` (`path.ts`) opens a stored form only at the top today. So `Transition.set(state.phase, input.phase)` and `Eq.is(state.box, input.box)` are refused by the types where a list, an `Option` or a set lies below a record. Cast past the types, the step does the right thing: the destination's plan builds the table, and two rows of one key are refused as `duplicate-key`.
+
+    | In the declared type | `Read` of it |
+    | --- | --- |
+    | `Keyed<Row, K, Q>` | `KeyedArray<Read<Row>, K, Q>`; a `KeyedArray` is already read and stays |
+    | `Option<T>` | `Read<T> \| null` |
+    | a set of `E` | `ReadonlyArray<Read<E>>` |
+    | a list, a tuple, a record, each member of a union | the same shape, each part read; an optional key is present, `\| null` |
+    | a scalar, a brand, a `Date`, a decimal, a `DateTime`, a `Redacted` | itself, asked first |
+
+    - It lands in F with the answers, never before them. The types alone would admit `Eq.is(state.p, { a: 1 })` over an `Option` field, which answers false until F. `Transition.set` keeps its signature.
+    - `Accessor` stops reading a field again: a field of a value already read is read. With both, a factory generic in a Schema sees `Read<Read<A>>`, which TypeScript does not resolve.
+    - *A set in a whole value, compiled.* The step stores it; `Compile` declines it by name ("a write to a declared set"). It stays declined until F's write half covers it.
+    - *An input that declares `Arr.keyed`* stays refused. An input is wire data and declares `Schema.Array`; the state says how the rows are kept. The refusal says so.
+    - *An answer that leaves a term is opened.* `Expr.eval(state.rows, s)` is typed as an array and gives a `Keyed`, so `.map` compiles and throws. F opens it where the answer leaves, as for a reading, and the type is then true.
+    - F unmarks the two `survives` mutations of `test/lower.mutations.ts` ("the hold leaves the fields of a record written whole", "... of a variant"): the call that kills them no longer needs a cast.
+
+    *Measured with `tsrs` 7.1.0-rc.1 on a throwaway copy, `packages/metakit` with its tests.* Check time 5.4 s before and 6.0 s after (runs differ by about 1 s), instantiations 10.14 million and 10.38 million. A state of 60 fields, six of them records nested four deep, with 20 transitions: 0.33 s and 0.34 s. The editor prints about 1,420 characters for a path to a record of it either way, most of them the state.
+
+    *F's list:* 334 errors in 87 test files, none in `src`; the other packages and the examples were not checked. 31 are `@ts-expect-error` lines over calls that are now accepted, each to be read before it goes. The rest are places that still take or give the declared type: `Rec.make`'s result, `Transition.replace`, `Kept`'s row Schemas, a foreign operation's arguments, `Arr.with`, `Machine.each` and `Machine.lift` targets, `Relation`, and a whole row with an absent optional key given where a read value is expected (about 40). One is in `generic-factory.test-d.ts` (a machine generic in a Schema, placed).
+
 The one idea: **storage never crosses into a term, and nothing a term holds is finer than its equality.** The kernel's form equations, the referee's form clause, the operators' storage reads and the constructors' storage builds all compensated for a crossing. When the crossing has one place, all four go.
 
 ### A reading: how a term holds stored data
