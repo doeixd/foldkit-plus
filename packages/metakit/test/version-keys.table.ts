@@ -552,6 +552,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '52',
         hash: '69826075ff21c866efcbde9aadc98d1c60cd9d05d8f930f1d7527a9ac68b8047',
       },
+      {
+        version: '52',
+        hash: '16630a50084d90886c5f57fddc3e669b9afa160c210aebdeb63e9cbcb663d3a6',
+        unchanged:
+          'the keyed list declaration freezes its payload and a declaration keeps the identity its factory registered (ops/arrKeyed.ts, collectionOrigin.ts), which a fingerprint reads: what evaluation answers is the same',
+      },
     ],
   },
   {
@@ -1786,6 +1792,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'dfdb347ef45fd1b6c6607e4387832661234ecaff2c4c626bf25535a3347d9866',
         unchanged:
           'a kept pipeline prepares a mapped row for its receiver (metakit/kept@2, in hash.ts and the kept modules): the solver encodings and the checker read none of it',
+      },
+      {
+        version: '+prove@27 1',
+        hash: '816c4ca6d19ab939610de96bdb5ee738381ed900e7b33050baa24db3efbae470',
+        unchanged:
+          'a fingerprint takes a collection`s identity from its factory (collectionOrigin.ts, schemaInterface.ts): the solver encodings and the checker decide as they did',
       },
     ],
   },
@@ -5475,6 +5487,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '05c6100d699b9d6735cf909387c36a071d41b7e62ffb4327ba450afd80dda4a6',
         unchanged:
           'a domain on a `Schema.suspend` that its body does not hold itself is written around the body, and a check over a Schema that encodes and a check on a suspend are refused, so those Schemas alone lose the hash they had: every other Schema keeps its hash, and a record stored under the lost one no longer matches its definition',
+      },
+      {
+        version: '2',
+        hash: '3bf77ff98753a6a52e86a60b7798d3d08b1e4f4a74ae4297807697b2c9d92689',
+        unchanged:
+          'a declaration wearing a collection`s identity that no factory registered is now refused; every other fingerprint is the same',
       },
     ],
   },

@@ -1,6 +1,6 @@
 import { keyedDeclarations, type StructuredKey } from './keySelection.js'
 import { Option, SchemaAST } from 'effect'
-import { apply, descriptorOf, facts, hasOwn, marks, protoOf } from './platform.js'
+import { apply, descriptorOf, facts, freeze, hasOwn, marks, protoOf } from './platform.js'
 
 /** What `from` holds at its own data property `key` (a Schema's annotation), never read through its prototype; undefined otherwise. */
 export const ownValue = (from: unknown, key: PropertyKey): unknown => {
@@ -36,6 +36,7 @@ type Collection =
   | { readonly key: typeof SET_ANNOTATION_KEY; readonly info: SetListInfo }
 
 interface Origin {
+  readonly identity: unknown
   readonly accepts: (member: SchemaAST.AST) => boolean
   readonly collection: Collection
   readonly remember: (member: SchemaAST.AST) => void
@@ -56,7 +57,8 @@ export const registerCollection = (ast: SchemaAST.Declaration, collection: Colle
   const rebuilt = marks()
   const accepts = (actual: SchemaAST.AST) =>
     actual === member || actual === projected || rebuilt.has(actual)
-  origins.set(ast.run, { accepts, collection, remember: rebuilt.add })
+  const identity = freeze(ownValue(ast.annotations, 'representation'))
+  origins.set(ast.run, { accepts, collection, identity, remember: rebuilt.add })
 }
 
 const originOf = (
@@ -164,6 +166,19 @@ export const madeCollection = (ast: SchemaAST.Declaration): boolean => {
   const origin = originOf(ast, origins.get(run))
   if (origin === undefined) return false
   return origin.collection.key === SET_ANNOTATION_KEY || keyedDeclarations.get(run) !== undefined
+}
+
+/** Effect projects the representation annotation alone. A replacement can hide
+ * the parser's actual collection, and a copied identity cannot confer it. */
+export const collectionIdentified = (
+  ast: SchemaAST.Declaration,
+  identity: unknown,
+  id: unknown,
+): boolean => {
+  const origin = origins.get(ast.run)
+  if (origin !== undefined) return identity === origin.identity && madeCollection(ast)
+
+  return id !== KEYED_ANNOTATION_KEY && id !== 'effect/schema/ReadonlySet'
 }
 
 const required = (ast: SchemaAST.Declaration, key: Collection['key']): Collection | undefined => {

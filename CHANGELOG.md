@@ -13,6 +13,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit` fingerprints: a declaration wearing a collection’s representation annotation that its factory did not register has no fingerprint. **A pipeline over `Sets.of` and one over a raw `Schema.ReadonlySet` under the same annotation had one.** Other fingerprints are unchanged.
+
 - `@doeixd/metakit/sql`, `/aggregates/sql`, `/graph/readiness` and `@doeixd/metakit-drizzle`: a statement reads and writes only the columns its row's Schema declares. **A WHERE could keep rows evaluation rejects**: over `{ p: Schema.Record(Schema.String, Schema.Int), p_a: Schema.Int }`, `$.p.a` was read from the column of `p_a`.
   - A key of an open record is refused by name, since a flattened table has no column for it. Declare the key as a field to give it one.
   - A table where two fields come to one column name (`{ p: { a }, p_a }`) is refused whichever of them a statement names, where it was refused only if it named both. Give one another name, or pass `column`.

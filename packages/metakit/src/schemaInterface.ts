@@ -8,6 +8,7 @@
 import { Effect, Match, Option, type Schema, SchemaAST, SchemaRepresentation } from 'effect'
 import { noHash, noReads, tableWith } from './artifactTable.js'
 import { CODEC_VERSION, type EncodeError } from './artifactSchema.js'
+import { collectionIdentified, ownValue } from './collectionOrigin.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { REFINEMENT_ANNOTATION_KEY } from './exprRules.js'
 import { digest, domains, type Digest, type Hashable, Unhashable } from './hash.js'
@@ -23,6 +24,7 @@ export type SchemaFingerprint = Digest<'schema'>
 type Failure = Unhashable | EncodeError
 
 interface Walk {
+  readonly declarations: ReadonlyMap<unknown, string>
   readonly references: SchemaRepresentation.References
   /** The references being expanded, outermost first: a reference met again is a cycle. */
   readonly expanding: ReadonlyArray<string>
@@ -180,7 +182,8 @@ const project = (
     },
     Declaration: declaration => {
       const identity = declaration.representation
-      if (identity === undefined) {
+      const id = walk.declarations.get(identity)
+      if (identity === undefined || id === undefined) {
         return Effect.fail(
           unidentified(
             'a declaration with no representation identity',
@@ -193,7 +196,7 @@ const project = (
         projectAll(declaration.typeParameters, index => `${where}<${index}>`, walk),
         typeParameters =>
           keyword(declaration, where, walk, {
-            id: identity.id,
+            id,
             payload: identity.payload,
             typeParameters,
           }),
@@ -330,13 +333,25 @@ const heldBy = (checks: ReadonlyArray<SchemaAST.Check<any>>): ReadonlyArray<Sche
  * in the Schema itself: a check on a suspend, and how a Schema that a check
  * holds decodes. `schemaSame.ts` answers `Unknown` for both.
  */
-const refuseUnwritten = (root: Place): Effect.Effect<void, Unhashable> => {
+const declarationIds = (root: Place): Effect.Effect<ReadonlyMap<unknown, string>, Unhashable> => {
+  const declarations = new Map<unknown, string>()
   const seen = new Set<SchemaAST.AST>()
   const places = [root]
   for (const place of places) {
     const { ast, where } = place
     if (seen.has(ast)) continue
     seen.add(ast)
+    if (SchemaAST.isDeclaration(ast)) {
+      // Effect forwards this very annotation, leaving the parser behind. Use
+      // the id we checked here even if a later property read would disagree.
+      const identity = ownValue(ast.annotations, 'representation')
+      const id = declarations.get(identity) ?? ownValue(identity, 'id')
+      if (!collectionIdentified(ast, identity, id))
+        return Effect.fail(
+          unidentified('a collection without its factory identity', where, undefined),
+        )
+      if (typeof id === 'string') declarations.set(identity, id)
+    }
     const checks = [
       ...(ast.checks ?? []),
       ...(('encodingChecks' in ast ? ast.encodingChecks : undefined) ?? []),
@@ -352,7 +367,7 @@ const refuseUnwritten = (root: Place): Effect.Effect<void, Unhashable> => {
     }
     places.push(...held.map(inner => ({ ast: inner, where })), ...partsAt(place))
   }
-  return Effect.void
+  return Effect.succeed(declarations)
 }
 
 // state: an AST's interface, kept once computed (an AST never changes); it dies with the AST.
@@ -371,10 +386,11 @@ export const interfaceOfAst = (
 ): Effect.Effect<SchemaInterface, Failure> => {
   const known = cache.get(ast)
   if (known !== undefined) return Effect.succeed(known)
-  return Effect.suspend(() => refuseUnwritten({ ast, where })).pipe(
-    Effect.flatMap(() => {
+  return Effect.suspend(() => declarationIds({ ast, where })).pipe(
+    Effect.flatMap(declarations => {
       const document = SchemaRepresentation.toRepresentation(SchemaAST.toType(ast))
       return project(document.representation, where, {
+        declarations,
         references: document.references,
         expanding: [],
       })

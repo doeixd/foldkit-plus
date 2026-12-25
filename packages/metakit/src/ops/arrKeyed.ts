@@ -251,7 +251,7 @@ export function keyed<S extends Schema.Top>(
       `[metakit] Arr.keyed: the key field "${key}" must read as text, a number, a boolean or null; use Key.by`,
     )
   }
-  const payload = { field: key, selector: structured?.shape ?? { field: key } }
+  const payload = freeze({ field: key, selector: structured?.shape ?? freeze({ field: key }) })
   const keyDeclaration = freeze({ field: key, structured })
   const list = listOf(row, keyDeclaration, payload)
   const rowType = Schema.toType(row)
