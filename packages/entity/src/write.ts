@@ -817,6 +817,30 @@ const holdsPredicate = (node: Node.Node): boolean =>
   Option.exists(primitiveCall(node), ({ args }) => args.some(holdsPredicate))
 
 /**
+ * The fields of its row a computed value is computed from, wherever in it each
+ * is read. None for a value read from anything but the row, the input and
+ * constants through operators: `computationOf` binds no other, and a reader
+ * could not say what it discloses.
+ */
+const computedFields = (written: Node.Node): Option.Option<ReadonlyArray<AnyField>> => {
+  const node = expandedNode(written)
+  return Option.match(primitiveCall(node), {
+    onSome: ({ args }) =>
+      Option.map(Option.all(args.map(computedFields)), read => [
+        ...new Map(read.flat().map(field => [field.key, field])).values(),
+      ]),
+    onNone: () =>
+      Option.match(originTagged(node, 'Field'), {
+        onSome: ({ field }) => Option.some([field as unknown as AnyField]),
+        onNone: () =>
+          Node.$is('Lit')(node) || (Node.$is('Path')(node) && node.segments[0] === 'input')
+            ? Option.some([])
+            : Option.none(),
+      }),
+  })
+}
+
+/**
  * One computed field, checked: a field of the Entity written by nothing else,
  * computed from this Entity's row before the write and the input alone
  * (never `Next`, so assignments do not depend on each other), to a value of
@@ -878,6 +902,12 @@ const assignmentOf = (
     return fail(
       input,
       `computes "${fieldKey}" from ${stranger.owner.name}.${stranger.key}, another Entity's field`,
+    )
+  }
+  if (Option.isNone(computedFields(expr.node))) {
+    return fail(
+      input,
+      `computes "${fieldKey}" from what is neither its row, its input nor a constant`,
     )
   }
   const stored = storedKinds(Schema.toEncoded(field.schema as unknown as Schema.Top).ast)
@@ -1300,6 +1330,25 @@ export const reads = (write: AnyWrite): ReadonlyArray<AnyField> => {
   if (write.expect !== undefined) add(write.expect.field)
   return [...fields.values()]
 }
+
+/** A field a write computes, and the fields of the row before it that decide its value. */
+export interface Computed {
+  readonly field: AnyField
+  /** Each field the whole computation reads, as a value or inside another call. */
+  readonly from: ReadonlyArray<AnyField>
+}
+
+/**
+ * Each field a write computes, with the fields it is computed from: whoever may
+ * read the first learns something of the others. What `RemoteServer.write`'s
+ * `discloses` is checked against.
+ */
+export const computedFrom = (write: AnyWrite): ReadonlyArray<Computed> =>
+  write.assignments.map(({ field, expr }) => ({
+    field,
+    // Any other computation is refused where it is declared.
+    from: Option.getOrThrow(computedFields(expr.node)),
+  }))
 
 /** The id of the row this input writes, as the store holds it. */
 export const rowId = <Fields extends Schema.Struct.Fields>(

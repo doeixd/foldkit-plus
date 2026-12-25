@@ -232,6 +232,8 @@ const Rebrand = Mutation.write(
 
 Register operator implementations in both your server binding and `Remote.make({ operators })` (see [An operator the application implements](../packages/remote-drizzle/README.md#an-operator-the-application-implements)). Unpinned `compute` writes without `expect` require a ledger plus either a revision-pinned guard or a verified commutative operator.
 
+A computed field tells its readers something of the fields it is computed from. A server refuses to compute a field it serves from one it does not. If a write is meant to, say so where you serve it: `RemoteServer.write` takes `{ discloses: [Product.fields.cost] }`. See [Remote's server](../packages/remote-server/README.md) for a field only some callers may read.
+
 ## What every row holds: an invariant
 
 A precondition checks whether *this* write applies; an **invariant** declares what *every* stored row must satisfy regardless of which write touches it:

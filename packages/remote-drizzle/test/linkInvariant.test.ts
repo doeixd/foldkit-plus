@@ -23,6 +23,7 @@ import {
   checkConstraints,
   databaseLayer,
   entityChecks,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -144,7 +145,7 @@ describe.each(backends)('An invariant over one relations, on %s', (_, backend) =
   const make = () =>
     RemoteServer.handlers(
       RemoteServer.make({
-        entities: [],
+        entities: [source(backend.Db.Follow)],
         mutations: [
           RemoteServer.write(FollowSomeone, writer(backend.Db.Follow)),
           RemoteServer.write(Refollow, writer(backend.Db.Follow)),

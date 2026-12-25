@@ -326,7 +326,11 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
       const Part = labelled(label)
       const server = RemoteServer.make<null, DrizzleDatabase>({
         entities: [source(backend.Unnamed(Part))],
-        mutations: [RemoteServer.write(copyName(Part), writer(backend.Unnamed(Part)))],
+        mutations: [
+          RemoteServer.write(copyName(Part), writer(backend.Unnamed(Part)), {
+            discloses: [Part.fields.name],
+          }),
+        ],
       })
       const answer = await Effect.runPromise(
         RemoteServer.handlers(server, null)

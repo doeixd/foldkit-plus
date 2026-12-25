@@ -3,6 +3,7 @@ export {
   apply,
   bind,
   boundReads,
+  computedFrom,
   contextReads,
   contextValues,
   ensured,

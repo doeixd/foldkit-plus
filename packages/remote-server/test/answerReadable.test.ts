@@ -39,6 +39,8 @@ const server = RemoteServer.make({
         Effect.succeed({
           fields: ['id', 'title'],
           apply: record => (record.id === 'hidden' ? { ...record, values: {} } : record),
+          // Only its row is hidden: a member never is on the others.
+          hides: [],
         }),
       read: ({ ids, fields }) => Effect.sync(() => (counted('Doc'), rowsOf(ids, fields))),
     }),

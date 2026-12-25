@@ -25,6 +25,7 @@ import {
   databaseLayer,
   entity,
   one,
+  source,
   writer,
   type AnyEntityBinding,
   type DrizzleDatabase,
@@ -443,6 +444,16 @@ const refusal = ({ field }: Case) => ({
   failure: { refusal: { _tag: 'Invalid', path: [field] } },
 })
 
+/** The ways that write a value of the input as it is: naming its field tells the caller nothing. */
+const given = new Set([...ways.id, ...ways.sets, ...ways.links])
+/** Any other value, in a field the server does not serve, is refused with no word of either. */
+const untold = {
+  _tag: 'Failure',
+  failure: {
+    refusal: { _tag: 'Invalid', rule: null, message: 'The row would be invalid', path: [] },
+  },
+}
+
 interface Store {
   readonly tables: Tables
   readonly layer: () => ReturnType<typeof databaseLayer>
@@ -466,12 +477,10 @@ const suite = (dialect: string, store: () => Store) =>
       const { tables, layer, reset, rows } = store()
       await reset(each.row ?? start)
       const domain = domainOf(rules)
-      const through = writer<null>(
-        bindingOf(made, domain, tables, each.field),
-        each.revision === true ? { revision: 'revision' } : {},
-      )
+      const binding = bindingOf(made, domain, tables, each.field)
+      const through = writer<null>(binding, each.revision === true ? { revision: 'revision' } : {})
       const server = RemoteServer.make<null, DrizzleDatabase>({
-        entities: [],
+        entities: [source(binding)],
         mutations: [each.serve(domain.Part, through)],
       })
       const answer = await Effect.runPromise(
@@ -498,7 +507,9 @@ const suite = (dialect: string, store: () => Store) =>
         // Every binding names its id.
         if (each.field === 'id' && made === 'entity, the field left out') return
         const { answer, rows } = await run(each, made, ruleOf(each, by))
-        expect(answer).toMatchObject(refusal(each))
+        expect(answer).toMatchObject(
+          made === 'entity, the field left out' && !given.has(each) ? untold : refusal(each),
+        )
         expect(rows).toEqual([each.row ?? start])
       })
       it('lands under a field with no rule', async () => {

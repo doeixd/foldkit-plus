@@ -11,6 +11,17 @@ const edit = (name: string, find: string, replace: string) => ({
 })
 
 export default [
+  // ---- what it is computed from
+  edit(
+    'a computation no reader could follow is taken',
+    'if (Option.isNone(computedFields(expr.node))) {',
+    'if (false) {',
+  ),
+  edit(
+    'only the first argument of a call is followed',
+    'Option.map(Option.all(args.map(computedFields)), read => [',
+    'Option.map(Option.all(args.slice(0, 1).map(computedFields)), read => [',
+  ),
   // ---- declaring
   edit(
     'a field the Entity lacks is computed',

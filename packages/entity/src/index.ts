@@ -617,6 +617,7 @@ export { lawId, transitionId } from './lawIds.js'
 export {
   Write,
   type AnyWrite,
+  type Computed,
   type BoundWrite,
   type Unwritable,
   type ConditionedWrite,

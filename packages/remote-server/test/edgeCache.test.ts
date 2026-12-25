@@ -215,7 +215,10 @@ describe('a public read', () => {
 describe('a read that may depend on who asks is never kept', () => {
   const rules: ReadonlyArray<readonly [string, Partial<EntitySource<Who>>]> = [
     ['an authorize', { authorize: (_who, fields) => fields }],
-    ['a filter', { filter: (_who, fields) => Effect.succeed({ fields, apply: record => record }) }],
+    [
+      'a filter',
+      { filter: (_who, fields) => Effect.succeed({ fields, apply: record => record, hides: [] }) },
+    ],
     ['a visible rule', { visible: 'owner = viewer' }],
     ['a member answered per viewer', { perViewer: ['amount'] }],
   ]

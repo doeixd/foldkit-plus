@@ -18,6 +18,7 @@ import {
   DrizzleOperators,
   databaseLayer,
   entity,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -139,7 +140,7 @@ describe('a binding given no Schema', () => {
   const Item = itemOf(Schema.String)
   it('is served, and the Entity judges what it writes', async () => {
     const { send, row } = serve({
-      entities: [],
+      entities: [source(entity('Item', items))],
       mutations: [
         RemoteServer.write(bump(Item), writer(entity('Item', items), { revision: 'revision' })),
       ],

@@ -135,6 +135,7 @@ const redacting = {
         if (record.values['ownerId'] === principal) return record
         return { ...record, values: fields.includes('body') ? { ...rest, body: '…' } : rest }
       },
+      hides: ['body'],
     }),
 }
 
@@ -229,6 +230,7 @@ describe('EntitySource.filter', () => {
           Effect.succeed({
             fields,
             apply: record => ({ ...record, values: { ...record.values, body: undefined } }),
+            hides: ['body'],
           }),
       },
     })
@@ -247,7 +249,9 @@ describe('EntitySource.filter', () => {
         domain,
         rows,
         principal: 'ada',
-        filter: { Post: (_, fields) => Effect.succeed({ fields, apply: record => record }) },
+        filter: {
+          Post: (_, fields) => Effect.succeed({ fields, apply: record => record, hides: [] }),
+        },
       }),
     ).toThrow(/`filter` names "Post"/)
   })

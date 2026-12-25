@@ -199,7 +199,7 @@ export default [
     edits: [
       {
         file: '../../remote-server/src/index.ts',
-        find: 'writes: { entity: writer.entity, writer, write },',
+        find: 'writes: { entity: writer.entity, writer, write, undisclosed },',
         replace: '',
       },
     ],

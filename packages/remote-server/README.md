@@ -110,6 +110,8 @@ Key rules enforced by every Entity Source:
 - `authorize` runs once per field across all rows; `filter` runs per record
   after `read` and may request extra fields (such as an owner ID) needed to
   decide visibility. Members removed by `filter` are settled as unavailable.
+  Its plan is `{ fields, apply, hides }`: what to read, the record as this
+  principal sees it, and the fields `apply` may drop or replace on some row.
   `foldkit-guard` builds `filter` rules from member guards.
 - A Source or Query Source may declare `visible` (from a Drizzle binding or
   `RemoteServer.memory`'s `readable`) so startup checks like
@@ -366,8 +368,12 @@ through the whole path; what this package does with each part of a write:
   precondition.
 - **Invariants** (`Entity.invariant`) are the writer's to judge over the row
   the write would leave, refusing with `RemoteServer.invalid(message, rule,
-  path)`, sent as `Refusal.invalid`: the invariant's id and path, or none and
-  empty when the caller may not be told them.
+  path)`, sent as `Refusal.invalid`: the invariant's id and path. The server
+  sends them on only where every field the rule reads was given in the
+  caller's own input or is one the Entity's source shows them on every row
+  (`fields`, `authorize`, and not in the `hides` of its `filter`). Otherwise
+  the caller hears `The row would be invalid`, with no rule and an empty path,
+  so an Entity whose source serves few fields names few rules.
 - **The Entity the write is declared on** is handed over as `entity`, and says
   what each field accepts and which invariants hold. Judge by it, not by a
   descriptor the writer was made with: a value moved, computed or stamped is
@@ -382,6 +388,21 @@ through the whole path; what this package does with each part of a write:
   as one result: an increment only of an integer, and a computed assignment
   only where the writer `commutes` it, unless the writer pins the row it read
   (`pins: true`, a guard with a revision).
+- **A computed field shows what it is computed from.** Whoever may read
+  `label` learns something of `secret` when a write computes `label` from it,
+  whether it copies it or only compares it inside an operator. So
+  `RemoteServer.make` refuses a write that computes a field it serves from one
+  it does not. If that is what you mean, name the field where you serve the
+  write: `RemoteServer.write(Relabel, writer, { discloses: [Part.fields.secret] })`.
+  A field named there that no computed field reads is refused, so the list stays
+  true. A field you serve to some callers only (`authorize`, or a `filter` that
+  may hide it) makes the write `Forbidden` to the others, decided from who asks
+  before any row is read. Whoever may read a field may copy it: the copy is then
+  read under the rules of the field it is in.
+- **Whether a write lands is visible.** A `when`, a guard, an invariant or an
+  `expect` over a field you do not serve still tells its caller one bit, by
+  accepting or refusing. No `discloses` is asked for it, and the refusal says
+  nothing more. Leave such a field out of a `when` if even that is too much.
 - **A rule over another row.** A writer that holds an update's or a delete's
   row to a `requires` (`RowRequirement`: bodies over the row, all or any of
   them) in its own statement refuses a row that fails it with `Forbidden`:

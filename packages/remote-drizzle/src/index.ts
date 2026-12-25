@@ -2862,6 +2862,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     judgesInStatement: true,
     operators: binding.operators.memory,
     commutes,
+    storedWith: member => (sharing.get(member) ?? []).map(({ name }) => name),
     // The very list each update and insert is judged by (`judging`), so it cannot name one they skip.
     invariants: entity => ruledBy(entity).invariants,
     postconditions: true,

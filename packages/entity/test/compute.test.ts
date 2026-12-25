@@ -2,8 +2,10 @@
  * Computed assignments and the one row a write leaves: `Write.update`'s
  * `compute`, its data form, and `Write.apply`. expr-operations-DESIGN §9.
  */
-import { Result, Schema } from 'effect'
+import { Node } from '@doeixd/metakit'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { exprOf } from '../src/expr/operand.js'
 import { Computation, Entity, Expr, Operators, Write } from '../src/index.js'
 
 const Author = Entity.define('Author', Schema.Struct({ id: Schema.String, name: Schema.String }))
@@ -182,6 +184,39 @@ describe('A computed assignment', () => {
         ['views', true],
       ])
     })
+  })
+
+  it('says the fields each computed one is computed from, wherever they are read', () => {
+    const write = Write.update(Relabel, {
+      id: 'id',
+      increment: { score: 'by' },
+      compute: {
+        label: ({ row, input }) => concat(marked(row.title), concat(input.suffix, row.label)),
+        revision: () => Expr.literal(2),
+      },
+    })
+    expect(
+      Write.computedFrom(write).map(({ field, from }) => [field.key, from.map(({ key }) => key)]),
+    ).toEqual([
+      ['label', ['title', 'label']],
+      ['revision', []],
+    ])
+  })
+
+  it.each([
+    ['whole', false],
+    ['inside an operator', true],
+  ])('is refused over a value no reader could tell the source of, %s', (_, inside) => {
+    // Made by hand: a path into nothing `Write.update` gives an assignment to read.
+    const stray = exprOf(
+      Node.Path({ segments: ['elsewhere', 'title'], ast: Option.some(Schema.String.ast) } as never),
+    )
+    expect(() =>
+      Write.update(Relabel, {
+        id: 'id',
+        compute: { label: () => (inside ? concat('a', stray as never) : (stray as never)) },
+      }),
+    ).toThrow('computes "label" from what is neither its row, its input nor a constant')
   })
 
   it('counts as setting something', () => {

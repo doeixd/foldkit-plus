@@ -1268,7 +1268,9 @@ An update may also compute a field from the row before it and the input:
 operator such as the `concat` [below](#operators-each-interpreter-implements). It
 reads neither the row after the write nor another Entity, so assignments never
 depend on each other, and is refused where it is declared for a field another
-key writes or a value of a kind the field does not store. A defined operator in
+key writes or a value of a kind the field does not store.
+`Write.computedFrom(write)` gives each computed field with the fields its value
+is worked out from, wherever in the expression they are read. A defined operator in
 it is expanded there, so `Write.bind` carries it as data (`assignments`, each a
 `Computation`: fields by key, values encoded, operators by name; text a
 collation compares arrives folded, as a call of `text.lowerAscii`, and a call

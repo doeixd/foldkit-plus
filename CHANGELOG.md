@@ -13,6 +13,13 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server`, `foldkit-guard`, `foldkit-remote-drizzle` and `foldkit-entity` (#946): a declared write no longer tells its caller of a field they may not read. **A write computing a served field from an unserved one copied it to every reader, and an `Invalid` named rules over fields the caller was never shown.**
+  - `RemoteServer.make` refuses a write that computes a field it serves from one it does not, wherever in the expression it is read. Serve the field, or say it is meant: `RemoteServer.write(Relabel, writer, { discloses: [Part.fields.secret] })`. An entry no computed field reads is refused.
+  - From a field `authorize` or `filter` keeps from the caller, such a write is `Forbidden`, decided before any row is read.
+  - An `Invalid` names its rule, message and path only where every field the rule reads was given in the caller's input or is shown to them on every row. Otherwise it is `The row would be invalid`, with no rule and an empty path. If a client matches a rule with `Refusal.isInvalidBy`, serve the fields the rule reads through the Entity's source.
+  - `ReadPlan`, what an `EntitySource.filter` answers, has a required `hides`: the fields its `apply` may drop or replace for this principal, `[]` if it only hides whole rows. `GuardServer.filter` fills it in.
+  - The run context of a `MutationSource` has `serves` and `shows`, which a caller of `run` outside a server gives. `EntityWriter` may say `storedWith(member)`, the other members of one column; the Drizzle writer does.
+  - `Write.computedFrom(write)` gives each computed field with the fields it is computed from. `Write.update` refuses a computation that reads anything but its row, its input and constants, where it threw when the write was bound.
 - `@doeixd/metakit` fingerprints: a declaration wearing a collection’s representation annotation that its factory did not register has no fingerprint. **A pipeline over `Sets.of` and one over a raw `Schema.ReadonlySet` under the same annotation had one.** Other fingerprints are unchanged.
 
 - `@doeixd/metakit/sql`, `/aggregates/sql`, `/graph/readiness` and `@doeixd/metakit-drizzle`: a statement reads and writes only the columns its row's Schema declares. **A WHERE could keep rows evaluation rejects**: over `{ p: Schema.Record(Schema.String, Schema.Int), p_a: Schema.Int }`, `$.p.a` was read from the column of `p_a`.

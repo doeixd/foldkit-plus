@@ -945,6 +945,9 @@ export const CmsServer = {
               Effect.fail(
                 new RemoteServerError({ message: 'Scheduled publishing reads no other row' }),
               ),
+            // No one asks, and no Source answers.
+            serves: () => [],
+            shows: () => Effect.succeed([]),
           })
           const targetId = creating
             ? String((ran.output as { readonly id: unknown }).id)

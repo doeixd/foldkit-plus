@@ -13,6 +13,36 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'the writer’s words reach whoever asks',
+    server,
+    'Effect.flatMap(toldOf(refused, given), Effect.fail)',
+    'Effect.fail(refusedAs(refused))',
+  ),
+  edit(
+    'the row before is taken for the caller’s own',
+    server,
+    '                      ...held.before,\n',
+    '                      ...unset(held.before),\n',
+  ),
+  edit(
+    'a value given in the input is not the caller’s own',
+    server,
+    'keys.filter(key => !own.has(key))',
+    'keys',
+  ),
+  edit(
+    'a rule over another row is told by its own members',
+    server,
+    'if (broken.some(({ reaches }) => reaches)) return untold',
+    '',
+  ),
+  edit(
+    'a path outside any rule is told',
+    server,
+    '[{ entity: writer.entity, fields: unset(refused.path) }]',
+    '[]',
+  ),
+  edit(
     'any invalid refusal matches every invariant',
     '../../remote/src/mutationDescriptor.ts',
     '  Option.contains(refusal.rule, invariant.id)',

@@ -197,7 +197,7 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
         onSome: plan => [...new Set([...fields, ...plan.fields])],
       })
       const members = yield* policy.readMembers(entity, principal, requested)
-      if (members.length === 0 && Option.isNone(may)) return { fields, apply: noMembers }
+      if (members.length === 0 && Option.isNone(may)) return { fields, apply: noMembers, hides: [] }
       const input = policy.inputOf(principal)
       const decided = members.map(member => ({
         ...member,
@@ -246,6 +246,7 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
           })
           return { ...record, values }
         },
+        hides: members.map(({ member }) => member),
       }
     }),
     policy,
@@ -1024,6 +1025,8 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     // So is refusing a link to a row that is gone, and saying where a foreign key holds one.
     ...(writer.checksTargets === true ? { checksTargets: true } : {}),
     ...(writer.foreignKey === undefined ? {} : { foreignKey: writer.foreignKey }),
+    // Which members share a column is its store's to say too.
+    ...(writer.storedWith === undefined ? {} : { storedWith: writer.storedWith }),
     // What its store guarantees of concurrent writes is the writer's to say.
     store: writer.store,
     // So is where it judges the rules a write declares, which the guard hands on.
@@ -1733,7 +1736,7 @@ const seenRow = /* @__PURE__ */ Effect.fnUntraced(function* <P, R, RS>(
   const allowed = see.authorize === undefined ? fields : see.authorize(principal, [...fields])
   const plan: ReadPlan =
     see.filter === undefined
-      ? { fields: allowed, apply: noMembers }
+      ? { fields: allowed, apply: noMembers, hides: [] }
       : yield* see.filter(principal, allowed)
   // The id too: a row asked for nothing else is still there or not.
   const row = yield* read([...new Set(['id', ...plan.fields])])

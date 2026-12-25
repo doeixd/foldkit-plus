@@ -759,7 +759,7 @@ or any codec); a `Mutation.write` whose write has a `when` may also be refused
 as `Refusal.unmet`, and only then does its `Refusal` type include it; one over `Write.insert` is
 refused as `Refusal.taken` (`{ entity, id }`, nothing of the row) when its id is a row's, and never
 as `Refusal.conflict`; every `Mutation.write` may be refused as
-`Refusal.invalid` (`{ entity: Option<string>, rule: Option<string>, message, path }`), when the row it would leave breaks an invariant, and `Refusal.isInvalidBy(refusal, invariant)` matches it, by Entity and id (ids are unique only within an Entity), against the value `Entity.invariant` returned once attached; a Source fails with `RemoteServer.refuse(mutation, value)`, and
+`Refusal.invalid` (`{ entity: Option<string>, rule: Option<string>, message, path }`), when the row it would leave breaks an invariant (the server names the rule and path only where every field the rule reads was in the caller's input or is shown to them on every row; otherwise `The row would be invalid`, no rule, no path), and `Refusal.isInvalidBy(refusal, invariant)` matches it, by Entity and id (ids are unique only within an Entity), against the value `Entity.invariant` returned once attached; a Source fails with `RemoteServer.refuse(mutation, value)`, and
 `Data.refusal(model, requestId, mutation)` reads it decoded, as an `Option`.
 A declared write (given no `optimistic` of its own) whose row the client can tell breaks an invariant (judged over
 the store's row with the write's values over it) is refused by `Data.mutate`
@@ -1237,6 +1237,10 @@ RemoteServer.validate(Remote.define({ entities: [User, Project], mutations: [Ren
 // A mutation's `entities` are patches of rows the caller may read: the answer cuts each to what
 // `authorize`/`filter` let the caller read (a source with no `authorize`, `filter` or `visible` is answered as is, unread);
 // what the caller may not read goes in `output`, not `entities`.
+// A write that computes a served field from one the server does not serve is refused by `make`, unless
+// RemoteServer.write(Mutation, writer, { discloses: [Project.fields.budget] }) names it (a stale entry is refused);
+// from a field served to some callers only, it is Forbidden to the others before a row is read. Whether a
+// `when`, guard or invariant over an unserved field lets the write land is visible to its caller.
 
 declare const principal: Principal // authentication happens outside this package
 const handlers = RemoteServer.handlers(Server, principal) // once per authenticated principal
@@ -1264,7 +1268,8 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 // rule reading another row, nor cascades, restricts or clears: RemoteServer.write and
 // GuardServer.writer refuse, by name, what needs one where it is served.
 // authorize: { Project: (principal: Principal, fields) => ... } plus principal: the layer's.
-// filter: { Project: (principal, fields) => Effect<{ fields, apply }> } decides per record;
+// filter: { Project: (principal, fields) => Effect<{ fields, apply, hides }> } decides per record
+// (`hides`: the fields `apply` may drop or replace for this principal, known before a row is read);
 // readable: (principal, row) => Effect<(entity, values) => boolean> hides rows from reads,
 // queries and refs (`row(entity, id)` looks another stored row up).
 // entities: [MeSource] serves an entity no row backs (not in the rows' domain) beside the rows.

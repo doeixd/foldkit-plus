@@ -4,10 +4,10 @@
  * invariants is refused for an Entity that has them.
  */
 import { Effect, Option, Schema } from 'effect'
-import { Entity, Expr, Write } from 'foldkit-entity'
+import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Mutation, Refusal } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
-import { RemoteServer, type EntityWriter } from '../src/index.js'
+import { RemoteServer, type EntitySource, type EntityWriter } from '../src/index.js'
 
 const StockFields = Entity.define(
   'Stock',
@@ -34,17 +34,32 @@ const SetQuantity = Mutation.write(
 /** A writer that refuses every update as `refusal` says. */
 const refusing = (refusal: ReturnType<typeof RemoteServer.invalid>): EntityWriter<unknown> => ({
   entity: 'Stock',
-  store: { name: 'test double', isolation: 'serializable', parentRowLock: false },
+  store: {
+    name: 'test double',
+    isolation: 'serializable',
+    isolates: 'transaction',
+    parentRowLock: false,
+  },
   invariants: Entity.invariants,
   update: () => Effect.fail(refusal),
   insert: () => Effect.die('no inserts'),
   delete: () => Effect.die('no deletes'),
 })
 
-const send = (writer: EntityWriter<unknown>) =>
+/** A source of Stock serving every field, or as `rule` says. */
+const serving = (rule: Partial<EntitySource<unknown>> = {}): EntitySource<unknown> => ({
+  ...RemoteServer.entity<unknown>(Stock, { read: () => Effect.die('a refusal reads no row') }),
+  ...rule,
+})
+
+const send = (
+  writer: EntityWriter<unknown>,
+  entities: ReadonlyArray<EntitySource<unknown>> = [serving()],
+  mutation: typeof SetQuantity = SetQuantity,
+) =>
   Effect.runPromise(
     RemoteServer.handlers(
-      RemoteServer.make({ entities: [], mutations: [RemoteServer.write(SetQuantity, writer)] }),
+      RemoteServer.make({ entities, mutations: [RemoteServer.write(mutation, writer)] }),
       undefined,
     )
       .FoldkitRemoteMutate({
@@ -153,6 +168,124 @@ describe('An invalid row', () => {
     })
     expect(Refusal.isInvalid(unnamed)).toBe(true)
     expect(Refusal.isInvalidBy(unnamed, reservedWithinQuantity)).toBe(false)
+  })
+
+  describe('resting on a field the asker is not shown', () => {
+    const overReserved = RemoteServer.invalid(
+      'Reserved stock cannot exceed the quantity',
+      Option.some('reservedWithinQuantity'),
+      ['reserved'],
+    )
+    const says = (refusal: object) => ({ _tag: 'Failure', failure: { refusal } })
+    const nothing = says({
+      _tag: 'Invalid',
+      rule: null,
+      message: 'The row would be invalid',
+      path: [],
+    })
+    const others = ['id', 'quantity']
+
+    it.each([
+      ['the server does not serve it', [serving({ fields: new Set(others) })]],
+      ['its `authorize` keeps it from them', [serving({ authorize: () => others })]],
+      [
+        'its `filter` may hide it from them',
+        [
+          serving({
+            filter: (_, fields) =>
+              Effect.succeed({ fields, apply: record => record, hides: ['reserved'] }),
+          }),
+        ],
+      ],
+      ['the server has no source of the row', []],
+    ])('says only that the row would be invalid: %s', async (_, entities) => {
+      const failed = await send(refusing(overReserved), entities)
+      expect(failed).toMatchObject(nothing)
+      expect(JSON.stringify(failed)).not.toMatch(/reserved/i)
+    })
+
+    it('says nothing of a value the write moves or computes into such a field', async () => {
+      const moved = RemoteServer.invalid('Expected less than 12, got 15', Option.none(), [
+        'reserved',
+      ])
+      expect(await send(refusing(moved), [serving({ fields: new Set(others) })])).toMatchObject(
+        nothing,
+      )
+      expect(await send(refusing(moved))).toMatchObject(says({ path: ['reserved'] }))
+    })
+
+    it('says all of a rule over what the write itself set, whoever is shown it', async () => {
+      const negative = RemoteServer.invalid(
+        'The quantity cannot be negative',
+        Option.some('quantityNotNegative'),
+      )
+      expect(await send(refusing(negative), [])).toMatchObject(
+        says({ rule: 'quantityNotNegative', message: 'The quantity cannot be negative' }),
+      )
+    })
+  })
+
+  it('says nothing of a rule over another row, however much of its own row is shown', async () => {
+    const Shelf = Entity.define(
+      'Shelf',
+      Schema.Struct({ id: Schema.String, closed: Schema.Boolean }),
+    )
+    const Placed = Entity.relate(
+      { Stock: Entity.define('Stock', StockFields.schema), Shelf },
+      { Stock: { shelf: Relation.one(Shelf) } },
+    ).Stock
+    const OnOpenShelf = Placed.pipe(
+      Entity.invariant(
+        'shelfOpen',
+        ({ after }) =>
+          Expr.or(
+            Expr.eq(after.quantity, 0),
+            Expr.eq(Expr.path(Placed.relations.shelf, Shelf.fields.closed), false),
+          ),
+        { message: 'The shelf is closed', path: ['shelf'] },
+      ),
+    )
+    const Move = Mutation.write(
+      'SetQuantity',
+      Write.update(
+        Entity.input(OnOpenShelf, Schema.Struct({ id: Schema.String, quantity: Schema.Number })),
+        { id: 'id' },
+      ),
+    )
+    const closed = refusing(
+      RemoteServer.invalid('The shelf is closed', Option.some('shelfOpen'), ['shelf']),
+    )
+    expect(await send(closed, [serving()], Move)).toMatchObject({
+      failure: { refusal: { rule: null, message: 'The row would be invalid', path: [] } },
+    })
+  })
+
+  it('says nothing of the value a field the write sets held before', async () => {
+    const Growing = Entity.define('Stock', StockFields.schema).pipe(
+      Entity.invariant(
+        'onlyGrows',
+        ({ before, after }) => Expr.gte(after.quantity, before.quantity),
+        {
+          message: 'The quantity never falls',
+        },
+      ),
+    )
+    const Grow = Mutation.write(
+      'SetQuantity',
+      Write.update(
+        Entity.input(Growing, Schema.Struct({ id: Schema.String, quantity: Schema.Number })),
+        { id: 'id' },
+      ),
+    )
+    const fell = refusing(
+      RemoteServer.invalid('The quantity never falls', Option.some('onlyGrows'), ['quantity']),
+    )
+    expect(await send(fell, [serving({ fields: new Set(['id']) })], Grow)).toMatchObject({
+      failure: { refusal: { rule: null, path: [] } },
+    })
+    expect(await send(fell, [serving()], Grow)).toMatchObject({
+      failure: { refusal: { rule: 'onlyGrows', path: ['quantity'] } },
+    })
   })
 
   it('is refused where it is served, over a writer that does not judge invariants', () => {
