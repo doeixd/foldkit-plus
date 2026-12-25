@@ -41,8 +41,8 @@ export default [
   edit(
     'a row holding the set values passes an unmet increment as its retry',
     drizzle,
-    'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
-    'Option.isNone(book) && sets && holdsWritten(row, values, links)',
+    'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
+    'Option.isNone(book) && sets && holdsWritten(of, row, values, links)',
   ),
   edit('the answer leaves the sum out', drizzle, '          ...Object.keys(increments),\n', ''),
   edit(

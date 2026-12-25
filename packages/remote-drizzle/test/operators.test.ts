@@ -241,7 +241,7 @@ describe('A primitive operator in SQL', () => {
           operator: 'acme.total',
           args: [Computation.Field({ key: 'rank' }), Computation.Value({ value: Number.NaN })],
         }),
-        binding,
+        { ...binding, of: Item },
         `Item's "rank"`,
       ),
     ).toThrow(/Item's "rank": \[sql\/metakit\.sql\.lower@\d+\] non-finite number literal: NaN/)

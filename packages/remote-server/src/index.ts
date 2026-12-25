@@ -436,6 +436,25 @@ export const DeleteOutcome = Data.taggedEnum<DeleteOutcome>()
 /** A `one` relation: what a row links through, and what a delete may act through. */
 export type LinkRelation = EntityRelation<string, string, AnyEntity, 'one', boolean>
 
+/**
+ * The Entity a writer was handed, or a refusal naming the writer when it was
+ * handed none: a wrapper written in JavaScript, or through a cast, may drop it,
+ * and a write judged by no Entity would land whatever it holds. It is known by
+ * its name and not by reference, on purpose: a module loaded twice declares one
+ * Entity as two objects, and the write is judged by the one it is declared on.
+ */
+export const writtenEntity = (
+  context: { readonly entity: AnyEntity; readonly id: string },
+  writes: string,
+): Effect.Effect<AnyEntity, RemoteServerError> =>
+  Entity.is(context.entity) && context.entity.name === writes
+    ? Effect.succeed(context.entity)
+    : Effect.fail(
+        new RemoteServerError({
+          message: `${writes} ${context.id}: its writer was not handed the write's Entity (\`entity\`), so nothing says what its fields accept; a wrapping writer passes its context on whole`,
+        }),
+      )
+
 export interface EntityWriter<P, R = never> {
   readonly entity: string
   /**
@@ -610,6 +629,11 @@ export interface EntityWriter<P, R = never> {
     readonly principal: P
   }) => Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R>
   readonly update: (context: {
+    /**
+     * The Entity the write is declared on, itself: what says what each field
+     * accepts, however the write sets it. A wrapping writer passes it on.
+     */
+    readonly entity: AnyEntity
     readonly id: string
     /** The operation's identity across clients, when the client sent one: a ledger's key. */
     readonly operation: Option.Option<string>
@@ -655,6 +679,11 @@ export interface EntityWriter<P, R = never> {
    * with the row as it now is.
    */
   readonly insert: (context: {
+    /**
+     * The Entity the write is declared on, itself: what says what each field
+     * accepts, however the write sets it. A wrapping writer passes it on.
+     */
+    readonly entity: AnyEntity
     readonly id: string
     /** The operation's identity across clients, when the client sent one: a ledger's key. */
     readonly operation: Option.Option<string>
@@ -3124,6 +3153,7 @@ export const RemoteServer = {
                   unmet(
                     bound,
                     writer.update({
+                      entity: write.input.entity,
                       id: bound.id,
                       operation,
                       request: yield* request,
@@ -3158,6 +3188,7 @@ export const RemoteServer = {
                 const row = yield* invalid(
                   writer
                     .insert({
+                      entity: write.input.entity,
                       id: bound.id,
                       values: { ...bound.values, ...set.values },
                       links: { ...bound.links, ...set.links },

@@ -366,6 +366,12 @@ through the whole path; what this package does with each part of a write:
   the write would leave, refusing with `RemoteServer.invalid(message, rule,
   path)`, sent as `Refusal.invalid`: the invariant's id and path, or none and
   empty when the caller may not be told them.
+- **The Entity the write is declared on** is handed over as `entity`, and says
+  what each field accepts. Judge by it, not by a
+  descriptor the writer was made with: a value moved, computed or stamped is
+  held to its field's Schema as one the input sets is. A writer that wraps
+  another passes its context on whole. TypeScript refuses one that drops
+  `entity`, and past the types this repository's writers refuse the write.
 - **Increments and computed assignments** reach the writer apart from its
   values (`increments`, each field's amount, encoded; `assignments`, each a
   `Computation`), to be applied in the statement that writes. One that

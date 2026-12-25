@@ -142,7 +142,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '    Object.entries(values).every(\n      ([key, value]) => clocked.has(key) || sameStored(row[key], value),\n    ) &&\n',
+        find: '    Object.entries(values).every(\n      ([key, value]) => of.clocked.has(key) || sameStored(row[key], value),\n    ) &&\n',
         replace: '',
       },
     ],

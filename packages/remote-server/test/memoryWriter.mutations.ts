@@ -33,7 +33,7 @@ export default [
     edits: [
       {
         file: writer,
-        find: '        yield* refuseUnstorable(id, after)\n',
+        find: '        yield* refuseUnstorable(id, after, declared)\n',
         replace: '',
       },
     ],
@@ -84,7 +84,7 @@ export default [
   ),
   edit(
     'a retry is never recognised',
-    'holdsWritten(row, written)\n            ? answer(row)',
+    'holdsWritten(declared, row, written)\n            ? answer(row)',
     'false\n            ? answer(row)',
   ),
   edit(

@@ -209,24 +209,30 @@ const plainKind = (schema: Schema.Top): PlainKind | undefined => {
 }
 
 /**
- * Refuses a column that cannot hold the field: text under a number, a nullable
- * column under a field that admits nothing. Only what both sides state plainly
+ * Why a column cannot hold the field: text under a number, a nullable column
+ * under a field that admits nothing. None when it can, or may. Only what both sides state plainly
  * is compared, so a custom column or a transforming schema passes unchecked.
  */
-const checkColumn = (name: string, field: string, schema: Schema.Top, column: AnyColumn): void => {
+export const columnProblem = (
+  name: string,
+  field: string,
+  schema: Schema.Top,
+  column: AnyColumn,
+): Option.Option<string> => {
   const holds = plainKind(schema)
   // Drizzle may qualify the kind (`number int53`, `string uuid`); the kind comes first.
   const [stored = ''] = (column.dataType as string).split(' ')
   if (holds !== undefined && ['string', 'number', 'boolean'].includes(stored) && stored !== holds)
-    fail(
+    return Option.some(
       `field "${field}" on entity "${name}" is a ${holds}, but column "${column.name}" holds a ${stored}`,
     )
   // The column holds the encoded value: an `Option` field stores its none as a null.
   const admits = Schema.is(Schema.toEncoded(schema) as Schema.Codec<unknown>)
   if (column.notNull === false && !admits(null) && !admits(undefined))
-    fail(
+    return Option.some(
       `field "${field}" on entity "${name}" sits on nullable column "${column.name}"; let its schema admit null, or make the column not null`,
     )
+  return Option.none()
 }
 
 /** A `one` stored on the target's table: a `many` that is known to hold at most one. */
@@ -453,7 +459,7 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
       entity.fields as Readonly<Record<string, Domain.EntityMember>>,
     ))
       if (member._tag === 'Field')
-        checkColumn(name, field, member.schema as Schema.Top, columns[field]!)
+        Option.map(columnProblem(name, field, member.schema as Schema.Top, columns[field]!), fail)
 
     const relations = Object.create(null) as Record<string, RelationBinding>
     const members: Readonly<Record<string, Domain.EntityMember>> = entity.relations
@@ -646,10 +652,12 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
       columns,
       relations,
       computed,
+      given: Object.fromEntries(
+        Object.entries(
+          entity.fields as Readonly<Record<string, { readonly schema: Schema.Top }>>,
+        ).map(([field, { schema }]) => [field, schema]),
+      ),
       invariants: Domain.Entity.invariants(entity),
-      clocked: Object.entries(entity.sets)
-        .filter(([, set]) => set.value.term === 'now')
-        .map(([field]) => field),
       operators,
       reach,
       cascades,

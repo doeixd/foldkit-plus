@@ -136,6 +136,13 @@ export interface EntityBinding<
 > extends EntityDescriptor<Name, F> {
   readonly table: Table
   readonly columns: Readonly<Record<string, AnyColumn>>
+  /**
+   * The Schemas the author gave (`fields`, or the bound Entity's own), by
+   * field: what a write's Entity must agree with, the same Schema and no copy.
+   * None where `fields` was read from the table's columns, which is a reading
+   * of each column and no rule of its field.
+   */
+  readonly given: Readonly<Record<string, Schema.Top>>
   readonly relations: Relations
   readonly computed: Readonly<Record<string, ComputedConfig>>
   /**
@@ -151,12 +158,6 @@ export interface EntityBinding<
    * from a table alone (`entity`).
    */
   readonly invariants: ReadonlyArray<Invariant>
-  /**
-   * The fields the bound Entity sets from the write's clock (`Entity.sets`
-   * with `Expr.now`): a retry stamps them anew, so a writer telling a retry
-   * from another write leaves them out. None for a binding made from a table.
-   */
-  readonly clocked?: ReadonlyArray<string> | undefined
   /**
    * How its expressions' primitive operators run: in SQL (queries, `when`,
    * invariants, Read rules) and in memory (a predicate decided from the input
@@ -398,6 +399,7 @@ export const entity = <
     columns,
     relations,
     computed,
+    given: { ...options?.fields },
     invariants: [],
     operators: operatorsFrom(options?.operators),
     ...(options?.visible === undefined ? {} : { visible: options.visible }),

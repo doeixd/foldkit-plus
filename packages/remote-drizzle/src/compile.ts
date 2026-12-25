@@ -102,8 +102,16 @@ const callsAnOperator = (expr: AnyExpr): boolean =>
 const ordersByCall = (expr: AnyExpr): boolean =>
   callsAnOperator(expr) && Node.$is('Call')(expr.node) && expr.node.op.returns !== 'boolean'
 
-/** A binding: the table's columns, and the Schema of each field a computation reads. */
-type ComputedTarget = CompileTarget & { readonly fields: Readonly<Record<string, Schema.Top>> }
+/** What the write's Entity says `key` holds. */
+const fieldSchema = (of: AnyEntity, key: string, query: string): Schema.Top => {
+  const fields: Readonly<Record<string, { readonly schema: Schema.Constraint }>> = of.fields
+  if (!Object.hasOwn(fields, key))
+    throw new QueryCompileError(`${query} reads "${key}", which is not a field of ${of.name}`)
+  return fields[key]!.schema as Schema.Top
+}
+
+/** A binding's table, and the Entity whose fields a computation reads: it says what each holds. */
+type ComputedTarget = CompileTarget & { readonly of: AnyEntity }
 
 /**
  * A computed assignment, as data, as a node: a field its column, a value
@@ -116,9 +124,7 @@ const computedNode = (computation: Computation, target: ComputedTarget, query: s
     Field: ({ key }) =>
       Node.Path({
         segments: ['row', key],
-        ast: Object.hasOwn(target.fields, key)
-          ? Option.some(Schema.toEncoded(target.fields[key]!).ast)
-          : Option.none(),
+        ast: Option.some(Schema.toEncoded(fieldSchema(target.of, key, query)).ast),
       }),
     Value: ({ value }) => Node.Lit({ value }),
     Call: ({ operator, args }) => {
@@ -158,6 +164,24 @@ export const computationSql = (
   // The foreign operations it calls, which its frame renders by the binding's SQL.
   const reading = readingOf([wrap<EntityEnv, unknown>(node)])
   return toSql(node, frameOf(reading, target, undefined, query, true, query))
+}
+
+/**
+ * Why a computed assignment does not compile for `target`, before any request:
+ * each input a parameter of its own Schema's kind, as in a prepared statement.
+ */
+export const assignmentProblem = (
+  expr: AnyExpr,
+  target: CompileTarget,
+  what: string,
+): Option.Option<string> => {
+  try {
+    toSql(expr.node, frameOf(readingOf([expr]), target, undefined, what, true, what, false, true))
+    return Option.none()
+  } catch (error) {
+    if (error instanceof QueryCompileError) return Option.some(error.message)
+    throw error
+  }
 }
 
 /**

@@ -18,7 +18,7 @@ export default [
   edit(
     'a value set is not judged',
     drizzle,
-    'if (DomainEntity.refusedFields(binding, request.values).length > 0) holds.push(sql`false`)',
+    'if (DomainEntity.refusedFields(of.entity, set).length > 0) holds.push(sql`false`)',
     '',
   ),
   edit(
@@ -42,26 +42,26 @@ export default [
   edit(
     'a miss is never explained by a field’s Schema',
     drizzle,
-    '          yield* refuseUnstorable(id, after)\n',
+    '          yield* refuseUnstorable(of, id, after)\n',
     '',
   ),
   edit(
     'a miss judges no field',
     drizzle,
-    'fieldsIn(after, Object.keys(storedRules))',
+    'fieldsIn(after, Object.keys(of.stored))',
     'fieldsIn(after, [])',
   ),
   edit(
     'a miss judges no field the write leaves alone',
     drizzle,
-    '            ...Object.keys(storedRules),\n',
+    '            ...Object.keys(of.stored),\n',
     '',
   ),
   edit(
     'the statement holds no field the write leaves alone',
     drizzle,
-    'if (Object.hasOwn(request.values, field)) continue',
-    'if (Object.hasOwn(request.values, field) || !Object.hasOwn(moved, field)) continue',
+    'if (Object.hasOwn(set, field)) continue',
+    'if (Object.hasOwn(set, field) || !Object.hasOwn(moved, field)) continue',
   ),
   {
     name: 'a row judged in memory is not pinned to what was read',

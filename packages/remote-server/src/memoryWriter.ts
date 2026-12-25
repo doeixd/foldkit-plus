@@ -32,6 +32,7 @@ import {
   type EntityWriter,
   type MemoryStore,
   type WriteWhen,
+  writtenEntity,
 } from './index.js'
 
 /** What `RemoteServer.memoryWriter` is made with. */
@@ -151,12 +152,6 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     }
     return read
   }
-  const clocked = new Set(
-    Object.entries(entity.sets)
-      .filter(([, set]) => set.value.term === 'now')
-      .map(([field]) => field),
-  )
-
   const stored = (id: string): Option.Option<Readonly<Record<string, unknown>>> =>
     Option.fromUndefinedOr(store.rows(entity.name).find(row => String(row['id']) === id))
 
@@ -198,8 +193,9 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
   const refuseUnstorable = (
     id: string,
     row: Readonly<Record<string, unknown>>,
+    declared: AnyEntity,
   ): Effect.Effect<void, RemoteInvalid> => {
-    const [field] = Entity.refusedFields(entity, row)
+    const [field] = Entity.refusedFields(declared, row)
     return field === undefined
       ? Effect.void
       : Effect.fail(
@@ -267,10 +263,15 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
 
   /** Whether `row` holds what a write set; a field set from its clock is stamped anew by a retry. */
   const holdsWritten = (
+    of: AnyEntity,
     row: Readonly<Record<string, unknown>>,
     written: Readonly<Record<string, unknown>>,
   ): boolean =>
-    Object.entries(written).every(([key, value]) => clocked.has(key) || sameStored(row[key], value))
+    Object.entries(written).every(
+      ([key, value]) =>
+        (Object.hasOwn(of.sets, key) && of.sets[key]?.value.term === 'now') ||
+        sameStored(row[key], value),
+    )
 
   const unmet = (id: string) =>
     new RemoteUnmet({ message: `${entity.name} ${id} does not hold what the write asks of it` })
@@ -325,8 +326,9 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     // Every row is the writer's to read; the answer names its id, as a source's read does.
     read: ({ id, fields }) =>
       Effect.succeed(Option.map(stored(id), row => picked(row, ['id', ...fields]))),
-    update: ({ id, values, increments, assignments, links, expect, when, ensures }) =>
+    update: ({ entity: of, id, values, increments, assignments, links, expect, when, ensures }) =>
       Effect.gen(function* () {
+        const declared = yield* writtenEntity({ entity: of, id }, entity.name)
         const found = stored(id)
         if (Option.isNone(found)) return Option.none()
         yield* refuseGone(id, links)
@@ -354,7 +356,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           return !incrementing &&
             typeof revision === 'number' &&
             row[field] === revision + 1 &&
-            holdsWritten(row, written)
+            holdsWritten(declared, row, written)
             ? answer(row)
             : Option.none()
         }
@@ -362,7 +364,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // that landed, and judged as a row, not as a change: writing it again
         // changes nothing. The Drizzle writer guesses the same.
         const retried =
-          Object.keys(written).length > 0 && !incrementing && holdsWritten(row, written)
+          Object.keys(written).length > 0 && !incrementing && holdsWritten(declared, row, written)
         if (!(yield* holds(row, when))) {
           if (retried) return answer(row)
           return yield* unmet(id)
@@ -395,7 +397,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           })
         }
         const after = applied.row
-        yield* refuseUnstorable(id, after)
+        yield* refuseUnstorable(id, after, declared)
         const breaks = yield* broken({ before, after }, id, ensures)
         if (Option.isSome(breaks)) {
           if (!retried) return yield* breaks.value
@@ -418,8 +420,10 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         store.write(entity.name, id, next)
         return answer({ ...row, ...next })
       }),
-    insert: ({ id, values, links, ensures }) =>
+    insert: ({ entity: of, id, values, links, ensures }) =>
       Effect.gen(function* () {
+        const declared = yield* writtenEntity({ entity: of, id }, entity.name)
+        yield* refuseUnstorable(id, values, declared)
         // There is no row yet: the row it would make is its values, judged before it is written.
         const breaks = yield* broken({ after: { ...values, ...linkIds(links), id } }, id, ensures)
         if (Option.isSome(breaks)) return yield* breaks.value

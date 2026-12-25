@@ -153,26 +153,40 @@ const RelabelOrdered = Mutation.write(
     },
   ),
 )
+/** A `Part` whose label has a rule of its own, and no invariant. */
+const labelled = (label: Schema.Codec<string, string>) =>
+  Entity.define(
+    'Part',
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      label,
+      score: Schema.Int,
+      revision: Schema.Int,
+    }),
+  )
+type Labelled = ReturnType<typeof labelled>
 /**
- * `Part` bound from its table alone, its `name` left out of `fields`: no
+ * It bound from its table alone, its `name` left out of `fields`: no
  * stored Schema judges `name`, so only the computation makes a writer read it.
  */
-const unnamed = (label: Schema.Codec<string, string>) => ({
-  fields: { id: Schema.String, label, score: Schema.Int, revision: Schema.Int },
+const unnamed = ({ fields: { id, label, score, revision } }: Labelled) => ({
+  fields: { id: id.schema, label: label.schema, score: score.schema, revision: revision.schema },
 })
 /**
  * The label as a copy of the name. A plain copy: an operator given a field the
  * binding declares no Schema for does not compile, so its statement never
  * misses and nothing is read back.
  */
-const CopyName = Mutation.write(
-  'CopyName',
-  Write.update(Entity.input(Part, Schema.Struct({ id: Schema.String, revision: Schema.Int })), {
-    id: 'id',
-    expect: 'revision',
-    compute: { label: ({ row }) => row.name },
-  }),
-)
+const copyName = (Part: Labelled) =>
+  Mutation.write(
+    'CopyName',
+    Write.update(Entity.input(Part, Schema.Struct({ id: Schema.String, revision: Schema.Int })), {
+      id: 'id',
+      expect: 'revision',
+      compute: { label: ({ row }) => row.name },
+    }),
+  )
 /** The score moved by an amount through `add`, expecting no revision. */
 const Score = Mutation.write(
   'Score',
@@ -213,7 +227,7 @@ const backends = [
           { Part: { table: sqliteParts } },
           { operators: { memory, sql: sqlTable } },
         ),
-      Unnamed: (label: Schema.Codec<string, string>) => entity('Part', sqliteParts, unnamed(label)),
+      Unnamed: (Part: Labelled) => entity('Part', sqliteParts, unnamed(Part)),
     },
   ],
   [
@@ -232,7 +246,7 @@ const backends = [
           { Part: { table: pgParts } },
           { operators: { memory, sql: sqlTable } },
         ),
-      Unnamed: (label: Schema.Codec<string, string>) => entity('Part', pgParts, unnamed(label)),
+      Unnamed: (Part: Labelled) => entity('Part', pgParts, unnamed(Part)),
     },
   ],
 ] as const
@@ -308,9 +322,10 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
     'is refused by a rule of its field that %s, computed from a field the binding declares no Schema for',
     async (_, label) => {
       await backend.fresh()
+      const Part = labelled(label)
       const server = RemoteServer.make<null, DrizzleDatabase>({
         entities: [],
-        mutations: [RemoteServer.write(CopyName, writer(backend.Unnamed(label)))],
+        mutations: [RemoteServer.write(copyName(Part), writer(backend.Unnamed(Part)))],
       })
       const answer = await Effect.runPromise(
         RemoteServer.handlers(server, null)

@@ -69,8 +69,8 @@ export default [
   edit(
     'a ledgered miss that agrees with the row is taken for a retry',
     drizzle,
-    'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
-    'sets && !incrementing && holdsWritten(row, values, links)',
+    'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
+    'sets && !incrementing && holdsWritten(of, row, values, links)',
   ),
   edit(
     'a ledgered conflict one revision on is taken for a retry',
@@ -83,7 +83,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
+        find: 'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
         replace: 'false',
       },
     ],
@@ -157,7 +157,7 @@ export default [
         file: drizzle,
         find: 'onNone: () => Effect.fail(RemoteServer.taken(`${binding.name} ${id} is already taken`)),',
         replace:
-          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: eq(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
+          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: eq(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(of, there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
       },
     ],
     tests: [

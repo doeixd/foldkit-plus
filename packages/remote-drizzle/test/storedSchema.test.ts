@@ -134,6 +134,7 @@ const storeOver = (
       const answer = await Effect.runPromise(
         through
           .update({
+            entity: Item,
             id: start.id,
             operation: Option.none(),
             request: 'direct',

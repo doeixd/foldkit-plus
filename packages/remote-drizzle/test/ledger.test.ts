@@ -329,6 +329,7 @@ describe('A writer with a ledger', () => {
     const failed = await Effect.runPromise(
       direct
         .update({
+          entity: Item,
           id: 'i1',
           values: {},
           increments: { stock: 5 },

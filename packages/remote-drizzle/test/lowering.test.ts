@@ -238,11 +238,11 @@ describe('a computed assignment', () => {
   })
 
   it('types a number by its own value on Postgres, as no column types it', () => {
-    expect(pg(computationSql(add, pgLanes, 'Lane.count'))).toEqual({
+    expect(pg(computationSql(add, { ...pgLanes, of: Lane }, 'Lane.count'))).toEqual({
       sql: pgWide('"lanes"."count"', '$1', 'integer'),
       params: [1],
     })
-    expect(lite(computationSql(add, sqliteLanes, 'Lane.count'))).toEqual({
+    expect(lite(computationSql(add, { ...sqliteLanes, of: Lane }, 'Lane.count'))).toEqual({
       sql: liteClamp('("lanes"."count" + cast(? as integer))'),
       params: [1],
     })
@@ -253,16 +253,16 @@ describe('a computed assignment', () => {
       operator: 'number.add',
       args: [Computation.Field({ key: 'count' }), Computation.Value({ value: 3_000_000_000 })],
     })
-    expect(pg(computationSql(wide, pgLanes, 'Lane.count')).sql).toBe(
+    expect(pg(computationSql(wide, { ...pgLanes, of: Lane }, 'Lane.count')).sql).toBe(
       pgWide('"lanes"."count"', '$1', 'bigint'),
     )
     const fraction = Computation.Call({
       operator: 'number.add',
       args: [Computation.Field({ key: 'weight' }), Computation.Value({ value: 0.5 })],
     })
-    expect(pg(computationSql(fraction, pgDoubleLanes, 'Lane.weight')).sql).toBe(
+    expect(pg(computationSql(fraction, { ...pgDoubleLanes, of: Lane }, 'Lane.weight')).sql).toBe(
       pgSafe(
-        `${pgDouble('"lanes"."weight"')} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
+        `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
       ),
     )
   })
@@ -271,7 +271,7 @@ describe('a computed assignment', () => {
     expect(() =>
       computationSql(
         Computation.Call({ operator: 'acme.nothing', args: [] }),
-        sqliteLanes,
+        { ...sqliteLanes, of: Lane },
         'Lane.count',
       ),
     ).toThrow("which this binding's SQL operators do not run")

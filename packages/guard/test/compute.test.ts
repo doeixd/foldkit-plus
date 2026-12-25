@@ -172,6 +172,7 @@ const direct = (guarded: Guarded) => {
       guarded
         .update({
           ...bound,
+          entity: Tag,
           operation: Option.none(),
           request: 'Retag',
           expect: Option.some({ field: 'revision', revision: 1 }),
@@ -313,6 +314,7 @@ describe('A guarded write that sets, moves and computes', () => {
       guarded
         .update({
           ...bound,
+          entity: Tag,
           operation: Option.none(),
           request: 'Retag',
           expect: Option.some({ field: 'revision', revision: 1 }),

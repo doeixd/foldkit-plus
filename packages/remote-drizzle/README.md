@@ -192,6 +192,15 @@ const User = entity('User', users, {
 })
 ```
 
+`fields` says what the table's columns are read as. What a declared write may
+store is the Entity's to say: `writer` holds each field, named in `fields` or
+not, to the Schema of the Entity the write is declared on. So a Schema you give
+here for a field of such an Entity must be the Entity's own, or
+`RemoteServer.write` throws where the write is served, naming the field. Take
+it from the Entity (`Entity.fields(Item, 'id', 'name')`), share one constant
+between the two, or leave the field out. The same rule built twice is two
+Schemas.
+
 Relation/computed fields are derived on top of that map.
 
 Definition-time checks reject ambiguous bindings such as a relation/computed
@@ -1369,6 +1378,12 @@ row already invalid is judged by the row it leaves, so it lands. An invariant th
 refused when the writer is made, not at the first write. A table-only binding
 (`entity`) has no Entity, so no invariants; a handler's writes, and raw SQL, are
 not judged by the writer.
+
+A link and a field stored in one column (`author` beside `authorId`) are one
+value: whichever the write names, the rules of both are judged. A write that
+gives them two values is refused, naming the field (a link the input leaves out
+points at nothing, which is a value), and one that moves or
+computes either beside the other is refused where it is served.
 
 An invariant that reads the row before too (a transition invariant, `before.status`)
 is judged the same way over the change an update makes: the row before is the

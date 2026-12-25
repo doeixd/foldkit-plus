@@ -13,6 +13,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server` and `foldkit-remote-drizzle` (#942): a declared write is judged by the Entity it is declared on, never by the binding its writer was made with. **Values the Entity refuses could be stored before this**, and answered as a success. If you use `entity(...)` bindings with declared writes, check the rows you have.
+  - A field moved by an amount or computed could be left with a value its Schema refuses when the binding left the field out of `fields`, or named no `fields`.
+  - A field stored in the column of a link the write points was judged by nothing, through `bind` too.
+  - A binding given another Schema for a field than the Entity's (`entity('Item', items, { fields: { name: Schema.String.check(...) } })`) is refused where the write is served, naming the field. If yours is stricter than its Entity, move the rule onto the Entity, then take the Schema from it or leave the field out.
+  - `EntityWriter`: `update` and `insert` are handed the write's `entity`, which a writer that wraps another passes on.
+  - A computed assignment its table cannot compile, or that reads a column the table does not have, is refused where the write is served, not at the first request. So is one that moves or computes a member stored in the column of another it writes (`ownerId` beside `owner`). A write that sets both to two values is refused as invalid: one of the two was judged and the other stored. So is a link whose id a number column reads as another number (`1e3`, `007`, or one past the safe range).
 - `@doeixd/metakit/history`, `/journal`: a secret in a live value is always a `Redacted`, and nothing else is one. **Data that spelled the secret marker could be read as a secret, and a history holding a secret inside a union or an Option could be written and then refused when read.** What changes for you:
   - A write in a recorded or decoded history holds a `Redacted` with no content where it held `History.REDACTED_MARKER`. Test it with `Redacted.isRedacted`. The exported marker inside a value is ordinary data, and is written escaped.
   - `History.encode` refuses a secret in a raw command or an emitted record no Schema declares, a value under a symbol key, and a value it could not read back. It used to write the first as a marker nobody could read and leave the second out. Rows from `Relation.withRows` are still left out of a history and refused by a journal.

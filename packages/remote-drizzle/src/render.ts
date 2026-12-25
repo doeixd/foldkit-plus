@@ -50,6 +50,8 @@ export interface Frame {
   readonly subject: string
   /** A computation has no column to type its parameters: a number is cast by its own value. */
   readonly castNumbers: boolean
+  /** No request's: an input is a parameter of its Schema's kind, for a write compiled where it is served. */
+  readonly unbound: boolean
   /** Written into a CHECK, where a literal stays as the table's own checks write it: uncast. */
   readonly inline: boolean
 }
@@ -196,6 +198,7 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
         `query "${query}" reads the time, but ${target.context === undefined ? 'was compiled with no context to read it from' : 'was given no time'}`,
       )
     case '#input':
+      if (frame.unbound) return sql`${sql.placeholder(rest.join('.'))}`
       throw new QueryCompileError(`query "${query}" reads an input no request bound`)
     default: {
       const field = segments[segments.length - 1]!
@@ -423,6 +426,7 @@ export const frameOf = (
   castNumbers = false,
   subject = `query "${query}"`,
   inline = false,
+  unbound = false,
 ): Frame => ({
   target,
   entity,
@@ -433,4 +437,5 @@ export const frameOf = (
   subject,
   castNumbers,
   inline,
+  unbound,
 })

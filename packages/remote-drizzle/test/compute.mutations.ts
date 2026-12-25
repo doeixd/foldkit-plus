@@ -24,22 +24,22 @@ export default [
   edit(
     'a computed field is not set',
     writerFile,
-    '...(yield* assignmentsOf(assignments)),',
+    '...(yield* assignmentsOf(of, assignments)),',
     '',
     drizzleTests,
   ),
   edit(
     'an invariant is compiled over the field as it was',
     writerFile,
-    '        moved[field] =\n          sql`(${computationSql(computation, binding, `${binding.name}\'s "${field}"`)})`\n',
+    '        moved[field] =\n          sql`(${computationSql(computation, { ...binding, of: of.entity }, `${binding.name}\'s "${field}"`)})`\n',
     '        void computation\n',
     drizzleTests,
   ),
   edit(
     'a miss is explained without what it computes',
     writerFile,
-    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments,\n          }),',
-    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments: {},\n          }),',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments: {} })',
     drizzleTests,
   ),
   edit(

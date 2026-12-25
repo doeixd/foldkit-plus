@@ -7,6 +7,7 @@
 import type { AnyColumn } from 'drizzle-orm'
 import type { AnyWrite } from 'foldkit-entity'
 import type { AnyEntityBinding, RelationBinding } from './binding.js'
+import { storedMembers, writtenMembers } from './members.js'
 
 const missingId = (name: string): never => {
   throw new Error(
@@ -45,17 +46,12 @@ export const contextSharers = (
   readonly member: string
   readonly column: string
 }> => {
-  const stored: Array<readonly [string, AnyColumn]> = [
-    ...Object.entries(columns),
-    ...Object.entries(relations).flatMap(([key, relation]) =>
-      relation.kind === 'one' ? [[key, relation.field] as const] : [],
-    ),
-  ]
-  return stored.flatMap(([set, column]) =>
+  const stored = storedMembers({ columns, relations })
+  return stored.flatMap(({ name: set, column }) =>
     Object.hasOwn(sets, set)
       ? stored
-          .filter(([member, other]) => other === column && !Object.hasOwn(sets, member))
-          .map(([member]) => ({ set, member, column: column.name }))
+          .filter(other => other.column === column && !Object.hasOwn(sets, other.name))
+          .map(({ name: member }) => ({ set, member, column: column.name }))
       : [],
   )
 }
@@ -71,12 +67,7 @@ export const contextOverwrites = (
   write: AnyWrite,
   binding: AnyEntityBinding,
 ): ReadonlyArray<string> => {
-  const written = new Set([
-    ...write.sets.map(set => set.field.key),
-    ...write.links.map(link => link.relation.key),
-    ...write.increments.map(increment => increment.field.key),
-    ...write.assignments.map(assignment => assignment.field.key),
-  ])
+  const written = new Set(writtenMembers(write))
   return contextSharers(write.input.entity.sets, binding.columns, binding.relations)
     .filter(({ member }) => written.has(member))
     .map(

@@ -31,8 +31,8 @@ export default [
   ),
   edit(
     'a postcondition its database cannot run accepted',
-    'if (problems.length > 0) return problems',
-    '',
+    'if (problems.length > 0) return problems\n          try {',
+    'try {',
   ),
   edit(
     'a postcondition its database cannot compile accepted',

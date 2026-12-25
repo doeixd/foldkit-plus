@@ -44,8 +44,8 @@ export default [
   edit(
     'a miss judges the row without its amounts',
     drizzle,
-    'values: { ...values, ...linkIds(links) },\n            increments,\n            assignments,\n          }),',
-    'values: { ...values, ...linkIds(links) },\n            increments: {},\n            assignments,\n          }),',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments: {}, assignments })',
   ),
   edit(
     'a miss judges no transition',

@@ -58,7 +58,7 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: '{ after: { ...values, ...linkIds(links), id } },',
+        find: '{ after: { ...setIn({ values, links }), id } },',
         replace: '{ after: { ...values, id } },',
       },
     ],
@@ -69,7 +69,7 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'holdingInvariants(judged, { ...values, ...linkIds(links) }, moved)',
+        find: 'holdingInvariants(judged, setIn(asked), moved)',
         replace: 'holdingInvariants(judged, values, moved)',
       },
     ],

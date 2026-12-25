@@ -249,6 +249,7 @@ describe('GuardServer.writer over a writer with a ledger', () => {
     const failed = await Effect.runPromise(
       unpinned
         .update({
+          entity: Item,
           id: 'i1',
           operation: Option.some('op'),
           request: 'Bump',

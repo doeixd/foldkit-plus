@@ -214,8 +214,8 @@ export default [
     edits: [
       {
         file: index,
-        find: '            { after: { ...values, ...linkIds(links), id } },\n            binding.operators.memory,\n',
-        replace: '            { after: { ...values, ...linkIds(links), id } },\n',
+        find: '            { after: { ...setIn({ values, links }), id } },\n            binding.operators.memory,\n',
+        replace: '            { after: { ...setIn({ values, links }), id } },\n',
       },
     ],
     tests,

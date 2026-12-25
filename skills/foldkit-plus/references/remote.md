@@ -1455,7 +1455,9 @@ may not read them yet, which `writer` refuses where it is built. A required `one
 over a nullable column throws: declare it `{ optional: true }`. So does a column
 that plainly cannot hold its field (text under a number, a nullable column under
 a field that admits no `null`); transforming schemas and custom columns pass
-unchecked. A foreign key that sets null or a default on delete needs the
+unchecked. `entity(name, table, { fields })` may name some fields or none: a declared write is
+judged by the Entity it is declared on. A Schema you do give must be that Entity's own
+(`Entity.fields(Item, 'id', 'name')`, or one shared constant), or `RemoteServer.write` throws. A foreign key that sets null or a default on delete needs the
 relation to declare `onDelete: 'setNull'`, or `bind` refuses it.
 
 **Rows by principal.** `bind(..., { Post: { table, visible: (principal, self) => SQL | undefined | Effect<SQL | undefined> } })`
@@ -1489,8 +1491,8 @@ the id, an `expect`ed revision, the write's `when` and every invariant of the En
 same `WHERE`, so all of them hold of the row the statement changes, and so does a
 guard's rule that reads another row, which `GuardServer.writer` hands it as `requires`
 (`requires: true` on the writer: an update's and a delete's `RowRequirement`). Each field of the
-row it leaves, written or not, is held to its stored Schema in that `WHERE` as the field's CHECK
-states it; a rule SQL cannot state is judged in memory over the row read just before, the
+row it leaves, written or not, is held to its Schema on the Entity the write is declared on, in
+that `WHERE` as the field's CHECK states it, whichever name writes its column (a link or a field); a rule SQL cannot state is judged in memory over the row read just before, the
 statement written only while the row still holds what was read (`RemoteServer.memoryWriter`
 judges the whole row too). When nothing was
 written, the row read back says why, in this order: gone, `Forbidden` (a `requires` it fails),
