@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { build } from 'tsdown'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import configs from '../tsdown.config.js'
@@ -19,8 +20,8 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 // The package as npx unpacks it: its manifest beside the built CLI.
 const installed = join(root, 'node_modules', 'foldkit-plus')
-const run = (folder: string, args: ReadonlyArray<string>) =>
-  spawnSync(process.execPath, [join(installed, 'dist', 'cli.mjs'), ...args], {
+const run = (folder: string, args: ReadonlyArray<string>, node: ReadonlyArray<string> = []) =>
+  spawnSync(process.execPath, [...node, join(installed, 'dist', 'cli.mjs'), ...args], {
     cwd: folder,
     encoding: 'utf8',
   })
@@ -150,8 +151,29 @@ test('the built CLI installs the shipped skill, and refuses a different version 
   expect(run(app, ['skill', '--bogus']).status).toBe(1)
 })
 
-// A project with no `tsx` anywhere above it (the temporary folder's ancestors hold none): the
-// module loads through Node's own TypeScript support, and `foldkit-entity` is the project's.
+// What lies above the temporary folder is the machine's, so an ancestor of the application holds a
+// `tsx` here whatever the machine has, and a run that is to have none loads this module first.
+const withoutTsx = (): ReadonlyArray<string> => {
+  const stranger = join(root, 'node_modules', 'tsx')
+  mkdirSync(stranger, { recursive: true })
+  writeFileSync(join(stranger, 'package.json'), JSON.stringify({ name: 'tsx', version: '3.12.0' }))
+  const hides = join(root, 'without-tsx.mjs')
+  writeFileSync(
+    hides,
+    `import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { join } from 'node:path'
+const { existsSync } = fs
+const tsx = join('node_modules', 'tsx', 'package.json')
+fs.existsSync = path => !String(path).endsWith(tsx) && existsSync(path)
+syncBuiltinESMExports()
+`,
+  )
+  return ['--import', pathToFileURL(hides).href]
+}
+
+// Run with `withoutTsx`, a project with no `tsx`: the module loads through Node's own TypeScript
+// support, and `foldkit-entity` is the project's.
 const lawsApp = () => {
   const app = join(root, 'laws-app')
   const entity = join(app, 'node_modules', 'foldkit-entity')
@@ -181,20 +203,20 @@ const lawsApp = () => {
 }
 
 test('the built CLI prints a report through Node alone, and a report with findings still exits 0', () => {
-  const printed = run(lawsApp(), ['laws', 'report.ts#report'])
+  const printed = run(lawsApp(), ['laws', 'report.ts#report'], withoutTsx())
   expect(printed.stdout).toBe('stub shows 1 findings\n')
   expect(printed.status).toBe(0)
 })
 
 test('without tsx, a `.js` specifier for a `.ts` file fails with the advice to install it', () => {
-  const failed = run(lawsApp(), ['laws', 'imports.ts'])
+  const failed = run(lawsApp(), ['laws', 'imports.ts'], withoutTsx())
   expect(failed.status).toBe(1)
   expect(failed.stderr).toContain("with Node's own TypeScript support")
   expect(failed.stderr).toContain('npm install --save-dev tsx')
 })
 
 test('a module of neither shape exits 1 and says what it found; no module is a usage error', () => {
-  const neither = run(lawsApp(), ['laws', 'neither.ts'])
+  const neither = run(lawsApp(), ['laws', 'neither.ts'], withoutTsx())
   expect(neither.status).toBe(1)
   expect(neither.stderr).toContain('The default export of')
   expect(neither.stderr).toContain('is number')
