@@ -625,7 +625,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
 - **EvidenceStore caching (M6):** Cached under `domains.reversibleMigrationContract` (`upContract`, `downContract`, `equivalence`) + `bidirectional`, `front`, `timeoutMs`, and `factAssumptions`.
 
 **Soundness of `Prove.machineMigration` (M6):**
-- Proves and caches boolean `True` proof sub-goals in `EvidenceStore` via `throughStore`: `Prove.migration(mm.state)`, each upcast arm's input/supplied Schema preservation, and each `commutes: true` arm's diagram commutation.
+- Proves and caches boolean `True` proof sub-goals in `EvidenceStore` via `throughStore`: `Prove.migration(mm.state)`, each upcast arm's input/supplied Schema preservation. It answers `Unknown` for a `commutes: true` arm: that claim is tried on sampled cases by `Conformance.checkMachineMigration`, not proved.
 - Computes per-arm guard `ChangeDirection` (`Weaker`/`Stronger`/`Equal`/`Incomparable`/`Unknown`) fresh via `Prove.direction` (not cached in `StoredProof`).
 
 ### 6.3 SQL Lowering (`sqlMigration.ts` on `@doeixd/metakit/sql`, H5 & H6)
