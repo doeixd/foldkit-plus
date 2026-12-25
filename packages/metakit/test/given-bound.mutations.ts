@@ -56,6 +56,11 @@ export default [
     'limits?.maxStringLength ?? otherwise.maxStringLength',
   ),
   unasked('bundle.ts', 'Object.freeze(resolveLimits(limits))', 'limits'),
+  unasked(
+    'conformanceMigration.ts',
+    "givenBound('samples', options?.samples ?? 200)",
+    'options?.samples ?? 200',
+  ),
   unasked('historyTake.ts', "givenBound('maxBytes', limits.maxBytes)", 'limits.maxBytes'),
   unasked('historyTake.ts', "givenBound('maxDepth', limits.maxDepth)", 'limits.maxDepth'),
   {

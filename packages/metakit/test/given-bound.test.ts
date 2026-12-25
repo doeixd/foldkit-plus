@@ -17,6 +17,7 @@ import * as Journal from '../src/journal.js'
 import * as Kit from '../src/kit.js'
 import { safeIntK3 } from '../src/language.js'
 import * as Machine from '../src/machine.js'
+import * as Migration from '../src/migration.js'
 import { mutantsOfNode } from '../src/mutantExpr.js'
 import { mutantsOfMachine } from '../src/mutantMachine.js'
 import { mutantsOfTransition } from '../src/mutantTransition.js'
@@ -25,6 +26,7 @@ import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
+import * as Rec from '../src/ops/rec.js'
 import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
 import * as Tooling from '../src/tooling.js'
@@ -42,6 +44,16 @@ const step = contract.implement({
   apply: ({ state }) => [Transition.set(state.a, Num.add(state.b, 1))],
 })
 const machine = Machine.make({ state: State, start: { a: 0, b: 0 }, transitions: { Step: step } })
+const moved = Migration.machine({
+  from: machine,
+  to: machine,
+  state: Migration.make({
+    from: State,
+    to: State,
+    transform: ({ from }) => Rec.make(State, { a: from.a, b: from.b }),
+  }),
+  commands: ({ from }) => [Migration.retire(from.Step, 'gone')],
+})
 const addOne = Fn.make({ n: Schema.Int }, ({ n }) => Num.add(n, 1)).returns(Schema.Int)
 const derived = Operation.derived({
   id: 'given-bound/add-one',
@@ -183,6 +195,8 @@ const ASKED: Record<string, Ask> = {
     Change.plans({ transitions: [step], values: [state.a] }, { budget: { questions } }),
   'Change.plans: budget.millis': millis =>
     Change.plans({ transitions: [step], values: [state.a] }, { budget: { millis } }),
+  'checkMachineMigration: samples': samples =>
+    Conformance.checkMachineMigration(moved, { samples }),
   'checkOpLowerings: samples': samples =>
     Conformance.checkOpLowerings(coreOps['num.add'], { samples, solver }),
   'checkOpLowerings: timeoutMs': timeoutMs =>
@@ -292,6 +306,7 @@ const OPTIONAL_NUMBERS: Record<string, ReadonlyArray<string>> = {
     'changeStep.ts millis',
     'changeStep.ts questions',
     'conformanceLowerings.ts samples',
+    'conformanceMigration.ts samples',
     'conformanceLowerings.ts timeoutMs',
     'fnCombinators.ts maxNodes',
     'mutantKinds.ts maxDepth',
@@ -343,6 +358,7 @@ const OPTIONAL_NUMBERS: Record<string, ReadonlyArray<string>> = {
     'compileNode.ts arity',
     'conformance.ts seed',
     'conformanceLowerings.ts seed',
+    'conformanceMigration.ts seed',
     'conformanceValues.ts seed',
     'historyEncode.ts space',
     'historyTypes.ts entry',

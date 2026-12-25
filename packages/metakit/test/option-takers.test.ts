@@ -316,6 +316,7 @@ const takers: Readonly<Record<string, Row>> = {
     Build.residualizeNode(term.node, {}, given, by),
   ),
   '/build#settleNode': overNodes((given, by) => Build.settleNode(term.node, {}, given, by)),
+  '/conformance#checkMachineMigration': runner(o => Conformance.checkMachineMigration(across, o)),
   '/conformance#checkOperation': {
     table: given => Conformance.checkOperation(Larger, given as typeof table),
   },

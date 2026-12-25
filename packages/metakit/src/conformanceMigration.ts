@@ -11,6 +11,7 @@
 import { Option, Result, type Schema } from 'effect'
 import { claimOf } from './comparedCases.js'
 import { valuesForSchema } from './conformanceValues.js'
+import { givenBound } from './givenBound.js'
 import { snapshotPayloadOnce } from './historyBudget.js'
 import { upcastCommand, type UpcastRefused } from './historyMigrate.js'
 import { hosted } from './historyRecord.js'
@@ -33,7 +34,7 @@ import type { Refused, StepResult } from './transitionStep.js'
 export interface MachineMigrationCheckOptions {
   /** Draws the values and picks the cases; the report gives it back. Default 1. */
   readonly seed?: number
-  /** The most cases drawn for one arm's claim. Default 200. */
+  /** The most cases tried for one arm's claim, or `Infinity` for every combination of the values drawn. Default 200. */
   readonly samples?: number
   /** Implementations of the foreign operations either machine or the migration calls. */
   readonly foreign?: ForeignImplementations
@@ -125,7 +126,7 @@ export const checkMachineMigration = <M1 extends AnyMachine, M2 extends AnyMachi
   options?: MachineMigrationCheckOptions,
 ): MachineMigrationReport<M1, M2, Supplied> => {
   const seed = options?.seed ?? 1
-  const most = options?.samples ?? 200
+  const most = givenBound('samples', options?.samples ?? 200)
   const asked = foreignOf(options)
   if (Result.isFailure(asked)) {
     throw new Error(`[metakit] checkMachineMigration: ${asked.failure.reason}`)
