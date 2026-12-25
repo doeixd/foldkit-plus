@@ -10,7 +10,7 @@ export default [
   mutation(
     'abstract presence ignores refusal on a mismatched path',
     '../src/abstract/support.ts',
-    "(Node.$is('Path')(node) && Option.isSome(state.fieldOf(node)))",
+    "(Node.$is('Path')(node) && state.reads.of(node).declared)",
     "Node.$is('Path')(node)",
   ),
   mutation(
@@ -40,8 +40,8 @@ export default [
   mutation(
     'abstract bounds ignore the read of a parent',
     '../src/abstract/fields.ts',
-    'for (let i = path.segments.length; i >= 0; i--)',
-    'for (let i = path.segments.length; i === path.segments.length; i--)',
+    'for (let at = path.segments.length; at >= 0; at--)',
+    'for (let at = path.segments.length; at === path.segments.length; at--)',
   ),
   mutation(
     'abstract replay loses the whole record witness',
@@ -66,5 +66,29 @@ export default [
     '../src/abstract/lists.ts',
     'written?.has(Node.termKey(list))',
     'written?.has(Node.key(list))',
+  ),
+  mutation(
+    'abstract reads end at the field table',
+    '../src/abstract/fields.ts',
+    "return place.kind === 'described' ? Option.some(place.raw) : Option.none()",
+    'return Option.none()',
+  ),
+  mutation(
+    'abstract reads of no Schema take every value',
+    '../src/abstract/fields.ts',
+    'return Option.exists(declaredAstAt(fields, path.segments), readsLogically)',
+    'return Option.isSome(declaredAstAt(fields, path.segments))',
+  ),
+  mutation(
+    'a Schema-free read is thought to take a bigint literal',
+    '../src/logicalSchema.ts',
+    "SchemaAST.isLiteral(node) && typeof node.literal !== 'bigint'",
+    'SchemaAST.isLiteral(node)',
+  ),
+  mutation(
+    'a Schema-free read is thought to take whatever a list holds',
+    '../src/logicalSchema.ts',
+    'return [...node.elements, ...node.rest]',
+    'return []',
   ),
 ]

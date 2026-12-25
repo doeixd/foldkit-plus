@@ -1,11 +1,15 @@
-import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Sets, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { Option, Result, Schema } from 'effect'
+import { BigDecimal, DateTime, Duration, HashSet, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { covers } from '../src/abstract/domain.js'
 import { fieldsOf } from '../src/abstract/fields.js'
 import { invariantUnder } from '../src/abstract/invariant.js'
 import { countBounds, countOfWritten } from '../src/abstract/lists.js'
 import { AbstractState } from '../src/abstract/state.js'
+import { toLogicalValue } from '../src/logicalDomain.js'
+import { readsLogically } from '../src/logicalSchema.js'
+import { resolvePlace } from '../src/pathSchema.js'
 
 const Env = Schema.Struct({
   x: Schema.Struct({ v: Schema.Option(Schema.Int) }),
@@ -102,5 +106,158 @@ describe('abstract facts are about a read', () => {
       )
     expect(Option.isSome(inserted(typed.rows))).toBe(true)
     expect(inserted(free.rows)).toEqual(Option.none())
+  })
+})
+
+/** A field of `declared` at each place the checker's field table does and does not reach. */
+const places = <S extends Schema.Top>(declared: S) => {
+  const member = Schema.Struct({ k: Schema.Literal('a'), g: declared })
+  const other = Schema.Struct({ k: Schema.Literal('b'), g: declared, h: Schema.Int })
+  return [
+    ['a struct', Schema.Struct({ f: Schema.Struct({ g: declared }) }), ['f', 'g']],
+    ['a union', Schema.Struct({ f: Schema.Union([member, other]) }), ['f', 'g']],
+    ['a record', Schema.Struct({ f: Schema.Record(Schema.String, declared) }), ['f', 'x']],
+    ['a list', Schema.Struct({ f: Schema.Array(declared) }), ['f', '0']],
+  ] as const
+}
+
+const holding = (where: string, value: unknown) => ({
+  f:
+    where === 'a struct'
+      ? { g: value }
+      : where === 'a union'
+        ? { k: 'a', g: value }
+        : where === 'a record'
+          ? { x: value }
+          : [value],
+})
+
+/** `true`, whatever the read gives, unless the read is refused. */
+const unlessRefused = (segments: ReadonlyArray<string>, forms?: ReadonlyArray<Node.HeldRead>) =>
+  Bool.or(
+    true,
+    Opt.isNone(
+      Expr.fromNode(
+        Node.Path({ segments, ast: Option.none(), ...(forms === undefined ? {} : { forms }) }),
+      ),
+    ),
+  )
+
+const typedForm = (schema: Schema.Top, segments: ReadonlyArray<string>) => {
+  const place = resolvePlace(schema.ast, segments)
+  if (place.kind !== 'described') throw new Error(place.kind)
+  return place.form
+}
+
+describe('a read below the field table is known by what its Schema declares', () => {
+  it.each(places(Schema.Option(Schema.Int)))(
+    'proves each read that cannot refuse, in %s',
+    (where, row, at) => {
+      const env = holding(where, Option.some(1))
+      expect(covers(row)(env)).toBe(true)
+      const declared = unlessRefused(at, ['exact', typedForm(row, ['f']), 'option'])
+      for (const goal of [
+        declared,
+        unlessRefused(at),
+        unlessRefused(at, ['exact', 'storage', 'option']),
+      ]) {
+        expect(Expr.eval(goal, env)).toBe(true)
+        expect(Verdict.isTrue(Abstract.checkInvariant(row, goal))).toBe(true)
+      }
+    },
+  )
+
+  it.each(places(Schema.Option(Schema.Int)))(
+    'does not prove one refused, in %s',
+    (where, row, at) => {
+      const goal = unlessRefused(at, ['exact', 'storage', 'value'])
+      expect(Result.isFailure(Expr.evalResult(goal, holding(where, Option.some(1))))).toBe(true)
+      expect(Verdict.isUnknown(Abstract.checkInvariant(row, goal))).toBe(true)
+    },
+  )
+})
+
+describe('a read with no Schema is refused what is outside the logical domain', () => {
+  const refused = [
+    ['a bigint', Schema.BigInt, 1n],
+    ['a symbol', Schema.Symbol, Symbol('s')],
+    ['a map', Schema.ReadonlyMap(Schema.String, Schema.Int), new Map([['a', 1]])],
+    ['bytes', Schema.Uint8Array, new Uint8Array(1)],
+    ['an unknown', Schema.Unknown, new Map()],
+    ['a bigint in a list', Schema.Array(Schema.BigInt), [1n]],
+    ['a bigint in an Option', Schema.Option(Schema.BigInt), Option.some(1n)],
+    ['a bigint literal', Schema.Literal(1n), 1n],
+  ] as const
+  it.each(refused)('%s', (_, declared, value) => {
+    for (const [where, row, at] of places<Schema.Top>(declared)) {
+      const env = holding(where, value)
+      expect(covers(row)(env)).toBe(true)
+      const goal = unlessRefused(at)
+      expect(Result.isFailure(Expr.evalResult(goal, env))).toBe(true)
+      expect(Verdict.isTrue(Abstract.checkInvariant(row, goal))).toBe(false)
+      expect(
+        Verdict.isTrue(
+          Abstract.checkInvariant(
+            row,
+            Bool.not(Opt.isNone(Expr.fromNode(Node.Path({ segments: at, ast: Option.none() })))),
+          ),
+        ),
+      ).toBe(false)
+    }
+  })
+
+  const Tree: Schema.Codec<{ readonly next: ReadonlyArray<unknown> }> = Schema.Struct({
+    next: Schema.Array(Schema.suspend(() => Tree)),
+  })
+  it.each([
+    ['a date', Schema.Date, new Date(0)],
+    ['a duration', Schema.Duration, Duration.seconds(1)],
+    ['a decimal', Schema.BigDecimal, BigDecimal.fromStringUnsafe('1.5')],
+    ['a set', Sets.of(Schema.Int), new Set([1])],
+    ['a keyed list', Arr.keyed(Schema.Struct({ id: Schema.String }), row => row.id), undefined],
+    ['a recursive struct', Tree, { next: [{ next: [] }] }],
+    ['text or a number', Schema.Union([Schema.String, Schema.Int]), 'a'],
+  ] as const)('and takes %s', (_, declared, value) => {
+    const row = Schema.Struct({ f: declared })
+    const goal = unlessRefused(['f'])
+    if (value !== undefined) expect(Expr.eval(goal, { f: value })).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(row, goal))).toBe(true)
+  })
+})
+
+describe('`readsLogically` answers as the conversion does', () => {
+  it.each([
+    ['a set not declared by Sets.of', Schema.ReadonlySet(Schema.Int), new Set([1])],
+    ['one of a bigint', Schema.ReadonlySet(Schema.BigInt), new Set([1n])],
+    ['a hash set', Schema.HashSet(Schema.Int), HashSet.make(1)],
+    [
+      'an Option in a union',
+      Schema.Union([Schema.Option(Schema.Int), Schema.String]),
+      Option.some(1),
+    ],
+    [
+      'a bigint there',
+      Schema.Union([Schema.Option(Schema.BigInt), Schema.String]),
+      Option.some(1n),
+    ],
+    ['a none beside a null', Schema.NullOr(Schema.Option(Schema.Int)), Option.none()],
+    ['a zoned time', Schema.DateTimeZoned, DateTime.makeZonedUnsafe(0, { timeZone: 'UTC' })],
+    ['a key a record admits', Schema.Record(Schema.String, Schema.BigInt), { a: 1n }],
+  ] as const)('%s', (_, { ast }, value) => {
+    expect(readsLogically(ast)).toBe(!Node.isRefusal(toLogicalValue(value, 'here')))
+  })
+
+  it('takes every value of a Schema that has none', () => {
+    expect(readsLogically(Schema.Never.ast)).toBe(true)
+  })
+
+  it('gives up on a Schema that makes a new one each time it is opened', () => {
+    interface Fresh {
+      readonly kids: ReadonlyArray<Fresh>
+    }
+    const fresh = (): Schema.Codec<Fresh> =>
+      Schema.Struct({ kids: Schema.Array(Schema.suspend(fresh)) })
+    const row = Schema.Struct({ f: Schema.Struct({ kids: Schema.Array(Schema.suspend(fresh)) }) })
+    expect(Verdict.isTrue(Abstract.checkInvariant(row, unlessRefused(['f', 'kids'])))).toBe(false)
   })
 })

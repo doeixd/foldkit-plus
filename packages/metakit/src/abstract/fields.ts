@@ -3,7 +3,8 @@ import { absenceOf, mayHold } from '../build.js'
 import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { formAt } from '../heldRead.js'
-import { formOf } from '../pathSchema.js'
+import { readsLogically } from '../logicalSchema.js'
+import { formOf, resolvePlace } from '../pathSchema.js'
 import { facts } from '../platform.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
@@ -40,32 +41,71 @@ export interface FieldInfo {
 export const pathKey = (segments: ReadonlyArray<string>): string =>
   Node.key(Node.Path({ segments, ast: Option.none() }))
 
-// Only the direct Option of a scalar or struct is opened by collectFields.
-// Storage opens that same Effect wrapper. An Option read of a plain struct
-// can instead open a record shaped like Some, changing every child below it.
+/**
+ * What the Schemas behind `fields` declare of the value at `segments`.
+ * `collectFields` stops at a union, a record and a list, so what is under one
+ * is `resolvePlace`'s to say, as it was when the accessor was built.
+ */
+const declaredAstAt = (
+  fields: ReadonlyMap<string, FieldInfo>,
+  segments: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => {
+  for (let end = segments.length; end >= 0; end--) {
+    const above = fields.get(pathKey(segments.slice(0, end)))
+    if (above === undefined) continue
+    if (end === segments.length) return Option.some(above.ast)
+    const place = resolvePlace(above.ast, segments.slice(end))
+    return place.kind === 'described' ? Option.some(place.raw) : Option.none()
+  }
+  return Option.none()
+}
+
+/** Whether `segments` is a field collected from a slice, or is under one. */
+const under = (fields: ReadonlyMap<string, FieldInfo>, segments: ReadonlyArray<string>): boolean =>
+  fields.has(pathKey([])) ||
+  segments.some((_, at) => fields.has(pathKey(segments.slice(0, at + 1))))
+
+/**
+ * Whether `path` reads each position on its way as the Schema there declares.
+ * Such a read is never refused in the domain (`covers`), which holds no Option
+ * where none is declared. A storage read opens what is on the way, and one
+ * that carries no form takes at its end only what `readsLogically` says. Any
+ * other form that is not the declared one can meet an Option it refuses, or
+ * open a record shaped like Some, changing every child below it.
+ */
+const readsAsDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): boolean => {
+  // A fold's element is described by the list the fold is over.
+  if (path.bound !== undefined || !under(fields, path.segments)) return false
+  if (path.forms === undefined) {
+    return Option.exists(declaredAstAt(fields, path.segments), readsLogically)
+  }
+  for (let at = path.segments.length; at >= 0; at--) {
+    const read = formAt(path.forms, at)
+    if (read === 'storage') continue
+    const segments = path.segments.slice(0, at)
+    const ast = declaredAstAt(fields, segments)
+    // A slice's prefix names a record the checker builds around the slice.
+    if (Option.isNone(ast) && under(fields, segments)) return false
+    const declared = Option.match(ast, { onNone: () => 'exact', onSome: formOf })
+    if (read !== declared && !(declared === 'exact' && read === 'value')) return false
+  }
+  return true
+}
+
 export const declaredRead = (
   fields: ReadonlyMap<string, FieldInfo>,
   path: Node.PathNode,
 ): FieldInfo | undefined => {
   const field = fields.get(Node.key(path))
-  if (field === undefined) return undefined
-  for (let i = path.segments.length; i >= 0; i--) {
-    const read = formAt(path.forms, i)
-    // declaredForm excludes undeclared Effect Options even under optional fields.
-    if (read === 'storage') continue
-    const at = i === path.segments.length ? field : fields.get(pathKey(path.segments.slice(0, i)))
-    // Slice prefixes name the records the checker builds around the slices.
-    const declared = at === undefined ? 'exact' : formOf(at.ast)
-    if (read === declared || (declared === 'exact' && read === 'value')) continue
-    return undefined
-  }
-  return field
+  return field !== undefined && readsAsDeclared(fields, path) ? field : undefined
 }
 
 interface FieldRead {
   readonly key: string
   readonly presence: string
   readonly field: FieldInfo | undefined
+  /** A path every position of which is read as its Schema declares (`readsAsDeclared`). */
+  readonly declared: boolean
 }
 
 /** Scalar projections passing through the declared wrappers share the field's
@@ -93,6 +133,7 @@ export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
       key: scalar ? Node.key(node) : term,
       presence: shared ? Node.key(node) : term,
       field,
+      declared: Node.$is('Path')(node) && readsAsDeclared(fields, node),
     }
     known.set(node, read)
     return read

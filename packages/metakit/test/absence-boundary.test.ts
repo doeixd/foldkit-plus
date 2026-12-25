@@ -568,6 +568,13 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'skips undefined alternatives when collecting key fields',
     ),
   },
+  'logicalSchema.ts': {
+    'SchemaAST.isNull': nullNode(1, 'the conversion to the logical domain takes null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'the conversion to the logical domain takes undefined, as null',
+    ),
+  },
   'ops/arrKeyed.ts': {
     'SchemaAST.isNull': nullNode(1, "accepts null as a key's Schema"),
     'SchemaAST.isUndefined': undefinedNode(1, "accepts undefined as a key's Schema"),

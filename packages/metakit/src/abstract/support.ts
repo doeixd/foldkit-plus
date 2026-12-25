@@ -155,7 +155,7 @@ export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
 
 /** A path with an incompatible read can refuse even under a presence test. */
 export const isRead = (state: AbstractState, node: Node.Node): boolean =>
-  (Node.$is('Path')(node) && Option.isSome(state.fieldOf(node))) ||
+  (Node.$is('Path')(node) && state.reads.of(node).declared) ||
   (Node.$is('Lit')(node) && !Node.isRefusal(node.value))
 
 /** Whether `node` evaluates only to a boolean (or null/refusal). */

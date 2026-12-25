@@ -359,6 +359,7 @@ export const roles = {
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
   'logicalDomain.ts': 'shared',
+  'logicalSchema.ts': 'shared',
   'termText.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
   'lowered.ts': 'reader',

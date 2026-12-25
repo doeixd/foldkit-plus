@@ -1731,6 +1731,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: the change is in what a history and a journal hold in the place of a secret, and in which values and Schemas they refuse to write',
       },
+      {
+        version: '+prove@24 1',
+        hash: '94c3522c9eba07c2ccc6f3b3b12fb46771d5a58c5dac40d9c7e3ad474e5290a4',
+      },
     ],
   },
   {
@@ -3363,6 +3367,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9d45b90b970043676797e49ae16a8ba4e66473f6bdd784edda66beb27fb18511',
         unchanged:
           'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
+      },
+      {
+        version: '2,2 2 10',
+        hash: '3602834ffc7812d9a758d14c84e0a3e8ddf09fa89ef77dcd0f83c6e1f1ea5049',
+        unchanged:
+          'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which path reads the checker takes as declared, which no pass asks.',
       },
     ],
   },
