@@ -15,6 +15,7 @@ import * as Path from '../path.js'
 import { isLiteralPrefix } from '../pathSegments.js'
 import { readForms } from '../pathSchema.js'
 import { put } from '../platform.js'
+import { relatedRowAst } from '../relationHash.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
 import { rowsOfTerm, type RowSchema } from '../sqlPresence.js'
@@ -270,7 +271,15 @@ const checkStructural = (
           }
           let relColumn = relatedColumnNames.get(relation.slot)
           if (relColumn === undefined) {
-            relColumn = columnNames(defaultColumn, [])
+            const row = relatedRowAst(relation)
+            if (Option.isNone(row)) {
+              return Result.fail(
+                unsupportedError(
+                  `relation ${relation.name} says no Schema of its rows, so which columns they have cannot be told`,
+                ),
+              )
+            }
+            relColumn = columnNames(defaultColumn, [{ at: [], ast: row.value }])
             relatedColumnNames.set(relation.slot, relColumn)
           }
           const nextStack = [...relatedStack, relColumn]

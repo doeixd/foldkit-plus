@@ -12,7 +12,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Ord, Path, Rec, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Opt, Ord, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Aggregates from '@doeixd/metakit/aggregates'
 import * as AggregatesSql from '@doeixd/metakit/aggregates/sql'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -239,13 +239,40 @@ describe.each(dialects)('columns of a row on %s', dialect => {
     })
   })
 
-  it('answers readiness as the statement does', () => {
-    const ready = (row: Row) => queryReadiness(Ord.gt(Path.forEnv({ row }).row.n, 0), {}).ready
-    for (const { row, on } of Object.values(clashing)) {
-      // Readiness asks for Postgres.
-      if (on.includes('postgres')) expect(ready(row)).toBe(false)
-    }
-    for (const row of Object.values(honest)) expect(ready(row)).toBe(true)
+  describe.each([
+    ['its own rows', (row: Row) => queryReadiness(Ord.gt(Path.forEnv({ row }).row.n, 0), {}).ready],
+    [
+      'rows related to a row',
+      (row: Row) =>
+        queryReadiness(
+          Relation.any(Path.forEnv({ row: Parent }).row, Relation.make('Row.parent', row), each =>
+            Ord.gt(each.n, 0),
+          ),
+          {},
+        ).ready,
+    ],
+  ])('answers readiness of %s as the statement does', (_, ready) => {
+    // Readiness asks for Postgres.
+    const asked = Object.entries(clashing).filter(([, { on }]) => on.includes('postgres'))
+    it.each(asked)('with %s', (_, { row }) => {
+      expect(ready(row)).toBe(false)
+    })
+    it.each(Object.entries(honest))('with %s', (_, row) => {
+      expect(ready(row)).toBe(true)
+    })
+  })
+
+  it('is not ready where a relation says no Schema of its rows', () => {
+    const { row } = Path.forEnv({ row: Parent })
+    const known = Relation.any(row, Relation.make('Row.parent', Small), each => Ord.gt(each.n, 0))
+    if (!Node.$is('Rows')(known.node)) throw new Error('expected a fold over rows')
+    const over = Node.RowsOver.Related({ of: row.node, relation: Node.relationRef('Row.parent') })
+    const bare = Expr.fromNode<unknown, boolean | null>(Node.Rows({ ...known.node, over }))
+    expect(queryReadiness(known, {}).ready).toBe(true)
+    const answer = queryReadiness(bare, {})
+    expect(answer).toMatchObject({ ready: false })
+    if (!answer.ready)
+      expect(Option.getOrThrow(answer.unsupported).message).toMatch(/says no Schema of its rows/)
   })
 
   it('tells a Postgres table`s names apart by case', () => {

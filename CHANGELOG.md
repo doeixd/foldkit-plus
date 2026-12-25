@@ -17,6 +17,7 @@ version changed; `pnpm` skips versions already in the registry.
   - A key of an open record is refused by name, since a flattened table has no column for it. Declare the key as a field to give it one.
   - A table where two fields come to one column name (`{ p: { a }, p_a }`) is refused whichever of them a statement names, where it was refused only if it named both. Give one another name, or pass `column`.
   - `Sql.toCheck` of a struct that holds itself is refused, where it overflowed the stack.
+  - `queryReadiness` is not ready where the statement is refused for a related row's columns, or where a relation declares no Schema of its rows.
   - Rebuild cached statements for SQL lowering 11.
 - Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
 

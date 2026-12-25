@@ -97,6 +97,12 @@ export default [
     'rows: []',
   ),
   change(
+    'readiness does not know the related rows',
+    'graph/readiness.ts',
+    '[{ at: [], ast: row.value }]',
+    '[]',
+  ),
+  change(
     'readiness does not know the rows',
     'graph/readiness.ts',
     'rowsOfTerm(residual.node, rowPrefix.segments)',
