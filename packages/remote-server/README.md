@@ -367,7 +367,7 @@ through the whole path; what this package does with each part of a write:
   path)`, sent as `Refusal.invalid`: the invariant's id and path, or none and
   empty when the caller may not be told them.
 - **The Entity the write is declared on** is handed over as `entity`, and says
-  what each field accepts. Judge by it, not by a
+  what each field accepts and which invariants hold. Judge by it, not by a
   descriptor the writer was made with: a value moved, computed or stamped is
   held to its field's Schema as one the input sets is. A writer that wraps
   another passes its context on whole. TypeScript refuses one that drops
@@ -402,7 +402,7 @@ wrongly:
 | `EntityWriter` says | It | Needed by |
 | --- | --- | --- |
 | `preconditions: true` | checks `when` in the write statement | a write with a `when` |
-| `invariants: true` | judges the Entity's invariants | a write of an Entity with invariants |
+| `invariants(entity)` | gives the invariants it holds a write of `entity` to: the list its `update` and `insert` read | a write of an Entity with invariants, each of which must be in it |
 | `postconditions: true` | judges `ensures` beside invariants on `update` and `insert` | a write with `ensures` |
 | `increments: true` | adds `increments` in the write statement | a write with an increment |
 | `assignments: true` | computes `assignments` in the write statement | a write with a computed assignment |
@@ -1030,7 +1030,8 @@ mutation's own: `Conflict`, `Unmet`, `Invalid` naming the invariant, `Taken`.
 backend's `operators` runs its query bodies. `revision` names the field that
 holds the row's revision: every update then moves it on by one, whatever it
 `expect`s, and the answer carries it, so a client can tell its write landed
-right after the row it read.
+right after the row it read. An update that names that field itself is refused
+where it is served.
 
 The rows are one process's, read and written in one step, so a write cannot
 interleave with another. What a database writer holds beyond that it does

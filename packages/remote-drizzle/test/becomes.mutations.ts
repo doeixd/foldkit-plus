@@ -17,17 +17,17 @@ export default [
   edit(
     'the postcondition left out of the statement',
     'holdingInvariants(judged,',
-    'holdingInvariants(invariants,',
+    'holdingInvariants(of.invariants,',
   ),
   edit(
     'the postcondition left out of the miss classification',
     'brokenIn(judged, retried',
-    'brokenIn(invariants, retried',
+    'brokenIn(of.invariants, retried',
   ),
   edit(
     "an insert's postcondition not judged",
-    'DomainEntity.judgeAgainst(\n            judging(ensures),',
-    'DomainEntity.judgeAgainst(\n            invariants,',
+    'DomainEntity.judgeAgainst(\n            judging(of, ensures),',
+    'DomainEntity.judgeAgainst(\n            of.invariants,',
   ),
   edit(
     'a postcondition its database cannot run accepted',

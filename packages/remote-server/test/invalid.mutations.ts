@@ -33,7 +33,7 @@ export default [
   edit(
     'a writer that judges no invariant is taken',
     server,
-    'if (declared.length > 0 && writer.invariants !== true) {',
+    'if (unjudged.length > 0) {',
     'if (false) {',
   ),
   edit('the refusal names no rule', server, 'rule: refused.rule,', 'rule: Option.none(),'),

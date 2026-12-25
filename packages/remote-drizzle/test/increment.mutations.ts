@@ -23,7 +23,7 @@ export default [
   edit(
     'the writer leaves increments out of its SET',
     drizzle,
-    '...(yield* incrementsOf(increments)),',
+    '...(yield* incrementsOf(change.increments)),',
     '',
   ),
   edit(

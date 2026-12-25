@@ -41,15 +41,21 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),',
-        replace: 'where: and(eq(idColumn(binding), id), ...holding),',
+        find: 'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+        replace: 'return and(eq(idColumn(binding), id), ...holding)',
       },
     ],
     tests,
   },
   {
     name: 'the revision does not move on',
-    edits: [{ file: drizzle, find: 'bump: { [key]: sql`${column} + 1` },', replace: 'bump: {},' }],
+    edits: [
+      {
+        file: drizzle,
+        find: 'onSome: ({ field }) => ({ [field]: 1 })',
+        replace: 'onSome: () => ({})',
+      },
+    ],
     tests,
   },
   {

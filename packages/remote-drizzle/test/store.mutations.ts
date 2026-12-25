@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),',
-        replace: 'where: and(eq(idColumn(binding), id), ...holding),',
+        find: 'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+        replace: 'return and(eq(idColumn(binding), id), ...holding)',
       },
     ],
     tests: ['packages/remote-drizzle/test/storeRace.test.ts'],
@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '          at.where,\n          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
+        find: '          at,\n          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
         replace:
-          '          at.where,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
+          '          at,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
       },
     ],
     tests: ['packages/remote-drizzle/test/parentRace.test.ts'],

@@ -69,8 +69,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'holdingInvariants(judged, setIn(asked), moved)',
-        replace: 'holdingInvariants(judged, values, moved)',
+        find: 'holdingInvariants(judged, setIn(change), moved)',
+        replace: 'holdingInvariants(judged, change.values, moved)',
       },
     ],
     tests: drizzleTests,

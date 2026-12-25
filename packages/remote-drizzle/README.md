@@ -649,7 +649,8 @@ Give the writer the same column and every update it lands moves the revision
 on by one in its statement (once, beside `revisionTrigger` or an `expect` of
 it) and sends it with the answer. A client whose pending increment landed
 right after the row it read then takes the answer without reading the row
-again.
+again. A declared update that names the revision itself, as a value, an amount or
+a computed value, is refused where it is served.
 
 <!-- docs-check standalone
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -1355,8 +1356,9 @@ asked.)
 
 ### Invariants: the row a write leaves
 
-An Entity's invariants (`Entity.invariant`, kept on the binding by `bind`) are
-judged over the row a write would leave, in the statement that writes it. Each
+The invariants of the Entity a write is declared on (`Entity.invariant`) are
+judged, whether `bind` or `entity` made the binding, over the row a write would
+leave, in the statement that writes it. Each
 is compiled into the update's `WHERE` with the fields the write sets read as
 their new values, each incremented field as its column moved by the amount and
 each computed one as its computation; every other field is its column. So `quantity = 3` against `reserved <= quantity`
@@ -1375,15 +1377,16 @@ breaking an invariant. A row already holding what the write sets is answered as
 written, as the retry of a write that landed finds it: writing it again changes
 nothing, so it is judged as a row and not as a change. A write that repairs a
 row already invalid is judged by the row it leaves, so it lands. An invariant the database cannot compile is
-refused when the writer is made, not at the first write. A table-only binding
-(`entity`) has no Entity, so no invariants; a handler's writes, and raw SQL, are
-not judged by the writer.
+refused where the write is served, not at the first request, and through `bind`
+already where the writer is made. A handler's writes, and raw SQL, are not
+judged by the writer.
 
 A link and a field stored in one column (`author` beside `authorId`) are one
 value: whichever the write names, the rules of both are judged. A write that
 gives them two values is refused, naming the field (a link the input leaves out
 points at nothing, which is a value), and one that moves or
 computes either beside the other is refused where it is served.
+The revision an update moves on by one is judged as it will be stored, too.
 
 An invariant that reads the row before too (a transition invariant, `before.status`)
 is judged the same way over the change an update makes: the row before is the

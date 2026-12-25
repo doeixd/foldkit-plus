@@ -2,7 +2,9 @@
 /**
  * One column, whichever name writes it, is judged by every invariant that
  * reads it (#942): a link and a field stored in the same column (`owner`
- * beside `ownerId`), an invariant over one and a write of the other.
+ * beside `ownerId`), an invariant over one and a write of the other. The
+ * revision a write moves on is judged the same way. Through a binding `bind`
+ * made and one `entity` made, whose invariants are the Entity's too.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
@@ -12,7 +14,7 @@ import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { bind, databaseLayer, entity, one, writer, type DrizzleDatabase } from '../src/index.js'
 
 const Fields = {
   Owner: Entity.define('Owner', Schema.Struct({ id: Schema.String })),
@@ -32,6 +34,10 @@ const Part = Related.Part.pipe(
     message: 'That owner is not allowed',
     path: ['ownerId'],
   }),
+  Entity.invariant('oneChange', ({ after }) => Expr.lt(after.revision, 3), {
+    message: 'A part changes once',
+    path: ['revision'],
+  }),
 )
 const owners = sqliteTable('owners', { id: text('id').primaryKey() })
 const parts = sqliteTable('parts', {
@@ -48,6 +54,10 @@ const bindings = {
         Part: { table: parts, relations: { owner: { field: parts.ownerId } } },
       },
     ).Part,
+  entity: () =>
+    entity('Part', parts, {
+      relations: { owner: one(entity('Owner', owners), { field: parts.ownerId }) },
+    }),
 }
 
 const id = Schema.String
@@ -154,6 +164,14 @@ describe.each(Object.entries(bindings))('through a binding %s made', (_, binding
     expect(() =>
       RemoteServer.write(Mutation.write('Both', write), writer<null>(binding())),
     ).toThrow('it writes "ownerId" and "owner", both stored on column "ownerId"')
+  })
+
+  it('judges the revision as the write leaves it', async () => {
+    const { send, rows } = open(2)
+    expect(await send('SetField', { id: 'p1', revision: 2, ownerId: 'o2' })).toMatchObject(
+      refusedBy('oneChange'),
+    )
+    expect(rows()).toEqual([{ id: 'p1', ownerId: 'o1', revision: 2 }])
   })
 
   it('lands a write no invariant refuses', async () => {

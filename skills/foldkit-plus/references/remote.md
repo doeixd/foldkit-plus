@@ -1486,8 +1486,9 @@ term `query({ orderBy })` takes is `{ key, direction, nulls?, collation? }`,
 `key` a column or a Drizzle `SQL` expression (which says its own collation).
 
 **What `writer(binding)` guarantees.** One `update … where … returning` per update:
-the id, an `expect`ed revision, the write's `when` and every invariant of the Entity
-(set fields read as their new values, an increment as `column + amount`) are in the
+the id, an `expect`ed revision, the write's `when` and every invariant of the Entity it is declared
+on, through `bind` or `entity(...)` (set fields read as their new values, an increment as
+`column + amount`, the revision as moved on) are in the
 same `WHERE`, so all of them hold of the row the statement changes, and so does a
 guard's rule that reads another row, which `GuardServer.writer` hands it as `requires`
 (`requires: true` on the writer: an update's and a delete's `RowRequirement`). Each field of the

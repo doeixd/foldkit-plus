@@ -14,7 +14,7 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'a guarded writer hides that its writer judges invariants',
-    '...(writer.invariants === true ? { invariants: true } : {}),',
+    '...(writer.invariants === undefined ? {} : { invariants: writer.invariants }),',
     '',
   ),
   edit(

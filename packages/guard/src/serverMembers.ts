@@ -1012,7 +1012,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     revision: revision ?? writer.revision,
     ...(writer.ledger === true ? { ledger: true } : {}),
     // Invariants are the writer's to judge, over the row its statement writes.
-    ...(writer.invariants === true ? { invariants: true } : {}),
+    ...(writer.invariants === undefined ? {} : { invariants: writer.invariants }),
     // So is a write's postcondition, which reaches the writer in the context it is handed.
     ...(writer.postconditions === true ? { postconditions: true } : {}),
     // The rows a delete takes with it are the writer's to remove; the guard judges the row named.

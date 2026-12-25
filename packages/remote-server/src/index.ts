@@ -520,13 +520,17 @@ export interface EntityWriter<P, R = never> {
    */
   readonly ledger?: true
   /**
-   * Whether `update` and `insert` refuse a row, or a change, that would break
-   * one of its Entity's invariants (`Entity.invariant`), with `RemoteInvalid`,
-   * judged over the rows they write; an insert judges the state invariants
-   * alone. `RemoteServer.write` refuses a write the Entity holds to any through
-   * a writer without it.
+   * The invariants `update` and `insert` hold a write of `entity` to: each
+   * refuses, with `RemoteInvalid`, a row or a change that would break one,
+   * judged over the rows it writes; an insert judges the state invariants
+   * alone. Answer the list they read, never one worked out beside it.
+   * `RemoteServer.write` refuses a write whose Entity holds an invariant
+   * (`Entity.invariants`, compared by reference) that is not in it, so a writer
+   * that took its rules from another descriptor is caught where the write is
+   * served. It cannot catch a writer written by hand that names an invariant
+   * and does not judge it.
    */
-  readonly invariants?: true
+  readonly invariants?: (entity: AnyEntity) => ReadonlyArray<Invariant>
   /**
    * Whether `update` and `insert` refuse a row they would leave that breaks
    * the write's own postcondition (`ensures`, a `becomes` enumeration could
@@ -2704,6 +2708,20 @@ export const RemoteServer = {
         )
       }
     }
+    // An update moves its revision on itself: a value of the write's own beside that would be dropped.
+    const revised = Match.valueTags(write, {
+      Update: () =>
+        Write.writes(write).filter(
+          ({ key }) => key === writer.revision || key === write.expect?.field.key,
+        ),
+      Insert: () => [],
+      Delete: () => [],
+    })
+    if (revised.length > 0) {
+      throw new Error(
+        `[foldkit-remote-server] write "${mutation.name}" writes "${revised[0]!.key}", the revision an update of ${writer.entity} moves on by one itself; name its input key as \`expect\`, or leave it out`,
+      )
+    }
     const refused = writer.refuses?.(write) ?? []
     if (refused.length > 0) {
       throw new Error(
@@ -2721,9 +2739,11 @@ export const RemoteServer = {
     const declared = Entity.invariants(write.input.entity).filter(
       held => kind.hasBefore || !Entity.readsBefore(held),
     )
-    if (declared.length > 0 && writer.invariants !== true) {
+    const held = new Set(writer.invariants?.(write.input.entity))
+    const unjudged = declared.filter(invariant => !held.has(invariant))
+    if (unjudged.length > 0) {
       throw new Error(
-        `[foldkit-remote-server] write "${mutation.name}" writes ${writer.entity}, which has invariants, but its writer does not judge them (invariants)`,
+        `[foldkit-remote-server] write "${mutation.name}" writes ${writer.entity}, whose ${unjudged.map(({ id }) => `"${id}"`).join(', ')} its writer does not judge (invariants)`,
       )
     }
     if (Option.isSome(write.ensures) && writer.postconditions !== true) {

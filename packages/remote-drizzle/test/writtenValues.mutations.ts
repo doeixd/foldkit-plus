@@ -27,6 +27,13 @@ export default [
     written,
   ),
   edit(
+    'the revision is moved on and not judged',
+    drizzle,
+    'yield* movedOf(of, change.increments, change.assignments)',
+    'yield* movedOf(of, increments, change.assignments)',
+    written,
+  ),
+  edit(
     'a value is judged only under the name that wrote it',
     drizzle,
     'members.filter(other => other.name !== name && other.column === column),',
@@ -129,6 +136,20 @@ export default [
     '../src/members.ts',
     '    ...write.assignments.map(assignment => assignment.field.key),\n    ...Match',
     '    ...Match',
+    shared,
+  ),
+  edit(
+    'the invariants are the binding’s, not the Entity’s',
+    drizzle,
+    'const held = DomainEntity.invariants(entity)',
+    'const held = binding.invariants',
+    shared,
+  ),
+  edit(
+    'the writer judges no invariant, and says so',
+    drizzle,
+    '      invariants: held,',
+    '      invariants: [],',
     shared,
   ),
   edit(

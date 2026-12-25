@@ -20,14 +20,14 @@ export default [
   edit(
     'an update without expect leaves the precondition out of its WHERE',
     drizzle,
-    'return { where: and(eq(idColumn(binding), id), ...holding), bump: {} }',
-    'return { where: eq(idColumn(binding), id), bump: {} }',
+    'return and(eq(idColumn(binding), id), ...holding)',
+    'return eq(idColumn(binding), id)',
   ),
   edit(
     'an update with expect leaves the precondition out of its WHERE',
     drizzle,
-    'where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),',
-    'where: and(eq(idColumn(binding), id), eq(column, revision)),',
+    'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+    'return and(eq(idColumn(binding), id), eq(column, revision))',
   ),
   edit(
     'an update’s miss is not read back when only the precondition could explain it',

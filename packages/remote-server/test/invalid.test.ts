@@ -35,7 +35,7 @@ const SetQuantity = Mutation.write(
 const refusing = (refusal: ReturnType<typeof RemoteServer.invalid>): EntityWriter<unknown> => ({
   entity: 'Stock',
   store: { name: 'test double', isolation: 'serializable', parentRowLock: false },
-  invariants: true,
+  invariants: Entity.invariants,
   update: () => Effect.fail(refusal),
   insert: () => Effect.die('no inserts'),
   delete: () => Effect.die('no deletes'),
@@ -157,7 +157,9 @@ describe('An invalid row', () => {
 
   it('is refused where it is served, over a writer that does not judge invariants', () => {
     const { invariants: _, ...blind } = refusing(RemoteServer.invalid('x'))
-    expect(() => RemoteServer.write(SetQuantity, blind)).toThrow('does not judge them (invariants)')
+    expect(() => RemoteServer.write(SetQuantity, blind)).toThrow(
+      '"reservedWithinQuantity", "quantityNotNegative" its writer does not judge (invariants)',
+    )
     // An Entity with no invariants needs no such writer.
     const Plain = Mutation.write(
       'Plain',
@@ -172,6 +174,24 @@ describe('An invalid row', () => {
       ),
     )
     expect(() => RemoteServer.write(Plain, blind)).not.toThrow()
+  })
+
+  it('is refused where it is served, over a writer that judges by another descriptor', () => {
+    // Its rules were taken from a Stock without the second invariant.
+    const [first] = Entity.invariants(Stock)
+    const partial: EntityWriter<unknown> = {
+      ...refusing(RemoteServer.invalid('x')),
+      invariants: () => [first!],
+    }
+    expect(() => RemoteServer.write(SetQuantity, partial)).toThrow(
+      'writes Stock, whose "quantityNotNegative" its writer does not judge (invariants)',
+    )
+    // The same rule declared again is another one: it is compared by reference.
+    const copied: EntityWriter<unknown> = {
+      ...partial,
+      invariants: entity => Entity.invariants(entity).map(held => ({ ...held })),
+    }
+    expect(() => RemoteServer.write(SetQuantity, copied)).toThrow('"reservedWithinQuantity"')
   })
 
   it("is refused where it is served for an update the Entity's transition invariants judge, and not for an insert", () => {
@@ -191,7 +211,9 @@ describe('An invalid row', () => {
     )
     const Update = Mutation.write('Update', Write.update(input, { id: 'id' }))
     const Insert = Mutation.write('Insert', Write.insert(input, { id: 'id' }))
-    expect(() => RemoteServer.write(Update, blind)).toThrow('does not judge them (invariants)')
+    expect(() => RemoteServer.write(Update, blind)).toThrow(
+      '"neverFalls" its writer does not judge (invariants)',
+    )
     expect(() => RemoteServer.write(Insert, blind)).not.toThrow()
   })
 })

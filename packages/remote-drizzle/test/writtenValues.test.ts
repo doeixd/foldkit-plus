@@ -345,8 +345,42 @@ const ways: Readonly<Record<Way, ReadonlyArray<Case>>> = {
       inserts: true,
     },
   ],
-  // The revision an update moves on is judged with the invariants, in the commit after this one.
-  expect: [],
+  expect: [
+    {
+      name: 'an update moves on the revision it expects',
+      field: 'revision',
+      sql: { revision: below },
+      memory: { revision: even },
+      serve: (Part, through) =>
+        RemoteServer.write(
+          Mutation.write(
+            'Go',
+            Write.update(Entity.input(Part, Schema.Struct({ ...key, other: Schema.Int })), pinned),
+          ),
+          through,
+        ),
+      input: { id: 'p1', revision: 4, other: 1 },
+    },
+    {
+      name: 'an update that expects none moves on the revision its writer keeps',
+      field: 'revision',
+      sql: { revision: below },
+      memory: { revision: even },
+      serve: (Part, through) =>
+        RemoteServer.write(
+          Mutation.write(
+            'Go',
+            Write.update(
+              Entity.input(Part, Schema.Struct({ id: Schema.String, other: Schema.Int })),
+              { id: 'id' },
+            ),
+          ),
+          through,
+        ),
+      input: { id: 'p1', other: 1 },
+      revision: true,
+    },
+  ],
 }
 
 const create =

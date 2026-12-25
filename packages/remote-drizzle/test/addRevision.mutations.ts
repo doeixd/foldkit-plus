@@ -23,14 +23,14 @@ export default [
   edit(
     'a Drizzle update expecting none leaves the revision where it was',
     drizzle,
-    '          ...movesOn,\n',
+    '      ...(revisionField === undefined ? {} : { [revisionField]: 1 }),\n',
     '',
   ),
   edit(
     'a Drizzle update does not answer the revision it moved',
     drizzle,
-    '...(revisionField === undefined ? [] : [revisionField]),',
-    '',
+    '          ...(revisionField === undefined ? [] : [revisionField]),\n        ]',
+    '        ]',
   ),
   edit(
     'the write answer carries no revision',

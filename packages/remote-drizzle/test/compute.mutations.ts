@@ -24,7 +24,7 @@ export default [
   edit(
     'a computed field is not set',
     writerFile,
-    '...(yield* assignmentsOf(of, assignments)),',
+    '...(yield* assignmentsOf(of, change.assignments)),',
     '',
     drizzleTests,
   ),
@@ -45,14 +45,14 @@ export default [
   edit(
     'a miss is read without what it computes from',
     writerFile,
-    '...Write.boundReads({ increments, assignments }),',
+    '...Write.boundReads(change),',
     '',
     drizzleTests,
   ),
   edit(
     'a rule judged in memory is judged without what the write computes from',
     writerFile,
-    'const pins = [...new Set([...inMemory, ...Write.boundReads(request)])]',
+    'const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]',
     'const pins = inMemory',
     drizzleTests,
   ),

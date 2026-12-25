@@ -13,6 +13,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server` and `foldkit-remote-drizzle` (#942): a declared write is held to the invariants of the Entity it is declared on, and the revision an update moves on is judged like any other value. **Rows that break an invariant could be stored before this**, and answered as a success. If you use `entity(...)` bindings with declared writes, or a revision field with a limit, check the rows you have.
+  - An Entity's invariants were not judged at all through a binding `entity(...)` made, for an update or an insert.
+  - The revision an update moves on was judged by nothing, through `bind` too.
+  - An update that names the revision its writer keeps (a value, an amount, a computed value or one its Entity sets) is refused where it is served, naming the field. The Drizzle writer dropped the value and moved the revision on by one, and a retry of such a write was answered as a conflict. Name the input's key as `expect`, or leave it out.
+  - `EntityWriter.invariants` is a function from an Entity to the invariants the writer judges, in place of `true`. `RemoteServer.write` refuses a write whose Entity holds one that is not in it. For a writer of your own that judges them all, that is `invariants: Entity.invariants`.
 - `foldkit-remote-server` and `foldkit-remote-drizzle` (#942): a declared write is judged by the Entity it is declared on, never by the binding its writer was made with. **Values the Entity refuses could be stored before this**, and answered as a success. If you use `entity(...)` bindings with declared writes, check the rows you have.
   - A field moved by an amount or computed could be left with a value its Schema refuses when the binding left the field out of `fields`, or named no `fields`.
   - A field stored in the column of a link the write points was judged by nothing, through `bind` too.
