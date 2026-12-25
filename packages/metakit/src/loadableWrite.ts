@@ -231,7 +231,8 @@ export const definitionModule = (
   operators: ReadonlyArray<OperatorImport>,
 ): string =>
   [
-    "import { Result } from 'effect'",
+    // By path: a page's bundle has no step that would rewrite an import of Effect's root.
+    "import * as Result from 'effect/Result'",
     "import { load } from '@doeixd/metakit/interpreter'",
     ...operators.map(
       ({ from, name }, index) => `import { ${name} as op${index} } from ${JSON.stringify(from)}`,

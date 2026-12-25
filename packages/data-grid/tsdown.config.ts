@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 /**
  * The namespaces exported beside a type of the same name, by the declaration
@@ -51,6 +52,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
+  plugins: [effectByPath()],
   deps: {
     neverBundle: [
       /^\.\.?\//,

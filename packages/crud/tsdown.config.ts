@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 // One file per source module: a page then keeps only the modules it reads, as
 // from source (#215). Linked into one file, `sideEffects: false` had nothing to
@@ -10,6 +11,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
+  plugins: [effectByPath()],
   deps: {
     neverBundle: [
       'effect',

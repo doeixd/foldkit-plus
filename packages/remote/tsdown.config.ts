@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 // `foldkit-remote/maintained` accepts definitions from `@doeixd/metakit/aggregates`.
 const metakit = /^@doeixd\/metakit(\/.*)?$/
@@ -69,6 +70,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
+  plugins: [effectByPath()],
   deps: {
     neverBundle: [/^\.\.?\//, 'effect', 'foldkit', 'foldkit-entity', 'foldkit-surface', metakit],
   },

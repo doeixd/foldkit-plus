@@ -1986,6 +1986,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+loadable@7',
         hash: '751aeb0ff40abfdb636a252bb526bc09f5203ff2434b42c8efe5c27b75dfa0d9',
       },
+      {
+        version: '+loadable@7',
+        hash: '955c5ff9ac7ba251124e56e6cb5cf3b1f0c42b7da8c18f957952139132f40399',
+        unchanged: 'the module a page loads imports Result by its path: the same Result',
+      },
     ],
   },
   {
@@ -2602,6 +2607,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,10,2,7,2 metakit/lowered@28 metakit/lowered-structured@4 8',
         hash: '86ffbedbc33cf6ee7c3befc5f3b20c7008b76454f83b42570c503da10d025f66',
+      },
+      {
+        version: '2,10,2,7,2 metakit/lowered@28 metakit/lowered-structured@4 8',
+        hash: 'd98dae9e3f406d4e85b4832ee4200a7a4c67dfc5fa12dcbba49c054c3e32d918',
+        unchanged: 'the module a page loads imports Result by its path: the same Result',
       },
     ],
   },

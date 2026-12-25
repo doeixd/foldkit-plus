@@ -281,7 +281,7 @@ describe('the module that loads one definition', { timeout: 180_000 }, () => {
       const operators = [...code.matchAll(/^import \{ (\w+) as op\d+ \} from "([^"]+)"$/gm)]
       // Nothing but the loader, Effect's Result and the operators.
       expect(imports).toEqual([
-        'effect',
+        'effect/Result',
         '@doeixd/metakit/interpreter',
         ...operators.map(m => m[2]),
       ])
