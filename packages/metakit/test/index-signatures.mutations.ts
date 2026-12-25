@@ -17,8 +17,8 @@ export default [
   each(
     'a key falls under the first signature that takes it alone',
     'indexSignatures',
-    '    includes(indexKeys({ [key]: true }, parameter), key),\n  )',
-    '    includes(indexKeys({ [key]: true }, parameter), key),\n  ).slice(0, 1)',
+    'filter(ast.indexSignatures, index => under(index, key))',
+    'filter(ast.indexSignatures, index => under(index, key)).slice(0, 1)',
   ),
   each(
     'a field is not declared at its key',
@@ -29,8 +29,8 @@ export default [
   each(
     'a field is held to no signature',
     'indexSignatures',
-    '    signaturesOf(ast, key),\n  )',
-    '    ast.propertySignatures.some(({ name }) => name === key) ? [] : signaturesOf(ast, key),\n  )',
+    'concat<Declared>(fieldsAt(ast, key), signaturesOf(ast, key))',
+    'fieldsAt(ast, key).length > 0 ? fieldsAt(ast, key) : signaturesOf(ast, key)',
   ),
   each(
     'a field named by a number is not found',

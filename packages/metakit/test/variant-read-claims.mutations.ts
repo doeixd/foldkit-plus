@@ -56,8 +56,8 @@ export default [
   edit(
     'assume an extra key of another variant is missing',
     'pathSchema.ts',
-    "if (hasOwn(first, 'name')) continue\n        } else excess = true",
-    "if (hasOwn(first, 'name')) continue\n        }",
+    'if (field !== undefined) continue\n        } else excess = true',
+    'if (field !== undefined) continue\n        }',
   ),
   edit(
     'allow an open path to prove a nullable artifact result',

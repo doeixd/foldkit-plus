@@ -9,6 +9,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Added
 
+- MetaKit reads a named field beside an index signature by the field's own declaration, where that takes nothing the signature's refuses: `$.kind` of `Schema.StructWithRest(Schema.Struct({ kind: Schema.Literal('x') }), [Schema.Record(Schema.String, Schema.String)])` was refused as "overlapping field and record declarations". Its type is the field's own, where it was the record's or undefined.
+  - A key under two index signatures is read by the one that takes no more than the other.
+  - A key Effect places by itself is read: one of `Schema.Record(Schema.TemplateLiteral(['k', Schema.Number]), …)` or of `Schema.Record(Schema.NonEmptyString, …)`. A filter of yours on a record's keys is still never called, and a key only it can place is refused.
+  - A `Schema.Date`, or another class of Effect's, may stand beside a `Schema.Option` with no tagged shape around it. `Schema.Json` may not: a plain `Some` is JSON.
+  - Rebuild cached results for SQL lowering 12, held facts 4 and the prover.
+
 - `@doeixd/metakit/conformance` adds `checkMachineMigration`, which tries each arm a machine migration marks `commutes: true`: it steps the old machine and migrates, migrates and steps the new one, and reports a case where the stored state, the emitted records or a refusal differ.
 
 ### Breaking
@@ -99,7 +105,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 - MetaKit distinguishes expressions that read the same place differently, including in Effect collections, policy composition, dependency tracking and proofs. Use `Node.sameTerm` to compare expressions and `Node.termKey` or `Node.termKeyWithin` to index them. `Node.key` retains structural identity. Use `Node.placedRead` when prefixing a path to keep explicit storage distinct from an omitted form. `Transition.lift` rejects a bound fold element as a destination. Rebuild cached results for evaluation 44, proof evidence 21, SQL lowering 8 and specialization 2.
 
-- MetaKit refuses a path that mixes an Option with an opaque declaration, ObjectKeyword or Void, including a whole value decoded from an artifact. Give an opaque alternative such as Date a distinct record tag. Keyed lists and declared sets can still stand beside an Option. Rebuild cached results for evaluation 43 and proof evidence 20.
+- MetaKit refuses a path that mixes an Option with an opaque declaration, ObjectKeyword or Void, including a whole value decoded from an artifact. Give an opaque alternative of yours a distinct record tag; one of Effect's own classes, such as Date, needs none. Keyed lists and declared sets can still stand beside an Option. Rebuild cached results for evaluation 43 and proof evidence 20.
 
 - MetaKit normalizes lone surrogates to U+FFFD throughout a declared read, including record keys. A read refuses distinct keys that normalize to one spelling. Filtering the destination list keeps surviving rows as stored. Rebuild cached results for evaluation 42, proof evidence 19 and JavaScript lowering 6 (machine requests 5). Generated modules use `metakit/lowered@26`, which adds `readTerm` for complete path values.
 

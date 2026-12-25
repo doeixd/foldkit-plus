@@ -1,21 +1,24 @@
 /** Whether two values of plain data (records, lists and leaves) are the same; a value of any other kind is the same as itself alone. */
-import { isPlainObject } from './platform.js'
+import { every, hasOwn, isArray, isPlainObject, ownKeys, same } from './platform.js'
 
 /** The deepest nesting compared; a cycle passes it. */
 const MAX_DEPTH = 512
 
+// cast: a list or a plain record, read by a key of its own
+const held = (of: object, key: PropertyKey): unknown => (of as Record<PropertyKey, unknown>)[key]
+
 const sameWithin =
   (depth: number) =>
   (a: unknown, b: unknown): boolean => {
-    if (Object.is(a, b)) return true
-    const lists = Array.isArray(a) && Array.isArray(b)
+    if (same(a, b)) return true
+    const lists = isArray(a) && isArray(b)
     if (depth > MAX_DEPTH || !(lists || (isPlainObject(a) && isPlainObject(b)))) return false
     // A list's length is a key of its own, and a hole in it is none.
-    const keys = Reflect.ownKeys(a)
-    const same = sameWithin(depth + 1)
+    const keys = ownKeys(a)
+    const within = sameWithin(depth + 1)
     return (
-      keys.length === Reflect.ownKeys(b).length &&
-      keys.every(key => Object.hasOwn(b, key) && same(Reflect.get(a, key), Reflect.get(b, key)))
+      keys.length === ownKeys(b).length &&
+      every(keys, key => hasOwn(b, key) && within(held(a, key), held(b, key)))
     )
   }
 

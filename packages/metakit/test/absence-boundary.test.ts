@@ -296,6 +296,17 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'retains optional key context across union members and marks the way to an optional key as possibly missing',
     ),
   },
+  'placeEntails.ts': {
+    keyOmitted: keyOmitted(
+      2,
+      'compares key requirements on both declarations so a field that may be left out does not entail a required one',
+    ),
+    'SchemaAST.isNull': nullNode(
+      2,
+      'compares two declared leaves by their kind, and lists the leaves of JSON',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(1, 'compares two declared leaves by their kind'),
+  },
   'placeIntersection.ts': {
     keyOmitted: keyOmitted(
       2,

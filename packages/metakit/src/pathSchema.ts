@@ -15,11 +15,12 @@ import {
   type Passed,
 } from './absenceShape.js'
 import { declaredFormsOf } from './absenceShape.js'
-import { declaredAt, isPlainStringIndex, plainTemplate } from './indexSignatures.js'
+import { type Declared, settledAt } from './indexSignatures.js'
 import { optionAmbiguity, requiresOutsideOption } from './optionAmbiguity.js'
 import { intersectDeclarations } from './placeIntersection.js'
+import { entails } from './placeEntails.js'
 import { ARRAY_INDEX } from './pathStore.js'
-import { append, hasOwn, matches } from './platform.js'
+import { append, every, find, hasOwn, map, matches } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
 import { keyedListOf, setInfoOf } from './pathSchemaLists.js'
@@ -276,34 +277,36 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
           return { kind: 'unsupported', detail: 'tuple elements after a variable part' }
         if (member.rest.length === 1) append(choices, member.rest[0]!)
       } else if (SchemaAST.isObjects(member)) {
-        // Effect may execute a user filter even for a key with an explicit declaration.
-        for (let i = 0; i < member.indexSignatures.length; i++) {
-          const signature = member.indexSignatures[i]!
-          if (
-            SchemaAST.isTemplateLiteral(signature.parameter) &&
-            plainTemplate(signature.parameter)
-          )
-            continue
-          if (!isPlainStringIndex(signature)) {
-            const detail = SchemaAST.isTemplateLiteral(signature.parameter)
-              ? 'template record keys'
-              : 'checked or non-string record keys'
-            return { kind: 'unsupported', detail }
-          }
+        const { declared, unsettled } = settledAt(member, key)
+        const first = declared[0]
+        const field = first !== undefined && hasOwn(first, 'name') ? first : undefined
+        const takesNoMore = (own: Declared): boolean =>
+          every(declared, other => entails(own.type, other.type))
+        // One declaration may say all that the others do. A field alone says whether its key may be left out, so no signature speaks for it.
+        const enough =
+          field === undefined ? find(declared, takesNoMore) : takesNoMore(field) ? field : undefined
+        // Where it does, whether a signature holds for the key is no matter.
+        const unsaid = find(
+          unsettled,
+          ({ type }) => enough === undefined || !entails(enough.type, type),
+        )
+        if (unsaid !== undefined) {
+          const detail = SchemaAST.isTemplateLiteral(unsaid.parameter)
+            ? 'template record keys'
+            : 'checked or non-string record keys'
+          return { kind: 'unsupported', detail }
         }
-        const all = declaredAt(member, key)
-        const first = all[0]
         if (first !== undefined) {
-          if (all.length === 1) append(choices, first.type)
-          else {
-            const types: Array<SchemaAST.AST> = []
-            for (let i = 0; i < all.length; i++) append(types, all[i]!.type)
-            const agreed = intersectDeclarations(types)
-            if (Option.isNone(agreed))
-              return { kind: 'unsupported', detail: 'overlapping field and record declarations' }
-            append(choices, agreed.value)
-          }
-          if (hasOwn(first, 'name')) continue
+          // Of signatures alone, the one that declares the most fields under the key.
+          const agreed =
+            field !== undefined && enough === field
+              ? field.type
+              : (Option.getOrUndefined(intersectDeclarations(map(declared, ({ type }) => type))) ??
+                enough?.type)
+          if (agreed === undefined)
+            return { kind: 'unsupported', detail: 'overlapping field and record declarations' }
+          append(choices, agreed)
+          if (field !== undefined) continue
         } else excess = true
       } else if (SchemaAST.isUnknown(member) || SchemaAST.isAny(member)) excess = true
       explicit = false

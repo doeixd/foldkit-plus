@@ -1,6 +1,6 @@
 /** Effect's numeric check metadata. Readers use it to build terms or describe a Schema. */
 import { Data, Option, Predicate, type SchemaAST } from 'effect'
-import { INTEGER_CHECK_ID } from './intCheck.js'
+import { FINITE_CHECK_ID, INTEGER_CHECK_ID } from './intCheck.js'
 
 /** The check that admits text with no lone surrogate. */
 export const WELL_FORMED_ID = 'metakit/text/wellFormed'
@@ -42,7 +42,7 @@ export const NUMERIC_CHECKS: Readonly<
   Record<string, (payload: Readonly<Record<string, unknown>>) => NumericCheck>
 > = {
   [INTEGER_CHECK_ID]: () => NumericCheck.Kind({ kind: 'int' }),
-  'effect/schema/isFinite': () => NumericCheck.Kind({ kind: 'finite' }),
+  [FINITE_CHECK_ID]: () => NumericCheck.Kind({ kind: 'finite' }),
   'effect/schema/isGreaterThan': /* @__PURE__ */ numericBound('>', 'exclusiveMinimum'),
   'effect/schema/isGreaterThanOrEqualTo': /* @__PURE__ */ numericBound('>=', 'minimum'),
   'effect/schema/isLessThan': /* @__PURE__ */ numericBound('<', 'exclusiveMaximum'),

@@ -101,7 +101,10 @@ it.each(cases)(
 )
 
 it('each substitution names the unsupported projected key and layout', () => {
-  const RecordSchema = Schema.Record(Schema.TemplateLiteral(['n_', Schema.Number]), Schema.Int)
+  const RecordSchema = Schema.Record(
+    Schema.TemplateLiteral(['n_', Schema.Number]).check(Schema.makeFilter(() => true)),
+    Schema.Int,
+  )
   const Container = Schema.Struct({ record: RecordSchema })
   const place = Path.make<typeof RecordSchema.Type, number | null>(['n_7'])
   const read = Fn.make({ record: RecordSchema }, ({ record }) => Path.compose(record, place))

@@ -78,9 +78,22 @@ describe('what a Schema declares at a place', () => {
   })
 
   it.each([
-    ['template', Schema.Record(Schema.TemplateLiteral(['n_', Schema.Number]), Row), 'n_1'],
+    [
+      'template',
+      Schema.Record(
+        Schema.TemplateLiteral(['n_', Schema.Number]).check(Schema.makeFilter(() => true)),
+        Row,
+      ),
+      'n_1',
+    ],
     ['after', Schema.TupleWithRest(Schema.Tuple([]), [Row, Schema.String]), '0'],
-    ['overlap', Schema.StructWithRest(Schema.Struct({ n: Schema.Number }), [Numbers]), 'n'],
+    [
+      'overlap',
+      Schema.StructWithRest(Schema.Struct({ n: Schema.Number.check(Schema.isLessThan(9)) }), [
+        Schema.Record(Schema.String, Schema.Number.check(Schema.isGreaterThan(0))),
+      ]),
+      'n',
+    ],
   ] as const)('names an unsupported layout containing %s', (detail, root, key) => {
     expect(Facts.resolvePlace(root.ast, [key])).toMatchObject({
       kind: 'unsupported',
@@ -98,7 +111,7 @@ describe('what a Schema declares at a place', () => {
     )
     const Record = Schema.StructWithRest(Schema.Struct({ n: Schema.Int }), [
       Numbers,
-      Schema.Record(Checked, Schema.Int),
+      Schema.Record(Checked, Schema.Int.check(Schema.isGreaterThan(0))),
     ])
     expect(Facts.resolvePlace(Record.ast, [key])).toMatchObject({
       kind: 'unsupported',

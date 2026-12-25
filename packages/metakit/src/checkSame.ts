@@ -4,7 +4,8 @@
  * needs no walk of a Schema, for a page that compares checks alone. A check
  * may hold Schemas of its own; the walk that compares those is handed in.
  */
-import { Data, Option, type Schema, SchemaAST } from 'effect'
+import { Data, Option, SchemaAST } from 'effect'
+import { type Annotated, annotation, identityOf, sameDomain, sameNamed } from './checkIdentity.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { isAuthentic } from './made.js'
 import * as Node from './node.js'
@@ -38,10 +39,6 @@ export const SameValues = /* @__PURE__ */ Data.taggedEnum<SameValues>()
 
 export const Same: SameValues = /* @__PURE__ */ SameValues.Same()
 
-type Annotated = { readonly annotations?: Schema.Annotations.Annotations | undefined }
-
-export const annotation = (of: Annotated, key: string): unknown => priorAt(of.annotations, key)
-
 /** The first answer that is not `Same`. */
 export const each = <A>(items: ReadonlyArray<A>, compare: (item: A, at: number) => SameValues) => {
   for (let at = 0; at < items.length; at++) {
@@ -49,22 +46,6 @@ export const each = <A>(items: ReadonlyArray<A>, compare: (item: A, at: number) 
     if (!SameValues.$is('Same')(answer)) return answer
   }
   return Same
-}
-
-interface Identity {
-  readonly id: string
-  readonly payload: unknown
-  readonly schemas: ReadonlyArray<SchemaAST.AST>
-}
-
-/** What a check or a declaration is known by: its representation, never its `meta` or its `identifier`. */
-const identityOf = (of: Annotated): Option.Option<Identity> => {
-  const held = annotation(of, 'representation')
-  const id = priorAt(held, 'id')
-  if (typeof id !== 'string') return Option.none()
-  // cast: Effect writes `schemas` as a list of ASTs, and leaves it out where a check holds none
-  const schemas = (priorAt(held, 'schemas') ?? []) as ReadonlyArray<SchemaAST.AST>
-  return Option.some({ id, payload: priorAt(held, 'payload') ?? null, schemas })
 }
 
 /**
@@ -162,13 +143,10 @@ export const sameIdentity = (
     return SameValues.Unknown({ at, why: `${what} with no representation identity` })
   }
   const [x, y] = [mine.value, theirs.value]
-  return x.id === y.id && sameData(x.payload, y.payload) && x.schemas.length === y.schemas.length
+  return sameNamed(x, y)
     ? each(x.schemas, (schema, i) => held(schema, y.schemas[i]!))
     : SameValues.Differs({ at })
 }
-
-export const sameDomain = (a: Annotated, b: Annotated): boolean =>
-  sameData(annotation(a, DOMAIN_ANNOTATION_KEY), annotation(b, DOMAIN_ANNOTATION_KEY))
 
 const isPlainGroup = (check: SchemaAST.Check<unknown>): check is SchemaAST.FilterGroup<unknown> =>
   check._tag === 'FilterGroup' &&

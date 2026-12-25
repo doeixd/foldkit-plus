@@ -106,11 +106,14 @@ const opaque = [
 ] as const
 
 it.each(opaque)(
-  'requires a distinct shape around an opaque %s beside Option',
+  'keeps an Effect %s beside an Option, bare or in a shape of its own',
   (_, other, value) => {
     const raw = Schema.Union([held, other])
     expect(Schema.is(raw)(value)).toBe(true)
-    expect(() => Path.forSchema(raw)).toThrow(reason)
+    const bare = Path.forSchema(Schema.Struct({ v: raw })).v
+    expect(Expr.evaluate(bare, { v: value })).toBe(value)
+    expect(Expr.evaluate(bare, genuine)).toBe(7)
+    expect(Expr.evaluate(bare, { v: Option.none() })).toBeNull()
     const wrapped = Schema.TaggedStruct('Other', { value: other })
     const schema = Schema.Union([held, wrapped])
     const input = { _tag: 'Other', value } as const
@@ -145,10 +148,10 @@ it.each([...disjoint, ...opaque])(
   },
 )
 
-it('refuses an opaque Date alternative without calling its filter', () => {
+it('keeps a Date alternative without calling its filter', () => {
   const check = vi.fn(() => true)
   const date = Schema.DateFromString.check(Schema.makeFilter<Date>(check))
   const schema = Schema.Struct({ v: Schema.Union([held, date]) })
-  expect(() => Path.forSchema(schema).v).toThrow(reason)
+  expect(Expr.evaluate(Path.forSchema(schema).v, genuine)).toBe(7)
   expect(check).not.toHaveBeenCalled()
 })

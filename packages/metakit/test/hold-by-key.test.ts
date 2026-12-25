@@ -103,11 +103,7 @@ describe('a record whose keys choose the form', () => {
         },
         [schema.ast],
       )
-    expect(() => print(Held)).toThrow(
-      'cannot resolve "o_named" through overlapping field and record declarations',
-    )
-    const signatures = Schema.StructWithRest(Schema.Struct({}), Held.records)
-    expect(() => print(signatures)).toThrow('keys choose')
+    expect(() => print(Held)).toThrow('keys choose')
   })
 
   it('is read back from the plan as data only where the Schema says which key is which', () => {

@@ -20,7 +20,7 @@ const holders: Readonly<Record<string, string>> = {
   'schemaChecks.ts': 'the table: every identity and its meaning',
   'schemaNumericChecks.ts': 'the numeric and text descriptors the table and the readers share',
   'intCheck.ts':
-    'the one identity a bundle-light module (`aggregates`) must read without the table',
+    'the two identities bundle-light modules (`aggregates`, a path) read without the table, which takes both from here',
   'collectionOrigin.ts': "`Arr.keyed`'s check, which the declaration that makes it names",
   'domain/id.ts': 'defines the check it names (`Id.make`)',
   'domain/ordinal.ts': 'defines the check it names (`OrderedEnum`, `Ordinal`)',
@@ -29,7 +29,11 @@ const holders: Readonly<Record<string, string>> = {
 
 const identities: ReadonlySet<string> = new Set([...KNOWN_CHECK_IDS, INTEGER_CHECK_ID])
 // A constant that holds an identity: comparing against one is comparing the identity.
-const constants: ReadonlySet<string> = new Set(['INTEGER_CHECK_ID', 'KEYED_ANNOTATION_KEY'])
+const constants: ReadonlySet<string> = new Set([
+  'INTEGER_CHECK_ID',
+  'FINITE_CHECK_ID',
+  'KEYED_ANNOTATION_KEY',
+])
 const equality: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,

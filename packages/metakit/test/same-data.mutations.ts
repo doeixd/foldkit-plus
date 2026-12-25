@@ -10,25 +10,15 @@ export default [
   each(
     'a zero is the same whatever its sign',
     'sameData',
-    'if (Object.is(a, b)) return true',
-    'if (Object.is(a, b) || (a === 0 && b === 0)) return true',
+    'if (same(a, b)) return true',
+    'if (same(a, b) || (a === 0 && b === 0)) return true',
   ),
-  each(
-    'a key the other lacks is passed over',
-    'sameData',
-    'Object.hasOwn(b, key) && same(',
-    'same(',
-  ),
-  each(
-    'a value of more keys is the same',
-    'sameData',
-    'keys.length === Reflect.ownKeys(b).length &&',
-    '',
-  ),
+  each('a key the other lacks is passed over', 'sameData', 'hasOwn(b, key) && within(', 'within('),
+  each('a value of more keys is the same', 'sameData', 'keys.length === ownKeys(b).length &&', ''),
   each(
     'keys no list of keys shows are passed over',
     'sameData',
-    'const keys = Reflect.ownKeys(a)',
+    'const keys = ownKeys(a)',
     'const keys: Array<PropertyKey> = Object.keys(a as object)',
   ),
   each(

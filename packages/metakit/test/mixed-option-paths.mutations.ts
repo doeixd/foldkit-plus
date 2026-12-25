@@ -15,11 +15,24 @@ export default [
     'false',
     '../src/collectionOrigin.ts',
   ),
+  {
+    ...edit(
+      'reject a set beside an Option',
+      'origin.collection.key === SET_ANNOTATION_KEY',
+      'false',
+      '../src/collectionOrigin.ts',
+    ),
+    survives:
+      'the parser of a set refuses a plain object for its class, so `refusesPlain` gives the same answer; the clause spares running it',
+  },
+  {
+    ...edit('count a genuine Option as its own opaque neighbour', '|| containsOption(member)', ''),
+    survives:
+      'the parser of an Option refuses a plain object for its class, so `refusesPlain` gives the same answer; the clause spares running it',
+  },
   edit(
-    'reject a set beside an Option',
-    'origin.collection.key === SET_ANNOTATION_KEY',
-    'false',
-    '../src/collectionOrigin.ts',
+    'take a class of Effect`s by its name alone',
+    'refusesUnread(ast, objectProto) && refusesUnread(ast, null)',
+    'true',
   ),
-  edit('count a genuine Option as its own opaque neighbour', '|| containsOption(member)', ''),
 ]

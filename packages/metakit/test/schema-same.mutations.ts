@@ -12,7 +12,6 @@ const inFile =
 export default [
   ...(
     [
-      ['a payload is not compared', ` && sameData(x.payload, y.payload)`, ``],
       [
         'the Schemas a check holds are not compared',
         `    ? each(x.schemas, (schema, i) => held(schema, y.schemas[i]!))`,
@@ -72,11 +71,6 @@ export default [
 `,
         ``,
       ],
-      [
-        'the domain of a check or a node is not compared',
-        `  sameData(annotation(a, DOMAIN_ANNOTATION_KEY), annotation(b, DOMAIN_ANNOTATION_KEY))`,
-        `  true || a === b`,
-      ],
       ['a rule is not compared', 'Node.sameTerm(ruleA, ruleB)', 'true'],
       [
         'checks are compared as they are grouped',
@@ -105,6 +99,16 @@ export default [
       ],
     ] as const
   ).map(inFile('checkSame.ts')),
+  ...(
+    [
+      ['a payload is not compared', ` && sameData(a.payload, b.payload)`, ``],
+      [
+        'the domain of a check or a node is not compared',
+        `  sameData(annotation(a, DOMAIN_ANNOTATION_KEY), annotation(b, DOMAIN_ANNOTATION_KEY))`,
+        `  true || a === b`,
+      ],
+    ] as const
+  ).map(inFile('checkIdentity.ts')),
   ...(
     [
       ['a function is asked of its own node alone', `walk(true)`, `walk(false)`],

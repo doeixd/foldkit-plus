@@ -8,13 +8,12 @@
  * (`schemaInterface.ts`), and `schema-same.test.ts` holds the two together.
  */
 import { Option, SchemaAST } from 'effect'
+import { annotation, sameDomain } from './checkIdentity.js'
 import {
-  annotation,
   checksWithin,
   each,
   readAlike,
   Same,
-  sameDomain,
   sameIdentity,
   SameValues,
   type HeldSchemas,

@@ -7,7 +7,9 @@
  * well: `declaredAt` gives all that holds it.
  */
 import { SchemaAST } from 'effect'
-import { concat, filter, includes } from './platform.js'
+import { namedByEffect } from './checkIdentity.js'
+import { flatChecks } from './flatChecks.js'
+import { concat, every, filter, includes } from './platform.js'
 
 /**
  * The keys of `input` Effect's parser reads under an index signature with
@@ -25,6 +27,10 @@ export const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArra
       ) => ReadonlyArray<PropertyKey>
     }
   ).getIndexSignatureKeys(input, parameter)
+
+/** Asked of a record holding only `key`, so no value of the caller's is read. */
+const under = ({ parameter }: SchemaAST.IndexSignature, key: PropertyKey): boolean =>
+  includes(indexKeys({ [key]: true }, parameter), key)
 
 /** A key layout that admits every string without calling a filter. */
 export const isPlainStringIndex = (index: SchemaAST.IndexSignature): boolean =>
@@ -45,21 +51,61 @@ export const plainTemplate = (key: SchemaAST.TemplateLiteral): boolean => {
   return true
 }
 
+/** Effect's own checks, and none of the caller's. */
+const onlyEffectChecks = (checks: SchemaAST.Checks | undefined): boolean =>
+  checks === undefined || every(flatChecks(checks), namedByEffect)
+
+/** Whether Effect says which keys are under `parameter` with no function of the caller's. */
+const settled = (parameter: SchemaAST.AST): boolean =>
+  parameter.encoding === undefined &&
+  onlyEffectChecks(parameter.checks) &&
+  (SchemaAST.isUnion(parameter)
+    ? every(parameter.types, settled)
+    : SchemaAST.isTemplateLiteral(parameter)
+      ? every(parameter.parts, settled)
+      : SchemaAST.isString(parameter) ||
+        SchemaAST.isNumber(parameter) ||
+        SchemaAST.isBigInt(parameter) ||
+        SchemaAST.isLiteral(parameter) ||
+        SchemaAST.isSymbol(parameter))
+
+/** A property's key as an object holds it: a number is the text it is written as. */
+const named = (key: PropertyKey): string | symbol => (typeof key === 'number' ? `${key}` : key)
+
+/** The field `key` names, where there is one. */
+const fieldsAt = (
+  ast: SchemaAST.Objects,
+  key: string | symbol,
+): ReadonlyArray<SchemaAST.PropertySignature> =>
+  filter(ast.propertySignatures, ({ name }) => named(name) === key)
+
+/** What is declared at a key as far as no function of the caller's need be asked, and the index signatures it may also fall under. */
+export const settledAt = (
+  ast: SchemaAST.Objects,
+  key: string,
+): {
+  readonly declared: ReadonlyArray<Declared>
+  readonly unsettled: ReadonlyArray<SchemaAST.IndexSignature>
+} => {
+  const unsettled = filter(ast.indexSignatures, ({ parameter }) => !settled(parameter))
+  return {
+    declared: concat<Declared>(
+      fieldsAt(ast, key),
+      filter(ast.indexSignatures, index => !includes(unsettled, index) && under(index, key)),
+    ),
+    unsettled,
+  }
+}
+
 /** Every index signature of `ast` that `key` falls under, in the order they are written; a value at `key` is held to each. */
 export const signaturesOf = (
   ast: SchemaAST.Objects,
   key: PropertyKey,
 ): ReadonlyArray<SchemaAST.IndexSignature> =>
-  // Asked of a record holding only `key`, so no value of the caller's is read.
-  filter(ast.indexSignatures, ({ parameter }) =>
-    includes(indexKeys({ [key]: true }, parameter), key),
-  )
+  filter(ast.indexSignatures, index => under(index, key))
 
 /** What a record's Schema declares at a key: a field, or an index signature the key falls under. */
 export type Declared = SchemaAST.PropertySignature | SchemaAST.IndexSignature
-
-/** A property's key as an object holds it: a number is the text it is written as. */
-const named = (key: PropertyKey): string | symbol => (typeof key === 'number' ? `${key}` : key)
 
 /**
  * The field of `ast` that `key` names, where there is one, then every index
@@ -68,7 +114,4 @@ const named = (key: PropertyKey): string | symbol => (typeof key === 'number' ? 
  * empty where nothing is declared.
  */
 export const declaredAt = (ast: SchemaAST.Objects, key: string | symbol): ReadonlyArray<Declared> =>
-  concat<Declared>(
-    filter(ast.propertySignatures, ({ name }) => named(name) === key),
-    signaturesOf(ast, key),
-  )
+  concat<Declared>(fieldsAt(ast, key), signaturesOf(ast, key))

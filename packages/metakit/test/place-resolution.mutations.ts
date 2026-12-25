@@ -7,28 +7,23 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'place resolver consults a caller filter before refusing a checked layout',
-    'if (!isPlainStringIndex(signature)) {',
-    'if (!isPlainStringIndex(signature)) { declaredAt(member, key)',
+    'if (unsaid !== undefined) {',
+    'if (unsaid !== undefined) { SchemaAST.getIndexSignatureKeys({ [key]: true }, unsaid.parameter)',
   ),
   edit(
     'place resolver reports a template as a checked string',
-    'const detail = SchemaAST.isTemplateLiteral(signature.parameter)',
+    'const detail = SchemaAST.isTemplateLiteral(unsaid.parameter)',
     'const detail = false',
   ),
   edit(
     'place resolver takes the first of conflicting field and record declarations',
-    'const agreed = intersectDeclarations(types)',
-    'const agreed = Option.some(first.type)',
-  ),
-  edit(
-    'place resolver rejects an explicit field overlapping its own type',
-    'if (Option.isNone(agreed))',
-    'if (true)',
+    'if (agreed === undefined)',
+    'if (false)',
   ),
   edit(
     'place resolver loses the record signature for a key without an explicit field',
-    'const all = declaredAt(member, key)',
-    "const all = declaredAt(member, key).filter(d => 'name' in d)",
+    'const first = declared[0]',
+    "const first = declared.filter(d => 'name' in d)[0]",
   ),
   edit(
     'place resolver forgets a missing ancestor when descending to a required field',

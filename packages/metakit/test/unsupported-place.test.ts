@@ -8,13 +8,20 @@ const checked = Schema.Record(Schema.String.check(Schema.makeFilter(predicate)),
 const trailing = Schema.TupleWithRest(Schema.Tuple([Schema.Boolean]), [Schema.Int, Schema.String])
 const layouts = [
   {
-    schema: Schema.Record(Schema.TemplateLiteral(['n_', Schema.Number]), Schema.Int),
+    schema: Schema.Record(
+      Schema.TemplateLiteral(['n_', Schema.Number]).check(
+        Schema.makeFilter(name => predicate(name)),
+      ),
+      Schema.Int,
+    ),
     key: 'n_7',
     detail: 'template record keys',
   },
   { schema: checked, key: 'other', detail: 'checked or non-string record keys' },
   {
-    schema: Schema.StructWithRest(Schema.Struct({ amount: Schema.Int }), [checked]),
+    schema: Schema.StructWithRest(Schema.Struct({ amount: Schema.Finite }), [
+      Schema.Record(checked.key, Schema.Finite.check(Schema.isGreaterThan(0))),
+    ]),
     key: 'amount',
     detail: 'checked or non-string record keys',
   },

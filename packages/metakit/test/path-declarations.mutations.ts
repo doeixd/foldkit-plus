@@ -32,8 +32,8 @@ export default [
   change(
     'a record loses keys declared by its string signature',
     'pathSchema',
-    'const all = declaredAt(member, key)',
-    "const all = declaredAt(member, key).filter(field => 'name' in field)",
+    'const first = declared[0]',
+    "const first = declared.filter(field => 'name' in field)[0]",
   ),
   change(
     'an empty suffix replaces a declared place with its logical read',

@@ -473,6 +473,18 @@ export type Accessor<Env, R, Writable extends boolean = false> = (Writable exten
   : Path<Env, R>) &
   FieldsOf<Env, NonNullable<R>, NonNullable<R>, R & null, Writable>
 
+/** The keys `A` names, where an index signature of any text beside them makes its `keyof` `string`. */
+type NamedKeys<A> = keyof { [K in keyof A as string extends K ? never : K]: unknown } & string
+
+/** The named fields beside such a signature, which the fields by `keyof` read as the signature's. */
+type NamedFields<Env, Whole, N, Writable extends boolean> = string extends keyof Whole
+  ? {
+      readonly [
+        K in Exclude<NamedKeys<Whole>, keyof Path<unknown, unknown>> & keyof Whole
+      ]: Accessor<Env, Read<Whole[K]> | N, Writable>
+    }
+  : unknown
+
 // Distributive in `A` so a type parameter's constraint picks the branch; the fields map `Whole`, so a union of structs keeps one accessor.
 type FieldsOf<Env, A, Whole, N, Writable extends boolean> = A extends
   | ((...args: never) => unknown)
@@ -490,7 +502,7 @@ type FieldsOf<Env, A, Whole, N, Writable extends boolean> = A extends
             Read<Whole[K]> | N,
             Writable
           >
-        }
+        } & NamedFields<Env, Whole, N, Writable>
       : unknown
 
 /** The element a body's accessor reads: its binder, whether the body is still being built, and who builds it. */
