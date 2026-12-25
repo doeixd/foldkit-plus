@@ -24,6 +24,7 @@ import { normalizeMapKey } from './keptMap.js'
 import type { RowTerm } from './keptMakeFolds.js'
 import type { Authentic } from './made.js'
 import type * as Node from './node.js'
+import type { Copying } from './copyWalk.js'
 import { evalNode } from './ops/eval.js'
 
 /** Relabelled order-key entry produced when a `KeyedTable` window renumbers. */
@@ -195,8 +196,9 @@ export const evalRowTerm = <Row, Out>(
   row: Row,
   outerEnv?: unknown,
   foreign?: Authentic<Node.ForeignImplementations>,
+  reads?: Copying,
 ): unknown => {
-  if (term.binder === undefined) return evalNode(term.node, row, foreign)
+  if (term.binder === undefined) return evalNode(term.node, row, foreign, reads)
   const env =
     outerEnv !== undefined &&
     typeof outerEnv === 'object' &&
@@ -204,5 +206,5 @@ export const evalRowTerm = <Row, Out>(
     !Array.isArray(outerEnv)
       ? { ...(outerEnv as Record<PropertyKey, unknown>), [term.binder.slot]: row }
       : { [term.binder.slot]: row }
-  return evalNode(term.node, env, foreign)
+  return evalNode(term.node, env, foreign, reads)
 }

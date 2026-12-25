@@ -1781,6 +1781,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`arr.at`, `arr.count` and `arr.isEmpty` read a list by its positions, and the judge no longer refuses a fold for a row it does not read. Those answers move only over a value holding a row no reader converts, which `covers` excludes from every claim. The encodings are unchanged, and `proofKey` carries evaluation 52.',
       },
+      {
+        version: '+prove@27 1',
+        hash: 'dfdb347ef45fd1b6c6607e4387832661234ecaff2c4c626bf25535a3347d9866',
+        unchanged:
+          'a kept pipeline prepares a mapped row for its receiver (metakit/kept@2, in hash.ts and the kept modules): the solver encodings and the checker read none of it',
+      },
     ],
   },
   {
@@ -5435,6 +5441,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A pipeline captures its bounds once for all operators. The normalized terms and pipeline identity are unchanged.',
       },
+      { version: '2', hash: '7fba08e5fcd7425bd67adb9a3febbf3b824d620a7faad7685de7293124cb24fc' },
     ],
   },
   {

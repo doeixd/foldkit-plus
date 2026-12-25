@@ -14,6 +14,7 @@ import {
   type RecordTop,
 } from './keptVariance.js'
 import type { ExprInput } from './ops/core.js'
+import { mapReceiver, type MapReceiver } from './keptReceive.js'
 import type { PathAccessor } from './path.js'
 import type { Relation } from './relation.js'
 
@@ -29,6 +30,8 @@ export interface MapOp<in In, out Out> {
   readonly [KeptTypeId]: KeptVariance<In, Out>
   readonly _tag: 'Map'
   readonly transform: RowTerm<In, Out>
+  /** Prepares a result for the row the next stage declares. */
+  readonly receiver: MapReceiver
 }
 
 /** One sort key expression with direction and null placement. */
@@ -170,6 +173,7 @@ export const map = <S extends Schema.Top, Out>(
   [KeptTypeId]: keptRecord,
   _tag: 'Map',
   transform: termFromBuilder(rowSchema, transform),
+  receiver: mapReceiver,
 })
 
 /** Input specification for one sort column. */

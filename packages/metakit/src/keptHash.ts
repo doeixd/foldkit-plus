@@ -1,17 +1,19 @@
 /**
  * Reader-side content identity for a kept collection pipeline or join
- * (`metakit/kept@1`). Normalizes `RowTerm.binder` onto a synthetic enclosing
+ * (`metakit/kept@2`). Normalizes `RowTerm.binder` onto a synthetic enclosing
  * binder for alpha-equivalence, excludes runtime closures (`implementations`,
  * `rewritePolicy`), and fails `Unhashable('opaque')` on `FallbackOp`.
  */
 import { Effect, Result, Match, Option } from 'effect'
 import { descriptorFingerprint, rootHashes, signatureDigest } from './artifactCalls.js'
+import { isReceiverRelation } from './artifactRelations.js'
 import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { claimsPayload, operationContract } from './definitionHash.js'
 import { domains, Unhashable, type Digest, type Hashable } from './hash.js'
 import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
+import { inputAst, mappedInto } from './keptMakePipeline.js'
 import type { PipelineTop } from './keptMakePipeline.js'
 import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
 import * as Node from './node.js'
@@ -45,13 +47,15 @@ export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>
       })
 
 const hashTerm = (
-  term: RowTerm<never, unknown>,
+  given: RowTerm<never, unknown>,
   options?: EncodeOptions,
-): Effect.Effect<Hashable, Failure> =>
-  Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => ({
+): Effect.Effect<Hashable, Failure> => {
+  const term = { node: given.node, binder: given.binder }
+  return Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => ({
     bound: term.binder !== undefined,
     expr: hashes[0]!,
   }))
+}
 
 const hashOptionalTerm = (
   term: RowTerm<never, unknown> | undefined,
@@ -90,16 +94,16 @@ const hashOpRef = (op: Node.ForeignOp): Effect.Effect<Hashable, Failure> =>
 
 const hashFold = (fold: FoldSpecTop, options?: EncodeOptions): Effect.Effect<Hashable, Failure> =>
   Match.valueTags(fold, {
-    Sum: f =>
+    Sum: ({ integerOnly, value, where }) =>
       Effect.all({
-        value: hashTerm(f.value, options),
-        where: hashOptionalTerm(f.where, options),
+        value: hashTerm(value, options),
+        where: hashOptionalTerm(where, options),
       }).pipe(
         Effect.map(({ value, where }) => ({
           _tag: 'Sum',
           value,
           where,
-          integerOnly: f.integerOnly,
+          integerOnly,
         })),
       ),
     Count: f =>
@@ -112,28 +116,28 @@ const hashFold = (fold: FoldSpecTop, options?: EncodeOptions): Effect.Effect<Has
         value: hashTerm(f.value, options),
         where: hashOptionalTerm(f.where, options),
       }).pipe(Effect.map(({ value, where }) => ({ _tag: 'CountDistinct', value, where }))),
-    Min: f =>
+    Min: ({ nullable, value, where }) =>
       Effect.all({
-        value: hashTerm(f.value, options),
-        where: hashOptionalTerm(f.where, options),
+        value: hashTerm(value, options),
+        where: hashOptionalTerm(where, options),
       }).pipe(
         Effect.map(({ value, where }) => ({
           _tag: 'Min',
           value,
           where,
-          nullable: f.nullable === true,
+          nullable: nullable === true,
         })),
       ),
-    Max: f =>
+    Max: ({ nullable, value, where }) =>
       Effect.all({
-        value: hashTerm(f.value, options),
-        where: hashOptionalTerm(f.where, options),
+        value: hashTerm(value, options),
+        where: hashOptionalTerm(where, options),
       }).pipe(
         Effect.map(({ value, where }) => ({
           _tag: 'Max',
           value,
           where,
-          nullable: f.nullable === true,
+          nullable: nullable === true,
         })),
       ),
     Every: f => Effect.map(hashTerm(f.where, options), where => ({ _tag: 'Every', where })),
@@ -151,8 +155,24 @@ const hashFold = (fold: FoldSpecTop, options?: EncodeOptions): Effect.Effect<Has
       }).pipe(Effect.map(({ op, value, where }) => ({ _tag: 'Reduce', op, value, where }))),
   })
 
+const hashOptionalFold = (
+  fold: FoldSpecTop | undefined,
+  options?: EncodeOptions,
+): Effect.Effect<Hashable, Failure> =>
+  fold === undefined ? Effect.succeed(null) : hashFold(fold, options)
+
+const hashOperators = (
+  operators: ReadonlyArray<CollectionOpTop>,
+  fold: FoldSpecTop | undefined,
+  options: EncodeOptions | undefined,
+) => {
+  const ops = Array.from(operators)
+  return Effect.all(ops.map((op, i) => hashOperator(op, ops[i + 1] ?? fold, options)))
+}
+
 const hashOperator = (
   op: CollectionOpTop,
+  next: CollectionOpTop | FoldSpecTop | undefined,
   options?: EncodeOptions,
 ): Effect.Effect<Hashable, Failure> =>
   Match.valueTags(op, {
@@ -161,30 +181,40 @@ const hashOperator = (
         _tag: 'Filter',
         predicate,
       })),
-    Map: m =>
-      Effect.map(hashTerm(m.transform, options), transform => ({
-        _tag: 'Map',
-        transform,
-      })),
-    Sort: s =>
-      Effect.forEach(s.orderBy, clause =>
-        Effect.map(hashTerm(clause.term, options), term => ({
-          term,
-          direction: clause.direction,
-          nulls: clause.nulls,
-        })),
+    Map: m => {
+      const transform = hashTerm(m.transform, options)
+      try {
+        const input = mappedInto(m, next)
+        if (input === undefined)
+          return Effect.map(transform, transform => ({ _tag: 'Map', transform }))
+        const receiver = interfaceOfAst(inputAst(input), 'kept.receiver')
+        return Effect.all({ transform, receiver }).pipe(
+          Effect.map(payload => ({ _tag: 'Map', ...payload })),
+        )
+      } catch (error) {
+        if (!Node.isRefusal(error)) throw error
+        return Effect.fail(
+          new Unhashable({ reason: 'opaque', detail: 'invalid kept receiver root' }),
+        )
+      }
+    },
+    Sort: ({ orderBy, complete, limit }) =>
+      Effect.all(
+        orderBy.map(({ term, direction, nulls }) =>
+          Effect.map(hashTerm(term, options), term => ({ term, direction, nulls })),
+        ),
       ).pipe(
         Effect.map(orderBy => ({
           _tag: 'Sort',
-          complete: s.complete,
-          limit: s.limit ?? null,
+          complete,
+          limit: limit ?? null,
           orderBy,
         })),
       ),
     Group: g =>
       Effect.all({
         key: hashTerm(g.key, options),
-        fold: g.fold === undefined ? Effect.succeed(null) : hashFold(g.fold, options),
+        fold: hashOptionalFold(g.fold, options),
       }).pipe(Effect.map(({ key, fold }) => ({ _tag: 'Group', key, fold }))),
     Distinct: d =>
       Effect.map(hashTerm(d.project, options), project => ({
@@ -201,6 +231,8 @@ const hashOperator = (
   })
 
 const hashJoinRelation = (relation: JoinOpTop['relation']): Effect.Effect<Hashable, Failure> => {
+  if (!isReceiverRelation(relation))
+    return Effect.fail(new Unhashable({ reason: 'opaque', detail: 'invalid kept relation' }))
   const candidate: unknown = relation
   if (isTypedRelation(candidate)) return relationFingerprint(candidate)
   return Effect.map(interfaceOfAst(relation.row.ast, `${relation.name}.row`), row => ({
@@ -210,7 +242,7 @@ const hashJoinRelation = (relation: JoinOpTop['relation']): Effect.Effect<Hashab
 }
 
 /**
- * The canonical payload and hash of a kept pipeline or join (`metakit/kept@1`).
+ * The canonical payload and hash of a kept pipeline or join (`metakit/kept@2`).
  *
  * This is a portable definition identity covering structure, schemas, and
  * operation contracts. It intentionally omits runtime closures
@@ -228,10 +260,10 @@ export const keptExecutable = (
   return Match.valueTags(kept, {
     CollectionPipeline: pipeline => {
       const sourceAst = pipeline.source.ast
-      const ops = Array.from(pipeline.operators)
+      const ops = hashOperators(pipeline.operators, undefined, encodeOptions)
       return Effect.gen(function* () {
         const source = yield* interfaceOfAst(sourceAst, 'kept.source')
-        const operators = yield* Effect.forEach(ops, op => hashOperator(op, encodeOptions))
+        const operators = yield* ops
         return yield* hashed(domains.kept, {
           variant: 'pipeline',
           source,
@@ -242,12 +274,13 @@ export const keptExecutable = (
     },
     FoldPipeline: pipeline => {
       const sourceAst = pipeline.source.ast
-      const ops = Array.from(pipeline.operators)
-      const foldSpec = pipeline.fold
+      const terminal = pipeline.fold
+      const folded = hashFold(terminal, encodeOptions)
+      const ops = hashOperators(pipeline.operators, terminal, encodeOptions)
       return Effect.gen(function* () {
         const source = yield* interfaceOfAst(sourceAst, 'kept.source')
-        const operators = yield* Effect.forEach(ops, op => hashOperator(op, encodeOptions))
-        const fold = yield* hashFold(foldSpec, encodeOptions)
+        const operators = yield* ops
+        const fold = yield* folded
         return yield* hashed(domains.kept, {
           variant: 'pipeline',
           source,
@@ -257,13 +290,13 @@ export const keptExecutable = (
       })
     },
     Join: join => {
-      const rel = join.relation
+      const related = hashJoinRelation(join.relation)
       const parentKeyFields = Array.from(join.parentKeyFields)
       const foreignKeyFields = Array.from(join.foreignKeyFields)
-      const foldSpec = join.fold
+      const folded = hashOptionalFold(join.fold, encodeOptions)
       return Effect.gen(function* () {
-        const relation = yield* hashJoinRelation(rel)
-        const fold = foldSpec === undefined ? null : yield* hashFold(foldSpec, encodeOptions)
+        const relation = yield* related
+        const fold = yield* folded
         return yield* hashed(domains.kept, {
           variant: 'join',
           relation,
@@ -277,7 +310,7 @@ export const keptExecutable = (
 }
 
 /**
- * Portable content hash (`metakit/kept@1`) of a kept collection pipeline or join.
+ * Portable content hash (`metakit/kept@2`) of a kept collection pipeline or join.
  * Identifies the definition, not runtime `implementations` or `rewritePolicy`.
  */
 export const keptFingerprint = (

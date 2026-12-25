@@ -13,6 +13,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- Kept maps now prepare their output for the next declared row, so a map into a field declared with a raw `Schema.ReadonlySet` now throws "use Sets.of" where a later stage declares it. `Kept.map` hands its operator the `receiver` that does this. Pass the intact aggregate, including its `rowSchema`, to `Kept.fromAggregate`. Recompute kept fingerprints under `metakit/kept@2` because a receiving declaration can change the stored result.
+
 - `foldkit-entity`, `foldkit-remote` and `foldkit-remote-server` (#943): a value a declared write's input accepts and its Entity's field does not is refused as `Invalid`, naming the field. It answered `Internal error` and was reported as the server's own failure. Nothing was stored, then or now.
   - `Write.bind` and `Write.expected` give a `Result`, whose failure is an `Unwritable`: the input key, the member it is for, and a message. They threw. `Result.getOrThrow(Write.bind(write, value))` is the old call.
   - `Write.rowId(write, value)` is the id of the row a write names, for code that needs no more of it.

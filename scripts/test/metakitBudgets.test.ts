@@ -196,7 +196,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `keyedIndex` 8,270 (``), `keyedTable` 7,976 (``), `keyedTree` 7,181 (``), `keyedList` 5,733 (``), `keyedCopy` 2,988 (``), `keyedPin` 2,345 (``), `absenceWrite` 1,555 (`e65b66f06`), `plainOption` 1,035 (`4c8a7684e`); grown `writeHolds` +3,308 (`c35090273`, `148caff12`, `e65b66f06`), `platform` +3,045 (), `writeHoldsOf` +1,217 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +663 (`1fa6827b3`, `4ddb1ec3f`); measured 109,395 (102,715 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,324 rendered) in place of `Schema.is` (see `./path`); measured 109,967 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5713, checkSame +4331.
-  './artifact': 128_800,
+  './artifact': 129_147,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -323,7 +323,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 43,856, plus 0.5%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 47,231 (43,900 at ee2e1b334), plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2036, optionReads +1957.
-  './kept': 57_491,
+  './kept': 80_649,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -472,7 +472,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `keyedIndex` 8,254 (``), `keyedTable` 7,952 (``), `keyedTree` 7,159 (``), `keyedList` 5,723 (``), `keyedCopy` 2,992 (``), `keyedPin` 2,343 (``), `absenceWrite` 1,553 (`e65b66f06`), `nodeReads` 1,396 (``); grown `writeHolds` +3,308 (`c35090273`, `148caff12`, `e65b66f06`), `platform` +2,234 (), `writeHoldsOf` +1,223 (`1fa6827b3`, `c35090273`, `148caff12`); measured 86,392 (79,899 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,318 rendered) in place of `Schema.is` (see `./path`); measured 87,056 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5713, checkSame +4331.
-  './syntax': 104_193,
+  './syntax': 104_258,
   // 5,300 bytes measured on 2026-12-07, plus 3% (W12 item 59): browser-safe DSL kit (refs, carriers, staged builders, dual).
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.

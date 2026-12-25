@@ -339,6 +339,7 @@ export const roles = {
   'keptOrderTree.ts': 'shared',
   'keptPipeline.ts': 'reader',
   'keptPositions.ts': 'reader',
+  'keptReceive.ts': 'value',
   'keptReduce.ts': 'reader',
   'keptSort.ts': 'reader',
   'keptSum.ts': 'reader',

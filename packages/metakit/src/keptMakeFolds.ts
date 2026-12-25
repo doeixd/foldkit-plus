@@ -42,21 +42,27 @@ export const keptIncomplete = <A = never>(reason: string): KeptOutcome<A> => ({
   reason,
 })
 
-/** An expression evaluated per row, optionally bound to a `Rows` element binder. */
+/** The builder root, even if the term ignores its row. */
+export type Input = Pick<Path.AnyPath, 'node'>
+
+/** A declared expression or a term extracted from a bound Rows body. */
 export interface RowTerm<in Row, out Out> {
+  readonly input?: Input
   readonly node: Node.Node
   readonly binder?: Node.Binder | undefined
   readonly _phantom?: (row: Row) => Out
 }
 
-const termFromExpr = <Row, Out>(expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> => ({
-  node: nodeOf(expr),
-})
+const termFromExpr = <Row, Out>(input: Input, expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> =>
+  freeze({ input, node: nodeOf(expr) })
 
 export const termFromBuilder = <S extends Schema.Top, Out>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
-): RowTerm<S['Type'], Out> => freeze({ node: toNode(build(Path.forSchema(rowSchema))) })
+): RowTerm<S['Type'], Out> => {
+  const input = Path.forSchema(rowSchema)
+  return freeze({ input, node: toNode(build(input)) })
+}
 
 const isIntegerAst = (ast: SchemaAST.AST): boolean => {
   if (SchemaAST.isNumber(ast)) return (ast.checks ?? []).some(isIntCheck)
@@ -347,40 +353,45 @@ export const reduce = <S extends Schema.Top, O extends CommutativeMonoid>(
 }
 
 /** Convert a `@doeixd/metakit/aggregates` value (`Rows.sum/count/min/max/every/any`) into a kept `FoldSpec`. */
-export const fromAggregate = <Row>(aggregate: RunnableAggregate<Row>): FoldSpec<Row, unknown> =>
-  Match.valueTags(aggregate, {
+export const fromAggregate = <S extends Schema.Top>(
+  aggregate: RunnableAggregate<NoInfer<S['Type']>> & { readonly rowSchema: S },
+): FoldSpec<S['Type'], unknown> => {
+  type Row = S['Type']
+  const input = Path.forSchema(aggregate.rowSchema)
+  return Match.valueTags(aggregate, {
     Sum: ({ contribution }): FoldSpec<Row, number> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Sum',
-      value: termFromExpr(contribution),
+      value: termFromExpr(input, contribution),
       integerOnly: isIntegerNode(contribution.node),
     }),
     Count: ({ predicate }): FoldSpec<Row, number> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Count',
-      ...(Option.isSome(predicate) ? { where: termFromExpr(predicate.value) } : {}),
+      ...(Option.isSome(predicate) ? { where: termFromExpr(input, predicate.value) } : {}),
     }),
     Min: ({ expr }): FoldSpec<Row, Option.Option<number>> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Min',
-      value: termFromExpr(expr),
+      value: termFromExpr(input, expr),
     }),
     Max: ({ expr }): FoldSpec<Row, Option.Option<number>> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Max',
-      value: termFromExpr(expr),
+      value: termFromExpr(input, expr),
     }),
     Every: ({ expr }): FoldSpec<Row, boolean> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Every',
-      where: termFromExpr(expr),
+      where: termFromExpr(input, expr),
     }),
     Any: ({ expr }): FoldSpec<Row, boolean> => ({
       [KeptTypeId]: keptRecord,
       _tag: 'Any',
-      where: termFromExpr(expr),
+      where: termFromExpr(input, expr),
     }),
   })
+}
 
 /** Helper to wrap a literal or path into a typed `Expr` for callers. */
 export const rowExpr = <Row, Out>(

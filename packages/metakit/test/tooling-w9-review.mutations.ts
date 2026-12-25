@@ -94,7 +94,7 @@ export default [
     tests,
   },
   {
-    name: 'M2: kept@1 records bound discriminant in hashTerm',
+    name: 'M2: kept@2 records bound discriminant in hashTerm',
     edits: [
       {
         file: '../src/keptHash.ts',
@@ -160,7 +160,7 @@ export default [
     tests,
   },
   {
-    name: 'L5: kept@1 includes op.returns for primitive ops',
+    name: 'L5: kept@2 includes op.returns for primitive ops',
     edits: [
       {
         file: '../src/keptHash.ts',

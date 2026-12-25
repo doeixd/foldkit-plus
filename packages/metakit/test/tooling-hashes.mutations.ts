@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/keptHash.ts',
-        find: '          complete: s.complete,',
+        find: '          complete,',
         replace: '          complete: true,',
       },
     ],
@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/keptHash.ts',
-        find: '          integerOnly: f.integerOnly,',
+        find: '          integerOnly,',
         replace: '          integerOnly: true,',
       },
     ],
@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: '../src/keptHash.ts',
-        find: "        Effect.map(({ value, where }) => ({\n          _tag: 'Min',\n          value,\n          where,\n          nullable: f.nullable === true,\n        })),",
+        find: "        Effect.map(({ value, where }) => ({\n          _tag: 'Min',\n          value,\n          where,\n          nullable: nullable === true,\n        })),",
         replace:
           "        Effect.map(({ value, where }) => ({\n          _tag: 'Min',\n          value,\n          where,\n          nullable: false,\n        })),",
       },

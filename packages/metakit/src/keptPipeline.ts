@@ -8,7 +8,7 @@ import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import type { RowDelta } from './keptDelta.js'
 import { evaluateFold, foldOutcome, initFoldOver, stepFold, type FoldState } from './keptFolds.js'
-import { chainOf, type KeptPipeline } from './keptMakePipeline.js'
+import { mappedInto, chainOf, type KeptPipeline } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { outputKeyOrder, sourceKeyOrder } from './keptKeyOrder.js'
 import {
@@ -49,8 +49,9 @@ export const initPipeline = <In, Out>(
   const stages: Array<OperatorState<unknown, unknown>> = []
   let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
   let keyOrder = sourceKeyOrder(spec.source)
-  for (const op of chain.operators) {
-    const stageState = initOperatorOver(keyOrder, op, currentEntries, outerEnv)
+  for (const [index, op] of chain.operators.entries()) {
+    const into = mappedInto(op, chain.operators[index + 1] ?? Option.getOrUndefined(chain.fold))
+    const stageState = initOperatorOver(keyOrder, op, currentEntries, outerEnv, into)
     stages.push(stageState)
     currentEntries = operatorHeldEntries(stageState)
     keyOrder = outputKeyOrder(op, keyOrder)
@@ -130,8 +131,9 @@ export const evaluatePipeline = <In, Out>(
   const chain = chainOf(spec)
   let current: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
   let keyOrder = sourceKeyOrder(spec.source)
-  for (const op of chain.operators) {
-    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)
+  for (const [index, op] of chain.operators.entries()) {
+    const into = mappedInto(op, chain.operators[index + 1] ?? Option.getOrUndefined(chain.fold))
+    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv, into)
     keyOrder = outputKeyOrder(op, keyOrder)
     const stopped = Match.valueTags(outcome, {
       Value: ({ value }) => {

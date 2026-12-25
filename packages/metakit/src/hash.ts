@@ -57,7 +57,7 @@ export const definitionDomains = {
   /** An authorization policy: its row/principal/input Schema interfaces, sorted `always` and `rules` expression hashes, and sorted disclosures. */
   policy: makeDomain('policy', 1),
   /** A kept collection pipeline or join: its source Schema or relation, ordered operators, and optional terminal fold. */
-  kept: makeDomain('kept', 1),
+  kept: makeDomain('kept', 2),
   /** A domain language: its sorted families of operations, with derived contract hashes and primitive signatures, null rules, and claims. */
   language: makeDomain('language', 1),
 } as const

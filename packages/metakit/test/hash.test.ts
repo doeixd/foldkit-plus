@@ -94,7 +94,7 @@ describe('Hash.digest', () => {
       'metakit/migration@1',
       'metakit/relation@1',
       'metakit/policy@1',
-      'metakit/kept@1',
+      'metakit/kept@2',
       'metakit/language@1',
       'metakit/transition-contract@2',
       'metakit/operation-contract@2',

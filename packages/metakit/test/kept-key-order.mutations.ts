@@ -82,8 +82,8 @@ export default [
     edits: [
       {
         file: pipelineFile,
-        find: '    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)\n    keyOrder = outputKeyOrder(op, keyOrder)',
-        replace: '    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv)',
+        find: '    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv, into)\n    keyOrder = outputKeyOrder(op, keyOrder)',
+        replace: '    const outcome = evaluateOperatorOver(keyOrder, op, current, outerEnv, into)',
       },
     ],
     tests,

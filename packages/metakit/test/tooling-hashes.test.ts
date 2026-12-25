@@ -36,7 +36,7 @@ describe('definitionDomains & domain separation', () => {
       'metakit/migration@1',
       'metakit/relation@1',
       'metakit/policy@1',
-      'metakit/kept@1',
+      'metakit/kept@2',
       'metakit/language@1',
     ])
     for (const [key, domain] of Object.entries(Hash.definitionDomains)) {
@@ -273,7 +273,7 @@ describe('policyFingerprint (metakit/policy@1)', () => {
   })
 })
 
-describe('keptFingerprint (metakit/kept@1)', () => {
+describe('keptFingerprint (metakit/kept@2)', () => {
   const IntRow = Schema.Struct({
     id: Schema.String,
     category: Schema.String,

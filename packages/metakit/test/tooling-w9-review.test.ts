@@ -279,7 +279,7 @@ describe('W9 Security Review Regressions: Medium (M1–M4)', () => {
     expect(directCert._tag).toBe('May')
   })
 
-  it('M2: kept@1 distinguishes unbound Arr.the([], r => r.x) from bound RowTerm r => r.x', async () => {
+  it('M2: kept@2 distinguishes unbound Arr.the([], r => r.x) from bound RowTerm r => r.x', async () => {
     const Source = Schema.Struct({ x: Schema.Number })
     const unboundNode = Arr.the(
       Expr.lit([] as ReadonlyArray<{ readonly x: number }>),
@@ -484,7 +484,7 @@ describe('W9 Security Review Regressions: Low (L1–L5)', () => {
     }
   })
 
-  it('L5: kept@1 and language@1 hash op.returns and op.result when primitive op.args is undefined', async () => {
+  it('L5: kept@2 and language@1 hash op.returns and op.result when primitive op.args is undefined', async () => {
     const Source = Schema.Struct({ x: Schema.Number })
     const makeBareOp = (returns: Node.ValueKind, result?: Schema.Top): Node.ForeignOp =>
       made<Node.ForeignOp>('op', {

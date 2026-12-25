@@ -31,6 +31,9 @@ import {
   type DistinctState,
 } from './keptDistinct.js'
 import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
+import { reading } from './copyWalk.js'
+import type { MapReceiver } from './keptReceive.js'
+import type { Input, RowTerm } from './keptMakeFolds.js'
 import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
 import type { RowOf, SourceList } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
@@ -64,7 +67,19 @@ interface FilterState<Row> {
   readonly outerEnv?: unknown
 }
 
+const mapValue = <In, Out>(
+  term: RowTerm<In, Out>,
+  row: In,
+  outer: unknown,
+  receive: ReturnType<MapReceiver> | undefined,
+): unknown => {
+  if (receive === undefined) return evalRowTerm(term, row, outer)
+  const reads = reading()
+  return receive(evalRowTerm(term, row, outer, undefined, reads), reads)
+}
+
 interface MapState<In, Out> {
+  readonly receive: ReturnType<MapReceiver> | undefined
   readonly _tag: 'Map'
   readonly spec: MapOp<In, Out>
   readonly positions: KeyedTable<undefined, string>
@@ -162,6 +177,7 @@ export const initOperatorOver = <In, Out>(
   spec: CollectionOp<In, Out>,
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
+  into?: Input,
 ): OperatorState<In, Out> => {
   const keys = entries.map(([k]) => normalizeMapKey(k))
   const positions = makePositions(keys)
@@ -180,17 +196,23 @@ export const initOperatorOver = <In, Out>(
       >
     },
     Map: s => {
+      const receive = into === undefined ? undefined : s.receiver(into)
       let table = emptyAuxTable<unknown>()
       let refusals = emptyAuxTable<Node.Refusal>()
       for (let i = 0; i < entries.length; i++) {
-        const res = evalRowTerm(s.transform, entries[i]![1], outerEnv)
+        const res = mapValue(s.transform, entries[i]![1], outerEnv, receive)
         if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
         else table = setAuxAt(table, keys[i]!, i, res)
       }
-      return { _tag: 'Map', spec: s, positions, table, refusals, outerEnv } as OperatorState<
-        In,
-        Out
-      >
+      return {
+        _tag: 'Map',
+        spec: s,
+        receive,
+        positions,
+        table,
+        refusals,
+        outerEnv,
+      } as OperatorState<In, Out>
     },
     Sort: s => initSort(s, keyOrder, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
     Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
@@ -301,7 +323,7 @@ const stepMapOne = <In, Out>(
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalRowTerm(state.spec.transform, row, state.outerEnv)
+      const res = mapValue(state.spec.transform, row, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) refusals = setAuxAt(refusals, k, sync.newOrd, res)
       else {
         const val = res as Out
@@ -322,7 +344,7 @@ const stepMapOne = <In, Out>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
       const curOrd = ordOf(table, k)
-      const res = evalRowTerm(state.spec.transform, after, state.outerEnv)
+      const res = mapValue(state.spec.transform, after, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) {
         if (curOrd !== undefined) {
           out.push(removedDelta(k, rowAt(table, curOrd) as Out, rankOf(table, curOrd)))
@@ -455,6 +477,7 @@ export const evaluateOperatorOver = <In, Out>(
   spec: CollectionOp<In, Out>,
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
+  into?: Input,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> =>
   // cast: each operator variant evaluates to entries matching its declared `Out` type.
   Match.valueTags(spec as CollectionOp<In, unknown>, {
@@ -468,9 +491,10 @@ export const evaluateOperatorOver = <In, Out>(
       return keptValue(out)
     },
     Map: s => {
+      const receive = into === undefined ? undefined : s.receiver(into)
       const out: Array<readonly [unknown, unknown]> = []
       for (const [k, row] of entries) {
-        const res = evalRowTerm(s.transform, row, outerEnv)
+        const res = mapValue(s.transform, row, outerEnv, receive)
         if (Node.isRefusal(res)) return keptRefused(res)
         out.push([normalizeMapKey(k), res] as const)
       }

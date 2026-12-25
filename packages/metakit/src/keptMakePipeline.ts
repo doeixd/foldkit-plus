@@ -27,8 +27,10 @@ import {
 import { EMPTY_FOREIGN } from './implementationTable.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
-import { freeze } from './platform.js'
-import { nodeOf } from './term.js'
+import { dataOf, freeze } from './platform.js'
+import { nodeOf, isPath } from './term.js'
+import { rawAstOf } from './pathRoot.js'
+import type { Input } from './keptMakeFolds.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 /**
@@ -43,6 +45,43 @@ export type SourceList = Schema.Top & {
 /** What a pipeline keeps of its `SourceList`: the declaration, which `Kept.fromExpr` reads from the expression's path. */
 export interface KeptSource {
   readonly ast: SchemaAST.AST
+}
+
+/** A terminal map has no receiving declaration. A count without a predicate consumes no row. */
+export const mappedInto = (
+  op: CollectionOpTop,
+  next: CollectionOpTop | FoldSpecTop | undefined,
+): Input | undefined => {
+  if (op._tag !== 'Map' || next === undefined) return undefined
+  const term = Match.valueTags(next, {
+    Filter: s => s.predicate,
+    Sort: s => s.orderBy[0]!.term,
+    Map: s => s.transform,
+    Group: s => s.key,
+    Distinct: s => s.project,
+    Fallback: () => undefined,
+    Sum: s => s.value,
+    Count: s => s.where,
+    CountDistinct: s => s.value,
+    Min: s => s.value,
+    Max: s => s.value,
+    Every: s => s.where,
+    Any: s => s.where,
+    The: s => s.value,
+    Reduce: s => s.value,
+  })
+  if (term === undefined) return undefined
+  const input = dataOf(term, 'input')
+  if (!isPath(input)) throw Node.unmadePart('Kept.pipe', 'the receiving row path')
+  return input
+}
+
+export const inputAst = (input: Input): SchemaAST.AST => {
+  const path = nodeOf(input)
+  const ast = rawAstOf(input)
+  if (path.segments.length !== 0 || path.bound !== undefined || Option.isNone(ast))
+    throw Node.unmadePart('Kept.pipe', 'the receiving row root')
+  return ast.value
 }
 
 /** The row type of a `SourceList`. */

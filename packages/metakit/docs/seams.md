@@ -119,7 +119,7 @@ Constructors build storage as well: `rec.make` (`ops/rec.ts`), `arr.append` (`op
 
 Named by the trace for row 304, checked by review and by no detector:
 
-- `keptPositions.ts` binds a kept view's row as it is stored, and a mapped row is storage only because `rec.make` builds it; `keptJoinState.ts` reads a declared row by its runtime shape.
+- `keptPositions.ts` binds the stored row. `keptMakePipeline.ts` selects the next declared row for both `keptHash.ts` and `keptOperators.ts`. The latter passes the map result through the receiver `Kept.map` hands its operator (`keptReceive.ts`, so a page with no map keeps no hold planner) on recomputation, initialisation, addition and update. A move reuses that row. See `test/kept-receiver.test.ts` and `test/kept-receiver-identity.test.ts`.
 - `operationParameter.ts` compiles the declared receiver once per parameter. `ops/foreignCall.ts` uses its held argument, and `ops/lawsForeign.ts` and `passes/shapeKind.ts` require the same plan for their evidence. A result check borrows a copy without converting the returned value. See `test/foreign-hold.test.ts` and `test/foreign-corners.test.ts`.
 - `machineRecords.ts` opens an `Option` in the Schema of an emitted record at the top of a field only.
 - `abstract/afterWrites.ts`, `fnSubstitute.ts`, `migrationAst.ts`, `keyedRegion.ts`, `keyedTerms.ts`, `transitionWay.ts`, `relation.ts` and `sqlStatements.ts` each find a field inside a term, stating for themselves that a whole value reads as its parts.
