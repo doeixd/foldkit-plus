@@ -72,12 +72,18 @@ export default [
   },
   {
     name: 'a native enum is read as it compares',
-    edits: [{ file: columns, find: "type.kind === 'enum' || ", replace: '' }],
+    edits: [
+      {
+        file: columns,
+        find: "if (type.kind === 'enum') return { family: declaredEnum, size: '' }",
+        replace: '',
+      },
+    ],
     tests,
   },
   {
     name: 'a list of uuids is read as one text',
-    edits: [{ file: columns, find: "type.kind === 'scalar' && /", replace: '/' }],
+    edits: [{ file: columns, find: '`${as}[]`', replace: 'as' }],
     tests,
   },
   {

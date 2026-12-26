@@ -1,9 +1,9 @@
 /**
  * How a column of a declared type is read and written, for a library that knows
- * its columns' types (`SqlWriter`). One question is asked of each column a
- * statement names: does a column of this type hold every value of the field's
- * Schema, and only as itself (`columnFit`). A declared type is read and
- * never written.
+ * its columns' types (`SqlWriter`). One table says, of each declared type and
+ * kind of value, what each use of a bare column makes of it otherwise than
+ * evaluation (`columnFit`), and the type a term casts the column to where that
+ * repairs it (`readsAs`). A declared type is read and never written.
  */
 import { Data, Option, Result, type Schema, SchemaAST } from 'effect'
 import { membersDroppingChecks } from './absenceShape.js'
@@ -59,21 +59,63 @@ const valueKind = (ast: SchemaAST.AST): ValueKind | undefined => {
 const givenAs = { integer: 'number', number: 'number', text: 'string', boolean: 'boolean' } as const
 
 /**
- * Why a column does not hold a kind of value as itself. On a `read`, it reads
- * or compares one otherwise than evaluation. On a `write` alone, what it holds
- * reads as itself, and the database may store another value than it is given,
- * with nothing said. (A value it refuses to store is said, so it is no misfit.)
+ * What a statement does with a column. `read`: selects it, for the driver to
+ * give. `compare`: compares it with a value or another column. `order`: sorts
+ * rows by it. `compute`: gives it to any other operation. `write`: stores a
+ * value in it.
  */
-interface Misfit {
-  readonly when: 'read' | 'write'
-  readonly why: string
-}
+export type ColumnUse = 'read' | 'compare' | 'order' | 'compute' | 'write'
 
-/** Declared types that hold the same values, `holds` as themselves and the rest with the misfit told. */
+/**
+ * Why a bare column of a type is not a kind of value, by use; a use with no
+ * reason is right. A value the database refuses to store is said, and so is
+ * none of these: a write is wrong where another value is stored with nothing said.
+ */
+type Misfit = Partial<Record<ColumnUse, string>>
+const everywhere = (why: string): Misfit => ({
+  read: why,
+  compare: why,
+  order: why,
+  compute: why,
+  write: why,
+})
+
+/**
+ * Declared types that hold the same values: `holds` as themselves in every use,
+ * and the rest with the misfit told. `as` is the type whose values are the ones
+ * the driver reads, which a term casts the column to. A type that declares
+ * `exactTo` digits at most compares and orders its numbers as they are read.
+ */
 interface Family {
   readonly named: RegExp
   readonly holds: ReadonlyArray<ValueKind>
   readonly but?: Partial<Record<ValueKind, Misfit>>
+  readonly as?: Partial<Record<ValueKind, string>>
+  readonly exactTo?: number
+}
+
+/** A type whose text is one form of a value it compares, orders and stores by itself. */
+const byValue = (one: string, other: string, after: string): Misfit => ({
+  compare: `compares ${one} equal to ${other}`,
+  order: after,
+  compute: 'takes no operation of text',
+  write: `stores ${one} as ${other}`,
+})
+
+/** The decimal digits a number always carries there and back. */
+const exactDigits = 15
+
+const declaredEnum: Family = {
+  named: /^/,
+  holds: [],
+  but: {
+    text: {
+      compare: 'raises on text that is not one of its values',
+      order: 'orders by its declaration',
+      compute: 'takes no operation of text',
+    },
+  },
+  as: { text: 'text' },
 }
 
 const families: Record<SqlDialect, ReadonlyArray<Family>> = {
@@ -81,43 +123,68 @@ const families: Record<SqlDialect, ReadonlyArray<Family>> = {
     {
       named: /^(?:smallint|integer|int|bigint|int[248]|(?:small|big)?serial|serial[248])$/,
       holds: ['integer'],
-      but: { number: { when: 'write', why: 'stores 0.1 as 0' } },
+      but: { number: { write: 'stores 0.1 as 0' } },
     },
     {
       named: /^(?:double precision|float8|float)$/,
       holds: ['number'],
       but: {
         integer: {
-          when: 'read',
-          why: 'adds 1 to 9007199254740991 and gives a number, where evaluation refuses',
+          compute: 'adds 1 to 9007199254740991 and gives a number, where evaluation refuses',
         },
       },
+      as: { integer: 'bigint' },
     },
     {
       named: /^(?:real|float4)$/,
       holds: [],
       but: {
-        integer: { when: 'read', why: 'holds 16777217 as 16777216' },
-        number: { when: 'read', why: 'holds 0.1 as 0.10000000149011612' },
+        integer: everywhere('holds 16777217 as 16777216'),
+        number: everywhere('holds 0.1 as 0.10000000149011612'),
       },
     },
     {
       named: /^(?:numeric|decimal)$/,
       holds: ['integer'],
-      but: { number: { when: 'write', why: 'stores 0.30000000000000004 as 0.3' } },
+      but: {
+        number: {
+          compare:
+            'may hold more digits than a number, and compares two apart that are read as one',
+          order: `may hold more digits than a number, so a page could begin where the last one began, unless it declares ${exactDigits} digits at most`,
+          write: 'stores 0.30000000000000004 as 0.3',
+        },
+        text: byValue('"1.50"', '"1.5"', 'orders "10" after "9"'),
+      },
+      as: { number: 'double precision', text: 'text' },
+      exactTo: exactDigits,
     },
     { named: /^(?:text|varchar|character varying)$/, holds: ['text'] },
     { named: /^bool(?:ean)?$/, holds: ['boolean'] },
     {
       named: /^uuid$/,
       holds: [],
-      but: { text: { when: 'write', why: 'stores "B0EE…" as "b0ee…"' } },
+      but: {
+        text: {
+          compare: 'compares "B0EE…" equal to "b0ee…", and raises on text that is no uuid',
+          compute: 'takes no operation of text',
+          write: 'stores "B0EE…" as "b0ee…"',
+        },
+      },
+      as: { text: 'text' },
     },
     {
-      named:
-        /^(?:date|time|timestamp|timestamptz|timetz|interval|jsonb?|bytea|inet|cidr|macaddr8?|point|line)\b/,
+      named: /^(?:date|time|timestamp|timestamptz|timetz|interval)\b/,
       holds: [],
+      but: {
+        text: byValue(
+          'text in another form',
+          'the form it writes',
+          'orders by time and not by text, which part in the year 10000',
+        ),
+      },
+      as: { text: 'text' },
     },
+    { named: /^(?:jsonb?|bytea|inet|cidr|macaddr8?|point|line)\b/, holds: [] },
   ],
   // SQLite's own rules for a declared type, in their order (https://sqlite.org/datatype3.html, 3.1).
   sqlite: [
@@ -160,166 +227,216 @@ const example: Record<ValueKind, string> = {
   boolean: 'true',
 }
 
-/** The misfit of a column of `type` for one member of a Schema, or why there is no saying. */
-const misfit = (
+/** A member of a Schema: the kind of value it is, where there is a row for it, and the most characters of a text. */
+interface Member {
+  readonly kind: ValueKind | undefined
+  readonly most: number
+}
+
+/** The members of every Schema a column is under. An integer beside any number is a number. */
+const membersOf = (
+  type: SqlColumnType,
+  declared: ReadonlyArray<SchemaAST.AST>,
+): ReadonlyArray<Member> => {
+  const members = declared
+    .flatMap(ast => heldBy(ast, type))
+    .map(ast => {
+      const kind = valueKind(ast)
+      return { kind, most: kind === 'text' ? longest(ast) : 0 }
+    })
+  return members.some(({ kind }) => kind === 'number')
+    ? members.map(({ kind, most }) => ({ kind: kind === 'integer' ? 'number' : kind, most }))
+    : members
+}
+
+/** The family of a declared type and the size it states, or none that is known. */
+const familyOf = (
   dialect: SqlDialect,
   type: SqlColumnType,
-  member: SchemaAST.AST,
-  kind: ValueKind,
-): Misfit | 'holds' | 'unknown' => {
-  const read = (why: string): Misfit => ({ when: 'read', why })
-  if (type.gives !== undefined && type.gives !== givenAs[kind]) {
-    return read(`is read as ${type.gives}, so ${example[kind]} does not come back as itself`)
-  }
-  if (type.kind === 'enum')
-    return kind === 'text' ? 'holds' : read(`does not hold ${example[kind]}`)
+): { readonly family: Family | undefined; readonly size: string } => {
+  if (type.kind === 'enum') return { family: declaredEnum, size: '' }
   const [named = '', size = ''] = type.sql
     .toLowerCase()
     .replace(/(?:\[\d*\])+\s*$/, '')
     .split('(')
-  const most = Number.parseInt(size, 10)
   // Postgres's `float(p)` is `real` where 24 bits hold it.
-  const base = named.trim() === 'float' && most < 25 ? 'real' : named.trim()
-  const family = families[dialect].find(each => each.named.test(base))
-  if (family === undefined) return 'unknown'
-  if (!family.holds.includes(kind)) {
-    return family.but?.[kind] ?? read(`does not hold ${example[kind]} as itself`)
+  const base = named.trim() === 'float' && Number.parseInt(size, 10) < 25 ? 'real' : named.trim()
+  return { family: families[dialect].find(each => each.named.test(base)), size }
+}
+
+/** The misfit of a column of `type` for one member of a Schema, or none where there is no saying. */
+const misfit = (
+  dialect: SqlDialect,
+  type: SqlColumnType,
+  { kind, most }: Member,
+): Misfit | undefined => {
+  if (kind === undefined) return undefined
+  if (type.gives !== undefined && type.gives !== givenAs[kind]) {
+    return everywhere(`is read as ${type.gives}, so ${example[kind]} does not come back as itself`)
   }
-  if (dialect !== 'postgres') return 'holds'
-  if (kind === 'integer' && /,\s*-/.test(size)) return read('rounds 7 to its scale, which is 0')
-  return kind === 'text' && most < longest(member)
-    ? { when: 'write', why: `cuts the spaces a text ends with past ${most} characters` }
-    : 'holds'
+  const { family, size } = familyOf(dialect, type)
+  if (family === undefined) return undefined
+  if (!family.holds.includes(kind)) {
+    const but = family.but?.[kind] ?? everywhere(`does not hold ${example[kind]} as itself`)
+    const { compare: _compared, order: _ordered, ...exact } = but
+    return kind === 'number' && Number.parseInt(size, 10) <= (family.exactTo ?? 0) ? exact : but
+  }
+  if (dialect !== 'postgres') return {}
+  if (kind === 'integer' && /,\s*-/.test(size)) {
+    return { write: 'rounds 7 to its scale, which is 0' }
+  }
+  const room = Number.parseInt(size, 10)
+  return kind === 'text' && room < most
+    ? { write: `cuts the spaces a text ends with past ${room} characters` }
+    : {}
 }
 
 /**
- * What a column makes of the values of a Schema. `Misread`: it reads or
- * compares one otherwise than evaluation. `Changed`: what it holds reads as
- * itself, and a write may store another value than it is given, with nothing
- * said. `Unknown`: the declared type, or a value the Schema admits, is none we
- * have an answer for. `why` says what is lost, with a value, and `fix` what to
- * declare.
+ * What one use of a bare column makes of the values of a Schema. `Holds`: what
+ * evaluation does. `Misfit`: something else, `why` with a value it is wrong
+ * for, and `fix` what to declare. `Unknown`: the declared type, or a value the
+ * Schema admits, is none we have an answer for.
  */
 export type ColumnFit = Data.TaggedEnum<{
   Holds: {}
   Unknown: {}
-  Changed: { readonly why: string; readonly fix: string }
-  Misread: { readonly why: string; readonly fix: string }
+  Misfit: { readonly why: string; readonly fix: string }
 }>
 export const ColumnFit = Data.taggedEnum<ColumnFit>()
 
-/** `columnFit`, asked of the type alone where no Schema is known. */
+/** `columnFit` of every Schema the column is under, by the first of `uses` that is wrong. */
 const fitOf = (
   dialect: SqlDialect,
   type: SqlColumnType,
-  ast: Option.Option<SchemaAST.AST>,
+  members: ReadonlyArray<Member>,
+  uses: ReadonlyArray<ColumnUse>,
 ): ColumnFit => {
-  if (dialect === 'postgres' && type.kind !== 'enum' && inexactText.test(type.sql)) {
-    return ColumnFit.Misread({
+  if (
+    dialect === 'postgres' &&
+    type.kind !== 'enum' &&
+    inexactText.test(type.sql) &&
+    uses.some(use => use !== 'read')
+  ) {
+    return ColumnFit.Misfit({
       why: 'compares text otherwise than the driver reads it',
       fix: 'declare the column text or varchar, under a deterministic collation',
     })
   }
-  const members = Option.match(ast, { onNone: () => [], onSome: each => heldBy(each, type) })
-  let known = members.length > 0
-  let changed: ColumnFit | undefined
+  const found = members.map(member => ({ ...member, but: misfit(dialect, type, member) }))
+  for (const { kind, but } of found) {
+    const why = uses.flatMap(use => but?.[use] ?? [])[0]
+    if (why === undefined || kind === undefined) continue
+    const gives = type.gives === undefined ? '' : `, read as ${givenAs[kind]}`
+    return ColumnFit.Misfit({ why, fix: `declare the column ${fits[dialect][kind]}${gives}` })
+  }
+  return found.length > 0 && found.every(({ but }) => but !== undefined)
+    ? ColumnFit.Holds()
+    : ColumnFit.Unknown()
+}
+
+/** The type a term casts a column to, whose members are known: SQL asks nothing of a value of no known kind. */
+const castOf = (
+  dialect: SqlDialect,
+  type: SqlColumnType,
+  members: ReadonlyArray<Member>,
+): Option.Option<string> => {
   for (const member of members) {
-    const kind = valueKind(member)
-    const found = kind === undefined ? 'unknown' : misfit(dialect, type, member, kind)
-    if (found === 'unknown' || kind === undefined) known = false
-    else if (found !== 'holds') {
-      const gives = type.gives === undefined ? '' : `, read as ${givenAs[kind]}`
-      const said = { why: found.why, fix: `declare the column ${fits[dialect][kind]}${gives}` }
-      if (found.when === 'read') return ColumnFit.Misread(said)
-      changed ??= ColumnFit.Changed(said)
+    const as = member.kind && familyOf(dialect, type).family?.as?.[member.kind]
+    const but = misfit(dialect, type, member)
+    if (as && but?.read === undefined && (but?.compare ?? but?.compute) !== undefined) {
+      return Option.some(type.kind === 'array' ? `${as}[]` : as)
     }
   }
-  return changed ?? (known ? ColumnFit.Holds() : ColumnFit.Unknown())
+  return Option.none()
 }
 
 /**
- * Whether a column of `type` holds every value `schema` admits, and only as
- * itself: the worst answer of the members of a union. Ask it of what the column
- * stores: `Schema.toEncoded` of a Schema that transforms.
+ * Whether `use` of a bare column of `type` is right for every value `schema`
+ * admits: the worst answer of the members of a union. Ask it of what the column
+ * stores: `Schema.toEncoded` of a Schema that transforms. A term MetaKit writes
+ * reads the column under `readsAs`, so ask it of what you write yourself.
  */
 export const columnFit = (
   dialect: SqlDialect,
   type: SqlColumnType,
   schema: Schema.Top,
-): ColumnFit => fitOf(dialect, type, Option.some(schema.ast))
+  use: ColumnUse,
+): ColumnFit => fitOf(dialect, type, membersOf(type, [schema.ast]), [use])
 
 /**
- * Refuses the column `name` of `field` where it misreads a value of one of the
- * Schemas `declared`, and for a write where it may store another.
+ * The type to cast a column of `type` to where a term over `schema` reads it:
+ * its values are the ones the driver reads, so the term compares and computes
+ * with those. A Postgres `uuid` is read as text, a `numeric` that may hold more
+ * digits than a number as `double precision`. None where the column is right as
+ * it stands, or where no cast repairs it (`columnFit`).
  */
+export const readsAs = (
+  dialect: SqlDialect,
+  type: SqlColumnType,
+  schema: Schema.Top,
+): Option.Option<string> => castOf(dialect, type, membersOf(type, [schema.ast]))
+
+/** Refuses the column `name` of `field` where one of `uses` is wrong for a value of the Schemas `declared`. */
 const exactColumn = (
   dialect: SqlDialect,
   type: SqlColumnType,
   name: string,
   field: ReadonlyArray<string>,
-  declared: ReadonlyArray<SchemaAST.AST>,
-  use: 'read' | 'write',
-): Result.Result<void, LowerUnsupportedError> => {
-  const refused = ({ why, fix }: { readonly why: string; readonly fix: string }) =>
-    Result.fail(
-      new LowerUnsupportedError({
-        target: sqlTargetId,
-        pass: sqlLowerPass,
-        parts: [
-          {
-            at: field,
-            node: Option.none(),
-            detail: `the column "${name}" is ${type.sql}, which ${why}, under the Schema of "${Path.format(field)}"`,
-            fix,
-          },
-        ],
-      }),
-    )
-  const asts = declared.length === 0 ? [Option.none()] : declared.map(Option.some)
-  for (const ast of asts) {
-    const said = ColumnFit.$match(fitOf(dialect, type, ast), {
-      Holds: () => Result.void,
-      Unknown: () => Result.void,
-      Changed: each => (use === 'write' ? refused(each) : Result.void),
-      Misread: refused,
-    })
-    if (Result.isFailure(said)) return said
-  }
-  return Result.void
-}
-
-/**
- * Whether a term reads the column as its text (`"u"::text`), which is what the
- * driver reads: a Postgres `uuid` or enum. A `uuid` compares case-blind and an
- * enum orders by its declaration, and either raises on text it cannot hold or
- * a text function, where evaluation compares the text by code point.
- */
-const readAsText = (dialect: SqlDialect, type: SqlColumnType): boolean =>
-  dialect === 'postgres' &&
-  (type.kind === 'enum' || (type.kind === 'scalar' && /^\s*uuid\s*$/i.test(type.sql)))
+  members: ReadonlyArray<Member>,
+  uses: ReadonlyArray<ColumnUse>,
+): Result.Result<void, LowerUnsupportedError> =>
+  ColumnFit.$match(fitOf(dialect, type, members, uses), {
+    Holds: () => Result.void,
+    Unknown: () => Result.void,
+    Misfit: ({ why, fix }) =>
+      Result.fail(
+        new LowerUnsupportedError({
+          target: sqlTargetId,
+          pass: sqlLowerPass,
+          parts: [
+            {
+              at: field,
+              node: Option.none(),
+              detail: `the column "${name}" is ${type.sql}, which ${why}, under the Schema of "${Path.format(field)}"`,
+              fix,
+            },
+          ],
+        }),
+      ),
+  })
 
 /** Whether a join's key of this type holds text. */
 const holdsText = (type: SqlColumnType): boolean => type.kind === 'scalar' && text.test(type.sql)
 
-/** How a column of a declared type is read. */
+/** How a column of a declared type is read and written, under the Schemas `declared` of its field. */
 export interface ColumnRead {
   /** The column's name in its table, unquoted. */
   readonly name: string
-  /** Refuses the column of `field` where it does not hold a value of `declared` as itself. */
-  readonly exact: (
+  /** The type a term casts it to, or the refusal of a column no cast repairs. */
+  readonly read: (
     field: ReadonlyArray<string>,
     declared: ReadonlyArray<SchemaAST.AST>,
-    use: 'read' | 'write',
+  ) => Result.Result<Option.Option<string>, LowerUnsupportedError>
+  /** Refuses a column that may store another value than it is given. */
+  readonly write: (
+    field: ReadonlyArray<string>,
+    declared: ReadonlyArray<SchemaAST.AST>,
   ) => Result.Result<void, LowerUnsupportedError>
-  /** A term reads it as its text. */
-  readonly asText: boolean
   /** As a join's key, it holds text. */
   readonly holdsText: boolean
 }
 
 export const columnRead = (dialect: SqlDialect, name: string, type: SqlColumnType): ColumnRead => ({
   name,
-  exact: (field, declared, use) => exactColumn(dialect, type, name, field, declared, use),
-  asText: readAsText(dialect, type),
+  read: (field, declared) => {
+    const members = membersOf(type, declared)
+    const as = castOf(dialect, type, members)
+    const uses: ReadonlyArray<ColumnUse> = Option.isSome(as)
+      ? ['read']
+      : ['read', 'compare', 'compute']
+    return Result.map(exactColumn(dialect, type, name, field, members, uses), () => as)
+  },
+  write: (field, declared) =>
+    exactColumn(dialect, type, name, field, membersOf(type, declared), ['write']),
   holdsText: holdsText(type),
 })

@@ -266,9 +266,12 @@ export const rendering = <Table, Key, Ref, Out>(
     segments: ReadonlyArray<string>,
   ): Result.Result<Out, LowerUnsupportedError> =>
     Result.flatMap(table.at(segments), ({ ref, read, declared = [] }) =>
-      Result.map(read?.exact(segments, declared, 'read') ?? Result.void, () => {
+      Result.map(read?.read(segments, declared) ?? Result.succeed(Option.none()), as => {
         const column = writer.column(ref, row)
-        return read?.asText === true ? writer.join([column, writer.text('::text')]) : column
+        return Option.match(as, {
+          onNone: () => column,
+          onSome: type => writer.join([column, writer.text(`::${type}`)]),
+        })
       }),
     )
 
@@ -373,7 +376,7 @@ export const rendering = <Table, Key, Ref, Out>(
       const exact = (found: Found<Ref>) =>
         Result.flatMap(found, column =>
           Result.map(
-            column.read?.exact([column.read.name], [], 'read') ?? Result.void,
+            column.read?.read([column.read.name], []) ?? Result.succeed(Option.none()),
             () => column,
           ),
         )
@@ -456,7 +459,7 @@ export const rendering = <Table, Key, Ref, Out>(
     column: segments =>
       Result.flatMap(written.at(segments), column =>
         Result.map(
-          column.read?.exact(segments, column.declared ?? [], 'write') ?? Result.void,
+          column.read?.write(segments, column.declared ?? []) ?? Result.void,
           () => column,
         ),
       ),

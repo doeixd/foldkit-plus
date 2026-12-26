@@ -45,7 +45,7 @@ import {
 import { nodeOf } from './term.js'
 import type { Refused, Transition } from './transition.js'
 
-export { ColumnFit, columnFit, type SqlColumnType } from './sqlColumns.js'
+export { ColumnFit, columnFit, readsAs, type ColumnUse, type SqlColumnType } from './sqlColumns.js'
 export type { SqlDialect } from './sqlPieces.js'
 export { SqlRow, type RelatedTable, type RelatedTables, type SqlParam } from './sqlRenderer.js'
 export type { ClaimOptions, PartialCheck, SuppliedOptionsArgs } from './sqlStatements.js'

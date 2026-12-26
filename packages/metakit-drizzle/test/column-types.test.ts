@@ -12,7 +12,7 @@ import { drizzle as drizzleLite } from 'drizzle-orm/node-sqlite'
 import * as pg from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import * as lite from 'drizzle-orm/sqlite-core'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Str, Transition } from '@doeixd/metakit'
@@ -26,7 +26,7 @@ type Update = Result.Result<Drizzle.DrizzleUpdate, unknown>
 
 /** A kind of value: a row that holds one, values of it, terms over it, and the write of one. */
 interface Kind {
-  readonly row: Schema.Top
+  readonly row: Schema.Codec<{ readonly id: number; readonly v: unknown }, unknown>
   readonly values: ReadonlyArray<unknown>
   readonly terms: ReadonlyArray<Term>
   readonly writes: (table: Table, dialect: 'postgres' | 'sqlite') => ReadonlyArray<Update>
@@ -90,6 +90,10 @@ const texts = (): Kind => {
     '1e3',
     'éé',
     'B0EE0000-0000-4000-8000-00000000000A',
+    '1.50',
+    '2026-1-1',
+    '2026-01-01T10:00:00.50',
+    '10:00',
   ]
   const write = Transition.make({
     state: Row,
@@ -105,6 +109,9 @@ const texts = (): Kind => {
       Eq.is(row.v, '12'),
       Eq.is(row.v, 'B0EE0000-0000-4000-8000-00000000000A'),
       Str.lt(row.v, 'a'),
+      Eq.is(row.v, '1.5'),
+      Eq.is(row.v, '2026-1-1'),
+      Str.lt(row.v, '12026-01-01'),
       Str.len(row.v),
       Str.concat(row.v, 'x'),
     ],
@@ -150,7 +157,7 @@ const postgres: ReadonlyArray<readonly [string, () => pg.AnyPgColumnBuilder, Ans
   ['bigint', () => pg.bigint('v', { mode: 'number' }), only({ integer: 'all', number: 'read' })],
   ['bigint read as a bigint', () => pg.bigint('v', { mode: 'bigint' }), only({})],
   ['real', () => pg.real('v'), only({})],
-  ['double precision', () => pg.doublePrecision('v'), only({ number: 'all' })],
+  ['double precision', () => pg.doublePrecision('v'), only({ integer: 'all', number: 'all' })],
   ['numeric', () => pg.numeric('v', { mode: 'number' }), only({ integer: 'all', number: 'read' })],
   [
     'numeric(20, 2)',
@@ -160,17 +167,33 @@ const postgres: ReadonlyArray<readonly [string, () => pg.AnyPgColumnBuilder, Ans
   [
     'numeric(20, -2)',
     () => pg.numeric('v', { mode: 'number', precision: 20, scale: -2 }),
-    only({ number: 'read' }),
+    only({ integer: 'read', number: 'read' }),
+  ],
+  [
+    'numeric(12, 2)',
+    () => pg.numeric('v', { mode: 'number', precision: 12, scale: 2 }),
+    only({ integer: 'all', number: 'read' }),
   ],
   ['float(10)', () => float10('v'), only({})],
-  ['numeric read as text', () => pg.numeric('v'), only({})],
+  ['numeric read as text', () => pg.numeric('v'), only({ text: 'read' })],
   ['text', () => pg.text('v'), only({ text: 'all' })],
   ['varchar', () => pg.varchar('v'), only({ text: 'all' })],
   ['varchar(3)', () => pg.varchar('v', { length: 3 }), only({ text: 'read' })],
   ['char(3)', () => pg.char('v', { length: 3 }), only({})],
   ['uuid', () => pg.uuid('v'), only({ text: 'read' })],
   ['boolean', () => pg.boolean('v'), only({ boolean: 'all' })],
-  ['date read as text', () => pg.date('v', { mode: 'string' }), only({})],
+  ['date read as text', () => pg.date('v', { mode: 'string' }), only({ text: 'read' })],
+  ...(['timestamp', 'timestamptz'] as const).map(
+    type =>
+      [
+        `${type} read as text`,
+        () => pg.timestamp('v', { mode: 'string', withTimezone: type === 'timestamptz' }),
+        only({ text: 'read' }),
+      ] as const,
+  ),
+  ['time', () => pg.time('v'), only({ text: 'read' })],
+  ['interval', () => pg.interval('v'), only({ text: 'read' })],
+  ['inet', () => pg.inet('v'), only({})],
   ['timestamp', () => pg.timestamp('v'), only({})],
   ['jsonb', () => pg.jsonb('v'), only({})],
 ]
@@ -215,7 +238,8 @@ const faults = async (
   // The rows' own values, put there by the driver: what a read is held to is what it gives of them.
   for (const [id, value] of values.entries()) await db.insert(id, value).catch(() => undefined)
   if (answer !== 'none') {
-    for (const stored of await db.rows()) {
+    // A column may have stored a value its Schema does not admit, which no answer is given for.
+    for (const stored of (await db.rows()).filter(Schema.is(row))) {
       for (const [index, read] of reads.entries()) {
         const wanted = Result.getOrNull(Expr.evalResult(terms[index]!, { row: stored }))
         const given = await db.value(stored.id, Result.getOrThrow(read))
@@ -343,12 +367,14 @@ describe('a column of another shape', () => {
   const base = { id: pg.integer('id'), sum: pg.integer('sum') }
   const lists = {
     exact: pg.pgTable('t', { ...base, list: pg.bigint('list', { mode: 'number' }).array() }),
-    inexact: pg.pgTable('t', { ...base, list: pg.doublePrecision('list').array() }),
+    cast: pg.pgTable('t', { ...base, list: pg.doublePrecision('list').array() }),
+    inexact: pg.pgTable('t', { ...base, list: pg.real('list').array() }),
   }
 
   it('asks an array column of its elements', () => {
     const first = Arr.at(row.list, 0)
     expect(Result.isSuccess(Drizzle.toValue(first, lists.exact))).toBe(true)
+    expect(Result.isSuccess(Drizzle.toValue(first, lists.cast))).toBe(true)
     expect(Result.isFailure(Drizzle.toValue(first, lists.inexact))).toBe(true)
   })
 
@@ -376,10 +402,10 @@ describe('a column of another shape', () => {
   })
 
   it('names the column, what it does and the types that fit', () => {
-    const table = pg.pgTable('t', { sum: pg.doublePrecision('total') })
+    const table = pg.pgTable('t', { sum: pg.real('total') })
     const refused = Result.flip(Drizzle.toWhere(Ord.gt(row.sum, 1), table))
     expect(Result.getOrThrow(refused).message).toContain(
-      'the column "total" is double precision, which adds 1 to 9007199254740991 and gives a number, where evaluation refuses, under the Schema of "sum" (declare the column integer or bigint, read as number)',
+      'the column "total" is real, which holds 16777217 as 16777216, under the Schema of "sum" (declare the column integer or bigint, read as number)',
     )
   })
 
@@ -397,18 +423,140 @@ describe('a column of another shape', () => {
     )
   })
 
-  it('tells a binding what a column does to a value, apart from a statement', () => {
-    const said = (type: string, schema: Schema.Top, gives?: string) =>
-      SqlWriter.columnFit('postgres', { sql: type, kind: 'scalar', gives }, schema)._tag
-    expect([
-      said('bigint', Schema.Int, 'number'),
-      said('uuid', Schema.String, 'string'),
-      said('real', Schema.Finite, 'number'),
-      said('whole_cents', Schema.Int),
-      said('jsonb', Schema.Struct({ a: Schema.Int }), 'object'),
-      said('text', Schema.Union([Schema.String, Schema.Int]), 'string'),
-    ]).toEqual(['Holds', 'Changed', 'Misread', 'Unknown', 'Unknown', 'Misread'])
+  it('tells a binding what each use of a bare column does to a value', () => {
+    const uses = ['read', 'compare', 'order', 'compute', 'write'] as const
+    /** The uses that are wrong, or that there is no saying. */
+    const said = (type: string, schema: Schema.Top, gives?: string) => {
+      const fit = (use: SqlWriter.ColumnUse) =>
+        SqlWriter.columnFit('postgres', { sql: type, kind: 'scalar', gives }, schema, use)._tag
+      return uses.every(use => fit(use) === 'Unknown')
+        ? 'unknown'
+        : uses.filter(use => fit(use) === 'Misfit')
+    }
+    expect({
+      bigint: said('bigint', Schema.Int, 'number'),
+      'double precision, an integer': said('double precision', Schema.Int, 'number'),
+      real: said('real', Schema.Finite, 'number'),
+      numeric: said('numeric', Schema.Finite, 'number'),
+      'numeric(12, 2)': said('numeric(12, 2)', Schema.Finite, 'number'),
+      'numeric(16, 2)': said('numeric(16, 2)', Schema.Finite, 'number'),
+      'numeric, text': said('numeric', Schema.String, 'string'),
+      uuid: said('uuid', Schema.String, 'string'),
+      date: said('date', Schema.String, 'string'),
+      'char(3)': said('char(3)', Schema.String, 'string'),
+      whole_cents: said('whole_cents', Schema.Int),
+      jsonb: said('jsonb', Schema.Struct({ a: Schema.Int }), 'object'),
+      'text or an integer': said('text', Schema.Union([Schema.String, Schema.Int]), 'string'),
+    }).toEqual({
+      bigint: [],
+      'double precision, an integer': ['compute'],
+      real: uses,
+      numeric: ['compare', 'order', 'write'],
+      'numeric(12, 2)': ['write'],
+      'numeric(16, 2)': ['compare', 'order', 'write'],
+      'numeric, text': ['compare', 'order', 'compute', 'write'],
+      uuid: ['compare', 'compute', 'write'],
+      date: ['compare', 'order', 'compute', 'write'],
+      'char(3)': ['compare', 'order', 'compute', 'write'],
+      whole_cents: 'unknown',
+      jsonb: 'unknown',
+      'text or an integer': uses,
+    })
   })
+
+  it('tells a binding what a term reads a column as', () => {
+    const as = (
+      sql: string,
+      schema: Schema.Top,
+      kind: SqlWriter.SqlColumnType['kind'] = 'scalar',
+    ) => Option.getOrNull(SqlWriter.readsAs('postgres', { sql, kind }, schema))
+    expect([
+      as('uuid', Schema.String),
+      as('mood', Schema.String, 'enum'),
+      as('uuid[]', Schema.Array(Schema.String), 'array'),
+      as('numeric', Schema.Finite),
+      as('double precision', Schema.Int),
+      as('double precision', Schema.Union([Schema.Int, Schema.Finite])),
+      as('numeric(12, 2)', Schema.Finite),
+      as('numeric', Schema.Int),
+      as('text', Schema.String),
+      as('real', Schema.Finite),
+    ]).toEqual([
+      'text',
+      'text',
+      'text[]',
+      'double precision',
+      'bigint',
+      null,
+      null,
+      null,
+      null,
+      null,
+    ])
+  })
+
+  it('casts no column whose driver gives another kind of value', () => {
+    const read = { sql: 'numeric', kind: 'scalar', gives: 'string' } as const
+    expect(SqlWriter.readsAs('postgres', read, Schema.Finite)).toEqual(Option.none())
+    expect(SqlWriter.readsAs('postgres', read, Schema.String)).toEqual(Option.some('text'))
+  })
+
+  it('reads a list by its elements as the driver does', async () => {
+    const Lists = Schema.Struct({
+      ids: Schema.Array(Schema.String),
+      counts: Schema.Array(Schema.Int),
+    })
+    const lists = Path.forEnv({ row: Lists }).row
+    const table = pg.pgTable('lists', {
+      ids: pg.uuid('ids').array().notNull(),
+      counts: pg.doublePrecision('counts').array().notNull(),
+    })
+    const id = 'b0ee0000-0000-4000-8000-00000000000a'
+    const client = await PGlite.create()
+    await client.exec(
+      `CREATE TABLE "lists" ("ids" uuid[], "counts" double precision[]); INSERT INTO "lists" VALUES ('{${id}}', '{9007199254740991}')`,
+    )
+    const db = drizzlePg({ client })
+    const [held] = await db.select({ ids: table.ids, counts: table.counts }).from(table)
+    const asked: ReadonlyArray<readonly [Term, unknown]> = [
+      [Eq.equals(Arr.at(lists.ids, 0), id), true],
+      [Eq.equals(Arr.at(lists.ids, 0), id.toUpperCase()), false],
+      [Arr.has(lists.ids, 'no uuid'), false],
+      [Num.add(Arr.at(lists.counts, 0), 1), null],
+    ]
+    for (const [term, wanted] of asked) {
+      const given = Result.getOrThrow(Drizzle.toValue(term, table))
+      expect(Result.getOrNull(Expr.evalResult(term, { row: held }))).toBe(wanted)
+      const [row] = await db.select({ given }).from(table)
+      expect(row?.given).toBe(wanted)
+    }
+    await client.close()
+  }, 60_000)
+
+  it('compares two numerics that read as one number as that number', async () => {
+    const Pair = Schema.Struct({ a: Schema.Finite, b: Schema.Finite })
+    const pair = Path.forEnv({ row: Pair }).row
+    const table = pg.pgTable('pair', {
+      a: pg.numeric('a', { mode: 'number' }).notNull(),
+      b: pg.numeric('b', { mode: 'number' }).notNull(),
+    })
+    const client = await PGlite.create()
+    await client.exec(
+      'CREATE TABLE "pair" ("a" numeric, "b" numeric); INSERT INTO "pair" VALUES (0.30000000000000004000001, 0.30000000000000004), (0.1, 0.2)',
+    )
+    const db = drizzlePg({ client })
+    for (const [term, wanted] of [
+      [Eq.equals(pair.a, pair.b), [true, false]],
+      [Ord.gt(pair.a, pair.b), [false, false]],
+      [Ord.lte(pair.a, pair.b), [true, true]],
+    ] as const) {
+      const given = Result.getOrThrow(Drizzle.toValue(term, table))
+      const rows = await db.select({ a: table.a, b: table.b, given }).from(table)
+      expect(rows.map(row => Expr.evaluate(term, { row }))).toEqual(wanted)
+      expect(rows.map(row => row.given)).toEqual(wanted)
+    }
+    await client.close()
+  }, 60_000)
 
   it('refuses a column of related rows as one of the row', () => {
     const Lines = Relation.make('lines', Schema.Struct({ id: Schema.Int, n: Schema.Int }))

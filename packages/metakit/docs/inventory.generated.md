@@ -2396,6 +2396,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `ClaimOptions` | interface |
 | `ColumnFit` | const, type |
+| `ColumnUse` | type |
 | `PartialCheck` | interface |
 | `RelatedTable` | interface |
 | `RelatedTables` | type |
@@ -2412,6 +2413,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `UpdateOptions` | type |
 | `columnFit` | const |
 | `make` | const |
+| `readsAs` | const |
 
 ## `@doeixd/metakit/store`
 

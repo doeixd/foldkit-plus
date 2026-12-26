@@ -20,7 +20,7 @@ export const sqlTargetId = 'sql'
  * could change a statement's text: a stored statement is keyed by it
  * (`sqlStoredCompile.ts`).
  */
-export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 20 }
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 21 }
 
 /** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
 export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>

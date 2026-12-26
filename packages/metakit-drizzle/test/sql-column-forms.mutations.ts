@@ -56,7 +56,7 @@ export default [
   edit(
     "H1: Drizzle joins on a relation's char(n) key",
     '../../metakit/src/sqlRenderer.ts',
-    "column.read?.exact([column.read.name], [], 'read') ?? Result.void",
+    'column.read?.read([column.read.name], []) ?? Result.succeed(Option.none())',
     'Result.void',
   ),
   edit(

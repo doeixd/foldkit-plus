@@ -267,7 +267,7 @@ it('reads a native enum and a uuid as text, and text kept to a few values as it 
   expect(read({ sql: 'mood', kind: 'enum' })).toContain('"id"::text')
   expect(read({ sql: 'uuid', kind: 'scalar' })).toContain('"id"::text')
   expect(read({ sql: 'text', kind: 'scalar' })).not.toContain('::text')
-  expect(read({ sql: 'uuid', kind: 'array' })).not.toContain('::text')
+  expect(read({ sql: 'uuid', kind: 'array' })).toContain('"id"::text[]')
 })
 
 it('infers every type from the writer', () => {

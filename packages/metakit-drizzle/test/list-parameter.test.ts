@@ -78,9 +78,13 @@ interface Store {
   readonly close: () => unknown
 }
 
+/** Each database's text column folds case, which a comparison by code point does not. */
 const postgres = async (): Promise<Store> => {
   const db = await PGlite.create()
-  await db.exec('CREATE TABLE "t" ("id" int, "n" int8, "x" float8, "s" text, "b" boolean)')
+  await db.exec(
+    `CREATE COLLATION "folded" (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+     CREATE TABLE "t" ("id" int, "n" int8, "x" float8, "s" text COLLATE "folded", "b" boolean)`,
+  )
   for (const { id, n, x, s, b } of rows)
     await db.query('INSERT INTO "t" VALUES ($1, $2, $3, $4, $5)', [id, n, x, s, b])
   return {
@@ -92,7 +96,6 @@ const postgres = async (): Promise<Store> => {
   }
 }
 
-/** The text column folds case, which a comparison by code point does not. */
 const sqlite = async (): Promise<Store> => {
   const db = new DatabaseSync(':memory:')
   db.exec('CREATE TABLE "t" ("id" int, "n" int, "x" real, "s" text COLLATE NOCASE, "b" int)')
