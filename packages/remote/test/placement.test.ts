@@ -5,7 +5,7 @@
  */
 import { Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Entity as DomainEntity, Expr, Operators, Order } from 'foldkit-entity'
+import { Collation, Entity as DomainEntity, Expr, Operators, Order } from 'foldkit-entity'
 import { Surface } from 'foldkit-surface'
 import { describe, expect, it } from 'vitest'
 import {
@@ -122,6 +122,71 @@ describe('a row is placed between the edges a list has loaded', () => {
   })
 })
 
+describe('a row that reads the same as the one where its page met rows not loaded', () => {
+  const At = Schema.Struct({ id: Schema.String, at: Schema.DateFromString, rank: Schema.Int })
+  const Post = DomainEntity.define('Post', At)
+  const byAt = Query.define('ByAt', {}, () =>
+    Query.from(Post).pipe(
+      Query.orderBy(Order.asc(Post.fields.at, { collation: Collation.binary })),
+    ),
+  )
+  const byPlace = Query.define('ByPlace', {}, () =>
+    Query.from(Post).pipe(Query.orderBy(Order.asc(Post.fields.rank))),
+  )
+  const PostModel = Schema.Struct({ remote: Remote.Model })
+  const posts = Remote.make({
+    model: Surface.application({
+      Model: PostModel,
+      Message: defineMessageUnion({ ...Remote.messages }),
+    }).model.remote,
+    entities: [Post],
+    queries: [byAt, byPlace],
+  })
+  const same = { at: '2026-01-01T00:00:00.123Z', rank: 1 }
+  const held = [
+    { id: 'b', ...same },
+    { id: 'd', ...same },
+    { id: 'later', at: '2026-01-01T00:00:00.124Z', rank: 2 },
+  ]
+  const { entities } = posts.reduce(
+    { remote: Remote.initial },
+    {
+      _tag: 'ReadReceived',
+      requests: held.map(({ id }) => ({ entity: 'Post', id, fields: ['id', 'at', 'rank'] })),
+      result: {
+        settled: [],
+        entities: held.map(values => ({ entity: 'Post', id: values.id, values })),
+      },
+      now: 0,
+    },
+  ).remote
+  const edges = (id: string) => [{ key: entityKey('Post', id), ref: { entity: 'Post', id } }]
+  const placed = (body: typeof byAt.body, on: string, id: string, start: Boundary, end: Boundary) =>
+    placeIn(
+      entities,
+      { segments: [{ edges: edges(on), start, end }], stale: false, receivedAt: 0 },
+      body!,
+      {},
+      entityKey('Post', id),
+      Operators.kernel,
+    )
+
+  it('is not placed, where the server may keep more of the value than was read', () => {
+    // By id 'd' is after 'b'; its microseconds may put it before, in no page still to be read.
+    const tied = (id: string) =>
+      RowPlace.Unknown({
+        reason: `Post:${id} reads the same as the row where its page met rows not loaded`,
+      })
+    expect(placed(byAt.body, 'b', 'd', terminal, cursor)).toEqual(tied('d'))
+    expect(placed(byAt.body, 'd', 'b', cursor, terminal)).toEqual(tied('b'))
+  })
+
+  it('is outside where the value is all the server keeps, or another', () => {
+    expect(placed(byPlace.body, 'b', 'd', terminal, cursor)).toEqual(RowPlace.Outside())
+    expect(placed(byAt.body, 'b', 'later', terminal, cursor)).toEqual(RowPlace.Outside())
+  })
+})
+
 describe('a row past what a list has loaded is outside it', () => {
   it('after the last edge, when more rows follow', () => {
     expect(at(list(segment(['a', 'b', 'c'], terminal, cursor)), 'late')).toEqual(RowPlace.Outside())
@@ -138,6 +203,8 @@ describe('a row past what a list has loaded is outside it', () => {
   })
 
   it('not at all when it was where its page met rows not loaded, and moved', () => {
+    const moved = (id: string) =>
+      RowPlace.Unknown({ reason: `Project:${id} was where its page met rows not loaded` })
     // a began a page after rows not loaded, and b ended one before them: each
     // was the boundary, and its old keys are gone, so whether it moved past
     // that boundary cannot be told.
@@ -151,7 +218,7 @@ describe('a row past what a list has loaded is outside it', () => {
         'Project:a',
         Operators.kernel,
       ),
-    ).toMatchObject({ _tag: 'Unknown' })
+    ).toEqual(moved('a'))
     const last = storeOf([...rows.filter(([id]) => id !== 'c'), ['c', 25]])
     expect(
       placeIn(
@@ -162,7 +229,7 @@ describe('a row past what a list has loaded is outside it', () => {
         'Project:c',
         Operators.kernel,
       ),
-    ).toMatchObject({ _tag: 'Unknown' })
+    ).toEqual(moved('c'))
     // Any other row past a boundary is outside, as ever.
     expect(at(list(segment(['a', 'b'], terminal, cursor)), 'late')).toEqual(RowPlace.Outside())
   })

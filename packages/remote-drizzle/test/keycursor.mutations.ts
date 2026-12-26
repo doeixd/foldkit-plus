@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'if (!Array.isArray(parsed) || parsed.length !== terms) return CursorRead.Invalid()',
+        find: 'if (!Array.isArray(parsed) || parsed.length !== terms.length) return CursorRead.Invalid()',
         replace: 'if (!Array.isArray(parsed)) return CursorRead.Invalid()',
       },
     ],
@@ -51,9 +51,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: '      return Option.some(Number(value.$number))\n    }\n  }\n  return Option.none()',
-        replace:
-          '      return Option.some(Number(value.$number))\n    }\n  }\n  return Option.some(value)',
+        find: 'new Stored({ value: stored }))\n  }\n  return Option.none()',
+        replace: 'new Stored({ value: stored }))\n  }\n  return Option.some(value)',
       },
     ],
     tests,
@@ -129,8 +128,9 @@ export default [
     edits: [
       {
         file: '../src/cursor.ts',
-        find: 'keyNames(terms, base).map(([name]) => row[name])',
-        replace: 'terms.map(term => row[(term.key as { readonly name: string }).name])',
+        find: 'keyNames(terms, base).map(([name], index) =>',
+        replace:
+          'terms.map(({ key }, index, _all, name = (key as { readonly name: string }).name) =>',
       },
     ],
     tests,

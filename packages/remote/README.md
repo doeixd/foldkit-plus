@@ -2164,7 +2164,10 @@ the store the answer left:
   loaded is left out of it (and out of what showed it), for the next page. A
   row that was itself where a page met rows not loaded (the last before a
   cursor, the first after one) cannot be told to have moved past it, its old
-  values being gone, so it invalidates the list instead;
+  values being gone, so it invalidates the list instead. So does a row that
+  reads the same as that one in every field the order names, where the server
+  may hold more than was read (a decoded field such as a date, a number that is
+  not an `Int`): which side of the cursor it falls on is the server's to say;
 - anything else invalidates it, and its read entry fetches it again: a row the
   client cannot judge (it lacks a field the body reads), an order it cannot
   place (text with no declared collation, the server's own), or a row an

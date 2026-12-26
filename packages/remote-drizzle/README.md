@@ -1023,6 +1023,17 @@ cursor the last one ended on, `after: page.end.cursor`. A bare id is refused:
 any text may be a row's id, that of another reader's cursor too. A relation's cursor is likewise
 the whole key of its last ref (`Comment:c1`), never the id alone.
 
+A cursor holds what the row holds, which can be more than you read of it. A
+Postgres `timestamp` keeps microseconds and a JavaScript `Date` milliseconds; a
+`numeric` or a wide `bigint` has digits a number drops. So dates, times and
+numbers go into the cursor as the database writes them, whatever the session's
+`TimeZone`, `DateStyle` or `extra_float_digits`, and are compared as the
+column's own type, which leaves the order its index. A cursor whose value the
+column cannot hold is refused before the database is asked. Two kinds of order
+are carried as your driver reads them, with no such check: SQL of your own, and
+a Postgres type outside numbers, text, booleans, enums, uuids, dates and times
+(`interval`, `inet`).
+
 A key cursor carries those values to the client as they are stored. Ordering
 already tells a reader how rows compare by a field; the cursor tells them the
 value at each page's end. So an order by a field the source does not serve is

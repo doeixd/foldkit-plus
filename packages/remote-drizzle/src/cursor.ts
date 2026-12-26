@@ -34,6 +34,7 @@ import {
 import { Data, Match, Option } from 'effect'
 import type { Collation } from 'foldkit-entity'
 import { isPostgresColumn } from './dialect.js'
+import { keyForm, Stored, type KeyForm } from './keyForm.js'
 
 export interface OrderTerm {
   /**
@@ -139,6 +140,17 @@ export const sortTerms = (
 
 export type Traversal = 'forward' | 'backward'
 
+/** How a term's key is carried: a column by its type, an expression as it is read. */
+const formOf = (term: OrderTerm): Option.Option<KeyForm> =>
+  is(term.key, Column) ? keyForm(term.key) : Option.none()
+
+/** A key's value as its column compares it; one it is not carried as is the column's own to encode. */
+const comparable = (term: OrderTerm, value: unknown): unknown =>
+  Option.getOrElse(
+    Option.flatMap(formOf(term), form => form.bind(value)),
+    () => value,
+  )
+
 /** `operator` over a key and a value: a column's value bound by its codec, an expression's as it is. */
 const keyed = (operator: typeof eq, key: AnyColumn | SQL, value: unknown): SQL =>
   // The arms are one call to two overloads, which a union of the two does not reach.
@@ -147,9 +159,10 @@ const keyed = (operator: typeof eq, key: AnyColumn | SQL, value: unknown): SQL =
 /** Equality under the term's collation, a null cursor value as `IS NULL`, not `= NULL`. */
 const cursorEquality = (term: OrderTerm, value: unknown): SQL => {
   if (value === null) return isNull(term.key)
+  const held = comparable(term, value)
   return Option.match(collated(term), {
-    onNone: () => keyed(eq, term.key, value),
-    onSome: ({ key, value: comparable }) => eq(key, comparable(value)),
+    onNone: () => keyed(eq, term.key, held),
+    onSome: ({ key, value: folded }) => eq(key, folded(held)),
   })
 }
 
@@ -166,10 +179,10 @@ const cursorCompare = (term: OrderTerm, value: unknown, traversal: Traversal): S
   // After the cursor, forward; before it, backward.
   if (value === null) return forward === last ? sql`false` : isNotNull(key)
   const after = (term.direction === 'asc') === forward
+  const held = comparable(term, value)
   const beyond = Option.match(collated(term), {
-    onNone: () => keyed(after ? gt : lt, key, value),
-    onSome: ({ key, value: comparable }) =>
-      after ? gt(key, comparable(value)) : lt(key, comparable(value)),
+    onNone: () => keyed(after ? gt : lt, key, held),
+    onSome: ({ key, value: folded }) => (after ? gt(key, folded(held)) : lt(key, folded(held))),
   })
   return forward === last ? or(beyond, isNull(key))! : beyond
 }
@@ -230,7 +243,8 @@ export const orderByTerms = (
 /**
  * The name each term's key is read under: one a `base` column already
  * selected, or an alias of its own (`key0`, `key1`, …). A column held once is
- * selected once, so the id tie-break does not list `id` a second time.
+ * selected once, so the id tie-break does not list `id` a second time. One
+ * whose value the driver reads less of is selected in a form of its own.
  */
 const keyNames = (
   terms: readonly OrderTerm[],
@@ -238,6 +252,11 @@ const keyNames = (
 ): ReadonlyArray<readonly [name: string, key: AnyColumn | SQL]> => {
   const held: Array<readonly [string, AnyColumn | SQL]> = Object.entries(base)
   return terms.map((term, index) => {
+    const exact = Option.flatMap(formOf(term), ({ select }) => select)
+    if (Option.isSome(exact)) {
+      const first = terms.findIndex(({ key }) => key === term.key)
+      return [`key${first}`, exact.value]
+    }
     const same = held.find(([, key]) => key === term.key)
     if (same !== undefined) return same
     const named = [`key${index}`, term.key] as const
@@ -262,7 +281,13 @@ export const keysOf = (
   terms: readonly OrderTerm[],
   row: Readonly<Record<string, unknown>>,
   base: Readonly<Record<string, AnyColumn | SQL>> = {},
-): ReadonlyArray<unknown> => keyNames(terms, base).map(([name]) => row[name])
+): ReadonlyArray<unknown> =>
+  keyNames(terms, base).map(([name], index) =>
+    Option.match(formOf(terms[index]!), {
+      onNone: () => row[name],
+      onSome: ({ carried }) => carried(row[name]),
+    }),
+  )
 
 /** What marks a cursor holding key values, apart from an id from before them. */
 const KEYED = 'k:'
@@ -284,6 +309,7 @@ const encodeKey = (value: unknown): Option.Option<unknown> => {
   }
   if (value instanceof Date) return Option.some({ $date: value.toISOString() })
   if (typeof value === 'bigint') return Option.some({ $bigint: value.toString() })
+  if (value instanceof Stored) return Option.map(encodeKey(value.value), $stored => ({ $stored }))
   return Option.none()
 }
 
@@ -302,6 +328,8 @@ const decodeKey = (value: unknown): Option.Option<unknown> => {
     if ('$number' in value && typeof value.$number === 'string' && nonFinite.has(value.$number)) {
       return Option.some(Number(value.$number))
     }
+    if ('$stored' in value)
+      return Option.map(decodeKey(value.$stored), stored => new Stored({ value: stored }))
   }
   return Option.none()
 }
@@ -332,11 +360,11 @@ export const CursorRead = Data.taggedEnum<CursorRead>()
 /**
  * What a cursor says: the key values a keyed one holds, checked against the
  * order it pages (a client sends it, so nothing is trusted that is not one of
- * these values), or the id an `idCursor` names. A cursor says which it is, so
+ * these values, and one its column can hold), or the id an `idCursor` names. A cursor says which it is, so
  * it reads one way whatever ids the table holds: a bare id is neither, and is
  * refused, since any text may be a row's id.
  */
-export const readCursor = (cursor: string, terms: number): CursorRead => {
+export const readCursor = (cursor: string, terms: ReadonlyArray<OrderTerm>): CursorRead => {
   if (!cursor.startsWith(KEYED)) return CursorRead.Invalid()
   let parsed: unknown
   try {
@@ -353,8 +381,19 @@ export const readCursor = (cursor: string, terms: number): CursorRead => {
     typeof parsed.id === 'string'
   )
     return CursorRead.Id({ id: parsed.id })
-  if (!Array.isArray(parsed) || parsed.length !== terms) return CursorRead.Invalid()
-  return Option.match(Option.all(parsed.map(decodeKey)), {
+  if (!Array.isArray(parsed) || parsed.length !== terms.length) return CursorRead.Invalid()
+  const held = parsed.map((each, index) =>
+    Option.filter(
+      decodeKey(each),
+      value =>
+        value === null ||
+        Option.match(formOf(terms[index]!), {
+          onNone: () => true,
+          onSome: ({ bind }) => Option.isSome(bind(value)),
+        }),
+    ),
+  )
+  return Option.match(Option.all(held), {
     onNone: () => CursorRead.Invalid(),
     onSome: values => CursorRead.Keys({ values }),
   })

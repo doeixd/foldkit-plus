@@ -648,7 +648,8 @@ the change placed in its pages with no request: a row that stops matching
 leaves, one that joins (by its filter, new to the client, or from past a
 `Cursor`) or moves goes where the body's order puts it among the
 loaded rows, or out of them when it sorts past a `Cursor` (a row that was
-itself the edge beside that `Cursor` cannot be told, and invalidates). What
+itself the edge beside that `Cursor` cannot be told, and invalidates; so does one that
+ties with it by a date or a number that is not an `Int`, which the server may hold more of). What
 cannot be placed is invalidated, restarting any read of it in flight, so its read entry
 refetches it. A body's primitive operators run on the client by
 `Remote.make({ operators })` (`Operators.kernel` by default; a domain bound by hand

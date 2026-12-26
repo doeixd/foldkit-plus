@@ -124,6 +124,7 @@ import {
   CursorRead,
   type OrderTerm,
 } from './cursor.js'
+import { canHoldId } from './keyForm.js'
 import {
   DrizzleDatabase,
   drizzleWrites,
@@ -808,7 +809,9 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
             let keyset: SQL | undefined
             if (shape.cursor !== undefined) {
-              const at = cursorId(relation.entity.name, shape.cursor)
+              const at = Option.filter(cursorId(relation.entity.name, shape.cursor), id =>
+                canHoldId(targetId, id),
+              )
               if (Option.isNone(at))
                 return yield* RemoteServer.tell(
                   `Relation "${field}" cursor is not the key of a "${relation.entity.name}" ref`,
@@ -1190,14 +1193,16 @@ export const query = <P = unknown, Input = unknown>(
               rows => Option.map(Option.fromUndefinedOr(rows[0]), row => keysOf(orderBy, row)),
             )
           const gone = RemoteServer.tell('The query cursor no longer resolves to a row')
-          const values = yield* CursorRead.$match(readCursor(cursor, orderBy.length), {
+          const values = yield* CursorRead.$match(readCursor(cursor, orderBy), {
             // Values where none was minted are a guess at what the order hides.
             Keys: ({ values }) => (byId ? Effect.fail(unminted) : Effect.succeed(values)),
             Id: ({ id: cursorId }) =>
-              Effect.flatMap(
-                keysAt(cursorId),
-                Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
-              ),
+              canHoldId(id, cursorId)
+                ? Effect.flatMap(
+                    keysAt(cursorId),
+                    Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
+                  )
+                : Effect.fail(unminted),
             Invalid: () => Effect.fail(unminted),
           })
           const predicate = keysetWhere(orderBy, values, shape.traversal)
