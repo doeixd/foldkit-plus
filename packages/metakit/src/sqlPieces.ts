@@ -20,7 +20,7 @@ export const sqlTargetId = 'sql'
  * could change a statement's text: a stored statement is keyed by it
  * (`sqlStoredCompile.ts`).
  */
-export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 23 }
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 24 }
 
 /** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
 export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>
@@ -56,7 +56,7 @@ export type SqlPiece = Data.TaggedEnum<{
    * relations.
    */
   Rows: {
-    readonly fold: RelatedFold
+    readonly fold: RelatedAnswer
     readonly relation: Node.RelationRef
     readonly of: ReadonlyArray<string>
     readonly ofDepth: 'root' | number
@@ -72,6 +72,15 @@ export type RelatedFold = Extract<
   Node.RowsFold,
   'any' | 'every' | 'count' | 'countDistinct' | 'sum' | 'min' | 'max' | 'reduce' | 'the'
 >
+
+/**
+ * What a `Rows` piece answers: a fold, or the highest `status` of the rows,
+ * which is 0 over none (`quantifiedAnswer`). Every one is null where there is
+ * no row for the others to point at, and only a renderer that reaches it
+ * through a link knows that: a caller names each answer it expects and leaves
+ * null to be null, since an `ELSE` or a `COALESCE` would take it for one.
+ */
+export type RelatedAnswer = RelatedFold | 'status'
 
 const relatedFolds: ReadonlySet<string> = new Set<RelatedFold>([
   'any',
@@ -200,7 +209,7 @@ export const rowsPiece = ({
   ...spec
 }: {
   readonly node: Node.Rows
-  readonly fold: RelatedFold
+  readonly fold: RelatedAnswer
   readonly relation: Node.RelationRef
   readonly of: ReadonlyArray<string>
   readonly ofDepth: 'root' | number

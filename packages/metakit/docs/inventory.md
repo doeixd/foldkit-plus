@@ -892,6 +892,7 @@ Entry source [src/sql.ts](../src/sql.ts).
 | Export | Layer | What it adds beyond existing primitives | Who uses it | Holds run-time state | Could be derived |
 | --- | --- | --- | --- | --- | --- |
 | `ColumnName` | Adapters and tooling | customizes path-to-column rendering | 0 | No | Yes, callback from path segments to SQL text |
+| `RelatedAnswer` | Adapters and tooling | names what a `Rows` piece answers: a related fold, or the highest status of the rows | 0 | No | Yes, RelatedFold and `status` |
 | `RelatedFold` | Adapters and tooling | names row folds that the SQL reader supports for relations | 0 | No | Yes, subset of Node.RowsFold |
 | `RelationTable` | Adapters and tooling | maps a relation to an SQL table and join columns | 0 | No | No, caller-supplied database mapping |
 | `RelationTables` | Adapters and tooling | pairs each Relation with its SQL mapping | 0 | No | Yes, list of [Relation, RelationTable] pairs |

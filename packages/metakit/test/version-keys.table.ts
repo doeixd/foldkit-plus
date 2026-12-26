@@ -4038,6 +4038,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The claims table gains the refusals that stop a refinement, which only the prover asks for. No answer of the checker changes.',
       },
+      {
+        version: '2,2 2 24',
+        hash: 'dc2b68f4623a0340d1e3de729aa27be61b5716b7920359912c26a9461cab5015',
+      },
     ],
   },
   {

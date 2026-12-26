@@ -130,8 +130,11 @@ type RelatedRows = Result.Result.Success<ReturnType<typeof relatedRows>>
 export const numericFold = (fold: Node.RowsFold): boolean =>
   fold === 'sum' || fold === 'min' || fold === 'max'
 
-/** A decisive test wins over refusal, and refusal wins over every other test. */
-export const quantifiedStatus = (
+/**
+ * What the rows make of an `any` or an `every`: 2 where one decides it, else
+ * 1 where one refuses, else 0, which is what no rows make of it too.
+ */
+const quantifiedStatus = (
   dialect: SqlDialect,
   related: RelatedRows,
   check: Sql,
@@ -140,10 +143,33 @@ export const quantifiedStatus = (
   const obs = related.fold === 'any' ? sqlIsTrue(dialect, test) : sqlIsNotTrue(dialect, test)
   return rowsPiece({
     ...related,
-    fold: 'max',
+    fold: 'status',
     where: Option.none(),
     value: Option.some(q`(CASE WHEN ${check} THEN 1 WHEN ${obs} THEN 2 ELSE 0 END)`),
   })
+}
+
+/** Whether an `any` or an `every` is refused, where `check` says that a row refuses `test`. */
+export const quantifiedRefusal = (
+  dialect: SqlDialect,
+  related: RelatedRows,
+  check: Sql,
+  test: Sql,
+): Sql => q`(${quantifiedStatus(dialect, related, check, test)} = 1)`
+
+/**
+ * What an `any` or an `every` answers, null where it is refused. No status
+ * is taken for another: it is null where there is no row to ask of, and so is
+ * the answer.
+ */
+export const quantifiedAnswer = (
+  dialect: SqlDialect,
+  related: RelatedRows,
+  check: Sql,
+  test: Sql,
+): Sql => {
+  const decided = related.fold === 'any'
+  return q`(CASE ${quantifiedStatus(dialect, related, check, test)} WHEN 0 THEN ${sqlBool(dialect, !decided)} WHEN 1 THEN NULL WHEN 2 THEN ${sqlBool(dialect, decided)} END)`
 }
 
 export const anyBodyRefusal = (

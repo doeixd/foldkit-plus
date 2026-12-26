@@ -2345,6 +2345,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ColumnName` | type |
 | `KeyedSqlTable` | interface |
 | `PartialCheck` | interface |
+| `RelatedAnswer` | type |
 | `RelatedFold` | type |
 | `RelationTable` | interface |
 | `RelationTables` | type |

@@ -14,7 +14,7 @@ import {
   refuseAbsorbed,
   sameKind,
 } from './sqlOperandKinds.js'
-import { anyBodyRefusal, numericFold, quantifiedStatus, relatedRows } from './sqlRelatedRows.js'
+import { anyBodyRefusal, numericFold, quantifiedRefusal, relatedRows } from './sqlRelatedRows.js'
 import {
   Sql,
   type Lowered,
@@ -494,7 +494,7 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
     return Option.some(
       where.value.length === 0
         ? Sql.empty
-        : q`(${quantifiedStatus(ctx.dialect, related.success, where.value, test.success)} = 1)`,
+        : quantifiedRefusal(ctx.dialect, related.success, where.value, test.success),
     )
   }
   const body = anyBodyRefusal(ctx.dialect, related.success, where.value, value.value, test.success)

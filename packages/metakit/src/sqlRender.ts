@@ -20,7 +20,7 @@ import {
   sqlIsBoolText,
   unsupported,
   type ParameterCast,
-  type RelatedFold,
+  type RelatedAnswer,
   type Sql,
   type SqlDialect,
   type SqlPiece,
@@ -350,12 +350,12 @@ export const reduceAggregate = <S>(
  * A correlated subquery over the related rows, in a renderer's form of SQL:
  * `from` is their table, `matches` says a row points at the row asked of,
  * and an element passes only where `where` is true. Over none that passes,
- * `count` and `sum` are 0, `min` and `max` null, `any` false and `every` true.
+ * `count`, `sum` and `status` are 0, `min` and `max` null, `any` false and `every` true.
  * A sum is held to safe integers and the safe range as evaluation holds it,
  * and `min` and `max` to finite values.
  */
 export const relatedSubquery = <S>(
-  fold: RelatedFold,
+  fold: RelatedAnswer,
   parts: {
     readonly dialect: SqlDialect
     readonly from: S
@@ -455,6 +455,15 @@ export const relatedSubquery = <S>(
           text(' AS "__sum")'),
         ])
       })
+    case 'status':
+      // Under "v", since an aggregate over the outer row's columns alone is the outer query's.
+      return ofValue(value =>
+        join([
+          text('(SELECT COALESCE(MAX("v"), 0) FROM '),
+          select('', [value], ' AS "v"'),
+          text(' AS "__status")'),
+        ]),
+      )
     case 'min':
     case 'max': {
       const extremum =

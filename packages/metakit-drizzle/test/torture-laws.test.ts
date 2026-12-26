@@ -6,6 +6,8 @@
  * - `p and true`, `p or false` and `not not p` keep the rows `p` keeps;
  * - each aggregate over a part is what `evaluate` gives of its rows, and the
  *   counts and sums of the parts add up to the whole's;
+ * - a fold over the rows of a row a link reaches is what evaluation gives of
+ *   them, and null where the link reaches no row, under every question of it;
  * - no text a term holds or is given is written into its statement;
  * - a chain of one operation, however deep, is answered or refused by name.
  *
@@ -23,6 +25,7 @@ import * as Sql from '@doeixd/metakit/sql'
 import { dialects, shown, shrink } from '../../metakit/test/support/sqlStress.js'
 import * as Drizzle from '../src/index.js'
 import { drizzleQuery } from './support/drizzleQuery.js'
+import { envs, reachedSql, reachedTables, reachedTerms, userIds } from './support/reachedRows.js'
 import {
   ROW,
   build,
@@ -276,6 +279,60 @@ describe.each(dialects)('%s', dialect => {
     for (const fold of folds) expect(counts.of(fold), fold).toBeGreaterThan(TABLES)
     expect(counts.of('added up')).toBeGreaterThan(TABLES / 4)
   }, 600_000)
+
+  it('a fold over the rows of a row a link reaches answers as evaluation does, and null where it reaches none', async () => {
+    await db.exec(reachedTables(dialect))
+    const seen = tally()
+    const declined = tally()
+    const found: Array<string> = []
+    // A boolean is 1 or 0 on SQLite, and a sum a text of digits on Postgres.
+    const flat = (value: unknown) => {
+      const number = value === null ? Number.NaN : Number(value)
+      return Number.isNaN(number) ? value : number
+    }
+    const held = (name: string, want: unknown, got: Result.Result<unknown, string>) => {
+      const said = shown(Result.getOrElse(got, why => why))
+      if (said !== shown(want)) found.push(`${name}: evaluation ${shown(want)}, database ${said}`)
+    }
+    for (const [name, term] of reachedTerms) {
+      const value = reachedSql(term, dialect, 'value')
+      const truth = reachedSql(term, dialect, 'truth')
+      if (Result.isFailure(value) || Result.isFailure(truth)) {
+        declined.add(reasonOf(Result.isFailure(value) ? value.failure : name))
+        continue
+      }
+      seen.add('lowered')
+      const said = envs.map(env => Expr.evalResult(term, env))
+      for (const each of said) seen.add(Result.isFailure(each) ? 'refused' : 'answered')
+      const wanted = said.map(each => Result.getOrElse(each, () => null))
+      const values = await db.run(`SELECT "id", ${value.success} AS "v" FROM "users"`)
+      held(
+        name,
+        wanted.map(flat),
+        Result.map(values, rows =>
+          userIds.map(id => flat(rows.find(each => each['id'] === id)?.['v'])),
+        ),
+      )
+      if (!wanted.some(each => typeof each === 'boolean')) continue
+      const kept = await db.run(`SELECT "id" FROM "users" WHERE ${truth.success}`)
+      held(
+        `where ${name}`,
+        userIds.filter((_, at) => wanted[at] === true),
+        Result.map(kept, rows => userIds.filter(id => rows.some(each => each['id'] === id))),
+      )
+    }
+    reportCounts({
+      file: 'laws, reached',
+      dialect,
+      counts: seen.all(),
+      declined: declined.all(),
+    })
+    expect(
+      found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 12).join('\n')}`,
+    ).toBe('')
+    expect(seen.of('lowered')).toBeGreaterThan(200)
+    expect(seen.of('refused')).toBeGreaterThan(100)
+  }, 120_000)
 
   it('no text a term holds or is given is written into its statement', () => {
     const draw = seeded(SEED + 63)

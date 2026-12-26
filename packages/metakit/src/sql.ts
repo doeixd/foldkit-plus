@@ -44,6 +44,7 @@ import { ownTransition } from './transitionMade.js'
 export {
   lowerNode,
   sqlOps,
+  type RelatedAnswer,
   type RelatedFold,
   type Sql,
   type SqlContext,

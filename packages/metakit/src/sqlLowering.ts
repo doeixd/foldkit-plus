@@ -59,7 +59,7 @@ import {
   refuseAbsorbed,
   type CheckedNode,
 } from './sqlOperandKinds.js'
-import { relatedRows, numericFold, quantifiedStatus, anyBodyRefusal } from './sqlRelatedRows.js'
+import { relatedRows, numericFold, quantifiedAnswer, anyBodyRefusal } from './sqlRelatedRows.js'
 import {
   combineChecks,
   guardOperands,
@@ -72,6 +72,7 @@ import { internalOps } from './sqlOperators.js'
 
 export {
   literal,
+  type RelatedAnswer,
   type RelatedFold,
   type Sql,
   type SqlContext,
@@ -723,13 +724,7 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   if (Result.isFailure(where)) return Result.fail(where.failure)
   const test = Option.getOrElse(where.success, () => Sql.empty)
   if (quantified && whereCheck.success.length > 0) {
-    const status = quantifiedStatus(ctx.dialect, related, whereCheck.success, test)
-    const decisive = related.fold === 'any'
-    const t = sqlBool(ctx.dialect, true)
-    const f = sqlBool(ctx.dialect, false)
-    return Result.succeed(
-      q`(CASE ${status} WHEN 1 THEN NULL WHEN 2 THEN ${decisive ? t : f} ELSE ${decisive ? f : t} END)`,
-    )
+    return Result.succeed(quantifiedAnswer(ctx.dialect, related, whereCheck.success, test))
   }
   return Result.flatMap(lowerPart(rows.value, 'value', valueCheck.success), rawValue => {
     const normalizedValue: Result.Result<
