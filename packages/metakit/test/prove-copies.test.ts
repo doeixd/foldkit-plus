@@ -45,6 +45,7 @@ const load = async () => {
     invariant,
     policy,
     checkInvariant: Abstract.checkInvariant,
+    facts: Abstract.facts(Ledger),
     Ledger,
     doubled,
     // No operator: only the node itself can say which copy made it.
@@ -91,6 +92,17 @@ it('refuses a Schema and a claim another copy made, and says that a second copy 
   for (const ask of asked)
     await expect(Effect.runPromise(Effect.suspend(ask))).rejects.toThrow(NAMED)
   expect(() => second.checkInvariant(second.Ledger, first.always)).toThrow(NAMED)
+  // A fact source takes the node itself, and a literal reaches no reader that asks who made it.
+  const { facts } = second
+  const foreign = first.always.node
+  for (const ask of [
+    () => facts.decide(foreign),
+    () => facts.constant?.(foreign),
+    () => facts.matchCase?.(foreign, ['a']),
+    () => facts.narrow?.(foreign, true),
+  ])
+    expect(ask).toThrow(NAMED)
+  expect(facts.decide(second.always.node)).toMatchObject({ _tag: 'True' })
   expect(await Effect.runPromise(second.invariant(second.Ledger, second.always))).toMatchObject({
     _tag: 'True',
   })

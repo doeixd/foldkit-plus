@@ -3,7 +3,6 @@ import { Match, Option } from 'effect'
 import { EMPTY_FOREIGN } from '../implementationTable.js'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
-import { ownNode } from '../nodeTree.js'
 import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import * as Verdict from '../verdict.js'
@@ -132,7 +131,7 @@ export class AbstractState {
         this.termNodes.set(id, Node.Path({ segments: info.segments, ast: Option.none() }))
       }
     }
-    for (const node of nodes) this.collectTerms(ownNode(node))
+    for (const node of nodes) this.collectTerms(node)
     this.zone = Zone.make(this.varIndex.size)
     for (const [key, info] of fields) {
       const id = this.varIndex.get(key)

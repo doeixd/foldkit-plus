@@ -8,6 +8,7 @@
 import { Match, Option, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { ownNode } from '../nodeTree.js'
 import { assumedNodes, checkedOption, givenOption, orThrow } from '../optionReads.js'
 import { descriptorOf, hasOwn, protoOf, objectProto } from '../platform.js'
 import { hasNul } from '../portable.js'
@@ -144,6 +145,9 @@ const allPathsKnown = (node: Node.Node, fields: ReadonlyMap<string, FieldInfo>):
       Option.match(otherwise, { onNone: () => true, onSome: arm => allPathsKnown(arm, fields) }),
   })
 
+/** A node a fact source is asked about: it takes the node and not its term, so it asks who made it. */
+const askedAbout = (node: Node.Node): Node.Node => normalize(ownNode(node))
+
 const buildFactSource = <Env>(
   fields: ReadonlyMap<string, FieldInfo>,
   assumptions: ReadonlyArray<Expr.Assumption>,
@@ -179,7 +183,7 @@ const buildFactSource = <Env>(
     evidence: Verdict.Proved('zone'),
     assumptions,
     decide: node => {
-      const norm = normalize(node)
+      const norm = askedAbout(node)
       const state = stateFor(norm)
       // `FactSource.decide`'s `False` is universal ("false in every admitted environment"),
       // not existential ("a counterexample exists"), so a larger over-approximating state
@@ -187,7 +191,7 @@ const buildFactSource = <Env>(
       return state.entails(norm)
     },
     matchCase: (on, cases) => {
-      const norm = normalize(on)
+      const norm = askedAbout(on)
       const state = stateFor(norm)
       if (!state.propagate()) return Option.none()
       if (Node.$is('Path')(norm) && state.nullFacts.get(state.presenceKey(norm)) === true) {
@@ -235,7 +239,7 @@ const buildFactSource = <Env>(
       return Option.none()
     },
     constant: node => {
-      const norm = normalize(node)
+      const norm = askedAbout(node)
       const state = stateFor(norm)
       if (!state.propagate()) return Option.none()
       if (state.hasValue(norm)) {
@@ -287,11 +291,9 @@ const buildFactSource = <Env>(
       return Option.none()
     },
     narrow: (cond, truth) => {
+      const node = askedAbout(cond)
       if (!allPathsKnown(cond, fields)) return self
-      return buildFactSource(fields, assumptions, hypotheses, [
-        ...narrowed,
-        { node: normalize(cond), truth },
-      ])
+      return buildFactSource(fields, assumptions, hypotheses, [...narrowed, { node, truth }])
     },
     withSlice: (at, schema) => {
       for (const info of fields.values()) {

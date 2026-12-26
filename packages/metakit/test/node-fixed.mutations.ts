@@ -24,10 +24,10 @@ export default [
     ['packages/metakit/test/cross-copy.test.ts'],
   ),
   mutation(
-    'the checker reads a node of another copy',
-    '../src/abstract/state.ts',
-    'this.collectTerms(ownNode(node))',
-    'this.collectTerms(node)',
+    'a fact source reads a node of another copy',
+    '../src/abstract/factSource.ts',
+    'normalize(ownNode(node))',
+    'normalize(node)',
     copies,
   ),
   mutation(

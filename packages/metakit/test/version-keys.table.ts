@@ -2082,6 +2082,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
       },
+      {
+        version: '+prove@32 1',
+        hash: 'b6e6e6015a2b623c5f1d75310375af3551cdc901c1991bd34a0e44bcb3d8f553',
+        unchanged:
+          'A source of facts asks who made the node it is given where it takes it, and the state it builds no longer asks. Every node the prover gives is one this copy made.',
+      },
     ],
   },
   {
@@ -3946,6 +3952,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f5f2cbd25d29e57151984a95808d7e6828309c36fdce07b7394e1c0c286e1730',
         unchanged:
           'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
+      },
+      {
+        version: '2,2 2 21',
+        hash: 'e0ce575c207ecdc9da844bb0f84da57571d363cfa527445b5a8e2a1e63c7a23c',
+        unchanged:
+          'The passes ask the checker of nodes this copy made, which a source of facts now asks about where it takes them. Nothing they are answered changes.',
       },
     ],
   },
