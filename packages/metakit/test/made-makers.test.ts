@@ -28,6 +28,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   binder: ['nodeTree.ts'],
   term: ['carriedCopy.ts', 'ops/core.ts', 'passes/frontTerm.ts'],
   path: ['carriedCopy.ts', 'path.ts'],
+  'path-member': ['path.ts'],
   op: ['operationDefine.ts', 'ops/coreOp.ts'],
   fold: ['foldMade.ts'],
   field: ['fieldHold.ts'],

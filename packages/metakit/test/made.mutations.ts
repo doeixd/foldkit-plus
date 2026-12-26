@@ -23,8 +23,8 @@ export default [
       { file: '../src/made.ts', find: 'this.#kind = kind', replace: 'this.kind = kind' },
       {
         file: '../src/made.ts',
-        find: '#kind in value ? value.#kind',
-        replace: "'kind' in value ? (value as Stamp).kind",
+        find: '#kind in value\n      ? value.#kind',
+        replace: "'kind' in value\n      ? (value as Stamp).kind",
       },
     ],
     tests,

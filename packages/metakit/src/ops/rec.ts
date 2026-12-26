@@ -39,7 +39,6 @@ const nullLit: Node.Node = Node.Lit({ value: null })
 type ExactKeys<F, Allowed> = { readonly [K in Exclude<keyof F, keyof Allowed>]: never }
 type Simplify<T> = { [K in keyof T]: T[K] } & {}
 type FieldKeyOf<E, F> = F extends Path.Field<E, infer K> ? K : never
-type AnyFieldOf<E> = Path.Fields<E>[keyof Path.Fields<E>]
 
 /** Fields accepted by `Rec.make`: an `ExprInput` per field, omitting `_tag` when it is a single literal. */
 export type MakeFields<M> = {
@@ -343,7 +342,7 @@ const projectRecord = (
 
 /** Project selected fields from a record (`Schema.mapFields(Struct.pick(...))`). */
 export const pick: {
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): (
     record: Expr<Env, R>,
@@ -351,7 +350,7 @@ export const pick: {
     Env,
     Pick<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): Expr<
@@ -371,7 +370,7 @@ export const pick: {
 
 /** Drop selected fields from a record (`Schema.mapFields(Struct.omit(...))`). */
 export const omit: {
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): (
     record: Expr<Env, R>,
@@ -379,7 +378,7 @@ export const omit: {
     Env,
     Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): Expr<

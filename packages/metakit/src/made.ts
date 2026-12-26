@@ -10,12 +10,13 @@
  * and a proxy have none. A thing carries it from the moment it is made, so
  * making one costs no entry in a table.
  */
-import { freeze } from './platform.js'
+import { freeze, isArray } from './platform.js'
 
 /** The kinds of thing a record names; a part of one kind is no proof of another. */
 export type MadeKind =
   | 'term'
   | 'path'
+  | 'path-member'
   | 'node'
   | 'opaque-result'
   | 'binder'
@@ -57,7 +58,10 @@ class Stamp extends Handed {
     this.#kind = kind
   }
   static kindOf(value: unknown): MadeKind | undefined {
-    return typeof value === 'object' && value !== null && #kind in value ? value.#kind : undefined
+    return ((typeof value === 'object' && value !== null) || typeof value === 'function') &&
+      #kind in value
+      ? value.#kind
+      : undefined
   }
 }
 
@@ -94,6 +98,22 @@ export type Authentic<T> = T & Mark
 /** Whether this copy made `value` as a `kind`. The mark is in the type alone: the record is what is asked. */
 export const isAuthentic = <T>(kind: MadeKind, value: T): value is T & Authentic<T> =>
   madeAs(value) === kind
+
+/** Whether `value` is what a path has under a name of its own (`node`, `segments`), and no field's. */
+export const isPathMember = (value: unknown): boolean => {
+  const kind = madeAs(value)
+  return kind === 'path-member' || kind === 'node'
+}
+
+/** The name a path has `value`, a member of its own (`isPathMember`), under. */
+export const pathMemberName = (value: unknown): string =>
+  typeof value === 'function'
+    ? value.name
+    : isArray(value)
+      ? 'segments'
+      : madeAs(value) === 'node'
+        ? 'node'
+        : 'ast'
 
 /** `value`, once it is found to be one this copy made as a `kind`; throws `refused` where it is not. */
 export const authentic = <T extends object>(

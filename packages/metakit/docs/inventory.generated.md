@@ -2104,6 +2104,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | Export | Kind |
 | --- | --- |
 | `Accessor` | type |
+| `AnyFieldOf` | type |
 | `AnyPath` | type |
 | `EVERY` | const |
 | `Element` | interface |
@@ -2115,6 +2116,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `HeldList` | interface |
 | `HeldListId` | const |
 | `KEYED_ANNOTATION_KEY` | const |
+| `OfNoPath` | type |
+| `OwnSegments` | interface |
 | `Path` | interface |
 | `PathAccessor` | type |
 | `PathTypeId` | const |
@@ -2126,6 +2129,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SetListInfo` | interface |
 | `StatePath` | type |
 | `accessor` | const |
+| `at` | function |
 | `child` | const |
 | `compose` | function |
 | `declaredFields` | const |

@@ -22,7 +22,6 @@ import {
 } from './recSchema.js'
 
 type FieldKeyOf<E, F> = F extends Path.Field<E, infer K> ? K : never
-type AnyFieldOf<E> = Path.Fields<E>[keyof Path.Fields<E>]
 
 /**
  * `rec.get(record, fieldName)`: the value of `fieldName` on `record`, read as
@@ -49,7 +48,7 @@ export const getOp: Node.Op<'rec.get'> = /* @__PURE__ */ coreOp({
 
 /** Read a single field from a record expression (data-first or `.pipe`). */
 export const get: {
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     select: (record: Path.Fields<NonNullable<R>>) => F,
   ): (
     record: Expr<Env, R>,
@@ -57,7 +56,7 @@ export const get: {
     Env,
     Path.Read<NonNullable<R>[FieldKeyOf<NonNullable<R>, F>]> | (null extends R ? null : never)
   >
-  <Env, R extends object | null, F extends AnyFieldOf<NonNullable<R>>>(
+  <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => F,
   ): Expr<

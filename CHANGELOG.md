@@ -19,6 +19,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: a path's own names (`node`, `segments`, `ast`, `pipe`, `toString`, `toJSON`) are refused where a term takes a value. **Over a Schema with a field of such a name, `Arr.has(row.segments, row.tag)` compiled and searched the path's own names instead of the field.** Read the field with the new `Path.at(row, 'segments')`; the refusal gives the call. `row.pipe`, `row.toString` and `row.toJSON` are the path's own on a struct too, where they gave the field.
 - SQL for Postgres refuses two columns whose names share their first 63 bytes, which Postgres holds as one. `Sql.toKeyedTable` gave a statement that failed in the database, and other statements read one column for both. Rebuild cached statements for SQL lowering 16.
 - `@doeixd/metakit`: a read that carries no Schema gives one answer wherever it is put. **Lifting such a read under a typed place could change the answer of a term, and make two unequal values compare equal.** `Path.of()` opens every `Option` inside what it reads and gives a set as its list; put under a place with a Schema (`Expr.lift`, `Path.compose`, `Transition.lift`) it stopped doing so. What changes:
   - A lifted read of this kind converts, as it does on its own.

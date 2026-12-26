@@ -10,7 +10,7 @@
  * them. A term a caller writes holds none (`outside`, given by `literal`).
  */
 import { isPart, PARTIAL_LIST } from './loweredTable.js'
-import { isAuthentic } from './made.js'
+import { isAuthentic, isPathMember } from './made.js'
 import {
   descriptorOf,
   facts,
@@ -58,7 +58,11 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
   }
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value
   const list = isArray(value)
-  if (typeof value !== 'object' || !(list ? isPlainArray(value) : isPlainRecord(value))) {
+  if (
+    typeof value !== 'object' ||
+    !(list ? isPlainArray(value) : isPlainRecord(value)) ||
+    (outside !== undefined && isPathMember(value))
+  ) {
     if (outside !== undefined || list || typeof value === 'function') return refuse()
     return domain.instance(value, refuse)
   }

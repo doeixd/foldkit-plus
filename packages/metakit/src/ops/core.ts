@@ -5,7 +5,7 @@
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
 import { literalKey, termKey } from '../nodeKey.js'
-import { type Authentic, made } from '../made.js'
+import { type Authentic, isPathMember, made, pathMemberName } from '../made.js'
 import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
 import { nodeOf, claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
@@ -164,6 +164,12 @@ export const wrapOver = <Env, A>(
   return wrap(node, carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] })
 }
 
+/** Why what a path has under a name of its own is no value, and the call that reads the field meant. */
+const ownNotField = (value: unknown): string => {
+  const name = pathMemberName(value)
+  return `must not hold a path's own ${name}; read a field of that name with Path.at(path, '${name}')`
+}
+
 /**
  * Why a value outside MetaKit's value domain is refused, which no reader can
  * hold: `undefined` (it has no wire form, and readers disagree on it:
@@ -177,7 +183,9 @@ const outsideDomain = (value: unknown): string =>
     ? 'must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })'
     : claimsTerm(value)
       ? `must not hold ${NOT_MADE_HERE}`
-      : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
+      : isPathMember(value)
+        ? ownNotField(value)
+        : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideDomain)
@@ -198,7 +206,9 @@ type ScalarInput = Expr<never, unknown> | Scalar
 /** The node of an operand of an operator over scalars. */
 export const scalarNode = (input: ScalarInput): Node.Node => {
   refuseClaim(input)
-  return isExpr(input) ? input.node : scalar(input)
+  if (isExpr(input)) return input.node
+  if (isPathMember(input)) throw new Error(`[metakit] a literal ${ownNotField(input)}`)
+  return scalar(input)
 }
 
 /** `call` of an operator each of whose arguments is an expression or a scalar. */

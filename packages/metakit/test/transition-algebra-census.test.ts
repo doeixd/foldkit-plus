@@ -176,6 +176,7 @@ const makerNames = new Set(Object.values(MAKERS).flat())
 const OTHER_KINDS: ReadonlySet<string> = new Set([
   'term',
   'path',
+  'path-member',
   'node',
   'opaque-result',
   'binder',

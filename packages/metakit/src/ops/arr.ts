@@ -17,7 +17,7 @@ import * as Node from '../node.js'
 import type { KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
 import * as Path from '../path.js'
-import type { Expr, PathAccessor } from '../path.js'
+import type { Expr, PathAccessor, OfNoPath } from '../path.js'
 import * as Bool from './bool.js'
 import { joinBranches } from '../schemaJoin.js'
 import {
@@ -126,14 +126,14 @@ export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
  * `build` has returned, so no read of the element escapes its body. A body
  * holds no opaque term, so every reader sees all it asks.
  */
-export const bodyOf = (
+export const bodyOf = <E = unknown>(
   element: Option.Option<SchemaAST.AST>,
-  build: (each: Each<unknown>) => unknown,
+  build: (each: Each<E>) => unknown,
   name: string,
   binder: Node.Binder,
 ): Node.Node =>
   checkBody(
-    within(binder, element, name, each => toNode(build(each))),
+    within<Node.Node, E>(binder, element, name, each => toNode(build(each))),
     name,
   )
 
@@ -141,11 +141,11 @@ export const bodyOf = (
  * What `run` gives, handed the accessor of `binder`'s element, typed by
  * `element`, which refuses to be used once `run` has returned.
  */
-export const within = <A>(
+export const within = <A, E = unknown>(
   binder: Node.Binder,
   element: Option.Option<SchemaAST.AST>,
   name: string,
-  run: (each: Each<unknown>) => A,
+  run: (each: Each<E>) => A,
 ): A => {
   let open = true
   try {
@@ -245,7 +245,7 @@ const isDataFirst = (args: IArguments): boolean =>
 type InferredNull<N> = undefined extends N ? never : N
 
 /** A list's value: the list, or null. */
-type Items = ReadonlyArray<unknown> | null
+type Items = (ReadonlyArray<unknown> & OfNoPath) | null
 
 /** The element of a list's value `L`. */
 type ElementIn<L extends Items> = NonNullable<L>[number]

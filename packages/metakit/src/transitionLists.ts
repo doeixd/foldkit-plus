@@ -128,8 +128,8 @@ type KeyValue<State, Input, Supplied, E, K extends keyof E> = ExprInput<
 >
 
 /** The name of the key field `options` selects of the list's element: `id` where it selects none. */
-// Each is a Proxy over the element, so a field of it is read by name at run time.
-const eachField = (each: Each<unknown>, key: string): Each<unknown> => Reflect.get(each, key)
+const eachField = (each: Each<Readonly<Record<string, unknown>>>, key: string): Path.AnyPath =>
+  Path.at(each, key)
 
 type DeclaredValue<State, Input, Supplied, E, K> = ExprInput<
   TransitionEnv<State, Input, Supplied>,
@@ -268,7 +268,7 @@ const unequal = (left: Node.Node, right: Node.Node): Node.Node =>
 const removal = <State, Input, E, Supplied>(
   list: List<State, Input, Supplied, E>,
   name: string,
-  test: (each: Each<unknown>) => unknown,
+  test: (each: Each<Readonly<Record<string, unknown>>>) => unknown,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
   const binder = Node.binder()
   const passes = bodyOf(elementAst(list.node), test, `Transition.${name}`, binder)
@@ -330,7 +330,7 @@ export const removeWhere = <State, Input, E, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   test: Test<State, Input, Supplied, NoInfer<E>>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
-  removal(list, 'removeWhere', test as (each: Each<unknown>) => unknown)
+  removal(list, 'removeWhere', test as (each: Each<Readonly<Record<string, unknown>>>) => unknown)
 
 /** The entries `set` gives for the element `binder` holds: a field per key, each a body over the element. */
 const setOf = (

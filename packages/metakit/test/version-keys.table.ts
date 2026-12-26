@@ -580,6 +580,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a literal is copied as before; a frozen part is kept where it was copied, with the same value',
       },
+      {
+        version: '53',
+        hash: '8ef6e72652bc91ee316157223830568e1d2f792b7174dc6b5886111a0ef05203',
+        unchanged:
+          "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
+      },
     ],
   },
   {
@@ -1884,6 +1890,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@30 1',
         hash: '5144a239dc2859b37c306783191a04af159bfb7110517a4b6fc1e95fd120ef11',
+      },
+      {
+        version: '+prove@30 1',
+        hash: 'd96400d76cb51817489e3a1c3a94a0bcfd223900d6db551774eb728be856527f',
+        unchanged:
+          "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
       },
     ],
   },
@@ -3637,6 +3649,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 16',
         hash: '7a0d69b9e54f87b8eb24c8ce7c2f55569539d27f22ecd41a791e8bd6a4bc7597',
       },
+      {
+        version: '2,2 2 16',
+        hash: 'e1a13e24129c87f115f1ebb7e8035eeeb120b239f829e6270781b428e8a15cb4',
+        unchanged:
+          "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
+      },
     ],
   },
   {
@@ -4920,6 +4938,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fd640b55aa429779f2cd3a5ec9ddbea7746452191ccc66f24c307fb9d9dac223',
         unchanged:
           'a path says how it ends in `forms.terminal` where a missing list said it, and the table of held kinds is read from `heldKind.ts`: no check of a write is built from either, so the pass gives what it gave',
+      },
+      {
+        version: '2',
+        hash: '825da94aa639cedea4e92024ae7bcb3dd5bd3ad35b8915e687fdf8fc65976bfc',
+        unchanged:
+          "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
       },
     ],
   },

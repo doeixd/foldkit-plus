@@ -33,9 +33,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: "        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          field,\n          element,\n          root,\n          Node.formsAlong(base.node),\n          anchor,\n          'storage',\n          start,\n        )",
-        replace:
-          "        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          field,\n          element,\n          Option.none(),\n          Node.formsAlong(base.node),\n          anchor,\n          'storage',\n          start,\n        )",
+        find: '        fieldOf(name),\n        element,\n        root,\n',
+        replace: '        fieldOf(name),\n        element,\n        Option.none(),\n',
       },
     ],
     tests,

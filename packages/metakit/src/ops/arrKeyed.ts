@@ -332,12 +332,12 @@ export const byKey: {
     let open = true
     let keyPathNode: Node.Node
     try {
-      const each = Path.accessor([], element, {
+      const each = Path.accessor<unknown, Readonly<Record<string, unknown>>>([], element, {
         binder,
         open: () => open,
         name: 'Arr.byKey',
       })
-      const read = (name: string): Node.Node => (Reflect.get(each, name) as Path.AnyPath).node
+      const read = (name: string): Node.Node => Path.at(each, name).node
       keyPathNode = structured === undefined ? read(field) : structured.term(read)
     } finally {
       open = false

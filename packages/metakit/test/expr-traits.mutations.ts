@@ -177,8 +177,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  [Hash.symbol](this: AnyPath): number {\n    return Hash.string(pathKey(pathNode(this)))\n  },',
-        replace: '  [Hash.symbol](this: AnyPath): number {\n    return Hash.random(this)\n  },',
+        find: '      return Hash.string(pathKey(pathNode(this)))',
+        replace: '      return Hash.random(this)',
       },
     ],
     tests,
@@ -188,31 +188,9 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n    return `Path(${format(this.segments)})`\n  },',
+        find: '    [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n      return `Path(${format(this.segments)})`',
         replace:
-          "  [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n    return 'Path()'\n  },",
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'PathAccessor Proxy drops Equal.symbol pass-through',
-    edits: [
-      {
-        file: '../src/path.ts',
-        find: '        prop === Equal.symbol ||\n        prop === Hash.symbol ||',
-        replace: '        prop === Hash.symbol ||',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'PathAccessor Proxy drops Hash.symbol pass-through',
-    edits: [
-      {
-        file: '../src/path.ts',
-        find: '        prop === Equal.symbol ||\n        prop === Hash.symbol ||',
-        replace: '        prop === Equal.symbol ||',
+          "    [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n      return 'Path()'",
       },
     ],
     tests,

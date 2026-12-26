@@ -93,6 +93,7 @@ const PURE_GUARDS: ReadonlySet<string> = new Set([
   'Array.isArray',
   'isTable',
   'isExpr',
+  'isPathMember',
   'isPortableArtifact',
   'isDiffReport',
   'Schema.isSchema',

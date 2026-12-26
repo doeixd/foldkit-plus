@@ -46,6 +46,7 @@ const again: {
   machine: (value, own) => madeMachine(partsOf(value, own), placementsOf(value)),
   lifted: (value, own) => madeLifted(partsOf(value, own), placementsOf(value)),
   node: 'a node',
+  'path-member': 'what a path has under a name of its own',
   'opaque-result': 'the result of an opaque function',
   binder: 'a binder',
   op: 'an operator',

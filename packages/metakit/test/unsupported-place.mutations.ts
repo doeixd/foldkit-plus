@@ -7,7 +7,7 @@ const change = (name: string, find: string, replace: string, file = '../src/path
 export default [
   change(
     'a promise probe manufactures a path at a checked key',
-    "if (prop === 'then' && Option.isSome(schema) && Option.isNone(field)) return undefined",
+    "        if (prop === 'then' && Option.isSome(schema) && Option.isNone(fieldOf(prop)))\n          return undefined",
     '',
     '../src/path.ts',
   ),

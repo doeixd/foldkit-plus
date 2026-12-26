@@ -6,6 +6,7 @@
  * (`Path.Field`).
  */
 import { Option, type SchemaAST } from 'effect'
+import { isPathMember, pathMemberName } from './made.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 
@@ -35,6 +36,12 @@ const invalid = (name: string, extra = '') =>
 const field = (part: unknown, binder: Node.Binder, name: string, extra?: string): string => {
   if (Path.isPath(part) && part.segments.length === 1 && part.node.bound === binder)
     return part.segments[0]!
+  if (isPathMember(part)) {
+    const own = pathMemberName(part)
+    throw new Error(
+      `[metakit] ${name}: the key selector returned a path's own ${own}; read a field of that name with Path.at(each, '${own}')`,
+    )
+  }
   throw invalid(name, extra)
 }
 
