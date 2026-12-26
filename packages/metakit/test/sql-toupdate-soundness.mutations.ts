@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "          fit.value.integer\n            ? Option.map(\n                kindCheckPredicate('int', q`(${value})`, options.dialect),\n                rule => q`((${value}) IS NULL OR ${rule})`,\n              )\n            : Option.none(),",
+        find: "          fit.value.integer\n            ? Option.map(kindCheckPredicate('int', q`(${value})`, options.dialect), rule =>\n                nullOr(q`(${value})`, rule),\n              )\n            : Option.none(),",
         replace:
           '          fit.value.integer\n            ? Option.some(\n                q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${String(Number.MAX_SAFE_INTEGER)}))`,\n              )\n            : Option.none(),',
       },

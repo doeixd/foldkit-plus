@@ -334,6 +334,10 @@ export const checks = {
     also: 'docs/semantics.md §6: the order of the stages of a step has one definition',
     ...census(`${metakit}test/schedule-step.test.ts`, metakitSrcOr(`${metakit}docs/semantics.md`)),
   },
+  'census:sql-null': {
+    also: 'src/sqlNull.ts is the one place that asks whether a lowered term is null',
+    ...census(`${metakit}test/sql-null-census.test.ts`, metakitSrcOr()),
+  },
   'census:effect-values': {
     also: 'src/effectValue.ts is the one place that tells a value Effect made',
     ...census(`${metakit}test/effect-values.test.ts`, metakitSrcOr()),

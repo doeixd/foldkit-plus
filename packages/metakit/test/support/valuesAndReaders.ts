@@ -713,6 +713,7 @@ export const roles = {
   'sqlHeldRecord.ts': 'reader',
   'sqlIdent.ts': 'reader',
   'sqlMulScaled.ts': 'reader',
+  'sqlNull.ts': 'reader',
   'sqlOperandKinds.ts': 'reader',
   'sqlOperators.ts': 'reader',
   'sqlParameters.ts': 'reader',

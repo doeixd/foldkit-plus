@@ -39,6 +39,7 @@ import {
   type SqlLowerer,
   type LoweringContext,
 } from './sqlPieces.js'
+import { isNull } from './sqlNull.js'
 import { exactValue } from './sqlExact.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
@@ -346,7 +347,7 @@ const lowerGuard = (
       return Result.flatMap(ctx.lower(targetNode, 'value'), target =>
         Result.flatMap(ctx.lower(allowNullCond.value.cond, 'truth'), inner => {
           if (Node.$is('Lit')(targetNode)) {
-            // Skip `IS NULL` on literals so Postgres never sees an untyped `($n IS NULL)`.
+            // Skip `IS NULL` on literals so a statement does not ask what is known.
             if (targetNode.value !== null && targetNode.value !== undefined) {
               return Result.succeed(inner)
             }
@@ -354,11 +355,11 @@ const lowerGuard = (
               typedArm(ctx.dialect, Node.Lit({ value: true }), t),
             )
           }
-          const typedTarget = markUntyped(typedArm(ctx.dialect, targetNode, target))
+          const absent = isNull(typedArm(ctx.dialect, targetNode, target))
           return Result.map(
             literal(true),
             t =>
-              q`(CASE WHEN (${typedTarget} IS NULL) THEN ${typedArm(ctx.dialect, Node.Lit({ value: true }), t)} WHEN NOT (${typedTarget} IS NULL) THEN ${inner} END)`,
+              q`(CASE WHEN (${absent}) THEN ${typedArm(ctx.dialect, Node.Lit({ value: true }), t)} WHEN NOT (${absent}) THEN ${inner} END)`,
           )
         }),
       )

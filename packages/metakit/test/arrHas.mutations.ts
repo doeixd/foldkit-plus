@@ -5,8 +5,8 @@ export default [
     name: 'Postgres arr.has drops NULL guard on empty array',
     edits: [
       {
-        file: '../src/sqlHas.ts',
-        find: "!(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined)",
+        file: '../src/sqlNull.ts',
+        find: "!Node.$is('Lit')(node) || isNullLit(node)",
         replace: 'false',
       },
     ],
@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/sqlHas.ts',
-        find: 'return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(',
+        find: 'return q`(CASE WHEN ${isNull(q`(${list})`)} OR ${isNull(q`(${value})`)} THEN NULL ELSE ${refusing(',
         replace: 'return q`(CASE WHEN FALSE THEN NULL ELSE ${refusing(',
       },
     ],

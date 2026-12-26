@@ -30,6 +30,7 @@ import {
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
+import { isNotNull, isNull, nullTests } from './sqlNull.js'
 import { exactValue, withSqliteBinary } from './sqlExact.js'
 import {
   arithmeticOperators,
@@ -181,12 +182,7 @@ const arithmeticRefusal = (
   const wide = scaled
     ? []
     : operands.filter(([arg]) => !isSafeBounded(arg)).map(([, sql]) => outsideSafe(sql))
-  const absent =
-    scaled || wide.length > 0
-      ? operands
-          .filter(([arg]) => !Node.$is('Lit')(arg) || isNullLit(arg))
-          .map(([, sql]) => q`(${sql} IS NULL)`)
-      : []
+  const absent = scaled || wide.length > 0 ? nullTests(operands) : []
   const d = ctx.dialect
   const t = sqlBool(d, true)
   const f = sqlBool(d, false)
@@ -230,17 +226,13 @@ const calendarRefusal = (node: Node.Call, ctx: LoweringContext): Option.Option<R
       ? addMonthsSql(ctx.dialect, day!, count!)
       : startOfMonthSql(ctx.dialect, day!)
   const prior = combineChecks(inherited.value.flat())
-  // A literal that is not null is not tested: Postgres cannot type a parameter that only meets `IS NULL`.
-  const absent = node.args
-    .map((arg, i) => [arg, lowered.success[i]!] as const)
-    .filter(([arg]) => !Node.$is('Lit')(arg) || isNullLit(arg))
-    .map(([, sql]) => q`(${sql} IS NULL)`)
+  const absent = nullTests(node.args.map((arg, i) => [arg, lowered.success[i]!]))
   const d = ctx.dialect
   const gates = [
     ...whenTrue(prior, sqlBool(d, true)),
     ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${sqlBool(d, false)}`]),
   ]
-  const outside = q`(${result} IS NULL)`
+  const outside = q`(${isNull(result)})`
   return refusalOf(
     node,
     gates.length === 0 ? outside : q`(CASE ${joined(gates, ' ')} ELSE ${outside} END)`,
@@ -329,7 +321,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         const check = combineChecks(first.value)
         return refusalOf(
           node,
-          q`(CASE${whenClause(check, t)} WHEN ${typedArm(d, args[0]!, value.success)} IS NULL THEN ${falseIfNull(d, fallback.value)} ELSE ${f} END)`,
+          q`(CASE${whenClause(check, t)} WHEN ${isNull(typedArm(d, args[0]!, value.success))} THEN ${falseIfNull(d, fallback.value)} ELSE ${f} END)`,
         )
       }
       if (op.id === 'time.startOfMonth' || op.id === 'time.addMonths') {
@@ -426,7 +418,7 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
     arms.push(q`WHEN ${exactValue(d, when.success)} THEN ${falseIfNull(d, branchChecks.value[i]!)}`)
   }
   const target = matchTarget(ctx, on, raw)
-  const rest = Option.isSome(otherwise) ? falseIfNull(d, fallback.value) : q`(${raw} IS NOT NULL)`
+  const rest = Option.isSome(otherwise) ? falseIfNull(d, fallback.value) : q`(${isNotNull(raw)})`
   const branch =
     arms.length === 0 ? rest : q`(CASE ${target} ${joined(arms, ' ')} ELSE ${rest} END)`
   const gates = [...whenTrue(subjectSql, t), ...whenTrue(screensSql, t)]

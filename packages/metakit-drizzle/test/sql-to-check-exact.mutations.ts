@@ -105,7 +105,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlCheckExact.ts',
-        find: '        onSome: rule => [q`(${value} IS NULL OR ${rule})`],',
+        find: '        onSome: rule => [nullOr(value, rule)],',
         replace: '        onSome: rule => [rule],',
         all: true,
       },

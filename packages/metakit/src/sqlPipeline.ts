@@ -35,6 +35,7 @@ import {
   unsupportedError,
   type SqlDialect,
 } from './sqlPieces.js'
+import { isNull } from './sqlNull.js'
 import {
   askClaims,
   claimUnder,
@@ -311,7 +312,7 @@ const lowerStepPass = <
             const key = columnPiece([field])
             return Result.map(
               value === null || value === undefined
-                ? Result.succeed(q`${key} IS NULL`)
+                ? Result.succeed(isNull(key))
                 : Result.map(literal(value), bound => {
                     const test = (each: Sql) =>
                       q`${key}${sqliteCollation(dialect, typeof value === 'string')} = ${each}`

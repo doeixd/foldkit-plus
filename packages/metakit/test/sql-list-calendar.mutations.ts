@@ -27,7 +27,7 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: 'q`(CASE WHEN (${list}) IS NULL THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`',
+        find: 'q`(CASE WHEN ${isNull(q`(${list})`)} THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`',
         replace: 'q`COALESCE(array_length(${list}, 1), 0)`',
       },
     ],
@@ -105,7 +105,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: 'const outside = q`(${result} IS NULL)`',
+        find: 'const outside = q`(${isNull(result)})`',
         replace: 'const outside = q`FALSE`',
       },
     ],

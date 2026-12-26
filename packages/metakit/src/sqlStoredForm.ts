@@ -8,6 +8,7 @@ import { absenceOf } from './build.js'
 import type * as Expr from './expr.js'
 import type { Sql, SqlDialect } from './sqlLowering.js'
 import { columnPiece, joined, q } from './sqlPieces.js'
+import { isNotNull, isNull } from './sqlNull.js'
 import { columnsUnder, fieldsOf } from './sqlPresence.js'
 
 /** SQLite's `typeof` of a column holding a value of `ast`, as stored. */
@@ -45,12 +46,12 @@ export const storedFormRules = (
     if (Option.isSome(fields)) {
       const { all, witnesses } = columnsUnder(fields.value, at)
       if (info.declaresAbsence && witnesses.length > 0 && all.length > 1) {
-        const each = (columns: ReadonlyArray<ReadonlyArray<string>>, test: string) =>
+        const each = (columns: ReadonlyArray<ReadonlyArray<string>>, test: (column: Sql) => Sql) =>
           joined(
-            columns.map(column => q`${columnPiece(column)} ${test}`),
+            columns.map(column => test(columnPiece(column))),
             ' AND ',
           )
-        rules.push(q`((${each(all, 'IS NULL')}) OR (${each(witnesses, 'IS NOT NULL')}))`)
+        rules.push(q`((${each(all, isNull)}) OR (${each(witnesses, isNotNull)}))`)
       }
       for (const field of fields.value) {
         if (typeof field.name === 'string') walk(field.type, [...at, field.name])

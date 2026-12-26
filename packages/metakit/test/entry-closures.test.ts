@@ -25,7 +25,7 @@ const manifest: {
 const bannedTla = /^(?:tla(?:\/|$)|.*machineToTla(?:\.ts)?$)/
 
 const sql =
-  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|sqlWriter|sqlRenderer|language\/sql)\.ts$/
+  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlNull|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|sqlWriter|sqlRenderer|language\/sql)\.ts$/
 const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
 const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)$/

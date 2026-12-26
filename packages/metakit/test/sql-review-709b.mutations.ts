@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '    checks.push(q`${columnPiece(column.value)} IS NULL`)\n',
+        find: '    checks.push(isNull(columnPiece(column.value)))\n',
         replace: '',
       },
     ],

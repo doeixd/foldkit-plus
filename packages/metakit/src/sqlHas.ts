@@ -2,6 +2,7 @@
 import * as Node from './node.js'
 import { exactValue } from './sqlExact.js'
 import { q, joined, sqlBool, unsupported, Sql, type SqlDialect } from './sqlPieces.js'
+import { isNull, nullTests } from './sqlNull.js'
 import type { SameKindLowerer } from './sqlOperandKinds.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
 import {
@@ -17,9 +18,7 @@ import {
  * and its test is left out: Postgres cannot type a parameter that only meets `IS NULL`.
  */
 const nullDecides = (operands: ReadonlyArray<readonly [Node.Node, Sql]>, body: Sql): Sql => {
-  const checks = operands
-    .filter(([node]) => !(Node.$is('Lit')(node) && node.value !== null && node.value !== undefined))
-    .map(([, sql]) => q`(${sql}) IS NULL`)
+  const checks = nullTests(operands)
   return checks.length === 0 ? q`(${body})` : nullOnRefusal(joined(checks, ' OR '), body)
 }
 
@@ -108,7 +107,7 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
       ...(hazards.nul ? [q`(${type} = 'text' AND instr(${element}, char(0)) > 0)`] : []),
       ...(hazards.nonFinite ? [q`(${type} = 'real' AND abs(${element}) = 9e999)`] : []),
     ]
-    return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(
+    return q`(CASE WHEN ${isNull(q`(${list})`)} OR ${isNull(q`(${value})`)} THEN NULL ELSE ${refusing(
       elementRefuses.length === 0 ? Sql.empty : each(joined(elementRefuses, ' OR ')),
       each(hasMatch(ctx.dialect, needleKind(args[1]!), element, type, needle)),
     )} END)`

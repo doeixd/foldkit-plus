@@ -5,7 +5,7 @@
  * changes without a bump of it (`sqlLowerPass`) serves the old statement beside
  * the new. A named statement is written out; a generated one is its digest.
  *
- * A changed line is a changed statement: bump the version, then rewrite the
+ * A changed line is a changed statement, and a bump alone changes none: bump the version, then rewrite the
  * file with `npx vitest run packages/metakit/test/sql-statement-text.test.ts -u`.
  *
  * Broken in turn: `pnpm mutate packages/metakit/test/sql-statement-text.mutations.ts`.
@@ -43,14 +43,18 @@ type Written = Result.Result<
   { readonly message: string }
 >
 
-/** One line for a statement or a refusal, every character that is not printable ASCII escaped. */
+/**
+ * One line for a statement or a refusal, the lowering's version in a refusal's
+ * words left out, so a bump moves no line: every character that is not printable ASCII escaped. */
 const lineOf = (written: Written): string =>
   (Result.isFailure(written)
     ? `refused: ${written.failure.message.replaceAll('\n', '\\n')}`
     : typeof written.success === 'string'
       ? written.success
       : `${written.success.text}  <- ${JSON.stringify(written.success.params)}`
-  ).replace(/[^\x20-\x7e]/g, each => `\\u${each.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  )
+    .replace(/metakit\.sql\.lower@\d+/g, 'metakit.sql.lower@*')
+    .replace(/[^\x20-\x7e]/g, each => `\\u${each.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 const digest = (line: string): string =>
   createHash('sha256').update(line).digest('hex').slice(0, 16)
@@ -186,6 +190,16 @@ const Between = Ledger.pipe(
   Expr.refine(row => Ord.gte(row.balance, 10)),
   Expr.refine(row => Bool.or(row.open, Eq.is(row.note, "it's closed"))),
 )
+/** Its input is written to a checked place and sought in a list, so each asks whether a parameter is null. */
+const Retag = Transition.make({
+  state: Schema.Struct({
+    tag: Schema.NullOr(Schema.NonEmptyString),
+    tags: Schema.NullOr(Schema.Array(Text.schema)),
+  }),
+  input: Schema.Struct({ tag: Text.schema }),
+  when: ({ state, input }) => Arr.has(state.tags, input.tag),
+  apply: ({ state, input }) => [Transition.set(state.tag, input.tag)],
+})
 const Patterned = Schema.Struct({ code: Schema.String.check(Schema.isPattern(/^a/)) })
 
 const Held = Schema.Literals(['open', 'held'])
@@ -378,6 +392,7 @@ const stored = (
         { dialect, whereId: { field: state => state.id, value: 'l1' } },
       ),
       yield* Stored.toCheck(Between, { dialect }),
+      yield* Stored.toUpdate('tagged', Retag, { tag: 'b' }, { dialect }),
     ]
     return statements.map((each, index) => [`stored ${index}`, Result.succeed(each.sql)] as const)
   }).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory))

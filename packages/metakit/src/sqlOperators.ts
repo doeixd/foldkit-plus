@@ -21,6 +21,7 @@ import {
   type LoweringContext,
   type SqlDialect,
 } from './sqlPieces.js'
+import { isNotNull, isNull, nullTests } from './sqlNull.js'
 import { exactCollation, exactText, sqliteCollation, withSqliteBinary } from './sqlExact.js'
 import { isNullLit } from './passes/shape.js'
 import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
@@ -161,15 +162,15 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
               : guardOperands(ctx.dialect, [[args[0]!, needle]], body, { nul: true, nan: true }),
           )
         if (candidates.length === 0) return guarded(sqlBool(ctx.dialect, false))
-        if (present.length === 0) return guarded(q`(${target} IS NULL)`)
+        if (present.length === 0) return guarded(q`(${isNull(target)})`)
         const tested = amongItems(ctx.dialect, target, present)
         if (Result.isFailure(tested)) return tested
         const among = tested.success
         // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
         return guarded(
           present.length < candidates.length
-            ? q`(${among} OR (${target} IS NULL))`
-            : q`((${target} IS NOT NULL) AND ${among})`,
+            ? q`(${among} OR (${isNull(target)}))`
+            : q`((${isNotNull(target)}) AND ${among})`,
         )
       }),
     )
@@ -215,9 +216,9 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       // In `falsity` context (e.g., `NOT (x IS NULL)` in WHERE/guard), a refusal's NULL
       // makes `IS NULL` TRUE and `NOT TRUE` FALSE, so it does not hold — matching evaluation.
       return ctx.observe === 'falsity'
-        ? one(read, ctx, inner => q`(${inner} IS NULL)`)
+        ? one(read, ctx, inner => q`(${isNull(inner)})`)
         : absorb('null.isNull', read, ctx, inner =>
-            one(read, inner, value => q`(${value} IS NULL)`),
+            one(read, inner, value => q`(${isNull(value)})`),
           )
     }),
   // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
@@ -336,17 +337,12 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       Result.flatMap(ctx.lower(e1), b =>
         Result.flatMap(ctx.lower(s2), c =>
           Result.map(ctx.lower(e2), d => {
-            // Skip `IS NULL` on non-null literals so Postgres never sees an untyped `($n) IS NULL`.
-            const checks = (
-              [
-                [s1, a],
-                [e1, b],
-                [s2, c],
-                [e2, d],
-              ] as const
-            )
-              .filter(([node]) => !Node.$is('Lit')(node))
-              .map(([, sql]) => q`(${sql}) IS NULL`)
+            const checks = nullTests([
+              [s1, a],
+              [e1, b],
+              [s2, c],
+              [e2, d],
+            ])
             const cmp = q`((${a}) < (${d}) AND (${c}) < (${b}))`
             return checks.length === 0
               ? cmp
@@ -383,7 +379,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
         ],
         ctx.dialect === 'postgres'
           ? q`(RIGHT(${s}, char_length(${suffix}))${exactCollation(ctx.dialect)} = ${suffix})`
-          : q`(CASE WHEN (${s}) IS NULL OR (${suffix}) IS NULL THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`,
+          : q`(CASE WHEN ${isNull(q`(${s})`)} OR ${isNull(q`(${suffix})`)} THEN NULL ELSE (length(${suffix}) = 0 OR substr(${s}, -length(${suffix}))${sqliteCollation(ctx.dialect)} = ${suffix}) END)`,
       ),
     ),
   'str.contains': ({ args }, ctx) =>

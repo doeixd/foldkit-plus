@@ -184,7 +184,7 @@ export default [
   mutation(
     'SQL leaves a null needle unknown among candidates that are not null',
     '../src/sqlOperators.ts',
-    ': q`((${target} IS NOT NULL) AND ${among})`',
+    ': q`((${isNotNull(target)}) AND ${among})`',
     ': among',
     parityTests,
   ),
@@ -247,8 +247,8 @@ export default [
   mutation(
     'a list of only null is written IN ()',
     '../src/sqlOperators.ts',
-    'if (present.length === 0) return guarded(q`(${target} IS NULL)`)',
-    'if (false) return guarded(q`(${target} IS NULL)`)',
+    'if (present.length === 0) return guarded(q`(${isNull(target)})`)',
+    'if (false) return guarded(q`(${isNull(target)})`)',
     loweringTests,
   ),
   mutation(

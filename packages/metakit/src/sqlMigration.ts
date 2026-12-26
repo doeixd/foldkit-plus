@@ -46,6 +46,7 @@ import {
   sqlIsTrue,
   unsupportedError,
 } from './sqlPieces.js'
+import { isNotNull } from './sqlNull.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { rowsOfSchema } from './sqlPresence.js'
 import type { ParameterOptions } from './sqlBinding.js'
@@ -251,7 +252,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   for (const col of columns) {
     if (col.nullable) continue
     // Postgres cannot give a type to a parameter that only IS NOT NULL reads, and a literal's answer is known.
-    if (!Node.$is('Lit')(col.expr)) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)
+    if (!Node.$is('Lit')(col.expr)) toFitParts.push(q`(${isNotNull(q`(${col.sql})`)})`)
     else if (isBareNull(col.sql)) toFitParts.push(sqlBool(dialect, false))
   }
   const given = structsGiven(preparedTransform, structs, columns)

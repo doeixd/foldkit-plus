@@ -22,6 +22,7 @@ import {
   SqliteTextCheck,
 } from './schemaNumericChecks.js'
 import { literal, lowerNode, type Sql, type SqlDialect } from './sqlLowering.js'
+import { nullOr } from './sqlNull.js'
 import { q } from './sqlPieces.js'
 import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 
@@ -368,7 +369,7 @@ export const nullableKindCheck = (
   Option.map(checkKindOfId(checkId), kind =>
     Option.match(kindCheckPredicate(kind, value, dialect), {
       onNone: () => [],
-      onSome: rule => [q`(${value} IS NULL OR ${rule})`],
+      onSome: rule => [nullOr(value, rule)],
     }),
   )
 
@@ -392,7 +393,7 @@ export const kindRule = (
     Result.map(column, value =>
       Option.match(kindCheckPredicate(kind.value, value, dialect), {
         onNone: () => [],
-        onSome: rule => [q`(${value} IS NULL OR ${rule})`],
+        onSome: rule => [nullOr(value, rule)],
       }),
     ),
   )

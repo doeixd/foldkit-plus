@@ -11,6 +11,7 @@ const modules = [
   'sqlRelatedRows',
   'sqlOperators',
   'sqlHas',
+  'sqlNull',
   'sqlIntegerDivision',
   'passes/shape',
   'passes/shapeKind',

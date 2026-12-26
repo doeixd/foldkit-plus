@@ -72,6 +72,7 @@ import {
   sqlTargetId,
   unsupportedError,
 } from './sqlPieces.js'
+import { isNull, nullOr } from './sqlNull.js'
 import { exactValue, notEmptyPredicate, sqliteCollation } from './sqlExact.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
@@ -253,7 +254,7 @@ const parentRefusal = (
         ),
       )
     }
-    checks.push(q`${columnPiece(column.value)} IS NULL`)
+    checks.push(isNull(columnPiece(column.value)))
   }
   return Result.succeed(joined(checks, ' OR '))
 }
@@ -1468,7 +1469,7 @@ const writtenScreenOver = (
       if (Result.isFailure(loweredBound)) return Result.fail(loweredBound.failure)
       const op = exclusive ? '<' : '<='
       const checkSql = q`(((${value}) = 'NaN'::float8) OR ((${value}) ${op} ${loweredBound.success}))`
-      nanPieces.push(nullable ? q`(((${value}) IS NULL) OR ${checkSql})` : checkSql)
+      nanPieces.push(nullable ? nullOr(q`(${value})`, checkSql) : checkSql)
     }
     return Result.succeed({
       conditions: fit.value.conditions,
@@ -1477,22 +1478,20 @@ const writtenScreenOver = (
         // `Schema.Int` and `Text.schema` kind checks via the shared check-kind lowerer.
         ...Option.toArray(
           fit.value.integer
-            ? Option.map(
-                kindCheckPredicate('int', q`(${value})`, options.dialect),
-                rule => q`((${value}) IS NULL OR ${rule})`,
+            ? Option.map(kindCheckPredicate('int', q`(${value})`, options.dialect), rule =>
+                nullOr(q`(${value})`, rule),
               )
             : Option.none(),
         ),
         ...Option.toArray(
           fit.value.noNul
-            ? Option.map(
-                kindCheckPredicate('noNul', value, options.dialect),
-                rule => q`((${value}) IS NULL OR ${rule})`,
+            ? Option.map(kindCheckPredicate('noNul', value, options.dialect), rule =>
+                nullOr(q`(${value})`, rule),
               )
             : Option.none(),
         ),
         ...(fit.value.notEmpty
-          ? [q`((${value}) IS NULL OR ${notEmptyPredicate(value, options.dialect)})`]
+          ? [nullOr(q`(${value})`, notEmptyPredicate(value, options.dialect))]
           : []),
       ],
     })

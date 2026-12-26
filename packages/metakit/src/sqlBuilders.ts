@@ -22,6 +22,7 @@ import {
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
+import { isNull } from './sqlNull.js'
 import { exactMatch, exactText, exactValue, sqliteCollation } from './sqlExact.js'
 import { isSafeBounded, mayHoldNul, mayBeNaN } from './passes/shape.js'
 import { astOperandKind, operandKind } from './passes/shapeKind.js'
@@ -525,7 +526,7 @@ export const listWrite = (id: Node.CoreOpId): Lowered =>
  */
 export const arrayLength = (dialect: SqlDialect, list: Sql): Sql =>
   dialect === 'postgres'
-    ? q`(CASE WHEN (${list}) IS NULL THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`
+    ? q`(CASE WHEN ${isNull(q`(${list})`)} THEN NULL ELSE COALESCE(array_length(${list}, 1), 0) END)`
     : q`json_array_length(${list})`
 
 /** `value` where `holds` is true, and NULL elsewhere. */

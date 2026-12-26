@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file,
-        find: "          fit.value.noNul\n            ? Option.map(\n                kindCheckPredicate('noNul', value, options.dialect),\n                rule => q`((${value}) IS NULL OR ${rule})`,\n              )\n            : Option.none(),",
+        find: "          fit.value.noNul\n            ? Option.map(kindCheckPredicate('noNul', value, options.dialect), rule =>\n                nullOr(q`(${value})`, rule),\n              )\n            : Option.none(),",
         replace: '          Option.none(),',
       },
     ],

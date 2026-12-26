@@ -29,4 +29,16 @@ export default [
     edits: [{ file, find: 'params: postgres ? params : each(7)', replace: 'params' }],
     tests,
   },
+  {
+    name: 'the lowering’s version is another',
+    edits: [
+      {
+        file: '../src/sqlPieces.ts',
+        find: "export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: ",
+        replace: "export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 1",
+      },
+    ],
+    survives: 'no line holds the version, so a line that changes is a statement that changed',
+    tests,
+  },
 ]

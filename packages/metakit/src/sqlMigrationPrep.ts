@@ -13,6 +13,7 @@ import { withValues } from './replaceReads.js'
 import { givesRecord } from './sqlHeldRecord.js'
 import type { Sql } from './sqlLowering.js'
 import { columnPiece, q, unsupportedError } from './sqlPieces.js'
+import { isNotNull } from './sqlNull.js'
 
 /** One target column of a struct `toSchema`. */
 export interface TargetColumn {
@@ -260,6 +261,6 @@ export const fromNonNullChecks = (
     }
   }
   return Result.succeed(
-    cols.filter(c => !c.nullable).map(c => q`(${columnPiece(c.target)} IS NOT NULL)`),
+    cols.filter(c => !c.nullable).map(c => q`(${isNotNull(columnPiece(c.target))})`),
   )
 }
