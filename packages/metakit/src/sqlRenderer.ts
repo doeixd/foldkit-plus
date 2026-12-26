@@ -270,7 +270,8 @@ export const rendering = <Table, Key, Ref, Out>(
         const column = writer.column(ref, row)
         return Option.match(as, {
           onNone: () => column,
-          onSome: type => writer.join([column, writer.text(`::${type}`)]),
+          onSome: ({ before, after }) =>
+            writer.join([writer.text(before), column, writer.text(after)]),
         })
       }),
     )

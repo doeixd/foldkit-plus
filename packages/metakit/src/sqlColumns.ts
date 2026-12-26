@@ -2,7 +2,7 @@
  * How a column of a declared type is read and written, for a library that knows
  * its columns' types (`SqlWriter`). One table says, of each declared type and
  * kind of value, what each use of a bare column makes of it otherwise than
- * evaluation (`columnFit`), and the type a term casts the column to where that
+ * evaluation (`columnFit`), and the SQL a term reads the column under where that
  * repairs it (`readsAs`). A declared type is read and never written.
  */
 import { Data, Option, Result, type Schema, SchemaAST } from 'effect'
@@ -80,18 +80,27 @@ const everywhere = (why: string): Misfit => ({
   write: why,
 })
 
+/** What a term writes before and after a column, to read the value the driver gives of it. */
+export interface ColumnReading {
+  readonly before: string
+  readonly after: string
+}
+
 /**
  * Declared types that hold the same values: `holds` as themselves in every use,
  * and the rest with the misfit told. `as` is the type whose values are the ones
- * the driver reads, which a term casts the column to. A type that declares
+ * the driver reads, which a term casts the column to, or the SQL that reads them
+ * of one column. A type that declares
  * `exactTo` digits at most compares and orders its numbers as they are read.
  */
 interface Family {
   readonly named: RegExp
   readonly holds: ReadonlyArray<ValueKind>
   readonly but?: Partial<Record<ValueKind, Misfit>>
-  readonly as?: Partial<Record<ValueKind, string>>
+  readonly as?: Partial<Record<ValueKind, string | ColumnReading>>
   readonly exactTo?: number
+  /** What to do, where another type of column is not the answer. */
+  readonly fix?: string
 }
 
 /** A type whose text is one form of a value it compares, orders and stores by itself. */
@@ -101,6 +110,22 @@ const byValue = (one: string, other: string, after: string): Misfit => ({
   compute: 'takes no operation of text',
   write: `stores ${one} as ${other}`,
 })
+
+/**
+ * A date's text follows the session's DateStyle, and its JSON does not: that is
+ * ISO, with `BC`, `infinity`, any year, and a second's digits with no zeros after
+ * them. A driver gives the same text in a session whose DateStyle is ISO.
+ */
+const isoDate: ColumnReading = { before: '(to_json(', after: ") #>> '{}')" }
+const isoTimestamp: ColumnReading = {
+  before: 'replace(to_json(',
+  after: ") #>> '{}', 'T', ' ')",
+}
+const ofTime = byValue(
+  'text in another form',
+  'the form it writes',
+  'orders by time and not by text, which part in the year 10000',
+)
 
 /** The decimal digits a number always carries there and back. */
 const exactDigits = 15
@@ -173,16 +198,29 @@ const families: Record<SqlDialect, ReadonlyArray<Family>> = {
       as: { text: 'text' },
     },
     {
-      named: /^(?:date|time|timestamp|timestamptz|timetz|interval)\b/,
+      named: /^(?:timetz|time(?: with(?:out)? time zone)?)$/,
+      holds: [],
+      but: { text: ofTime },
+      as: { text: 'text' },
+    },
+    { named: /^date$/, holds: [], but: { text: ofTime }, as: { text: isoDate } },
+    {
+      named: /^timestamp(?: without time zone)?$/,
+      holds: [],
+      but: { text: ofTime },
+      as: { text: isoTimestamp },
+    },
+    {
+      named: /^(?:timestamptz|timestamp with time zone|interval\b.*)$/,
       holds: [],
       but: {
-        text: byValue(
-          'text in another form',
-          'the form it writes',
-          'orders by time and not by text, which part in the year 10000',
-        ),
+        text: {
+          ...ofTime,
+          compare:
+            'is read as another text by a session of another TimeZone, DateStyle or IntervalStyle',
+        },
       },
-      as: { text: 'text' },
+      fix: 'store UTC in a timestamp, or milliseconds in a bigint',
     },
     { named: /^(?:jsonb?|bytea|inet|cidr|macaddr8?|point|line)\b/, holds: [] },
   ],
@@ -255,10 +293,9 @@ const familyOf = (
   type: SqlColumnType,
 ): { readonly family: Family | undefined; readonly size: string } => {
   if (type.kind === 'enum') return { family: declaredEnum, size: '' }
-  const [named = '', size = ''] = type.sql
-    .toLowerCase()
-    .replace(/(?:\[\d*\])+\s*$/, '')
-    .split('(')
+  const declared = type.sql.toLowerCase().replace(/(?:\[\d*\])+\s*$/, '')
+  const size = /\(([^)]*)\)/.exec(declared)?.[1] ?? ''
+  const named = declared.replace(/\([^)]*\)/, '').replace(/\s+/g, ' ')
   // Postgres's `float(p)` is `real` where 24 bits hold it.
   const base = named.trim() === 'float' && Number.parseInt(size, 10) < 25 ? 'real' : named.trim()
   return { family: families[dialect].find(each => each.named.test(base)), size }
@@ -327,24 +364,27 @@ const fitOf = (
     const why = uses.flatMap(use => but?.[use] ?? [])[0]
     if (why === undefined || kind === undefined) continue
     const gives = type.gives === undefined ? '' : `, read as ${givenAs[kind]}`
-    return ColumnFit.Misfit({ why, fix: `declare the column ${fits[dialect][kind]}${gives}` })
+    const fix =
+      familyOf(dialect, type).family?.fix ?? `declare the column ${fits[dialect][kind]}${gives}`
+    return ColumnFit.Misfit({ why, fix })
   }
   return found.length > 0 && found.every(({ but }) => but !== undefined)
     ? ColumnFit.Holds()
     : ColumnFit.Unknown()
 }
 
-/** The type a term casts a column to, whose members are known: SQL asks nothing of a value of no known kind. */
-const castOf = (
+/** What a term reads a column under, whose members are known: SQL asks nothing of a value of no known kind. */
+const readingOf = (
   dialect: SqlDialect,
   type: SqlColumnType,
   members: ReadonlyArray<Member>,
-): Option.Option<string> => {
+): Option.Option<ColumnReading> => {
   for (const member of members) {
     const as = member.kind && familyOf(dialect, type).family?.as?.[member.kind]
     const but = misfit(dialect, type, member)
     if (as && but?.read === undefined && (but?.compare ?? but?.compute) !== undefined) {
-      return Option.some(type.kind === 'array' ? `${as}[]` : as)
+      if (typeof as !== 'string') return type.kind === 'array' ? Option.none() : Option.some(as)
+      return Option.some({ before: '', after: `::${as}${type.kind === 'array' ? '[]' : ''}` })
     }
   }
   return Option.none()
@@ -364,17 +404,18 @@ export const columnFit = (
 ): ColumnFit => fitOf(dialect, type, membersOf(type, [schema.ast]), [use])
 
 /**
- * The type to cast a column of `type` to where a term over `schema` reads it:
- * its values are the ones the driver reads, so the term compares and computes
- * with those. A Postgres `uuid` is read as text, a `numeric` that may hold more
- * digits than a number as `double precision`. None where the column is right as
- * it stands, or where no cast repairs it (`columnFit`).
+ * What to write before and after a column of `type` where a term over `schema`
+ * reads it: it is then the value the driver gives, so the term compares and
+ * computes with that. A Postgres `uuid` is read as text (`::text`), a `numeric`
+ * that may hold more digits than a number as `double precision`, and a `date` or
+ * `timestamp` as its ISO text in every session. None where the column is right
+ * as it stands, or where nothing repairs it (`columnFit`).
  */
 export const readsAs = (
   dialect: SqlDialect,
   type: SqlColumnType,
   schema: Schema.Top,
-): Option.Option<string> => castOf(dialect, type, membersOf(type, [schema.ast]))
+): Option.Option<ColumnReading> => readingOf(dialect, type, membersOf(type, [schema.ast]))
 
 /** Refuses the column `name` of `field` where one of `uses` is wrong for a value of the Schemas `declared`. */
 const exactColumn = (
@@ -412,11 +453,11 @@ const holdsText = (type: SqlColumnType): boolean => type.kind === 'scalar' && te
 export interface ColumnRead {
   /** The column's name in its table, unquoted. */
   readonly name: string
-  /** The type a term casts it to, or the refusal of a column no cast repairs. */
+  /** What a term reads it under, or the refusal of a column nothing repairs. */
   readonly read: (
     field: ReadonlyArray<string>,
     declared: ReadonlyArray<SchemaAST.AST>,
-  ) => Result.Result<Option.Option<string>, LowerUnsupportedError>
+  ) => Result.Result<Option.Option<ColumnReading>, LowerUnsupportedError>
   /** Refuses a column that may store another value than it is given. */
   readonly write: (
     field: ReadonlyArray<string>,
@@ -430,7 +471,7 @@ export const columnRead = (dialect: SqlDialect, name: string, type: SqlColumnTyp
   name,
   read: (field, declared) => {
     const members = membersOf(type, declared)
-    const as = castOf(dialect, type, members)
+    const as = readingOf(dialect, type, members)
     const uses: ReadonlyArray<ColumnUse> = Option.isSome(as)
       ? ['read']
       : ['read', 'compare', 'compute']

@@ -42,14 +42,29 @@ export default [
   ),
   change(
     'a term reads every column bare',
-    'const as = castOf(dialect, type, members)',
-    'const as = Option.none<string>()',
+    'const as = readingOf(dialect, type, members)',
+    'const as = Option.none<ColumnReading>()',
+  ),
+  change(
+    'a date is read in the form of the session',
+    'as: { text: isoDate }',
+    "as: { text: 'text' }",
+  ),
+  change(
+    'a timestamp is read in the form of the session',
+    'as: { text: isoTimestamp }',
+    "as: { text: 'text' }",
+  ),
+  change(
+    'a timestamp with a precision and a zone is read as one with none',
+    "declared.replace(/\\([^)]*\\)/, '')",
+    "declared.split('(')[0]!",
   ),
   change('a column no cast repairs is cast', 'but?.read === undefined && ', ''),
   change('any precision compares as the numbers read', '(family.exactTo ?? 0)', 'Infinity'),
   change('no precision compares as the numbers read', '(family.exactTo ?? 0)', '-1'),
   change('sixteen digits are carried there and back', 'exactDigits = 15', 'exactDigits = 16'),
-  change('a list is cast to one value', '`${as}[]`', 'as'),
+  change('a list is cast to one value', "${type.kind === 'array' ? '[]' : ''}", ''),
   change(
     'an integer beside any number stays an integer',
     "kind: kind === 'integer' ? 'number' : kind",

@@ -2396,6 +2396,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `ClaimOptions` | interface |
 | `ColumnFit` | const, type |
+| `ColumnReading` | interface |
 | `ColumnUse` | type |
 | `PartialCheck` | interface |
 | `RelatedTable` | interface |

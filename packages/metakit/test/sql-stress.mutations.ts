@@ -117,7 +117,7 @@ export default [
   edit(
     'Drizzle reads a Postgres uuid or enum column as the column compares (SS-K1..K3)',
     '../src/sqlRenderer.ts',
-    'onSome: type => writer.join([column, writer.text(`::${type}`)]),',
+    'onSome: ({ before, after }) =>\n            writer.join([writer.text(before), column, writer.text(after)]),',
     'onSome: () => column,',
     ['packages/metakit-drizzle/test/sql-stress-columns.test.ts'],
   ),

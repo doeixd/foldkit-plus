@@ -183,16 +183,20 @@ const postgres: ReadonlyArray<readonly [string, () => pg.AnyPgColumnBuilder, Ans
   ['uuid', () => pg.uuid('v'), only({ text: 'read' })],
   ['boolean', () => pg.boolean('v'), only({ boolean: 'all' })],
   ['date read as text', () => pg.date('v', { mode: 'string' }), only({ text: 'read' })],
-  ...(['timestamp', 'timestamptz'] as const).map(
-    type =>
-      [
-        `${type} read as text`,
-        () => pg.timestamp('v', { mode: 'string', withTimezone: type === 'timestamptz' }),
-        only({ text: 'read' }),
-      ] as const,
-  ),
+  ['timestamp read as text', () => pg.timestamp('v', { mode: 'string' }), only({ text: 'read' })],
+  [
+    'timestamp(3) read as text',
+    () => pg.timestamp('v', { mode: 'string', precision: 3 }),
+    only({ text: 'read' }),
+  ],
+  [
+    'timestamp(3) with time zone read as text',
+    () => pg.timestamp('v', { mode: 'string', precision: 3, withTimezone: true }),
+    only({}),
+  ],
   ['time', () => pg.time('v'), only({ text: 'read' })],
-  ['interval', () => pg.interval('v'), only({ text: 'read' })],
+  ['time with time zone', () => pg.time('v', { withTimezone: true }), only({ text: 'read' })],
+  ['interval', () => pg.interval('v'), only({})],
   ['inet', () => pg.inet('v'), only({})],
   ['timestamp', () => pg.timestamp('v'), only({})],
   ['jsonb', () => pg.jsonb('v'), only({})],
@@ -464,41 +468,119 @@ describe('a column of another shape', () => {
     })
   })
 
-  it('tells a binding what a term reads a column as', () => {
+  it('tells a binding what a term reads a column under', () => {
     const as = (
       sql: string,
       schema: Schema.Top,
       kind: SqlWriter.SqlColumnType['kind'] = 'scalar',
-    ) => Option.getOrNull(SqlWriter.readsAs('postgres', { sql, kind }, schema))
+    ) =>
+      Option.match(SqlWriter.readsAs('postgres', { sql, kind }, schema), {
+        onNone: () => 'c',
+        onSome: ({ before, after }) => `${before}c${after}`,
+      })
     expect([
       as('uuid', Schema.String),
       as('mood', Schema.String, 'enum'),
       as('uuid[]', Schema.Array(Schema.String), 'array'),
       as('numeric', Schema.Finite),
       as('double precision', Schema.Int),
+      as('date', Schema.String),
+      as('timestamp(3)', Schema.String),
+      as('time(3)', Schema.String),
+    ]).toEqual([
+      'c::text',
+      'c::text',
+      'c::text[]',
+      'c::double precision',
+      'c::bigint',
+      "(to_json(c) #>> '{}')",
+      "replace(to_json(c) #>> '{}', 'T', ' ')",
+      'c::text',
+    ])
+    expect([
       as('double precision', Schema.Union([Schema.Int, Schema.Finite])),
       as('numeric(12, 2)', Schema.Finite),
       as('numeric', Schema.Int),
       as('text', Schema.String),
       as('real', Schema.Finite),
-    ]).toEqual([
-      'text',
-      'text',
-      'text[]',
-      'double precision',
-      'bigint',
-      null,
-      null,
-      null,
-      null,
-      null,
-    ])
+      as('timestamp with time zone', Schema.String),
+      as('interval', Schema.String),
+      as('date[]', Schema.Array(Schema.String), 'array'),
+    ]).toEqual(Array.from({ length: 8 }, () => 'c'))
+  })
+
+  it('reads a date and a time as one text in every session, the one a driver gives in ISO', async () => {
+    const texts = {
+      d: Schema.String,
+      at: Schema.String,
+      clock: Schema.String,
+      zoned: Schema.String,
+    }
+    const held = Path.forEnv({ row: Schema.Struct(texts) }).row
+    const table = pg.pgTable('dated', {
+      d: pg.date('d', { mode: 'string' }).notNull(),
+      at: pg.timestamp('at', { mode: 'string' }).notNull(),
+      clock: pg.time('clock').notNull(),
+      zoned: pg.time('zoned', { withTimezone: true }).notNull(),
+    })
+    const client = await PGlite.create()
+    await client.exec(
+      `CREATE TABLE "dated" ("d" date, "at" timestamp, "clock" time, "zoned" timetz);
+       INSERT INTO "dated" VALUES
+         ('2026-02-01', '2026-02-01 10:00', '10:00', '10:00+02'),
+         ('0044-03-15 BC', '0044-03-15 01:02:03.5 BC', '23:59:59.120', '10:00:00.5-05:30'),
+         ('12026-01-01', '12026-01-01 00:00:00.000001', '00:00', '00:00+00'),
+         ('0001-01-01', '0099-12-31 23:59:59.999999', '24:00', '24:00+14'),
+         ('infinity', 'infinity', '12:00', '12:00-12'),
+         ('-infinity', '-infinity', '12:00:01', '12:00:01+05:45')`,
+    )
+    const db = drizzlePg({ client })
+    const read = () => db.select().from(table)
+    await client.exec("SET DateStyle = 'ISO, MDY'")
+    const rows = await read()
+    const names = ['d', 'at', 'clock', 'zoned'] as const
+    for (const session of [
+      "SET DateStyle = 'ISO, MDY'; SET TimeZone = 'UTC'",
+      "SET DateStyle = 'SQL, DMY'; SET TimeZone = 'America/New_York'",
+      "SET DateStyle = 'German'; SET TimeZone = 'Asia/Kathmandu'; SET IntervalStyle = 'iso_8601'",
+    ]) {
+      await client.exec(session)
+      for (const name of names) {
+        const given = Result.getOrThrow(Drizzle.toValue(held[name], table))
+        const value = (await db.select({ given }).from(table)).map(row => row.given)
+        expect({ [session]: { [name]: value } }).toEqual({
+          [session]: { [name]: rows.map(row => row[name]) },
+        })
+        for (const { [name]: literal } of rows) {
+          for (const term of [Eq.equals(held[name], literal), Str.lte(held[name], literal)]) {
+            const where = Result.getOrThrow(Drizzle.toValue(term, table))
+            expect((await db.select({ given: where }).from(table)).map(row => row.given)).toEqual(
+              rows.map(row => Expr.evaluate(term, { row })),
+            )
+          }
+        }
+      }
+    }
+    // What the test is worth: a driver does give another text in the last session.
+    expect((await read())[0]?.d).not.toBe(rows[0]?.d)
+    await client.close()
+  }, 60_000)
+
+  it('refuses a text that no session agrees on, and says what to do', () => {
+    const at = pg.pgTable('t', { v: pg.timestamp('v', { mode: 'string', withTimezone: true }) })
+    const row = Path.forEnv({ row: Schema.Struct({ v: Schema.String }) }).row
+    const refused = Result.flip(Drizzle.toWhere(Eq.equals(row.v, '2026-02-01 10:00:00+00'), at))
+    expect(Result.getOrThrow(refused).message).toContain(
+      'read as another text by a session of another TimeZone, DateStyle or IntervalStyle, under the Schema of "v" (store UTC in a timestamp, or milliseconds in a bigint)',
+    )
   })
 
   it('casts no column whose driver gives another kind of value', () => {
     const read = { sql: 'numeric', kind: 'scalar', gives: 'string' } as const
     expect(SqlWriter.readsAs('postgres', read, Schema.Finite)).toEqual(Option.none())
-    expect(SqlWriter.readsAs('postgres', read, Schema.String)).toEqual(Option.some('text'))
+    expect(SqlWriter.readsAs('postgres', read, Schema.String)).toEqual(
+      Option.some({ before: '', after: '::text' }),
+    )
   })
 
   it('reads a list by its elements as the driver does', async () => {

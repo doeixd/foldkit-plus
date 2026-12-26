@@ -3987,6 +3987,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The checker reads which operator refuses a NUL from the descriptor, where a table of its own said the same of each, and which refusal breaks a claim from the one table. No answer of the checker changes.',
       },
+      {
+        version: '2,2 2 22',
+        hash: 'a1137717a0d1b2528a013320de550a5888ea26394e72e2088e726f4be1a4f340',
+      },
     ],
   },
   {

@@ -82,9 +82,12 @@ interface Store {
 const postgres = async (): Promise<Store> => {
   const db = await PGlite.create()
   await db.exec(
-    `CREATE COLLATION "folded" (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+    `CREATE COLLATION "folded" (provider = icu, locale = '@colStrength=secondary', deterministic = false);
      CREATE TABLE "t" ("id" int, "n" int8, "x" float8, "s" text COLLATE "folded", "b" boolean)`,
   )
+  // PGlite's ICU accepts other spellings of the collation and folds nothing under them.
+  const folds = await db.query<{ v: boolean }>(`SELECT 'a' = 'A' COLLATE "folded" AS "v"`)
+  if (folds.rows[0]?.v !== true) throw new Error('the collation folds no case')
   for (const { id, n, x, s, b } of rows)
     await db.query('INSERT INTO "t" VALUES ($1, $2, $3, $4, $5)', [id, n, x, s, b])
   return {

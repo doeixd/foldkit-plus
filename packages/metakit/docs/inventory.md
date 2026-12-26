@@ -922,7 +922,7 @@ Entry source [src/sqlWriter.ts](../src/sqlWriter.ts).
 | `SqlStatements` | Adapters and tooling | types what `make` returns | 0 | No | Yes, return type of `make` |
 | `SqlTable`, `SqlColumn`, `SqlColumnType` | Adapters and tooling | say what a table and a column are: names, types and how a path finds a column | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
 | `ColumnFit`, `columnFit`, `ColumnUse` | Adapters and tooling | say whether one use of a column of a declared type (read, compare, order, compute, write) is right for every value of a Schema | 0 | No | No, a table of what each database type does |
-| `readsAs` | Adapters and tooling | the type a term casts a column to, so it compares and computes with the values the driver reads | 0 | No | No, the same table |
+| `readsAs`, `ColumnReading` | Adapters and tooling | the SQL a term writes around a column, so it compares and computes with the values the driver reads | 0 | No | No, the same table |
 | `SqlRow` | Adapters and tooling | says whose row a column is read from: the statement's own, an outer one or a related one | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
 | `RelatedTable`, `RelatedTables` | Adapters and tooling | map each relation to the library's table and join columns | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, caller-supplied database mapping |
 | `StatementOptions`, `UpdateOptions` | Adapters and tooling | set the dialect, relations, foreign rendering and front of a statement | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, SQL reader configuration contract |
