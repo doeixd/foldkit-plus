@@ -27,10 +27,11 @@ const checksInteger = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean
 
 /**
  * The members of a schema with `null` and `undefined` set aside, so optional
- * text is still text; a schema that is not a union is its one member.
+ * text is still text, however many unions it lies in (a path to a nullable field
+ * is one in another); a schema that is not a union is its one member.
  */
 export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  SchemaAST.isUnion(ast) ? ast.types.filter(member => !isNullish(member)) : [ast]
+  SchemaAST.isUnion(ast) ? ast.types.filter(member => !isNullish(member)).flatMap(present) : [ast]
 
 /**
  * True when the AST is checked to hold integers (`Schema.isInt`, alone or in

@@ -87,6 +87,19 @@ describe('Expr.path', () => {
     expect(() => Expr.path(N.relations.parent, path)).toThrow(/more than 4 relations/)
   })
 
+  it('is what its field holds, one that may be null included', () => {
+    const Org = Entity.define(
+      'Org',
+      Schema.Struct({ id: Schema.String, size: Schema.NullOr(Schema.Int) }),
+    )
+    const Doc = Entity.define('Doc', Schema.Struct({ id: Schema.String }))
+    const { Doc: D, Org: O } = Entity.relate({ Doc, Org }, { Doc: { org: Relation.one(Org) } })
+    const size = Expr.path(D.relations.org, O.fields.size)
+    expect(Expr.show(Expr.lt(size, 3))).toBe('Doc.org.size < 3')
+    // @ts-expect-error a number is not text
+    expect(() => Expr.eq(size, 'three')).toThrow(/number/)
+  })
+
   it('cannot order a list, which orders by its own row', () => {
     expect(() => Order.asc(Expr.path(Member.relations.team, Team.fields.name))).toThrow(/is a path/)
   })

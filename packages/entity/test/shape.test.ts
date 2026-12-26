@@ -14,6 +14,12 @@ describe('SchemaShape.present', () => {
       Schema.Union([Schema.String, Schema.Null, Schema.Number, Schema.Undefined]),
       ['String', 'Number'],
     ],
+    [
+      'a union inside another is its members',
+      Schema.NullOr(Schema.NullOr(Schema.Literals(['a', 1]))),
+      ['Literal', 'Literal'],
+    ],
+    ['nothing is left of nulls in another union', Schema.NullOr(Schema.Union([Schema.Null])), []],
     ['a union of literals keeps each', Schema.Literals(['a', 'b']), ['Literal', 'Literal']],
     ['nothing is left of null alone', Schema.Union([Schema.Null]), []],
   ] as const)('%s', (_, schema, expected) => {
