@@ -954,7 +954,8 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
 
 /**
  * Nothing more to ask of a child whose state reads as the place does, one of the two perhaps
- * saying more than the other; else the child that place takes.
+ * saying more than the other; else the child that place takes. The path alone says what `Place` is:
+ * inferred from here too, `tsc` takes the child's stored state for it and refuses the path.
  */
 type AtPlace<Child, Place, Transitions extends Readonly<Record<string, unknown>>> = [
   Place,
@@ -974,7 +975,7 @@ type AtPlace<Child, Place, Transitions extends Readonly<Record<string, unknown>>
  */
 export const lift = <Outer, Place, Child, Transitions extends Readonly<Record<string, unknown>>>(
   path: Path.Path<Outer, Place>,
-  machine: Machine<Child, Transitions> & AtPlace<Child, Place, Transitions>,
+  machine: Machine<Child, Transitions> & AtPlace<Child, NoInfer<Place>, Transitions>,
 ): Lifted<Outer, Transitions> => {
   assertLiftablePath(path)
   ownMachine('Machine.lift', machine)

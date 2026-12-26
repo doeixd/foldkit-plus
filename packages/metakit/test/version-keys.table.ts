@@ -2153,6 +2153,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No encoding moves: a kept proof is keyed by evaluation 59 too, and no fold with a custom operation is encoded.',
       },
+      {
+        version: '+prove@33 1',
+        hash: '2b379406d2f73be34bcfc85b52a726169d77496c308d3500dc32bb36a795256f',
+        unchanged:
+          'types alone change: the place a child machine is lifted to is inferred from its path alone, and the code that runs is the same',
+      },
     ],
   },
   {
