@@ -674,6 +674,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
       },
+      {
+        version: '57',
+        hash: '352fb24576504eb0e990241c3a2755263ccbad7405508e17d6f78b1c5276be64',
+        unchanged:
+          'evaluation takes a pin only on a keyed list, whose key is text, a number, a boolean or null, and `givesKey` says of each of those what it said; it says yes anew only of a declaration Effect names (a Redacted, a Date), which no keyed list admits as its key',
+      },
     ],
   },
   {

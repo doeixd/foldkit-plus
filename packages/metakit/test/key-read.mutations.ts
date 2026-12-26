@@ -14,6 +14,27 @@ export default [
     'key-read',
   ),
   change(
+    'a declaration is never known to hold no Option',
+    'keyRead.ts',
+    'SchemaAST.isDeclaration(member)',
+    'SchemaAST.isObjects(member)',
+    'key-read',
+  ),
+  change(
+    'the name of a declaration is believed',
+    'keyRead.ts',
+    "takes(member, Option.none()) === 'refused' &&\n        takes(member, Option.some(null)) === 'refused'",
+    'true',
+    'key-read',
+  ),
+  change(
+    'an Option is judged by what it holds',
+    'keyRead.ts',
+    "formOf(ast) !== 'option' &&\n  ",
+    '',
+    'key-read',
+  ),
+  change(
     'a pin takes any read of the key',
     'keyedPin.ts',
     'givesKey(node.forms, node.ast)',

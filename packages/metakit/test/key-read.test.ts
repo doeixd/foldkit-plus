@@ -7,8 +7,10 @@
 import { Arr, Bool, Eq, Expr, Node, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { Option, Result, Schema } from 'effect'
+import { BigDecimal, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { pinOf } from '../src/keyedPin.js'
+import { givesKey } from '../src/keyRead.js'
 import { HELD_READS } from '../src/readPlan.js'
 
 const Row = Schema.Struct({ id: Schema.Option(Schema.Int), x: Schema.Int })
@@ -84,7 +86,43 @@ const steps = {
   ),
 }
 
+/** Whether a test of `key` against an input of its Schema pins the row. */
+const pins = (key: Schema.Top): boolean => {
+  const Each = Schema.Struct({ id: key })
+  const $ = Path.from(Schema.Struct({ rows: Schema.Array(Each), id: key }))
+  const any = Arr.any($.rows, row => Eq.is((row as any).id, ($ as any).id))
+  return Option.isSome(pinOf(any.node as Node.Rows))
+}
+
 describe('a key put in place of a read of it', () => {
+  it.each([
+    ['a Redacted', Schema.Redacted(Schema.String)],
+    ['a Date', Schema.Date],
+    ['a BigDecimal', Schema.BigDecimal],
+    ['a Date or null', Schema.NullOr(Schema.Date)],
+    ['a suspended Date', Schema.suspend(() => Schema.Date)],
+  ])('%s is never an Option, so any read of it gives the key', (_, key) => {
+    for (const end of HELD_READS)
+      expect(givesKey({ positions: [end], terminal: 'logical' }, Option.some(key.ast))).toBe(true)
+    expect(pins(key)).toBe(true)
+  })
+
+  const either = Schema.declare((value: unknown): value is unknown => Option.isOption(value))
+  it.each([
+    ['anything', Schema.Unknown],
+    ['a declaration of the program', either],
+    [
+      'a declaration that takes an Option under the name of a Date',
+      either.annotate({ representation: { id: 'effect/schema/Date' } } as {}),
+    ],
+    ['a Date or a declaration that takes an Option', Schema.Union([Schema.Date, either])],
+  ])('%s may be an Option, so a read that refuses one does not', (_, key) => {
+    expect(givesKey({ positions: ['value'], terminal: 'logical' }, Option.some(key.ast))).toBe(
+      false,
+    )
+    expect(pins(key)).toBe(false)
+  })
+
   it('a step and a read said to be apart are apart when the step runs', () => {
     const wrong: Array<string> = []
     const apart: Array<string> = []
@@ -122,5 +160,39 @@ describe('a key put in place of a read of it', () => {
         }),
       )
     expect(answers(rows, start)).toEqual(answers(plain.rows, { rows: held }))
+  })
+
+  it.each([
+    ['a Redacted', Schema.Redacted(Schema.String), (n: number) => Redacted.make(`${n}`)],
+    ['a Date', Schema.Date, (n: number) => new Date(n)],
+    ['a BigDecimal', Schema.BigDecimal, (n: number) => BigDecimal.fromNumberUnsafe(n)],
+  ])('a patch and a read of rows found by %s are apart only where they run so', (_, key, make) => {
+    const S = Schema.Struct({ rows: Schema.Array(Schema.Struct({ id: key, x: Schema.Int })) })
+    const at = Path.from(S).rows
+    // Each call makes its key anew: equal keys are not one object.
+    const found = (n: number) => (row: any) => Eq.is(row.id, lit(make(n)))
+    const state: any = { rows: [1, 2].map(n => ({ id: make(n), x: n })) }
+    for (const [patched, read] of [
+      [1, 1],
+      [1, 2],
+    ] as const) {
+      const step = Transition.make({
+        state: S,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.patchWhere(state.rows, found(patched), () => ({ x: 9 }))],
+      })
+      const sum = Arr.sum(at, row => row.x, found(read))
+      const ran = Transition.run(step, state, {}, {})
+      const same =
+        Result.isSuccess(ran) &&
+        Result.getOrThrow(Expr.evalResult(sum, ran.success)) ===
+          Result.getOrThrow(Expr.evalResult(sum, state))
+      const apart = Graph.disjoint(
+        Graph.ofState(Transition.footprint(step)).writes,
+        Graph.readsOf(sum, S),
+      )
+      expect(same).toBe(patched !== read)
+      expect(!apart || same).toBe(true)
+    }
   })
 })

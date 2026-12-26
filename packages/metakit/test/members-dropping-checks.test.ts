@@ -27,6 +27,7 @@ const mayDrop: Readonly<Record<string, typeof READ | typeof KIND | typeof BESIDE
   'artifactResultChecks.ts': BESIDE,
   'exprMatch.ts': READ,
   'fnGuardPlan.ts': READ,
+  'keyRead.ts': 'asks whether a member may be an Option, and a check can only refuse more',
   'logicalSchema.ts': READ,
   'machineEachSubstitute.ts': KIND,
   'machineMakeStates.ts': KIND,
