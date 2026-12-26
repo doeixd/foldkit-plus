@@ -95,12 +95,14 @@ import {
   checkFields,
   compileOrderBy,
   compilePredicates,
+  membersRead,
   compileWhere,
   assignmentProblem,
   computationSql,
   movedSql,
   operatorProblems,
   QueryCompileError,
+  type CompileTarget,
   reachedEntities,
   requireOperators,
   supported,
@@ -176,7 +178,7 @@ const visibleFor = (
 }
 
 /**
- * What `principal` may see of each table a body's paths and exists reach,
+ * What `principal` may see of each table a body's paths, exists and links reach,
  * resolved once per request, so the compiled subqueries read only those rows.
  * An Entity the body did not name here is a compiler's mistake, refused.
  */
@@ -184,7 +186,7 @@ const reachedVisibility = (
   binding: AnyEntityBinding,
   body: AnyQuery,
   principal: unknown,
-): Effect.Effect<(owner: EntityIdentity<string>) => Option.Option<SQL>, RemoteServerError> =>
+): Effect.Effect<Required<Pick<CompileTarget, 'visibleOf' | 'linkVisible'>>, RemoteServerError> =>
   Effect.gen(function* () {
     const seen = new Map<symbol, Option.Option<SQL>>()
     for (const owner of reachedEntities(body)) {
@@ -194,11 +196,25 @@ const reachedVisibility = (
         seen.set(owner.token, Option.fromUndefinedOr(yield* visibleFor(reached.value, principal)))
       }
     }
-    return owner =>
+    const linked = new Map<CompileTarget, Option.Option<SQL>>()
+    for (const { owner, key } of membersRead(body)) {
+      const from =
+        body.entity.identity.token === owner.token
+          ? Option.some(binding)
+          : Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(owner))
+      const link = Option.getOrUndefined(from)?.relations[key]
+      if (link?.kind === 'one' && !linked.has(link.entity))
+        linked.set(link.entity, Option.fromUndefinedOr(yield* visibleFor(link.entity, principal)))
+    }
+    const resolved = <A>(from: ReadonlyMap<A, Option.Option<SQL>>, at: A, name: string) =>
       Option.getOrThrowWith(
-        Option.fromUndefinedOr(seen.get(owner.token)),
-        () => new QueryCompileError(`${owner.name}'s visibility was not resolved for this request`),
+        Option.fromUndefinedOr(from.get(at)),
+        () => new QueryCompileError(`${name}'s visibility was not resolved for this request`),
       )
+    return {
+      visibleOf: owner => resolved(seen, owner.token, owner.name),
+      linkVisible: to => resolved(linked, to, getTableName(to.table)),
+    }
   })
 
 const pick = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -1035,7 +1051,7 @@ export const query = <P = unknown, Input = unknown>(
             : {
                 ...binding,
                 context: exprContext(body, viewer, yield* Clock.currentTimeMillis),
-                visibleOf: yield* reachedVisibility(binding, body, principal),
+                ...(yield* reachedVisibility(binding, body, principal)),
               }
         const shape = shapeWindow(window, {
           defaultSize: options.defaultPageSize,

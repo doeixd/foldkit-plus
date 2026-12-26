@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: '? Option.some({ key: sql`${column} collate nocase`, value: plain })',
-        replace: '? Option.some({ key: sql`${column}`, value: plain })',
+        find: '? Option.some({ key: sql`${read} collate nocase`, value: plain })',
+        replace: '? Option.some({ key: sql`${read}`, value: plain })',
       },
     ],
     tests,

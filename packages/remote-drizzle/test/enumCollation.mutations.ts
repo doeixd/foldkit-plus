@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'postgres && postgresEnum.has(column.columnType) ? sql`cast(${column} as text)` : sql`${column}`',
-        replace: 'sql`${column}`',
+        find: 'postgres && postgresEnum.has(column.columnType) ? sql`cast(${read} as text)` : sql`${read}`',
+        replace: 'sql`${read}`',
       },
     ],
     tests,

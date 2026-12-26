@@ -402,6 +402,10 @@ rule on one would leave three open. Every one applies it:
 | as the children of a relation | not listed, not counted by a derived count, and not a gap in a page |
 | as the target of a `one` ref | the ref reads `null`, so it does not say the row exists |
 | through a query | not in any page; an id cursor on a hidden row does not resolve |
+| as the target of a link a query's body reads | the link is null to every operator, as the ref reads: `Expr.isNull(Note.relations.team)` lists a note whose team is hidden, and `Expr.eq` finds none by it |
+
+A write's `when`, an invariant and a Read rule are the server's own decisions, so
+they ask a link as it is stored.
 
 - A required `one` whose target can be hidden will read `null` for a principal
   who may not see it, which its schema refuses. Make such a relation

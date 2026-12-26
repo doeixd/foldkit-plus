@@ -26,6 +26,7 @@ import {
   dependenciesOf,
   lowerAsciiName,
   type AnyEntity,
+  type FieldDependency,
   type Collation,
   type EntityIdentity,
   type Reach,
@@ -54,6 +55,7 @@ import {
   dialectOf,
   linkOf,
   operatorsOf,
+  readAs,
   reachedTable,
   type CompileTarget,
 } from './target.js'
@@ -85,9 +87,36 @@ const predicate = (
 ): SQL => {
   const reading = readingFor(node)
   const residual = decided(node.node, reading, target, input, query)
-  return Node.$is('Lit')(residual)
-    ? constant(residual.value, query)
-    : toSql(residual, frameOf(reading, target, entity, query, false, `query "${query}"`, inline))
+  if (Node.$is('Lit')(residual)) return constant(residual.value, query)
+  const written = (node: Node.Node, at: CompileTarget): SQL =>
+    toSql(node, frameOf(reading, at, entity, query, false, `query "${query}"`, inline))
+  const whole = written(residual, target)
+  const { linkVisible: _, ...stored } = target
+  const indexed = linkEqualities(residual, target, query).map(each => written(each, stored))
+  return indexed.length === 0 ? whole : sql.join([...indexed, whole], sql` and `)
+}
+
+/**
+ * The equalities of a link that `node` cannot hold without, where its reader may
+ * be shown less than is stored: asked of the column too, so an index on it
+ * serves. What the reader is shown is the column's value or null, so these
+ * leave out no row the whole keeps.
+ */
+const linkEqualities = (
+  node: Node.Node,
+  target: CompileTarget,
+  query: string,
+): ReadonlyArray<Node.Node> => {
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return []
+  if (node.op.id === 'bool.and') return node.args.flatMap(arg => linkEqualities(arg, target, query))
+  if (node.op.id !== 'eq.equals' && node.op.id !== 'eq.among') return []
+  const hidden = node.args.some(arg =>
+    Option.exists(
+      ownFieldKey(arg),
+      key => readAs(target, key, query) !== columnFor(target, key, query),
+    ),
+  )
+  return hidden ? [node] : []
 }
 
 /** Whether `expr` is a call that calls an operator: what `compileCall` selects. */
@@ -238,6 +267,27 @@ export const reachedEntities = (body: AnyQuery): ReadonlyArray<EntityIdentity<st
     for (const owner of met) owners.set(owner.token, owner)
   }
   return [...owners.values()]
+}
+
+/**
+ * Every member a body reads as a value, of the rows it lists and of those its
+ * exists ask of: a link among them is read as its reader may see it, so a
+ * request resolves the `visible` of the table it points into (`linkVisible`).
+ * A path ends at a field, never at a link.
+ */
+export const membersRead = (body: AnyQuery): ReadonlyArray<FieldDependency> => {
+  const { fields, reaches } = Query.dependencies(body)
+  return [
+    ...fields,
+    ...reaches.flatMap(reached =>
+      Match.valueTags(reached, {
+        Path: () => [],
+        ViewerPath: () => [],
+        Exists: ({ where }) =>
+          Option.match(where, { onNone: () => [], onSome: each => dependenciesOf(each).fields }),
+      }),
+    ),
+  ]
 }
 
 /**

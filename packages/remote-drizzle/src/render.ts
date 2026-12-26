@@ -32,6 +32,7 @@ import {
   onward,
   operatorsOf,
   reachedTable,
+  readAs,
   viewerAt,
   visibleIn,
   type CompileTarget,
@@ -209,7 +210,7 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
       const field = segments[segments.length - 1]!
       const hops = segments.slice(0, -1)
       return hops.length === 0
-        ? sql`${columnFor(target, field, query)}`
+        ? sql`${readAs(target, field, query)}`
         : atRow(
             target,
             hopsFrom(frame.entity, hops, query),
@@ -227,20 +228,23 @@ const collatedSql = (
   frame: Frame,
 ): SQL => {
   const [first, second] = args as readonly [Written, Written]
-  const columnOfPiece = (written: Written): AnyColumn | undefined => {
+  const memberOf = (written: Written) => {
     const [piece] = written
     return piece !== undefined && SqlPiece.$is('Column')(piece)
-      ? columnFor(frame.target, piece.segments[0]!, frame.query)
+      ? {
+          column: columnFor(frame.target, piece.segments[0]!, frame.query),
+          read: readAs(frame.target, piece.segments[0]!, frame.query),
+        }
       : undefined
   }
-  const column = columnOfPiece(first)!
-  const under = collatedColumn(column, info.collation)
-  const key = Option.match(under, { onNone: () => sql`${column}`, onSome: ({ key }) => key })
-  const other = columnOfPiece(second)
+  const { column, read } = memberOf(first)!
+  const under = collatedColumn(column, info.collation, read)
+  const key = Option.match(under, { onNone: () => sql`${read}`, onSome: ({ key }) => key })
+  const other = memberOf(second)
   const value =
     other !== undefined
-      ? Option.match(collatedColumn(other, info.collation), {
-          onNone: () => sql`${other}`,
+      ? Option.match(collatedColumn(other.column, info.collation, other.read), {
+          onNone: () => sql`${other.read}`,
           onSome: ({ key }) => key,
         })
       : (() => {
@@ -346,7 +350,7 @@ const render = (written: Written, frame: Frame, each?: CompileTarget): SQL =>
               `query "${frame.query}" reads a related row outside the rows asked of it`,
             )
           }
-          return sql`${columnFor(each, segments[0]!, frame.query)}`
+          return sql`${readAs(each, segments[0]!, frame.query)}`
         },
         Foreign: ({ op, args }) => foreignSql(op, args, frame, each),
         Rows: rows => rowsSql(rows, frame),

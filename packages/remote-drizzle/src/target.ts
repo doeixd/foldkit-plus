@@ -19,7 +19,7 @@ export class QueryCompileError extends Error {
 
 /** How a relation is stored, as far as compiling reads it: a `one` by the column it is stored on. */
 export type StoredRelation =
-  | { readonly kind: 'one'; readonly field: AnyColumn }
+  | { readonly kind: 'one'; readonly field: AnyColumn; readonly entity?: CompileTarget | undefined }
   | { readonly kind: Exclude<RelationBinding['kind'], 'one'> }
 
 /**
@@ -57,6 +57,12 @@ export interface CompileTarget {
    * is refused without it, rather than read rows its reader may not see.
    */
   readonly visibleOf?: ((owner: EntityIdentity<string>) => Option.Option<SQL>) | undefined
+  /**
+   * What this request's reader may see of the table a link a query's body reads
+   * points into (`linkReads`). None given, a link reads as stored: a rule the
+   * server decides by (a `visible`, a write's) is asked of the rows as they are.
+   */
+  readonly linkVisible?: ((to: CompileTarget) => Option.Option<SQL>) | undefined
 }
 
 export const operatorsOf = (target: CompileTarget): BindingOperators =>
@@ -115,6 +121,7 @@ export const visibleIn = (target: CompileTarget, owner: EntityIdentity<string>, 
 export const onward = (from: CompileTarget, next: CompileTarget): CompileTarget => ({
   ...next,
   visibleOf: from.visibleOf,
+  linkVisible: from.linkVisible,
   context: from.context,
 })
 
@@ -139,6 +146,30 @@ export const columnFor = (target: CompileTarget, key: string, query: string): An
   throw new QueryCompileError(
     `query "${query}" reads the field "${key}", which the binding has no column for`,
   )
+}
+
+/**
+ * What a query's body reads `key` as: its column, or for a link what a read
+ * shows its reader, null where it points at a row `linkVisible` hides.
+ */
+export const readAs = (target: CompileTarget, key: string, query: string): AnyColumn | SQL => {
+  const column = columnFor(target, key, query)
+  const link = Object.hasOwn(target.columns, key) ? undefined : target.relations?.[key]
+  if (target.linkVisible === undefined || link?.kind !== 'one' || link.entity === undefined)
+    return column
+  const to = link.entity
+  return Option.match(target.linkVisible(to), {
+    onNone: () => column,
+    onSome: rule => {
+      const id = columnFor(to, 'id', query)
+      // A link into its own table has no way to name the row around the subquery, so it asks none of it.
+      const seen =
+        to.table === target.table
+          ? sql`${column} in (select ${id} from ${to.table} where ${rule})`
+          : sql`exists (select 1 from ${to.table} where ${id} = ${column} and (${rule}))`
+      return sql`(case when ${seen} then ${column} end)`
+    },
+  })
 }
 
 /** The rows of `next` the reader may see, with `at`: the condition that selects the row a link reaches. */

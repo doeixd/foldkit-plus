@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file: compile,
-        find: "  return Node.$is('Lit')(residual)\n",
-        replace: '  return false\n',
+        find: "  if (Node.$is('Lit')(residual)) return",
+        replace: '  if (false) return',
       },
     ],
     tests,

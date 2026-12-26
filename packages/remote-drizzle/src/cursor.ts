@@ -74,19 +74,21 @@ const postgresEnum = new Set(['PgEnumColumn', 'PgEnumObjectColumn'])
 export const collatedColumn = (
   column: AnyColumn,
   collation: Collation | undefined,
+  /** What is read of it where that is not the column itself. */
+  read: AnyColumn | SQL = column,
 ): Option.Option<{ readonly key: SQL; readonly value: (value: unknown) => unknown }> => {
   const plain = (value: unknown) => value
   if (collation === undefined) return Option.none()
   const postgres = isPostgresColumn(column)
   const text =
-    postgres && postgresEnum.has(column.columnType) ? sql`cast(${column} as text)` : sql`${column}`
+    postgres && postgresEnum.has(column.columnType) ? sql`cast(${read} as text)` : sql`${read}`
   const collates =
     !postgres || postgresText.has(column.columnType) || postgresEnum.has(column.columnType)
   return Match.value(collation).pipe(
     Match.tagsExhaustive({
       Binary: () =>
         !postgres
-          ? Option.some({ key: sql`${column} collate binary`, value: plain })
+          ? Option.some({ key: sql`${read} collate binary`, value: plain })
           : collates
             ? Option.some({ key: sql`${text} collate "C"`, value: plain })
             : Option.none(),
@@ -96,7 +98,7 @@ export const collatedColumn = (
       // no case to fold, and Postgres refuses `lower` of one.
       AsciiFold: () =>
         !postgres
-          ? Option.some({ key: sql`${column} collate nocase`, value: plain })
+          ? Option.some({ key: sql`${read} collate nocase`, value: plain })
           : collates
             ? Option.some({
                 key: sql`lower(${text} collate "C")`,
