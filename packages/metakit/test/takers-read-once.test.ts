@@ -25,8 +25,6 @@ const READS_TWICE: Readonly<Record<string, string>> = {
     'gives back the value it was given where nothing in it changes, so its parts keep their identity; it is run on values a reader has copied',
   '/#Path.set':
     'keeps the rows it is given as they are, since a view tells rows apart by identity, and a program’s own state is what the program gives',
-  '/conformance#bundleVectors':
-    'owed: reads the slots and the step\u2019s answer of two readings of an environment, which a test of a host gives of its own',
   '/journal#encodePending':
     'reads the command again to check that its text reads back as it, and refuses where the two differ',
   '/lowered/observed#applyObserved':

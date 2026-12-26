@@ -3,7 +3,7 @@
  * for each call, worked out by the reference (`Expr.evalResult`,
  * `Transition.step`) from environments of the rule's own Schemas.
  */
-import { Match, Option, Result } from 'effect'
+import { Match, Option, Result, Schema } from 'effect'
 import type {
   PortableBundle,
   PortableExprBundle,
@@ -15,6 +15,8 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import { readSegments } from './pathRead.js'
 import { format, type Expr } from './path.js'
+import { copying, isStop } from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
 import { evaluateStep, Why, type SuppliedArgs } from './transitionRun.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
@@ -95,6 +97,15 @@ const scalar = (value: unknown, what: string): Scalar | null => {
   throw new Error(`[metakit] bundleVectors: ${what} is ${String(value)}, which no bundle can hold`)
 }
 
+/**
+ * An environment read once, so the slots and the answer are of one reading. One
+ * that no copy rebuilds is read in place: a step refuses it, and gives why.
+ */
+const ownEnvironment = (given: unknown): unknown => {
+  const copy = copyUnder(Schema.Unknown.ast, given, undefined, copying())
+  return isStop(copy) ? given : copy
+}
+
 /** The slots' values read from `env` as evaluation reads a path, or the first a host refuses. */
 const readSlots = (bundle: PortableBundle, env: unknown) => {
   const slots = bundle.slots.map(slot => readSegments(env, slot.path))
@@ -140,7 +151,8 @@ export function bundleVectors(
   bundle: PortableBundle,
   environments: ReadonlyArray<unknown>,
 ): ReadonlyArray<BundleVector> {
-  return environments.map(env => {
+  return environments.map(given => {
+    const env = ownEnvironment(given)
     const { slots, problem } = readSlots(bundle, env)
     const expected = Option.match(problem, {
       onSome: (why): BundleOutcome => ({ outsideProfile: why }),

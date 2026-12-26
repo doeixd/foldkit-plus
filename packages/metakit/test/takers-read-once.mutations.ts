@@ -49,4 +49,10 @@ export default [
     '  const raw = ownKey(key)',
     '  const raw = key',
   ),
+  once(
+    'Conformance.bundleVectors: read the slots and the answer each of the caller’s environment',
+    'conformanceVectors.ts',
+    '    const env = ownEnvironment(given)',
+    '    const env = given',
+  ),
 ]
