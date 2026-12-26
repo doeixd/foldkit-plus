@@ -8,6 +8,29 @@ const file = '../src/machineMake.ts'
 
 export default [
   {
+    name: "a child's transition is held under two names",
+    edits: [
+      {
+        file,
+        find: '      if (twice !== undefined)\n        throw new Error(\n          `[metakit] Machine.make: "${twice[0]}"',
+        replace:
+          '      if (twice === null)\n        throw new Error(\n          `[metakit] Machine.make: "${twice![0]}"',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'one child placed at two paths is taken for one held twice',
+    edits: [
+      {
+        file,
+        find: 'other.tag === mine.tag && samePlacement(other, mine)',
+        replace: 'other.tag === mine.tag',
+      },
+    ],
+    tests,
+  },
+  {
     name: "a parent's write inside a child is not refused",
     edits: [
       {

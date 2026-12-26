@@ -39,6 +39,48 @@ const Cart = Schema.Struct({ lines: Lines })
 const cart = Path.from(Cart)
 const rows = Machine.each(cart.lines, Line).transitions
 
+describe("a child's transition has one name in the machine that places it", () => {
+  const refused = (first: string, second: string, tag: string, at: string) =>
+    `Machine.make: "${first}" and "${second}" are both the transition "${tag}" of the child at "${at}"`
+
+  it('is refused beside that child, attached to a machine that holds it, and with no child beside it', () => {
+    const child = Machine.lift(app.checkout, CheckoutMachine)
+    expect(() =>
+      Machine.compose({
+        state: App,
+        transitions: { Again: placed.Pay },
+        children: { Checkout: child },
+      }),
+    ).toThrow(refused('Again', 'CheckoutPay', 'Pay', 'checkout'))
+    expect(() =>
+      Machine.attach(
+        Machine.make({ state: App, transitions: { Again: placed.Pay } }),
+        'Checkout',
+        child,
+      ),
+    ).toThrow('the child "Checkout" places a machine at "checkout"')
+    expect(() =>
+      Machine.make({ state: App, transitions: { ...placed, Again: Machine.internal(placed.Pay) } }),
+    ).toThrow(refused('Pay', 'Again', 'Pay', 'checkout'))
+    expect(() =>
+      Machine.make({ state: Cart, transitions: { One: rows.Add, Two: rows.Add } }),
+    ).toThrow(refused('One', 'Two', 'Add', 'lines'))
+  })
+
+  it('is kept under a name of its own, and one child placed twice keeps both', () => {
+    const Two = Schema.Struct({ left: Checkout, right: Checkout })
+    const two = Path.from(Two)
+    const both = Machine.make({
+      state: Two,
+      transitions: {
+        L: Machine.lift(two.left, CheckoutMachine).transitions.Pay,
+        R: Machine.lift(two.right, CheckoutMachine).transitions.Pay,
+      },
+    })
+    expect(Object.keys(both.transitions)).toEqual(['L', 'R'])
+  })
+})
+
 describe('one writer per part of the model', () => {
   it("refuses a parent's write of a placed child's field, naming the child and the place", () => {
     const Skip = Transition.make({

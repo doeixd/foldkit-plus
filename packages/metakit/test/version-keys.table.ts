@@ -1832,6 +1832,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a replay and a verification apply the writes of a history that name a secret in another way',
       },
+      {
+        version: '+prove@28 1',
+        hash: '6bcd89d8b82bdcffba8b342aec4f1a591497585668ce7f62ab7c054c069541c5',
+        unchanged:
+          'Machine.make refuses one more definition; a machine that is made is proved as before',
+      },
     ],
   },
   {

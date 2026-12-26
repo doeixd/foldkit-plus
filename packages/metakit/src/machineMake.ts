@@ -443,7 +443,8 @@ const placementsOverlap = (left: Placement, right: Placement): boolean =>
  * inside or overwriting a placed child's part (below its path, whole-child
  * overwrite, ancestor overwrite, or row-mutating/wholesale write on
  * `Machine.each`), unless by that child, in a disjoint state, or an authorized
- * reset/membership operation.
+ * reset/membership operation. A child's transition is held under one name, by
+ * which a diagram, a table of phases and a route name it.
  */
 export const oneWriter = (
   arms: Readonly<Record<string, object>>,
@@ -451,10 +452,18 @@ export const oneWriter = (
   declaredPlaces: ReadonlyArray<Placement> = [],
 ): ReadonlyArray<Placement> => {
   const places: Array<Placement> = [...declaredPlaces]
-  for (const arm of Object.values(arms)) {
-    const place = placementOf(arm)
-    if (Option.isSome(place) && !places.some(existing => samePlacement(existing, place.value))) {
-      places.push(place.value)
+  const placedArms: Array<readonly [string, Placement]> = []
+  for (const [tag, arm] of Object.entries(arms)) {
+    for (const mine of Option.toArray(placementOf(arm))) {
+      const twice = placedArms.find(
+        ([, other]) => other.tag === mine.tag && samePlacement(other, mine),
+      )
+      if (twice !== undefined)
+        throw new Error(
+          `[metakit] Machine.make: "${twice[0]}" and "${tag}" are both the transition "${mine.tag}" of the child at "${Path.format(mine.at)}"; a child's transition has one name in the machine that places it`,
+        )
+      placedArms.push([tag, mine])
+      if (!places.some(existing => samePlacement(existing, mine))) places.push(mine)
     }
   }
   for (const [tag, arm] of Object.entries(arms)) {
