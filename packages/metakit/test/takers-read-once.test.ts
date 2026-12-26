@@ -432,12 +432,30 @@ describe('a published function that takes a value', () => {
       if (!found.read) unreached.push(taker.name)
       if (found.twice !== undefined) twice[taker.name] = found.twice
     }
-    // What was read twice is shown for one that is not listed.
-    expect(
-      Object.fromEntries(Object.entries(twice).filter(([name]) => !(name in READS_TWICE))),
-    ).toEqual({})
-    expect(Object.keys(twice).sort()).toEqual(Object.keys(READS_TWICE).sort())
-    expect(unreached.sort()).toEqual([...UNREACHED].sort())
+    expect([
+      ...Object.entries(twice)
+        .filter(([name]) => !Object.hasOwn(READS_TWICE, name))
+        .map(
+          ([name, places]) =>
+            `${name} answers by a second reading. Take the value once where it enters; only where the second reading decides nothing, add a row to READS_TWICE in test/takers-read-once.test.ts that says why. Read twice: ${places}`,
+        ),
+      ...Object.keys(READS_TWICE)
+        .filter(name => !Object.hasOwn(twice, name))
+        .map(
+          name =>
+            `${name} is not seen to read twice: delete its row of READS_TWICE in test/takers-read-once.test.ts`,
+        ),
+      ...unreached
+        .filter(name => !UNREACHED.includes(name))
+        .map(
+          name =>
+            `${name} takes a value and no call reads one and answers. Add a call to \`calls\` in test/takers-read-once.test.ts, "'${name}': lie => …"; where it takes no data of a caller's, add the line "'${name}'," to test/support/takersUnreached.ts`,
+        ),
+      ...UNREACHED.filter(name => !unreached.includes(name)).map(
+        name =>
+          `${name} is reached, or is no published taker of a value: delete its line of test/support/takersUnreached.ts`,
+      ),
+    ]).toEqual([])
   }, 180_000)
 
   it('is what each call here is of', () => {
