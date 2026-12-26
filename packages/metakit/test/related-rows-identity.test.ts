@@ -463,16 +463,14 @@ describe('a journal takes no state that holds related rows', () => {
     expect(JSON.stringify(refused)).not.toContain('privateKey')
   })
 
-  it('nor from a step, whose write names them the same way', async () => {
+  it('nor from a step, whose write leaves them out of a record of any keys as of a struct', async () => {
     const stream = Journal.stream('two')
     const appended = Effect.andThen(
       Journal.open(stream, machine, plain),
-      Effect.flip(Journal.append(stream, machine, { _tag: 'Tell', input: {} })),
+      Journal.append(stream, machine, { _tag: 'Tell', input: {} }),
     )
-    expect(await run(appended)).toMatchObject({
-      _tag: 'HistoryEncodeError',
-      detail: expect.stringContaining('holds the rows of "lines" that Relation.withRows gave it'),
-    })
+    const { state } = await run(appended)
+    expect(Reflect.ownKeys(state.rows[0]!)).toEqual(['id'])
   })
 
   it('and a state that holds them is compared with none, not even itself', async () => {

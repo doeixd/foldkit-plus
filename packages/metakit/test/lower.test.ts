@@ -1056,8 +1056,8 @@ describe('a lowered copy of a keyed list held inside an Option, a nullable field
     }))
   })
 
-  // A keyed list as a record's value is printed by no lowering (the state check has no plain
-  // form), so the plan table above holds that place.
+  // A keyed list as a record's value is printed by no lowering (what a whole write keeps of an
+  // open record has no portable form), so the plan table above holds that place.
   it('as a record value, which no lowering prints', () => {
     const State = Schema.Struct({ a: Schema.Record(Schema.String, Rows) })
     const Clear = Transition.make({
@@ -1065,7 +1065,9 @@ describe('a lowered copy of a keyed list held inside an Option, a nullable field
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.a, {})],
     })
-    expect(() => Compile.source(Compile.transition(Clear))).toThrow(/no plain form/)
+    expect(() => Compile.source(Compile.transition(Clear))).toThrow(
+      'the write to a: a replacement with indexed record keys whose projection has no portable form',
+    )
   })
 })
 

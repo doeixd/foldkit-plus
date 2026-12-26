@@ -272,7 +272,8 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
   // canonical order of values `nodeText` used to hold (c1dadd868), and `textOrder` the order of text
   // cut out of it as a leaf. All are evaluator code.
-  /^(heldRead|nodeOrder|textOrder)$/,
+  // `pathRead` is the evaluator's reader of a path, `ops/eval` code until 275e5958f (#963).
+  /^(heldRead|pathRead|nodeOrder|textOrder)$/,
   // `portable` (whether text holds a NUL or a lone surrogate) was `nodeText` and `nodeOps` code
   // until 94e2a29a8 (#899) made it the one leaf every reader asks; `plainOption` (the one
   // recogniser of a plain Option) was `loweredOption` and `heldRead` code until 4c8a7684e (#903);

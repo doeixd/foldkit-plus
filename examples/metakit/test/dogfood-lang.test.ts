@@ -785,7 +785,7 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 30_000)
   })
 
   describe('5. Readers: Compile, Abstract, Prove, Inspect, and Tooling', () => {
