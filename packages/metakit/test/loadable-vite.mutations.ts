@@ -14,6 +14,11 @@ export default [
     tests,
   },
   {
+    name: 'a written module is kept whichever version of evaluation read its slots',
+    edits: [{ file: store, find: '+evaluation@${EVALUATION_VERSION}', replace: '' }],
+    tests,
+  },
+  {
     name: 'a written module is kept under another reader than the release that wrote it',
     edits: [
       {

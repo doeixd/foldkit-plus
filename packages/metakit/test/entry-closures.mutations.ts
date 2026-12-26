@@ -3,6 +3,17 @@ const tests = ['packages/metakit/test/entry-closures.test.ts']
 
 export default [
   {
+    name: 'the version of evaluation, which ./vite names, loads a module',
+    edits: [
+      {
+        file: '../src/evaluationVersion.ts',
+        find: 'export const EVALUATION_VERSION',
+        replace: "import 'effect'\nexport const EVALUATION_VERSION",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the observed fold reaches an unlisted sibling with the same prefix',
     edits: [
       {

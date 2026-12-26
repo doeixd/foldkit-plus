@@ -145,7 +145,7 @@ export const modulesOf = (
 export const unheldImports = (
   key: VersionKey,
   all: ReadonlyArray<VersionKey>,
-  outside: Readonly<Record<string, string>> = {},
+  outside: Readonly<Record<string, unknown>> = {},
   imports: ReadonlyMap<string, ReadonlyArray<string>> = importGraph(),
 ): ReadonlyArray<string> => {
   const held = new Set(modulesOf(key, all, imports))

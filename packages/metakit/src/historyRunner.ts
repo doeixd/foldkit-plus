@@ -43,6 +43,7 @@ import {
   type TagOf,
   type TargetIdentity,
 } from './historyTypes.js'
+import { EVALUATION_VERSION } from './evaluationVersion.js'
 import { stopWhyWire, WhyWire, whyToWire } from './historyWire.js'
 import { HOST_ANSWER_LIMITS } from './wireLimits.js'
 import { openTaken, takeWire } from './wireTake.js'
@@ -69,7 +70,11 @@ export const foreignLayer = (
 export const runner: Runner<never> = {
   name: 'reference',
   fidelity: 'full',
-  target: Option.some({ id: 'metakit/reference', version: '1' }),
+  // Its answers are those of evaluation, so it is the runner it was only while that is.
+  target: Option.some({
+    id: 'metakit/reference',
+    version: `1+evaluation@${EVALUATION_VERSION}`,
+  }),
   prepare: <M extends AnyMachine>(
     machine: M,
     arms: ReadonlyArray<TagOf<M>>,

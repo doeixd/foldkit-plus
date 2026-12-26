@@ -4,11 +4,17 @@
  * each row to its code and the table to `src`: a version written in `src`
  * that no row names, or a row naming one that is gone, fails.
  *
+ * A version moves when a stored text would be read as something else, when what
+ * is written now is a text an older reader refuses, or when a hash that was
+ * right changes. It does not move where the version that moved is written in the
+ * text or is under a digest in it. A hash that two different things shared may be
+ * corrected in place, with a record that names them: the old record of one of them
+ * then no longer matches, which is refused and never misread (#949).
+ *
  * Adding a record: when the code a row stands for changed, either bump the
  * version in `src` and append a record with the new version and the hash the
- * failing test prints, or, where no stored answer changes, append a record
- * with the same version, the new hash and an `unchanged` reason. Never edit
- * a record in place.
+ * failing test prints, or append a record with the same version, the new hash
+ * and an `unchanged` reason. Never edit a record in place.
  *
  * A hash domain's rows hold the modules that build its payload, not
  * `hash.ts`: the canonical form is held by the golden vectors
@@ -2008,6 +2014,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a text of an older format is refused where it holds what that format cannot write',
       },
+      {
+        version: '+prove@31 1',
+        hash: '601a1650e25e5fdceb0cea1c2d322eefdc7464bcf139dcee578fca63d4d9601f',
+        unchanged:
+          'the reference runner of a history names the version of evaluation in its target; a proof names that version itself and does not ask the target',
+      },
     ],
   },
   {
@@ -2146,7 +2158,18 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       'bundle.ts',
       'bundleLoadable.ts',
       'bundleSlots.ts',
+      'artifactKinds.ts',
+      'artifactOpRef.ts',
+      'checkOf.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaAt.ts',
+      'schemaInterface.ts',
+      'schemaRebuild.ts',
+      'writtenCheck.ts',
     ],
+    through: ['evaluation'],
     sites: ['loadableStore.ts#+loadable@'],
     history: [
       {
@@ -2204,6 +2227,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+loadable@7',
         hash: '955c5ff9ac7ba251124e56e6cb5cf3b1f0c42b7da8c18f957952139132f40399',
         unchanged: 'the module a page loads imports Result by its path: the same Result',
+      },
+      {
+        version: '+loadable@7',
+        hash: 'bb03cdc839cc34061153d38eb19a2ab77451439054539f1cfb54ca5aad57aa66',
+        unchanged:
+          'the key in the store now names the version of evaluation, whose modules read what a slot may hold and how a write stores an absence, so nothing kept before is read. The row also holds the other modules that decide what is written. What is written did not change.',
       },
     ],
   },
@@ -5115,7 +5144,17 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'reference-run',
     keys: 'the identity of a history run on the reference, and the pass a calibrated mutant run falls back to',
-    files: ['historyRunner.ts', 'mutantCalibrate.ts'],
+    files: [
+      'historyRunner.ts',
+      'mutantCalibrate.ts',
+      'historyWire.ts',
+      'loweredStep.ts',
+      'machineTypes.ts',
+      'messageRefusal.ts',
+      'redactedFlow.ts',
+      'transitionRun.ts',
+    ],
+    through: ['evaluation'],
     sites: ['historyRunner.ts#version-literal', 'mutantCalibrate.ts#version-literal'],
     history: [
       {
@@ -5197,12 +5236,18 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '37a0f26902eb86c4a0ec055b527abed9c9c5912158052060721c9a211f39afce',
         unchanged: 'which refusals break a claim is read from one table, with the same answers',
       },
+      {
+        version: '1 1',
+        hash: '6d0e1f406dc820543808b1bd3f213b8d027b116237d25ec0f58079c9b0a1ee86',
+        unchanged:
+          'the version of the reference now names the version of evaluation, whose answers it gives, and the row holds the modules that choose the arm, run it and write a refusal. The step it runs did not change.',
+      },
     ],
   },
   {
     id: 'codec-artifact',
     keys: 'a stored expression artifact: its wire format',
-    files: ['artifactSchema.ts', 'artifactEncode.ts'],
+    files: ['artifactSchema.ts', 'artifactEncode.ts', 'heldRead.ts', 'nodeTree.ts', 'wireRead.ts'],
     sites: ['artifactSchema.ts#CODEC_VERSION'],
     history: [
       { version: '2', hash: '18ebaf92c7d54b641da9312d6ec966556ccee906711c086206850a62598dd843' },
@@ -5262,6 +5307,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3a7e53c6a12f81157af6c49e4c2b843ef4665cf171b603c452d1ab176e03c2ea',
         unchanged:
           'a read that converts under a place with a Schema is written `{ positions, terminal }`, which a reader before this refuses; every form written before reads as it did, and every other term is written as it was',
+      },
+      {
+        version: '5',
+        hash: '93763d75ff849b9fd9840f82e63384004471ca18e2cc3aa29c588ebd7e9cb374',
+        unchanged:
+          'the key now holds the names of the forms of a read and of the folds, which its Schema admits, and how the forms of a path are written. None of them changed since its last record.',
       },
     ],
   },
@@ -5614,7 +5665,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'codec-batch',
     keys: 'a host batch on the wire: its protocol',
-    files: ['hostBatch.ts', 'hostBatchTake.ts'],
+    files: ['hostBatch.ts', 'hostBatchTake.ts', 'hostWire.ts', 'writeStepOrder.ts'],
     sites: ['hostBatch.ts#BATCH_PROTOCOL_VERSION'],
     history: [
       { version: '1', hash: '12fb509d239a8b9c680f2e0ee19cb3d91fcdfef5d903329ecdca3e658098935d' },
@@ -5647,12 +5698,18 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd9b27d5cc8d0f45c9effb4735d2ba344cddc2cd4e558299059ce8fde7eb9990b',
         unchanged: 'the refusal of a message is made by one function, with the same fields',
       },
+      {
+        version: '1',
+        hash: '10edd980926dfe07b99d777bae220627232dfefe8c437afef147418a0da79415',
+        unchanged:
+          'the key now holds the wire of a value and the names of the stages of a step. Neither changed since its last record.',
+      },
     ],
   },
   {
     id: 'codec-manifest',
     keys: 'a stored tooling manifest and the diff read from two of them',
-    files: ['toolingManifest.ts', 'toolingDiff.ts'],
+    files: ['toolingManifest.ts', 'toolingDiff.ts', 'toolingAnalysis.ts'],
     sites: ['toolingManifest.ts#metakit/manifest@', 'toolingDiff.ts#metakit/manifest@'],
     history: [
       {
@@ -5677,24 +5734,36 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the manifest lists the relations a definition folds by the digest it listed them by; only where the node holds the relation moved',
       },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: '5d479e43a5b63cbb432a95303d46f7207f46d7ad1edc15d4e5405cbb90ba8d11',
+        unchanged:
+          'the key now holds the module that lists the parts of a definition, which say what it refers to. It did not change since the last record.',
+      },
     ],
   },
   {
     id: 'target-table',
     keys: 'the identity of a target table',
-    files: ['targetTable.ts'],
+    files: ['targetTable.ts', 'targetTableBuilder.ts', 'targetTableRow.ts'],
     sites: ['targetTable.ts#metakit/target-table@'],
     history: [
       {
         version: 'metakit/target-table@1',
         hash: 'c3b840fea1c3611965fd4640a9919cb3f572c3ed88c17ed5472e63f31ed362c0',
       },
+      {
+        version: 'metakit/target-table@1',
+        hash: '585616e61a317d329268b9260cb8da945bbe1a091c0ecb2af6445ffe6028b09e',
+        unchanged:
+          'the key now holds the rows of a table and what builds it. Neither changed since its last record.',
+      },
     ],
   },
   {
     id: 'language-profile',
     keys: 'a language profile a stored definition names (`safe-int-k3`)',
-    files: ['languageReadiness.ts'],
+    files: ['languageReadiness.ts', 'artifactLimits.ts'],
     sites: ['languageReadiness.ts#metakit/safe-int-k3@'],
     history: [
       {
@@ -5719,12 +5788,29 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a table is made by Operation.implementations and its entries hold the code that runs them; a profile names the same operations',
       },
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: 'e155dce9fc012cfe3868a51e36a536c54f56187a1d2c511ed81213bcb70fc2e8',
+        unchanged:
+          'the key now holds the limits the profile names. They did not change since its last record.',
+      },
     ],
   },
   {
     id: 'hash-expr',
     keys: 'an expression`s content hash',
-    files: ['artifactEntry.ts', 'artifactTable.ts'],
+    files: [
+      'artifactEntry.ts',
+      'artifactTable.ts',
+      'artifactCalls.ts',
+      'artifactCanonical.ts',
+      'artifactWire.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+      'wireRead.ts',
+    ],
     sites: ['hash.ts#domain:expr'],
     history: [
       { version: '4', hash: '10bd808a436bfaf462bac9239b8b97884080d6dea1243754fad7165c6dac8d13' },
@@ -5764,12 +5850,33 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only a read that converts under a place with a Schema is written another way, and so gets a hash of its own where it had the hash of the read that does not convert; `read-hashes.test.ts` holds the hash of every other kind of read',
       },
+      {
+        version: '4',
+        hash: 'd0167bc6a8303ab1c2572412a6b4b619851b02436752271996e18e8ca8a7fb23',
+        unchanged:
+          'the key now holds what its entries are made with: the interface a path reads, what a call means, a literal and the forms of a read. None of them changed since its last record.',
+      },
     ],
   },
   {
     id: 'hash-transition',
     keys: 'a transition`s executable and contract hashes',
-    files: ['transitionHash.ts', 'bundle.ts'],
+    files: [
+      'transitionHash.ts',
+      'bundle.ts',
+      'absenceWrite.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'listEdit.ts',
+      'recordFields.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+      'transitionPatch.ts',
+      'transitionWay.ts',
+      'valueCheck.ts',
+      'writeHolds.ts',
+      'writtenCheck.ts',
+    ],
     sites: ['hash.ts#domain:transition', 'hash.ts#domain:transition-contract'],
     history: [
       { version: '6 2', hash: '0f691878de7f0c1f95fefe57cd535b8539c7a01e8e8eb72a7a7cd39633877ae4' },
@@ -5834,12 +5941,24 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a recorded check is written by writeCheck (writtenCheck.ts), which a loadable definition shares: the same records for undefined, a bigint, -0, NaN and the infinities, and the same keys, so the same hash',
       },
+      {
+        version: '7 2',
+        hash: 'd51bed15a3678a3c3d8138cf26c5ef440d9a7986c1ab393fcbc78ef85335434d',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds what says the way of a write, and how a hold and a recorded check are described. Since its last record none of these changed but in a function no hash asks. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of a819e33ea and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-transition-spec',
     keys: 'a body-less transition contract`s hash',
-    files: ['transitionSpecHash.ts'],
+    files: [
+      'transitionSpecHash.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:transition-spec'],
     history: [
       { version: '1', hash: '4bea3755b8984ec8c1848fe007b8f6838294f561f375b1eb5813d8acf54d3e93' },
@@ -5849,12 +5968,30 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Requires and ensures use the same captured limits. Their terms and the hashed contract are unchanged.',
       },
+      {
+        version: '1',
+        hash: '5c051ebf34ec8d13cedd9c2a30e2f7a6cd567b69ebbb1a17b1da41507ce86acb',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Nothing else in them that it writes changed since its last record.',
+      },
     ],
   },
   {
     id: 'hash-definitions',
     keys: 'the executable and contract hashes of functions, derived operations and machines',
-    files: ['definitionHash.ts', 'artifactCalls.ts', 'toolingAnalysis.ts'],
+    files: [
+      'definitionHash.ts',
+      'artifactCalls.ts',
+      'toolingAnalysis.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'machineTypes.ts',
+      'redactedJson.ts',
+      'redactedMarker.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+      'wholeCheckForms.ts',
+    ],
     sites: [
       'hash.ts#domain:fn',
       'hash.ts#domain:fn-contract',
@@ -5880,12 +6017,25 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a fold over related rows is written with the digest of its relation, and one with no digest has no hash: no payload written before held one, so the hash of such a term is a new one and no kept answer is found under it by another term; a term that folds no related rows is hashed as it was',
       },
+      {
+        version: '2 2 4 2 2 2',
+        hash: 'bcc1e885649b22420787250240e46bc927c37c1e65547ac763d805f2d8d60f4d',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the visibility of an arm, and how a start is written. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-signature',
     keys: 'a primitive operation`s signature hash',
-    files: ['artifactCalls.ts', 'toolingManifest.ts'],
+    files: [
+      'artifactCalls.ts',
+      'toolingManifest.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:signature'],
     history: [
       { version: '1', hash: 'def2a4d77087457e0168471fa07d18c3d5325911e68d9fd77097b50d6f33677b' },
@@ -5901,12 +6051,25 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a signature holds no fold over related rows but in a rule of a Schema, which now has no hash where it had one that named the relation by its name',
       },
+      {
+        version: '1',
+        hash: 'd499a1e0408187a9f9247043f1550da3321111c6219bbd9c542fd81719062c0b',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-relation',
     keys: 'a relation`s contract hash',
-    files: ['relationHash.ts', 'toolingManifest.ts'],
+    files: [
+      'relationHash.ts',
+      'toolingManifest.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:relation'],
     history: [
       { version: '1', hash: '69850f9a5ad5ee37c1047db6ade0104591619f7d34b42c29ac01fe52c949df9f' },
@@ -5927,12 +6090,24 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
+      {
+        version: '1',
+        hash: '84a060c1410300e87c111523b6c0a121bcd564fc4c894612804b842198e406ed',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-migration',
     keys: 'the executable and contract hashes of migrations and machine migrations',
-    files: ['migrationHash.ts'],
+    files: [
+      'migrationHash.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: [
       'hash.ts#domain:migration',
       'hash.ts#domain:migration-contract',
@@ -5945,12 +6120,24 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1 1 1 1 1',
         hash: '05813bf4a53f20b9de72f111fcbd390e37bf566d17b709f5ece96b126b9b6412',
       },
+      {
+        version: '1 1 1 1 1',
+        hash: '413f8eb03c54ebe3bddd9be87eb93b9d6e1faee08a55a05a1b188c9c3d9819b6',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record two hashes that two things shared were corrected. A migration of a Schema with a domain on its `Schema.suspend` had the hash of the one without, and has its own (#949, which left schema@2 where it was). One of a Schema that wears a collection`s annotation on another parser had the collection`s, and is refused (67c80bd92). Some 300 definitions hashed by the source of 9b0418f96 and by this one show no other change but the version of the codec, which the interface of a rule writes beside it.',
+      },
     ],
   },
   {
     id: 'hash-policy',
     keys: 'an authorization policy`s hash',
-    files: ['policyHash.ts'],
+    files: [
+      'policyHash.ts',
+      'collectionOrigin.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:policy'],
     history: [
       { version: '1', hash: 'a7c0b502daa71773ee66c9e5dab79b36710b19219444a5bd87e4dc7269486841' },
@@ -5960,12 +6147,26 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Request limits are copied before hashing. Policy rules and their canonical ordering stay the same.',
       },
+      {
+        version: '1',
+        hash: 'ce96ef63fec8f13e0fa33a0cafd9b36050170cbef2ed76a1432ee95971ad7fa3',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-kept',
     keys: 'a kept collection pipeline or join`s hash',
-    files: ['keptHash.ts'],
+    files: [
+      'keptHash.ts',
+      'collectionOrigin.ts',
+      'definitionHash.ts',
+      'domain/annotation.ts',
+      'keptMakePipeline.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:kept'],
     history: [
       { version: '1', hash: '9e980474f4bbc4ffa067c3f787f390e39aaa1f09a1adce16c9afe30f607ba523' },
@@ -5982,21 +6183,40 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'A pipeline captures its bounds once for all operators. The normalized terms and pipeline identity are unchanged.',
       },
       { version: '2', hash: '7fba08e5fcd7425bd67adb9a3febbf3b824d620a7faad7685de7293124cb24fc' },
+      {
+        version: '2',
+        hash: 'f885b280351048fb930d474ec2ec61d2be30d03120115106ac6745fdc7602908',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the claims of an operation and what a map gives the operator after it. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of a819e33ea and by this one are the same.',
+      },
     ],
   },
   {
     id: 'hash-language',
     keys: 'a domain language`s hash',
-    files: ['languageHash.ts'],
+    files: [
+      'languageHash.ts',
+      'collectionOrigin.ts',
+      'definitionHash.ts',
+      'domain/annotation.ts',
+      'sameData.ts',
+      'schemaInterface.ts',
+    ],
     sites: ['hash.ts#domain:language'],
     history: [
       { version: '1', hash: '971726ae6c49744792abeafc37625f1805c3750288f0693977b8ccad1fc9d59c' },
+      {
+        version: '1',
+        hash: '639e7f65bafbe05eb10a5c8beb3903e063194df6c72bdb5890a55fc080ab03c2',
+        unchanged:
+          'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the claims of an operation. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). No operation takes a Schema with a suspend, so #949 moved none. The languages of some 300 definitions hashed by the source of 9b0418f96 and by this one show no change but the version of the codec, which the interface of a rule writes beside it.',
+      },
     ],
   },
   {
     id: 'hash-schema',
     keys: 'a Schema`s interface hash',
-    files: ['schemaInterface.ts'],
+    files: ['schemaInterface.ts', 'collectionOrigin.ts', 'domain/annotation.ts', 'sameData.ts'],
     sites: ['hash.ts#domain:schema'],
     history: [
       { version: '2', hash: '937fcfa7a6e0c533fb506fadee8bdab02b35c53c5f0e971335f7746fcda076b3' },
@@ -6018,15 +6238,27 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a declaration wearing a collection`s identity that no factory registered is now refused; every other fingerprint is the same',
       },
+      {
+        version: '2',
+        hash: 'b3e996fd8cdeb53a3f1aea2d63726771d8772ba6590b6783fca4c12e9142be68',
+        unchanged:
+          'the key now holds the modules that say whether a collection is one, which domain a Schema names and whether two are the same. Since its last record only the last of them changed, in the built-ins it calls.',
+      },
     ],
   },
   {
     id: 'hash-evidence',
     keys: 'an evidence key',
-    files: ['artifactEvidence.ts'],
+    files: ['artifactEvidence.ts', 'operationImplementations.ts'],
     sites: ['hash.ts#domain:evidence'],
     history: [
       { version: '2', hash: 'c6b33031d2ea62cacb34da63153d40e06e4fc01624127dd5e0b0f05a9e0f03e9' },
+      {
+        version: '2',
+        hash: '1dabf7a0db19864d179a9f04190768ef75be7da0bec01533126ecd067eb5d477',
+        unchanged:
+          'the key now holds the table that names each implementation. An evidence key made by the source of 9b0418f96, with an implementation in it, is the same made by this one.',
+      },
     ],
   },
   {

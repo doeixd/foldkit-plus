@@ -62,10 +62,11 @@ const entries = [
   // The index of definitions a build wrote, as a page has it without the plugin: no MetaKit and no Effect.
   { entry: './loadables', excludes: [/^(?!loadables\.ts$)/] },
   // The build step: it reads MetaKit through the server it evaluates definitions with, never by import.
+  // The two versions a stored definition is kept under are constants alone (`versionModules`).
   {
     entry: './vite',
     excludes: [
-      /^(?!(?:vite\.ts|loadableWrite\.ts|loadableStore\.ts|packageVersion\.ts|effect|vite|node:fs\/promises|node:path)$)/,
+      /^(?!(?:vite\.ts|loadableWrite\.ts|loadableStore\.ts|packageVersion\.ts|evaluationVersion\.ts|effect|vite|node:fs\/promises|node:path)$)/,
     ],
   },
   // Lowering runs where the build runs: no SQL, solver or law checks.
@@ -280,6 +281,9 @@ it('imports no detached adapter or package built on MetaKit, in its source, test
   expect(named.filter(forbidden)).toEqual([])
 })
 
+/** The modules `./vite` may name for the version they hold: with an import, one could bring in what it is the version of. */
+const versionModules = ['src/evaluationVersion.ts', 'src/packageVersion.ts']
+
 it.each(entries)(
   '$entry stays within its documented import boundary',
   async ({ entry, excludes }) => {
@@ -296,6 +300,15 @@ it.each(entries)(
       [...closure].filter(path => bannedTla.test(path)),
       `${entry} must never import tla or test/support/machineToTla`,
     ).toEqual([])
+    if (entry === './vite') {
+      const reached = modules.map(([path]) => path)
+      expect(versionModules.filter(path => !reached.includes(path))).toEqual([])
+      const importing = versionModules.filter(path => {
+        const text = mutatedText(fileURLToPath(new URL(path, packageDir)))
+        return ts.preProcessFile(text, true, true).importedFiles.length > 0
+      })
+      expect(importing).toEqual([])
+    }
     if (entry === './lowered') {
       // A name the runtime does not load would hold nothing back.
       const listed = [...loweredLeaves, ...loweredCopying].map(name => `${name}.ts`)

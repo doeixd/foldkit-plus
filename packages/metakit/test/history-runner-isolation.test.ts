@@ -1,5 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
+import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
 import * as History from '../src/history.js'
 import * as Machine from '../src/machine.js'
 import * as Transition from '../src/transition.js'
@@ -59,4 +60,10 @@ it('certifies the recorded command when a runner changes its Map before stepping
   expect(certificate.history.entries[0]?.command).toMatchObject({
     input: { stamps: new Map([['a', 1]]) },
   })
+})
+
+it('names the version of evaluation, whose answers the reference gives', () => {
+  expect(History.runner.target).toEqual(
+    Option.some({ id: 'metakit/reference', version: `1+evaluation@${EVALUATION_VERSION}` }),
+  )
 })

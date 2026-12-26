@@ -15,6 +15,7 @@ import {
   operatorImport,
   type OperatorImport,
 } from './loadableWrite.js'
+import { EVALUATION_VERSION } from './evaluationVersion.js'
 import { PACKAGE_VERSION } from './packageVersion.js'
 
 /** Kind of export written by `loadables()`. */
@@ -71,11 +72,12 @@ const MAX_ENTRY_BYTES = 16 * 1024 * 1024
 /**
  * Who writes a definition's module, in the key it is kept under. The release is part of it and
  * the codec version is: the module holds an encoded bundle and names the entry of each operator,
- * and either may move while the definition's hash stands still.
+ * and either may move while the definition's hash stands still. So is the version of evaluation: what a
+ * slot may hold and how a write stores an absence are read by its modules.
  */
 const loadableWriter = (codecVersion: number) => ({
   id: '@doeixd/metakit/vite/loadable',
-  version: `${PACKAGE_VERSION}+loadable@7+codec@${codecVersion}`,
+  version: `${PACKAGE_VERSION}+loadable@7+codec@${codecVersion}+evaluation@${EVALUATION_VERSION}`,
 })
 const deferredCompileKey = '@doeixd/metakit/DeferredCompile'
 const deferredCompileId: unique symbol = Symbol.for(deferredCompileKey)

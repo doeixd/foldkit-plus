@@ -12,7 +12,7 @@ import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import { PROVER } from '../src/prove/evidence.js'
 import { z3LowerPass } from '../src/prove/lowerTypes.js'
-import { outside, owed } from './version-keys.outside.js'
+import { outside } from './version-keys.outside.js'
 import { versionKeys, notKeys } from './version-keys.table.js'
 import {
   codeHash,
@@ -120,7 +120,7 @@ describe('every module a key`s files load is accounted for', () => {
       expect(
         unheldImports(key, versionKeys, outside[key.id]),
         `A file of ${key.id} loads a module the key does not hold. Add it to the key (version-keys.table.ts) with a record, or say in version-keys.outside.ts why the key need not move with it.`,
-      ).toEqual([...(owed[key.id] ?? [])].sort())
+      ).toEqual([])
     })
   }
 
@@ -133,7 +133,18 @@ describe('every module a key`s files load is accounted for', () => {
         .map(file => `${id}: ${file}`)
     })
     expect(idle).toEqual([])
-    expect(Object.keys(owed).filter(id => !versionKeys.some(key => key.id === id))).toEqual([])
+  })
+
+  it('names, where a reason is another key, one that holds the module', () => {
+    const wrong = Object.entries(outside).flatMap(([id, modules]) =>
+      Object.entries(modules).flatMap(([file, reason]) => {
+        if (typeof reason === 'string') return []
+        const other = versionKeys.find(key => key.id === reason.under)
+        const holds = other !== undefined && modulesOf(other, versionKeys).includes(file)
+        return holds ? [] : [`${id}: ${file} is not in ${reason.under}`]
+      }),
+    )
+    expect(wrong).toEqual([])
   })
 
   it('finds a module taken out of a key', () => {

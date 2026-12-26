@@ -4,13 +4,62 @@
  * every key that lists its files by hand (`version-keys.table.ts`): a module one of them
  * loads is in the key, under a version the key rests on, or here.
  *
- * A reason says what else holds the answer to the module. "It is not the codec" is none.
+ * A reason says what else holds the answer to the module, so that it can be seen to be wrong.
+ * "It is not the codec" is none. Where that is another key (`under`), the test looks the module up there.
  */
 
-type Outside = Readonly<Record<string, string>>
+/** Why a key need not move with a module: in words, or the key whose version what is taken from it says. */
+type Reason = string | { readonly under: string }
+type Outside = Readonly<Record<string, Reason>>
 
-const each = (reason: string, files: ReadonlyArray<string>): Outside =>
+const each = (reason: Reason, files: ReadonlyArray<string>): Outside =>
   Object.fromEntries(files.map(file => [file, reason]))
+
+/**
+ * A digest is of a text that begins with its kind and that kind's version, so what holds a digest
+ * of the key `id` changes when that version does. A module that gives a *value* to hash (the
+ * interface of a Schema, the claims of an operation) is under no version there: it is in the key.
+ */
+const under = (id: string, files: ReadonlyArray<string>): Outside => each({ under: id }, files)
+
+/** What every hash is made with. Wrong if one of these texts or digests were pinned anew and no version moved. */
+const hashing: Outside = each(
+  'the canonical text and SHA-256 are pinned: test/hash.test.ts, test/hash-sha256.test.ts and the golden hashes (test/c7-golden.test.ts)',
+  ['hash.ts'],
+)
+const sha256 = { 'hashSha256.ts': hashing['hash.ts']! }
+
+/** Wrong if one gave another value than it was given. */
+const bounds = (...files: ReadonlyArray<string>): Outside =>
+  each('it copies what a caller gives, or refuses it for its size or its shape', files)
+
+/** Wrong if a term or a record of one were written whole, and not field by field. */
+const terms = (...files: ReadonlyArray<string>): Outside =>
+  each(
+    'it makes, names or takes apart a term in memory; the key`s own files write each field',
+    files,
+  )
+
+/** Wrong if one answered with anything but yes, no or the value it was asked about. */
+const authentic = (...files: ReadonlyArray<string>): Outside =>
+  each('it says whether this copy of the package made a value', files)
+
+const native: Outside = {
+  'platform.ts': 'it is JavaScript’s own functions, held against a page that changes them',
+}
+
+/** What `schemaInterface.ts` and the modules a key holds with it load. */
+const inInterface: Outside = {
+  ...hashing,
+  ...native,
+  'artifactSchema.ts':
+    'its errors, and the version of the codec, which the interface of a rule writes beside the rule',
+  'exprRules.ts': 'the name of the annotation a rule stands under, which is not written',
+  'keySelection.ts': 'whether `Arr.keyed` made a Schema: a no is a refusal',
+  'schemaNumericChecks.ts':
+    '`domain/annotation.ts` hands on a constant of it; an interface writes the identity its check carries',
+}
+const ofInterface: Outside = { ...inInterface, ...under('hash-expr', ['artifactTable.ts']) }
 
 /** What the spelling of a value in a history's text is made with, shared by the two codecs that write one. */
 const spelling: Outside = {
@@ -64,6 +113,12 @@ const spelling: Outside = {
   'platform.ts': 'it is JavaScript’s own functions, held against a page that changes them',
 }
 
+/** What `definitionHash.ts` loads, for a key that takes the claims of an operation from it. */
+const ofDefinitions: Outside = {
+  ...under('hash-definitions', ['machineTypes.ts', 'redactedJson.ts']),
+  ...under('hash-transition', ['transitionHash.ts']),
+}
+
 /** By the id of the key. */
 export const outside: Readonly<Record<string, Outside>> = {
   'codec-history': {
@@ -93,290 +148,292 @@ export const outside: Readonly<Record<string, Outside>> = {
     'journalTypes.ts': 'it holds the errors, and the shapes of a log in memory',
     'schemaInterface.ts': 'the hash of a Schema says its own version (`hash-schema`)',
   },
-}
-
-/**
- * Modules a key does not hold and nobody has judged yet, found when the check was made
- * (2026-12-25). A key's list is exact: judge a module and take it off, and never add one.
- */
-export const owed: Readonly<Record<string, ReadonlyArray<string>>> = {
-  loadable: [
-    'absence.ts',
-    'absenceWrite.ts',
-    'artifactCalls.ts',
-    'artifactEntry.ts',
-    'artifactKinds.ts',
-    'artifactLimits.ts',
-    'artifactOpRef.ts',
-    'artifactSchema.ts',
-    'artifactTable.ts',
-    'artifactWire.ts',
-    'build.ts',
-    'bundleCheck.ts',
-    'bundleDecode.ts',
-    'bundleSchema.ts',
-    'checkOf.ts',
-    'hash.ts',
-    'intCheck.ts',
-    'languageReadiness.ts',
-    'mayHold.ts',
-    'node.ts',
-    'ops/core.ts',
-    'optionReads.ts',
-    'packageVersion.ts',
-    'passes/shapeKind.ts',
-    'path.ts',
-    'pathSchema.ts',
-    'platform.ts',
-    'schemaAt.ts',
-    'schemaInterface.ts',
-    'term.ts',
-    'transitionHash.ts',
-    'transitionMade.ts',
-    'transitionOwed.ts',
-    'valueCheck.ts',
-    'variantWrite.ts',
-    'writeHolds.ts',
-    'writeHoldsOf.ts',
-    'writtenCheck.ts',
-  ],
-  'reference-run': [
-    'comparedCases.ts',
-    'effectValue.ts',
-    'heldOption.ts',
-    'historyFault.ts',
-    'historyFlow.ts',
-    'historyForeign.ts',
-    'historyRecord.ts',
-    'historyRedact.ts',
-    'historyTypes.ts',
-    'historyWire.ts',
-    'implementationTable.ts',
-    'journalTake.ts',
-    'loweredStep.ts',
-    'machineRecords.ts',
-    'machineTypes.ts',
-    'messageRefusal.ts',
-    'mutantKinds.ts',
-    'passes/error.ts',
-    'passes/laws.ts',
-    'passes/pass.ts',
-    'passes/pipeline.ts',
-    'transitionHash.ts',
-    'transitionObserveSchema.ts',
-    'transitionRun.ts',
-    'wireLimits.ts',
-    'wireTake.ts',
-  ],
-  'codec-artifact': [
-    'artifactCalls.ts',
-    'artifactLimits.ts',
-    'artifactRequest.ts',
-    'heldRead.ts',
-    'nodeTree.ts',
-    'platform.ts',
-    'wireRead.ts',
-  ],
-  'codec-batch': [
-    'artifactLimits.ts',
-    'hostWire.ts',
-    'loweredStep.ts',
-    'machineTypes.ts',
-    'messageRefusal.ts',
-    'node.ts',
-    'ops/eval.ts',
-    'ops/sameAnswer.ts',
-    'optionReads.ts',
-    'portable.ts',
-    'storedPath.ts',
-    'transitionObserve.ts',
-    'transitionStep.ts',
-    'wireTake.ts',
-    'writeStepOrder.ts',
-  ],
-  'codec-manifest': [
-    'artifactCalls.ts',
-    'artifactEntry.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'hashSha256.ts',
-    'keptHash.ts',
-    'languageHash.ts',
-    'migrationHash.ts',
-    'node.ts',
-    'policyHash.ts',
-    'portable.ts',
-    'relationHash.ts',
-    'schemaInterface.ts',
-    'toolingAnalysis.ts',
-    'toolingDefinitions.ts',
-    'transitionHash.ts',
-    'transitionMade.ts',
-    'transitionSpecHash.ts',
-    'wireLimits.ts',
-    'wireTake.ts',
-  ],
-  'target-table': ['hash.ts', 'hashSha256.ts', 'targetTableBuilder.ts', 'targetTableRow.ts'],
-  'language-profile': [
-    'artifactLimits.ts',
-    'implementationTable.ts',
-    'node.ts',
-    'operationImplementations.ts',
-    'optionReads.ts',
-    'passes/front.ts',
-    'portable.ts',
-    'term.ts',
-  ],
-  'hash-expr': [
-    'artifactLimits.ts',
-    'artifactSchema.ts',
-    'artifactWire.ts',
-    'foldMade.ts',
-    'hash.ts',
-    'node.ts',
-    'nodeTree.ts',
-    'path.ts',
-    'termLimits.ts',
-    'wireRead.ts',
-  ],
-  'hash-transition': [
-    'artifactCalls.ts',
-    'artifactCanonical.ts',
-    'artifactEntry.ts',
-    'artifactLimits.ts',
-    'artifactRequest.ts',
-    'artifactSchema.ts',
-    'artifactTable.ts',
-    'artifactWire.ts',
-    'bundleCheck.ts',
-    'bundleSchema.ts',
-    'bundleSlots.ts',
-    'hash.ts',
-    'ops/core.ts',
-    'optionReads.ts',
-    'path.ts',
-    'platform.ts',
-    'schemaInterface.ts',
-    'term.ts',
-    'transitionMade.ts',
-    'transitionOwed.ts',
-    'transitionWay.ts',
-    'valueCheck.ts',
-    'writeHolds.ts',
-    'writtenCheck.ts',
-  ],
-  'hash-transition-spec': [
-    'artifactCalls.ts',
-    'artifactRequest.ts',
-    'hash.ts',
-    'schemaInterface.ts',
-    'transitionHash.ts',
-  ],
-  'hash-definitions': [
-    'artifact.ts',
-    'artifactTable.ts',
-    'hash.ts',
-    'keptHash.ts',
-    'languageHash.ts',
-    'languageReadiness.ts',
-    'machineTypes.ts',
-    'migrationHash.ts',
-    'node.ts',
-    'operationDefine.ts',
-    'ops/core.ts',
-    'path.ts',
-    'policyHash.ts',
-    'redactedJson.ts',
-    'relationHash.ts',
-    'schemaInterface.ts',
-    'toolingRelations.ts',
-    'transitionHash.ts',
-    'transitionMade.ts',
-    'transitionSpecHash.ts',
-  ],
-  'hash-signature': [
-    'artifactEntry.ts',
-    'artifactTable.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'keptHash.ts',
-    'languageHash.ts',
-    'migrationHash.ts',
-    'node.ts',
-    'operationDefine.ts',
-    'path.ts',
-    'policyHash.ts',
-    'relationHash.ts',
-    'schemaInterface.ts',
-    'toolingAnalysis.ts',
-    'toolingDefinitions.ts',
-    'transitionHash.ts',
-    'transitionMade.ts',
-    'transitionSpecHash.ts',
-  ],
-  'hash-relation': [
-    'artifactCalls.ts',
-    'artifactEntry.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'keptHash.ts',
-    'languageHash.ts',
-    'migrationHash.ts',
-    'node.ts',
-    'policyHash.ts',
-    'schemaInterface.ts',
-    'toolingAnalysis.ts',
-    'toolingDefinitions.ts',
-    'transitionHash.ts',
-    'transitionMade.ts',
-    'transitionSpecHash.ts',
-  ],
-  'hash-migration': [
-    'artifactCalls.ts',
-    'artifactCanonical.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'schemaInterface.ts',
-    'transitionHash.ts',
-  ],
-  'hash-policy': [
-    'artifactCalls.ts',
-    'artifactRequest.ts',
-    'hash.ts',
-    'schemaInterface.ts',
-    'transitionHash.ts',
-  ],
-  'hash-kept': [
-    'artifactCalls.ts',
-    'artifactRelations.ts',
-    'artifactRequest.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'keptMakePipeline.ts',
-    'node.ts',
-    'ops/folds.ts',
-    'relationHash.ts',
-    'schemaInterface.ts',
-    'transitionHash.ts',
-  ],
-  'hash-language': [
-    'artifactCalls.ts',
-    'definitionHash.ts',
-    'hash.ts',
-    'node.ts',
-    'schemaInterface.ts',
-    'transitionHash.ts',
-  ],
-  'hash-schema': [
-    'artifactSchema.ts',
-    'artifactTable.ts',
-    'collectionOrigin.ts',
-    'domain/annotation.ts',
-    'exprRules.ts',
-    'hash.ts',
-    'sameData.ts',
-  ],
-  'hash-evidence': ['hash.ts', 'operationImplementations.ts'],
-  'hash-target': ['evaluationVersion.ts', 'hash.ts', 'passes/front.ts'],
-  'hash-output': ['hash.ts', 'hashSha256.ts', 'wireLimits.ts', 'wireTake.ts'],
+  loadable: {
+    ...hashing,
+    ...under('hash-expr', ['artifactTable.ts']),
+    'artifactSchema.ts': ofInterface['artifactSchema.ts']!,
+    'exprRules.ts': ofInterface['exprRules.ts']!,
+    ...each(
+      'it makes a domain of the package again; one of other checks has another interface, and so another definition`s hash in the key',
+      [
+        'domain/id.ts',
+        'domain/ordinal.ts',
+        'domain/text.ts',
+        'domain/wellFormed.ts',
+        'schemaFreeze.ts',
+      ],
+    ),
+    ...under('hash-expr', ['artifactCalls.ts', 'artifactEntry.ts', 'artifactWire.ts']),
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...bounds('artifactLimits.ts', 'bundleCheck.ts'),
+    ...each('it refuses what a bundle cannot say; what is written is what was not refused', [
+      'bundleSchema.ts',
+      'languageReadiness.ts',
+      'malformed.ts',
+      'passes/shapeKind.ts',
+      'transitionOwed.ts',
+    ]),
+    'build.ts': 'it hands on a function of the kernel, which the evaluation version holds',
+    'bundleDecode.ts': 'it reads a bundle that came from outside; the build writes and reads none',
+    'packageVersion.ts': 'the release is in the key itself',
+  },
+  'reference-run': {
+    ...hashing,
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...bounds('journalTake.ts', 'wireLimits.ts', 'wireTake.ts'),
+    ...each('it fails a run that an implementation spoilt, and changes no answer', [
+      'historyFault.ts',
+      'historyForeign.ts',
+      'historyRecord.ts',
+      'stepForeign.ts',
+    ]),
+    ...each('it writes a host`s answer, whose wire is the caller`s own; the reference sends none', [
+      'historyRedact.ts',
+      'transitionObserveSchema.ts',
+    ]),
+    ...each('it calibrates a check by its mutants, and keeps nothing', [
+      'comparedCases.ts',
+      'mutantKinds.ts',
+      'passes/laws.ts',
+      'passes/pass.ts',
+      'passes/pipeline.ts',
+    ]),
+    ...each('it finds the secrets of a host`s answer; the reference hides none', [
+      'historyFlow.ts',
+    ]),
+    ...authentic('transitionPreserve.ts', 'transitionRecorded.ts'),
+    ...each(
+      'it serves the writes of a lowered step; the reference takes the choice of an arm alone',
+      ['loweredBase.ts', 'loweredRows.ts'],
+    ),
+    'machineRecords.ts': 'the Schema of the records a host sends; the reference asks for none',
+    ...each('it holds errors, shapes or names, and works nothing out', [
+      'historyTypes.ts',
+      'passes/error.ts',
+      'refusalReasons.ts',
+    ]),
+  },
+  'codec-artifact': {
+    ...native,
+    ...under('hash-expr', ['artifactCalls.ts']),
+    ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'literalValue.ts', 'nodeParts.ts'),
+    ...authentic('made.ts', 'keptSchemas.ts'),
+    ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts'),
+    'loweredOption.ts': 'how a read is run once it is decoded: the evaluation version holds it',
+  },
+  'codec-batch': {
+    ...native,
+    ...bounds('artifactLimits.ts', 'optionReads.ts', 'portable.ts', 'wireTake.ts'),
+    ...each('it runs the program or the step a batch asks for; `hostBatch.ts` writes the answer', [
+      'loweredStep.ts',
+      'machineTypes.ts',
+      'messageRefusal.ts',
+      'node.ts',
+      'ops/eval.ts',
+      'storedPath.ts',
+      'transitionObserve.ts',
+      'transitionStep.ts',
+    ]),
+    'effectValue.ts': 'whether a value is one of Effect`s own; `hostWire.ts` writes each',
+    'ops/sameAnswer.ts': 'it compares two answers for a test, and writes none',
+    'transitionObserveSchema.ts': 'whether a value is a plain record; no Schema of it is taken',
+  },
+  'codec-manifest': {
+    ...hashing,
+    ...sha256,
+    ...under('hash-expr', ['artifactCalls.ts', 'artifactEntry.ts', 'schemaInterface.ts']),
+    ...under('hash-definitions', ['definitionHash.ts']),
+    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-language', ['languageHash.ts']),
+    ...under('hash-migration', ['migrationHash.ts']),
+    ...under('hash-policy', ['policyHash.ts']),
+    ...under('hash-relation', ['relationHash.ts']),
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...under('hash-transition-spec', ['transitionSpecHash.ts']),
+    ...bounds('portable.ts', 'wireLimits.ts', 'wireTake.ts'),
+    ...terms('node.ts', 'ops/core.ts', 'path.ts'),
+    ...authentic('transitionMade.ts'),
+    ...each('it serves the report of an index, which no manifest holds', [
+      'artifact.ts',
+      'languageReadiness.ts',
+      'toolingRelations.ts',
+    ]),
+    'toolingDefinitions.ts': 'the shapes of an entry, and its errors',
+  },
+  'target-table': { ...hashing, ...sha256 },
+  'language-profile': {
+    ...bounds('givenBound.ts', 'optionReads.ts'),
+    ...terms('node.ts', 'term.ts'),
+    ...each('it judges a term for a target; the profile is the list `safeIntK3` spells out', [
+      'implementationTable.ts',
+      'operationImplementations.ts',
+      'passes/front.ts',
+      'portable.ts',
+    ]),
+  },
+  'hash-expr': {
+    ...inInterface,
+    ...under('hash-relation', ['relationHash.ts']),
+    ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'termLimits.ts', 'wireTake.ts'),
+    ...terms('fieldHold.ts', 'node.ts', 'nodeTree.ts', 'readPlan.ts'),
+    ...each('it refuses what an artifact cannot say', ['build.ts', 'foldMade.ts']),
+    'operationDefine.ts':
+      'it names an operation for the evidence about it (`instantiationName`), which is in no hash',
+    'path.ts': 'it prints a place in a message; a path is written as its segments',
+  },
+  'hash-transition': {
+    ...ofInterface,
+    ...under('hash-expr', [
+      'artifactCalls.ts',
+      'artifactCanonical.ts',
+      'artifactEntry.ts',
+      'artifactTable.ts',
+      'artifactWire.ts',
+    ]),
+    ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'optionReads.ts'),
+    ...authentic('transitionMade.ts', 'effectValue.ts'),
+    ...terms('literalValue.ts', 'node.ts', 'nodeOps.ts', 'ops/core.ts', 'readPlan.ts', 'term.ts'),
+    ...each(
+      'a bundle`s hash is the hash of its transition (test/a3-bundle.test.ts), so what it states of a write is no second source',
+      ['bundleSlots.ts'],
+    ),
+    ...each('it refuses what a bundle cannot say', [
+      'bundleCheck.ts',
+      'bundleSchema.ts',
+      'transitionOwed.ts',
+    ]),
+    ...each(
+      'an operator is known by the value itself, and the way it makes is spelt in `transitionWay.ts`',
+      [
+        'ops/arr.ts',
+        'ops/arrIndex.ts',
+        'ops/arrKeyed.ts',
+        'ops/bool.ts',
+        'ops/eq.ts',
+        'ops/num.ts',
+      ],
+    ),
+    ...each('it runs a check or a hold plan on a value; the hash holds how each is described', [
+      'fieldHold.ts',
+      'loweredRules.ts',
+      'loweredTable.ts',
+      'pathStore.ts',
+      'absent.ts',
+      'placeBefore.ts',
+      'portable.ts',
+      'schemaUnion.ts',
+      'typeAdmits.ts',
+      'writeHoldRun.ts',
+    ]),
+    'path.ts': 'it prints a place in a message; a target is written as its segments',
+  },
+  'hash-transition-spec': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts', 'artifactTable.ts']),
+    ...bounds('artifactRequest.ts'),
+    'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+  },
+  'hash-definitions': {
+    ...ofInterface,
+    'stateCopy.ts':
+      '`wholeCheckForms.ts` takes `priorAt` of it, which reads one own field; how a state is copied is in no hash',
+    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-language', ['languageHash.ts']),
+    ...under('hash-migration', ['migrationHash.ts']),
+    ...under('hash-policy', ['policyHash.ts']),
+    ...under('hash-relation', ['relationHash.ts']),
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...under('hash-transition-spec', ['transitionSpecHash.ts']),
+    ...terms('node.ts', 'ops/core.ts', 'path.ts'),
+    ...authentic('operationDefine.ts', 'transitionMade.ts', 'transitionRecorded.ts'),
+    ...each('it serves the report of an index, which is in no hash', [
+      'artifact.ts',
+      'languageReadiness.ts',
+      'toolingRelations.ts',
+    ]),
+    'transitionPreserve.ts': 'it makes the arms of a machine whose hashes are then taken',
+  },
+  'hash-signature': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactEntry.ts']),
+    ...under('hash-definitions', ['definitionHash.ts', 'toolingAnalysis.ts']),
+    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-language', ['languageHash.ts']),
+    ...under('hash-migration', ['migrationHash.ts']),
+    ...under('hash-policy', ['policyHash.ts']),
+    ...under('hash-relation', ['relationHash.ts']),
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...under('hash-transition-spec', ['transitionSpecHash.ts']),
+    ...terms('node.ts', 'path.ts'),
+    ...authentic('operationDefine.ts', 'transitionMade.ts'),
+    'toolingDefinitions.ts': 'the shapes of an entry, and its errors',
+  },
+  'hash-relation': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts', 'artifactEntry.ts']),
+    ...under('hash-definitions', ['definitionHash.ts', 'toolingAnalysis.ts']),
+    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-language', ['languageHash.ts']),
+    ...under('hash-migration', ['migrationHash.ts']),
+    ...under('hash-policy', ['policyHash.ts']),
+    ...under('hash-transition', ['transitionHash.ts']),
+    ...under('hash-transition-spec', ['transitionSpecHash.ts']),
+    ...terms('node.ts'),
+    ...authentic('transitionMade.ts'),
+    'toolingDefinitions.ts': 'the shapes of an entry, and its errors',
+  },
+  'hash-migration': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts', 'artifactCanonical.ts']),
+    ...under('hash-definitions', ['definitionHash.ts']),
+    'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+  },
+  'hash-policy': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts']),
+    ...bounds('artifactRequest.ts'),
+    'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+  },
+  'hash-kept': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts']),
+    ...under('hash-relation', ['relationHash.ts']),
+    ...bounds('artifactRequest.ts', 'optionReads.ts'),
+    ...authentic('artifactRelations.ts', 'transitionMade.ts'),
+    ...terms('node.ts', 'pathRoot.ts', 'term.ts'),
+    ...each('a hash of a pipeline runs none and makes none', [
+      'implementationTable.ts',
+      'keptMakeFolds.ts',
+      'keptVariance.ts',
+    ]),
+    ...ofDefinitions,
+    'ops/folds.ts': 'one fold (`the`) to bind the element of a row`s term; its name is in the hash',
+  },
+  'hash-language': {
+    ...ofInterface,
+    ...under('hash-expr', ['artifactCalls.ts']),
+    ...authentic('transitionMade.ts'),
+    ...terms('node.ts'),
+    ...ofDefinitions,
+  },
+  'hash-schema': ofInterface,
+  'hash-evidence': {
+    ...hashing,
+    ...authentic('implementationTableMake.ts', 'made.ts', 'operationDefine.ts'),
+    ...terms('node.ts'),
+    ...each('it runs an implementation; a key holds the name given for one', [
+      'handedOver.ts',
+      'ops/foreignCall.ts',
+    ]),
+  },
+  'hash-target': {
+    ...hashing,
+    'evaluationVersion.ts': 'the version is in the identity itself',
+    'passes/front.ts': 'the id and the version of each pass of a front are in the identity itself',
+  },
+  'hash-output': {
+    ...hashing,
+    ...sha256,
+    ...bounds('wireLimits.ts', 'wireTake.ts'),
+  },
 }

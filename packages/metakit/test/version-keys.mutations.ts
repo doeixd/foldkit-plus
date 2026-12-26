@@ -38,6 +38,17 @@ export default [
     tests,
   },
   {
+    name: 'a reason names a key that does not hold the module',
+    edits: [
+      {
+        file: './version-keys.outside.ts',
+        find: "...under('hash-relation', ['relationHash.ts']),\n    ...bounds('artifactLimits.ts'",
+        replace: "...under('hash-policy', ['relationHash.ts']),\n    ...bounds('artifactLimits.ts'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a closure changes and its recorded hash does not',
     edits: [
       {

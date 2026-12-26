@@ -121,6 +121,14 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- **A verified history names the evaluation it was run by.** The target of `History.runner` was
+  `metakit/reference` version `1` whatever evaluation answered; its version now ends in
+  `+evaluation@` and the number.
+
+- **`loadables()` no longer gives a wrong answer after an upgrade.** The Vite plugin went on serving a
+  module it had kept after the evaluation that decided the module's slots had changed. A kept module
+  now names the evaluation it was written by, and is written again when that changes.
+
 - `@doeixd/metakit/history`: a history you read from a text of `metakit-history@1` holds only what that
   format can write. `History.encode` refuses one you changed to hold a null and an `undefined` that the
   text could not tell apart; give it `format: History.FORMAT` to write it as `metakit-history@2`.

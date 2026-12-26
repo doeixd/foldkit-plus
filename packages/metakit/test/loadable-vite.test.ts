@@ -27,6 +27,7 @@ import * as Language from '@doeixd/metakit/language'
 import { isTransition, step } from '@doeixd/metakit/transition'
 import { coreOps } from '../src/build.js'
 import { operatorEntry, operatorImport, literal } from '../src/loadableWrite.js'
+import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import { loadables, type LoadableEvent } from '../src/vite.js'
 import { Add, Reset } from './fixtures/loadable/counter.loadable.js'
@@ -142,7 +143,7 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
         fingerprint: executable,
         reader: {
           id: '@doeixd/metakit/vite/loadable',
-          version: `${PACKAGE_VERSION}+loadable@7+codec@${Artifact.CODEC_VERSION}`,
+          version: `${PACKAGE_VERSION}+loadable@7+codec@${Artifact.CODEC_VERSION}+evaluation@${EVALUATION_VERSION}`,
         },
         profile: profile.id,
       }),
