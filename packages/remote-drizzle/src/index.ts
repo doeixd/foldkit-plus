@@ -87,6 +87,7 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
+import { serializably } from './serializable.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
 import { isPostgresColumn, postgresOperations } from './dialect.js'
@@ -161,6 +162,7 @@ export {
   type ParentLock,
   type ParentLockTransaction,
 } from './parentLock.js'
+export { isSerializationFailure } from './serializable.js'
 export { queryPlans, type PlanVerdict, type QueryPlan } from './plans.js'
 export * from './window.js'
 export * from './poll.js'
@@ -1575,10 +1577,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   options: {
     readonly ledger?: WriteLedger<P>
     /**
-     * Say `'serializable'` only when the Postgres database runs this writer's
-     * statements at that level (`default_transaction_isolation`): the writer
-     * does not set it. `RemoteServer.write` then lets a rule that reads other
-     * rows through, which it refuses on Postgres otherwise. SQLite needs none.
+     * Runs each write in a serializable Postgres transaction, whatever level
+     * the database is set to, and again when Postgres rolls it back because
+     * another write ran beside it. `RemoteServer.write` then lets a rule that
+     * reads other rows through, which it refuses on Postgres otherwise. Given a
+     * transaction you opened as its database, it writes in that one, and
+     * refuses one that is not serializable. SQLite needs none.
      */
     readonly isolation?: 'serializable'
     /**
@@ -3068,7 +3072,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return Option.isSome(now) ? now.value : yield* recordedAnswer(database, record)
     })
 
-  return {
+  const made: EntityWriter<P, DrizzleDatabase> = {
     entity: binding.name,
     preconditions: true,
     increments: true,
@@ -3711,6 +3715,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               Option.fromUndefinedOr(records.find(record => record.id === id)?.values),
             ),
         }),
+  }
+  if (options.isolation === undefined || is(binding.table, SQLiteTable)) return made
+  const whole = serializably(binding.name)
+  return {
+    ...made,
+    update: asked => whole(made.update(asked)),
+    insert: asked => whole(made.insert(asked)),
+    delete: asked => whole(made.delete(asked)),
   }
 }
 

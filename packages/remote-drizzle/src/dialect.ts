@@ -15,6 +15,12 @@ const hasKind = (value: unknown, kind: string): boolean => entityKindsOf(value)?
 export const isPostgresTable = (value: unknown): boolean => hasKind(value, 'PgTable')
 export const isSqliteTable = (value: unknown): boolean => hasKind(value, 'SQLiteTable')
 export const isPostgresColumn = (value: unknown): boolean => hasKind(value, 'PgColumn')
+/** Whether `database` is a transaction already open, which Drizzle nests a savepoint in. */
+export const isPostgresTransaction = (database: unknown): boolean =>
+  hasKind(database, 'PgAsyncTransaction')
+/** Whether `database` is one of Drizzle's drivers that send each statement alone, whose `transaction` only throws. */
+export const hasNoTransactions = (database: unknown): boolean =>
+  ['NeonHttpDatabase', 'XataHttpDatabase', 'PgRemoteDatabase'].some(kind => hasKind(database, kind))
 
 /** A table's foreign key, as `onDeleteOf` reads it, in either dialect. */
 interface ForeignKeyShape {

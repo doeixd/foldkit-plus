@@ -1371,6 +1371,24 @@ references the target's id (`on delete cascade`, `restrict` or
 against it), or with `isolation: 'serializable'`, where the link's write
 reads the row the delete removes, so one of the two is refused.
 
+`writer(binding, { isolation: 'serializable' })` runs each write in a
+serializable transaction it opens itself, whatever level your database is set
+to. Its driver must have transactions: `neon-http`, `xata-http` and `pg-proxy`
+have none, and a write through one fails, saying so. On Neon use
+`drizzle-orm/neon-serverless`, or leave the option out and declare the foreign
+key. Postgres rolls
+such a transaction back when another ran beside it in a way no order explains
+(SQLSTATE `40001`), or to end a deadlock; nothing is stored, and the writer
+runs the write again, up to eight times, before it fails as a database error.
+Only the writer's own statements run again, with your binding's `visible` and a
+parent lock's `onWrite`, never the handler or anything else you run around the
+write. What Postgres does not roll back happens each time: a sequence moves on,
+and a trigger that calls out of the database calls again.
+Inside a transaction you opened (`databaseLayer(tx)`) it writes in yours, and
+fails if yours runs at a lower level, naming both: open it with
+`{ isolationLevel: 'serializable' }`. There running it again is yours to do;
+`isSerializationFailure(error)` says whether an error, or its cause, asks for it.
+
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's
 `GuardServer.writer` hands them over), and judges it before anything is

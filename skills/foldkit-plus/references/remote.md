@@ -1514,8 +1514,10 @@ written, the row read back says why, in this order: gone, `Forbidden` (a `requir
 `Conflict`, `Unmet`, `Invalid`.
 Every writer says how its database runs concurrent writes (`EntityWriter.store`, required, a
 `StoreCapabilities` from `@doeixd/metakit/store`): `writer(binding)` says serializable over SQLite and
-read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` says a Postgres set
-to run so, and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
+read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` runs each write
+in a serializable transaction of its own, again (up to 8 times) when Postgres rolls it back for a
+race (`40001`), or in the one you opened, refusing a lower level (`isSerializationFailure(error)`
+says when to run yours again), and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says
 `judgesInStatement: true`: every rule it is handed is a clause of the statement that writes. A
