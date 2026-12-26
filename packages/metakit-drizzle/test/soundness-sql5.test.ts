@@ -913,14 +913,14 @@ describe('H8: Whole-struct writes reject unmapped Rec.make fields and empty stru
     type StateType = typeof State.Type
     const pgTbl = pgTable('r5_h8a', {
       id: pgText('id').primaryKey(),
-      flag: pgInt('flag'),
+      flag: pgBool('flag'),
       big: pgBigint('big', { mode: 'number' }),
       box_a: pgInt('box_a'),
       box_b: pgInt('box_b'),
     })
     const sqTbl = sqliteTable('r5_h8a', {
       id: sqText('id').primaryKey(),
-      flag: sqInt('flag'),
+      flag: sqInt('flag', { mode: 'boolean' }),
       big: sqInt('big'),
       box_a: sqInt('box_a'),
       box_b: sqInt('box_b'),
@@ -1206,7 +1206,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
     x: sqReal('x'),
     s: sqText('s'),
     t: sqText('t'),
-    flag: sqInt('flag'),
+    flag: sqInt('flag', { mode: 'boolean' }),
     day: sqInt('day'),
     nums: sqText('nums'),
     tags: sqText('tags'),
@@ -1224,7 +1224,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
     f: sqReal('f'),
     x: sqReal('x'),
     s: sqText('s'),
-    flag: sqInt('flag'),
+    flag: sqInt('flag', { mode: 'boolean' }),
   })
 
   it('agrees with Expr.evalResult across 320+ seeded terms on both SQLite and Postgres', async () => {

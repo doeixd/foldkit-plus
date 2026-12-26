@@ -1,6 +1,6 @@
 /** The lowering of every primitive operation, one row each. */
 import { Option, Result } from 'effect'
-import { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
+import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isShift } from './ops/num.js'
 import { lowerElementAt } from './sqlElementAt.js'
 import { lowerHas } from './sqlHas.js'
@@ -14,8 +14,6 @@ import {
   q,
   joined,
   literal,
-  fractionBesideInteger,
-  noFractionBesideInteger,
   flipObserve,
   isBareNull,
   sqlBool,
@@ -168,7 +166,6 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
     }
     const candidates: ReadonlyArray<unknown> = list.value
     const present = candidates.filter(item => item !== null && item !== undefined)
-    if (isIntegerTerm(args[0]!) && present.some(isFraction)) return fractionBesideInteger()
     return absorb('eq.in', [args[0]!], ctx, inner =>
       Result.flatMap(inner.lower(args[0]!), needle => {
         const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
@@ -217,7 +214,6 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
     }
     return Result.flatMap(ctx.lower(args[0]!), needle => {
       const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
-      if (isIntegerTerm(args[0]!) && candidates.some(isFraction)) return fractionBesideInteger()
       const items: Array<Sql> = []
       for (const item of candidates) {
         const lowered = literal(item)
@@ -245,14 +241,10 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
   // Evaluation answers the first operand whenever it has a value, whatever the fallback is;
   // only the first operand's refusal can be absorbed by COALESCE turning NULL into the fallback.
   'null.coalesce': oneKind('null.coalesce', ({ args }, _proof, ctx) =>
-    Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
-      absorb('null.coalesce', [args[0]!], ctx, inner =>
-        Result.flatMap(inner.lower(args[0]!, 'value'), value =>
-          Result.map(inner.lower(args[1]!, ctx.observe), fallback =>
-            isBareNull(value) && isBareNull(fallback)
-              ? q`NULL`
-              : q`COALESCE(${value}, ${fallback})`,
-          ),
+    absorb('null.coalesce', [args[0]!], ctx, inner =>
+      Result.flatMap(inner.lower(args[0]!, 'value'), value =>
+        Result.map(inner.lower(args[1]!, ctx.observe), fallback =>
+          isBareNull(value) && isBareNull(fallback) ? q`NULL` : q`COALESCE(${value}, ${fallback})`,
         ),
       ),
     ),

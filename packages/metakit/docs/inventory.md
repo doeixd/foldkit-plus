@@ -259,7 +259,6 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | Name | Status | Reason |
 | --- | --- | --- |
 | `Facts.cannotRefuse` | namespace member | Checks that a term cannot refuse or produce a value an operation refuses for itself. |
-| `Facts.fractionBesideInteger` | namespace member | Detects mixed integer terms and fractional literals that SQL lowering refuses. |
 | `Facts.isAlwaysInteger` | namespace member | Checks that a term gives a safe integer, null or refusal. |
 | `Facts.isFiniteNumber` | namespace member | Checks that a numeric Schema excludes NaN and infinity. |
 | `Facts.isFraction` | namespace member | Checks that a value is a finite number with a fractional part. |
@@ -911,6 +910,7 @@ Entry source [src/sqlWriter.ts](../src/sqlWriter.ts).
 | `make` | Adapters and tooling | gives the five statement functions for a described library | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | Yes, from the shared SQL lowerer and renderer |
 | `SqlStatements` | Adapters and tooling | types what `make` returns | 0 | No | Yes, return type of `make` |
 | `SqlTable`, `SqlColumn`, `SqlColumnType` | Adapters and tooling | say what a table and a column are: names, types and how a path finds a column | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
+| `ColumnFit`, `columnFit` | Adapters and tooling | say whether a column of a declared type holds every value of a Schema, and only as itself | 0 | No | No, a table of what each database type does |
 | `SqlRow` | Adapters and tooling | says whose row a column is read from: the statement's own, an outer one or a related one | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
 | `RelatedTable`, `RelatedTables` | Adapters and tooling | map each relation to the library's table and join columns | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, caller-supplied database mapping |
 | `StatementOptions`, `UpdateOptions` | Adapters and tooling | set the dialect, relations, foreign rendering and front of a statement | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, SQL reader configuration contract |

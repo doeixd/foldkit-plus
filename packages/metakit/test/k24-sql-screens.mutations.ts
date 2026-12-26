@@ -51,8 +51,8 @@ export default [
   ),
   mutation(
     'the numeric order NaN guard is dropped',
-    '              q`(${left} ${operator} ${right})`,\n              { nul: false, nan: true },',
-    '              q`(${left} ${operator} ${right})`,\n              { nul: false, nan: false },',
+    '            q`(${left} ${operator} ${right})`,\n            { nul: false, nan: true },',
+    '            q`(${left} ${operator} ${right})`,\n            { nul: false, nan: false },',
   ),
   mutation(
     'eq.among against an empty list is guarded instead of FALSE',

@@ -266,20 +266,6 @@ export default [
     loweringTests,
   ),
   mutation(
-    'a fraction meets an integer term',
-    '../src/sqlPieces.ts',
-    'return mixed(left, right) || mixed(right, left)',
-    'return false',
-    loweringTests,
-  ),
-  mutation(
-    'a fraction is a candidate for an integer term',
-    '../src/sqlOperators.ts',
-    'if (isIntegerTerm(args[0]!) && present.some(isFraction)) return',
-    'if (false) return',
-    loweringTests,
-  ),
-  mutation(
     'an UPDATE is built from an input the input Schema refuses',
     statements,
     "      case 'Input': {\n        const admitted = admission(transition, stage, admittedInput)\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        // cast: the copy the input's whole check made, of the input's type\n        admittedInput = admitted.success as Input\n        break\n      }",

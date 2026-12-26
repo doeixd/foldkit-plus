@@ -44,7 +44,7 @@ import {
 import { nodeOf } from './term.js'
 import type { Refused, Transition } from './transition.js'
 
-export type { SqlColumnType } from './sqlColumns.js'
+export { ColumnFit, columnFit, type SqlColumnType } from './sqlColumns.js'
 export type { SqlDialect } from './sqlPieces.js'
 export { SqlRow, type RelatedTable, type RelatedTables, type SqlParam } from './sqlRenderer.js'
 export type { ClaimOptions, PartialCheck, SuppliedOptionsArgs } from './sqlStatements.js'
@@ -160,7 +160,13 @@ export const make = <Table, Key, Ref, Out, Update>(
         label,
         ...(type === undefined
           ? {}
-          : { read: columnRead(dialect, name, { sql: type.sql, kind: type.kind }) }),
+          : {
+              read: columnRead(dialect, name, {
+                sql: type.sql,
+                kind: type.kind,
+                gives: type.gives,
+              }),
+            }),
       }))
     }
     return {

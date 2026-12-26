@@ -16,12 +16,13 @@ import { joinedReadForms } from './pathSchema.js'
 import { structsOf } from './abstract/readers.js'
 import { checkOf } from './checkOf.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
-import { inOp } from './ops/eq.js'
+import { inOp, isOp } from './ops/eq.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import { isNullOp } from './ops/optOps.js'
 import { gteOp, gtOp, lteOp, ltOp } from './ops/ord.js'
 import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 import { numberShape } from './passes/shapeSchema.js'
+import { checksApart } from './sqlChecksApart.js'
 import { admits, Check, portableCheck, Rule, type PortableCheck } from './valueCheck.js'
 import { recordFields } from './ops/rec.js'
 import { heldRecord } from './sqlHeldRecord.js'
@@ -32,7 +33,7 @@ import { LowerUnsupportedError, within, type UnsupportedPart } from './passes/er
 import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
-import { membersDroppingChecks } from './absenceShape.js'
+import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import {
   astsAt,
   collectBuiltinChecks,
@@ -870,8 +871,9 @@ const orNull = (
  * What a column's portable check asks of `term`, written to it (`Fit`): a
  * literal domain, a number's bounds and kind, a text's kind, and that it is
  * not null unless `held` says it never is, and that a text holds no NUL
- * (`Text.schema`). None where SQL cannot state the check exactly: a text's
- * length or pattern (a length counts UTF-16 units, which SQLite cannot), a
+ * (`Text.schema`), or is not empty. None where SQL cannot state the check
+ * exactly: any other length of a text (it counts UTF-16 units, which SQLite
+ * cannot), a pattern, a
  * finite rule of a term whose shape does not show it, a struct, a list, a
  * set, or a union of more than literals and one other member.
  */
@@ -937,11 +939,20 @@ const fitOf = (
     },
     Text: ({ rules }) => {
       if (kind !== 'text' && kind !== 'null') return Option.none()
-      return rules.every(Rule.$is('NoNul'))
+      const notEmpty = Rule.$is('MinLength')
+      const stated = rules.every(
+        rule => Rule.$is('NoNul')(rule) || (notEmpty(rule) && rule.length <= 1),
+      )
+      return stated
         ? Option.some({
-            conditions: notNull,
+            conditions: [
+              ...notNull,
+              ...(rules.some(rule => notEmpty(rule) && rule.length === 1)
+                ? [call(notOp, call(isOp, term, lit('')))]
+                : []),
+            ],
             integer: false,
-            noNul: rules.length > 0 && mayHoldNul(term),
+            noNul: rules.some(Rule.$is('NoNul')) && mayHoldNul(term),
             nanUpperBounds: [],
           })
         : Option.none()
@@ -952,7 +963,10 @@ const fitOf = (
       const rest = members.filter(member => !Check.$is('Literals')(member))
       // Literal members are one domain; beside one other member, only null is stated apart.
       if (rest.length === 0) return fitOf(Check.Literals({ values }), term, held, dialect)
-      if (rest.length !== 1 || values.some(value => value !== null)) return Option.none()
+      if (rest.length !== 1 || values.some(value => value !== null && value !== undefined)) {
+        return Option.none()
+      }
+      // A column holds an undefined as it holds a null; whether a null may be written is `owedAt`'s.
       return orNull(term, held, each => fitOf(rest[0]!, term, each, dialect))
     },
     Option: ({ value }) => orNull(term, held, each => fitOf(value, term, each, dialect)),
@@ -965,14 +979,14 @@ const fitOf = (
 }
 
 /** `check` of a value held: an `Option`'s some, as its column holds it. */
-const heldCheck = (check: PortableCheck): PortableCheck =>
+const heldCheck = (check: Check): Check =>
   Check.$is('Option')(check) ? heldCheck(check.value) : check
 
 /**
  * Whether a check admits a value as its plain JavaScript form: nothing in it
  * is held otherwise (an `Option`, a set, a keyed list).
  */
-const heldPlainly = (check: PortableCheck): boolean =>
+const heldPlainly = (check: Check): boolean =>
   Check.$match(check, {
     Anything: () => true,
     Literals: () => true,
@@ -1012,7 +1026,7 @@ const storedAt =
  * record, whose fit SQL states.
  */
 const literalFits = (
-  check: PortableCheck,
+  check: Check,
   term: Node.Node,
   stored: (value: unknown) => unknown,
 ): Option.Option<boolean> => {
@@ -1031,11 +1045,7 @@ const literalFits = (
 }
 
 /** Whether what a write of `value` stores (`stored`) fits `check`. */
-const storedFits = (
-  check: PortableCheck,
-  stored: (value: unknown) => unknown,
-  value: unknown,
-): boolean => {
+const storedFits = (check: Check, stored: (value: unknown) => unknown, value: unknown): boolean => {
   const held = stored(value)
   // A key is left out only where its Schema lets it be (`absentWriteOf`).
   if (held === leftOut) return true
@@ -1114,27 +1124,22 @@ const fitsByOwn = (
   dialect: SqlDialect,
 ): boolean =>
   Option.exists(statePlace(term, root, prefix), ast =>
-    Option.exists(
-      Option.flatMap(portableCheck(checkOf(Schema.make(ast))), own =>
-        fitOf(own, term, held, dialect),
-      ),
-      own => {
-        const asked = new Set(own.conditions.map(Node.termKey))
-        return (
-          fit.conditions.every(each => asked.has(Node.termKey(each))) &&
-          (!fit.integer || own.integer) &&
-          (!fit.noNul || own.noNul) &&
-          fit.nanUpperBounds.every(bound =>
-            own.nanUpperBounds.some(
-              other =>
-                other.bound === bound.bound &&
-                other.exclusive === bound.exclusive &&
-                other.nullable === bound.nullable,
-            ),
-          )
+    Option.exists(fitOfSchema(ast, term, held, dialect), own => {
+      const asked = new Set(own.conditions.map(Node.termKey))
+      return (
+        fit.conditions.every(each => asked.has(Node.termKey(each))) &&
+        (!fit.integer || own.integer) &&
+        (!fit.noNul || own.noNul) &&
+        fit.nanUpperBounds.every(bound =>
+          own.nanUpperBounds.some(
+            other =>
+              other.bound === bound.bound &&
+              other.exclusive === bound.exclusive &&
+              other.nullable === bound.nullable,
+          ),
         )
-      },
-    ),
+      )
+    }),
   )
 
 /**
@@ -1175,6 +1180,51 @@ const settled = (conditions: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node>
   })
 
 /**
+ * The fit of a column of Schema `ast`: its portable check's (`fitOf`), or that
+ * of the checks no term states with the terms of the others (`checksApart`),
+ * asked of the one Schema a value of it has. A null is `orNull`'s to take.
+ */
+const fitOfSchema = (
+  ast: SchemaAST.AST,
+  term: Node.Node,
+  held: boolean,
+  dialect: SqlDialect,
+): Option.Option<Fit> => {
+  const whole = Option.flatMap(portableCheck(checkOf(Schema.make(ast))), check =>
+    fitOf(check, term, held, dialect),
+  )
+  if (Option.isSome(whole)) return whole
+  const { members, checks } = membersOf(typeOf(ast))
+  if (members.length !== 1 || checks.length > 0) return Option.none()
+  return Option.flatMap(checksApart(typeOf(members[0]!), term), ({ rest, terms }) =>
+    Option.map(
+      Option.flatMap(portableCheck(checkOf(rest)), check => fitOf(check, term, held, dialect)),
+      fit => ({ ...fit, conditions: [...fit.conditions, ...terms] }),
+    ),
+  )
+}
+
+/**
+ * Whether `term` reads another place of the very Schema `target` has, on
+ * every row: a value of the row, which the step takes valid, so one `target`
+ * takes whatever its checks are, stated in SQL or not. Where the place may
+ * hold none, what a null stores must fit too.
+ */
+const copiesItsOwn = (
+  term: Node.Node,
+  target: SchemaAST.AST,
+  check: Check,
+  stored: (value: unknown) => unknown,
+  root: SchemaAST.AST,
+  prefix: ReadonlyArray<string>,
+): boolean =>
+  Option.exists(
+    statePlace(term, root, prefix),
+    source =>
+      typeOf(source) === typeOf(target) && (witnesses(source) || storedFits(check, stored, null)),
+  )
+
+/**
  * What the column owes of `term` written there (`Fit`), judged by what the
  * write stores there (`stored`), as the step judges it: a literal's fit
  * decided (`literalFits`), a read whose own place's check asks as much
@@ -1182,7 +1232,8 @@ const settled = (conditions: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node>
  * stores for one does; none where SQL cannot state it.
  */
 const owedAt = (
-  check: PortableCheck,
+  check: Check,
+  ast: Option.Option<SchemaAST.AST>,
   term: Node.Node,
   stored: (value: unknown) => unknown,
   root: SchemaAST.AST,
@@ -1194,11 +1245,17 @@ const owedAt = (
   if (Option.isSome(decided)) {
     return Option.some(decided.value ? fitsWhole : { ...fitsWhole, conditions: [lit(false)] })
   }
+  if (Option.exists(ast, each => copiesItsOwn(term, each, check, stored, root, prefix))) {
+    return Option.some(fitsWhole)
+  }
   const held = neverNull(term, root, prefix)
   const nullFits = storedFits(check, stored, null)
-  const fit = nullFits
-    ? orNull(term, held, each => fitOf(check, term, each, dialect))
-    : fitOf(check, term, held, dialect)
+  const fitIn = (each: boolean): Option.Option<Fit> =>
+    Option.match(ast, {
+      onNone: () => Option.flatMap(portableCheck(check), own => fitOf(own, term, each, dialect)),
+      onSome: own => fitOfSchema(own, term, each, dialect),
+    })
+  const fit = nullFits ? orNull(term, held, fitIn) : fitIn(held)
   return Option.map(fit, each =>
     fitsByOwn(term, each, held, root, prefix, dialect) ? fitsWhole : each,
   )
@@ -1249,21 +1306,26 @@ const checkedBetween = (
   )
 
 /**
- * The portable check of the column at `at`: its Schema's, where every variant
+ * The check of the column at `at`, and the Schema it is of: its own, where every variant
  * a union above it may hold types it alike; a union's tag, which each variant
  * types as its own literal, as the literals of them all, since the update
  * keeps the variant a row holds (`variantRefusal`). None where the variants
- * type it apart otherwise, or the check has no plain form.
+ * type it apart otherwise.
  */
 const columnCheck = (
   root: SchemaAST.AST,
   at: ReadonlyArray<string>,
-): Option.Option<PortableCheck> => {
-  const one = singleAstAt(Option.some(root), at)
-  if (Option.isSome(one)) return portableCheck(checkOf(Schema.make(one.value)))
+): Option.Option<{ readonly check: Check; readonly ast: Option.Option<SchemaAST.AST> }> => {
+  const ast = singleAstAt(Option.some(root), at)
+  if (Option.isSome(ast)) {
+    return Option.some({ check: checkOf(Schema.make(ast.value)), ast })
+  }
   const each = astsAt(root, at).map(SchemaAST.toType)
   return each.length > 0 && each.every(SchemaAST.isLiteral)
-    ? Option.some(Check.Literals({ values: each.map(literal => literal.literal) }))
+    ? Option.some({
+        check: Check.Literals({ values: each.map(literal => literal.literal) }),
+        ast: Option.none(),
+      })
     : Option.none()
 }
 
@@ -1371,8 +1433,8 @@ const writtenScreenOver = (
     column: WrittenColumn,
     term: Node.Node,
   ): Result.Result<Owed, LowerUnsupportedError> => {
-    const fit = Option.flatMap(columnCheck(owner, at), check =>
-      owedAt(check, term, storedAt(owner, at), schema.ast, prefix, options.dialect),
+    const fit = Option.flatMap(columnCheck(owner, at), ({ check, ast }) =>
+      owedAt(check, ast, term, storedAt(owner, at), schema.ast, prefix, options.dialect),
     )
     if (Option.isNone(fit)) return declined(column.at, 'the check of its Schema')
     const value = column.sql

@@ -13,7 +13,6 @@ expectTypeOf(Facts.isPortableRead(term)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isIntegerTerm(term)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isAlwaysInteger(term)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isIntegerLiteral(term)).toEqualTypeOf<boolean>()
-expectTypeOf(Facts.fractionBesideInteger(term)).toEqualTypeOf<boolean>()
 
 expectTypeOf(Facts.membersOf(ast)).toEqualTypeOf<Facts.Members>()
 expectTypeOf(Facts.membersOf(ast).members).toEqualTypeOf<ReadonlyArray<SchemaAST.AST>>()
@@ -49,8 +48,6 @@ Facts.isIntegerTerm(ast)
 Facts.isAlwaysInteger(ast)
 // @ts-expect-error isIntegerLiteral needs a node
 Facts.isIntegerLiteral(ast)
-// @ts-expect-error fractionBesideInteger needs a node
-Facts.fractionBesideInteger(ast)
 // @ts-expect-error membersOf needs a Schema AST
 Facts.membersOf(term)
 // @ts-expect-error membersDroppingChecks needs a Schema AST

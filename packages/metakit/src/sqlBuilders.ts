@@ -17,7 +17,6 @@ import {
   isBareNull,
   isUncastValue,
   markUntyped,
-  noFractionBesideInteger,
   postgresArrayType,
   sqlBool,
   type SqlContext,
@@ -417,43 +416,39 @@ export const exact =
           : clampSafe('sqlite', wide)
       })
     }
-    return Result.flatMap(noFractionBesideInteger(left, right), () =>
-      Result.flatMap(ctx.lower(left), l =>
-        Result.flatMap(ctx.lower(right), r =>
-          ctx.covered
-            ? floatArithmetic(ctx, operator, [left, l], [right, r])
-            : Result.map(
-                floatArithmetic(
-                  ctx,
-                  operator,
-                  [left, safeOperand(ctx.dialect, left, l)],
-                  [right, safeOperand(ctx.dialect, right, r)],
-                ),
-                result => clampSafe(ctx.dialect, result),
+    return Result.flatMap(ctx.lower(left), l =>
+      Result.flatMap(ctx.lower(right), r =>
+        ctx.covered
+          ? floatArithmetic(ctx, operator, [left, l], [right, r])
+          : Result.map(
+              floatArithmetic(
+                ctx,
+                operator,
+                [left, safeOperand(ctx.dialect, left, l)],
+                [right, safeOperand(ctx.dialect, right, r)],
               ),
-        ),
+              result => clampSafe(ctx.dialect, result),
+            ),
       ),
     )
   }
 
-/** A numeric ordering operator: refuses fractions beside integers and screens NaN on Postgres. */
+/** A numeric ordering operator: screens NaN on Postgres. */
 export const numberOrder =
   (operator: string): CheckedLowerer =>
   ({ args }, ctx) =>
-    Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
-      both(args, ctx, (left, right) =>
-        ctx.covered
-          ? q`(${left} ${operator} ${right})`
-          : guardOperands(
-              ctx.dialect,
-              [
-                [args[0]!, left],
-                [args[1]!, right],
-              ],
-              q`(${left} ${operator} ${right})`,
-              { nul: false, nan: true },
-            ),
-      ),
+    both(args, ctx, (left, right) =>
+      ctx.covered
+        ? q`(${left} ${operator} ${right})`
+        : guardOperands(
+            ctx.dialect,
+            [
+              [args[0]!, left],
+              [args[1]!, right],
+            ],
+            q`(${left} ${operator} ${right})`,
+            { nul: false, nan: true },
+          ),
     )
 
 export const byDialect =
@@ -498,27 +493,25 @@ export const textEqual =
   (operator: (dialect: SqlDialect) => string): SameKindLowerer =>
   ({ args }, _proof, ctx) => {
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
-    return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
-      both(args, ctx, (left, right) => {
-        const compare = (l: Sql, r: Sql) =>
-          q`(${l}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${r})`
-        const cmp = exactMatch(
-          compare(left, right),
-          compare(exactValue(ctx.dialect, left), exactValue(ctx.dialect, right)),
-        )
-        return ctx.covered
-          ? cmp
-          : guardOperands(
-              ctx.dialect,
-              [
-                [args[0]!, left],
-                [args[1]!, right],
-              ],
-              cmp,
-              { nul: true, nan: true },
-            )
-      }),
-    )
+    return both(args, ctx, (left, right) => {
+      const compare = (l: Sql, r: Sql) =>
+        q`(${l}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${r})`
+      const cmp = exactMatch(
+        compare(left, right),
+        compare(exactValue(ctx.dialect, left), exactValue(ctx.dialect, right)),
+      )
+      return ctx.covered
+        ? cmp
+        : guardOperands(
+            ctx.dialect,
+            [
+              [args[0]!, left],
+              [args[1]!, right],
+            ],
+            cmp,
+            { nul: true, nan: true },
+          )
+    })
   }
 
 /** A list a transition writes is held in the state, never in a column SQL writes. */

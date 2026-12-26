@@ -186,19 +186,6 @@ describe('what the lowering refuses', () => {
     expect(reasonOf(where)).toBe('paths "a\\.b" and "a.b" both name the column "a.b"')
   })
 
-  it.each([
-    ['added', Expr.in({ row: Row }, ({ row }) => Ord.gt(Num.add(row.n, 0.5), 1))],
-    ['compared', Expr.in({ row: Row }, ({ row }) => Ord.gt(row.n, 0.5))],
-    ['compared from the left', Expr.in({ row: Row }, ({ row }) => Ord.gt(0.5, row.n))],
-    ['equated', Expr.in({ row: Row }, ({ row }) => Eq.is(Num.mul(row.n, 2), 0.5))],
-    ['among candidates', Expr.in({ row: Row }, ({ row }) => Eq.oneOf(row.n, [1, 0.5]))],
-    ['beside a length', Expr.in({ row: Row }, ({ row }) => Ord.gt(Str.len(row.s), 0.5))],
-  ])('refuses a fraction %s to an integer term', (_, predicate) => {
-    const where = Sql.toWhere(predicate)
-    expectRefusedNode(where, predicate.node)
-    expect(reasonOf(where)).toMatch(/^a fraction beside an integer column/)
-  })
-
   describe('operands of different kinds, which evaluation tells apart', () => {
     const Kinds = Schema.Struct({
       n: Schema.Int,

@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Added
 
+- `Sql.toUpdate` and `Drizzle.toUpdate` write more columns whose Schema checks more than a kind and a bound: a copy of another column of the same Schema and a literal, whatever the check; and a computed value under `Schema.NonEmptyString`, `Schema.UndefinedOr`, `Schema.isMultipleOf`, `Text.wellFormed`, a prefix, suffix or substring, or a count of code points. A computed text under a limit of UTF-16 units, or under a filter with no identity, is still refused by name.
 - MetaKit reads a named field beside an index signature by the field's own declaration, where that takes nothing the signature's refuses: `$.kind` of `Schema.StructWithRest(Schema.Struct({ kind: Schema.Literal('x') }), [Schema.Record(Schema.String, Schema.String)])` was refused as "overlapping field and record declarations". Its type is the field's own, where it was the record's or undefined.
   - A key under two index signatures is read by the one that takes no more than the other.
   - A key Effect places by itself is read: one of `Schema.Record(Schema.TemplateLiteral(['k', Schema.Number]), …)` or of `Schema.Record(Schema.NonEmptyString, …)`. A filter of yours on a record's keys is still never called, and a key only it can place is refused.
@@ -19,6 +20,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit-drizzle`: a statement over a column that does not hold the field's values as themselves is refused, with the types that do. **A Postgres `double precision` column under a `Schema.Int`, or a `real` under any number, gave other rows than evaluation.** Drizzle must read the column as the field's value too: give a SQLite `integer` under a `Schema.Boolean` its `{ mode: 'boolean' }`, and a `bigint` or `numeric` under a number its `{ mode: 'number' }`. `Drizzle.toUpdate` also refuses a write the database would change without saying so, such as a fraction into an `integer`. A query library of your own asks the same with `columnFit` from `@doeixd/metakit/sql/writer`. Rebuild cached statements for SQL lowering 17.
+- `@doeixd/metakit/build`: `Facts.fractionBesideInteger` is gone. SQL lowering refuses no such term: a fraction beside an integer column is compared and computed as the number it is.
 - `foldkit-remote-drizzle`: a relation through a table (`bind`'s `through`, `manyToMany`) is refused where it is declared unless the table links two rows at most once: a primary key, a unique constraint or a unique index over its two columns, or over one of them. A pair linked twice listed the child twice, and a page's cursor could stand at either place. The error names the table and the index to add; `assumeUnique: true` vouches for one the Drizzle table does not declare. On Postgres such a relation needs `postgres()` called first, as binding a table with checks does.
 - `@doeixd/metakit`: **a row that `Arr.find` or `Arr.keep` gives of a list with no Schema is converted as the list read whole is.** With `$ = Path.of<State>()`, `Arr.find($.rows, …)` gave a row with an Effect `Option` or a `Set` still in it, where `$.rows` and `Arr.at($.rows, 0)` give the value or null and the list. A row holding a `Map` or another class instance is refused, as the list is. A list with a Schema is read as before.
 

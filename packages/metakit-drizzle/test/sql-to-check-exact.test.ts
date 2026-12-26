@@ -7,7 +7,7 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { bigint, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { sqliteTable, text as sqText, real } from 'drizzle-orm/sqlite-core'
 import type { SQL } from 'drizzle-orm'
 import { Option, Result, Schema } from 'effect'
@@ -252,12 +252,12 @@ describe('toCheck of a Schema whose every check SQL states', () => {
               count: real('count'),
             })
           : pgTable('account', {
-              balance: doublePrecision('balance'),
+              balance: bigint('balance', { mode: 'number' }),
               rate: doublePrecision('rate'),
               ceiling: doublePrecision('ceiling'),
               name: pgText('name'),
               status: pgText('status'),
-              count: doublePrecision('count'),
+              count: bigint('count', { mode: 'number' }),
             })
       expect(
         asText(Result.getOrThrow(Drizzle.toCheck(Account, table, { dialect })), 'account'),

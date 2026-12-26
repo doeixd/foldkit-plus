@@ -118,6 +118,8 @@ export interface RowSchema {
  */
 interface RowColumns {
   readonly all: ReadonlyArray<ReadonlyArray<string>>
+  /** The Schemas of the column at `segments`: one of each variant that has the field. */
+  readonly of: (segments: ReadonlyArray<string>) => ReadonlyArray<SchemaAST.AST>
   /** Whether the place at `segments` is a column, why it has none, or none where the Schema does not describe it. */
   readonly at: (segments: ReadonlyArray<string>) => Option.Option<Result.Result<void, string>>
   /** The first place a struct holds itself at, whose columns have no end. */
@@ -130,7 +132,7 @@ const columnsOfRow = (row: SchemaAST.AST): RowColumns => {
   const known = rowColumns.get(row)
   if (known !== undefined) return known
   const all: Array<ReadonlyArray<string>> = []
-  const own = new Set<string>()
+  const own = new Map<string, Array<SchemaAST.AST>>()
   const structs = new Set<string>()
   const recursive = new Set<string>()
   const open = new Set<string>()
@@ -141,9 +143,12 @@ const columnsOfRow = (row: SchemaAST.AST): RowColumns => {
   ): void => {
     const key = Path.format(at)
     const members = membersDroppingChecks(ast).map(Path.readerAst)
-    if ((members.length === 0 || !members.every(SchemaAST.isObjects)) && !own.has(key)) {
-      own.add(key)
-      if (at.length > 0) all.push(at)
+    if (members.length === 0 || !members.every(SchemaAST.isObjects)) {
+      const known = own.get(key)
+      if (known === undefined) {
+        own.set(key, [ast])
+        if (at.length > 0) all.push(at)
+      } else known.push(ast)
     }
     for (const member of members) {
       if (!SchemaAST.isObjects(member)) continue
@@ -187,6 +192,7 @@ const columnsOfRow = (row: SchemaAST.AST): RowColumns => {
   }
   const columns: RowColumns = {
     all,
+    of: segments => own.get(Path.format(segments)) ?? [],
     at: place,
     endless: Option.fromUndefinedOr([...recursive][0]),
   }
@@ -213,7 +219,7 @@ type OnePath = (column: string, path: string) => Result.Result<void, LowerUnsupp
  * field for the other, whichever of them it names. `nameOf` is the name a
  * place is stored under, none where the table has no such column, and
  * `onePath` holds each name to one path. The names are worked out at the
- * first column asked for.
+ * first column asked for. Gives the Schemas the rows declare the place with.
  */
 export const columnOfRows = (
   rows: ReadonlyArray<RowSchema>,
@@ -222,14 +228,16 @@ export const columnOfRows = (
 ): ((
   segments: ReadonlyArray<string>,
   name: string,
-) => Result.Result<void, LowerUnsupportedError>) => {
+) => Result.Result<ReadonlyArray<SchemaAST.AST>, LowerUnsupportedError>) => {
   const described = rows.map(({ at, ast }) => {
-    const { all, at: place } = columnsOfRow(ast)
+    const { all, at: place, of } = columnsOfRow(ast)
     let names: OnePath | undefined
     let clash: Result.Result<void, LowerUnsupportedError> = Result.void
     return {
       place: (segments: ReadonlyArray<string>) =>
         Path.isPrefix(at, segments) ? place(segments.slice(at.length)) : Option.none(),
+      of: (segments: ReadonlyArray<string>) =>
+        Path.isPrefix(at, segments) ? of(segments.slice(at.length)) : [],
       named: (segments: ReadonlyArray<string>, name: string) => {
         if (names === undefined) {
           names = onePath()
@@ -254,9 +262,9 @@ export const columnOfRows = (
     }
     for (const row of described) {
       const named = row.named(segments, name)
-      if (Result.isFailure(named)) return named
+      if (Result.isFailure(named)) return Result.fail(named.failure)
     }
-    return Result.void
+    return Result.succeed(described.flatMap(row => row.of(segments)))
   }
 }
 

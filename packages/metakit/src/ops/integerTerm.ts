@@ -1,9 +1,4 @@
-/**
- * Which terms are integers whatever the row holds, and where a fraction meets
- * one: what SQL lowering refuses (Postgres types a parameter by the column it
- * meets, so `"n" + $1` with 0.5 is an error there and a number in SQLite), and
- * what a reader that must refuse as SQL does asks first.
- */
+/** Which terms are integers whatever the row holds. */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { numberShape } from '../passes/shapeSchema.js'
@@ -117,37 +112,3 @@ export const isAlwaysInteger = (node: Node.Node): boolean => {
 
 export const isFraction = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
-
-const isFractionLit = (node: Node.Node): boolean => Node.$is('Lit')(node) && isFraction(node.value)
-
-/** A list of candidates holding a fraction, beside a needle that is an integer term. */
-const fractionCandidate = (node: Node.Call): boolean =>
-  (node.op.id === 'eq.in' || node.op.id === 'eq.among') &&
-  isIntegerTerm(node.args[0]!) &&
-  Node.$is('Lit')(node.args[1]!) &&
-  Array.isArray(node.args[1].value) &&
-  node.args[1].value.some(isFraction)
-
-/**
- * Whether a call in `node` has a fraction literal beside an integer term, as
- * an operand or among its candidates: the expression SQL lowering refuses.
- */
-export const fractionBesideInteger = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Opaque: () => false,
-    Call: call =>
-      (call.args.some(isIntegerTerm) && call.args.some(isFractionLit)) ||
-      fractionCandidate(call) ||
-      call.args.some(fractionBesideInteger),
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].some(fractionBesideInteger),
-    Match: ({ on, cases, otherwise }) =>
-      [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].some(
-        fractionBesideInteger,
-      ),
-    Rows: ({ where, value, set }) =>
-      [...Option.toArray(where), ...Option.toArray(value), ...set.map(([, each]) => each)].some(
-        fractionBesideInteger,
-      ),
-  })

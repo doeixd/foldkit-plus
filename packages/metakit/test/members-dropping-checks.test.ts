@@ -57,6 +57,7 @@ const mayDrop: Readonly<Record<string, typeof READ | typeof KIND | typeof BESIDE
   'relationCheck.ts': 'refuses two keys of unlike kinds, and claims nothing of two that are alike',
   'schemaChecks.ts':
     'is where the checks of a Schema are read, those around the members by `membersOf`',
+  'sqlColumns.ts': READ,
   'sqlElementAt.ts': READ,
   'sqlKeyed.ts': KIND,
   'sqlLowering.ts': READ,

@@ -238,13 +238,13 @@ describe('metakit/graph', () => {
       )
       const whole = queryReadiness(above, { params: { floor: 2 } })
       expect(whole.ready).toBe(true)
-      const fraction = queryReadiness(above, { params: { floor: 2.5 } })
-      expect(details(fraction)).toEqual(
-        Option.some([
-          'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
-        ]),
+      const far = queryReadiness(above, { params: { floor: 2 ** 60 } })
+      expect(details(far)).toEqual(
+        Option.some(['number literal past ±(2^53−1): 1152921504606847000']),
       )
-      expect(Result.isFailure(Sql.toWhere(above, { env: { params: { floor: 2.5 } } }))).toBe(true)
+      expect(Result.isFailure(Sql.toWhere(above, { env: { params: { floor: 2 ** 60 } } }))).toBe(
+        true,
+      )
     })
 
     it('reads every path as a column under an empty row prefix, as the SQL lowering does', () => {

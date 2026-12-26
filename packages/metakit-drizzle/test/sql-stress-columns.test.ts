@@ -13,8 +13,8 @@
  *   collations, beside parents whose keys differ only in case or a trailing
  *   space.
  */
-import { pgEnum, pgTable, text as pgText, uuid } from 'drizzle-orm/pg-core'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { bigint, pgEnum, pgTable, text as pgText, uuid } from 'drizzle-orm/pg-core'
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Ord, Path, Str } from '@doeixd/metakit'
@@ -217,8 +217,12 @@ describe.each(dialects)('the key a related row is joined on, %s', dialect => {
         : sqliteTable('owners', { id: text('id') })
     const drizzleLines =
       dialect === 'postgres'
-        ? pgTable('lines', { id: pgText('id'), owner: pgText('owner'), n: pgText('n') })
-        : sqliteTable('lines', { id: text('id'), owner: text('owner'), n: text('n') })
+        ? pgTable('lines', {
+            id: pgText('id'),
+            owner: pgText('owner'),
+            n: bigint('n', { mode: 'number' }),
+          })
+        : sqliteTable('lines', { id: text('id'), owner: text('owner'), n: integer('n') })
     const found: Array<string> = []
     for (const [label, predicate] of predicates) {
       for (const door of ['Sql.toWhere', 'Drizzle.toWhere'] as const) {

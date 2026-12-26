@@ -56,8 +56,8 @@ export default [
   edit(
     "H1: Drizzle joins on a relation's char(n) key",
     '../../metakit/src/sqlRenderer.ts',
-    '          Result.map(column.read?.exact(column.read.name) ?? Result.void, () => column),',
-    '          Result.succeed(column),',
+    "column.read?.exact([column.read.name], [], 'read') ?? Result.void",
+    'Result.void',
   ),
   edit(
     'M1: SQLite normalizes -0 only where Postgres would',

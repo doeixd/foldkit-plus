@@ -214,7 +214,7 @@ const pgRows = pgTable('rows', {
   a: bigint('a', { mode: 'number' }),
   b: bigint('b', { mode: 'number' }),
   c: bigint('c', { mode: 'number' }),
-  r: bigint('r', { mode: 'bigint' }),
+  r: bigint('r', { mode: 'number' }),
 })
 
 const sqliteRows = sqliteTable('rows', {

@@ -616,6 +616,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'path.ts gives out two functions it did not, both as they were; nothing evaluation runs asks for them',
       },
+      {
+        version: '56',
+        hash: '916ec5b818a677fc1facec8ae6112a7da20fa70389badc2529fea0121f5a61ad',
+        unchanged:
+          'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; what an integer term is, and every answer of evaluation, stay as they were',
+      },
     ],
   },
   {
@@ -1983,6 +1989,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@31 1',
         hash: '5eca49d091096bc14c63e43f5907637f4dbf7764d954f0bbee02384d34fbdb40',
         unchanged: 'no proof asks the codec of a history',
+      },
+      {
+        version: '+prove@31 1',
+        hash: 'c2083f19c3a2d1f8ac06b4aafddf1c53caea448a524518182e91f85c40f56109',
+        unchanged:
+          'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; the prover reads isIntegerTerm and isAlwaysInteger, which stay as they were',
       },
     ],
   },
@@ -3770,6 +3782,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes take `structsOf` alone from `abstract/readers.ts`, and it is as it was: what moved is what the checker puts in place of a read (#963), which no lowering asks.',
       },
+      {
+        version: '2,2 2 17',
+        hash: '4450ca8a0ac876f8b84508d4a56f77a6a41a91c590dccf263b907436fbb108f3',
+      },
     ],
   },
   {
@@ -5075,6 +5091,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2e9c86d14535c4b7fd7fc1a4152c18b841f4bec92c408d770c87f60871e53c62',
         unchanged:
           'only what an explanation shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
+      {
+        version: '2',
+        hash: '80e50a939c840af48d452c96defb7684e805f329af5af93a0c2d2c0daa7035dc',
+        unchanged:
+          'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; no write check reads it',
       },
     ],
   },

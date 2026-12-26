@@ -1,6 +1,5 @@
 /** The pieces of lowered SQL and the context a lowering runs in. */
 import { Data, Option, Result } from 'effect'
-import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import * as Node from './node.js'
 import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
@@ -21,7 +20,7 @@ export const sqlTargetId = 'sql'
  * could change a statement's text: a stored statement is keyed by it
  * (`sqlStoredCompile.ts`).
  */
-export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 16 }
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 17 }
 
 /** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
 export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>
@@ -329,27 +328,6 @@ export const literal = (value: unknown): Lowered => {
   return Result.succeed(
     Sql.of([castByValue(value) ? Piece.Value({ value, cast: 'operand' }) : Piece.Value({ value })]),
   )
-}
-
-/**
- * Refuse a fraction beside an integer term. Postgres types a parameter by the
- * column it meets, so `"n" + $1` with 0.5 is an error there and a number in
- * SQLite; a conversion would have to name a rounding, and none is declared.
- */
-export const fractionBesideInteger = (): Result.Result<never, LowerUnsupportedError> =>
-  unsupported(
-    'a fraction beside an integer column: declare the column a non-integer number, or scale the constant to an integer',
-  )
-
-export const noFractionBesideInteger = (
-  left: Node.Node,
-  right: Node.Node,
-): Result.Result<void, LowerUnsupportedError> => {
-  const mixed = (term: Node.Node, other: Node.Node) =>
-    isIntegerTerm(term) && Node.$is('Lit')(other) && isFraction(other.value)
-  return mixed(left, right) || mixed(right, left)
-    ? fractionBesideInteger()
-    : Result.succeed(undefined)
 }
 
 /** One literal `NULL` token, whether written directly or simplified from a subexpression. */

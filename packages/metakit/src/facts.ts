@@ -1,5 +1,4 @@
 export {
-  fractionBesideInteger,
   isAlwaysInteger,
   isFraction,
   isIntegerLiteral,

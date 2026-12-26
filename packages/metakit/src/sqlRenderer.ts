@@ -5,7 +5,7 @@
  * `StatementWriter` turns each part into its own form: SQL text
  * (`sqlText.ts`), or a library's (`sqlWriter.ts`).
  */
-import { Data, Option, Result } from 'effect'
+import { Data, Option, Result, type SchemaAST } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { astOperandKind } from './passes/shapeKind.js'
 import * as Path from './path.js'
@@ -90,6 +90,8 @@ export interface FoundColumn<Ref> {
   readonly label: string
   /** How its declared type is read, of a writer that knows it. */
   readonly read?: ColumnRead | undefined
+  /** The Schemas the rows declare its field with, none where they do not say. */
+  readonly declared?: ReadonlyArray<SchemaAST.AST> | undefined
 }
 
 type Found<Ref> = Result.Result<FoundColumn<Ref>, LowerUnsupportedError>
@@ -119,7 +121,7 @@ export interface StatementWriter<Table, Key, Ref, Out> {
 }
 
 interface Rendering<Ref, Out> {
-  /** The column a write names, which is not read. */
+  /** The column a write names, refused where it may hold another value than it is given. */
   readonly column: (
     segments: ReadonlyArray<string>,
   ) => Result.Result<FoundColumn<Ref>, LowerUnsupportedError>
@@ -206,9 +208,8 @@ export const rendering = <Table, Key, Ref, Out>(
         const known = found.get(path)
         if (known !== undefined) return known
         const column = Result.flatMap(ask(segments), column =>
-          Result.map(
-            Result.flatMap(inRows(segments, column.label), () => entry.held(column.label, path)),
-            () => column,
+          Result.flatMap(inRows(segments, column.label), declared =>
+            Result.map(entry.held(column.label, path), () => ({ ...column, declared })),
           ),
         )
         found.set(path, column)
@@ -263,8 +264,8 @@ export const rendering = <Table, Key, Ref, Out>(
     { table, row }: Scope,
     segments: ReadonlyArray<string>,
   ): Result.Result<Out, LowerUnsupportedError> =>
-    Result.flatMap(table.at(segments), ({ ref, read }) =>
-      Result.map(read?.exact(segments.join('_')) ?? Result.void, () => {
+    Result.flatMap(table.at(segments), ({ ref, read, declared = [] }) =>
+      Result.map(read?.exact(segments, declared, 'read') ?? Result.void, () => {
         const column = writer.column(ref, row)
         return read?.asText === true ? writer.join([column, writer.text('::text')]) : column
       }),
@@ -363,7 +364,10 @@ export const rendering = <Table, Key, Ref, Out>(
       // A join compares its keys as a WHERE compares a column it reads.
       const exact = (found: Found<Ref>) =>
         Result.flatMap(found, column =>
-          Result.map(column.read?.exact(column.read.name) ?? Result.void, () => column),
+          Result.map(
+            column.read?.exact([column.read.name], [], 'read') ?? Result.void,
+            () => column,
+          ),
         )
       const joinedBy = Result.all([
         writer.from(related.table, alias, `${role} table`),
@@ -440,5 +444,14 @@ export const rendering = <Table, Key, Ref, Out>(
     })
   }
   const written = options.into === undefined ? root : describe(options.table, options.into)
-  return { column: written.at, render: sql => render(sql) }
+  return {
+    column: segments =>
+      Result.flatMap(written.at(segments), column =>
+        Result.map(
+          column.read?.exact(segments, column.declared ?? [], 'write') ?? Result.void,
+          () => column,
+        ),
+      ),
+    render: sql => render(sql),
+  }
 }

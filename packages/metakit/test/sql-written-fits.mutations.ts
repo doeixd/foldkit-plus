@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file,
-        find: 'noNul: rules.length > 0 && mayHoldNul(term),',
-        replace: 'noNul: rules.length > 0,',
+        find: "noNul: rules.some(Rule.$is('NoNul')) && mayHoldNul(term),",
+        replace: "noNul: rules.some(Rule.$is('NoNul')),",
       },
       { file, find: '(!fit.noNul || own.noNul)', replace: '!fit.noNul' },
     ],

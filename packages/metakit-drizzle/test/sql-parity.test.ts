@@ -266,8 +266,8 @@ const sqliteRows = sqliteTable('rows', {
   x: real('x'),
   s: sqliteText('s'),
   t: sqliteText('t'),
-  b: integer('b'),
-  c: integer('c'),
+  b: integer('b', { mode: 'boolean' }),
+  c: integer('c', { mode: 'boolean' }),
   tags: sqliteText('tags'),
   st: sqliteText('st'),
 })

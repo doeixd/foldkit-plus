@@ -178,9 +178,9 @@ const refusedAtTwo = rows
 
 const pgRows = pgTable('rows', {
   id: pgText('id').primaryKey(),
-  a: bigint('a', { mode: 'bigint' }),
-  b: bigint('b', { mode: 'bigint' }),
-  r: bigint('r', { mode: 'bigint' }),
+  a: bigint('a', { mode: 'number' }),
+  b: bigint('b', { mode: 'number' }),
+  r: bigint('r', { mode: 'number' }),
 })
 
 const sqliteRows = sqliteTable('rows', {

@@ -81,8 +81,8 @@ export default [
   ),
   lowerMut(
     'drop null.coalesce absorbed-refusal check',
-    "      absorb('null.coalesce', [args[0]!], ctx, inner =>",
-    "      absorb('null.coalesce', [], ctx, inner =>",
+    "    absorb('null.coalesce', [args[0]!], ctx, inner =>",
+    "    absorb('null.coalesce', [], ctx, inner =>",
   ),
   lowerMut(
     'drop fallback Match absorbed-refusal check',

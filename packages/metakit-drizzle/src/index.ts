@@ -49,13 +49,19 @@ const kindOf = (column: AnyColumn): SqlWriter.SqlColumnType['kind'] => {
   return column.columnType.startsWith('PgEnum') ? 'enum' : 'scalar'
 }
 
+/** Drizzle's name for what it gives (`number int53`), its kind first; a custom column's is its author's. */
+const givenBy = (column: AnyColumn) => {
+  const [gives = ''] = String(column.dataType).split(' ')
+  return gives === 'custom' ? {} : { gives }
+}
+
 const describe = (table: Table): SqlWriter.SqlTable<AnyColumn, ColumnRef> => {
   const columns: Readonly<Record<string, AnyColumn>> = getTableColumns(table)
   const schema = isTableAlias(table) ? undefined : getTableSchema(table)
   const found = (key: string, column: AnyColumn): SqlWriter.SqlColumn<ColumnRef> => ({
     ref: { key, column },
     name: column.name,
-    type: { sql: column.getSQLType(), kind: kindOf(column) },
+    type: { sql: column.getSQLType(), kind: kindOf(column), ...givenBy(column) },
   })
   const at = (key: string) => {
     const column = Object.hasOwn(columns, key) ? columns[key] : undefined

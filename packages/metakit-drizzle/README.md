@@ -96,6 +96,7 @@ const large = Drizzle.toWhere(hasLargeEntry, accounts, {
 
 - **`table has no column "…"`**: a field of the Schema has no column under that key in the Drizzle table. A nested field `address.city` is read from the key `address_city`.
 - **`… compares text otherwise than the driver reads it`**: the column is a `char(n)`, a `citext` or has a collation of its own on Postgres. Its `=` would not agree with the rule. Declare it `text` or `varchar`.
+- **`the column "…" is …, which …, under the Schema of "…"`**: the column's type does not hold each value of the field as itself, or Drizzle reads it as another type. A `real` column holds `0.1` as another number, so a rule about `0.1` finds no row. The message gives a value the column loses, and the types that fit. [What a column holds](https://github.com/doeixd/foldkit-plus/blob/main/packages/metakit/docs/targets.md) has the table.
 - **`… is a Drizzle alias; pass the base table`**: give the table itself as the related table. This package makes the aliases it needs.
 
 ## Another query library

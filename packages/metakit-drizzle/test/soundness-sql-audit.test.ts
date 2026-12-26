@@ -79,8 +79,8 @@ describe('H1: SQLite boolean constants and truth observations avoid TRUE/FALSE c
   const sqBoolCols = sqliteTable('t', {
     id: sqInt('id').primaryKey(),
     x: sqInt('x').notNull(),
-    TRUE: sqInt('TRUE').notNull(),
-    FALSE: sqInt('FALSE').notNull(),
+    TRUE: sqInt('TRUE', { mode: 'boolean' }).notNull(),
+    FALSE: sqInt('FALSE', { mode: 'boolean' }).notNull(),
   })
 
   it('Sql.toCheck and Drizzle.toCheck reject invalid rows even when column "TRUE" holds 0 and "FALSE" holds 1', () => {

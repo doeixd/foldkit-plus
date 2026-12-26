@@ -53,7 +53,7 @@ export default [
     edits: [
       {
         file: renderer,
-        find: '        const known = found.get(path)\n        if (known !== undefined) return known\n',
+        find: '      const known = asked.get(path)\n      if (known !== undefined) return known\n',
         replace: '',
       },
     ],
@@ -84,9 +84,9 @@ export default [
     name: 'the key of a join is named as SQL quotes it',
     edits: [
       {
-        file: renderer,
-        find: 'column.read?.exact(column.read.name)',
-        replace: 'column.read?.exact(column.label.slice(1, -1))',
+        file: writer,
+        find: 'columnRead(dialect, name, {',
+        replace: 'columnRead(dialect, label.slice(1, -1), {',
       },
     ],
     tests,

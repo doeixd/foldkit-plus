@@ -177,7 +177,7 @@ const sqliteLines = sqliteTable('lines', {
   id: sqliteText('id').primaryKey(),
   owner: sqliteText('owner').notNull(),
   amount: integer('amount'),
-  open: integer('open'),
+  open: integer('open', { mode: 'boolean' }),
 })
 
 describe('Postgres answers as Expr.eval does over related rows', () => {
@@ -397,7 +397,7 @@ const sqliteEdges = sqliteTable('edges', {
   id: sqliteText('id').primaryKey(),
   owner: sqliteText('owner').notNull(),
   n: integer('n'),
-  open: integer('open'),
+  open: integer('open', { mode: 'boolean' }),
 })
 
 describe('both dialects answer as Expr.eval does over sums at the edges', () => {
@@ -1185,8 +1185,8 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     name: sqliteText('name'),
     note: sqliteText('note'),
     tag: sqliteText('tag'),
-    flag: integer('flag'),
-    maybe: integer('maybe'),
+    flag: integer('flag', { mode: 'boolean' }),
+    maybe: integer('maybe', { mode: 'boolean' }),
     kind: sqliteText('kind'),
     n: integer('n'),
     price: integer('price'),
