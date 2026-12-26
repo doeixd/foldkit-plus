@@ -47,8 +47,11 @@ const MAX_TRIES = 10_000
 
 /** What is said of a value the comparison does not look into on its own account. */
 export interface Reading {
-  /** Two live secrets: apart whatever they hold, or compared by it; one whose content is gone is then as any other. */
-  readonly secrets: 'apart' | 'compared'
+  /**
+   * Two live secrets: apart whatever they hold, or compared by it. Of the two only `a`, the record,
+   * may leave the content out: `withheld` is told of each one passed over so. A `b` without it is another secret.
+   */
+  readonly secrets: 'apart' | { readonly withheld: () => void }
   /** A value of a kind that cannot be looked into: apart from any other, or passed over. */
   readonly unread: 'apart' | 'passed'
 }
@@ -407,8 +410,13 @@ const shown = (value: object, proto: unknown): boolean =>
 
 /** A secret's own value is compared as any other is, and never shown. */
 const redacted = (a: object, b: object, depth: number, reading: Asked): Place | undefined => {
-  if (reading.secrets === 'apart' || !isEffectRedacted(a) || !isEffectRedacted(b)) return HERE
-  if (isStandIn(a) || isStandIn(b)) return undefined
+  const { secrets } = reading
+  if (secrets === 'apart' || !isEffectRedacted(a) || !isEffectRedacted(b)) return HERE
+  if (isStandIn(a)) {
+    secrets.withheld()
+    return undefined
+  }
+  if (isStandIn(b)) return HERE
   return differs(Redacted.value(a), Redacted.value(b), depth, reading) === undefined
     ? undefined
     : HERE

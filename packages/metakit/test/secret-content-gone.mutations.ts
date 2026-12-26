@@ -33,8 +33,8 @@ export default [
   each(
     'a secret whose content is gone is as one that has it',
     'journalSame',
-    'if (isStandIn(a) || isStandIn(b)) return undefined\n',
-    '',
+    'if (isStandIn(a)) {',
+    'if (isStandIn(a) && isStandIn(b) && false) {',
   ),
   each(
     'writes that do not fit leave the state before them',

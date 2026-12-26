@@ -355,7 +355,7 @@ describe('sameLive', () => {
   })
 
   it('where what is unread is passed over, tries every way to pair the items', () => {
-    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const reading = { secrets: { withheld: () => {} }, unread: 'passed' } as const
     const getter = (more: object = {}) =>
       Object.defineProperty({ ...more }, 'x', {
         get: () => 1,
@@ -428,7 +428,7 @@ describe('sameLive', () => {
     const other = items(index => count - index)
     const nested = (value: unknown): unknown =>
       Array.from({ length: 100 }).reduce(held => new Set([held]), value)
-    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const reading = { secrets: { withheld: () => {} }, unread: 'passed' } as const
     const readsOf = (a: unknown, b: unknown, same: boolean) => {
       reads = 0
       expect(Option.isNone(liveDifference(a, b, reading))).toBe(same)
@@ -453,7 +453,7 @@ describe('sameLive', () => {
         value: { get: () => ++runs, enumerable: true },
       })
     const one = (a: unknown, b: unknown, unread: 'apart' | 'passed') =>
-      Option.isNone(liveDifference(a, b, { secrets: 'compared', unread }))
+      Option.isNone(liveDifference(a, b, { secrets: { withheld: () => {} }, unread }))
     const places = [(held: unknown) => held, (held: unknown) => new Set([held])]
     for (const place of places) {
       expect(one(place(some()), place(some()), 'apart')).toBe(false)
@@ -481,7 +481,7 @@ describe('sameLive', () => {
     const answer = (count: number, unread: 'apart' | 'passed') =>
       Option.isNone(
         liveDifference(items(count, count / 2 + 1), items(count, count / 2), {
-          secrets: 'compared',
+          secrets: { withheld: () => {} },
           unread,
         }),
       )
@@ -494,7 +494,7 @@ describe('sameLive', () => {
   })
 
   it('says a sure difference beside a pairing that was given up, whichever comes first', () => {
-    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const reading = { secrets: { withheld: () => {} }, unread: 'passed' } as const
     const items = (first: number) =>
       new Set(
         Array.from({ length: 600 }, (_, index) => ({
@@ -520,7 +520,7 @@ describe('sameLive', () => {
     const secrets = (from: (index: number) => number) =>
       new Set(Array.from({ length: 600 }, (_, index) => ({ s: Redacted.make(from(index)) })))
     const up = secrets(index => index)
-    const compared = { secrets: 'compared', unread: 'apart' } as const
+    const compared = { secrets: { withheld: () => {} }, unread: 'apart' } as const
     expect(
       Option.isNone(
         liveDifference(

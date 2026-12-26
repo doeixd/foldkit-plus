@@ -151,7 +151,11 @@ export default [
     'filter(key => !isRelationSlot(key))',
     "filter(key => !isRelationSlot(key) && typeof key !== 'symbol')",
   ),
-  each('a journal compares two secrets', "reading.secrets === 'apart' || ", ''),
+  each(
+    'a journal compares two secrets',
+    "secrets === 'apart' || !isEffectRedacted(a)",
+    '!isEffectRedacted(a)',
+  ),
   ...[
     ['two recorded values that differ are one', 'if (left === right) return []', 'return []'],
     [

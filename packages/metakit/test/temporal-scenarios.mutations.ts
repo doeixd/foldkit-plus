@@ -114,10 +114,10 @@ export default [
     edits: [
       {
         file: '../src/historyBuild.ts',
-        find: `      if (!matchesStart) {
+        find: `      if (!matchesStart || withheld) {
         return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })
       }`,
-        replace: `      if (false && !matchesStart) {
+        replace: `      if (false && (!matchesStart || withheld)) {
         return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })
       }`,
       },

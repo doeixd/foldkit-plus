@@ -38,7 +38,7 @@ export default [
   each(
     'the emitted records are not compared',
     'historyWitness',
-    'onSome: value => answerUnlike(expected[index], value),',
+    'onSome: value => answerUnlike(expected[index], value, withheld),',
     'onSome: () => Option.none<Unlike>(),',
   ),
   each(
@@ -50,8 +50,8 @@ export default [
   each(
     'two secrets are never one',
     'historyWitness',
-    "{ secrets: 'compared', unread }",
-    "{ secrets: 'apart', unread }",
+    '{ secrets: { withheld }, unread }',
+    "{ secrets: (void withheld, 'apart'), unread }",
   ),
   each(
     'what cannot be looked into is passed over',

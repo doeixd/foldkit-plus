@@ -1860,6 +1860,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
+      {
+        version: '+prove@29 1',
+        hash: 'f8fce989eeb7ce6d626e8b83fa7d292cf05c68961a71ef0ef4df1d4f5e054742',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: the change is in how a verification compares a recorded secret with an answered one',
+      },
     ],
   },
   {
@@ -5181,6 +5187,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a text written before is read as it was, and a value that was read back as itself has the text and the digest it had. Of a place that takes null and undefined, the one that was read back as the other is written as an envelope, so its text and digest differ (#931)',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '21976b7ffc51011b34975de5e3aeef61e31426b5e5d59724268f106203b3416b',
+        unchanged:
+          'the text written and what it is read as are unchanged: a verification no longer agrees with an answer that leaves a secret out',
+      },
     ],
   },
   {
@@ -5247,6 +5259,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
         unchanged:
           'a log written before is read as it was. A null or an undefined that a journal refused, as it would be read back as the other, is written as an envelope (#931)',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
+        unchanged:
+          'the text written and what it is read as are unchanged: a verification no longer agrees with an answer that gave a secret the log does not tell of',
       },
     ],
   },

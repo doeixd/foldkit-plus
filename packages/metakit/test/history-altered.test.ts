@@ -492,7 +492,7 @@ describe('sameData', () => {
       for (const b of values) {
         if (!sameData(a, b)) continue
         same++
-        expect(liveDifference(a, b, { secrets: 'compared', unread: 'passed' })).toEqual(
+        expect(liveDifference(a, b, { secrets: { withheld: () => {} }, unread: 'passed' })).toEqual(
           Option.none(),
         )
       }

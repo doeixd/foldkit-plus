@@ -65,8 +65,8 @@ describe.each(readApart)('%s', (_, stored, read) => {
   })
 
   it('is one value with itself inside an Option, and another than none', () => {
-    expect(answerUnlike(Option.some(stored), Option.some(stored))).toEqual(Option.none())
-    expect(Option.isSome(answerUnlike(Option.some(stored), Option.none()))).toBe(true)
+    expect(answerUnlike(Option.some(stored), Option.some(stored), () => {})).toEqual(Option.none())
+    expect(Option.isSome(answerUnlike(Option.some(stored), Option.none(), () => {}))).toBe(true)
   })
 })
 
@@ -78,7 +78,7 @@ it('refuses a set in a recorded literal, alone and inside an Option', () => {
 
 it('keeps an Option holding null apart from none', () => {
   for (const [, copy] of copiers) expect(copy(Option.some(null))).toStrictEqual(Option.some(null))
-  expect(Option.isSome(answerUnlike(Option.some(null), Option.none()))).toBe(true)
+  expect(Option.isSome(answerUnlike(Option.some(null), Option.none(), () => {}))).toBe(true)
 })
 
 describe('Temporal.diagnose', () => {

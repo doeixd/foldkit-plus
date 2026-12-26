@@ -320,6 +320,11 @@ export const verify = <M extends AnyMachine, R = never>(
       prevState = currentState
       if (execCmd._tag === 'Sent') lastCommand = execCmd
 
+      /** Whether the record leaves out the content of a secret this entry was compared at. */
+      let withheld = false
+      const withhold = () => {
+        withheld = true
+      }
       const unreadState = Option.some<Judged>({
         _tag: 'Incomparable',
         fields: [{ _tag: 'State', place: [] }],
@@ -329,7 +334,7 @@ export const verify = <M extends AnyMachine, R = never>(
         actual: ReadonlyArray<Option.Option<unknown>>,
       ): Option.Option<Judged> => {
         if (runner.fidelity !== 'full') return Option.none()
-        if (Option.isSome(expected)) return compareEmitted(expected.value, actual)
+        if (Option.isSome(expected)) return compareEmitted(expected.value, actual, withhold)
         const index = actual.findIndex(Option.isNone)
         return index === -1
           ? Option.none()
@@ -345,7 +350,6 @@ export const verify = <M extends AnyMachine, R = never>(
         },
       })
 
-      let withheld = false
       /**
        * The state the history says follows. A secret whose content it does not hold stands in it
        * as such: the state Schema would refuse one, and the answer beside it says what was there.
@@ -354,7 +358,6 @@ export const verify = <M extends AnyMachine, R = never>(
         if (!holdsStandIn(writes)) {
           return applyRecorded(machine.stateSchema, currentState, writes)
         }
-        withheld = true
         return applyWrites(currentState, writes, livePlanOf(machine.stateSchema))
       }
 
@@ -374,7 +377,7 @@ export const verify = <M extends AnyMachine, R = never>(
                 const emissions = compareEmissions(Option.some(exp.emitted), act.emitted)
                 if (Option.isNone(act.next)) return judgedOf(unreadState, emissions)
                 const judged = judgedOf(
-                  compareStates(expectedNext, act.next.value, stateAst),
+                  compareStates(expectedNext, act.next.value, stateAst, withhold),
                   emissions,
                 )
                 if (Option.isSome(judged)) return judged

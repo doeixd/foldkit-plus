@@ -4,6 +4,7 @@
  * it, and compares what the runner gives with the state after it.
  */
 import { Effect, Match, Option, Result, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import type { Hashable } from './hash.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
@@ -22,6 +23,7 @@ import {
   type VerifyBudget,
 } from './historyTypes.js'
 import { skippedOf, type Difference, type PassedOver } from './historyVerdict.js'
+import { hidesSecret, placesIn } from './historySecretsWritten.js'
 import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
@@ -45,6 +47,7 @@ import { routeOf } from './journalRoute.js'
 import { resolveBudget, type ResolvedBudget } from './historyBudget.js'
 import { ownRunner, type OwnPrepared } from './historyRunnerInput.js'
 import { JournalStore, readStream } from './journalStore.js'
+import { liveDifference } from './journalSame.js'
 import { ownList, ownStream } from './journalTake.js'
 import {
   numberOf,
@@ -200,6 +203,19 @@ const verifyLog = <R = never>(
         if (Option.isNone(emitted))
           return stop({ _tag: 'Failed', entry: at, reason: 'invalid-answer' })
         if (outcome._tag !== 'Admitted') return yield* anotherKind()
+        // The log's states hold no secret, and neither did this command. Compared without its secrets, an
+        // answer that made one up, or that has none where the log says one was written, would agree.
+        const texts = Match.valueTags(raw.outcome, {
+          Refused: () => [],
+          Admitted: ({ writes }) => writes,
+        })
+        const written = outcome.writes.find((_, index) => hidesSecret(texts[index]))
+        if (Option.exists(answer.next, held => holdsSecret(held) === (written === undefined))) {
+          const place =
+            written?.path ??
+            Option.getOrUndefined(Option.flatMap(answer.next, held => liveDifference(after, held)))
+          return yield* differ({ _tag: 'State', place: place ?? [] })
+        }
         const next = Option.isNone(answer.next)
           ? answer.next
           : yield* Effect.option(secretsAbsent(answer.next.value, own.stateSchema.ast, []))
@@ -220,7 +236,8 @@ const verifyLog = <R = never>(
           if (index !== -1) return yield* differ({ _tag: 'Emitted', index })
         }
         tally.admitted++
-        tally.compared++
+        if (written !== undefined) tally.passedOver.push({ entry: at, because: 'withheld' })
+        else tally.compared++
         return Option.none()
       })
 
@@ -375,6 +392,8 @@ const verifyLog = <R = never>(
       totalSkipped,
     }
   })
+
+const holdsSecret = (value: unknown): boolean => placesIn(value, isEffectRedacted).length > 0
 
 /** Whether two texts, both as the log holds them, are one. */
 const sameText = (a: Hashable, b: Hashable): boolean =>

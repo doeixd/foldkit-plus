@@ -281,10 +281,12 @@ export const witnessTrace = <M extends AnyMachine>(
     const lastTr = machine.transitions[lastTag] as Transition<StateOf<M>, unknown, unknown, unknown>
 
     if (reached) {
+      // A start with a secret whose content is gone is not known to be the machine's.
+      let withheld = false
       const matchesStart = Option.exists(machine.start, machineStart =>
-        Option.isNone(answerUnlike(checkedStart, machineStart)),
+        Option.isNone(answerUnlike(checkedStart, machineStart, () => (withheld = true))),
       )
-      if (!matchesStart) {
+      if (!matchesStart || withheld) {
         return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })
       }
     }

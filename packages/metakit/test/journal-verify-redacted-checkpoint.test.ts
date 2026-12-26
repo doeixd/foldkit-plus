@@ -154,11 +154,20 @@ describe('Journal.verify across checkpoint boundaries after redacted-read steps'
 
   it('takes a step whose secret an editor of the text made absent for one given none', async () => {
     const json = await text(Journal.stream('erased-secret'))
-    const report = await reportOf(json, log => {
-      log.segments[0].entries[0].command.input.secretMemo = { _tag: 'None' }
-      // The next segment names the hash of this one, which such an editor would write again.
-      log.segments.length = 1
+    const erased = (alsoWritten: boolean) =>
+      reportOf(json, log => {
+        const [entry] = log.segments[0].entries
+        entry.command.input.secretMemo = { _tag: 'None' }
+        if (alsoWritten) entry.outcome.writes.length = 1
+        // The next segment names the hash of this one, which such an editor would write again.
+        log.segments.length = 1
+      })
+    const half = await erased(false)
+    expect(half.segments[0]?.verification.run).toMatchObject({
+      _tag: 'Differs',
+      fields: [{ _tag: 'State', place: ['auditToken'] }],
     })
+    const report = await erased(true)
     expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 0, tainted: 0 })
     expect(Journal.passed(report)).toBe(true)
   })

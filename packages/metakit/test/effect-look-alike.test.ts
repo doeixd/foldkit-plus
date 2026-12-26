@@ -151,9 +151,9 @@ const readersOf = (leaf: Schema.Codec<unknown>, value: unknown) => {
     'a state key': () => canonicalStateKey(value, new Map()),
     'an input key': () => simpleKey(value, new Map()),
     'a comparison of answers': () => [
-      answerUnlike(value, value),
-      answerUnlike(value, Option.none()),
-      answerUnlike(value, null),
+      answerUnlike(value, value, () => {}),
+      answerUnlike(value, Option.none(), () => {}),
+      answerUnlike(value, null, () => {}),
     ],
   }
 }

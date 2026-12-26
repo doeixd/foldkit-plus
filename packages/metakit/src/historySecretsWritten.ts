@@ -4,11 +4,11 @@
  * one is refused, so a mistake in how a Schema is rewritten loses a write and
  * never a secret.
  */
-import { Option, SchemaAST } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import { optionInner } from './absenceShape.js'
-import { childElementAst, childFieldAst, HIDDEN } from './historyEscape.js'
+import { childElementAst, childFieldAst, HIDDEN, unescapeWireValue } from './historyEscape.js'
 import { isHeldList } from './pathStore.js'
 
 type Place = ReadonlyArray<PropertyKey>
@@ -50,6 +50,13 @@ export const placesIn = (
 }
 
 const isHidden = (part: unknown): boolean => part === HIDDEN
+
+/** Whether `json`, as a text holds it, has a secret left out; data that spells the marker is none. */
+export const hidesSecret = (json: unknown): boolean =>
+  Result.match(unescapeWireValue(json, new Set()), {
+    onFailure: () => true,
+    onSuccess: held => placesIn(held, isHidden).length > 0,
+  })
 
 /**
  * The first place where `value` holds a secret and `wire` does not hide one, or

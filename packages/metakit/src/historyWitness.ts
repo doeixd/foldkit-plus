@@ -50,11 +50,16 @@ export type Unlike = 'Differs' | 'Incomparable'
  * None only where every part of both was looked into and is the same. A
  * difference is said before a value that cannot be looked into, wherever each
  * is. No text stands for a value here: a Set, a Map and a bigint have none of
- * their own.
+ * their own. `withheld` is told where `expected` leaves out the content of a
+ * secret, so that much was not compared.
  */
-export const answerUnlike = (expected: unknown, actual: unknown): Option.Option<Unlike> => {
+export const answerUnlike = (
+  expected: unknown,
+  actual: unknown,
+  withheld: () => void,
+): Option.Option<Unlike> => {
   const found = (unread: Reading['unread']): boolean =>
-    Option.isSome(liveDifference(expected, actual, { secrets: 'compared', unread }))
+    Option.isSome(liveDifference(expected, actual, { secrets: { withheld }, unread }))
   if (!found('apart')) return Option.none()
   return Option.some(found('passed') ? 'Differs' : 'Incomparable')
 }
@@ -79,13 +84,14 @@ export const judgedOf = (...parts: ReadonlyArray<Option.Option<Judged>>): Option
 export const compareEmitted = (
   expected: ReadonlyArray<unknown>,
   actual: ReadonlyArray<Option.Option<unknown>>,
+  withheld: () => void,
 ): Option.Option<Judged> => {
   const shared = Math.min(expected.length, actual.length)
   const at = (index: number): Option.Option<Judged> =>
     Option.map(
       Option.match(actual[index]!, {
         onNone: () => Option.some<Unlike>('Incomparable'),
-        onSome: value => answerUnlike(expected[index], value),
+        onSome: value => answerUnlike(expected[index], value, withheld),
       }),
       _tag => ({
         _tag,
@@ -108,13 +114,15 @@ export const compareStates = (
   expected: unknown,
   actual: unknown,
   stateAst: SchemaAST.AST,
+  withheld: () => void,
 ): Option.Option<Judged> =>
-  Option.map(answerUnlike(expected, actual), _tag => {
+  Option.map(answerUnlike(expected, actual, withheld), _tag => {
     const unlike = (key: string): boolean =>
       Option.contains(
         answerUnlike(
           (expected as Record<string, unknown>)[key],
           (actual as Record<string, unknown>)[key],
+          withheld,
         ),
         _tag,
       )
