@@ -14,6 +14,8 @@ import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { Decimal } from '@doeixd/metakit/domain'
+import * as Operation from '@doeixd/metakit/operation'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -144,6 +146,31 @@ describe('a value is the reference value, of the type the reference gives', () =
         expect(spelled(dialect, got, expected)).toEqual(expected)
       })
     }
+  }
+})
+
+describe('a number an application’s own SQL is given is an integer where the term is', () => {
+  // `/` divides integers as integers, and a `REAL` operand, as SQLite's drivers bind a number, as doubles.
+  const half = Operation.define({
+    id: 'review709b.half',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Int,
+    claims: { total: true },
+  })
+  const js = Operation.implementations(
+    'js',
+    Operation.implement(half, n => Math.trunc(n / 2)),
+  )
+  const foreign = lowerings(
+    lowering(half, { postgres: n => piece`(${n} / 2)`, sqlite: n => piece`(${n} / 2)` }),
+  )
+  const halved = half(Num.add(row.n, 2))
+  for (const dialect of dialects) {
+    it(`${dialect}: a sum of a column and a literal, halved`, async () => {
+      expect(Expr.evalResult(halved, { row: sample }, { foreign: js })).toEqual(Result.succeed(1))
+      expect((await values(dialect, 'sample', halved, { foreign })).map(Number)).toEqual([1])
+    })
   }
 })
 

@@ -129,6 +129,12 @@ export default [
         find: '    result => q`(${result} + 0)`,\n',
         replace: '    result => result,\n',
       },
+      // A number that leaves SQL is cleared once more, so the sign is kept only where neither clears it.
+      {
+        file: '../src/sqlBuilders.ts',
+        find: "  dialect === 'sqlite' || !integer\n",
+        replace: '  false\n',
+      },
     ],
     tests: [review],
   },
