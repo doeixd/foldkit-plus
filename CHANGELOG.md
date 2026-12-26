@@ -761,6 +761,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-entity`: a list ordered by a field that stores a `Date` or a bigint says so when `evaluate` or `Query.placement` refuses the order. It said "text with no declared collation", and declaring a collation is no way out.
 - `foldkit-remote`: a write whose answer the mutation's `Output` does not read counts as applied, which it is. It was settled as failed, so its change went from the screen and a retry sent it again. It is now recorded as an `OutputUnreadable` diagnostic. `Remote.mutate` and `Remote.mutateInto` still fail, and say that the write was applied.
 - `foldkit-remote`: `Data.refusal` is none for a refusal whose Schema has to wait to decode, where it threw in the `update` or view that read it. For a mutation the domain does not register it throws and names it, as `Data.failedWrites` does.
 - `@doeixd/metakit/sql/stored`: on Postgres, **a stored statement that asks whether a value of its input is null is answered**. An update that writes a text of the input to a place that must not be empty, or whose guard is `Arr.has(state.tags, input.tag)`, failed with "could not determine data type of parameter". Rebuild cached statements for SQL lowering 26.

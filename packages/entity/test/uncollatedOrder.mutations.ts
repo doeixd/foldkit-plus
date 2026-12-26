@@ -66,6 +66,17 @@ export default [
     tests,
   },
   {
+    name: 'a Date is called text',
+    edits: [
+      {
+        file: uncollated,
+        find: 'if (present.some(SchemaShape.isText)) return Option.none()',
+        replace: 'if (present.length > 0) return Option.none()',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a number needs a collation',
     edits: [
       {
