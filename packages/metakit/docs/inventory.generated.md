@@ -448,6 +448,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readForms` | const | boundary: reader |
 | `readHeld` | const | boundary: reader |
 | `readHeldValue` | const | boundary: reader |
+| `readLiteral` | const | boundary: reader |
 | `readSegment` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |

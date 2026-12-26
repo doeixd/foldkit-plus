@@ -19,8 +19,8 @@ export default [
   ),
   change(
     'substitution ignores the function body suffix',
-    'Path: path => projectPath(path, rest),',
-    'Path: path => path,',
+    'rest.length === 0 ? path : projectPath(path, rest)',
+    'path',
     '../src/fnSubstitute.ts',
   ),
   change(

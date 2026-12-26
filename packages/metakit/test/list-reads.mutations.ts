@@ -41,7 +41,7 @@ export default [
     '=> entryAt(table, index)[2]',
     '=> entryAt(table, 0)[2]',
   ),
-  change('a path reads a table as an object', 'ops/eval', 'if (isTable(value)) {', 'if (false) {'),
+  change('a path reads a table as an object', 'pathRead', 'if (isTable(value)) {', 'if (false) {'),
   change(
     'folds accept arrays only',
     'loweredTable',

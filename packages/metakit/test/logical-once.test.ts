@@ -4,7 +4,7 @@ import { Path } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
 import { toLogicalValue } from '../src/logicalDomain.js'
 import { reading } from '../src/copyWalk.js'
-import { readSegments } from '../src/ops/eval.js'
+import { readSegments } from '../src/pathRead.js'
 import { TableId, LIST_NOT_MADE_HERE } from '../src/loweredTable.js'
 
 const path = Path.of<{ item: unknown }>().item.node

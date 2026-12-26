@@ -17,9 +17,9 @@ import {
   EVALUATION_VERSION,
   matchArm,
   readsRows,
-  readSegments,
   valueOf,
 } from './ops/eval.js'
+import { readSegments } from './pathRead.js'
 
 export interface PrepareOptions {
   /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */

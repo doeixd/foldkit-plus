@@ -117,7 +117,7 @@ export default [
   // Confirming M2: throwing prototype traps, revoked proxies, and class instance own accessors
   edit(
     'Confirm-M2-onTheWay: safeOnTheWay does not catch throwing prototype traps',
-    'ops/eval.ts',
+    'pathRead.ts',
     `export const safeOnTheWay = (value: unknown, reads: Copying): unknown => {
   try {
     return onTheWay(value, reads)
@@ -129,7 +129,7 @@ export default [
   ),
   edit(
     'Confirm-M2-listRead: safeListRead does not catch throwing prototype traps',
-    'ops/eval.ts',
+    'pathRead.ts',
     `const safeListRead = (value: unknown, reads: Copying): unknown => {
   try {
     return listRead(value, reads)

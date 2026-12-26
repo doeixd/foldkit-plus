@@ -33,7 +33,7 @@ export default [
     name: 'read forms: evaluation reads the value last read by its runtime shape',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/pathRead.ts',
         find: '  const leaf = safeHeldAt(current, formAt(forms, segments.length), reads)',
         replace: "  const leaf = safeHeldAt(current, 'storage', reads)",
       },

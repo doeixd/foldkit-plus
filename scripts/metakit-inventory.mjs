@@ -299,6 +299,7 @@ const kernelClasses = {
     readBigDecimal: reader,
     readHeldValue: reader,
     readSegment: reader,
+    readLiteral: reader,
     readSegments: reader,
     readsOfNode: reader,
     readsRows: reader,

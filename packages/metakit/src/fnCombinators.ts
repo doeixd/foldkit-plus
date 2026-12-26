@@ -12,6 +12,7 @@ import {
   DEFAULT_MAX_EXPANSION_NODES,
   paramPathsOf,
   selfReturnObligation,
+  clauseName,
   substituteArgs,
   substituteEnsuresParams,
   substituteObligation,
@@ -104,8 +105,10 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
       wrap<ParamValues<P2>, boolean | null>(substituteArgs(w.node, fKeySet, mapped)),
     ),
     returnSchema: f.returnSchema,
-    ensuresClauses: f.ensuresClauses.map(e =>
-      wrap<EnsuresEnv<P2, R>, boolean | null>(substituteEnsuresParams(e.node, argNodes)),
+    ensuresClauses: f.ensuresClauses.map((e, index) =>
+      wrap<EnsuresEnv<P2, R>, boolean | null>(
+        substituteEnsuresParams(e.node, argNodes, clauseName(index)),
+      ),
     ),
     obligations: [
       ...paramObligations,
@@ -113,7 +116,7 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
         substituteObligation<ParamValues<P>, ParamValues<P2>>(
           ob,
           n => substituteArgs(n, fKeySet, mapped),
-          n => substituteEnsuresParams(n, argNodes),
+          (n, clause) => substituteEnsuresParams(n, argNodes, clause),
         ),
       ),
     ],

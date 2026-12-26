@@ -16,7 +16,7 @@ import {
   UnstatedCheck,
   type IntegerTerm,
 } from './fnGuardPlan.js'
-import { substituteArgNodes, substituteEnsuresCall, projectArg } from './fnSubstitute.js'
+import { substituteArgNodes, substituteEnsuresCall, readArg } from './fnSubstitute.js'
 import {
   GuardSubject,
   Unstated,
@@ -101,10 +101,7 @@ const planConditions = (
     return plan.conditions(
       target,
       {
-        project: (rule, value) =>
-          Node.substitutePaths(rule, segments =>
-            Option.some(segments.length === 0 ? value : projectArg(value, segments, subject)),
-          ),
+        project: (rule, value) => Node.mapPaths(rule, path => readArg(value, path, 0, subject)),
         integer,
       },
       [],

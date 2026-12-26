@@ -24,13 +24,13 @@ export default [
   ),
   change(
     'the row given back is not walked for an accessor',
-    'ops/eval.ts',
+    'pathRead.ts',
     'readSegments(row, [], reads, { positions: [], terminal: forms.terminal })',
     'readSegments(row, [], undefined, { positions: [], terminal: forms.terminal })',
   ),
   change(
     'a set is taken for a list before its members are converted',
-    'ops/eval.ts',
+    'pathRead.ts',
     'return rows && isList(raw) ? raw : enterRead(raw, forms, reads)',
     'return rows ? (raw instanceof Set ? [...raw] : raw) : enterRead(raw, forms, reads)',
   ),

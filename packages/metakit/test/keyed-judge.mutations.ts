@@ -3,7 +3,7 @@ const partialRows = '../src/ops/partialRows.ts'
 const partial = '../src/ops/partial.ts'
 const rows = '../src/pathStore.ts'
 const folds = '../src/ops/folds.ts'
-const evaluate = '../src/ops/eval.ts'
+const evaluate = '../src/pathRead.ts'
 
 const test = 'packages/metakit/test/keyed-judge.test.ts'
 

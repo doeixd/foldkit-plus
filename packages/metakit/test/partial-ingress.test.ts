@@ -4,7 +4,7 @@ import { Arr, Eq, Expr, Node, Path } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
-import { readSegments } from '../src/ops/eval.js'
+import { readSegments } from '../src/pathRead.js'
 import { compiledOutcome, referenceOutcome, refused, value } from './support/holdLaw.js'
 
 const Lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)

@@ -99,11 +99,13 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `keyDeclaration.ts` | kernel |
 | `pathSchemaLists.ts` | kernel |
 | `pathSegments.ts` | kernel |
+| `pathRead.ts` | kernel |
 | `pathStore.ts` | kernel |
 | `placeEntails.ts` | kernel |
 | `placeIntersection.ts` | kernel |
 | `properties.ts` | kernel |
 | `readDeclared.ts` | kernel |
+| `readLiteral.ts` | kernel |
 | `readFormsJoin.ts` | kernel |
 | `readsNone.ts` | kernel |
 | `schemaAdmits.ts` | kernel |
@@ -228,6 +230,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readHeld` | base | A held value as a read gives it: an `Option` unwrapped, `undefined` as null, `-0` as `0`, a `Set` through the canonical reader. A second reader shares it. |
 | `readBigDecimal` | base | Reads a `BigDecimal` as exact safe integer units at a declared scale. The fixed-scale codecs and `readHeldValue` use the same reader. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
+| `readLiteral` | base | Reads a value that is known when a term is built, and gives the literal to put in the read's place, or the refusal the read answers with. |
 | `readSegment` | base | One step of a path read as the reference reader takes it: a held list's row by index, else an own property, null where absent. A second reader shares it. |
 | `readSegments` | base | Reads the value at a path's segments as the reference reader does: null where a step is absent, an `Option` as its value or null. A bundle's vectors read slots and writes through it. |
 | `readsOfNode` | base | Identifies the paths a node reads. |
@@ -469,6 +472,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
+| `readLiteral` | Kernel | gives the literal to put in place of a read of a value that is known | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `readsRows` | Kernel | names the list a core call takes by its positions | 0 | No | No, reference read rule |

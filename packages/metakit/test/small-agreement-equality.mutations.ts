@@ -54,7 +54,7 @@ export default [
     name: 'equality laws: a path treats known rows as a complete list',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/pathRead.ts',
         find: 'return isPart(leaf) ? partialList() : leaf',
         replace: 'return leaf',
       },

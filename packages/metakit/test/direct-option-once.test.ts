@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Node, Path } from '@doeixd/metakit'
 import { evalNode, residualizeNode, settleNode, Settled } from '@doeixd/metakit/build'
 import { reading } from '../src/copyWalk.js'
-import { readSegments } from '../src/ops/eval.js'
+import { readSegments } from '../src/pathRead.js'
 
 const direct = Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Int) })).n.node
 const nested = Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Struct({ a: Schema.Int })) }))

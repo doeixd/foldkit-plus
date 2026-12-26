@@ -14,15 +14,15 @@ import { rowAtSegment } from '../pathStore.js'
 import { descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
 import { copyRead, listRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
+import { normalizeRead } from './eval.js'
 import {
   checkLeafReadable,
-  normalizeRead,
   enterRead,
   safeHeldAt,
   safeOnTheWay,
   safeRootOf,
   unreadable,
-} from './eval.js'
+} from '../pathRead.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 
 const isPlainSafe = (value: unknown): value is Readonly<Record<string, unknown>> => {

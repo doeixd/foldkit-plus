@@ -15,7 +15,7 @@ export default [
     name: "a lazy walk reads every element of a fold's source list, not only what the fold reads",
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/pathRead.ts',
         find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
         replace: '  const copy = copyRead(value, reads)',
       },
@@ -204,7 +204,7 @@ export default [
     name: '#867: evaluation reads a value a path ends at by its positions, as a fold reads its source',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/pathRead.ts',
         find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
         replace: '  const copy = safeListRead(value, reads)',
       },

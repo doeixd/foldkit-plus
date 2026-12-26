@@ -37,8 +37,8 @@ export default [
     edits: [
       {
         file: '../src/fnBuild.ts',
-        find: 'wrap<EnsuresEnv<Remaining, R>, boolean | null>(substituteEnsuresParams(e.node, fixedNodes)),',
-        replace: 'wrap<EnsuresEnv<Remaining, R>, boolean | null>(Node.Lit({ value: true })),',
+        find: 'substituteEnsuresParams(e.node, fixedNodes, clauseName(index)),',
+        replace: 'Node.Lit({ value: true }),',
       },
     ],
     tests,

@@ -7,7 +7,7 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 export default [
   change(
     'a missing record key reads as zero',
-    'ops/eval',
+    'pathRead',
     'if (read === undefined) return null',
     'if (read === undefined) return 0',
   ),

@@ -14,7 +14,7 @@ export default [
     'a schema-free path drops the operation shape',
     ', shape: reads?.reads?.shape',
     '',
-    '../src/ops/eval.ts',
+    '../src/pathRead.ts',
   ),
   edit(
     'read the original array length through a get trap',

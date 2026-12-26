@@ -1,7 +1,7 @@
 /**
  * Mutations for Row 296 (`#904`), Step 2: the logical domain at ingress &
  * well-formed text (`logicalDomain.ts`, `ops/core.ts`, `ops/recGet.ts`,
- * `ops/eval.ts`, `ops/foreignCall.ts`, `ops/str.ts`).
+ * `ops/eval.ts`, `pathRead.ts`, `ops/foreignCall.ts`, `ops/str.ts`).
  *
  * `pnpm mutate packages/metakit/test/row296-step2-ingress.mutations.ts`
  */
@@ -162,7 +162,7 @@ export default [
   ),
   edit(
     'ops/eval: Schema-free Path skips logical ingress',
-    evalFile,
+    '../src/pathRead.ts',
     "if (forms === undefined || forms.terminal === 'logical')",
     'if (false)',
   ),

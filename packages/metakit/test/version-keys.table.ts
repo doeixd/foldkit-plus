@@ -590,6 +590,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '54',
         hash: '5d4e1b6e7f85e5a3ac93f293cd4e17991b014231c45d0dbb3a5d1d784cc51281',
       },
+      {
+        version: '54',
+        hash: '6912636156e4c456a726afc64e27f741aecf6fc56ef910db136ed7bc9efca554',
+        unchanged:
+          'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
+      },
     ],
   },
   {
@@ -1918,6 +1924,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fa596c188aec5474dbb337982bdae4975b4ec5e4a99b51db0065a6a848c9e011',
         unchanged:
           'a write of a record with an index signature is answered Unknown where its keys can be ones the place does not declare, before and after: no answer is read from which keys the write leaves out',
+      },
+      {
+        version: '+prove@30 1',
+        hash: 'a171a8741fa044e2ce4df93818e2b54c05bfce0902e2fb35bd9be2318833f13d',
+        unchanged:
+          'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
       },
     ],
   },
@@ -3683,6 +3695,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
       },
+      {
+        version: '2,2 2 16',
+        hash: '0d0712ec0758e725afce71667077b0e30390eb70e8541781a30cc6438b967743',
+        unchanged:
+          'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
+      },
     ],
   },
   {
@@ -4976,6 +4994,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '825da94aa639cedea4e92024ae7bcb3dd5bd3ad35b8915e687fdf8fc65976bfc',
         unchanged:
           "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
+      },
+      {
+        version: '2',
+        hash: '43142c4dc0224e3d0352928b636a30a5f09350df01797836c2389407d1167a71',
+        unchanged:
+          'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
       },
     ],
   },

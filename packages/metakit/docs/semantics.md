@@ -254,7 +254,7 @@ A value is an Effect `Option`, `Redacted`, `BigDecimal`, `Duration`, `DateTime` 
 
 ### Scope: what a reference refers to
 
-A binder gives a value a name inside part of a term. The calculus has one: a fold binds each element in turn for its body, and so does a list write that takes a body (`Transition.removeWhere`, `Transition.patchWhere`). A function (`Fn.make`) binds nothing when a term is read: calling it substitutes the arguments into its body where the call is built.
+A binder gives a value a name inside part of a term. The calculus has one: a fold binds each element in turn for its body, and so does a list write that takes a body (`Transition.removeWhere`, `Transition.patchWhere`). A function (`Fn.make`) binds nothing when a term is read: calling it substitutes the arguments into its body where the call is built. A value given for a parameter, by a call or by `Fn.partial`, is read there: the term holds what evaluation would read of it through the path it replaces, and a value that path cannot read is refused when the term is built (`test/known-value-read.test.ts`).
 
 - A reference to the element names its fold, not a field, so a field of any name, `each` included, reads as that field inside a fold.
 - A reference belongs to the nearest enclosing fold that binds it: a finished fold placed inside another keeps its own element, and an inner body may read an outer element.

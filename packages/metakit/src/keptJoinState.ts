@@ -12,7 +12,7 @@ import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './kept
 import { emptyMap, takeEntries, type PersistentMap } from './keptMap.js'
 import { emptyAuxTable, entriesOfTable, makePositions, setAuxAt } from './keptPositions.js'
 import * as Node from './node.js'
-import { readSegments } from './ops/eval.js'
+import { readSegments } from './pathRead.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 

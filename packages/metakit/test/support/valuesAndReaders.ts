@@ -595,6 +595,7 @@ export const roles = {
   'placeIntersection.ts': 'value',
   'placeEntails.ts': 'value',
   'pathSegments.ts': 'shared',
+  'pathRead.ts': 'shared',
   'pathStore.ts': 'shared',
   'place.ts': 'value',
   'placeBefore.ts': 'shared',
@@ -733,7 +734,9 @@ export const roles = {
   'checksHeld.ts': 'value',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
-  'readOnce.ts': 'reader',
+  'readLiteral.ts': 'value',
+  // The one walk of a caller's value, of an environment or of one a definition is given: it sees no term.
+  'readOnce.ts': 'shared',
   // Effect's `Option` prototypes, handed to `readOnce` by evaluation and a compiled step.
   'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.

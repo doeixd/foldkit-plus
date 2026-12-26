@@ -6,6 +6,7 @@ import { Option } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
+import { readLiteral } from './readLiteral.js'
 import { projectPath } from './schemaAt.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
@@ -50,38 +51,50 @@ const unprojectable = (
   of: ProjectedFrom,
 ): UnstatedGuard => new UnstatedGuard({ reason: Unstated.Projection({ subject, path, of }) })
 
-/** Project nested segments `rest` off `subject`'s substituted `Node`. */
-export const projectArg = (
+/** What `read` gives where its first `at` segments reach `value`, or a throw where the read refuses it. */
+const literalRead = (read: Node.PathNode, at: number, value: unknown): Node.Lit => {
+  const literal = readLiteral(read, at, value)
+  if (!Node.isRefusal(literal)) return literal
+  throw new Error(
+    `[metakit/fn] the value given is one "${Path.format(read.segments)}" cannot read: ${literal.message}`,
+  )
+}
+
+/** What `read`, whose first `at` segments name `subject`, gives where `arg` stands for `subject`. */
+export const readArg = (
   arg: Node.Node,
-  rest: ReadonlyArray<string>,
+  read: Node.PathNode,
+  at: number,
   subject: GuardSubject,
-): Node.Node =>
-  Node.$match(arg, {
-    Path: path => projectPath(path, rest),
-    Lit: ({ value }) =>
-      Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
+): Node.Node => {
+  const rest = read.segments.slice(at)
+  const inside = (part: Node.Node) => readArg(part, read, at, subject)
+  const computed = (of: ProjectedFrom): Node.Node => {
+    if (rest.length === 0) return arg
+    throw unprojectable(subject, rest, of)
+  }
+  return Node.$match(arg, {
+    Path: path => (rest.length === 0 ? path : projectPath(path, rest)),
+    Lit: ({ value }) => literalRead(read, at, value),
     If: ({ cond, then, otherwise }) =>
-      Node.If({
-        cond,
-        then: projectArg(then, rest, subject),
-        otherwise: projectArg(otherwise, rest, subject),
-      }),
+      Node.If({ cond, then: inside(then), otherwise: inside(otherwise) }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
         on,
-        cases: cases.map(([v, branch]) => [v, projectArg(branch, rest, subject)] as const),
-        otherwise: Option.map(otherwise, branch => projectArg(branch, rest, subject)),
+        cases: cases.map(([v, branch]) => [v, inside(branch)] as const),
+        otherwise: Option.map(otherwise, inside),
       }),
-    Call: () => {
-      throw unprojectable(subject, rest, ProjectedFrom.Computed())
-    },
-    Opaque: () => {
-      throw unprojectable(subject, rest, ProjectedFrom.Opaque())
-    },
-    Rows: () => {
-      throw unprojectable(subject, rest, ProjectedFrom.Fold())
-    },
+    Call: () => computed(ProjectedFrom.Computed()),
+    Opaque: () => computed(ProjectedFrom.Opaque()),
+    Rows: () => computed(ProjectedFrom.Fold()),
   })
+}
+
+/** `node` with each read of the environment `by` gives a term for replaced by that term. */
+const replaceReads = (
+  node: Node.Node,
+  by: (path: Node.PathNode) => Option.Option<Node.Node>,
+): Node.Node => Node.mapPaths(node, path => Option.getOrElse(by(path), () => path))
 
 const rowsChildren = (
   rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
@@ -175,15 +188,10 @@ export const substituteArgNodes = (
   argNodes: ReadonlyMap<string, Node.Node>,
 ): Node.Node => {
   assertNoOpaque(node)
-  return Node.substitutePaths(node, segments => {
-    const head = segments[0]
+  return replaceReads(node, path => {
+    const [head] = path.segments
     if (head === undefined || !argNodes.has(head)) return Option.none()
-    const replacement = argNodes.get(head)!
-    return Option.some(
-      segments.length === 1
-        ? replacement
-        : projectArg(replacement, segments.slice(1), GuardSubject.Param({ name: head })),
-    )
+    return Option.some(readArg(argNodes.get(head)!, path, 1, GuardSubject.Param({ name: head })))
   })
 }
 
@@ -200,13 +208,10 @@ export const substituteEnsuresCall = (
   omittedParams: ReadonlySet<string>,
 ): Node.Node => {
   assertNoOpaque(node)
-  return Node.substitutePaths(node, segments => {
+  return replaceReads(node, path => {
+    const { segments } = path
     if (segments[0] === 'result') {
-      return Option.some(
-        segments.length === 1
-          ? resultNode
-          : projectArg(resultNode, segments.slice(1), GuardSubject.Result()),
-      )
+      return Option.some(readArg(resultNode, path, 1, GuardSubject.Result()))
     }
     if (segments[0] === 'params') {
       const head = segments[1]
@@ -219,36 +224,37 @@ export const substituteEnsuresCall = (
           }
           entries.push([name, arg.value])
         }
-        return Option.some(Node.Lit({ value: Object.fromEntries(entries) }))
+        return Option.some(literalRead(path, 1, Object.fromEntries(entries)))
       }
       if (!argNodes.has(head)) return Option.none()
-      const replacement = argNodes.get(head)!
-      return Option.some(
-        segments.length === 2
-          ? replacement
-          : projectArg(replacement, segments.slice(2), GuardSubject.Param({ name: head })),
-      )
+      return Option.some(readArg(argNodes.get(head)!, path, 2, GuardSubject.Param({ name: head })))
     }
     return Option.none()
   })
 }
 
-/** Rewrite `params.<name>` inside an `ensures` clause using `argNodes`, prefixing remaining paths with `params`. */
+/** Which `ensures` clause is meant, in the order they were stated. */
+export const clauseName = (index: number, label?: string): string =>
+  `ensures clause ${index + 1}${label === undefined ? '' : ` of "${label}"`}`
+
+/** Rewrite `params.<name>` inside the `ensures` clause named `clause` using `argNodes`, prefixing remaining paths with `params`. */
 export const substituteEnsuresParams = (
   node: Node.Node,
   argNodes: ReadonlyMap<string, Node.Node>,
+  clause: string,
 ): Node.Node => {
   if (argNodes.size > 0) assertNoOpaque(node)
-  return Node.substitutePaths(node, segments => {
-    if (segments[0] !== 'params') return Option.none()
-    const head = segments[1]
-    if (head === undefined || !argNodes.has(head)) return Option.none()
+  return replaceReads(node, path => {
+    const [root, head] = path.segments
+    if (root !== 'params' || argNodes.size === 0) return Option.none()
+    if (head === undefined) {
+      throw new Error(
+        `[metakit/fn] ${clause} reads all of params, but the function being built takes other parameters. Name each field the clause needs instead: ${[...argNodes.keys()].map(name => `params.${name}`).join(', ')}`,
+      )
+    }
+    if (!argNodes.has(head)) return Option.none()
     const replacement = Node.inSlice(argNodes.get(head)!, ['params'])
-    return Option.some(
-      segments.length === 2
-        ? replacement
-        : projectArg(replacement, segments.slice(2), GuardSubject.Param({ name: head })),
-    )
+    return Option.some(readArg(replacement, path, 2, GuardSubject.Param({ name: head })))
   })
 }
 
@@ -274,14 +280,16 @@ export const selfReturnObligation = <P extends ParamSchemas, R>(
 export const substituteObligation = <EnvFrom, EnvTo>(
   ob: FnObligation<EnvFrom>,
   subExpr: (node: Node.Node) => Node.Node,
-  subEnsures: (node: Node.Node) => Node.Node,
+  subEnsures: (node: Node.Node, clause: string) => Node.Node,
 ): FnObligation<EnvTo> => ({
   kind: ob.kind,
   label: ob.label,
   when: Option.map(ob.when, w => wrap<EnvTo, boolean | null>(subExpr(w.node))),
   expr: wrap<EnvTo, unknown>(subExpr(ob.expr.node)),
   schema: ob.schema,
-  ensures: ob.ensures.map(e =>
-    wrap<{ readonly params: EnvTo; readonly result: unknown }, boolean | null>(subEnsures(e.node)),
+  ensures: ob.ensures.map((e, index) =>
+    wrap<{ readonly params: EnvTo; readonly result: unknown }, boolean | null>(
+      subEnsures(e.node, clauseName(index, ob.label)),
+    ),
   ),
 })

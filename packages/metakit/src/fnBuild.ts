@@ -8,13 +8,13 @@ import { conjoin } from './fnGuardPlan.js'
 import { buildCall, callPlansOf, deferredInteger, guardedInteger } from './fnGuardedCall.js'
 import {
   assertReturnSchemaUnset,
+  clauseName,
   ensuresPathsOf,
   paramPathsOf,
   selfReturnObligation,
   substituteArgs,
   substituteEnsuresParams,
-  projectArg,
-  assertNoOpaque,
+  substituteArgNodes,
   substituteObligation,
 } from './fnSubstitute.js'
 import type {
@@ -250,8 +250,10 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
   const gWheres = g.whereClauses.map(w =>
     wrap<ParamValues<P>, boolean | null>(substituteArgs(w.node, gParamSet, gArgs)),
   )
-  const gEnsures = g.ensuresClauses.map(e =>
-    wrap<EnsuresEnv<P, R2>, boolean | null>(substituteEnsuresParams(e.node, gArgNodes)),
+  const gEnsures = g.ensuresClauses.map((e, index) =>
+    wrap<EnsuresEnv<P, R2>, boolean | null>(
+      substituteEnsuresParams(e.node, gArgNodes, clauseName(index)),
+    ),
   )
   const gParamObligations: Array<FnObligation<ParamValues<P>>> = gParamKeys.map(key => ({
     kind: 'param',
@@ -265,7 +267,7 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
     substituteObligation<ParamValues<P2>, ParamValues<P>>(
       ob,
       n => substituteArgs(n, gParamSet, gArgs),
-      n => substituteEnsuresParams(n, gArgNodes),
+      (n, clause) => substituteEnsuresParams(n, gArgNodes, clause),
     ),
   )
 
@@ -317,19 +319,8 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
   for (const key of fixedKeys) {
     fixedNodes.set(key, Node.Lit({ value: (fixed as Readonly<Record<string, unknown>>)[key] }))
   }
-  const sub = (node: Node.Node): Node.Node => {
-    if (fixedNodes.size > 0) assertNoOpaque(node)
-    return Node.substitutePaths(node, segments => {
-      const head = segments[0]
-      if (head === undefined || !fixedNodes.has(head)) return Option.none()
-      const replacement = fixedNodes.get(head)!
-      return Option.some(
-        segments.length === 1
-          ? replacement
-          : projectArg(replacement, segments.slice(1), GuardSubject.Param({ name: head })),
-      )
-    })
-  }
+  const sub = (node: Node.Node): Node.Node =>
+    fixedNodes.size === 0 ? node : substituteArgNodes(node, fixedNodes)
 
   const rem = remainingParams as Remaining
   return buildFn<Remaining, R>({
@@ -340,12 +331,14 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
       wrap<ParamValues<Remaining>, boolean | null>(sub(w.node)),
     ),
     returnSchema: f.returnSchema,
-    ensuresClauses: f.ensuresClauses.map(e =>
-      wrap<EnsuresEnv<Remaining, R>, boolean | null>(substituteEnsuresParams(e.node, fixedNodes)),
+    ensuresClauses: f.ensuresClauses.map((e, index) =>
+      wrap<EnsuresEnv<Remaining, R>, boolean | null>(
+        substituteEnsuresParams(e.node, fixedNodes, clauseName(index)),
+      ),
     ),
     obligations: f.obligations.map(ob =>
-      substituteObligation<ParamValues<P>, ParamValues<Remaining>>(ob, sub, n =>
-        substituteEnsuresParams(n, fixedNodes),
+      substituteObligation<ParamValues<P>, ParamValues<Remaining>>(ob, sub, (n, clause) =>
+        substituteEnsuresParams(n, fixedNodes, clause),
       ),
     ),
   })

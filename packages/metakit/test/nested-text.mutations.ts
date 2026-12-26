@@ -6,7 +6,7 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 export default [
   change(
     'canonicalize a set before reading its keys',
-    'ops/eval.ts',
+    'pathRead.ts',
     'return readDeclared(value, reads)',
     'return readDeclared(readValue(value), reads)',
   ),

@@ -19,6 +19,13 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/fn`: `Fn.partial` and a call read a value you give them as the parameter is read (#963). **A function with a value fixed could give another answer than the function run whole**: with `b` fixed to `Option.none()`, `Opt.isNone(b)` was `false`. The same held of an argument a call decodes (`null` for a `Schema.OptionFromNullOr`).
+  - A fixed `Option`, a set, and a record or a list read through `Path.of()`, now give what `Fn.run` gives.
+  - A value the body cannot read is refused by `Fn.partial`, naming the place.
+  - No longer builds: `Fn.partial`, `Fn.compose` or `Fn.contramap` of a function with an `ensures` that reads all of `params` at once, such as `Eq.is(params, …)`. The new function takes other parameters, so the clause was judged of the wrong record. Name each field instead: `params.a`, `params.b`. The error says which clause.
+  - `@doeixd/metakit/build` has `readLiteral`: the literal to put in place of a read of a value you already know. `Node.Lit` of the value itself is not that where the value holds an `Option` or a set.
+  - The hash of a function with such a value fixed changes, so what was stored under the old one is not found. Evaluation is unchanged.
+
 - `@doeixd/metakit`: **a write of a whole record could store keys its Schema does not declare.** With `box: Schema.Record(Schema.TemplateLiteral(['n_', Schema.String]), Schema.Int)`, writing `{ n_a: 1, other: 2 }` to `box` stored `other` too, in a state that its own Schema then does not cover. The write now stores the keys an index signature or a field declares and leaves out the rest, as it does for a struct.
   - In an untagged union, a key is kept where any member declares it.
   - A write to one key (`box.other`) is as it was.
