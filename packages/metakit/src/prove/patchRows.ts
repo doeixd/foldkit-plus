@@ -5,7 +5,7 @@
  */
 import { withoutSlice } from '../readPlan.js'
 import { Option, Schema, SchemaAST } from 'effect'
-import { project, rerooted, type Write } from '../abstract/readers.js'
+import { project, replaceReads, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { heldAt } from './placeRead.js'
@@ -126,17 +126,15 @@ export const patchFits = (
   // The row as the patch leaves it: a field it sets reads the written value. A rule that reads
   // the row whole, or through an opaque term, would read the row as it was.
   if (rules.some(rule => opaqueIn(rule.expr.node))) throw undecided()
+  const refuse = (): never => {
+    throw undecided()
+  }
   const patched = (node: Node.Node): Node.Node =>
-    Node.mapPaths(node, path => {
-      const [root, field, ...rest] = path.segments
-      if (root === ROW && field === undefined) throw undecided()
-      const value = root === ROW && field !== undefined ? written.get(field) : undefined
-      if (value === undefined) return path
-      return rest.length === 0
-        ? value
-        : project(value, rest, () => {
-            throw undecided()
-          })
+    replaceReads(node, [ROW], row, refuse, ({ segments: [, field, ...rest] }) => {
+      if (field === undefined) throw undecided()
+      return Option.map(Option.fromUndefinedOr(written.get(field)), value =>
+        rest.length === 0 ? value : project(value, rest, refuse),
+      )
     })
   const goals = [...fields, ...rules.map(rule => patched(Node.inSlice(rule.expr.node, [ROW])))]
   if (goals.length === 0) return []

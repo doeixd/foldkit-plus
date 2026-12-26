@@ -13,7 +13,8 @@ import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
-import { heldRead } from './support.js'
+import { replaceReads, type Unfollowable } from './replacedReads.js'
+import { heldRead, rerooted } from './support.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 
 /** One write: the path under `state` it targets and the value it writes. */
@@ -84,9 +85,6 @@ export const isDistinctSetExpr = (
     Rows: ({ fold: { id }, over }) =>
       id === 'keep' && Node.RowsOver.$is('List')(over) && isDistinctSetExpr(over.list, isSetPath),
   })
-
-/** What a reader puts in place of the read of `segments` it cannot follow, `reason` saying why. */
-export type Unfollowable = (segments: ReadonlyArray<string>, reason: string) => Node.Node
 
 /** The list operators whose value is a list, so a position under the written path reads its element. */
 const LIST_WRITES: ReadonlySet<string> = new Set(['arr.with', 'arr.append', 'arr.move'])
@@ -282,7 +280,7 @@ export const parentNotNull = (node: Node.Node): Option.Option<Node.Node> =>
   })
 
 /**
- * `node` over the state the writes leave: a read of a written path is its
+ * `node` over the state, a value of `state`, that the writes leave: a read of a written path is its
  * value, a read under one is that part of its value, and a read of a whole
  * a write reaches into is one `unfollowable` decides, except under
  * `null.isNull`. A read bound by a fold is the element's, which no write
@@ -290,43 +288,27 @@ export const parentNotNull = (node: Node.Node): Option.Option<Node.Node> =>
  */
 export const afterWrites = (
   node: Node.Node,
+  state: SchemaAST.AST,
   writes: ReadonlyArray<Write>,
   unfollowable: Unfollowable,
-): Node.Node => {
-  const readOf = (path: Node.PathNode, nullOnly: boolean): Node.Node =>
-    path.bound !== undefined
-      ? path
-      : Option.getOrElse(resolve(path.segments, writes, nullOnly, unfollowable), () => path)
-  // A node object is rewritten once, so a subterm shared in `node` is shared in the result.
-  const memo = new WeakMap<Node.Node, Node.Node>()
-  const visit = (current: Node.Node): Node.Node => {
-    const known = memo.get(current)
-    if (known !== undefined) return known
-    const moved = rewrite(current)
-    memo.set(current, moved)
-    return moved
-  }
-  const rewrite = (current: Node.Node): Node.Node =>
-    Node.$match(current, {
-      Lit: lit => lit,
-      Opaque: opaque => opaque,
-      Path: path => readOf(path, false),
-      Call: ({ op, args }) => {
-        const [only] = args
-        if (op === isNullOp && args.length === 1 && only !== undefined && Node.$is('Path')(only)) {
-          return Node.Call({ op, args: [readOf(only, true)] })
-        }
-        return Node.Call({ op, args: args.map(visit) })
-      },
-      If: ({ cond, then, otherwise }) =>
-        Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: visit(on),
-          cases: cases.map(([value, arm]) => [value, visit(arm)] as const),
-          otherwise: Option.map(otherwise, visit),
-        }),
-      Rows: rows => Node.mapRows(rows, visit, visit),
-    })
-  return visit(node)
-}
+): Node.Node =>
+  replaceReads(node, ['state'], state, unfollowable, (path, nullOnly) =>
+    resolve(path.segments, writes, nullOnly, unfollowable),
+  )
+
+/**
+ * `node` with its reads of the state after a step (`next`) made reads of the
+ * state before it, a value of `state`, and of what `writes` puts there.
+ */
+export const nextAfter = (
+  node: Node.Node,
+  state: SchemaAST.AST,
+  writes: ReadonlyArray<Write>,
+  unfollowable: Unfollowable,
+): Node.Node =>
+  Node.mapPaths(
+    replaceReads(node, ['next'], state, unfollowable, (path, nullOnly) =>
+      resolve(['state', ...path.segments.slice(1)], writes, nullOnly, unfollowable),
+    ),
+    path => (path.segments[0] === 'next' ? rerooted(path, 'state') : path),
+  )

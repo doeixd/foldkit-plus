@@ -17,8 +17,9 @@ export default [
     edits: [
       {
         file: '../src/prove/patchRows.ts',
-        find: 'if (value === undefined) return path',
-        replace: 'if (value === undefined || value !== undefined) return path',
+        find: 'Option.map(Option.fromUndefinedOr(written.get(field)), value =>',
+        replace:
+          'Option.map(Option.filter(Option.fromUndefinedOr(written.get(field)), () => false), value =>',
       },
     ],
     tests,

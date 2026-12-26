@@ -5,13 +5,14 @@ import {
   checkTransitionGaps,
   isDistinctSetExpr,
   isRecordWrite,
+  nextAfter,
   observeTransitionStep,
   outside,
   parentNotNull,
   parentValueAt,
   project,
   readRecordWrite,
-  rerooted,
+  replaceReads,
   takesAbsence,
   type RecordReader,
   type Unfollowable,
@@ -228,11 +229,12 @@ const isArrayExpr = (field: Node.Node, shape: Shape): boolean =>
 /** Substitute fields of a `rec.make` into a rule declared on its struct member. */
 const substituteRecordRule = (
   rule: Node.Node,
+  member: SchemaAST.AST,
   given: ReadonlyMap<string, Node.Node>,
   isTargetSet: (segments: ReadonlyArray<string>) => boolean,
   isSourceSet: (segments: ReadonlyArray<string>) => boolean,
 ): Node.Node =>
-  Node.substitutePaths(rule, segments => {
+  replaceReads(rule, [], member, refuseUnfollowable, ({ segments }) => {
     const [name, ...rest] = segments
     if (name === undefined) {
       return Option.some(refuseUnfollowable(segments, 'a rule reads a record whole'))
@@ -357,7 +359,7 @@ export const recordFits = (
       const isSourceSet = (segs: ReadonlyArray<string>): boolean =>
         shape.paths.get(Path.format(segs))?.distinct === true
       const ruleGoals = rules.map(rule =>
-        substituteRecordRule(rule.expr.node, givenMap, isTargetSet, isSourceSet),
+        substituteRecordRule(rule.expr.node, member, givenMap, isTargetSet, isSourceSet),
       )
       const allGoals = [...goals, ...ruleGoals]
       return allGoals.length === 0
@@ -943,6 +945,9 @@ const solveTransition = <State, Input, Emit, Supplied>(
     )
       return []
     const row = value.args[1]
+    if (heldAt(shape, row) === undefined) {
+      throw unsupported(`the key of "${Path.format(row.segments)}", read as its Schema does not`)
+    }
     const fields = declaration.structured?.fields ?? [declaration.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
       heldRead([...segments, field])
@@ -966,11 +971,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   }
 
   const substituteNext = (node: Node.Node): Node.Node =>
-    Node.mapPaths(node, path =>
-      path.segments[0] === 'next'
-        ? afterWrites(rerooted(path, 'state'), writes, refuseUnfollowable)
-        : path,
-    )
+    nextAfter(node, stateSchema.ast, writes, refuseUnfollowable)
 
   let reachAll: ReadonlyArray<Node.Node>
   const earlyStages: Array<{
@@ -1106,7 +1107,9 @@ const solveTransition = <State, Input, Emit, Supplied>(
   const askWritten = (elapsed: number): ReturnType<typeof ask> => {
     try {
       const goals = [
-        ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
+        ...rules.map(rule =>
+          countWrittenPatches(afterWrites(rule, stateSchema.ast, writes, refuseUnfollowable)),
+        ),
         ...fits(),
         ...refused.map(neverTaken),
         ...(Option.isSome(ensuresOpt)

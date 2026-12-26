@@ -30,6 +30,7 @@ import * as Verdict from '../verdict.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName, unsupported } from './lower.js'
 import { rowByRow, rowsMeetTheirRules } from './patchRows.js'
+import { heldAt } from './placeRead.js'
 import { positionSegments, shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
@@ -97,6 +98,9 @@ const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): Readonly
       return []
     }
     const row = value.args[1]
+    if (heldAt(shape, row) === undefined) {
+      throw unsupported(`the key of "${Path.format(row.segments)}", read as its Schema does not`)
+    }
     const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
       heldRead([...segments, field])

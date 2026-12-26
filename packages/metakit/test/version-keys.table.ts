@@ -1951,6 +1951,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a text now says when it may hold a null or an undefined as an envelope, and one of the format before is read as it was',
       },
+      {
+        version: '+prove@31 1',
+        hash: 'ffad87379cf2d561659b7d59a913b308fbb468d8169010bc90260c5c8f53023b',
+      },
     ],
   },
   {
@@ -3730,6 +3734,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '89df878aada7bc4942a8e28d23f12d889e97c0ab54286ebcdc5e1f25c94c28a9',
         unchanged:
           'only what an explanation shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
+      {
+        version: '2,2 2 16',
+        hash: 'e913e7b69d435c5147a33469a2ee799f20639fad8709d302f77259bae3859efe',
+        unchanged:
+          'The SQL passes take `structsOf` alone from `abstract/readers.ts`, and it is as it was: what moved is what the checker puts in place of a read (#963), which no lowering asks.',
       },
     ],
   },

@@ -188,7 +188,7 @@ describe('a position read over the state a list write leaves', () => {
   }
 
   it.each([0, 1, 2] as const)('board[%i] is the element read of the written list', at => {
-    const read = afterWrites(Arr.at(e.state.board, at).node, writes, unfollowable)
+    const read = afterWrites(Arr.at(e.state.board, at).node, State.ast, writes, unfollowable)
     expect(Node.key(read)).toBe(Node.key(Arr.at(written, at).node))
     for (const { board } of samples) {
       for (const cell of [0, 1, 2] as const) {
@@ -202,7 +202,7 @@ describe('a position read over the state a list write leaves', () => {
 
   it('does not follow a read inside the element, which a list write gives no path to', () => {
     expect(() =>
-      afterWrites(Path.make(['state', 'board', '1', 'x']).node, writes, unfollowable),
+      afterWrites(Path.make(['state', 'board', '1', 'x']).node, State.ast, writes, unfollowable),
     ).toThrow(/an operator computes/)
   })
 })

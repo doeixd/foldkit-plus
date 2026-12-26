@@ -4,7 +4,7 @@
  * read that evaluation converts (`enterRead`) can give another.
  */
 import { Option } from 'effect'
-import { formsAsDeclared, heldRead } from '../abstract/readers.js'
+import { declaredUnder, formsAsDeclared, heldRead, INSIDE_UNREAD } from '../abstract/readers.js'
 import { keptLogically, opensOnce, readsLogically } from '../logicalSchema.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -13,18 +13,19 @@ import type { PathInfo, Shape } from './shape.js'
 
 /** Whether `path`, a read of `info`'s place, gives the value held there. */
 const givesHeld = (shape: Shape, path: Node.PathNode, info: PathInfo): boolean =>
-  path.forms.terminal === 'logical'
-    ? keptLogically(info.declared)
-    : formsAsDeclared(path, segments => {
-        const at = shape.paths.get(Path.format(segments))
-        // A storage read opens an Option at every level, and the declared one once.
-        if (at !== undefined) return opensOnce(at.declared) ? Option.some(at.declared) : undefined
-        // Above every slice stands the record that holds them.
-        const inside = segments.some((_, end) =>
-          shape.paths.has(Path.format(segments.slice(0, end))),
-        )
-        return inside ? undefined : Option.none()
-      })
+  (path.forms.terminal === 'declared' || keptLogically(info.declared)) &&
+  formsAsDeclared(path, segments => {
+    // The nearest place above that a Schema describes says what is declared under it.
+    for (let end = segments.length; end >= 0; end--) {
+      const above = shape.paths.get(Path.format(segments.slice(0, end)))
+      if (above === undefined) continue
+      const declared = declaredUnder(above.declared, segments.slice(end))
+      // A storage read opens an Option at every level, and the declared one once.
+      return declared !== undefined && opensOnce(declared) ? Option.some(declared) : undefined
+    }
+    // Above every slice stands the record that holds them.
+    return Option.none()
+  })
 
 /** The place `path` reads the held value of: none where no Schema describes it, or the read gives another value. */
 export const heldAt = (shape: Shape, path: Node.PathNode): PathInfo | undefined => {
@@ -41,9 +42,6 @@ export const mayRefuse = (shape: Shape, path: Node.PathNode): boolean => {
   const info = shape.paths.get(readName(path))
   return info !== undefined && !(path.forms.terminal === 'logical' && readsLogically(info.declared))
 }
-
-/** Operators that ask nothing of what is inside the value they are given. */
-const INSIDE_UNREAD: ReadonlySet<string> = new Set(['null.isNull', 'arr.count'])
 
 /** `node`, an operand of `id`, as a read of the held value where `id` answers the same of both. */
 export const asHeld = (shape: Shape, id: string, node: Node.Node): Node.Node => {

@@ -57,9 +57,14 @@ describe('the read forms of a path node built by hand (#896)', () => {
       // The key of a place, and a number, which every read of it gives alike.
       'abstract/fields.ts',
       'abstract/state.ts',
-      // A caller's own read of a fold's element, which carried none.
-      'prove/lowerLists.ts',
     ])
+  })
+
+  it('a read the checker or a prover replaces is replaced whole, its forms asked about', () => {
+    const by = [...loadSources()].flatMap(([file, text]) =>
+      /^(prove|abstract)\//.test(file) && text.includes('substitutePaths') ? [file] : [],
+    )
+    expect(by).toEqual([])
   })
 
   it.each(ends)('readForms over %s is what Path.make writes', (_, schema) => {

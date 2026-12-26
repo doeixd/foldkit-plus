@@ -153,6 +153,7 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
     }
     const after = afterWrites(
       read,
+      Child.ast,
       [{ target: ['n'], value: Node.Lit({ value: 41 }) }],
       unfollowable,
     )

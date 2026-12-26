@@ -26,8 +26,8 @@ export default [
   mutation(
     'the solver takes a converted read for the value held',
     'prove/placeRead',
-    '? keptLogically(info.declared)',
-    '? true',
+    "(path.forms.terminal === 'declared' || keptLogically(info.declared)) &&",
+    'true &&',
   ),
   mutation(
     'the solver takes any form for the one its place declares',
@@ -38,8 +38,8 @@ export default [
   mutation(
     'a storage read of a nested Option is thought to open it once',
     'prove/placeRead',
-    'opensOnce(at.declared) ? Option.some(at.declared) : undefined',
-    'Option.some(at.declared)',
+    'declared !== undefined && opensOnce(declared) ? Option.some(declared) : undefined',
+    'declared !== undefined ? Option.some(declared) : undefined',
   ),
   {
     ...mutation(
@@ -59,8 +59,8 @@ export default [
   ),
   mutation(
     'a term moved to the state after a step loses its forms',
-    'mutantEquivalence',
-    "afterWrites(rerooted(path, 'state'), ws, refuseUnfollowable)",
-    "afterWrites(heldRead(['state', ...path.segments.slice(1)]), ws, refuseUnfollowable)",
+    'abstract/afterWrites',
+    "path => (path.segments[0] === 'next' ? rerooted(path, 'state') : path),",
+    "path => (path.segments[0] === 'next' ? heldRead(['state', ...path.segments.slice(1)]) : path),",
   ),
 ]

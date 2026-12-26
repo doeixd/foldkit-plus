@@ -20,10 +20,10 @@ import {
   afterWrites,
   isDistinctSetExpr,
   isSetSchema,
+  nextAfter,
   parentNotNull,
   parentValueAt,
   project,
-  type Unfollowable,
   type Write,
 } from './afterWrites.js'
 import {
@@ -36,6 +36,7 @@ import {
 } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { replaceReads, type Unfollowable } from './replacedReads.js'
 import { refusedBranches } from './refusedBranches.js'
 import { abstractOf } from './rowOf.js'
 import { storesExactly } from '../writeHoldsOf.js'
@@ -53,8 +54,18 @@ const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
   })
 
 /** `node` over the state the writes leave; a read it cannot follow is one no checker sees into. */
-export const afterWritesRead = (node: Node.Node, writes: ReadonlyArray<Write>): Node.Node =>
-  afterWrites(node, writes, unreadable)
+export const afterWritesRead = (
+  node: Node.Node,
+  state: SchemaAST.AST,
+  writes: ReadonlyArray<Write>,
+): Node.Node => afterWrites(node, state, writes, unreadable)
+
+/** `node` with its reads of `next` made reads of the state the writes leave, as `afterWritesRead` makes them. */
+export const nextAfterRead = (
+  node: Node.Node,
+  state: SchemaAST.AST,
+  writes: ReadonlyArray<Write>,
+): Node.Node => nextAfter(node, state, writes, unreadable)
 
 const isKindUnread = (check: Expr.UnreadCheck): boolean =>
   Option.exists(check.id, id => Option.isSome(checkKindOfId(id)))
@@ -344,12 +355,13 @@ const allPathsKnown = (node: Node.Node, fields: ReadonlyMap<string, FieldInfo>):
 /** Substitute fields of a `rec.make` into a rule declared on its struct member. */
 const substituteRecordRule = (
   rule: Node.Node,
+  member: SchemaAST.AST,
   given: ReadonlyMap<string, Node.Node>,
   unfollowable: Unfollowable,
   isTargetSet: (segments: ReadonlyArray<string>) => boolean,
   isSourceSet: (segments: ReadonlyArray<string>) => boolean,
 ): Node.Node =>
-  Node.substitutePaths(rule, segments => {
+  replaceReads(rule, [], member, unfollowable, ({ segments }) => {
     const [name, ...rest] = segments
     if (name === undefined) {
       return Option.some(unfollowable(segments, 'a rule reads a record whole'))
@@ -462,7 +474,14 @@ const recordFits = (
       }
       for (const rule of Expr.rulesOf(Schema.make<Schema.Top>(member))) {
         const substituted = normalize(
-          substituteRecordRule(rule.expr.node, givenMap, unreadable, isTargetSet, isSourceSet),
+          substituteRecordRule(
+            rule.expr.node,
+            member,
+            givenMap,
+            unreadable,
+            isTargetSet,
+            isSourceSet,
+          ),
         )
         verdict = kleeneAnd(verdict, state.entails(substituted))
       }
@@ -648,7 +667,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     (writes, preInvariants) =>
       preInvariants
         .filter(inv => !Node.$is('Opaque')(inv))
-        .map(inv => afterWritesRead(inv, writes)),
+        .map(inv => afterWritesRead(inv, stateSchema.ast, writes)),
     asked,
   )
   const refused: Array<Node.Node> = []

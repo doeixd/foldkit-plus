@@ -19,3 +19,4 @@ export {
   writePreconditionGoals,
 } from './transition.js'
 export { at, holdsOf, witnessReport } from './witness.js'
+export { heldAt } from './placeRead.js'

@@ -5,7 +5,7 @@
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { outside, heldRead } from '../abstract/readers.js'
+import { heldRead, outside, replaceReads } from '../abstract/readers.js'
 import { wrap } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -16,9 +16,10 @@ import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
 import type { Transition } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
-import { direction, type ChangeDirection } from './direction.js'
+import { direction, ChangeDirection } from './direction.js'
 import { fitGoalsForTarget, migration, renameRoot, wellDefinedGoals } from './migration.js'
 import { shapeOf } from './shape.js'
+import { refuseUnfollowable } from './transition.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
 
@@ -189,16 +190,51 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
           : Option.none<Proof>()
 
       const stateMigrated = renameRoot(mm.state.transform.node, 'from', 'state')
-      const toWhenAfterState = substituteRoot(toArm.when.node, 'state', stateMigrated)
-      const toWhenAfterInput = substituteRoot(toWhenAfterState, 'input', inputExpr)
-      const toWhenSubst = substituteRoot(toWhenAfterInput, 'supplied', suppliedExpr)
+      const given: ReadonlyMap<string, Node.Node> = new Map([
+        ['state', stateMigrated],
+        ['input', inputExpr],
+        ['supplied', suppliedExpr],
+      ])
+      const givenSchema = Schema.Struct({
+        state: mm.to.stateSchema,
+        ...(Option.isSome(toArm.inputSchema) ? { input: toArm.inputSchema.value } : {}),
+        ...(Option.isSome(toArm.suppliedSchema) ? { supplied: toArm.suppliedSchema.value } : {}),
+      })
       const guardDirection = Option.some(
-        yield* direction(
-          sliceShape,
-          wrap<Record<string, unknown>, boolean | null>(fromArm.when.node),
-          wrap<Record<string, unknown>, boolean | null>(toWhenSubst),
-          options,
-        ),
+        yield* Effect.suspend(() => {
+          try {
+            // All at once: what stands for one may itself read another, of the machine before.
+            const toWhen = replaceReads(
+              toArm.when.node,
+              [],
+              givenSchema.ast,
+              refuseUnfollowable,
+              ({ segments }) =>
+                Option.flatMap(Option.fromUndefinedOr(segments[0]), root =>
+                  Option.map(Option.fromUndefinedOr(given.get(root)), value =>
+                    substituteRoot(heldRead(segments), root, value),
+                  ),
+                ),
+            )
+            return direction(
+              sliceShape,
+              wrap<Record<string, unknown>, boolean | null>(fromArm.when.node),
+              wrap<Record<string, unknown>, boolean | null>(toWhen),
+              options,
+            )
+          } catch (error) {
+            if (!(error instanceof LowerUnsupportedError)) throw error
+            const detail = explain(error)
+            const undecided = Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail }))
+            return Effect.succeed(
+              ChangeDirection.Unknown({
+                forward: undecided,
+                backward: undecided,
+                reason: detail,
+              }),
+            )
+          }
+        }),
       )
 
       const commutes = wantsCommutes

@@ -80,10 +80,14 @@ interface Element {
   readonly read: (path: Node.PathNode) => Node.Node
 }
 
-/** The value at `segments` inside a literal element, as a bound read gives it: null where none is held. */
-const inside = (value: unknown, segments: ReadonlyArray<string>): unknown => {
+/** The value `path` reads inside a literal element, as a bound read gives it: null where none is held. */
+const inside = (value: unknown, path: Node.PathNode): unknown => {
+  // A record read as an Option is one where it looks like one; any other form gives a literal back.
+  const asOption = (held: unknown, at: number): boolean =>
+    path.forms.positions[at] === 'option' && typeof held === 'object' && held !== null
   let current = value
-  for (const segment of segments) {
+  for (const [at, segment] of path.segments.entries()) {
+    if (asOption(current, at)) throw unsupported('a literal element read as an Option')
     if (current === null || current === undefined) return null
     if (!isPlainRecord(current) && !Array.isArray(current)) {
       throw unsupported('a read inside a literal element that holds no fields')
@@ -92,7 +96,20 @@ const inside = (value: unknown, segments: ReadonlyArray<string>): unknown => {
       ? (current as Readonly<Record<string, unknown>>)[segment]
       : null
   }
+  if (asOption(current, path.segments.length)) {
+    throw unsupported('a literal element read as an Option')
+  }
   return current ?? null
+}
+
+/** `path`, a read of a fold's element, made of the element `index` of `list`: as the fold reads it there. */
+const elementRead = (list: Node.PathNode, index: number, path: Node.PathNode): Node.PathNode => {
+  const place = heldRead(positionSegments(list.segments, index))
+  return Node.Path({
+    segments: [...place.segments, ...path.segments],
+    ast: Option.none(),
+    ...Node.placedRead(Node.formsAlong(place), path),
+  })
 }
 
 /** A tuple path whose every position the solver holds: its length is fixed by its Schema. */
@@ -245,7 +262,7 @@ const elementsOf = (
   if (Node.$is('Lit')(list) && Array.isArray(list.value)) {
     return list.value.map(value => ({
       held: z3.Bool.val(true),
-      read: path => Node.Lit({ value: inside(value, path.segments) }),
+      read: path => Node.Lit({ value: inside(value, path) }),
     }))
   }
   const written = writtenAt(ctx, list)
@@ -256,6 +273,11 @@ const elementsOf = (
       read: path => {
         if (path.segments.length > 0) {
           throw unsupported(`the fold rows.${fold} reading inside an element of a list write`)
+        }
+        // The value written stands for what the position holds, so only a read that gives that takes it.
+        const read = elementRead(base, index, path)
+        if (heldAt(ctx.shape, read) === undefined) {
+          throw unsupported(`the fold rows.${fold} reading an element as its Schema does not`)
         }
         return Node.If({
           cond: Node.Call({ op: isOp, args: [at, Node.Lit({ value: index })] }),
@@ -276,13 +298,7 @@ const elementsOf = (
     const count = countOf(ctx, info)
     return Array.from({ length: info.positions.max }, (_, index) => ({
       held: count.gt(index),
-      read: path => {
-        const place = positionSegments(list.segments, index)
-        // A read of the element that converts does so here as well.
-        return path.forms.terminal === 'logical'
-          ? Node.Path({ segments: [...place, ...path.segments], ast: Option.none() })
-          : heldRead([...place, ...path.segments])
-      },
+      read: path => elementRead(list, index, path),
     }))
   }
   throw unsupported(`the fold rows.${fold} over a list the solver holds no elements of`)

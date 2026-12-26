@@ -29,6 +29,7 @@ import {
   writePreconditionGoals,
   writtenFits,
   type Shape,
+  heldAt,
 } from './prove/readers.js'
 import { sameChecks, sameOwnerChecks, sameVariantResult, sameWriteHoldsOpt } from './sameDuties.js'
 import { areSame, bothSame } from './schemaSame.js'
@@ -333,6 +334,9 @@ export const writeSafetyGoals = (
       Node.$is('Path')(value.args[1]!)
     ) {
       const row = value.args[1]
+      if (heldAt(shape, row) === undefined) {
+        throw unsupported(`the key of "${Path.format(row.segments)}", read as its Schema does not`)
+      }
       const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
       const readKey = (segments: ReadonlyArray<string>, field: string) =>
         heldRead([...segments, field])
@@ -376,7 +380,7 @@ export const writeSafetyGoals = (
   }
   const stateRules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(rule.node, ['state']))
   for (const rule of stateRules) {
-    goals.push(afterWrites(rule, writes, refuseUnfollowable))
+    goals.push(afterWrites(rule, stateSchema.ast, writes, refuseUnfollowable))
   }
   return goals
 }

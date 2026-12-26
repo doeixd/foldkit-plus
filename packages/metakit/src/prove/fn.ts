@@ -7,10 +7,11 @@ import { Effect, identity, Option, Result, Schema } from 'effect'
 import { isEffectOption } from '../effectValue.js'
 import type { Slice } from '../abstract/check.js'
 import { fnHashes } from '../definitionHash.js'
-import { project, ResultFit, resultFit } from '../abstract/readers.js'
+import { project, replaceReads, ResultFit, resultFit, type Declared } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import { runChecked } from '../fnRun.js'
+import { keptLogically } from '../logicalSchema.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
@@ -19,8 +20,10 @@ import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import { unionFits } from './fits.js'
+import { writtenKind } from './fitsKinds.js'
 import { unsupported } from './lower.js'
-import { shapeOf } from './shape.js'
+import { heldAt } from './placeRead.js'
+import { shapeOf, type Shape } from './shape.js'
 import { snapshotProofRequest, throughStore, type ProofRequest } from './evidence.js'
 import { factAssumptionsKey, prefixFact } from './facts.js'
 import { refute } from './refute.js'
@@ -28,19 +31,37 @@ import { timeoutKeyOf, type Proof, type SolverUnavailableError } from './solve.j
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
-const substituteResult = (node: Node.Node, resultNode: Node.Node): Node.Node =>
-  Node.substitutePaths(node, segments => {
-    if (segments[0] !== 'result') return Option.none()
-    return Option.some(
-      segments.length === 1
-        ? resultNode
-        : project(resultNode, segments.slice(1), refuseUnfollowable),
-    )
-  })
+/** What is known of `value`, which `schema` declares where there is one, and else the place it reads. */
+const declaredOf = (
+  schema: Option.Option<Schema.Top>,
+  value: Node.Node,
+  shape: Shape,
+): Declared => {
+  const placeOf = (node: Node.Node) =>
+    Node.$is('Path')(node) ? heldAt(shape, node)?.ast : undefined
+  return (
+    Option.getOrUndefined(schema)?.ast ??
+    placeOf(value) ??
+    (node => {
+      const place = placeOf(node)
+      return place === undefined ? Option.isSome(writtenKind(node, shape)) : keptLogically(place)
+    })
+  )
+}
 
-const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    Option.some(segments.length === 0 ? rootNode : project(rootNode, segments, refuseUnfollowable)),
+/** `node` with each read under `at`, a value `declared` describes, read off `value`. */
+const substituted = (
+  node: Node.Node,
+  at: ReadonlyArray<string>,
+  declared: Declared,
+  value: Node.Node,
+): Node.Node =>
+  replaceReads(node, at, declared, refuseUnfollowable, ({ segments }) =>
+    Option.some(
+      segments.length === at.length
+        ? value
+        : project(value, segments.slice(at.length), refuseUnfollowable),
+    ),
   )
 
 /**
@@ -132,7 +153,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
           ]
         },
       }),
-      ...Expr.refinementsOf(schema).map(rule => substituteRoot(rule.node, value)),
+      ...Expr.refinementsOf(schema).map(rule => substituted(rule.node, [], schema.ast, value)),
     ]
   }
 
@@ -197,7 +218,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
         obGoals.push(...fitsGoals(ob.schema.value, obExpr))
       }
       for (const e of ob.ensures) {
-        obGoals.push(substituteResult(e.node, obExpr))
+        obGoals.push(substituted(e.node, ['result'], declaredOf(ob.schema, obExpr, shape), obExpr))
       }
       const when = Option.map(ob.when, w => Node.inSlice(w.node, ['params']))
       goals.push(...obGoals.map(g => guarded(when, g)))
@@ -206,7 +227,9 @@ const proveFnNow = <P extends ParamSchemas, R>(
       goals.push(...fitsGoals(fn.returnSchema.value, bodyNode))
     }
     for (const e of fn.ensuresClauses) {
-      goals.push(substituteResult(e.node, bodyNode))
+      goals.push(
+        substituted(e.node, ['result'], declaredOf(fn.returnSchema, bodyNode, shape), bodyNode),
+      )
     }
   } catch (error) {
     if (!(error instanceof LowerUnsupportedError)) throw error

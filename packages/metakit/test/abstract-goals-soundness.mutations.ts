@@ -46,7 +46,7 @@ export default [
   edit(
     'M1: checkTransitionGaps leaves Opaque unread markers in postGoals',
     '../src/abstract/stepCheck.ts',
-    "      preInvariants\n        .filter(inv => !Node.$is('Opaque')(inv))\n        .map(inv => afterWritesRead(inv, writes)),",
-    '      preInvariants.map(inv => afterWritesRead(inv, writes)),',
+    "      preInvariants\n        .filter(inv => !Node.$is('Opaque')(inv))\n        .map(inv => afterWritesRead(inv, stateSchema.ast, writes)),",
+    '      preInvariants.map(inv => afterWritesRead(inv, stateSchema.ast, writes)),',
   ),
 ]

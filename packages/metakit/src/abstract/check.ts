@@ -25,8 +25,8 @@ import {
   transitionCounterexample,
   type Witness,
 } from './replay.js'
-import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from './stepCheck.js'
-import { provedVacuously, rerooted } from './support.js'
+import { checkTransitionGaps, nextAfterRead, stepState, unlessDropped } from './stepCheck.js'
+import { provedVacuously } from './support.js'
 import { ownTransition } from '../transitionMade.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
@@ -73,11 +73,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     stateSchema,
     own,
     assume,
-    writes => [
-      Node.mapPaths(goal, path =>
-        path.segments[0] === 'next' ? afterWritesRead(rerooted(path, 'state'), writes) : path,
-      ),
-    ],
+    writes => [nextAfterRead(goal, stateSchema.ast, writes)],
     asked,
   )
   // `checkGoal` reads `next`, which is reached only when every write passes its structural checks.

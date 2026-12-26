@@ -9,12 +9,19 @@ export {
   afterWrites,
   isDistinctSetExpr,
   isSetSchema,
+  nextAfter,
   parentNotNull,
   parentValueAt,
   project,
-  type Unfollowable,
   type Write,
 } from './afterWrites.js'
+export {
+  declaredUnder,
+  INSIDE_UNREAD,
+  replaceReads,
+  type Declared,
+  type Unfollowable,
+} from './replacedReads.js'
 export { covers } from './domain.js'
 export { absentForms, formsAsDeclared, takesAbsence, type Absent } from './fields.js'
 export { abstractOps } from './ops.js'

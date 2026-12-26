@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file: '../src/prove/migration.ts',
-        find: `      const ensuresGoals = Option.isSome(m.ensures)\n        ? [substituteRoot(m.ensures.value.node, 'to', m.transform.node)]\n        : []`,
+        find: `      const ensuresGoals = Option.isSome(m.ensures)\n        ? [readOff(m.ensures.value.node, ['to'], toRebuilt, m.transform.node)]\n        : []`,
         replace: `      const ensuresGoals: ReadonlyArray<Node.Node> = []`,
       },
     ],

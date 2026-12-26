@@ -9,7 +9,7 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { isRecordWrite, ResultFit, resultFit, heldRead } from '../abstract/readers.js'
+import { heldRead, isRecordWrite, replaceReads, ResultFit, resultFit } from '../abstract/readers.js'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -40,7 +40,7 @@ import { unsupported } from './lower.js'
 import { shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
-import { copyFits, neverTaken, recordFits } from './transition.js'
+import { copyFits, neverTaken, recordFits, refuseUnfollowable } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -103,12 +103,16 @@ export const wellDefinedGoals = (node: Node.Node): ReadonlyArray<Node.Node> => {
   })
 }
 
-const substituteAllRoot = (rule: Node.Node, valueNode: Node.Node): Node.Node =>
-  Node.substitutePaths(rule, segments =>
+/** `node` with each read under `root`, a value of `schema`, read off `value`. */
+const readOff = (
+  node: Node.Node,
+  root: ReadonlyArray<string>,
+  schema: Schema.Top,
+  value: Node.Node,
+): Node.Node =>
+  replaceReads(node, root, schema.ast, refuseUnfollowable, ({ segments }) =>
     Option.some(
-      segments.length === 0
-        ? valueNode
-        : substituteRoot(heldRead(['__root', ...segments]), '__root', valueNode),
+      substituteRoot(heldRead(['__root', ...segments.slice(root.length)]), '__root', value),
     ),
   )
 
@@ -140,7 +144,7 @@ export const fitGoalsForTarget = (
           ]
         })()
   const refinements = Expr.refinementsOf(targetSchema).map(rule =>
-    substituteAllRoot(rule.node, valueNode),
+    readOff(rule.node, [], targetSchema, valueNode),
   )
   return [...fitParts, ...refinements]
 }
@@ -227,7 +231,7 @@ export const migration = <From, To, Supplied>(
     try {
       const fitGoals = fitGoalsForTarget(toRebuilt, m.transform.node, shape, ['to'])
       const ensuresGoals = Option.isSome(m.ensures)
-        ? [substituteRoot(m.ensures.value.node, 'to', m.transform.node)]
+        ? [readOff(m.ensures.value.node, ['to'], toRebuilt, m.transform.node)]
         : []
       goals = [...wellDefinedGoals(m.transform.node), ...fitGoals, ...neverRefused, ...ensuresGoals]
     } catch (error) {

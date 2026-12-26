@@ -64,7 +64,7 @@ export default [
     name: 'afterWrites forgets the nodes it rewrote',
     edits: [
       {
-        file: '../src/abstract/afterWrites.ts',
+        file: '../src/abstract/replacedReads.ts',
         find: '    if (known !== undefined) return known\n',
         replace: '',
       },
