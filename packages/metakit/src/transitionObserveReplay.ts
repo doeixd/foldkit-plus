@@ -3,9 +3,9 @@ import { Option } from 'effect'
 import { heldOption } from './heldOption.js'
 import { isEffectOption } from './effectValue.js'
 import { removedRows } from './loweredObservedTable.js'
-import * as Path from './path.js'
+import { takenSegments } from './nodeParts.js'
 import { isRefusal } from './nodeOps.js'
-import { isHeldList } from './pathStore.js'
+import { isHeldList, readAt, setAt } from './pathStore.js'
 import {
   type LivePlan,
   bySignature,
@@ -192,7 +192,7 @@ const replayMembership = (
 
 /** What `state` holds at `path`, as stored (an `Option` stays one). */
 export const stored = (path: ReadonlyArray<string>, state: unknown): unknown =>
-  Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(path), state))
+  Option.getOrUndefined(readAt(path, state))
 
 const withField = (
   row: unknown,
@@ -266,20 +266,20 @@ export const applyWrites = <State>(
   const start = (plan === undefined ? state : holdInterp(state, plan)) as State
   const removed = removedRows()
   return writes.reduce<State>((current, write) => {
-    const path = Path.make<unknown, unknown>(write.path)
-    const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path, bySignature)
+    const path = takenSegments(write.path)
+    const subPlan = plan === undefined ? undefined : planAt(plan, current, path, bySignature)
     switch (write.kind) {
       case 'delete':
         removed.clear()
         // cast: deleteAt removes one optional key from `State`, keeping `State`'s shape.
-        return deleteAt(write.path, current, plan) as State
+        return deleteAt(path, current, plan) as State
       case 'keyed-field': {
         requireDefined(write.value)
         const rowPlan = rowPlanOf(subPlan)
-        return Path.set(
+        return setAt(
           path,
           current,
-          applyAtOption(stored(write.path, current), list =>
+          applyAtOption(stored(path, current), list =>
             replayKeyedRowUpdate(list, write.path, write.key, row =>
               withField(row, write.field, write.value, rowPlan, hasPlan),
             ),
@@ -287,10 +287,10 @@ export const applyWrites = <State>(
         )
       }
       case 'keyed-field-delete':
-        return Path.set(
+        return setAt(
           path,
           current,
-          applyAtOption(stored(write.path, current), list =>
+          applyAtOption(stored(path, current), list =>
             replayKeyedRowUpdate(list, write.path, write.key, row =>
               withoutField(row, write.field),
             ),
@@ -299,10 +299,10 @@ export const applyWrites = <State>(
       case 'keyed-remove':
       case 'keyed-insert': {
         const rowPlan = rowPlanOf(subPlan)
-        return Path.set(
+        return setAt(
           path,
           current,
-          applyAtOption(stored(write.path, current), list =>
+          applyAtOption(stored(path, current), list =>
             replayMembership(list, write, rowPlan, removed.priorOf(list, write), hasPlan),
           ),
         )
@@ -311,11 +311,11 @@ export const applyWrites = <State>(
       case 'membership': {
         removed.clear()
         requireDefined(write.value)
-        const prior = stored(write.path, current)
+        const prior = stored(path, current)
         const base = hasPlan ? decodeWire(write.value) : reviveAgainst(prior, write.value)
         const held = subPlan === undefined ? base : holdInterp(base, subPlan)
         const nextValue = hasPlan ? held : rebuildHeld(prior, held)
-        return Path.set(path, current, nextValue)
+        return setAt(path, current, nextValue)
       }
     }
   }, start)

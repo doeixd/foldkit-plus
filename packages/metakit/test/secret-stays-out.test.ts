@@ -176,6 +176,49 @@ describe('a history whose step wrote secrets, recorded and read back', () => {
     }
   })
 
+  it('has none that a Schema which declares no secret lets through', async () => {
+    const [recorded] = await histories()
+    const withheld = writesOf(recorded)
+      .flatMap(write => ('value' in write ? [write.value] : []))
+      .find(History.isWithheld)
+    if (!History.isWithheld(withheld)) throw new Error('expected a withheld secret')
+    const Plain = Schema.Struct({ row: Schema.Struct({ id: Schema.String }), any: Schema.Unknown })
+    const start = { row: { id: 'a' }, any: null }
+    const itself: Record<string, unknown> = { id: 'b' }
+    itself['self'] = itself
+    // The state may hold more than its Schema says, so any of these would be taken.
+    for (const value of [
+      { id: 'b', more: withheld },
+      { id: 'b', more: [1, [withheld]] },
+      { id: 'b', [Symbol('more')]: withheld },
+      { id: 'b', more: Option.some(withheld) },
+      { id: 'b', more: new Map([['k', { withheld }]]) },
+      { id: 'b', more: new Set([withheld]) },
+      { ...itself, last: withheld },
+    ]) {
+      const write = { kind: 'path' as const, path: ['row'], value }
+      expect(() => Machine.applyObserved(start, [write], { schema: Plain })).toThrow(
+        'a write holds a secret whose content its history left out',
+      )
+    }
+    const row = { id: 'b', more: [1, [Redacted.make('live')]] }
+    const write = { kind: 'path' as const, path: ['row'], value: row }
+    expect(Machine.applyObserved(start, [write], { schema: Plain }).row).toEqual(row)
+  })
+
+  it('is applied by the text of a place, which is read once', () => {
+    const start = { list: ['a', 'b'], n: 0 }
+    const numbered = JSON.parse('[{ "kind": "path", "path": ["list", 1], "value": "c" }]')
+    expect(() => Machine.applyObserved(start, numbered)).toThrow(/segments.*text/)
+    let reads = 0
+    const path = ['n']
+    Object.defineProperty(path, 0, { get: () => (reads++ === 0 ? 'n' : 'list') })
+    const applied = Machine.applyObserved(start, [{ kind: 'path', path, value: 1 }])
+    expect(applied).toEqual({ ...start, n: 1 })
+    // What is there already is no change, and the state is the one that was given.
+    expect(Machine.applyObserved(applied, [{ kind: 'path', path: ['n'], value: 1 }])).toBe(applied)
+  })
+
   it('is carried to the next machine without them, and computes with none', async () => {
     // A list whose items may be secrets has no write a step can make of it, and none is carried.
     const { n, key, nullable, option } = State.fields

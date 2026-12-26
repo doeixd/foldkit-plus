@@ -2163,8 +2163,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `root` | const |
 | `sameSegment` | const |
 | `set` | const |
+| `setAt` | const |
 | `setListOf` | const |
 | `storeAt` | const |
+| `takenSegments` | const |
 | `underOption` | const |
 
 ## `@doeixd/metakit/policy`

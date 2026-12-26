@@ -7,6 +7,7 @@
 import { Redacted, Result } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { holdsPart } from './heldParts.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 
 const GONE = Symbol('the content of a secret is gone')
 
@@ -25,5 +26,10 @@ export const isStandIn = (value: unknown): boolean =>
     () => false,
   )
 
-/** Whether `value` holds a secret whose content is gone. */
-export const holdsStandIn = (value: unknown): boolean => holdsPart(value, isStandIn)
+/**
+ * Whether one of `writes` holds a secret whose content is gone. Only the `value` of a write
+ * can: its other fields are names, numbers and keys. A Schema does not answer this, not even one that
+ * declares no secret: a state may hold more keys than its Schema declares, and one may be there.
+ */
+export const holdsStandIn = (writes: ReadonlyArray<ObservedWrite>): boolean =>
+  writes.some(write => 'value' in write && holdsPart(write.value, isStandIn))

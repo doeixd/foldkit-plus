@@ -610,6 +610,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'two copies of the forms of wholeCheckForms.ts became reads of it, and no answer changed',
       },
+      {
+        version: '56',
+        hash: '67e47951f2bf7788e0bc6d02a5f9e622e5ae66e7f5a6808ce1d7929a34079900',
+        unchanged:
+          'path.ts gives out two functions it did not, both as they were; nothing evaluation runs asks for them',
+      },
     ],
   },
   {
@@ -1966,6 +1972,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '081e2da2aea1e1edc6afd2a54149c981845b943eeead1804d93506eed34445df',
         unchanged:
           'two copies of the forms of wholeCheckForms.ts became reads of it, and no answer changed',
+      },
+      {
+        version: '+prove@31 1',
+        hash: '7788fba64348c83fbb38e3fc8c1cedfb8128de62b224035d3eb5f61159d8ca1d',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a replay asks once, and not twice, whether a write holds a secret that has no content',
       },
     ],
   },
@@ -5416,6 +5428,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: 'metakit-history@2 metakit/history@1 1',
         hash: '838c7e24bb2dc572c4c45bc7837525d075b22ef8f721305284d2ed24dc276e5d',
       },
+      {
+        version: 'metakit-history@2 metakit/history@1 1',
+        hash: '6d06c67305600ae6911612e14ede471d46cbf450975db1364e22a16305f242c6',
+        unchanged:
+          'nothing written is spelled another way: whether a value holds a secret is asked with less made for it, of the same parts',
+      },
     ],
   },
   {
@@ -5521,6 +5539,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "'metakit-journal@3' metakit-journal@3 1",
         hash: '131c58eac1773157b0a5101e412dd2c9ade8c68c0af6a48a210bae2db668d190',
+      },
+      {
+        version: "'metakit-journal@3' metakit-journal@3 1",
+        hash: 'afc93bf9323d47a3a0b51e128b403e8a9b3b68fb27f9e79dd62b68470e554716',
+        unchanged:
+          'nothing written is spelled another way: whether a value holds a secret is asked with less made for it, and a place is read with no term made',
       },
     ],
   },

@@ -2,6 +2,7 @@
 import { Option } from 'effect'
 import { heldOption } from './heldOption.js'
 import { isHeldList } from './pathStore.js'
+import { isPlainObject } from './platform.js'
 
 type Part = readonly [key: string | symbol, held: unknown]
 
@@ -23,14 +24,32 @@ export const partsOf = (value: object): ReadonlyArray<Part> => {
   return Reflect.ownKeys(value).map((key): Part => [key, Reflect.get(value, key)])
 }
 
-/** Whether `value` is, or holds at any depth, what `asked` takes. */
-export const holdsPart = (
-  value: unknown,
-  asked: (part: unknown) => boolean,
-  seen: Set<unknown> = new Set(),
-): boolean => {
-  if (asked(value)) return true
-  if (typeof value !== 'object' || value === null || seen.has(value)) return false
-  seen.add(value)
-  return partsOf(value).some(([, held]) => holdsPart(held, asked, seen))
+/**
+ * Whether `value` is, or holds at any depth, what `asked` takes. Every write that is replayed
+ * is asked, so nothing is made for a list or a plain record; the parts of any other are `partsOf`'s.
+ */
+export const holdsPart = (value: unknown, asked: (part: unknown) => boolean): boolean => {
+  // Only one that holds an object can be met again under itself.
+  const seen = new Set<object>()
+  const within = (part: unknown, holder: object): boolean => {
+    if (typeof part !== 'object' || part === null) return asked(part)
+    seen.add(holder)
+    return holds(part)
+  }
+  const holds = (value: object): boolean => {
+    if (asked(value)) return true
+    if (seen.has(value)) return false
+    if (Array.isArray(value)) {
+      for (const item of value) if (within(item, value)) return true
+      return false
+    }
+    if (isPlainObject(value)) {
+      for (const key of Reflect.ownKeys(value)) {
+        if (within(Reflect.get(value, key), value)) return true
+      }
+      return false
+    }
+    return partsOf(value).some(([, held]) => within(held, value))
+  }
+  return typeof value === 'object' && value !== null ? holds(value) : asked(value)
 }

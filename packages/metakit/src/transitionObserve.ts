@@ -12,8 +12,7 @@ import { isEffectOption } from './effectValue.js'
 import type { ObservedPlan } from './loweredObservedTable.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
-import * as Path from './path.js'
-import { isHeldList } from './pathStore.js'
+import { isHeldList, readable, readAt } from './pathStore.js'
 import { holdsStandIn } from './redactedStandIn.js'
 import { rebuiltType } from './schemaRebuild.js'
 import { formatPlace, type Segment } from './storedPath.js'
@@ -212,7 +211,7 @@ export const stepObserving = <State, Input, Emit, Supplied>(
     [args[0], given] as SuppliedArgs<Supplied>,
     (write, before, after) => {
       const { target } = write
-      const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
+      const afterSlot = readAt(target, after)
       if (Option.isNone(afterSlot)) {
         writes.push({ kind: 'delete', path: target })
         return
@@ -227,8 +226,8 @@ export const stepObserving = <State, Input, Emit, Supplied>(
         ])
       }
       const beforeRaw = stored(target, before)
-      const prior = Path.readable(beforeRaw)
-      const next = Path.readable(latest)
+      const prior = readable(beforeRaw)
+      const next = readable(latest)
       const observed =
         isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
           ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
@@ -288,6 +287,15 @@ export const applyObserved = <State>(
       '[metakit] applyObserved: a write holds a secret whose content its history left out',
     )
   }
+  return applyWhole(state, writes, options)
+}
+
+/** `applyObserved` for a caller that has asked already: none of `writes` holds the stand-in of a secret. */
+export const applyWhole = <State>(
+  state: State,
+  writes: ReadonlyArray<ObservedWrite>,
+  options?: ApplyObservedOptions,
+): State => {
   const schema = options?.schema
   const plan = schema === undefined ? options?.plan : livePlanOf(schema)
   const hasPlan =

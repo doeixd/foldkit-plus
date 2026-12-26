@@ -31,6 +31,37 @@ export default [
     'if (false) {',
   ),
   out(
+    'a place is read again at each use, and may be a number',
+    'transitionObserveReplay',
+    'const path = takenSegments(write.path)',
+    'const path = write.path',
+  ),
+  out(
+    'only the write itself is asked',
+    'redactedStandIn',
+    'holdsPart(write.value, isStandIn)',
+    'isStandIn(write.value)',
+  ),
+  out('a list is not looked into', 'heldParts', 'if (within(item, value)) return true', ''),
+  out(
+    'a record is asked for its text keys alone',
+    'heldParts',
+    'for (const key of Reflect.ownKeys(value)) {',
+    'for (const key of Object.keys(value)) {',
+  ),
+  out(
+    'what is no list and no plain record is not looked into',
+    'heldParts',
+    'return partsOf(value).some(([, held]) => within(held, value))',
+    'return false',
+  ),
+  out(
+    'one that holds itself is asked for ever',
+    'heldParts',
+    'if (seen.has(value)) return false',
+    '',
+  ),
+  out(
     'a caller is not told that a secret has no content',
     'redactedStandIn',
     'Redacted.value(value) === GONE',

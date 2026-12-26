@@ -8,7 +8,7 @@ import { memberName } from './member.js'
 import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import * as Path from './path.js'
+import { readAt } from './pathStore.js'
 import { orThrow, readForeignOption } from './optionReads.js'
 import { watched } from './implementationTableMake.js'
 import { apart } from './rebuiltAround.js'
@@ -128,9 +128,8 @@ const writesWithoutContent = <State>(
 ): ReadonlyArray<ObservedWrite> => {
   const writes: Array<ObservedWrite> = []
   for (const w of transition.writes) {
-    const path = Path.make<unknown, unknown>(w.target)
-    const prev = Path.get(path, before)
-    const next = Path.get(path, after)
+    const prev = readAt(w.target, before)
+    const next = readAt(w.target, after)
     if (Option.isNone(next)) {
       if (Option.isSome(prev)) writes.push({ kind: 'delete', path: w.target })
       continue

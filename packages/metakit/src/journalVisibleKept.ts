@@ -17,7 +17,7 @@ import { initPipeline, pipelineOutcome, stepPipeline, type PipelineState } from 
 import { entryAt, KeyedTable } from './keyedTable.js'
 import * as Node from './node.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import * as Path from './path.js'
+import { readAt } from './pathStore.js'
 import type { Expr } from './path.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
@@ -98,7 +98,7 @@ export const resolveKept = (spec: DerivedSpec<any, any>): KeptBinding | undefine
 }
 
 const readPath = (state: unknown, segs: ReadonlyArray<string>) =>
-  Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(segs), state))
+  Option.getOrUndefined(readAt(segs, state))
 
 const entriesOf = (col: unknown): ReadonlyArray<readonly [unknown, unknown]> => {
   if (col instanceof KeyedTable) {

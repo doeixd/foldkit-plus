@@ -11,7 +11,7 @@ import {
 import { decodeAppliedWrite } from './historyValueCodec.js'
 import { stopStringPathAtRedacted } from './historyWire.js'
 import { holdsStandIn } from './redactedStandIn.js'
-import { applyObserved } from './transitionObserve.js'
+import { applyWhole } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /**
@@ -34,7 +34,7 @@ export const applyRecorded = <S>(
         ),
       )
     : writes
-  return applyObserved(state, absent, { schema })
+  return applyWhole(state, absent, { schema })
 }
 
 /** Why `history` is not replayed, which only one made in this process by an origin of `origins` is. */

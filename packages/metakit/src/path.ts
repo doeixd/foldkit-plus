@@ -49,9 +49,13 @@ export {
   isHeldList,
   readable,
   readAt as readStored,
+  /** The write whose read is `readStored`, for a module that writes by segments: the root itself where the value is there already. */
+  setAt,
   storeAt,
   type HeldList,
 } from './pathStore.js'
+/** A caller's segments, each read once and held as text, for a module that then reads or writes by them. */
+export { takenSegments } from './nodeParts.js'
 
 export { ExprTypeId, isPath, PathTypeId }
 declare const StatePathTypeId: unique symbol

@@ -117,6 +117,8 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/path` adds `setAt` and `takenSegments`, for a module that writes a value at a place it holds as segments. `setAt(segments, root, value)` gives a copy of `root` with the value there, or `root` itself where it is there already. `takenSegments(segments)` copies a caller's segments once and refuses one that is not text.
+
 - `@doeixd/metakit/history`, `/journal`: a history is written as `metakit-history@2` and a journal as `metakit-journal@3`, and MetaKit reads the texts of format 1 of a history and 2 of a journal as before. **A MetaKit from before the change refuses the new texts.** It could not read a null or an `undefined` where a Schema takes both (#931), and the text did not say so. A history you read keeps its format, so its text and hash stay. A history made now has another hash than the same one made before.
   - `format` of a history you read is a `History.HistoryFormat`, one of the two.
 
