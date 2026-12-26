@@ -60,12 +60,27 @@ const partsOf = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> | undefined 
  * any depth. False of a Schema that says nothing of its values, as `Unknown`:
  * one of them may be anything.
  */
-export const readsLogically = (ast: SchemaAST.AST): boolean => {
+export const readsLogically = (ast: SchemaAST.AST): boolean => everyPart(ast, partsOf)
+
+/**
+ * Whether a read of a place of `ast` that carries no Schema gives a value its
+ * declared read could give: what the place holds, once its own Option is
+ * opened, is data the conversion changes only as reading its fields does (text
+ * made well formed, a -0 made 0). An Option, an undefined, a set or a date
+ * inside it becomes another value.
+ */
+export const keptLogically = (ast: SchemaAST.AST): boolean =>
+  opensOnce(ast) &&
+  everyPart(absenceOf(ast).inner, node =>
+    SchemaAST.isDeclaration(node) || absenceOf(node).declaresUndefined ? undefined : partsOf(node),
+  )
+
+const everyPart = (ast: SchemaAST.AST, inside: typeof partsOf): boolean => {
   const seen = new Set<SchemaAST.AST>([ast])
   // A Set is read in the order it is added to, so what is added on the way is reached.
   for (const node of seen) {
     if (seen.size > MOST_PARTS) return false
-    const parts = partsOf(node)
+    const parts = inside(node)
     if (parts === undefined) return false
     for (const part of parts) seen.add(part)
   }

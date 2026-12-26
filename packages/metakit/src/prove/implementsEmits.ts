@@ -10,7 +10,7 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import type { Slice } from '../abstract/check.js'
-import { isDistinctSetExpr, outside, type Write } from '../abstract/readers.js'
+import { isDistinctSetExpr, outside, type Write, heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
@@ -99,7 +99,7 @@ const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): Readonly
     const row = value.args[1]
     const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
-      Node.Path({ segments: [...segments, field], ast: Option.none() })
+      heldRead([...segments, field])
     const matches = (index: number): Node.Node =>
       fields
         .map(field =>
@@ -113,11 +113,7 @@ const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): Readonly
     return Array.from({ length: list.positions.max }, (_, index) =>
       call(
         orOp,
-        call(
-          lteOp,
-          call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
-          lit(index),
-        ),
+        call(lteOp, call(countOp, heldRead(list.segments)), lit(index)),
         call(notOp, matches(index)),
       ),
     )

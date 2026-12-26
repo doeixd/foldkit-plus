@@ -7,6 +7,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { project, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { everyFold } from '../ops/folds.js'
 import { coalesceOp } from '../ops/optOps.js'
@@ -14,7 +15,6 @@ import * as Path from '../path.js'
 import { readsTargetOf } from '../listEdit.js'
 import { readsList } from '../transitionPatch.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
-import { readName } from './lower.js'
 import { bind } from './lowerLists.js'
 import { shapeOf, type PathInfo, type Shape } from './shape.js'
 
@@ -96,7 +96,7 @@ export const patchFits = (
     rows.fold.id !== 'patch' ||
     base === undefined ||
     !Node.$is('Path')(base) ||
-    shape.paths.get(readName(base))?.ast !== ast ||
+    heldAt(shape, base)?.ast !== ast ||
     list.elements.length > 0 ||
     list.rest.length !== 1 ||
     row === undefined ||
@@ -170,7 +170,7 @@ export const rowsMeetTheirRules = (
     if (!Node.$is('Rows')(value) || value.fold.id !== 'patch') return []
     const over = value.over
     if (!Node.RowsOver.$is('List')(over) || !Node.$is('Path')(over.list)) return []
-    const list = shape.paths.get(Path.format(over.list.segments))
+    const list = heldAt(shape, over.list)
     const row = list === undefined || !SchemaAST.isArrays(list.ast) ? undefined : list.ast.rest[0]
     if (list?.positions === undefined || row === undefined) return []
     const rules = Expr.refinementsOf(Schema.make<Schema.Top>(row))

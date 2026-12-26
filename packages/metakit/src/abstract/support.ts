@@ -141,6 +141,18 @@ export const noCandidate = (candidates: Node.Node | undefined): boolean =>
   candidates.value.length === 0
 
 /**
+ * A read of the value held at `segments`, as a checker's or a prover's own goal
+ * asks of it. Its forms are what evaluation reads by: no path is taken for one
+ * by who made it, only by the value it gives (`formsAsDeclared`).
+ */
+export const heldRead = (segments: ReadonlyArray<string>): Node.PathNode =>
+  Node.Path({
+    segments,
+    ast: Option.none(),
+    forms: Array.from({ length: segments.length + 1 }, () => 'storage' as const),
+  })
+
+/**
  * `path` read from `root` in place of its first segment (a goal's `next`
  * read as the state's), each position read as `path` reads it, as a
  * prefixed or lifted read keeps its own: a reroot that dropped `forms` would

@@ -85,10 +85,11 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * 26: a tagged union copied whole owes no value for a field the member held leaves out.
  * 27: a covered value is admitted as a whole read of it gives it too, not only as its fields are read.
  * 28: a named field beside an index signature is described by its own declaration.
+ * 29: a read with no Schema that changes the value of its place is not proved as that value.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@28`,
+  version: `${PACKAGE_VERSION}+prove@29`,
 } as const
 
 const StoredAssumption = Schema.Struct({

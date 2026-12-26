@@ -10,7 +10,13 @@
  */
 import { Effect, Option, Result, type Schema } from 'effect'
 import type { Slice } from './abstract/check.js'
-import { afterWrites, checkTransitionGaps, type Write } from './abstract/readers.js'
+import {
+  afterWrites,
+  checkTransitionGaps,
+  heldRead,
+  rerooted,
+  type Write,
+} from './abstract/readers.js'
 import { absenceOf } from './absence.js'
 import type * as Expr from './expr.js'
 import { equalWhyWire, whyToWire } from './historyWire.js'
@@ -279,16 +285,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     try {
       for (const target of allTargets.values()) {
         const statePath = ['state', ...target]
-        const v1 = afterWrites(
-          Node.Path({ segments: statePath, ast: Option.none() }),
-          w1,
-          refuseUnfollowable,
-        )
-        const v2 = afterWrites(
-          Node.Path({ segments: statePath, ast: Option.none() }),
-          w2,
-          refuseUnfollowable,
-        )
+        const v1 = afterWrites(heldRead(statePath), w1, refuseUnfollowable)
+        const v2 = afterWrites(heldRead(statePath), w2, refuseUnfollowable)
         const isDistinctSet = shape.paths.get(Path.format(statePath))?.distinct === true
         if (usesSetAbstractedOp(v1) || usesSetAbstractedOp(v2)) {
           if (!isDistinctSet) {
@@ -433,16 +431,10 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
       // 2e. Mutated `ensures` equivalence after `substituteNext`.
       if (Option.isSome(t1.ensures) && Option.isSome(t2.ensures)) {
         const sub = (node: Node.Node, ws: ReadonlyArray<Write>): Node.Node =>
-          Node.substitutePaths(node, segments =>
-            segments[0] === 'next'
-              ? Option.some(
-                  afterWrites(
-                    Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-                    ws,
-                    refuseUnfollowable,
-                  ),
-                )
-              : Option.none(),
+          Node.mapPaths(node, path =>
+            path.segments[0] === 'next'
+              ? afterWrites(rerooted(path, 'state'), ws, refuseUnfollowable)
+              : path,
           )
         const p1 = sub(t1.ensures.value.node, w1)
         const p2 = sub(t2.ensures.value.node, w2)

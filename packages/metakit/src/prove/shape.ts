@@ -16,6 +16,8 @@ export interface PathInfo {
   readonly segments: ReadonlyArray<string>
   readonly sort: Sort
   readonly ast: SchemaAST.AST
+  /** The Schema of the place whole, with the absences and the Option `ast` leaves out. */
+  readonly declared: SchemaAST.AST
   /** The flags any of which makes a read of this path null: its ancestors' and its own. */
   readonly flags: ReadonlyArray<string>
   /** What a write of null here leaves (`nullWriteOf`): `unknown` where a check of its Schema does not say. */
@@ -340,6 +342,7 @@ const readShape = (
       segments,
       sort,
       ast: inner,
+      declared: ast,
       flags,
       nullWrite: nullWriteOf(ast),
       absent,

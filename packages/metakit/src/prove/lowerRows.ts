@@ -1,6 +1,7 @@
 import { Option, SchemaAST } from 'effect'
 import { mayHold } from '../mayHold.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { cannotRefuse } from '../ops/kind.js'
 import * as Path from '../path.js'
 import { relatedRowAst } from '../relationHash.js'
@@ -39,7 +40,7 @@ const guaranteedNonNullValue = (
     }
     if (!Node.$is('Path')(node)) return false
     if (node.bound === undefined) {
-      const info = ctx.shape.paths.get(Path.format(node.segments))
+      const info = heldAt(ctx.shape, node)
       return info !== undefined && info.flags.length === 0
     }
     if (node.bound !== rows.binder) return false

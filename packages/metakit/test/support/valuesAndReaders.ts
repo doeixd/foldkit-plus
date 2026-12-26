@@ -629,6 +629,7 @@ export const roles = {
   'prove/migration.ts': 'reader',
   'prove/mulScaled.ts': 'reader',
   'prove/patchRows.ts': 'reader',
+  'prove/placeRead.ts': 'reader',
   'prove/policy.ts': 'reader',
   'prove/readers.ts': 'reader',
   'prove/refute.ts': 'reader',

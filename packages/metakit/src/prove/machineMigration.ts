@@ -5,7 +5,7 @@
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { outside } from '../abstract/readers.js'
+import { outside, heldRead } from '../abstract/readers.js'
 import { wrap } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -105,8 +105,8 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
             toTag: k.toTag,
             commutes: k.commutes,
             upcastGiven: [] as ReadonlyArray<Node.Node>,
-            inputExpr: Node.Path({ segments: ['input'], ast: Option.none() }) as Node.Node,
-            suppliedExpr: Node.Path({ segments: ['supplied'], ast: Option.none() }) as Node.Node,
+            inputExpr: heldRead(['input']) as Node.Node,
+            suppliedExpr: heldRead(['supplied']) as Node.Node,
             hasCustomSupplied: false,
           }),
         Upcast: u =>
@@ -118,7 +118,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
             inputExpr: u.input.node,
             suppliedExpr: Option.isSome(u.supplied)
               ? u.supplied.value.node
-              : (Node.Path({ segments: ['supplied'], ast: Option.none() }) as Node.Node),
+              : (heldRead(['supplied']) as Node.Node),
             hasCustomSupplied: Option.isSome(u.supplied),
           }),
       })

@@ -5,15 +5,16 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { CheckMeaning, readCheck } from '../build.js'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isInteger } from '../schemaAdmits.js'
-import { readName } from './lower.js'
 import type { Shape, Sort } from './shape.js'
 
-const SELF = Node.Path({ segments: [], ast: Option.none() })
+const SELF = heldRead([])
 
 const isSimpleNumericBound = (node: Node.Node): boolean =>
   Node.$is('Call')(node) &&
@@ -122,7 +123,7 @@ export const writtenKind = (node: Node.Node, shape: Shape): Option.Option<Node.V
   return Node.$match(node, {
     Lit: ({ value }) => literalKind(value),
     Path: path =>
-      Option.flatMap(Option.fromUndefinedOr(shape.paths.get(readName(path))), info =>
+      Option.flatMap(Option.fromUndefinedOr(heldAt(shape, path)), info =>
         sortKinds[info.sort] === 'number' && !info.finite
           ? Option.none()
           : Option.fromUndefinedOr(sortKinds[info.sort]),

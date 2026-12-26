@@ -67,7 +67,7 @@ export const sourceFieldOf = (state: AbstractState, value: Node.Node): Option.Op
   const direct = state.fieldOf(value)
   if (Option.isSome(direct) || !Node.$is('Path')(value)) return direct
   // A read not of the declared form gives another value than the field's Schema describes.
-  if (!state.reads.of(value).declared) return Option.none()
+  if (!state.reads.of(value).kept) return Option.none()
   for (let i = value.segments.length - 1; i >= 1; i--) {
     const parent = state.fields.get(pathKey(value.segments.slice(0, i)))
     if (parent === undefined) continue

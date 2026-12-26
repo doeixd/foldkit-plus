@@ -1,7 +1,7 @@
 import { Data, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
-import { covers } from '../abstract/readers.js'
+import { covers, heldRead } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -155,9 +155,7 @@ export const readModel = (
     let known = counts.get(list)
     if (known === undefined) {
       const segments = shape.paths.get(list)!.segments
-      const count = lengths.get(
-        `arrCount:${Node.key(Node.Path({ segments, ast: Option.none() }))}`,
-      )!
+      const count = lengths.get(`arrCount:${Node.key(heldRead(segments))}`)!
       known = Number(model.eval(count, true).toString())
       counts.set(list, known)
     }
@@ -183,9 +181,7 @@ export const readModel = (
         return z3.isRealVal(assigned) ? Option.some(assigned.asNumber()) : Option.none()
       case 'text': {
         const code = Number(assigned.toString())
-        const measured = lengths.get(
-          `strLen:${Node.key(Node.Path({ segments: info.segments, ast: Option.none() }))}`,
-        )
+        const measured = lengths.get(`strLen:${Node.key(heldRead(info.segments))}`)
         const size =
           measured === undefined
             ? Option.none<number>()
@@ -199,9 +195,7 @@ export const readModel = (
         return Option.some({})
       case 'other': {
         // A list the solver counts (`arr.count`, or a write's index read against it) is that long.
-        const count = lengths.get(
-          `arrCount:${Node.key(Node.Path({ segments: info.segments, ast: Option.none() }))}`,
-        )
+        const count = lengths.get(`arrCount:${Node.key(heldRead(info.segments))}`)
         const measured = count === undefined ? 0 : Number(model.eval(count, true).toString())
         return heldAs(info, placeholder(info.ast, measured))
       }

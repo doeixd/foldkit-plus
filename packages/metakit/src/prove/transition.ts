@@ -16,12 +16,14 @@ import {
   type RecordReader,
   type Unfollowable,
   type Write,
+  heldRead,
 } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
 import { refusesNull } from '../absenceWrite.js'
 import { mayHold, nullWriteOf, type NullWritePolicy } from '../mayHold.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
@@ -117,7 +119,7 @@ export const copyFits = (
       `a struct copied from "${Path.format(value.segments)}" whose fields are not the ones "${Path.format(root.segments)}" takes`,
     )
   // An `Option` copied where none is stored, or the reverse, is the wrong value held or not.
-  if (shape.paths.get(Path.format(value.segments))?.absent.none !== root.absent.none) throw unlike()
+  if (heldAt(shape, value)?.absent.none !== root.absent.none) throw unlike()
   const goals: Array<Node.Node> = []
   for (const info of target.paths.values()) {
     // A list's elements are the list's to answer for, below.
@@ -129,7 +131,7 @@ export const copyFits = (
       continue
     }
     const segments = [...value.segments, ...info.segments.slice(root.segments.length)]
-    const read = Node.Path({ segments, ast: Option.none() })
+    const read = heldRead(segments)
     const source = shape.paths.get(Path.format(segments))
     if (
       source === undefined ||
@@ -147,11 +149,7 @@ export const copyFits = (
       const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
       goals.push(
         parentMayBeAbsent
-          ? call(
-              orOp,
-              call(isNullOp, Node.Path({ segments: parent, ast: Option.none() })),
-              call(notOp, isNull),
-            )
+          ? call(orOp, call(isNullOp, heldRead(parent)), call(notOp, isNull))
           : call(notOp, isNull),
       )
     }
@@ -188,12 +186,11 @@ export const copyFits = (
 
 /** Whether `field` is guaranteed to be an integer under its AST or `shape`. */
 const isIntInShape = (field: Node.Node, shape: Shape): boolean =>
-  isAlwaysInteger(field) ||
-  (Node.$is('Path')(field) && shape.paths.get(readName(field))?.sort === 'int')
+  isAlwaysInteger(field) || (Node.$is('Path')(field) && heldAt(shape, field)?.sort === 'int')
 
 /** Whether `field` matches the scalar type of `ast` (with `rulesOf` emitted separately). */
 const fitsScalarType = (ast: SchemaAST.AST, field: Node.Node, shape: Shape): boolean => {
-  if (Node.$is('Path')(field) && shape.paths.get(readName(field))?.ast === ast) return true
+  if (Node.$is('Path')(field) && heldAt(shape, field)?.ast === ast) return true
   return Option.exists(writtenKind(field, shape), kind => {
     if (SchemaAST.isLiteral(ast)) return Option.contains(literalKind(ast.literal), kind)
     if (kind === 'boolean') return SchemaAST.isBoolean(ast)
@@ -207,7 +204,7 @@ const isArrayExpr = (field: Node.Node, shape: Shape): boolean =>
   Node.$match(field, {
     Lit: ({ value }) => Array.isArray(value) || value === null || value === undefined,
     Path: path =>
-      Option.exists(Option.fromUndefinedOr(shape.paths.get(readName(path))), info =>
+      Option.exists(Option.fromUndefinedOr(heldAt(shape, path)), info =>
         membersDroppingChecks(info.ast).some(SchemaAST.isArrays),
       ),
     Call: ({ op }) =>
@@ -332,7 +329,7 @@ export const recordFits = (
               throw unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
             }
             const ok =
-              (Node.$is('Path')(field) && shape.paths.get(readName(field))?.ast === info.ast) ||
+              (Node.$is('Path')(field) && heldAt(shape, field)?.ast === info.ast) ||
               Option.exists(
                 writtenKind(field, shape),
                 kind =>
@@ -404,15 +401,10 @@ export const writePreconditionGoals = (
   if (Result.isFailure(walked)) {
     throw unsupported(`"${Path.format(write.target)}" ${walked.failure}`)
   }
-  const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
-    Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
+  const tagOf = (atSegs: ReadonlyArray<string>, tag: string) => heldRead(['state', ...atSegs, tag])
   const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
     atSegs.length > 0 && (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
-      ? call(
-          orOp,
-          call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
-          check,
-        )
+      ? call(orOp, call(isNullOp, heldRead(['state', ...atSegs])), check)
       : check
   const variant = [
     ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
@@ -501,6 +493,7 @@ const nullRefusedProbe: PathInfo = {
   segments: [],
   sort: 'other',
   ast: Schema.Number.ast,
+  declared: Schema.Number.ast,
   flags: [],
   nullWrite: 'refused',
   absent: noForms,
@@ -644,7 +637,7 @@ const holdElementGoals = (
     return unlessTrue(holdRecordGoals(elementAst, [], element, shape))
   }
   let source: PathInfo | undefined
-  if (Node.$is('Path')(element)) source = shape.paths.get(readName(element))
+  if (Node.$is('Path')(element)) source = heldAt(shape, element)
   // A copied row can carry a null in a required child. A choice between
   // a copy and a constructor owes the same checks on the arm it takes.
   if (
@@ -756,6 +749,9 @@ const holdWriteGoals = (
     goals.push(...nonNullGoal(value, shape))
   }
   if (info.sort === 'struct' && Node.$is('Path')(value)) {
+    if (heldAt(shape, value) !== shape.paths.get(readName(value))) {
+      throw unsupported(`what "${Path.format(value.segments)}", read with no Schema, holds`)
+    }
     for (const sub of targetShape.paths.values()) {
       if (
         sub.segments.length <= info.segments.length ||
@@ -769,16 +765,12 @@ const holdWriteGoals = (
       const source = shape.paths.get(Path.format(srcSegs))
       // A field its own variant leaves out is no null held: the copy leaves it out as well.
       if (source === undefined || takesAbsence(sub.takes, source.absent)) continue
-      const read = Node.Path({ segments: srcSegs, ast: Option.none() })
+      const read = heldRead(srcSegs)
       const parent = srcSegs.slice(0, -1)
       const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
       goals.push(
         parentMayBeAbsent
-          ? call(
-              orOp,
-              call(isNullOp, Node.Path({ segments: parent, ast: Option.none() })),
-              call(notOp, call(isNullOp, read)),
-            )
+          ? call(orOp, call(isNullOp, heldRead(parent)), call(notOp, call(isNullOp, read)))
           : call(notOp, call(isNullOp, read)),
       )
     }
@@ -953,7 +945,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     const row = value.args[1]
     const fields = declaration.structured?.fields ?? [declaration.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
-      Node.Path({ segments: [...segments, field], ast: Option.none() })
+      heldRead([...segments, field])
     const matches = (index: number): Node.Node =>
       fields
         .map(field =>
@@ -967,11 +959,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
     return Array.from({ length: list.positions.max }, (_, index) =>
       call(
         orOp,
-        call(
-          lteOp,
-          call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
-          lit(index),
-        ),
+        call(lteOp, call(countOp, heldRead(list.segments)), lit(index)),
         call(notOp, matches(index)),
       ),
     )

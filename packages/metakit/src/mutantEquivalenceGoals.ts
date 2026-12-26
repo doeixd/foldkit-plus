@@ -3,7 +3,13 @@
  * differing write lists cannot refuse in `Writes` or `Written` (Rule 24).
  */
 import { Option, Result, type Schema } from 'effect'
-import { afterWrites, isDistinctSetExpr, isRecordWrite, type Write } from './abstract/readers.js'
+import {
+  afterWrites,
+  heldRead,
+  isDistinctSetExpr,
+  isRecordWrite,
+  type Write,
+} from './abstract/readers.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst } from './ops/arrKeyed.js'
@@ -329,7 +335,7 @@ export const writeSafetyGoals = (
       const row = value.args[1]
       const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
       const readKey = (segments: ReadonlyArray<string>, field: string) =>
-        Node.Path({ segments: [...segments, field], ast: Option.none() })
+        heldRead([...segments, field])
       for (let index = 0; index < list.positions.max; index++) {
         const matches = fields
           .map(field =>
@@ -343,11 +349,7 @@ export const writeSafetyGoals = (
         goals.push(
           call(
             orOp,
-            call(
-              lteOp,
-              call(countOp, Node.Path({ segments: list.segments, ast: Option.none() })),
-              lit(index),
-            ),
+            call(lteOp, call(countOp, heldRead(list.segments)), lit(index)),
             call(notOp, matches),
           ),
         )

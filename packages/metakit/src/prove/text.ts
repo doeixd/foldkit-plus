@@ -7,7 +7,9 @@
  * operation follows.
  */
 import { Option } from 'effect'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { heldAt, valueName } from './placeRead.js'
 import * as Str from '../ops/str.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
 import { unsupported } from './lowerTypes.js'
@@ -51,8 +53,8 @@ export const textReading = (kit: TextKit) => {
     Node.$match(node, {
       Lit: ({ value }) => z3.Bool.val(Node.holdsNul([value])),
       Path: path => {
-        const name = readName(path)
-        const info = shape.paths.get(name)
+        const name = valueName(shape, path)
+        const info = heldAt(shape, path)
         const textless =
           info !== undefined &&
           (info.sort === 'int' ||
@@ -68,9 +70,7 @@ export const textReading = (kit: TextKit) => {
           return z3.Or(
             never,
             ...Array.from({ length: info.positions.max }, (_, index) =>
-              nulOf(
-                Node.Path({ segments: positionSegments(info.segments, index), ast: Option.none() }),
-              ),
+              nulOf(heldRead(positionSegments(info.segments, index))),
             ),
           )
         }
@@ -148,7 +148,7 @@ export const textReading = (kit: TextKit) => {
   const choicesOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
     if (Node.$is('Lit')(node)) return Option.map(knownText(node), each => [each])
     if (!Node.$is('Path')(node)) return Option.none()
-    const info = shape.paths.get(readName(node))
+    const info = heldAt(shape, node)
     const texts = (info?.literals ?? []).filter(each => typeof each === 'string')
     return info !== undefined && texts.length > 0 && texts.length === info.literals.length
       ? Option.some(texts)

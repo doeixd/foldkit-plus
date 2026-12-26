@@ -9,7 +9,7 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { isRecordWrite, ResultFit, resultFit } from '../abstract/readers.js'
+import { isRecordWrite, ResultFit, resultFit, heldRead } from '../abstract/readers.js'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -107,11 +107,7 @@ const substituteAllRoot = (rule: Node.Node, valueNode: Node.Node): Node.Node =>
     Option.some(
       segments.length === 0
         ? valueNode
-        : substituteRoot(
-            Node.Path({ segments: ['__root', ...segments], ast: Option.none() }),
-            '__root',
-            valueNode,
-          ),
+        : substituteRoot(heldRead(['__root', ...segments]), '__root', valueNode),
     ),
   )
 
@@ -149,10 +145,14 @@ export const fitGoalsForTarget = (
 }
 
 const stripParamsPrefix = (node: Node.Node): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    segments[0] === 'params'
-      ? Option.some(Node.Path({ segments: segments.slice(1), ast: Option.none() }))
-      : Option.none(),
+  Node.mapPaths(node, path =>
+    path.segments[0] === 'params'
+      ? Node.Path({
+          segments: path.segments.slice(1),
+          ast: path.ast,
+          ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+        })
+      : path,
   )
 
 const runWithOptionalSupplied = <From, To, Supplied>(
@@ -322,8 +322,8 @@ const buildDefaultEquivalence = (
     }
     const eqFields = conjoin(parts)
     if (!nullable) return Result.succeed(eqFields)
-    const beforeP = Node.Path({ segments: ['before', ...path], ast: Option.none() })
-    const afterP = Node.Path({ segments: ['after', ...path], ast: Option.none() })
+    const beforeP = heldRead(['before', ...path])
+    const afterP = heldRead(['after', ...path])
     return Result.succeed(
       call(orOp, call(andOp, call(isNullOp, beforeP), call(isNullOp, afterP)), eqFields),
     )
@@ -333,8 +333,8 @@ const buildDefaultEquivalence = (
       `default round-trip equality declines array field "${place}"; supply an explicit equivalence predicate`,
     )
   }
-  const beforeP = Node.Path({ segments: ['before', ...path], ast: Option.none() })
-  const afterP = Node.Path({ segments: ['after', ...path], ast: Option.none() })
+  const beforeP = heldRead(['before', ...path])
+  const afterP = heldRead(['after', ...path])
   const eq = call(isOp, beforeP, afterP)
   return Result.succeed(
     nullable ? call(orOp, call(andOp, call(isNullOp, beforeP), call(isNullOp, afterP)), eq) : eq,
@@ -342,10 +342,14 @@ const buildDefaultEquivalence = (
 }
 
 export const renameRoot = (node: Node.Node, fromRoot: string, toRoot: string): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    segments[0] === fromRoot
-      ? Option.some(Node.Path({ segments: [toRoot, ...segments.slice(1)], ast: Option.none() }))
-      : Option.none(),
+  Node.mapPaths(node, path =>
+    path.segments[0] === fromRoot
+      ? Node.Path({
+          segments: [toRoot, ...path.segments.slice(1)],
+          ast: path.ast,
+          ...(path.forms === undefined ? {} : { forms: path.forms }),
+        })
+      : path,
   )
 
 const proveOneWayRoundTrip = <From, To, S1, S2>(

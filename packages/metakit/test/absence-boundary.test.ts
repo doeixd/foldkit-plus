@@ -801,6 +801,10 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
     1,
     'names the reason a key is refused; a Schema that takes a null itself is refused after it, as no key either',
   ],
+  'logicalSchema.ts': [
+    1,
+    'asks which part spells an `undefined`, which a read with no Schema gives as null; one that takes an undefined itself (an Unknown, a declaration) is answered no beside it',
+  ],
   'machineEachInput.ts': [
     2,
     'picks between two ways to rebuild a child input, neither of which keeps a `Some` that holds a null (item 80)',

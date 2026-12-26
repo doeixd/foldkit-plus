@@ -3,7 +3,7 @@ import { absenceOf, mayHold } from '../build.js'
 import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { formAt } from '../heldRead.js'
-import { opensOnce, readsLogically } from '../logicalSchema.js'
+import { keptLogically, opensOnce, readsLogically } from '../logicalSchema.js'
 import { formOf, resolvePlace } from '../pathSchema.js'
 import { facts } from '../platform.js'
 import { membersDroppingChecks } from '../absenceShape.js'
@@ -79,13 +79,27 @@ const readsAsDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.Path
   if (path.forms === undefined) {
     return Option.exists(declaredAstAt(fields, path.segments), readsLogically)
   }
+  return formsAsDeclared(path, segments => {
+    const ast = declaredAstAt(fields, segments)
+    // A slice's prefix names a record the checker builds around the slice.
+    return Option.isNone(ast) && under(fields, segments) ? undefined : ast
+  })
+}
+
+/**
+ * Whether each form `path` carries is storage or the one its position
+ * declares. `declaredAt` gives the Schema at a position, none for a record
+ * built around the places a Schema describes, and undefined where it cannot say.
+ */
+export const formsAsDeclared = (
+  path: Node.PathNode,
+  declaredAt: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST.AST> | undefined,
+): boolean => {
   for (let at = path.segments.length; at >= 0; at--) {
     const read = formAt(path.forms, at)
     if (read === 'storage') continue
-    const segments = path.segments.slice(0, at)
-    const ast = declaredAstAt(fields, segments)
-    // A slice's prefix names a record the checker builds around the slice.
-    if (Option.isNone(ast) && under(fields, segments)) return false
+    const ast = declaredAt(path.segments.slice(0, at))
+    if (ast === undefined) return false
     const declared = Option.match(ast, { onNone: () => 'exact', onSome: formOf })
     if (read !== declared && !(declared === 'exact' && read === 'value')) return false
   }
@@ -97,8 +111,13 @@ export const declaredRead = (
   path: Node.PathNode,
 ): FieldInfo | undefined => {
   const field = fields.get(Node.key(path))
-  return field !== undefined && readsAsDeclared(fields, path) ? field : undefined
+  return field !== undefined && givesDeclared(fields, path) ? field : undefined
 }
+
+/** Whether `path` gives a value the Schema of its place describes: read as declared, and not converted to another. */
+const givesDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): boolean =>
+  readsAsDeclared(fields, path) &&
+  (path.forms !== undefined || Option.exists(declaredAstAt(fields, path.segments), keptLogically))
 
 /**
  * `path` with the forms every declared read of its place is named by, where
@@ -125,6 +144,8 @@ interface FieldRead {
   readonly field: FieldInfo | undefined
   /** A path every position of which is read as its Schema declares (`readsAsDeclared`). */
   readonly declared: boolean
+  /** One that also gives a value the Schema of its place describes (`givesDeclared`). */
+  readonly kept: boolean
 }
 
 /** Scalar projections passing through the declared wrappers share the field's
@@ -136,7 +157,9 @@ export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
     const cached = known.get(node)
     if (cached !== undefined) return cached
     const term = Node.termKey(Node.mapPaths(node, path => oneRead(fields, path)))
-    const field = Node.$is('Path')(node) ? declaredRead(fields, node) : undefined
+    const declared = Node.$is('Path')(node) && readsAsDeclared(fields, node)
+    const at = declared ? fields.get(Node.key(node)) : undefined
+    const field = declared && givesDeclared(fields, node) ? at : undefined
     const scalar = field !== undefined && field.kind !== 'other' && field.kind !== 'struct'
     if (field !== undefined && !scalar) {
       const place = Node.key(node)
@@ -147,12 +170,13 @@ export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
     // A struct's children can differ without changing whether the struct
     // itself is present. A nested Option (classified as other) can open
     // once on a declared read and repeatedly on a storage read.
-    const shared = field !== undefined && (field.kind !== 'other' || !field.absent.none)
+    const shared = at !== undefined && (at.kind !== 'other' || !at.absent.none)
     const read = {
       key: scalar ? Node.key(node) : term,
       presence: shared ? Node.key(node) : term,
       field,
-      declared: Node.$is('Path')(node) && readsAsDeclared(fields, node),
+      declared,
+      kept: declared && givesDeclared(fields, node),
     }
     known.set(node, read)
     return read

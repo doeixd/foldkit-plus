@@ -7,6 +7,7 @@ import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, checkKindOfId, wrap, type CheckKind } from '../build.js'
 import * as Expr from '../expr.js'
 import { flatChecks } from '../flatChecks.js'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { andOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
@@ -227,7 +228,7 @@ const buildCarrier = (
       litA.value.values.length === litB.value.values.length &&
       litA.value.values.every(v => litB.value.values.includes(v))
     if (!sameSet) {
-      const subject = Node.Path({ segments: path, ast: Option.none() })
+      const subject = heldRead(path)
       extraBefore.push(
         Node.Call({ op: inOp, args: [subject, Node.Lit({ value: litA.value.values })] }),
       )

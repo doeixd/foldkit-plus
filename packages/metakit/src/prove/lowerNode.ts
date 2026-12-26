@@ -1,6 +1,7 @@
 import { Option, SchemaAST } from 'effect'
 import { abstractOps, noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { asHeld, heldAt, mayRefuse, valueName } from './placeRead.js'
 import { countOp } from '../ops/arrOps.js'
 import { addOp } from '../ops/num.js'
 import * as Path from '../path.js'
@@ -8,14 +9,7 @@ import { membersDroppingChecks } from '../absenceShape.js'
 import { elementAt, isPositionWrite } from './lowerLists.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'
-import {
-  readName,
-  sortKind,
-  unsupported,
-  type Lowerer,
-  type Term,
-  type ZBool,
-} from './lowerTypes.js'
+import { sortKind, unsupported, type Lowerer, type Term, type ZBool } from './lowerTypes.js'
 
 /**
  * The walk over a node: each node kind is read as a term, a call through the `ops` row of its
@@ -34,7 +28,7 @@ export const nodeLowering = (
     Node.$match(node, {
       Lit: ({ value }) => !Array.isArray(value),
       Path: path => {
-        const info = shape.paths.get(readName(path))
+        const info = heldAt(shape, path)
         if (info === undefined) return true
         if (info.held !== undefined && Option.isSome(Path.keyedListOf(info.held))) return true
         if (info.distinct === true) return false
@@ -65,16 +59,20 @@ export const nodeLowering = (
           ? present(z3.Real.const(`array:${Node.termKey(node)}`), 'other')
           : literal(value),
       Path: (path): Term => {
-        const name = readName(path)
-        const info = shape.paths.get(name)
+        const name = valueName(shape, path)
+        const info = heldAt(shape, path)
         if (info === undefined) {
-          // No Schema speaks for it: any value, or none.
+          // No Schema speaks for it, or it is converted from what one does: any value, or none.
           let free = vars.get(name)
           if (free === undefined) {
             free = z3.Real.const(name)
             vars.set(name, free)
           }
-          return { ...present(free, 'other'), isNull: flagVar(`absent:${name}`) }
+          return {
+            ...present(free, 'other'),
+            isNull: flagVar(`absent:${name}`),
+            ...(mayRefuse(shape, path) ? { refused: flagVar(`refused:${name}`) } : {}),
+          }
         }
         // Text codes and numbers share the solver's integers: "a" could meet 1.
         if (info.sort === 'other' && info.literals.length > 0) {
@@ -83,7 +81,8 @@ export const nodeLowering = (
         if (info.nan) nanReads.add(name)
         return { ...present(vars.get(name)!, sortKind[info.sort]), isNull: anyOf(info.flags) }
       },
-      Call: ({ op, args }) => {
+      Call: ({ op, args: given }) => {
+        const args = given.map(arg => asHeld(shape, op.id, arg))
         if (Node.isForeign(op)) {
           throw unsupported(`the foreign operation ${op.id}@${op.version}`, node)
         }

@@ -40,7 +40,7 @@ import { refusedBranches } from './refusedBranches.js'
 import { abstractOf } from './rowOf.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import { AbstractState } from './state.js'
-import { kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
+import { heldRead, kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
 import type { Authentic } from '../made.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
@@ -275,7 +275,8 @@ const fitsAt = (
       Path.isPrefix(written, info.segments) &&
       info.segments.length > written.length,
   )
-  if (inside.length === 0 || !Node.$is('Path')(value)) {
+  // A read that gives another value than the one its place holds is asked of whole.
+  if (inside.length === 0 || !Node.$is('Path')(value) || !state.reads.of(value).kept) {
     return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
@@ -290,10 +291,7 @@ const fitsAt = (
   }
   let verdict: Verdict.Verdict<never> = proved('zone')
   for (const info of inside) {
-    const part = Node.Path({
-      segments: [...value.segments, ...info.segments.slice(written.length)],
-      ast: Option.none(),
-    })
+    const part = heldRead([...value.segments, ...info.segments.slice(written.length)])
     verdict = kleeneAnd(verdict, state.fits(part, info))
   }
   // `fits` reads every way a field holds no value as null; the copy keeps the source's way.

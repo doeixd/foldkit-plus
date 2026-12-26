@@ -1,8 +1,8 @@
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import * as Str from '../ops/str.js'
 import type { BaseContext } from './lowerContext.js'
 import {
-  readName,
   unsupported,
   type Kind,
   type Term,
@@ -276,7 +276,7 @@ export const termContext = (base: BaseContext) => {
     }
     const m = measure('strLen', node)
     if (Node.$is('Path')(node)) {
-      const info = shape.paths.get(readName(node))
+      const info = heldAt(shape, node)
       if (info !== undefined && info.sort === 'text') {
         const guard = (constraint: ZBool): void => {
           solver.add(info.flags.length === 0 ? constraint : z3.Or(anyOf(info.flags), constraint))

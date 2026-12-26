@@ -21,12 +21,45 @@ const ends = [
 /** A path made on the segments of another, which says nothing of how that one is read. */
 const onAnother = /\bmake(?:<[^()]*>)?\(\s*\[\s*\.\.\.[\w.]*\bsegments\b/
 
+/** What stands before the brace that closes the one `rest` begins inside. */
+const argument = (rest: string): string => {
+  let depth = 1
+  for (let at = 0; at < rest.length; at++) {
+    if (rest[at] === '{') depth++
+    if (rest[at] === '}' && --depth === 0) return rest.slice(0, at)
+  }
+  return rest
+}
+
 describe('the read forms of a path node built by hand (#896)', () => {
   it('a path on another is composed with it, in every module', () => {
     expect('Path.make<A, B>(\n  [...from.segments, name],\n  ast,\n)').toMatch(onAnother)
     const sources = [...loadSources()]
     expect(sources.length).toBeGreaterThan(100)
     expect(sources.flatMap(([file, text]) => (onAnother.test(text) ? [file] : []))).toEqual([])
+  })
+
+  it('a read the checker, a prover or mutant equivalence makes for itself carries its forms', () => {
+    const asking = [...loadSources()].filter(
+      ([file, text]) => /^(prove|abstract)\//.test(file) || text.includes("/prove/readers.js'"),
+    )
+    expect(asking.map(([file]) => file)).toContain('mutantEquivalence.ts')
+    const bare = asking.flatMap(([file, text]) =>
+      text
+        .split('Node.Path({')
+        .slice(1)
+        .map(argument)
+        .filter(parts => parts.includes('ast: Option.none()') && !/forms/i.test(parts))
+        .map(() => file),
+    )
+    // A read with no forms gives what evaluation converts, not what the place holds.
+    expect(bare.sort()).toEqual([
+      // The key of a place, and a number, which every read of it gives alike.
+      'abstract/fields.ts',
+      'abstract/state.ts',
+      // A caller's own read of a fold's element, which carried none.
+      'prove/lowerLists.ts',
+    ])
   })
 
   it.each(ends)('readForms over %s is what Path.make writes', (_, schema) => {

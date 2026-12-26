@@ -1838,6 +1838,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Machine.make refuses one more definition; a machine that is made is proved as before',
       },
+      {
+        version: '+prove@29 1',
+        hash: 'aafa12800e886d34b59c64d21bcc28e126912fed9a5c700990b46f6966a505c5',
+      },
     ],
   },
   {
@@ -3550,6 +3554,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2 2 13',
         hash: 'b8f2f3607ca05db170c4a2e33ea2b6727831effa7f65f310d51102541ea1663b',
+      },
+      {
+        version: '2,2 2 13',
+        hash: '0716d69959869e9f56db01e20ccadc898e35da868f7f5b63bd55426ea50734e9',
+        unchanged:
+          'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which reads the checker takes for the value held, which no pass asks.',
       },
     ],
   },

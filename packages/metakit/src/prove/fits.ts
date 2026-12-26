@@ -2,7 +2,9 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
 import type * as Expr from '../expr.js'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { coalesceOp } from '../ops/optOps.js'
@@ -17,7 +19,7 @@ import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
 import { storesExactly, takesExactly } from '../writeHoldsOf.js'
 import { LowerUnsupportedError } from '../passes/error.js'
-import { readName, unsupported } from './lower.js'
+import { unsupported } from './lower.js'
 import { refusesKind, sayable, writtenKind } from './fitsKinds.js'
 import { patchFits, type FieldFits } from './patchRows.js'
 import { shapeOf, type PathInfo, type Shape } from './shape.js'
@@ -25,7 +27,7 @@ import { shapeOf, type PathInfo, type Shape } from './shape.js'
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
-const SELF = Node.Path({ segments: [], ast: Option.none() })
+const SELF = heldRead([])
 
 /** The checks that make a number an integer or finite (`Schema.Int`, `Schema.Finite`). */
 export const makesFinite = (id: string): boolean => Option.isSome(numericKindOfId(id))
@@ -107,7 +109,7 @@ const elementFits = (
   element: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  if (Node.$is('Path')(element) && shape.paths.get(readName(element))?.ast === elementAst) {
+  if (Node.$is('Path')(element) && heldAt(shape, element)?.ast === elementAst) {
     return []
   }
   const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
@@ -152,7 +154,7 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       return [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))]
     },
     Path: path => {
-      if (shape.paths.get(readName(path))?.ast === ast) return []
+      if (heldAt(shape, path)?.ast === ast) return []
       throw undecided()
     },
     Call: ({ op, args }) => {
@@ -311,7 +313,7 @@ const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => value === null || value === undefined,
     Path: path =>
-      Option.match(Option.fromUndefinedOr(shape.paths.get(readName(path))), {
+      Option.match(Option.fromUndefinedOr(heldAt(shape, path)), {
         onNone: () => true,
         onSome: info => info.flags.length > 0,
       }),
@@ -427,7 +429,7 @@ export const unionFits = (
   if (!SchemaAST.isUnion(info.ast) || (info.literals.length > 0 && info.sort !== 'other')) return []
   const admitted = Node.$match(value, {
     Lit: ({ value: written }) => Schema.is(Schema.make(info.ast))(written),
-    Path: path => shape.paths.get(readName(path))?.ast === info.ast,
+    Path: path => heldAt(shape, path)?.ast === info.ast,
     Call: () => false,
     If: () => false,
     Match: () => false,

@@ -13,6 +13,7 @@ import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
+import { heldRead } from './support.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 
 /** One write: the path under `state` it targets and the value it writes. */
@@ -230,7 +231,7 @@ export const parentValueAt = (
           unfollowable(['state', ...parentSegs], reason),
         )
   }
-  return Node.Path({ segments: ['state', ...parentSegs], ast: Option.none() })
+  return heldRead(['state', ...parentSegs])
 }
 
 /**

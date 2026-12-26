@@ -1,5 +1,6 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import * as Path from '../path.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { countOf } from './lowerLists.js'
@@ -207,7 +208,7 @@ export const setReading = (ctx: LowerCtx) => {
     Node.$match(node, {
       Lit: ({ value }) => Array.isArray(value) || value === null || value === undefined,
       Path: path => {
-        const info = shape.paths.get(readName(path))
+        const info = heldAt(shape, path)
         if (info === undefined) return false
         const members = membersDroppingChecks(info.ast)
         return members.length > 0 && members.every(SchemaAST.isArrays)

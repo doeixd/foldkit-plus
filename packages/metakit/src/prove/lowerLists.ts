@@ -1,6 +1,8 @@
 import { isPlainObject as isPlainRecord } from '../platform.js'
 import { Option } from 'effect'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { heldAt } from './placeRead.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { isOp } from '../ops/eq.js'
 import { isAlwaysInteger, isIntegerLiteral } from '../ops/integerTerm.js'
@@ -12,7 +14,7 @@ import { MAX_POSITIONS, positionSegments, type PathInfo } from './shape.js'
 
 /** A list's count as the solver holds it, the one `arr.count` reads (`measure`). */
 export const countOf = (ctx: LowerCtx, info: PathInfo): ZArith =>
-  ctx.measure('arrCount', Node.Path({ segments: info.segments, ast: Option.none() }))
+  ctx.measure('arrCount', heldRead(info.segments))
 
 /**
  * No two held rows of a keyed list whose Schema bounds its length hold one key
@@ -99,7 +101,7 @@ const fixedTuple = (
   node: Node.Node,
 ): Option.Option<{ readonly list: Node.PathNode; readonly info: PathInfo }> => {
   if (!Node.$is('Path')(node) || node.bound !== undefined) return Option.none()
-  const info = ctx.shape.paths.get(readName(node))
+  const info = heldAt(ctx.shape, node)
   return info?.positions !== undefined && info.positions.min === info.positions.max
     ? Option.some({ list: node, info })
     : Option.none()
@@ -107,7 +109,7 @@ const fixedTuple = (
 
 /** The read of position `index` of the tuple `list`, as the solver holds it. */
 const positionRead = (list: Node.PathNode, index: number): Node.Node =>
-  Node.Path({ segments: positionSegments(list.segments, index), ast: Option.none() })
+  heldRead(positionSegments(list.segments, index))
 
 /**
  * `arr.with(list, at, value)` where the solver can read it position by
@@ -135,7 +137,7 @@ const writtenAt = (
   const heldPlain = Array.from({ length }, (_, index) =>
     ctx.shape.paths.get(Path.format(positionSegments(tuple.value.list.segments, index))),
   ).every(position => position !== undefined && position.isOption !== true)
-  const atInfo = Node.$is('Path')(at) ? ctx.shape.paths.get(readName(at)) : undefined
+  const atInfo = Node.$is('Path')(at) ? heldAt(ctx.shape, at) : undefined
   const indexes: ReadonlyArray<unknown> = Node.$is('Lit')(at)
     ? [at.value]
     : atInfo !== undefined && atInfo.flags.length === 0
@@ -265,7 +267,7 @@ const elementsOf = (
   }
   if (Node.$is('Path')(list)) {
     const name = readName(list)
-    const info = ctx.shape.paths.get(name)
+    const info = heldAt(ctx.shape, list)
     if (info?.positions === undefined) {
       throw unsupported(
         `the fold rows.${fold} over "${name}", whose Schema sets no greatest length of ${MAX_POSITIONS} or less (a tuple, or isMaxLength)`,
@@ -274,11 +276,13 @@ const elementsOf = (
     const count = countOf(ctx, info)
     return Array.from({ length: info.positions.max }, (_, index) => ({
       held: count.gt(index),
-      read: path =>
-        Node.Path({
-          segments: [...positionSegments(list.segments, index), ...path.segments],
-          ast: Option.none(),
-        }),
+      read: path => {
+        const place = positionSegments(list.segments, index)
+        // A read of the element that carries no Schema converts what it gives here as well.
+        return path.forms === undefined
+          ? Node.Path({ segments: [...place, ...path.segments], ast: Option.none() })
+          : heldRead([...place, ...path.segments])
+      },
     }))
   }
   throw unsupported(`the fold rows.${fold} over a list the solver holds no elements of`)
