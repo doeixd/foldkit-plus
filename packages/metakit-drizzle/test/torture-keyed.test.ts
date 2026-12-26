@@ -32,6 +32,7 @@ import {
   type Database,
   type Dialect,
   type Draw,
+  childOf,
 } from './support/tortureRows.js'
 
 const SEED = seedOf(20261225)
@@ -277,7 +278,7 @@ const transitionOf = (list: List, made: ReturnType<typeof declare>, patch: Patch
               case 'lit':
                 return [name, value.value]
               case 'copy':
-                return [name, row[value.of]]
+                return [name, childOf(row, value.of)]
               case 'chosen':
                 return [name, Expr.when(input.yes, { then: value.value, else: value.other } as Any)]
               case 'refusing':
@@ -303,17 +304,6 @@ const columnsOf = (list: List) =>
     parts.map(([path, bool]) => ({ name: [name, ...path].join('_'), at: [name, ...path], bool })),
   )
 
-/**
- * Open fault ST-3: two columns whose names Postgres cuts to the same 63 bytes.
- * `toKeyedTable` gives a table Postgres then refuses to make.
- */
-const cutToOne = (list: List): boolean => {
-  const cut = columnsOf(list).map(({ name }) =>
-    new TextDecoder().decode(new TextEncoder().encode(name).slice(0, 63)),
-  )
-  return new Set(cut).size < cut.length
-}
-
 const plain = (value: unknown): unknown =>
   typeof value === 'string' ? wellFormed(value) : value === 0 ? 0 : value
 
@@ -334,10 +324,6 @@ describe.each(dialects)('%s', dialect => {
       const list = drawList(draw)
       const made = declare(list)
       const label = `seed ${SEED} ${dialect} { ${list.fields.map(([name, { kind }]) => `${JSON.stringify(name)}: ${kind}`).join(', ')} } by ${list.shape} ${JSON.stringify(list.key)}`
-      if (dialect === 'postgres' && cutToOne(list)) {
-        counts.add('open fault ST-3')
-        continue
-      }
       const said = Sql.toKeyedTable('kept', made.rows, { dialect })
       if (Result.isFailure(said)) {
         declined.add(`table: ${reasonOf(said.failure.message)}`)
@@ -487,8 +473,7 @@ describe.each(dialects)('%s', dialect => {
   }, 600_000)
 })
 
-// Open fault ST-3, reported to the owner of packages/metakit/src/sqlKeyed.ts.
-it.fails('two columns Postgres cuts to one name are refused, as every other door refuses them', () => {
+it('two columns Postgres cuts to one name are refused, as every other door refuses them', () => {
   const long = 'n'.repeat(70)
   const row = Schema.Struct({
     id: Text.wellFormed,

@@ -9,6 +9,7 @@ import { wellFormed } from '../../../metakit/test/support/sqlStress.js'
 import {
   Given,
   buildOver,
+  childOf,
   columnName,
   opaqueText,
   readPlace,
@@ -75,7 +76,8 @@ const targetsOf = (
     ]
   })
 
-export const drawStep = (table: Table_, draw: Draw, terms: Terms): Step => {
+/** Draws a value for `field` at `at`: a term of its kind, a null, a list, or a struct of such values. */
+export const drawWritten = (draw: Draw, terms: Terms) => {
   const { pick, next } = draw
   const leaf = (place: Place): Written => {
     if (next() < 0.12) return { k: 'null' }
@@ -106,6 +108,12 @@ export const drawStep = (table: Table_, draw: Draw, terms: Terms): Step => {
       fields: member.fields.map(([name, each]) => [name, valueOf(each, [...at, name])] as const),
     }
   }
+  return { leaf, valueOf }
+}
+
+export const drawStep = (table: Table_, draw: Draw, terms: Terms): Step => {
+  const { pick, next } = draw
+  const { leaf, valueOf } = drawWritten(draw, terms)
   const targets = targetsOf(table.fields, [])
   const writes: Array<Write> = []
   for (let count = pick([1, 1, 2, 3]); count > 0 && targets.length > 0; count--) {
@@ -170,35 +178,40 @@ export const smallerStep = (step: Step): ReadonlyArray<Step> => [
   ),
 ]
 
+/** `spec` as a term whose places are read under `state` and whose inputs under `input`. */
+export const termOver =
+  (state: object, input: object) =>
+  (spec: Spec): Term =>
+    buildOver(
+      path => under(state, path),
+      slot => under(input, [slot]),
+      spec,
+    )
+
+/** A drawn value as the expression it stands for. */
+export const valueOver =
+  (term: (spec: Spec) => Term) =>
+  (value: Written): unknown => {
+    switch (value.k) {
+      case 'term':
+        return term(value.spec)
+      case 'null':
+        return Expr.lit(null)
+      case 'list':
+        return Expr.lit(value.items)
+      case 'struct':
+        return Rec.make(value.member.schema, fieldsOver(term)(value))
+    }
+  }
+
+const fieldsOver =
+  (term: (spec: Spec) => Term) => (value: Extract<Written, { readonly k: 'struct' }>) =>
+    Object.fromEntries(value.fields.map(([name, each]) => [name, valueOver(term)(each)] as const))
+
 export type StepTransition = ReturnType<typeof transitionOf>
 
 /** `step` as a transition of `table`'s row; throws where a builder refuses it. */
 export const transitionOf = (table: Table_, step: Step) => {
-  const termOver =
-    (state: object, input: object) =>
-    (spec: Spec): Term =>
-      buildOver(
-        path => under(state, path),
-        slot => under(input, [slot]),
-        spec,
-      )
-  const valueOver =
-    (term: (spec: Spec) => Term) =>
-    (value: Written): unknown => {
-      switch (value.k) {
-        case 'term':
-          return term(value.spec)
-        case 'null':
-          return Expr.lit(null)
-        case 'list':
-          return Expr.lit(value.items)
-        case 'struct':
-          return Rec.make(value.member.schema, fieldsOver(term)(value))
-      }
-    }
-  const fieldsOver =
-    (term: (spec: Spec) => Term) => (value: Extract<Written, { readonly k: 'struct' }>) =>
-      Object.fromEntries(value.fields.map(([name, each]) => [name, valueOver(term)(each)] as const))
   return Transition.make({
     state: table.schema,
     input: Given,
@@ -214,7 +227,7 @@ export const transitionOf = (table: Table_, step: Step) => {
       return step.writes.map(({ at, by, value }) => {
         // The place is drawn, so its type is not known here; the Schema at run time is what is held to.
         const target = at.reduce<ReturnType<typeof Reflect.get>>(
-          (each, name) => Reflect.get(each, name),
+          (each, name) => childOf(each, name),
           state,
         )
         return by === 'add'

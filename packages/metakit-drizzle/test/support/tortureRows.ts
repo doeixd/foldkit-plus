@@ -339,6 +339,11 @@ export const hardNames: ReadonlyArray<string> = [
   '\u{1F600}',
   'constructor',
   'toString',
+  'toJSON',
+  'node',
+  'segments',
+  'ast',
+  'pipe',
   'valueOf',
   'then',
   '0',
@@ -491,8 +496,7 @@ export const drawStatedTable = (draw: Draw, dialect: Dialect): Table_ => {
     if (roll < 0.92) {
       return struct(names(draw, pick([2, 3])).map(name => [name, field(depth - 1)] as const))
     }
-    // Open fault ST-1: a field `toString` of one variant reads as the accessor's own method.
-    const [first = 'a', second = 'b'] = names(draw, 4).filter(name => name !== 'toString')
+    const [first = 'a', second = 'b'] = names(draw, 2)
     return union([first, leaf()], [second, leaf()])
   }
   return tableOf(names(draw, pick([3, 4, 5, 6])).map(name => [name, field(2)] as const))
@@ -520,8 +524,7 @@ export const drawTable = (draw: Draw, dialect: Dialect, writes = false): Table_ 
         ? struct(names(draw, pick([1, 2, 3])).map(name => [name, field(depth - 1)] as const))
         : roll < 0.96
           ? (() => {
-              // Open fault ST-1: a field `toString` of one variant reads as the accessor's own method.
-              const [first = 'a', second = 'b'] = names(draw, 4).filter(name => name !== 'toString')
+              const [first = 'a', second = 'b'] = names(draw, 2)
               return union([first, leaf()], [second, leaf()])
             })()
           : open_
@@ -564,8 +567,11 @@ export const drawRow = (table: Table_, draw: Draw): Row => {
 
 // Reading a place: evaluation says what each column holds.
 
+/** The field `name` of what `path` reads, whose Schema was drawn, so its type is known to neither. */
+export const childOf = Path.at as (path: object, name: string) => ReturnType<typeof Reflect.get> // cast: no overload takes a drawn path
+
 export const under = (accessor: object, path: ReadonlyArray<string>): Term =>
-  path.reduce<Term>((at, name) => Reflect.get(at, name), Object(accessor))
+  path.reduce<ReturnType<typeof Reflect.get>>(childOf, accessor)
 
 const roots = new WeakMap<Schema.Top, { readonly row: object; readonly given: object }>()
 const rootsOf = (table: Table_) => {
@@ -690,16 +696,22 @@ const pgColumn = (type: string, name: string) => {
   }
 }
 const untyped = customType<{ data: number }>({ dataType: () => '' })
-const sqliteColumn = (type: string, name: string) =>
-  type === 'INTEGER' ? integer(name) : type === '' ? untyped(name) : sqliteText(name)
+const sqliteColumn = (type: string, name: string, kind: Kind) =>
+  kind === 'bool'
+    ? integer(name, { mode: 'boolean' })
+    : type === 'INTEGER'
+      ? integer(name)
+      : type === ''
+        ? untyped(name)
+        : sqliteText(name)
 
 /** The table Drizzle is given: its keys are the names the lowering joins, each column of its declared type. */
 export const drizzleTable = (table: Table_, dialect: Dialect, name: string): Table => {
-  const keyed = <A>(make: (type: string, name: string) => A): Record<string, A> =>
+  const keyed = <A>(make: (type: string, name: string, kind: Kind) => A): Record<string, A> =>
     Object.fromEntries(
-      table.places.map(({ path, column: type }) => {
+      table.places.map(({ path, column: type, kind }) => {
         const key = columnName(path)
-        return [key, make(type[dialect], key)] as const
+        return [key, make(type[dialect], key, kind)] as const
       }),
     )
   return dialect === 'postgres'

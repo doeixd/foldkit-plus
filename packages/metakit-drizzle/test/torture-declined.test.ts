@@ -18,7 +18,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Sql from '@doeixd/metakit/sql'
 import * as SqlStored from '@doeixd/metakit/sql/stored'
 import * as Drizzle from '../src/index.js'
-import type { Dialect } from './support/tortureRows.js'
+import { childOf, type Dialect } from './support/tortureRows.js'
 
 /** A term whose type is not known here: the cases are of many Schemas. */
 type Any = ReturnType<typeof Reflect.get>
@@ -188,14 +188,14 @@ it.each(dialects)(
       ['hasOwnProperty', null],
       ['__proto__', null],
     ] as const) {
-      const term = Ord.gt(Reflect.get(row.r, key), 0)
+      const term = Ord.gt(childOf(row.r, key), 0)
       const held = { row: { r: { held: 7 }, n: 1 }, given: {} }
       expect(Expr.evalResult(term as Any, held as Any), key).toEqual(Result.succeed(answer))
       await refusedByAll(termDoors(dialect, ['r', 'n', `r_${key}`], term, {}))
       const step: Any = Transition.make({
         state: Row,
         input: Schema.Struct({}),
-        apply: ({ state }: Any) => [Transition.set(Reflect.get(state.r, key), 1)],
+        apply: ({ state }: Any) => [Transition.set(childOf(state.r, key), 1)],
       } as Any)
       await refusedByAll(stepDoors(dialect, ['r', 'n', `r_${key}`], step, {}))
     }

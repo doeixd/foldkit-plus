@@ -40,6 +40,7 @@ import {
 } from '../../metakit/test/support/sqlStress.js'
 import { drizzleQuery } from './support/drizzleQuery.js'
 import {
+  childOf,
   ROW,
   build,
   clash,
@@ -492,8 +493,7 @@ describe.each(dialects)('%s', dialect => {
   }, 600_000)
 })
 
-// Open fault ST-1, reported to the owner of packages/metakit/src/path.ts: `drawTable` leaves the name out.
-it.fails('a field one variant names toString is read as a field', () => {
+it('a field one variant names toString is read as a field', () => {
   const { row } = Path.forEnv({
     row: Schema.Struct({
       u: Schema.Union([
@@ -502,6 +502,5 @@ it.fails('a field one variant names toString is read as a field', () => {
       ]),
     }),
   })
-  // The accessor's own method answers for the name.
-  expect(Expr.show(Reflect.get(Object(row.u), 'toString'))).toBe('row.u.toString')
+  expect(Expr.show(childOf(row.u, 'toString'))).toBe('row.u.toString')
 })
