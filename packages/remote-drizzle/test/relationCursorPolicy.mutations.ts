@@ -11,8 +11,31 @@ export default [
     edits: [
       {
         file: source,
-        find: 'where: and(eq(targetId, cursorId(shape.cursor)), policyWhere),',
-        replace: 'where: and(eq(targetId, cursorId(shape.cursor)), targetVisible),',
+        find: 'inArray(side.parent, parentKeys),\n                  ...shown,',
+        replace:
+          'inArray(side.parent, parentKeys),\n                  relation.where,\n                  targetVisible,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a relation cursor is placed by any parent that has the child',
+    edits: [
+      {
+        file: source,
+        find: '                  inArray(side.parent, parentKeys),\n                  ...shown,',
+        replace: '                  ...shown,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a relation cursor is placed by a child the relation leaves out',
+    edits: [
+      {
+        file: source,
+        find: 'inArray(side.parent, parentKeys),\n                  ...shown,',
+        replace: 'inArray(side.parent, parentKeys),\n                  policyWhere,',
       },
     ],
     tests,
@@ -22,8 +45,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'policyWhere),\n                innerJoin: side.join,',
-        replace: 'policyWhere),',
+        find: '...shown,\n                ),\n                innerJoin: side.join,',
+        replace: '...shown,\n                ),',
       },
     ],
     tests,

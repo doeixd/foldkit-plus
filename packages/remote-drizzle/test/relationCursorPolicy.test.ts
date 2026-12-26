@@ -2,16 +2,18 @@
 /**
  * A relation page's cursor is placed only by a child the page could show
  * (#290): one the relation's `policies` filter hides answers as a missing one
- * does, by a foreign key and through a table, on SQLite and Postgres.
+ * does, and so does one of another parent, by a foreign key and through a table,
+ * on SQLite and Postgres. A child of two parents is placed where the parent
+ * read has it.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { ne, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, type Layer, Schema } from 'effect'
 import { Entity, Relation } from 'foldkit-entity'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -39,6 +41,7 @@ const sqliteTables = (() => {
   const projectTags = sqliteTable('project_tags', {
     projectId: text('project_id').notNull(),
     tagId: text('tag_id').notNull(),
+    at: integer('at').notNull(),
   })
   const Project = bind(Related, {
     Project: {
@@ -49,6 +52,8 @@ const sqliteTables = (() => {
           through: projectTags,
           localColumn: projectTags.projectId,
           foreignColumn: projectTags.tagId,
+          orderBy: [{ key: projectTags.at, direction: 'asc' }],
+          where: ne(tags.name, 'retired'),
         },
       },
     },
@@ -68,6 +73,7 @@ const pgTables = (() => {
   const projectTags = pgTable('project_tags', {
     projectId: pgText('project_id').notNull(),
     tagId: pgText('tag_id').notNull(),
+    at: pgInteger('at').notNull(),
   })
   const Project = bind(Related, {
     Project: {
@@ -78,6 +84,8 @@ const pgTables = (() => {
           through: projectTags,
           localColumn: projectTags.projectId,
           foreignColumn: projectTags.tagId,
+          orderBy: [{ key: projectTags.at, direction: 'asc' }],
+          where: ne(tags.name, 'retired'),
         },
       },
     },
@@ -91,11 +99,12 @@ const statements = [
   'create table projects (id text primary key)',
   'create table comments (id text primary key, body text not null, project_id text not null)',
   'create table tags (id text primary key, name text not null)',
-  'create table project_tags (project_id text not null, tag_id text not null)',
-  "insert into projects values ('p1')",
-  "insert into comments values ('c1', 'a', 'p1'), ('c2', 'secret', 'p1'), ('c3', 'b', 'p1')",
-  "insert into tags values ('t1', 'a'), ('t2', 'secret'), ('t3', 'b')",
-  "insert into project_tags values ('p1', 't1'), ('p1', 't2'), ('p1', 't3')",
+  'create table project_tags (project_id text not null, tag_id text not null, at integer not null)',
+  "insert into projects values ('p1'), ('p2')",
+  "insert into comments values ('c1', 'a', 'p1'), ('c2', 'secret', 'p1'), ('c3', 'b', 'p1'), ('c4', 'c', 'p2')",
+  "insert into tags values ('t1', 'a'), ('t2', 'secret'), ('t3', 'b'), ('t4', 'c'), ('t5', 'retired')",
+  `insert into project_tags values ('p1', 't1', 1), ('p1', 't2', 2), ('p1', 't3', 3), ('p1', 't5', 4),
+    ('p2', 't3', 1), ('p2', 't1', 2), ('p2', 't4', 3)`,
 ]
 
 const dialects = [
@@ -132,7 +141,7 @@ describe.each(dialects)('a relation cursor under its policy, on $name', ({ table
 
   const { Project } = tables
   // Every principal is kept from the children marked secret; no Read rule hides them.
-  const read = (field: 'comments' | 'tags', after: string) =>
+  const read = (field: 'comments' | 'tags', after: string, parent = 'p1') =>
     Effect.runPromise(
       Effect.result(
         source<string>(Project, {
@@ -141,7 +150,7 @@ describe.each(dialects)('a relation cursor under its policy, on $name', ({ table
             tags: () => ne(tables.tags.name, 'secret'),
           },
         }).read({
-          ids: ['p1'],
+          ids: [parent],
           fields: [field],
           principal: 'ada',
           windows: { [field]: { first: 1, after } },
@@ -180,4 +189,17 @@ describe.each(dialects)('a relation cursor under its policy, on $name', ({ table
       )
     },
   )
+
+  it('places a child of two parents where the parent read has it', async () => {
+    expect(await read('tags', 'Tag:t3', 'p2')).toMatchObject({ refs: ['Tag:t1'], hasNext: true })
+    expect(await read('tags', 'Tag:t1', 'p2')).toMatchObject({ refs: ['Tag:t4'], hasNext: false })
+  })
+
+  it.each([
+    ['of another parent', 'comments', 'Comment:c4'],
+    ['of another parent', 'tags', 'Tag:t4'],
+    ['the relation itself leaves out', 'tags', 'Tag:t5'],
+  ] as const)('refuses a cursor naming a child %s, as a missing one', async (_, field, after) => {
+    expect(await read(field, after)).toBe(`Relation "${field}" cursor no longer resolves`)
+  })
 })

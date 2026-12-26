@@ -1972,7 +1972,7 @@ The adapter tells a caller only about the request the caller itself sent, with
 | a query cursor whose row is gone, or hidden from the caller | `The query cursor no longer resolves to a row` |
 | a query cursor of another order, or one this server did not make | `The query cursor is not one this server minted for this order` |
 | a relation window's cursor with more than one parent | `Relation "<field>" cursor needs a single parent` |
-| a relation window's cursor whose row is gone, or hidden from the caller | `Relation "<field>" cursor no longer resolves` |
+| a relation window's cursor whose row is gone, hidden from the caller, or not in this parent's relation | `Relation "<field>" cursor no longer resolves` |
 | an operation id reused with a different mutation, keys, or input | `Operation "<id>" cannot be sent again with another mutation, keys or input…` |
 
 The full operation-id error ends with `: a retry sends the same ones`. A declared refusal (`Taken`, `Conflict`, `Unmet`, `Invalid`, `Referenced`) is

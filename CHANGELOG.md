@@ -665,6 +665,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-drizzle`: **a page of a relation could lose rows after its first page.** Its cursor was placed by any parent that has the child, so in a relation ordered by its join table, a child of two parents took its place from the other one. It is now placed where the parent being read has it. A cursor naming a row of another parent, or one the relation's own `where` leaves out, "no longer resolves", as an unknown one does: before, it told a reader that some row it may not see points at that child.
 - `foldkit-remote-drizzle`: a delete that takes rows with it or clears links is judged once and lands whole.
   - **A delete whose cascade came back to the row named was answered as done and deleted nothing** on SQLite and Postgres. On D1 the rows went and the answer named only one. A row that points at itself, or a circle of them, now goes, each row once and each named.
   - **On D1 a refused delete could leave links cleared.** Its `when`, `requires` or cascade rules were judged again after the first links were cleared. They are now judged once, before anything is written, and a miss undoes the batch. The same fault refused deletes that should have landed on every store.

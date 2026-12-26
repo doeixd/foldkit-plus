@@ -710,6 +710,8 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               rows.map(row => row[field]).filter(key => key !== null && key !== undefined),
             ),
           ]
+          /** What a child of a parent must hold to be shown there. */
+          const shown = [relation.where, policyWhere]
           // One statement for every parent, keeping the first `keep` children of
           // each in `order`: the statement count does not grow with the parents,
           // nor its rows with their children. Each parent's children are asked
@@ -753,11 +755,16 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
             let keyset: SQL | undefined
             if (shape.cursor !== undefined) {
-              // Only a row the page could show places it: one hidden by the target's Read rule
-              // or the relation's policy answers as an unknown one does, so a cursor tells
-              // neither that it exists nor where it sorts. A policy may read a through table.
+              // Only a row the page could show places it, by where this parent has it: one hidden
+              // by the target's Read rule or the relation's policy, or of another parent, answers
+              // as an unknown one does, so a cursor tells neither that it exists nor where it
+              // sorts, nor what else points at it. A policy may read a through table.
               const cursorRows = yield* selectRows(database, side.table, cursorSelection(order), {
-                where: and(eq(targetId, cursorId(shape.cursor)), policyWhere),
+                where: and(
+                  eq(targetId, cursorId(shape.cursor)),
+                  inArray(side.parent, parentKeys),
+                  ...shown,
+                ),
                 innerJoin: side.join,
                 limit: 1,
               })
@@ -772,7 +779,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             if (parentKeys.length > 0) {
               const childRows = yield* firstOf(
                 parentKeys,
-                [relation.where, policyWhere, keyset],
+                [...shown, keyset],
                 traversalOrder,
                 shape.pageSize + 1,
               )
@@ -818,7 +825,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             // the bound is read, so a parent holding more is refused, not truncated.
             const childRows = yield* firstOf(
               parentKeys,
-              [relation.where, policyWhere],
+              shown,
               naturalOrder,
               single ? 1 : maxCollection + 1,
             )
