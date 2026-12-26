@@ -409,16 +409,15 @@ const takesBothNullish = (ast: SchemaAST.AST): boolean => {
 }
 
 /**
- * The type side of `given` with a codec of ours at each secret. A node that kept
- * an encoding would be written by it, and by no codec put on the node: a row's
- * Schema, which a keyed list holds as it was declared, has them below it.
+ * `ast` with a codec of ours at each secret. It is a type side, down to the row
+ * of a keyed list (`collectionOrigin.ts`): a node that kept an encoding would be
+ * written by it, and by no codec put on the node.
  */
 const rewriteAst = (
-  given: SchemaAST.AST,
+  ast: SchemaAST.AST,
   rewriting: Rewriting,
   within: Within = ALONE,
 ): SchemaAST.AST => {
-  const ast = SchemaAST.toType(given)
   const memo = rewriting.memos[(within.text ? 1 : 0) + (within.nullish ? 2 : 0)]!
   const known = memo.get(ast)
   if (known !== undefined) return known
@@ -535,9 +534,8 @@ export const buildHistoryValueCodec = (
   schema: Schema.Top,
   rootName: string,
 ): Result.Result<Schema.Codec<unknown, unknown>, HistorySchemaError> => {
+  const typeAst = SchemaAST.toType(schema.ast)
   const validated = validateAst(schema.ast, rootName === '' ? [] : [rootName], false, new Set())
   if (Result.isFailure(validated)) return Result.fail(validated.failure)
-  return Result.succeed(
-    closedCodec(SchemaAST.toType(schema.ast), rewritten(schema.ast, 'absent'), false),
-  )
+  return Result.succeed(closedCodec(typeAst, rewritten(typeAst, 'absent'), false))
 }

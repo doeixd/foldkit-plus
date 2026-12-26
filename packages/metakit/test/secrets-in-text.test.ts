@@ -6,7 +6,7 @@
  *
  * `pnpm mutate packages/metakit/test/secrets-in-text.mutations.ts`.
  */
-import { Effect, Option, Redacted, Result, Schema } from 'effect'
+import { Effect, Option, Redacted, Result, Schema, SchemaGetter } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Expr, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -349,6 +349,19 @@ describe('a secret is in no text', () => {
     const { schema, value: held } = containers['keyed list']!(row(inner))
     return { State: Schema.Struct({ held: schema as Schema.Codec<unknown> }), start: { held } }
   }
+  it('holds a value as the state does, not as its Schema is decoded from', async () => {
+    const Loud = Schema.String.pipe(
+      Schema.decodeTo(Schema.String, {
+        decode: SchemaGetter.transform(text => text.toUpperCase()),
+        encode: SchemaGetter.transform(text => text.toLowerCase()),
+      }),
+    )
+    const { State, start } = lists(Loud, 'A')
+    const Both = Schema.Struct({ ...State.fields, top: Loud })
+    const text = await run(encodeState(Both, { ...start, top: 'B' }))
+    expect(text).toEqual({ held: [{ id: 'a', at: [{ id: 'a', field: 'A' }] }], top: 'B' })
+  })
+
   it.each([
     [
       'a secret in the clear',

@@ -1979,6 +1979,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a replay asks once, and not twice, whether a write holds a secret that has no content',
       },
+      {
+        version: '+prove@31 1',
+        hash: '5eca49d091096bc14c63e43f5907637f4dbf7764d954f0bbee02384d34fbdb40',
+        unchanged: 'no proof asks the codec of a history',
+      },
     ],
   },
   {
@@ -5434,6 +5439,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing written is spelled another way: whether a value holds a secret is asked with less made for it, of the same parts',
       },
+      {
+        version: 'metakit-history@2 metakit/history@1 1',
+        hash: '842d892389efe25929a1c2374794132bc205d61f495b208c8ce3f03829c8f6d7',
+        unchanged:
+          'the Schema of a value is projected once, where it was projected at each node to what it was already: 19,980 values are written alike',
+      },
     ],
   },
   {
@@ -5545,6 +5556,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'afc93bf9323d47a3a0b51e128b403e8a9b3b68fb27f9e79dd62b68470e554716',
         unchanged:
           'nothing written is spelled another way: whether a value holds a secret is asked with less made for it, and a place is read with no term made',
+      },
+      {
+        version: "'metakit-journal@3' metakit-journal@3 1",
+        hash: '318e23e8745eb1cc8506ffd676fc619e78826dcb837cd88efdd8e280700e1973',
+        unchanged:
+          'the Schema of a value is projected once, where it was projected at each node to what it was already: 19,980 values are written alike',
       },
     ],
   },

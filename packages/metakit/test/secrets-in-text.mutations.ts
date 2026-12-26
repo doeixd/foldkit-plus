@@ -14,10 +14,10 @@ const guard = 'secrets-in-text-guard'
 
 export default [
   each(
-    'a node below the root is written by its own encoding',
+    'a Schema is written by its own encoding',
     'historyRedact',
-    'const ast = SchemaAST.toType(given)',
-    'const ast = given',
+    'const typeAst = SchemaAST.toType(schema.ast)\n',
+    'const typeAst = schema.ast\n',
   ),
   each(
     'a codec is not asked what it wrote',
