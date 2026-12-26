@@ -5,6 +5,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
@@ -48,7 +49,14 @@ const decide = (
   guard: Parameters<typeof Policy.decide>[0],
   principal: Option.Option<User>,
   row?: Readonly<Record<string, unknown>>,
-) => Effect.runSync(Policy.decide(guard, { principal, interaction: 'Read', row }))
+) =>
+  Effect.runSync(
+    Policy.decide(guard, {
+      principal,
+      interaction: 'Read',
+      row: row === undefined ? undefined : StoredRow.of(row),
+    }),
+  )
 
 describe('a principal guard', () => {
   it('is decided by the body the server supplied', () => {

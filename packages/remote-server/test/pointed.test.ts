@@ -100,7 +100,9 @@ const notes = (
       ),
     linked: () => Effect.succeed(Option.some(links)),
     read: ({ principal }) =>
-      Effect.succeed(seen(principal) ? Option.some({ id: 'n1', ...links }) : Option.none()),
+      Effect.succeed(
+        seen(principal) ? Option.some({ id: 'n1', values: { id: 'n1', ...links } }) : Option.none(),
+      ),
   }
 }
 

@@ -9,6 +9,7 @@
  * which the SQL compiler and metakit's evaluator both run. See `guard-DESIGN.md`.
  */
 import type { Context, Effect, Option, Schema } from 'effect'
+import type { StoredRow } from 'foldkit-remote-server'
 import type { InteractionKey } from './attach.js'
 import type { Condition, MemberRead, RowRule } from './condition.js'
 import type {
@@ -125,8 +126,8 @@ export interface Policy<User, R = never> {
    */
   readonly operators: MemoryOperators
   /**
-   * Whether `guard` allows `principal`, for a row guard over `row` (its stored,
-   * encoded values). A visitor passes no row guard that reads a principal's
+   * Whether `guard` allows `principal`, for a row guard over `row`, the row as
+   * its store holds it (`StoredRow`, which a Source's read answers). A visitor passes no row guard that reads a principal's
    * fields; one over the row alone holds for a visitor too.
    */
   readonly decide: (
@@ -134,7 +135,7 @@ export interface Policy<User, R = never> {
     request: {
       readonly principal: Option.Option<User>
       readonly interaction: string
-      readonly row?: Readonly<Record<string, unknown>> | undefined
+      readonly row?: StoredRow | undefined
     },
   ) => Effect.Effect<Decision, never, R>
   /**

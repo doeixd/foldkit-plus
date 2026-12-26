@@ -19,7 +19,13 @@ export default [
   },
   {
     name: 'attaching records no guarded Entity',
-    edits: [{ file: '../src/attach.ts', find: 'guarded.add(entity.identity)', replace: '' }],
+    edits: [
+      {
+        file: '../src/attach.ts',
+        find: 'guarded.set(entity.identity, {',
+        replace: 'new WeakMap().set(entity.identity, {',
+      },
+    ],
     tests,
   },
   {

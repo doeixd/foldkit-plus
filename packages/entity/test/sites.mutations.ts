@@ -38,8 +38,8 @@ export default [
   edit(
     'a condition runs with the kernel',
     condition,
-    'return settleGuard(each, flatRow(read), { input, operators })',
-    'return settleGuard(each, flatRow(read), { input, operators: Operators.kernel })',
+    'return settleGuard(each, flatRow(read, each.guard.entity.name), { input, operators })',
+    'return settleGuard(each, flatRow(read, each.guard.entity.name), { input, operators: Operators.kernel })',
   ),
   edit(
     'a server starts with a rule calling an operator its policy lacks',

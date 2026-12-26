@@ -2102,7 +2102,7 @@ server on different deploys see which side is behind.
 | --- | --- |
 | `evaluate` / `evaluateEach` | Run a `Query` over in-memory rows |
 | `Judge.predicate` / `Judge.query` | Evaluate three-valued truth over partial `HeldRow` caches |
-| `Held.rows` / `Held.fromRefs` / `isLink` | Build `HeldRow` caches and normalize relation ref keys |
+| `Held.rows` / `Held.fromRefs` / `isLink` / `linkOf` | Build `HeldRow` caches and normalize relation ref keys; whether a member is a `one` relation, and which |
 | `Judge.pins` | Extract fixed field values from a conjunction for `pointing` |
 | `Expr.operator(id, options)` | Define a reusable macro (`definedAs`) or primitive operator |
 | `Expr.unsupported` / `dependenciesOf` | Inspect what an expression reads and needs |

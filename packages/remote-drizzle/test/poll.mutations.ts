@@ -133,9 +133,9 @@ export default [
     edits: [
       {
         file: server,
-        find: 'source.read({ ids, fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
+        find: 'source.read({ ids, ...asked, principal, viewer, ...windowsOf(context.windows, allowed) }),',
         replace:
-          'source.read({ ids, fields: context.fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
+          'source.read({ ids, ...asked, fields: context.fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
       },
     ],
     tests,

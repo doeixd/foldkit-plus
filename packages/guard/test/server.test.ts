@@ -23,6 +23,7 @@ import {
   type LiveSource,
   type MemoryStore,
 } from 'foldkit-remote-server'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction, May, MaySchema, type Policy } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
@@ -935,7 +936,7 @@ describe('A rule calling a primitive operator', () => {
         policy.decide(P.isShort, {
           principal: Option.none(),
           interaction: 'Update',
-          row: { id: 'x', name },
+          row: StoredRow.of({ id: 'x', name }),
         }),
       )
     expect([await asked('Bolt'), await asked('Bolt cutter')]).toEqual([true, false])
@@ -972,10 +973,22 @@ describe('A rule calling a primitive operator', () => {
     ).not.toThrow()
     const rule = await Effect.runPromise(policy.writable(Plain, Option.none(), 'Update'))
     expect(
-      Condition.holds(rule.condition, { name: 'Bolt' }, {}, () => false, policy.operators),
+      Condition.holds(
+        rule.condition,
+        StoredRow.of({ name: 'Bolt' }),
+        {},
+        () => false,
+        policy.operators,
+      ),
     ).toBe(true)
     expect(
-      Condition.holds(rule.condition, { name: 'Bolt cutter' }, {}, () => false, policy.operators),
+      Condition.holds(
+        rule.condition,
+        StoredRow.of({ name: 'Bolt cutter' }),
+        {},
+        () => false,
+        policy.operators,
+      ),
     ).toBe(false)
   })
 })

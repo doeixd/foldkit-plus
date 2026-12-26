@@ -333,6 +333,16 @@ export const readRowsRuled = (attachment: Attachment): boolean =>
   restricts(surfaceOf(attachment, { _tag: 'Row', interaction: 'Read' })) ||
   attachment.always.some(rule => !isAnyone(rule))
 
+/** Whether deciding `interaction` of a row takes the row, and not who asks alone. */
+export const readsRow = (attachment: Attachment, interaction: string): boolean =>
+  [
+    ...attachment.always,
+    ...Option.match(surfaceOf(attachment, { _tag: 'Row', interaction }), {
+      onNone: () => [],
+      onSome: ({ rules }) => rules,
+    }),
+  ].some(rule => membersRead(rule).length > 0)
+
 /** Whether `member`, a field or a relation, has a Read rule of its own. */
 export const readRuled = (attachment: Attachment, member: string): boolean =>
   restricts(surfaceOf(attachment, { _tag: 'Member', member, interaction: 'Read' })) ||
@@ -489,8 +499,21 @@ const membersRead = (rule: AnyRule): ReadonlyArray<string> =>
 export const attached = (entity: AnyEntity): Option.Option<Attachment> =>
   Option.fromUndefinedOr(key.get(entity.metadata)[0])
 
-/** Each Entity some descriptor of which carries guards. */
-const guarded = new WeakSet<AnyEntity['identity']>()
+/** Each Entity some descriptor of which carries guards, and whether they may hide a row of it. */
+const guarded = new WeakMap<AnyEntity['identity'], { readonly hidesRows: boolean }>()
+
+/**
+ * Whether a reader may be refused a row of the Entity, by the guards of any
+ * descriptor of it. Asked by identity: a relation names the Entity it points
+ * at as it was declared, before a guard was attached to it.
+ */
+export const hidesRows = (entity: AnyEntity['identity']): boolean =>
+  guarded.get(entity)?.hidesRows === true
+
+/** Whether an attachment may refuse a reader a row: by a rule, or by having none where that denies. */
+const refusesRows = (attachment: Attachment): boolean =>
+  readRowsRuled(attachment) ||
+  (attachment.unguarded === 'deny' && attachment.row['Read'] === undefined)
 
 /**
  * `attached`, for a reader that enforces the guards (a server's Source or
@@ -550,10 +573,13 @@ export const attach =
       ),
     ]
     // Recorded once nothing above can refuse the attachment.
-    guarded.add(entity.identity)
-    return entity.pipe(
+    const ruled = entity.pipe(
       Entity.annotate(Metadata.combine([key.of(attachment), ReadFilter.of(filtered)])),
     )
+    guarded.set(entity.identity, {
+      hidesRows: hidesRows(entity.identity) || Option.exists(attached(ruled), refusesRows),
+    })
+    return ruled
   }
 
 /** Every rule must allow, as one rule. Principal and row guards may mix. */

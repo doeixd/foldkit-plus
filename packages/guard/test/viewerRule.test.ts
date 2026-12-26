@@ -17,6 +17,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Relation } from 'foldkit-entity'
 import { bind } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
+import { StoredRow } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Condition, Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
@@ -60,7 +61,7 @@ describe('a rule over Expr.viewer', () => {
       Effect.map(Policy.writable(Note, principal, 'Update'), ({ condition }) =>
         Condition.holds(
           condition,
-          { id: 'n1', author: `Member:${author}` },
+          StoredRow.of({ id: 'n1', author: `Member:${author}` }),
           Policy.inputOf(principal),
           () => false,
           Policy.operators,

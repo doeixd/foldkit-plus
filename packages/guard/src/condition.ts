@@ -20,6 +20,7 @@ import {
   Query,
   viewerIdOf,
   type AnyEntity,
+  type EntityIdentity,
   type EntityRef,
   type ExprContext,
   type HeldRow,
@@ -32,6 +33,7 @@ import { Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
   defaultDeny,
+  hidesRows,
   reachesOther,
   surfaceOf,
   type AnyRule,
@@ -39,6 +41,7 @@ import {
 } from './attach.js'
 import * as ConditionMembers from './conditionMembers.js'
 import type { PrincipalGuard, RowGuard } from './index.js'
+import type { StoredRow } from 'foldkit-remote-server'
 
 export type Condition =
   | { readonly _tag: 'Always' }
@@ -102,9 +105,10 @@ export const readingOfGuard = (guard: RowGuard<any, AnyEntity>): Reading => {
   return made
 }
 
-/** One stored row as a holder of it alone: a key it lacks is null, as SQL binds it. */
-const flatRow = (values: Row): HeldRow => ({
-  field: key => Held.of(Object.hasOwn(values, key) ? (values[key] ?? null) : null),
+/** One stored row as a holder of it alone: a key that was not read is not held, never null. */
+const flatRow = (values: Row, owner: string): HeldRow => ({
+  field: key =>
+    Object.hasOwn(values, key) ? Held.of(values[key]) : Held.unheld(`${owner}.${key} was not read`),
   follow: relation => Held.unheld(`${relation.owner.name}.${relation.key} leads to another row`),
   pointing: relation => ({
     rows: [],
@@ -139,18 +143,24 @@ const settleGuard = (
 /** A row guard over one stored row, its links held as ref keys, which the rule reads as ids. */
 const settleStored = (
   each: RowCondition,
-  values: Row,
+  row: StoredRow,
   input: Row,
   operators: MemoryOperators,
 ): Settled => {
+  const { query } = each.guard
+  const values = Object.fromEntries(
+    Query.dependencies(query)
+      .predicate.filter(({ key }) => row.has(key))
+      .map(({ key }) => [key, row.get(key)]),
+  )
   let read: Row
   try {
-    read = Held.fromRefs(each.guard.query, values)
+    read = Held.fromRefs(query, values)
   } catch {
     // A link that is no ref key: no reader can say what the rule makes of it.
     return Settled.Known({ value: Node.illTyped(each.guard.name, 'a ref key', values) })
   }
-  return settleGuard(each, flatRow(read), { input, operators })
+  return settleGuard(each, flatRow(read, each.guard.entity.name), { input, operators })
 }
 
 /**
@@ -217,7 +227,7 @@ const open: Settled = /* @__PURE__ */ Settled.Open({
 export { ConditionMembers as Condition }
 
 /**
- * Whether a row's stored values meet `condition`, its row guards read with
+ * Whether a row as stored meets `condition`, its row guards read with
  * `input` (the principal's, from `G.inputOf`). `inherit` answers whether the
  * row a relation points at is readable, which only the caller can look up.
  * `operators` runs the guards' primitive operators: the policy's.
@@ -234,7 +244,7 @@ export { ConditionMembers as Condition }
  */
 export const holds = (
   condition: Condition,
-  values: Readonly<Record<string, unknown>>,
+  row: StoredRow,
   input: Readonly<Record<string, unknown>>,
   inherit: (relation: string) => boolean,
   operators: MemoryOperators,
@@ -244,7 +254,7 @@ export const holds = (
     settleNode(
       nodeOf(
         condition,
-        each => settleStored(each, values, input, operators),
+        each => settleStored(each, row, input, operators),
         relation => Settled.Known({ value: inherit(relation) }),
       ),
       {},
@@ -265,7 +275,7 @@ export const holds = (
  */
 export const residual = (
   condition: Condition,
-  values: Readonly<Record<string, unknown>>,
+  stored: StoredRow,
   input: Readonly<Record<string, unknown>>,
   operators: MemoryOperators,
 ): Condition => {
@@ -277,7 +287,7 @@ export const residual = (
       Never: () => each,
       Row: row => {
         if (reachesOther(row.guard)) return each
-        return Settled.$match(settleStored(row, values, input, operators), {
+        return Settled.$match(settleStored(row, stored, input, operators), {
           Known: ({ value }) => {
             if (Node.isRefusal(value)) refused = true
             return value === true ? always : never
@@ -349,12 +359,76 @@ export const reachedFrom = (condition: Condition, written: EntityRef): ReadonlyA
 }
 
 /**
+ * `row` as its holder may take it: a client was sent what it may see, where a
+ * link to a row hidden from it reads as null and a hidden row as none, and a
+ * rule is judged over what is stored. So where the Entity a link leads to, or
+ * the one a row points from, may hide rows, nothing there is not known to be
+ * nothing. Known are the guards this page has loaded: a link to an Entity it
+ * holds bare, or hidden by a `visible` of the server's own, is taken as shown,
+ * and the server decides.
+ */
+const asShown = (row: HeldRow, entity: EntityIdentity<string>): HeldRow => {
+  const hidden = (what: string) => `${what} may be a row hidden from this reader`
+  return {
+    field: key => {
+      const read = row.field(key)
+      return Held.match(read, {
+        onUnheld: () => read,
+        onHeld: value =>
+          (value === null || value === undefined) &&
+          Option.exists(Held.linkOf(entity, key), link => hidesRows(link.target().identity))
+            ? Held.unheld(hidden(`${entity.name}.${key}`))
+            : read,
+      })
+    },
+    follow: relation => shownRow(row.follow(relation), relation.target().identity),
+    pointing: (relation, pinned) => {
+      const { rows, missing } = row.pointing(relation, pinned)
+      return {
+        rows: rows.map(each => asShown(each, relation.owner)),
+        missing: Option.orElse(missing, () =>
+          hidesRows(relation.owner)
+            ? Option.some(hidden(`one pointing through ${relation.owner.name}.${relation.key}`))
+            : Option.none(),
+        ),
+      }
+    },
+  }
+}
+
+/** A row looked up, as its holder may take it: none only where none can be hidden. */
+const shownRow = (
+  found: Held<Option.Option<HeldRow>>,
+  entity: EntityIdentity<string>,
+): Held<Option.Option<HeldRow>> =>
+  Held.match(found, {
+    onUnheld: reason => Held.unheld<Option.Option<HeldRow>>(reason),
+    onHeld: Option.match({
+      onNone: () =>
+        hidesRows(entity)
+          ? Held.unheld<Option.Option<HeldRow>>(
+              `a row of ${entity.name} may be hidden from this reader`,
+            )
+          : Held.of(Option.none<HeldRow>()),
+      onSome: row => Held.of(Option.some(asShown(row, entity))),
+    }),
+  })
+
+/** A client's rows, each as it may take it. */
+const rowsShown = (rows: HeldRows): HeldRows => ({
+  row: (entity, id) => Option.map(rows.row(entity, id), row => asShown(row, entity.identity)),
+  rows: entity => rows.rows(entity).map(row => asShown(row, entity.identity)),
+  find: (entity, id) => shownRow(rows.find(entity, id), entity.identity),
+})
+
+/**
  * Whether a row a client holds meets `condition`, as metakit judges it:
  * `True` or `False` only where what the client cannot know cannot change
  * the answer, `Unknown` otherwise. A client cannot know a row guard over
  * the principal's fields, which it is not given, an inherited Read, a rule
  * over a row or field the holder lacks, or an operator only the server
- * runs. A row guard reads the holder's rows (`rows`) where it follows a path
+ * runs, nor whether a link shown as null, to an Entity whose rows may be
+ * hidden from it by a guard this page has loaded, is none (`asShown`). A row guard reads the holder's rows (`rows`) where it follows a path
  * from the viewer. A condition known to refuse does not hold, as in every
  * reader: it is `False`, carrying the refusal.
  */
@@ -369,7 +443,10 @@ export const judge = (
       each =>
         readsPrincipal(each.guard)
           ? open
-          : settleGuard(each, row, { rows, operators: Operators.kernel }),
+          : settleGuard(each, asShown(row, each.guard.entity.identity), {
+              rows: rowsShown(rows),
+              operators: Operators.kernel,
+            }),
       () => open,
     ),
     {},
@@ -396,6 +473,30 @@ export const unsetting = (condition: Condition, unset: ReadonlySet<string>): Con
     })
   return kept(condition)
 }
+
+/**
+ * Whether what `condition` says of `row` would tell its reader that a link they
+ * are shown as none leads to a row hidden from them: it reads one that could be
+ * either. Alike of a link that is none, or its absence would tell.
+ */
+export const tellsOfHidden = (condition: Condition, row: StoredRow): boolean =>
+  members(condition).some(member => row.unsure(member))
+
+/** `rule` without its `explain`: refused, it says that and no more. */
+export const unexplained = <Rule extends { readonly deny: Deny }>(rule: Rule): Rule => ({
+  ...rule,
+  deny: { _tag: 'Forbidden' },
+})
+
+/**
+ * How a rule that refuses `row` says so: without its `explain` where it read a
+ * link its writer is shown as none and could be a hidden row's, since the
+ * sentence would say what of the row they may not see decided it.
+ */
+export const saying = (
+  rule: { readonly condition: Condition; readonly deny: Deny },
+  row: StoredRow,
+): Deny => (tellsOfHidden(rule.condition, row) ? unexplained(rule) : rule).deny
 
 /** The members a condition reads: its row guards' fields, and each relation it follows. */
 export const members = (condition: Condition): ReadonlyArray<string> => {

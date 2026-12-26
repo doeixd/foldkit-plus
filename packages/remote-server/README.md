@@ -117,6 +117,44 @@ Key rules enforced by every Entity Source:
   `RemoteServer.memory`'s `readable`) so startup checks like
   `GuardServer.validate` can verify row-level rules.
 
+### A Source a guard can judge by
+
+`foldkit-guard` judges its rules over the row as it is stored, and not over what
+the reader is shown of it (a link to a row they may not see is shown as `null`).
+`source` of `foldkit-remote-drizzle` and `RemoteServer.memory` answer both. A
+Source you write yourself does so in three steps: say `judges: true`, read the
+members in `judged` beside `fields`, and answer them in `stored`:
+
+```ts
+import { StoredRow } from 'foldkit-remote-server'
+
+const JudgedProjectSource = RemoteServer.entity<Principal>(Project, {
+  judges: true,
+  read: ({ ids, fields, judged }) =>
+    Effect.succeed(
+      ids.flatMap(id => {
+        const row = rows.get(id) // select `fields` and `judged` in one query
+        if (row === undefined) return []
+        const values = Object.fromEntries(Object.entries(row).filter(([k]) => fields.includes(k)))
+        return [{ id, values, ...(judged && { stored: StoredRow.read(row, judged) }) }]
+      }),
+    ),
+})
+```
+
+- Make `stored` before you hide anything in the row, with each link as its ref
+  key (`'User:ada'`).
+- `StoredRow.read` keeps the members the row has. One that your query did not
+  select is unknown, and a rule that reads it refuses. If your store leaves a
+  member out where it is null, use `StoredRow.whole`, which takes it for null.
+- Name in its third argument each link you show as `null` where the linked rows
+  may be hidden from the reader, whether or not a link is stored. A refusal then
+  does not say which it was.
+- A writer of your own does the same in its `read`.
+
+`GuardServer.validate` and `GuardServer.writer` refuse a Source or a writer
+without `judges` where the server is made.
+
 Keep your Source queries tight by projecting only `fields` in your database or
 API call: the handler strips extra keys on return, and projecting at the data
 boundary avoids wasted work.
@@ -469,6 +507,7 @@ wrongly:
 | `ledger: true` (with `recorded`) | records each update and insert under its `operation` | an increment or computed write without `expect` |
 | `requires: true` | holds the row to `requires` | `GuardServer.writer` over cross-row rules |
 | `refuses(write)` | names store limits (such as fractional ints in Drizzle) | every write, checked before execution |
+| `judges: true` (with `read`) | answers the row as stored to a rule, as a [Source does](#a-source-a-guard-can-judge-by) | `GuardServer.writer` |
 
 A writer with a `read` (the row as a principal may see it, under the read
 rule its Source applies) answers through it: the patch is the written row as
@@ -477,8 +516,9 @@ in `deleted`, so the client takes it out of every list rather than placing
 it where the server would not list it. A writer may refuse with
 `RemoteServer.forbid`, as `foldkit-guard`'s `GuardServer.writer` does. Its
 `linked` answers a row's links as stored, whatever a reader may see of the
-rows they point at, so such a guard can tell a write that unlinks a hidden row
-from one that changes nothing; `foldkit-remote-drizzle`'s `writer` has both.
+rows they point at, and is asked only of a writer with no `read`, to name the
+rows its write moves. No access rule may stand on it: a rule is judged over what
+`read` answers in `stored`. `foldkit-remote-drizzle`'s `writer` has both.
 
 ### What an answer carries
 

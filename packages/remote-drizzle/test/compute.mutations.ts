@@ -180,8 +180,8 @@ export default [
   edit(
     'the guard judges the row before the computation',
     guard,
-    'const applied = Write.apply(before, context, { operators: computing })',
-    'const applied = { row: { ...before, ...context.values }, unknown: [] }',
+    'const applied = Write.apply(values, context, { operators: computing })',
+    'const applied = { row: { ...values, ...context.values }, unknown: [] }',
     guardTests,
   ),
   edit(

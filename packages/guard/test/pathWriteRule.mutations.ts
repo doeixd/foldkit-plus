@@ -34,7 +34,7 @@ export default [
   edit(
     'a write may change what its rule reads of its own row',
     server,
-    'if (read.some(changed)) {',
+    'if (read.some(key => !before.has(key) || !sameStored(before.get(key), after.get(key)))) {',
     'if (false) {',
   ),
   edit(

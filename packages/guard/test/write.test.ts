@@ -899,24 +899,11 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
       { id: 'id' },
     ),
   )
-  // A writer that cannot say what is stored: every link it sees as none may be hidden.
-  const { linked: _linked, ...unsure } = writer<Option.Option<User>>(Db.Todo)
-  const servers = {
-    exact: RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-      entities: [],
-      mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, writer(Db.Todo)))],
-    }),
-    unsure: RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-      entities: [],
-      mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, unsure))],
-    }),
-  }
-  const move = (
-    principal: Option.Option<User>,
-    id: string,
-    projectId: string | null,
-    served: keyof typeof servers = 'exact',
-  ) => {
+  const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
+    entities: [],
+    mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, writer(Db.Todo)))],
+  })
+  const move = (principal: Option.Option<User>, id: string, projectId: string | null) => {
     const sqlite = new DatabaseSync(':memory:')
     sqlite.exec(`
       create table projects (id text primary key);
@@ -925,7 +912,7 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
       insert into todos values ('t1', 'ada', 'Linked', null, 'p1'), ('t2', 'ada', 'Loose', null, null);
     `)
     return Effect.runPromise(
-      RemoteServer.handlers(servers[served], principal)
+      RemoteServer.handlers(server, principal)
         .FoldkitRemoteMutate({ requestId: 'r', mutation: 'MoveTodo', input: { id, projectId } })
         .pipe(Effect.result, Effect.provide(databaseLayer(drizzle({ client: sqlite })))),
     )
@@ -941,17 +928,11 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
     expect(await move(root, 't1', null)).toMatchObject({ _tag: 'Success' })
   })
 
-  it('unlinks wherever it sees none, when the writer cannot say what is stored', async () => {
-    expect(await move(ed, 't1', null, 'unsure')).toMatchObject({
-      _tag: 'Failure',
-      failure: { _tag: 'Forbidden' },
-    })
-    // Refused though nothing was linked: it cannot tell.
-    expect(await move(ed, 't2', null, 'unsure')).toMatchObject({
-      _tag: 'Failure',
-      failure: { _tag: 'Forbidden' },
-    })
-    expect(await move(root, 't1', null, 'unsure')).toMatchObject({ _tag: 'Success' })
+  it('is not made over a writer that does not say what is stored', () => {
+    const { judges: _judges, ...unsaid } = writer<Option.Option<User>>(Db.Todo)
+    expect(() => GuardServer.writer(Todo, Policy, unsaid)).toThrow(
+      /does not read the row as stored/,
+    )
   })
 })
 

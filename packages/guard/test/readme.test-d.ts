@@ -5,6 +5,7 @@
  * a request's body and principal, the client application, and the Sync
  * document's contract, journal and `changesOf`.
  */
+import { StoredRow } from 'foldkit-remote-server'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { Entity, Expr, type Selected } from 'foldkit-entity'
@@ -55,7 +56,7 @@ Effect.runSync(
   Policy.decide(G.isOwner, {
     principal: Option.some({ id: 'ada', role: 'member', projectIds: [] }),
     interaction: 'Read',
-    row: { id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' },
+    row: StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' }),
   }),
 ) // true
 
@@ -108,7 +109,7 @@ const readable = Effect.runSync(Policy.readable(Todo, ada))
 // isAdmin was false, so: isOwner or inProject, over each row
 
 const t1 = { id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' }
-Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators)
+Condition.holds(readable, StoredRow.of(t1), Policy.inputOf(ada), () => false, Policy.operators)
 // true
 
 // ## Serving reads

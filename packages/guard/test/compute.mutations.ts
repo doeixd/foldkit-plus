@@ -72,8 +72,8 @@ export default [
     edits: [
       {
         file: '../src/serverMembers.ts',
-        find: 'applied.unknown.length === 0 ? Effect.succeed(applied.row) : unworkable',
-        replace: 'Effect.succeed(applied.row)',
+        find: 'unknown.length === 0 ? Effect.succeed(left) : unworkable',
+        replace: 'Effect.succeed(left)',
       },
     ],
     tests: ['packages/guard/test/compute.test.ts'],
@@ -107,7 +107,7 @@ export default [
     edits: [
       {
         file: '../src/serverMembers.ts',
-        find: '({ rule, key }) => require([rule], { ...after, [key]: before[key] }, principal),',
+        find: '({ rule, key }) => require([rule], after.withFrom(before, key), principal),',
         replace: '({ rule }) => require([rule], after, principal),',
       },
     ],

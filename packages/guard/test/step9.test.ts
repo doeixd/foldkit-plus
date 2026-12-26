@@ -13,6 +13,7 @@ import { Laws } from 'foldkit-entity/laws'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer, type MemoryStore } from 'foldkit-remote-server'
 import { Expr as MetaExpr, Verdict } from '@doeixd/metakit'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardCheck } from '../src/check.js'
 import { Condition, Guards, type RuleFor } from '../src/index.js'
@@ -86,7 +87,13 @@ describe('a refusal inside a guard', () => {
   it.each(refusing)('of $what refuses the rule beside a guard that allows', ({ guard, values }) => {
     const condition = conditionOf({ Update: [G.isOwner, guard] })
     const holds = (over: Readonly<Record<string, unknown>>) =>
-      Condition.holds(condition, over, Policy.inputOf(ada), () => false, Policy.operators)
+      Condition.holds(
+        condition,
+        StoredRow.of(over),
+        Policy.inputOf(ada),
+        () => false,
+        Policy.operators,
+      )
     expect(holds(row)).toBe(true)
     expect(holds(values)).toBe(false)
   })
@@ -96,7 +103,7 @@ describe('a refusal inside a guard', () => {
     ({ guard, values }) => {
       const condition = conditionOf({ Update: [G.inOpenTeam, Guards.all(G.isOwner, guard)] })
       const left = (over: Readonly<Record<string, unknown>>) =>
-        Condition.residual(condition, over, Policy.inputOf(ada), Policy.operators)
+        Condition.residual(condition, StoredRow.of(over), Policy.inputOf(ada), Policy.operators)
       expect(left(row)).toBe(Condition.always)
       expect(left(values)).toBe(Condition.never)
     },
@@ -104,10 +111,14 @@ describe('a refusal inside a guard', () => {
 
   it.each(refusing)('of $what is a no from Policy.decide, not a crash', ({ guard, values }) => {
     expect(
-      Effect.runSync(Policy.decide(guard, { principal: ada, interaction: 'Update', row })),
+      Effect.runSync(
+        Policy.decide(guard, { principal: ada, interaction: 'Update', row: StoredRow.of(row) }),
+      ),
     ).toBe(true)
     expect(
-      Effect.runSync(Policy.decide(guard, { principal: ada, interaction: 'Update', row: values })),
+      Effect.runSync(
+        Policy.decide(guard, { principal: ada, interaction: 'Update', row: StoredRow.of(values) }),
+      ),
     ).toBe(false)
   })
 
@@ -115,7 +126,7 @@ describe('a refusal inside a guard', () => {
     const holds = (update: ReadonlyArray<ItemRule>) =>
       Condition.holds(
         conditionOf({ Update: update }),
-        row,
+        StoredRow.of(row),
         Policy.inputOf(ada),
         () => false,
         Policy.operators,
@@ -129,7 +140,7 @@ describe('a refusal inside a guard', () => {
     const holds = (team: string) =>
       Condition.holds(
         conditionOf({ Update: [G.inTeam] }),
-        { ...row, team },
+        StoredRow.of({ ...row, team }),
         Policy.inputOf(ada),
         () => false,
         Policy.operators,
@@ -140,7 +151,9 @@ describe('a refusal inside a guard', () => {
 
   it('leaves a visitor out of a rule over the principal, even one a visitor’s nothing meets', () => {
     const ask = (principal: Option.Option<User>) =>
-      Effect.runSync(Policy.decide(G.anonymous, { principal, interaction: 'Update', row }))
+      Effect.runSync(
+        Policy.decide(G.anonymous, { principal, interaction: 'Update', row: StoredRow.of(row) }),
+      )
     expect(ask(Option.none())).toBe(false)
   })
 
@@ -156,14 +169,20 @@ describe('a refusal inside a guard', () => {
             'Update',
           ),
         ).condition,
-        row,
+        StoredRow.of(row),
         Policy.inputOf(nul),
         () => false,
         Policy.operators,
       ),
     ).toBe(false)
     expect(
-      Condition.holds(condition, row, Policy.inputOf(ada), () => false, Policy.operators),
+      Condition.holds(
+        condition,
+        StoredRow.of(row),
+        Policy.inputOf(ada),
+        () => false,
+        Policy.operators,
+      ),
     ).toBe(true)
   })
 })
@@ -173,12 +192,16 @@ describe('a principal’s field no reader agrees on', () => {
 
   it('refuses a rule whose guard reading it is kept for the statement, beside one that allows', () => {
     const condition = conditionOf({ Update: [G.titled, G.ownerInOpenTeam] })
-    expect(Condition.residual(condition, row, Policy.inputOf(ada), Policy.operators)).toBe(
-      Condition.always,
-    )
+    expect(
+      Condition.residual(condition, StoredRow.of(row), Policy.inputOf(ada), Policy.operators),
+    ).toBe(Condition.always)
     // Kept, the guard would reach the statement only to be refused when it is compiled.
-    expect(Condition.residual(condition, row, nul, Policy.operators)).toBe(Condition.never)
-    expect(Condition.holds(condition, row, nul, () => false, Policy.operators)).toBe(false)
+    expect(Condition.residual(condition, StoredRow.of(row), nul, Policy.operators)).toBe(
+      Condition.never,
+    )
+    expect(Condition.holds(condition, StoredRow.of(row), nul, () => false, Policy.operators)).toBe(
+      false,
+    )
   })
 
   const Ranked = Guards.declare(
@@ -202,7 +225,7 @@ describe('a principal’s field no reader agrees on', () => {
       const holds = (principal: typeof asker) =>
         Condition.holds(
           Effect.runSync(RankedPolicy.writable(ruled, principal, 'Update')).condition,
-          row,
+          StoredRow.of(row),
           RankedPolicy.inputOf(principal),
           () => false,
           RankedPolicy.operators,

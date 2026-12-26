@@ -69,7 +69,7 @@ export default [
     edits: [
       {
         file,
-        find: 'Condition.holds(condition, record.values, input, () => false, policy.operators)',
+        find: 'Condition.holds(condition, stored, input, () => false, policy.operators)',
         replace: 'true',
       },
     ],
@@ -243,8 +243,8 @@ export default [
     edits: [
       {
         file,
-        find: '        onSome: plan => [...new Set([...fields, ...plan.fields])],',
-        replace: '        onSome: () => fields,',
+        find: 'Option.match(may, { onNone: () => [], onSome: ({ judged }) => judged })',
+        replace: '[]',
       },
     ],
     tests,
@@ -254,8 +254,8 @@ export default [
     edits: [
       {
         file,
-        find: "        fields: [...new Set(['id', ...[...dependencies.values()].flat()])],",
-        replace: '        fields: [...new Set([...dependencies.values()].flat())],',
+        find: "onSome: () => [...new Set(['id', ...fields])],",
+        replace: 'onSome: () => fields,',
       },
     ],
     tests: ['packages/guard/test/drizzle.test.ts'],

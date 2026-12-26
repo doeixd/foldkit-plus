@@ -66,9 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: '      writer.read !== undefined\n        ? writer.read({ id, fields: pointers, principal })',
-        replace:
-          '      writer.read === undefined\n        ? writer.read!({ id, fields: pointers, principal })',
+        find: '      writer.read !== undefined\n        ? Effect.map(',
+        replace: '      writer.linked === undefined\n        ? Effect.map(',
       },
     ],
     tests,

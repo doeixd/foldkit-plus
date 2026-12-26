@@ -16,10 +16,10 @@
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { AnyEntity } from 'foldkit-entity'
-import type { EntitySource } from 'foldkit-remote-server'
+import type { EntitySource, StoredRow } from 'foldkit-remote-server'
 import type { AuthorizeDecision, Operation } from 'foldkit-sync'
 import { enforced, isAnyone, reachingRules, restricts, surfaceOf, type Deny } from './attach.js'
-import { Condition } from './condition.js'
+import { Condition, saying } from './condition.js'
 import type { Policy, PrincipalGuard } from './index.js'
 
 /** One cell's change, as `foldkit-sync/entity`'s `Change` carries it. */
@@ -45,14 +45,15 @@ const refusal = (deny: Deny): AuthorizeDecision =>
     Redact: () => false,
   })
 
-/** The first rule of `rules` that does not hold over `values`, as the decision it makes. */
-const first = (
-  rules: ReadonlyArray<{ readonly condition: Condition; readonly deny: Deny }>,
+/** The first rule of `rules` that does not hold, as the decision it makes: `says` is its refusal. */
+const first = <Rule extends { readonly condition: Condition; readonly deny: Deny }>(
+  rules: ReadonlyArray<Rule>,
   holds: (condition: Condition) => boolean,
+  says: (rule: Rule) => Deny = ({ deny }) => deny,
 ): AuthorizeDecision =>
   Option.match(Option.fromUndefinedOr(rules.find(({ condition }) => !holds(condition))), {
     onNone: () => true,
-    onSome: ({ deny }) => refusal(deny),
+    onSome: rule => refusal(says(rule)),
   })
 
 const isNever = (condition: Condition) => condition === Condition.never
@@ -239,37 +240,39 @@ export const admit = <User, R>(
       'Update',
     )
     const input = policy.inputOf(principal)
-    const fields = [
-      ...new Set([
-        'id',
-        ...[row, ...members].flatMap(({ condition }) => Condition.members(condition)),
-      ]),
+    const judged = [
+      ...new Set([row, ...members].flatMap(({ condition }) => Condition.members(condition))),
     ]
-    const holdsOver = (values: Readonly<Record<string, unknown>>) => (condition: Condition) =>
-      Condition.holds(condition, values, input, () => false, policy.operators)
+    const decided = (
+      rules: ReadonlyArray<{ readonly condition: Condition; readonly deny: Deny }>,
+      stored: StoredRow,
+    ) =>
+      first(
+        rules,
+        condition => Condition.holds(condition, stored, input, () => false, policy.operators),
+        rule => saying(rule, stored),
+      )
     // Every edit to one row is judged together: two may each keep it in reach, and both not.
     const byRow = new Map<string, Record<string, unknown>>()
     for (const { id, member, value } of encoded.value) {
       byRow.set(id, { ...byRow.get(id), [member]: value })
     }
     for (const [id, edits] of byRow) {
-      const records = yield* source.read({ ids: [id], fields, principal })
-      const current = Option.fromUndefinedOr(records.find(record => record.id === id)?.values)
+      const records = yield* source.read({ ids: [id], fields: ['id'], judged, principal })
+      // None too where the source says nothing of the row as stored: no rule can be judged.
+      const current = Option.fromUndefinedOr(records.find(record => record.id === id)?.stored)
       if (Option.isNone(current)) return refusal(row.deny)
       const changed = members.filter(({ member }) => Object.hasOwn(edits, member))
-      const before = first([row, ...changed], holdsOver(current.value))
+      const before = decided([row, ...changed], current.value)
       if (before !== true) return before
-      const after = { ...current.value, ...edits }
-      const moved = first([row], holdsOver(after))
+      const after = current.value.with(edits)
+      const moved = decided([row], after)
       if (moved !== true) return moved
       // Each member's rule also over the row they leave with its own edit undone: over the
       // row before alone, two edits could set together what each alone may not; over the
       // whole row after, "only while a draft" would refuse leaving the draft.
       for (const rule of changed) {
-        const given = first(
-          [rule],
-          holdsOver({ ...after, [rule.member]: current.value[rule.member] }),
-        )
+        const given = decided([rule], after.withFrom(current.value, rule.member))
         if (given !== true) return given
       }
     }

@@ -23,6 +23,7 @@ import {
   type Row,
 } from 'foldkit-entity'
 import { entityKey, refParts } from 'foldkit-remote'
+import { StoredRow } from './storedRow.js'
 import {
   DeleteOutcome,
   RemoteInvalid,
@@ -335,8 +336,15 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
       }),
     ],
     // Every row is the writer's to read; the answer names its id, as a source's read does.
-    read: ({ id, fields }) =>
-      Effect.succeed(Option.map(stored(id), row => picked(row, ['id', ...fields]))),
+    read: ({ id, fields, judged }) =>
+      Effect.succeed(
+        Option.map(stored(id), row => ({
+          id,
+          values: picked(row, ['id', ...fields]),
+          ...(judged === undefined ? {} : { stored: StoredRow.whole(row, judged) }),
+        })),
+      ),
+    judges: true,
     update: ({ entity: of, id, values, increments, assignments, links, expect, when, ensures }) =>
       Effect.gen(function* () {
         const declared = yield* writtenEntity({ entity: of, id }, entity.name)

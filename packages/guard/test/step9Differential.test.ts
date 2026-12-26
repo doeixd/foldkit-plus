@@ -26,6 +26,7 @@ import { Entity, Expr, Held, Relation, type AnyEntity } from 'foldkit-entity'
 import { bind } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
 import { Verdict } from '@doeixd/metakit'
+import { StoredRow } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Condition, Guards } from '../src/index.js'
@@ -209,7 +210,7 @@ const inMemory = (Ruled: AnyEntity, principal: Option.Option<Principal>) => {
     .filter(doc =>
       Condition.holds(
         condition,
-        { ...doc, author: `User:${doc.author}` },
+        StoredRow.of({ ...doc, author: `User:${doc.author}` }),
         Policy.inputOf(principal),
         () => false,
         Policy.operators,

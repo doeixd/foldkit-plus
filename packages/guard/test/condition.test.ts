@@ -5,6 +5,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Operators, Relation, type AnyEntity } from 'foldkit-entity'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
@@ -79,7 +80,13 @@ const rowsFor = (user: Option.Option<User>, entity = Todo) => {
   const condition = readable(entity, user)
   return [own, shared, other]
     .filter(row =>
-      Condition.holds(condition, row, Policy.inputOf(user), () => false, Policy.operators),
+      Condition.holds(
+        condition,
+        StoredRow.of(row),
+        Policy.inputOf(user),
+        () => false,
+        Policy.operators,
+      ),
     )
     .map(row => row.id)
 }
@@ -92,7 +99,7 @@ describe('a row its rules cannot judge', () => {
     expect(
       Condition.holds(
         readable(Todo, user),
-        row,
+        StoredRow.of(row),
         Policy.inputOf(user),
         () => false,
         Policy.operators,
@@ -171,7 +178,7 @@ describe('Policy.readable', () => {
         .filter(row =>
           Condition.holds(
             condition,
-            row,
+            StoredRow.of(row),
             Opened.inputOf(Option.none()),
             () => false,
             Opened.operators,
@@ -181,7 +188,11 @@ describe('Policy.readable', () => {
     ).toEqual(['t2', 't3'])
     const decided = (row: typeof own) =>
       Effect.runSync(
-        Opened.decide(Open.isShared, { principal: Option.none(), interaction: 'Read', row }),
+        Opened.decide(Open.isShared, {
+          principal: Option.none(),
+          interaction: 'Read',
+          row: StoredRow.of(row),
+        }),
       )
     expect([decided(own), decided(shared)]).toEqual([false, true])
   })
@@ -194,7 +205,7 @@ describe('Policy.readable', () => {
     const followed: Array<string> = []
     const holds = Condition.holds(
       condition,
-      own,
+      StoredRow.of(own),
       {},
       relation => {
         followed.push(relation)
@@ -237,7 +248,7 @@ describe('Condition.unsetting', () => {
     const holds = (condition: Condition) =>
       Condition.holds(
         Condition.unsetting(condition, unset),
-        { ownerId: 'ada' },
+        StoredRow.of({ ownerId: 'ada' }),
         { 'principal.id': 'ada' },
         () => true,
         Operators.kernel,
@@ -271,8 +282,12 @@ describe('Policy.readMembers', () => {
     const [email, notes] = members
     const input = Policy.inputOf(Option.some(ada))
     const { operators } = Policy
-    expect(Condition.holds(email!.condition, own, input, () => false, operators)).toBe(true)
-    expect(Condition.holds(email!.condition, shared, input, () => false, operators)).toBe(false)
+    expect(
+      Condition.holds(email!.condition, StoredRow.of(own), input, () => false, operators),
+    ).toBe(true)
+    expect(
+      Condition.holds(email!.condition, StoredRow.of(shared), input, () => false, operators),
+    ).toBe(false)
     expect(notes!.condition).toBe(Condition.never)
   })
 })
@@ -303,7 +318,7 @@ describe('write rules', () => {
   const holds = (condition: Condition, user: User, row: Readonly<Record<string, unknown>>) =>
     Condition.holds(
       condition,
-      row,
+      StoredRow.of(row),
       Telling.inputOf(Option.some(user)),
       () => false,
       Telling.operators,

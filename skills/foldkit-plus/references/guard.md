@@ -103,6 +103,11 @@ export const Todo = TodoFields.pipe(
   `Effect<Decision>`; a visitor is `Option.none()` and passes no row guard that
   reads the principal (one over the row alone, such as `published = true`,
   holds for anyone).
+  Every rule is judged over the row as stored (`StoredRow` of
+  `foldkit-remote-server`), never over what its reader is shown, where a link to
+  a hidden row is `null`. A Source or writer of your own says `judges: true` and
+  answers `stored: StoredRow.read(row, judged)` from the same query, or it is
+  refused where the server is made.
   `Decision` is `boolean | { allowed: false; reason }`. `G.inputOf(user)` is
   the principal's fields as query inputs, encoded.
 

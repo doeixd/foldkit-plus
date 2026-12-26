@@ -14,6 +14,7 @@ import { Mutation } from 'foldkit-remote'
 import { bind, databaseLayer, source, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
 import { DocumentId, localSequence, opId, replicaId, sequence, type Operation } from 'foldkit-sync'
+import { StoredRow } from 'foldkit-remote-server'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Condition } from '../src/condition.js'
 import { GuardDrizzle } from '../src/drizzle.js'
@@ -121,7 +122,13 @@ describe('the fixtures', () => {
       expect(
         Condition.holds(
           condition,
-          { id: 'n1', orgId: 'acme', title: 'Plans', author: 'Member:ada', team: 'Team:t1' },
+          StoredRow.of({
+            id: 'n1',
+            orgId: 'acme',
+            title: 'Plans',
+            author: 'Member:ada',
+            team: 'Team:t1',
+          }),
           Policy.inputOf(as('ada')),
           () => false,
           Policy.operators,

@@ -15,6 +15,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardPolicy } from 'foldkit-guard/policy'
+import { StoredRow } from 'foldkit-remote-server'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
 const NoteFields = Entity.define(
@@ -40,7 +41,7 @@ Effect.runSync(
   Policy.decide(G.isAuthor, {
     principal: Option.some({ id: 'ada', role: 'member' }),
     interaction: 'Read',
-    row: { id: 'n1', authorId: 'ada', title: 'Draft' },
+    row: StoredRow.of({ id: 'n1', authorId: 'ada', title: 'Draft' }),
   }),
 ) // true
 ```
@@ -55,6 +56,7 @@ Here is what each part does:
 - **`guard.row(NoteFields, user => ...)`** builds a frozen expression tree (`Expr`) instead of a runtime callback. At declaration time `user.id` is an input placeholder (not a real user), so both SQL compilers and in-memory evaluators can inspect `Expr.eq(...)`.
 - **`Policy`** is the executable server half. `GuardPolicy.implement(G, bodies)` (from `foldkit-guard/policy`) requires a body for every principal guard (receiving `Option<User>`, none for visitors) and rejects missing or extra keys in TypeScript.
 - **`Policy.decide`** tests one guard against a principal, an action name (`'Read'`, `'Create'`, `'Update'`, `'Delete'`, or a custom name), and an optional row.
+- **`StoredRow.of`** says that you hold the row as your database does. A rule is judged over that and never over what a user is shown, where a link to a row they may not see is `null`.
 
 ## How a request is decided in two steps
 

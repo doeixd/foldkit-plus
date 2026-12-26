@@ -66,6 +66,7 @@ import {
   DeleteOutcome,
   RemoteServer,
   RemoteServerError,
+  StoredRow,
   writtenEntity,
   type RemoteInvalid,
   RowRequirement,
@@ -660,6 +661,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   )
   return {
     entity: binding.name,
+    judges: true,
     fields: new Set(Object.keys(binding.fields)),
     ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),
@@ -673,9 +675,16 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           })
         }
         if (context.ids.length === 0) return []
-        if (!projectsAny(binding, context.fields)) return []
+        // What a rule is judged over is a column of the row or a link it holds: a member
+        // that is neither (a list, a count) is left out, and so unknown to the rule.
+        const judged = (context.judged ?? []).filter(
+          member =>
+            Object.hasOwn(binding.columns, member) ||
+            pick(binding.relations, member)?.kind === 'one',
+        )
+        if (!projectsAny(binding, [...context.fields, ...judged])) return []
         const database = yield* DrizzleDatabase
-        const columns = selectColumns(binding, context.fields)
+        const columns = selectColumns(binding, [...context.fields, ...judged])
         // Under a name no field has, so a revision not asked for is never sent as a value.
         if (revisionColumn !== undefined) columns[REVISION_ALIAS] = revisionColumn
         for (const field of context.fields) {
@@ -694,7 +703,14 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ),
         })
 
-        for (const field of context.fields) {
+        // The rows as stored, before a link to a row this principal may not see is hidden below.
+        const stored =
+          context.judged === undefined
+            ? undefined
+            : rows.map(row => relationRefs(binding, judged, row))
+        const unsure = rows.map((): Array<string> => [])
+
+        for (const field of new Set([...context.fields, ...judged])) {
           const relation = binding.relations[field]
           if (relation === undefined) continue
 
@@ -728,13 +744,14 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       { where: and(among(idColumn(relation.entity), held), targetVisible) },
                     )).map(target => String(target.id)),
                   )
-            for (const row of rows) {
+            rows.forEach((row, index) => {
               const id = row[field]
               row[field] =
                 id === null || id === undefined || seen?.has(String(id)) === false
                   ? null
                   : Entity.refKey({ entity: relation.entity.name, id: String(id) })
-            }
+              if (row[field] === null && targetVisible !== undefined) unsure[index]!.push(field)
+            })
             continue
           }
 
@@ -988,12 +1005,18 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             })
         }
 
-        const records = rows.map(row => {
+        const shown = new Set(['id', ...context.fields])
+        const unshown = judged.filter(member => !shown.has(member))
+        const records = rows.map((row, index) => {
           const revision = row[REVISION_ALIAS]
+          for (const member of unshown) delete row[member]
           return {
             id: String(row.id),
             values: row,
             ...(typeof revision === 'number' ? { revision } : {}),
+            ...(stored === undefined
+              ? {}
+              : { stored: StoredRow.read(stored[index]!, judged, unsure[index]) }),
           }
         })
         return RemoteServer.inOrder(context.ids, records)
@@ -3722,9 +3745,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     ...(binding.visible === undefined
       ? {}
       : {
-          read: ({ id, fields, principal }) =>
-            Effect.map(readable.read({ ids: [id], fields: [...fields], principal }), records =>
-              Option.fromUndefinedOr(records.find(record => record.id === id)?.values),
+          judges: true as const,
+          read: ({ id, fields, judged, principal }) =>
+            Effect.map(readable.read({ ids: [id], fields, judged, principal }), records =>
+              Option.fromUndefinedOr(records.find(record => record.id === id)),
             ),
         }),
   }

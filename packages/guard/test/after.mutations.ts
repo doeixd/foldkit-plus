@@ -7,7 +7,7 @@ const tests = ['packages/guard/test/after.test.ts']
 const syncTests = ['packages/guard/test/sync.test.ts']
 const file = '../src/serverMembers.ts'
 const sync = '../src/syncMembers.ts'
-const undone = '({ rule, key }) => require([rule], { ...after, [key]: before[key] }, principal),'
+const undone = '({ rule, key }) => require([rule], after.withFrom(before, key), principal),'
 
 export default [
   {
@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: 'holdsOver({ ...after, [rule.member]: current.value[rule.member] }),',
-        replace: 'holdsOver(after),',
+        find: 'decided([rule], after.withFrom(current.value, rule.member))',
+        replace: 'decided([rule], after)',
       },
     ],
     tests: syncTests,

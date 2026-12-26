@@ -115,6 +115,7 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
+import { StoredRow } from './storedRow.js'
 import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
 export type { Asked, Disclosed, QueryAsks } from './asks.js'
@@ -250,11 +251,24 @@ export interface EntityRecord {
    * client never lets a lower revision over a higher one it holds.
    */
   readonly revision?: number | undefined
+  /**
+   * The row as its store holds it, for the members the read was asked to judge
+   * by (`EntitySourceContext.judged`), read together with `values`. It is for a
+   * rule, and no part of an answer.
+   */
+  readonly stored?: StoredRow | undefined
 }
 
 export interface EntitySourceContext<P> {
   readonly ids: readonly string[]
   readonly fields: readonly string[]
+  /**
+   * The members a rule will be judged over, answered in `EntityRecord.stored`
+   * whatever `principal` may see of them: read in the statement that reads
+   * `fields`, or the row judged would be another than the row shown. One that is
+   * not among `fields` is not in `values`.
+   */
+  readonly judged?: readonly string[] | undefined
   /** A pagination window per requested relation field. */
   readonly windows?: Readonly<Record<string, QueryWindow>> | undefined
   readonly principal: P
@@ -269,6 +283,12 @@ export interface EntitySourceContext<P> {
 
 export interface EntitySource<P, R = never> {
   readonly entity: string
+  /**
+   * Whether `read` answers `EntityRecord.stored` where it is asked to judge by
+   * some members. A guard's rules are judged over nothing else, so it refuses to
+   * be set up over a source without it.
+   */
+  readonly judges?: true | undefined
   /** The fields the entity declares; a request for any other never reaches `read`. */
   readonly fields?: ReadonlySet<string> | undefined
   /** The rows of `ids` it finds, in any order: the server answers them in the order asked. */
@@ -325,8 +345,10 @@ export interface EntitySource<P, R = never> {
 
 /** What `EntitySource.filter` decides for one read. */
 export interface ReadPlan {
-  /** The fields to read: those allowed, and any the decision itself needs. */
+  /** The fields to read, to be shown: those allowed. */
   readonly fields: readonly string[]
+  /** The members the decision itself is made by, which `apply` finds in `EntityRecord.stored`. */
+  readonly judged?: readonly string[] | undefined
   /** One record as the principal sees it: a member dropped, or its value replaced. */
   readonly apply: (record: EntityRecord) => EntityRecord
   /**
@@ -448,14 +470,17 @@ const readFiltered = <P, R>(
   principal: P,
   ids: ReadonlyArray<string>,
   fields: readonly string[],
-  read: (
-    fields: readonly string[],
-  ) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>,
+  read: (asked: {
+    readonly fields: readonly string[]
+    readonly judged?: readonly string[] | undefined
+  }) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>,
 ): Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R> =>
   (source.filter === undefined
-    ? read(fields)
+    ? read({ fields })
     : Effect.flatMap(source.filter(principal, fields), plan =>
-        Effect.map(read(plan.fields), records => records.map(plan.apply)),
+        Effect.map(read({ fields: plan.fields, judged: plan.judged }), records =>
+          records.map(plan.apply),
+        ),
       )
   ).pipe(Effect.map(records => inOrder(ids, records)))
 
@@ -472,8 +497,8 @@ const readAs = <P, R>(
   const { ids, principal, viewer } = context
   const allowed = allowedFields(source, principal, context.fields)
   if (allowed.length === 0) return Effect.succeed(Option.none())
-  return readFiltered(source, principal, ids, allowed, fields =>
-    source.read({ ids, fields, principal, viewer, ...windowsOf(context.windows, allowed) }),
+  return readFiltered(source, principal, ids, allowed, asked =>
+    source.read({ ids, ...asked, principal, viewer, ...windowsOf(context.windows, allowed) }),
   ).pipe(
     Effect.map(records =>
       Option.some(
@@ -892,13 +917,16 @@ export interface EntityWriter<P, R = never> {
   readonly read?: (context: {
     readonly id: string
     readonly fields: ReadonlyArray<string>
+    /** The members a rule will be judged over: see `EntitySourceContext.judged`. */
+    readonly judged?: ReadonlyArray<string> | undefined
     readonly principal: P
-  }) => Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R>
+  }) => Effect.Effect<Option.Option<EntityRecord>, RemoteServerError, R>
+  /** Whether `read` answers `EntityRecord.stored`: see `EntitySource.judges`. */
+  readonly judges?: true | undefined
   /**
    * Each of `relations`' links as stored, by ref key (`'Project:p1'`) or
-   * `null`, whatever a reader may see of the row it points at; none when there
-   * is no such row. A guard reads it to tell a write that unlinks a row hidden
-   * from its writer from one that changes nothing.
+   * `null`; none when there is no such row. Read of a writer that has no `read`,
+   * and so no rule of who may see the row, to name the rows its write moves.
    */
   readonly linked?: (context: {
     readonly id: string
@@ -2000,7 +2028,14 @@ export type MemoryConfig<P> = {
 export type MemoryAnswering<P> = undefined extends P ? unknown : { readonly principal: P }
 
 /** Whether a stored row of `entity` may be read, given its whole stored values. */
-export type MemoryReadable = (entity: string, row: Readonly<Record<string, unknown>>) => boolean
+export interface MemoryReadable {
+  (entity: string, row: Readonly<Record<string, unknown>>): boolean
+  /**
+   * Whether every row of `entity` may be read, known without asking of each: a
+   * link shown as none is then none. Not said, it may be a hidden row's.
+   */
+  readonly everyRowOf?: ((entity: string) => boolean) | undefined
+}
 
 /** Where a cursor falls among ordered items: before `index`, or at it when `exact`. */
 interface Position {
@@ -2201,6 +2236,20 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
       ),
     ]),
   )
+  /** The Entity each link of an Entity's leads to, by the link's key. */
+  const linkTargets = new Map(
+    [...config.domain.registry.entities].map(([name, descriptor]) => [
+      name,
+      new Map(
+        Object.entries(descriptor.fields as Readonly<Record<string, Schema.Top>>).flatMap(
+          ([field, schema]) => {
+            const shape = relationShape(schema)
+            return shape?.kind === 'one' ? [[field, shape.entity] as const] : []
+          },
+        ),
+      ),
+    ]),
+  )
   const refsShown = (readable: MemoryReadable, entity: string, field: string, value: unknown) => {
     if (readable === everyRow || relationsOf.get(entity)?.has(field) !== true) return value
     const shown = (ref: unknown) => {
@@ -2212,6 +2261,23 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
     if (Array.isArray(value)) return value.filter(shown)
     return shown(value) ? value : null
   }
+  /** The links of `row` among `members` that are shown as none, and may lead to a hidden row. */
+  const unsureOf = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    members: ReadonlyArray<string>,
+  ) =>
+    readable === everyRow
+      ? []
+      : members.filter(member => {
+          const target = linkTargets.get(entity)?.get(member)
+          return (
+            target !== undefined &&
+            readable.everyRowOf?.(target) !== true &&
+            (refsShown(readable, entity, member, row[member]) ?? null) === null
+          )
+        })
   /** `row` as its reader is shown it: a query's body reads the links a read answers. */
   const rowShown = (readable: MemoryReadable, entity: string, row: Row): Row =>
     readable === everyRow || !relationsOf.has(entity)
@@ -2240,7 +2306,8 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
         ...(Object.hasOwn(authorize, name) ? { authorize: authorize[name]! } : {}),
         ...(Object.hasOwn(filter, name) ? { filter: filter[name]! } : {}),
         ...(Object.hasOwn(shared, name) ? { shared: shared[name]! } : {}),
-        read: ({ ids, fields, windows, principal }) =>
+        judges: true,
+        read: ({ ids, fields, judged, windows, principal }) =>
           Effect.flatMap(readableFor(principal), readable =>
             Effect.try({
               try: () =>
@@ -2264,7 +2331,21 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                         : [],
                     ),
                   )
-                  return [{ id, values }]
+                  return [
+                    {
+                      id,
+                      values,
+                      ...(judged === undefined
+                        ? {}
+                        : {
+                            stored: StoredRow.whole(
+                              row,
+                              judged,
+                              unsureOf(readable, name, row, judged),
+                            ),
+                          }),
+                    },
+                  ]
                 }),
               // What threw (a `readable`, a derived member) may say anything: it is reported, not sent.
               catch: cause =>
@@ -2738,6 +2819,8 @@ export const RemoteServer = {
       readonly filter?: EntitySource<P, R>['filter']
       /** See `EntitySource.shared`: each must be a member the source serves. */
       readonly shared?: ReadonlyArray<string> | undefined
+      /** See `EntitySource.judges`: `read` answers the row as stored where it is asked to judge. */
+      readonly judges?: true | undefined
       /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
       readonly asks?: EntitySource<P, R>['asks']
     },
@@ -2760,6 +2843,7 @@ export const RemoteServer = {
       ...(options.authorize === undefined ? {} : { authorize: options.authorize }),
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
+      ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
     }
@@ -3262,7 +3346,10 @@ export const RemoteServer = {
       principal: P,
     ): Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R> =>
       writer.read !== undefined
-        ? writer.read({ id, fields: pointers, principal })
+        ? Effect.map(
+            writer.read({ id, fields: pointers, principal }),
+            Option.map(({ values }) => values),
+          )
         : writer.linked !== undefined
           ? writer.linked({ id, relations: pointers })
           : Effect.succeed(Option.none())
@@ -3447,7 +3534,10 @@ export const RemoteServer = {
           const shown =
             read === undefined
               ? Effect.succeed(Option.some(values))
-              : read({ id: bound.id, fields: Object.keys(values), principal })
+              : Effect.map(
+                  read({ id: bound.id, fields: Object.keys(values), principal }),
+                  Option.map(record => record.values),
+                )
           return Effect.map(
             shown,
             Option.match({
@@ -3968,13 +4058,13 @@ export const RemoteServer = {
           if (allowed.length === 0) continue
 
           const windows = windowsOf(slice.windows, allowed)
-          const records = yield* readFiltered(source, principal, idList, allowed, fields =>
+          const records = yield* readFiltered(source, principal, idList, allowed, asked =>
             Effect.map(
               Effect.forEach(
                 Array.from({ length: Math.ceil(idList.length / maxIds) }, (_, chunk) =>
                   idList.slice(chunk * maxIds, (chunk + 1) * maxIds),
                 ),
-                chunk => source.read({ ids: chunk, fields, principal, viewer, ...windows }),
+                chunk => source.read({ ids: chunk, ...asked, principal, viewer, ...windows }),
               ),
               chunks => chunks.flat(),
             ),
@@ -4407,6 +4497,7 @@ export type { StoreCapabilities }
 /** What a writer's own rules need of its store (`EntityWriter.needs`); `@doeixd/metakit/store`'s `Requirement`. */
 export type { StoreRequirement }
 export { bodyLimit } from './body.js'
+export { StoredRow } from './storedRow.js'
 
 /**
  * Verify that `store` can enforce a row-aggregate data rule (such as a parent

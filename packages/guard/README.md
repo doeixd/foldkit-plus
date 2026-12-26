@@ -73,11 +73,13 @@ evaluator runs.
 ## Install
 
 ```sh
-pnpm add effect foldkit-entity foldkit-guard @doeixd/metakit
+pnpm add effect foldkit-entity foldkit-guard foldkit-remote-server @doeixd/metakit
 ```
 
-`foldkit-guard` holds the shared declarations. Its subpaths integrate with
-optional peer packages: `foldkit-guard/server` (`foldkit-remote`,
+`foldkit-guard` holds the shared declarations. `foldkit-remote-server` has
+`StoredRow`, the row as your database holds it, which is what a rule is judged
+over. The subpaths of `foldkit-guard` integrate with optional peer packages:
+`foldkit-guard/server` (`foldkit-remote`,
 `foldkit-remote-server`), `/drizzle` (`foldkit-remote-drizzle`, `drizzle-orm`),
 `/sync` (`foldkit-sync`, `foldkit-remote-server`), `/agent` (`foldkit-remote`),
 and `/media` (`foldkit-media`).
@@ -93,6 +95,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardPolicy } from 'foldkit-guard/policy'
+import { StoredRow } from 'foldkit-remote-server'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -114,7 +117,7 @@ const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
-const sampleTodo = { id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' }
+const sampleTodo = StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' })
 const decide = (id: string) =>
   Effect.runSync(Policy.decide(G.isOwner, { principal: Option.some({ id, role: 'member', projectIds: [] }), interaction: 'Read', row: sampleTodo }))
 
@@ -239,6 +242,32 @@ A row guard is an `Expr` over its Entity's row and the principal's fields:
   `Update` and `Delete` rules run inside the write statement
   ([Rules that read another row](#rules-that-read-another-row)).
 
+### Rules over a link the reader may not see
+
+A link to a row its reader may not see is shown to them as `null`. A rule does
+not go by that. The server judges every rule over the row as it is stored, so
+"nobody owns it" (`Expr.isNull(Doc.relations.owner)`) does not pass for a doc
+whose owner is hidden.
+
+An answer can still tell somebody that a hidden link is there:
+
+- **A member's `Read` rule tells by the member being there or not.** With "show
+  `note` while nobody owns the doc", a reader who gets no `note` knows that
+  somebody owns it. If that is a secret, store a plain column that says whether
+  there is an owner, put the rule over that, and give the column a `Read` rule.
+- **A refused write tells the same.** The refusal leaves out its
+  `Guards.explain` text where the rule read a hidden link. That the write was
+  refused remains.
+- **An `Unlink` rule is asked only where a link is stored.** Setting a new owner
+  is refused by that rule on a doc with a hidden owner, and not on a doc with
+  none.
+
+In the browser, a rule over a link shown as `null` is undecided where the linked
+Entity has a `Read` rule, so `may` is not foreseen and the server decides. The
+page knows only the guards it has loaded. If you hide the linked rows with a
+`visible` of your own and no guard, the page takes the link for empty; the
+server still refuses the write.
+
 ## Serving reads
 
 `foldkit-guard/server` connects your rules to `foldkit-remote-server` while
@@ -271,7 +300,8 @@ const backend = RemoteServer.memory({
   still fetched to decide them.
 - Unlisted Entities remain public; custom Sources must use `GuardServer.memory`
   or `GuardDrizzle.visible` + `GuardServer.filter` to pass
-  `GuardServer.validate`.
+  `GuardServer.validate`, and must
+  [answer the row as stored](../remote-server/README.md#a-source-a-guard-can-judge-by).
 
 ### Filtering Drizzle queries
 
@@ -813,7 +843,7 @@ const ada = Option.some({ id: 'ada', role: 'member' as const, projectIds: ['p1']
 const readable = Effect.runSync(Policy.readable(Todo, ada))
 // isAdmin was false, so: isOwner or inProject, over each row
 
-const t1 = { id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' }
+const t1 = StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' })
 Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators)
 // true
 ```

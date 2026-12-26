@@ -245,15 +245,21 @@ export const fromRefs = (
   return read
 }
 
+const isOne = (member: EntityMember): member is OneRelation =>
+  member._tag === 'Relation' && member.cardinality === 'one'
+
 /**
- * Whether `key` is a `one` relation of the Entity `owner` names: what a
- * ref-keyed holder reads as the id it points at on a row it knows only by
- * identity, as a row pointing through `HeldRow.pointing`'s relation is.
+ * The `one` relation `key` is of the Entity `owner` names, none where it is
+ * another member: what a ref-keyed holder reads as the id it points at on a
+ * row it knows only by identity, as a row pointing through
+ * `HeldRow.pointing`'s relation is.
  */
-export const isLink = (owner: EntityIdentity<string>, key: string): boolean => {
-  const member = own(relationsOf(owner), key)
-  return member?._tag === 'Relation' && member.cardinality === 'one'
-}
+export const linkOf = (owner: EntityIdentity<string>, key: string): Option.Option<OneRelation> =>
+  Option.filter(Option.fromUndefinedOr(own(relationsOf(owner), key)), isOne)
+
+/** Whether `key` is a `one` relation of the Entity `owner` names (`linkOf`). */
+export const isLink = (owner: EntityIdentity<string>, key: string): boolean =>
+  Option.isSome(linkOf(owner, key))
 
 /** The id a ref key (`'User:ada'`) names, refusing what is none, as `where` holds it. */
 export const idOfRef = (ref: unknown, where: string): string => {
