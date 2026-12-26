@@ -78,7 +78,6 @@ import {
   type LinkRelation,
   type EntitySource,
   type EntitySourceContext,
-  type Asked,
   type Discloses,
   type QuerySource,
   type StoreCapabilities,
@@ -87,6 +86,7 @@ import {
 } from 'foldkit-remote-server'
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
+import { disclosed, orderAsks } from './orderAsks.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
 import { isPostgresColumn, postgresOperations } from './dialect.js'
@@ -574,6 +574,14 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * an older answer over a newer row. It must be a column holding a number.
      */
     readonly revision?: (keyof B['fields'] & string) | undefined
+    /**
+     * The members a list of a relation may tell of though its reader is not
+     * shown them: a field, a link, or a column no field is bound to, as a link
+     * table's. The `orderBy` of a relation says how its rows compare by each
+     * member it reads, so `RemoteServer.make` refuses one no source serves, and
+     * a reader who may not read one is not shown the relation.
+     */
+    readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
   },
 ): EntitySource<P, DrizzleDatabase> => {
   const maxCollection = options?.maxCollection ?? 100
@@ -623,9 +631,26 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       `[foldkit-remote-drizzle] ${binding.name}'s ${sharedPerViewer.join(', ')} depend on who reads them, so none is shared`,
     )
   }
+  // The inverse of a `one` lists one row, which no order places.
+  const lists = Object.entries(binding.relations).flatMap(([field, relation]) =>
+    relation.kind === 'one' || (relation.kind === 'many' && relation.single === true)
+      ? []
+      : [{ field, relation, binding: relation.entity, terms: relation.orderBy ?? [] }],
+  )
+  const asks = RemoteServer.relationAsks(
+    binding,
+    Object.fromEntries(
+      lists.map(({ field, relation, ...ordered }) => {
+        const { child, held, parent } = childSide(binding, relation)
+        return [field, orderAsks(ordered, [child, held, parent])]
+      }),
+    ),
+    disclosed(options?.discloses ?? [], [...lists, { binding, terms: [] }]),
+  )
   return {
     entity: binding.name,
     fields: new Set(Object.keys(binding.fields)),
+    ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),
     ...(perViewer.length === 0 ? {} : { perViewer }),
     read: context =>
@@ -965,14 +990,6 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   }
 }
 
-/** The field or link `column` is bound to, or a name no member has. */
-const memberOf = (binding: AnyEntityBinding, column: AnyColumn): string =>
-  Object.keys(binding.columns).find(key => binding.columns[key] === column) ??
-  Object.entries(binding.relations).find(
-    ([, relation]) => relation.kind === 'one' && relation.field === column,
-  )?.[0] ??
-  `column "${column.name}"`
-
 /**
  * A `RemoteServer.query` source over a keyset-paginated table. The connection's
  * cursor is the row identity; a requested cursor's ordering tuple is re-read
@@ -1049,27 +1066,10 @@ export const query = <P = unknown, Input = unknown>(
     )
   }
   const { orderBy: ownOrder } = options
-  /** A term's member, as the source serves it; a column no field is bound to is served by none. */
-  const askedBy = (terms: ReadonlyArray<OrderTerm>): ReadonlyArray<Asked> =>
-    terms.flatMap(({ key }) =>
-      is(key, Column) && key !== idColumn(options.entity)
-        ? [
-            {
-              entity: options.entity.name,
-              key: memberOf(options.entity, key),
-              by: 'Order',
-              reached: false,
-              chosen: false,
-            },
-          ]
-        : [],
-    )
+  const askedBy = (terms: ReadonlyArray<OrderTerm>) =>
+    orderAsks({ binding: options.entity, terms }, [idColumn(options.entity)])
   const asks = RemoteServer.queryAsks<P>(descriptor, {
-    discloses: options.discloses?.map(said =>
-      is(said, Column)
-        ? { owner: { name: options.entity.name }, key: memberOf(options.entity, said) }
-        : said,
-    ),
+    discloses: disclosed(options.discloses ?? [], [{ binding: options.entity, terms: [] }]),
     ...(ownOrder === undefined
       ? {}
       : {

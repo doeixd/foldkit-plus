@@ -27,13 +27,23 @@ export default [
     '[...compared, ...kept(orderOf(input, principal))]',
     'kept(orderOf(input, principal))',
   ),
-  edit('the author’s own filter is refused', '../src/index.ts', "by === 'Order' || chosen", 'true'),
-  edit('an unserved order is let through', '../src/index.ts', "by === 'Order' || chosen", 'chosen'),
+  edit(
+    'the author’s own filter is refused',
+    '../src/index.ts',
+    "(each.by === 'Order' || each.chosen)",
+    'true',
+  ),
+  edit(
+    'an unserved order is let through',
+    '../src/index.ts',
+    "(each.by === 'Order' || each.chosen)",
+    'each.chosen',
+  ),
   edit(
     'an unserved comparison is let through',
     '../src/index.ts',
-    "by === 'Order' || chosen",
-    "by === 'Order'",
+    "(each.by === 'Order' || each.chosen)",
+    "each.by === 'Order'",
   ),
   edit(
     'what an and holds is read as one filter',

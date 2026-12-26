@@ -223,6 +223,15 @@ A query without a body (`Query.make`) says nothing of what your `run` orders
 by, so it is not checked. Give its source `asks: RemoteServer.queryAsks(query, {
 order })` to have it checked.
 
+A relation that lists rows is in an order too, whole or by the page. An entity
+source says what orders each one in `asks`, made by
+`RemoteServer.relationAsks(Maker, { parts: [...] })`; the sources
+`foldkit-remote-drizzle` makes read it from the binding's `orderBy`. `make`
+throws for a member you do not serve. A caller who may not read one is answered
+the rest of the row, and the relation is reported unread, as a field
+`authorize` denies is. The source's `discloses` says it is meant. A source that
+gives no `asks` is not checked.
+
 ## Mutations
 
 A Mutation Source changes server-owned state. It returns the protocol output

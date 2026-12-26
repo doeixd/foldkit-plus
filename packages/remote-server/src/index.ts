@@ -115,7 +115,7 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
-import { queryAsks, type Asked, type QueryAsks } from './asks.js'
+import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
 export type { Asked, Disclosed, QueryAsks } from './asks.js'
 
@@ -309,6 +309,13 @@ export interface EntitySource<P, R = never> {
    */
   readonly perViewer?: ReadonlyArray<string> | undefined
   /**
+   * What a list of a relation tells beyond the rows it names, by relation: the
+   * members its order reads (`RemoteServer.relationAsks`). `make` refuses one no
+   * source serves, and a reader who may not read one is not shown the
+   * relation: it is settled unread, as a field `authorize` denies.
+   */
+  readonly asks?: ReadonlyMap<string, ReadonlyArray<Asked>> | undefined
+  /**
    * How long a read of these rows stays fresh, from the Entity's declaration
    * (`EdgeCache.of`). It never makes a read public: `serveFetch` caches one
    * only where nothing about it depends on who asks.
@@ -350,17 +357,14 @@ const shownFields = <P, R>(
 }
 
 /**
- * Whether `principal` may be told what the answer to this request tells: each
- * member it is ordered by, or compares with its input, is one they are shown
- * of every row. Reads no row, so a refusal says nothing of one.
+ * Whether `principal` may be told of each member `asked`: whether it is one
+ * they are shown of every row. Reads no row, so a refusal says nothing of one.
  */
-const mayAsk = <P, R>(
+const mayBeTold = <P, R>(
   server: ServerDefinition<P, R>,
-  source: QuerySource<P, R>,
-  input: unknown,
+  asked: ReadonlyArray<Asked>,
   principal: P,
 ): Effect.Effect<boolean, RemoteServerError, R> => {
-  const asked = source.asks?.of(input, principal) ?? []
   const entities = [...new Set(asked.map(({ entity }) => entity))]
   return Effect.map(
     Effect.forEach(entities, entity => {
@@ -373,6 +377,58 @@ const mayAsk = <P, R>(
     each => each.every(Boolean),
   )
 }
+
+/** Whether `principal` may be told what this request orders by, and compares with its input. */
+const mayAsk = <P, R>(
+  server: ServerDefinition<P, R>,
+  source: QuerySource<P, R>,
+  input: unknown,
+  principal: P,
+): Effect.Effect<boolean, RemoteServerError, R> =>
+  mayBeTold(server, source.asks?.of(input, principal) ?? [], principal)
+
+/** The relations of `entity` whose order would tell `principal` of a member they may not read. */
+const withheld = <P, R>(
+  server: ServerDefinition<P, R>,
+  entity: string,
+  principal: P,
+): Effect.Effect<ReadonlySet<string>, RemoteServerError, R> =>
+  Effect.map(
+    Effect.forEach(server.entities.get(entity)?.asks ?? [], ([relation, asked]) =>
+      Effect.map(mayBeTold(server, asked, principal), may => (may ? [] : [relation])),
+    ),
+    relations => new Set(relations.flat()),
+  )
+
+/**
+ * A live subscription's slice without the relations `withheld` from
+ * `principal`, at any depth, so nothing that serves it reads one.
+ */
+const withoutWithheld = <P, R, Slice extends RelationRequirement>(
+  server: ServerDefinition<P, R>,
+  slice: Slice,
+  principal: P,
+): Effect.Effect<Slice, RemoteServerError, R> =>
+  Effect.gen(function* () {
+    const hidden = yield* withheld(server, slice.entity, principal)
+    const kept = (name: string) => !hidden.has(aliasedField(name))
+    const relations = Object.entries(slice.relations ?? {}).filter(([name]) => kept(name))
+    const reached = yield* Effect.forEach(relations, ([name, relation]) =>
+      Effect.map(withoutWithheld(server, relation, principal), slice => [name, slice] as const),
+    )
+    return {
+      ...slice,
+      fields: slice.fields.filter(kept),
+      ...(slice.windows === undefined
+        ? {}
+        : {
+            windows: Object.fromEntries(
+              Object.entries(slice.windows).filter(([name]) => kept(name)),
+            ),
+          }),
+      ...(slice.relations === undefined ? {} : { relations: Object.fromEntries(reached) }),
+    }
+  })
 
 /** `records` in the order `ids` asks for them, each once, and none that was not asked for. */
 const inOrder = <Read extends { readonly id: string }>(
@@ -2380,7 +2436,30 @@ const readablePatches = <P, R>(
       )
     }
 
-    return patches.flatMap(patch => {
+    // A list the handler sent whole is ordered too. Not known to be one they may be told: not sent.
+    const unsent = new Map<string, ReadonlySet<string>>()
+    for (const entity of new Set(patches.map(patch => patch.entity))) {
+      const relations = [...(server.entities.get(entity)?.asks?.keys() ?? [])]
+      unsent.set(
+        entity,
+        yield* withheld(server, entity, principal).pipe(
+          Effect.orElseSucceed(() => new Set(relations)),
+        ),
+      )
+    }
+
+    return patches.flatMap(whole => {
+      const hidden = unsent.get(whole.entity)
+      const patch =
+        hidden === undefined || hidden.size === 0
+          ? whole
+          : {
+              ...whole,
+              values: pickKeys(
+                whole.values,
+                new Set(Object.keys(whole.values).filter(key => !hidden.has(key))),
+              ),
+            }
       const rows = readable.get(patch.entity)
       if (rows === undefined) {
         const source = server.entities.get(patch.entity)
@@ -2657,6 +2736,8 @@ export const RemoteServer = {
       readonly filter?: EntitySource<P, R>['filter']
       /** See `EntitySource.shared`: each must be a member the source serves. */
       readonly shared?: ReadonlyArray<string> | undefined
+      /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
+      readonly asks?: EntitySource<P, R>['asks']
     },
   ): EntitySource<P, R> => {
     const declared = entity.members ?? entity.fields
@@ -2677,6 +2758,7 @@ export const RemoteServer = {
       ...(options.authorize === undefined ? {} : { authorize: options.authorize }),
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
+      ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
     }
   },
@@ -3598,6 +3680,9 @@ export const RemoteServer = {
   /** What a source of a query's own making says its answers tell of: its `asks`. */
   queryAsks,
 
+  /** What an entity source says its relations' lists tell of: its `asks`. */
+  relationAsks,
+
   /**
    * Reads through `source` as the read handlers and the live hub do: only the
    * asked fields the source declares and its `authorize` allows, each record
@@ -3683,12 +3768,23 @@ export const RemoteServer = {
         )
       }
     }
+    const isServed = ({ entity, key }: Asked): boolean => {
+      const source = config.entities.find(each => each.entity === entity)
+      return source !== undefined && servedFields(source, [key]).length > 0
+    }
+    for (const { entity, asks } of config.entities) {
+      for (const [relation, asked] of asks ?? []) {
+        const unserved = asked.filter(each => !isServed(each))
+        if (unserved.length === 0) continue
+        throw new Error(
+          `[foldkit-remote-server] ${entity}'s "${relation}" is ordered by ${unserved.map(({ entity, key }) => `${entity}.${key}`).join(', ')}, which no source of this server serves, so whoever reads the list would learn of it; serve it, or, if that is meant, name it in the \`discloses\` of the source of ${entity}`,
+        )
+      }
+    }
     for (const { query, asks } of config.queries ?? []) {
-      const unserved = (asks?.members ?? []).filter(({ entity, key, by, chosen }) => {
-        const source = config.entities.find(each => each.entity === entity)
-        const told = by === 'Order' || chosen
-        return told && (source === undefined || servedFields(source, [key]).length === 0)
-      })
+      const unserved = (asks?.members ?? []).filter(
+        each => (each.by === 'Order' || each.chosen) && !isServed(each),
+      )
       const said = (how: Asked['by'], verb: string): ReadonlyArray<string> => {
         const names = new Set(
           unserved.filter(({ by }) => by === how).map(({ entity, key }) => `${entity}.${key}`),
@@ -3849,7 +3945,13 @@ export const RemoteServer = {
           const name = slice.entity
           const source = server.entities.get(name)
           if (source === undefined) continue
-          const allowed = allowedFields(source, principal, slice.fields)
+          const failed = failingAs(`read ${name}`, said => new RemoteReadError(said))
+          const hidden = yield* withheld(server, name, principal).pipe(
+            Effect.catchTag('RemoteServerError', failed.source),
+          )
+          const allowed = allowedFields(source, principal, slice.fields).filter(
+            field => !hidden.has(field),
+          )
           const allowedSet = new Set(allowed)
           const idList = [...ids.keys()]
           for (const [id, asked] of ids) {
@@ -3874,12 +3976,7 @@ export const RemoteServer = {
               ),
               chunks => chunks.flat(),
             ),
-          ).pipe(
-            Effect.catchTag(
-              'RemoteServerError',
-              failingAs(`read ${name}`, said => new RemoteReadError(said)).source,
-            ),
-          )
+          ).pipe(Effect.catchTag('RemoteServerError', failed.source))
 
           for (const record of records) {
             const values: Record<string, unknown> = Object.create(null)
@@ -4206,7 +4303,15 @@ export const RemoteServer = {
               )
               if (!may) return yield* new RemoteLiveRefused({ message: 'Forbidden' })
             }
-            const queries: ReadonlyArray<LiveQuery<R>> = admitted.map(
+            const cut = <Slice extends RelationRequirement>(slice: Slice) =>
+              withoutWithheld(server, slice, caller).pipe(
+                Effect.catchTag('RemoteServerError', failed.source),
+              )
+            const requirements = yield* Effect.forEach(payload.requirements, cut)
+            const listed = yield* Effect.forEach(admitted, each =>
+              Effect.map(cut(each.select), select => ({ ...each, select })),
+            )
+            const queries: ReadonlyArray<LiveQuery<R>> = listed.map(
               ({ request, select, source, input }) => ({
                 identity: queryIdentity(request.query, request.input),
                 select,
@@ -4228,7 +4333,7 @@ export const RemoteServer = {
                 if (source === undefined) return []
                 return [
                   source.subscribe({
-                    requirements: payload.requirements.filter(request => request.entity === entity),
+                    requirements: requirements.filter(request => request.entity === entity),
                     queries: queries.filter(query => query.select.entity === entity),
                     after: payload.after,
                     principal: caller,
@@ -4239,7 +4344,7 @@ export const RemoteServer = {
             if (options.live !== undefined) {
               streams.push(
                 options.live.subscribe({
-                  requirements: payload.requirements,
+                  requirements,
                   after: payload.after,
                   principal: caller,
                   viewer,

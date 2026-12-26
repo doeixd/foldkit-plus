@@ -2,9 +2,9 @@
  * A cursor telling the value of an order its reader is not shown, or placing a
  * guess at one: `pnpm mutate packages/remote-drizzle/test/orderTells.mutations.ts`.
  */
-const edit = (name: string, find: string, replace: string) => ({
+const edit = (name: string, find: string, replace: string, file = '../src/index.ts') => ({
   name,
-  edits: [{ file: '../src/index.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/remote-drizzle/test/orderTells.test.ts'],
 })
 
@@ -20,5 +20,10 @@ export default [
     'byId ? Effect.fail(unminted) : Effect.succeed(values)',
     'Effect.succeed(values)',
   ),
-  edit('a column no field is bound to is not told of', '`column "${column.name}"`', "'id'"),
+  edit(
+    'a column no field is bound to is not told of',
+    'return `column "${at}${column.name}"`',
+    "return 'id'",
+    '../src/orderAsks.ts',
+  ),
 ]

@@ -11,6 +11,11 @@ const dependencies = '../../entity/src/expr/dependencies.ts'
 
 export default [
   {
+    name: 'a relation listed in the order of a ruled member is served',
+    edits: [{ file: '../src/serverMembers.ts', find: '          ...listProblems,\n', replace: '' }],
+    tests: ['packages/guard/test/server.test.ts'],
+  },
+  {
     name: 'a rule from a provided Policy is not its origin’s',
     edits: [
       {

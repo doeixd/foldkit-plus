@@ -36,8 +36,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'failingAs(`read ${name}`, said => new RemoteReadError(said)).source,',
-        replace: 'error => Effect.fail(new RemoteReadError({ message: error.message })),',
+        find: "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', failed.source))",
+        replace:
+          "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteReadError({ message: error.message }))))",
       },
     ],
     tests,

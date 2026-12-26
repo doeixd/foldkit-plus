@@ -91,6 +91,15 @@ const ordered = {
       { key: sql`${parts.margin} * 1`, direction: 'asc' },
       { key: parts.id, direction: 'asc' },
     ],
+    discloses: [parts.margin],
+  }),
+  // Not seen, so not refused either: its cursors still hold no value.
+  'SQL that spells its column': query<string, {}>(Listed, {
+    entity: Db.Part,
+    orderBy: [
+      { key: sql`margin * 1`, direction: 'asc' },
+      { key: parts.id, direction: 'asc' },
+    ],
   }),
 }
 
@@ -137,10 +146,13 @@ describe('an order that is not disclosed', () => {
     expect(refused.message).toBe('Forbidden')
   })
 
-  it('is refused where the server is made, by a column no field is bound to', () => {
+  it.each([
+    ['a column no field is bound to', parts.margin],
+    ['SQL that reads one', sql`abs(${sql`${parts.margin} - 1`})`],
+  ])('is refused where the server is made, by %s', (_, key) => {
     const listed = query<string, {}>(Listed, {
       entity: Db.Part,
-      orderBy: [{ key: parts.margin, direction: 'asc' }],
+      orderBy: [{ key, direction: 'asc' }],
     })
     expect(() => server(listed, [])).toThrow('orders by Part.column "margin"')
   })

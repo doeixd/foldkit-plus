@@ -14,6 +14,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import {
+  aliasedField,
   CachedRead,
   MutationResult,
   PageReads,
@@ -28,6 +29,7 @@ import {
   type RelationRequirement,
   type RemoteRpcClient,
 } from 'foldkit-remote'
+import type { Asked } from './asks.js'
 import type { EntitySource, ServerDefinition } from './index.js'
 
 type Batch = Schema.Schema.Type<typeof ReadBatch>
@@ -44,6 +46,12 @@ const readerRuled = <P, R>(source: EntitySource<P, R>): boolean =>
 const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
   source === undefined || readerRuled(source) ? Option.none() : Option.fromUndefinedOr(source.cache)
 
+/** Whether what `asked` tells of is ruled by who asks, so an answer of it, or none, is theirs. */
+const askedRuled = <P, R>(server: ServerDefinition<P, R>, asked: ReadonlyArray<Asked>): boolean =>
+  asked.some(({ entity }) =>
+    Option.exists(Option.fromUndefinedOr(server.entities.get(entity)), readerRuled),
+  )
+
 /** Two policies' shorter, none when either is none. */
 const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
   Option.flatMap(a, left => Option.map(b, right => shorterPolicy(left, right)))
@@ -52,11 +60,14 @@ const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
 const slicePolicy = <P, R>(
   server: ServerDefinition<P, R>,
   slice: RelationRequirement,
-): Option.Option<CachePolicy> =>
-  Object.values(slice.relations ?? {}).reduce(
+): Option.Option<CachePolicy> => {
+  const source = server.entities.get(slice.entity)
+  const ordered = slice.fields.flatMap(field => source?.asks?.get(aliasedField(field)) ?? [])
+  return Object.values(slice.relations ?? {}).reduce(
     (policy, relation) => both(policy, slicePolicy(server, relation)),
-    sourcePolicy(server.entities.get(slice.entity)),
+    askedRuled(server, ordered) ? Option.none() : sourcePolicy(source),
   )
+}
 
 /** A read batch's policy: none for an empty one, which keeps nothing worth a key. */
 export const readPolicy = <P, R>(
@@ -79,12 +90,7 @@ export const queryPolicy = <P, R>(
     sourcePolicy(server.entities.get(source.entity)),
   )
   // Whether they may ask it, and what a row it reaches says, can turn on who asks.
-  const ruled = (source.asks?.members ?? []).some(
-    ({ entity }) =>
-      entity !== source.entity &&
-      Option.exists(Option.fromUndefinedOr(server.entities.get(entity)), readerRuled),
-  )
-  if (ruled) return Option.none()
+  if (askedRuled(server, source.asks?.members ?? [])) return Option.none()
   return request.select === undefined ? own : both(own, slicePolicy(server, request.select))
 }
 

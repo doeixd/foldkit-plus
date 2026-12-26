@@ -198,7 +198,9 @@ describe('one Entity declaration, client to database', () => {
     const requests = requirementsOf(projection)
 
     const server = RemoteServer.make({
-      entities: Object.values(Db).map(binding => source(binding)),
+      entities: Object.values(Db).map(binding =>
+        source(binding, binding === Db.Project ? { discloses: [comments.createdAt] } : {}),
+      ),
     })
     const { sqlite, database } = setup()
     try {
@@ -256,7 +258,9 @@ describe('one Entity declaration, client to database', () => {
     expect(requests.map(request => request.fields)).toEqual([['comments', 'comments@first=1']])
 
     const server = RemoteServer.make({
-      entities: Object.values(Db).map(binding => source(binding)),
+      entities: Object.values(Db).map(binding =>
+        source(binding, binding === Db.Project ? { discloses: [comments.createdAt] } : {}),
+      ),
     })
     const { sqlite, database } = setup()
     try {

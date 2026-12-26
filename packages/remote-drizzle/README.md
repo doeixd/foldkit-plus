@@ -554,9 +554,18 @@ of issuing one query per parent. The wire value remains normalized refs:
 Post:p1.comments = ["Comment:c1", "Comment:c2"]
 ```
 
+A list tells its reader which rows point at the owner, and a count (a
+[computed field](#computed-fields), `Derived.count`, `Derived.exists`) how many
+or whether any do, even where that reader is not shown the link on those rows:
+leave the member out of the owner's `authorize`, or give it a Read rule in
+`foldkit-guard`, to hide it.
+
 Collection relations may also declare:
 
-- `orderBy` — defaults to target id;
+- `orderBy` — defaults to target id. The order tells how the rows compare by each
+  member it reads, so `RemoteServer.make` refuses one no source serves, and a
+  reader who may not read one is not shown the relation. Where that is meant, name
+  it where you serve the owner: `source(Db.Post, { discloses: [comments.createdAt] })`;
 - `where` — a static filter, such as excluding soft-deleted rows.
 
 ### Many-to-many
@@ -1021,8 +1030,10 @@ To order by such a member all the same, name it, as a member or a column:
 `query(Cheapest, { entity: Db.Part, discloses: [Part.fields.cost] })`. Its
 readers then learn the order and no value: the page ends on a cursor that names
 its row, and a cursor that holds values is refused. A page ordered by SQL of
-your own (`sql`…``) ends on such a cursor too, since that SQL may read
-anything; nothing checks what it tells, so that is yours to judge.
+your own (`sql`…``) ends on such a cursor too. It is held to the columns you
+interpolate (`sql`abs(${parts.margin})``). A column you spell out in the SQL's
+text is not seen, so nothing checks what it tells: interpolate every column you
+order by, and name in `discloses` each one your readers are not shown.
 
 Client-supplied windows are bounded: the default page size is `20`, the default
 maximum is `100`, and malformed combinations such as `after + before` or

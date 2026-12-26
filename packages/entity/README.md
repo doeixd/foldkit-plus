@@ -166,7 +166,11 @@ Object.keys(Blog.Post.members) // id, title, published, author, editor, comments
   A count of a `many` relation, or of rows pointing at another Entity, is
   refused where it is declared. `remote-drizzle` compiles it with no binding
   entry, and Remote predicts it while a write that adds, removes or moves a
-  counted row is pending.
+  counted row is pending. Declaring it lets whoever reads the member know how
+  many rows point here, even where they are not shown the relation counted: to
+  hide it, leave it out of what the Source's `authorize` allows, or give it a
+  Read rule in `foldkit-guard`. The same goes for a `many` relation and for
+  `Derived.exists`.
 - `Derived.exists(relation, { viewer })` says whether a row points here
   through `relation` and at whoever reads it through `viewer`, another `one`
   relation of the same Entity: "did I comment on this post?"

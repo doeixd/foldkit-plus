@@ -1,6 +1,7 @@
 /**
- * What a query's answer tells of members no row of it shows: the order of its
- * rows, and which rows a filter of the asker's leaves in.
+ * What an answer tells of members no row of it shows: the order of a query's
+ * rows, and which rows a filter of the asker's leaves in; the order of the rows
+ * a relation lists.
  */
 import { askedMembers, Query, type AnyQuery, type AskedMember } from 'foldkit-entity'
 
@@ -23,6 +24,49 @@ export interface QueryAsks<P> {
   readonly ordersByDisclosed: boolean
 }
 
+const nameOf = (entity: string, key: string) => JSON.stringify([entity, key])
+
+/** The members `discloses` names, by `nameOf`, as a message shows them. */
+const saidOf = (discloses: ReadonlyArray<Disclosed>): ReadonlyMap<string, string> =>
+  new Map(discloses.map(({ owner, key }) => [nameOf(owner.name, key), `${owner.name}.${key}`]))
+
+/** The members `said` that `asked` never tells of, as a message shows them. */
+const staleIn = (
+  said: ReadonlyMap<string, string>,
+  asked: ReadonlyArray<Asked>,
+): ReadonlyArray<string> => {
+  const told = new Set(asked.map(({ entity, key }) => nameOf(entity, key)))
+  return [...said].filter(([name]) => !told.has(name)).map(([, shown]) => shown)
+}
+
+/** `asked` less what was `said` to be told on purpose. */
+const undisclosed = (said: ReadonlyMap<string, string>, asked: ReadonlyArray<Asked>) =>
+  asked.filter(({ entity, key }) => !said.has(nameOf(entity, key)))
+
+/**
+ * What the lists of `entity`'s relations tell of, by relation: the members each
+ * is ordered by, less what its author said it `discloses`. One that tells
+ * nothing is left out.
+ */
+export const relationAsks = (
+  entity: { readonly name: string },
+  orders: Readonly<Record<string, ReadonlyArray<Asked>>>,
+  discloses: ReadonlyArray<Disclosed> = [],
+): ReadonlyMap<string, ReadonlyArray<Asked>> => {
+  const said = saidOf(discloses)
+  const stale = staleIn(said, Object.values(orders).flat())
+  if (stale.length > 0) {
+    throw new Error(
+      `[foldkit-remote-server] the source of ${entity.name} discloses ${stale.join(', ')}, which no relation of it is ordered by; leave it out`,
+    )
+  }
+  return new Map(
+    Object.entries(orders)
+      .map(([relation, asked]) => [relation, undisclosed(said, asked)] as const)
+      .filter(([, asked]) => asked.length > 0),
+  )
+}
+
 export const queryAsks = <P>(
   query: { readonly name: string; readonly body?: AnyQuery | undefined },
   options: {
@@ -33,23 +77,15 @@ export const queryAsks = <P>(
 ): QueryAsks<P> => {
   const { body } = query
   const { order = [] } = options
-  const nameOf = (entity: string, key: string) => JSON.stringify([entity, key])
-  const said = new Map(
-    (options.discloses ?? []).map(({ owner, key }) => [
-      nameOf(owner.name, key),
-      `${owner.name}.${key}`,
-    ]),
-  )
-  const kept = (asked: ReadonlyArray<Asked>) =>
-    asked.filter(({ entity, key }) => !said.has(nameOf(entity, key)))
+  const said = saidOf(options.discloses ?? [])
+  const kept = (asked: ReadonlyArray<Asked>) => undisclosed(said, asked)
   const all: ReadonlyArray<Asked> = [
     ...(body === undefined ? [] : askedMembers(body.where, body.orderBy)),
     ...(typeof order === 'function' ? [] : order),
   ]
   // An order chosen per request is known only then, so what is said of it cannot be stale here.
   if (typeof order !== 'function') {
-    const told = new Set(all.map(({ entity, key }) => nameOf(entity, key)))
-    const stale = [...said].filter(([name]) => !told.has(name)).map(([, shown]) => shown)
+    const stale = staleIn(said, all)
     if (stale.length > 0) {
       throw new Error(
         `[foldkit-remote-server] query "${query.name}" discloses ${stale.join(', ')}, which it neither orders nor filters by; leave it out`,

@@ -1326,6 +1326,17 @@ export const validate = <User, R>(
             ]
           },
         )
+        // So does the order of a list this Entity's rows hold.
+        const listProblems = [
+          ...Option.match(source, { onNone: () => [], onSome: each => [...(each.asks ?? [])] }),
+        ].flatMap(([relation, asked]) =>
+          asked
+            .filter(hidesFromReach)
+            .map(
+              ({ entity, key }) =>
+                `${name}'s ${relation} is ordered by ${entity}'s ${key}, which has a Read rule`,
+            ),
+        )
         const writeProblems = [...config.server.mutations].flatMap(([mutation, source]) => {
           if (source.writes === undefined || source.writes.entity !== name) return []
           if (!writeRules.has(source.writes.writer, policy, entity)) {
@@ -1441,6 +1452,7 @@ export const validate = <User, R>(
           ...sourceProblems,
           ...queryProblems,
           ...bodyProblems,
+          ...listProblems,
           ...writeProblems,
           ...sharedProblems,
           ...operatorProblems,

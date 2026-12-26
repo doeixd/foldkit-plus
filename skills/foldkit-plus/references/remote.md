@@ -1281,7 +1281,9 @@ Also: `RemoteServer.query(Q, ({ input, window, principal }) => ...)` returning
 no source serves, or compares one with its input, is refused by `make`; for a caller who may
 not read it the query is `Forbidden`. `{ discloses: [Part.fields.cost] }` (third argument, or
 an option of foldkit-remote-drizzle's `query`) says it is meant; that `query` then puts no
-values in its cursors;
+values in its cursors. A relation's `orderBy` is held to the same: `make` refuses an unserved
+member, a caller who may not read one gets the row without the relation, and
+`source(Db.Post, { discloses: [comments.createdAt] })` says it is meant;
 `RemoteServer.live(Entity, { subscribe: ({ requirements, queries, after, principal }) => … })`
 gets the lists of its Entity read live as `LiveQuery`s (`identity`, `select`, and `edges`, the
 registered query already run as the subscriber with the page's window); such a Source sends
