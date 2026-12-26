@@ -49,7 +49,9 @@ export const changedFiles = ({ since } = {}) => {
  */
 export const stagedFiles = () => {
   const paths = new Set()
-  const fields = git(['diff', '--cached', '--name-status', '-z', '--no-renames', 'HEAD']).split('\0')
+  const fields = git(['diff', '--cached', '--name-status', '-z', '--no-renames', 'HEAD']).split(
+    '\0',
+  )
   // -z --name-status: a status field, then its path.
   for (let i = 0; i + 1 < fields.length; i += 2) if (fields[i + 1] !== '') paths.add(fields[i + 1])
   return [...paths].sort().map(path => ({ path, exists: existsSync(join(root, path)) }))
@@ -87,7 +89,14 @@ const readConfig = path => {
 /** Project folder -> the project folders it references. */
 export const referenceGraph = () => {
   const graph = new Map()
-  const all = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*tsconfig.json'])
+  const all = git([
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    '*tsconfig.json',
+  ])
     .split('\n')
     .filter(path => path.endsWith('/tsconfig.json') && existsSync(join(root, path)))
   for (const config of all) {
@@ -105,7 +114,7 @@ export const referenceGraph = () => {
 /** `projects` and every project that references one of them, however far. */
 export const withDependents = (projects, graph = referenceGraph()) => {
   const found = new Set(projects)
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false
     for (const [project, references] of graph) {
       if (!found.has(project) && references.some(reference => found.has(reference))) {
@@ -117,9 +126,12 @@ export const withDependents = (projects, graph = referenceGraph()) => {
   return [...found].sort()
 }
 
-/** The projects holding the changed files, `--dependents` widening them. */
-export const changedProjects = ({ since, dependents = false } = {}) => {
-  const files = changedFiles({ since })
+/** The changed files, or those `named` in place of them, and the projects holding them, `dependents` widening these. */
+export const changedProjects = ({ since, dependents = false, named = [] } = {}) => {
+  const files =
+    named.length > 0
+      ? [...new Set(named)].sort().map(path => ({ path, exists: true }))
+      : changedFiles({ since })
   const direct = [...new Set(files.flatMap(({ path }) => projectOf(path) ?? []))].sort()
   return { files, projects: dependents ? withDependents(direct) : direct }
 }

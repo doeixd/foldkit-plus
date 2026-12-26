@@ -16,6 +16,8 @@ Read before running Vitest or pnpm mutate, adding a Vitest config or alias, or d
   `goal-conformance` took 62 to 71 s of its 60 s alone and went red with nothing wrong. `packages/metakit/test/support/inParts.ts` runs the same seeded cases as several tests, each with the whole limit, and a last test fails unless the parts swept every case; size a part to stay under half its limit on this machine, which takes about 2.4 times CI's time.
 - **These tests stand over half their limit on this machine (2026-12-23), so a red one there may be the load: run it alone.**
   In `packages/metakit/test`: `guard-conformance`, `item3-soundness`, `pairs-conformance-lists-1` to `-4`, `kept-laws`, `soundness-footprints`, `policy-conformance`, `checker-precision`, `machine-each-review`; and `examples/site/test/guides.test.ts` ("name no design note or plan"). The shares are CI's times by 2.4, 52% to 73%. The next change that slows one splits it.
+- **Find the tests a change can break by its imports, not by a name.**
+  A run of the 98 test files that named the prover missed two that `343f58ec0` turned red; 270 reach it. `pnpm check:changed --dry <file>...` lists them (about two minutes), and without `--dry` runs them.
 - **Vitest does not typecheck.**
   A demo line mapped over the dependencies of a `Data.subscriptions` entry (typed `any`) passed its test and failed `pnpm typecheck` with an implicit `any` after it was pushed. After editing an example run the root typecheck.
 - **Vitest 5 caches transformed modules on disk, keyed without the environment.**
