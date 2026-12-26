@@ -75,6 +75,13 @@ export interface StartedWrite {
   readonly optimistic: ReadonlyArray<OptimisticOperation>
 }
 
+/** What a mutation that applied answered, as its `Output` reads it. */
+export interface MutationAnswered {
+  /** The registered mutation's name: another's `Output` does not type it. */
+  readonly mutation: string
+  readonly output: unknown
+}
+
 export interface MutationState {
   readonly pending: ReadonlySet<string>
   readonly applied: ReadonlySet<string>
@@ -91,6 +98,12 @@ export interface MutationState {
    * or dismissed, takes its write with it.
    */
   readonly writes: ReadonlyMap<string, StartedWrite>
+  /**
+   * What each request in `applied` answered, kept as long as `applied` keeps
+   * its id. One that answered nothing has no entry. Held in memory only: a
+   * Model that is encoded leaves it out (`remoteModelSchema`).
+   */
+  readonly outputs: ReadonlyMap<string, MutationAnswered>
   /**
    * How many mutations this model has started. A bound domain takes its next
    * request id from here, so `update` stays pure and the id exists before the
@@ -114,6 +127,7 @@ export const emptyMutationState: MutationState = {
   errors: new Map(),
   operations: new Map(),
   writes: new Map(),
+  outputs: new Map(),
   sequence: 0,
   order: new Map(),
   settled: new Map(),
@@ -208,6 +222,20 @@ export const forgetFailure = (state: MutationState, requestId: string): Mutation
     writes: without(state.writes),
   }
 }
+
+/**
+ * The ledger with what a request answered. The first answer stands: a request
+ * already applied before this one came keeps what it has, or has not.
+ */
+export const keepOutput = (
+  before: MutationState,
+  state: MutationState,
+  requestId: string,
+  answered: MutationAnswered,
+): MutationState =>
+  before.applied.has(requestId) || !state.applied.has(requestId)
+    ? state
+    : { ...state, outputs: new Map([...state.outputs, [requestId, answered]]) }
 
 /** What Remote knows of one mutation request, by the id `mutate` returned. */
 export type MutationStatus =
@@ -322,6 +350,9 @@ export const reconcileMutation = (
   // Patches first, then deletions: a mutation that names an entity both ways has deleted it.
   const next = deleted.reduce(tombstone, writeEntities(store, writes, answer.now))
   const applied = remember(state.applied, requestId)
+  const outputs = [...state.outputs.keys()].every(id => applied.has(id))
+    ? state.outputs
+    : new Map([...state.outputs].filter(([id]) => applied.has(id)))
   const pending = new Set(state.pending)
   pending.delete(requestId)
   const marks = [
@@ -337,6 +368,7 @@ export const reconcileMutation = (
     state: {
       ...forgetFailure(state, requestId),
       applied,
+      outputs,
       pending,
       ...ordered(state, requestId, marks),
     },

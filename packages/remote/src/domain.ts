@@ -5,7 +5,18 @@
  * and `remote.ts` its operations.
  */
 import { EdgeCache, type CachePolicy } from './edgeCache.js'
-import { Clock, Duration, Effect, Option, Predicate, Record, Result, Schema, Stream } from 'effect'
+import {
+  Clock,
+  Duration,
+  Effect,
+  Exit,
+  Option,
+  Predicate,
+  Record,
+  Result,
+  Schema,
+  Stream,
+} from 'effect'
 import {
   Derivation,
   Entity as DomainEntity,
@@ -743,6 +754,18 @@ export interface ClientDomain<
     requestId: string,
     mutation: MutationDescriptor<string, any, any, Refused>,
   ): Option.Option<Refused>
+  /**
+   * What a mutation that applied answered, as its `Output` reads it: none while
+   * it is pending, when it failed (`refusal` says why), for another mutation's
+   * request, and for one that answered nothing. The first answer stands, and is
+   * kept while Remote remembers the request (the last 1,024 that applied), in
+   * memory only: a Model read back from where it was stored has none.
+   */
+  output<Output>(
+    model: AppModel,
+    requestId: string,
+    mutation: MutationDescriptor<string, any, Output, any>,
+  ): Option.Option<Output>
   /**
    * The writes that failed and are still owed an answer, oldest first, each
    * with its mutation, the input it was started with, and why it failed. Given
@@ -2345,7 +2368,8 @@ export const refusalOf = <Refused>(
 ): Option.Option<Refused> =>
   error.refusal === undefined
     ? Option.none()
-    : Schema.decodeUnknownOption(mutation.Refusal)(error.refusal)
+    : // Read in a view or an `update`, so a Schema that waits or throws is one that does not decode.
+      Exit.getSuccess(Schema.decodeUnknownExit(mutation.Refusal)(error.refusal))
 
 /** Refuses an entry of another application: two can share a Model type, and the owner token tells them apart. */
 export const assertOwnedBy = <AppModel>(contract: Contract, entry: ActiveEntry<AppModel>): void => {

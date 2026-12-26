@@ -17,6 +17,7 @@ export {
   type LiveRefused,
   type OutboxUnreadable,
   type OutboxUnsaved,
+  type OutputUnreadable,
   type PredictionMismatch,
   type ReadUnmade,
   type RemoteDiagnostic,

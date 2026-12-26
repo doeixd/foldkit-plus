@@ -72,6 +72,18 @@ export interface WriteUnheard extends Diagnostic {
 }
 
 /**
+ * A write that applied, whose answer its mutation's `Output` does not read:
+ * the client's declaration and the server's differ. The write stands, and
+ * `Data.output` has nothing of it.
+ */
+export interface OutputUnreadable extends Diagnostic {
+  readonly _tag: 'OutputUnreadable'
+  readonly requestId: string
+  readonly mutation: Option.Option<string>
+  readonly reason: string
+}
+
+/**
  * A live stream the server refused for what it asks (`RemoteLiveRefused`):
  * more rows of one Entity than its `maxIdsPerEntity`. It is not reopened
  * until what it asks changes, so those rows are not live meanwhile.
@@ -164,6 +176,7 @@ export type RemoteDiagnostic =
   | LiveRefused
   | OutboxUnreadable
   | OutboxUnsaved
+  | OutputUnreadable
   | PredictionMismatch
   | WriteUnheard
 
@@ -269,6 +282,16 @@ export const writeUnheard = (
   source,
   level: 'warning',
   message: `${named(facts.mutation, facts.requestId)} failed (${facts.error._tag}: ${facts.error.message}) and the application's update does not hear it, so its change went with no word. Share MutationFailed (Data.wiring(actives, { shared: ['MutationFailed'] })) and show Data.failedWrites.`,
+  ...facts,
+})
+
+export const outputUnreadable = (
+  facts: Pick<OutputUnreadable, 'requestId' | 'mutation' | 'reason'>,
+): OutputUnreadable => ({
+  _tag: 'OutputUnreadable',
+  source,
+  level: 'error',
+  message: `${named(facts.mutation, facts.requestId)} was applied, and what it answered is not its Output (${facts.reason}), so Data.output has nothing of it. Give the client and the server the same mutation.`,
   ...facts,
 })
 

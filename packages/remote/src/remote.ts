@@ -3,7 +3,7 @@
  * An ES module rather than an object, so a page keeps only the members it
  * calls: one that reads keeps no transport or resume code (#396).
  */
-import { Clock, Effect, Layer, Match, Option, Record, Schema, Stream } from 'effect'
+import { Clock, Effect, Layer, Match, Option, Record, Result, Schema, Stream } from 'effect'
 import type { ExprContext, MemoryOperators } from 'foldkit-entity'
 import type { RpcClientError } from 'effect/rpc'
 import { mapMessage } from 'foldkit/command'
@@ -11,7 +11,13 @@ import { defineMessageUnion } from 'foldkit/message'
 import * as Subscription from 'foldkit/subscription'
 import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import { Diagnostics, ModelRef, type Projection, type Surface } from 'foldkit-surface'
-import { RemoteClient, liveEventOf, mutateRemote, type RemoteRpcClient } from './client.js'
+import {
+  RemoteClient,
+  liveEventOf,
+  mutateRemote,
+  outputOf,
+  type RemoteRpcClient,
+} from './client.js'
 import { madeAsOf } from './queue.js'
 import type { ReplayOptions } from './replay.js'
 import {
@@ -84,6 +90,7 @@ import {
 } from './model.js'
 import {
   forgetFailure,
+  keepOutput,
   mutationStatus,
   type NormalizedPatch,
   type PendingDelete,
@@ -203,6 +210,7 @@ import { answerGaps } from './answerGaps.js'
 import {
   PredictionPart,
   insertUnpredicted,
+  outputUnreadable,
   predictionMismatch,
   verification,
   withDiagnostics,
@@ -956,7 +964,7 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
     ...(options.optimistic === undefined ? {} : { optimistic: options.optimistic }),
   })
   const outcome = yield* mutateRemote(mutation, input, requestId, { now: options.now })
-  const settled = reduceIn(capabilities, started, {
+  const reconciled = reduceIn(capabilities, started, {
     _tag: 'MutationSucceeded',
     requestId,
     entities: outcome.entities,
@@ -968,6 +976,13 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
       : { principal: madeAsOf(outcome.principal), generation: started.refresh.floor }),
     now: yield* Clock.currentTimeMillis,
   })
+  const settled: RemoteModel = {
+    ...reconciled,
+    mutations: keepOutput(started.mutations, reconciled.mutations, requestId, {
+      mutation: mutation.name,
+      output: outcome.output,
+    }),
+  }
   return {
     output: outcome.output,
     model: bound.store.set(model, settled as Store),
@@ -1022,6 +1037,43 @@ const messagesAs = <AppModel, ParentMessage>(
   }))
 
 type Answer = Extract<RemoteMessage, { readonly _tag: 'MutationSucceeded' }>
+
+/**
+ * `after` with what the mutation answered, read by its `Output`. One that does
+ * not read is recorded as `OutputUnreadable`: the write applied all the same.
+ * An answer to a write this Model never started is no mutation's it can name,
+ * and one without an `output` says nothing to read or to keep.
+ */
+const withAnswerOutput = (
+  before: RemoteModel,
+  after: RemoteModel,
+  answer: Answer,
+  mutationNamed: (name: string) => Option.Option<MutationDescriptor<string, any, any, any>>,
+): RemoteModel => {
+  const { requestId } = answer
+  if (answer.output === undefined) return after
+  const mutation = Option.flatMap(
+    Option.fromUndefinedOr(before.mutations.writes.get(requestId)),
+    write => mutationNamed(write.mutation),
+  )
+  if (Option.isNone(mutation) || before.mutations.applied.has(requestId)) return after
+  const { name } = mutation.value
+  return Result.match(outputOf(mutation.value, answer.output), {
+    onFailure: reason => ({
+      ...after,
+      diagnostics: withDiagnostics(after.diagnostics, [
+        outputUnreadable({ requestId, mutation: Option.some(name), reason }),
+      ]),
+    }),
+    onSuccess: output => {
+      const mutations = keepOutput(before.mutations, after.mutations, requestId, {
+        mutation: name,
+        output,
+      })
+      return mutations === after.mutations ? after : { ...after, mutations }
+    },
+  })
+}
 
 /**
  * An answer with what it read folded into its patches, one per row, so a list
@@ -1168,6 +1220,8 @@ const bindDomain = <
   const persisting = new Map<ActiveEntry<AppModel>, Persist>()
   // The lists a call keeps by name, marked with what it says of saving them.
   const persistedLists: Array<RetentionRoots> = []
+  const mutationNamed = (name: string) =>
+    Option.fromUndefinedOr(definition.registry.mutations.get(name))
   // An application-union case has the runtime shape of the `RemoteMessage` it names.
   const reduce = (model: AppModel, message: RemoteMessage | RemoteMessageInput): AppModel => {
     const live = Match.value(message).pipe(
@@ -1212,8 +1266,9 @@ const bindDomain = <
               impactOf(reduced, withAnswerRead(answer), remote.entities, contextOf(model)),
               answer,
             )
+    const kept = answer === undefined ? next : withAnswerOutput(remote, next, answer, mutationNamed)
     const checked =
-      answer === undefined || !verify.on ? next : withAnswerChecked(model, remote, next, answer)
+      answer === undefined || !verify.on ? kept : withAnswerChecked(model, remote, kept, answer)
     return checked === remote ? model : store.set(model, checked as Store)
   }
 
@@ -2022,6 +2077,7 @@ const bindDomain = <
     },
     mutation: (model, requestId) => mutationStatus(store.get(model).mutations, requestId),
     refusal: (model, requestId, mutation) => {
+      assertRegistered(bound, 'Mutation', definition.registry.mutations, mutation.name)
       const status = mutationStatus(store.get(model).mutations, requestId)
       return Match.valueTags(status, {
         Failed: ({ error }) => refusalOf(error, mutation),
@@ -2029,6 +2085,16 @@ const bindDomain = <
         Pending: () => Option.none(),
         Applied: () => Option.none(),
       })
+    },
+    output: (model, requestId, mutation) => {
+      assertRegistered(bound, 'Mutation', definition.registry.mutations, mutation.name)
+      const { pending, outputs } = store.get(model).mutations
+      // The ledger keeps an output only of a request that applied, which may be sent again.
+      const answered = pending.has(requestId) ? undefined : outputs.get(requestId)
+      return answered?.mutation === mutation.name
+        ? // Read by the Output of the mutation it is kept under, which is this one.
+          Option.some(answered.output as never)
+        : Option.none()
     },
     failedWrites: (model: AppModel, mutation?: MutationDescriptor<any, any, any, any>) => {
       if (mutation !== undefined)

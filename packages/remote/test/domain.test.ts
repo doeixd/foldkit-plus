@@ -255,6 +255,7 @@ describe('Data.mutate starts a mutation from update', () => {
     expect(settled).toEqual({
       _tag: 'MutationSucceeded',
       requestId: 'remote-1',
+      output: { id: 'p1' },
       entities: [{ entity: 'Project', id: 'p1', values: { name: 'remote-1!' } }],
       connections: [],
       deleted: [],

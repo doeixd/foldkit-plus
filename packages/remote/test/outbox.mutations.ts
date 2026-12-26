@@ -142,8 +142,8 @@ export default [
   edit(
     'a durable write is sent under an id of its own, not its operation',
     outbox,
-    'mutateRemote(mutation, input, operation, {',
-    'mutateRemote(mutation, input, `${operation}.sent`, {',
+    'sendMutation(mutation, input, operation, {',
+    'sendMutation(mutation, input, `${operation}.sent`, {',
   ),
   // #403: a write no one is signed in to send waits for a sign-in.
   edit(

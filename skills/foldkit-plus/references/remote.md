@@ -762,6 +762,11 @@ refused as `Refusal.taken` (`{ entity, id }`, nothing of the row) when its id is
 as `Refusal.conflict`; every `Mutation.write` may be refused as
 `Refusal.invalid` (`{ entity: Option<string>, rule: Option<string>, message, path }`), when the row it would leave breaks an invariant (the server names the rule and path only where every field the rule reads was in the caller's input or is shown to them on every row; otherwise `The row would be invalid`, no rule, no path), and `Refusal.isInvalidBy(refusal, invariant)` matches it, by Entity and id (ids are unique only within an Entity), against the value `Entity.invariant` returned once attached; a Source fails with `RemoteServer.refuse(mutation, value)`, and
 `Data.refusal(model, requestId, mutation)` reads it decoded, as an `Option`.
+Its counterpart `Data.output(model, requestId, mutation)` reads what a write that
+applied answered, by the mutation's `Output`: none while pending, refused, unknown,
+another mutation's, or `Schema.Void`. The first answer stands; it is never encoded
+with the Model. One the `Output` does not read leaves the write applied and records
+`OutputUnreadable`.
 A declared write (given no `optimistic` of its own) whose row the client can tell breaks an invariant (judged over
 the store's row with the write's values over it) is refused by `Data.mutate`
 itself: nothing shown or sent, and `MutationFailed` with that same

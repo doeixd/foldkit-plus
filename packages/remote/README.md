@@ -2447,6 +2447,34 @@ server sends the refusal encoded by this schema and `Data.refusal` decodes it
 by the same one; it is none while the mutation is pending or applied, or when
 it failed for another reason.
 
+**What a write answered.** Suppose your server gives each saved page a new
+version, and the next save has to name it. `Data.mutate` hands you the request's
+id; once the write has applied, `Data.output` reads what the server answered it,
+as the mutation's `Output`:
+
+```ts
+const SavePage = Mutation.make('SavePage', {
+  Input: { page: Schema.String, text: Schema.String },
+  Output: { version: Schema.String },
+})
+
+const { requestId } = Data.mutate(model, SavePage, { page: 'p1', text: 'Hello' })
+// later, in update:
+Data.output(model, requestId, SavePage) // Option<{ readonly version: string }>
+```
+
+- It is none while the write is pending, when it failed (`Data.refusal` says why),
+  for a request of another mutation, and for one that answers nothing
+  (`Schema.Void`).
+- The first answer stands. A request sent again, by `Data.retry`, the outbox or
+  another tab, does not change it. For the second sending to be answered the same,
+  your server has to know the operation again (see
+  [A write sent again](../remote-server/README.md#a-write-sent-again-operation)).
+- An answer the `Output` does not read leaves the write applied and `Data.output`
+  none, and is recorded as an `OutputUnreadable` [diagnostic](#diagnostics).
+- It is kept for the last 1024 writes that applied, in memory only: an encoded
+  Model leaves it out, so a secret in it is not stored, and a reload forgets it.
+
 ### Declared writes: what the client predicts
 
 A mutation can be a declared write. `Mutation.update(name, Entity, { set })`
@@ -3849,6 +3877,7 @@ first, the newest 256 kept:
 | `PredictionMismatch` | Under `verifyPredictions`, an answer disagreed (`Value`, `Placement`, or `Gap`) |
 | `InsertUnpredicted` | Reported on `Data.query` when a list selects members an insert cannot predict |
 | `WriteUnheard` | A write failed, and the wiring does not share `MutationFailed` |
+| `OutputUnreadable` | A write applied, and what it answered is not its mutation's `Output` |
 
 See [Checking an answer against what was shown](#checking-an-answer-against-what-was-shown)
 for details on `verifyPredictions` mismatches.

@@ -3,7 +3,7 @@
  * optimistic layers an application keeps in its Model, the Messages that
  * change it, and the pure reducer over them.
  */
-import { Effect, Match, Option, Schema } from 'effect'
+import { Effect, Match, Option, Schema, SchemaTransformation } from 'effect'
 import {
   liveRefused,
   outboxUnreadable,
@@ -421,6 +421,24 @@ const addedKept = runtimeSchema.pipe(
   Schema.withDecodingDefaultKey(Effect.sync(() => Schema.encodeSync(runtimeJson)(noKept))),
 )
 
+/**
+ * The mutation ledger, encoded without what the mutations answered: a stored,
+ * resumed or recorded Model holds none of it, secret or not, and one read back
+ * says nothing of an answer (`Data.output` is none).
+ */
+const ledgerSchema = runtimeSchema.pipe(
+  Schema.decodeTo(
+    Schema.Unknown,
+    SchemaTransformation.transform({
+      decode: (stored: unknown): unknown => ({ outputs: new Map(), ...(stored as object) }),
+      encode: (ledger: unknown): unknown => {
+        const { outputs: _, ...rest } = ledger as MutationState
+        return rest
+      },
+    }),
+  ),
+)
+
 export const remoteModelSchema = (): Schema.Codec<RemoteModel, unknown> =>
   // The runtime fields decode as `unknown`; their types come from `RemoteModel`.
   Schema.Struct({
@@ -429,7 +447,7 @@ export const remoteModelSchema = (): Schema.Codec<RemoteModel, unknown> =>
     grown: Schema.Record(Schema.String, Schema.Number),
     optimistic: runtimeSchema,
     live: Schema.Record(Schema.String, runtimeSchema),
-    mutations: runtimeSchema,
+    mutations: ledgerSchema,
     outbox: runtimeSchema,
     gaps: runtimeSchema,
     streams: Schema.Record(Schema.String, runtimeSchema),
@@ -675,6 +693,12 @@ export type RemoteMessage =
       /** Entities the mutation deleted: tombstoned, which hides them from every connection. */
       readonly deleted?: ReadonlyArray<{ readonly entity: string; readonly id: string }> | undefined
       /**
+       * What the mutation answered, as the wire has it: the domain reads it by the
+       * mutation's `Output` as it reduces, for `Data.output`. A log of Messages
+       * holds it so, as it holds `entities`: a `Redacted` part of it in the clear.
+       */
+      readonly output?: unknown
+      /**
        * What the answer read of the rows it names, for the fields the request
        * said it shows: written as a read is, in the same reduction.
        */
@@ -898,6 +922,7 @@ export const remoteMessageCases = {
     deleted: Schema.optional(
       Schema.Array(Schema.Struct({ entity: Schema.String, id: Schema.String })),
     ),
+    output: Schema.optional(Schema.Unknown),
     read: Schema.optional(AnswerRead),
     lists: Schema.optional(Schema.Array(AnswerList)),
     now: Schema.Number,

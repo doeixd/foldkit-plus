@@ -19,8 +19,8 @@ import {
 import {
   defectAsFailure,
   mintOperation,
-  mutateRemote,
   remoteError,
+  sendMutation,
   type RemoteClient,
 } from './client.js'
 import { availableOf, canOf, capabilityOf } from './canOf.js'
@@ -326,7 +326,7 @@ const writes: WriteCapability = {
                       operation,
                     })
                   : defectAsFailure(
-                      mutateRemote(mutation, input, requestId, {
+                      sendMutation(mutation, input, requestId, {
                         keys: options.keys,
                         operation,
                         shown: shownAt(startedModel, optimistic ?? [], mutation.write),
@@ -351,6 +351,7 @@ const writes: WriteCapability = {
                             entities: outcome.entities,
                             connections: outcome.connections,
                             deleted: outcome.deleted,
+                            ...(outcome.output === undefined ? {} : { output: outcome.output }),
                             ...(outcome.read === undefined ? {} : { read: outcome.read }),
                             ...(outcome.lists === undefined ? {} : { lists: outcome.lists }),
                             ...(outcome.after === undefined ? {} : { after: outcome.after }),

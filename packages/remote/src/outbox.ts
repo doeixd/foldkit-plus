@@ -12,8 +12,8 @@ import { makeBackoff } from './backoff.js'
 import {
   defectAsFailure,
   mintOperation,
-  mutateRemote,
   remoteError,
+  sendMutation,
   type RemoteClient,
 } from './client.js'
 import { remoteMessageSchema, type RemoteMessage, type RemoteModel } from './model.js'
@@ -358,7 +358,7 @@ export const outbox = <AppModel>(
           for (let attempt = 1; ; attempt++) {
             const result = yield* Effect.result(
               defectAsFailure(
-                mutateRemote(mutation, input, operation, {
+                sendMutation(mutation, input, operation, {
                   keys: write.keys,
                   operation,
                   shown: write.shown,
@@ -378,6 +378,7 @@ export const outbox = <AppModel>(
                     entities: outcome.entities,
                     connections: outcome.connections,
                     deleted: outcome.deleted,
+                    ...(outcome.output === undefined ? {} : { output: outcome.output }),
                     ...(outcome.read === undefined ? {} : { read: outcome.read }),
                     ...(outcome.lists === undefined ? {} : { lists: outcome.lists }),
                     ...(outcome.after === undefined ? {} : { after: outcome.after }),
