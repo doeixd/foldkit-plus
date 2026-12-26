@@ -365,4 +365,29 @@ describe.each(dialects)('%s', dialect => {
     const left = await db.run('SELECT "outer_inner_x" AS "x" FROM "st2"')
     expect(left).toEqual(Result.succeed([{ x: 'k' }]))
   })
+
+  it('text holding a NUL is written where the place asks only that it is not empty', async () => {
+    // Postgres text cannot hold a NUL.
+    const text = dialect === 'sqlite' ? 'a\u0000' : 'a'
+    const copy = Transition.make({
+      state: Schema.Struct({ $: Schema.String, TRUE: Schema.NullOr(Schema.NonEmptyString) }),
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.TRUE, state.$)],
+    })
+    expect(Transition.step(copy, { $: text, TRUE: null }, {})).toMatchObject(
+      Result.succeed({ state: { TRUE: text } }),
+    )
+    await db.exec('DROP TABLE IF EXISTS "st7"')
+    await db.exec('CREATE TABLE "st7" ("$" text, "TRUE" text)')
+    await db.run(
+      `INSERT INTO "st7" VALUES (${dialect === 'sqlite' ? "'a' || char(0)" : "'a'"}, NULL)`,
+      [],
+    )
+    const lowered = Result.getOrThrow(Sql.toUpdate('st7', copy, {}, { dialect }))
+    expect(Result.isSuccess(await db.run(lowered.text, lowered.params))).toBe(true)
+    const left = await db.run('SELECT count(*) AS "n" FROM "st7" WHERE "TRUE" = "$"')
+    expect(Result.map(left, rows => rows.map(each => Number(each['n'])))).toEqual(
+      Result.succeed([1]),
+    )
+  })
 })

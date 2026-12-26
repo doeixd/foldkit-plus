@@ -4088,6 +4088,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL is the same for every fold that lowers: one whose identity its operation does not admit was refused by name before and is now, and a scalar identity is written as it was.',
       },
+      {
+        version: '2,2 2 25',
+        hash: 'c3148694e37e5de79f7a7ac53cb0982211e7012be548c7591fe6b8ec0259aa2e',
+      },
     ],
   },
   {

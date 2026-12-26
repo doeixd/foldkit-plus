@@ -29,8 +29,8 @@ export default [
   change(
     'text not empty is any text',
     statements,
-    '...(rules.some(rule => notEmpty(rule) && rule.length === 1)',
-    '...(false',
+    'notEmpty: rules.some(rule => notEmpty(rule) && rule.length === 1)',
+    'notEmpty: false',
   ),
   change(
     'a least length of 2 is one of 1',

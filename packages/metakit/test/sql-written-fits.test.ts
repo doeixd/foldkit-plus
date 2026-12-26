@@ -153,6 +153,79 @@ describe('text holding no NUL (Text.schema)', () => {
   })
 })
 
+/**
+ * A Schema's check of plain text admits a NUL that an operator of a term
+ * refuses, so a check SQL states must give the check's answer for such a text,
+ * and one it cannot state is declined when the statement is built: a row is
+ * never left unwritten for an answer the database could not give.
+ */
+describe('a check of text that may hold a NUL', () => {
+  const plainText = ['a', '', 'ab', ' ']
+  const nulText = ['\u0000', 'a\u0000', '\u0000a', 'a\u0000b']
+  /** The step that writes `from` to a place of `to`, and whether it writes a text there. */
+  const copyInto = <A>(to: Schema.Codec<A>, start: A) => {
+    const copy = Transition.make({
+      state: Schema.Struct({ from: Schema.String, to }),
+      input: Schema.Struct({}),
+      // cast: the text is judged by the check of the place, not by its type.
+      apply: ({ state }) => [Transition.set(state.to, state.from as never)],
+    })
+    return {
+      update: (dialect: Sql.SqlDialect) => Sql.toUpdate('copied', copy, {}, { dialect }),
+      writes: (from: string) => Result.isSuccess(Transition.run(copy, { from, to: start }, {})),
+    }
+  }
+  const stated = [
+    ['not empty', copyInto(Schema.NonEmptyString, 'a')],
+    ['null or not empty', copyInto(Schema.NullOr(Schema.NonEmptyString), 'a')],
+    ['a length of at least 0', copyInto(Schema.String.check(Schema.isMinLength(0)), 'a')],
+    ['a union of literals', copyInto(Schema.Literals(['a', 'ab']), 'a')],
+    ['no NUL, and not empty', copyInto(Text.schema.check(Schema.isMinLength(1)), 'a')],
+  ] as const
+  const declined = [
+    ['a length of at least 2', copyInto(Schema.String.check(Schema.isMinLength(2)), 'ab')],
+    ['a length of at most 3', copyInto(Schema.String.check(Schema.isMaxLength(3)), 'a')],
+    ['a pattern', copyInto(Schema.String.check(Schema.isPattern(/^a/)), 'a')],
+    ['a start', copyInto(Schema.String.check(Schema.isStartingWith('a')), 'a')],
+    ['an end', copyInto(Schema.String.check(Schema.isEndingWith('b')), 'b')],
+    ['a part', copyInto(Schema.String.check(Schema.isIncluding('b')), 'b')],
+    ['a count of code points', copyInto(Schema.String.check(Schema.isMinCodePoints(1)), 'a')],
+  ] as const
+
+  describe.each(dialects)('%s', dialect => {
+    it.each(stated)('%s: the UPDATE writes the rows the step writes', async (_, copy) => {
+      // Postgres text cannot hold a NUL.
+      const texts = dialect === 'sqlite' ? [...plainText, ...nulText] : plainText
+      await table(
+        dialect,
+        'copied',
+        [
+          ['from', 'TEXT NOT NULL'],
+          ['to', 'TEXT'],
+        ],
+        texts.map((from, id) => [id, from, null]),
+      )
+      const { text, params } = Result.getOrThrow(copy.update(dialect))
+      await exec(dialect, text, params)
+      // Compared in the database: some Node releases read SQLite text only up to a NUL.
+      const left = await exec(
+        dialect,
+        'SELECT "id", "to" IS NULL AS "kept", "to" = "from" AS "same" FROM "copied" ORDER BY "id"',
+      )
+      expect(left.map(row => (Number(row['kept']) === 1 ? 'kept' : Boolean(row['same'])))).toEqual(
+        texts.map(from => (copy.writes(from) ? true : 'kept')),
+      )
+    })
+
+    it.each(declined)('%s is declined when the statement is built', (_, copy) => {
+      const lowered = copy.update(dialect)
+      expect(Result.isFailure(lowered) && lowered.failure.message).toContain(
+        'the write of to: SQL does not state the check of its Schema',
+      )
+    })
+  })
+})
+
 describe('a list literal written to a column', () => {
   const Cell = Schema.Literals(['_', 'X'])
   const State = Schema.Struct({ board: Schema.Tuple([Cell, Cell]), moves: Schema.Int })

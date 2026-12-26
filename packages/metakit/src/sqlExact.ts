@@ -39,6 +39,15 @@ export const exactText = (
 export const sqliteCollation = (dialect: SqlDialect, needed = true): string =>
   dialect === 'sqlite' && needed ? exactCollation(dialect) : ''
 
+/**
+ * SQL true where the text `value` is not empty. The Schema's check admits text
+ * holding a NUL, so this asks the bytes and not `Eq.is`, which refuses one.
+ */
+export const notEmptyPredicate = (value: Sql, dialect: SqlDialect): Sql =>
+  dialect === 'sqlite'
+    ? q`((${value})${sqliteCollation(dialect)} <> '')`
+    : q`((${value}) <> ''${exactCollation(dialect)})`
+
 /** `sql`, a term, pinned on SQLite where `needed`, as `sqliteCollation` pins one. */
 export const withSqliteBinary = (
   dialect: SqlDialect,

@@ -16,7 +16,7 @@ import { joinedReadForms } from './pathSchema.js'
 import { structsOf } from './abstract/readers.js'
 import { checkOf } from './checkOf.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
-import { inOp, isOp } from './ops/eq.js'
+import { inOp } from './ops/eq.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import { isNullOp } from './ops/optOps.js'
 import { gteOp, gtOp, lteOp, ltOp } from './ops/ord.js'
@@ -72,7 +72,7 @@ import {
   sqlTargetId,
   unsupportedError,
 } from './sqlPieces.js'
-import { exactValue, sqliteCollation } from './sqlExact.js'
+import { exactValue, notEmptyPredicate, sqliteCollation } from './sqlExact.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, finiteColumns, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
@@ -826,8 +826,8 @@ const allOf = (conditions: ReadonlyArray<Node.Node>): Node.Node =>
  * What a column's check asks of the term written to it: `conditions` that
  * must all be true, and whether the term must be a safe integer where its
  * shape does not show one (`integer`), and whether it must hold no NUL where
- * its shape does not show that (`noNul`): each stated in SQL by the screen,
- * true of null.
+ * its shape does not show that (`noNul`), and whether a text must not be empty
+ * (`notEmpty`): each stated in SQL by the screen, true of null.
  */
 interface NanUpperBound {
   readonly bound: number
@@ -839,11 +839,18 @@ interface Fit {
   readonly conditions: ReadonlyArray<Node.Node>
   readonly integer: boolean
   readonly noNul: boolean
+  readonly notEmpty: boolean
   readonly nanUpperBounds: ReadonlyArray<NanUpperBound>
 }
 
 /** A fit that asks nothing of the term. */
-const fitsWhole: Fit = { conditions: [], integer: false, noNul: false, nanUpperBounds: [] }
+const fitsWhole: Fit = {
+  conditions: [],
+  integer: false,
+  noNul: false,
+  notEmpty: false,
+  nanUpperBounds: [],
+}
 
 /**
  * The fit of a column that also takes null, which a column of an `Option`
@@ -934,6 +941,7 @@ const fitOf = (
           conditions: [...notNull, ...bounds],
           integer: int && !isAlwaysInteger(term),
           noNul: false,
+          notEmpty: false,
           nanUpperBounds,
         }),
       )
@@ -946,14 +954,10 @@ const fitOf = (
       )
       return stated
         ? Option.some({
-            conditions: [
-              ...notNull,
-              ...(rules.some(rule => notEmpty(rule) && rule.length === 1)
-                ? [call(notOp, call(isOp, term, lit('')))]
-                : []),
-            ],
+            conditions: notNull,
             integer: false,
             noNul: rules.some(Rule.$is('NoNul')) && mayHoldNul(term),
+            notEmpty: rules.some(rule => notEmpty(rule) && rule.length === 1),
             nanUpperBounds: [],
           })
         : Option.none()
@@ -1147,6 +1151,7 @@ const fitsByOwn = (
         fit.conditions.every(each => asked.has(Node.termKey(each))) &&
         (!fit.integer || own.integer) &&
         (!fit.noNul || own.noNul) &&
+        (!fit.notEmpty || own.notEmpty) &&
         fit.nanUpperBounds.every(bound =>
           own.nanUpperBounds.some(
             other =>
@@ -1486,6 +1491,9 @@ const writtenScreenOver = (
               )
             : Option.none(),
         ),
+        ...(fit.value.notEmpty
+          ? [q`((${value}) IS NULL OR ${notEmptyPredicate(value, options.dialect)})`]
+          : []),
       ],
     })
   }

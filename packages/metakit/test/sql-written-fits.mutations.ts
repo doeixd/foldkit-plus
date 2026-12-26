@@ -32,6 +32,29 @@ export default [
     tests: [test],
   },
   {
+    name: 'SQL states no check that a text is not empty',
+    edits: [
+      {
+        file,
+        find: 'notEmpty: rules.some(rule => notEmpty(rule) && rule.length === 1),',
+        replace: 'notEmpty: false,',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'SQLite leaves unwritten a row whose text holds a NUL, where the check asks only that it is not empty',
+    edits: [
+      {
+        file: '../src/sqlExact.ts',
+        find: "? q`((${value})${sqliteCollation(dialect)} <> '')`",
+        replace:
+          "? q`((CASE WHEN instr(${value}, char(0)) > 0 THEN NULL ELSE ${value} END) <> '')`",
+      },
+    ],
+    tests: [test],
+  },
+  {
     name: 'a list literal is decided as refused',
     edits: [
       {
