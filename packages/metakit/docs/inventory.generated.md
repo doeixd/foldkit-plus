@@ -2402,8 +2402,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RelatedTable` | interface |
 | `RelatedTables` | type |
 | `SqlColumn` | interface |
-| `SqlColumnType` | interface |
+| `SqlColumnType` | type |
 | `SqlDialect` | type |
+| `SqlElementType` | interface |
 | `SqlParam` | type |
 | `SqlRow` | const, type |
 | `SqlStatements` | interface |

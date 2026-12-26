@@ -65,11 +65,16 @@ export default [
   change('no precision compares as the numbers read', '(family.exactTo ?? 0)', '-1'),
   change('sixteen digits are carried there and back', 'exactDigits = 15', 'exactDigits = 16'),
   change(
+    'an array of an enum is an array of a type we do not know',
+    "type.kind === 'array' ? type.of : type)",
+    "type.kind === 'array' ? { ...type.of, kind: 'scalar' } : type)",
+  ),
+  change(
     'a list of dates is read as the text of the session',
     "type.kind === 'array' ? Option.none() : Option.some(as)",
     "Option.some(type.kind === 'array' ? { before: '', after: '::text[]' } : as)",
   ),
-  change('a list is cast to one value', "${type.kind === 'array' ? '[]' : ''}", ''),
+  change('a list is cast to one value', "type.kind === 'array' ? '[]' : ''", "''"),
   change(
     'an integer beside any number stays an integer',
     "kind: kind === 'integer' ? 'number' : kind",

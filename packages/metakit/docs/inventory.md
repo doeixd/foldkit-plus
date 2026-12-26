@@ -920,7 +920,7 @@ Entry source [src/sqlWriter.ts](../src/sqlWriter.ts).
 | `SqlWriter` | Adapters and tooling | describes a query library: its tables, columns, parameters and updates | 0 | No | No, caller-supplied library mapping |
 | `make` | Adapters and tooling | gives the five statement functions for a described library | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | Yes, from the shared SQL lowerer and renderer |
 | `SqlStatements` | Adapters and tooling | types what `make` returns | 0 | No | Yes, return type of `make` |
-| `SqlTable`, `SqlColumn`, `SqlColumnType` | Adapters and tooling | say what a table and a column are: names, types and how a path finds a column | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
+| `SqlTable`, `SqlColumn`, `SqlColumnType`, `SqlElementType` | Adapters and tooling | say what a table and a column are: names, types and how a path finds a column | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |
 | `ColumnFit`, `columnFit`, `ColumnUse` | Adapters and tooling | say whether one use of a column of a declared type (read, compare, order, compute, write) is right for every value of a Schema | 0 | No | No, a table of what each database type does |
 | `readsAs`, `ColumnReading` | Adapters and tooling | the SQL a term writes around a column, so it compares and computes with the values the driver reads | 0 | No | No, the same table |
 | `SqlRow` | Adapters and tooling | says whose row a column is read from: the statement's own, an outer one or a related one | 1 · [packages/metakit-drizzle/src/index.ts](../../metakit-drizzle/src/index.ts) | No | No, writer contract |

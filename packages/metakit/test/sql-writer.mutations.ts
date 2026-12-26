@@ -83,7 +83,7 @@ export default [
   },
   {
     name: 'a list of uuids is read as one text',
-    edits: [{ file: columns, find: "${type.kind === 'array' ? '[]' : ''}", replace: '' }],
+    edits: [{ file: columns, find: "type.kind === 'array' ? '[]' : ''", replace: "''" }],
     tests,
   },
   {
@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: writer,
-        find: 'columnRead(dialect, name, {',
-        replace: 'columnRead(dialect, label.slice(1, -1), {',
+        find: 'columnRead(dialect, name, ',
+        replace: 'columnRead(dialect, label.slice(1, -1), ',
       },
     ],
     tests,

@@ -16,7 +16,7 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import type * as Path from './path.js'
-import { columnRead, type SqlColumnType } from './sqlColumns.js'
+import { columnRead, type SqlColumnType, type SqlElementType } from './sqlColumns.js'
 import { pipelinesOf, type SharedOptions, type SqlForm } from './sqlPipeline.js'
 import { unsupported, unsupportedError, type SqlDialect } from './sqlPieces.js'
 import { rowsOfSchema } from './sqlPresence.js'
@@ -52,10 +52,16 @@ export {
   type ColumnReading,
   type ColumnUse,
   type SqlColumnType,
+  type SqlElementType,
 } from './sqlColumns.js'
 export type { SqlDialect } from './sqlPieces.js'
 export { SqlRow, type RelatedTable, type RelatedTables, type SqlParam } from './sqlRenderer.js'
 export type { ClaimOptions, PartialCheck, SuppliedOptionsArgs } from './sqlStatements.js'
+
+const elementNow = ({ sql, kind, gives }: SqlElementType): SqlElementType => ({ sql, kind, gives })
+/** A type as it is now, each part read once. */
+const typeNow = (type: SqlColumnType): SqlColumnType =>
+  type.kind === 'array' ? { kind: 'array', of: elementNow(type.of) } : elementNow(type)
 
 export interface SqlColumn<Ref> {
   /** What the library calls the column. MetaKit only hands it back. */
@@ -170,11 +176,7 @@ export const make = <Table, Key, Ref, Out, Update>(
         ...(type === undefined
           ? {}
           : {
-              read: columnRead(dialect, name, {
-                sql: type.sql,
-                kind: type.kind,
-                gives: type.gives,
-              }),
+              read: columnRead(dialect, name, typeNow(type)),
             }),
       }))
     }

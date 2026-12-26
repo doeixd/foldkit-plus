@@ -469,19 +469,22 @@ describe('a column of another shape', () => {
   })
 
   it('tells a binding what a term reads a column under', () => {
-    const as = (
-      sql: string,
-      schema: Schema.Top,
-      kind: SqlWriter.SqlColumnType['kind'] = 'scalar',
-    ) =>
-      Option.match(SqlWriter.readsAs('postgres', { sql, kind }, schema), {
-        onNone: () => 'c',
-        onSome: ({ before, after }) => `${before}c${after}`,
-      })
+    const as = (sql: string, schema: Schema.Top, kind: 'scalar' | 'enum' | 'array' = 'scalar') =>
+      Option.match(
+        SqlWriter.readsAs(
+          'postgres',
+          kind === 'array' ? { kind, of: { sql, kind: 'scalar' } } : { sql, kind },
+          schema,
+        ),
+        {
+          onNone: () => 'c',
+          onSome: ({ before, after }) => `${before}c${after}`,
+        },
+      )
     expect([
       as('uuid', Schema.String),
       as('mood', Schema.String, 'enum'),
-      as('uuid[]', Schema.Array(Schema.String), 'array'),
+      as('uuid', Schema.Array(Schema.String), 'array'),
       as('numeric', Schema.Finite),
       as('double precision', Schema.Int),
       as('date', Schema.String),
@@ -505,7 +508,7 @@ describe('a column of another shape', () => {
       as('real', Schema.Finite),
       as('timestamp with time zone', Schema.String),
       as('interval', Schema.String),
-      as('date[]', Schema.Array(Schema.String), 'array'),
+      as('date', Schema.Array(Schema.String), 'array'),
     ]).toEqual(Array.from({ length: 8 }, () => 'c'))
   })
 
@@ -617,6 +620,50 @@ describe('a column of another shape', () => {
       }
       expect(answered).toEqual(['clock', 'clock', 'zoned', 'zoned'])
     }
+    await client.close()
+  }, 60_000)
+
+  it('asks an array of an enum as evaluation does', async () => {
+    const mood = pg.pgEnum('mood', ['sad', 'ok'])
+    const Held = Schema.Struct({
+      moods: Schema.Array(Schema.Literals(['sad', 'ok'])),
+      words: Schema.Array(Schema.String),
+      one: Schema.String,
+    })
+    const held = Path.forEnv({ row: Held }).row
+    const table = pg.pgTable('moods', {
+      moods: mood('moods').array().notNull(),
+      words: mood('words').array().notNull(),
+      one: pg.text('one').notNull(),
+    })
+    const client = await PGlite.create()
+    await client.exec(
+      `CREATE TYPE mood AS ENUM ('sad', 'ok'); CREATE TABLE "moods" ("moods" mood[], "words" mood[], "one" text);
+       INSERT INTO "moods" VALUES ('{ok,sad}', '{sad}', 'sad'), ('{sad}', '{ok,ok}', 'no mood'), ('{}', '{}', 'ok')`,
+    )
+    const db = drizzlePg({ client })
+    const rows = await db.select().from(table)
+    expect(rows[0]).toEqual({ moods: ['ok', 'sad'], words: ['sad'], one: 'sad' })
+    const terms: Readonly<Record<string, Term>> = {
+      'has a literal': Arr.has(held.moods, 'ok'),
+      'has a text that is no value of the enum': Arr.has(held.words, 'no mood'),
+      'has a column': Arr.has(held.words, held.one),
+      'the first one': Arr.at(held.moods, 0),
+      'the first one is': Eq.equals(Arr.at(held.moods, 0), 'ok'),
+      'the first one is a column': Eq.equals(Arr.at(held.words, 0), held.one),
+      'the first one among': Eq.among(Arr.at(held.words, 0), ['ok', 'no mood']),
+      'the first one before': Str.lt(Arr.at(held.words, 0), 'pal'),
+    }
+    for (const [name, term] of Object.entries(terms)) {
+      const given = Result.getOrThrow(Drizzle.toValue(term, table))
+      const answers = (await db.select({ given }).from(table)).map(row => row.given)
+      expect({ [name]: answers }).toEqual({
+        [name]: rows.map(row => Result.getOrNull(Expr.evalResult(term, { row }))),
+      })
+    }
+    // SQL compares no list whole, whatever its elements.
+    const whole = Drizzle.toWhere(Eq.equals(held.words, ['sad']), table)
+    expect(Result.getOrThrow(Result.flip(whole)).message).toContain('"row.words" (unknown)')
     await client.close()
   }, 60_000)
 

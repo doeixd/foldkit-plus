@@ -14,19 +14,28 @@ import { isInteger } from './schemaAdmits.js'
 import { sqlLowerPass, sqlTargetId, type SqlDialect } from './sqlPieces.js'
 
 /**
- * A column's declared type: its SQL, and whether it is an enum of the
- * database's or an array, which the SQL alone does not say (an enum's is its name).
+ * The declared type of one value: its SQL, and whether it is an enum of the
+ * database's, which the SQL alone does not say (an enum's is its name).
  */
-export interface SqlColumnType {
+export interface SqlElementType {
   readonly sql: string
-  readonly kind: 'scalar' | 'enum' | 'array'
+  readonly kind: 'scalar' | 'enum'
   /**
-   * The JavaScript type of what the library gives for the column (`typeof`, of an
-   * array's elements): a `bigint` column may be read as a number, a bigint or
-   * text. Absent where the library does not say.
+   * The JavaScript type of what the library gives for the value (`typeof`): a
+   * `bigint` column may be read as a number, a bigint or text. Absent where the
+   * library does not say.
    */
   readonly gives?: string | undefined
 }
+
+/** A column's declared type: of one value, or an array `of` them, of any number of dimensions. */
+export type SqlColumnType = SqlElementType | { readonly kind: 'array'; readonly of: SqlElementType }
+
+/** The type every value in a column has. */
+const elementOf = (type: SqlColumnType): SqlElementType => (type.kind === 'array' ? type.of : type)
+
+/** What is written after an element's type to name the column's. */
+const brackets = (type: SqlColumnType): string => (type.kind === 'array' ? '[]' : '')
 
 /**
  * A Postgres column type whose comparison of text is not the driver's read
@@ -290,10 +299,10 @@ const membersOf = (
 /** The family of a declared type and the size it states, or none that is known. */
 const familyOf = (
   dialect: SqlDialect,
-  type: SqlColumnType,
+  type: SqlElementType,
 ): { readonly family: Family | undefined; readonly size: string } => {
   if (type.kind === 'enum') return { family: declaredEnum, size: '' }
-  const declared = type.sql.toLowerCase().replace(/(?:\[\d*\])+\s*$/, '')
+  const declared = type.sql.toLowerCase()
   const size = /\(([^)]*)\)/.exec(declared)?.[1] ?? ''
   const named = declared.replace(/\([^)]*\)/, '').replace(/\s+/g, ' ')
   // Postgres's `float(p)` is `real` where 24 bits hold it.
@@ -301,10 +310,10 @@ const familyOf = (
   return { family: families[dialect].find(each => each.named.test(base)), size }
 }
 
-/** The misfit of a column of `type` for one member of a Schema, or none where there is no saying. */
+/** The misfit of a value of `type` for one member of a Schema, or none where there is no saying. */
 const misfit = (
   dialect: SqlDialect,
-  type: SqlColumnType,
+  type: SqlElementType,
   { kind, most }: Member,
 ): Misfit | undefined => {
   if (kind === undefined) return undefined
@@ -348,10 +357,11 @@ const fitOf = (
   members: ReadonlyArray<Member>,
   uses: ReadonlyArray<ColumnUse>,
 ): ColumnFit => {
+  const element = elementOf(type)
   if (
     dialect === 'postgres' &&
-    type.kind !== 'enum' &&
-    inexactText.test(type.sql) &&
+    element.kind !== 'enum' &&
+    inexactText.test(element.sql) &&
     uses.some(use => use !== 'read')
   ) {
     return ColumnFit.Misfit({
@@ -359,13 +369,14 @@ const fitOf = (
       fix: 'declare the column text or varchar, under a deterministic collation',
     })
   }
-  const found = members.map(member => ({ ...member, but: misfit(dialect, type, member) }))
+  const found = members.map(member => ({ ...member, but: misfit(dialect, element, member) }))
   for (const { kind, but } of found) {
     const why = uses.flatMap(use => but?.[use] ?? [])[0]
     if (why === undefined || kind === undefined) continue
-    const gives = type.gives === undefined ? '' : `, read as ${givenAs[kind]}`
+    const gives = element.gives === undefined ? '' : `, read as ${givenAs[kind]}`
     const fix =
-      familyOf(dialect, type).family?.fix ?? `declare the column ${fits[dialect][kind]}${gives}`
+      familyOf(dialect, element).family?.fix ??
+      `declare the column ${type.kind === 'array' ? 'an array of ' : ''}${fits[dialect][kind]}${gives}`
     return ColumnFit.Misfit({ why, fix })
   }
   return found.length > 0 && found.every(({ but }) => but !== undefined)
@@ -379,12 +390,13 @@ const readingOf = (
   type: SqlColumnType,
   members: ReadonlyArray<Member>,
 ): Option.Option<ColumnReading> => {
+  const element = elementOf(type)
   for (const member of members) {
-    const as = member.kind && familyOf(dialect, type).family?.as?.[member.kind]
-    const but = misfit(dialect, type, member)
+    const as = member.kind && familyOf(dialect, element).family?.as?.[member.kind]
+    const but = misfit(dialect, element, member)
     if (as && but?.read === undefined && (but?.compare ?? but?.compute) !== undefined) {
       if (typeof as !== 'string') return type.kind === 'array' ? Option.none() : Option.some(as)
-      return Option.some({ before: '', after: `::${as}${type.kind === 'array' ? '[]' : ''}` })
+      return Option.some({ before: '', after: `::${as}${brackets(type)}` })
     }
   }
   return Option.none()
@@ -438,7 +450,7 @@ const exactColumn = (
             {
               at: field,
               node: Option.none(),
-              detail: `the column "${name}" is ${type.sql}, which ${why}, under the Schema of "${Path.format(field)}"`,
+              detail: `the column "${name}" is ${elementOf(type).sql}${brackets(type)}, which ${why}, under the Schema of "${Path.format(field)}"`,
               fix,
             },
           ],

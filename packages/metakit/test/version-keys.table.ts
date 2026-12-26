@@ -4022,6 +4022,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL is the same for every term that lowers. A fold over the related rows of a row that is not the one asked of is refused by name before and after, whether the row was written in or read.',
       },
+      {
+        version: '2,2 2 23',
+        hash: '8e253f6822fb6600785793268594020e51aa15ced1e236944c2cd0d59577fdd3',
+      },
     ],
   },
   {

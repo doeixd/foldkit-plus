@@ -44,7 +44,7 @@ export default [
   edit(
     'H1: Drizzle reads a char(n), citext or collated column',
     '../../metakit/src/sqlColumns.ts',
-    'inexactText.test(type.sql)',
+    'inexactText.test(element.sql)',
     'false',
   ),
   edit(

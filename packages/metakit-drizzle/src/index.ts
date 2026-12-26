@@ -43,10 +43,17 @@ export type DrizzleRelations = SqlWriter.RelatedTables<Table, AnyColumn>
 
 export interface DrizzleOptions extends SqlWriter.StatementOptions<Table, AnyColumn> {}
 
-const kindOf = (column: AnyColumn): SqlWriter.SqlColumnType['kind'] => {
-  if ('dimensions' in column && Number(column.dimensions) > 0) return 'array'
-  // `text({ enum })` has the data type of an enum too; only `pgEnum` is one in the database.
-  return column.columnType.startsWith('PgEnum') ? 'enum' : 'scalar'
+/** An array column is its element's in all but `dimensions`: the SQL type and what is given are one element's. */
+const typeOf = (column: AnyColumn): SqlWriter.SqlColumnType => {
+  const element: SqlWriter.SqlElementType = {
+    sql: column.getSQLType(),
+    // `text({ enum })` has the data type of an enum too; only `pgEnum` is one in the database.
+    kind: column.columnType.startsWith('PgEnum') ? 'enum' : 'scalar',
+    ...givenBy(column),
+  }
+  return 'dimensions' in column && Number(column.dimensions) > 0
+    ? { kind: 'array', of: element }
+    : element
 }
 
 /** Drizzle's name for what it gives (`number int53`), its kind first; a custom column's is its author's. */
@@ -61,7 +68,7 @@ const describe = (table: Table): SqlWriter.SqlTable<AnyColumn, ColumnRef> => {
   const found = (key: string, column: AnyColumn): SqlWriter.SqlColumn<ColumnRef> => ({
     ref: { key, column },
     name: column.name,
-    type: { sql: column.getSQLType(), kind: kindOf(column), ...givenBy(column) },
+    type: typeOf(column),
   })
   const at = (key: string) => {
     const column = Object.hasOwn(columns, key) ? columns[key] : undefined
