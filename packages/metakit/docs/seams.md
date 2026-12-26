@@ -199,6 +199,8 @@ Where a secret was, MetaKit writes one marker, `REDACTED_MARKER` (`redactedMarke
 
 In a history and a journal the marker is only text. From Effect's codec to the text a secret is `HIDDEN` (`historyEscape.ts`), a private symbol which the codec at the secret's own place makes (`historyHidden.ts`) and `escapeWireValue` turns into the marker; so data that spells the marker is escaped and never taken for a secret, in a union too. In a live value a secret is always a `Redacted`: with its content, or without it as `SECRET_STAND_IN` (`redactedStandIn.ts`), which a recorded or decoded write holds. No reader of a live value asks for the marker, and the exported `REDACTED_MARKER` in one is data. `misplacedSecret` (`historySecretsWritten.ts`) holds what was written to the value, place by place. `test/secret-lookalikes.test.ts` asks a history, a journal, the write codec and the printer; `test/secret-one-form.test.ts` holds the one form, and that what is written can be read back.
 
+JSON has one `null` for a null and an `undefined`. Which of the two a bare `null` is under a union that takes both is asked of the union's own codec, and of nothing else (`lostNullish`, `historyHidden.ts`): the other is written as an envelope, through the private symbol `HELD_NULL` as a secret is through `HIDDEN`. `test/null-and-undefined-text.test.ts` holds it for a history and a journal (#931).
+
 A plain `Some` around the marker is recognised in two steps: its form by `plainOption` (`plainOption.ts`; the absence row's question, #903), then what it holds by `isRedactedMarker`.
 
 **Other answers:**

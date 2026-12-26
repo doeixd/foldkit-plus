@@ -44,6 +44,14 @@ export const MAX_WIRE_DEPTH = 128
  */
 export const HIDDEN: unique symbol = Symbol('a hidden secret')
 
+/**
+ * What stands for a `null` at a place where a bare one is read as `undefined`
+ * (`historyHidden.ts`), as `HIDDEN` does for a secret.
+ */
+export const HELD_NULL: unique symbol = Symbol('a null that is not undefined')
+
+const WIRE_NULL_ID = 'metakit/Null'
+
 /** What `is` takes, handed on as it is by a codec on its way to the text. */
 export const wireLeaf = <A>(is: (u: unknown) => u is A): Schema.Codec<A> =>
   Schema.declare(is, { toCodecJson: () => undefined })
@@ -123,6 +131,7 @@ export const childElementAst = (
 const KNOWN_METAKIT_IDS = new Set([
   WIRE_REDACTED_ID,
   WIRE_UNDEFINED_ID,
+  WIRE_NULL_ID,
   WIRE_NON_FINITE_ID,
   WIRE_ESCAPE_ID,
 ])
@@ -155,7 +164,8 @@ export const hasSymbolKey = (value: object): boolean =>
 
 /**
  * A value on its way to a text, as JSON: a hidden secret is the marker, a number
- * JSON has no form for and `undefined` are an envelope, and a record whose
+ * JSON has no form for, `undefined` and a `null` that could be taken for it are
+ * an envelope, and a record whose
  * `_id` starts with `metakit/` is escaped, so what is data never reads as one.
  */
 export const escapeWireValue = (
@@ -165,6 +175,7 @@ export const escapeWireValue = (
 ): unknown => {
   if (value === undefined) return WIRE_UNDEFINED
   if (value === HIDDEN) return REDACTED_MARKER
+  if (value === HELD_NULL) return { _id: WIRE_NULL_ID }
   if (typeof value === 'number') return encodeNonFinite(value) ?? value
   if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
     throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
@@ -264,6 +275,13 @@ export const unescapeWireValue = (
       return marker === 'refused'
         ? envelope('unescaped metakit/Redacted marker at a non-redacted schema position')
         : Result.succeed(HIDDEN)
+    }
+    if (id === WIRE_NULL_ID) {
+      if (Object.keys(value).length !== 1)
+        return envelope('metakit/Null envelope must have only _id')
+      return marker === 'refused'
+        ? envelope('metakit/Null envelope where no schema reads it')
+        : Result.succeed(HELD_NULL)
     }
     const leaf = decodeWireLeaf(value)
     if (leaf !== WIRE_NOT_SENTINEL) return Result.succeed(leaf)

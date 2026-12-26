@@ -797,6 +797,10 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
     2,
     'goes on only where every member is a struct or a list, and reads the place whole otherwise',
   ],
+  'historyRedact.ts': [
+    4,
+    'asks which unions spell both a null and an `undefined`, whose one JSON form it parts; a Schema that takes a null itself has no history codec',
+  ],
   'keyAdmission.ts': [
     1,
     'names the reason a key is refused; a Schema that takes a null itself is refused after it, as no key either',

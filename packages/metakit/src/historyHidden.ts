@@ -17,7 +17,7 @@ import {
   SchemaIssue,
 } from 'effect'
 import { SECRET_STAND_IN } from './redactedStandIn.js'
-import { escapeWireValue, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
+import { escapeWireValue, HELD_NULL, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
 import { misplacedSecret, placesIn } from './historySecretsWritten.js'
 import { isEffectRedacted } from './effectValue.js'
@@ -66,8 +66,58 @@ export const writtenSecretLink = Schema.link<Secret>()(Hidden, {
   encode: SchemaGetter.transform(() => HIDDEN),
 })
 
+const HeldNull = wireLeaf((u): u is typeof HELD_NULL => u === HELD_NULL)
+const HeldUndefined = wireLeaf((u): u is undefined => u === undefined)
+
+/**
+ * JSON has one `null` for a null and an `undefined`, so of a union that takes
+ * both one is read back as the other. Which of them a bare `null` means is what
+ * the codec of `union` itself reads it as, as it always did; these are two more
+ * members, which take the form that is lost and write it as an envelope: both
+ * forms where it reads a bare `null` as neither, as a `oneOf` does. It is asked at the first value, when a Schema that holds itself is whole.
+ */
+export const lostNullish = (union: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const codec = Schema.make<Schema.Codec<unknown>>(union)
+  let known: ReadonlyArray<null | undefined> | undefined
+  const find = (): ReadonlyArray<null | undefined> => {
+    const bare = Schema.decodeUnknownResult(Schema.toCodecJson(codec))(null)
+    const isBare = (form: null | undefined) => Result.isSuccess(bare) && bare.success === form
+    return [null, undefined].filter(form => !isBare(form) && Schema.is(codec)(form))
+  }
+  const isLost = (form: null | undefined): boolean => {
+    known ??= Result.getOrElse(Result.try(find), () => [])
+    return known.includes(form)
+  }
+  return [
+    Schema.declare((u): u is null => u === null && isLost(null), {
+      toCodecJson: () =>
+        Schema.link<null>()(HeldNull, {
+          decode: SchemaGetter.transform(() => null),
+          encode: SchemaGetter.transform(() => HELD_NULL),
+        }),
+    }).ast,
+    Schema.declare((u): u is undefined => u === undefined && isLost(undefined), {
+      toCodecJson: () =>
+        Schema.link<undefined>()(HeldUndefined, {
+          decode: SchemaGetter.transform(() => undefined),
+          encode: SchemaGetter.transform(() => undefined),
+        }),
+    }).ast,
+  ]
+}
+
+/** Whether `issue` only says that a value is not the form of absence `lostNullish` takes. */
+const isOfLostNullish = (issue: SchemaIssue.Issue): boolean =>
+  'issue' in issue
+    ? isOfLostNullish(issue.issue)
+    : issue._tag === 'InvalidType' &&
+      (issue.ast === HeldNull.ast || issue.ast === HeldUndefined.ast)
+
 /** Whether `u` is a live secret, or what stands for one. */
 const isSecret = (u: unknown): boolean => u === HIDDEN || isEffectRedacted(u)
+
+/** Whether `u` is a secret, or stands for a value: no record of a caller's is one. */
+const isOurs = (u: unknown): boolean => u === HELD_NULL || isSecret(u)
 
 /**
  * `ast`, which takes no secret: a record takes any object that lacks no key of
@@ -79,7 +129,7 @@ export const takingNoSecret = (ast: SchemaAST.AST): SchemaAST.AST => {
     !SchemaAST.isObjects(ast) ||
     (ast.propertySignatures.length === 0 && ast.indexSignatures.length === 0)
   return Schema.make<Schema.Codec<unknown>>(ast).check(
-    Schema.makeFilter(u => (keyless ? placesIn(u, isSecret).length === 0 : !isSecret(u))),
+    Schema.makeFilter(u => (keyless ? placesIn(u, isOurs).length === 0 : !isOurs(u))),
   ).ast
 }
 
@@ -101,7 +151,12 @@ const rejectedMarkers = (failure: SchemaIssue.Issue, escaped: ReadonlySet<unknow
     }
     if ('issue' in issue) visit(issue.issue)
     // A failed union branch says nothing about which fields its siblings accepted.
-    if (issue._tag === 'AnyOf' && issue.issues.length > 1 && !escaped.has(issue.input)) return
+    if (
+      issue._tag === 'AnyOf' &&
+      issue.issues.filter(each => !isOfLostNullish(each)).length > 1 &&
+      !escaped.has(issue.input)
+    )
+      return
     if ('issues' in issue) issue.issues.forEach(visit)
   }
   visit(failure)

@@ -27,8 +27,8 @@ export default [
   each(
     'a struct of no key is asked of itself alone',
     'historyHidden',
-    '(keyless ? placesIn(u, isSecret).length === 0 : !isSecret(u))',
-    '(void keyless, !isSecret(u))',
+    '(keyless ? placesIn(u, isOurs).length === 0 : !isOurs(u))',
+    '(void keyless, !isOurs(u))',
   ),
   each(
     'a record with the id of an envelope is written as it is',
@@ -39,8 +39,8 @@ export default [
   each(
     'a marker is a hidden secret where no Schema reads it',
     'historyEscape',
-    "return marker === 'refused'",
-    'return (void marker, false)',
+    "return marker === 'refused'\n        ? envelope('unescaped",
+    "return (void marker, false)\n        ? envelope('unescaped",
   ),
   each(
     'a secret or null in a union is taken apart',
@@ -63,8 +63,8 @@ export default [
   each(
     'the legacy decoder combines rejected positions from different union members',
     'historyHidden',
-    "if (issue._tag === 'AnyOf' && issue.issues.length > 1 && !escaped.has(issue.input)) return",
-    '',
+    'issue.issues.filter(each => !isOfLostNullish(each)).length > 1 &&',
+    'false &&',
   ),
   each(
     'the row of a keyed list is held to the secret as declared',

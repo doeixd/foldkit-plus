@@ -713,7 +713,7 @@ describe('what is read back before it is committed', () => {
     expect(before).toContain(false)
   })
 
-  it('refuses a start that holds null where the stored form reads undefined', async () => {
+  it('keeps a start that holds null apart from one that holds undefined', async () => {
     const Loose = Schema.Struct({ v: Schema.NullOr(Schema.UndefinedOr(Schema.Number)) })
     const LooseMachine = Machine.make({
       state: Loose,
@@ -727,28 +727,20 @@ describe('what is read back before it is committed', () => {
     })
     await inMemory(
       Effect.gen(function* () {
-        const exits = []
         for (const v of [null, undefined, 1]) {
-          exits.push(
-            yield* Effect.exit(Journal.open(Journal.stream(`loose-${v}`), LooseMachine, { v })),
-          )
+          const s = Journal.stream(`loose-${v}`)
+          yield* Journal.open(s, LooseMachine, { v })
+          expect((yield* Journal.replay(s, { schema: Loose })).state).toStrictEqual({ v })
         }
-        const refused = exits.filter(Exit.isFailure).map(failure)
-        // One stored form holds both, so at most one of the two can be a start.
-        expect(refused).toHaveLength(1)
-        expect(refused[0]).toMatchObject({
-          _tag: 'UnrecordableError',
-          reason: 'reads-back-differently',
-          at: ['v'],
-        })
-        expect(Exit.isFailure(exits[0]!)).toBe(true)
       }),
     )
   })
 
   it('refuses a step whose command or state the log would give back otherwise', async () => {
-    const Loose = Schema.NullOr(Schema.UndefinedOr(Schema.Number))
-    const Held = Schema.Struct({ v: Loose, n: Schema.Number })
+    // A date's text is read as the string it is.
+    const Loose = Schema.Union([Schema.String, Schema.Date])
+    const day = new Date(0)
+    const Held = Schema.Struct({ v: Loose, n: Schema.Number, day: Schema.Date })
     const Loosened = Machine.make({
       state: Held,
       transitions: {
@@ -760,16 +752,16 @@ describe('what is read back before it is committed', () => {
         Empty: Transition.make({
           state: Held,
           input: Schema.Struct({}),
-          apply: ({ state }) => [Transition.set(state.v, null)],
+          apply: ({ state }) => [Transition.set(state.v, state.day)],
         }),
       },
     })
     const s = Journal.stream('otherwise')
     await inMemory(
       Effect.gen(function* () {
-        yield* Journal.open(s, Loosened, { v: 1, n: 1 })
+        yield* Journal.open(s, Loosened, { v: 'a', n: 1, day })
         const cases = [
-          [{ _tag: 'Take', input: { v: null } }, ['Take', 'input', 'v']],
+          [{ _tag: 'Take', input: { v: day } }, ['Take', 'input', 'v']],
           [{ _tag: 'Empty', input: {} }, ['v']],
         ] as const
         for (const [message, at] of cases) {

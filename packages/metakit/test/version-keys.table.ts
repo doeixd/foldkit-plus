@@ -1842,6 +1842,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@29 1',
         hash: 'aafa12800e886d34b59c64d21bcc28e126912fed9a5c700990b46f6966a505c5',
       },
+      {
+        version: '+prove@29 1',
+        hash: '083f68bac8442b65a080f7264b476c73df86a949c441cdce4d36eb0aa5e22e92',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: the change is in the text of a null and an undefined under a Schema that takes both',
+      },
     ],
   },
   {
@@ -5129,6 +5135,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text written and what it is read as are unchanged: `withoutSecret` moved here from the fold of a journal, and a replay asks it too',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '21976b7ffc51011b34975de5e3aeef61e31426b5e5d59724268f106203b3416b',
+        unchanged:
+          'a text written before is read as it was, and a value that was read back as itself has the text and the digest it had. Of a place that takes null and undefined, the one that was read back as the other is written as an envelope, so its text and digest differ (#931)',
+      },
     ],
   },
   {
@@ -5189,6 +5201,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: "'metakit-journal@2' metakit-journal@2 1",
         hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
         unchanged: 'the text written and what it is read as are unchanged',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
+        unchanged:
+          'a log written before is read as it was. A null or an undefined that a journal refused, as it would be read back as the other, is written as an envelope (#931)',
       },
     ],
   },

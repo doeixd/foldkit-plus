@@ -73,6 +73,8 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history`, `/journal` (#931): a place whose Schema takes both `null` and `undefined` keeps them apart in the text. **A history gave one back as the other, and a journal refused to write it (`reads-back-differently`).** A bare `null` is read as it always was. The other one is written as `{ "_id": "metakit/Null" }` or `{ "_id": "metakit/Undefined" }`, so the text and the digest of a history that holds one change, and no other's do. An older MetaKit refuses a text with either envelope there.
+
 - `@doeixd/metakit/history`: a history whose steps wrote a secret can be replayed and verified. **`History.replay` failed with `write-failed` for every one, and `History.verify` said `Differs` of a step that moved a secret from one field to another.** What changes for you:
   - `History.replay` leaves the secret absent (the key left out, `null` or a none) and applies the rest: a write does not hold a secret's content.
   - `History.verify` compares all else in such a step and answers `Partial`. Its new `passedOver` names each entry it did not compare in full, and why: `rejected`, `redacted`, `tainted` or `withheld`, which is only the content of a secret the step wrote.

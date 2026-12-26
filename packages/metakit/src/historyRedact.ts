@@ -22,6 +22,7 @@ import { heldOption } from './heldOption.js'
 import { isRefusal } from './nodeOps.js'
 import { historySetOf, mapChildren, keyedInfoOf } from './collectionOrigin.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
+import { flatUnion } from './schemaUnion.js'
 import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
@@ -29,6 +30,7 @@ import { recordedInOrder } from './historyOrder.js'
 import {
   closedCodec,
   keySecretLink,
+  lostNullish,
   nullSecretLink,
   optionSecretLink,
   takingNoSecret,
@@ -384,9 +386,22 @@ const takesAnything = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isAny(ast) ||
   SchemaAST.isObjectKeyword(ast)
 
-interface RewriteMemos {
-  readonly compat: Map<SchemaAST.AST, SchemaAST.AST>
-  readonly strict: Map<SchemaAST.AST, SchemaAST.AST>
+/** What the unions a node is in say of it. */
+interface Within {
+  /** One of them takes a text. */
+  readonly text: boolean
+  /** One of them says which form of absence a `null` is, so no union inside it does. */
+  readonly nullish: boolean
+}
+const ALONE: Within = { text: false, nullish: false }
+
+type RewriteMemos = ReadonlyArray<Map<SchemaAST.AST, SchemaAST.AST>>
+const newMemos = (): RewriteMemos => [new Map(), new Map(), new Map(), new Map()]
+
+/** Whether `ast` takes a null and an `undefined`, which JSON writes as one. */
+const takesBothNullish = (ast: SchemaAST.AST): boolean => {
+  const { declaresNull, declaresUndefined } = absenceOf(ast)
+  return declaresNull && (declaresUndefined || flatUnion(ast).some(SchemaAST.isVoid))
 }
 
 /**
@@ -396,17 +411,17 @@ interface RewriteMemos {
  */
 const rewriteAst = (
   given: SchemaAST.AST,
-  memos: RewriteMemos = { compat: new Map(), strict: new Map() },
-  inStringUnion = false,
+  memos: RewriteMemos = newMemos(),
+  within: Within = ALONE,
 ): SchemaAST.AST => {
   const ast = SchemaAST.toType(given)
-  const memo = inStringUnion ? memos.strict : memos.compat
+  const memo = memos[(within.text ? 1 : 0) + (within.nullish ? 2 : 0)]!
   const known = memo.get(ast)
   if (known !== undefined) return known
 
   if (SchemaAST.isNumber(ast)) {
     const made = withContextAndChecks(
-      inStringUnion
+      within.text
         ? HistoryNumber.ast
         : Schema.declare((u): u is number => typeof u === 'number', {
             toCodecJson: () => legacyHistoryNumberLink,
@@ -465,8 +480,22 @@ const rewriteAst = (
     return made
   }
 
-  const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
-  const recurred = recordedInOrder(mapChildren(ast, child => rewriteAst(child, memos, childStrict)))
+  const nullish = SchemaAST.isUnion(ast) && !within.nullish && takesBothNullish(ast)
+  const inside: Within = SchemaAST.isUnion(ast)
+    ? { text: within.text || unionAllowsString(ast), nullish: within.nullish || nullish }
+    : { text: false, nullish: SchemaAST.isSuspend(ast) && within.nullish }
+  const children = recordedInOrder(mapChildren(ast, child => rewriteAst(child, memos, inside)))
+  const recurred =
+    nullish && SchemaAST.isUnion(children)
+      ? withContextAndChecks(
+          new SchemaAST.Union([
+            ...lostNullish(children),
+            // Of a `oneOf` the two that take a null would both match, so it stays one member.
+            ...(children.options === undefined ? children.types : [children]),
+          ]),
+          children,
+        )
+      : children
   const made = takesAnything(ast) ? takingNoSecret(recurred) : recurred
   memo.set(ast, made)
   return made
