@@ -90,14 +90,14 @@ export default [
   edit(
     'Transition.explain skips isEffectRedacted scrubbing',
     '../src/guardExplainRedact.ts',
-    'if (isEffectRedacted(value)) return marker()',
-    'if (false && isEffectRedacted(value)) return marker()',
+    'if (isEffectRedacted(value)) return hidden',
+    'if (false && isEffectRedacted(value)) return hidden',
   ),
   edit(
     'Transition.explain skips Schema.Redacted AST scrubbing for raw values',
     '../src/guardExplainRedact.ts',
-    'if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()',
-    'if (false && Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()',
+    'if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return hidden',
+    'if (false && Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return hidden',
   ),
   edit(
     'Transition.explain skips Schema lookup for Opaque reads',

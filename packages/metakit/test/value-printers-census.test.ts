@@ -34,7 +34,8 @@ const files = sources(src).map(file => ({
 /** Each module that replaces a runtime secret with a marker, and the question it alone answers. */
 const replacers: Readonly<Record<string, string>> = {
   'valueJson.ts': 'print a value as JSON when no Schema is in scope (every printer ends here)',
-  'guardExplainRedact.ts': 'explain a guard that read a secret: withhold what it derived from it',
+  'guardExplainRedact.ts':
+    'hide what a Schema calls secret, for an explanation and for a counterexample; and withhold what a guard derived from a secret',
 }
 
 const writesMarker = (text: string): boolean => /['"`]metakit\/Redacted['"`]/.test(text)
@@ -43,7 +44,9 @@ const writesOtherMarker = (text: string): boolean =>
   /['"`][<[(]\s*redacted\s*[>\])]['"`]/i.test(text)
 // The branch may open a block before it returns.
 const replacesSecret = (text: string): boolean =>
-  /isEffectRedacted\(\w+\)\)\s*\{?\s*return\s+(?:REDACTED_MARKER|marker\(\)|['"`])/.test(text)
+  /isEffectRedacted\(\w+\)\)\s*\{?\s*return\s+(?:REDACTED_MARKER|marker\(\)|hidden\b|['"`])/.test(
+    text,
+  )
 
 it('finds a second printer in code, and not in a comment (the census can fail)', () => {
   expect(writesMarker("const M = { _id: 'metakit/Redacted' }")).toBe(true)
@@ -53,6 +56,7 @@ it('finds a second printer in code, and not in a comment (the census can fail)',
   expect(writesOtherMarker("const m = 'redacted fields are kept'")).toBe(false)
   expect(replacesSecret("if (isEffectRedacted(v)) return '***'")).toBe(true)
   expect(replacesSecret('if (isEffectRedacted(v)) return REDACTED_MARKER')).toBe(true)
+  expect(replacesSecret('if (isEffectRedacted(v)) return hidden')).toBe(true)
   expect(replacesSecret("if (isEffectRedacted(err)) {\n    return '***'")).toBe(true)
   expect(replacesSecret('if (isEffectRedacted(err)) {\n    return { message: show(err) }')).toBe(
     false,

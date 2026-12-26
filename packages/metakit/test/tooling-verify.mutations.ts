@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: scrubFile,
-        find: '    out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)',
-        replace: '    out[key] = sanitizeForJson(value)',
+        find: 'if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {',
+        replace: 'if (false) {',
       },
     ],
     tests,

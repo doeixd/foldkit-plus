@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file: '../src/valueScrub.ts',
-        find: 'out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)',
-        replace: 'out[key] = sanitizeForJson(value)',
+        find: 'onSome: ast => shownBy(value, ast),',
+        replace: 'onSome: () => sanitizeForJson(value),',
       },
     ],
     tests,

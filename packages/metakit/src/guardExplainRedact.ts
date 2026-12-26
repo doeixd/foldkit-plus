@@ -1,18 +1,25 @@
 /** Schema-guided redaction for developer explanations. */
 import { Option, SchemaAST } from 'effect'
-import { isEffectOption, isEffectRedacted } from './effectValue.js'
+import { hashSetItems, isEffectHashSet, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
-import { readerAst } from './pathSchema.js'
+import { keyedListOf } from './pathSchemaLists.js'
 import { isHeldList } from './pathStore.js'
 import type { Place } from './place.js'
+import { setElementOf } from './setElement.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
 const marker = (): { readonly _tag: 'Redacted' } => ({ _tag: 'Redacted' })
 
 export type EnvAstRoots = Readonly<Record<string, Option.Option<SchemaAST.AST>>>
 
-/** What a value at `ast` is walked by: under a Suspend, a class instance by its fields, a keyed list or a set by its list. */
+/** What a declaration's value is walked by: a class instance by its fields, a keyed list by its list. `elementAst` steps into a set. */
+const readAs = (ast: SchemaAST.AST): SchemaAST.AST =>
+  Option.getOrElse(classFields(ast), () =>
+    Option.match(keyedListOf(ast), { onNone: () => ast, onSome: ({ list }) => list }),
+  )
+
+/** What a value at `ast` is walked by, under a Suspend. */
 const unwrapAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaAST.AST => {
   let current = ast
   while (SchemaAST.isSuspend(current)) {
@@ -20,9 +27,7 @@ const unwrapAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaA
     seen.add(current)
     current = current.thunk()
   }
-  return Option.getOrElse(classFields(current), () =>
-    SchemaAST.isDeclaration(current) ? readerAst(current) : current,
-  )
+  return readAs(current)
 }
 
 const isRedactedDecl = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
@@ -97,6 +102,8 @@ const elementAst = (
   seen.add(current)
   const inner = optionInner(current)
   if (Option.isSome(inner)) return elementAst(inner.value, position, seen)
+  const member = setElementOf(current)
+  if (Option.isSome(member)) return member
   if (SchemaAST.isArrays(current)) {
     const { elements, rest } = current
     if (position === undefined) return union([...elements, ...rest])
@@ -138,6 +145,7 @@ const unopened = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
   SchemaAST.isDeclaration(ast) &&
   Option.isNone(optionInner(ast)) &&
   Option.isNone(mapOf(ast)) &&
+  Option.isNone(setElementOf(ast)) &&
   holdsRedacted(ast)
     ? Option.some(ast)
     : Option.none()
@@ -196,29 +204,30 @@ export const astAtPlace = (roots: EnvAstRoots, [head, ...segments]: Place) =>
 export const scrubValue = (
   value: unknown,
   ast: Option.Option<SchemaAST.AST>,
+  hidden: object = marker(),
   seen = new WeakSet<object>(),
 ): unknown => {
-  if (isEffectRedacted(value)) return marker()
-  if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()
+  if (isEffectRedacted(value)) return hidden
+  if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return hidden
   if (Node.isRefusal(value)) return value
   if (value === null || typeof value !== 'object') return value
   // Returning an original object through a cycle would bypass its scrubbed copy.
-  if (seen.has(value)) return marker()
+  if (seen.has(value)) return hidden
   seen.add(value)
   try {
     if (isEffectOption(value)) {
       if (Option.isNone(value)) return value
       const inner = Option.flatMap(ast, schema => memberAst(schema, optionInner))
-      const next = scrubValue(value.value, inner, seen)
+      const next = scrubValue(value.value, inner, hidden, seen)
       return Object.is(next, value.value) ? value : Option.some(next)
     }
-    if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return marker()
+    if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return hidden
     if (isHeldList(value)) {
       const rows = value.toArray()
       const elem = Option.flatMap(ast, a => elementAst(a))
       let changed = false
       const scrubbed = rows.map(row => {
-        const next = scrubValue(row, elem, seen)
+        const next = scrubValue(row, elem, hidden, seen)
         if (!Object.is(next, row)) changed = true
         return next
       })
@@ -228,18 +237,18 @@ export const scrubValue = (
       let changed = false
       const scrubbed = value.map((item, index) => {
         const elem = Option.flatMap(ast, a => elementAst(a, { index, length: value.length }))
-        const next = scrubValue(item, elem, seen)
+        const next = scrubValue(item, elem, hidden, seen)
         if (!Object.is(next, item)) changed = true
         return next
       })
       return changed ? scrubbed : value
     }
-    if (value instanceof Set) {
+    if (value instanceof Set || isEffectHashSet(value)) {
       const elem = Option.flatMap(ast, a => elementAst(a))
       let changed = false
       const items: Array<unknown> = []
-      for (const item of value) {
-        const next = scrubValue(item, elem, seen)
+      for (const item of value instanceof Set ? value : Array.from(hashSetItems(value))) {
+        const next = scrubValue(item, elem, hidden, seen)
         if (!Object.is(next, item)) changed = true
         items.push(next)
       }
@@ -255,8 +264,8 @@ export const scrubValue = (
       let changed = false
       const entries = new Map<unknown, unknown>()
       for (const [key, item] of value) {
-        const nextKey = scrubValue(key, keyAst, seen)
-        const nextItem = scrubValue(item, valAst, seen)
+        const nextKey = scrubValue(key, keyAst, hidden, seen)
+        const nextItem = scrubValue(item, valAst, hidden, seen)
         if (!Object.is(nextKey, key) || !Object.is(nextItem, item)) changed = true
         entries.set(nextKey, nextItem)
       }
@@ -266,7 +275,7 @@ export const scrubValue = (
     const entries = Reflect.ownKeys(value).map(key => {
       const item: unknown = Reflect.get(value, key)
       const fieldAst = Option.flatMap(ast, a => propertyAst(a, key, value))
-      const next = scrubValue(item, fieldAst, seen)
+      const next = scrubValue(item, fieldAst, hidden, seen)
       if (!Object.is(next, item)) changed = true
       return [key, next] as const
     })
@@ -299,9 +308,8 @@ const holdsWithin = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST>): boolean => {
   return (
     isRedactedDecl(ast) ||
     (SchemaAST.isSuspend(ast) && each([ast.thunk()])) ||
-    // A keyed list or a set reads as the list its declaration holds.
     (SchemaAST.isDeclaration(ast) &&
-      each([...ast.typeParameters, readerAst(ast)].filter(member => member !== ast))) ||
+      each([...ast.typeParameters, readAs(ast), ...Option.toArray(setElementOf(ast))])) ||
     (SchemaAST.isObjects(ast) &&
       each([
         ...ast.propertySignatures.map(property => property.type),

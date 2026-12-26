@@ -589,7 +589,7 @@ const replacesSecret = (node: ts.Node): boolean => {
   )
   return returned.some(
     each =>
-      /^(REDACTED_MARKER|marker\(\))$/.test(each.getText()) ||
+      /^(REDACTED_MARKER|marker\(\)|hidden)$/.test(each.getText()) ||
       some(
         each.getSourceFile(),
         inner =>

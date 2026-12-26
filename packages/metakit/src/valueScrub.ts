@@ -6,10 +6,12 @@
  * secret held as a plain string (an undecoded payload, a value derived from a
  * secret) is visible only to its Schema.
  */
-import { Option, Schema } from 'effect'
+import { Option, Schema, type SchemaAST } from 'effect'
+import { holdsRedacted, scrubValue as scrubBy } from './guardExplainRedact.js'
 import { collectRedactedPaths } from './redactedFlow.js'
 import { redactedJson } from './redactedJson.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
+import { resolveRawSegments } from './schemaAt.js'
 import { safeJsonStringify, sanitizeForJson } from './valueJson.js'
 
 /** Printed in place of a whole value the printer cannot show safely. */
@@ -25,29 +27,9 @@ const isAtOrUnderRedacted = (
   segments.length >= prefix.length &&
   prefix.every((seg, i) => seg === '*' || segments[i] === '*' || segments[i] === seg)
 
-const maskRedactedPaths = (
-  value: unknown,
-  segments: ReadonlyArray<string>,
-  redactedPaths: ReadonlyArray<ReadonlyArray<string>>,
-): unknown => {
-  if (redactedPaths.length === 0) return value
-  if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {
-    return REDACTED_MARKER
-  }
-  if (Array.isArray(value)) {
-    return value.map((item, idx) =>
-      maskRedactedPaths(item, [...segments, String(idx)], redactedPaths),
-    )
-  }
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = maskRedactedPaths(v, [...segments, k], redactedPaths)
-    }
-    return out
-  }
-  return value
-}
+/** A value its Schema may refuse, as JSON, each secret in it hidden as an explanation hides it. */
+const shownBy = (value: unknown, ast: SchemaAST.AST): unknown =>
+  sanitizeForJson(scrubBy(value, Option.some(ast), REDACTED_MARKER))
 
 // A value with no own data (no input, an empty record) holds no secret to hide.
 const holdsNothing = (value: unknown): boolean =>
@@ -60,14 +42,14 @@ const holdsNothing = (value: unknown): boolean =>
 /**
  * A value as JSON through `redactedJson(schema)`. A value the Schema refuses
  * (a counterexample's `after` state) keeps its shape with every
- * `Schema.Redacted` place masked. With no Schema, the value is withheld as
+ * `Schema.Redacted` place hidden, by the walk an explanation is hidden by. With no Schema, the value is withheld as
  * `REDACTED_MARKER` unless it holds nothing.
  */
 export const scrubValue = (value: unknown, schema: Option.Option<Schema.Top>): unknown => {
   if (Option.isNone(schema)) return holdsNothing(value) ? sanitizeForJson(value) : REDACTED_MARKER
   const encoded = Schema.encodeUnknownOption(redactedJson(schema.value))(value)
   if (Option.isSome(encoded)) return sanitizeForJson(encoded.value)
-  return maskRedactedPaths(sanitizeForJson(value), [], collectRedactedPaths(schema.value.ast, []))
+  return shownBy(value, schema.value.ast)
 }
 
 /**
@@ -99,7 +81,18 @@ export const scrubFlatWitness = (
       out[key] = scrubValue(value, Option.some(sliceSchemas[segments[0]!]!))
       continue
     }
-    out[key] = maskRedactedPaths(sanitizeForJson(value), segments, redactedPaths)
+    if (redactedPaths.some(prefix => isAtOrUnderRedacted(segments, prefix))) {
+      out[key] = REDACTED_MARKER
+      continue
+    }
+    const [root, rest] = Object.hasOwn(sliceSchemas, '')
+      ? [sliceSchemas['']!, segments]
+      : [sliceSchemas[segments[0]!]!, segments.slice(1)]
+    out[key] = Option.match(resolveRawSegments(root.ast, rest), {
+      // Nothing says what the value holds, so it is shown only where no part of its slice is secret.
+      onNone: () => (holdsRedacted(root.ast) ? REDACTED_MARKER : sanitizeForJson(value)),
+      onSome: ast => shownBy(value, ast),
+    })
   }
   return out
 }

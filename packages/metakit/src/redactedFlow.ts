@@ -12,13 +12,12 @@ import { optionInner } from './absenceShape.js'
 import { signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
-import { historySetOf } from './collectionOrigin.js'
+import { setElementOf } from './setElement.js'
 import { keyedListOf } from './pathSchema.js'
 import { isObject } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
-const setElementOf = (ast: SchemaAST.AST) => Option.fromUndefinedOr(historySetOf(ast)?.element)
 /** Whether `ast` is directly a `Schema.Redacted` declaration. */
 export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 

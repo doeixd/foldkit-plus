@@ -2020,6 +2020,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the reference runner of a history names the version of evaluation in its target; a proof names that version itself and does not ask the target',
       },
+      {
+        version: '+prove@31 1',
+        hash: '3486b0866083f6aaaaabc391f2e10f5c35fbac6fdcbcb884fa03d6f5665bf22b',
+        unchanged:
+          'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
     ],
   },
   {
@@ -3827,6 +3833,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 17',
         hash: '4450ca8a0ac876f8b84508d4a56f77a6a41a91c590dccf263b907436fbb108f3',
       },
+      {
+        version: '2,2 2 17',
+        hash: 'b4b2b37ed06253d38077a7048b0c0b484d6aecd575dca5a6f79ad324e7cdfffb',
+        unchanged:
+          'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
     ],
   },
   {
@@ -5139,6 +5151,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; no write check reads it',
       },
+      {
+        version: '2',
+        hash: '104a734c97f8e76f0b5ab0d4610b8fbac83a9fefd53e9523c71023a4589edfa0',
+        unchanged:
+          'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
     ],
   },
   {
@@ -5241,6 +5259,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6d0e1f406dc820543808b1bd3f213b8d027b116237d25ec0f58079c9b0a1ee86',
         unchanged:
           'the version of the reference now names the version of evaluation, whose answers it gives, and the row holds the modules that choose the arm, run it and write a refusal. The step it runs did not change.',
+      },
+      {
+        version: '1 1',
+        hash: 'ec64806052cda414f5d6f50abad9b136b87bf4ff175e87b13af13008aa5e6b06',
+        unchanged:
+          'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
     ],
   },

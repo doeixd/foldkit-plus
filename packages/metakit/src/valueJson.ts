@@ -6,7 +6,7 @@
  * value's Schema scrubs through `valueScrub.ts` instead.
  */
 import { Option } from 'effect'
-import { isEffectOption, isEffectRedacted } from './effectValue.js'
+import { hashSetItems, isEffectHashSet, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { isRef } from './kitRef.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
 
@@ -44,9 +44,9 @@ const sanitizeInner = (value: unknown, active: WeakSet<object>): unknown => {
         return sanitized === undefined ? null : sanitized
       })
     }
-    if (obj instanceof Set) {
+    if (obj instanceof Set || isEffectHashSet(obj)) {
       const out: Array<unknown> = []
-      for (const item of obj) {
+      for (const item of obj instanceof Set ? obj : Array.from(hashSetItems(obj))) {
         const sanitized = sanitizeInner(item, active)
         out.push(sanitized === undefined ? null : sanitized)
       }

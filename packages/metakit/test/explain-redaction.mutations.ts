@@ -73,7 +73,7 @@ export default [
   edit(
     'a class instance is not read by its fields',
     '../src/guardExplainRedact.ts',
-    'Option.getOrElse(classFields(current), () =>',
+    'Option.getOrElse(classFields(ast), () =>',
     'Option.getOrElse(Option.none<SchemaAST.AST>(), () =>',
   ),
   edit(
@@ -85,7 +85,7 @@ export default [
   edit(
     'a declaration nothing opens is shown',
     '../src/guardExplainRedact.ts',
-    'if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return marker()',
+    'if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return hidden',
     '',
   ),
 ]
