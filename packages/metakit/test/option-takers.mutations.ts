@@ -375,12 +375,12 @@ export default [
     'orThrow(checkReaderOptions(options))',
   ),
   {
-    name: 'the search follows no part of the type of a parameter',
+    name: 'the search follows no part of an intersection',
     edits: [
       {
         file: 'support/publishedTakers.ts',
-        find: 'given.isIntersection() ? given.types : []',
-        replace: '[]',
+        find: 'if (type.isUnionOrIntersection())',
+        replace: 'if (type.isUnion())',
       },
     ],
     tests: ['packages/metakit/test/option-takers.test.ts'],

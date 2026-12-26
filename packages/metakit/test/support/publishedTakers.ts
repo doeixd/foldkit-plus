@@ -108,7 +108,7 @@ export const publishedTakers = ({
         within(checker.getBaseConstraintOfType(type))
       )
     }
-    // A member of a union is no further in than the union.
+    // A member of a union is no further in than the union. A parameter typed `F & Checked<F>` takes an `F`.
     if (type.isUnionOrIntersection()) return type.types.some(each => within(each, 0))
     if (checker.getTypeArguments(type as ts.TypeReference)?.some(each => within(each)) === true)
       return true
@@ -132,10 +132,8 @@ export const publishedTakers = ({
     type.getCallSignatures().some(call =>
       call.getParameters().some(each => {
         const given = checker.getTypeOfSymbolAtLocation(each, at)
-        // A parameter typed `F & Checked<F>` takes an `F`.
-        const parts = given.isIntersection() ? given.types : []
         const loaded = given.getCallSignatures().map(loader => loader.getReturnType())
-        return [given, ...parts, ...loaded].some(one => holds(one, new Map(), 0))
+        return [given, ...loaded].some(one => holds(one, new Map(), 0))
       }),
     )
 

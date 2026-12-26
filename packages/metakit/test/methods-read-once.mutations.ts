@@ -14,9 +14,9 @@ export default [
     '  return admits(key) ? keyText(value) : undefined',
   ),
   once(
-    'Intent.message: hand on the input the caller gave, not the one checked',
+    'Intent.message: check one reading of the input and answer by a second',
     'can.ts',
     "return Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input }",
-    "return { ...Message.make({ input }), input } as { readonly _tag: Arm['name']; readonly input: typeof input }",
+    "Message.make({ input })\n      return Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input }",
   ),
 ]
