@@ -4,6 +4,7 @@ import * as Kit from '../src/kit.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
+import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
 import { conjoinClaimStatus } from '../src/toolingObligations.js'
 import { verify } from '../src/toolingVerify.js'
@@ -19,22 +20,13 @@ const withdraw = Transition.contract({ state: Account, input: Amount })
 const proved = withdraw.implement({
   apply: ({ state, input }) => [Transition.add(state.balance, Num.neg(input.amount))],
 })
-// Nonlinear arithmetic: the prover answers Unknown.
+// It calls an operation of the program's own, of which the prover knows no value: Unknown.
+const same = Operation.define({ id: 'test.same', args: [Schema.Int], returns: Schema.Int })
 const open = Transition.make({
   state: Account,
   input: Amount,
   when: ({ state, input }) => Ord.gte(state.balance, input.amount),
-  apply: ({ state, input }) => [
-    Transition.add(
-      state.balance,
-      Num.neg(
-        Num.div(Num.mul(input.amount, input.amount), input.amount, {
-          rounding: 'floor',
-          onZero: 'refuse',
-        }),
-      ),
-    ),
-  ],
+  apply: ({ state, input }) => [Transition.add(state.balance, Num.neg(same(input.amount)))],
 })
 
 /** The overall `contract:implements` status `verify` reports, given the index's entries. */

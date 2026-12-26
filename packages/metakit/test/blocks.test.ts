@@ -384,8 +384,9 @@ describe('a composed Machine is proved against the parent Schema', () => {
   it('refutes them, at the path of the child, where they do not', async () => {
     const report = await Effect.runPromise(Prove.machine(composed(11)))
     expect(report.ok).toBe(false)
-    expect(report.format()).toContain(
-      'repro:    Transition.run(LeftAdded, {"left":{"count":10},"spare":null}, {})',
+    // The child not named may hold any count its rule admits, or be left out: the claim is of `left` alone.
+    expect(report.format()).toMatch(
+      /violated: \(left\.count <= 10\)\n.*\n.*\n.*\n +repro: +Transition\.run\(LeftAdded, \{"left":\{"count":10\},"spare":(?:null|\{"count":\d\})\}, \{\}\)/,
     )
     expect(report.format()).toContain('REFUTED SpareAdded')
   })
