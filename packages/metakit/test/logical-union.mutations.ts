@@ -38,4 +38,15 @@ export default [
     "return typeof stored !== 'object' || stored === null\n    case 'union'",
     "return true\n    case 'union'",
   ),
+  {
+    name: 'logical union: a field that may be left out is read as one that holds its value',
+    edits: [
+      {
+        file: './support/drawnPlaces.ts',
+        find: 'optional ? orNull(a.read) : a.read',
+        replace: 'a.read',
+      },
+    ],
+    tests,
+  },
 ]

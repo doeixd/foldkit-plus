@@ -20,12 +20,40 @@ export interface DrawnPlace {
   readonly values: ReadonlyArray<unknown>
   /** The same place with each union's members in the opposite order. */
   readonly turned: Place
+  /** What a term over the place gives, as a place of its own: each value there is the one form a term holds. */
+  readonly read: ReadPlace
 }
+
+/** A place that holds logical values, with no `Option`, set, keyed list or field to leave out. */
+export interface ReadPlace {
+  readonly schema: Held
+  readonly place: Place
+}
+
+const orNull = ({ schema, place }: ReadPlace): ReadPlace => ({
+  schema: Schema.NullOr(schema),
+  place: Place.union([
+    { admits: value => value === null, place: Place.literal(null) },
+    { admits: Schema.is(schema), place },
+  ]),
+})
+const listOf = ({ schema, place }: ReadPlace): ReadPlace => ({
+  schema: Schema.Array(schema),
+  place: Place.array(place),
+})
+const structOf = (fields: Readonly<Record<string, ReadPlace>>): ReadPlace => ({
+  schema: Schema.Struct(
+    Object.fromEntries(Object.entries(fields).map(([k, at]) => [k, at.schema])),
+  ),
+  place: Place.struct(
+    Object.fromEntries(Object.entries(fields).map(([k, { place }]) => [k, { place }])),
+  ),
+})
 
 /** What a draw may hold: every form, or records and lists whose stored form is their logical one. */
 export type Forms = 'every form' | 'plain'
 
-const leaves: ReadonlyArray<Omit<DrawnPlace, 'turned'>> = [
+const leaves: ReadonlyArray<Omit<DrawnPlace, 'turned' | 'read'>> = [
   { name: 'Int', schema: Schema.Int, place: Place.scalar(), values: [0, 1, -0] },
   {
     name: 'String',
@@ -52,6 +80,12 @@ export const unionOf = (members: ReadonlyArray<DrawnPlace>): DrawnPlace => {
     place: Place.union(places('place')),
     turned: Place.union([...places('turned')].reverse()),
     values: members.flatMap(member => member.values),
+    read: {
+      schema: Schema.Union(members.map(({ read }) => read.schema)),
+      place: Place.union(
+        members.map(({ read }) => ({ admits: Schema.is(read.schema), place: read.place })),
+      ),
+    },
   }
 }
 
@@ -69,7 +103,7 @@ export const drawPlaces = (
 
   const leaf = (): DrawnPlace => {
     const drawn = pick(leaves)
-    return { ...drawn, turned: drawn.place }
+    return { ...drawn, turned: drawn.place, read: drawn }
   }
 
   const over = (
@@ -78,12 +112,14 @@ export const drawPlaces = (
     schema: Held,
     place: (inner: Place) => Place,
     values: ReadonlyArray<unknown>,
+    read: (inner: ReadPlace) => ReadPlace,
   ): DrawnPlace => ({
     name: `${name}(${inner.name})`,
     schema,
     place: place(inner.place),
     turned: place(inner.turned),
     values,
+    read: read(inner.read),
   })
 
   const struct = (a: DrawnPlace, b: DrawnPlace): DrawnPlace => {
@@ -104,6 +140,7 @@ export const drawPlaces = (
       }),
       place: place('place'),
       turned: place('turned'),
+      read: structOf({ a: optional ? orNull(a.read) : a.read, b: b.read }),
       values: [
         ...Array.from({ length: 3 }, () => ({ a: pick(a.values), b: pick(b.values) })),
         { a: pick(a.values), b: pick(b.values), extra: 1 },
@@ -115,10 +152,14 @@ export const drawPlaces = (
 
   /** One field alone, so that a union can hold it beside a struct of two. */
   const single = (a: DrawnPlace): DrawnPlace =>
-    over(a, 'a of', Schema.Struct({ a: a.schema }), at => Place.struct({ a: { place: at } }), [
-      { a: pick(a.values) },
-      { a: pick(a.values), b: 1 },
-    ])
+    over(
+      a,
+      'a of',
+      Schema.Struct({ a: a.schema }),
+      at => Place.struct({ a: { place: at } }),
+      [{ a: pick(a.values) }, { a: pick(a.values), b: 1 }],
+      at => structOf({ a: at }),
+    )
 
   const keyed = (inner: DrawnPlace): DrawnPlace => {
     const Rows = Arr.keyed(Schema.Struct({ id: Schema.Int, v: inner.schema }), row => row.id)
@@ -129,6 +170,7 @@ export const drawPlaces = (
       Rows,
       at => Place.keyed(Place.struct({ id: { place: Place.scalar() }, v: { place: at } })),
       [Keyed.make(Rows, []), Keyed.make(Rows, [row(1), row(2)])],
+      at => listOf(structOf({ id: { schema: Schema.Int, place: Place.scalar() }, v: at })),
     )
   }
 
@@ -138,17 +180,26 @@ export const drawPlaces = (
     const plain: ReadonlyArray<() => DrawnPlace> = [
       leaf,
       () =>
-        over(inner, 'Array', Schema.Array(inner.schema), Place.array, [
-          [],
-          several(inner.values, 2),
-          several(inner.values, 3),
-        ]),
+        over(
+          inner,
+          'Array',
+          Schema.Array(inner.schema),
+          Place.array,
+          [[], several(inner.values, 2), several(inner.values, 3)],
+          listOf,
+        ),
       () =>
-        over(inner, 'Record', Schema.Record(Schema.String, inner.schema), Place.record, [
-          {},
-          { a: pick(inner.values), b: pick(inner.values) },
-          { '\uD800': pick(inner.values) },
-        ]),
+        over(
+          inner,
+          'Record',
+          Schema.Record(Schema.String, inner.schema),
+          Place.record,
+          [{}, { a: pick(inner.values), b: pick(inner.values) }, { '\uD800': pick(inner.values) }],
+          at => ({
+            schema: Schema.Record(Schema.String, at.schema),
+            place: Place.record(at.place),
+          }),
+        ),
       () => struct(inner, draw(depth - 1)),
       () => single(inner),
       () => unionOf([inner, draw(depth - 1)]),
@@ -158,16 +209,23 @@ export const drawPlaces = (
     return pick([
       ...plain,
       () =>
-        over(inner, 'Option', Schema.Option(inner.schema), Place.option, [
-          Option.none(),
-          ...inner.values.slice(0, 5).map(value => Option.some(value)),
-        ]),
+        over(
+          inner,
+          'Option',
+          Schema.Option(inner.schema),
+          Place.option,
+          [Option.none(), ...inner.values.slice(0, 5).map(value => Option.some(value))],
+          orNull,
+        ),
       () =>
-        over(inner, 'Set', Sets.of(inner.schema), Place.set, [
-          new Set(),
-          new Set(several(inner.values, 3)),
-          new Set([...inner.values].reverse()),
-        ]),
+        over(
+          inner,
+          'Set',
+          Sets.of(inner.schema),
+          Place.set,
+          [new Set(), new Set(several(inner.values, 3)), new Set([...inner.values].reverse())],
+          listOf,
+        ),
       () => keyed(inner),
     ])()
   }

@@ -8,7 +8,7 @@
  *
  * `pnpm mutate packages/metakit/test/logical-union.mutations.ts`.
  */
-import { inspect } from 'node:util'
+import { inspect, isDeepStrictEqual } from 'node:util'
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Sets } from '@doeixd/metakit'
@@ -122,5 +122,37 @@ describe('over drawn places', () => {
       expect(again.ok && oracleEqual(again.value, read.value), shown(each, value)).toBe(true)
     }
     expect(dropped).toBeGreaterThan(100)
+  })
+
+  /**
+   * What a term gives is its own reading, to the sign of a zero, by the Schema of
+   * what the term gives. So a record a step emitted is told from one written as it
+   * was stored by reading it: the first comes back as it is, and the second does not.
+   * `Unknown` is apart: it declares nothing of what it holds, so a union that holds
+   * one may refuse the reading, or take a stored value as it is. What a term gives is
+   * never read as another value. A log takes no `Unknown`.
+   */
+  it('what a term gives reads as itself', () => {
+    let changed = 0
+    let refused = 0
+    for (const { each, value, read } of readings(drawPlaces(20261227, 4000))) {
+      if (!read.ok) continue
+      if (!isDeepStrictEqual(read.value, value)) {
+        changed++
+        // As it was stored it is not its own reading, so an old record is always found.
+        const stored = expectedLogical(value, each.read.place)
+        const missed = stored.ok && isDeepStrictEqual(stored.value, value)
+        expect(missed && !each.name.includes('Unknown'), shown(each, value)).toBe(false)
+      }
+      expect(Schema.is(each.read.schema)(read.value), shown(each, value)).toBe(true)
+      const again = expectedLogical(read.value, each.read.place)
+      if (again.ok) expect(again.value, shown(each, value)).toStrictEqual(read.value)
+      else {
+        expect(each.name).toContain('Unknown')
+        refused++
+      }
+    }
+    expect(changed).toBeGreaterThan(5000)
+    expect(refused).toBeLessThan(20)
   })
 })
