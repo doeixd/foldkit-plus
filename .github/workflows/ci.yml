@@ -347,14 +347,11 @@ jobs:
 
       - uses: ./.github/actions/setup-workspace
 
-      - run: >-
-          pnpm exec vitest run --project unit
-          packages/remote-drizzle/test/conformance.test.ts
-          packages/remote-drizzle/test/law.test.ts
-          packages/remote-drizzle/test/orderCall.test.ts
-          packages/remote-drizzle/test/ledgerRace.test.ts
-          packages/remote-drizzle/test/storeRace.test.ts
-          packages/remote-drizzle/test/restrictRace.test.ts
+      # Every test that asks for the server: one left off a list would be skipped in silence.
+      - run: |
+          files=$(git grep -l FOLDKIT_LOCALE_PG -- '*.test.ts')
+          echo "$files"
+          pnpm exec vitest run --project unit $files
         env:
           FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
 
