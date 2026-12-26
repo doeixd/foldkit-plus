@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../../../packages/remote-drizzle/src/index.ts',
-        find: 'ensures === undefined ? invariants : [...invariants, ensures]',
+        find: 'ensures === undefined ? of.invariants : [...of.invariants, ensures]',
         replace: 'ensures === undefined ? [] : [ensures]',
       },
     ],
@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../../../packages/remote-drizzle/src/index.ts',
-        find: 'ensures === undefined ? invariants : [...invariants, ensures]',
-        replace: 'invariants',
+        find: 'ensures === undefined ? of.invariants : [...of.invariants, ensures]',
+        replace: 'of.invariants',
       },
     ],
     tests,

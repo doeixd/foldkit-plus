@@ -2,7 +2,7 @@
  * `SSR.entry`'s `redirect` (#235, H1), broken in turn: `pnpm mutate
  * packages/ssr/test/redirect.mutations.ts` checks that a test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const tests = ['packages/ssr/test/redirect.test.ts']
 
 export default [

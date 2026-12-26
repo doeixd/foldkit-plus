@@ -9,14 +9,17 @@
  * `vitest.shared.ts` gives it to every test run. A test that runs a Vite
  * build of its own passes it too, so a mutation reaches that build
  * (`examples/auth/test/split.test.ts`); a Worker esbuild bundles takes
- * `workerMutation` (`examples/cloudflare/src/stack.ts`).
+ * `workerMutation` (`examples/cloudflare/src/stack.ts`). A Node process a test
+ * starts has them already (`mutation-child.mjs`); a test that copies a file and
+ * runs the copy writes it from `mutatedText`.
  */
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 // Vite's ids use forward slashes and keep a query; Windows paths are case-blind.
-const pathOf = id => resolve(id.split('?')[0]).split(String.fromCharCode(92)).join('/').toLowerCase()
+const pathOf = id =>
+  resolve(id.split('?')[0]).split(String.fromCharCode(92)).join('/').toLowerCase()
 
 /** @returns {import('vite').Plugin} */
 export const mutation = () => {
@@ -50,6 +53,41 @@ export const workerMutation = () => ({
     })
   },
 })
+
+/**
+ * The same edits, for a TypeScript compiler host: a program reads the edited
+ * source, which Vitest never typechecks, so a mutation of a published
+ * signature is visible to a test that builds a program (the type census,
+ * `packages/metakit/test/type-composition-census.test.ts`). The host is
+ * changed in place, since `createCompilerHost`'s methods read each other
+ * through it, and returned.
+ *
+ * @template {{ readFile: (path: string) => string | undefined }} Host
+ * @param {Host} host
+ * @returns {Host}
+ */
+export const typescriptMutation = host => {
+  const readFile = host.readFile.bind(host)
+  host.readFile = path => {
+    const code = readFile(path)
+    return code === undefined ? undefined : mutatedText(path, code)
+  }
+  return host
+}
+
+/**
+ * The text of the file at `path` (`code`, or what the disk holds) with the
+ * edits for it; as it is outside a mutated run.
+ *
+ * @param {string} path
+ * @param {string} code
+ */
+export const mutatedText = (path, code = readFileSync(path, 'utf8')) => {
+  const raw = process.env['FOLDKIT_MUTATION']
+  const marker = process.env['FOLDKIT_MUTATION_MARKER']
+  if (raw === undefined || marker === undefined) return code
+  return edited(code, path, JSON.parse(raw), marker) ?? code
+}
 
 /**
  * `code` with each edit for `id` applied, recording each that applied in

@@ -1,4 +1,4 @@
-/** The shape `Temporal.registry.report()` returns, without importing metakit: the command reads shapes, not copies. */
+/** The shape `Temporal.report(evidence)` returns, without importing metakit: the command reads shapes, not copies. */
 export const report = {
   open: [{}],
   discharged: [],

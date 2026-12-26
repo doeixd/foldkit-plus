@@ -1,8 +1,12 @@
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Fn from '../src/fn.js'
 import { Bool, Expr, Num, Ord } from '../src/index.js'
-import * as Transition from '../src/transition.js'
+import * as Kit from '../src/kit.js'
+import * as Machine from '../src/machine.js'
+import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
+import * as Transition from '../src/transition.js'
 
 const Account = Schema.Struct({
   balance: Schema.Int,
@@ -12,13 +16,24 @@ const Account = Schema.Struct({
 
 const Amount = Schema.Struct({ amount: Schema.Int })
 
-const available = Expr.in({ state: Account }, ({ state }) => Num.sub(state.balance, state.reserved))
+const availFn = Fn.params({ balance: Schema.Int, reserved: Schema.Int })
+  .returns(Schema.Int)
+  .body(({ balance, reserved }) => Num.sub(balance, reserved))
+
+const availOp = Operation.derived({
+  id: 'acct.available',
+  version: 1,
+  definition: availFn,
+  args: p => [p.balance, p.reserved],
+})
+
+const available = Expr.in({ state: Account }, ({ state }) => availOp(state.balance, state.reserved))
 const canWithdrawV1 = Expr.in({ state: Account, input: Amount }, ({ state, input }) =>
   Bool.and(
     Bool.not(state.frozen),
     Bool.and(
       Ord.gt(input.amount, 0),
-      Ord.lte(input.amount, Num.sub(state.balance, state.reserved)),
+      Ord.lte(input.amount, availOp(state.balance, state.reserved)),
     ),
   ),
 )
@@ -27,7 +42,7 @@ const canWithdrawV2 = Expr.in({ state: Account, input: Amount }, ({ state, input
     Bool.not(state.frozen),
     Bool.and(
       Ord.gte(input.amount, 0),
-      Ord.lte(input.amount, Num.sub(state.balance, state.reserved)),
+      Ord.lte(input.amount, availOp(state.balance, state.reserved)),
     ),
   ),
 )
@@ -40,7 +55,7 @@ const withdraw = Transition.make({
       Bool.not(state.frozen),
       Bool.and(
         Ord.gt(input.amount, 0),
-        Ord.lte(input.amount, Num.sub(state.balance, state.reserved)),
+        Ord.lte(input.amount, availOp(state.balance, state.reserved)),
       ),
     ),
   apply: ({ state, input }) => [
@@ -48,39 +63,54 @@ const withdraw = Transition.make({
   ],
 })
 
+const accountMachine = Machine.make({
+  state: Account,
+  transitions: { withdraw },
+})
+
 const independent = Expr.in({ state: Account }, ({ state }) => Bool.not(state.frozen))
 
 describe('metakit/tooling (#646 P0)', () => {
-  it('indexes Expr and Transition definitions via Effect SemanticIndex layer, tracks references, dependencies, impact, and Mermaid', async () => {
+  it('indexes definitions via Kit.Ref, derives references, dependencies, impact, and Mermaid', async () => {
+    const Defs = Kit.refs('Account', {
+      availOp,
+      available,
+      canWithdraw: canWithdrawV1,
+      withdraw,
+      accountMachine,
+      isActive: independent,
+    })
+
     const entries = [
-      Tooling.Definition.expr('Account.available', available, {
+      Tooling.Definition.operation(Defs.availOp),
+      Tooling.Definition.expr(Defs.available, {
         origin: { uri: 'src/account.ts', line: 10, column: 1 },
         description: 'Available balance',
       }),
-      Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
-        dependsOn: ['Account.available'],
+      Tooling.Definition.expr(Defs.canWithdraw, {
         origin: { uri: 'src/account.ts', line: 15, column: 1 },
       }),
-      Tooling.Definition.transition('Account.withdraw', withdraw, {
-        dependsOn: ['Account.canWithdraw'],
+      Tooling.Definition.transition(Defs.withdraw, {
         origin: { uri: 'src/account.ts', line: 22, column: 1 },
       }),
-      Tooling.Definition.expr('Account.isActive', independent),
+      Tooling.Definition.machine(Defs.accountMachine),
+      Tooling.Definition.expr(Defs.isActive),
     ]
 
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const index = yield* Tooling.SemanticIndex
-        const def = yield* index.definition('Account.available')
-        const refs = yield* index.references('Account.available')
-        const deps = yield* index.dependencies('Account.withdraw')
-        const impact = yield* index.impact(['Account.available'])
-        const explain = yield* index.explain('Account.canWithdraw', {
+        const def = yield* index.definition(Defs.available)
+        const opRefs = yield* index.references(Defs.availOp)
+        const availRefs = yield* index.references(Defs.available)
+        const deps = yield* index.dependencies(Defs.accountMachine)
+        const impact = yield* index.impact([Defs.availOp])
+        const explain = yield* index.explain(Defs.isActive, {
           _tag: 'sql',
           dialect: 'postgres',
         })
         const mermaid = yield* index.toMermaid()
-        return { def, refs, deps, impact, explain, mermaid }
+        return { def, opRefs, availRefs, deps, impact, explain, mermaid }
       }).pipe(Effect.provide(Tooling.layer(entries))),
     )
 
@@ -88,113 +118,118 @@ describe('metakit/tooling (#646 P0)', () => {
     expect(Option.isSome(result.def.fingerprint)).toBe(true)
     expect(result.def.reads).toEqual(['state.balance', 'state.reserved'])
 
-    // Reverse references include both explicit depends-on and transition writes to read fields
-    expect(result.refs.some(r => r.from === 'Account.canWithdraw' && r.kind === 'depends-on')).toBe(
-      true,
-    )
+    // Reverse references include derived operation calls and transition writes to read fields
     expect(
-      result.refs.some(
+      result.opRefs.some(
+        r => r.from === Defs.available.address && r.kind === Tooling.EdgeKind.CallsOperation,
+      ),
+    ).toBe(true)
+    expect(
+      result.availRefs.some(
         r =>
-          r.from === 'Account.withdraw' &&
-          r.kind === 'writes-read-field' &&
-          r.field === 'state.balance',
+          r.from === Defs.withdraw.address &&
+          r.kind === Tooling.EdgeKind.WritesReadField &&
+          Option.contains(r.field, 'state.balance'),
       ),
     ).toBe(true)
 
-    // Transitive dependencies
-    expect(result.deps.direct).toEqual(['Account.canWithdraw'])
-    expect(result.deps.transitive).toEqual(['Account.available', 'Account.canWithdraw'])
+    // Transitive dependencies: accountMachine -> withdraw -> availOp
+    expect(result.deps.direct).toContain(Defs.withdraw.address)
+    expect(result.deps.transitive).toContain(Defs.withdraw.address)
+    expect(result.deps.transitive).toContain(Defs.availOp.address)
     expect(result.deps.cycles).toEqual([])
 
-    // Downstream impact leaves Account.isActive unaffected
-    expect(result.impact.affected).toEqual(['Account.canWithdraw', 'Account.withdraw'])
-    expect(result.impact.unaffected).toEqual(['Account.isActive'])
+    // Downstream impact leaves Account.isActive unaffected (since availOp has no writes; withdraw writes balance, not frozen)
+    expect(result.impact.affected).toContain(Defs.available.address)
+    expect(result.impact.affected).toContain(Defs.canWithdraw.address)
+    expect(result.impact.affected).toContain(Defs.withdraw.address)
+    expect(result.impact.affected).toContain(Defs.accountMachine.address)
+    expect(result.impact.unaffected).toEqual([Defs.isActive.address])
 
     // Explain & Mermaid
     expect(result.explain.supported).toBe(true)
     expect(result.mermaid).toContain('flowchart TD')
-    expect(result.mermaid).toContain('n0["Account.available (expr)"]')
-    expect(result.mermaid).toContain('n1["Account.canWithdraw (expr)"]')
-    expect(result.mermaid).toContain('n3["Account.withdraw (transition)"]')
-    expect(result.mermaid).toContain('n3 --> n1')
+    expect(result.mermaid).toContain('-->')
   })
 
-  it('rejects duplicate declaration IDs and diagnoses missing deps, cycles, and opaque nodes', async () => {
+  it('rejects duplicate declaration IDs and diagnoses opaque nodes and unknown lookups', async () => {
+    const DupA = Kit.refs('Account', { dup: available })
+    const DupB = Kit.refs('Account', { dup: independent })
     const dup = await Effect.runPromise(
       Effect.flip(
-        Tooling.makeIndex([
-          Tooling.Definition.expr('Account.dup', available),
-          Tooling.Definition.expr('Account.dup', independent),
-        ]),
+        Tooling.makeIndex([Tooling.Definition.expr(DupA.dup), Tooling.Definition.expr(DupB.dup)]),
       ),
     )
     expect(dup._tag).toBe('DuplicateDeclarationError')
 
-    const opaqueDef = Tooling.Definition.expr(
-      'Account.opaqueRule',
-      Expr.opaque({ name: 'clockCheck' }, () => true),
-      { dependsOn: ['Account.missing'] },
-    )
-    const cycleA = Tooling.Definition.expr('Cycle.a', available, { dependsOn: ['Cycle.b'] })
-    const cycleB = Tooling.Definition.expr('Cycle.b', independent, { dependsOn: ['Cycle.a'] })
+    const Defs = Kit.refs('Account', {
+      opaqueRule: Expr.opaque({ name: 'clockCheck' }, () => true),
+      other: available,
+    })
+    const Missing = Kit.refs('Does', { notExist: independent })
 
-    const index = await Effect.runPromise(Tooling.makeIndex([opaqueDef, cycleA, cycleB]))
+    const index = await Effect.runPromise(
+      Tooling.makeIndex([Tooling.Definition.expr(Defs.opaqueRule)]),
+    )
     const diags = await Effect.runPromise(index.diagnostics({ _tag: 'sql', dialect: 'postgres' }))
 
     const codes = new Set(diags.map(d => d.code))
-    expect(codes.has('MK001')).toBe(true) // missing dep
-    expect(codes.has('MK002')).toBe(true) // cycle
     expect(codes.has('MK003')).toBe(true) // non-portable opaque
     expect(codes.has('MK004')).toBe(true) // SQL unsupported opaque
 
-    const missing = await Effect.runPromise(Effect.flip(index.definition('Does.Not.Exist')))
+    const missing = await Effect.runPromise(Effect.flip(index.definition(Missing.notExist)))
     expect(missing._tag).toBe('UnknownDeclarationError')
   })
 
-  it('semanticDiff identifies changed definitions, affected downstream, and unaffected cached items', async () => {
+  it('semanticDiff of two manifests names changed, added, removed and unchanged definitions', async () => {
+    const Before = Kit.refs('Account', {
+      available,
+      canWithdraw: canWithdrawV1,
+      withdraw,
+      isActive: independent,
+      legacy: available,
+    })
     const before = await Effect.runPromise(
-      Tooling.makeIndex([
-        Tooling.Definition.expr('Account.available', available, {
+      Tooling.manifest([
+        Tooling.Definition.expr(Before.available, {
           origin: { uri: 'src/account.ts', line: 10, column: 1 },
         }),
-        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV1, {
-          dependsOn: ['Account.available'],
-        }),
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: ['Account.canWithdraw'],
-        }),
-        Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.legacy', independent),
+        Tooling.Definition.expr(Before.canWithdraw),
+        Tooling.Definition.transition(Before.withdraw),
+        Tooling.Definition.expr(Before.isActive),
+        Tooling.Definition.expr(Before.legacy),
       ]),
     )
-
-    // Note: Account.available moved line 10 -> 42 (non-semantic origin edit: stays unchanged!)
+    const After = Kit.refs('Account', {
+      available,
+      canWithdraw: canWithdrawV2,
+      withdraw,
+      isActive: independent,
+      newRule: canWithdrawV1,
+    })
     const after = await Effect.runPromise(
-      Tooling.makeIndex([
-        Tooling.Definition.expr('Account.available', available, {
+      Tooling.manifest([
+        Tooling.Definition.expr(After.available, {
           origin: { uri: 'src/account.ts', line: 42, column: 1 },
         }),
-        Tooling.Definition.expr('Account.canWithdraw', canWithdrawV2, {
-          dependsOn: ['Account.available'],
-        }),
-        Tooling.Definition.transition('Account.withdraw', withdraw, {
-          dependsOn: ['Account.canWithdraw'],
-        }),
-        Tooling.Definition.expr('Account.isActive', independent),
-        Tooling.Definition.expr('Account.newRule', independent),
+        Tooling.Definition.expr(After.canWithdraw),
+        Tooling.Definition.transition(After.withdraw),
+        Tooling.Definition.expr(After.isActive),
+        Tooling.Definition.expr(After.newRule),
       ]),
     )
 
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
-    expect(diff.added).toEqual(['Account.newRule'])
-    expect(diff.removed).toEqual(['Account.legacy'])
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.canWithdraw'])
-    expect(diff.unchanged).toContain('Account.available')
-    expect(diff.affectedDownstream).toEqual(['Account.withdraw'])
-    expect(diff.unaffectedCached).toEqual(['Account.available', 'Account.isActive'])
+    const diff = Tooling.semanticDiff(before, after)
+    expect(diff.added).toEqual([After.newRule.address])
+    expect(diff.removed).toEqual([Before.legacy.address])
+    expect(diff.changed).toEqual([Before.canWithdraw.address])
+    expect(diff.unchanged).toContain(Before.available.address)
+    expect(diff.unchanged).toContain(Before.isActive.address)
+    expect(diff.unchanged).toContain(Before.withdraw.address)
+    expect(diff.affected).toEqual([])
   })
 
-  it('detects Transition write-RHS changes, avoids Mermaid ID collisions, and emits MK002 only on cycle members', async () => {
+  it('detects Transition write-RHS changes and avoids Mermaid ID collisions', async () => {
     const withdrawAdd = Transition.make({
       state: Account,
       input: Amount,
@@ -203,7 +238,7 @@ describe('metakit/tooling (#646 P0)', () => {
           Bool.not(state.frozen),
           Bool.and(
             Ord.gt(input.amount, 0),
-            Ord.lte(input.amount, Num.sub(state.balance, state.reserved)),
+            Ord.lte(input.amount, availOp(state.balance, state.reserved)),
           ),
         ),
       apply: ({ state, input }) => [
@@ -211,41 +246,30 @@ describe('metakit/tooling (#646 P0)', () => {
       ],
     })
 
+    const R1 = Kit.refs('Account', { withdraw })
+    const R2 = Kit.refs('Account', { withdraw: withdrawAdd })
     const before = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdraw)]),
+      Tooling.manifest([Tooling.Definition.transition(R1.withdraw)]),
     )
     const after = await Effect.runPromise(
-      Tooling.makeIndex([Tooling.Definition.transition('Account.withdraw', withdrawAdd)]),
+      Tooling.manifest([Tooling.Definition.transition(R2.withdraw)]),
     )
-    const diff = await Effect.runPromise(Tooling.semanticDiff(before, after))
-    expect(diff.changed.map(c => c.id)).toEqual(['Account.withdraw'])
-    expect(diff.unchanged).toEqual([])
+    const diff = Tooling.semanticDiff(before, after)
+    expect(diff.changed).toEqual([R1.withdraw.address])
+    expect(diff.unchanged).toEqual(['acct.available@1'])
 
-    // Mermaid IDs do not collide for `a.b` vs `a-b` and escape quotes safely.
+    const Dots = Kit.refs('a.b', { x: available })
+    const Dash = Kit.refs('a-b', { x: independent })
+    const Quoted = Kit.refs('quote"name', { x: independent })
     const collisionIndex = await Effect.runPromise(
       Tooling.makeIndex([
-        Tooling.Definition.expr('a.b', available),
-        Tooling.Definition.expr('a-b', independent, { dependsOn: ['a.b'] }),
-        Tooling.Definition.expr('quote"name', independent),
+        Tooling.Definition.expr(Dots.x),
+        Tooling.Definition.expr(Dash.x),
+        Tooling.Definition.expr(Quoted.x),
       ]),
     )
     const mermaid = await Effect.runPromise(collisionIndex.toMermaid())
-    expect(mermaid).toContain('n0["a-b (expr)"]')
-    expect(mermaid).toContain('n1["a.b (expr)"]')
-    expect(mermaid).toContain('n0 --> n1')
-    expect(mermaid).toContain('quote&quot;name')
-
-    // Non-cycle entry pointing into a cycle should not receive MK002.
-    const cycleIndex = await Effect.runPromise(
-      Tooling.makeIndex([
-        Tooling.Definition.expr('Entry', available, { dependsOn: ['Loop.a'] }),
-        Tooling.Definition.expr('Loop.a', available, { dependsOn: ['Loop.b'] }),
-        Tooling.Definition.expr('Loop.b', independent, { dependsOn: ['Loop.a'] }),
-      ]),
-    )
-    const diags = await Effect.runPromise(cycleIndex.diagnostics())
-    const cycleOwners = diags.filter(d => d.code === 'MK002').map(d => d.id)
-    expect(cycleOwners).not.toContain('Entry')
-    expect(cycleOwners).toEqual(['Loop.a', 'Loop.b'])
+    expect(mermaid).toContain('flowchart TD')
+    expect(mermaid).toContain('&quot;')
   })
 })

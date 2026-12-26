@@ -3,8 +3,8 @@
  * the derived members it moves, the fields its answer must carry, and the
  * invariants and `may` it breaks, and what `Data.can` tells of them.
  */
-import { Effect, Match, Option, Record as Rec, Schema } from 'effect'
-import { Verdict } from 'metakit'
+import { Effect, Match, Option, Record as Rec, Result, Schema } from 'effect'
+import { Verdict } from '@doeixd/metakit'
 import {
   Entity as DomainEntity,
   Write as DomainWrite,
@@ -26,12 +26,14 @@ import {
   type Judgement,
   type MemoryOperators,
   type Predict,
+  type Unwritable,
 } from 'foldkit-entity'
 import { holderOf } from './held.js'
 import { own, put } from './record.js'
 import { refParts } from './relation.js'
 import type { RelationRequirement } from './requirement.js'
 import { emptyStore, entityKey, type EntityStore } from './store.js'
+import { entityKeyPrefix } from './storeKey.js'
 import { DerivedBy } from './derived.js'
 import type { NormalizedPatch, PendingDelete, PendingPatch } from './ledger.js'
 
@@ -73,7 +75,8 @@ const heldIn =
  * (`Entity.sets`) as `context` gives it: who asks (`Remote.make`'s viewer),
  * what their row holds (read from `store`), and when the reader acted
  * (`Data.mutate`'s `now`). A member with no value to give is left out of the
- * prediction, and the answer brings it.
+ * prediction, and the answer brings it. An update is bound for `keys`, when some
+ * are named; an insert is written whole.
  */
 const contextBound = (
   write: AnyWrite,
@@ -81,15 +84,26 @@ const contextBound = (
   keys: ReadonlyArray<string> | undefined,
   context: ExprContext,
   store: EntityStore,
-): BoundWrite => {
-  const bound = DomainWrite.bind(write, input as never, keys)
-  const set = Effect.runSync(DomainWrite.contextValues(write, context, heldIn(store)))
-  return {
-    ...bound,
-    values: { ...bound.values, ...set.values },
-    links: { ...bound.links, ...set.links },
-  }
-}
+): Result.Result<BoundWrite, Unwritable> =>
+  Result.map(
+    DomainWrite.bind(
+      write,
+      input as never,
+      Match.valueTags(write, {
+        Update: () => keys,
+        Insert: () => undefined,
+        Delete: () => undefined,
+      }),
+    ),
+    bound => {
+      const set = Effect.runSync(DomainWrite.contextValues(write, context, heldIn(store)))
+      return {
+        ...bound,
+        values: { ...bound.values, ...set.values },
+        links: { ...bound.links, ...set.links },
+      }
+    },
+  )
 
 const nobody: ExprContext = { viewer: Option.none(), now: Option.none() }
 
@@ -98,7 +112,9 @@ const nobody: ExprContext = { viewer: Option.none(), now: Option.none() }
  * insert's row as a patch (an update's only for the keys named, when some
  * are), and an update's increments and computed fields, worked out over the
  * row the store holds when it is read. A delete shows its row deleted. What
- * the context sets is filled from `context` and `store`, where it can be.
+ * the context sets is filled from `context` and `store`, where it can be. An
+ * input holding a value its field does not accept shows nothing: the server
+ * refuses it.
  */
 export const optimisticOfWrite = (
   write: AnyWrite,
@@ -107,10 +123,16 @@ export const optimisticOfWrite = (
   context: ExprContext = nobody,
   store: EntityStore = emptyStore,
 ): ReadonlyArray<PendingPatch | PendingDelete> =>
+  Result.match(contextBound(write, input, keys, context, store), {
+    onFailure: () => [],
+    onSuccess: bound => shownOf(write, bound),
+  })
+
+/** `optimisticOfWrite` of a write already bound. */
+const shownOf = (write: AnyWrite, bound: BoundWrite): ReadonlyArray<PendingPatch | PendingDelete> =>
   Match.value(write).pipe(
     Match.tagsExhaustive({
       Update: () => {
-        const bound = contextBound(write, input, keys, context, store)
         const patch = patchOfWrite(bound)
         return [
           {
@@ -122,13 +144,12 @@ export const optimisticOfWrite = (
       },
       // A new row is read like any other, so it carries its own id.
       Insert: () => {
-        const patch = patchOfWrite(contextBound(write, input, undefined, context, store))
+        const patch = patchOfWrite(bound)
         return [{ ...patch, values: { id: patch.id, ...patch.values } }]
       },
-      Delete: (): ReadonlyArray<PendingDelete> => {
-        const { entity, id } = DomainWrite.bind(write, input as never)
-        return [{ _tag: 'Delete', entity, id }]
-      },
+      Delete: (): ReadonlyArray<PendingDelete> => [
+        { _tag: 'Delete', entity: bound.entity, id: bound.id },
+      ],
     }),
   )
 
@@ -149,31 +170,13 @@ type ExistsBy = Extract<DerivedBy, { readonly _tag: 'Exists' }>
  */
 export const derivedOfWrite = (
   write: AnyWrite,
-  input: unknown,
-  keys: ReadonlyArray<string> | undefined,
+  // A link the context sets (whoever asks) moves what it points at as an input's would.
+  bound: BoundWrite,
   derived: ReadonlyArray<DerivedBy>,
   store: EntityStore,
   context: ExprContext,
 ): ReadonlyArray<PendingPatch> =>
-  derived.length === 0
-    ? []
-    : movedBy(
-        write._tag,
-        // A link the context sets (whoever asks) moves what it points at as an input's would.
-        contextBound(
-          write,
-          input,
-          Match.value(write).pipe(
-            Match.tag('Update', () => keys),
-            Match.orElse(() => undefined),
-          ),
-          context,
-          store,
-        ),
-        derived,
-        store,
-        context,
-      )
+  derived.length === 0 ? [] : movedBy(write._tag, bound, derived, store, context)
 
 /** The derived members a write of `kind`, bound as `bound`, moves on the rows its row points at. */
 const movedBy = (
@@ -199,7 +202,7 @@ const movedBy = (
         member,
         Object.keys(store).filter(
           key =>
-            key.startsWith(`${member.owner}:`) &&
+            key.startsWith(entityKeyPrefix(member.owner)) &&
             Option.contains(holding(key, member.field), bound.id),
         ),
       )
@@ -299,7 +302,7 @@ const movedBy = (
  */
 const freshDerived = (
   write: AnyWrite,
-  input: unknown,
+  id: string,
   derived: ReadonlyMap<string, ReadonlyArray<DerivedBy>>,
 ): ReadonlyArray<PendingPatch> => {
   const entity = write.input.entity.name
@@ -308,9 +311,7 @@ const freshDerived = (
     for (const member of members)
       if (member.owner === entity)
         put(values, member.field, DerivedBy.$match(member, { Count: () => 0, Exists: () => null }))
-  if (Object.keys(values).length === 0) return []
-  const { id } = DomainWrite.bind(write, input as never)
-  return [{ entity, id, values }]
+  return Object.keys(values).length === 0 ? [] : [{ entity, id, values }]
 }
 
 /** Each supplied member of `entity` that says how a client foresees it, by key. */
@@ -398,15 +399,18 @@ export const predictionOfWrite = (
   },
 ): ReadonlyArray<PendingPatch | PendingDelete> => {
   const by: ExprContext = { viewer: context.viewer, now: context.now }
-  const own = optimisticOfWrite(write, input, keys, by, context.store)
+  const bind = contextBound(write, input, keys, by, context.store)
+  // What a field does not accept is refused by the server, so none of the write is shown.
+  if (Result.isFailure(bind)) return []
+  const bound = bind.success
+  const own = shownOf(write, bound)
   // The rows a delete takes with it, as the store holds them, each removed as a delete of its own.
   const cascaded = Match.value(write).pipe(
     Match.tagsExhaustive({
       Insert: () => [],
       Update: () => [],
       Delete: () => {
-        const { id } = DomainWrite.bind(write, input as never)
-        return cascadedBy(write.input.entity, id, context.store).flatMap(
+        return cascadedBy(write.input.entity, bound.id, context.store).flatMap(
           (row): ReadonlyArray<PendingPatch | PendingDelete> => [
             { _tag: 'Delete', entity: row.entity, id: row.id },
             ...movedBy(
@@ -434,8 +438,7 @@ export const predictionOfWrite = (
       Insert: () => [],
       Update: () => [],
       Delete: () => {
-        const { id } = DomainWrite.bind(write, input as never)
-        return clearedBy(write.input.entity, id, context.store).map((row): PendingPatch => ({
+        return clearedBy(write.input.entity, bound.id, context.store).map((row): PendingPatch => ({
           entity: row.owner.name,
           id: row.id,
           values: { [row.relation]: null },
@@ -446,7 +449,7 @@ export const predictionOfWrite = (
   return [
     ...Match.value(write).pipe(
       Match.tagsExhaustive({
-        Insert: () => freshDerived(write, input, context.derived),
+        Insert: () => freshDerived(write, bound.id, context.derived),
         Update: () => [],
         Delete: () => [],
       }),
@@ -457,8 +460,7 @@ export const predictionOfWrite = (
     ),
     ...derivedOfWrite(
       write,
-      input,
-      keys,
+      bound,
       context.derived.get(write.input.entity.name) ?? [],
       context.store,
       by,
@@ -481,7 +483,9 @@ const clearedBy = (
   const at = entityKey(entity.name, id)
   return DomainEntity.clearing(entity).flatMap(({ relation, owner }) =>
     Object.entries(store).flatMap(([held, entry]) =>
-      entry.tombstone || !held.startsWith(`${owner.name}:`) || entry.values[relation.key] !== at
+      entry.tombstone ||
+      !held.startsWith(entityKeyPrefix(owner.name)) ||
+      entry.values[relation.key] !== at
         ? []
         : [{ owner, id: refParts(held).id, relation: relation.key }],
     ),
@@ -514,7 +518,7 @@ const cascadedBy = (
     if (index === undefined) {
       index = new Map()
       for (const [held, entry] of Object.entries(store)) {
-        if (entry.tombstone || !held.startsWith(`${owner}:`)) continue
+        if (entry.tombstone || !held.startsWith(entityKeyPrefix(owner))) continue
         const ref = entry.values[key]
         if (typeof ref !== 'string') continue
         index.set(ref, [...(index.get(ref) ?? []), held])
@@ -717,7 +721,8 @@ const deleting: WriteSurface = { kind: 'Delete', members: [], relations: [] }
  * row's own rule (#348), in the words the server refuses it with. None where
  * nothing held says so: an insert, a row not held, or a member not held or
  * not refusing. A row the client does not hold it cannot judge, and leaves
- * to the server, whose refusal rolls the prediction back.
+ * to the server, whose refusal rolls the prediction back; an input holding a
+ * value its field does not accept is refused there too, and not as forbidden.
  */
 export const forbiddenByWrite = (
   write: AnyWrite,
@@ -726,77 +731,78 @@ export const forbiddenByWrite = (
   store: EntityStore,
 ): Option.Option<{ readonly reason: Option.Option<string> }> => {
   const entity = write.input.entity
-  const bound = () => DomainWrite.bind(write, input as never, keys)
   return Match.valueTags(write, {
     // An insert finds no row, so nothing held of one can refuse it.
     Insert: () => Option.none(),
-    Delete: () => {
-      const { id } = bound()
-      // A held row whose link it clears, refused that unlink by its own rules (#467).
-      const clearing = () =>
-        Option.firstSomeOf(
-          clearedBy(entity, id, store).map(row =>
-            Option.map(
-              forbiddenOf(
-                row.owner,
-                row.id,
-                {
-                  kind: 'Update',
-                  members: [],
-                  relations: [{ relation: row.relation, interaction: 'Unlink' }],
-                },
-                store,
+    Delete: () =>
+      Option.flatMap(Result.getSuccess(DomainWrite.rowId(write, input as never)), id => {
+        // A held row whose link it clears, refused that unlink by its own rules (#467).
+        const clearing = () =>
+          Option.firstSomeOf(
+            clearedBy(entity, id, store).map(row =>
+              Option.map(
+                forbiddenOf(
+                  row.owner,
+                  row.id,
+                  {
+                    kind: 'Update',
+                    members: [],
+                    relations: [{ relation: row.relation, interaction: 'Unlink' }],
+                  },
+                  store,
+                ),
+                ({ reason }) => ({
+                  reason: Option.some(
+                    Option.match(reason, {
+                      onNone: () =>
+                        `It would clear the link of a ${row.owner.name} you may not change`,
+                      onSome: said =>
+                        `It would clear the link of a ${row.owner.name} you may not change: ${said}`,
+                    }),
+                  ),
+                }),
               ),
-              ({ reason }) => ({
-                reason: Option.some(
-                  Option.match(reason, {
-                    onNone: () =>
-                      `It would clear the link of a ${row.owner.name} you may not change`,
-                    onSome: said =>
-                      `It would clear the link of a ${row.owner.name} you may not change: ${said}`,
-                  }),
-                ),
-              }),
             ),
+          )
+        return Option.orElse(forbiddenOf(entity, id, deleting, store), () =>
+          Option.firstSomeOf(
+            cascadedBy(entity, id, store)
+              .filter(row => row.judged)
+              .map(row =>
+                Option.map(forbiddenOf(row.owner, row.id, deleting, store), ({ reason }) => ({
+                  reason: Option.some(
+                    Option.match(reason, {
+                      onNone: () => `It would delete a ${row.entity} you may not delete`,
+                      onSome: said => `It would delete a ${row.entity} you may not delete: ${said}`,
+                    }),
+                  ),
+                })),
+              ),
           ),
-        )
-      return Option.orElse(forbiddenOf(entity, id, deleting, store), () =>
-        Option.firstSomeOf(
-          cascadedBy(entity, id, store)
-            .filter(row => row.judged)
-            .map(row =>
-              Option.map(forbiddenOf(row.owner, row.id, deleting, store), ({ reason }) => ({
-                reason: Option.some(
-                  Option.match(reason, {
-                    onNone: () => `It would delete a ${row.entity} you may not delete`,
-                    onSome: said => `It would delete a ${row.entity} you may not delete: ${said}`,
-                  }),
-                ),
+        ).pipe(Option.orElse(clearing))
+      }),
+    Update: () =>
+      Option.flatMap(
+        Result.getSuccess(DomainWrite.bind(write, input as never, keys)),
+        ({ id, values, increments, assignments, links }) =>
+          forbiddenOf(
+            entity,
+            id,
+            {
+              kind: 'Update',
+              members: [
+                ...Object.keys(values),
+                ...Object.keys(increments),
+                ...Object.keys(assignments),
+              ],
+              relations: Object.entries(links).map(([relation, link]) => ({
+                relation,
+                interaction: Option.isSome(link) ? 'Link' : 'Unlink',
               })),
-            ),
-        ),
-      ).pipe(Option.orElse(clearing))
-    },
-    Update: () => {
-      const { id, values, increments, assignments, links } = bound()
-      return forbiddenOf(
-        entity,
-        id,
-        {
-          kind: 'Update',
-          members: [
-            ...Object.keys(values),
-            ...Object.keys(increments),
-            ...Object.keys(assignments),
-          ],
-          relations: Object.entries(links).map(([relation, link]) => ({
-            relation,
-            interaction: Option.isSome(link) ? 'Link' : 'Unlink',
-          })),
-        },
-        store,
-      )
-    },
+            },
+            store,
+          ),
+      ),
   })
 }
 
@@ -809,13 +815,12 @@ export const forbiddenByWrite = (
 export const unheldByWrite = (
   write: AnyWrite,
   input: unknown,
-  keys: ReadonlyArray<string> | undefined,
   store: EntityStore,
-): ReadonlyArray<string> =>
-  Match.valueTags(write, {
-    Insert: () => [],
-    Update: () =>
-      unheldForbidders(write.input.entity, DomainWrite.bind(write, input as never, keys).id, store),
-    Delete: () =>
-      unheldForbidders(write.input.entity, DomainWrite.bind(write, input as never, keys).id, store),
-  })
+): ReadonlyArray<string> => {
+  const ofRow = () =>
+    Result.match(DomainWrite.rowId(write, input as never), {
+      onFailure: () => [],
+      onSuccess: id => unheldForbidders(write.input.entity, id, store),
+    })
+  return Match.valueTags(write, { Insert: () => [], Update: ofRow, Delete: ofRow })
+}

@@ -52,14 +52,16 @@
     "foldkit-surface": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
-    "effect": "4.1.4",
+    "@doeixd/metakit": "workspace:*",
+    "@effect/platform-browser": "4.2.0",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

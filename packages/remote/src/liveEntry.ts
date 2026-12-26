@@ -8,7 +8,7 @@ import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import type { Asked } from './active.js'
 import { Capability, liveIn } from './capability.js'
 import type { RemoteClient } from './client.js'
-import type { BoundRemote, LiveDependencies, LiveOptions } from './index.js'
+import type { RemoteBinding, LiveDependencies, LiveOptions } from './index.js'
 import { liveStreamKey, type LiveAsk } from './liveState.js'
 import { readAfterIn, type RemoteMessage, type RemoteModel } from './model.js'
 import { parsedQueryRequest } from './queryRequest.js'
@@ -42,7 +42,7 @@ const startRevisions = Schema.Array(RowRevision).pipe(
 
 /** The live entry: subscribes to `liveOf(model)` from the Model's resume cursor. */
 export const liveEntry = <AppModel, Store extends RemoteModel, Message>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   liveOf: (model: AppModel) => LiveAsk,
   toMessage: (message: RemoteMessage) => Message,
   options: LiveOptions,

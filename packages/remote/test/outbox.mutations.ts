@@ -15,6 +15,19 @@ const store = '../src/outboxStore.ts'
 const status = '../src/outboxStatus.ts'
 
 export default [
+  edit('outbox retries have no jitter', '../src/backoff.ts', 'Schedule.jittered,', ''),
+  edit(
+    'outbox retries restart the schedule for every attempt',
+    outbox,
+    'Effect.race(wait, onlineAgain)',
+    'Effect.race(Effect.flatten(makeBackoff(options.retry?.base ?? "1 second", options.retry?.max ?? "30 seconds")), onlineAgain)',
+  ),
+  edit(
+    'malformed send heads escape as JSON syntax errors',
+    outbox,
+    'decodeHead(text)',
+    'Schema.decodeUnknownSync(StoredWrite)(JSON.parse(text))',
+  ),
   // #284: a write made as one principal is never sent as another.
   edit(
     'a queue of another scope is sent',
@@ -267,7 +280,7 @@ export default [
     name: 'a trace runs no outbox, so a durable write is never sent',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '...Object.entries(config.outbox?.subscriptions ?? {})',
         replace: '...Object.entries({})',
       },

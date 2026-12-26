@@ -147,9 +147,9 @@ export default [
     edits: [
       {
         file: '../src/sheet.ts',
-        find: "    SnappedTo: ({ at }) => ({\n      model: machine.update(model, { _tag: 'SnappedTo', input: { at } })[0],\n    }),",
+        find: "    SnappedTo: ({ at }) => ({\n      model: Machine.update(machine, model, { _tag: 'SnappedTo', input: { at } })[0],\n    }),",
         replace:
-          "    SnappedTo: ({ at }) => ({\n      model: at === model.at ? { ...model } : machine.update(model, { _tag: 'SnappedTo', input: { at } })[0],\n    }),",
+          "    SnappedTo: ({ at }) => ({\n      model: at === model.at ? { ...model } : Machine.update(machine, model, { _tag: 'SnappedTo', input: { at } })[0],\n    }),",
       },
     ],
     tests: [unit],

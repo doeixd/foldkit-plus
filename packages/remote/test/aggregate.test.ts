@@ -14,7 +14,7 @@ import { Optic, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity as DomainEntity, Expr, Order, Relation } from 'foldkit-entity'
 import { ModelRef, Projection, Surface } from 'foldkit-surface'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import { Maintained, type ListAggregate } from '../src/maintained/index.js'
 import { filtered } from '../src/filter.js'
@@ -79,7 +79,7 @@ const show = (value: unknown): string =>
 /** The aggregate worked out from nothing: `filtered`'s rows, folded whole. */
 const recomputed = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) => {
   const rows = filtered(Data, model, list, unpaid ? Unpaid : All, {})
-  return { value: aggregate.evaluate(rows.items), complete: rows.complete }
+  return { value: Rows.evaluate(aggregate, rows.items), complete: rows.complete }
 }
 
 const kept = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) =>
@@ -302,26 +302,31 @@ describe('An aggregate kept from the rows that changed', () => {
     }
   })
 
-  it('equals its recomputation after every step of seeded walks', async () => {
-    const result = await Walk.run({
-      cases,
-      from: [
-        { name: 'partial', start: partial },
-        { name: 'whole', start: whole },
-      ],
-      step: (model, message) => {
-        // The value before the step is the one the next read moves from.
-        disagreements(model)
-        return Data.reduce(model, message)
-      },
-      violations: (_before, _message, after) =>
-        disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
-      laws: ['kept equals recomputed'],
-      seeds: 150,
-      steps: 30,
-    })
-    expect(result.failures).toEqual([])
-  }, 120_000)
+  it.each([
+    { name: 'partial', start: partial },
+    { name: 'whole', start: whole },
+  ])(
+    'equals its recomputation after every step of seeded walks from a $name list',
+    async from => {
+      const result = await Walk.run({
+        cases,
+        from: [from],
+        step: (model, message) => {
+          // The value before the step is the one the next read moves from; it was compared after the step before.
+          for (const [, aggregate] of aggregates)
+            for (const unpaid of [false, true]) kept(model, aggregate, unpaid)
+          return Data.reduce(model, message)
+        },
+        violations: (_before, _message, after) =>
+          disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
+        laws: ['kept equals recomputed'],
+        seeds: 150,
+        steps: 30,
+      })
+      expect(result.failures).toEqual([])
+    },
+    120_000,
+  )
 })
 
 describe('The cheap path', () => {

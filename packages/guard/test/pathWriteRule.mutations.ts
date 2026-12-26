@@ -9,15 +9,15 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 const drizzle = '../../remote-drizzle/src/index.ts'
-const server = '../src/server.ts'
+const server = '../src/serverMembers.ts'
 const condition = '../src/condition.ts'
 
 export default [
   edit(
     'an update is not held to its rule in the statement',
     drizzle,
-    '          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants',
-    '          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants',
+    '                ...required,\n                ...targets.map(({ exists }) => exists),\n                ...holding,',
+    '                ...targets.map(({ exists }) => exists),\n                ...holding,',
   ),
   edit(
     'a delete is not held to its rule in the statement',
@@ -88,8 +88,8 @@ export default [
   edit(
     'one row decides a rule that reads another, as false',
     condition,
-    '          if (reachesOther(row.guard)) return each',
-    '          if (false) return each',
+    '        if (reachesOther(row.guard)) return each',
+    '        if (false) return each',
   ),
   edit(
     'may answers what one row cannot decide, as false',

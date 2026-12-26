@@ -48,6 +48,9 @@ const Posts = Cms.content('posts', {
 })
 const Editor = Cms.editor('PostEditor', { content: Posts, rest: 0 })
 
+/** What the overlay entry reads of a domain and writes to it: no layer is shown, and nothing is replayed. */
+const noLayers = () => ({ domain: 'stub', layers: Option.none(), replay: Option.none() })
+
 type Root = { readonly editor: ReturnType<typeof Editor.bundle.init>['model'] }
 
 /**
@@ -90,8 +93,7 @@ const world = (
       throw new Error('nothing here starts a mutation')
     },
     refresh: (model: Root) => model,
-    // What the overlay entry reads: no layer is shown here.
-    [Capability]: { domain: 'stub', layers: Option.none() },
+    [Capability]: noLayers(),
     store: { get: () => Remote.initial },
     reduce: (model: Root) => model,
     active: (name: string, projectionOf: unknown) => ({
@@ -485,8 +487,7 @@ describe('a saved draft', () => {
         return { model, requestId: 'r1', command: { name: 'save', args: {}, effect: Effect.never } }
       },
       refresh: (model: SavingRoot) => model,
-      // What the overlay entry reads: no layer is shown here.
-      [Capability]: { domain: 'stub', layers: Option.none() },
+      [Capability]: noLayers(),
       store: { get: () => Remote.initial },
       reduce: (model: SavingRoot) => model,
       active: (name: string, projectionOf: unknown) => ({
@@ -562,7 +563,7 @@ describe('a save or publish after a refresh failed', () => {
         return { model, requestId: 'r1', command: { name: 'send', args: {}, effect: Effect.never } }
       },
       refresh: (model: Root) => model,
-      [Capability]: { domain: 'stub', layers: Option.none() },
+      [Capability]: noLayers(),
       store: { get: () => Remote.initial },
       reduce: (model: Root) => model,
       active: (name: string, projectionOf: unknown) => ({

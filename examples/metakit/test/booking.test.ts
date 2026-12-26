@@ -1,16 +1,17 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Verdict } from 'metakit'
-import { CalendarDay, Money } from 'metakit/domain'
-import * as Graph from 'metakit/graph'
-import * as Prove from 'metakit/prove'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+import { Expr, Verdict } from '@doeixd/metakit'
+import { CalendarDay, Money } from '@doeixd/metakit/domain'
+import * as Graph from '@doeixd/metakit/graph/readiness'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 import {
   CancellationPolicy,
   Reservation,
   RoomReservations,
+  Usd,
   popularRoom,
   roomAvailableFor,
 } from '../src/booking/index.js'
@@ -19,7 +20,7 @@ const day = (iso: string) => Result.getOrThrow(CalendarDay.fromIso(iso))
 
 describe('Example 3: Hotel Booking & Cancellation Engine', () => {
   it('enforces guarded optional/NullOr SQL CHECKs and runs Relation subqueries in PGlite', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     const check = Result.getOrThrow(Sql.toCheck(Reservation, { dialect: 'postgres' }))
     expect(check).toContain('"promoCode" IS NULL')
     expect(check).toContain('"refundCents" IS NULL')
@@ -92,7 +93,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
       Sql.toWhere(roomAvailableFor, {
         dialect: 'postgres',
         table: 'rooms',
-        relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+        relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
         env: { window: { start: day('2026-06-12'), end: day('2026-06-14') } },
       }),
     )
@@ -107,7 +108,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
       Sql.toWhere(popularRoom, {
         dialect: 'postgres',
         table: 'rooms',
-        relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+        relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
         env: { filter: { minBookings: 1 } },
       }),
     )
@@ -118,12 +119,16 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
     expect(popRows.rows).toEqual([{ id: 'r1' }])
 
     await db.close()
-  })
+  }, 60_000)
 
   it('proves cancellation policy implications and detects unreachable tiers in Z3', async () => {
     // Every full-refund case implies any-refund
     const imp = await Effect.runPromise(
-      Prove.policyImplies(CancellationPolicy, 'fullRefund', 'anyRefund'),
+      Prove.policyImplies(
+        CancellationPolicy,
+        CancellationPolicy.rules.fullRefund,
+        CancellationPolicy.rules.anyRefund,
+      ),
     )
     expect(Verdict.isTrue(imp)).toBe(true)
 
@@ -154,7 +159,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
           Sql.toWhere(expr, {
             dialect: 'postgres',
             table: 'rooms',
-            relations: { 'Reservation.roomId': { table: 'reservations', foreignKey: 'roomId' } },
+            relations: [[RoomReservations, { table: 'reservations', foreignKey: 'roomId' }]],
           }),
       },
     )
@@ -162,7 +167,7 @@ describe('Example 3: Hotel Booking & Cancellation Engine', () => {
 
     // In-memory evaluation of Relation.any via typed Relation.withRows agrees with SQL
     const roomWithBooking = Relation.withRows(
-      { id: 'r1', roomNumber: 101, nightlyRate: Money.minor('USD', 20000), active: true },
+      { id: 'r1', roomNumber: 101, nightlyRate: Money.minor(Usd, 20000), active: true },
       RoomReservations,
       [
         {

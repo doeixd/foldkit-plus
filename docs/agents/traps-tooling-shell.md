@@ -2,6 +2,16 @@
 
 Read before writing a file through a script, chaining commands with && or a pipe, or formatting.
 
+## Background commands
+
+- **A background command that never ends keeps its agent open for hours.**
+  On 2026-12-13/14 five finished subagents stayed "waiting on their own background work". Four had run `python - <<'EOF'` (on this machine `python` is the Windows Store stub, which waits forever on stdin). One had run `until grep -q … <another agent's output file>; do sleep 20; done` for a line that never came. Do not run `python`/`python3` here. Never loop on a file another agent writes. Give every background command an end it reaches by itself; to wait on CI, loop on `gh run view <id> --json status` until `completed`. Before reporting, make sure none of your background commands is still running. To find a hung one, read the `eval '…'` part of each `bash.exe` CommandLine (`Get-CimInstance Win32_Process -Filter "Name='bash.exe'"`) and end it with `taskkill /PID <root> /T /F`.
+
+## Arguments
+
+- **An argument of several lines reaches a Node program as its first line: pass a file.**
+  In Git Bash `node` is Volta's shim and `pnpm` is a `.cmd`, and both cut an argument at its first newline with no error: `rules.mjs --message "$(cat msg.txt)"` judged the subject of a commit message and never saw its body (2026-12-25). Use the flag that takes a path (`--message-file`, `git commit -F`). To see what a program was given: `node -e 'console.log(process.argv[1].split("\n").length)' "$text"`.
+
 ## Writing source through scripts
 
 Write source with the Edit or Write tool, never a heredoc, `sed` or Python. After any write that holds escapes, `grep -F` the literal and check bytes (`cat -A`, `repr`). Variants that bit:
@@ -25,6 +35,8 @@ Write source with the Edit or Write tool, never a heredoc, `sed` or Python. Afte
   `prettier --check $F | tail -1 && git commit` committed a file the check had flagged (`tail` succeeded): redirect (`>/dev/null &&`) instead. `pnpm -s mutate:check >/dev/null; echo $?; …; git commit` printed `1` and committed, twice. `BLOB=$(build | git hash-object -w --stdin)` stored an empty blob when the building script failed its own assert and 0b76df63 committed the changelog emptied: write the built file to disk, check it (`wc -c`, grep for the entry), then hash the file. `pnpm -s format:check | tail -1` printed "Finished in 341ms on 3380 files" after "Format issues found" and an unformatted mutation spec failed CI lint: read `echo $?` or grep the verdict line. A `for` loop at the end of an `&&` chain gates nothing (its status is the last iteration's), and `git update-index --cacheinfo` needs `--add` for a new file. A heredoc ends the chain: `cp … && python - <<'EOF' … EOF` then `cp mine CHANGELOG.md && git commit` on the next line committed whatever `mine` an earlier run left when the script failed its assert: put the commit in a separate step after reading the script's output.
 - **`timeout` from Git Bash leaves a `pnpm` script's grandchildren running on Windows.**
   A timed-out `pnpm dev` left tsx and workerd up. Kill the tree with `taskkill /T /F` and remove the `foldkit-workers-*` temp directory a killed stack leaves.
+- **Stop a process by the id you recorded when you started it, never by a name or command-line filter.**
+  Several sessions run the same commands on this machine. On 2026-12-21 a filter on `mutate.mjs` meant for one lane's batch also killed two mutation runs of another lane, which ended without a summary. Keep the id, `taskkill /T /F /PID <id>`, and treat a run of your own that ends without its summary as not run.
 
 ## Formatting
 

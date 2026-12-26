@@ -15,7 +15,7 @@ import type { availableOf, capabilityOf } from './canOf.js'
 import type { Asked, NamedProjection } from './active.js'
 import type { HeldConnection } from './impact.js'
 import type {
-  BoundRemote,
+  RemoteBinding,
   DomainMutateOptions,
   LiveDependencies,
   LiveOptions,
@@ -24,7 +24,7 @@ import type {
 } from './index.js'
 import type { applyConnectionEvent, applyEntityEvent, awaitEchoes } from './liveEvents.js'
 import type { Kept } from './kept.js'
-import type { settleReplayed } from './replay.js'
+import type { ReplayForeign, ReplayOptions, settleReplayed } from './replay.js'
 import type { LiveEvent } from './liveState.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { MutationAnswer, MutationState, NormalizedPatch } from './ledger.js'
@@ -70,6 +70,8 @@ export interface Capabilities {
   bodies: Option.Option<BodyCapability>
   /** Read-after tokens (#544); installed by a Mutation the domain registers, whose answers hold rows to them. */
   readAfter: Option.Option<ReadAfterCapability>
+  /** What replaying a pending `combine` over a newer value needs (`Remote.make`'s `replay`); none replays no combine. */
+  replay: Option.Option<ReplayOptions>
 }
 
 export const noCapabilities = (domain: string): Capabilities => ({
@@ -80,6 +82,7 @@ export const noCapabilities = (domain: string): Capabilities => ({
   keeps: model => model.kept,
   bodies: Option.none(),
   readAfter: Option.none(),
+  replay: Option.none(),
 })
 
 /** Where a declaration holds what it installs on a domain that registers it. */
@@ -96,6 +99,8 @@ export interface Lists {
   readonly queryOf: (identity: string) => Option.Option<ListQuery>
   /** The table the domain was given, which what judges a body resolves (`tableOf`). */
   readonly operators: Option.Option<MemoryOperators>
+  /** The page's implementations a pending `combine` is shown through (`Remote.make`'s `replay`). */
+  readonly foreign?: ReplayForeign | undefined
 }
 
 /** The layer capability: what shows pending layers and overlays, and keeps them. */
@@ -106,6 +111,7 @@ export interface LayerCapability {
     optimistic: OptimisticState,
     kept: Kept,
     operators: Option.Option<MemoryOperators>,
+    foreign?: ReplayForeign | undefined,
   ) => EntityStore
   /** The store a read plans over (`plannedStore`). */
   readonly planned: (
@@ -175,7 +181,7 @@ export interface LayerCapability {
 
 /** What the write capability reads of the domain it is bound to. */
 export interface WriteContext<AppModel, Store extends RemoteModel> {
-  readonly bound: BoundRemote<AppModel, Store>
+  readonly bound: RemoteBinding<AppModel, Store>
   /** Who reads, whom a declared write predicts each `Derived.exists` for. */
   readonly viewerOf: (model: AppModel) => Option.Option<EntityRef>
   /** How each reader `subscriptions` names resolves for a Model: what an answer must carry. */
@@ -377,7 +383,13 @@ export const visibleOf = (
 ): EntityStore =>
   optimistic.layers.length === 0
     ? entities
-    : layersIn(capabilities).visible(entities, optimistic, kept, operators)
+    : layersIn(capabilities).visible(
+        entities,
+        optimistic,
+        kept,
+        operators,
+        Option.getOrUndefined(capabilities.replay)?.foreign,
+      )
 
 /** The store a read plans over, from the one it sees. */
 export const plannedOf = (

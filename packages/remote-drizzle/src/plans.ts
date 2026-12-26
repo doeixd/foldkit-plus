@@ -9,6 +9,7 @@ import { sql, type SQLWrapper } from 'drizzle-orm'
 import { Effect, Match, Option } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
 import type { QuerySource, RemoteServerError } from 'foldkit-remote-server'
+import { idCursor } from './cursor.js'
 import { DrizzleDatabase } from './database.js'
 import { isPostgresTable } from './dialect.js'
 import { declarations, ObservedStatements } from './observed.js'
@@ -175,7 +176,7 @@ export const queryPlans = <P>(
         const firstPlan = yield* planned(asked, 'first', first.statement)
         const last = first.result.edges.at(-1)
         if (last === undefined) return [firstPlan]
-        const later = yield* page(asked, Option.some(last.id))
+        const later = yield* page(asked, Option.some(idCursor(last.id)))
         return [firstPlan, yield* planned(asked, 'later', later.statement)]
       }),
     ).pipe(Effect.map(plans => plans.flat()))

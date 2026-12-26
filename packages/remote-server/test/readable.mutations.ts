@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file,
-        find: '  source.filter === undefined\n    ? read(fields)',
-        replace: '  true\n    ? read(fields)',
+        find: '(source.filter === undefined\n    ? read(fields)',
+        replace: '(true\n    ? read(fields)',
       },
     ],
     tests,
@@ -28,9 +28,9 @@ export default [
       {
         file,
         // A live patch reads through `readAs`, which every live re-read shares.
-        find: 'return readFiltered(source, principal, allowed, fields =>',
+        find: 'return readFiltered(source, principal, ids, allowed, fields =>',
         replace:
-          'return ((_s: unknown, _p: unknown, a: readonly string[], r: (f: readonly string[]) => any) => r(a))(source, principal, allowed, fields =>',
+          'return ((_s: unknown, _p: unknown, _i: unknown, a: readonly string[], r: (f: readonly string[]) => any) => r(a))(source, principal, ids, allowed, fields =>',
       },
     ],
     tests,
@@ -65,6 +65,17 @@ export default [
   {
     name: 'a one ref to a row the principal may not read is kept',
     edits: [{ file, find: 'return shown(value) ? value : null', replace: 'return value' }],
+    tests,
+  },
+  {
+    name: 'a query is asked of a link as it is stored',
+    edits: [
+      {
+        file,
+        find: 'Held.fromRefs(body, rowShown(readable, entity, row))',
+        replace: 'Held.fromRefs(body, row)',
+      },
+    ],
     tests,
   },
   {

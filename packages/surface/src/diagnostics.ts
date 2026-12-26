@@ -39,7 +39,7 @@ const logError = (text: string): Effect.Effect<void> =>
  * error goes to `console.error` (stderr on a server) and a warning to
  * `console.log`.
  */
-const log: ReportDiagnostic = diagnostic => {
+export const log: ReportDiagnostic = diagnostic => {
   const text = `[${diagnostic.source}] ${diagnostic.message}`
   return diagnostic.level === 'error' ? logError(text) : Effect.logWarning(text)
 }
@@ -48,7 +48,7 @@ const log: ReportDiagnostic = diagnostic => {
  * Like `log`, but attaches `diagnosticTag` and `diagnosticSource` via
  * `Effect.annotateLogs` for structured JSON or OpenTelemetry loggers.
  */
-const structuredLog: ReportDiagnostic = diagnostic =>
+export const structuredLog: ReportDiagnostic = diagnostic =>
   log(diagnostic).pipe(
     Effect.annotateLogs({
       diagnosticTag: diagnostic._tag,
@@ -60,12 +60,12 @@ const structuredLog: ReportDiagnostic = diagnostic =>
  * The reporter in effect. Provide another with `Layer.succeed(Diagnostics.Reporter, report)`
  * (a Foldkit runtime's resources, a server's layer) or `Effect.provideService`.
  */
-const Reporter = Context.Reference<ReportDiagnostic>('foldkit-surface/Diagnostics', {
+export const Reporter = Context.Reference<ReportDiagnostic>('foldkit-surface/Diagnostics', {
   defaultValue: () => log,
 })
 
 /** Reports one diagnostic. Never fails: a reporter that breaks is logged, with what it was given. */
-const report = (diagnostic: Diagnostic): Effect.Effect<void> =>
+export const report = (diagnostic: Diagnostic): Effect.Effect<void> =>
   Effect.flatMap(Effect.service(Reporter), reporter => reporter(diagnostic)).pipe(
     Effect.catchCause(cause =>
       logError(
@@ -75,7 +75,7 @@ const report = (diagnostic: Diagnostic): Effect.Effect<void> =>
   )
 
 /** Errors as `log` writes them; warnings, which ask a developer to change something, dropped. */
-const quiet: ReportDiagnostic = diagnostic =>
+export const quiet: ReportDiagnostic = diagnostic =>
   diagnostic.level === 'error' ? log(diagnostic) : Effect.void
 
 const eventType = 'foldkit-diagnostic'
@@ -85,7 +85,7 @@ const eventType = 'foldkit-diagnostic'
  * not reach, for `Diagnostics.layer` to claim. Only events of this class are
  * claimed: any script can dispatch an event named `foldkit-diagnostic`.
  */
-class DiagnosticEvent extends Event {
+export class DiagnosticEvent extends Event {
   readonly diagnostic: Diagnostic
   constructor(diagnostic: Diagnostic) {
     super(eventType, { bubbles: true, composed: true, cancelable: true })
@@ -99,7 +99,7 @@ class DiagnosticEvent extends Event {
  * `element`, or at its document once the element has left it, where nothing
  * would hear it. Unclaimed, it goes to the reporter in context.
  */
-const dispatch = (element: Element, diagnostic: Diagnostic): Effect.Effect<void> =>
+export const dispatch = (element: Element, diagnostic: Diagnostic): Effect.Effect<void> =>
   Effect.suspend(() => {
     const target = element.isConnected ? element : element.ownerDocument
     return target.dispatchEvent(new DiagnosticEvent(diagnostic)) ? report(diagnostic) : Effect.void
@@ -124,40 +124,32 @@ const claim = (reporter: ReportDiagnostic): Effect.Effect<void, never, Scope.Sco
         ),
       )
 
-export const Diagnostics = {
-  Reporter,
-  report,
-  structuredLog,
-  /**
-   * `reporter` as the reporter, hearing what Mounts report too: in a document,
-   * it claims each `DiagnosticEvent` while the layer is built. Give it in a
-   * runtime's resources. Foldkit builds those at the first Command or
-   * Subscription (before `init` with Flags); a Mount failing earlier goes to
-   * the default log.
-   */
-  layer: (reporter: ReportDiagnostic): Layer.Layer<never> =>
-    Layer.merge(Layer.succeed(Reporter, reporter), Layer.effectDiscard(claim(reporter))),
-  dispatch,
-  DiagnosticEvent,
-  /** For a production page: errors as `log` writes them, warnings dropped. */
-  quiet,
-  /** The default reporter, to compose with another: `d => Effect.andThen(Diagnostics.log(d), send(d))`. */
-  log,
-  /**
-   * A reporter that keeps what it is given, for a test: provide `report`, then
-   * assert on `reported`, `[]` included.
-   */
-  collect: (): {
-    readonly report: ReportDiagnostic
-    readonly reported: ReadonlyArray<Diagnostic>
-  } => {
-    const reported: Array<Diagnostic> = []
-    return {
-      reported,
-      report: diagnostic =>
-        Effect.sync(() => {
-          reported.push(diagnostic)
-        }),
-    }
-  },
+/**
+ * `reporter` as the reporter, hearing what Mounts report too: in a document,
+ * it claims each `DiagnosticEvent` while the layer is built. Give it in a
+ * runtime's resources. Foldkit builds those at the first Command or
+ * Subscription (before `init` with Flags); a Mount failing earlier goes to
+ * the default log.
+ */
+export const layer = (reporter: ReportDiagnostic): Layer.Layer<never> =>
+  Layer.merge(Layer.succeed(Reporter, reporter), Layer.effectDiscard(claim(reporter)))
+
+/**
+ * A reporter that keeps what it is given, for a test: provide `report`, then
+ * assert on `reported`, `[]` included.
+ */
+export const collect = (): {
+  readonly report: ReportDiagnostic
+  readonly reported: ReadonlyArray<Diagnostic>
+} => {
+  const reported: Array<Diagnostic> = []
+  return {
+    reported,
+    report: diagnostic =>
+      Effect.sync(() => {
+        reported.push(diagnostic)
+      }),
+  }
 }
+
+export * as Diagnostics from './diagnosticsMembers.js'

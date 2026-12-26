@@ -191,20 +191,37 @@ describe('a write whose rule reads other rows', () => {
         id: 'id',
       }),
     )
-    // A memory writer does not run a path, so the writer is one of a Card with no invariant.
+    // A memory writer does not run a path, so this is one that says it judges the invariant:
+    // what is under test is the store, and no write is sent.
     const Plain = Entity.define('Card', card)
     const registering = (store: StoreCapabilities) =>
       RemoteServer.memory({
         domain: Remote.define({ entities: [Related.Board, Card], mutations: [Rename] }),
         rows: { Project: [], Card: [] },
         mutations: (rows: MemoryStore) => [
-          RemoteServer.write(Rename, { ...RemoteServer.memoryWriter(rows, Plain), store }),
+          RemoteServer.write(Rename, {
+            ...RemoteServer.memoryWriter(rows, Plain),
+            invariants: Entity.invariants,
+            store,
+          }),
         ],
       })
     expect(() => registering(stores.readCommitted)).toThrow(
       '"Rename invariant "boardOpen"" needs parent-serialized',
     )
     expect(() => registering(stores.serializable)).not.toThrow()
+    // A writer that cannot judge it is refused first, on every store: no other store would help.
+    for (const store of [stores.readCommitted, stores.serializable]) {
+      expect(() =>
+        RemoteServer.memory({
+          domain: Remote.define({ entities: [Related.Board, Card], mutations: [Rename] }),
+          rows: { Project: [], Card: [] },
+          mutations: (rows: MemoryStore) => [
+            RemoteServer.write(Rename, { ...RemoteServer.memoryWriter(rows, Plain), store }),
+          ],
+        }),
+      ).toThrow("Card's invariants need path, which this writer does not run")
+    }
   })
 })
 
@@ -315,6 +332,8 @@ describe('an insert with a cross-row invariant', () => {
         return [
           RemoteServer.write(AddItem, {
             ...base,
+            // It says it judges the invariant, which a memory writer cannot: the store is under test.
+            invariants: Entity.invariants,
             store,
             ...(judgesInStatement ? { judgesInStatement: true } : {}),
           }),

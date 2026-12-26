@@ -8,7 +8,7 @@ import type { Html, HtmlBuilder } from 'foldkit/html'
 import { Icon } from 'foldkit-media'
 import type { SlotBuilders } from 'foldkit-mixins'
 import { Sheet } from 'foldkit-mixins-ui'
-import { Resume } from 'foldkit-ssr/client'
+import { resumeBuilder } from 'foldkit-ssr/client'
 import type { AvailableDomain } from '../shared/domain'
 import type { Model } from './app.js'
 import { CART_BUTTON_ID, CART_CLOSE_BUTTON_ID } from './command.js'
@@ -181,7 +181,7 @@ export const cartSheet = (model: CartInput, slots: Slots, h: H): Html =>
  * to the server, which runs `update` and draws the page again.
  */
 export const plainCart = (model: Pick<Model, 'cart'>, slots: Slots, h: H): Html => {
-  const rh = Resume.builder(h)
+  const rh = resumeBuilder(h)
   return h.section(slots.plainCart.attrs([h.Id(PLAIN_CART_ID), h.AriaLabel('Your cart')]), [
     h.h2(slots.sectionTitle.attrs(), ['Your cart']),
     items(

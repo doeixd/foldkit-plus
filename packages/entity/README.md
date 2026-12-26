@@ -53,7 +53,7 @@ interpreters refuse unsupported query operations by name.
 ## Install
 
 ```sh
-pnpm add effect foldkit-entity
+pnpm add effect foldkit-entity @doeixd/metakit
 ```
 
 ## A first query
@@ -166,7 +166,11 @@ Object.keys(Blog.Post.members) // id, title, published, author, editor, comments
   A count of a `many` relation, or of rows pointing at another Entity, is
   refused where it is declared. `remote-drizzle` compiles it with no binding
   entry, and Remote predicts it while a write that adds, removes or moves a
-  counted row is pending.
+  counted row is pending. Declaring it lets whoever reads the member know how
+  many rows point here, even where they are not shown the relation counted: to
+  hide it, leave it out of what the Source's `authorize` allows, or give it a
+  Read rule in `foldkit-guard`. The same goes for a `many` relation and for
+  `Derived.exists`.
 - `Derived.exists(relation, { viewer })` says whether a row points here
   through `relation` and at whoever reads it through `viewer`, another `one`
   relation of the same Entity: "did I comment on this post?"
@@ -431,6 +435,41 @@ than a row that never matches. The value's type comes from the left, so `eq` tak
 the field on the left; `Expr.eq('Hello', Blog.Post.fields.title)` is refused with
 that sentence. The comparisons (`lt`, `gte`, …) also take a field second,
 wrapped in `Expr.field(…)`.
+
+A field or a relation is one only if this package made it. An object that looks
+like one (`{ "_tag": "Field", … }` in a request's JSON, or a copy,
+`{ ...Post.fields.title }`) throws, so whoever sent a value cannot choose which
+column it is read from. To compare a JSON column with an object like that, pass
+`Expr.literal(value)`.
+
+#### Write values as rows store them
+
+A query runs over stored rows, and a stored row holds each value in its encoded
+form: a date kept as text is its ISO text, not a `Date`. So a value you compare
+with a field, and each input you give a run, is written in that form too:
+
+```ts
+const Meeting = Entity.define(
+  'Meeting',
+  Schema.Struct({ id: Schema.String, at: Schema.DateFromString }),
+)
+const At = Query.from(Meeting).pipe(
+  Query.where(Expr.eq(Meeting.fields.at, Expr.input('at', Schema.DateFromString))),
+)
+const meetings = [{ id: 'm1', at: '2026-01-02T00:00:00.000Z' }]
+
+evaluate(At, { at: '2026-01-02T00:00:00.000Z' }, meetings) // [{ id: 'm1', … }]
+evaluate(At, { at: new Date('2026-01-02') }, meetings)
+// throws: input "at" was given decoded, … it is a Date, … (here text); encode it first, with Schema.encodeSync
+```
+
+A `Date` would equal no row, and the empty list would look like an answer, so
+`evaluate`, `evaluateEach`, `Judge` and the SQL compiler all refuse an input its
+Schema's encoded side does not admit, before they read a row. The error names the
+input and never its value. An input you leave out is null. A literal of the wrong
+form (`Expr.eq(Meeting.fields.at, new Date())`) is a type error, and throws where
+it is written if its type hides it. `foldkit-remote`'s queries encode their input
+for you.
 
 `dependenciesOf(...)` says which fields and inputs an expression reads and which
 operations it uses, so a planner knows what it needs and an interpreter can
@@ -863,7 +902,7 @@ Judge.query(ByHandle, { handle: 'ada' }, Option.getOrThrow(holder.row(Post, 'p2'
 // { _tag: 'Unknown', reason: 'User u2 is not held', obligation: none }
 ```
 
-A verdict is metakit's `Verdict` (read it with `Verdict.match` from `metakit`):
+A verdict is metakit's `Verdict` (read it with `Verdict.match` from `@doeixd/metakit`):
 `True`, `False` or `Unknown`. A predicate SQL leaves null is `False` (a row is
 not kept on it; `Judge.predicate` gives the witness `'null'`); `Unknown` means the answer
 rests on a field or row the holder lacks or may not see, or on an operator only
@@ -1115,13 +1154,16 @@ const Edit = Write.update(EditPost, { id: 'id' })
 
 Write.writes(Edit) // the fields and `one` relations any invocation may change
 Write.bind(Edit, { id: 'p1', title: 'Compilers' })
-// { entity: 'Post', id: 'p1', values: { title: 'Compilers' }, links: {}, increments: {}, assignments: {} }
+// Result.succeed({ entity: 'Post', id: 'p1', values: { title: 'Compilers' }, links: {}, increments: {}, assignments: {} })
 ```
 
 A `Write` is pure data, like a query body: an interpreter executes it, and only
 fields mapped by the operation can be set. `bind` encodes each value through its
-value through its field's schema, so the patch is in the store's shape, and
-takes the keys to write when an author changed only some. `expect` names a key
+field's schema, so the patch is in the store's shape, and takes the keys to
+write when an author changed only some. An input's schema may accept a value the
+field does not (any integer, for a score under 12). `bind` then fails with the
+input's `key`, the `field` and a `message`, and `RemoteServer.write` refuses the
+mutation as `Invalid`, naming the field. `Write.rowId` gives the row's id alone. `expect` names a key
 holding the revision the row was read at, for an interpreter to write only a row
 still at it. An unmapped key is not written. A key mapped to a `one` relation
 points the row elsewhere: `bind` gives it as a ref in `links` (none for an
@@ -1230,7 +1272,9 @@ An update may also compute a field from the row before it and the input:
 operator such as the `concat` [below](#operators-each-interpreter-implements). It
 reads neither the row after the write nor another Entity, so assignments never
 depend on each other, and is refused where it is declared for a field another
-key writes or a value of a kind the field does not store. A defined operator in
+key writes or a value of a kind the field does not store.
+`Write.computedFrom(write)` gives each computed field with the fields its value
+is worked out from, wherever in the expression they are read. A defined operator in
 it is expanded there, so `Write.bind` carries it as data (`assignments`, each a
 `Computation`: fields by key, values encoded, operators by name; text a
 collation compares arrives folded, as a call of `text.lowerAscii`, and a call
@@ -1258,10 +1302,12 @@ prediction treats as unknown and a writer answers as its own error.
 ### A write as a metakit transition: `foldkit-entity/transition`
 
 `transitionOf(write)` (from `foldkit-entity/transition`) gives a declared write
-as a metakit `Transition`, so metakit's checker, prover, `Transition.commutes`
-and graph read it as they read any transition. Its state is the row's place in
+as a MetaKit `Transition` that its checker, prover and graph can read. You can
+pass it to `commutes` from `@doeixd/metakit/pairs` to check whether two writes
+can run in either order. Its state is the row's place in
 its table, `{ present, row }` (`present` says whether the row is there; `row` is
-the Entity's row as the store holds it), its input is the write's input with
+the Entity's row as the store holds it, where a column may be absent, as in a
+row an insert made from the values it was given), its input is the write's input with
 each key in its stored form, and what no caller passes arrives as `supplied`
 (`suppliedOf(write, context, read)` reads it once: the viewer's id as `viewer`,
 the time as `now`).
@@ -1276,7 +1322,9 @@ the time as `now`).
 
 It applies where the row is `present` (an insert: is not), the `when` and
 `from` hold, and the revision it `expect`s is the row's; the revision then
-moves on by one. A page that only declares and binds writes does not carry it:
+moves on by one. It refuses a step that would leave a column holding a value
+its field's stored Schema refuses: a decrement taking a `Schema.isBetween({
+minimum: 0, ... })` count below zero, for one. A page that only declares and binds writes does not carry it:
 the main entry never imports it.
 
 ### What a client foresees of a supplied member
@@ -1417,6 +1465,28 @@ Entity.judge(Follow, { after: { id: 'f1', follower: 'ada', followee: 'ada' } })
 A row judged holds each relation it reads as that id (null where an optional
 one points nowhere); `Entity.judgeInput` reads an input key mapped to the
 relation as it. A `many` relation holds no one value, so it is not there.
+
+A key may hold its value or an `Option` of it. If you read an input yourself,
+`Entity.given(input[key])` says what the key was given, as a write,
+`judgeInput` and a form read it:
+
+| The key holds | `Entity.given` answers |
+| --- | --- |
+| nothing (left out), or `undefined` | `Nothing` |
+| `Option.none()` | `Nothing` |
+| `Option.some(x)` | `Value` of `x` |
+| `null` | `Value` of `null` |
+| JSON that only spells an `Option` (`{ "~effect/Option": …, "_tag": "None" }`) | `Value` of that object |
+| anything else | `Value` of it |
+
+```ts
+const titleSaid = (input: { readonly title?: unknown }) =>
+  Entity.Given.$match(Entity.given(input.title), {
+    Nothing: () => 'left as it is',
+    Value: ({ value }) => `set to ${String(value)}`,
+  })
+titleSaid({ title: null }) // 'set to null'
+```
 
 An input describes a whole row only when it creates one. An edit sets a few
 fields of a row that exists, so `Entity.judgeInput(input, value, { over })`
@@ -1983,7 +2053,7 @@ server on different deploys see which side is behind.
 | `Entity.fields(entity, ...keys)` | Extract field schemas by key for spreading into inputs |
 | `Entity.derived({ key: spec })` | Attach `Derived.make`, `Derived.count`, or `Derived.exists` |
 | `Entity.annotate(meta)` / `annotateMembers` | Attach `foldkit-metadata` entries to Entity or members |
-| `Entity.same(a, b)` / `Entity.is(value)` | Check shared Entity identity or descriptor shape |
+| `Entity.same(a, b)` / `Entity.is(value)` | Check shared Entity identity, or that this copy of the package made the Entity |
 | `Selected<typeof selection>` | Result TypeScript type of a Selection |
 | `Words.of(schema)` | Read `title` and `description` `Option`s across checks |
 

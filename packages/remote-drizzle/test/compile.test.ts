@@ -14,6 +14,8 @@ import {
   Entity as DomainEntity,
   Expr,
   Order,
+  Query as DomainQuery,
+  evaluate,
   type OrderTerm,
   type Predicate,
 } from 'foldkit-entity'
@@ -119,8 +121,14 @@ describe('A compiled body is the query the binding used to spell out', () => {
     await run(made, madeDb.database)
     await run(defined, definedDb.database)
 
-    expect(rendered(definedDb.calls[0]!.where)).toEqual(rendered(madeDb.calls[0]!.where))
-    expect(rendered(definedDb.calls[0]!.where).params).toEqual(['hello'])
+    // The hand-written comparison, beside the same one by code point, which
+    // Drizzle's `eq` does not make under a column's own collation (#855).
+    const hand = rendered(madeDb.calls[0]!.where)
+    expect(rendered(definedDb.calls[0]!.where)).toEqual({
+      sql: `(${hand.sql}) AND ("posts"."slug" = $2 COLLATE "C")`,
+      params: [...hand.params, 'hello'],
+    })
+    expect(hand.params).toEqual(['hello'])
   })
 
   it('orders by what the body says, compiled to the columns of the binding', async () => {
@@ -339,8 +347,8 @@ describe('A compiled body is the query the binding used to spell out', () => {
     // would be the same query and a different string, and the point of this
     // compiler is that the two are not merely equivalent but identical.
     expect(rendered(calls[0]!.where)).toEqual({
-      sql: '"posts"."slug" = $1',
-      params: ['hello'],
+      sql: '("posts"."slug" = $1) AND ("posts"."slug" = $2 COLLATE "C")',
+      params: ['hello', 'hello'],
     })
   })
 
@@ -350,7 +358,8 @@ describe('A compiled body is the query the binding used to spell out', () => {
 
     await run(defined, database, 'another')
 
-    expect(rendered(calls[0]!.where).params).toEqual(['another'])
+    // Bound twice: once for the plain comparison an index serves, once pinned to code points.
+    expect(rendered(calls[0]!.where).params).toEqual(['another', 'another'])
   })
 })
 
@@ -479,8 +488,8 @@ describe('A defined operator', () => {
     )
     expect(called.map(rendered)).toEqual(written.map(rendered))
     expect(rendered(called[0])).toEqual({
-      sql: '((NOT ("posts"."archived_at" IS NULL)) AND ("posts"."slug" = $1))',
-      params: ['hello'],
+      sql: '((NOT ("posts"."archived_at" IS NULL)) AND (("posts"."slug" = $1) AND ("posts"."slug" = $2 COLLATE "C")))',
+      params: ['hello', 'hello'],
     })
   })
 
@@ -492,6 +501,30 @@ describe('A defined operator', () => {
       'Decided',
     )
     expect(rendered(decided)).toEqual({ sql: 'false', params: [] })
+  })
+})
+
+describe('An input its encoded Schema does not admit', () => {
+  const wrong = { slug: 7 }
+  const slugIs = Expr.eq(Post.fields.slug, Expr.input('slug', Schema.String))
+  const bySlug = DomainQuery.from(Post).pipe(DomainQuery.where(slugIs))
+
+  it('is refused in the words `evaluate` refuses it in', () => {
+    const said = (ask: () => unknown): string => {
+      try {
+        ask()
+      } catch (error) {
+        return (error as Error).message
+      }
+      throw new Error('it was not refused')
+    }
+    const reason = said(() => evaluate(bySlug, wrong, [])).replace('[foldkit-entity] ', '')
+    expect(reason).toMatch(/^input "slug" was given decoded, .* it is a number/)
+    const compile = () => compilePredicates([slugIs], PostBinding, wrong, 'BySlug')
+    expect(compile).toThrow(QueryCompileError)
+    expect(said(compile)).toContain(reason)
+    // An input given nothing is null, as in memory.
+    expect(() => compilePredicates([slugIs], PostBinding, {}, 'BySlug')).not.toThrow()
   })
 })
 
@@ -522,8 +555,8 @@ describe('And, or and not', () => {
     expect(
       (await compiled(query(OptionalSlug, { entity: PostBinding }), { slug: 'hello' })).where,
     ).toEqual({
-      sql: '"posts"."slug" = $1',
-      params: ['hello'],
+      sql: '("posts"."slug" = $1) AND ("posts"."slug" = $2 COLLATE "C")',
+      params: ['hello', 'hello'],
     })
   })
 
@@ -549,8 +582,8 @@ describe('And, or and not', () => {
     expect(
       (await compiled(query(Either, { entity: PostBinding }), { slug: 'hello' })).where,
     ).toEqual({
-      sql: '(((("posts\".\"slug\" = $1) OR (\"posts\".\"archived_at\" IS NULL))) and ((NOT (\"posts\".\"slug\" = $2))))',
-      params: ['hello', 'draft'],
+      sql: '((((("posts"."slug" = $1) AND ("posts"."slug" = $2 COLLATE "C")) OR ("posts"."archived_at" IS NULL))) and ((NOT (("posts"."slug" = $3) AND ("posts"."slug" = $4 COLLATE "C")))))',
+      params: ['hello', 'hello', 'draft', 'draft'],
     })
   })
 

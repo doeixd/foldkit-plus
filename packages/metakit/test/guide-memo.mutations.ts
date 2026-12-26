@@ -1,0 +1,44 @@
+const tests = ['packages/metakit/test/guide-memo.test.ts']
+const check = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/' + file, find, replace }],
+  tests,
+})
+export default [
+  check(
+    'an earlier alias grants its guide to every place',
+    'receiver.ts',
+    'const checked = visit(snapshot)',
+    'const checked = snapshot',
+  ),
+  check(
+    'a receiver splits a shared but permitted alias',
+    'receiver.ts',
+    'const found = seen.get(value)',
+    'const found = undefined',
+  ),
+  check(
+    'the receiver reads the caller again under an additional guide',
+    'receiver.ts',
+    'const checked = visit(snapshot)',
+    'const checked = visit(value)',
+  ),
+  check(
+    'a nested alias skips a second guide on a freshly copied child',
+    'copyWalk.ts',
+    'memo === undefined && (made.has(value) || state.fresh.has(value))',
+    'made.has(value) || state.fresh.has(value)',
+  ),
+  check(
+    'a reused record bypasses the inherited-field check',
+    'copyWalk.ts',
+    'const unowned = side.inherited(guide, out)',
+    'const unowned = same ? undefined : side.inherited(guide, out)',
+  ),
+  check(
+    'class fields lose prior descriptor reads',
+    'stateCopyForms.ts',
+    'const shape = state.reads?.shape ?? directShape',
+    'const shape = directShape',
+  ),
+]

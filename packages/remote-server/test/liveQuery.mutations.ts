@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: liveState,
-        find: '    ...queries.map(query => stableStringify(query)),\n',
-        replace: '',
+        find: '      ({ input, ...rest }) => `${stableStringify(rest)}\\u0000${stableStringify(input)}`,',
+        replace: "      () => '',",
       },
     ],
     tests: clientTests,
@@ -270,8 +270,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'entity: options.entity.name,',
-        replace: "entity: '',",
+        find: 'entity: options.entity.name,\n    asks,',
+        replace: "entity: '',\n    asks,",
       },
     ],
     tests: ['packages/remote-drizzle/test/query.test.ts'],

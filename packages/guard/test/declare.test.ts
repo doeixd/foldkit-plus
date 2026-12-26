@@ -7,6 +7,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -33,7 +34,7 @@ const G = Guards.declare(
   { key: user => user.id, unguarded: 'allow' },
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
   signedIn: principal => Option.isSome(principal) || { allowed: false, reason: 'Sign in first.' },
 })
@@ -139,7 +140,7 @@ describe('a principal’s key', () => {
       key: user => user.id,
       unguarded: 'allow',
     })
-    const Staffed = S.implement({ isAdmin: () => true })
+    const Staffed = GuardPolicy.implement(S, { isAdmin: () => true })
     const key = (roles: ReadonlyArray<string>) =>
       Staffed.keyOf(Option.some({ id: 'ada', roles: new Set(roles), quota: 3n }))
     expect(key(['admin'])).not.toBe(key([]))
@@ -165,11 +166,24 @@ describe('a declaration', () => {
       Guards.declare(
         'Reserved',
         User,
-        // @ts-expect-error `implement` is the guard set's own
-        guard => ({ implement: guard.principal() }),
+        // @ts-expect-error `inputOf` is the guard set's own
+        guard => ({ inputOf: guard.principal() }),
         { key: user => user.id, unguarded: 'allow' },
       ),
-    ).toThrow(/"implement"/)
+    ).toThrow(/"inputOf"/)
+  })
+
+  it('takes a guard named implement: implementing is the server’s, not a member of the set', () => {
+    const Named = Guards.declare('Named', User, guard => ({ implement: guard.principal() }), {
+      key: user => user.id,
+      unguarded: 'allow',
+    })
+    const Implemented = GuardPolicy.implement(Named, { implement: () => true })
+    expect(
+      Effect.runSync(
+        Implemented.decide(Named.implement, { principal: Option.none(), interaction: 'Read' }),
+      ),
+    ).toBe(true)
   })
 
   it('keeps a Context key per set, read where the server provides it', () => {
@@ -187,11 +201,25 @@ describe('a declaration', () => {
 describe('implement', () => {
   it('refuses a body missing, or one for no principal guard', () => {
     // @ts-expect-error `signedIn` has no body
-    expect(() => G.implement({ isAdmin: () => true })).toThrow(/no body for signedIn/)
+    expect(() => GuardPolicy.implement(G, { isAdmin: () => true })).toThrow(/no body for signedIn/)
     expect(() =>
-      // @ts-expect-error `isOwner` is a row guard, decided by its predicate
-      G.implement({ isAdmin: () => true, signedIn: () => true, isOwner: () => true }),
+      GuardPolicy.implement(G, {
+        isAdmin: () => true,
+        signedIn: () => true,
+        // @ts-expect-error `isOwner` is a row guard, decided by its predicate
+        isOwner: () => true,
+      }),
     ).toThrow(/isOwner is not a principal guard/)
+  })
+
+  it('refuses a copy of a set, which carries no declaration', () => {
+    const copy = { ...G }
+    expect(() =>
+      GuardPolicy.implement(copy, {
+        isAdmin: () => true,
+        signedIn: () => true,
+      }),
+    ).toThrow(/takes the set Guards.declare returned/)
   })
 
   it('refuses a guard from another set', () => {
@@ -203,7 +231,7 @@ describe('implement', () => {
   })
 
   it('runs a body that needs a service', async () => {
-    const Effectful = G.implement({
+    const Effectful = GuardPolicy.implement(G, {
       isAdmin: principal => Effect.succeed(Option.isSome(principal)),
       signedIn: () => true,
     })

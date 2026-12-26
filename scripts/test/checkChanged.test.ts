@@ -3,10 +3,11 @@
  * What `check:changed` runs for a change set: which project holds a file, which
  * projects depend on it, and the steps and the reasons for skipping the rest.
  */
+import { spawnSync } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
-import { plan } from '../check-changed.mjs'
+import { plan, readArguments } from '../check-changed.mjs'
 import {
   changedFiles,
   projectOf,
@@ -105,6 +106,35 @@ test('a changed script also runs the scripts tests that name it', () => {
   const related = steps.find(step => step.name.startsWith('unit tests'))!.args
   expect(related).toContain('scripts/test/mutate.test.ts')
 })
+
+test('the arguments are flags alone: another, or a named project, is a problem', () => {
+  expect(readArguments([])).toEqual({
+    dry: false,
+    since: undefined,
+    dependents: false,
+    browser: false,
+  })
+  expect(readArguments(['--dry', '--since', 'main', '--dependents', '--browser'])).toEqual({
+    dry: true,
+    since: 'main',
+    dependents: true,
+    browser: true,
+  })
+  expect(readArguments(['--dyr']).problem).toMatch(/^there is no flag --dyr; there is --dry,/)
+  expect(readArguments(['--dry', 'packages/mixins']).problem).toMatch(
+    /takes no name \(packages\/mixins\)/,
+  )
+})
+
+test('a problem with the arguments exits 2 and runs nothing', () => {
+  const { status, stdout, stderr } = spawnSync('node', ['scripts/check-changed.mjs', '--dyr'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  expect(stderr).toMatch(/^check:changed: there is no flag --dyr/)
+  expect(stdout).toBe('')
+  expect(status).toBe(2)
+}, 60_000)
 
 test('nothing changed runs nothing', () => {
   expect(stepNames([])).toEqual([])

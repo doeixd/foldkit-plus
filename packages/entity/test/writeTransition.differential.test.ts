@@ -13,7 +13,7 @@
  * a path built at run time, since entity's project does not include them.
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
-import { Node, Transition } from 'metakit'
+import { Node, Transition } from '@doeixd/metakit'
 import { describe, expect, it, vi } from 'vitest'
 import { matchContext, type ViewerPathExpr } from '../src/context.js'
 import { dependenciesOf } from '../src/index.js'
@@ -76,6 +76,7 @@ for (const example of EXAMPLES) {
 
 const { Held, Operators, Write, evaluate, QueryEvaluateError } = await import('../src/index.js')
 const { foreignOf, readingOf } = await import('../src/reading.js')
+const { oneRelations } = await import('../src/rows.js')
 const { suppliedOf, transitionOf } = await import('../src/writeTransition.js')
 await import('./optionalKeysFixture.js')
 
@@ -230,7 +231,7 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
     outcomes.skipped++
     return
   }
-  const bound = Write.bind(write, typed.success)
+  const bound = Result.getOrThrow(Write.bind(write, typed.success))
 
   // A row: random, with the values of the input keys that name its fields often copied.
   const named = new Map<string, string>(
@@ -239,13 +240,31 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
       key,
     ]),
   )
+  // A stored row holds a value of each field's stored Schema, as the transition's state Schema has it.
+  const storedOf = (schema: Schema.Top) => SchemaAST.toEncoded(schema.ast)
+  const holds = (schema: Schema.Top, value: unknown) =>
+    Schema.is(Schema.make(storedOf(schema)))(value)
   const row: Record<string, unknown> = {}
   for (const [key, field] of Object.entries(entity.fields)) {
     const copied = named.get(key)
-    row[key] =
-      copied !== undefined && Object.hasOwn(encodedInput, copied) && rng() < 0.6
-        ? encodedInput[copied]
-        : sampleOf(SchemaAST.toEncoded(field.schema.ast), rng, pools)
+    let value: unknown
+    for (let attempt = 0; attempt < 20; attempt++) {
+      value =
+        copied !== undefined && Object.hasOwn(encodedInput, copied) && rng() < 0.6
+          ? encodedInput[copied]
+          : sampleOf(storedOf(field.schema), rng, pools)
+      if (holds(field.schema, value)) break
+    }
+    if (!holds(field.schema, value)) {
+      outcomes.skipped++
+      return
+    }
+    row[key] = value
+  }
+  // A stored row holds every link column too, as the transition's state Schema has it.
+  for (const relation of oneRelations(entity)) {
+    const stored = relation.optional ? Schema.NullOr(Schema.String) : Schema.String
+    row[relation.key] = sampleOf(stored.ast, rng, pools)
   }
 
   // What the write's context gives, read once.
@@ -292,7 +311,7 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
   const { supplied } = Effect.runSync(suppliedOf(write, by, read))
 
   // Before: the writer's guard, then `Write.apply`.
-  const expected = Write.expected(write, typed.success)
+  const expected = Result.getOrThrow(Write.expected(write, typed.success))
   const before = ((): Option.Option<{
     readonly row: Row
     readonly unknown: ReadonlyArray<string>
@@ -330,6 +349,14 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
         const held = row[expected.value.field]
         after[expected.value.field] = typeof held === 'number' ? held + 1 : null
       }
+      // A row a field's stored Schema refuses is not one a store may hold (a decrement below a minimum).
+      const refused = Object.entries(entity.fields).some(
+        ([key, field]) =>
+          Object.hasOwn(after, key) &&
+          !applied.unknown.includes(key) &&
+          !holds(field.schema, after[key]),
+      )
+      if (refused) return Option.none()
       return Option.some({ row: after, unknown: applied.unknown })
     } catch (error) {
       if (error instanceof QueryEvaluateError) return Option.none()

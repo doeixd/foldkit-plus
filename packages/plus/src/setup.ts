@@ -413,6 +413,8 @@ export const setupGuide = ({ project, manager, versions }: SetupInput): string =
       `foldkit@${versions.foldkit}`,
       ...(uiPeer ? [`@foldkit/ui@${versions.foldkit}`] : []),
       'foldkit-plus',
+      // A peer Yarn does not add, and one an application imports by name.
+      '@doeixd/metakit',
     ],
     true,
   )

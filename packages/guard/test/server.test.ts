@@ -25,6 +25,7 @@ import {
 } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction, May, MaySchema, type Policy } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({
@@ -104,7 +105,7 @@ const Todo = TodoFields.pipe(
 // Each node is readable when its parent is: a loop of parents is readable by no one.
 const Node = NodeFields.pipe(Guards.attach(G, { row: { Read: [Guards.inherit('parent')] } }))
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -744,6 +745,35 @@ describe('GuardServer.validate', () => {
     )
   })
 
+  it('refuses a relation listed in the order of a member with a Read rule', () => {
+    const server = backend(true)
+    const listing = (key: string) => () =>
+      GuardServer.validate(Policy, {
+        entities: [Todo, Project],
+        domain: Data,
+        server: {
+          ...server,
+          entities: new Map(
+            [...server.entities].map(([name, source]) => [
+              name,
+              name !== 'Project'
+                ? source
+                : {
+                    ...source,
+                    asks: RemoteServer.relationAsks(Project, {
+                      todos: [{ entity: 'Todo', key, by: 'Order', reached: false, chosen: false }],
+                    }),
+                  },
+            ]),
+          ),
+        },
+      })
+    expect(listing('title')).not.toThrow()
+    expect(listing('email')).toThrow(
+      "Project's todos is ordered by Todo's email, which has a Read rule",
+    )
+  })
+
   it('refuses a body that reaches a member with a Read rule through another row', () => {
     // SQL reads a reached row under its `visible` rule, never its members': a
     // path, a path from the viewer, or an exists answers for what each hides.
@@ -787,7 +817,7 @@ describe('GuardServer.validate', () => {
   })
 
   it('refuses rules built from another Policy, or another set', () => {
-    const Other = G.implement({ isAdmin: () => false })
+    const Other = GuardPolicy.implement(G, { isAdmin: () => false })
     expect(() =>
       GuardServer.validate(Other, { entities: [Project], domain: Data, server: backend(true) }),
     ).toThrow("Project's Source does not apply its Read rules")
@@ -796,7 +826,7 @@ describe('GuardServer.validate', () => {
       unguarded: 'allow',
     })
     expect(() =>
-      GuardServer.validate(H.implement({ isAdmin: () => true }), {
+      GuardServer.validate(GuardPolicy.implement(H, { isAdmin: () => true }), {
         entities: [Project],
         domain: Data,
         server: backend(true),
@@ -806,7 +836,7 @@ describe('GuardServer.validate', () => {
 
   it('applies a provided Policy, and counts what it builds as its origin’s', async () => {
     class Admins extends Context.Service<Admins, ReadonlyArray<string>>()('server-test/Admins') {}
-    const Needing = G.implement({
+    const Needing = GuardPolicy.implement(G, {
       isAdmin: principal =>
         Effect.map(Admins, admins => Option.exists(principal, user => admins.includes(user.id))),
     })
@@ -835,7 +865,7 @@ describe('GuardServer.validate', () => {
 
   it('keeps what an earlier provide gave, and its origin, through a second one', async () => {
     class Admins extends Context.Service<Admins, ReadonlyArray<string>>()('server-test/Admins') {}
-    const Needing = G.implement({
+    const Needing = GuardPolicy.implement(G, {
       isAdmin: principal =>
         Effect.map(Admins, admins => Option.exists(principal, user => admins.includes(user.id))),
     })
@@ -888,7 +918,7 @@ describe('A rule calling a primitive operator', () => {
     }).server
 
   it('is refused at startup when the policy does not run the operator', () => {
-    const without = P.implement({})
+    const without = GuardPolicy.implement(P, {})
     expect(() =>
       GuardServer.validate(without, {
         entities: [Plain],
@@ -899,7 +929,7 @@ describe('A rule calling a primitive operator', () => {
   })
 
   it('is decided by the policy’s table: a guard asked alone, and a row read in memory', async () => {
-    const policy = P.implement({}, { operators: shortLive })
+    const policy = GuardPolicy.implement(P, {}, { operators: shortLive })
     const asked = (name: string) =>
       Effect.runPromise(
         policy.decide(P.isShort, {
@@ -932,7 +962,7 @@ describe('A rule calling a primitive operator', () => {
   })
 
   it('starts, and is decided by the policy’s table, when it does', async () => {
-    const policy = P.implement({}, { operators: shortLive })
+    const policy = GuardPolicy.implement(P, {}, { operators: shortLive })
     expect(() =>
       GuardServer.validate(policy, {
         entities: [Plain],

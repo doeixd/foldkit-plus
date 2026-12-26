@@ -7,7 +7,7 @@ Building list tables, loading/empty/error states, retry buttons, detail views, e
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-crud foldkit-mixins foldkit-mixins-crud foldkit-remote
+pnpm add effect foldkit foldkit-crud foldkit-mixins foldkit-mixins-crud foldkit-remote @doeixd/metakit
 ```
 
 ## A first CRUD table

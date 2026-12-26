@@ -35,8 +35,9 @@ export default [
     edits: [
       {
         file: '../src/invariant.ts',
-        find: 'Option.isOption(given) ? Option.getOrUndefined(given) : given',
-        replace: 'Option.isOption(given) ? Option.getOrNull(given) : given',
+        find: 'Nothing: () => {},\n        Value: ({ value: id })',
+        replace:
+          'Nothing: () => put(row, member.relation.key, null),\n        Value: ({ value: id })',
       },
     ],
     tests: entityTests,
@@ -57,7 +58,7 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: '{ after: { ...values, ...linkIds(links), id } },',
+        find: '{ after: { ...setIn({ values, links }), id } },',
         replace: '{ after: { ...values, id } },',
       },
     ],
@@ -68,8 +69,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: '            judged,\n            { ...values, ...linkIds(links) },',
-        replace: '            judged,\n            values,',
+        find: 'holdingInvariants(judged, setIn(change), moved)',
+        replace: 'holdingInvariants(judged, change.values, moved)',
       },
     ],
     tests: drizzleTests,
@@ -81,6 +82,11 @@ export default [
         file: '../../remote-drizzle/src/index.ts',
         find: 'const before = judgedRow(row)',
         replace: 'const before = row',
+      },
+      {
+        file: '../../remote-drizzle/src/index.ts',
+        find: 'proposedOf(judgedRow(row), {',
+        replace: 'proposedOf(row, {',
       },
     ],
     tests: drizzleTests,

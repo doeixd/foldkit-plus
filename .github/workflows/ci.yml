@@ -50,7 +50,7 @@ jobs:
                   *) code=true ;;
                 esac
                 case "$file" in
-                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/guard/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
+                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/metakit-drizzle/* | packages/guard/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
                     postgres=true
                     ;;
                 esac
@@ -88,6 +88,8 @@ jobs:
 
       - run: pnpm paths:check
 
+      - run: pnpm inventory:check
+
       - run: pnpm icons:check
 
       # Every branch on a `_tag` goes through a type the checker holds (AGENTS.md).
@@ -96,6 +98,12 @@ jobs:
       # No physical left/right in a style without a `// physical:` reason.
       - run: pnpm rtl:check
 
+      # No exported object literal of functions: a namespace is a module (rule 29).
+      - run: pnpm namespaces:check
+
+      # No issue, decision row, ledger or plan label in a MetaKit source comment.
+      - run: pnpm comments:check
+
       # No `ModelRef`/`WritableProjection` write outside the packages that own
       # those seams without a `// write: infrastructure — <why>` reason.
       - run: pnpm writes:check
@@ -103,6 +111,36 @@ jobs:
       # Every mutation spec still finds the code it edits; the mutations
       # themselves are too slow for CI, and a spec that rots runs nothing.
       - run: pnpm mutate:check
+
+      # TLA+ models, TLAPS unbounded proofs, and designated mutants (row 299, W12 item 81).
+      - run: pnpm tla:check
+
+  # The rules gate over the whole tree (`pnpm rules --all`, W12 item 77): every
+  # check that enforces a plan rule, the messages of the pushed commits, and the
+  # quarantine (`scripts/rules-quarantine.json`), whose closed issues fail it.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # The commits this run brings: the pull request's, or the push's.
+      RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The design-document lint reads the tree at its cutoff commit, and
+          # the message check reads the range.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-workspace
+
+      # A branch's first push has no `before` (all zeros): check its head alone.
+      - run: |
+          case "$RANGE" in
+            0000000000000000000000000000000000000000..*) RANGE="${GITHUB_SHA}~1..${GITHUB_SHA}" ;;
+          esac
+          pnpm peers:check "$RANGE"
+          pnpm rules --all --messages "$RANGE"
 
   # Incremental `.tsbuild` cache on PRs (invalidated whenever any tsconfig or
   # lockfile changes); forced full rebuild on `main`.
@@ -141,13 +179,13 @@ jobs:
   unit:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: unit (${{ matrix.shard }}/3)
+    name: unit (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       # The site's link-check tests read a release tag's tree (`githubLinks.test.ts`).
       - uses: actions/checkout@v7
@@ -157,7 +195,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
 
       # `foldkit-domains` is upstream's copy, happy-dom like the rest of these.
-      - run: pnpm test --project unit --project foldkit-domains --shard=${{ matrix.shard }}/3
+      - run: pnpm test --project unit --project foldkit-domains --shard=${{ matrix.shard }}/6
 
   # Fast unit check for docs-only PRs: runs only the suites that read docs/blog/skill.
   unit-docs:
@@ -270,7 +308,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      FOLDKIT_BUILDS: '1'
+      FOLDKIT_BUILDS: prerender
     steps:
       # The link check reads a post's links to a release tag in that tag's tree.
       - uses: actions/checkout@v7
@@ -279,7 +317,7 @@ jobs:
 
       - uses: ./.github/actions/setup-workspace
 
-      - run: pnpm exec vitest run --project unit examples/site/test/prerender.test.ts
+      - run: pnpm exec vitest run --project unit
 
   # PGlite's database collates by `C`, so a collation the Drizzle compiler
   # forgets to write passes every other test (expr-operations-DESIGN §17). These
@@ -309,14 +347,11 @@ jobs:
 
       - uses: ./.github/actions/setup-workspace
 
-      - run: >-
-          pnpm exec vitest run --project unit
-          packages/remote-drizzle/test/conformance.test.ts
-          packages/remote-drizzle/test/law.test.ts
-          packages/remote-drizzle/test/orderCall.test.ts
-          packages/remote-drizzle/test/ledgerRace.test.ts
-          packages/remote-drizzle/test/storeRace.test.ts
-          packages/remote-drizzle/test/restrictRace.test.ts
+      # Every test that asks for the server: one left off a list would be skipped in silence.
+      - run: |
+          files=$(git grep -l FOLDKIT_LOCALE_PG -- '*.test.ts')
+          echo "$files"
+          pnpm exec vitest run --project unit $files
         env:
           FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
 
@@ -396,7 +431,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      FOLDKIT_BUILDS: '1'
+      FOLDKIT_BUILDS: pages
     steps:
       - uses: actions/checkout@v7
 
@@ -408,14 +443,7 @@ jobs:
 
       - run: tar -xmf packages-dist.tar && rm -f packages-dist.tar
 
-      - run: >-
-          pnpm exec vitest run --project unit --maxWorkers=2
-          test/bundle.test.ts auth/test/boot.test.ts auth/test/split.test.ts
-          examples/cms/test/routes.test.ts
-          .build.test.ts
-          packages/mixins-ui/test/breadcrumbBuild.test.ts
-          packages/mixins-ui/test/treeShaking.test.ts
-          scripts/test/readOnlyPage.test.ts scripts/test/publishedBuild.test.ts
+      - run: pnpm exec vitest run --project unit --maxWorkers=2
 
   # Every performance budget, on one quiet Linux runner, reusing prebuilt `dist`.
   perf:

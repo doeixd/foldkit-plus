@@ -2,7 +2,8 @@
  * A guard set's declaration and decisions, broken in turn:
  * `pnpm mutate packages/guard/test/declare.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/declare.ts'
+const policy = '../src/policyMembers.ts'
 const tests = ['packages/guard/test/declare.test.ts']
 
 export default [
@@ -37,15 +38,15 @@ export default [
   },
   {
     name: 'a guard of another set is decided anyway',
-    edits: [{ file, find: 'if (guard.set !== name) {', replace: 'if (false) {' }],
+    edits: [{ file: policy, find: 'if (guard.set !== name) {', replace: 'if (false) {' }],
     tests,
   },
   {
     name: 'a principal guard may go without a body',
     edits: [
       {
-        file,
-        find: 'const missing = principalNames.filter(guard => !Object.hasOwn(bodies, guard))',
+        file: policy,
+        find: 'const missing = principalGuards.filter(guard => !Object.hasOwn(byName, guard))',
         replace: 'const missing: Array<string> = []',
       },
     ],
@@ -55,9 +56,20 @@ export default [
     name: 'a body may name no principal guard',
     edits: [
       {
-        file,
-        find: 'const extra = Object.keys(bodies).filter(guard => !principalNames.includes(guard))',
+        file: policy,
+        find: 'const extra = Object.keys(byName).filter(guard => !principalGuards.includes(guard))',
         replace: 'const extra: Array<string> = []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a copy of a set is implemented as the set',
+    edits: [
+      {
+        file: '../src/declared.ts',
+        find: '  if (declaration === undefined)\n',
+        replace: '  if (false)\n',
       },
     ],
     tests,
@@ -82,7 +94,7 @@ export default [
     name: 'a row guard is decided without a row',
     edits: [
       {
-        file,
+        file: policy,
         find: 'row !== undefined &&',
         replace: '',
       },
@@ -92,7 +104,11 @@ export default [
   {
     name: 'a user may be keyed as the visitor is',
     edits: [
-      { file, find: 'user => `user:${JSON.stringify(asJson(user))}`', replace: "() => 'visitor'" },
+      {
+        file: policy,
+        find: 'user => `user:${JSON.stringify(asJson(user))}`',
+        replace: "() => 'visitor'",
+      },
     ],
     tests,
   },
@@ -100,9 +116,9 @@ export default [
     name: 'a principal is keyed by the declared key alone',
     edits: [
       {
-        file,
+        file: policy,
         find: 'user => `user:${JSON.stringify(asJson(user))}`',
-        replace: 'user => `user:${options.key(user)}`',
+        replace: 'user => `user:${key(user)}`',
       },
     ],
     tests,
@@ -111,7 +127,7 @@ export default [
     name: 'a key is its claims as JSON alone keeps them',
     edits: [
       {
-        file: '../src/index.ts',
+        file: policy,
         find: 'onSome: user => `user:${JSON.stringify(asJson(user))}`,',
         replace: 'onSome: user => `user:${JSON.stringify(inputOf(user))}`,',
       },

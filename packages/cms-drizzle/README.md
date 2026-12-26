@@ -19,7 +19,7 @@ See the server and editor running together in the
 ## Install
 
 ```sh
-pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server
+pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server @doeixd/metakit
 ```
 
 ## A first guarded blog server
@@ -78,13 +78,14 @@ import { CmsServer, Transaction, sqliteTables } from 'foldkit-cms-drizzle'
 import { Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const G = Guards.declare('Cms', User, guard => ({
   isAuthor: guard.principal(),
   isPublished: guard.row(Blog.Post, () => Expr.isNotNull(Blog.Post.fields.publishedAt)),
 }), { key: user => user.id, unguarded: 'allow' })
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: principal => Option.exists(principal, user => user.role !== 'reader'),
 })
 const Post = Blog.Post.pipe(Guards.attach(G, { row: { Read: [G.isPublished, G.isAuthor] } }))

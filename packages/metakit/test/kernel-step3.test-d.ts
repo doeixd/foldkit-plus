@@ -1,7 +1,7 @@
 /**
  * The types step 3 adds: a list fold's arrow typed by the list's element, a
- * write typed by its way of writing, a patch that names only the element's
- * fields, the records a transition emits, and `Transition.commutes` over two
+ * write with a shape reader, a patch that names only the element's
+ * fields, the records a transition emits, and `Pairs.commutes` over two
  * transitions of one state.
  */
 import { Result, Schema } from 'effect'
@@ -14,8 +14,9 @@ import {
   foldProperties,
   type Path,
   type Verdict,
-} from 'metakit'
-import * as Relation from 'metakit/relation'
+} from '@doeixd/metakit'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -34,7 +35,7 @@ const ById = Schema.Struct({ id: Schema.String, title: Schema.String })
 // A fold's arrow is given a path for the list's element.
 Expr.in({ state: Model }, ({ state }) =>
   Arr.any(state.todos, todo => {
-    holds<Equals<typeof todo.done, Path.PathAccessor<{ readonly each: Todo }, boolean>>>()
+    holds<Equals<typeof todo.done, Path.PathAccessor<unknown, boolean>>>()
     // @ts-expect-error a todo has no field `nope`
     void todo.nope
     return todo.done
@@ -71,15 +72,16 @@ holds<Equals<Out<typeof folds.kept>, ReadonlyArray<Todo>>>()
 // @ts-expect-error a test is a boolean, not text
 Expr.in({ state: Model }, ({ state }) => Arr.any(state.todos, todo => todo.title))
 
-// A write is typed by its way of writing.
 const Toggled = Transition.make({
   state: Model,
   input: ById,
   apply: ({ state, input }) => {
     const toggled = Transition.patch(state.todos, input.id, todo => ({ done: Bool.not(todo.done) }))
-    holds<Equals<typeof toggled.way._tag, 'patch'>>()
-    const removed = Transition.remove(state.todos, input.id)
-    holds<Equals<typeof removed.way._tag, 'remove'>>()
+    const way = Transition.wayOf(toggled)
+    holds<Equals<typeof way, Transition.Way>>()
+    const paths = Transition.writtenPaths(toggled)
+    holds<Equals<typeof paths, ReadonlyArray<ReadonlyArray<string>>>>()
+    holds<Equals<keyof typeof toggled, '_tag' | 'target' | 'value'>>()
     return [toggled]
   },
   emits: ({ input }) => [
@@ -87,6 +89,8 @@ const Toggled = Transition.make({
     Transition.emit('Named', { title: input.title, again: 1 }, { when: true }),
   ],
 })
+// @ts-expect-error the write type has no way parameter
+type StoredWay = Transition.WriteEquation<typeof Model.Type, typeof ById.Type, Todo, {}, 'patch'>
 
 // A patch names only the element's fields, each by its type; an Option field takes the value or null.
 Transition.make({
@@ -133,19 +137,23 @@ const Other = Transition.make({
   input: ById,
   apply: () => [],
 })
-const verdict = Transition.commutes(Toggled, Toggled)
+const verdict = Pairs.commutes(Toggled, Toggled)
 holds<Equals<typeof verdict, Verdict.Verdict<never>>>()
+const repeated = Pairs.idempotent(Toggled)
+holds<Equals<typeof repeated, Verdict.Verdict<never>>>()
 // @ts-expect-error the two change different states
-void Transition.commutes(Toggled, Other)
+void Pairs.commutes(Toggled, Other)
+// @ts-expect-error import commutes from @doeixd/metakit/pairs
+void Transition.commutes
+// @ts-expect-error import idempotent from @doeixd/metakit/pairs
+void Transition.idempotent
 
 // A relation's arrow is given a path for the pointing row.
 const Line = Schema.Struct({ amount: Schema.Int, open: Schema.Boolean })
 const Lines = Relation.make('Line.owner', Line)
 Expr.in({ row: Schema.Struct({ id: Schema.String }) }, ({ row }) =>
   Relation.sum(row, Lines, line => {
-    holds<
-      Equals<typeof line.amount, Path.PathAccessor<{ readonly each: typeof Line.Type }, number>>
-    >()
+    holds<Equals<typeof line.amount, Path.PathAccessor<unknown, number>>>()
     return line.amount
   }),
 )

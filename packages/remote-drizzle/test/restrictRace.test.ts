@@ -3,8 +3,8 @@
  * What a restriction needs of Postgres is true of a real server: a delete of a
  * topic and notes linked to it, sent at once, never leave a note pointing at a
  * topic that is gone. At read committed the table's foreign key holds the
- * link (the writer declares it `constraint`); with no foreign key the server
- * runs serializable, where the link's insert reads the topic the delete
+ * link (the writer declares it `constraint`); with no foreign key the writer
+ * runs serializable over a server left at its default, where the link's insert reads the topic the delete
  * removes, so one of them fails. Either way a write may fail as a database
  * error rather than a refusal, and no orphan is left. It needs a server with
  * many connections, which PGlite (one) cannot be, and runs when
@@ -59,21 +59,9 @@ const ROUNDS = 30
 const pg = process.env.FOLDKIT_LOCALE_PG
 const ids = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })))
 
-/** `pg`, each connection running its transactions serializable. */
-const serializable = (url: string) => {
-  const at = new URL(url)
-  at.searchParams.set('options', '-c default_transaction_isolation=serializable')
-  return at.toString()
-}
-
-const racing = (
-  name: string,
-  url: () => string,
-  keyed: boolean,
-  options: { readonly isolation?: 'serializable' },
-) =>
+const racing = (name: string, keyed: boolean, options: { readonly isolation?: 'serializable' }) =>
   describe.skipIf(pg === undefined)(name, () => {
-    const database = drizzle(pg === undefined ? 'postgres://unnamed' : url())
+    const database = drizzle(pg ?? 'postgres://unnamed')
     const rows = async (query: string) => ids((await database.execute(sql.raw(query))).rows)
     beforeAll(async () => {
       await database.execute(
@@ -142,13 +130,11 @@ const racing = (
 
 racing(
   'A restricted delete racing links on read-committed Postgres, held by the foreign key',
-  () => pg!,
   true,
   {},
 )
 racing(
-  'A restricted delete racing links on serializable Postgres, with no foreign key',
-  () => serializable(pg!),
+  'A restricted delete racing links on read-committed Postgres, held by a serializable writer with no foreign key',
   false,
   { isolation: 'serializable' },
 )

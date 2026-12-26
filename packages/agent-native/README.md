@@ -7,7 +7,7 @@ Integrating a Foldkit application into an [Agent Native](https://github.com/Buil
 ## Install
 
 ```bash
-pnpm add foldkit-agent foldkit-agent-native @agent-native/core
+pnpm add foldkit-agent foldkit-agent-native @agent-native/core @doeixd/metakit
 ```
 
 `foldkit`, `effect`, `foldkit-agent`, and `@agent-native/core` are peer dependencies.

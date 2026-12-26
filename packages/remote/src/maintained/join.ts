@@ -46,6 +46,10 @@ export const joinKeeper = <Row>(definition: JoinDefinition<Row>): Keeper<Row, Jo
   const targetByKey = new Map<EntityKey, string>()
   const bucketCache = new Map<string, ReadonlyArray<Row>>()
   let changed = true
+  // A bucket lists its rows in the list's order, as a regrouping would, so the
+  // order is read from `members` whenever a row arrives or the list moved.
+  let latestMembers: () => ReadonlyArray<readonly [EntityKey, Row]> = () => []
+  let positions: Map<EntityKey, number> | undefined
   let snapshot: JoinedRows<Row> = {
     targetCount: 0,
     forTarget: () => EMPTY_ROWS,
@@ -62,6 +66,7 @@ export const joinKeeper = <Row>(definition: JoinDefinition<Row>): Keeper<Row, Jo
     if (target !== null && target !== undefined) {
       reverse.add(target, key)
       targetByKey.set(key, target)
+      positions = undefined
       invalidate(target)
     }
   }
@@ -89,6 +94,7 @@ export const joinKeeper = <Row>(definition: JoinDefinition<Row>): Keeper<Row, Jo
       if (nextTarget !== null && nextTarget !== undefined) {
         reverse.add(nextTarget, key)
         targetByKey.set(key, nextTarget)
+        positions = undefined
         invalidate(nextTarget)
       }
     } else if (prevTarget !== undefined) {
@@ -101,11 +107,18 @@ export const joinKeeper = <Row>(definition: JoinDefinition<Row>): Keeper<Row, Jo
     if (cached !== undefined) return cached
     const keys = reverse.pointingAt(targetId)
     if (keys.size === 0) return EMPTY_ROWS
-    const rows: Array<Row> = []
-    for (const key of keys) {
-      const row = rowByKey.get(key)
-      if (row !== undefined) rows.push(row)
+    if (positions === undefined) {
+      const next = new Map<EntityKey, number>()
+      for (const [key] of latestMembers()) next.set(key, next.size)
+      positions = next
     }
+    const order = positions
+    const rows = [...keys]
+      .sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
+      .flatMap(key => {
+        const row = rowByKey.get(key)
+        return row === undefined ? [] : [row]
+      })
     bucketCache.set(targetId, rows)
     return rows
   }
@@ -120,7 +133,13 @@ export const joinKeeper = <Row>(definition: JoinDefinition<Row>): Keeper<Row, Jo
         removeRow(key)
       }
     },
-    value: () => {
+    value: (members, moved) => {
+      latestMembers = members
+      if (moved) {
+        bucketCache.clear()
+        positions = undefined
+        changed = true
+      }
       if (changed) {
         changed = false
         snapshot = {

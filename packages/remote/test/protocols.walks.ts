@@ -11,7 +11,7 @@
 import { Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Surface } from 'foldkit-surface'
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { Entity, Mutation, Remote, type RemoteMessage } from '../src/index.js'
 import { live } from '../src/live.js'
 
@@ -175,6 +175,18 @@ const walkEach = <State, Name extends string, Of extends string>(
   return Temporal.WalkResult.Held({ seed, runs: runs * scenarios.length })
 }
 
+type Chained<State> = Temporal.Step<State, string, string>
+
+/** One step for each of `items`, each waiting on the step made before it (`after`). */
+const chain = <Item, State>(
+  items: ReadonlyArray<Item>,
+  make: (item: Item, at: number, after: ReadonlyArray<Chained<State>>) => Chained<State>,
+): ReadonlyArray<Chained<State>> => {
+  const made: Array<Chained<State>> = []
+  items.forEach((item, at) => made.push(make(item, at, made.slice(-1))))
+  return made
+}
+
 const none = Option.none()
 const some = Option.some
 
@@ -195,17 +207,18 @@ export const latestWins = (options?: Temporal.WalkOptions) =>
       const ids = names.map((_, at) => `w${at}`)
       const answer = (at: number): RemoteMessage =>
         fates[at] === 'ok' ? succeeded(ids[at]!, { name: names[at]! }) : failed(ids[at]!)
-      const steps = ids.flatMap((id, at) => [
+      const starts = chain(ids, (id, at, after): Chained<Model> => ({
+        name: `start:${id}`,
+        of: 'Edit',
+        after,
+        run: (model: Model) => start(model, id, { set: { name: names[at]! } }),
+      }))
+      const steps = starts.flatMap((started, at): Array<Chained<Model>> => [
+        started,
         {
-          name: `start:${id}`,
-          of: 'Edit',
-          ...(at === 0 ? {} : { after: [`start:${ids[at - 1]}`] }),
-          run: (model: Model) => start(model, id, { set: { name: names[at]! } }),
-        },
-        {
-          name: `answer:${id}`,
+          name: `answer:${ids[at]}`,
           of: 'answer',
-          after: [`start:${id}`],
+          after: [started],
           run: (model: Model) => Data.reduce(model, answer(at)),
         },
       ])
@@ -267,17 +280,18 @@ export const optimisticRollback = (options?: Temporal.WalkOptions) =>
         const touched = [...Object.keys(write.set ?? {}), ...Object.keys(write.adds ?? {})]
         return succeeded(ids[at]!, Object.fromEntries(touched.map(field => [field, server[field]])))
       })
-      const steps = writes.flatMap((write, at) => [
-        {
-          name: `start:${ids[at]}`,
-          of: 'Edit',
-          ...(at === 0 ? {} : { after: [`start:${ids[at - 1]}`] }),
-          run: (model: Model) => start(model, ids[at]!, write),
-        },
+      const starts = chain(writes, (write, at, after): Chained<Model> => ({
+        name: `start:${ids[at]}`,
+        of: 'Edit',
+        after,
+        run: (model: Model) => start(model, ids[at]!, write),
+      }))
+      const steps = starts.flatMap((started, at): Array<Chained<Model>> => [
+        started,
         {
           name: `answer:${ids[at]}`,
           of: 'answer',
-          after: [`start:${ids[at]}`],
+          after: [started],
           run: (model: Model) => Data.reduce(model, answers[at]!),
         },
       ])
@@ -366,37 +380,37 @@ export const staleResponses = (options?: Temporal.WalkOptions) =>
   walkEach(
     [[], [2], [1, 3], [4]].map(lost => {
       const delivered = versions.filter(version => !lost.includes(version))
-      const eventSteps = delivered.map((version, at) => ({
+      const eventSteps = chain(delivered, (version, _at, after): Chained<Seen> => ({
         name: `event:${version}`,
         of: 'LiveReceived',
-        ...(at === 0 ? {} : { after: [`event:${delivered[at - 1]}`] }),
+        after,
         run: (seen: Seen) => seeing(seen, Data.reduce(seen.model, event(version))),
       }))
-      const readSteps = [2, 4].map(version => ({
+      const readSteps = [2, 4].map((version): Chained<Seen> => ({
         name: `read:${version}`,
         of: 'ReadReceived',
         run: (seen: Seen) => seeing(seen, read(seen.model, rowAt(version), { revision: version })),
       }))
-      const steps = [
+      const repeat: Chained<Seen> = {
+        name: 'repeat:2',
+        of: 'LiveReceived',
+        after: eventSteps.filter(step => step.name === 'event:2'),
+        run: (seen: Seen) => seeing(seen, Data.reduce(seen.model, event(2))),
+      }
+      const reconnecting: Chained<Seen> = {
+        name: 'reconnect',
+        of: 'GapCleared',
+        run: (seen: Seen) => seeing(seen, reconnect(seen.model)),
+      }
+      const steps: ReadonlyArray<Chained<Seen>> = [
         ...eventSteps,
         ...readSteps,
-        {
-          name: 'repeat:2',
-          of: 'LiveReceived',
-          after: delivered.includes(2) ? ['event:2'] : [],
-          run: (seen: Seen) => seeing(seen, Data.reduce(seen.model, event(2))),
-        },
-        {
-          name: 'reconnect',
-          of: 'GapCleared',
-          run: (seen: Seen) => seeing(seen, reconnect(seen.model)),
-        },
+        repeat,
+        reconnecting,
         {
           name: 'reconnect:last',
           of: 'GapCleared',
-          after: [...eventSteps, ...readSteps]
-            .map(step => step.name)
-            .concat('repeat:2', 'reconnect'),
+          after: [...eventSteps, ...readSteps, repeat, reconnecting],
           run: (seen: Seen) => seeing(seen, reconnect(seen.model)),
         },
       ]
@@ -448,11 +462,11 @@ export const lateAnswers = (options?: Temporal.WalkOptions) =>
           ['Eve', 3],
         ] as const
       ).slice(0, sent)
-      const steps = [
-        ...events.map(([name, cursor], at) => ({
+      const steps: ReadonlyArray<Chained<Model>> = [
+        ...chain(events, ([name, cursor], _at, after): Chained<Model> => ({
           name: `event:${name}`,
           of: 'LiveReceived',
-          ...(at === 0 ? {} : { after: [`event:${events[at - 1]![0]}`] }),
+          after,
           run: (model: Model) => Data.reduce(model, patched({ name }, cursor)),
         })),
         {

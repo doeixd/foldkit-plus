@@ -1,0 +1,114 @@
+/**
+ * W12 item 67 phase 0: the differential law. For generated terms over
+ * generated Schemas and admitted values, every reader gives the reference's
+ * outcome (a value, null, or a refusal with its reason) or declines by name:
+ * `Compile.expr`, `Expr.residualize` then evaluation, `Expr.judge` and
+ * `Abstract.checkInvariant` where they answer, a kept pipeline against fresh
+ * evaluation, and Visible's derived value against fresh evaluation. Each
+ * disagreement is shrunk and must be a known one, keyed by the issue that
+ * reports it; each known one must still be found (the law "lands red": the
+ * phase that fixes one fails here until its entry is removed).
+ */
+import { describe, expect, it } from 'vitest'
+import { disagreementsOf, isKnown, type Disagreement, type Known } from './support/holdLaw.js'
+import {
+  families,
+  lawBoundary,
+  roundTripPlaces,
+  seeded,
+  tableShapes,
+  type RoundTripBreak,
+} from './support/holdLawCases.js'
+import { boundary, shapeCounts } from './support/shapes.js'
+
+const seed = 20261218
+const draws = 120
+
+const visible = ['visible, made', 'visible, enqueued'] as const
+
+/**
+ * The disagreements the law finds on its seed, each reported by an issue. The
+ * fix of one makes its entry unmatched, which fails the law until the entry
+ * is removed; a disagreement no entry names fails it too.
+ */
+const known: ReadonlyArray<Known> = [
+  {
+    issue: 793,
+    family: 'undeclaredOption',
+    readers: ['abstract'],
+    why: 'presence proved of a Struct({}) place holding an admitted Option.none',
+  },
+  // A whole table and its rows agree here. The separate promise that Visible
+  // retains the index is still checked by item67-visible.test.ts (#809).
+  {
+    issue: 807,
+    family: 'collectionForm',
+    readers: visible,
+    holds: /^arr\.count\((maybe|set|nullable)\) @ .* => \{"kind":"value","value":0\}$/,
+    why: 'Visible counts a list under an Option, a set or a null from raw storage',
+  },
+  {
+    issue: 808,
+    readers: visible,
+    holds: /"Refusal"/,
+    why: 'Visible publishes a refusal as the derived value',
+  },
+  {
+    issue: 799,
+    family: 'foldReadsOwnList',
+    readers: ['kept, stepped'],
+    why: 'a kept fold whose row reads the source list keeps the stale count',
+  },
+]
+
+describe('W12 item 67: the differential law', () => {
+  it(`readers agree with the reference or decline by name (seed ${seed}, ${draws} cases a family)`, () => {
+    const random = seeded(seed)
+    const counts = shapeCounts([...boundary(lawBoundary), ...tableShapes])
+    const found: Array<Disagreement> = []
+    for (const [family, draw] of Object.entries(families(random))) {
+      for (let at = 0; at < draws; at++) {
+        const drawn = draw()
+        counts.drew(...new Set(drawn.shapes))
+        found.push(...disagreementsOf(drawn.case, `seed ${seed}, family ${family}, draw ${at}`))
+      }
+    }
+    const distinct = new Map<string, Disagreement>()
+    for (const each of found)
+      distinct.set(`${each.family}|${each.reader}|${each.term}|${each.env}`, each)
+    if (process.env['MEASURE_SHAPES']) {
+      console.log(JSON.stringify(counts.report()))
+      for (const each of distinct.values()) console.log(JSON.stringify(each))
+    }
+    expect(counts.missing()).toEqual([])
+    expect([...distinct.values()].filter(each => !known.some(k => isKnown(k, each)))).toEqual([])
+    const stillFound = (k: Known) => [...distinct.values()].some(each => isKnown(k, each))
+    expect(known.filter(k => !stillFound(k))).toEqual([])
+  }, 60_000)
+})
+
+/** The round trips the plan breaks today, by place and law, each reported by an issue. */
+const knownBreaks: ReadonlyArray<{
+  readonly issue: number
+  readonly place: string
+  readonly law: RoundTripBreak['law']
+}> = [
+  { issue: 816, place: "a union's shared field", law: 'read(write(v)) = v' },
+  { issue: 816, place: "a union's tag", law: 'read(write(v)) = v' },
+]
+
+describe("W12 item 67: the hold plan's round-trip laws", () => {
+  it('read(write(v)) = v and write(read(s)) = canonical(s), or the plan refuses by name', () => {
+    const results = roundTripPlaces().map(run => run())
+    const broken = results.flatMap(each => each.broken)
+    if (process.env['MEASURE_SHAPES']) for (const each of broken) console.log(JSON.stringify(each))
+    const isKnownBreak = (each: RoundTripBreak) =>
+      knownBreaks.some(k => k.place === each.place && k.law === each.law)
+    expect(broken.filter(each => !isKnownBreak(each))).toEqual([])
+    expect(
+      knownBreaks.filter(k => !broken.some(each => each.place === k.place && each.law === k.law)),
+    ).toEqual([])
+    // Each law held somewhere: a run where every round trip refused would check nothing.
+    expect(results.reduce((sum, each) => sum + each.held, 0)).toBeGreaterThan(20)
+  })
+})

@@ -1,0 +1,710 @@
+/**
+ * Custom `any` and `patch` folds for `Machine.each`:
+ * - `eachGuardFold` preserves `id: 'any'` (so `guardExplain`, `Compile`, SQL and
+ *   the prover read `rows.where` directly), probes a `Keyed` list in O(log n),
+ *   refuses duplicate matching keys on plain arrays, and returns the addressed
+ *   row's raw guard answer (`true`, `false`, `null`, non-boolean or `Refusal`)
+ *   so `stepWith` produces the exact same `Guard` / `GuardRefused` as the child.
+ * - `eachPatchFold` preserves `id: 'patch'` (so `wayOf`, `stepObserved` and
+ *   `oneWriter` see a keyed patch), evaluates write RHS expressions before
+ *   checking nullable/union ancestors for exact `Unwritable` refusals, and
+ *   holds the resulting fields by their plans (`fieldHoldsOf`).
+ *
+ * Their names do not say their readings, so both are recorded with `ownFold`:
+ * the node key names each by its identity, and no artifact carries them, since
+ * a decoded name would read as the kernel fold.
+ */
+import { freeze, map } from './platform.js'
+import { runRowField } from './runRowField.js'
+import { fieldTakes } from './listEdit.js'
+import { Option, Result, type SchemaAST } from 'effect'
+import { Absent } from './absent.js'
+import { uncertainAncestorPrefixes } from './footprint.js'
+import { rowKey } from './keyedList.js'
+import { duplicateKey } from './keyRow.js'
+import type { Authentic } from './made.js'
+import * as Node from './node.js'
+import { ownFold } from './foldMade.js'
+import { withEach, withoutEach } from './foldScope.js'
+import { anyFold, patchFold } from './ops/folds.js'
+import { makeOp } from './ops/rec.js'
+import { putField } from './putField.js'
+import { isTable, termWrite, listRows } from './loweredTable.js'
+import {
+  foldList,
+  isRecord,
+  pinnedAt,
+  partialListAt,
+  isHeldList,
+  readAt,
+  type HeldList,
+} from './pathStore.js'
+import type { OrderedWrite, WriteCheck, WriteStep } from './machineEachSubstitute.js'
+import type { HeldWrite } from './passes/held.js'
+import { underRow } from './stepWhy.js'
+import { Segment } from './storedPath.js'
+import { storedPlace } from './storedPlace.js'
+import type * as Transition from './transitionShape.js'
+import { Refused, Why } from './transitionStep.js'
+import { beforeOf } from './absenceWrite.js'
+import { fieldBefore } from './placeBefore.js'
+import { beforeWrite, holdWrite } from './writeHoldRun.js'
+import { containsKeyedOrSet } from './writeHolds.js'
+import {
+  EACH_GUARD_KEY,
+  EACH_PATCH_KEY,
+  EACH_ROW_KEY,
+  type RowAdmission,
+} from './machineEachRow.js'
+import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
+import { runsBefore, StepOrder, WriteOrder } from './writeStepOrder.js'
+import { type CompiledHold, patchPlanOf } from './writeHoldsOf.js'
+
+/** Emit shape metadata so emit evaluation refusals are reported before `Unwritable`. */
+interface EachEmitSpec {
+  readonly hasWhen: boolean
+  readonly fieldCount: number
+}
+
+/** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
+interface EachPatchPlan {
+  readonly targets: ReadonlyArray<ReadonlyArray<string>>
+  readonly writeChecks: ReadonlyArray<WriteCheck>
+  readonly writeSteps: ReadonlyArray<WriteStep>
+  readonly emits: ReadonlyArray<EachEmitSpec>
+}
+
+/** The plan `write` carries, which the child's own step holds it by and the Held fact reports. */
+const carriedHold = (write: HeldWrite): Option.Option<CompiledHold> =>
+  Option.map(Option.fromUndefinedOr(write.holds ?? write.optionHold), writeHolds => ({
+    plan: writeHolds.held,
+    hasKeyedOrSet: containsKeyedOrSet(writeHolds.held),
+    writeHolds,
+  }))
+
+/**
+ * The hold plan of each of `fields`. A field the child writes whole is held
+ * by the plan its write carries, so the row and the child's step hold it by
+ * one plan. A field built from writes below it, or from a write of the whole
+ * row, has no write of its own: it is held by `rowAst`'s plan at the field.
+ */
+export const fieldHoldsOf = (
+  rowAst: SchemaAST.AST,
+  fields: ReadonlyArray<readonly [string, Node.Node]>,
+  writes: ReadonlyArray<HeldWrite>,
+): ReadonlyMap<string, CompiledHold> => {
+  const fieldHolds = new Map<string, CompiledHold>()
+  for (const [field] of fields) {
+    const own = writes.find(write => write.target.length === 1 && write.target[0] === field)
+    const compiled = own === undefined ? patchPlanOf(rowAst, [field]) : carriedHold(own)
+    if (Option.isSome(compiled)) {
+      fieldHolds.set(field, compiled.value)
+    }
+  }
+  return fieldHolds
+}
+
+/** Wrap a `Refused` in a `Node.Refusal` carrying `cause` so `stepWith` recovers it. */
+export const wrapRefused = (refused: Refused): Node.Refusal =>
+  Object.assign(
+    new Node.Refusal({ reason: 'failed', at: 'Machine.each', detail: refused.reason }),
+    { cause: refused },
+  )
+
+/** A negated pin addresses all the other rows. Do not evaluate its key as a single-row lookup. */
+const addressedKey = (
+  rows: Node.Rows,
+  list: HeldList,
+  valueOf: (node: Node.Node) => Option.Option<unknown>,
+) =>
+  Option.map(
+    pinnedAt(rows, list, pin => (pin.negated ? Option.none() : valueOf(pin.value))),
+    hit => hit.key,
+  )
+
+/** The refusal of a second row matching the key `element` holds, as a keyed list reads its key. */
+export const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal =>
+  new Node.Refusal(duplicateKey(keyField, rowKey(element, keyField)))
+
+/**
+ * Admit the addressed `row` through the child's starting-row stage (where present)
+ * before its guard is evaluated or judged, in the order of the child's own step
+ * (`State` before `Guard` / `EmitValues`).
+ */
+const admitRow = (
+  rows: Node.Rows,
+  env: unknown,
+  row: unknown,
+  admission: RowAdmission | undefined,
+):
+  | { readonly ok: true; readonly row: unknown }
+  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  if (admission === undefined) return { ok: true, row }
+  const started = admission.written.copy(row)
+  if (Result.isSuccess(started)) return { ok: true, row: started.success }
+  const key = Segment.Key({ key: isRecord(row) ? row[admission.keyField] : undefined })
+  const list = listOf(rows, env)
+  return {
+    ok: false,
+    refusal: wrapRefused(
+      new Refused({
+        why: underRow(started.failure.why, [...list.place, key], list.target),
+      }),
+    ),
+  }
+}
+
+/** Admit `row` and evaluate `whereThen` over it in one shared path for held and plain collections. */
+const evalAddressedRow = (
+  rows: Node.Rows,
+  env: unknown,
+  row: unknown,
+  whereThen: Node.Node,
+  run: Node.Evaluate,
+  admission: RowAdmission | undefined,
+): unknown => {
+  const checked = admitRow(rows, env, row, admission)
+  if (!checked.ok) return checked.refusal
+  return run(whereThen, withEach(env, checked.row, rows.binder))
+}
+
+/** Admit `row` and partially judge `whereThen` over it in one shared path for held and plain collections. */
+const judgeAddressedRow = <T>(
+  rows: Node.Rows,
+  outer: unknown,
+  row: unknown,
+  whereThen: Node.Node,
+  reader: Node.RowsReader<T>,
+  kept: () => T,
+  admission: RowAdmission | undefined,
+): T => {
+  const checked = admitRow(rows, outer, row, admission)
+  if (!checked.ok) return reader.value(checked.refusal)
+  const judged = reader.judge(whereThen, withEach(outer, checked.row, rows.binder))
+  const known = reader.known(judged)
+  return Option.isSome(known) ? reader.value(known.value) : kept()
+}
+
+/** Guard fold for `Machine.each`: see module documentation. */
+export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.Fold =>
+  ownFold(
+    'Machine.each',
+    Object.assign(
+      {
+        id: 'any' as const,
+        evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
+          const where = Option.getOrUndefined(rows.where)
+          if (where === undefined || !Node.$is('If')(where)) {
+            return anyFold.evaluate(rows, source, env, run)
+          }
+          if (isHeldList(source) && isTable(source)) {
+            const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return false
+              return evalAddressedRow(rows, env, found.value, where.then, run, admission)
+            }
+          }
+          if (source === null || source === undefined) return null
+          if (Node.isRefusal(source)) return source
+          const elements = listRows(source)
+          if (elements === undefined) return Node.illTyped('rows.any', 'a list', source)
+          let matched: unknown
+          let matchCount = 0
+          let matchRefusal: Node.Refusal | undefined
+          for (const element of elements) {
+            const hit = run(where.cond, withEach(env, element, rows.binder))
+            if (Node.isRefusal(hit)) {
+              matchRefusal ??= hit
+              continue
+            }
+            if (hit === true) {
+              matchCount++
+              if (matchCount === 1) {
+                matched = element
+              } else {
+                return duplicateKeyRefusal(element, keyField)
+              }
+            }
+          }
+          if (matchRefusal !== undefined) return matchRefusal
+          if (matchCount === 0) return false
+          return evalAddressedRow(rows, env, matched, where.then, run, admission)
+        },
+        judge: <T>(
+          rows: Node.Rows,
+          partialEnv: unknown,
+          reader: Node.RowsReader<T>,
+          lookup: (path: Node.PathNode) => Option.Option<unknown>,
+          foreign?: Authentic<Node.ForeignImplementations>,
+        ): T => {
+          const where = Option.getOrUndefined(rows.where)
+          if (where === undefined || !Node.$is('If')(where)) {
+            return anyFold.judge(rows, partialEnv, reader, lookup, foreign)
+          }
+          const sourceNode = Node.rowsSource(rows.over)
+          const source = reader.judge(sourceNode, partialEnv)
+          const outer = withoutEach(partialEnv, rows.binder)
+          // A known source proves completeness. Admission needs the held row, including nested tables.
+          const known = reader.known(source)
+          const sourceValue =
+            Option.isSome(known) && Node.$is('Path')(sourceNode) ? lookup(sourceNode) : known
+          const kept = (): T => reader.kept(rows, reader.judge(sourceNode, partialEnv, true), outer)
+          const held = Option.isSome(sourceValue)
+            ? Option.filter(sourceValue, isHeldList)
+            : partialListAt(sourceNode, lookup)
+          if (Option.isSome(held)) {
+            const list = held.value
+            const key = addressedKey(rows, list, node => reader.known(reader.judge(node, outer)))
+            if (Option.isSome(key)) {
+              const found = list.get(key.value)
+              if (Option.isNone(found)) return list.whole ? reader.value(false) : kept()
+              return judgeAddressedRow(
+                rows,
+                outer,
+                found.value,
+                where.then,
+                reader,
+                kept,
+                admission,
+              )
+            }
+          }
+          if (Option.isNone(sourceValue)) return kept()
+          const rawSource = sourceValue.value
+          if (rawSource === null || rawSource === undefined) return reader.value(null)
+          if (Node.isRefusal(rawSource)) return reader.value(rawSource)
+          const elements = listRows(rawSource)
+          if (elements === undefined) {
+            return reader.value(Node.illTyped('rows.any', 'a list', rawSource))
+          }
+          for (let index = 0; index < elements.length; index++) {
+            if (!Object.hasOwn(elements, index)) return kept()
+          }
+          let matched: unknown
+          let matchCount = 0
+          let matchRefusal: Node.Refusal | undefined
+          let hasUnknownCond = false
+          for (const element of elements) {
+            const hitKnown = reader.known(
+              reader.judge(where.cond, withEach(outer, element, rows.binder)),
+            )
+            if (Option.isNone(hitKnown)) {
+              hasUnknownCond = true
+              continue
+            }
+            const hit = hitKnown.value
+            if (Node.isRefusal(hit)) {
+              matchRefusal ??= hit
+              continue
+            }
+            if (hit === true) {
+              matchCount++
+              if (matchCount === 1) {
+                matched = element
+              } else {
+                return reader.value(duplicateKeyRefusal(element, keyField))
+              }
+            }
+          }
+          if (hasUnknownCond) return kept()
+          if (matchRefusal !== undefined) return reader.value(matchRefusal)
+          if (matchCount === 0) return reader.value(false)
+          return judgeAddressedRow(rows, outer, matched, where.then, reader, kept, admission)
+        },
+      },
+      { [EACH_GUARD_KEY]: keyField },
+      admission === undefined ? {} : { [EACH_ROW_KEY]: admission },
+    ),
+  )
+
+/** What a write gives, with the node that gave it. */
+type Written = readonly [value: unknown, node: Node.Node]
+
+const writeRowFields = (
+  element: Readonly<Record<string, unknown>>,
+  entries: ReadonlyMap<string, Written>,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
+  preHeld: ReadonlyMap<string, unknown>,
+): Readonly<Record<string, unknown>> | Node.Refusal => {
+  let next: Record<string, unknown> | undefined
+  for (const [field, [value, node]] of entries) {
+    const hold = fieldHolds.get(field)?.writeHolds
+    const kept =
+      value === Absent
+        ? Absent
+        : preHeld.has(field)
+          ? preHeld.get(field)
+          : holdWrite(
+              value,
+              beforeWrite(node, value, fieldBefore(element, field), hold),
+              element,
+              hold,
+            )
+    if (Node.isRefusal(kept)) return kept
+    next = putField(element, next, field, kept)
+  }
+  return next ?? element
+}
+
+const firstEmitRefusal = (
+  packed: ReadonlyArray<Node.Node>,
+  plan: EachPatchPlan,
+  rowEnv: unknown,
+  run: Node.Evaluate,
+): Node.Refusal | undefined => {
+  let cursor = plan.targets.length
+  for (const emit of plan.emits) {
+    let fires: unknown = true
+    if (emit.hasWhen) {
+      fires = run(packed[cursor++]!, rowEnv)
+      if (Node.isRefusal(fires)) return fires
+    }
+    if (fires !== true) {
+      cursor += emit.fieldCount
+      continue
+    }
+    for (let f = 0; f < emit.fieldCount; f++) {
+      const value = run(packed[cursor++]!, rowEnv)
+      if (Node.isRefusal(value)) return value
+    }
+  }
+  return undefined
+}
+
+/**
+ * Bound row paths read by `eachPatchFold`'s write-time checks (variant tags
+ * and absent-capable ancestors) so every node walker sees them through
+ * `rows.value` without depending on `transition.place`.
+ */
+const writeCheckReadNodes = (
+  writeChecks: ReadonlyArray<WriteCheck>,
+  rowAst: SchemaAST.AST,
+  binder: Node.Binder,
+): ReadonlyArray<Node.Node> => {
+  if (writeChecks.length === 0) return []
+  const seen = new Set<string>()
+  const nodes: Array<Node.Node> = []
+  const add = (segments: ReadonlyArray<string>): void => {
+    const key = JSON.stringify(segments)
+    if (seen.has(key)) return
+    seen.add(key)
+    nodes.push(Node.Path({ segments, ast: Option.none(), bound: binder }))
+  }
+  for (const check of writeChecks) {
+    if (Result.isFailure(check.variant)) {
+      for (let k = 1; k < check.target.length; k++) add(check.target.slice(0, k))
+      continue
+    }
+    const { checks, tagWrite } = check.variant.success
+    for (const entry of [...checks, ...Option.toArray(tagWrite)]) {
+      add([...entry.at, entry.tag])
+    }
+    for (const prefix of uncertainAncestorPrefixes(rowAst, check.target)) {
+      add(prefix)
+    }
+  }
+  return nodes
+}
+
+/** Pack ordered write RHSs, child emits, and write-check reads into `rows.value` so every walker and `Node.mapRows` sees them. */
+export const packEachPatch = (
+  orderedWrites: ReadonlyArray<OrderedWrite>,
+  writeChecks: ReadonlyArray<WriteCheck>,
+  writeSteps: ReadonlyArray<WriteStep>,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
+  emits: ReadonlyArray<Transition.EmitSpec>,
+  toElement: (node: Node.Node) => Node.Node,
+  rowAst: SchemaAST.AST,
+  binder: Node.Binder,
+): { readonly plan: EachPatchPlan; readonly packedValue: Node.Node | undefined } => {
+  const packedNodes: Array<Node.Node> = []
+  for (let i = 0; i < orderedWrites.length; i++) packedNodes.push(orderedWrites[i]!.node)
+  const emitSpecs: Array<EachEmitSpec> = []
+  const hasKeyedOrSet = [...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)
+  if ((writeChecks.length > 0 || hasKeyedOrSet) && emits.length > 0) {
+    for (const entry of emits) {
+      const hasWhen = Option.isSome(entry.when)
+      if (Option.isSome(entry.when)) packedNodes.push(toElement(entry.when.value))
+      for (const [, fieldNode] of entry.fields) packedNodes.push(toElement(fieldNode))
+      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length })
+    }
+  }
+  // Trailing check paths sit after `orderedWrites` and `emits`: walkers read them via `rows.value`, while `patchElement` stops at `emits`.
+  packedNodes.push(...writeCheckReadNodes(writeChecks, rowAst, binder))
+  const packedValue: Node.Node | undefined =
+    packedNodes.length === 0
+      ? undefined
+      : Node.Call({
+          op: makeOp,
+          args: [
+            Node.Lit({ value: packedNodes.map((_, index) => [`_${index}`, false] as const) }),
+            ...packedNodes,
+          ],
+        })
+  return {
+    plan: {
+      targets: freeze(map(orderedWrites, write => write.target)),
+      writeChecks,
+      writeSteps,
+      emits: emitSpecs,
+    },
+    packedValue,
+  }
+}
+
+const emitsBeforeWrites = runsBefore(StepOrder, 'EmitValues', 'Writes')
+
+const unwritable = (target: ReadonlyArray<string>, detail: string): Node.Refusal =>
+  wrapRefused(new Refused({ why: Why.Unwritable({ target, detail }) }))
+
+/**
+ * The refusal of one write of the child on `element`, its checks in
+ * `WriteOrder`, or undefined; a field the write holds goes into `preHeld`.
+ * Every row field is put after every write's checks (`writeRowFields`): no
+ * write goes under another, so no check reads what another write puts.
+ */
+const writeStepRefusal = (
+  step: WriteStep,
+  element: Readonly<Record<string, unknown>>,
+  rhsValues: ReadonlyArray<unknown>,
+  packed: ReadonlyArray<Node.Node>,
+  entries: ReadonlyMap<string, Written>,
+  preHeld: Map<string, unknown>,
+): Node.Refusal | undefined => {
+  const { check, hold, target } = step
+  const nested = check !== undefined && target.length > 1
+  for (const stage of WriteOrder) {
+    switch (stage) {
+      case 'Variant': {
+        if (check === undefined) break
+        const variant = variantProblem(element, rhsValues[check.rhsIndex], check.variant)
+        if (Option.isSome(variant)) return unwritable(check.target, variant.value)
+        break
+      }
+      case 'Hold': {
+        if (hold === undefined) break
+        if (target.length === 1) {
+          const field = target[0]!
+          const written = entries.get(field)
+          if (written !== undefined && written[0] !== Absent) {
+            const [value, node] = written
+            const before = beforeWrite(node, value, fieldBefore(element, field), hold)
+            const kept = holdWrite(value, before, element, hold)
+            if (Node.isRefusal(kept)) return kept
+            preHeld.set(field, kept)
+          }
+        } else {
+          const raw = rhsValues[step.index]
+          if (raw !== Absent) {
+            const stood = beforeOf(readAt(target, element))
+            const before = beforeWrite(packed[step.index]!, raw, stood, hold)
+            const kept = holdWrite(raw, before, element, hold)
+            if (Node.isRefusal(kept)) return kept
+          }
+        }
+        break
+      }
+      case 'InsideOption': {
+        const inside = nested ? insideOptionProblem(element, target) : Option.none()
+        if (Option.isSome(inside)) return unwritable(target, inside.value)
+        break
+      }
+      case 'MissingParent': {
+        const missing = nested ? missingParentProblem(element, target) : Option.none()
+        if (Option.isSome(missing)) return unwritable(target, missing.value)
+        break
+      }
+      case 'Mutate':
+        break
+      default:
+        return stage satisfies never
+    }
+  }
+  return undefined
+}
+
+/** Patch fold for `Machine.each`: see module documentation. */
+export const eachPatchFold = (
+  plan: EachPatchPlan,
+  fieldHolds: ReadonlyMap<string, CompiledHold>,
+): Node.Fold => {
+  const reasons: Array<string> = []
+  if (plan.writeChecks.length > 0) reasons.push('write-time row checks')
+  if ([...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)) {
+    reasons.push('held row fields (Sets.of or nested Arr.keyed)')
+  }
+  if (reasons.length === 0) reasons.push('multi-write evaluation ordering')
+  const detail = `a Machine.each patch with ${reasons.join(' and ')}`
+
+  const patchElement = (
+    element: unknown,
+    env: unknown,
+    rows: Node.Rows,
+    run: Node.Evaluate,
+  ): unknown => {
+    if (!isRecord(element)) return Node.illTyped('rows.patch', 'a record', element)
+    const rowEnv = withEach(env, element, rows.binder)
+    const packed: ReadonlyArray<Node.Node> =
+      Option.isSome(rows.value) && Node.$is('Call')(rows.value.value)
+        ? rows.value.value.args.slice(1)
+        : []
+    const rhsValues: Array<unknown> = []
+    for (let i = 0; i < plan.targets.length; i++) {
+      const value = run(packed[i]!, rowEnv, fieldTakes(packed[i]!, plan.targets[i]!, rows.binder))
+      if (Node.isRefusal(value)) return value
+      rhsValues.push(value)
+    }
+    const entries = new Map<string, Written>()
+    for (const [field, valueNode] of rows.set) {
+      const value = runRowField(rows, field, valueNode, element, rowEnv, run)
+      if (Node.isRefusal(value)) return value
+      entries.set(field, [value, valueNode])
+    }
+    const preHeld = new Map<string, unknown>()
+    // An emit refusal comes before a write's, as the step evaluates every emit before it writes.
+    const refuse = (refusal: Node.Refusal): Node.Refusal =>
+      (emitsBeforeWrites ? firstEmitRefusal(packed, plan, rowEnv, run) : undefined) ?? refusal
+    for (const step of plan.writeSteps) {
+      const refused = writeStepRefusal(step, element, rhsValues, packed, entries, preHeld)
+      if (refused !== undefined) return refuse(refused)
+    }
+    const written = writeRowFields(element, entries, fieldHolds, preHeld)
+    return Node.isRefusal(written) ? refuse(written) : written
+  }
+
+  return ownFold(
+    'Machine.each',
+    Object.assign(
+      {
+        id: 'patch' as const,
+        evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
+          if (isHeldList(source) && isTable(source)) {
+            const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+            if (Option.isSome(key)) {
+              const found = source.get(key.value)
+              if (Option.isNone(found)) return source
+              const next = patchElement(found.value, env, rows, run)
+              if (Node.isRefusal(next)) return next
+              return next === found.value ? source : termWrite(source, { key: key.value }, next)
+            }
+          }
+          if (source === null || source === undefined) return null
+          if (Node.isRefusal(source)) return source
+          const elements = listRows(source)
+          if (elements === undefined) return Node.illTyped('rows.patch', 'a list', source)
+          const where = Option.getOrUndefined(rows.where)
+          let changed = false
+          const out: Array<unknown> = []
+          for (const element of elements) {
+            const passed =
+              where === undefined ? true : run(where, withEach(env, element, rows.binder))
+            if (Node.isRefusal(passed)) return passed
+            if (passed !== true) {
+              out.push(element)
+              continue
+            }
+            const next = patchElement(element, env, rows, run)
+            if (Node.isRefusal(next)) return next
+            changed ||= next !== element
+            out.push(next)
+          }
+          if (!changed) return source
+          return foldList(source, elements, out)
+        },
+        judge: patchFold.judge,
+      },
+      { [EACH_PATCH_KEY]: { detail, targets: plan.targets } },
+    ),
+  )
+}
+
+/**
+ * Where the list a patch folds over is, under the state of the arm that
+ * holds it (the row an outer placement binds, where one does): the place a
+ * refusal of one of its rows is named under, and the write it is named after.
+ */
+const listOf = (
+  rows: Node.Rows,
+  env: unknown,
+): { readonly place: ReadonlyArray<Segment>; readonly target: ReadonlyArray<string> } => {
+  const source = Node.rowsSource(rows.over)
+  if (!Node.$is('Path')(source)) return { place: [], target: [] }
+  const [base, target] =
+    source.bound === undefined
+      ? [isRecord(env) ? env.state : undefined, source.segments.slice(1)]
+      : [Option.getOrUndefined(Node.held(env, source.bound)), source.segments]
+  return { place: storedPlace(base, target), target }
+}
+
+/**
+ * Each row `next` holds in place of the one `source` held, with that one: on
+ * a held list, the one a pinned key finds.
+ */
+const changedRows = (
+  source: unknown,
+  next: unknown,
+  rows: Node.Rows,
+  env: unknown,
+  run: Node.Evaluate,
+): ReadonlyArray<readonly [row: unknown, before: unknown]> => {
+  if (isHeldList(source) && isHeldList(next)) {
+    const key = addressedKey(rows, source, node => Option.some(run(node, env)))
+    if (Option.isSome(key)) {
+      const after = next.get(key.value)
+      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(source.get(key.value))]]
+    }
+  }
+  const before = listRows(source) ?? []
+  const after = listRows(next) ?? []
+  return after.flatMap((row, index) =>
+    row === before[index] ? [] : [[row, before[index]] as const],
+  )
+}
+
+/**
+ * `fold`, a `Machine.each` patch, that also keeps the child's own Schemas
+ * at each row it writes, where the list's row Schema may admit more: the
+ * child's `Written` stage checks the row whole, and a row it rejects refuses
+ * the step as `Invalid` at that row. It reads only the rows the patch
+ * changed. Interim: an owner whose place is the row a key selects is to
+ * keep the child's Schema in its place.
+ */
+export const keepingRows = (fold: Node.Fold, admission: RowAdmission): Node.Fold =>
+  ownFold(
+    'Machine.each',
+    Object.assign(
+      {
+        id: 'patch' as const,
+        evaluate: (
+          rows: Node.Rows,
+          source: unknown,
+          env: unknown,
+          run: Node.Evaluate,
+          foreign?: Authentic<Node.ForeignImplementations>,
+        ) => {
+          const next = fold.evaluate(rows, source, env, run, foreign)
+          if (next === source || Node.isRefusal(next)) return next
+          for (const [row] of changedRows(source, next, rows, env, run)) {
+            // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.
+            const checked = admission.written.check(undefined, row, [])
+            if (Result.isFailure(checked)) {
+              // The row is named by its key, as the parent's check of a keyed list names it.
+              const key = Segment.Key({ key: isRecord(row) ? row[admission.keyField] : undefined })
+              const list = listOf(rows, env)
+              return wrapRefused(
+                new Refused({
+                  why: underRow(checked.failure.why, [...list.place, key], list.target),
+                }),
+              )
+            }
+          }
+          return next
+        },
+        judge: fold.judge,
+      },
+      // The reason `Compile` refuses an `eachPatchFold` stays with it.
+      EACH_PATCH_KEY in fold ? { [EACH_PATCH_KEY]: Reflect.get(fold, EACH_PATCH_KEY) } : {},
+      { [EACH_ROW_KEY]: admission },
+    ),
+  )

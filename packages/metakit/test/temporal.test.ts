@@ -1,10 +1,10 @@
 import { Effect, Option, Schema } from 'effect'
-import { Expr, Num, Transition } from 'metakit'
-import * as Rows from 'metakit/aggregates'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
-import * as Store from 'metakit/store'
-import * as Temporal from 'metakit/temporal'
+import { Expr, Num, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Store from '@doeixd/metakit/store'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { describe, expect, it } from 'vitest'
 
 const Account = Schema.Struct({ balance: Schema.Int, label: Schema.String }).pipe(
@@ -277,13 +277,19 @@ const twoEdits = (dropsStale: boolean): Temporal.Scenario<Page, string, 'Deposit
     (request: number, title: string) =>
     (page: Page): Page =>
       dropsStale && request < page.latest ? page : { ...page, shown: title }
+  const sendFirst: Temporal.Step<Page, string> = { name: 'send first', run: send(1, 'first') }
+  const sendSecond: Temporal.Step<Page, string> = {
+    name: 'send second',
+    after: [sendFirst],
+    run: send(2, 'second'),
+  }
   return {
     initial: () => ({ shown: 'original', latest: 0 }),
     steps: [
-      { name: 'send first', run: send(1, 'first') },
-      { name: 'send second', after: ['send first'], run: send(2, 'second') },
-      { name: 'answer first', of: 'Deposit', after: ['send first'], run: answer(1, 'first') },
-      { name: 'answer second', of: 'Deposit', after: ['send second'], run: answer(2, 'second') },
+      sendFirst,
+      sendSecond,
+      { name: 'answer first', of: 'Deposit', after: [sendFirst], run: answer(1, 'first') },
+      { name: 'answer second', of: 'Deposit', after: [sendSecond], run: answer(2, 'second') },
       { name: 'reconnect', run: page => page },
     ],
     holds: (page, ran) =>
@@ -317,12 +323,10 @@ describe('walking a scenario', () => {
   })
 
   it('asks the property after every step, not only the last', () => {
+    const breaks: Temporal.Step<boolean, 'break'> = { name: 'break', run: () => false }
     const result = Temporal.walk<boolean, 'break' | 'mend'>({
       initial: () => true,
-      steps: [
-        { name: 'break', run: () => false },
-        { name: 'mend', after: ['break'], run: () => true },
-      ],
+      steps: [breaks, { name: 'mend', after: [breaks], run: () => true }],
       holds: sound => (sound ? Option.none() : Option.some('broken between the steps')),
     })
     expect(result).toEqual(
@@ -336,13 +340,14 @@ describe('walking a scenario', () => {
   })
 
   it('never runs a step before one it waits on', () => {
-    const scenario: Temporal.Scenario<ReadonlyArray<string>, 'a' | 'b' | 'c'> = {
+    type Ran = ReadonlyArray<string>
+    type Name = 'a' | 'b' | 'c'
+    const a: Temporal.Step<Ran, Name> = { name: 'a', run: ran => [...ran, 'a'] }
+    const b: Temporal.Step<Ran, Name> = { name: 'b', after: [a], run: ran => [...ran, 'b'] }
+    const c: Temporal.Step<Ran, Name> = { name: 'c', after: [b], run: ran => [...ran, 'c'] }
+    const scenario: Temporal.Scenario<Ran, Name> = {
       initial: () => [],
-      steps: [
-        { name: 'c', after: ['b'], run: ran => [...ran, 'c'] },
-        { name: 'b', after: ['a'], run: ran => [...ran, 'b'] },
-        { name: 'a', run: ran => [...ran, 'a'] },
-      ],
+      steps: [c, b, a],
       holds: ran =>
         ran.join('') === 'abc'.slice(0, ran.length) ? Option.none() : Option.some(ran.join('')),
     }
@@ -350,18 +355,21 @@ describe('walking a scenario', () => {
   })
 
   it('refuses steps no order can run', () => {
-    const step = (name: 'a' | 'b', after: 'a' | 'b') => ({
-      name,
-      after: [after],
-      run: (n: number) => n,
-    })
+    type N = Temporal.Step<number, 'a' | 'b'>
     const holds = () => Option.none<string>()
+    const a: { -readonly [K in keyof N]: N[K] } = { name: 'a', run: n => n }
+    const b: N = { name: 'b', after: [a], run: n => n }
+    a.after = [b]
+    expect(() => Temporal.walk({ initial: () => 0, steps: [a, b], holds })).toThrow(
+      'steps "a", "b" wait on each other',
+    )
+    expect(() => Temporal.walk({ initial: () => 0, steps: [a, { ...a }], holds })).toThrow(
+      'two steps are named "a"',
+    )
+    // A step of the same name that is not in the scenario is not the step waited on.
     expect(() =>
-      Temporal.walk({ initial: () => 0, steps: [step('a', 'b'), step('b', 'a')], holds }),
-    ).toThrow('steps "a", "b" wait on each other')
-    expect(() =>
-      Temporal.walk({ initial: () => 0, steps: [step('a', 'a'), step('a', 'a')], holds }),
-    ).toThrow('two steps are named "a"')
+      Temporal.walk({ initial: () => 0, steps: [b, { ...a, after: [] }], holds }),
+    ).toThrow('step "b" runs after "a", which is no step of this scenario')
   })
 })
 
@@ -396,13 +404,15 @@ describe('discharging obligations', () => {
 
   it('keeps a two-way obligation open when a causal chain forbids the reverse order', () => {
     const pair = owed.find(({ name }) => name === 'Deposit/Withdraw')!
+    const A: Temporal.Step<string, string, 'Deposit'> = {
+      name: 'A',
+      of: 'Deposit',
+      run: value => `${value}A`,
+    }
+    const ready: Temporal.Step<string, string> = { name: 'ready', after: [A], run: value => value }
     const scenario: Temporal.Scenario<string, string, 'Deposit' | 'Withdraw'> = {
       initial: () => '',
-      steps: [
-        { name: 'A', of: 'Deposit', run: value => `${value}A` },
-        { name: 'ready', after: ['A'], run: value => value },
-        { name: 'B', of: 'Withdraw', after: ['ready'], run: value => `${value}B` },
-      ],
+      steps: [A, ready, { name: 'B', of: 'Withdraw', after: [ready], run: value => `${value}B` }],
       holds: value => (value === 'BA' ? Option.some('order changed the result') : Option.none()),
     }
     const evidence = Temporal.discharge(pair, scenario, { runs: 1 })
@@ -412,12 +422,14 @@ describe('discharging obligations', () => {
       reverse: 'causally-forbidden',
     })
     expect(Temporal.undischarged([pair], [evidence])).toEqual([pair])
-    const registry = Temporal.makeRegistry()
-    const scope = { owner: 'Bank', where: 'fixture' }
-    registry.declare(scope, [pair])
-    registry.record(scope, evidence)
-    expect(registry.report().ok).toBe(false)
-    expect(registry.report().format()).toContain('B before A: causally-forbidden')
+    const report = Temporal.report(
+      Temporal.evidence(
+        { owner: 'Bank', where: 'fixture' },
+        { owed: [pair], discharges: [evidence] },
+      ),
+    )
+    expect(report.ok).toBe(false)
+    expect(report.format()).toContain('B before A: causally-forbidden')
   })
 
   it('finds and replays a counterexample in the reverse direction before random sampling', () => {
@@ -475,5 +487,56 @@ describe('discharging obligations', () => {
     expect(
       Temporal.undischarged([reconnect], [Temporal.discharge(reconnect, twoEdits(true))]),
     ).toEqual([])
+  })
+})
+
+describe('steps waiting on steps in effect and async walks', () => {
+  type Name = 'open' | 'use'
+  it('walkEffect runs a step after the step it waits on, and refuses one that is not in the scenario', async () => {
+    const open: Temporal.EffectStep<Array<string>, Name> = {
+      name: 'open',
+      run: log => Effect.sync(() => void log.push('open')),
+    }
+    const use: Temporal.EffectStep<Array<string>, Name> = {
+      name: 'use',
+      after: [open],
+      run: log => Effect.sync(() => void log.push('use')),
+    }
+    const scenario = (steps: ReadonlyArray<typeof open>) => ({
+      initial: Effect.sync((): Array<string> => []),
+      steps,
+      holds: (log: Array<string>) =>
+        Effect.succeed(log[0] === 'use' ? Option.some('used before open') : Option.none<string>()),
+    })
+    expect(await Effect.runPromise(Temporal.walkEffect(scenario([use, open])))).toEqual(
+      Temporal.WalkResult.Held({ seed: 1, runs: 30 }),
+    )
+    await expect(Effect.runPromise(Temporal.walkEffect(scenario([use])))).rejects.toThrow(
+      'step "use" runs after "open", which is no step of this scenario',
+    )
+  })
+
+  it('walkAsync runs a step after the step it waits on, and refuses one that is not in the scenario', async () => {
+    const open: Temporal.AsyncStep<Array<string>, Name> = {
+      name: 'open',
+      run: async log => void log.push('open'),
+    }
+    const use: Temporal.AsyncStep<Array<string>, Name> = {
+      name: 'use',
+      after: [open],
+      run: async log => void log.push('use'),
+    }
+    const scenario = (steps: ReadonlyArray<typeof open>) => ({
+      initial: async (): Promise<Array<string>> => [],
+      steps,
+      holds: async (log: Array<string>) =>
+        log[0] === 'use' ? Option.some('used before open') : Option.none<string>(),
+    })
+    expect(await Temporal.walkAsync(scenario([use, open]))).toEqual(
+      Temporal.WalkResult.Held({ seed: 1, runs: 30 }),
+    )
+    await expect(Temporal.walkAsync(scenario([use]))).rejects.toThrow(
+      'step "use" runs after "open", which is no step of this scenario',
+    )
   })
 })

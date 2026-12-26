@@ -4,7 +4,7 @@
  * fails for every one.
  */
 const primitive = '../../primitives/src/dom/pointer-drag.ts'
-const renderer = '../../composition/src/foldkit/index.ts'
+const renderer = '../../composition/src/foldkit/core.ts'
 const builder = '../src/index.ts'
 const view = '../../mixins-builder/src/index.ts'
 const dragTests = ['packages/primitives/test/pointer-drag.test.ts']

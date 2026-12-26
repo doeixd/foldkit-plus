@@ -14,7 +14,7 @@ import { Entity, Expr, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer } from '../src/index.js'
+import { bind, databaseLayer, source, writer } from '../src/index.js'
 
 postgres()
 
@@ -92,7 +92,7 @@ const seed = (status: string) =>
 const row = () => sqlite.prepare("select * from projects where id = 'p1'").get()
 
 const server = RemoteServer.make({
-  entities: [],
+  entities: [source(Db.Project)],
   mutations: [Archive, ArchiveAt, Rename, Drop, DropAt].map(mutation =>
     RemoteServer.write(mutation, writer(Db.Project)),
   ),
@@ -245,7 +245,7 @@ describe('A write with a precondition, on Postgres', () => {
   afterAll(() => pglite.close())
   const pgHandlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(PgDb.Project)],
       mutations: [RemoteServer.write(Rename, writer(PgDb.Project))],
     }),
     undefined,

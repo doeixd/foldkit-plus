@@ -1,6 +1,6 @@
 import { Effect, Exit, Fiber, Schema } from 'effect'
-import { Bool, Expr, Num, Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
+import { Bool, Expr, Num, Verdict } from '@doeixd/metakit'
+import * as Prove from '@doeixd/metakit/prove'
 import { expect, it, vi } from 'vitest'
 import type { Z3 } from '../src/prove/lower.js'
 
@@ -30,6 +30,9 @@ vi.mock('z3-solver', async original => {
             const context: Z3 = Reflect.construct(Context, args)
             if (!isolate) return context
             isolate = false
+            // Every solve shares this one context, so only its first check stalls: the next
+            // proof runs on the same Solver class.
+            let stall = true
             const interrupt = context.interrupt.bind(context)
             context.interrupt = () => {
               interrupt()
@@ -38,6 +41,8 @@ vi.mock('z3-solver', async original => {
             Object.defineProperty(context, 'Solver', {
               value: class extends context.Solver {
                 override async check() {
+                  if (!stall) return super.check()
+                  stall = false
                   this.reset()
                   const x = context.Int.const('factorX')
                   const y = context.Int.const('factorY')
@@ -76,9 +81,10 @@ it('interrupts a late-starting native check and releases it before the next proo
       const next = yield* Effect.forkChild(proof)
       yield* Fiber.interrupt(cancelled)
       expect(Exit.hasInterrupts(yield* Fiber.await(cancelled))).toBe(true)
+      // The cancelled caller returns at once; its native call keeps the permit until it returns.
+      expect(Verdict.isTrue(yield* Fiber.join(next))).toBe(true)
       expect(fixture.reason).toBe('interrupted')
       expect(fixture.released).toBe(true)
-      expect(Verdict.isTrue(yield* Fiber.join(next))).toBe(true)
     }),
   )
 })

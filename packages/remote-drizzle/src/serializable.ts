@@ -1,0 +1,158 @@
+/**
+ * A write run as one serializable Postgres transaction: the level is asked for
+ * where the transaction is opened, so `writer`'s `isolation: 'serializable'`
+ * is an instruction and not a claim about how the database is set.
+ */
+import { sql, type SQL } from 'drizzle-orm'
+import { Effect, Exit, Option } from 'effect'
+import { Diagnostics } from 'foldkit-remote'
+import { RemoteServerError } from 'foldkit-remote-server'
+import { DrizzleDatabase, type DrizzleDatabaseService } from './database.js'
+import { statementFailed } from './diagnostics.js'
+import { hasNoTransactions, isPostgresTransaction } from './dialect.js'
+
+interface PostgresDatabase {
+  readonly transaction: <A>(
+    run: (tx: DrizzleDatabaseService) => Promise<A>,
+    config: { readonly isolationLevel: 'serializable' },
+  ) => Promise<A>
+}
+
+type Levels = ReadonlyArray<{ readonly level?: unknown }>
+
+interface PostgresTransaction {
+  /** The rows alone or beside what else the driver says of them. */
+  readonly execute: (query: SQL) => PromiseLike<Levels | { readonly rows: Levels }>
+}
+
+/**
+ * How many times a write is run again when Postgres rolls it back because
+ * another ran beside it. One of those it raced has committed each time.
+ */
+const RETRIES = 8
+
+/** Postgres's codes for a transaction rolled back for what ran beside it: a serialization failure, a deadlock. */
+const RACED = new Set(['40001', '40P01'])
+
+/**
+ * Whether `error`, or what caused it, is Postgres rolling a transaction back
+ * because another ran beside it. Nothing of it is stored, and the same
+ * transaction may be run again. A writer does so itself where it opened the
+ * transaction; where yours is open, run yours again.
+ */
+export const isSerializationFailure = (error: unknown): boolean => {
+  const seen = new Set<unknown>()
+  for (let at = error; typeof at === 'object' && at !== null && !seen.has(at);) {
+    seen.add(at)
+    if ('code' in at && RACED.has(String(at.code))) return true
+    at = 'cause' in at ? at.cause : undefined
+  }
+  return false
+}
+
+const raced = <A, E>(exit: Exit.Exit<A, E>): boolean =>
+  Option.exists(Exit.findErrorOption(exit), isSerializationFailure)
+
+/** Each open transaction's level, asked of the server once. */
+const levels = new WeakMap<object, Promise<string>>()
+
+const levelOf = (tx: DrizzleDatabaseService): Promise<string> => {
+  const known = levels.get(tx)
+  if (known !== undefined) return known
+  const asked = Promise.resolve(
+    (tx as unknown as PostgresTransaction).execute(
+      sql`select current_setting('transaction_isolation') as level`,
+    ),
+  ).then(answer => String(('rows' in answer ? answer.rows : answer)[0]?.level))
+  levels.set(tx, asked)
+  return asked
+}
+
+const databaseFailed = (cause: unknown) =>
+  Diagnostics.report(statementFailed('Database write failed', cause)).pipe(
+    Effect.andThen(new RemoteServerError({ message: 'Database write failed', cause })),
+  )
+
+/** `write` in the caller's own transaction, refused where that is not serializable. */
+const within = <A, E, R>(
+  name: string,
+  tx: DrizzleDatabaseService,
+  write: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | RemoteServerError, R> =>
+  Effect.tryPromise({ try: () => levelOf(tx), catch: error => error }).pipe(
+    Effect.catch(databaseFailed),
+    Effect.flatMap((level): Effect.Effect<A, E | RemoteServerError, R> =>
+      level === 'serializable'
+        ? write
+        : Effect.fail(
+            new RemoteServerError({
+              message: `[foldkit-remote-drizzle] ${name}'s writer is { isolation: 'serializable' }, and the transaction it was given runs at ${level}; open it with { isolationLevel: 'serializable' }`,
+            }),
+          ),
+    ),
+  )
+
+/** `write` in a serializable transaction of its own, run again where another raced it. */
+const opened = <A, E, R>(
+  database: DrizzleDatabaseService,
+  write: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | RemoteServerError, R> =>
+  Effect.gen(function* () {
+    const context = yield* Effect.context<R>()
+    const failed = Symbol('serializable.failed')
+    for (let attempt = 0; ; attempt++) {
+      // Told only of the attempt that is answered: one run again failed nothing.
+      const held = Diagnostics.collect()
+      const committed = yield* Effect.exit(
+        Effect.tryPromise({
+          try: async signal => {
+            let done: Exit.Exit<A, E> | undefined
+            await (database as unknown as PostgresDatabase)
+              .transaction(
+                async tx => {
+                  done = await Effect.runPromiseExitWith(context)(
+                    write.pipe(
+                      Effect.provideService(DrizzleDatabase, tx),
+                      Effect.provideService(Diagnostics.Reporter, held.report),
+                    ),
+                    { signal },
+                  )
+                  // It must leave as a rejection, or Drizzle commits what a failed write wrote.
+                  if (Exit.isFailure(done)) throw failed
+                },
+                { isolationLevel: 'serializable' },
+              )
+              .catch(error => {
+                if (error !== failed) throw error
+              })
+            return done!
+          },
+          catch: error => error,
+        }),
+      )
+      const again =
+        attempt < RETRIES &&
+        (raced(committed) || (Exit.isSuccess(committed) && raced(committed.value)))
+      if (again) continue
+      for (const said of held.reported) yield* Diagnostics.report(said)
+      const done = yield* committed.pipe(Effect.catch(databaseFailed))
+      return yield* done
+    }
+  })
+
+/** `write`, of the writer of `name`, as one serializable transaction: the one open, or its own. */
+export const serializably =
+  (name: string) =>
+  <A, E, R>(
+    write: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | RemoteServerError, R | DrizzleDatabase> =>
+    Effect.flatMap(DrizzleDatabase, (database): Effect.Effect<A, E | RemoteServerError, R> => {
+      if (isPostgresTransaction(database)) return within(name, database, write)
+      if (hasNoTransactions(database))
+        return Effect.fail(
+          new RemoteServerError({
+            message: `[foldkit-remote-drizzle] ${name}'s writer is { isolation: 'serializable' }, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless), or leave the option out and declare the foreign key that holds the relation`,
+          }),
+        )
+      return opened(database, write)
+    })

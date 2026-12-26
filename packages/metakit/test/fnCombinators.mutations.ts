@@ -1,5 +1,5 @@
 /**
- * Mutation specification for `metakit/fn` combinators.
+ * Mutation specification for `@doeixd/metakit/fn` combinators.
  * Run with: `pnpm mutate packages/metakit/test/fnCombinators.mutations.ts`
  */
 export default [
@@ -7,7 +7,7 @@ export default [
     name: 'compose drops second function where clauses',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: 'whereClauses: [...f.whereClauses, ...gWheres],',
         replace: 'whereClauses: [...f.whereClauses],',
       },
@@ -18,7 +18,7 @@ export default [
     name: 'partial drops whereClauses substitution',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: `    whereClauses: f.whereClauses.map(w =>
       wrap<ParamValues<Remaining>, boolean | null>(sub(w.node)),
     ),`,
@@ -31,7 +31,7 @@ export default [
     name: 'iterate skips loop iterations',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnCombinators.ts',
         find: 'for (let i = 1; i < n; i++) {',
         replace: 'for (let i = 1; i < 1; i++) {',
       },
@@ -42,7 +42,7 @@ export default [
     name: 'ifElse swaps then and otherwise branches',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnCombinators.ts',
         find: 'Node.If({ cond: cond.body.node, then: onTrue.body.node, otherwise: onFalse.body.node }),',
         replace:
           'Node.If({ cond: cond.body.node, then: onFalse.body.node, otherwise: onTrue.body.node }),',
@@ -54,7 +54,7 @@ export default [
     name: 'compose drops intermediate obligations (first return/ensures + second param schema)',
     edits: [
       {
-        file: '../src/fn.ts',
+        file: '../src/fnBuild.ts',
         find: `    obligations: [
       ...f.obligations,
       ...selfReturnObligation(f, 'compose.first'),

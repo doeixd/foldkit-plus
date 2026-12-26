@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: logic,
-        find: "if (only !== undefined && rest.length === 0 && kindOf(only.node) === 'boolean') {",
+        find: "if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {",
         replace: 'if (false) {',
       },
     ],
@@ -65,7 +65,7 @@ export default [
   },
   {
     name: 'a not is not named among the operations',
-    edits: [{ file: dependencies, find: "  'bool.not': 'not',\n", replace: '' }],
+    edits: [{ file: dependencies, find: "  [Bool.notOp, 'not'],\n", replace: '' }],
     tests: ir,
   },
   {

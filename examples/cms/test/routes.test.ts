@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { holdBudget } from '../../../scripts/perf-report.mjs'
 
 const dir = resolve(import.meta.dirname, '..')
 const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs')
@@ -26,7 +27,22 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // studio +4,432 and site +4,486 on 2026-11-26 (CI read 382,052 and 336,151): metakit's core
 // evaluator/judge growth (Sets, Domain.Id/Ordinal, Pipeable/Inspectable) and foldkit-remote
 // IVM/Effect integration carried by the shared entry. Ceilings: CI's reading plus ~450, rounded up.
-const CEILINGS = { studio: 382_500, site: 336_600 }
+// Studio +3 bytes over its last ceiling: MetaKit's W1 correctness fixes (2026-11-28).
+// Studio +467 bytes over its last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// Site +552 bytes over its last ceiling: the same W2 work.
+// Studio 383,121 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+// Site 337,277 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// Studio 383,602 bytes after MetaKit W3 steps through 2026-11-29 (the node.ts split, Expr.lit, Rows fold descriptor).
+// Site 337,822 bytes (CI 337,714) after MetaKit's W3 step 5 splits and the #691/#692 fixes (2026-11-29/30).
+// Studio 383,968 bytes in CI at 4436e66d4 (+68 over its last ceiling): the later fixes in modules the shared entry runs (bcac8a9cc: a lifted transition carries the Schema its path is read from; b5a6bff76, 2b4ba4332: rows known in part, refused aggregate sums). Site read 338,119 in a local run, +19 over its last ceiling (CI stopped at studio first), for the same fixes. Ceiling: CI's reading plus ~200, rounded up.
+// 2026-12-04: studio 384,200 to 385,500 (385,476 measured) and site 338,400 to 339,600 (339,520 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+// 2026-12-04: CI's build reads the studio at 385,543 where a local one reads 385,476; the ceiling follows
+// CI's. The site read 339,520 locally and CI stopped before reading it; its ceiling allows the 250 bytes
+// CI has read above a local build on the other examples.
+// 2026-12-04: studio 385,600 to 373,700 (373,391 measured at ec32af377) and site 339,800 to 327,800
+// (327,498), each the reading plus 300 for CI's build: the same W12 item 41 work as `bundle.test.ts`'s
+// ceiling (rewrite policies, a step reading records, namespaces as modules, entity's lazy-route modules).
+const CEILINGS = { studio: 373_700, site: 327_800 }
 
 /** Strings only the editor's code writes: its form control's kind, its toolbar's keys. */
 const EDITOR = ['RichTextInput', 'FormattingToolbarKeys']
@@ -103,8 +119,12 @@ test('the public site loads no editor, and each screen loads what it shows withi
       expect(route.split, `${route.name} is split off the entry`).toBe(true)
       const ceiling = CEILINGS[route.name as keyof typeof CEILINGS]
       const message = `${route.name} first load: ${route.firstLoadBrotli} brotli bytes against ${ceiling}`
-      expect(route.firstLoadBrotli, message).toBeLessThanOrEqual(ceiling)
-      expect(route.firstLoadBrotli, message).toBeGreaterThan(ceiling * 0.9)
+      holdBudget({
+        name: `cms ${route.name} first load`,
+        reading: route.firstLoadBrotli,
+        ceiling,
+        report: message,
+      })
     }
     expect(readdirSync(dump).length).toBeGreaterThan(0)
   } finally {

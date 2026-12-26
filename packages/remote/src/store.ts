@@ -9,10 +9,10 @@
 import { Option } from 'effect'
 import { sameData } from './data.js'
 import { own, put } from './record.js'
-import { RELATION_ALIAS } from './relation.js'
 import { editing, stepped } from './storeSteps.js'
 
-export type EntityKey = string
+export { entityKey, refParts, RELATION_ALIAS, type EntityKey, type RefParts } from './storeKey.js'
+import { entityKey, RELATION_ALIAS, type EntityKey } from './storeKey.js'
 
 export interface EntityEntry {
   readonly values: Readonly<Record<string, unknown>>
@@ -78,17 +78,6 @@ export interface EntityEntry {
 }
 
 export type EntityStore = Readonly<Record<EntityKey, EntityEntry>>
-
-/**
- * The separator keeps an untrusted id from colliding with a prototype key. An
- * entity name is escaped first, so its own `:` cannot be read as that
- * separator and two entities cannot share a key (#454); a name without one
- * leaves the key as it was.
- */
-export const entityKey = (entity: string, id: string): EntityKey =>
-  entity.includes('%') || entity.includes(':')
-    ? `${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:${id}`
-    : `${entity}:${id}`
 
 const emptyEntry: EntityEntry = {
   values: {},

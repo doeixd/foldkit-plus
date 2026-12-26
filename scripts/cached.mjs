@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 // Bump when the key's recipe changes, so no old pass is read as a new one.
@@ -51,14 +52,37 @@ export const inputBlobs = pathspecs => {
     // A rename lists its origin next; the origin is gone.
     if (field[0] === 'R' || field[0] === 'C') blobs.delete(fields[++i])
   }
-  const present = dirty.filter(path => existsSync(join(root, path)))
+  const present = dirty.filter(path => existsSync(join(root, path)) && !reserved(path))
   for (const path of dirty) if (!present.includes(path)) blobs.delete(path)
   if (present.length > 0) {
-    const ids = git(['hash-object', '--stdin-paths'], `${present.join('\n')}\n`).split('\n')
-    present.forEach((path, i) => blobs.set(path, ids[i]))
+    const hashed = spawnSync('git', ['hash-object', '--stdin-paths'], {
+      cwd: root,
+      encoding: 'utf8',
+      input: `${present.join('\n')}\n`,
+      maxBuffer: 256 * 2 ** 20,
+    })
+    if (hashed.status === 0) {
+      const ids = hashed.stdout.split('\n')
+      present.forEach((path, i) => blobs.set(path, ids[i]))
+    } else {
+      // One unreadable file fails the batch: hash each, and leave out (with a note) what git cannot read.
+      for (const path of present) {
+        const one = spawnSync('git', ['hash-object', '--', path], { cwd: root, encoding: 'utf8' })
+        if (one.status === 0) blobs.set(path, one.stdout.trim())
+        else console.error(`cached: ${path} is not an input: git cannot read it`)
+      }
+    }
   }
   return blobs
 }
+
+/**
+ * A name Windows reserves for a device (`nul.json`, `con.ts`): Node reads it,
+ * Git on Windows cannot, so it is no input there.
+ */
+export const reserved = (path, platform = process.platform) =>
+  platform === 'win32' &&
+  /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(path.slice(path.lastIndexOf('/') + 1))
 
 const sha = text => createHash('sha256').update(text).digest('hex')
 
@@ -83,22 +107,24 @@ const read = path => {
 
 const usage = 'usage: node scripts/cached.mjs <name> [--no-cache] --inputs <pathspec...> -- <command...>'
 
-const main = () => {
-  const args = process.argv.slice(2)
+/** What the arguments ask for, or the `problem` with them. */
+export const readArguments = args => {
   const split = args.indexOf('--')
-  const head = split === -1 ? args : args.slice(0, split)
+  const { problem, flags, names } = readFlags(split === -1 ? args : args.slice(0, split), {
+    'no-cache': 'switch',
+    inputs: 'switch',
+  })
+  if (problem !== undefined) return { problem }
   const command = split === -1 ? [] : args.slice(split + 1)
-  const inputsAt = head.indexOf('--inputs')
-  const name = head[0]
-  if (name === undefined || name.startsWith('--') || !/^[\w.:-]+$/.test(name) || inputsAt === -1 || command.length === 0) {
-    console.error(usage)
-    return 2
-  }
-  const pathspecs = head.slice(inputsAt + 1).filter(arg => !arg.startsWith('--'))
-  if (pathspecs.length === 0) {
-    console.error(`cached: ${name} names no inputs; ${usage}`)
-    return 2
-  }
+  const [name, ...pathspecs] = names
+  if (name === undefined || !/^[\w.:-]+$/.test(name) || !flags.inputs || command.length === 0)
+    return { problem: usage }
+  if (pathspecs.length === 0) return { problem: `${name} names no inputs; ${usage}` }
+  return { name, pathspecs, command, bypass: flags['no-cache'] === true }
+}
+
+const main = () => {
+  const { name, pathspecs, command, ...asked } = takeArguments('cached', readArguments)
   const blobs = inputBlobs(pathspecs)
   if (blobs.size === 0) {
     console.error(`cached: ${name}: no file matches ${pathspecs.join(' ')}; a check whose inputs are not named is not cached`)
@@ -106,7 +132,7 @@ const main = () => {
   }
   const key = keyOf({ command, blobs })
   const store = storeFor(name)
-  const bypass = head.includes('--no-cache') || process.env['FOLDKIT_NO_CACHE'] === '1'
+  const bypass = asked.bypass || process.env['FOLDKIT_NO_CACHE'] === '1'
   const earlier = read(store)
   if (!bypass && earlier?.key === key) {
     console.log(`skipped: ${name} unchanged since ${earlier.at} (${key})`)

@@ -4,7 +4,7 @@
  * fails for every one.
  */
 const tests = ['packages/surface/test/each.test.ts']
-const file = '../src/index.ts'
+const file = '../src/core.ts'
 
 export default [
   {

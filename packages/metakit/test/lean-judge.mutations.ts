@@ -9,6 +9,9 @@
  */
 const judge = '../src/ops/judge.ts'
 
+// The open-term summary the judge reads (`view`, `openCall`) lives in `ops/leftover.ts`.
+const leftover = '../src/ops/leftover.ts'
+
 const tests = [
   'packages/metakit/test/lean-judge.differential.test.ts',
   'packages/entity/test/leanJudge.differential.test.ts',
@@ -20,50 +23,56 @@ const mutation = (name: string, find: string, replace: string) => ({
   tests,
 })
 
+const inLeftover = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: leftover, find, replace }],
+  tests,
+})
+
 export default [
-  mutation(
+  inLeftover(
     'two reads of one path are taken as two terms',
-    'left.path.segments.length === right.path.segments.length &&',
-    'false &&',
+    'sameTerm(left.path, right.path)',
+    'false',
   ),
-  mutation(
+  inLeftover(
     'two calls of one operation on one argument are taken as two terms',
     'left.unary.id === right.unary.id &&',
     'false &&',
   ),
-  mutation(
+  inLeftover(
     'what is left is taken to be refusable whatever its Schema says',
     'cannotRefuse: judged => (isLeftover(judged) ? judged.cannotRefuse : admitted(judged)),',
     'cannotRefuse: judged => (isLeftover(judged) ? false : admitted(judged)),',
   ),
-  mutation(
+  inLeftover(
     'a read left over is not shown as a read',
     'isRead: judged => isLeftover(judged) && judged.path !== undefined,',
     'isRead: () => false,',
   ),
-  mutation(
+  inLeftover(
     'a read left over is taken to hold no NUL text whatever its Schema',
     '? judged.path !== undefined && isPortableRead(judged.path)',
     '? judged.path !== undefined',
   ),
-  mutation(
+  inLeftover(
     'a call of one argument left over is not shown as one',
     'unary: judged => (isLeftover(judged) ? judged.unary : undefined),',
     'unary: () => undefined,',
   ),
-  mutation(
+  inLeftover(
     'a call left over has no kind',
     'callKind(op, args.map(kindOfJudged)),',
     'Option.none(),',
   ),
-  mutation(
+  inLeftover(
     'a call left over is never shown unrefused',
     'callKind(op, args.map(kindOfJudged)),\n    unrefused,',
     'callKind(op, args.map(kindOfJudged)),\n    false,',
   ),
-  mutation(
+  inLeftover(
     'a foreign call left over with no implementation is not named',
-    'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),',
+    'Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined\n      ? op\n      : unsupportedIn(args),',
     'unsupportedIn(args),',
   ),
   mutation(
@@ -75,8 +84,10 @@ export default [
   ),
   mutation(
     'an opaque term left over is not marked',
-    'return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, true, undefined)',
-    'return new Leftover(Option.none(), false, undefined, undefined, opaque.reads, false, undefined)',
+    `          readingOfOpaque(opaque),
+          true,`,
+    `          readingOfOpaque(opaque),
+          false,`,
   ),
   mutation(
     'a strict call beside a known null is not folded',
@@ -85,13 +96,13 @@ export default [
   ),
   mutation(
     'a call a fold rewrites to is taken as the operand',
-    "return Option.match(rewrite(view, op, judged), {\n        onNone: () => openCall(op, judged, foreign),\n        onSome: made =>\n          'value' in made\n            ? made.value\n            : 'call' in made\n              ? openCall(made.call, [made.operand, made.literal], foreign)",
-    "return Option.match(rewrite(view, op, judged), {\n        onNone: () => openCall(op, judged, foreign),\n        onSome: made =>\n          'value' in made\n            ? made.value\n            : 'call' in made\n              ? made.operand",
+    '        return openCall(made.call, callArgs, foreign, rewritePolicy)\n',
+    '        return made.operand\n',
   ),
   mutation(
     'a body left over reads its element unexpanded',
-    'readsOfRows(kept.over, from, read, Node.rowsEach(kept)),',
-    'read,',
+    'readingOfRows(kept, from, read),',
+    'read[0] ?? from,',
   ),
   mutation(
     'an unsupported call is named before an opaque term',
@@ -100,7 +111,13 @@ export default [
   ),
   mutation(
     'a path read twice is named twice',
-    '...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values(),',
-    '...paths,',
+    'return [...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values()]',
+    'return paths',
   ),
+  mutation(
+    'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
+    'isKeptGiven ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)] : parts',
+    'parts',
+  ),
+  mutation('a kept operand reads nothing', '    readingOf(node),\n', '    readsOf(null),\n'),
 ]

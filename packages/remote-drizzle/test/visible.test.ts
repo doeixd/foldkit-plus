@@ -12,12 +12,13 @@ import { isNotNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Derived, Entity, Relation } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, source, type AnyEntityBinding } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 postgres()
 
@@ -34,10 +35,14 @@ const comments = sqliteTable('comments', {
   postId: text('post_id'),
 })
 const tags = sqliteTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-const postTags = sqliteTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = sqliteTable(
+  'post_tags',
+  {
+    postId: text('post_id').notNull(),
+    tagId: text('tag_id').notNull(),
+  },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 
 const Id = Schema.String
 /** The Entities unrelated: each binding below relates a domain of its own. */
@@ -207,9 +212,11 @@ describe('a binding’s visible rows', () => {
     }
     expect(await run('visitor', { first: 5 })).toEqual(['p1', 'p3'])
     expect(await run('author', { first: 5 })).toEqual(['p1', 'p2', 'p3'])
-    expect(await run('visitor', { first: 1, after: 'p1' })).toEqual(['p3'])
+    expect(await run('visitor', { first: 1, after: idCursor('p1') })).toEqual(['p3'])
     // A cursor a visitor could not have been given does not resolve for them.
-    await expect(run('visitor', { first: 1, after: 'p2' })).rejects.toThrow()
+    await expect(run('visitor', { first: 1, after: idCursor('p2') })).rejects.toThrow(
+      'no longer resolves',
+    )
   })
 })
 

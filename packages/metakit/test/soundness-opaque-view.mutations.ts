@@ -1,0 +1,119 @@
+/**
+ * Mutations proving `soundness-opaque-view.test.ts` catches each way a
+ * caller's own code could see another value than the reader does, and each
+ * part of a callback's answer a reader could drop:
+ *   `pnpm mutate packages/metakit/test/soundness-opaque-view.mutations.ts`
+ */
+const tests = ['packages/metakit/test/soundness-opaque-view.test.ts']
+
+const one = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: `../src/${file}`, find, replace }],
+  tests,
+})
+
+const view = 'callerView.ts'
+
+export default [
+  one(
+    'view: a class instance is handed over as it is',
+    view,
+    '  if (!list && proto !== objectProto && proto !== null) session.instance = true\n',
+    '  if (!list && proto !== objectProto && proto !== null) return value\n',
+  ),
+  one(
+    'view: a method that needs private state throws out of the reader',
+    view,
+    '    if (!session.instance || !(error instanceof TypeError)) throw error',
+    '    throw error',
+  ),
+  one(
+    "view: a TypeError of the function's own is a refusal",
+    view,
+    '    if (!session.instance || !(error instanceof TypeError)) throw error',
+    '',
+  ),
+  one(
+    'view: a refusal the function catches is forgotten',
+    view,
+    '    return Option.getOrElse(session.refused, () => made)',
+    '    return made',
+  ),
+  one(
+    'view: keys that cannot be listed are none',
+    view,
+    'attempt(session, () => ownKeys(value))',
+    'Option.getOrElse(Option.liftThrowable(ownKeys)(value), () => [])',
+  ),
+  one(
+    'view: every property is enumerable',
+    view,
+    'enumerable: field.enumerable !== false,',
+    'enumerable: true,',
+  ),
+  one('view: its target can be made non-extensible', view, '      preventExtensions: no,\n', ''),
+  one('view: a write to it lands', view, '      set: no,\n      defineProperty: no,\n', ''),
+  one(
+    'view: an Option is handed over as it is',
+    view,
+    '  if (Option.isSome(whole)) {\n',
+    '  if (effectOption(value) !== undefined) return value\n  if (Option.isSome(whole)) {\n',
+  ),
+  one(
+    'view: a value that holds itself is followed',
+    view,
+    "    if (walk.open.has(value)) return refuse(session, 'a value that holds itself')\n",
+    '',
+  ),
+  one(
+    'view: a record is viewed anew at each read',
+    view,
+    '  if (known !== undefined) return known\n  const part',
+    '  const part',
+  ),
+  one(
+    'view: a built-in is a proxy of itself',
+    view,
+    'whole: isStop(copy) ? Option.none() : Option.some(copy as object)',
+    'whole: Option.none()',
+  ),
+  one(
+    'an answer of an Opaque is taken as it is given',
+    'node.ts',
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    'run(held, foreign, evaluate)',
+  ),
+  one(
+    'a step takes the answer of an Opaque as it is given',
+    'ops/eval.ts',
+    `    return toLogicalValue(
+      node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+      'opaque',
+    )`,
+    '    return valueOf(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)))',
+  ),
+  one(
+    "rejection: the pair reader asks the caller's own policy",
+    'ops/rewritePolicy.ts',
+    'held.diagnose?.(op',
+    "Reflect.get(policy, 'diagnose')?.(op",
+  ),
+  one(
+    'foreign: a result is read outside the boundary of its call',
+    'ops/foreignCall.ts',
+    "      } catch (error) {\n        const refusal = Node.failed(op, error)\n        return Option.isSome(gave) ? unfit(gave.value, refusal) : faulty('threw', refusal)\n      }\n    }\n    return runAdmitted(frame, invoke)\n  })",
+    '      } catch (error) {\n        throw error\n      }\n    }\n    return runAdmitted(frame, invoke)\n  })',
+  ),
+  one(
+    'refusal: the input is admitted as it is',
+    'guardExplain.ts',
+    '      const failed = throughView(inputRead.value, walk, view =>',
+    '      const failed = Option.flatMap(Option.some(inputRead.value), view =>',
+  ),
+  one(
+    'refusal: the supplied values are admitted as they are',
+    'guardExplain.ts',
+    'throughView(suppliedRead.value, walk, view => admittedBy(accepts, view)) !== true',
+    'admittedBy(accepts, suppliedRead.value) !== true',
+  ),
+]

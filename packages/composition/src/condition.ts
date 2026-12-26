@@ -121,9 +121,4 @@ export const holds = (
 }
 
 /** Conditions to store: `Composition.when.eq('audience', 'member')`. */
-export const when = {
-  eq: (key: string, value: string | number | boolean): Condition => ({ eq: [key, value] }),
-  isNull: (key: string): Condition => ({ isNull: key }),
-  isNotNull: (key: string): Condition => ({ isNotNull: key }),
-  contains: (key: string, text: string): Condition => ({ contains: [key, text] }),
-}
+export * as when from './whenMembers.js'

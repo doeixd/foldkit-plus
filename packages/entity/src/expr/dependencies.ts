@@ -4,10 +4,16 @@
  * leaves, the inputs, the operations a reader must run, the operators it
  * calls, and each place it reaches another row.
  */
-import { Match, Option } from 'effect'
-import { Node } from 'metakit'
-import { isExpr } from 'metakit/build'
+import { Match, Option, type SchemaAST } from 'effect'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import { isExpr, nodeOf } from '@doeixd/metakit/build'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Opt from '@doeixd/metakit/opt'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
 import type { AnyEntity } from '../index.js'
+import { isMade, notMadeHere } from '../made.js'
 import type { OperatorDescriptor } from './operator.js'
 import type { OperatorTable } from './table.js'
 import {
@@ -125,23 +131,23 @@ export interface QueryDependencies extends Dependencies {
 export type Walked = AnyExpr | Ordering
 
 /** The operations metakit's own calls stand for, where no origin says more. */
-const operationOf: { readonly [id: string]: Operation } = {
-  'eq.equals': 'eq',
-  'eq.among': 'in',
-  'null.isNull': 'isNull',
-  'bool.and': 'and',
-  'bool.or': 'or',
-  'bool.not': 'not',
-  'str.contains': 'contains',
-  'ord.lt': 'compare',
-  'ord.lte': 'compare',
-  'ord.gt': 'compare',
-  'ord.gte': 'compare',
-  'str.lt': 'compare',
-  'str.lte': 'compare',
-  'str.gt': 'compare',
-  'str.gte': 'compare',
-}
+const operationOf: ReadonlyMap<Node.AnyOp, Operation> = new Map<Node.AnyOp, Operation>([
+  [Eq.equalsOp, 'eq'],
+  [Eq.amongOp, 'in'],
+  [Opt.isNullOp, 'isNull'],
+  [Bool.andOp, 'and'],
+  [Bool.orOp, 'or'],
+  [Bool.notOp, 'not'],
+  [Str.containsOp, 'contains'],
+  [Ord.ltOp, 'compare'],
+  [Ord.lteOp, 'compare'],
+  [Ord.gtOp, 'compare'],
+  [Ord.gteOp, 'compare'],
+  [Str.ltOp, 'compare'],
+  [Str.lteOp, 'compare'],
+  [Str.gtOp, 'compare'],
+  [Str.gteOp, 'compare'],
+])
 
 /** Each node a node is made of, by its structure. */
 export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
@@ -160,16 +166,14 @@ export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
   })
 
 /** The nodes an entry of an ordering, or an expression, is read through. */
-export const nodesOf = (walked: Walked): ReadonlyArray<Node.Node> =>
-  isExpr(walked)
-    ? [walked.node]
-    : Match.valueTags(walked as Ordering, {
-        Term: ({ expr }) => [expr.node],
-        Chosen: ({ sort, choices }) => [
-          sort.node,
-          ...Object.values(choices).map(choice => choice.node),
-        ],
-      })
+export const nodesOf = (walked: Walked): ReadonlyArray<Node.Node> => {
+  if (isExpr(walked)) return [walked.node]
+  if (isMade('term', walked)) return [walked.expr.node]
+  if (isMade('chosen', walked)) {
+    return [walked.sort.node, ...Object.values(walked.choices).map(choice => choice.node)]
+  }
+  throw notMadeHere('a reader', 'an expression or an order term')
+}
 
 /** A reach as `dependenciesOf` reports it, from its node's origin. */
 const reachOf = (node: Node.Node, origin: Origin): Option.Option<Reach> =>
@@ -196,7 +200,8 @@ interface Found {
   /** By owner identity, then key: two Entities sharing a name are two entries. */
   readonly fields: Map<symbol, Map<string, FieldDependency>>
   readonly order: Array<FieldDependency>
-  readonly inputs: Set<string>
+  /** By key, each encoded form it is read as: two inputs of one key may declare two. */
+  readonly inputs: Map<string, Set<SchemaAST.AST>>
   readonly next: Map<symbol, Map<string, FieldDependency>>
   readonly nextOrder: Array<FieldDependency>
   readonly operations: Set<Operation>
@@ -216,6 +221,12 @@ const addField = (
     byKey.set(field.key, read)
     order.push(read)
   }
+}
+
+const addInput = (found: Found, key: string, asts: Iterable<SchemaAST.AST>) => {
+  const forms = found.inputs.get(key) ?? new Set<SchemaAST.AST>()
+  found.inputs.set(key, forms)
+  for (const ast of asts) forms.add(ast)
 }
 
 /**
@@ -252,8 +263,8 @@ const walk = (node: Node.Node, found: Found): void => {
         // The filter's fields are the pointing row's, so they stay out of `fields`;
         // what else it needs is this expression's need too.
         Option.map(origin.where, where => {
-          const inner = dependenciesOf(exprOf(where))
-          inner.inputs.forEach(key => found.inputs.add(key))
+          const inner = foundIn([exprOf(where)])
+          inner.inputs.forEach((asts, key) => addInput(found, key, asts))
           inner.operations.forEach(operation => found.operations.add(operation))
           inner.operators.forEach(operator => found.operators.add(operator))
         })
@@ -285,28 +296,23 @@ const walk = (node: Node.Node, found: Found): void => {
   }
   if (Node.$is('Path')(node)) {
     const [slice, key] = node.segments
-    if (slice === 'input' && key !== undefined) found.inputs.add(key)
+    if (slice === 'input' && key !== undefined) addInput(found, key, Option.toArray(node.ast))
     if (slice === 'now') found.operations.add('now')
     return
   }
   if (Node.$is('Call')(node)) {
-    const operation = operationOf[node.op.id]
+    const operation = operationOf.get(node.op)
     if (operation !== undefined) found.operations.add(operation)
   }
   for (const child of childrenOf(node)) walk(child, found)
 }
 
-/**
- * What expressions (and ordering entries) read and use, for the planner and
- * for a reader deciding whether it can run them at all. Distinct entries only,
- * in the order first seen, so the answer is stable enough to assert on.
- */
-export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies => {
+const foundIn = (walked: ReadonlyArray<Walked>): Found => {
   const found: Found = {
     seen: new Set(),
     fields: new Map(),
     order: [],
-    inputs: new Set(),
+    inputs: new Map(),
     next: new Map(),
     nextOrder: [],
     operations: new Set(),
@@ -314,14 +320,105 @@ export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies =
     reaches: [],
   }
   for (const each of walked) for (const node of nodesOf(each)) walk(node, found)
+  return found
+}
+
+/** Each input these read, by key, with the encoded forms it is read as. */
+export const inputForms = (
+  ...walked: ReadonlyArray<Walked>
+): ReadonlyMap<string, ReadonlyArray<SchemaAST.AST>> =>
+  new Map([...foundIn(walked).inputs].map(([key, asts]) => [key, [...asts]]))
+
+/**
+ * What expressions (and ordering entries) read and use, for the planner and
+ * for a reader deciding whether it can run them at all. Distinct entries only,
+ * in the order first seen, so the answer is stable enough to assert on.
+ */
+export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies => {
+  const found = foundIn(walked)
   return {
     fields: found.order,
     next: found.nextOrder,
-    inputs: [...found.inputs],
+    inputs: [...found.inputs.keys()],
     operations: [...found.operations],
     operators: [...found.operators],
     reaches: found.reaches,
   }
+}
+
+/**
+ * A member a query's answer tells of, whether or not the query shows it: the
+ * order of the rows compares it, and which rows are there says how it answers
+ * the filter.
+ */
+export interface AskedMember {
+  /** The Entity whose member it is, by name. */
+  readonly entity: string
+  readonly key: string
+  readonly owner: { readonly name: string; readonly token: symbol }
+  readonly by: 'Filter' | 'Order'
+  /** Whether it lies on a row the query reaches (a path, an exists), not on one it lists. */
+  readonly reached: boolean
+  /** Whether a filter compares it with what the asker sends: asked often enough, it tells the value. */
+  readonly chosen: boolean
+}
+
+type Read = Pick<FieldDependency, 'key' | 'owner'>
+
+/**
+ * Each member read on the way to, and on, a row reached: every relation a
+ * path or an exists follows, the field a path ends at, an exists' pointing
+ * relation and its filter.
+ */
+const readsOf = (reached: Reach): ReadonlyArray<Read> =>
+  Match.valueTags(reached, {
+    Path: ({ via, field }) => [...via, field],
+    ViewerPath: ({ via, field }) => [...via, field],
+    Exists: ({ via, relation, where }) => [
+      ...via,
+      relation,
+      ...Option.match(where, {
+        onNone: () => [],
+        onSome: body => {
+          const read = dependenciesOf(body)
+          return [...read.fields, ...read.reaches.flatMap(readsOf)]
+        },
+      }),
+    ],
+  })
+
+/** The parts that must each hold: a chain of `and` is its operands. */
+const conjuncts = (node: Node.Node): ReadonlyArray<Node.Node> =>
+  Node.$is('Call')(node) && node.op === Bool.andOp ? node.args.flatMap(conjuncts) : [node]
+
+/**
+ * Every member the answer to a query with these filters and this order tells
+ * of. An id is left out: a row's own is what the answer lists. The one reading
+ * of it: a server's refusal, a policy's check at startup and a cache's.
+ */
+export const askedMembers = (
+  where: ReadonlyArray<Predicate>,
+  orderBy: ReadonlyArray<Ordering>,
+): ReadonlyArray<AskedMember> => {
+  const told = (walked: Walked, by: AskedMember['by']): ReadonlyArray<AskedMember> => {
+    const { fields, reaches, inputs } = dependenciesOf(walked)
+    const chosen = by === 'Filter' && inputs.length > 0
+    const asked =
+      (reached: boolean) =>
+      ({ key, owner }: Read) => ({
+        entity: owner.name,
+        key,
+        owner,
+        by,
+        reached,
+        chosen,
+      })
+    return [...fields.map(asked(false)), ...reaches.flatMap(readsOf).map(asked(true))]
+  }
+  return [
+    ...where.flatMap(each => conjuncts(each.node)).flatMap(node => told(exprOf(node), 'Filter')),
+    ...orderBy.flatMap(each => told(each, 'Order')),
+  ].filter(({ key }) => key !== 'id')
 }
 
 /** Every field, field after a write, and input these nodes read, as keys to compare. */
@@ -405,7 +502,7 @@ const writtenChildren = (node: Node.Node): ReadonlyArray<Node.Node> => {
       Match.orElse((): ReadonlyArray<Node.Node> => []),
     )
   }
-  if (Node.$is('Call')(node) && (node.op.id === 'bool.and' || node.op.id === 'bool.or')) {
+  if (Node.$is('Call')(node) && (node.op === Bool.andOp || node.op === Bool.orOp)) {
     const chain = (each: Node.Node): ReadonlyArray<Node.Node> =>
       Node.$is('Call')(each) && each.op === node.op && Option.isNone(originOf(each))
         ? each.args.flatMap(chain)
@@ -441,22 +538,28 @@ export const missingFrom = (
   read.filter(operator => Option.isNone(operator.definedAs) && !operators.has(operator)).map(name)
 
 /**
- * Whether a constant written in these expressions is one no two backends
- * agree on, text holding a NUL or NaN, or a list holding one: SQL refuses
- * such a parameter wherever it compiles, so a reader refuses the run, not one
- * row.
+ * Whether `value` is one no two backends agree on: text holding a NUL, a
+ * number that is not finite, or a list holding one. SQL refuses each wherever
+ * it compiles, so every reader refuses it, asked as one: a constant, an
+ * input, a field of a guard's principal.
+ */
+export const isUnportable = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? value.includes(String.fromCharCode(0))
+    : typeof value === 'number'
+      ? !Number.isFinite(value)
+      : Array.isArray(value) && value.some(isUnportable)
+
+/**
+ * Whether a constant written in these expressions is unportable
+ * (`isUnportable`): a reader then refuses the run, not one row.
  */
 export const givesUnportable = (...walked: ReadonlyArray<Walked>): boolean => {
   const seen = new Set<Node.Node>()
-  const nul = (value: unknown) =>
-    (typeof value === 'string' && value.includes(String.fromCharCode(0))) ||
-    (typeof value === 'number' && Number.isNaN(value))
   const visit = (node: Node.Node): boolean => {
     if (seen.has(node)) return false
     seen.add(node)
-    if (Node.$is('Lit')(node)) {
-      return Array.isArray(node.value) ? node.value.some(nul) : nul(node.value)
-    }
+    if (Node.$is('Lit')(node)) return isUnportable(node.value)
     return childrenOf(node).some(visit)
   }
   return walked.some(each => nodesOf(each).some(visit))

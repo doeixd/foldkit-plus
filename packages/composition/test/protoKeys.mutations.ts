@@ -3,7 +3,7 @@
  * `pnpm mutate packages/composition/test/protoKeys.mutations.ts` checks that a
  * test fails for every one.
  */
-const struct = '../../surface/src/index.ts'
+const struct = '../../surface/src/core.ts'
 
 export default [
   {
@@ -33,7 +33,7 @@ export default [
     name: 'a Surface Block page collects its reads in a plain object',
     edits: [
       {
-        file: '../src/surface/index.ts',
+        file: '../src/surface/core.ts',
         find: '    const entries: Record<string, Projection<Root, unknown>> = Object.create(null)',
         replace: '    const entries: Record<string, Projection<Root, unknown>> = {}',
       },
@@ -44,7 +44,7 @@ export default [
     name: 'a Query Block page collects its reads in a plain object',
     edits: [
       {
-        file: '../src/remote/index.ts',
+        file: '../src/remote/core.ts',
         find: '    const entries: Record<string, Projection<AppModel, RemoteData<unknown>>> = Object.create(null)',
         replace:
           '    const entries: Record<string, Projection<AppModel, RemoteData<unknown>>> = {}',
@@ -56,7 +56,7 @@ export default [
     name: 'a drawn node reads its data through the record’s prototype',
     edits: [
       {
-        file: '../src/foldkit/index.ts',
+        file: '../src/foldkit/core.ts',
         find: '      options.data !== undefined && Object.hasOwn(options.data, id) ? options.data[id] : undefined,',
         replace: '      options.data?.[id],',
       },
@@ -68,7 +68,7 @@ export default [
     name: 'a Region’s children are counted through the prototype',
     edits: [
       {
-        file: '../src/foldkit/index.ts',
+        file: '../src/foldkit/core.ts',
         find: 'const count = (own(node.regions, name) ?? []).length',
         replace: 'const count = (node.regions[name] ?? []).length',
       },
@@ -79,7 +79,7 @@ export default [
     name: 'a Region’s children are drawn through the prototype',
     edits: [
       {
-        file: '../src/foldkit/index.ts',
+        file: '../src/foldkit/core.ts',
         find: '(own(node.regions, name) ?? []).map(draw)',
         replace: '(node.regions[name] ?? []).map(draw)',
       },
@@ -90,7 +90,7 @@ export default [
     name: 'a look reads a node’s choice through the prototype',
     edits: [
       {
-        file: '../src/appearance/index.ts',
+        file: '../src/appearance/core.ts',
         find: 'own(appearance, axis) ?? def?.defaults?.[axis]',
         replace: 'appearance[axis] ?? def?.defaults?.[axis]',
       },

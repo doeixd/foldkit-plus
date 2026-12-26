@@ -2,11 +2,11 @@
  * `foldkit-agent/metakit`: a metakit Machine's transitions as capabilities,
  * their schema, availability and refusals all read from the transition.
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Expr, Num, Transition } from 'metakit'
-import { Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Expr, Num, Transition } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 import { describe, expect, it } from 'vitest'
 import { Agent } from '../src/index.js'
 import { machineTools } from '../src/metakit.js'
@@ -16,6 +16,7 @@ import {
   type Caller,
   Message,
   type Model,
+  Usd,
   auditWindow,
   update,
 } from './bankApp.js'
@@ -41,7 +42,7 @@ const definition = BankAgent.make({
   }),
 })
 
-const usd = (cents: number) => Money.minor('USD', cents)
+const usd = (cents: number) => Money.minor(Usd, cents)
 
 const bank = (account: Account, caller: Caller = { canPay: true }) => {
   let model: Model = { account }
@@ -140,6 +141,14 @@ describe('the parameter schema', () => {
       required: [],
       additionalProperties: false,
     })
+  })
+
+  it('and refuses a call of it that brings a field', async () => {
+    const app = bank(open)
+    expect(Result.isFailure(await app.call('freeze', { extra: 1 }))).toBe(true)
+    expect(Result.isFailure(await app.call('freeze', []))).toBe(true)
+    expect(app.dispatched).toEqual([])
+    expect(Result.isSuccess(await app.call('freeze', {}))).toBe(true)
   })
 })
 
@@ -263,9 +272,11 @@ describe('calling a tool', () => {
 
 it('refuses at definition a transition with no input Schema', () => {
   const Freeze = AccountMachine.transitions.Freeze
+  const noInput: typeof Freeze.inputSchema = Option.none()
   const Bare = Machine.make({
     state: Account,
-    transitions: { Freeze: { ...Freeze, inputSchema: Option.none() } },
+    // A transition assembled from its parts may declare no input Schema; `Transition.make` always does.
+    transitions: { Freeze: Transition.assemble({ ...Freeze, inputSchema: noInput }) },
   })
   expect(() =>
     machineTools({ agent: BankAgent, machine: Bare, state: model => model.account }),

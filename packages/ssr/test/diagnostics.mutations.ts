@@ -3,7 +3,7 @@
  * `pnpm mutate packages/ssr/test/diagnostics.mutations.ts`.
  */
 const client = '../src/client.ts'
-const server = '../src/index.ts'
+const server = '../src/ssr.ts'
 const shared = '../src/shared.ts'
 const diagnostics = '../src/diagnostics.ts'
 

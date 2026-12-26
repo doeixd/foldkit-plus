@@ -16,6 +16,11 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'the race always gives both sides the same turns',
+    edits: [{ file: './restrict.test.ts', find: '(seed / 2 ** 31) * 6', replace: '0' }],
+    tests,
+  },
   edit(
     'the delete statement ignores pointers',
     index,
@@ -31,8 +36,8 @@ export default [
   edit(
     'a restricted miss reads as gone',
     index,
-    'refusing.length === 0 &&\n          restricted.length === 0',
-    'refusing.length === 0',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || restricted.length > 0) return DeleteOutcome.Absent()',
   ),
   edit('bind restricts nothing', bind, '      restricts,\n', '      restricts: [],\n'),
   edit(

@@ -2,6 +2,16 @@
 
 This file is the core every agent must know. Area-specific hazards live in `docs/agents/`: read the file for your area before you change code there (see "Traps: read before you change code").
 
+## Where the project is going
+
+Read [`docs/direction.md`](./docs/direction.md) before planning any work. Upstream Foldkit has stopped and become Effect UI; this project takes its own route in three stages, each the foundation of the next:
+
+1. **MetaKit** (`packages/metakit`): a toolkit for building correct, declarative DSLs (small typed languages) in TypeScript and Effect. Its whole plan is [`docs/design/metakit-PLAN.md`](./docs/design/metakit-PLAN.md).
+2. **A successor to Foldkit and Effect UI**, with its own runtime on MetaKit and Effect: checked transitions, best-in-class performance, resumability, incremental view maintenance, sync, and TypeScript that infers well. The design on record is issue #612.
+3. **Foldkit Plus rebuilt on the successor.**
+
+Find which stage a task belongs to and read that stage's plan. Do not add public surface for a later stage while an earlier stage's gate is open (`docs/direction.md`, "The order"). The MetaKit plan also says how decisions are recorded and made (§9.1), who builds what (§8.0), and that a defined thing is referred to by typed reference, never by a magic string (rule 22).
+
 ## Repository
 
 - Workspace: pnpm, `packages/*` and `examples/*`.
@@ -30,8 +40,9 @@ Several sessions share one worktree, one index and one branch.
 - **No worktrees and no branches unless the maintainer says so. Ask first and wait for the answer.** Work in the one checked-out tree on its branch. Never create a worktree, a second checkout, a new branch (local or remote) or a remote environment on your own judgment, and never put one in a brief as a default.
 - **Stage and commit in one command, with explicit paths:** `git add <new files> && git commit -m "…" -- <paths>`. Flags go before `--`; new files need `git add` first (a pathspec commit skips untracked files); name both sides of a rename.
 - **Diff your paths right before the commit** (`git diff -- <paths>` in the same command): another session's hunk may have arrived. A pathspec commit takes the working tree, not the index.
+- **Every commit passes `pnpm rules`, judged on its own tree:** the pre-commit hook runs the checks in a copy of the tree being committed (its files staged, everything else at HEAD), so another session's uncommitted work cannot fail it and a failure is the commit's to fix; committing past the gate is never needed. The commit-msg hook wants a `Class:` or `Slip:` line on a `fix`. A commit through `commit-tree` runs no hook, so run `GIT_INDEX_FILE=<its index> pnpm rules --staged --message "<message>"` by hand first. Never `--no-verify`.
 - **After the commit read `git show --stat HEAD`** for strays, and push.
-- **Committing only your hunks of a shared file:** use the temporary-index recipe in `docs/agents/traps-tooling-git.md` ("Committing through a temporary index"): capture `OLD` once, build from it, `commit-tree -S`, check `git diff --stat $OLD <new>`.
+- **Committing only your hunks of a shared file:** use the temporary-index recipe in `docs/agents/traps-tooling-git.md` ("Committing through a temporary index"): capture `OLD` once, build from it, `commit-tree` (without `-S`: this machine has no signing key), check `git diff --stat $OLD <new>`.
 - **Never:** `git stash`, `git checkout -- <file>` (copy the file aside instead), a bare `git reset`, `git add -A` or `git add .`, `git add -N`, force pushes, or linking a second tree into this one's `node_modules`.
 - Re-check `git status` at the start of a bout and after anything surprising (an edit whose old text matches twice, a file that already holds the change): the tree moved.
 - Never commit secrets (`.env`, credentials). Never persist `TYPESAFE_API_KEY`.
@@ -44,9 +55,30 @@ Usage costs the maintainer money. Pick the cheapest model that can do the job we
 - **Sonnet** for ordinary implementation and investigation: a feature inside one package with a clear design; a test or a budget; a bug hunt with a reproduction; a bundle or layout investigation; a refresh of a skill reference.
 - **The default (most capable) model** for: deciding a published API's shape; security-sensitive code (authorization, identity, the wire, CSRF, caching across principals); changes spanning several packages' contracts; design notes; independent reviews.
 
-A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues.
+A low-stakes subagent still follows every rule here. Its brief carries the git rules (shared worktree, explicit-path commits, the temp-index recipe, the never list), the checks to run, and what it must not touch. Subagents push and report; they do not wait for or run CI. The coordinating session checks CI and closes issues. A subagent that commits runs its gating check in the commit's own command (`pnpm typecheck:fast <project> && … && git commit …`) and quotes the check's last lines in its report; a report without them is an unchecked commit, and the coordinator runs the check.
 
 Run subagents in parallel only on disjoint files, and say in each brief what the others are editing. Never let two of them run Wrangler (or anything that refreshes the Cloudflare login) at once.
+
+### What a delegated judgement aims for
+
+When a decision goes to Fable or to another model (an API's shape, a design note, a row of a plan's decision register, a review of a design), the brief says what "best" means here. Put these in it:
+
+- **Aim for the best design, not the smallest change.** The project has no users to keep whole and is looking for the best design it can reach. A breaking change, a settled decision reconsidered, or a refactor across many packages is an acceptable price for a better result. Do not shrink an answer to fit the code as it stands, and do not offer a compromise because the right design is a lot of work: give the right design, and say what it breaks, what it moves and roughly how large the change is, so the work can be scheduled.
+- **What better means:**
+  - **Powerful and capable:** it does more, and makes more things possible, with fewer concepts.
+  - **Elegant:** one idea explains it. Special cases, flags and a second way to do the same thing are signs the idea is not found yet.
+  - **Synergistic:** it composes with what the project already has and makes those parts more useful (a rule written once is read by evaluation, SQL, the prover and a form). It is designed with the rest of the project in view, not as a feature beside it.
+  - **Flexible:** it bends to uses nobody has written yet, by being made of small parts that combine, not by options.
+  - **Functional:** values and pure functions; effects at the edge, as typed Effects; data that can be read as well as run.
+  - **Great types, inference and DX:** a call site infers with no annotation and no cast, a mistake is an error on the line it was made, things are referred to by typed reference, and the smallest example is small.
+  - **At home in Effect:** it uses Effect's Schema, traits, Layers, data types and conventions wherever their meaning is ours, so Effect code and ours work together with no adapter, and it says exactly where our meaning parts from Effect's and why.
+- **Correct by construction before checked.** A wrong state that cannot be built (a type only the check returns, a descriptor only a Schema makes, a concept as one table every reader reads, one pipeline instead of a copy per reader) beats a test that finds it afterwards. Reach for a check only where construction cannot say it (MetaKit plan, row 293).
+- **One representation, closed algebra, hostile-JS boundary (row 298).** Never bolt a parallel field beside an old representation so existing transforms drop it; transforms preserve obligations through one closed module (no ad-hoc `{ ...def }` reassembly). Treat any downstream workaround (referee exception, operator runtime-shape read, executable wire metadata) as a misplaced boundary and fix the boundary. Never rely on a TypeScript static brand as runtime security: snapshot untrusted/caller input once at ingress (rule 35) and reject non-plain objects before Schema coercion. Before coding any new representation, boundary, codec or reader, run a cross-family adversarial design review (Codex) testing forgery/JS hostility, transform composition, seam duplication (0 new *own copy* cells), and wire surface.
+- **State the seams.** Name every concept the design touches and every reader that gives it meaning (`packages/metakit/docs/seams.md`), how each stays the same as the one kernel answer, and the test that holds their agreement (MetaKit plan, rule 47). A design whose concept would be implemented twice is not finished.
+- **A better design is a reason to reopen a decision.** A recorded decision is not reopened by restating an option it already rejected for the reason it rejected it. It is reopened when a design is shown to be better by these measures; the record then says what changed and what the old decision got wrong.
+- **Boldness is not licence.** A larger change is checked harder: read the source and probe before building on a claim, keep every guarantee the old design gave or say which one goes and why, and hold the result to the same tests, mutations and reviews. The order of the stages (`docs/direction.md`) says when a thing is built; this section says what is built.
+
+The same applies to the coordinating session's own decisions.
 
 ### A brief that does not make its agent wait
 
@@ -55,13 +87,15 @@ On 2026-11-18 the agents of one long effort spent most of their time waiting on 
 - **Name the inner loop, and keep it to what the change can break.** While building: the one project's typecheck and the one test file. Not `typecheck:force`, not a package's whole suite, not the site's prerender test. Say which files; an agent left to choose runs everything.
 - **The whole check list and the review run once per piece of work, at its end** (format, the lint scripts, `mutate:check`, the docs check, the diff review). A commit inside the piece needs the project to compile and its own test green.
 - **CI is the verdict on everything else.** An agent pushes and goes on; it does not run locally what CI runs in parallel (wide suites, bundle budgets it did not move, `pack:check`, e2e of examples it did not touch). The coordinator reads CI. Ask for a local run of a slow check only where the change is its subject.
-- **A fast typecheck is for looking, `tsc` is for deciding.** `pnpm typecheck:fast [project…]` runs `tsrs` (Cloudflare's Rust port, experimental): `packages/mixins-ui` in 25s against 64s. With no argument it checks the projects the working tree changed. It follows TypeScript 7.1 and so reports what `tsc` 7.0.2 does not (it names the known files). A commit is gated on `tsc -b <project>`.
+- **The fast typecheck gates commits; CI's `tsc` is the verdict.** `pnpm typecheck:fast [project…]` runs `tsrs` (Cloudflare's Rust port, pinned in `scripts/typecheck-fast.mjs`): `packages/metakit` in about 6s, where `tsc -b` takes minutes and about 5.6 GB. With no argument it checks the projects the working tree changed. A commit is gated on `pnpm typecheck:fast <project…>` (the maintainer's decision, 2026-12-06). It follows TypeScript 7.1 and so reports what `tsc` 7.0.2 does not: each such error is listed by file, code and message in the script (`KNOWN`), printed and let through; any other fails, and so does a listed one that is gone. Agents do not run `tsc` locally at all (the maintainer, 2026-12-06: "Use tsc rs! Not regular tsc"): a full `tsc -b` costs gigabytes and got background work killed. CI runs `typecheck:force` with `tsc` and is the verdict on what tsrs and `tsc` disagree about, declaration emit included; read CI after a push.
 - **Mutations in one run.** Give the agent the spec, or several names (`pnpm mutate <spec> --only "a" --only "b"`), never a run per name: each is a cold start.
 - **Skip what did not change.** `pnpm lint:cached` runs the repo-wide checks (paths, icons, tags, rtl, writes, mutate, docs, format) and skips each whose inputs match its last pass. `pnpm check:changed --dry` prints which projects and unit tests the working tree's changes reach; in a tree holding several agents' changes pass it your own files' projects rather than running it bare.
 - **One agent looks, the builders build.** Screenshots at four sizes and the Jev review, done by every builder for every widget, were most of the waiting. Builders write the browser test of what they claim; one review agent at the end of a batch takes the screenshots and runs Jev over the batch's diff. Ask a builder for screenshots only when the task is the look.
 - **Size the checks to the risk.** A docs or example change needs its snippet compiled and nothing else. A published API change needs the type tests and Jev. Do not paste one maximal check list into every brief.
 - **Let it work while a command runs.** Where memory allows, run a long command in the background and write the next piece; say so in the brief, and say when the machine is too full for it (then: one heavy command at a time, in the foreground).
+- **Wait on a command that returns, never on a notification.** On 2026-11-30 background agents sat for hours on a monitor event that never came. Check a background task with a command that returns (its exit, the file it writes, `gh run view`) at a time you set, and say in the brief what to do when the check finds nothing: report and stop. The coordinator treats its agents the same way: one silent past its expected time gets a status check, not more waiting.
 - **No worktrees and no branches** (see "Git in the shared tree"): never a default in a brief.
+- **Keep the whole plan moving, not one corner of it.** In December 2026 a soundness loop and audit cleanups took every agent for two days while the rest of the plan stood still, and the plan's state table went ten days stale. The priority work runs in one lane, and the plan's other lanes ("What is next" in the stage's plan) run beside it on other files. Cleanups found along the way are folded into the lane that owns those files, not given agents of their own. Before choosing the next work, read each workstream's and item's latest status note, not the plan's summary.
 
 ## Reviewing a bout of work
 
@@ -69,16 +103,37 @@ When re-reading the bout's diff, check each of these deliberately:
 
 - **Logic and correctness.** Does it do what the message claims? Trace the real control flow, not the intended one.
 - **Edge cases.** Empty, missing, duplicate, already-aborted, out-of-order, called-twice, called-after-dispose.
-- **Synergy with existing features.** Does it compose with what is already here, or bolt on a second way to do the same thing?
-- **Types and TypeScript DX.** No accidental `any` (especially from `Parameters<>` on intersections or circular conditionals). Errors land at the mistake and read clearly. Inference works at the call site without annotation ceremony.
+- **Seams.** For each concept the change gives meaning to (absence, read forms, equality, the domain, a step's stages, refusal, printing), which other readers give it meaning too? Look it up in `packages/metakit/docs/seams.md` and search `src`: each must import the one kernel answer or refuse by name. A second copy is a defect (MetaKit plan, rules 32 and 47).
+- **Synergy with existing features.** Does it compose with what is already here, or bolt on a second way to do the same thing? Pass its outputs to the APIs that take them, and theirs to it, with no annotation.
+- **Types and TypeScript DX.** No accidental `any` (especially from `Parameters<>` on intersections or circular conditionals). Errors land at the mistake and read clearly. Inference works at the call site without annotation ceremony. A parameter that takes another API's generic type takes it the way that API's constructors produce it (its type parameters added since included), and an input checked against a type the call already inferred is `NoInfer`.
 - **Comments.** Explain why, not what; delete any that restate the code. Doc comments on public API, none on the obvious.
 - **Tests.** They must be able to fail (see "Tests").
 - **Security hardening.** Untrusted input crosses a validation boundary before anything else; capability and authorization checks cannot be skipped; failures do not leak internals.
 - **Performance.** Work done once at definition time rather than per call; no accidental O(n) lookups or repeated derivation in a hot path.
+- **Design.** Is the feature designed well? Compose well? Flexible? Tame Complexity? Informed by theory?
 
 Fix what the review finds in a follow-up commit rather than letting it sit.
 
 AFTER EVERY BOUT OF WORK, DOUBLE CHECK AND REVIEW!!!
+
+## Fixing a finding
+
+A finding (from a review, a test, a cold build or a user) is a symptom of a class until you have shown it is a one-off slip. On 2026-12-16 thirteen cold builds of MetaKit found about 75 issues; twelve of the fixes turned out to be the same three faults met by different builds, and six of the fixes went green by silencing the guard that was reporting the fault (MetaKit's row 270).
+
+- **Remove the class, not the instance** (the maintainer, 2026-12-19: "we shouldn't just address one, we should try to eliminate entire class of issues"). A fix is done when the class cannot recur, not when the reported case passes. In order of preference: make the bad state unrepresentable (a type only the check returns, a descriptor only a Schema makes); give the concept one answer every reader reads (a kernel, a table, one pipeline); and only then a guard that fails on every instance of the class (a generated test, a census, a seam-map cell). A fix report states the class, every instance its search found, which of the three it used and why not a stronger one, and what is left; a report without them is sent back. Speed is not the measure.
+- **Name the class first.** Which rule, design decision or known cause does it fall under? Put the finding's shape into that class's census, shared fixture table or generated test so it fails, then fix the instance. If it falls under none, say "slip" in the commit, or raise it as a design question. Before closing, name the other places the same fault could live (the other consumers of the type, the other readers of the form, the sibling APIs) and check them.
+- **A guard is not something to get past.** Never reach green by raising a count, budget or ceiling; widening a type to `any` or `unknown`; adding a cast; copying a helper into a second module to keep it off a page; carrying a fact on a symbol or writing it onto an object you do not own to satisfy a no-hidden-state check; or adding a second code path beside the one that existed. Each of those is the guard reporting a design problem. Stop, report the guard and what it blocked, and fix the design it points to (a leaf module for a shared helper, one funnel for a copied concept). A green check reached that way is not done.
+- **Test where features meet.** Single-feature fixtures with flat structs and simple keys miss most real bugs. Pass one API's output into the next with no annotation and an inline literal input, under the repository's strictest compiler options; compose features (composite keys with incremental views, redaction with migration, records through combinators, the library's own domain types in every reader). A value the type accepts and the runtime then refuses is as serious as a wrong answer, because only a user finds it.
+- **Briefs carry this.** A brief for a fix names the finding's class, the table or census its shape goes into, and the guards its files sit behind, and says: "a guard that blocks this fix stops you; report it." The coordinator reads a fix's diff for the forms above before trusting its green checks.
+
+## Traits review and preference capture
+
+This repository uses [Traits](./traits.ts) (`derive_trait` and `check_traits` MCP tools, backed by TypeSafe `jev-latest` with `TypeSafe-Danger-Zone-Long-Context: true` and `.agents/traits/*.md`) to enforce durable semantic coding rules alongside `pnpm rules` (deterministic structural checks) and `jev-pref` (published-API diff gate). Skill instructions live in [`.agents/skills/traits/SKILL.md`](./.agents/skills/traits/SKILL.md) (Antigravity/Codex) and [`.claude/skills/traits/SKILL.md`](./.claude/skills/traits/SKILL.md) (Claude Code).
+
+- **When to run `check_traits`:** after generating or editing TypeScript files, after authoring or revising TLA+ specs/configs (`packages/*/test/tla/**/*.tla`, `packages/*/test/tla/**/*.cfg`), TLA conformance/oracle tests, or design/decision/review/workstream docs (`docs/design/*-DESIGN.md`, `docs/design/**/decisions/*.md`, `docs/design/**/probes/*.md`, `docs/design/**/workstreams/**/*.md`, `packages/*/README.md`, `skills/**/*.md`), and before committing (omit `traitNames` before commit/PR to assess all traits against the changed files). Scope `include` to the task's modified files; never run an unrequested whole-repository audit.
+- **Handling findings:** inspect every reported violation against the trait's `applicability` and surrounding code before editing. Fix confirmed applicable violations with minimal behavior-preserving changes, re-run `check_traits` on corrected files, and run relevant verification. Never weaken a trait or add `// traits-ignore-file <exact-trait-name>: <reason>` merely to silence a finding (ask before adding a file exception).
+- **When to call `derive_trait`:** whenever the user corrects an approach, expresses a reusable coding preference, approves an alternative idiom, or asks to remember a convention. Call `derive_trait` with `approved` unset first; on `ApprovalRequired`, present the full proposal interactively for Save / Revise / Skip and retry with `approved: true` only for the exact approved proposal.
+- **How Traits complements `jev-pref` and `pnpm rules`:** `check_traits` evaluates current file snapshots on disk (not git diffs, commit messages, or shell history). Deterministic structural censuses and commit/staged-tree gates belong in `pnpm rules` and git hooks; published-API diff review stays in `jev-pref.json`; durable semantic rules across TypeScript files and design/decision/review/plan artifacts live in `.agents/traits/*.md`.
 
 ## Jev preference review
 
@@ -145,7 +200,7 @@ Our documents are accurate and hard to read: they open with what a package is in
 
 - `SKILL.md` is the map (under about 150 lines); depth lives in `references/<family>.md`, one level deep.
 - A change that renames, removes or reshapes a public API, or changes what a package owns, updates the matching reference in the same change; a new package gets a row in the `SKILL.md` table. Bump `metadata.version` on release. Set a reference's first line (`Checked against <package> <version>, …`) to the current `package.json` versions only when you actually did that check.
-- Every snippet must compile: copy it with minimal fixtures into a temporary `*.test-d.ts` in a project mapping the package names (`examples/kitchen-sink`), run `pnpm exec tsc -b <project>`, prove the file is checked with a deliberate error, delete it. Import published names (`foldkit-remote`), never `../src`.
+- Every snippet must compile: copy it with minimal fixtures into a temporary `*.test-d.ts` in a project mapping the package names (`examples/kitchen-sink`), run `pnpm typecheck:fast <project>`, prove the file is checked with a deliberate error, delete it. Import published names (`foldkit-remote`), never `../src`.
 - "See also" links are absolute `https://github.com/doeixd/foldkit-plus/blob/main/...` URLs; only links between files inside the skill are relative.
 - Frontmatter: `name` matches the folder (lowercase, hyphens, at most 64 characters, no "claude" or "anthropic"); `description` at most 1,024 characters, third person, naming the packages and the words a user would say.
 

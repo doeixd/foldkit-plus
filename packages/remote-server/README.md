@@ -20,10 +20,10 @@ Workers, or a `MessagePort`.
 ## Install
 
 ```bash
-pnpm add foldkit-remote-server
+pnpm add foldkit-remote-server @doeixd/metakit
 ```
 
-`effect` is a peer dependency; `foldkit-remote` comes with the package.
+`effect` and `@doeixd/metakit` are peer dependencies; `foldkit-remote` comes with the package.
 [`foldkit-remote-drizzle`](../remote-drizzle) compiles Drizzle tables into
 Sources when your data lives in SQLite or Postgres.
 
@@ -110,6 +110,8 @@ Key rules enforced by every Entity Source:
 - `authorize` runs once per field across all rows; `filter` runs per record
   after `read` and may request extra fields (such as an owner ID) needed to
   decide visibility. Members removed by `filter` are settled as unavailable.
+  Its plan is `{ fields, apply, hides }`: what to read, the record as this
+  principal sees it, and the fields `apply` may drop or replace on some row.
   `foldkit-guard` builds `filter` rules from member guards.
 - A Source or Query Source may declare `visible` (from a Drizzle binding or
   `RemoteServer.memory`'s `readable`) so startup checks like
@@ -196,6 +198,40 @@ needs no hand-written Source: `RemoteServer.memory` runs its body with
 `evaluate`, and `foldkit-remote-drizzle` compiles it to SQL (see [Reference
 semantics](#reference-semantics-evaluate-and-the-conformance-suite)).
 
+### What an order or a filter tells
+
+A list tells its reader more than its rows show. Ordered by `cost`, it says
+whose cost is lower; filtered by `cost < input.max` and asked twenty times, it
+says what each cost is. So a query with a body is held to the members it orders
+by, and to those it compares with its input:
+
+- **One you do not serve** makes `RemoteServer.make` throw, naming the query and
+  the member.
+- **One some callers may not read** (`authorize`, or a `filter` that may hide
+  it) makes the query fail as `Forbidden` for them, before any row is read. For
+  an order chosen by the input, only the chosen one counts.
+- **A filter that compares nothing the caller sends** stays allowed over a
+  member you do not serve: a tenant, a deleted flag.
+
+If telling it is what you mean, name the member where you serve the query:
+`RemoteServer.query(Cheapest, run, { discloses: [Part.fields.cost] })`. A
+member named there that the query neither orders nor filters by is refused. Your
+`run` must then keep its value out of the cursors it gives; the source
+`foldkit-remote-drizzle` makes does.
+
+A query without a body (`Query.make`) says nothing of what your `run` orders
+by, so it is not checked. Give its source `asks: RemoteServer.queryAsks(query, {
+order })` to have it checked.
+
+A relation that lists rows is in an order too, whole or by the page. An entity
+source says what orders each one in `asks`, made by
+`RemoteServer.relationAsks(Maker, { parts: [...] })`; the sources
+`foldkit-remote-drizzle` makes read it from the binding's `orderBy`. `make`
+throws for a member you do not serve. A caller who may not read one is answered
+the rest of the row, and the relation is reported unread, as a field
+`authorize` denies is. The source's `discloses` says it is meant. A source that
+gives no `asks` is not checked.
+
 ## Mutations
 
 A Mutation Source changes server-owned state. It returns the protocol output
@@ -236,10 +272,12 @@ const RenameProjectSource = RemoteServer.mutation(
 The input is decoded before the Source runs and the output is encoded before it
 crosses the wire. The `entities` are cache patches of rows the caller may read:
 the answer carries your values, cut to what `authorize` and `filter` let the
-caller read of each row, and none for a row they may not read at all (a source
-with no `authorize`, `filter` or `visible` is answered as it is, with no read; if the read fails, none of
-that entity's patches is sent and an `AnswerUnread` is reported, and the write
-still succeeds). Live subscribers are told every patch and read each through
+caller read of each row, and none for a row they may not read at all. If that
+read fails, none of the entity's patches is sent, an `AnswerUnread` is reported,
+and the write still succeeds. A Source with no `authorize`, `filter` or
+`visible` needs no read: its rows are cut to the `fields` it serves. An Entity
+the server serves no Source for cannot be read, so the answer holds only the
+row's id and its revision. Live subscribers are told every patch and read each through
 their own rules. What a handler must tell a caller who may not read the row goes
 in `output`, which is its own Schema. A Source refuses with a value of the mutation's `Refusal`:
 `Effect.fail(RemoteServer.refuse(SetPrice, { _tag: 'Field', key: 'price', reason: 'too low' }))`.
@@ -364,8 +402,21 @@ through the whole path; what this package does with each part of a write:
   precondition.
 - **Invariants** (`Entity.invariant`) are the writer's to judge over the row
   the write would leave, refusing with `RemoteServer.invalid(message, rule,
-  path)`, sent as `Refusal.invalid`: the invariant's id and path, or none and
-  empty when the caller may not be told them.
+  path)`, sent as `Refusal.invalid`: the invariant's id and path. The server
+  sends them on only where every field the rule reads was given in the
+  caller's own input or is one the Entity's source shows them on every row
+  (`fields`, `authorize`, and not in the `hides` of its `filter`). Otherwise
+  the caller hears `The row would be invalid`, with no rule and an empty path,
+  so an Entity whose source serves few fields names few rules. The same goes
+  for a rule that reads another row, an id the write is not judged by, and a
+  message sent with neither rule nor path: name the fields it rests on as the
+  path, or your words are not sent.
+- **The Entity the write is declared on** is handed over as `entity`, and says
+  what each field accepts and which invariants hold. Judge by it, not by a
+  descriptor the writer was made with: a value moved, computed or stamped is
+  held to its field's Schema as one the input sets is. A writer that wraps
+  another passes its context on whole. TypeScript refuses one that drops
+  `entity`, and past the types this repository's writers refuse the write.
 - **Increments and computed assignments** reach the writer apart from its
   values (`increments`, each field's amount, encoded; `assignments`, each a
   `Computation`), to be applied in the statement that writes. One that
@@ -374,6 +425,21 @@ through the whole path; what this package does with each part of a write:
   as one result: an increment only of an integer, and a computed assignment
   only where the writer `commutes` it, unless the writer pins the row it read
   (`pins: true`, a guard with a revision).
+- **A computed field shows what it is computed from.** Whoever may read
+  `label` learns something of `secret` when a write computes `label` from it,
+  whether it copies it or only compares it inside an operator. So
+  `RemoteServer.make` refuses a write that computes a field it serves from one
+  it does not. If that is what you mean, name the field where you serve the
+  write: `RemoteServer.write(Relabel, writer, { discloses: [Part.fields.secret] })`.
+  A field named there that no computed field reads is refused, so the list stays
+  true. A field you serve to some callers only (`authorize`, or a `filter` that
+  may hide it) makes the write `Forbidden` to the others, decided from who asks
+  before any row is read. Whoever may read a field may copy it: the copy is then
+  read under the rules of the field it is in.
+- **Whether a write lands is visible.** A `when`, a guard, an invariant or an
+  `expect` over a field you do not serve still tells its caller one bit, by
+  accepting or refusing. No `discloses` is asked for it, and the refusal says
+  nothing more. Leave such a field out of a `when` if even that is too much.
 - **A rule over another row.** A writer that holds an update's or a delete's
   row to a `requires` (`RowRequirement`: bodies over the row, all or any of
   them) in its own statement refuses a row that fails it with `Forbidden`:
@@ -396,7 +462,7 @@ wrongly:
 | `EntityWriter` says | It | Needed by |
 | --- | --- | --- |
 | `preconditions: true` | checks `when` in the write statement | a write with a `when` |
-| `invariants: true` | judges the Entity's invariants | a write of an Entity with invariants |
+| `invariants(entity)` | gives the invariants it holds a write of `entity` to: the list its `update` and `insert` read | a write of an Entity with invariants, each of which must be in it |
 | `postconditions: true` | judges `ensures` beside invariants on `update` and `insert` | a write with `ensures` |
 | `increments: true` | adds `increments` in the write statement | a write with an increment |
 | `assignments: true` | computes `assignments` in the write statement | a write with a computed assignment |
@@ -1024,7 +1090,8 @@ mutation's own: `Conflict`, `Unmet`, `Invalid` naming the invariant, `Taken`.
 backend's `operators` runs its query bodies. `revision` names the field that
 holds the row's revision: every update then moves it on by one, whatever it
 `expect`s, and the answer carries it, so a client can tell its write landed
-right after the row it read.
+right after the row it read. An update that names that field itself is refused
+where it is served.
 
 The rows are one process's, read and written in one step, so a write cannot
 interleave with another. What a database writer holds beyond that it does

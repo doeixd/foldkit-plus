@@ -5,10 +5,11 @@
  *
  * Unknown means the client cannot prove coverage and must ask the server.
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
-import { Abstract, Bool, type Expr, Node, Transition, Verdict } from 'metakit'
-import { wrap } from 'metakit/build'
+import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { checkReaderOptions, withValues, wrap } from '@doeixd/metakit/build'
 
 const readInputPath = (
   input: Readonly<Record<string, unknown>>,
@@ -24,32 +25,40 @@ const readInputPath = (
   return Option.some(cursor === undefined ? null : cursor)
 }
 
+/** `node` with what `input` gives in place of its reads; a value one cannot read leaves them all unbound, which may hold anything. */
+const bound = (node: Node.Node, input: Readonly<Record<string, unknown>>): Node.Node =>
+  Result.getOrElse(
+    withValues(node, ({ segments }) =>
+      segments[0] === 'input' && segments.length >= 2
+        ? Option.map(readInputPath(input, segments.slice(1)), value => Node.Lit({ value }))
+        : Option.none(),
+    ),
+    () => node,
+  )
+
 const rowToState = (
   node: Node.Node,
-  inputNamespace: 'heldInput' | 'askedInput',
+  inputNamespace: 'held' | 'asked',
   input?: Readonly<Record<string, unknown>>,
 ): Node.Node =>
-  Node.substitutePaths(node, segments => {
-    if (segments[0] === 'row') {
-      return Option.some(
-        Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-      )
+  Node.mapPaths(input === undefined ? node : bound(node, input), path => {
+    const [root, ...rest] = path.segments
+    if (root === 'row') {
+      return Node.Path({ segments: ['state', ...rest], ast: Option.none(), forms: path.forms })
     }
-    if (segments[0] === 'input' && segments.length >= 2) {
-      if (input !== undefined) {
-        const bound = readInputPath(input, segments.slice(1))
-        if (Option.isSome(bound)) {
-          return Option.some(Node.Lit({ value: bound.value as Node.Lit['value'] }))
-        }
-      }
-      // Keep unbound input parameters in distinct namespaces so held.input.x
-      // and asked.input.x never alias each other when left unbound.
-      return Option.some(
-        Node.Path({ segments: [inputNamespace, ...segments.slice(1)], ast: Option.none() }),
-      )
+    if (root === 'input' && rest.length > 0) {
+      // Keep unbound input parameters in distinct namespaces of the check's input
+      // (input.held.x, input.asked.x) so they never alias each other when left unbound.
+      return Node.Path({
+        segments: ['input', inputNamespace, ...rest],
+        ast: Option.none(),
+        ...Node.placedRead(Node.SLICE_FORMS, path),
+      })
     }
-    return Option.none()
+    return path
   })
+
+const unboundInput = Schema.Record(Schema.String, Schema.Unknown)
 
 const conjoinNodes = (nodes: ReadonlyArray<Node.Node>): Expr.Expr<any, boolean | null> => {
   if (nodes.length === 0) return wrap<any, boolean | null>(Node.Lit({ value: true }))
@@ -64,6 +73,8 @@ export interface CoverageOptions {
   readonly heldInput?: Readonly<Record<string, unknown>> | undefined
   readonly askedInput?: Readonly<Record<string, unknown>> | undefined
   readonly foreign?: Expr.ReaderOptions['foreign'] | undefined
+  /** What lets the checker bound a custom operation from its `monotone` claim (`Expr.RewritePolicy`). */
+  readonly rewritePolicy?: Expr.ReaderOptions['rewritePolicy'] | undefined
 }
 
 /**
@@ -73,13 +84,16 @@ export interface CoverageOptions {
  * - Different entities -> `Verdict.False()`.
  * - `held` has no `where` predicates -> `Verdict.True()` (holds all rows of that entity).
  * - Otherwise proves `asked.where ⇒ held.where`: `True` means covered, `False`
- *   means disjoint/contradictory, `Unknown` means ask the server.
+ *   means disjoint/contradictory (carrying, when the checker found one, the
+ *   row and input it replayed), `Unknown` means ask the server.
  */
 export const covers = (
   held: AnyQuery,
   asked: AnyQuery,
   options?: CoverageOptions,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Abstract.Witness> => {
+  const reader = checkReaderOptions(options)
+  if (!reader.ok) throw reader.refusal
   if (held.entity.name !== asked.entity.name) {
     return Verdict.False()
   }
@@ -87,8 +101,8 @@ export const covers = (
     return Verdict.True()
   }
 
-  const heldNodes = held.where.map(p => rowToState(p.node, 'heldInput', options?.heldInput))
-  const askedNodes = asked.where.map(p => rowToState(p.node, 'askedInput', options?.askedInput))
+  const heldNodes = held.where.map(p => rowToState(p.node, 'held', options?.heldInput))
+  const askedNodes = asked.where.map(p => rowToState(p.node, 'asked', options?.askedInput))
 
   const heldExpr = conjoinNodes(heldNodes)
   const askedExpr = conjoinNodes(askedNodes)
@@ -96,13 +110,15 @@ export const covers = (
   const stateSchema = held.entity.schema
   const noop = Transition.make({
     state: stateSchema,
-    input: Schema.Struct({}),
+    // An unbound parameter may hold anything: the checker reads it as unknown.
+    input: Schema.Struct({ held: unboundInput, asked: unboundInput }),
     when: () => askedExpr,
     apply: () => [],
   })
 
   return Abstract.checkGoal(stateSchema, noop, {
     goal: heldExpr,
-    ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
+    foreign: reader.foreign,
+    rewritePolicy: reader.rewritePolicy,
   })
 }

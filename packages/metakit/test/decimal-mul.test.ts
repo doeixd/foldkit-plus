@@ -6,11 +6,13 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Node, Num, Ord, Path, Verdict, opProperties } from 'metakit'
-import * as Rows from 'metakit/aggregates'
-import { Decimal, Money } from 'metakit/domain'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Node, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Rows from '@doeixd/metakit/aggregates'
+import { wrap } from '@doeixd/metakit/build'
+import { Decimal, Money } from '@doeixd/metakit/domain'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const MAX_BIG = BigInt(MAX)
@@ -48,10 +50,9 @@ const $ = Path.forSchema(Pair)
 
 /** `a * b` with its third argument replaced: a node the constructor would not build. */
 const withShift = (shift: Node.Node): Expr.Expr<typeof Pair.Type, number> => {
-  const made = Num.mulScaled($.a, $.b, { shift: 2 })
-  const call = made.node
+  const call = Num.mulScaled($.a, $.b, { shift: 2 }).node
   if (!Node.$is('Call')(call)) throw new Error('not a call')
-  return { ...made, node: Node.Call({ op: call.op, args: [call.args[0]!, call.args[1]!, shift] }) }
+  return wrap(Node.Call({ op: call.op, args: [call.args[0]!, call.args[1]!, shift] }))
 }
 const product = (shift: number) => Num.mulScaled($.a, $.b, { shift })
 const outcome = (
@@ -175,7 +176,8 @@ describe('evaluation', () => {
   })
 })
 
-const Bill = Schema.Struct({ net: Money.make('USD'), vat: Decimal.make({ scale: 3 }) })
+const Usd = Money.make('USD')
+const Bill = Schema.Struct({ net: Usd, vat: Decimal.make({ scale: 3 }) })
 
 describe('Decimal.mul and Money.mul build the operation', () => {
   const Line = Schema.Struct({
@@ -207,7 +209,7 @@ describe('Decimal.mul and Money.mul build the operation', () => {
     const row = {
       price: Decimal.units(MAX, 2),
       rate: Decimal.units(10_000, 4),
-      net: Money.minor('USD', 1),
+      net: Money.minor(Usd, 1),
     }
     expect(Expr.evalResult(decimal, { row })).toSatisfy(Result.isFailure)
   })
@@ -219,20 +221,20 @@ describe('Decimal.mul and Money.mul build the operation', () => {
     const row = (price: number, rate: number) => ({
       price: Decimal.units(price, 2),
       rate: Decimal.units(rate, 4),
-      net: Money.minor('USD', 0),
+      net: Money.minor(Usd, 0),
     })
     // 12.50 * 0.0825 = 1.03125 -> 1.03; 0.50 * 0.0100 = 0.005 -> 0.00 (a tie to even).
     const rows = [row(1250, 825), row(50, 100), row(1000, 2500)]
-    expect(total.evaluate(rows)).toBe(103 + 0 + 250)
-    let value: number = total.evaluate(rows)
-    value += total.deleteDelta(rows[0]!)
-    value += total.updateDelta(rows[1]!, row(50, 300))
-    value += total.insertDelta(row(7, 5000))
-    expect(value).toBe(total.evaluate([row(50, 300), row(1000, 2500), row(7, 5000)]))
+    expect(Rows.evaluate(total, rows)).toBe(103 + 0 + 250)
+    let value: number = Rows.evaluate(total, rows)
+    value += Rows.deleteDelta(total, rows[0]!)
+    value += Rows.updateDelta(total, rows[1]!, row(50, 300))
+    value += Rows.insertDelta(total, row(7, 5000))
+    expect(value).toBe(Rows.evaluate(total, [row(50, 300), row(1000, 2500), row(7, 5000)]))
     // The amount and rate sum the docs show: 12.35 USD at 0.200.
     const totalVat = Rows.sum(Bill, $ => Money.mul($.net, $.vat, { rateScale: 3 }))
     expect(
-      totalVat.evaluate([{ net: Money.minor('USD', 12_35), vat: Decimal.units(200, 3) }]),
+      Rows.evaluate(totalVat, [{ net: Money.minor(Usd, 12_35), vat: Decimal.units(200, 3) }]),
     ).toBe(247)
     const loose = Schema.Struct({ n: Schema.Finite, m: Schema.Int })
     expect(() => Rows.sum(loose, $ => Num.mulScaled($.n, $.m, { shift: 2 }))).toThrow(
@@ -255,8 +257,9 @@ describe('Decimal.mul and Money.mul build the operation', () => {
       Expr.judge(rule, { row: { price: Decimal.units(price, 2), rate: Decimal.units(rate, 4) } })
     expect(Verdict.isTrue(held(1250, 10_000))).toBe(true)
     expect(Verdict.isFalse(held(50, 100))).toBe(true)
-    // A refused product is unknown to the judge, as every refusal is.
-    expect(Verdict.isUnknown(held(MAX, 10_000))).toBe(true)
+    // A refused product does not hold, as every refusal does not; the refusal is the witness.
+    const refused = held(MAX, 10_000)
+    expect(Verdict.isFalse(refused) && Option.isSome(refused.witness)).toBe(true)
     expect(Verdict.isUnknown(Expr.judge(rule, { row: { price: Decimal.units(1250, 2) } }))).toBe(
       true,
     )
@@ -407,8 +410,35 @@ describe('the solver', () => {
     const undecided = await run(
       Prove.invariant(Floats, Ord.gte(Num.mulScaled(x.x, 2, { shift: 1 }), -1)),
     )
-    expect(Verdict.isUnknown(undecided)).toBe(true)
+    expect(undecided).toMatchObject({
+      _tag: 'Unknown',
+      reason: expect.stringContaining('num.mulScaled of a number that may hold a fraction'),
+    })
   }, 60_000)
+
+  interface Held {
+    readonly x: number
+  }
+  const overWhole: ReadonlyArray<
+    readonly [string, (x: Expr.Expr<Held, number>) => Expr.Expr<Held, number>]
+  > = [
+    ['num.div', x => Num.div(x, 2, { rounding: 'floor' })],
+    ['num.rem', x => Num.rem(x, 2)],
+  ]
+  it.each(overWhole)(
+    'refuses %s of a number that may hold a fraction, by name',
+    async (op, reads) => {
+      const Floats = Schema.Struct({ x: Schema.Finite })
+      const verdict = await run(
+        Prove.invariant(Floats, Ord.gte(reads(Path.forSchema(Floats).x), -1)),
+      )
+      expect(verdict).toMatchObject({
+        _tag: 'Unknown',
+        reason: expect.stringContaining(`${op} of a number that may hold a fraction`),
+      })
+    },
+    60_000,
+  )
 })
 
 describe('SQL lowering refuses by name what it cannot state exactly', () => {
@@ -421,7 +451,9 @@ describe('SQL lowering refuses by name what it cannot state exactly', () => {
     const loose = Sql.toWhere(
       Expr.in({ row: Loose }, ({ row }) => Ord.gt(Num.mulScaled(row.a, row.b, { shift: 2 }), 0)),
     )
-    expect(Result.isFailure(loose) && loose.failure.reason).toMatch(/num\.mulScaled needs operands/)
+    expect(Result.isFailure(loose) && loose.failure.message).toMatch(
+      /num\.mulScaled needs operands/,
+    )
   })
 
   it('lowers a product of products', () => {
@@ -437,7 +469,7 @@ describe('SQL lowering refuses by name what it cannot state exactly', () => {
     const bad = Sql.toWhere(
       Ord.gt(withShift(Node.Path({ segments: ['a'], ast: Option.none() })), 0),
     )
-    expect(Result.isFailure(bad) && bad.failure.reason).toMatch(/shift is not a literal/)
+    expect(Result.isFailure(bad) && bad.failure.message).toMatch(/shift is not a literal/)
   })
 })
 

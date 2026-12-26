@@ -1,5 +1,5 @@
 // The README's snippets, compiled. Keep the two in step.
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { Metadata } from 'foldkit-metadata'
 import { expectTypeOf } from 'vitest'
 import {
@@ -231,9 +231,11 @@ expectTypeOf<typeof PostForEdit.schema.Type>().toEqualTypeOf<{
   const EditPost = Entity.input(Blog.Post, EditPostInput)
   const Edit = Write.update(EditPost, { id: 'id' })
   expectTypeOf(Write.writes(Edit)).items.toHaveProperty('key')
-  expectTypeOf(Write.bind(Edit, { id: 'p1', title: 'Compilers' })).toEqualTypeOf<BoundWrite>()
+  expectTypeOf(
+    Result.getOrThrow(Write.bind(Edit, { id: 'p1', title: 'Compilers' })),
+  ).toEqualTypeOf<BoundWrite>()
   // @ts-expect-error the value must be the input's
-  Write.bind(Edit, { id: 'p1' })
+  Result.getOrThrow(Write.bind(Edit, { id: 'p1' }))
   // @ts-expect-error the id must be a key of the input
   Write.update(EditPost, { id: 'slug' })
 }

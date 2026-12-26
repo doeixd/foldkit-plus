@@ -12,11 +12,13 @@
  * built read it, and so do `Expr.show` and `dependenciesOf`.
  */
 import { Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, Str, type Expr as MetaKit } from 'metakit'
-import { isExpr, wrap } from 'metakit/build'
-import { Text } from 'metakit/domain'
+import { Node, type Expr as MetaKit } from '@doeixd/metakit'
+import * as Str from '@doeixd/metakit/str'
+import { isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
+import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'
-import type { AnyEntity, Cardinality, EntityField, EntityRelation, IdOf } from '../index.js'
+import type { AnyEntity, EntityField, EntityRelation, IdOf } from '../index.js'
+import { asMade, isMade, refuseUnmade } from '../made.js'
 import { SchemaShape } from '../shape.js'
 import type { OperatorDescriptor } from './operator.js'
 
@@ -114,6 +116,15 @@ export type ValueOf<E> =
       : E extends Expr<infer T>
         ? T
         : never
+
+/**
+ * What a plain value beside an operand is written as: a field's encoded form,
+ * as rows store it (ISO text beside a date, not a `Date`). An expression's type
+ * does not say how it is encoded, so beside one a value of the other kind is
+ * refused where the comparison is built.
+ */
+export type StoredOf<E> =
+  E extends EntityField<string, string, infer S> ? Schema.Codec.Encoded<S> : ValueOf<E>
 
 /**
  * A field or expression whose value is text, or absent text. A constraint on
@@ -234,7 +245,7 @@ export const made = <N extends Node.Node>(node: N, origin: Origin): N => {
 }
 
 /** A node as an expression; frozen, so a query built from it stays what was checked. */
-export const exprOf = <T>(node: Node.Node): Expr<T> => Object.freeze(wrap<EntityEnv, T>(node))
+export const exprOf = <T>(node: Node.Node): Expr<T> => wrap<EntityEnv, T>(node)
 
 /**
  * The segment under `viewer.<Entity>` holding who asks: their id, known where
@@ -299,24 +310,30 @@ export const read = (
 ): Node.Node =>
   Node.Path({ segments, ast: Option.some(nullable ? nullableEncoded(schema) : encoded(schema)) })
 
-const tagOf = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null && '_tag' in value ? value._tag : undefined
-
 /** A field's origin: its declared collation, or `binary` for an id that declares none. */
-export const fieldOrigin = (
-  field: EntityField<string, string, Schema.Constraint>,
-): FieldOrigin => ({
-  owner: field.owner,
-  key: field.key,
-  schema: field.schema as unknown as Schema.Top,
-  collation: Option.orElse(Collation.declared(field.metadata), () =>
-    field.key === 'id' ? Option.some(Collation.binary) : Option.none(),
-  ),
-})
+export const fieldOrigin = (step: string, value: unknown): FieldOrigin => {
+  const field = asMade('field', step, value)
+  return {
+    owner: field.owner,
+    key: field.key,
+    // cast: `Entity.define` takes a field's Schema, so the `Constraint` it is typed by is one
+    schema: field.schema as unknown as Schema.Top,
+    collation: Option.orElse(Collation.declared(field.metadata), () =>
+      field.key === 'id' ? Option.some(Collation.binary) : Option.none(),
+    ),
+  }
+}
 
 /** A field read on `slice`. */
-export const fieldNode = (field: FieldOrigin, slice: Slice): Node.Node =>
+export const fieldNode = (field: FieldOrigin, slice: Exclude<Slice, 'each'>): Node.Node =>
   made(readStored([slice, field.key], field.schema), { _tag: 'Field', slice, field })
+
+/** A field read on the related row `binder` holds, which a fold's body is asked of. */
+export const elementFieldNode = (field: FieldOrigin, binder: Node.Binder): Node.Node =>
+  made(
+    Node.Path({ segments: [field.key], ast: Option.some(storedAst(field.schema)), bound: binder }),
+    { _tag: 'Field', slice: 'each', field },
+  )
 
 const OptionalLink = Schema.NullOr(Schema.String)
 
@@ -334,13 +351,26 @@ export const linkOrigin = (relation: OneRelation): FieldOrigin => ({
   collation: Option.none(),
 })
 
-/** The name a relation's pointing rows are held under, as the note writes it (`Follow.followee`). */
+/** The name of a relation to people, a footprint and SQL (`Follow.followee`). */
 export const relationName = (relation: OneRelation): string =>
   `${relation.owner.name}.${relation.key}`
 
-/** A value checked to be a `one` relation, or refused with what to write instead. */
+// state: the metakit relation each Entity relation is, kept with it; a second definition of one name is another.
+const refs = new WeakMap<OneRelation, Node.RelationRef>()
+
+/** `relation` as a node names it, and as its pointing rows are held: one for each relation made. */
+export const relationRef = (relation: OneRelation): Node.RelationRef => {
+  let ref = refs.get(relation)
+  if (ref === undefined) {
+    ref = Node.relationRef(relationName(relation))
+    refs.set(relation, ref)
+  }
+  return ref
+}
+
+/** A value checked to be a `one` relation this copy made, or refused with what to write instead. */
 export const asOne = (step: string, value: unknown, instead: string): OneRelation => {
-  const relation = value as EntityRelation<string, string, AnyEntity, Cardinality, boolean>
+  const relation = asMade('relation', step, value)
   if (relation.cardinality !== 'one') {
     throw new Error(
       `[foldkit-entity] ${step}: ${relation.owner.name}.${relation.key} is a many relation${instead}`,
@@ -352,16 +382,13 @@ export const asOne = (step: string, value: unknown, instead: string): OneRelatio
 /**
  * The node of an operand: an expression's own, a field read on the row, a
  * `one` relation as the id it points at, and anything else the constant it is.
+ * A value that only spells a member is refused: a sender may have written it.
  */
 export const toNode = (value: unknown): Node.Node => {
   if (isExpr(value)) return value.node
-  const tag = tagOf(value)
-  // tag-check: open, an operand is any value a caller passed
-  if (tag === 'Field') {
-    return fieldNode(fieldOrigin(value as EntityField<string, string, Schema.Constraint>), 'row')
-  }
-  // tag-check: open, an operand is any value a caller passed
-  if (tag === 'Relation') {
+  refuseClaim(value)
+  if (isMade('field', value)) return fieldNode(fieldOrigin('an operand', value), 'row')
+  if (isMade('relation', value)) {
     const relation = asOne(
       'an operand',
       value,
@@ -369,6 +396,11 @@ export const toNode = (value: unknown): Node.Node => {
     )
     return fieldNode(linkOrigin(relation), 'row')
   }
+  refuseUnmade(
+    'an operand',
+    value,
+    '; to compare with a value that looks like one, pass Expr.literal(value) or an Expr.input',
+  )
   return Node.Lit({ value })
 }
 

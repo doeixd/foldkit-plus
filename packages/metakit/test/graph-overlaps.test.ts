@@ -3,8 +3,9 @@
  * order, and finds a reason exactly where a direct reference says the two
  * meet, a row write bridged into a Model path included.
  */
-import { Option } from 'effect'
-import * as Graph from 'metakit/graph'
+import { Option, Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 
 /** A small seeded generator (mulberry32), so a failing case reproduces. */
@@ -19,22 +20,34 @@ const seeded = (seed: number) => {
   }
 }
 
+const model = Path.forSchema(
+  Schema.Struct({
+    remote: Schema.Struct({
+      notes: Schema.Struct({ title: Schema.String }),
+      tags: Schema.String,
+    }),
+    ui: Schema.Struct({ theme: Schema.String }),
+  }),
+)
+const note = Path.forSchema(Schema.Struct({ title: Schema.String }))
+const tag = Path.forSchema(Schema.Struct({ name: Schema.String, color: Schema.String }))
+
 const links: ReadonlyArray<Graph.RowToModelLink> = [
-  { row: Graph.rowPath('Note', []), model: Graph.modelPath(['remote', 'notes']) },
-  { row: Graph.rowPath('Tag', ['name']), model: Graph.modelPath(['remote', 'tags']) },
+  { row: Graph.rowPath('Note', note), model: Graph.modelPath(model.remote.notes) },
+  { row: Graph.rowPath('Tag', tag.name), model: Graph.modelPath(model.remote.tags) },
 ]
 
 const addresses: ReadonlyArray<Graph.PathAddress> = [
-  Graph.modelPath(['remote']),
-  Graph.modelPath(['remote', 'notes']),
-  Graph.modelPath(['remote', 'notes', 'title']),
-  Graph.modelPath(['remote', 'tags']),
-  Graph.modelPath(['ui']),
-  Graph.modelPath(['ui', 'theme']),
-  Graph.rowPath('Note', ['title']),
-  Graph.rowPath('Note', []),
-  Graph.rowPath('Tag', ['name']),
-  Graph.rowPath('Tag', ['color']),
+  Graph.modelPath(model.remote),
+  Graph.modelPath(model.remote.notes),
+  Graph.modelPath(model.remote.notes.title),
+  Graph.modelPath(model.remote.tags),
+  Graph.modelPath(model.ui),
+  Graph.modelPath(model.ui.theme),
+  Graph.rowPath('Note', note.title),
+  Graph.rowPath('Note', note),
+  Graph.rowPath('Tag', tag.name),
+  Graph.rowPath('Tag', tag.color),
 ]
 
 const edgesFrom = (random: () => number, max: number): Array<Graph.PathEdge> => {
@@ -100,11 +113,11 @@ describe('graph.overlaps', () => {
   it('finds the bridge between a row writer and a Model writer from both sides', () => {
     const g = Graph.build({
       writers: [
-        { id: 'RowWriter', kind: 'write', writes: [Graph.knownEdge(Graph.rowPath('Note', []))] },
+        { id: 'RowWriter', kind: 'write', writes: [Graph.knownEdge(Graph.rowPath('Note', note))] },
         {
           id: 'ModelWriter',
           kind: 'transition',
-          writes: [Graph.knownEdge(Graph.modelPath(['remote', 'notes']))],
+          writes: [Graph.knownEdge(Graph.modelPath(model.remote.notes))],
         },
       ],
       readers: [],

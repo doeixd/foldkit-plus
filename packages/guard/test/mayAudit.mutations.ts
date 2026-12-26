@@ -53,7 +53,7 @@ export default [
     name: 'a Source may share may',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: "shared.includes('may') && asksMay(entity, ['may'])",
         replace: 'false',
       },

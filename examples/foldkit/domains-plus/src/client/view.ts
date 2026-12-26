@@ -9,7 +9,7 @@ import type { Document, Html, HtmlBuilder } from 'foldkit/html'
 import { Icon, type IconData } from 'foldkit-media'
 import { Behavior, SlotView, type SlotBuilders } from 'foldkit-mixins'
 import { WindowList, WindowListSlots } from 'foldkit-mixins-ui'
-import { Resume } from 'foldkit-ssr/client'
+import { resumeBuilder } from 'foldkit-ssr/client'
 import { Projection } from 'foldkit-surface'
 import {
   type AvailableDomain,
@@ -98,7 +98,7 @@ const header = (model: CartInput, slots: Slots, h: H): Html =>
   ])
 
 const searchForm = (model: Model, slots: Slots, h: H): Html => {
-  const rh = Resume.builder(h)
+  const rh = resumeBuilder(h)
   // A GET of `/` without scripts, which the server reads as the address
   // the Mirror writes: the text, and the filters' plain selects that name
   // this form. With scripts, Enter is `SubmittedSearch` and nothing is sent.
@@ -233,7 +233,7 @@ const readyAction = (
  * answers the submit and nothing is sent.
  */
 const cartToggle = (added: boolean, domain: AvailableDomain, slots: Slots, h: H): Html => {
-  const rh = Resume.builder(h)
+  const rh = resumeBuilder(h)
   const terms = `${formatRegistrationPrice(domain)}. ${domain.isPremium ? 'Premium domain. ' : ''}${formatRenewalPrice(domain)}`
   return rh.form(
     slots.cartForm.attrs([

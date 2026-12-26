@@ -1,69 +1,103 @@
 /**
- * Equality and set-membership primitive operators: `eq.is`, `eq.isNot` and
- * `eq.in`, and SQL's `=` and `in` (`eq.equals`, `eq.among`).
+ * Equality and set-membership primitive operators: `eq.is` and `eq.in`, and
+ * SQL's `=` and `in` (`eq.equals`, `eq.among`); `isNot` is `not(is(…))`.
  *
- * `eq.is`, `eq.isNot` and `eq.in` are null-safe: null equals null and nothing
+ * `eq.is` and `eq.in` are null-safe: null equals null and nothing
  * else, so these never give null; `eq.equals` and `eq.among` give null as SQL
- * does, and refuse NaN as the orders do. Uses Effect `Equal.equals` (with `Object.is` and `±0`
- * normalization). SQL lowering emits `IS NOT DISTINCT FROM` / `IS` on nullable
- * columns so JS and SQL never diverge.
+ * does. Every equality refuses text holding a NUL (`unportable`) and NaN
+ * (`non-finite`) in any operand or candidate before null decides, as the orders
+ * do, and a value of no kind equality compares (`unsupported`). Compares
+ * through the one kernel, `nodeText.same`. SQL lowering emits
+ * `IS NOT DISTINCT FROM` / `IS` on nullable columns so JS and SQL never diverge.
  */
-import { Equal } from 'effect'
+import { coreOp, screensBoth } from './coreOp.js'
+import { Option } from 'effect'
+import { candidateMatch, isList, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import * as Node from '../node.js'
+import { same as sameValue } from '../nodeText.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf, type ValueOfInput } from './core.js'
+import { notOp } from './bool.js'
+import { call, type ExprInput, type NoInferEach, type NullIn } from './core.js'
 
-const sameValue = (a: unknown, b: unknown): boolean => {
-  const left = Node.textIdentity(a)
-  const right = Node.textIdentity(b)
-  return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
-}
+/** What `eq.in` is over the candidates known: `eq.is` of the only one, false of none. */
+const isAmong: NonNullable<Node.Op['partial']> = (view, args) =>
+  Option.flatMap(knownCandidates(view, args), list => {
+    const needle = args[0]!
+    // A refused needle (NUL text or NaN) is refused, not false: only a portable read is known not to be.
+    if (list.length === 0 && view.isPortableRead(needle)) return Option.some({ value: false })
+    if (list.length === 1) return Option.some({ call: isOp, operand: needle, literal: list[0] })
+    return Option.none()
+  })
 
-const nullSafe =
-  (id: 'eq.is' | 'eq.isNot', decide: (a: unknown, b: unknown) => boolean) =>
-  (args: ReadonlyArray<unknown>): unknown =>
-    args.find(Node.isRefusal) ??
-    (Node.holdsNul(args) ? Node.unportable(id) : decide(args[0], args[1]))
+/** The candidates of a membership call where they are known: its second operand, a list. */
+const knownCandidates = <T>(
+  view: Node.View<T>,
+  args: ReadonlyArray<T>,
+): Option.Option<ReadonlyArray<unknown>> =>
+  args.length === 2 ? Option.filter(view.known(args[1]!), Array.isArray) : Option.none()
 
-export const isOp: Node.Op<'eq.is'> = {
+export const isOp: Node.Op<'eq.is'> = /* @__PURE__ */ coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
-  evaluate: nullSafe('eq.is', sameValue),
-}
+  screens: screensBoth,
+  evaluate: args =>
+    args.find(Node.isRefusal) ??
+    Node.refusedForEquality('eq.is', args) ??
+    sameValue(args[0], args[1]),
+  properties: { reflexive: { value: true } },
+  total: {},
+})
 
-export const isNotOp: Node.Op<'eq.isNot'> = {
-  id: 'eq.isNot',
-  returns: 'boolean',
-  nulls: 'own',
-  evaluate: nullSafe('eq.isNot', (a, b) => !sameValue(a, b)),
-}
-
-export const inOp: Node.Op<'eq.in'> = {
+export const inOp: Node.Op<'eq.in'> = /* @__PURE__ */ coreOp({
   id: 'eq.in',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
     const [needle, haystack] = args
-    if (!Array.isArray(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
-    if (Node.holdsNul([needle, ...haystack])) return Node.unportable('eq.in')
-    return haystack.some(item => sameValue(needle, item === undefined ? null : item))
+    const badNeedle = Node.refusedForEquality('eq.in', needle)
+    if (badNeedle !== undefined) return badNeedle
+    if (!isList(haystack)) return Node.illTyped('eq.in', 'an array of candidates', haystack)
+    const badHaystack = Node.refusedForEquality('eq.in', haystack)
+    if (badHaystack !== undefined) return badHaystack
+    return candidateMatch(haystack, item => sameValue(needle, item))
   },
-}
+  properties: {},
+  partial: isAmong,
+})
 
 /**
  * SQL's `=`: refused for text holding a NUL or for NaN, on either side and
  * before null; then null where either side is null.
  */
-export const equalsOp: Node.Op<'eq.equals'> = {
+export const equalsOp: Node.Op<'eq.equals'> = /* @__PURE__ */ coreOp({
   id: 'eq.equals',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: value => Node.refusedForEquality('eq.equals', value),
   evaluate: args => sameValue(args[0], args[1]),
-}
+  properties: {},
+  total: {},
+})
+
+/** What `eq.among` is over the candidates known: `eq.equals` of the only one, false of none. */
+const equalsAmong: NonNullable<Node.Op['partial']> = (view, args) =>
+  Option.flatMap(knownCandidates(view, args), list => {
+    const value = args[0]!
+    // A value that is not refused is among no candidate.
+    if (list.length === 0 && (view.isRead(value) || view.cannotRefuse(value))) {
+      return Option.some({ value: false })
+    }
+    const [only] = list
+    if (list.length === 1 && only !== null && only !== undefined) {
+      return Option.some({ call: equalsOp, operand: value, literal: only })
+    }
+    return Option.none()
+  })
 
 /**
  * SQL's `in`. In order: a refused operand refuses; a null list gives null; no candidate gives false,
@@ -72,83 +106,74 @@ export const equalsOp: Node.Op<'eq.equals'> = {
  * candidate, refuses; a null value gives null; then true for a match, null
  * where none matches beside a null candidate, and false.
  */
-export const amongOp: Node.Op<'eq.among'> = {
+export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
   id: 'eq.among',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
     const [needle, candidates] = args
     // A list not given (an optional filter's input) is null, as a strict operand is.
     if (candidates === null) return null
-    if (!Array.isArray(candidates)) {
+    if (isPart(candidates))
+      return new Node.Refusal({ reason: 'unsupported', at: 'eq.among', detail: PARTIAL_LIST })
+    if (!isList(candidates)) {
       return Node.illTyped('eq.among', 'an array of candidates', candidates)
     }
     if (candidates.length === 0) return false
     const screened = Node.refusedForEquality('eq.among', [needle, candidates])
     if (screened !== undefined) return screened
     if (needle === null) return null
-    const present = candidates.filter(item => item !== null && item !== undefined)
-    if (present.some(item => sameValue(needle, item))) return true
-    return present.length < candidates.length ? null : false
+    return candidateMatch(candidates, item => (item === null ? null : sameValue(needle, item)))
   },
-}
+  properties: {},
+  partial: equalsAmong,
+})
 
 /**
  * Equality between two values of the same type; null equals only null.
  * The right operand is constrained by the left operand's type so literal unions
  * get autocomplete and typos (e.g. `Eq.is(row.status, 'typo')`) fail to compile.
  */
-export const is = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(isOp, [left, right])
+export const is = <E1, E2, A>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInferEach<A> | null>,
+): Expr<E1 & E2, boolean> => call(isOp, [left, right])
 
-/** Inequality between two values of the same type. */
-export const isNot = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean> => call(isNotOp, [left, right])
+/** Inequality between two values of the same type: `Bool.not(Eq.is(left, right))`, so null-safe too. */
+export const isNot = <E1, E2, A>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInferEach<A> | null>,
+): Expr<E1 & E2, boolean> => call(notOp, [call(isOp, [left, right])])
 
 /**
  * Equality as SQL's `=` answers it: null where either side is null, so a rule
  * over a missing value does not hold; NaN and text holding a NUL are refused.
  * `Eq.is` is the equality where null equals null.
  */
-export const equals = <
-  L extends ExprInput<never, unknown>,
-  R extends ExprInput<never, NoInfer<ValueOfInput<L>> | null>,
->(
-  left: L,
-  right: R,
-): Expr<EnvOfInput<L> & EnvOfInput<R>, boolean | NullOf<L> | NullOf<R>> =>
-  call(equalsOp, [left, right])
+export const equals = <E1, E2, A, B extends NoInferEach<A> | null>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, B>,
+): Expr<E1 & E2, boolean | NullIn<A> | NullIn<B>> => call(equalsOp, [left, right])
 
 /**
  * Membership as SQL's `in` answers it: false among no candidate, null for a
  * null `value` among some, and null where nothing matches and a candidate is
  * null. Text holding a NUL and NaN are refused. `Eq.oneOf` never gives null.
  */
-export const among = <
-  X extends ExprInput<never, unknown>,
-  const C extends ReadonlyArray<NoInfer<Exclude<ValueOfInput<X>, null>> | null>,
->(
-  value: X,
+export const among = <E, A, const C extends ReadonlyArray<NoInferEach<Exclude<A, null>> | null>>(
+  value: ExprInput<E, A>,
   candidates: C,
-): Expr<EnvOfInput<X>, boolean | NullOf<X> | (null extends C[number] ? null : never)> =>
+): Expr<E, boolean | NullIn<A> | (null extends C[number] ? null : never)> =>
   call(amongOp, [value, candidates])
 
 /** True when `value` equals one of the literal `candidates`. */
-export const inSet = <X extends ExprInput<never, unknown>>(
-  value: X,
-  candidates: ReadonlyArray<NoInfer<ValueOfInput<X>>>,
-): Expr<EnvOfInput<X>, boolean> => call(inOp, [value, candidates])
+export const inSet = <E, A>(
+  value: ExprInput<E, A>,
+  candidates: ReadonlyArray<NoInferEach<A>>,
+): Expr<E, boolean> => call(inOp, [value, candidates])
 
 export { inSet as in, inSet as oneOf }
+export { equivalence } from './traits.js'

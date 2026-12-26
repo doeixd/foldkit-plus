@@ -18,6 +18,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Condition } from '../src/condition.js'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 import { GuardSync, type CellChange } from '../src/sync.js'
 
@@ -65,7 +66,7 @@ const G = Guards.declare(
   }),
   { key: user => user.id, unguarded: 'allow', viewer: Related.Member },
 )
-const Policy = G.implement({ isAdmin: () => false })
+const Policy = GuardPolicy.implement(G, { isAdmin: () => false })
 
 const reaching = [
   { name: 'byPath', guard: G.byPath, reaches: ['Path'] },

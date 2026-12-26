@@ -26,6 +26,7 @@ import { Surface } from 'foldkit-surface'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 postgres()
@@ -81,7 +82,7 @@ const domainOf = (likes: AuthorizedBy) => {
     }),
     Guards.may,
   )
-  const Policy = G.implement({})
+  const Policy = GuardPolicy.implement(G, {})
   const bindOn = ({ posts, likes: table }: Tables) =>
     bind(
       { Post, Like },

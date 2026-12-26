@@ -4,7 +4,7 @@
  * packages/ssr/test/restored.mutations.ts` checks that a test fails for each.
  */
 const client = '../src/client.ts'
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const plan = '../src/shared.ts'
 const tests = ['packages/ssr/test/restored.test.ts']
 

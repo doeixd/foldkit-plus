@@ -17,6 +17,7 @@ import { RemoteServer, RemoteServerError } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import {
   CmsServer,
   Transaction,
@@ -69,7 +70,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   // A reviewer is an author for reading the work, and for nothing else.
   isAuthor: (principal, { interaction }) =>
     Option.exists(principal, ({ role }) => role !== 'reviewer' || interaction === 'Read'),
@@ -201,7 +202,11 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
     queries: [...cms.queries],
     mutations: [...cms.mutations],
   })
-  const layer = databaseLayer(drizzle({ client: sqlite }))
+  /** How many parameters each statement run bound, in order. */
+  const bound: Array<number> = []
+  const layer = databaseLayer(
+    drizzle({ client: sqlite, logger: { logQuery: (_, params) => bound.push(params.length) } }),
+  )
   const collected = Diagnostics.collect()
   const as = (principal: Principal) => {
     const handlers = RemoteServer.handlers(server, principal)
@@ -270,6 +275,7 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
       ),
     /** What the server reported: where a failure it told no caller of is held. */
     reported: collected.reported,
+    bound,
     sqlite,
     tick: (to: string) => {
       clock = new Date(to)
@@ -412,6 +418,37 @@ describe('an entry’s state, derived with the server’s clock', () => {
     try {
       const read = await as(ada).read('CmsEntry', ['e3'], ['label', 'state'])
       expect(Object.keys(read['CmsEntry:e3'] ?? {}).sort()).toEqual(['label', 'state'])
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  // A database bounds the parameters of a statement (D1 at 100), so a page may not add to them.
+  it('binds as many parameters for 300 entries as for 2', async () => {
+    const { as, bound, sqlite } = open()
+    try {
+      sqlite.exec(`
+        with recursive n(i) as (select 0 union all select i + 1 from n where i < 299)
+          insert into posts select 'q' || i, 'Post ' || i, iif(i % 2, '2026-01-01', null) from n;
+        insert into cms_entries
+          select replace(id, 'q', 'f'), 'posts', id, title, 'ada', '2026-01-01T00:00:00.000Z', null, null
+          from posts where id like 'q%';
+        insert into cms_drafts
+          select id, '{}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null
+          from cms_entries where id like 'f%';
+      `)
+      const read = async (size: number) => {
+        bound.length = 0
+        const ids = Array.from({ length: size }, (_, at) => `f${at}`)
+        const values = await as(ada).read('CmsEntry', ids, ['state'])
+        expect(Object.keys(values)).toHaveLength(size)
+        expect(values['CmsEntry:f0']).toMatchObject({ state: { _tag: 'Unpublished' } })
+        expect(values['CmsEntry:f1']).toMatchObject({ state: { _tag: 'Changed' } })
+        return [...bound]
+      }
+      const few = await read(2)
+      expect(few).toHaveLength(3)
+      expect(await read(300)).toEqual(few)
     } finally {
       sqlite.close()
     }

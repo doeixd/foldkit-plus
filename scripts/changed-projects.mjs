@@ -41,6 +41,30 @@ export const changedFiles = ({ since } = {}) => {
   return [...paths].sort().map(path => ({ path, exists: existsSync(join(root, path)) }))
 }
 
+/**
+ * Repo-relative paths the index differs from HEAD in: what a commit made now
+ * would take. In a pre-commit hook of `git commit -- <paths>` the index is the
+ * temporary one Git builds, so these are exactly those paths. Same shape as
+ * `changedFiles`.
+ */
+export const stagedFiles = () => {
+  const paths = new Set()
+  const fields = git(['diff', '--cached', '--name-status', '-z', '--no-renames', 'HEAD']).split('\0')
+  // -z --name-status: a status field, then its path.
+  for (let i = 0; i + 1 < fields.length; i += 2) if (fields[i + 1] !== '') paths.add(fields[i + 1])
+  return [...paths].sort().map(path => ({ path, exists: existsSync(join(root, path)) }))
+}
+
+/**
+ * `files` with `added` on each that HEAD does not hold: a new file, or the new
+ * name of a moved one, whose old name is a deleted file beside it.
+ */
+export const withAdded = files => {
+  if (files.length === 0) return files
+  const held = new Set(git(['ls-tree', '-r', '--name-only', '-z', 'HEAD']).split('\0'))
+  return files.map(file => ({ ...file, added: file.exists && !held.has(file.path) }))
+}
+
 /** The nearest project folder above `path` (repo-relative, posix), if any. */
 export const projectOf = path => {
   let dir = dirname(path)

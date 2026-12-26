@@ -61,6 +61,25 @@ test.concurrent.each([
   60_000,
 )
 
+test.concurrent('refuses a file the spec does not spell, which the gate could not find it by', async () => {
+  const spec = join(directory, 'pieces.mutations.mjs')
+  const file = JSON.stringify(sum).replace('sum.ts', 'su" + "m.ts')
+  writeFileSync(
+    spec,
+    `export default [{ name: 'flip', edits: [{ file: ${file}, find: 'a + b', replace: 'a - b' }], tests: ['scripts/test/mutate.test.ts'] }]\n`,
+  )
+  const output = await new Promise<string>(done => {
+    execFile(
+      process.execPath,
+      ['scripts/mutate.mjs', '--check', spec],
+      { cwd: root, encoding: 'utf8' },
+      (_, stdout, stderr) => done(stdout + stderr),
+    )
+  })
+  expect(output).toMatch(/flip: spell .*sum\.ts whole/)
+  expect(output).toMatch(/1 problems in 1 specs/)
+}, 60_000)
+
 test.concurrent('refuses an anchor found twice unless told to take every one', async () => {
   const twice = edit('a', 'c')
   const { status, output } = await mutate('twice', [{ name: 'twice', edits: [twice], tests }])
@@ -125,6 +144,23 @@ test.concurrent('--only is repeatable, runs just those, and refuses a name that 
   expect(gone.output).not.toMatch(/as expected/)
 }, 300_000)
 
+test.concurrent('refuses a flag it does not know, and --only beside --check, before running anything', async () => {
+  const spec = [{ name: '-0 flips', edits: [edit('a + b', 'a - b')], tests }]
+  const [misspelt, both, dashed] = await Promise.all([
+    mutate('misspelt', spec, {}, ['--chekc']),
+    mutate('both', spec, {}, ['--check', '--only', '-0 flips']),
+    mutate('dashed', spec, {}, ['--only', '-0 is gone']),
+  ])
+  expect(misspelt).toEqual({
+    status: 2,
+    output: 'pnpm mutate: there is no flag --chekc; there is --only <value>, --check\n',
+  })
+  expect(both.status).toBe(2)
+  expect(both.output).toMatch(/one or the other/)
+  expect(dashed.status).toBe(2)
+  expect(dashed.output).toMatch(/no mutation named -0 is gone/)
+}, 60_000)
+
 test.concurrent('refuses to judge mutations against tests already red', async () => {
   const { status, output } = await mutate(
     'red',
@@ -134,6 +170,26 @@ test.concurrent('refuses to judge mutations against tests already red', async ()
   expect(status).toBe(2)
   expect(output).toMatch(/do not pass unmutated/)
 }, 120_000)
+
+test.concurrent('reaches a script a test starts as a process, and a copy a test makes of it', async () => {
+  const child = fixture('child.mjs')
+  const { status, output } = await mutate('child', [
+    {
+      name: 'the script says another word',
+      edits: [edit("'yes'", "'no'", child)],
+      tests: ['scripts/test/fixture/child.test.ts'],
+    },
+    {
+      name: 'the script says the same in another way',
+      edits: [edit("'yes'", '"yes"', child)],
+      tests: ['scripts/test/fixture/child.test.ts'],
+      survives: 'one word, two quotes',
+    },
+  ])
+  expect(output).toMatch(/another word: killed by a script run from the disk says yes and 1 more/)
+  expect(output).toMatch(/2 of 2 as expected/)
+  expect(status).toBe(0)
+}, 300_000)
 
 test.concurrent('sorts each mutation, and leaves the file as it was', async () => {
   const before = readFileSync(sum, 'utf8')

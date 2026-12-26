@@ -1,0 +1,194 @@
+/**
+ * Mutations for Row 296 (`#904`), Step 2: the logical domain at ingress &
+ * well-formed text (`logicalDomain.ts`, `ops/core.ts`, `ops/recGet.ts`,
+ * `ops/eval.ts`, `pathRead.ts`, `ops/foreignCall.ts`, `ops/str.ts`).
+ *
+ * `pnpm mutate packages/metakit/test/row296-step2-ingress.mutations.ts`
+ */
+const ingressTests = ['packages/metakit/test/row296-step2-ingress.test.ts']
+const censusTests = ['packages/metakit/test/str-surrogate-census.test.ts']
+
+const edit = (
+  name: string,
+  file: string,
+  find: string,
+  replace: string,
+  tests: ReadonlyArray<string> = ingressTests,
+) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+const walk = '../src/logicalWalk.ts'
+const logical = '../src/logicalDomain.ts'
+const literal = '../src/literalValue.ts'
+const evalFile = '../src/ops/eval.ts'
+const foreign = '../src/ops/foreignCall.ts'
+const strFile = '../src/ops/str.ts'
+
+export default [
+  edit(
+    'logicalDomain: skips lone-surrogate replacement on strings',
+    walk,
+    "    case 'string':\n        return wellFormed(value)",
+    "    case 'string':\n        return value",
+  ),
+  edit(
+    'logicalDomain: silently overwrites colliding well-formed record keys',
+    walk,
+    '    if (hasOwn(out, name)) {',
+    '    if (false && hasOwn(out, name)) {',
+  ),
+  edit(
+    'logicalDomain: accepts non-enumerable own record property',
+    walk,
+    'descriptor === undefined || !descriptor.enumerable',
+    'descriptor === undefined || (list && !descriptor.enumerable)',
+  ),
+  edit(
+    'logicalDomain: accepts symbol-keyed own record property',
+    walk,
+    '(list || !isRelationSlot(key))',
+    'list',
+  ),
+  edit(
+    'logicalDomain: accepts non-enumerable own array element',
+    walk,
+    'descriptor === undefined || !descriptor.enumerable',
+    'descriptor === undefined || (!list && !descriptor.enumerable)',
+  ),
+  edit(
+    'logicalDomain: fails to unwrap genuine Effect Option',
+    walk,
+    'effectOption(value, shape) ??',
+    'undefined ??',
+  ),
+  edit(
+    'logicalDomain: fails to canonicalize JS Set',
+    walk,
+    '  if (proto === setProto) {',
+    '  if (false && proto === setProto) {',
+  ),
+  edit(
+    'logicalDomain: accepts DateTime.Zoned',
+    walk,
+    '  if (time && heldBy(',
+    '  if (false && heldBy(',
+  ),
+  edit(
+    'logicalDomain: accepts arbitrary class instances',
+    walk,
+    '  return unsupported(\n      at,\n      `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,\n    )',
+    '  return value',
+  ),
+  edit(
+    'logicalDomain: accepts sparse arrays',
+    walk,
+    '      if (layout.end < layout.length) {',
+    '      if (false) {',
+  ),
+  edit(
+    'logicalDomain: accepts extra own properties on arrays',
+    walk,
+    '      if (layout !== undefined && key === layout.extra) {',
+    '      if (false) {',
+  ),
+  edit(
+    'logicalDomain: accepts non-finite numbers',
+    walk,
+    '      if (!isFiniteNumber(value)) {',
+    '      if (false && !isFiniteNumber(value)) {',
+  ),
+  edit(
+    'logicalDomain: reads a value that holds itself for ever',
+    walk,
+    "  if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')\n",
+    '',
+  ),
+  edit(
+    'logicalDomain: calls one value held twice a cycle',
+    walk,
+    '    ancestors.delete(value)\n',
+    '    void ancestors\n',
+  ),
+  edit(
+    'logicalDomain: reads an accessor of a record',
+    walk,
+    "    if (!hasOwn(descriptor, 'value')) return accessor(at)\n",
+    '',
+  ),
+  edit(
+    'logicalDomain: keeps a held list whose rows changed',
+    walk,
+    '  return next === rows ? value : termRebuild(value, next)\n',
+    '  return value\n',
+  ),
+  edit(
+    'logicalDomain: readOwnEnumerableField reads non-enumerable own property',
+    logical,
+    '      if (desc === undefined || !desc.enumerable) return { ok: true, value: null }',
+    '      if (desc === undefined) return { ok: true, value: null }',
+  ),
+  edit(
+    'logicalDomain: readOwnEnumerableField skips wellFormed key normalization',
+    logical,
+    '    const targetKey = wellFormed(fieldName)',
+    '    const targetKey = fieldName',
+  ),
+  edit(
+    'logicalDomain: readOwnEnumerableField silently picks first of colliding keys',
+    logical,
+    '      if (matched) {',
+    '      if (false && matched) {',
+  ),
+  edit(
+    'ops/core: literal() accepts non-enumerable own property',
+    literal,
+    'read?.enumerable !== true ||',
+    'read === undefined ||',
+  ),
+  edit(
+    'ops/core: literal() accepts colliding well-formed record keys',
+    literal,
+    '.size < keys.length)',
+    '.size < 0)',
+  ),
+  edit(
+    'ops/core: literal() accepts extra own property on array',
+    literal,
+    "    if (list && key === 'length' && at === keys.length - 1 && read?.value === at) continue",
+    "    if (list && (key === 'length' || Number.isNaN(Number(String(key))))) continue",
+  ),
+  edit(
+    'ops/eval: Schema-free Path skips logical ingress',
+    '../src/pathRead.ts',
+    "if (forms === undefined || forms.terminal === 'logical')",
+    'if (false)',
+  ),
+  edit(
+    'node: Opaque skips logical ingress',
+    '../src/node.ts',
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    'run(held, foreign, evaluate)',
+  ),
+  edit(
+    'ops/foreignCall: undeclared ForeignOp skips logical ingress',
+    foreign,
+    '    if (op.result === undefined) {',
+    '    if (false && op.result === undefined) {',
+  ),
+  edit(
+    'ops/foreignCall: declared ForeignOp text skips wellFormed',
+    foreign,
+    "    if (typeof result === 'string') result = wellFormed(result)",
+    '    void result',
+  ),
+  edit(
+    'ops/str: str.* skips wellFormed normalization on inputs',
+    strFile,
+    '    return decide((args as ReadonlyArray<string>).map(wellFormed))',
+    '    return decide(args as ReadonlyArray<string>)',
+    censusTests,
+  ),
+]

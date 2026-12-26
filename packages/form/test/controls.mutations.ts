@@ -2,7 +2,7 @@
  * A form's controls by key, broken in turn:
  * `pnpm mutate packages/form/test/controls.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/form.test.ts']
 
 export default [

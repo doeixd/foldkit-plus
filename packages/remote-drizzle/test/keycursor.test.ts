@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Entity as DomainEntity, Expr, Order } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
-import { CursorRead, keyCursor, readCursor } from '../src/cursor.js'
+import { CursorRead, idCursor, keyCursor, readCursor } from '../src/cursor.js'
 import { databaseLayer, entity, query } from '../src/index.js'
 
 const items = sqliteTable('items', {
@@ -118,8 +118,11 @@ describe('a cursor is client input, read as one', () => {
     expect(readCursor('k:[{"$bigint":"1e3"},"a"]', 2)._tag).toBe('Invalid')
   })
 
-  it('reads one from before keys as an id', () => {
-    expect(readCursor('p2', 2)).toEqual(CursorRead.Id({ id: 'p2' }))
+  it('reads an id only where the cursor says it is one', () => {
+    for (const id of ['k:[1,"a"]', 'b', '{"id":1}']) {
+      expect(readCursor(idCursor(id), 2)).toEqual(CursorRead.Id({ id }))
+    }
+    expect(readCursor('b', 2)).toEqual(CursorRead.Invalid())
   })
 
   it('fails a page asked for after a forged cursor, as the request’s mistake', async () => {
@@ -131,10 +134,19 @@ describe('a cursor is client input, read as one', () => {
     }
   })
 
-  it('still pages after a cursor from before keys, by its row', async () => {
+  it('pages from where the page ended, though a row has the cursor as its id', async () => {
+    // The first page ends at rank 2, id b. The row added is past every other.
+    const added = (sqlite: DatabaseSync) =>
+      sqlite.prepare('insert into items values (?, ?, ?)').run('k:[2,"b"]', 'active', 9)
+    expect(await secondAfter(added)).toEqual(['c', 'd'])
+  })
+
+  it('pages after the row an id cursor names, and refuses a bare id', async () => {
     const sqlite = seeded()
     try {
-      expect((await page(sqlite, 'b')).edges.map(edge => edge.id)).toEqual(['c', 'd'])
+      expect((await page(sqlite, idCursor('b'))).edges.map(edge => edge.id)).toEqual(['c', 'd'])
+      await expect(page(sqlite, 'b')).rejects.toThrow(/not one this server minted/)
+      await expect(page(sqlite, idCursor('gone'))).rejects.toThrow('no longer resolves')
     } finally {
       sqlite.close()
     }

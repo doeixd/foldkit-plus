@@ -166,19 +166,20 @@ afterAll(async () => {
  * conformance.test.ts says to run against one.
  */
 const localePg = process.env.FOLDKIT_LOCALE_PG
-const localeDb = localePg === undefined ? undefined : drizzleNodePg(localePg)
+const localeDb = drizzleNodePg(localePg ?? 'postgres://unnamed')
 beforeAll(async () => {
-  if (localeDb === undefined) return
+  if (localePg === undefined) return
   await localeDb.execute(sql.raw('drop table if exists parts'))
   await localeDb.execute(sql.raw(create))
   for (const row of rows)
     await localeDb.execute(sql`insert into parts values (${row.id}, ${row.code}, ${row.rank})`)
 }, 60_000)
-afterAll(() => localeDb?.$client.end())
+afterAll(() => localeDb.$client.end())
 
 const backends = [
   [
     'SQLite',
+    true,
     () => ({
       target: entity('Part', sqliteParts, { operators }),
       layer: databaseLayer(drizzle({ client: sqlite })),
@@ -186,29 +187,27 @@ const backends = [
   ],
   [
     'Postgres',
+    true,
     () => ({
       target: entity('Part', pgParts, { operators }),
       layer: databaseLayer(drizzlePg({ client: pglite })),
     }),
   ],
-  ...(localeDb === undefined
-    ? []
-    : ([
-        [
-          'Postgres in a locale',
-          () => ({
-            target: entity('Part', pgParts, { operators }),
-            layer: databaseLayer(localeDb),
-          }),
-        ],
-      ] as const)),
+  [
+    'Postgres in a locale',
+    localePg !== undefined,
+    () => ({
+      target: entity('Part', pgParts, { operators }),
+      layer: databaseLayer(localeDb),
+    }),
+  ],
 ] as const
 
 /** Every id the query lists, a page of `size` at a time, each page after the last one's cursor. */
 const paged = async (
   name: keyof typeof bodies,
   input: Readonly<Record<string, unknown>>,
-  backend: (typeof backends)[number][1],
+  backend: (typeof backends)[number][2],
   size: number,
 ) => {
   const { target: binding, layer } = backend()
@@ -249,8 +248,8 @@ const cases: ReadonlyArray<readonly [keyof typeof bodies, Readonly<Record<string
   ['Chosen', { target: 6, sort: { by: 'near', direction: 'desc' } }],
 ]
 
-describe.each(backends)('A list ordered by a call on %s', (_, backend) => {
-  it.each(cases)(
+describe.each(backends)('A list ordered by a call on %s', (_, runs, backend) => {
+  it.skipIf(!runs).each(cases)(
     'pages %s as the reference orders it, ties by id, at every page size',
     async (name, input) => {
       const expected = reference(bodies[name], input)
@@ -272,7 +271,7 @@ describe('A call order compiled', () => {
     )
     const [first] = orderByTerms(terms, 'forward')
     expect(new PgDialect().sqlToQuery(first!).sql).toBe(
-      'abs("parts"."rank" - cast($1 as integer)) asc nulls last',
+      `NULLIF(NULLIF(NULLIF(abs("parts"."rank" - cast($1 as integer)), 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8) + 0 asc nulls last`,
     )
   })
 

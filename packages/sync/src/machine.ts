@@ -4,27 +4,17 @@
  * a browser page calling `fromMachine` carries zero `metakit` Abstract/Zone
  * checker code.
  */
-import { Option, Predicate, Result } from 'effect'
-import { Path, Transition } from 'metakit'
-import type { InputOf, Machine } from 'metakit/machine'
-import { messageTag, tagOf, type DeclaredTransition } from './make.js'
+import { Option, Result } from 'effect'
+import { Path, Transition } from '@doeixd/metakit'
+import { ofState, readPaths, writePaths } from '@doeixd/metakit/graph'
+import type { InputOf, Machine } from '@doeixd/metakit/machine'
+import { type DeclaredTransition } from './make.js'
+import { messageTag, tagOf } from './messageTags.js'
 
 type AnyTransition<Root> = Transition.Transition<Root, unknown, unknown, unknown>
 
 const isTransition = <Root>(value: unknown): value is AnyTransition<Root> =>
-  Predicate.isTagged(value, 'Transition')
-
-/** Whether a transition's `supplied` Schema names at least one value, which a replay would have to be given. */
-const declaresSupplied = (transition: {
-  readonly suppliedSchema: Option.Option<unknown>
-}): boolean =>
-  Option.match(transition.suppliedSchema, {
-    onNone: () => false,
-    onSome: schema =>
-      Predicate.hasProperty(schema, 'fields') &&
-      Predicate.isObject(schema.fields) &&
-      Object.keys(schema.fields).length > 0,
-  })
+  Transition.isTransition(value)
 
 /**
  * Extracts the durable subset of an application's `metakit` `Machine` for
@@ -73,25 +63,27 @@ export const fromMachine = <
         `SyncDeclared.fromMachine: "${tag}" emits a Command; durable transitions are state-only`,
       )
     }
-    if (declaresSupplied(declared)) {
+    if (Transition.declaresSupplied(declared)) {
       throw new Error(
         `SyncDeclared.fromMachine: "${tag}" declares supplied values, and a replay passes none`,
       )
     }
     const footprint = Transition.footprint(declared)
-    for (const writePath of footprint.writes) {
+    const inState = ofState(footprint)
+    for (const writePath of writePaths(inState.writes)) {
       if (!withinShared(writePath)) {
         throw new Error(
           `SyncDeclared.fromMachine: durable "${tag}" writes "${writePath.join('.')}", outside the shared slice`,
         )
       }
     }
-    if (Option.isNone(footprint.stateReads)) {
+    const stateReads = readPaths(inState.reads)
+    if (Option.isNone(stateReads)) {
       throw new Error(
         `SyncDeclared.fromMachine: durable "${tag}" has reads it does not bound, which may be outside the shared slice`,
       )
     }
-    for (const statePath of footprint.stateReads.value) {
+    for (const statePath of stateReads.value) {
       if (!withinShared(statePath)) {
         throw new Error(
           `SyncDeclared.fromMachine: durable "${tag}" reads "${statePath.join('.')}", outside the shared slice`,

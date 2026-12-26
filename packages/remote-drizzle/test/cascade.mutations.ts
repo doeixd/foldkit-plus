@@ -53,14 +53,8 @@ export default [
   edit(
     'a delete that missed still takes the rest',
     '../src/index.ts',
-    'const taken = sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`',
-    'const taken = sql`exists (select 1 from ${binding.table} where ${where ?? sql`1 = 1`})`',
-  ),
-  edit(
-    'a delete of a row that is not there still takes its children',
-    '../src/index.ts',
-    'in (${removedBy(step)}) and ${taken}`)',
-    'in (${removedBy(step)})`)',
+    'sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`',
+    'sql`1 = 1`',
   ),
   edit(
     'every row removed is named, seen or not',
@@ -124,7 +118,7 @@ export default [
   ),
   edit(
     'a guarded writer hides that its writer cascades',
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     '...(writer.cascades === true ? { cascades: true } : {}),',
     '',
     ['packages/guard/test/cascade.test.ts'],
@@ -135,12 +129,6 @@ export default [
     '../src/index.ts',
     'const rootWhere = and(where, ...refusing.map(({ refused }) => sql`not exists (${refused})`))',
     'const rootWhere = and(where)',
-  ),
-  edit(
-    'the row named is deleted though a row its cascade would take is refused',
-    '../src/index.ts',
-    '.where(rootWhere)',
-    '.where(where)',
   ),
   edit(
     'a rule unknown for a row lets the cascade take it',
@@ -169,8 +157,8 @@ export default [
   edit(
     'a refused cascade answers as a row that is gone',
     '../src/index.ts',
-    'requires === undefined &&\n          refusing.length === 0',
-    'requires === undefined',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || refusing.length > 0) return DeleteOutcome.Absent()',
   ),
   edit(
     'a refused cascade answers as a row that moved',
@@ -186,35 +174,35 @@ export default [
   ),
   edit(
     'the guard hands its writer no rule for the rows a cascade takes',
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     '...(judging.length === 0 ? {} : { cascading }),',
     '',
     guardTests,
   ),
   edit(
     'a guarded writer is made without the Entity whose rules judge what it takes',
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     'if (guarded === undefined)\n          throw new Error(\n            `[foldkit-guard] GuardServer.writer: a delete of ${root.name} takes',
     'if (false)\n          throw new Error(\n            `[foldkit-guard] GuardServer.writer: a delete of ${root.name} takes',
     guardTests,
   ),
   edit(
     'a guarded writer takes a child nothing judges',
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     'if (unused.length > 0)',
     'if (false)',
     guardTests,
   ),
   edit(
     "the guard judges rows taken under their parent's rule",
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     "const own = Option.getOrElse(relation.authorizedBy, () => 'child' as const) === 'child'",
     'const own = true',
     guardTests,
   ),
   edit(
     'a guarded writer judges through a writer that cannot',
-    '../../guard/src/server.ts',
+    '../../guard/src/serverMembers.ts',
     'if (judging.length > 0 && (writer.requires !== true || writer.cascades !== true)) {',
     'if (false) {',
     guardTests,

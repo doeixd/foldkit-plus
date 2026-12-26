@@ -16,23 +16,23 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the postcondition left out of the statement',
-    'holdingInvariants(\n            judged,',
-    'holdingInvariants(\n            invariants,',
+    'holdingInvariants(judged,',
+    'holdingInvariants(of.invariants,',
   ),
   edit(
     'the postcondition left out of the miss classification',
     'brokenIn(judged, retried',
-    'brokenIn(invariants, retried',
+    'brokenIn(of.invariants, retried',
   ),
   edit(
     "an insert's postcondition not judged",
-    'DomainEntity.judgeAgainst(\n            judging(ensures),',
-    'DomainEntity.judgeAgainst(\n            invariants,',
+    'DomainEntity.judgeAgainst(\n            judging(of, ensures),',
+    'DomainEntity.judgeAgainst(\n            of.invariants,',
   ),
   edit(
     'a postcondition its database cannot run accepted',
-    'if (problems.length > 0) return problems',
-    '',
+    'if (problems.length > 0) return problems\n          return compileProblems(() => compilePredicates(',
+    'return compileProblems(() => compilePredicates(',
   ),
   edit(
     'a postcondition its database cannot compile accepted',

@@ -17,7 +17,7 @@ See the editor, in-app preview, and server rules running in the
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-entity foldkit-form foldkit-crud foldkit-remote foldkit-cms
+pnpm add effect foldkit foldkit-entity foldkit-form foldkit-crud foldkit-remote foldkit-cms @doeixd/metakit
 ```
 
 ## A first content type

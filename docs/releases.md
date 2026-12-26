@@ -106,7 +106,8 @@ in its manifest, and `pnpm publish` skips it.
 ## Dependency expectations
 
 Every package except `foldkit-host` and `foldkit-react-codegen`
-peer-depends on `effect@^4.1.0`, the Effect Foldkit 0.170 takes (`~4.1.0`);
+peer-depends on `effect@^4.1.0` and is tested on 4.2.0 (Foldkit 0.170 peers on
+`~4.1.0`; `setup` and the workspace widen that peer, since Foldkit is frozen);
 `foldkit-auth` also on `@yielded/auth@0.1.0-beta.47` (exact), whose own floor
 is the same. Every package also peer-depends on `foldkit@^0.170.0` except the fifteen that never draw or run
 a Foldkit runtime: `foldkit-entity`, `foldkit-metadata` and `foldkit-media`

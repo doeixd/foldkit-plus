@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: expr,
-        find: 'predicate: dependenciesOf(...self.where).fields,',
-        replace: 'predicate: dependenciesOf(...self.where, ...self.orderBy).fields,',
+        find: 'predicate: dependenciesOf(...where).fields,',
+        replace: 'predicate: dependenciesOf(...where, ...orderBy).fields,',
       },
     ],
     tests,
@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: expr,
-        find: 'order: dependenciesOf(...self.orderBy).fields,',
-        replace: 'order: dependenciesOf(...self.where, ...self.orderBy).fields,',
+        find: 'order: dependenciesOf(...orderBy).fields,',
+        replace: 'order: dependenciesOf(...where, ...orderBy).fields,',
       },
     ],
     tests,
@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: expr,
-        find: 'predicate: dependenciesOf(...self.where).fields,',
-        replace: 'predicate: dependenciesOf(...self.orderBy).fields,',
+        find: 'predicate: dependenciesOf(...where).fields,',
+        replace: 'predicate: dependenciesOf(...orderBy).fields,',
       },
     ],
     tests,

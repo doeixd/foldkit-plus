@@ -74,19 +74,21 @@ const postgresEnum = new Set(['PgEnumColumn', 'PgEnumObjectColumn'])
 export const collatedColumn = (
   column: AnyColumn,
   collation: Collation | undefined,
+  /** What is read of it where that is not the column itself. */
+  read: AnyColumn | SQL = column,
 ): Option.Option<{ readonly key: SQL; readonly value: (value: unknown) => unknown }> => {
   const plain = (value: unknown) => value
   if (collation === undefined) return Option.none()
   const postgres = isPostgresColumn(column)
   const text =
-    postgres && postgresEnum.has(column.columnType) ? sql`cast(${column} as text)` : sql`${column}`
+    postgres && postgresEnum.has(column.columnType) ? sql`cast(${read} as text)` : sql`${read}`
   const collates =
     !postgres || postgresText.has(column.columnType) || postgresEnum.has(column.columnType)
   return Match.value(collation).pipe(
     Match.tagsExhaustive({
       Binary: () =>
         !postgres
-          ? Option.some({ key: sql`${column} collate binary`, value: plain })
+          ? Option.some({ key: sql`${read} collate binary`, value: plain })
           : collates
             ? Option.some({ key: sql`${text} collate "C"`, value: plain })
             : Option.none(),
@@ -96,7 +98,7 @@ export const collatedColumn = (
       // no case to fold, and Postgres refuses `lower` of one.
       AsciiFold: () =>
         !postgres
-          ? Option.some({ key: sql`${column} collate nocase`, value: plain })
+          ? Option.some({ key: sql`${read} collate nocase`, value: plain })
           : collates
             ? Option.some({
                 key: sql`lower(${text} collate "C")`,
@@ -314,12 +316,12 @@ export const keyCursor = (values: ReadonlyArray<unknown>): Option.Option<string>
 
 /**
  * A cursor naming the row a page ended on by its id, for an order whose key
- * values JSON cannot carry: keyed as `keyCursor`'s are, so an id beginning as
- * a keyed cursor does (`k:…`) is never read as key values.
+ * values JSON cannot carry: it says it is an id, so an id that is the text of
+ * another cursor is never read as that cursor.
  */
 export const idCursor = (id: string): string => KEYED + JSON.stringify({ id })
 
-/** What a cursor says: where its page ended, an id from before keys, or nothing this server minted. */
+/** What a cursor says: where its page ended, the row it ended on, or nothing this server minted. */
 export type CursorRead = Data.TaggedEnum<{
   Keys: { readonly values: ReadonlyArray<unknown> }
   Id: { readonly id: string }
@@ -330,13 +332,12 @@ export const CursorRead = Data.taggedEnum<CursorRead>()
 /**
  * What a cursor says: the key values a keyed one holds, checked against the
  * order it pages (a client sends it, so nothing is trusted that is not one of
- * these values), the id an `idCursor` names, or the id of a cursor from before
- * keys. A cursor from before keys is a bare id, which may itself begin `k:`:
- * one that does is read here as keyed (or refused), so a source asks first
- * whether a row has the whole cursor as its id.
+ * these values), or the id an `idCursor` names. A cursor says which it is, so
+ * it reads one way whatever ids the table holds: a bare id is neither, and is
+ * refused, since any text may be a row's id.
  */
 export const readCursor = (cursor: string, terms: number): CursorRead => {
-  if (!cursor.startsWith(KEYED)) return CursorRead.Id({ id: cursor })
+  if (!cursor.startsWith(KEYED)) return CursorRead.Invalid()
   let parsed: unknown
   try {
     parsed = JSON.parse(cursor.slice(KEYED.length))

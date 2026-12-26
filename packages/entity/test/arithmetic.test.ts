@@ -3,8 +3,8 @@
  * negation, three-valued as its parts, and the sum and difference are the
  * kernel's own operators, read by every reader as any primitive call is.
  */
-import { Schema } from 'effect'
-import { Node } from 'metakit'
+import { Result, Schema } from 'effect'
+import { Node } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Computation,
@@ -142,16 +142,22 @@ describe('A computed assignment over arithmetic', () => {
       compute: { cents: ({ row, input }) => Expr.sub(row.cents, input.amount) },
     })
     expect(write.assignments.map(each => each.integer)).toEqual([true])
-    expect(Write.bind(write, { id: 'a', amount: 3, fraction: 0 }).assignments).toEqual({
+    expect(
+      Result.getOrThrow(Write.bind(write, { id: 'a', amount: 3, fraction: 0 })).assignments,
+    ).toEqual({
       cents: Computation.Call({
         operator: 'number.subtract',
         args: [Computation.Field({ key: 'cents' }), Computation.Value({ value: 3 })],
       }),
     })
     expect(
-      Write.apply({ cents: 10 }, Write.bind(write, { id: 'a', amount: 3, fraction: 0 }), {
-        operators: Operators.kernel,
-      }).row,
+      Write.apply(
+        { cents: 10 },
+        Result.getOrThrow(Write.bind(write, { id: 'a', amount: 3, fraction: 0 })),
+        {
+          operators: Operators.kernel,
+        },
+      ).row,
     ).toEqual({ cents: 7 })
   })
 

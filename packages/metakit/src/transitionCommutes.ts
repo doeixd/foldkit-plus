@@ -1,7 +1,8 @@
 /**
- * `Transition.commutes`: whether two transitions give one state, one set of
- * emitted records and one refusal in either order, decided from their
- * footprints and the ways their writes name, never by running them.
+ * `commutes` checks whether two transitions give one state, the same emitted
+ * records (in any order, each counted) and the same refused steps in either
+ * order (`semantics.md`, "Two steps that commute"). It reads their
+ * footprints and the shapes of their writes.
  *
  * 1. A footprint that may read anything (an opaque term with no declared
  *    reads) is `Unknown`.
@@ -9,363 +10,345 @@
  * 3. A write of one meeting a read of the other (in its guard, a written
  *    value or an emitted record) is `Unknown`. The reads that belong to a way
  *    of writing on the path it writes (the total `add` adds to; the key, test
- *    and `set` of a list write) are left to rule 4.
+ *    and `set` of a list write) are left to point 4.
  * 4. Two writes whose targets meet commute only where `writeProperties`
  *    lists their ways as commuting, on its condition; any other pair is
- *    `Unknown`.
- * 5. Two `add`s commute only where the total and both amounts are integers
- *    and the checker shows every total either order passes through is in
- *    the safe range.
+ *    `Unknown`. A condition read off an operation's claims holds only where
+ *    the rewrite policy given applies them.
+ *    Two `add`s are never listed: an add is refused past the safe range and
+ *    each step checks its total against its Schema, so which step refuses
+ *    depends on the order wherever the amounts are not zero.
+ * 5. Each step checks the state it leaves, so one order may pass where the
+ *    other refuses (`add(n, 1)` and `add(n, -1)` under `[0, 2]`). Two writes
+ *    are `Unknown` where a node over the places both change checks more than
+ *    a field's own kind (a filter, a bound, a union, a declaration), or where
+ *    one place lies under the other and a node under the deeper does, unless
+ *    neither write can be refused there: a removal leaves nothing there, and
+ *    a value read from a field of that very Schema, a literal it admits, or
+ *    an operation's result checked against it passes it. A patch changes the
+ *    fields it sets, not its element. Two sets of one literal leave one state
+ *    in either order, so no check tells them apart.
  * 6. Otherwise `True`.
  *
  * It never answers `False`: only a run finds a counterexample. An `Unknown`
  * carries an obligation of the kind `walk`, a test that runs the pair in
  * both orders.
  */
-import { Option, SchemaAST, type Schema } from 'effect'
-import { collectFields, SAFE, type FieldInfo } from './abstract/fields.js'
-import * as Interval from './abstract/interval.js'
+import { Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './build.js'
 import * as Node from './node.js'
-import { elementAst } from './ops/arr.js'
-import { cannotRefuse, kindOf } from './ops/kind.js'
+import { checkReaderOptions } from './optionReads.js'
+import type { ReaderOptions } from './expr.js'
+import { cannotRefuse } from './ops/kind.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import { writeProperties, type CommuteCondition } from './properties.js'
-import { sameAnswer } from './propertyChecks.js'
+import { writeProperties } from './properties.js'
+import { areSame } from './schemaSame.js'
+import { readingNodes, writtenPaths, type Transition } from './transition.js'
+import { checkedWithin, checksAcross, childOf, unwrapped } from './transitionCommutesSchema.js'
 import {
-  readingNodes,
-  Way,
-  writtenPaths,
-  type Transition,
-  type WriteEquation,
-} from './transition.js'
+  cannotBeNull,
+  commuteConditions,
+  fieldSchemaOf,
+  whyCombineNotClaimed,
+  whyNotDecided,
+  type BoundElement,
+} from './transitionCommutesReasons.js'
+import { Way } from './transitionWay.js'
+export { commuteConditions }
 import * as Verdict from './verdict.js'
-
-type AnyTransition = Transition<never, never, unknown, never>
-type AnyWrite = WriteEquation<never, never, unknown, never>
-type Segments = ReadonlyArray<string>
-
-const walk = (reason: string): Verdict.Verdict<never> =>
-  Verdict.Unknown(reason, Option.some({ kind: 'walk', detail: reason }))
-
-const readsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Segments> =>
-  nodes.flatMap(node => Option.getOrElse(readsOfNode(node), () => []))
-
-/** What a body reads outside its element: a read of the transition's own slices. */
-const outside = (body: Node.Node): ReadonlyArray<Segments> =>
-  readsOf([body]).filter(segments => !Node.readsEach(segments))
-
-/** The fields of the element a body reads; `*` where it reads the element whole. */
-const fieldsRead = (body: Node.Node): ReadonlyArray<string> =>
-  readsOf([body]).flatMap(segments => (Node.readsEach(segments) ? [segments[1] ?? Path.EVERY] : []))
-
-const setBodies = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
-  set.map(([, value]) => value)
+import {
+  claimed,
+  elementFieldsRead,
+  fieldsSet,
+  holds,
+  meetsAny,
+  setFieldsRead,
+  stateReads,
+  steady,
+  touches,
+  waysOf,
+  walk,
+  type AnyTransition,
+  type AnyWrite,
+} from './transitionWrites.js'
+import { ownTransition } from './transitionMade.js'
 
 /**
- * The reads of a write that are not its way's own: the value of a `set`, the
- * amount of an `add`, an element, a key, and what a test or `set` reads
- * outside the element. The way's own reads (the total, the list's elements)
- * are left to rule 4.
+ * Whether `a` and `b` give one state, the same emitted records (in any order,
+ * each counted) and the same refused steps in either order. Two `combine`s with one operation commute only
+ * where its `commutative` and `associative` claims apply under
+ * `options.rewritePolicy`: with no policy no claim applies, and the pair is
+ * `Unknown`.
  */
-const ownReadsLeft = (write: AnyWrite): ReadonlyArray<Segments> =>
-  Way.$match(write.way, {
-    set: () => readsOf([write.value.node]),
-    add: ({ amount }) => readsOf([amount]),
-    combine: ({ value }) => readsOf([value]),
-    append: ({ element }) => readsOf(element),
-    insert: ({ element }) => readsOf(element),
-    remove: ({ value }) => readsOf([value]),
-    removeWhere: ({ test }) => outside(test),
-    patch: ({ value, set }) => [...readsOf([value]), ...setBodies(set).flatMap(outside)],
-    patchWhere: ({ test, set }) => [test, ...setBodies(set)].flatMap(outside),
-    include: ({ value }) => readsOf([value]),
-    exclude: ({ value }) => readsOf([value]),
-    move: ({ value, toIndex }) => readsOf([value, toIndex]),
-  })
-
-/** The fields of an element a list write reads to find or change the elements it does. */
-const elementFieldsRead = (write: AnyWrite): ReadonlyArray<string> =>
-  Way.$match(write.way, {
-    set: () => [],
-    add: () => [],
-    combine: () => [],
-    append: () => [],
-    include: () => [],
-    exclude: () => [],
-    insert: ({ key }) => [key],
-    remove: ({ key }) => [key],
-    move: ({ key }) => [key],
-    removeWhere: ({ test }) => fieldsRead(test),
-    patch: ({ key, set }) => [key, ...setBodies(set).flatMap(fieldsRead)],
-    patchWhere: ({ test, set }) => [test, ...setBodies(set)].flatMap(fieldsRead),
-  })
-
-const fieldsSet = (write: AnyWrite): ReadonlyArray<string> =>
-  Way.$match(write.way, {
-    patch: ({ set }) => set.map(([field]) => field),
-    patchWhere: ({ set }) => set.map(([field]) => field),
-    set: () => [],
-    add: () => [],
-    combine: () => [],
-    append: () => [],
-    insert: () => [],
-    remove: () => [],
-    removeWhere: () => [],
-    include: () => [],
-    exclude: () => [],
-    move: () => [],
-  })
-
-const touches = (read: ReadonlyArray<string>, set: ReadonlyArray<string>): boolean =>
-  read.some(field => field === Path.EVERY || set.includes(field))
-
-/** The state reads of a transition that are not a way's own, from the state as writes are. */
-const stateReads = (transition: AnyTransition): ReadonlyArray<Segments> =>
-  [
-    ...readsOf([transition.when.node]),
-    ...readsOf(
-      transition.emits.flatMap(entry => [
-        ...Option.toArray(entry.when),
-        ...entry.fields.map(([, node]) => node),
-      ]),
-    ),
-    ...transition.writes.flatMap(ownReadsLeft),
-  ].flatMap(segments => (segments[0] === 'state' ? [segments.slice(1)] : []))
-
-/** The interval of an integer the transition reads, where its Schema bounds it; none otherwise. */
-const integerOf = (
-  transition: AnyTransition,
-  node: Node.Node,
-): Option.Option<Interval.Interval> => {
-  if (Node.$is('Lit')(node)) {
-    if (node.value === null) return Option.some(Interval.constant(0))
-    return Number.isSafeInteger(node.value)
-      ? Option.some(Interval.constant(node.value as number))
-      : Option.none()
-  }
-  // A decrement is an `add` of the negated amount.
-  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'num.neg') {
-    const [operand] = node.args
-    return operand === undefined
-      ? Option.none()
-      : Option.map(integerOf(transition, operand), Interval.neg)
-  }
-  if (!Node.$is('Path')(node)) return Option.none()
-  const slices: ReadonlyArray<readonly [string, Option.Option<Schema.Top>]> = [
-    ['state', transition.stateSchema],
-    ['input', transition.inputSchema],
-    ['supplied', transition.suppliedSchema],
-  ]
-  const fields = new Map<string, FieldInfo>()
-  for (const [slice, schema] of slices) {
-    if (Option.isSome(schema)) collectFields(schema.value.ast, [slice], fields)
-  }
-  const info = Array.from(fields.values()).find(
-    field => Path.format(field.segments) === Path.format(node.segments),
-  )
-  return info !== undefined && info.isInt ? Option.some(info.interval) : Option.none()
-}
-
-/** Rule 5: every total two `add`s pass through, in either order, stays in the safe range. */
-const inRange = (a: AnyTransition, wa: AnyWrite, b: AnyTransition, wb: AnyWrite): boolean => {
-  const amount = (write: AnyWrite) =>
-    Way.$match(write.way, {
-      add: ({ amount: by }) => Option.some(by),
-      combine: () => Option.none(),
-      set: () => Option.none(),
-      append: () => Option.none(),
-      insert: () => Option.none(),
-      remove: () => Option.none(),
-      removeWhere: () => Option.none(),
-      patch: () => Option.none(),
-      patchWhere: () => Option.none(),
-      include: () => Option.none(),
-      exclude: () => Option.none(),
-      move: () => Option.none(),
-    })
-  const total = integerOf(a, Node.Path({ segments: ['state', ...wa.target], ast: Option.none() }))
-  const byA = Option.flatMap(amount(wa), node => integerOf(a, node))
-  const byB = Option.flatMap(amount(wb), node => integerOf(b, node))
-  if (Option.isNone(total) || Option.isNone(byA) || Option.isNone(byB)) return false
-  const [t, x, y] = [total.value, byA.value, byB.value]
-  return [Interval.add(t, x), Interval.add(t, y), Interval.add(Interval.add(t, x), y)].every(
-    passed => Interval.within(passed, SAFE),
-  )
-}
-
-const valueOf = (write: AnyWrite): Option.Option<Node.Node> =>
-  Way.$match(write.way, {
-    set: () => Option.some(write.value.node),
-    include: ({ value }) => Option.some(value),
-    exclude: ({ value }) => Option.some(value),
-    add: () => Option.none(),
-    combine: () => Option.none(),
-    append: () => Option.none(),
-    insert: () => Option.none(),
-    remove: () => Option.none(),
-    removeWhere: () => Option.none(),
-    patch: () => Option.none(),
-    patchWhere: () => Option.none(),
-    move: () => Option.none(),
-  })
-
-const literals = (wa: AnyWrite, wb: AnyWrite): Option.Option<readonly [unknown, unknown]> => {
-  const [x, y] = [valueOf(wa), valueOf(wb)]
-  return Option.isSome(x) &&
-    Option.isSome(y) &&
-    Node.$is('Lit')(x.value) &&
-    Node.$is('Lit')(y.value)
-    ? Option.some([x.value.value, y.value.value] as const)
-    : Option.none()
-}
-
-/**
- * Two members a set compares as different: two texts or two numbers unequal
- * as the set compares them (`Node.textIdentity`). Two of different kinds (`1`
- * and `'1'`) do not decide: the set refuses whichever meets a member of the
- * other kind, so the order shows. Text holding a NUL and a number that is not
- * finite are refused before the set is read, whatever the order.
- */
-const differ = (x: unknown, y: unknown): boolean =>
-  typeof x === typeof y &&
-  (typeof x === 'string' || typeof x === 'number') &&
-  Node.textIdentity(x) !== Node.textIdentity(y)
-
-/** The Schema of field `key` of the elements of the list a write changes, where the list's Schema says it. */
-const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST> => {
-  const { node } = write.value
-  if (!Node.$is('Rows')(node)) return Option.none()
-  return Option.flatMap(elementAst(Node.rowsSource(node.over)), element =>
-    Option.fromUndefinedOr(
-      SchemaAST.isObjects(element)
-        ? element.propertySignatures.find(property => property.name === key)?.type
-        : undefined,
-    ),
-  )
-}
-
-/**
- * Whether a list write is refused by no element: its key and the element's
- * key field, or its test, and what it sets, are values no operation refuses
- * (`cannotRefuse`: no text that may hold a NUL). One that may be refused by
- * an element is refused or not by whether a removal ran first.
- */
-const steady = (write: AnyWrite): boolean => {
-  const keyed = (key: string, value: Node.Node) =>
-    cannotRefuse(value) &&
-    cannotRefuse(Node.Path({ segments: [Node.EACH, key], ast: elementField(write, key) }))
-  // A value set is written, not compared: a read gives what it holds, even text with a NUL.
-  const sets = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
-    setBodies(set).every(
-      body => Node.$is('Path')(body) || Node.$is('Lit')(body) || cannotRefuse(body),
-    )
-  return Way.$match(write.way, {
-    remove: ({ key, value }) => keyed(key, value),
-    removeWhere: ({ test }) => cannotRefuse(test),
-    patch: ({ key, value, set }) => keyed(key, value) && sets(set),
-    patchWhere: ({ test, set }) => cannotRefuse(test) && sets(set),
-    set: () => false,
-    add: () => false,
-    combine: () => false,
-    append: () => false,
-    insert: () => false,
-    include: () => false,
-    exclude: () => false,
-    move: () => false,
-  })
-}
-
-const isRemoval = (write: AnyWrite): boolean =>
-  Way.$is('remove')(write.way) || Way.$is('removeWhere')(write.way)
-
-/** Rule 4: whether two writes to one path commute, on the condition `writeProperties` gives. */
-const holds = (
-  condition: CommuteCondition,
-  a: AnyTransition,
-  wa: AnyWrite,
-  b: AnyTransition,
-  wb: AnyWrite,
-): boolean => {
-  switch (condition) {
-    case 'always':
-      return true
-    case 'one-kind':
-      return Option.exists(Option.all([valueOf(wa), valueOf(wb)]), ([x, y]) => {
-        const [kx, ky] = [kindOf(x), kindOf(y)]
-        return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value
-      })
-    case 'same-literal':
-      return Option.exists(
-        literals(wa, wb),
-        ([x, y]) =>
-          sameAnswer(x, y) && !(typeof x === 'number' && typeof y === 'number' && !Object.is(x, y)),
-      )
-    case 'different-literals':
-      return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))
-    case 'in-range':
-      return inRange(a, wa, b, wb)
-    case 'same-operation': {
-      if (!Way.$is('combine')(wa.way) || !Way.$is('combine')(wb.way)) return false
-      const [opA, opB] = [wa.way.op, wb.way.op]
-      return (
-        Node.foreignName(opA) === Node.foreignName(opB) &&
-        opA.claims.commutative === true &&
-        opA.claims.associative === true &&
-        opB.claims.commutative === true &&
-        opB.claims.associative === true
-      )
-    }
-    case 'disjoint-fields': {
-      const [setA, setB] = [fieldsSet(wa), fieldsSet(wb)]
-      return (
-        !touches(setA, setB) &&
-        !touches(elementFieldsRead(wa), setB) &&
-        !touches(elementFieldsRead(wb), setA)
-      )
-    }
-    case 'steady':
-      return steady(wa) && steady(wb)
-    case 'reads-no-set-field': {
-      const [removal, changed] = isRemoval(wa) ? [wa, wb] : [wb, wa]
-      return steady(changed) && !touches(elementFieldsRead(removal), fieldsSet(changed))
-    }
-  }
-}
-
-const meetsAny = (reads: ReadonlyArray<Segments>, writes: ReadonlyArray<Segments>) =>
-  reads.find(read => writes.some(written => Path.meets(read, written)))
-
-/** Whether `a` and `b` give one state, one set of emitted records and one refusal in either order. */
 export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, SuppliedB>(
   a: Transition<State, InputA, EmitA, SuppliedA>,
   b: Transition<State, InputB, EmitB, SuppliedB>,
+  options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
-  const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return walk(asked.refusal.detail)
+  // cast: the readers take the erased AnyTransition; State, Input and Supplied are invariant in a Transition (schemas and env), so no overlap is found
+  const [x, y] = [
+    ownTransition(a as unknown as AnyTransition),
+    ownTransition(b as unknown as AnyTransition),
+  ]
   for (const transition of [x, y]) {
     if (readingNodes(transition).some(node => Option.isNone(readsOfNode(node)))) {
       return walk('an opaque term may read anything')
     }
   }
-  for (const [reader, writer] of [
-    [x, y],
-    [y, x],
+  const writesX = waysOf(x)
+  const writesY = waysOf(y)
+  for (const [reader, readsByWay, writer] of [
+    [x, writesX, y],
+    [y, writesY, x],
   ] as const) {
-    const met = meetsAny(stateReads(reader), writer.writes.flatMap(writtenPaths))
+    const met = meetsAny(stateReads(reader, readsByWay), writer.writes.flatMap(writtenPaths))
     if (met !== undefined) return walk(`one writes "${Path.format(met)}", which the other reads`)
   }
-  for (const wa of x.writes) {
-    for (const wb of y.writes) {
-      if (!Path.meets(wa.target, wb.target)) continue
+  for (const wa of writesX) {
+    for (const wb of writesY) {
+      const whole = Path.meets(wa.target, wb.target)
       const [tagA, tagB] = [wa.way._tag, wb.way._tag]
       const condition = writeProperties[tagA].commutes[tagB]
-      const same = wa.target.length === wb.target.length
-      if (!same || condition === undefined || !holds(condition, x, wa, y, wb)) {
-        return walk(`a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide`)
+      const decided =
+        whole &&
+        wa.target.length === wb.target.length &&
+        condition !== undefined &&
+        holds(condition, x, wa, y, wb, asked)
+      if (whole && !decided) {
+        return walk(
+          `a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide: ${whyNotDecided(condition, wa, wb, asked)}`,
+        )
+      }
+      // Two sets of one literal to one place leave one state whichever runs, so each check
+      // reads the same state in both orders and refuses the same steps.
+      if (decided && condition === 'same-literal') continue
+      for (const pa of placesOf(x, wa)) {
+        for (const pb of placesOf(y, wb)) {
+          const met = checkedAcross(x, pa, pb).pipe(Option.orElse(() => checkedAcross(y, pa, pb)))
+          if (Option.isSome(met)) {
+            return walk(`a check over "${Path.format(met.value)}" reads what both write`)
+          }
+        }
+      }
+    }
+  }
+  // Each step checks the state it leaves against its own Schemas, so where the two arms hold
+  // different ones, a write of one must pass every check the other's Schemas make at its place.
+  if (!sameOwners(x, y)) {
+    for (const [writer, writes, checker] of [
+      [x, writesX, y],
+      [y, writesY, x],
+    ] as const) {
+      for (const write of writes) {
+        for (const place of placesOf(writer, write)) {
+          const met = checkedAcross(checker, place, place)
+          if (Option.isSome(met) && !checkedAlike(writer, checker, met.value)) {
+            return walk(
+              `the arms hold different state Schemas, and the other's check over "${Path.format(met.value)}" reads what one writes`,
+            )
+          }
+        }
       }
     }
   }
   return Verdict.True()
+}
+
+/** The node a transition's state Schema holds at `at`, `*` reading an element. */
+const astAt = (
+  transition: AnyTransition,
+  at: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> =>
+  Option.flatMap(transition.stateSchema, ({ ast }) => {
+    let current = ast
+    for (const segment of at) {
+      const next = childOf(unwrapped(current), segment)
+      if (Option.isNone(next)) return Option.none()
+      current = next.value
+    }
+    return Option.some(SchemaAST.toType(unwrapped(current)))
+  })
+
+/**
+ * Whether the writer's own Schema holds, at the first place the checker's
+ * checks, the very node the checker's does: then the writer's step already
+ * makes that check, and every one under it, before it commits. Arms built
+ * apart (an Entity's writes) hold the field Schemas they share as one node.
+ */
+const checkedAlike = (
+  writer: AnyTransition,
+  checker: AnyTransition,
+  at: ReadonlyArray<string>,
+): boolean =>
+  writer.carried.length === 0 &&
+  checker.carried.length === 0 &&
+  Option.exists(astAt(writer, at), mine =>
+    Option.exists(astAt(checker, at), theirs => mine === theirs),
+  )
+
+/** Whether two transitions check the state against the very same Schemas. */
+const sameOwners = (x: AnyTransition, y: AnyTransition): boolean =>
+  Option.makeEquivalence<{ readonly ast: SchemaAST.AST }>((a, b) => a.ast === b.ast)(
+    x.stateSchema,
+    y.stateSchema,
+  ) &&
+  x.carried.length === y.carried.length &&
+  x.carried.every(
+    (owner, index) =>
+      owner.schema.ast === y.carried[index]!.schema.ast &&
+      Path.format(owner.at) === Path.format(y.carried[index]!.at),
+  )
+
+/**
+ * A place under the state a write changes, and whether the value it leaves
+ * there passes a Schema node whole already, so no check at or under the place
+ * refuses the write: a removal leaves nothing there, a value read from a path
+ * of that Schema passed it, a literal number, text, boolean or null the
+ * Schema admits, and a `combine` checks its operation's result against the
+ * operation's own (`Operation.define`'s `returns`).
+ */
+interface Place {
+  readonly at: ReadonlyArray<string>
+  readonly passes: (ast: SchemaAST.AST) => boolean
+}
+
+const valuePasses =
+  (
+    transition: AnyTransition,
+    value: Node.Node,
+    element: Option.Option<BoundElement> = Option.none(),
+  ) =>
+  (ast: SchemaAST.AST): boolean =>
+    Node.$match(value, {
+      Path: path =>
+        Option.exists(fieldSchemaOf(transition, path, element), own => areSame(own, ast)),
+      Lit: ({ value: literal }) =>
+        (literal === null || ['string', 'number', 'boolean'].includes(typeof literal)) &&
+        Schema.is(Schema.make(ast))(literal),
+      Call: ({ op }) => {
+        if (Node.isForeign(op) || op.returns !== 'boolean' || !cannotRefuse(value)) return false
+        const is = Schema.is(Schema.make(ast))
+        return is(true) && is(false) && (cannotBeNull(transition, value, element) || is(null))
+      },
+      If: () => false,
+      Match: () => false,
+      Opaque: () => false,
+      Rows: () => false,
+    })
+
+const elementAstOf = (
+  transition: AnyTransition,
+  target: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> =>
+  Option.flatMap(transition.stateSchema, ({ ast: root }) => {
+    let current = root
+    for (const segment of [...target, Path.EVERY]) {
+      const next = childOf(unwrapped(current), segment)
+      if (Option.isNone(next)) return Option.none()
+      current = next.value
+    }
+    return Option.some(current)
+  })
+
+const placesOf = (transition: AnyTransition, write: AnyWrite): ReadonlyArray<Place> => {
+  const whole = (passes: Place['passes']): ReadonlyArray<Place> => [{ at: write.target, passes }]
+  const unchecked = () => whole(() => false)
+  const fields = ({
+    set,
+    binder,
+  }: {
+    readonly set: ReadonlyArray<readonly [string, Node.Node]>
+    readonly binder: Node.Binder
+  }) => {
+    const element = Option.map(elementAstOf(transition, write.target), ast => ({ binder, ast }))
+    return set.map(([field, value]) => ({
+      at: [...write.target, Path.EVERY, field],
+      passes: valuePasses(transition, value, element),
+    }))
+  }
+  return Way.$match(write.way, {
+    set: () => whole(valuePasses(transition, write.value.node)),
+    combine: ({ op }) =>
+      whole(
+        ast =>
+          op.checkResult !== undefined && op.result !== undefined && areSame(op.result.ast, ast),
+      ),
+    patch: fields,
+    patchWhere: fields,
+    removeWhere: () => [{ at: [...write.target, Path.EVERY], passes: () => true }],
+    add: unchecked,
+    append: unchecked,
+    insert: unchecked,
+    include: unchecked,
+    exclude: unchecked,
+    move: unchecked,
+    replace: unchecked,
+    setAt: unchecked,
+  })
+}
+
+/** The longest path both `a` and `b` lie under, `*` meeting any segment. */
+const meetingPrefix = (
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const prefix: Array<string> = []
+  for (let index = 0; index < a.length && index < b.length; index++) {
+    const [x, y] = [a[index]!, b[index]!]
+    if (!Path.sameSegment(x, y)) break
+    prefix.push(x === Path.EVERY ? y : x)
+  }
+  return prefix
+}
+
+/**
+ * Where a Schema `transition` keeps (its state's, or one carried) checks a
+ * step on place `a` or on place `b` can meet whatever the other did first:
+ * more than a field's own kind (`checksAcross`) on a node over both. Where
+ * one place lies under the other, every node under the deeper counts too,
+ * unless neither write can be refused there (`Place.passes`). Where the walk
+ * cannot follow the Schema it answers the place it stopped at.
+ */
+const checkedAcross = (
+  transition: AnyTransition,
+  a: Place,
+  b: Place,
+): Option.Option<ReadonlyArray<string>> => {
+  const owners = [
+    ...Option.toArray(Option.map(transition.stateSchema, schema => ({ schema, at: [] }))),
+    ...transition.carried,
+  ]
+  const common = meetingPrefix(a.at, b.at)
+  const nested = common.length === Math.min(a.at.length, b.at.length)
+  const [deep, shallow] = a.at.length >= b.at.length ? [a, b] : [b, a]
+  for (const { schema, at } of owners) {
+    if (!Path.meets(at, a.at) || !Path.meets(at, b.at)) continue
+    if (at.length > common.length) return Option.some(at)
+    // The nodes from the owner down to the deepest node over both places.
+    const path = nested ? deep.at : common
+    let raw = schema.ast
+    let atShallow = raw
+    for (let depth = at.length; ; depth++) {
+      const node = unwrapped(raw)
+      if (depth === shallow.at.length) atShallow = raw
+      if (nested && depth === path.length) {
+        const refusable = !(deep.passes(raw) && shallow.passes(atShallow))
+        if (refusable && (deep.at.length > shallow.at.length || checkedWithin(raw))) {
+          return Option.some(path)
+        }
+        break
+      }
+      if (checksAcross(node)) return Option.some(path.slice(0, depth))
+      if (depth === path.length) break
+      const child = childOf(node, path[depth]!)
+      if (Option.isNone(child)) return Option.some(path.slice(0, depth + 1))
+      raw = child.value
+    }
+  }
+  return Option.none()
 }
 
 const opaqueIn = (node: Node.Node): boolean =>
@@ -382,23 +365,6 @@ const opaqueIn = (node: Node.Node): boolean =>
     Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].some(opaqueIn),
   })
 
-/** What a patch sets, as the values it computes: none for any other way. */
-const setValues = (write: AnyWrite): ReadonlyArray<Node.Node> =>
-  Way.$match(write.way, {
-    patch: ({ set }) => setBodies(set),
-    patchWhere: ({ set }) => setBodies(set),
-    set: () => [],
-    add: () => [],
-    combine: () => [],
-    append: () => [],
-    insert: () => [],
-    remove: () => [],
-    removeWhere: () => [],
-    include: () => [],
-    exclude: () => [],
-    move: () => [],
-  })
-
 /**
  * Whether `transition` run twice in a row, with the same input and supplied
  * values, leaves the state once leaves, decided from its footprint and the
@@ -413,20 +379,28 @@ const setValues = (write: AnyWrite): ReadonlyArray<Node.Node> =>
  * 5. Otherwise `True`. (A transition never writes a path and one under it,
  *    so no write undoes another.)
  *
+ * A `combine` meets point 4 only where its operation's `idempotent` and
+ * `associative` claims apply under `options.rewritePolicy`, as in `commutes`.
+ *
  * It never answers `False`. A copy delivered later, after other writes, is
  * a question of `commutes` as well; this answers the copy that follows at once.
  */
 export const idempotent = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
+  options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
-  const x = transition as unknown as AnyTransition
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return walk(asked.refusal.detail)
+  // cast: same erasure as in commutes above
+  const x = ownTransition(transition as unknown as AnyTransition)
   if (readingNodes(x).some(node => Option.isNone(readsOfNode(node)) || opaqueIn(node))) {
     return walk('an opaque term may do anything')
   }
   if (x.emits.length > 0) return walk('it emits records each time it runs')
-  const met = meetsAny(stateReads(x), x.writes.flatMap(writtenPaths))
+  const writes = waysOf(x)
+  const met = meetsAny(stateReads(x, writes), x.writes.flatMap(writtenPaths))
   if (met !== undefined) return walk(`it writes "${Path.format(met)}", which it also reads`)
-  for (const write of x.writes) {
+  for (const write of writes) {
     const tag = write.way._tag
     const condition = writeProperties[tag].idempotent
     if (condition === undefined) {
@@ -435,16 +409,18 @@ export const idempotent = <State, Input, Emit, Supplied>(
     if (condition === 'idempotent-operation') {
       if (
         !Way.$is('combine')(write.way) ||
-        write.way.op.claims.idempotent !== true ||
-        write.way.op.claims.associative !== true
+        !claimed(write.way.op, ['idempotent', 'associative'], asked)
       ) {
+        const detail = Way.$is('combine')(write.way)
+          ? whyCombineNotClaimed([write.way.op], ['idempotent', 'associative'], asked)
+          : undefined
         return walk(
-          `a combine of "${Path.format(write.target)}" with "${Way.$is('combine')(write.way) ? Node.foreignName(write.way.op) : 'unknown'}" twice is not once`,
+          `a combine of "${Path.format(write.target)}" with "${Way.$is('combine')(write.way) ? Node.foreignName(write.way.op) : 'unknown'}" twice is not once${detail !== undefined ? `: ${detail}` : ''}`,
         )
       }
     }
     if (condition === 'sets-unread') {
-      if (touches(setValues(write).flatMap(fieldsRead), fieldsSet(write))) {
+      if (touches(setFieldsRead(write), fieldsSet(write))) {
         return walk(
           `${ofWay(tag)} of "${Path.format(write.target)}" sets a field from the field itself`,
         )

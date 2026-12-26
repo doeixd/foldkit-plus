@@ -4,11 +4,11 @@
  * time bound into them, and what reads no column decided by metakit's partial
  * evaluation (`render.ts` writes what is left).
  */
-import { Option } from 'effect'
+import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
-import { ASKER, foreignOf, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Node } from 'metakit'
-import { residualizeNode } from 'metakit/build'
+import { ASKER, foreignOf, misgiven, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { Node } from '@doeixd/metakit'
+import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
 
@@ -40,7 +40,8 @@ const readEnv = (env: unknown, segments: ReadonlyArray<string>): Option.Option<u
 
 /**
  * What the request knows of what `node` reads: each input it reads (null where
- * none was given, as SQL binds it), the time, and who asks. Their fields, and
+ * none was given, as SQL binds it; one it cannot read is refused, as every
+ * reader refuses it), the time, and who asks. Their fields, and
  * what a column holds, stay unknown: they are read from the database.
  */
 export const envFor = (
@@ -48,12 +49,16 @@ export const envFor = (
   reading: Pick<Reading, 'viewers'>,
   target: CompileTarget,
   input: Readonly<Record<string, unknown>>,
+  query: string,
 ): Readonly<Record<string, unknown>> => {
   const given: Record<string, unknown> = {}
   for (const each of walk(node)) {
     if (Node.$is('Path')(each) && each.segments[0] === 'input' && each.segments.length === 2) {
       const key = each.segments[1]!
-      given[key] = Object.hasOwn(input, key) ? input[key] : null
+      const value = Object.hasOwn(input, key) ? input[key] : null
+      const refused = Option.flatMap(each.ast, ast => misgiven(key, ast, value))
+      if (Option.isSome(refused)) throw new QueryCompileError(`query "${query}": ${refused.value}`)
+      given[key] = value
     }
   }
   const env: Record<string, unknown> = { input: given }
@@ -74,8 +79,9 @@ export const envFor = (
 
 /** `node` with the paths `env` holds as constants, and nothing else simplified. */
 export const bindNode = (node: Node.Node, env: unknown): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    Option.map(readEnv(env, segments), value => Node.Lit({ value })),
+  Result.getOrThrowWith(
+    withValues(node, read => Option.map(readEnv(env, read.segments), value => Node.Lit({ value }))),
+    why => new QueryCompileError(`the request gives a value a query cannot read: ${why}`),
   )
 
 const refusalIn = (node: Node.Node): Node.Refusal | undefined => {
@@ -127,8 +133,8 @@ export const decided = (
 ): Node.Node => {
   const residual = residualizeNode(
     node,
-    envFor(node, reading, target, input),
-    readsStored(node) ? {} : foreignOf(reading, operatorsOf(target).memory),
+    envFor(node, reading, target, input, query),
+    readsStored(node) ? EMPTY_FOREIGN : foreignOf(reading, operatorsOf(target).memory),
   )
   const refused = refusalIn(residual)
   if (refused !== undefined) throw new QueryCompileError(`query "${query}": ${refused.message}`)

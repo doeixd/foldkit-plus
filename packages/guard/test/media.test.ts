@@ -18,6 +18,7 @@ import {
 } from 'foldkit-media/server'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardMedia } from '../src/media.js'
 
 const User = Schema.Struct({
@@ -39,7 +40,7 @@ const G = Guards.declare(
   { key: user => user.id, unguarded: 'deny' },
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isEditor: principal =>
     Option.exists(principal, user => user.role === 'editor') || {
       allowed: false,

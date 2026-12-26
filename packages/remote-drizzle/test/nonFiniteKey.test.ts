@@ -131,7 +131,8 @@ describe.each(Object.entries(backends))(
         ['s3', -Infinity],
         ['s4', 3],
       ])
-      expect(await paged(backend, 'asc')).toEqual(['s2', 's3', 's1', 's4'])
+      // An operator's result that is not finite is no number evaluation accepts: it is null, which ascending order puts last.
+      expect(await paged(backend, 'asc')).toEqual(['s1', 's4', 's2', 's3'])
     })
   },
 )
@@ -144,6 +145,7 @@ describe('Paging by a number past NaN on Postgres, which orders it above every o
       ['s3', NaN],
       ['s4', Infinity],
     ])
-    expect(await paged(backends.Postgres, 'asc')).toEqual(['s1', 's4', 's2', 's3'])
+    // NaN and Infinity alike are results evaluation refuses, so the three tie as null and fall to the id.
+    expect(await paged(backends.Postgres, 'asc')).toEqual(['s1', 's2', 's3', 's4'])
   })
 })

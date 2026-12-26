@@ -2,7 +2,7 @@
  * A field named `__proto__`: assigning it to a plain object sets the object's
  * prototype rather than a key, so a record built so loses it (#329, #330).
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
   Derived,
@@ -79,9 +79,13 @@ describe('a field named __proto__', () => {
       id: 'id',
       increment: { [PROTO]: 'by' },
     })
-    expect(ownValue(Write.bind(bump, { id: 'x', by: 2 } as never).increments, PROTO)).toBe(2)
+    expect(
+      ownValue(Result.getOrThrow(Write.bind(bump, { id: 'x', by: 2 } as never)).increments, PROTO),
+    ).toBe(2)
     const set = update(inputOf({ level: Schema.Int }, { level: proto }), { id: 'id' })
-    expect(ownValue(Write.bind(set, { id: 'x', level: 3 } as never).values, PROTO)).toBe(3)
+    expect(
+      ownValue(Result.getOrThrow(Write.bind(set, { id: 'x', level: 3 } as never)).values, PROTO),
+    ).toBe(3)
   })
 
   it('keeps what a bound write leaves in the row it computes (#329)', () => {
@@ -208,13 +212,13 @@ describe('a write over members named __proto__ (#329)', () => {
         id: 'id',
       },
     )
-    const links = Write.bind(relink, { id: 'd', owner: 'u' } as never).links
+    const links = Result.getOrThrow(Write.bind(relink, { id: 'd', owner: 'u' } as never)).links
     expect(ownValue(links, PROTO)).toEqual(Option.some({ entity: 'User', id: 'u' }))
     const five = update(input(Fields, {}, {}), {
       id: 'id',
       compute: Object.fromEntries([[PROTO, () => Expr.literal(5)]]),
     })
-    const bound = Write.bind(five, { id: 'x' } as never)
+    const bound = Result.getOrThrow(Write.bind(five, { id: 'x' } as never))
     const { row } = Write.apply({ id: 'x' }, bound, { operators: Operators.kernel })
     expect(ownValue(row, PROTO)).toBe(5)
   })
@@ -228,7 +232,7 @@ describe('a write over members named __proto__ (#329)', () => {
       ),
       { id: 'id' },
     )
-    expect(Write.bind(edit, { id: 'x' } as never).values).toEqual({})
+    expect(Result.getOrThrow(Write.bind(edit, { id: 'x' } as never)).values).toEqual({})
   })
 
   it('refuses a key of no input where a write names one', () => {

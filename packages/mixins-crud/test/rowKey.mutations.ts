@@ -4,7 +4,7 @@
  * fails for every one.
  */
 const tests = ['packages/mixins-crud/test/rowKey.test.ts']
-const source = '../src/index.ts'
+const source = '../src/views.ts'
 const marked = "slots.row.attrs([h.Key(key), h.DataAttribute('row-key', key)]),"
 
 export default [

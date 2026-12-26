@@ -8,8 +8,9 @@
  * no connection; a reader turns the value into a query when something asks.
  */
 import { Match, Option, Pipeable } from 'effect'
-import { EntityTypeId } from '../ids.js'
+import { nodeOf } from '@doeixd/metakit/build'
 import type { AnyEntity } from '../index.js'
+import { asMade, enroll, isMade } from '../made.js'
 import type { Refinement } from '../refine.js'
 import { own } from '../record.js'
 import { uncollatedText } from '../uncollated.js'
@@ -120,7 +121,8 @@ const query = <E extends AnyEntity>(
   where: ReadonlyArray<Predicate>,
   orderBy: ReadonlyArray<Ordering>,
 ): Query<E> =>
-  Object.freeze(
+  enroll(
+    'query',
     Object.assign(Object.create(QueryProto), {
       entity,
       where: Object.freeze(where),
@@ -153,17 +155,17 @@ const checkSize = (
   }
 }
 
-/** Whether `Query.from` was given a state of an Entity rather than an Entity. */
-const isRefinement = <E extends AnyEntity>(
-  source: E | Refinement<E, string, unknown>,
-): source is Refinement<E, string, unknown> => !(EntityTypeId in source)
-
 /**
  * Every row of an Entity, the query each transformation narrows; or every row
  * in a state of one (`Query.from(Draft)`), its predicate in `where`.
  */
-export const from = <E extends AnyEntity>(source: E | Refinement<E, string, unknown>): Query<E> =>
-  isRefinement(source) ? query(source.entity, [source.predicate], []) : query(source, [], [])
+export const from = <E extends AnyEntity>(source: E | Refinement<E, string, unknown>): Query<E> => {
+  // cast: a state's Entity is the `E` its type names, and the record knows only that it is a state
+  if (isMade('refinement', source)) return query(source.entity, [source.predicate], []) as Query<E>
+  asMade('entity', 'Query.from', source)
+  // cast: `asMade` refused all but an Entity, so `source` is the `E` of its type
+  return query(source as E, [], [])
+}
 
 /**
  * Narrows to the rows the predicate holds for. Two `where`s conjoin (the
@@ -180,7 +182,9 @@ export const where =
   <E extends AnyEntity>(
     self: Query<E> & OverEntity<ReadsOf<P[number]>, E['name'], 'a predicate'>,
   ): Query<E> => {
+    asMade('query', 'Query.where', self)
     if (predicates.length === 0) return self
+    predicates.forEach(nodeOf)
     checkOwnership('where', 'a predicate', self.entity, predicates)
     const all = [...self.where, ...predicates]
     checkSize('where', all, self.orderBy)
@@ -197,6 +201,7 @@ export const orderBy =
   <E extends AnyEntity>(
     self: Query<E> & OverEntity<ReadsOf<T[number]>, E['name'], 'an ordering term'>,
   ): Query<E> => {
+    asMade('query', 'Query.orderBy', self)
     if (terms.length === 0) return self
     checkOwnership('orderBy', 'a term', self.entity, terms)
     const all = [...self.orderBy, ...terms]
@@ -236,6 +241,7 @@ export const orderFor = (
   self: AnyQuery,
   input: Readonly<Record<string, unknown>>,
 ): ReadonlyArray<OrderTerm> => {
+  asMade('query', 'Query.orderFor', self)
   const terms = self.orderBy.flatMap(entry =>
     Match.valueTags(entry, {
       Term: each => [each],
@@ -310,6 +316,7 @@ export const placement = (
   input: Readonly<Record<string, unknown>>,
   options: { readonly operators?: OperatorTable | undefined } = {},
 ): Placement => {
+  asMade('query', 'Query.placement', self)
   if (self.orderBy.length === 0) {
     return notPlaceable("its order is the server's: the body names none")
   }
@@ -326,11 +333,14 @@ export const placement = (
  * every ordering term, and the operations it uses, with the fields also
  * split by role.
  */
-export const dependencies = (self: AnyQuery): QueryDependencies => ({
-  ...dependenciesOf(...self.where, ...self.orderBy),
-  predicate: dependenciesOf(...self.where).fields,
-  order: dependenciesOf(...self.orderBy).fields,
-})
+export const dependencies = (self: AnyQuery): QueryDependencies => {
+  const { where, orderBy } = asMade('query', 'Query.dependencies', self)
+  return {
+    ...dependenciesOf(...where, ...orderBy),
+    predicate: dependenciesOf(...where).fields,
+    order: dependenciesOf(...orderBy).fields,
+  }
+}
 
 /**
  * Each operator the body calls, by name (`id`, or `id@version` past the
@@ -356,7 +366,10 @@ export const unsupported = (
   self: AnyQuery,
   supported: ReadonlyArray<Operation>,
   table: OperatorTable = noOperators,
-): ReadonlyArray<string> => unsupportedIn([...self.where, ...self.orderBy], supported, table)
+): ReadonlyArray<string> => {
+  const { where, orderBy } = asMade('query', 'Query.unsupported', self)
+  return unsupportedIn([...where, ...orderBy], supported, table)
+}
 
 /**
  * The whole query as readable text, one clause per line:
@@ -373,7 +386,7 @@ export const unsupported = (
  */
 export const show = (self: AnyQuery): string =>
   [
-    `FROM ${self.entity.name}`,
+    `FROM ${asMade('query', 'Query.show', self).entity.name}`,
     // Among several, an `or` is parenthesised: `WHERE a or b` over `AND c`
     // would read as `a or (b and c)`.
     ...self.where.map(

@@ -14,7 +14,7 @@ import {
 import { href } from 'virtual:foldkit-styles'
 import { modifyFields } from 'foldkit/struct'
 import { fromString } from 'foldkit/url'
-import { SSR, type Diagnostic, type PageCache } from 'foldkit-ssr'
+import { entry, keptDocuments, type Diagnostic, type PageCache } from 'foldkit-ssr'
 import {
   CartInCookie,
   Data,
@@ -47,7 +47,7 @@ const head = `${documentHead}
  * The document around a rendered page, remembered for a page served from
  * the cache: drawing a page into it parses the page again.
  */
-export const renderDocument: DocumentRenderer = SSR.keptDocuments((application, assets) =>
+export const renderDocument: DocumentRenderer = keptDocuments((application, assets) =>
   renderShell(application, assets, { head }),
 )
 
@@ -82,7 +82,7 @@ export const pagesWith = (kept: {
   readonly cache: PageCache
   readonly diagnostics?: ((diagnostic: Diagnostic) => Effect.Effect<void>) | undefined
 }) =>
-  SSR.entry({ Model, init, update, view, subscriptions, routing, container: null }, plan, {
+  entry({ Model, init, update, view, subscriptions, routing, container: null }, plan, {
     ...kept,
     buildId: import.meta.env.FOLDKIT_BUILD_ID,
     // A form may be posted from this page's own origin, and no other.

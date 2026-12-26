@@ -19,7 +19,7 @@ See it running in [`examples/foldkit/ssr`](../../examples/foldkit/ssr) and
 ## Install
 
 ```sh
-pnpm add foldkit-ssr foldkit-surface foldkit effect
+pnpm add foldkit-ssr foldkit-surface foldkit effect @doeixd/metakit
 ```
 
 ## A first resumed page
@@ -82,6 +82,12 @@ Import `'foldkit-ssr/client'` in shared plan and view modules as well as browser
 entry points so client bundles exclude `foldkit/experimental/server` (saving
 about 200 kB minified / 60 kB gzipped in
 [`examples/foldkit/ssr`](../../examples/foldkit/ssr)).
+
+Import `entry` and `keptDocuments` by name from `foldkit-ssr` when your server
+only needs to serve and cache pages. Direct imports let the bundler omit the
+browser runtime. In shared code, `foldkit-ssr/client` exports `plan`, `hydrate`
+and `resumeBuilder` as the same functions as `SSR.plan`, `SSR.hydrate` and
+`Resume.builder`.
 
 - **`SSR.plan`** declares which `Model` slice crosses to the browser.
 - **`SSR.render`** runs `init` once, renders the view against both the server

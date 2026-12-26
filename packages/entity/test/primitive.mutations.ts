@@ -30,7 +30,29 @@ export default [
     "if (values.some(value => typeof value === 'string' && value.includes(NUL))) {",
     'if (false) {',
   ),
-  edit('a checked table checks nothing', reading, 'return operators.checked &&', 'return false &&'),
+  edit('a checked table checks nothing', reading, 'return checked &&', 'return false &&'),
+  {
+    name: 'one table answers for another',
+    edits: [
+      {
+        file: reading,
+        find: 'const known = tables.get(reading)?.get(operators)',
+        replace: 'const known = tables.get(reading) as ForeignImplementations | undefined',
+      },
+      {
+        file: reading,
+        find: 'tables.set(reading, held.set(operators, table))',
+        replace: 'tables.set(reading, table as never)',
+      },
+    ],
+    tests,
+  },
+  edit(
+    'a table is made again at every row',
+    reading,
+    'if (known !== undefined) return known',
+    'if (known === null) return known',
+  ),
   edit(
     'a table is never asked',
     '../src/judgeRun.ts',
@@ -43,11 +65,13 @@ export default [
     `const operators = options.operators ?? kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  return ordered(`,
+  const terms = orderFor(body, input)
+  checkQuery`,
     `const operators = kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  return ordered(`,
+  const terms = orderFor(body, input)
+  checkQuery`,
   ),
   edit(
     'deciding over the input ignores the table',

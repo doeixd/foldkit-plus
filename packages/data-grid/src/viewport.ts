@@ -5,8 +5,9 @@ import * as Mount from 'foldkit/mount'
 import { modifyFields } from 'foldkit/struct'
 import { Bundle } from 'foldkit-bundle'
 import type { Viewport } from './virtual.js'
+import * as GridViewportMembers from './viewportMembers.js'
 
-const Model = Schema.Struct({
+export const Model = Schema.Struct({
   top: Schema.Number,
   left: Schema.Number,
   width: Schema.Number,
@@ -14,7 +15,7 @@ const Model = Schema.Struct({
 })
 type Model = typeof Model.Type
 
-const Message = defineMessageUnion({
+export const Message = defineMessageUnion({
   /** The scroll container moved or changed size; the Mount reports it. */
   Measured: {
     top: Schema.Number,
@@ -43,7 +44,7 @@ const write = (model: Model, next: ReadonlyArray<readonly [keyof Model, number]>
  * owns no scroll position of its own: the container's is the fact, reported
  * by the `Measure` Mount, and a reveal moves the container.
  */
-const bundle = Bundle.make('GridViewport', {
+export const bundle = Bundle.make('GridViewport', {
   Model,
   Message,
   init: () => ({ model: { top: 0, left: 0, width: 0, height: 0 } }),
@@ -79,7 +80,7 @@ type ResizeObserverCtor = new (callback: () => void) => ResizeObserver
  * every scroll and every resize that changes them. Attach it to the scroll
  * container. Without `ResizeObserver` (a test DOM) it still reports scrolls.
  */
-const Measure = Mount.defineStream('GridViewportMeasure', {
+export const Measure = Mount.defineStream('GridViewportMeasure', {
   messages: [Message.Measured],
   execute: ({ element }) =>
     Stream.callback<typeof Message.Measured.Type>(queue =>
@@ -125,7 +126,7 @@ const Measure = Mount.defineStream('GridViewportMeasure', {
  * `VirtualGrid.reveal`) and reports `Revealed`, so the next window is drawn
  * from the new offsets at once rather than after the scroll event.
  */
-const scrollTo = (
+export const scrollTo = (
   viewportId: string,
   offsets: Pick<Viewport, 'top' | 'left'>,
 ): Command<Message> => ({
@@ -141,4 +142,4 @@ const scrollTo = (
   }),
 })
 
-export const GridViewport = { Model, Message, bundle, Measure, scrollTo }
+export { GridViewportMembers as GridViewport }

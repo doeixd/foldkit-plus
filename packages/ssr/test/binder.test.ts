@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Schema } from 'effect'
-import { Bool, Path, Transition } from 'metakit'
+import { Bool, Path, Transition } from '@doeixd/metakit'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ANCHOR_ATTRIBUTE,
@@ -395,6 +395,20 @@ describe('foldkit-ssr/binder (Phase 6, Bouts 6.5–6.7)', () => {
       name: Binding.text(Path.from(UserModel).user.name),
     })
     expect(Binder.canAnswerLocally(ReplaceUser, onlyNameBound)).toBe(false)
+  })
+
+  it('canAnswerLocally leaves a transition that takes supplied values to the application', () => {
+    const answers = (supplied: { readonly by?: typeof Schema.Int }) =>
+      Binder.canAnswerLocally(
+        Transition.make({
+          state: Model,
+          input: Schema.Struct({}),
+          supplied,
+          apply: ({ state }) => [Transition.add(state.count, 1)],
+        }),
+        bindings,
+      )
+    expect([answers({ by: Schema.Int }), answers({})]).toEqual([false, true])
   })
 
   it('recovers when wake() rejects so local transitions keep working (Audit #5)', async () => {

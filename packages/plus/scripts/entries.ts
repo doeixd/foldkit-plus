@@ -42,6 +42,20 @@ const Manifest = Schema.Struct({
 
 const SELF = 'plus'
 
+/**
+ * MetaKit, which every package that uses it peers on, so that an application
+ * holds one copy: a value sealed by one copy is refused by another.
+ */
+export const METAKIT = '@doeixd/metakit'
+
+/**
+ * The releases of MetaKit a package takes. Below 1.0 a caret stops at the next
+ * minor, so two packages released either side of one could share no copy. The
+ * cost: a breaking 0.x of MetaKit is inside the range, so it needs a release of
+ * every package that peers on it, or an application gets the two together.
+ */
+export const METAKIT_RANGE = '>=0.1.0 <1'
+
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -60,6 +74,7 @@ export const included = (root: string): ReadonlyArray<Included> =>
           ([peer]) =>
             peer !== 'effect' &&
             peer !== 'foldkit' &&
+            peer !== METAKIT &&
             !peer.startsWith('foldkit-') &&
             manifest.peerDependenciesMeta?.[peer]?.optional !== true,
         )
@@ -122,7 +137,7 @@ export const generatedFields = (
   const foldkit = devDependencies['foldkit']
   if (foldkit === undefined) throw new Error('packages/plus/package.json has no foldkit to test')
   const sorted = [...packages].sort((a, b) => a.name.localeCompare(b.name))
-  const core = sorted.filter(each => !each.adapter)
+  const core = sorted.filter(each => !each.adapter && each.name !== METAKIT)
   const adapters = sorted.filter(each => each.adapter)
   return {
     exports: {
@@ -142,6 +157,7 @@ export const generatedFields = (
     },
     dependencies: Object.fromEntries(core.map(each => [each.name, 'workspace:*'])),
     peerDependencies: {
+      [METAKIT]: METAKIT_RANGE,
       effect: '^4.1.0',
       foldkit: `^${foldkit}`,
       ...Object.fromEntries(adapters.map(each => [each.name, 'workspace:^'])),
@@ -154,6 +170,7 @@ export const generatedFields = (
       ]),
     ),
     devDependencies: {
+      [METAKIT]: 'workspace:*',
       ...Object.fromEntries(
         Object.entries(devDependencies).filter(([name]) => !name.startsWith('foldkit-')),
       ),

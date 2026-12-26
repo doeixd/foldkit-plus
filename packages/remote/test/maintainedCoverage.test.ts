@@ -1,8 +1,8 @@
 import { Schema } from 'effect'
 import { Entity, Expr as EntityExpr, Query } from 'foldkit-entity'
-import { Verdict } from 'metakit'
-import * as Aggregates from 'metakit/aggregates'
-import * as Operation from 'metakit/operation'
+import { Expr, Verdict } from '@doeixd/metakit'
+import * as Aggregates from '@doeixd/metakit/aggregates'
+import * as Operation from '@doeixd/metakit/operation'
 import { describe, expect, it } from 'vitest'
 import {
   Classification,
@@ -117,14 +117,19 @@ describe('foldkit-remote/maintained classify & rescanReport (Bout 4.22)', () => 
         invertible: { inverse: 'self' },
       },
     })
-    expect(classifyOperation(flagsOr, { on: 'insert' })).toEqual(
+    // The claims applied as declared: this is about what each claim lets a keeper do.
+    const rewritePolicy = Expr.RewritePolicy.trusted
+    expect(classifyOperation(flagsOr, { on: 'insert', rewritePolicy })).toEqual(
       Classification.Update({ by: 'fold-insert-only' }),
     )
-    expect(classifyOperation(flagsOr, { on: 'delete' })).toEqual(
+    expect(classifyOperation(flagsOr, { on: 'delete', rewritePolicy })).toEqual(
       Classification.Rescan({ reason: 'fold-not-invertible-on-delete' }),
     )
-    expect(classifyOperation(flagsXor, { on: 'delete' })).toEqual(
+    expect(classifyOperation(flagsXor, { on: 'delete', rewritePolicy })).toEqual(
       Classification.Update({ by: 'fold-invertible' }),
+    )
+    expect(classifyOperation(flagsXor, { on: 'delete' })).toEqual(
+      Classification.Rescan({ reason: 'claims-not-applied' }),
     )
 
     const report = rescanReport([

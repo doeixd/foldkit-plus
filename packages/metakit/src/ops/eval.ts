@@ -7,40 +7,65 @@
  * or a `Node.Refusal`. Uses each `Call`'s embedded `op.evaluate` directly, so
  * evaluating an expression never pulls unused operators into a bundle.
  */
+import { ifArm } from '../ifArm.js'
 import { Option } from 'effect'
+import { type Authentic, isAuthentic } from '../made.js'
 import * as Node from '../node.js'
-import { readable } from '../path.js'
-import { rowsEvaluation } from './rowsReading.js'
+import { askNode } from '../nodeTree.js'
+import { givenTable } from '../optionReads.js'
+import { toLogicalValue } from '../logicalDomain.js'
+import {
+  enterRow,
+  readFoldResult,
+  readSegments,
+  safeRootOf,
+  unreadable,
+  whole,
+} from '../pathRead.js'
+import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
+import { descriptorOf, hasOwn } from '../platform.js'
+import { listCall } from '../listEdit.js'
+import { applyForeign, frameOf, EMPTY_FOREIGN } from '../implementationTable.js'
+import { nodeListAst } from '../nodeListAst.js'
+import { formatValue } from './format.js'
 
-/** The value at `segments`: null where a step is absent, and an `Option` read as its value or null. */
-const readSegments = (env: unknown, segments: ReadonlyArray<string>): unknown => {
-  let current: unknown = env
-  for (const segment of segments) {
-    current = readable(current)
-    if (
-      current === null ||
-      current === undefined ||
-      typeof current !== 'object' ||
-      !Object.hasOwn(current, segment)
-    ) {
-      return null
+export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
+
+/** What a literal node's value reads as: `undefined` is null, `-0` is 0. */
+export const valueOf = (value: unknown): unknown =>
+  value === undefined ? null : normalizeRead(value)
+
+/** Keep the NUL screen for arrays whose elements refer back to them. */
+const matchHoldsNul = (target: unknown): boolean => {
+  if (!Array.isArray(target)) return Node.holdsNul([target])
+  const pending: Array<unknown> = [target]
+  const seen = new Set<ReadonlyArray<unknown>>()
+  while (pending.length > 0) {
+    const value = pending.pop()
+    if (!Array.isArray(value)) {
+      if (Node.holdsNul([value])) return true
+      continue
     }
-    current = (current as Record<string, unknown>)[segment]
+    if (seen.has(value)) continue
+    seen.add(value)
+    for (const item of value) pending.push(item)
   }
-  current = readable(current)
-  return current === undefined ? null : current
+  return false
 }
 
 /**
  * The branch of `match` that `target` takes: null where there is no fallback
- * and the target is null, a refusal where no case names it.
+ * and the target is null, a refusal where the target is text holding a NUL
+ * or no case names it.
  */
 export const matchArm = (
   match: Node.Match,
   target: unknown,
 ): { readonly arm: Node.Node } | { readonly value: null | Node.Refusal } => {
   if (Node.isRefusal(target)) return { value: target }
-  const held = Node.textIdentity(target)
+  if (matchHoldsNul(target)) return { value: Node.unportable('match') }
+  // A case is named by text, so what is not text is named by none: no part of it is compared, nor a set in it read.
+  const held = typeof target === 'string' ? Node.wellFormed(target) : target
   for (const [value, arm] of match.cases) {
     if (held === Node.wellFormed(value)) return { arm }
   }
@@ -50,138 +75,238 @@ export const matchArm = (
     value: new Node.Refusal({
       reason: 'unmatched',
       at: 'match',
-      detail: `no case names ${JSON.stringify(target)}`,
+      detail: `no case names ${formatValue(target)}`,
     }),
   }
 }
 
-/** The branch of `node` a condition's value takes, as `matchArm` gives a match's. */
-export const ifArm = (
-  node: Node.If,
-  cond: unknown,
-): { readonly arm: Node.Node } | { readonly value: null | Node.Refusal } => {
-  if (cond === true) return { arm: node.then }
-  if (cond === false) return { arm: node.otherwise }
-  if (cond === null || Node.isRefusal(cond)) return { value: cond }
-  return { value: Node.illTyped('if', 'a boolean', cond) }
-}
+export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
-/** One implementation of a foreign operation. */
-export interface ForeignImplementation {
-  /**
-   * The operation on argument values, after its null rule. It returns a
-   * value, null, or a `Node.Refusal`; a throw is refused as `failed`.
-   */
-  readonly run: (args: ReadonlyArray<unknown>) => unknown
+type CallAwareOp = Node.Op & {
+  readonly evaluateCall?: (
+    values: ReadonlyArray<unknown>,
+    args: ReadonlyArray<Node.Node>,
+  ) => unknown
+  readonly evaluateRows?: (
+    values: ReadonlyArray<unknown>,
+    enter: (row: unknown) => unknown,
+  ) => unknown
 }
 
 /**
- * The implementations a reader is given, by `id@version` (`Node.foreignName`),
- * so two versions of one operation each have theirs.
+ * The read `op` takes its list from by its positions, as a fold does
+ * (`arr.count`, `arr.isEmpty`, `arr.at`): a row it does not read is not
+ * converted and refuses nothing. None for any other operator, and for a list
+ * that is no read: that one is a term, whole.
  */
-export type ForeignImplementations = Readonly<Record<string, ForeignImplementation>>
+export const readsRows = (
+  op: Node.AnyOp,
+  args: ReadonlyArray<Node.Node>,
+): Node.PathNode | undefined => {
+  if (Node.isForeign(op) || (op as CallAwareOp).evaluateRows === undefined) return undefined
+  const list = args[0]
+  if (list !== undefined && Node.$is('Path')(list)) return list
+  return undefined
+}
 
-const none: ForeignImplementations = {}
-
-const kindOfValue = (value: unknown): Node.ValueKind | 'other' =>
-  typeof value === 'number'
-    ? 'number'
-    : typeof value === 'boolean'
-      ? 'boolean'
-      : typeof value === 'string'
-        ? 'text'
-        : 'other'
+/** Whether `op` reads its argument nodes as well as their values (`arr.with`, `arr.append`: the list's Schema). */
+export const readsArgNodes = (op: Node.Op): boolean =>
+  (op as CallAwareOp).evaluateCall !== undefined
 
 /**
- * A foreign call over argument values: refused where no implementation of
- * its id and version is given (`unsupported`), where the one given throws
- * (`failed`), and where it answers with a value not of the kind it declares,
- * a number that is not finite, or a NUL.
+ * Whether a call left partly known keeps its list operand as `given` in what
+ * is left, in place of what is left of it (`left[0]`, seen through `view`):
+ * the op writes through that operand's Schema (`readsArgNodes`), an operand is
+ * still open, and what is left of the list operand is no read. A read alone
+ * carries its Schema whatever is known; a value, or an open term that may
+ * hold one (an `If` whose arms were read, an `arr.at` or `keep` of a known
+ * list), would drop it, and the residual would write as the call does not
+ * (a null a text element refuses, a set element not kept a set). A call
+ * known whole folds with its given nodes (`applyCallOp`), so it is not this
+ * case. Residualize and the judge both ask it, each through its own view.
  */
-export const applyForeign = (
-  op: Node.ForeignOp,
-  args: ReadonlyArray<unknown>,
-  implementations: ForeignImplementations,
+export const keepsGivenOperand = <T>(
+  view: Node.View<T>,
+  op: Node.AnyOp,
+  given: ReadonlyArray<Node.Node>,
+  left: ReadonlyArray<T>,
+): boolean =>
+  !Node.isForeign(op) &&
+  readsArgNodes(op) &&
+  left.length > 0 &&
+  left.some(part => Option.isNone(view.known(part))) &&
+  !view.isRead(left[0]!) &&
+  Option.isSome(nodeListAst(given[0]!))
+
+/** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`) and converting the row `arr.at` gives. */
+export const applyCallOp = (
+  op: Node.Op,
+  values: ReadonlyArray<unknown>,
+  args: ReadonlyArray<Node.Node>,
+  reads: Copying = reading(),
 ): unknown => {
-  const name = Node.foreignName(op)
-  const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined
-  if (implementation === undefined) return Node.unsupported(op)
-  // Refusals always propagate before argument Schema checks, even for `nulls: 'own'`.
-  const refused = args.find(Node.isRefusal)
-  if (refused !== undefined) return refused
-  return Node.applying(op, args, values => {
-    if (op.checkArgs !== undefined) {
-      for (let index = 0; index < op.checkArgs.length; index++) {
-        const value = values[index]
-        const guard = op.checkArgs[index]!
-        if (value === null) continue
-        if (!guard.is(value)) {
-          return new Node.Refusal({
-            reason: 'ill-typed',
-            at: op.id,
-            detail: `${name}: argument ${index + 1} is ${String(value)}, outside its Schema (${guard.describe})`,
-          })
-        }
-      }
-    }
-    let result: unknown
-    try {
-      result = implementation.run(values)
-    } catch (error) {
-      return Node.failed(op, error)
-    }
-    if (result === null || result === undefined) return null
-    if (Node.isRefusal(result)) return result
-    if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
-    if (typeof result === 'number' && !Number.isFinite(result)) {
-      return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
-    }
-    if (op.checkResult !== undefined && !op.checkResult.is(result)) {
-      return new Node.Refusal({
-        reason: 'ill-typed',
-        at: op.id,
-        detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.describe})`,
-      })
-    }
-    return Node.holdsNul([result]) ? Node.unportable(op.id) : result
-  })
+  const { evaluateCall: withNodes, evaluateRows: withRows } = op as CallAwareOp
+  if (withNodes === undefined && withRows === undefined) return Node.apply(op, values)
+  if (!isAuthentic('op', op)) return Node.unmadeOp(op)
+  const list = readsRows(op, args)
+  if (withRows !== undefined && list !== undefined)
+    return Node.applying(op, values, checked => withRows(checked, enterRow(list.forms, reads)))
+  return Node.applying(op, values, checked =>
+    withNodes === undefined ? op.evaluate(checked) : withNodes(checked, args),
+  )
+}
+
+export { EVALUATION_VERSION } from '../evaluationVersion.js'
+
+/** A step already holds its environment. A deciding reader needs a view over the caller's. */
+type OpaqueRead = 'held' | 'view'
+
+/** Only an opaque term carries a view. Its nested terms share this traversal. */
+export const runOpaque = (
+  node: Node.Opaque,
+  env: unknown,
+  foreign: Authentic<Node.ForeignImplementations>,
+  reads: Copying,
+  opaque: OpaqueRead = 'view',
+): unknown => {
+  if (node.gives.kind === 'state') return storedState(node)
+  if (opaque === 'held')
+    return toLogicalValue(
+      node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+      'opaque',
+    )
+  const answer = node.gives.view(node.run, env, foreign, reads, (body, at) =>
+    evalNode(body, at, foreign, reads, 'view'),
+  )
+  return isStop<unknown>(answer) ? unreadable(answer) : answer
 }
 
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
+ * The caller's `env` is read once (rule of the deciding readers): each own
+ * property on a path by its descriptor, so an accessor is refused unrun, and
+ * each value a path ends at off a copy made once (`reading`). An `Opaque`
+ * term's function reads `env` itself, or what `opaque` gives it.
  */
 export const evalNode = (
   node: Node.Node,
   env: unknown,
-  foreign: ForeignImplementations = none,
+  foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
+  reads: Copying = reading(),
+  opaque: OpaqueRead = 'held',
+): unknown => {
+  const asked = askNode(node)
+  if (Node.isRefusal(asked)) return asked
+  const table = givenTable(foreign)
+  return Node.isRefusal(table) ? table : evalRead(asked, env, table, reads, opaque)
+}
+
+/**
+ * The evaluation a step runs by (`stepWith`), with `foreign`: `evalNode` at
+ * a place that takes a term, and at one that takes a stored state, what a
+ * node that gives one leaves there, as it is stored.
+ */
+export const evaluateWith = (
+  foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
+): Node.Evaluate => {
+  const table = givenTable(foreign)
+  if (Node.isRefusal(table)) return () => table
+  return (node, env, takes) => {
+    const asked = askNode(node)
+    return Node.isRefusal(asked) ? asked : evalAs(takes, asked, env, table, reading())
+  }
+}
+
+const evalAs = (
+  takes: Node.OpaqueGives['kind'] | undefined,
+  node: Node.Node,
+  env: unknown,
+  foreign: Authentic<Node.ForeignImplementations>,
+  reads: Copying,
+): unknown => {
+  if (takes === 'state') {
+    if (listCall(node)) return evalRead(node, env, foreign, reads, 'held', true)
+    const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
+    if (Node.$is('Opaque')(node) && node.gives.kind === 'state') return node.run(env, foreign, each)
+    // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
+    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, 'held', each, true)
+  }
+  return evalRead(node, env, foreign, reads)
+}
+
+/** The refusal of a node that gives a stored state (`Node.OpaqueGives`) where a term is read, whichever operator, fold or reader reads it. */
+const storedState = (node: Node.Opaque): Node.Refusal =>
+  new Node.Refusal({
+    reason: 'unsupported',
+    at: 'opaque',
+    detail: `"${node.name}" gives a stored state, which only a step's write takes whole`,
+  })
+
+/** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
+const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
+  const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)
+  if (Node.isRefusal(base)) return base
+  return readSegments(base, path.segments, reads, path.forms, rows)
+}
+
+const evalRead = (
+  node: Node.Node,
+  env: unknown,
+  foreign: Authentic<Node.ForeignImplementations>,
+  reads: Copying,
+  opaque: OpaqueRead = 'held',
+  edit = false,
 ): unknown =>
   Node.$match(node, {
-    Lit: ({ value }) => (value === undefined ? null : value),
-    Path: ({ segments }) => readSegments(env, segments),
+    Lit: ({ value }) => valueOf(value),
+    Path: path => readPath(path, env, reads, edit),
     Call: ({ op, args }) => {
-      const values = args.map(arg => evalNode(arg, env, foreign))
-      return Node.isForeign(op) ? applyForeign(op, values, foreign) : Node.apply(op, values)
+      const byRows = edit || readsRows(op, args) !== undefined
+      const values = args.map((arg, i) =>
+        evalRead(arg, env, foreign, reads, opaque, byRows && i === 0),
+      )
+      return Node.isForeign(op)
+        ? applyForeign(op, values, foreign, frameOf(foreign, reads))
+        : applyCallOp(op, values, args, reads)
     },
     If: node => {
-      const taken = ifArm(node, evalNode(node.cond, env, foreign))
-      return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
+      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque, edit) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, evalNode(node.on, env, foreign))
-      return 'arm' in taken ? evalNode(taken.arm, env, foreign) : taken.value
+      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
     },
-    Opaque: ({ run }) => {
-      const value = run(env)
-      return value === undefined ? null : value
-    },
-    // Read by `rowsLoad.ts`, which whatever built the node loaded.
+    Opaque: node => runOpaque(node, env, foreign, reads, opaque),
     Rows: rows =>
-      rowsEvaluation()(
-        rows,
-        evalNode(Node.rowsSource(rows.over), env, foreign),
-        env,
-        (node, each) => evalNode(node, each, foreign),
-        foreign,
+      evalRows(rows, env, foreign, reads, opaque, (body, each) =>
+        evalRead(body, each, foreign, reads, opaque),
       ),
   })
+
+/** `rows` folded, its bodies evaluated by `each`. */
+const evalRows = (
+  rows: Node.Rows,
+  env: unknown,
+  foreign: Authentic<Node.ForeignImplementations>,
+  reads: Copying,
+  opaque: OpaqueRead,
+  each: Node.Evaluate,
+  stored = false,
+): unknown => {
+  const source = Node.rowsSource(rows.over)
+  const result = rows.fold.evaluate(
+    rows,
+    // A list the fold takes its rows from is read by its positions; the fold reads each row.
+    Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
+      ? readPath(source, env, reads, true)
+      : evalRead(source, env, foreign, reads, opaque),
+    env,
+    each,
+    foreign,
+    frameOf(foreign, reads),
+  )
+  if (stored && rows.fold.id === 'keep') return result
+  return readFoldResult(rows, result, reads, value => whole(value, reads))
+}

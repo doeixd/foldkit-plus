@@ -37,7 +37,7 @@ export default [
     name: "a post draws the application's view while it rebuilds the Model",
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/ssr.ts',
         find: "view: (_model: unknown, h: HtmlBuilder<unknown>) => ({ title: '', body: h.div([], []) }),",
         replace: '',
       },

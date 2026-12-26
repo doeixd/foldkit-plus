@@ -7,7 +7,7 @@ Writing form markup by hand for every schema field—wiring `<label for>`, `aria
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-bundle foldkit-form foldkit-mixins foldkit-mixins-form
+pnpm add effect foldkit foldkit-bundle foldkit-form foldkit-mixins foldkit-mixins-form @doeixd/metakit
 ```
 
 ## A first form view
@@ -276,8 +276,8 @@ import { Form } from 'foldkit-form'
 import { Declared } from 'foldkit-form/metakit'
 import { FormView } from 'foldkit-mixins-form'
 import { DeclaredView } from 'foldkit-mixins-form/declared'
-import { Expr } from 'metakit'
-import { CalendarDay } from 'metakit/domain'
+import { Expr } from '@doeixd/metakit'
+import { CalendarDay } from '@doeixd/metakit/domain'
 -->
 ```ts
 const StayInput = Schema.Struct({

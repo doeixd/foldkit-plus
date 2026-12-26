@@ -5,7 +5,7 @@
  * is refused, never written.
  */
 import { Option, Result, Schema } from 'effect'
-import { Transition } from 'metakit'
+import { Transition } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Operators, QueryEvaluateError, Write, type AnyEntity } from '../src/index.js'
 import { transitionOf } from '../src/writeTransition.js'
@@ -23,7 +23,7 @@ const notes = <E extends AnyEntity, Fields extends Schema.Struct.Fields>(
   value: Schema.Struct.Type<Fields>,
   encoded: Readonly<Record<string, unknown>>,
 ) => {
-  const applied = Write.apply(row, Write.bind(write, value), { operators }).row
+  const applied = Write.apply(row, Result.getOrThrow(Write.bind(write, value)), { operators }).row
   const stepped = Result.getOrThrow(
     Transition.step(transitionOf(write), { present: true, row }, encoded, {}),
   ).state.row
@@ -56,7 +56,7 @@ describe('the transition of a write leaves the row Write.apply leaves', () => {
 
 describe('an amount past the safe integer range', () => {
   it('is refused by Write.apply, and by the transition', () => {
-    const bound = Write.bind(Moved, { id: 'a', by: 2 ** 60 })
+    const bound = Result.getOrThrow(Write.bind(Moved, { id: 'a', by: 2 ** 60 }))
     expect(() => Write.apply(row, bound, { operators })).toThrow(QueryEvaluateError)
     const stepped = Transition.step(
       transitionOf(Moved),
@@ -65,6 +65,10 @@ describe('an amount past the safe integer range', () => {
       {},
     )
     expect(Result.isFailure(stepped)).toBe(true)
-    expect(Write.apply(row, Write.bind(Moved, { id: 'a', by: 2 }), { operators }).row['n']).toBe(3)
+    expect(
+      Write.apply(row, Result.getOrThrow(Write.bind(Moved, { id: 'a', by: 2 })), { operators }).row[
+        'n'
+      ],
+    ).toBe(3)
   })
 })

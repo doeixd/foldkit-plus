@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: index,
-        find: 'Option.getOrElse(keyCursor(keysOf(orderBy, row, own)), () =>',
-        replace: 'Option.getOrElse(Option.none<string>(), () =>',
+        find: 'byId ? Option.none() : keyCursor(keysOf(orderBy, row, own)),',
+        replace: 'Option.none<string>(),',
       },
     ],
     tests,
@@ -81,15 +81,48 @@ export default [
     tests,
   },
   {
-    name: 'a cursor from before keys is refused',
+    name: 'a bare id is a cursor',
     edits: [
       {
         file: cursor,
-        find: 'if (!cursor.startsWith(KEYED)) return CursorRead.Id({ id: cursor })',
-        replace: 'if (!cursor.startsWith(KEYED)) return CursorRead.Invalid()',
+        find: 'if (!cursor.startsWith(KEYED)) return CursorRead.Invalid()',
+        replace: 'if (!cursor.startsWith(KEYED)) return CursorRead.Id({ id: cursor })',
       },
     ],
     tests,
+  },
+  {
+    name: 'an id cursor is not read as the id it names',
+    edits: [
+      {
+        file: cursor,
+        find: 'return CursorRead.Id({ id: parsed.id })',
+        replace: 'return CursorRead.Invalid()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a relation cursor is a bare id in the memory server',
+    edits: [
+      {
+        file: '../../remote-server/src/index.ts',
+        find: 'page = pageOf(refs, window, ref => ref)',
+        replace: "page = pageOf(refs, window, ref => ref.slice(ref.indexOf(':') + 1))",
+      },
+    ],
+    tests: ['packages/remote-server/test/memory.test.ts'],
+  },
+  {
+    name: 'a relation cursor is a bare id too',
+    edits: [
+      {
+        file: '../src/index.ts',
+        find: 'Entity.refKey({ entity, id }) === cursor ? Option.some(id) : Option.none()',
+        replace: "Option.some(id === '' ? cursor : id)",
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/sqlite.test.ts'],
   },
   {
     name: 'a key is read back by its column name',

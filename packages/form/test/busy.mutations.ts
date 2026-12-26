@@ -2,7 +2,7 @@
  * A submit waiting on a Bundle control's work, broken in turn:
  * `pnpm mutate packages/form/test/busy.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = [
   'packages/form/test/bundleControl.test.ts',
   'packages/form-recipes/test/image.test.ts',

@@ -13,13 +13,22 @@
  * that *is* the whole expression is not: nothing encloses it.
  */
 import { Option } from 'effect'
-import { Node } from 'metakit'
-import { isExpr } from 'metakit/build'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import { isExpr } from '@doeixd/metakit/build'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Opt from '@doeixd/metakit/opt'
+import * as Num from '@doeixd/metakit/num'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
 import { kindOf } from './kind.js'
 import { ASKER, originOf, type CompareOperator } from './operand.js'
 import { operatorName } from './table.js'
 
-const infixes: Readonly<Record<string, string>> = { 'num.add': '+', 'num.sub': '-' }
+const infixes: ReadonlyMap<Node.AnyOp, string> = new Map<Node.AnyOp, string>([
+  [Num.addOp, '+'],
+  [Num.subOp, '-'],
+])
 
 /** The names `Expr.show` prints a refinement's predicates by (`Product.Draft`), in place of their body. */
 const names = new WeakMap<Node.Node, string>()
@@ -36,21 +45,10 @@ const symbols: Readonly<Record<CompareOperator, string>> = {
   gte: '>=',
 }
 
-const orderOps: Readonly<Record<string, CompareOperator>> = {
-  'ord.lt': 'lt',
-  'ord.lte': 'lte',
-  'ord.gt': 'gt',
-  'ord.gte': 'gte',
-  'str.lt': 'lt',
-  'str.lte': 'lte',
-  'str.gt': 'gt',
-  'str.gte': 'gte',
-}
-
 /** Whether a node is a call of `bool.and` or `bool.or` that `Expr.and` or `Expr.or` built. */
 const connective = (node: Node.Node): Option.Option<Node.Call> =>
   Node.$is('Call')(node) &&
-  (node.op.id === 'bool.and' || node.op.id === 'bool.or') &&
+  (node.op === Bool.andOp || node.op === Bool.orOp) &&
   Option.isNone(originOf(node)) &&
   !names.has(node)
     ? Option.some(node)
@@ -58,7 +56,7 @@ const connective = (node: Node.Node): Option.Option<Node.Call> =>
 
 /** Whether `node` is an `or` as written: `Query.show` parenthesises one among several. */
 export const isOr = (node: Node.Node): boolean =>
-  Option.exists(connective(node), call => call.op.id === 'bool.or')
+  Option.exists(connective(node), call => call.op === Bool.orOp)
 
 /** A chain of one connective's operands, in order. */
 const chain = (op: Node.AnyOp, node: Node.Node): ReadonlyArray<Node.Node> =>
@@ -76,6 +74,37 @@ const showOperand = (node: Node.Node): string =>
   kindOf(node) === 'boolean' && (Node.$is('Call')(node) || Node.$is('Rows')(node))
     ? `(${showNode(node)})`
     : showNode(node)
+
+/** How a call of one of metakit's operators prints when no origin says more. */
+const between =
+  (symbol: string) =>
+  ({ args }: Node.Call): string =>
+    `${showOperand(args[0]!)} ${symbol} ${showOperand(args[1]!)}`
+
+const joinedBy =
+  (word: string) =>
+  (call: Node.Call): string =>
+    chain(call.op, call).map(showConnected).join(` ${word} `)
+
+const printers: ReadonlyMap<Node.AnyOp, (call: Node.Call) => string> = new Map<
+  Node.AnyOp,
+  (call: Node.Call) => string
+>([
+  [Ord.ltOp, between(symbols.lt)],
+  [Ord.lteOp, between(symbols.lte)],
+  [Ord.gtOp, between(symbols.gt)],
+  [Ord.gteOp, between(symbols.gte)],
+  [Str.ltOp, between(symbols.lt)],
+  [Str.lteOp, between(symbols.lte)],
+  [Str.gtOp, between(symbols.gt)],
+  [Str.gteOp, between(symbols.gte)],
+  [Eq.equalsOp, between('=')],
+  [Eq.amongOp, between('in')],
+  [Opt.isNullOp, ({ args }) => `${showOperand(args[0]!)} is null`],
+  [Bool.notOp, ({ args }) => `not (${showNode(args[0]!)})`],
+  [Bool.andOp, joinedBy('and')],
+  [Bool.orOp, joinedBy('or')],
+])
 
 const showOrigin = (node: Node.Node): Option.Option<string> =>
   Option.map(originOf(node), origin => {
@@ -108,7 +137,7 @@ const showOrigin = (node: Node.Node): Option.Option<string> =>
         // The kernel's arithmetic prints infix.
         const infix =
           Option.isNone(origin.expansion) && Node.$is('Call')(node)
-            ? infixes[node.op.id]
+            ? infixes.get(node.op)
             : undefined
         return infix === undefined
           ? `${operatorName(origin.operator)}(${origin.args.map(showOperand).join(', ')})`
@@ -133,33 +162,17 @@ const showStructure = (node: Node.Node): string =>
       if (slice === 'viewer' && rest[1] === ASKER) return `viewer ${rest[0]}`
       return segments.join('.')
     },
-    Call: ({ op, args }) => {
-      const order = orderOps[op.id]
-      if (order !== undefined) {
-        return `${showOperand(args[0]!)} ${symbols[order]} ${showOperand(args[1]!)}`
-      }
-      switch (op.id) {
-        case 'eq.equals':
-          return `${showOperand(args[0]!)} = ${showOperand(args[1]!)}`
-        case 'eq.among':
-          return `${showOperand(args[0]!)} in ${showOperand(args[1]!)}`
-        case 'null.isNull':
-          return `${showOperand(args[0]!)} is null`
-        case 'bool.not':
-          return `not (${showNode(args[0]!)})`
-        case 'bool.and':
-          return chain(op, node).map(showConnected).join(' and ')
-        case 'bool.or':
-          return chain(op, node).map(showConnected).join(' or ')
-        default:
-          return `${op.id}(${args.map(showOperand).join(', ')})`
-      }
+    Call: call => {
+      const print = printers.get(call.op)
+      return print === undefined
+        ? `${call.op.id}(${call.args.map(showOperand).join(', ')})`
+        : print(call)
     },
     If: ({ cond, then, otherwise }) =>
       `if ${showNode(cond)} then ${showNode(then)} else ${showNode(otherwise)}`,
     Match: ({ on }) => `match ${showNode(on)}`,
     Opaque: ({ name }) => name,
-    Rows: ({ fold }) => `rows.${fold}`,
+    Rows: ({ fold: { id: fold } }) => `rows.${fold}`,
   })
 
 const showNode = (node: Node.Node): string =>

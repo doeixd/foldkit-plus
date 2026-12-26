@@ -4,7 +4,7 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: ': options.prepare(residual)',
+        find: ': prepare(residual)',
         replace: ": lowerNode(residual.node, { dialect: 'postgres', rowPrefix })",
       },
     ],

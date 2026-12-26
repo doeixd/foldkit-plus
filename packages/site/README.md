@@ -19,7 +19,7 @@ full server-rendered example.
 ## Install
 
 ```sh
-pnpm add foldkit-site
+pnpm add foldkit-site @doeixd/metakit
 ```
 
 Peers on `effect` and `foldkit`. Uses `foldkit-surface` for `Site.sources` and

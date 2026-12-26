@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: server,
-        find: 'const named = Write.bind(write, given, keys)',
-        replace: 'const named = Write.bind(write, given)',
+        find: 'yield* fitting(Write.bind(write, given, keys))',
+        replace: 'yield* fitting(Write.bind(write, given))',
       },
     ],
     tests,
@@ -41,15 +41,21 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),',
-        replace: 'where: and(eq(idColumn(binding), id), ...holding),',
+        find: 'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+        replace: 'return and(eq(idColumn(binding), id), ...holding)',
       },
     ],
     tests,
   },
   {
     name: 'the revision does not move on',
-    edits: [{ file: drizzle, find: 'bump: { [key]: sql`${column} + 1` },', replace: 'bump: {},' }],
+    edits: [
+      {
+        file: drizzle,
+        find: 'onSome: ({ field }) => ({ [field]: 1 })',
+        replace: 'onSome: () => ({})',
+      },
+    ],
     tests,
   },
   {
@@ -142,7 +148,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '    Object.entries(values).every(\n      ([key, value]) => clocked.has(key) || sameStored(row[key], value),\n    ) &&\n',
+        find: '    Object.entries(values).every(\n      ([key, value]) => of.clocked.has(key) || sameStored(row[key], value),\n    ) &&\n',
         replace: '',
       },
     ],

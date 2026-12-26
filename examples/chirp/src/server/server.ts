@@ -7,6 +7,7 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option } from 'effect'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { GuardServer } from 'foldkit-guard/server'
 import { Remote } from 'foldkit-remote'
 import {
@@ -77,7 +78,7 @@ const ledger = sqliteTable(
 // #region implement
 const admins = new Set(['ada'])
 
-export const Policy = G.implement({
+export const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => admins.has(user.id)),
 })
 // #endregion

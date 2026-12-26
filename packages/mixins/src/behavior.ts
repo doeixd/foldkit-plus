@@ -273,5 +273,3 @@ export const attachAll =
       (built, behavior) => SlotView.attach(behavior.mixin)(built),
       view,
     )
-
-export const Behavior = { slot, forSlots, attach, attachAll } as const

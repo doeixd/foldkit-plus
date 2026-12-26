@@ -22,6 +22,7 @@ import {
 } from 'foldkit-entity'
 import type { Connection, Edge } from './connection.js'
 import { entityKey, readField, type EntityStore } from './store.js'
+import { entityKeyPrefix } from './storeKey.js'
 
 /** Where a row falls in a loaded list. */
 export type RowPlace = Data.TaggedEnum<{
@@ -78,7 +79,7 @@ export const placeIn = (
   const terms = Relational.orderFor(body, input)
   const fields = dependenciesOf(...terms).fields
   // The row is of the body's Entity, so its key is that name, a colon, its id.
-  const prefix = `${body.entity.name}:`
+  const prefix = entityKeyPrefix(body.entity.name)
   const id = key.startsWith(prefix) ? Option.some(key.slice(prefix.length)) : Option.none()
   const idField = (body.entity.fields as Readonly<Record<string, { readonly schema: Schema.Top }>>)
     .id

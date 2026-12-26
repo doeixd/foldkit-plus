@@ -4,7 +4,7 @@ Say your account rules are written once, as a state machine: "withdraw" is allow
 
 `machineTools`, from `foldkit-agent/metakit`, makes each of those tools from the rule itself. A tool's parameters come from the transition's input, it is offered only while the state allows it, and a call the rule refuses is turned down before anything changes.
 
-This guide assumes a Foldkit app: its state is a Model, its events are Messages, and its `update` function turns a Message into the next Model. It also assumes you have a `foldkit-agent` contract: the list of your app's Messages that an assistant may send, declared with `Agent.expose`. The [package page](../README.md) shows how to write one, connect it to a running app, and serve it to an assistant through an adapter (a package that speaks one protocol, such as MCP). Install `foldkit-agent` and `metakit` (`pnpm add foldkit-agent metakit effect`). The blocks below continue one file; nothing runs until a host serves the contract, so the results are described in the text.
+This guide assumes a Foldkit app: its state is a Model, its events are Messages, and its `update` function turns a Message into the next Model. It also assumes you have a `foldkit-agent` contract: the list of your app's Messages that an assistant may send, declared with `Agent.expose`. The [package page](../README.md) shows how to write one, connect it to a running app, and serve it to an assistant through an adapter (a package that speaks one protocol, such as MCP). Install `foldkit-agent` and `@doeixd/metakit` (`pnpm add foldkit-agent @doeixd/metakit effect`). The blocks below continue one file; nothing runs until a host serves the contract, so the results are described in the text.
 
 ## Write the rules as a metakit machine
 
@@ -12,9 +12,9 @@ This guide assumes a Foldkit app: its state is a Model, its events are Messages,
 
 ```ts
 import { Schema } from 'effect'
-import { Eq, Expr, Num, Transition } from 'metakit'
-import { Money } from 'metakit/domain'
-import * as Machine from 'metakit/machine'
+import { Eq, Expr, Num, Transition } from '@doeixd/metakit'
+import { Money } from '@doeixd/metakit/domain'
+import * as Machine from '@doeixd/metakit/machine'
 
 const Usd = Money.make('USD')
 const Account = Schema.Struct({ balance: Usd, status: Schema.Literals(['open', 'frozen']) })
@@ -55,14 +55,15 @@ type Message = typeof Message.Type
 
 const update = (model: Model, message: Message): Model => {
   const [account] = Message.match(message, {
-    Withdraw: input => AccountMachine.update(model.account, { _tag: 'Withdraw', input }),
-    Freeze: () => AccountMachine.update(model.account, { _tag: 'Freeze', input: {} }),
+    Withdraw: input =>
+      Machine.update(AccountMachine, model.account, { _tag: 'Withdraw', input }),
+    Freeze: () => Machine.update(AccountMachine, model.account, { _tag: 'Freeze', input: {} }),
   })
   return account === model.account ? model : { account }
 }
 ```
 
-`AccountMachine.update(state, { _tag, input })` returns a pair: the next state, then the list of records the transition emits (empty here). When the guard refuses, the state is the one you gave it, so `update` returns the Model unchanged. `defineMessageUnion` declares the Messages, and `Message.match` picks the arm for the Message's tag.
+`Machine.update(AccountMachine, state, { _tag, input })` returns a pair: the next state, then the list of records the transition emits (empty here). When the guard refuses, the state is the one you gave it, so `update` returns the Model unchanged. `defineMessageUnion` declares the Messages, and `Message.match` picks the arm for the Message's tag.
 
 `machineTools` takes your agent builder (`Agent.forModel<Model>()`, which fixes your Model's type for every callback), the machine, and a function that reads the machine's state out of your Model. It returns one function per transition, named as the machine names them. Call one with a description and put the result under the Message it sends:
 
@@ -86,6 +87,8 @@ const BankContract = BankAgent.make({
 ```
 
 The contract now has two tools, `withdraw` and `freeze`. Their names are the transition keys in snake_case; a misspelled key such as `Tools.Withdrw` does not compile. A tool placed under a Message whose fields differ from the transition's input does not compile either, unless you say how to make that Message ([below](#send-a-different-message-or-limit-who-may-call)).
+
+An agent's call is decoded with no services, so every transition's input Schema must need none. If one decodes through a service (a transformation that yields one), `machineTools` does not compile, and the error ends with that service "is not assignable to type 'never'". A transition you typed by hand without the fifth type argument does not say what its input needs and is refused the same way.
 
 ## What the assistant is shown
 

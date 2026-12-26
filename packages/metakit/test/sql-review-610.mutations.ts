@@ -12,13 +12,9 @@ export default [
     name: 'Postgres negates an integer operand without widening it',
     edits: [
       {
-        file: '../src/sqlLowering.ts',
-        find: `  // Postgres negates an \`int4\` in int4 arithmetic before any later cast, and raises on -2147483648.
-  'num.neg': (args, ctx) =>
-    ctx.dialect === 'postgres' && isIntegerTerm(args[0]!)
-      ? one(args, ctx, inner => q\`(CAST((- CAST(\${inner} AS numeric)) AS bigint))\`)
-      : one(args, ctx, inner => q\`(- \${inner})\`),`,
-        replace: "  'num.neg': (args, ctx) => one(args, ctx, inner => q`(- ${inner})`),",
+        file: '../src/sqlOperators.ts',
+        find: '        ? q`(CAST((- ${widened}) AS bigint))`',
+        replace: '        ? q`(- ${operand})`',
       },
     ],
     tests,
@@ -27,15 +23,29 @@ export default [
     name: 'a related aggregate binds its filter before its value',
     edits: [
       {
-        file: '../src/sql.ts',
-        find: `      // Value before filter: the subquery writes SELECT's value ahead of WHERE's filter,
-      // and SQLite's \`?\` takes parameters in the order the text names them.
-      return Result.flatMap(body(piece.value), value =>
-        Result.flatMap(body(piece.where), where =>`,
-        replace: `      return Result.flatMap(body(piece.where), where =>
-        Result.flatMap(body(piece.value), value =>`,
+        file: '../src/sqlRenderer.ts',
+        find: '          body(piece.value),\n          body(piece.where),\n',
+        replace:
+          '          ...(([where, value]) => [value, where])([body(piece.where), body(piece.value)]),\n',
       },
     ],
     tests,
+  },
+  {
+    name: 'a related reduce binds its filter before its aggregate',
+    edits: [
+      {
+        file: '../src/sqlRenderer.ts',
+        find: '          body(piece.value),\n          body(piece.where),\n',
+        replace: '          held[1],\n          held[0],\n',
+      },
+      {
+        file: '../src/sqlRenderer.ts',
+        find: '        const parts = Result.all([\n',
+        replace:
+          '        const held = [body(piece.where), body(piece.value)]\n        const parts = Result.all([\n',
+      },
+    ],
+    tests: ['packages/metakit-drizzle/test/foreign.test.ts'],
   },
 ]

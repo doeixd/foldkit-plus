@@ -3,8 +3,12 @@
  * operations: `eq.equals` and `eq.among` (SQL's `=` and `in`, null-giving),
  * `null.isNull`, and Kleene's `bool.and`, `bool.or`, `bool.not`.
  */
-import { Bool, Eq, Node, Null } from 'metakit'
-import { kindOf } from './kind.js'
+import { Node } from '@doeixd/metakit'
+import * as Bool from '@doeixd/metakit/bool'
+import { isExpr } from '@doeixd/metakit/build'
+import * as Eq from '@doeixd/metakit/eq'
+import * as Opt from '@doeixd/metakit/opt'
+import { checkForms, kindOf } from './kind.js'
 import {
   exprOf,
   made,
@@ -19,6 +23,7 @@ import {
   type Predicate,
   type Reads,
   type ReadsOf,
+  type StoredOf,
   type ValueOf,
 } from './operand.js'
 import { Option } from 'effect'
@@ -30,7 +35,7 @@ export type Fits<Right, Allowed, Name extends string> = [Right] extends [Allowed
 
 /** What `Expr.eq` accepts on the right, typed from its left: a path or a nullable value may give null. */
 type EqRight<L> =
-  | ValueOf<L>
+  | StoredOf<L>
   | Expr<ValueOf<L>>
   | Expr<ValueOf<L> | null>
   | (boolean extends ValueOf<L> ? Predicate : never)
@@ -60,8 +65,11 @@ const eqCall = <
   // The right side is typed from the left, so a plain value on the left has
   // nothing to type it by: say so, rather than that 3 is no `Operand`.
   right: R,
-): Predicate & Reads<ReadsOf<L> | ReadsOf<R>> =>
-  exprOf(call(Eq.equalsOp, [toNode(left), toNode(right)]))
+): Predicate & Reads<ReadsOf<L> | ReadsOf<R>> => {
+  const sides = [toNode(left), toNode(right)] as const
+  checkForms('eq', ...sides)
+  return exprOf(call(Eq.equalsOp, sides))
+}
 
 /** `Expr.eq.step`: the right side, then the left. */
 export type EqStep = <const R>(
@@ -79,32 +87,34 @@ export const eq = Object.assign(eqCall, {
  * opposite is `isNotNull`, which has no unknown for a `not` to keep.
  */
 export const isNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> =>
-  exprOf(call(Null.isNullOp, [toNode(operand)]))
+  exprOf(call(Opt.isNullOp, [toNode(operand)]))
 
 /** Whether a value is present. */
 export const isNotNull = <L extends Operand<any>>(operand: L): Predicate & Reads<ReadsOf<L>> => {
   const node = toNode(operand)
   return exprOf(
-    made(call(Bool.notOp, [call(Null.isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
+    made(call(Bool.notOp, [call(Opt.isNullOp, [node])]), { _tag: 'NotNull', operand: node }),
   )
 }
 
 const inCall = <L extends Operand<any>>(
   value: L,
-  among: ReadonlyArray<ValueOf<L>> | Expr<ReadonlyArray<ValueOf<L>>>,
-): Predicate & Reads<ReadsOf<L>> =>
-  exprOf(
-    call(Eq.amongOp, [
-      toNode(value),
-      Array.isArray(among) ? Node.Lit({ value: Object.freeze([...among]) }) : toNode(among),
-    ]),
-  )
+  among: ReadonlyArray<StoredOf<L>> | Expr<ReadonlyArray<ValueOf<L> | null>>,
+): Predicate & Reads<ReadsOf<L>> => {
+  const sides = [
+    toNode(value),
+    Array.isArray(among) ? Node.Lit({ value: Object.freeze([...among]) }) : toNode(among),
+  ] as const
+  checkForms('in', ...sides)
+  return exprOf(call(Eq.amongOp, sides))
+}
 
 /** `Expr.in.step`: the list or its input, then the value. */
 export type InStep = <const R extends ReadonlyArray<unknown> | Expr<ReadonlyArray<unknown>>>(
   among: R,
 ) => <L extends Operand<any>>(
-  value: L & Fits<R, ReadonlyArray<ValueOf<L>> | Expr<ReadonlyArray<ValueOf<L>>>, 'Expr.in.step'>,
+  value: L &
+    Fits<R, ReadonlyArray<StoredOf<L>> | Expr<ReadonlyArray<ValueOf<L> | null>>, 'Expr.in.step'>,
 ) => Predicate & Reads<ReadsOf<L>>
 
 /**
@@ -176,7 +186,7 @@ const connective =
   (step: 'and' | 'or', op: Node.Op): Connective =>
   (...given: ReadonlyArray<Predicate>): never => {
     const [only, ...rest] = given
-    if (only !== undefined && rest.length === 0 && kindOf(only.node) === 'boolean') {
+    if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {
       return only as never
     }
     const operands = connected(step, op, given)

@@ -84,7 +84,7 @@ export default [
   edit(
     'the server takes an increment away',
     '../src/index.ts',
-    'set[key] = sql`${column} + ${amount}`',
-    'set[key] = sql`${column} - ${amount}`',
+    'movedSql(field, amount, target, named(field))',
+    'movedSql(field, 0 - amount, target, named(field))',
   ),
 ]

@@ -30,8 +30,8 @@ export default [
   ),
   edit(
     "a path from the viewer may not meet the judged row's table",
-    '    ViewerPath: () => [],\n',
-    '    ViewerPath: () => [target.table],\n',
+    '    ViewerPath: () => [],\n    Path: () => [target.table],',
+    '    ViewerPath: () => [target.table],\n    Path: () => [target.table],',
   ),
   edit(
     "the viewer's table's visibility is not resolved",

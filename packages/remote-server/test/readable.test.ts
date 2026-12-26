@@ -33,12 +33,25 @@ const ByBody = Query.define('ByBody', { body: Schema.String }, ({ input }) =>
   ),
 )
 
+const Unwritten = Query.define('Unwritten', {}, () =>
+  Query.from(Note).pipe(
+    Query.where(Expr.isNull(Note.relations.author)),
+    Query.orderBy(Order.asc(Note.fields.id)),
+  ),
+)
+const ByGrace = Query.define('ByGrace', {}, () =>
+  Query.from(Note).pipe(
+    Query.where(Expr.eq(Note.relations.author, 'grace')),
+    Query.orderBy(Order.asc(Note.fields.id)),
+  ),
+)
+
 const Model = Schema.Struct({ remote: Remote.Model })
 const App = Surface.application({ Model, Message: defineMessageUnion({ ...Remote.messages }) })
 const domain = Remote.make({
   model: App.model.remote,
   entities: [User, Note],
-  queries: [AllNotes, ByBody],
+  queries: [AllNotes, ByBody, Unwritten, ByGrace],
 })
 
 const rows = {
@@ -122,6 +135,34 @@ describe('RemoteServer.memory with readable', () => {
     )
     expect(answer.entities[0]?.values).toEqual({ author: null, ownerId: 'ada' })
   })
+
+  it('asks a query of a link as its reader is shown it', async () => {
+    const asked = async (principal: string, query: string, author: string | null) => {
+      const { server } = RemoteServer.memory({
+        domain,
+        rows: { ...rows, Note: [{ ...rows.Note[0]!, author }] },
+        principal,
+        readable: () =>
+          Effect.succeed((entity, row) => entity === 'Note' || row['id'] === principal),
+      })
+      const page = await Effect.runPromise(
+        RemoteServer.handlers(server, principal).FoldkitRemoteQuery({
+          query,
+          input: {},
+          window: {},
+          select: undefined,
+        }),
+      )
+      return page.edges.map(edge => edge.id)
+    }
+    // Ada may not see Grace: her link reads as one that points nowhere.
+    for (const author of ['User:grace', null]) {
+      expect(await asked('ada', 'Unwritten', author)).toEqual(['n1'])
+      expect(await asked('ada', 'ByGrace', author)).toEqual([])
+    }
+    expect(await asked('grace', 'Unwritten', 'User:grace')).toEqual([])
+    expect(await asked('grace', 'ByGrace', 'User:grace')).toEqual(['n1'])
+  })
 })
 
 /** Another's note shows its body as an ellipsis. */
@@ -135,6 +176,7 @@ const redacting = {
         if (record.values['ownerId'] === principal) return record
         return { ...record, values: fields.includes('body') ? { ...rest, body: '…' } : rest }
       },
+      hides: ['body'],
     }),
 }
 
@@ -229,6 +271,7 @@ describe('EntitySource.filter', () => {
           Effect.succeed({
             fields,
             apply: record => ({ ...record, values: { ...record.values, body: undefined } }),
+            hides: ['body'],
           }),
       },
     })
@@ -247,7 +290,9 @@ describe('EntitySource.filter', () => {
         domain,
         rows,
         principal: 'ada',
-        filter: { Post: (_, fields) => Effect.succeed({ fields, apply: record => record }) },
+        filter: {
+          Post: (_, fields) => Effect.succeed({ fields, apply: record => record, hides: [] }),
+        },
       }),
     ).toThrow(/`filter` names "Post"/)
   })

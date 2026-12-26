@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../src/sortable/view.ts',
-        find: 'Keys.first(Sorting.keys, Keys.first(selects, navigates))',
-        replace: 'Keys.first(selects, Keys.first(Sorting.keys, navigates))',
+        find: 'Behaviors.Keys.first(Sorting.keys, Behaviors.Keys.first(selects, navigates))',
+        replace: 'Behaviors.Keys.first(selects, Behaviors.Keys.first(Sorting.keys, navigates))',
       },
     ],
     tests: [sortablePage],

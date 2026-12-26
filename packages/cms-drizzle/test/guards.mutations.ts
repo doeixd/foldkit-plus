@@ -10,6 +10,17 @@ const tests = [
 ]
 
 export default [
+  ...[
+    ['the drafts of a page', '.where(among(tables.drafts.id, ids))', 'tables.drafts.id, ids'],
+    ['the rows of a page', '.where(among(id, targets))', 'id, targets'],
+  ].map(([name, find, of]) => ({
+    name: `${name} are asked for with a parameter each`,
+    edits: [
+      { file, find: 'import { and, eq,', replace: 'import { inArray, and, eq,' },
+      { file, find, replace: `.where(inArray(${of}))` },
+    ],
+    tests,
+  })),
   {
     name: 'a visitor reads unpublished work',
     edits: [

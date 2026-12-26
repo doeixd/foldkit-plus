@@ -2,7 +2,7 @@
  * A submit that changes nothing keeps its Model, broken in turn:
  * `pnpm mutate packages/form/test/resubmit.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/resubmit.test.ts']
 const edit = (name: string, find: string, replace: string) => ({
   name,
@@ -13,13 +13,13 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'a submit always starts from a copy',
-    'cleared && !model.submitPending && model.attempted\n          ? model',
-    'false\n          ? model',
+    'cleared && !model.submitPending && model.attempted\n        ? model',
+    'false\n        ? model',
   ),
   edit(
     'a first submit is not marked attempted',
-    'cleared && !model.submitPending && model.attempted\n          ? model',
-    'cleared && !model.submitPending\n          ? model',
+    'cleared && !model.submitPending && model.attempted\n        ? model',
+    'cleared && !model.submitPending\n        ? model',
   ),
   edit(
     'finishing always copies the Model',

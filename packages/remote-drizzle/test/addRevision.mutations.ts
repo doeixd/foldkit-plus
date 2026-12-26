@@ -6,7 +6,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const tests = [
   'packages/remote-drizzle/test/addRevision.test.ts',
   'packages/remote-server/test/memoryWriter.test.ts',
@@ -23,14 +23,14 @@ export default [
   edit(
     'a Drizzle update expecting none leaves the revision where it was',
     drizzle,
-    '          ...movesOn,\n',
+    '      ...(revisionField === undefined ? {} : { [revisionField]: 1 }),\n',
     '',
   ),
   edit(
     'a Drizzle update does not answer the revision it moved',
     drizzle,
-    '...(revisionField === undefined ? [] : [revisionField]),',
-    '',
+    '          ...(revisionField === undefined ? [] : [revisionField]),\n        ]',
+    '        ]',
   ),
   edit(
     'the write answer carries no revision',
@@ -47,7 +47,7 @@ export default [
   edit(
     'a guarded writer declares no revision',
     guard,
-    '      revision: revision ?? writer.revision,\n',
+    '    revision: revision ?? writer.revision,\n',
     '',
   ),
 ]

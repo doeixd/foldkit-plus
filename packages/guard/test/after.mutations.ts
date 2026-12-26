@@ -5,8 +5,8 @@
  */
 const tests = ['packages/guard/test/after.test.ts']
 const syncTests = ['packages/guard/test/sync.test.ts']
-const file = '../src/server.ts'
-const sync = '../src/sync.ts'
+const file = '../src/serverMembers.ts'
+const sync = '../src/syncMembers.ts'
 const undone = '({ rule, key }) => require([rule], { ...after, [key]: before[key] }, principal),'
 
 export default [

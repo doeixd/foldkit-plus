@@ -1,0 +1,66 @@
+/**
+ * The Drizzle writer's hold of an update's fields to their stored Schemas
+ * (#759), each step broken in turn: `pnpm mutate
+ * packages/remote-drizzle/test/storedSchema.mutations.ts` checks that a test
+ * fails for every one.
+ */
+const drizzle = '../src/index.ts'
+const checks = '../src/checks.ts'
+const tests = ['packages/remote-drizzle/test/storedSchema.test.ts']
+const edit = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  edit('the statement holds none of it', drizzle, '          ...storable.holds,\n', ''),
+  edit(
+    'a value set is not judged',
+    drizzle,
+    'if (DomainEntity.refusedFields(of.entity, set).length > 0) holds.push(sql`false`)',
+    '',
+  ),
+  edit(
+    'a rule SQL states is not held of the moved value',
+    drizzle,
+    'onSome: held => holds.push(...held(left ?? column)),',
+    'onSome: () => {},',
+  ),
+  edit(
+    'a rule SQL states is held as a CHECK of the column, not of the moved value',
+    checks,
+    'fieldRules(ast, column, dialect, value).parts',
+    'fieldRules(ast, column, dialect).parts',
+  ),
+  edit(
+    'a rule held in memory lets a refused row land',
+    drizzle,
+    '      if (refused.length > 0) holds.push(sql`false`)\n      else\n',
+    '      if (refused.length > 0) {\n      } else\n',
+  ),
+  edit(
+    'a miss is never explained by a field’s Schema',
+    drizzle,
+    '          yield* refuseUnstorable(of, id, after)\n',
+    '',
+  ),
+  edit(
+    'a miss judges no field',
+    drizzle,
+    'fieldsIn(after, Object.keys(of.stored))',
+    'fieldsIn(after, [])',
+  ),
+  edit(
+    'a miss judges no field the write leaves alone',
+    drizzle,
+    '            ...Object.keys(of.stored),\n',
+    '',
+  ),
+  edit(
+    'the statement holds no field the write leaves alone',
+    drizzle,
+    'if (Object.hasOwn(set, field)) continue',
+    'if (Object.hasOwn(set, field) || !Object.hasOwn(moved, field)) continue',
+  ),
+]

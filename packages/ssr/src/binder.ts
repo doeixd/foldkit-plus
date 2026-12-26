@@ -5,8 +5,8 @@
  * `SSR.hydrate` once the runtime wakes.
  */
 import { Option, Result, Schema } from 'effect'
-import { type Expr, Transition } from 'metakit'
-import { covers } from 'metakit/graph/match'
+import { type Expr, Transition } from '@doeixd/metakit'
+import { covers } from '@doeixd/metakit/graph/match'
 import { ANCHOR_ATTRIBUTE, type Bindings, type BindingValue } from './binding.js'
 export { ANCHOR_ATTRIBUTE, Binding, type Bindings, type BindingValue } from './binding.js'
 import { offerBinder } from './handoff.js'
@@ -36,18 +36,13 @@ const markTouchedAttribute = (el: Element, attrName: string): void => {
 }
 
 /** Any declared `Transition` over `Model`, regardless of its `Input`, `Emit`, or `Supplied` types. */
-export interface BinderTransitionLike<Model> {
-  readonly _tag: 'Transition'
-  readonly stateSchema: Option.Option<Schema.Codec<Model, Model>>
-  readonly suppliedSchema?: Option.Option<Schema.Top> | undefined
-  readonly writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>
-  readonly emits: ReadonlyArray<unknown>
-}
+// any: a transition is invariant in its types, and the binder decodes the input by the entry's own Schema
+export type BinderTransitionLike<Model> = Transition.Transition<Model, any, any, any>
 
 export interface BinderTransition<Model, Tag extends string = string> {
   readonly tag: Tag
   /** Schema that decodes the element's untrusted payload before the transition runs. */
-  readonly schema: Schema.Top
+  readonly schema: Schema.Codec<unknown, unknown, never, unknown>
   /** Declared transition to step against the current Model. */
   readonly transition: BinderTransitionLike<Model>
   /** Optional foreign operation implementations for `Transition.step`. */
@@ -181,20 +176,13 @@ const hasForbiddenKey = (value: unknown): boolean => {
   return false
 }
 
-const hasSuppliedFields = <Model>(transition: BinderTransitionLike<Model>): boolean => {
-  const sup = transition.suppliedSchema
-  if (sup === undefined || !Option.isOption(sup) || Option.isNone(sup)) return false
-  const schema = sup.value as { readonly fields?: Record<string, unknown> }
-  return schema.fields !== undefined && Object.keys(schema.fields).length > 0
-}
-
 /** Whether every path `transition` writes is covered by at least one bound anchor's reads. */
 export const canAnswerLocally = <Model, Keys extends string>(
   transition: BinderTransitionLike<Model>,
   bindings: Bindings<Model, Keys>,
 ): boolean => {
   if (transition.emits.length > 0) return false
-  if (hasSuppliedFields(transition)) return false
+  if (Transition.declaresSupplied(transition)) return false
   if (transition.writes.length === 0) return true
   if (Option.isNone(bindings.reads)) return false
   const boundReads = bindings.reads.value
@@ -408,9 +396,7 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
     parsed: Record<string, unknown>,
     event?: Event,
   ): void => {
-    const decoded = Schema.decodeUnknownResult(entry.schema as Schema.Codec<unknown, unknown>)(
-      parsed,
-    )
+    const decoded = Schema.decodeUnknownResult(entry.schema)(parsed)
     if (Result.isFailure(decoded)) {
       reportInvalid(formatInvalidPayload(tag, decoded.failure.message))
       return
@@ -439,7 +425,7 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
     }
 
     const stepped = Transition.step(
-      entry.transition as unknown as Transition.Transition<Model, unknown, unknown, unknown>,
+      entry.transition,
       currentModel,
       decoded.success,
       undefined,
@@ -682,8 +668,5 @@ export const start = <Model, Tag extends string = string, Keys extends string = 
   }
 }
 
-export const Binder = {
-  start,
-  canAnswerLocally,
-  applyAnchors,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Binder from './binderMembers.js'

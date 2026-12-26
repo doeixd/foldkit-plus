@@ -1,16 +1,17 @@
 /**
- * Fixed-scale integer-backed `Decimal` Schema (`metakit/domain`) with
+ * Fixed-scale integer-backed `Decimal` Schema (`@doeixd/metakit/domain`) with
  * compile-time scale safety, exact decimal text parsing and formatting,
  * half-even integer rounding, and symbolic arithmetic lowering to `num.*`,
  * `ord.*` and `eq.*`.
  */
-import { Option, Result, Schema } from 'effect'
-import type { EnvOfInput, ExprInput, ValueOfInput } from '../ops/core.js'
+import { numberOption } from '../optionReads.js'
+import { type BigDecimal, Option, Result, Schema } from 'effect'
+import type { ExprInput, NullIn } from '../build.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import * as Fixed from './fixed.js'
 
-export const DecimalScaleBrand: unique symbol = Symbol.for('metakit/DecimalScale')
+export const DecimalScaleBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/DecimalScale')
 
 /** Integer count of fixed-scale decimal units (`10^-S`). */
 export type DecimalValue<S extends number = 2> = number & {
@@ -20,7 +21,6 @@ export type DecimalValue<S extends number = 2> = number & {
 export { InvalidDecimalError, roundHalfEven } from './fixed.js'
 
 type ScaleOf<V> = V extends DecimalValue<infer S> ? S : never
-type MaybeDecimalInput = ExprInput<never, DecimalValue<number> | null>
 
 /**
  * Construct an integer-backed fixed-scale `Decimal` Schema (default `scale: 2`).
@@ -30,11 +30,25 @@ type MaybeDecimalInput = ExprInput<never, DecimalValue<number> | null>
 export const make = <const S extends number = 2>(options?: {
   readonly scale?: S
 }): Schema.Codec<DecimalValue<S>, number> => {
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Decimal.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale },
-  } as Schema.Annotations.Annotations) as unknown as Schema.Codec<DecimalValue<S>, number>
+  } as Schema.Annotations.Annotations) as Schema.Codec<DecimalValue<S>, number>
+}
+
+/**
+ * Construct a `BigDecimal` codec backed by exact safe-integer units at `scale`
+ * (default `2`), refusing any value with more fractional digits than `scale`
+ * or outside the safe integer range without rounding.
+ */
+export const fromBigDecimal = (options?: {
+  readonly scale?: number
+}): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  const scale = numberOption(options, 'scale', 2)
+  Fixed.assertScale(scale, 'Decimal.fromBigDecimal')
+  const normalizedScale = scale === 0 ? 0 : scale
+  return Fixed.fromBigDecimalCodec(normalizedScale, { kind: 'decimal', scale: normalizedScale })
 }
 
 /** Construct a typed `DecimalValue<S>` from a safe integer unit count (default `scale: 2`). */
@@ -52,7 +66,7 @@ export const parse = <const S extends number = 2>(
   text: string,
   options?: { readonly scale?: S },
 ): Result.Result<DecimalValue<S>, Fixed.InvalidDecimalError> => {
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Decimal.parse')
   return Fixed.parseUnits(text, scale) as Result.Result<DecimalValue<S>, Fixed.InvalidDecimalError>
 }
@@ -66,7 +80,7 @@ export const parse = <const S extends number = 2>(
 export const format = <S extends number>(
   value: DecimalValue<S>,
   options: { readonly scale: NoInfer<S> },
-): string => Fixed.formatUnits(value, options.scale, 'Decimal.format')
+): string => Fixed.formatUnits(value, numberOption(options, 'scale'), 'Decimal.format')
 
 const ops = Fixed.ops<DecimalValue<number>>()
 
@@ -101,25 +115,30 @@ export const between = ops.between
  * units outside the safe integer range is refused.
  */
 export const mul = <
-  L extends MaybeDecimalInput,
-  R extends MaybeDecimalInput,
+  E1,
+  E2,
+  L extends DecimalValue<number> | null,
+  R extends DecimalValue<number> | null,
   const T extends number,
 >(
-  left: L,
-  right: R,
+  left: ExprInput<E1, L>,
+  right: ExprInput<E2, R>,
   options: {
-    readonly leftScale: NoInfer<ScaleOf<ValueOfInput<L>>>
-    readonly rightScale: NoInfer<ScaleOf<ValueOfInput<R>>>
+    readonly leftScale: NoInfer<ScaleOf<L>>
+    readonly rightScale: NoInfer<ScaleOf<R>>
     readonly scale: T
   },
-): Expr<EnvOfInput<L> & EnvOfInput<R>, DecimalValue<T> | Fixed.NullIn<L | R>> => {
-  Fixed.assertScale(options.leftScale, 'Decimal.mul')
-  Fixed.assertScale(options.rightScale, 'Decimal.mul')
-  Fixed.assertScale(options.scale, 'Decimal.mul')
+): Expr<E1 & E2, DecimalValue<T> | NullIn<L> | NullIn<R>> => {
+  const leftScale = numberOption(options, 'leftScale')
+  const rightScale = numberOption(options, 'rightScale')
+  const scale = numberOption(options, 'scale')
+  Fixed.assertScale(leftScale, 'Decimal.mul')
+  Fixed.assertScale(rightScale, 'Decimal.mul')
+  Fixed.assertScale(scale, 'Decimal.mul')
   return Fixed.mulExpr(
     'decimal.mul',
-    { value: left, scale: Option.some(options.leftScale) },
-    { value: right, scale: Option.some(options.rightScale) },
-    options.leftScale + options.rightScale - options.scale,
+    { value: left, scale: Option.some(leftScale) },
+    { value: right, scale: Option.some(rightScale) },
+    leftScale + rightScale - scale,
   )
 }

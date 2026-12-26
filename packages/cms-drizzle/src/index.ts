@@ -12,18 +12,7 @@
  * a transaction that also appends the revision and removes the draft, so a
  * publish happened entirely or did not happen.
  */
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  ne,
-  sql,
-  type AnyColumn,
-  type SQL,
-} from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, lte, ne, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Cause, Effect, Exit, Match, Option, Schema, SchemaIssue, Semaphore } from 'effect'
 import { Cms, type Content, type Facts, type Transition } from 'foldkit-cms'
 import { Entity, type AnyEntity } from 'foldkit-entity'
@@ -32,6 +21,7 @@ import { GuardServer } from 'foldkit-guard/server'
 import type { MutationDescriptor, RemoteForbidden, RemoteUnauthenticated } from 'foldkit-remote'
 import {
   DrizzleDatabase,
+  among,
   drizzleWrites,
   bind,
   query,
@@ -363,7 +353,7 @@ export const CmsServer = {
                       scheduleError: tables.drafts.scheduleError,
                     })
                     .from(tables.drafts)
-                    .where(inArray(tables.drafts.id, ids)),
+                    .where(among(tables.drafts.id, ids)),
                 'Database query failed',
               )
         const draftOf = new Map(drafts.map(draft => [String(draft.id), draft]))
@@ -388,7 +378,7 @@ export const CmsServer = {
                   ...(publishedColumn === undefined ? {} : { shown: publishedColumn }),
                 })
                 .from(binding.table)
-                .where(inArray(id, targets)),
+                .where(among(id, targets)),
             'Database query failed',
           )
           for (const row of found)
@@ -945,6 +935,9 @@ export const CmsServer = {
               Effect.fail(
                 new RemoteServerError({ message: 'Scheduled publishing reads no other row' }),
               ),
+            // No one asks, and no Source answers.
+            serves: () => [],
+            shows: () => Effect.succeed([]),
           })
           const targetId = creating
             ? String((ran.output as { readonly id: unknown }).id)

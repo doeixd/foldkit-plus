@@ -6,135 +6,44 @@
  * operator over a null operand is null, an absent key reads as null, and
  * arithmetic past the safe range is refused. A verdict of `True` says the
  * goal evaluates to true in every environment the Schemas and hypotheses
- * allow, `False` that it evaluates to false in every one, and `Unknown`
- * anything else: a goal that may be null is never `True`, and its negation
- * is not either.
+ * allow. A public `False` requires a counterexample replayed through the
+ * reference evaluator, and carries it as its witness, each value named by
+ * its path as the solver names a model's. A universal refutation over the approximation alone
+ * leaves the public verdict `Unknown`.
  */
 import { Option, Schema } from 'effect'
-import * as Expr from '../expr.js'
+import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import type { ForeignImplementations } from '../ops/eval.js'
-import * as Path from '../path.js'
+import { assumedNodes, givenOption, orThrow, readerOptions } from '../optionReads.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import * as Verdict from '../verdict.js'
-import { collectFields, pathKey, type FieldInfo } from './fields.js'
-import { normalize } from './normalize.js'
-import { AbstractState } from './state.js'
-import { proved } from './support.js'
+import { goalNode, invariantUnder } from './invariant.js'
+import {
+  goalCounterexample,
+  replayCandidate,
+  replayFalse,
+  transitionCounterexample,
+  type Witness,
+} from './replay.js'
+import { checkTransitionGaps, nextAfterRead, stepState, unlessDropped } from './stepCheck.js'
+import { provedVacuously } from './support.js'
+import { ownTransition } from '../transitionMade.js'
 
-export { collectFields } from './fields.js'
+// The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
+/** The state and input a `False` replayed: the counterexample it carries. */
+export type { Witness }
+export { facts } from './factSource.js'
+export type { FactsOptions, SlicedFactsOptions } from './factSource.js'
+export { fieldsOf } from './fields.js'
 export type { FieldInfo, FieldKind } from './fields.js'
-export { abstractOps } from './ops.js'
-export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
-export { AbstractState } from './state.js'
-
-interface Write {
-  readonly target: ReadonlyArray<string>
-  readonly value: Node.Node
-}
-
-/** A read no checker can see into: part of a value the transition wrote as a whole. */
-const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
-  Node.Opaque({
-    name: `written:${Path.format(segments)}`,
-    reads: Option.none(),
-    run: () => null,
-  })
-
-/**
- * `node` over the state the writes leave: a read of a written path is its
- * value, a read under a written path is that part of its value, and a read
- * of a struct a write reaches into is one nothing here can follow.
- */
-const afterWrites = (node: Node.Node, writes: ReadonlyArray<Write>): Node.Node =>
-  Node.substitutePaths(node, segments => {
-    if (segments[0] !== 'state') return Option.none()
-    const read = segments.slice(1)
-    for (const { target, value } of writes) {
-      if (Path.isPrefix(target, read)) {
-        const rest = read.slice(target.length)
-        if (rest.length === 0) return Option.some(value)
-        return Option.some(
-          Node.$is('Path')(value)
-            ? Node.Path({ segments: [...value.segments, ...rest], ast: Option.none() })
-            : unreadable(segments),
-        )
-      }
-      if (Path.isPrefix(read, target)) return Option.some(unreadable(segments))
-    }
-    return Option.none()
-  })
-
-/** The rules of `schema`, read under `under`. */
-const rulesUnder = (schema: Schema.Top, under: ReadonlyArray<string>): ReadonlyArray<Node.Node> =>
-  Expr.rulesOf(schema).map(rule => Node.prefix(rule.expr.node, under))
+export type { Slice } from './unordered.js'
 
 /** Tier 3 synchronous check: does `schema` entail `goal`? */
 export const checkInvariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
-  options?: { readonly foreign?: ForeignImplementations },
-): Verdict.Verdict<never> => {
-  const fields = new Map<string, FieldInfo>()
-  collectFields(schema.ast, [], fields)
-  const invariants = rulesUnder(schema, []).map(normalize)
-  const target = normalize(goal.node)
-  const state = new AbstractState([...invariants, target], fields, undefined, options?.foreign)
-  for (const inv of invariants) state.assume(inv)
-  return state.entails(target)
-}
-
-/**
- * What a step of `transition` from a state `stateSchema` admits lets the
- * checker assume: the rules of the state, the input and the supplied values,
- * the guard, `extra`, and that no written value was refused. `goals` are
- * collected into the state's terms. None where the assumptions contradict,
- * so no step is taken.
- */
-const stepState = <S extends Schema.Top, I, Emit, Sup>(
-  stateSchema: S,
-  transition: Transition<S['Type'], I, Emit, Sup>,
-  extra: ReadonlyArray<Node.Node>,
-  goals: (
-    writes: ReadonlyArray<Write>,
-    preInvariants: ReadonlyArray<Node.Node>,
-  ) => ReadonlyArray<Node.Node>,
-  foreign?: ForeignImplementations,
-) => {
-  const fields = new Map<string, FieldInfo>()
-  collectFields(stateSchema.ast, ['state'], fields)
-  const preInvariants = rulesUnder(stateSchema, ['state'])
-
-  const otherInvariants: Array<Node.Node> = []
-  const slices: ReadonlyArray<readonly [string, Option.Option<Schema.Top>]> = [
-    ['input', transition.inputSchema],
-    ['supplied', transition.suppliedSchema],
-  ]
-  for (const [slice, schema] of slices) {
-    if (Option.isNone(schema)) continue
-    collectFields(schema.value.ast, [slice], fields)
-    otherInvariants.push(...rulesUnder(schema.value, [slice]))
-  }
-
-  const writes: ReadonlyArray<Write> = transition.writes.map(eq => ({
-    target: eq.target,
-    value: normalize(eq.value.node),
-  }))
-  const postGoals = goals(writes, preInvariants).map(normalize)
-  const hypotheses = [...preInvariants, ...otherInvariants, transition.when.node, ...extra].map(
-    normalize,
-  )
-  const state = new AbstractState(
-    [...hypotheses, ...postGoals, ...writes.map(write => write.value)],
-    fields,
-    undefined,
-    foreign,
-  )
-  for (const hypothesis of hypotheses) state.assume(hypothesis)
-  // A write whose value is refused refuses the transition, so no state follows it.
-  for (const write of writes) state.assumeEvaluated(write.value)
-  return { state, fields, writes, postGoals, reachable: state.propagate() }
-}
+  options?: Expr.ReaderOptions,
+): Verdict.Verdict<Witness> => invariantUnder(schema, goal, [], readerOptions(options))
 
 /** The environment a goal of `checkGoal` reads: a step's, and the state it leaves as `next`. */
 export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, Input, Supplied> {
@@ -151,86 +60,65 @@ export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, In
 export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options: {
+  options: Expr.ReaderOptions & {
     readonly assume?: ReadonlyArray<Expr.Expr<TransitionEnv<S['Type'], I, Sup>, boolean | null>>
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
-    readonly foreign?: ForeignImplementations
   },
-): Verdict.Verdict<never> => {
-  const { state, postGoals, reachable } = stepState(
+): Verdict.Verdict<Witness> => {
+  const own = ownTransition(transition)
+  const asked = readerOptions(options)
+  const goal = goalNode(orThrow(givenOption(options, 'goal', 'the goal')).value)
+  const assume = assumedNodes(options)
+  const { state, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
-    transition,
-    (options.assume ?? []).map(each => each.node),
-    writes => [
-      Node.substitutePaths(options.goal.node, segments =>
-        segments[0] === 'next'
-          ? Option.some(
-              afterWrites(
-                Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-                writes,
-              ),
-            )
-          : Option.none(),
-      ),
-    ],
-    options.foreign,
+    own,
+    assume,
+    writes => [nextAfterRead(goal, stateSchema.ast, writes)],
+    asked,
   )
-  return reachable ? state.entails(postGoals[0]!) : proved('zone')
+  // `checkGoal` reads `next`, which is reached only when every write passes its structural checks.
+  let reached = reachable
+  for (const parents of perWriteParents) {
+    if (!reached) break
+    if (parents.length === 0) continue
+    for (const parent of parents) state.assume(parent)
+    reached = state.propagate()
+  }
+  const verdict = reached
+    ? unlessDropped(state, state.entails(postGoals[0]!))
+    : provedVacuously('zone')
+  return replayFalse(verdict, () => goalCounterexample(state, stateSchema, own, assume, goal))
 }
 
 /**
  * Tier 3 synchronous check: does `transition` leave a state `stateSchema`
  * admits? Every rule on the Schema must hold of the state after the writes,
  * and every written value must be one its field's Schema takes: its type, its
- * bounds, whether it is an integer, a literal of its enumeration, or null.
+ * bounds, whether it is an integer or finite, a literal of its enumeration,
+ * or null. A check it cannot read on what a write changes, a union member it
+ * cannot match, and a finite field written from a number that may not be
+ * finite each leave it `Unknown`, naming the check or the source.
  */
 export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options?: { readonly foreign?: ForeignImplementations },
-): Verdict.Verdict<never> => {
-  const { state, fields, writes, postGoals, reachable } = stepState(
+  options?: Expr.ReaderOptions,
+): Verdict.Verdict<Witness> => {
+  const own = ownTransition(transition)
+  const { verdict, state, breakingBranches } = checkTransitionGaps(
     stateSchema,
-    transition,
+    own,
     [],
-    (writes, preInvariants) => preInvariants.map(inv => afterWrites(inv, writes)),
-    options?.foreign,
+    readerOptions(options),
   )
-  if (!reachable) return proved('zone')
-
-  let overall: Verdict.Verdict<never> = proved('zone')
-  for (const { target, value } of writes) {
-    const written = ['state', ...target]
-    const inside = Array.from(fields.values()).filter(
-      info =>
-        info.kind !== 'struct' &&
-        Path.isPrefix(written, info.segments) &&
-        info.segments.length > written.length,
-    )
-    const whole = fields.get(pathKey(written))
-    if (whole === undefined) return Verdict.Unknown(`no Schema for "${Path.format(written)}"`)
-    if (inside.length === 0) {
-      overall = Verdict.and(overall, state.fits(value, whole))
-    } else if (Node.$is('Path')(value)) {
-      // A struct written from a path: each field takes the field of the same name.
-      if (!whole.nullable && !state.hasValue(value)) {
-        return Verdict.Unknown(`"${Path.format(value.segments)}" may be null`)
+  if (Verdict.isUnknown(verdict) && breakingBranches.length > 0) {
+    return replayCandidate(verdict, () => {
+      for (const branch of breakingBranches) {
+        const found = transitionCounterexample(branch, stateSchema, own)
+        if (Option.isSome(found)) return found
       }
-      for (const info of inside) {
-        const part = Node.Path({
-          segments: [...value.segments, ...info.segments.slice(written.length)],
-          ast: Option.none(),
-        })
-        overall = Verdict.and(overall, state.fits(part, info))
-      }
-    } else {
-      overall = Verdict.and(overall, state.fits(value, whole))
-    }
-    if (Verdict.isFalse(overall)) return overall
+      return Option.none()
+    })
   }
-  for (const goal of postGoals) {
-    overall = Verdict.and(overall, state.entails(goal))
-    if (Verdict.isFalse(overall)) break
-  }
-  return overall
+  return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, own))
 }

@@ -221,7 +221,9 @@ const capped: Pick<JournalOptions<Operation, Snapshot, Principal>, 'judge'> = {
 
 `judge` checks `after` strictly regardless of `before`, so a document already breaking a newly added law accepts only operations that repair it. A throwing `judge` or `reduce` produces `InvalidOperationError`. Sync contracts pass `laws` here via `journalContract()`.
 
-**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
+**Ids.** A document key, operation id, actor id, effect key or cursor name can be any text without a NUL character. `ActorId.make('alice\0x')` throws: Node 22's SQLite driver reads that id back as `alice`, and one actor would be taken for the other. Take an actor's id from your sign-in, not from the client, and refuse a sign-in whose id has one.
+
+**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. An operation your rules refuse binds nothing. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
 
 ## Reading history
 
@@ -242,7 +244,7 @@ const history = Effect.gen(function* () {
 
 **Compaction and checkpoints.** `compact(key, through)` removes committed payloads up to `through`, advancing `floor(key)`. Reading from below `floor` fails with `CompactedCursorError`, signaling the server to send a `load` checkpoint instead. Identity rows remain so old retries are still recognized.
 
-**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records.
+**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records. Bindings stay because the operations everyone has read name their replicas: freed, a replica id could be taken by any of those readers before its owner reconnects.
 
 **Change notification.** `journal.subscribe` is a sliding `Stream` of document keys changed by commits—use it as a wake-up signal and catch up with `read`. Slow subscribers drop intermediate notifications without slowing or failing commits.
 
@@ -368,7 +370,7 @@ const served = Effect.gen(function* () {
 
 Separate `Journal.define` calls create distinct services (`Journal.layer(options)` uses the default key).
 
-**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services.
+**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services. A Schema with a `Schema.Redacted` field at any depth is refused, by field name, when the journal is built: a plain encode writes `"<redacted>"`, so the value would be lost on replay. Journal a reference to the secret instead.
 
 **Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`.
 
@@ -422,13 +424,14 @@ How D1 mode behaves:
 
 - Schema versions live in a `durable_meta` table instead of `PRAGMA user_version` using idempotent migrations.
 - Concurrent appends retry on uniqueness conflicts, re-reading the cursor and re-running `validate`, `authorize`, `reduce`, and `judge` over the latest committed snapshot so appends stay gap-free.
+- A commit is one D1 batch: the operation, its replica's binding and the document land together or not at all. `reset` and `compact` are one batch each. An append that was being judged while a `reset` landed is judged again, over the new history.
 - `appendAll` commits each operation sequentially rather than in a single multi-statement transaction.
 - Snapshot reads replay only up to their target cursor and reject inconsistent mid-compaction reads.
 - `vacuum` succeeds as a no-op since D1 manages compaction and storage automatically.
 - Route appends through a single Durable Object writer for exact read-your-commit consistency.
-- `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).
+- `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `@doeixd/metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).
 
-`Journal.make` (the Node file entrypoint) refuses `d1: true`; use `foldkit-durable/core` with `D1Client` instead.
+`d1: true` needs the client of `@effect/sql-d1`, any version from 4.0. Its batch is what makes a commit whole, so over any other `SqlClient` the journal refuses to open with a `JournalError`. `Journal.make` (the Node file entrypoint) refuses `d1: true` too; use `foldkit-durable/core` with `D1Client`.
 
 ## Limits
 

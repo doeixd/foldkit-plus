@@ -6,9 +6,10 @@ import { MAX_SPLITS } from './support.js'
 
 /** The arm `value` takes, its text compared as evaluation compares it (`Node.textIdentity`). */
 export const resolveMatchArm = (node: Node.Match, value: unknown): Option.Option<Node.Node> => {
+  if (Node.holdsNul([value])) return Option.none()
   const held = Node.textIdentity(value)
   for (const [k, arm] of node.cases) {
-    if (Node.wellFormed(k) === held) return Option.some(arm)
+    if (Node.textIdentity(k) === held) return Option.some(arm)
   }
   return node.otherwise
 }
@@ -52,18 +53,15 @@ export const matchCandidates = (
       : Option.some(candidates)
   })
 
-/** `state` with `pk` holding `candidate`. */
+/** `state` with `path` holding `candidate`. */
 export const withCandidate = (
   state: AbstractState,
-  pk: string,
+  path: Node.Node,
   candidate: string | number | boolean | null,
 ): AbstractState => {
   const branch = state.clone()
-  if (candidate === null) branch.nullFacts.set(pk, true)
-  else {
-    branch.eqFacts.set(pk, Node.textIdentity(candidate))
-    branch.nullFacts.set(pk, false)
-  }
+  branch.nullFacts.set(state.presenceKey(path), candidate === null)
+  if (candidate !== null) branch.eqFacts.set(state.factKey(path), Node.textIdentity(candidate))
   return branch
 }
 
@@ -76,13 +74,13 @@ export const evalMatchInterval = (state: AbstractState, node: Node.Match): Inter
     })
   if (Node.$is('Lit')(node.on)) return armInterval(state, node.on.value ?? null)
   if (Node.$is('Path')(node.on)) {
-    const pk = Node.key(node.on)
-    if (state.nullFacts.get(pk) === true) return armInterval(state, null)
+    const pk = state.factKey(node.on)
+    if (state.nullFacts.get(state.presenceKey(node.on)) === true) return armInterval(state, null)
     if (state.eqFacts.has(pk)) return armInterval(state, state.eqFacts.get(pk))
     const candidates = matchCandidates(state, pk)
     if (Option.isSome(candidates)) {
       return candidates.value.reduce<Interval.Interval>((acc, candidate) => {
-        const branch = withCandidate(state, pk, candidate)
+        const branch = withCandidate(state, node.on, candidate)
         return branch.propagate() ? Interval.join(acc, armInterval(branch, candidate)) : acc
       }, Interval.bottom)
     }
@@ -96,8 +94,8 @@ export const evalMatchInterval = (state: AbstractState, node: Node.Match): Inter
 export const findSplittableMatchPath = (
   state: AbstractState,
   node: Node.Node,
-): Option.Option<string> => {
-  const first = (nodes: ReadonlyArray<Node.Node>): Option.Option<string> =>
+): Option.Option<Node.PathNode> => {
+  const first = (nodes: ReadonlyArray<Node.Node>): Option.Option<Node.PathNode> =>
     Option.firstSomeOf(nodes.map(each => findSplittableMatchPath(state, each)))
   return Node.$match(node, {
     Lit: () => Option.none(),
@@ -109,9 +107,9 @@ export const findSplittableMatchPath = (
     If: ({ cond, then, otherwise }) => first([cond, then, otherwise]),
     Match: ({ on, cases, otherwise }) => {
       if (Node.$is('Path')(on)) {
-        const pk = Node.key(on)
-        const open = !state.eqFacts.has(pk) && state.nullFacts.get(pk) !== true
-        if (open && Option.isSome(matchCandidates(state, pk))) return Option.some(pk)
+        const pk = state.factKey(on)
+        const open = !state.eqFacts.has(pk) && state.nullFacts.get(state.presenceKey(on)) !== true
+        if (open && Option.isSome(matchCandidates(state, pk))) return Option.some(on)
       }
       return first([...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)])
     },

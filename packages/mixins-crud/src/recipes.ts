@@ -7,7 +7,7 @@ import { Layers, Style, type StyleValue } from 'foldkit-mixins'
 import { Theme } from 'foldkit-mixins/theme'
 import { Utilities } from 'foldkit-mixins/utilities'
 import { ConfirmSlots, EditorSlots, ToolbarSlots } from './editor.js'
-import { ListSlots, RowListSlots } from './index.js'
+import { ListSlots, RowListSlots } from './views.js'
 
 const ref = Theme.ref(Theme.standard())
 const component = (...pieces: ReadonlyArray<StyleValue>): StyleValue =>

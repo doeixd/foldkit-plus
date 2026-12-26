@@ -5,7 +5,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const tests = [
   'packages/remote-drizzle/test/precondition.test.ts',
   'packages/guard/test/pinned.test.ts',
@@ -20,14 +20,14 @@ export default [
   edit(
     'an update without expect leaves the precondition out of its WHERE',
     drizzle,
-    'return { where: and(eq(idColumn(binding), id), ...holding), bump: {} }',
-    'return { where: eq(idColumn(binding), id), bump: {} }',
+    'return and(eq(idColumn(binding), id), ...holding)',
+    'return eq(idColumn(binding), id)',
   ),
   edit(
     'an update with expect leaves the precondition out of its WHERE',
     drizzle,
-    'where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),',
-    'where: and(eq(idColumn(binding), id), eq(column, revision)),',
+    'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+    'return and(eq(idColumn(binding), id), eq(column, revision))',
   ),
   edit(
     'an update’s miss is not read back when only the precondition could explain it',
@@ -42,21 +42,11 @@ export default [
     'return Option.none()',
   ),
   edit('a landed write’s retry is unmet', drizzle, 'if (retried) return now', ''),
-  {
-    ...edit(
-      'a write with no precondition, missed at its revision, is unmet',
-      drizzle,
-      'if (Option.isNone(when)) return Option.none()',
-      '',
-    ),
-    survives:
-      'only a race reaches it: a write expecting a revision misses while the row is at that revision, between the statement and its re-read',
-  },
   edit(
     'a delete’s miss is not read back when only the precondition could explain it',
     drizzle,
-    'Option.isNone(expect) &&\n          Option.isNone(when) &&\n          requires === undefined &&',
-    'Option.isNone(expect) &&\n          requires === undefined &&',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || Option.isSome(when)) return DeleteOutcome.Absent()',
   ),
   edit(
     'an unmet delete reads as moved',

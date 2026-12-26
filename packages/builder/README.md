@@ -19,7 +19,7 @@ Try it running in the [live CMS demo](https://foldkit-cms-demo.pages.dev/).
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-composition foldkit-form foldkit-builder
+pnpm add effect foldkit foldkit-composition foldkit-form foldkit-builder @doeixd/metakit
 ```
 
 ## A first page builder

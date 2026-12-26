@@ -211,8 +211,8 @@ const wiredUpdate = wiring.update(model => ({ model }))
 ```
 
 `Remote.Model` is a Submodel, not a second store. `Data` is the bound domain API.
-Every entity/query/mutation used through `Data` must be registered in
-`Remote.make` (unregistered descriptors are type errors). `wiring` is the one
+Register every entity, query and mutation used through `Data` when creating
+the domain. Unregistered descriptors are type errors. `wiring` is the one
 list for this integration: routing, Subscriptions, and the contract derive from
 it, and `RemoteClient` joins the assembly's services. One assembly holds at
 most one Remote domain.
@@ -227,8 +227,12 @@ A transport failure becomes the call's Remote error, not a defect.
   `RemoteRpc.toLayer(handlers)`, `bodyLimit(maxBytes)` in front.
 - JSON over HTTP: `Remote.clientLayer(Remote.http('/remote', { headers }))`,
   answered by `RemoteServer.answer(handlers, body)`; `Remote.json(send)` for a
-  worker or a server in the page (`send(request, signal)`: stop on abort).
-  Neither carries live data.
+  worker or a server in the page (`send(request, signal, askedAs)`, stop on abort).
+  Use `Remote.makeDomain` with the same `model`, `entities`, `queries` and
+  `mutations` as `Remote.make` so the bundle can omit the Effect RPC group.
+  For live changes use `httpWithLive` from `foldkit-remote/live` with the
+  same domain. Use `Remote.make` for a bound `Data.rpc` or `Remote.define`
+  for an unbound definition with `.rpc`.
 - Every transport takes `Remote.clientLayer(client, { timeout, maxIdsPerEntity,
   maxBodyBytes, window })`. `timeout`: a call past it fails
   `RemoteUnreachable`; a read/list is retried like a failed read, a durable
@@ -652,7 +656,7 @@ takes it as `Remote.at(definition, store, { operators })`), which also predicts 
 pending computed assignment; one the table lacks is the server's to judge. The
 domain carries only the table it was given (`Data.operators`, an `Option`): what
 judges a body takes the kernel's for none, so a page that only reads keeps no
-expression code. `Remote.make({ verifyPredictions: true })` (dev and tests) also
+expression code. A pending custom-operation `combine` write is replayed over a newer value, rather than its field read again, only when `Remote.make({ replay: { foreign, rewritePolicy } })` holds the operation's implementations and a policy applying its claims. `Remote.make({ verifyPredictions: true })` (dev and tests) also
 fetches each list it placed an answer, a read or a live patch in, and keeps
 any disagreement with the server's first page as a `PredictionMismatch`
 diagnostic whose `part` is a `Placement`: an order it does not share, or a row placing
@@ -736,7 +740,7 @@ seconds, `0` never) of its Effect clock, else its own clock, reporting `ClockSke
 same `requestId`, which a ledgered writer answers from its record. Declaring them, and
 invariants: [entity.md](entity.md).
 
-`Data.can(model, M, partialInput)` reads what the Model holds and answers a metakit `Verdict` (`Verdict.match` from `metakit`): `True`;
+`Data.can(model, M, partialInput)` reads what the Model holds and answers a metakit `Verdict` (`Verdict.match` from `@doeixd/metakit`): `True`;
 `False` whose witness is the `CanRefusal` (`Forbidden { reason }`, `Unmet`, `Invalid { entity, rule, message, path }`,
 the server's order); or `Unknown` (row, field, `may` member or input key missing; an
 increment or computed field not worked out), its reasons joined by `; `. A hint: `Data.mutate` still asks the server.
@@ -755,7 +759,7 @@ or any codec); a `Mutation.write` whose write has a `when` may also be refused
 as `Refusal.unmet`, and only then does its `Refusal` type include it; one over `Write.insert` is
 refused as `Refusal.taken` (`{ entity, id }`, nothing of the row) when its id is a row's, and never
 as `Refusal.conflict`; every `Mutation.write` may be refused as
-`Refusal.invalid` (`{ entity: Option<string>, rule: Option<string>, message, path }`), when the row it would leave breaks an invariant, and `Refusal.isInvalidBy(refusal, invariant)` matches it, by Entity and id (ids are unique only within an Entity), against the value `Entity.invariant` returned once attached; a Source fails with `RemoteServer.refuse(mutation, value)`, and
+`Refusal.invalid` (`{ entity: Option<string>, rule: Option<string>, message, path }`), when the row it would leave breaks an invariant (the server names the rule and path only where every field the rule reads was in the caller's input or is shown to them on every row; otherwise `The row would be invalid`, no rule, no path), and `Refusal.isInvalidBy(refusal, invariant)` matches it, by Entity and id (ids are unique only within an Entity), against the value `Entity.invariant` returned once attached; a Source fails with `RemoteServer.refuse(mutation, value)`, and
 `Data.refusal(model, requestId, mutation)` reads it decoded, as an `Option`.
 A declared write (given no `optimistic` of its own) whose row the client can tell breaks an invariant (judged over
 the store's row with the write's values over it) is refused by `Data.mutate`
@@ -777,7 +781,19 @@ or middleware) fails every call kind, reads and live streams included, with
 `_tag: 'Unauthenticated'` and `reason` when given: the session is gone; read it
 with `RemoteData.denied(error)` (`Option<Denied>`: `Unauthenticated` or `Forbidden`, read with `Denied.match`; not a mutation's `refusal`). Remote
 treats it as any failure (a live stream restarts with backoff, refused each
-time); the application signs in again and `forget`s. A read, a query or a mutation nothing answered (the
+time). The application signs in again and `forget`s.
+
+**One client, several principals.** Import `AskedAs` from `foldkit-remote`.
+On a shared client, pipe each request through
+`Effect.provideService(AskedAs, Option.some(sessionId))`. Remote batches
+compatible reads and joins identical in-flight reads or queries only
+within the same `AskedAs` value. Use that value in the `Remote.http`
+callback [`headers(askedAs)`](https://github.com/doeixd/foldkit-plus/blob/main/packages/remote/README.md#the-transport-seam)
+to choose the session header. Requests without a key share `Option.none()`,
+so omit the session header for those. If the transport reads the user from
+a global, build a client per principal.
+
+A read, a query or a mutation nothing answered (the
 request not sent, an RPC transport failure, or a response that is no Remote answer: not JSON, JSON that is not `{ result }`
 or `{ error }`, or a 408, 429, 502, 503 or 504) fails with `_tag:
 'Unreachable'` (`RemoteUnreachable`), which `RemoteClient`'s types name: a mutation may or may not have run;
@@ -1221,6 +1237,10 @@ RemoteServer.validate(Remote.define({ entities: [User, Project], mutations: [Ren
 // A mutation's `entities` are patches of rows the caller may read: the answer cuts each to what
 // `authorize`/`filter` let the caller read (a source with no `authorize`, `filter` or `visible` is answered as is, unread);
 // what the caller may not read goes in `output`, not `entities`.
+// A write that computes a served field from one the server does not serve is refused by `make`, unless
+// RemoteServer.write(Mutation, writer, { discloses: [Project.fields.budget] }) names it (a stale entry is refused);
+// from a field served to some callers only, it is Forbidden to the others before a row is read. Whether a
+// `when`, guard or invariant over an unserved field lets the write land is visible to its caller.
 
 declare const principal: Principal // authentication happens outside this package
 const handlers = RemoteServer.handlers(Server, principal) // once per authenticated principal
@@ -1248,7 +1268,8 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 // rule reading another row, nor cascades, restricts or clears: RemoteServer.write and
 // GuardServer.writer refuse, by name, what needs one where it is served.
 // authorize: { Project: (principal: Principal, fields) => ... } plus principal: the layer's.
-// filter: { Project: (principal, fields) => Effect<{ fields, apply }> } decides per record;
+// filter: { Project: (principal, fields) => Effect<{ fields, apply, hides }> } decides per record
+// (`hides`: the fields `apply` may drop or replace for this principal, known before a row is read);
 // readable: (principal, row) => Effect<(entity, values) => boolean> hides rows from reads,
 // queries and refs (`row(entity, id)` looks another stored row up).
 // entities: [MeSource] serves an entity no row backs (not in the rows' domain) beside the rows.
@@ -1256,7 +1277,13 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 ```
 
 Also: `RemoteServer.query(Q, ({ input, window, principal }) => ...)` returning
-`{ edges, start, end }` with `Boundary` values;
+`{ edges, start, end }` with `Boundary` values. A query with a body that orders by a member
+no source serves, or compares one with its input, is refused by `make`; for a caller who may
+not read it the query is `Forbidden`. `{ discloses: [Part.fields.cost] }` (third argument, or
+an option of foldkit-remote-drizzle's `query`) says it is meant; that `query` then puts no
+values in its cursors. A relation's `orderBy` is held to the same: `make` refuses an unserved
+member, a caller who may not read one gets the row without the relation, and
+`source(Db.Post, { discloses: [comments.createdAt] })` says it is meant;
 `RemoteServer.live(Entity, { subscribe: ({ requirements, queries, after, principal }) => … })`
 gets the lists of its Entity read live as `LiveQuery`s (`identity`, `select`, and `edges`, the
 registered query already run as the subscriber with the page's window); such a Source sends
@@ -1342,13 +1369,16 @@ declare const db: Parameters<typeof databaseLayer>[0]
 const RemoteClientLive = Remote.clientLayer(RemoteServer.handlers(Server, 'user-1')).pipe(
   Layer.provide(databaseLayer(db)), // handlers require DrizzleDatabase because the Sources do
 )
+// In a statement of your own, `among(column, ids)` (not Drizzle's `inArray`) binds one parameter
+// for a list of any length, so D1's limit of 100 does not bound it.
 // In a mutation handler: `const writes = yield* drizzleWrites` (insert/update/delete typed by
 // the table), run each with `yield* runStatement(() => writes.update(…)…, 'Database write
 // failed')` (a refusal fails as a RemoteServerError, which the caller reads as 'Internal error'
 // and an incident; the driver's error, with its SQL, is
 // reported as a StatementFailed diagnostic, never sent), then name each row it wrote in `entities` (`yield* returning.row(Project,
 // id)`, its stored values, or `Remote.patch(Project, id, {})`): the answer carries what the
-// page shows of each row it names, and only those. `returning(Project, fields)` gives
+// page shows of each row it names, and only those, cut to the fields the server's Source for
+// the Entity serves (with no Source: the id and revision alone). `returning(Project, fields)` gives
 // `columns` for the driver's own `.returning(…)` (typed by the table's dialect: Postgres and
 // SQLite both take them uncast) and `patches(rows)` for `entities`.
 ```
@@ -1427,7 +1457,7 @@ column under `collate "C"`, as the compiled order says.
 Storage: field = same-named column or `fields: { name: column }`; `one` =
 `{ field }`, or for an optional `one` read from the target's table
 `{ foreignKey, localKey?, assumeUnique? }` (the column must be unique); `many` = `{ foreignKey, localKey? }` or `{ through, localColumn,
-foreignColumn }`; a `Derived.make` member = `{ relation, where? }` (a count) or
+foreignColumn, assumeUnique? }` (a key or unique index over the two columns, or bind refuses); a `Derived.make` member = `{ relation, where? }` (a count) or
 `{ supplied: true }`; a `Derived.count` takes no entry (bind counts the pointing
 table by its foreign key, under its `visible`), nor does a `Derived.exists`, read for
 `RemoteServer.make({ viewer: principal => Option<{ entity, id }> })`, the one viewer of
@@ -1439,7 +1469,9 @@ may not read them yet, which `writer` refuses where it is built. A required `one
 over a nullable column throws: declare it `{ optional: true }`. So does a column
 that plainly cannot hold its field (text under a number, a nullable column under
 a field that admits no `null`); transforming schemas and custom columns pass
-unchecked. A foreign key that sets null or a default on delete needs the
+unchecked. `entity(name, table, { fields })` may name some fields or none: a declared write is
+judged by the Entity it is declared on. A Schema you do give must be that Entity's own
+(`Entity.fields(Item, 'id', 'name')`, or one shared constant), or `RemoteServer.write` throws. A foreign key that sets null or a default on delete needs the
 relation to declare `onDelete: 'setNull'`, or `bind` refuses it.
 
 **Rows by principal.** `bind(..., { Post: { table, visible: (principal, self) => SQL | undefined | Effect<SQL | undefined> } })`
@@ -1468,17 +1500,24 @@ term `query({ orderBy })` takes is `{ key, direction, nulls?, collation? }`,
 `key` a column or a Drizzle `SQL` expression (which says its own collation).
 
 **What `writer(binding)` guarantees.** One `update … where … returning` per update:
-the id, an `expect`ed revision, the write's `when` and every invariant of the Entity
-(set fields read as their new values, an increment as `column + amount`) are in the
+the id, an `expect`ed revision, the write's `when` and every invariant of the Entity it is declared
+on, through `bind` or `entity(...)` (set fields read as their new values, an increment as
+`column + amount`, the revision as moved on) are in the
 same `WHERE`, so all of them hold of the row the statement changes, and so does a
 guard's rule that reads another row, which `GuardServer.writer` hands it as `requires`
-(`requires: true` on the writer: an update's and a delete's `RowRequirement`). When nothing was
+(`requires: true` on the writer: an update's and a delete's `RowRequirement`). Each field of the
+row it leaves, written or not, is held to its Schema on the Entity the write is declared on, in
+that `WHERE` as the field's CHECK states it, whichever name writes its column (a link or a field); a rule SQL cannot state is judged in memory over the row read just before, the
+statement written only while the row still holds what was read (`RemoteServer.memoryWriter`
+judges the whole row too). When nothing was
 written, the row read back says why, in this order: gone, `Forbidden` (a `requires` it fails),
 `Conflict`, `Unmet`, `Invalid`.
 Every writer says how its database runs concurrent writes (`EntityWriter.store`, required, a
-`StoreCapabilities` from `metakit/store`): `writer(binding)` says serializable over SQLite and
-read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` says a Postgres set
-to run so, and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
+`StoreCapabilities` from `@doeixd/metakit/store`): `writer(binding)` says serializable over SQLite and
+read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` runs each write
+in a serializable transaction of its own, again (up to 8 times) when Postgres rolls it back for a
+race (`40001`), or in the one you opened, refusing a lower level (`isSerializationFailure(error)`
+says when to run yours again), and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says
 `judgesInStatement: true`: every rule it is handed is a clause of the statement that writes. A
@@ -1519,8 +1558,11 @@ Postgres a copy sent while its original writes waits for it (an advisory lock), 
 An increment with neither an `expect` nor a ledger is refused, and so is one of a real number without
 `expect` even under a ledger (unless the writer `pins`, as a guard with a revision does). A computed
 assignment (`compute`) is its compiled computation in the same `set`; without `expect` it needs a ledger
-and a writer that `pins` the row it read, or an operator the writer `commutes`: `op(field, amount)` with
-commutativity and associativity tested over every value in both of the binding's tables (`Operators.withEvidence`, `DrizzleOperators.withEvidence`).
+and a writer that `pins` the row it read, or an operator the writer `commutes`: `op(field, amount)`, implemented
+in both of the binding's tables, whose `commutative` and `associative` claims the writer's `rewritePolicy` applies
+(`writer(binding, { rewritePolicy: Expr.RewritePolicy.verified(Conformance.claims(op, memory).evidence) })`,
+`Conformance` from `foldkit-entity/conformance` and `memory` the binding's own memory table; `trusted` applies
+them untested; with none, no claim applies).
 The ledger records a write atomically with it: in a transaction on SQLite and Postgres, and on D1,
 which refuses `BEGIN`, by reading the record first and then pruning, writing the row and recording it
 in one `batch` that commits whole or not at all, the record decided in SQL (`changes() > 0`). Two
@@ -1531,7 +1573,8 @@ An increment of a column that holds integers needs a `Schema.Int` amount, whatev
 declared as: the writer refuses it through `EntityWriter.refuses`, which `RemoteServer.write` asks
 where the write is served (`GuardServer.writer` passes it on). Each `Write` increment says whether
 its amount is an integer (`WriteIncrement.integer`), and each assignment whether it computes one
-(`WriteAssignment.integer`), which the writer asks of an integer column the same way.
+(`WriteAssignment.integer`), which the writer asks of an integer column the same way. A sum past
+±(2^53 − 1), incremented or computed, writes nothing and is the server's error, as in memory.
 Migrate `checkConstraints(binding)` (each state invariant as `check ((…) is true)`, and each
 column's field rules SQL holds exactly; `serverOnly` lists the rest, which a binding's first
 write through `writer` reports as one `ServerOnlyRules` warning: on SQLite a number bound
@@ -1686,7 +1729,7 @@ Met in applications on this stack: what failed, and what to do instead.
 
 `Maintained.value(Data, model, over, definition, { where, input })` from
 `foldkit-remote/maintained` updates a value from the rows that changed. Pass
-a `metakit/aggregates` definition for a sum, count, minimum, maximum, `every`
+a `@doeixd/metakit/aggregates` definition for a sum, count, minimum, maximum, `every`
 or `any`. Pass `Maintained.list` to keep the rows in the connection's order.
 The optional `where` query picks which rows count. The result is
 `{ value, complete }`, with `filtered`'s completeness rules. With 120 rows
@@ -1714,7 +1757,7 @@ declare const model: typeof Model.Type
 
 ```ts
 import { Schema } from 'effect'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { Maintained } from 'foldkit-remote/maintained'
 
 // Once, at module level: the kept value belongs to this aggregate value.

@@ -4,7 +4,7 @@
  * each.
  */
 const client = '../src/client.ts'
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const shared = '../src/shared.ts'
 const tests = [
   'packages/ssr/test/entry.test.ts',

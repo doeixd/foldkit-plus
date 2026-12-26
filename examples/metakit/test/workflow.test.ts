@@ -1,10 +1,11 @@
 import { Effect, Option } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Path, Verdict } from 'metakit'
-import * as Graph from 'metakit/graph'
-import * as Inspect from 'metakit/inspect'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Path, Verdict } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
+import * as Inspect from '@doeixd/metakit/inspect'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Policy from '@doeixd/metakit/policy'
+import * as Prove from '@doeixd/metakit/prove'
 import { DocumentMachine, DocumentPolicy, DocumentRow } from '../src/workflow/index.js'
 
 const sampleDoc: DocumentRow = {
@@ -25,39 +26,46 @@ describe('Example 4: Multi-Tenant Document Workflow & Agent Affordances', () => 
     expect(aff1.available).toContain('BillingExported')
     expect(aff1.disabled).toContain('Publish')
 
-    const submitIntent = Machine.intent(DocumentMachine, 'SubmitForReview')
+    const submitIntent = Machine.intent(DocumentMachine.transitions.SubmitForReview)
     expect(Verdict.isTrue(submitIntent.can({ state: sampleDoc }))).toBe(true)
 
-    const [inReview] = DocumentMachine.update(sampleDoc, submitIntent.message({}))
+    const [inReview] = Machine.update(DocumentMachine, sampleDoc, submitIntent.message({}))
     expect(inReview.status).toBe('in_review')
 
-    const [approved] = DocumentMachine.update(inReview, { _tag: 'ReviewApproved', input: {} })
+    const [approved] = Machine.update(DocumentMachine, inReview, {
+      _tag: 'ReviewApproved',
+      input: {},
+    })
     expect(approved.review.approvals).toBe(1)
 
-    const [published] = DocumentMachine.update(approved, { _tag: 'Publish', input: {} })
+    const [published] = Machine.update(DocumentMachine, approved, { _tag: 'Publish', input: {} })
     expect(published.status).toBe('approved')
 
-    const [exported] = DocumentMachine.update(published, { _tag: 'BillingExported', input: {} })
+    const [exported] = Machine.update(DocumentMachine, published, {
+      _tag: 'BillingExported',
+      input: {},
+    })
     expect(exported.billing.exportCount).toBe(1)
   })
 
   it('proves RBAC + ABAC policy implications in Z3 and evaluates partial principal checks', async () => {
+    const { canApprove, canView, canEditArchived, canEdit } = DocumentPolicy.rules
     // Anyone who can approve can also view
     const approveImpliesView = await Effect.runPromise(
-      Prove.policyImplies(DocumentPolicy, 'canApprove', 'canView'),
+      Prove.policyImplies(DocumentPolicy, canApprove, canView),
     )
     expect(Verdict.isTrue(approveImpliesView)).toBe(true)
 
     // Anyone who can edit an archived document is an admin (canEditArchived => canEdit)
     const archivedImpliesEdit = await Effect.runPromise(
-      Prove.policyImplies(DocumentPolicy, 'canEditArchived', 'canEdit'),
+      Prove.policyImplies(DocumentPolicy, canEditArchived, canEdit),
     )
     expect(Verdict.isTrue(archivedImpliesEdit)).toBe(true)
 
     // Partial evaluation with only principal: viewer cannot approve any document
     expect(
       Verdict.isFalse(
-        DocumentPolicy.can('canApprove', {
+        Policy.can(DocumentPolicy, canApprove, {
           principal: { userId: 'u2', tenantId: 't1', role: 'viewer' },
         }),
       ),

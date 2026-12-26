@@ -30,6 +30,11 @@ const ByStatus = Query.define('ByStatus', { status: Schema.String }, ({ input })
     Query.orderBy(Order.asc(Project.fields.name, { collation: Collation.binary })),
   ),
 )
+const ByName = Query.define('ByName', {}, () =>
+  Query.from(Project).pipe(
+    Query.orderBy(Order.asc(Project.fields.name, { collation: Collation.binary })),
+  ),
+)
 const Rename = Mutation.make('Rename', {
   Input: { id: Schema.String, name: Schema.String },
   Output: { id: Schema.String },
@@ -41,7 +46,7 @@ const App = Surface.application({ Model, Message: defineMessageUnion({ ...Remote
 const Data = Remote.make({
   model: App.model.remote,
   entities: [User, Project],
-  queries: [ByStatus],
+  queries: [ByStatus, ByName],
   mutations: [Rename],
 })
 const initial: Model = { remote: Remote.initial }
@@ -359,12 +364,13 @@ describe('RemoteServer.memory', () => {
       hasNext: true,
       hasPrevious: true,
     })
+    // A bare id is no cursor: it may be the text of another ref.
     expect(await page({ first: 1, after: 'c1' })).toEqual({
-      refs: ['Comment:c2'],
-      hasNext: true,
-      hasPrevious: true,
+      refs: [],
+      hasNext: false,
+      hasPrevious: false,
     })
-    expect(await page({ first: 1, after: 'c2' })).toEqual({
+    expect(await page({ first: 1, after: 'Comment:c2' })).toEqual({
       refs: ['Comment:c3'],
       hasNext: false,
       hasPrevious: true,
@@ -374,7 +380,7 @@ describe('RemoteServer.memory', () => {
       hasNext: false,
       hasPrevious: true,
     })
-    expect(await page({ last: 1, before: 'c3' })).toEqual({
+    expect(await page({ last: 1, before: 'Comment:c3' })).toEqual({
       refs: ['Comment:c2'],
       hasNext: true,
       hasPrevious: true,
@@ -459,8 +465,8 @@ describe('RemoteServer.memory', () => {
     it('withholds a field from the rows a query body answers with', async () => {
       const backend = guarded('guest')
       const first = Data.query(
-        ByStatus,
-        { status: 'active' },
+        ByName,
+        {},
         { select: Entity.select(Project, { name: true, status: true }), first: 1 },
       )
       const page = first.read(await load(backend, first))
@@ -471,6 +477,17 @@ describe('RemoteServer.memory', () => {
         _tag: 'Failed',
         error: { _tag: 'Unavailable', message: expect.stringContaining('Project:p2.status') },
       })
+    })
+
+    it('refuses a query that would tell of a withheld field by what it lists', async () => {
+      const active = Data.query(
+        ByStatus,
+        { status: 'active' },
+        { select: Entity.select(Project, { name: true }), first: 1 },
+      )
+      const asked = async (principal: string) => active.read(await load(guarded(principal), active))
+      await expect(asked('guest')).rejects.toThrow('Forbidden')
+      expect(await asked('admin')).toMatchObject({ _tag: 'Ready' })
     })
 
     it('refuses, when made, an entity the domain does not declare', () => {

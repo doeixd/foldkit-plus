@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: order,
-        find: ': Option.orElse(Option.fromUndefinedOr(options.collation), () => carried)',
-        replace: ': Option.orElse(Option.none<Collation>(), () => carried)',
+        find: 'Option.orElse(Option.map(Option.fromUndefinedOr(options.collation), checked), () => carried)',
+        replace: 'Option.orElse(Option.none<Collation>(), () => carried)',
       },
     ],
     tests,
@@ -56,7 +56,7 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: ': byCodePoint(left, right)',
+        find: ': Str.byCodePoint(left, right)',
         replace: ': left < right ? -1 : left > right ? 1 : 0',
       },
     ],
@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: '? Option.some({ key: sql`${column} collate nocase`, value: plain })',
-        replace: '? Option.some({ key: sql`${column}`, value: plain })',
+        find: '? Option.some({ key: sql`${read} collate nocase`, value: plain })',
+        replace: '? Option.some({ key: sql`${read}`, value: plain })',
       },
     ],
     tests,

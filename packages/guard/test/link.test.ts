@@ -16,6 +16,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const Principal = Schema.Struct({ id: Schema.String })
@@ -45,7 +46,7 @@ const Like = Related.Like.pipe(
   // A moderator reads every like, and may take back none but their own.
   Guards.attach(G, { row: { Read: [G.isLiker, G.isModerator], Delete: [G.isLiker] } }),
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isModerator: principal => Option.exists(principal, ({ id }) => id === 'mo'),
 })
 const Db = bind(

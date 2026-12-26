@@ -674,26 +674,25 @@ describe('the law, on Postgres', () => {
 /** A Postgres that collates by a locale, when `FOLDKIT_LOCALE_PG` names one (see `conformance.test.ts`). */
 const localePg = process.env.FOLDKIT_LOCALE_PG
 
-if (localePg !== undefined)
-  describe('the law, on a Postgres that collates by a locale', () => {
-    const db = drizzleNodePg(localePg)
-    const drop = async () => {
-      for (const table of ['law_teams', 'law_users', 'law_cards', 'law_votes', 'law_ledger'])
-        await db.execute(sql.raw(`drop table if exists ${table}`))
-    }
-    afterAll(async () => {
-      await drop()
-      await db.$client.end()
-    })
-    const freshLocale = async (): Promise<Fresh> => {
-      await drop()
-      await seedPg(statement => db.execute(statement))
-      return {
-        layer: databaseLayer(db),
-        run: statement => db.execute(sql.raw(statement)),
-        close: async () => undefined,
-      }
-    }
-    suite(pgDb, freshLocale)
-    checksAgree(freshLocale)
+describe.skipIf(localePg === undefined)('the law, on a Postgres that collates by a locale', () => {
+  const db = drizzleNodePg(localePg ?? 'postgres://unnamed')
+  const drop = async () => {
+    for (const table of ['law_teams', 'law_users', 'law_cards', 'law_votes', 'law_ledger'])
+      await db.execute(sql.raw(`drop table if exists ${table}`))
+  }
+  afterAll(async () => {
+    await drop()
+    await db.$client.end()
   })
+  const freshLocale = async (): Promise<Fresh> => {
+    await drop()
+    await seedPg(statement => db.execute(statement))
+    return {
+      layer: databaseLayer(db),
+      run: statement => db.execute(sql.raw(statement)),
+      close: async () => undefined,
+    }
+  }
+  suite(pgDb, freshLocale)
+  checksAgree(freshLocale)
+})

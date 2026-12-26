@@ -14,34 +14,37 @@ import {
   and,
   eq,
   getTableColumns,
+  ne,
   or,
   getTableName,
   gte,
-  inArray,
   entityKind,
   is,
+  isNull,
   lt,
   lte,
   sql,
   SQL,
   type AnyColumn,
-  type Column,
+  Column,
   type Table,
 } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { type SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { Array as Arr, Clock, Effect, Match, Option, Result, Schema } from 'effect'
+import { Array as Arr, Clock, Effect, Equal, Match, Option, Result, Schema } from 'effect'
 import {
+  type AnyEntity,
+  Computation,
   Entity as DomainEntity,
   Expr,
   idOfRef,
   Query,
+  QueryEvaluateError,
   Write,
   dependenciesOf,
   evaluate,
   viewerIdOf,
   type AnyQuery,
-  type Computation,
   type EntityEnv,
   type EntityIdentity,
   type EntityRef,
@@ -49,14 +52,22 @@ import {
   type Invariant,
   type WriteAssignment,
 } from 'foldkit-entity'
-import { Node } from 'metakit'
-import { wrap } from 'metakit/build'
+import { Node } from '@doeixd/metakit'
+import {
+  checkReaderOptions,
+  RewritePolicy,
+  wrap,
+  type ForeignRewritePolicy,
+} from '@doeixd/metakit/build'
+import { foreignOf, foreignOpOf, readingOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity } from 'foldkit-remote'
 import {
   DeleteOutcome,
   RemoteServer,
   RemoteServerError,
+  writtenEntity,
+  type RemoteInvalid,
   RowRequirement,
   exprContext,
   type CascadedRow,
@@ -67,24 +78,34 @@ import {
   type LinkRelation,
   type EntitySource,
   type EntitySourceContext,
+  type Discloses,
   type QuerySource,
   type StoreCapabilities,
   type WriteRequirement,
   type WriteWhen,
 } from 'foldkit-remote-server'
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
-import { checkConstraints } from './checks.js'
-import { postgresOperations } from './dialect.js'
+import { among } from './among.js'
+import { disclosed, orderAsks } from './orderAsks.js'
+import { serializably } from './serializable.js'
+import { columnProblem } from './bind.js'
+import { checkConstraints, storedRule } from './checks.js'
+import { isPostgresColumn, postgresOperations } from './dialect.js'
 import { serverOnlyRules, statementFailed } from './diagnostics.js'
 import { idColumn, projectsAny, contextOverwrites } from './columns.js'
+import { columnClashes, storedMembers } from './members.js'
 import {
   checkFields,
   compileOrderBy,
   compilePredicates,
+  membersRead,
   compileWhere,
+  assignmentProblem,
   computationSql,
+  movedSql,
   operatorProblems,
   QueryCompileError,
+  type CompileTarget,
   reachedEntities,
   requireOperators,
   supported,
@@ -123,6 +144,7 @@ import {
 } from './parentLock.js'
 
 export * from './bind.js'
+export { among } from './among.js'
 export { checkConstraints, entityChecks, type EntityCheckOptions } from './checks.js'
 export type { RemoteDrizzleDiagnostic, ServerOnlyRules, StatementFailed } from './diagnostics.js'
 export * from './compile.js'
@@ -140,6 +162,7 @@ export {
   type ParentLock,
   type ParentLockTransaction,
 } from './parentLock.js'
+export { isSerializationFailure } from './serializable.js'
 export { queryPlans, type PlanVerdict, type QueryPlan } from './plans.js'
 export * from './window.js'
 export * from './poll.js'
@@ -160,7 +183,7 @@ const visibleFor = (
 }
 
 /**
- * What `principal` may see of each table a body's paths and exists reach,
+ * What `principal` may see of each table a body's paths, exists and links reach,
  * resolved once per request, so the compiled subqueries read only those rows.
  * An Entity the body did not name here is a compiler's mistake, refused.
  */
@@ -168,7 +191,7 @@ const reachedVisibility = (
   binding: AnyEntityBinding,
   body: AnyQuery,
   principal: unknown,
-): Effect.Effect<(owner: EntityIdentity<string>) => Option.Option<SQL>, RemoteServerError> =>
+): Effect.Effect<Required<Pick<CompileTarget, 'visibleOf' | 'linkVisible'>>, RemoteServerError> =>
   Effect.gen(function* () {
     const seen = new Map<symbol, Option.Option<SQL>>()
     for (const owner of reachedEntities(body)) {
@@ -178,11 +201,25 @@ const reachedVisibility = (
         seen.set(owner.token, Option.fromUndefinedOr(yield* visibleFor(reached.value, principal)))
       }
     }
-    return owner =>
+    const linked = new Map<CompileTarget, Option.Option<SQL>>()
+    for (const { owner, key } of membersRead(body)) {
+      const from =
+        body.entity.identity.token === owner.token
+          ? Option.some(binding)
+          : Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(owner))
+      const link = Option.getOrUndefined(from)?.relations[key]
+      if (link?.kind === 'one' && !linked.has(link.entity))
+        linked.set(link.entity, Option.fromUndefinedOr(yield* visibleFor(link.entity, principal)))
+    }
+    const resolved = <A>(from: ReadonlyMap<A, Option.Option<SQL>>, at: A, name: string) =>
       Option.getOrThrowWith(
-        Option.fromUndefinedOr(seen.get(owner.token)),
-        () => new QueryCompileError(`${owner.name}'s visibility was not resolved for this request`),
+        Option.fromUndefinedOr(from.get(at)),
+        () => new QueryCompileError(`${name}'s visibility was not resolved for this request`),
       )
+    return {
+      visibleOf: owner => resolved(seen, owner.token, owner.name),
+      linkVisible: to => resolved(linked, to, getTableName(to.table)),
+    }
   })
 
 const pick = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -228,7 +265,7 @@ const childSide = (
 
 /** A whole id batch as one `IN (...)` — the normalized-store advantage. */
 export const whereIds = (binding: AnyEntityBinding, ids: ReadonlyArray<string>): SQL =>
-  inArray(idColumn(binding), ids)
+  among(idColumn(binding), ids)
 
 export interface SourceQuery {
   readonly columns: Record<string, AnyColumn>
@@ -463,16 +500,43 @@ const compileFor = <A>(compile: () => A): Effect.Effect<A, RemoteServerError> =>
     }
   })
 
+/** Why `compile` is refused, as `refuses` says it, before any request. */
+const compileProblems = (compile: () => unknown): ReadonlyArray<string> => {
+  try {
+    compile()
+    return []
+  } catch (error) {
+    if (error instanceof QueryCompileError) return [error.message]
+    throw error
+  }
+}
+
+/**
+ * A value a write sets as the column it is stored in would hold it, where a
+ * statement reads it as an expression: encoded by the column, and typed by it
+ * on Postgres, which gives a bare parameter the type of whatever it meets. A
+ * `case` takes its type and collation from the column whatever that type is
+ * named, and never reads it. SQLite's drivers bind every number as REAL, so an
+ * integer in a column that is not real is said to be one.
+ */
+const asColumn = (column: AnyColumn, value: unknown): SQL => {
+  const held = sql`${sql.param(value, column)}`
+  if (isPostgresColumn(column)) return sql`(case when true then ${held} else ${column} end)`
+  return Number.isSafeInteger(value) && column.getSQLType() !== 'real'
+    ? sql`cast(${held} as integer)`
+    : held
+}
+
 const withFilters = (base: SQL, ...filters: ReadonlyArray<SQL | undefined>): SQL => {
   const conditions: SQL[] = [base]
   for (const filter of filters) if (filter !== undefined) conditions.push(filter)
   return conditions.length === 1 ? base : and(...conditions)!
 }
 
-/** A relation cursor is the last ref's key (`"Entity:id"`); the row key is the id. */
-const cursorId = (cursor: string): string => {
-  const parts = Entity.refParts(cursor)
-  return parts.id === '' ? cursor : parts.id
+/** The id a relation cursor names: it is the key of the page's last ref (`"Entity:id"`), and nothing else is one. */
+const cursorId = (entity: string, cursor: string): Option.Option<string> => {
+  const { id } = Entity.refParts(cursor)
+  return Entity.refKey({ entity, id }) === cursor ? Option.some(id) : Option.none()
 }
 
 const REVISION_ALIAS = '\u0000revision'
@@ -513,6 +577,14 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * an older answer over a newer row. It must be a column holding a number.
      */
     readonly revision?: (keyof B['fields'] & string) | undefined
+    /**
+     * The members a list of a relation may tell of though its reader is not
+     * shown them: a field, a link, or a column no field is bound to, as a link
+     * table's. The `orderBy` of a relation says how its rows compare by each
+     * member it reads, so `RemoteServer.make` refuses one no source serves, and
+     * a reader who may not read one is not shown the relation.
+     */
+    readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
   },
 ): EntitySource<P, DrizzleDatabase> => {
   const maxCollection = options?.maxCollection ?? 100
@@ -562,9 +634,26 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       `[foldkit-remote-drizzle] ${binding.name}'s ${sharedPerViewer.join(', ')} depend on who reads them, so none is shared`,
     )
   }
+  // The inverse of a `one` lists one row, which no order places.
+  const lists = Object.entries(binding.relations).flatMap(([field, relation]) =>
+    relation.kind === 'one' || (relation.kind === 'many' && relation.single === true)
+      ? []
+      : [{ field, relation, binding: relation.entity, terms: relation.orderBy ?? [] }],
+  )
+  const asks = RemoteServer.relationAsks(
+    binding,
+    Object.fromEntries(
+      lists.map(({ field, relation, ...ordered }) => {
+        const { child, held, parent } = childSide(binding, relation)
+        return [field, orderAsks(ordered, [child, held, parent])]
+      }),
+    ),
+    disclosed(options?.discloses ?? [], [...lists, { binding, terms: [] }]),
+  )
   return {
     entity: binding.name,
     fields: new Set(Object.keys(binding.fields)),
+    ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),
     ...(perViewer.length === 0 ? {} : { perViewer }),
     read: context =>
@@ -628,7 +717,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       database,
                       relation.entity.table,
                       { id: idColumn(relation.entity) },
-                      { where: and(inArray(idColumn(relation.entity), held), targetVisible) },
+                      { where: and(among(idColumn(relation.entity), held), targetVisible) },
                     )).map(target => String(target.id)),
                   )
             for (const row of rows) {
@@ -667,6 +756,8 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               rows.map(row => row[field]).filter(key => key !== null && key !== undefined),
             ),
           ]
+          /** What a child of a parent must hold to be shown there. */
+          const shown = [relation.where, policyWhere]
           // One statement for every parent, keeping the first `keep` children of
           // each in `order`: the statement count does not grow with the parents,
           // nor its rows with their children. Each parent's children are asked
@@ -684,7 +775,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.join === undefined
                 ? sql`${side.table}`
                 : sql`${side.table} inner join ${side.join.table} on ${side.join.on}`
-            const each = sql`(select ${side.parentKey} as p from ${binding.table} where ${inArray(side.parentKey, [...parents])}) as foldkit_parents`
+            const each = sql`(select ${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`
             const own = withFilters(sql`${side.parent} = foldkit_parents.p`, ...filters)
             const first = sql`select ${targetId} from ${joined} where ${own} order by ${sql.join([...order], sql`, `)} limit ${keep}`
             const kept = sql`(select foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${side.parent} = foldkit_parents.p and ${targetId} in (${first}))`
@@ -710,11 +801,17 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
             let keyset: SQL | undefined
             if (shape.cursor !== undefined) {
-              // Only a row the page could show places it: one hidden by the target's Read rule
-              // or the relation's policy answers as an unknown one does, so a cursor tells
-              // neither that it exists nor where it sorts. A policy may read a through table.
+              const at = cursorId(relation.entity.name, shape.cursor)
+              if (Option.isNone(at))
+                return yield* RemoteServer.tell(
+                  `Relation "${field}" cursor is not the key of a "${relation.entity.name}" ref`,
+                )
+              // Only a row the page could show places it, by where this parent has it: one hidden
+              // by the target's Read rule or the relation's policy, or of another parent, answers
+              // as an unknown one does, so a cursor tells neither that it exists nor where it
+              // sorts, nor what else points at it. A policy may read a through table.
               const cursorRows = yield* selectRows(database, side.table, cursorSelection(order), {
-                where: and(eq(targetId, cursorId(shape.cursor)), policyWhere),
+                where: and(eq(targetId, at.value), among(side.parent, parentKeys), ...shown),
                 innerJoin: side.join,
                 limit: 1,
               })
@@ -729,7 +826,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             if (parentKeys.length > 0) {
               const childRows = yield* firstOf(
                 parentKeys,
-                [relation.where, policyWhere, keyset],
+                [...shown, keyset],
                 traversalOrder,
                 shape.pageSize + 1,
               )
@@ -775,7 +872,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             // the bound is read, so a parent holding more is refused, not truncated.
             const childRows = yield* firstOf(
               parentKeys,
-              [relation.where, policyWhere],
+              shown,
               naturalOrder,
               single ? 1 : maxCollection + 1,
             )
@@ -840,7 +937,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 { witness, parent: side.parent },
                 {
                   where: withFilters(
-                    inArray(side.parent, parentKeys),
+                    among(side.parent, parentKeys),
                     eq(viewing.column, reader.value),
                     countPolicy,
                   ),
@@ -865,7 +962,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.table,
               { count, parent: side.parent },
               {
-                where: withFilters(inArray(side.parent, parentKeys), computed.where, countPolicy),
+                where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),
                 innerJoin: side.join,
                 groupBy: [side.parent],
               },
@@ -881,7 +978,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             })
         }
 
-        return rows.map(row => {
+        const records = rows.map(row => {
           const revision = row[REVISION_ALIAS]
           return {
             id: String(row.id),
@@ -889,6 +986,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ...(typeof revision === 'number' ? { revision } : {}),
           }
         })
+        return RemoteServer.inOrder(context.ids, records)
       }),
     ...(options?.authorize === undefined ? {} : { authorize: options.authorize }),
     ...(options?.filter === undefined ? {} : { filter: options.filter }),
@@ -924,6 +1022,16 @@ export const query = <P = unknown, Input = unknown>(
      * binding can narrow a query it did not write.
      */
     readonly where?: ((input: Input, principal: P) => SQL | undefined) | undefined
+    /**
+     * The members the list may tell of though its reader is not shown them: a
+     * field, a link or, in an `orderBy`, a column no field is bound to. The
+     * order of the rows, or which of them answer the input, says what such a
+     * member holds, so `RemoteServer.make` refuses a query that orders by, or
+     * compares its input with, one its source does not serve, and a reader who
+     * may not read one is `Forbidden`. A list ordered by one named here pages on
+     * cursors that name a row and hold no value.
+     */
+    readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
     readonly defaultPageSize?: number | undefined
     readonly maxPageSize?: number | undefined
   },
@@ -961,9 +1069,24 @@ export const query = <P = unknown, Input = unknown>(
       `[foldkit-remote-drizzle] query "${descriptor.name}" lists "${descriptor.Result.entity}", but is bound to ${options.entity.name}'s table`,
     )
   }
+  const { orderBy: ownOrder } = options
+  const askedBy = (terms: ReadonlyArray<OrderTerm>) =>
+    orderAsks({ binding: options.entity, terms }, [idColumn(options.entity)])
+  const asks = RemoteServer.queryAsks<P>(descriptor, {
+    discloses: disclosed(options.discloses ?? [], [{ binding: options.entity, terms: [] }]),
+    ...(ownOrder === undefined
+      ? {}
+      : {
+          order:
+            typeof ownOrder === 'function'
+              ? (input, principal) => askedBy(ownOrder(input as Input, principal))
+              : askedBy(ownOrder),
+        }),
+  })
   const declared: QuerySource<P, DrizzleDatabase> = {
     query: descriptor.name,
     entity: options.entity.name,
+    asks,
     Input: descriptor.Input,
     ...(options.entity.visible === undefined ? {} : { visible: options.entity.visible }),
     run: ({ input, window, principal, viewer }) =>
@@ -985,7 +1108,7 @@ export const query = <P = unknown, Input = unknown>(
             : {
                 ...binding,
                 context: exprContext(body, viewer, yield* Clock.currentTimeMillis),
-                visibleOf: yield* reachedVisibility(binding, body, principal),
+                ...(yield* reachedVisibility(binding, body, principal)),
               }
         const shape = shapeWindow(window, {
           defaultSize: options.defaultPageSize,
@@ -1038,6 +1161,13 @@ export const query = <P = unknown, Input = unknown>(
         const visible = yield* visibleFor(binding, principal)
         const baseWhere = and(...compiled, asked, visible)
         let where = baseWhere
+        // SQL this binding orders by may read anything, so its value is kept from the cursor too.
+        const byId =
+          asks.ordersByDisclosed ||
+          (ownOrder !== undefined && orderBy.some(({ key }) => !is(key, Column)))
+        const unminted = RemoteServer.tell(
+          'The query cursor is not one this server minted for this order: send the cursor a page of it gave (`end.cursor`, or `start.cursor` to page back), not a row’s id',
+        )
 
         if (shape.cursor !== undefined) {
           const cursor = shape.cursor
@@ -1052,27 +1182,16 @@ export const query = <P = unknown, Input = unknown>(
               rows => Option.map(Option.fromUndefinedOr(rows[0]), row => keysOf(orderBy, row)),
             )
           const gone = RemoteServer.tell('The query cursor no longer resolves to a row')
-          // A keyed cursor says where its page ended. One from before keys is an id,
-          // whose row is read for its keys as it is now; such an id may begin as a
-          // keyed cursor does, so a row holding the whole cursor as its id is that row.
-          const read = readCursor(cursor, orderBy.length)
-          const legacy = CursorRead.$is('Id')(read) ? Option.none() : yield* keysAt(cursor)
-          const values: ReadonlyArray<unknown> = Option.isSome(legacy)
-            ? legacy.value
-            : yield* CursorRead.$match(read, {
-                Keys: ({ values }) => Effect.succeed(values),
-                Id: ({ id: cursorId }) =>
-                  Effect.flatMap(
-                    keysAt(cursorId),
-                    Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
-                  ),
-                Invalid: () =>
-                  Effect.fail(
-                    RemoteServer.tell(
-                      'The query cursor is not one this server minted for this order',
-                    ),
-                  ),
-              })
+          const values = yield* CursorRead.$match(readCursor(cursor, orderBy.length), {
+            // Values where none was minted are a guess at what the order hides.
+            Keys: ({ values }) => (byId ? Effect.fail(unminted) : Effect.succeed(values)),
+            Id: ({ id: cursorId }) =>
+              Effect.flatMap(
+                keysAt(cursorId),
+                Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
+              ),
+            Invalid: () => Effect.fail(unminted),
+          })
           const predicate = keysetWhere(orderBy, values, shape.traversal)
           where =
             where === undefined
@@ -1100,7 +1219,9 @@ export const query = <P = unknown, Input = unknown>(
           cursor: shape.cursor,
           idOf: row => String(row.id),
           cursorOf: row =>
-            Option.getOrElse(keyCursor(keysOf(orderBy, row, own)), () => idCursor(String(row.id))),
+            Option.getOrElse(byId ? Option.none() : keyCursor(keysOf(orderBy, row, own)), () =>
+              idCursor(String(row.id)),
+            ),
         })
       }),
   }
@@ -1257,9 +1378,10 @@ interface LedgerDatabase extends LedgerTx {
 /** A cascading delete's builders, typed only as far as it uses them. */
 interface CascadeTx {
   select(columns: Record<string, AnyColumn | SQL | SQL.Aliased>): {
-    from(table: Table): {
-      where(condition: SQL): SyncStatement & PromiseLike<ReadonlyArray<Record<string, unknown>>>
-    }
+    from(table: Table | SQL): SyncStatement &
+      PromiseLike<ReadonlyArray<Record<string, unknown>>> & {
+        where(condition: SQL): SyncStatement & PromiseLike<ReadonlyArray<Record<string, unknown>>>
+      }
   }
   delete(table: Table): {
     where(condition: SQL | undefined): {
@@ -1302,6 +1424,16 @@ interface CascadeRefusal {
   /** What the refusal says the delete would do: `delete a Like you may not delete`. */
   readonly would: string
 }
+
+/**
+ * What a D1 batch fails with to be undone: it runs its statements to the end
+ * unless one fails, so a delete that missed evaluates a JSON path SQLite
+ * refuses, whose error holds the path.
+ */
+const MISSED = 'foldkit_remote_delete_missed'
+const undone = sql`json_extract('{}', ${sql.raw(`'${MISSED}'`)})`
+const isMissed = (error: unknown): boolean =>
+  error instanceof Error && (error.message.includes(MISSED) || isMissed(error.cause))
 
 /** Whether the database is D1's, which refuses the `BEGIN` its Drizzle `transaction` sends. */
 const isD1 = (database: unknown): boolean =>
@@ -1394,15 +1526,57 @@ const storeOf = (table: Table, serializable: boolean, parentRowLock: boolean): S
         parentRowLock,
       }
 
+/** What an update asks of a writer. */
+type WriteRequest<P = unknown> = Parameters<EntityWriter<P, DrizzleDatabase>['update']>[0]
+/** What an update writes: the values it sets, the links it points, the fields it moves or computes. */
+type Bound = Pick<WriteRequest, 'values' | 'links' | 'increments' | 'assignments'>
+
+/** What the Entity a write is declared on says of its rows, compiled once for the table it lands in. */
+interface Ruled {
+  readonly entity: AnyEntity
+  readonly invariants: ReadonlyArray<Invariant>
+  /**
+   * Each field's column and stored-Schema rules over the value an update leaves in it: stated
+   * in its statement where SQL states them all, as the field's CHECK would; none where it cannot.
+   */
+  readonly stored: Readonly<
+    Record<
+      string,
+      {
+        readonly column: AnyColumn
+        readonly rule: Option.Option<(value: AnyColumn | SQL) => ReadonlyArray<SQL>>
+        /** Whether it may hold a null, so one a computation leaves is no sign it was refused. */
+        readonly nullable: boolean
+      }
+    >
+  >
+  /** The fields it sets from the write's clock, which a retry stamps anew. */
+  readonly clocked: ReadonlySet<string>
+}
+
+/** What an update's statement holds of the fields it writes, and what was read to judge them. */
+interface Storable {
+  readonly holds: ReadonlyArray<SQL>
+  /** The fields the statement holds to what was read; none when no field was judged in memory. */
+  readonly pins: ReadonlyArray<string>
+  /** The row as read for that judgement: none when it was not there, or not read. */
+  readonly read: Option.Option<Readonly<Record<string, unknown>>>
+}
+
+/** How many times an update is tried again when the row moved between its statement and what it was judged by, before or after. */
+const RETRIES = 8
+
 export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBinding>(
   binding: B,
   options: {
     readonly ledger?: WriteLedger<P>
     /**
-     * Say `'serializable'` only when the Postgres database runs this writer's
-     * statements at that level (`default_transaction_isolation`): the writer
-     * does not set it. `RemoteServer.write` then lets a rule that reads other
-     * rows through, which it refuses on Postgres otherwise. SQLite needs none.
+     * Runs each write in a serializable Postgres transaction, whatever level
+     * the database is set to, and again when Postgres rolls it back because
+     * another write ran beside it. `RemoteServer.write` then lets a rule that
+     * reads other rows through, which it refuses on Postgres otherwise. Given a
+     * transaction you opened as its database, it writes in that one, and
+     * refuses one that is not serializable. SQLite needs none.
      */
     readonly isolation?: 'serializable'
     /**
@@ -1418,8 +1592,21 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * trigger leaves an update that moved the revision itself.
      */
     readonly revision?: (keyof B['fields'] & string) | undefined
+    /**
+     * What lets the writer answer from an operator's `commutative` and
+     * `associative` claims, to let `field := op(field, amount)` land in any
+     * order (`EntityWriter.commutes`). With none it applies no claim, and such
+     * a write with no `expect` is refused where it is served.
+     * `RewritePolicy.verified(evidence)` applies the claims tested of this
+     * binding's memory implementation (`Conformance.claims` of
+     * `foldkit-entity/conformance`); `RewritePolicy.trusted` applies them as
+     * declared.
+     */
+    readonly rewritePolicy?: ForeignRewritePolicy | undefined
   } = {},
 ): EntityWriter<P, DrizzleDatabase> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   const ledger = options.ledger
   const parentLock = options.parentLock
   if (parentLock !== undefined && is(binding.table, SQLiteTable)) {
@@ -1491,10 +1678,6 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       `[foldkit-remote-drizzle] writer: ${binding.name}'s revision "${revisionField}" is not a number column`,
     )
   }
-  const movesOn: Record<string, SQL> =
-    revisionColumn === undefined || revisionKey === undefined
-      ? {}
-      : { [revisionKey]: sql`${revisionColumn} + 1` }
   const missing = (what: string) =>
     new RemoteServerError({ message: `${binding.name} has no ${what}` })
   // The rows as a principal may read them, under the binding's `visible`. A
@@ -1505,42 +1688,117 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   const { invariants } = binding
   const invariantName = (held: Invariant) => `${binding.name}'s invariant "${held.id}"`
   /** The Entity's invariants and, after them, the write's own postcondition, when it has one. */
-  const judging = (ensures: Invariant | undefined): ReadonlyArray<Invariant> =>
-    ensures === undefined ? invariants : [...invariants, ensures]
-  // Checked and compiled once, so one this binding cannot run, in SQL or in
-  // memory, fails where the writer is built.
-  for (const held of invariants) {
+  const judging = (of: Ruled, ensures: Invariant | undefined): ReadonlyArray<Invariant> =>
+    ensures === undefined ? of.invariants : [...of.invariants, ensures]
+  const compileInvariant = (held: Invariant) => {
     // An invariant reads the row after the write (`next`), which a query does not.
     requireOperators([held.predicate], binding, invariantName(held), [...writeOperations, 'next'])
     compilePredicates([held.predicate], binding, {}, invariantName(held))
   }
+  // Checked and compiled once, so one this binding cannot run, in SQL or in
+  // memory, fails where the writer is built.
+  invariants.forEach(compileInvariant)
   // After the invariants are checked, so one this binding cannot run is refused by name first.
   const serverOnly = serverOnlyReport(binding)
+  const fieldsOf = (entity: AnyEntity) =>
+    Object.entries(entity.fields as Readonly<Record<string, { readonly schema: Schema.Top }>>)
+  const ruled = new WeakMap<AnyEntity, Ruled>()
+  /** What `entity` says of a row of this table: worked out where a write of it is served, once. */
+  const ruledBy = (entity: AnyEntity): Ruled => {
+    const known = ruled.get(entity)
+    if (known !== undefined) return known
+    const held = DomainEntity.invariants(entity)
+    held.forEach(compileInvariant)
+    const of: Ruled = {
+      entity,
+      invariants: held,
+      stored: Object.assign(
+        Object.create(null),
+        Object.fromEntries(
+          fieldsOf(entity).flatMap(([field, { schema }]) => {
+            const column = binding.columns[field]
+            return column === undefined
+              ? []
+              : [
+                  [
+                    field,
+                    {
+                      column,
+                      rule: storedRule(schema.ast, column),
+                      nullable: Schema.is(Schema.toEncoded(schema))(null),
+                    },
+                  ],
+                ]
+          }),
+        ),
+      ),
+      clocked: new Set(
+        Object.entries(entity.sets).flatMap(([field, set]) =>
+          set.value.term === 'now' ? [field] : [],
+        ),
+      ),
+    }
+    ruled.set(entity, of)
+    return of
+  }
+  /**
+   * Why a write of `entity` cannot land here: a field the binding was given
+   * another Schema for, or one its column cannot hold. The Entity's Schema is
+   * the one rule of a field, so a second is refused rather than judged beside it.
+   */
+  const disagreements = (entity: AnyEntity): ReadonlyArray<string> =>
+    fieldsOf(entity).flatMap(([field, { schema }]) => {
+      if (Object.hasOwn(binding.given, field) && binding.given[field]!.ast !== schema.ast)
+        return [
+          `its binding was given a Schema for "${field}" that is not ${entity.name}'s own; take it from the Entity (${entity.name}.fields.${field}.schema) or leave "${field}" out of the binding's fields`,
+        ]
+      const column = binding.columns[field]
+      return column === undefined
+        ? []
+        : Option.toArray(columnProblem(entity.name, field, schema, column))
+    })
+
+  /**
+   * What an update leaves in each field it moves or computes, as SQL over the
+   * row it writes: the column moved by the amount, or the computation.
+   */
+  const movedOf = (
+    of: Ruled,
+    increments: Readonly<Record<string, number>>,
+    assignments: Readonly<Record<string, Computation>>,
+  ): Effect.Effect<Readonly<Record<string, SQL>>, RemoteServerError> =>
+    compileFor(() => {
+      const moved: Record<string, SQL> = Object.create(null)
+      const target = { ...binding, of: of.entity }
+      const named = (field: string) => `${binding.name}'s "${field}"`
+      for (const [field, amount] of Object.entries(increments))
+        moved[field] = sql`(${movedSql(field, amount, target, named(field))})`
+      for (const [field, computation] of Object.entries(assignments))
+        moved[field] = Computation.$is('Value')(computation)
+          ? asColumn(binding.columns[field]!, computation.value)
+          : sql`(${computationSql(computation, target, named(field))})`
+      for (const [field, value] of Object.entries(moved))
+        for (const { name } of sharing.get(field) ?? []) moved[name] = value
+      return moved
+    })
 
   /**
    * Each invariant over the change an update makes, for its `where`: a field
-   * before is its column; after, a field the write sets is its new value, one it
-   * increments its column moved by the amount, and any other its column, which
-   * the write leaves as it is. The rows the statement writes are the rows judged.
+   * before is its column; after, a field the write sets is its new value as its
+   * column types it (`asColumn`), one it moves or computes its expression
+   * (`movedOf`), and any other its column, which the write leaves as it is. The
+   * rows the statement writes are the rows judged.
    */
   const holdingInvariants = (
     judged: ReadonlyArray<Invariant>,
     values: Readonly<Record<string, unknown>>,
-    increments: Readonly<Record<string, number>>,
-    assignments: Readonly<Record<string, Computation>>,
+    moved: Readonly<Record<string, SQL>>,
   ): Effect.Effect<ReadonlyArray<SQL>, RemoteServerError> =>
     compileFor(() => {
-      const next: Record<string, AnyColumn | SQL> = Object.create(null)
-      // A moved or computed field becomes its expression, and Drizzle's operators take
-      // an expression where they take a column.
-      for (const [field, amount] of Object.entries(increments)) {
-        next[field] = sql`(${binding.columns[field]} + ${amount})`
-      }
-      for (const [field, computation] of Object.entries(assignments)) {
-        next[field] = sql`(${computationSql(computation, binding, `${binding.name}'s "${field}"`)})`
-      }
-      // The binding's operators too: a value set can leave a call over literals
-      // alone, which is decided in memory rather than compiled.
+      // Drizzle's operators take an expression where they take a column.
+      const next: Record<string, SQL> = Object.assign(Object.create(null), moved)
+      for (const { name, column } of members)
+        if (Object.hasOwn(values, name)) next[name] = asColumn(column, values[name])
       const target = {
         table: binding.table,
         columns: binding.columns,
@@ -1548,20 +1806,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         next,
         operators: binding.operators,
       }
-      // A field the write sets is its value; any other `next` field is the target's `next`.
-      const setValues = (node: Node.Node): Node.Node =>
-        Node.substitutePaths(node, segments =>
-          segments[0] === 'next' && segments.length === 2 && Object.hasOwn(values, segments[1]!)
-            ? Option.some(Node.Lit({ value: values[segments[1]!] }))
-            : Option.none(),
-        )
       return judged.flatMap(held =>
-        compilePredicates(
-          [wrap<EntityEnv, boolean | null>(setValues(held.predicate.node))],
-          target,
-          {},
-          invariantName(held),
-        ),
+        compilePredicates([held.predicate], target, {}, invariantName(held)),
       )
     })
 
@@ -1578,10 +1824,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * Whether `assignment` lands as one result in any order: `field := op(field,
-   * amount)`, the amount reading no field, with `op`'s commutativity and
-   * associativity tested for both of this binding's implementations of it,
-   * over every value (a law narrowed by `Law.within` holds of less than a
-   * column may store).
+   * amount)`, the amount reading no field, `op` implemented by both of this
+   * binding's tables, and its `commutative` and `associative` claims, over
+   * every value (a law narrowed by `Law.within` holds of less than a column
+   * may store), applied under the rewrite policy given.
    */
   const commutes = (assignment: WriteAssignment): boolean => {
     const { expr, field } = assignment
@@ -1597,11 +1843,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       each => !amountReads.operators.includes(each),
     )
     if (operator === undefined || others.length > 0) return false
+    if (
+      !binding.operators.memory.has(operator) ||
+      !binding.operators.sql.has(operator) ||
+      operator.claims.associative !== true
+    )
+      return false
+    const op = foreignOpOf(operator)
+    // Evidence names the implementation it tested, so it is asked of this binding's.
+    const bound = foreignOf(readingOf([expr]), binding.operators.memory)
     return (
-      binding.operators.memory.has(operator) &&
-      binding.operators.sql.has(operator) &&
-      operator.claims.commutative === true &&
-      operator.claims.associative === true
+      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative', bound) &&
+      RewritePolicy.applies(asked.rewritePolicy, op, 'associative', bound)
     )
   }
 
@@ -1615,6 +1868,93 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         Option.getOrNull(Option.map(link, ref => ref.id)),
       ]),
     )
+  /** Each member stored in the column another is stored in (`authorId` beside `author`), by name. */
+  const members = storedMembers(binding)
+  const sharing = new Map(
+    members.map(({ name, column }) => [
+      name,
+      members.filter(other => other.name !== name && other.column === column),
+    ]),
+  )
+  /**
+   * `written` with each value also under every other member stored in its
+   * column, since writing one writes them all: a rule reads whichever it names.
+   * A link reads as text where a field may read its column as a number.
+   */
+  const throughout = (
+    written: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> => {
+    const read: Record<string, unknown> = {}
+    for (const [name, value] of Object.entries(written)) {
+      read[name] = value
+      for (const { name: other, column, link } of sharing.get(name) ?? []) {
+        const isNumber = String(column.dataType).startsWith('number')
+        if (link && typeof value === 'number') read[other] = String(value)
+        else if (!link && isNumber && typeof value === 'string') read[other] = Number(value)
+        else read[other] = value
+      }
+    }
+    return read
+  }
+  /**
+   * All an update changes in its row, each field once: what it asked for, with
+   * its revision moved on by one as an amount beside the others (a write that
+   * names the revision is refused where it is served). The statement
+   * sets it, and every rule and every explanation of a miss reads it, so
+   * nothing the statement writes goes unjudged.
+   */
+  const landing = ({ values, links, increments, assignments, expect }: WriteRequest<P>): Bound => ({
+    values,
+    links,
+    increments: {
+      ...increments,
+      ...Option.match(expect, { onNone: () => ({}), onSome: ({ field }) => ({ [field]: 1 }) }),
+      ...(revisionField === undefined ? {} : { [revisionField]: 1 }),
+    },
+    assignments,
+  })
+  /** What a write sets, under every member it writes: each value, and each link as its id. */
+  const setIn = ({ values, links }: Pick<Bound, 'values' | 'links'>) =>
+    throughout({ ...values, ...linkIds(links) })
+  /**
+   * Whether `column` holds `id` as given, and not as another spelling of the number it is read as:
+   * through a double for a column read as a number, whole for a bigint column read as a bigint or text.
+   */
+  const exactId = (column: AnyColumn, id: string): boolean => {
+    const [kind = '', size = ''] = String(column.dataType).split(' ')
+    if (kind === 'number') return Number.isFinite(Number(id)) && String(Number(id)) === id
+    return !size.startsWith('int') || /^(?:0|-?[1-9]\d*)$/.test(id)
+  }
+  /**
+   * Refused when what the write sets is not what its column would store, so every rule after it
+   * judges the stored value: a link's text id a number column reads as another number (`1e3`, or
+   * past the safe range), or two members of one column given two values.
+   */
+  const refuseUnheld = (
+    id: string,
+    { values, links }: Pick<Bound, 'values' | 'links'>,
+  ): Effect.Effect<void, RemoteInvalid> => {
+    const ids = linkIds(links)
+    const refused = (name: string, why: string) =>
+      Effect.fail(
+        RemoteServer.invalid(`${binding.name} ${id}: ${name} ${why}`, Option.none(), [name]),
+      )
+    const inexact = members.find(
+      ({ name, column, link }) =>
+        link &&
+        Object.hasOwn(ids, name) &&
+        ids[name] !== null &&
+        !exactId(column, String(ids[name])),
+    )
+    if (inexact !== undefined)
+      return refused(inexact.name, 'names an id its number column would not hold as given')
+    const asked = { ...values, ...ids }
+    const read = throughout(asked)
+    const torn = Object.entries(asked).find(([name, value]) => !sameStored(read[name], value))
+    return torn === undefined
+      ? Effect.void
+      : refused(torn[0], 'is stored in the column of another member the write gives another value')
+  }
   /** A row as answered (each link its ref key) with each link as the id an invariant reads. */
   const judgedRow = (row: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
     const read: Record<string, unknown> = { ...row }
@@ -1757,15 +2097,39 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       ([, column]) => column === edge.column,
     )?.[0] ?? edge.relation
 
+  /** The rows whose links through `edges` a delete of `id` clears: those pointing at it that stay. */
+  const clearedBy = (edges: Arr.NonEmptyReadonlyArray<PointerEdge>, id: string): SQL => {
+    const [{ owner }] = edges
+    const own = idColumn(owner)
+    const going = Option.flatMap(plan, held =>
+      Option.map(
+        Option.fromUndefinedOr(held.steps.find(step => step.binding === owner)),
+        step => sql`${own} not in (${held.removed(step, id)})`,
+      ),
+    )
+    return sql.join(
+      [
+        sql`(${sql.join(
+          edges.map(edge => sql`${edge.column} = ${id}`),
+          sql` or `,
+        )})`,
+        ...(owner === binding ? [ne(own, id)] : []),
+        ...Option.toArray(going),
+      ],
+      sql` and `,
+    )
+  }
+
   /**
    * The row deleted, every row declared to go with it, and every link to it
    * declared cleared, in one transaction, or on D1 in one batch: first what
    * each Entity's removal will take and each row whose link it clears, as the
-   * principal may see them (`visible`), then each link cleared, then the
-   * rest, leaves first, each only while the row named is still there and
-   * holds what the delete asks, then the row itself, so a delete that missed
-   * changes nothing. What was taken and cleared is answered only when the
-   * row went.
+   * principal may see them (`visible`); then whether the row named is there and
+   * holds all the delete asks, judged once, over the rows as they were; then
+   * each link cleared, the rest removed, leaves first, and the row itself. A
+   * delete that missed is undone whole. So is one whose statements report
+   * other rows than those read before it was judged (one linked meanwhile, or
+   * one a trigger kept): what is answered as gone or cleared is what went.
    */
   const withCascade = (
     plan: Option.Option<CascadePlan>,
@@ -1796,10 +2160,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // sorts before every other key, so its values would land on the wrong fields.
         (visible === undefined ? sql`1` : sql`case when ${visible} then 1 else 0 end`).as('seen')
       const rootWhere = and(where, ...refusing.map(({ refused }) => sql`not exists (${refused})`))
-      // The row named is still there and holds what the delete asks, so the
-      // delete will remove it: leaves go only then, and a delete that misses
-      // takes nothing with it.
-      const taken = sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`
+      // One row, whether the delete lands. On D1 a miss fails the batch, which undoes it.
+      const judging = (db: CascadeTx, holds: SQL) =>
+        db
+          .select({
+            holds: sql`case when ${holds} then 1 else ${isD1(database) ? undone : sql`0`} end`.as(
+              'holds',
+            ),
+          })
+          .from(sql`(select 1) as asked`)
       const removedBy = (step: CascadeStep) =>
         Option.match(plan, {
           onNone: () => sql`select null where false`,
@@ -1826,32 +2195,74 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           db
             .select({ id: idColumn(edge.owner), seen: seenFlag(visible) })
             .from(edge.owner.table)
-            .where(sql`${edge.column} = ${id}`),
+            .where(clearedBy([edge], id)),
         ),
-        // Cleared before anything goes, while the row named is still there to gate them.
+        judging(db, sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`),
         ...clearing.map(({ edge }) =>
           db
             .update(edge.owner.table)
             .set({ [clearedKey(edge)]: null })
-            .where(sql`${edge.column} = ${id} and ${taken}`)
+            .where(clearedBy([edge], id))
             .returning({ id: idColumn(edge.owner) }),
         ),
-        // Each row the cascade takes is judged before anything is removed: one
-        // refused, and no row is taken, so the row named stays too. The leaves
-        // go first, while the row named is still there to reach them through.
+        // The leaves go first, while the rows they are reached through are there.
         ...steps.map(step =>
           db
             .delete(step.binding.table)
-            .where(sql`${idColumn(step.binding)} in (${removedBy(step)}) and ${taken}`)
+            .where(sql`${idColumn(step.binding)} in (${removedBy(step)})`)
             .returning({ id: idColumn(step.binding) }),
         ),
         db
           .delete(binding.table)
-          .where(rootWhere)
+          .where(eq(idColumn(binding), id))
           .returning({ id: idColumn(binding) }),
       ]
       const failed = 'Database write failed'
-      const rootIndex = seen.length + 2 * clearing.length + steps.length
+      const judgedAt = seen.length + clearing.length
+      /**
+       * A D1 batch, each write followed by a statement that fails it where a row it was to
+       * change is still as it was: once the batch has run it cannot be undone.
+       */
+      const batched = (db: CascadeTx) => {
+        const left = [
+          ...clearing.map(({ edge }) => [edge.owner, clearedBy([edge], id)] as const),
+          ...steps.map(
+            step => [step.binding, sql`${idColumn(step.binding)} in (${removedBy(step)})`] as const,
+          ),
+          [binding, eq(idColumn(binding), id)] as const,
+        ]
+        return statements(db).flatMap((statement, at) => {
+          const write = left[at - judgedAt - 1]
+          if (write === undefined) return [{ statement, answers: true }]
+          const [{ table }, still] = write
+          return [
+            { statement, answers: true },
+            {
+              statement: judging(db, sql`not exists (select 1 from ${table} where ${still})`),
+              answers: false,
+            },
+          ]
+        })
+      }
+      type Rows = ReadonlyArray<Record<string, unknown>>
+      const holds = (rows: Rows | undefined) => Number(rows?.[0]?.['holds']) === 1
+      /** Each write's rows, beside those read of it before it was judged. */
+      const written = (results: ReadonlyArray<Rows>) => {
+        const [taken, shown] = [results.slice(0, seen.length), results.slice(seen.length, judgedAt)]
+        const [cleared, removed] = [
+          results.slice(judgedAt + 1, judgedAt + 1 + clearing.length),
+          results.slice(judgedAt + 1 + clearing.length),
+        ]
+        return { taken, shown, cleared, removed, root: removed[steps.length] ?? [] }
+      }
+      const idsOf = (rows: Rows) => rows.map(row => String(row['id'])).sort()
+      /** Whether the row named went, and with it the rows read before and no other. */
+      const landed = (results: ReadonlyArray<Rows>): boolean => {
+        const { taken, shown, cleared, removed, root } = written(results)
+        const same = (read: ReadonlyArray<Rows>, reported: ReadonlyArray<Rows>) =>
+          read.every((rows, at) => Equal.equals(idsOf(rows), idsOf(reported[at] ?? [])))
+        return root.length > 0 && same(taken, removed) && same(shown, cleared)
+      }
       const rolledBack = Symbol('withCascade.rollback')
       const lockedCount = (result: unknown): number =>
         Array.isArray(result)
@@ -1862,20 +2273,31 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               Array.isArray(result.rows)
             ? result.rows.length
             : 0
-      const results: ReadonlyArray<ReadonlyArray<Record<string, unknown>>> | undefined = isD1(
-        database,
-      )
-        ? yield* runStatement(() => database.batch(statements(database)), failed)
+      const results: ReadonlyArray<Rows> | undefined = isD1(database)
+        ? yield* runStatement(() => {
+            const asked = batched(database)
+            return Promise.resolve(database.batch(asked.map(each => each.statement))).then(
+              results => results.filter((_, at) => asked[at]!.answers),
+              error => {
+                if (isMissed(error)) return undefined
+                throw error
+              },
+            )
+          }, failed)
         : database.resultKind === 'sync'
           ? // A synchronous driver's transaction commits as its body returns: no await in it.
-            // Throw `rolledBack` if the root delete missed so any prior child statements roll back.
+            // Throw `rolledBack` where the delete missed, which undoes what it wrote.
             yield* runStatement(
               () =>
                 Promise.resolve().then(() => {
                   try {
                     return database.transaction(tx => {
-                      const done = statements(tx).map(each => each.all())
-                      if ((done[rootIndex] ?? []).length === 0) throw rolledBack
+                      const done = statements(tx).map((each, at) => {
+                        const rows = each.all()
+                        if (at === judgedAt && !holds(rows)) throw rolledBack
+                        return rows
+                      })
+                      if (!landed(done)) throw rolledBack
                       return done
                     })
                   } catch (error) {
@@ -1929,10 +2351,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                         )
                       }
                     }
-                    const done: Array<ReadonlyArray<Record<string, unknown>>> = []
-                    for (const each of statements(tx)) done.push(await each)
-                    // Roll back prior child clears/deletes if the root delete missed under READ COMMITTED.
-                    if ((done[rootIndex] ?? []).length === 0) throw rolledBack
+                    const done: Array<Rows> = []
+                    for (const each of statements(tx)) {
+                      const rows = await each
+                      if (done.push(rows) === judgedAt + 1 && !holds(rows)) throw rolledBack
+                    }
+                    // Under READ COMMITTED a row linked since the rows were read is one nothing judged.
+                    if (!landed(done)) throw rolledBack
                     return done
                   })
                   .catch(error => {
@@ -1941,10 +2366,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   }),
               failed,
             )
-      const deleted = results !== undefined && (results[rootIndex] ?? []).length > 0
-      if (!deleted) return { deleted, cascaded: [], cleared: [] }
+      if (results === undefined) return { deleted: false, cascaded: [], cleared: [] }
+      // Held by each statement of D1's batch, which is committed by now: no refusal, a fault of ours.
+      if (!landed(results))
+        return yield* new RemoteServerError({
+          message: `a delete of ${binding.name} reported other rows than it was to change`,
+        })
+      const { taken, shown, cleared: reported } = written(results)
       const cascaded = seen.flatMap(({ step }, at) =>
-        (results[at] ?? [])
+        (taken[at] ?? [])
           .filter(row => Number(row['seen']) === 1)
           .map((row): CascadedRow => ({
             entity: step.binding.name,
@@ -1962,17 +2392,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       )
       // What was cleared, as far as the principal saw it before.
       const cleared = clearing.flatMap(({ edge }, at): ReadonlyArray<EntityRef> => {
-        const shown = new Set(
-          (results[seen.length + at] ?? [])
-            .filter(row => Number(row['seen']) === 1)
-            .map(row => String(row['id'])),
+        const visible = new Set(
+          (shown[at] ?? []).filter(row => Number(row['seen']) === 1).map(row => String(row['id'])),
         )
-        return (results[seen.length + clearing.length + at] ?? [])
+        return (reported[at] ?? [])
           .map(row => String(row['id']))
-          .filter(cleared => shown.has(cleared))
+          .filter(cleared => visible.has(cleared))
           .map(cleared => ({ entity: edge.entity, id: cleared }))
       })
-      return { deleted, cascaded, cleared }
+      return { deleted: true, cascaded, cleared }
     })
 
   /** The first of the invariants broken, as the refusal a writer answers it with. */
@@ -2012,6 +2440,138 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return set
     })
 
+  /** Of the row an update leaves, `fields` where it holds them: what their stored Schemas judge. */
+  const fieldsIn = (
+    after: Readonly<Record<string, unknown>>,
+    fields: ReadonlyArray<string>,
+  ): Readonly<Record<string, unknown>> =>
+    Object.fromEntries(
+      fields.flatMap(field => (Object.hasOwn(after, field) ? [[field, after[field]]] : [])),
+    )
+
+  /**
+   * The row an update leaves over `row` (`proposedOf`), each link as the id an
+   * invariant reads. A value the evaluator refuses (a sum past the safe range)
+   * is the writer's error, as the memory writer's is.
+   */
+  const afterOf = (
+    row: Readonly<Record<string, unknown>>,
+    bound: Bound,
+  ): Effect.Effect<Readonly<Record<string, unknown>>, RemoteServerError> =>
+    Effect.suspend(() => {
+      const { increments, assignments } = bound
+      try {
+        const after = proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })
+        const moved = [...Object.keys(increments), ...Object.keys(assignments)]
+        return Effect.succeed({ ...after, ...throughout(fieldsIn(after, moved)) })
+      } catch (error) {
+        if (!(error instanceof QueryEvaluateError)) throw error
+        return Effect.fail(
+          new RemoteServerError({
+            message: `${binding.name}: the write was refused while working out its row`,
+          }),
+        )
+      }
+    })
+
+  /**
+   * Refused for who asks when a field of the row the update leaves, written or
+   * not, would hold a value its stored Schema refuses: the whole row, as the
+   * memory writer and the transition's Written stage judge it.
+   */
+  const refuseUnstorable = (
+    of: Ruled,
+    id: string,
+    after: Readonly<Record<string, unknown>>,
+  ): Effect.Effect<void, RemoteInvalid> => {
+    const [field] = DomainEntity.refusedFields(of.entity, fieldsIn(after, Object.keys(of.stored)))
+    return field === undefined
+      ? Effect.void
+      : Effect.fail(
+          RemoteServer.invalid(
+            `${binding.name} ${id}: ${field} would hold a value its field does not accept`,
+            Option.none(),
+            [field],
+          ),
+        )
+  }
+
+  /**
+   * What the update's statement holds so it leaves no field a value its stored
+   * Schema refuses (#759): the whole row, written or not. A value set is judged
+   * here, whatever the row holds; any other field by its rules stated over what
+   * it is moved or computed to, or over its column (`storedRules`), as its CHECK
+   * would hold them. A sum past the safe range is null to SQL, which a field that
+   * holds none is never left. A field whose rules SQL cannot state, or one moved
+   * that may be null, is judged in memory
+   * over the row read now, and the statement writes only while the row still
+   * holds what that judgement read (`pins`): one statement, so D1 holds it too.
+   * Refused, the statement holds `false` and its miss is explained.
+   */
+  const storableOf = (
+    of: Ruled,
+    id: string,
+    request: Bound,
+    moved: Readonly<Record<string, SQL>>,
+  ): Effect.Effect<Storable, RemoteServerError, DrizzleDatabase> =>
+    Effect.gen(function* () {
+      const holds: Array<SQL> = []
+      const set = setIn(request)
+      if (DomainEntity.refusedFields(of.entity, set).length > 0) holds.push(sql`false`)
+      const inMemory: Array<string> = []
+      for (const [field, { column, rule, nullable }] of Object.entries(of.stored)) {
+        // A value set is judged above; any other field is what it is moved to, or what it holds.
+        if (Object.hasOwn(set, field)) continue
+        const left = moved[field]
+        if (left !== undefined) {
+          // SQL's null is a computation evaluation refuses, or a null it gives: told apart in memory.
+          if (nullable) {
+            inMemory.push(field)
+            continue
+          }
+          holds.push(sql`${left} is not null`)
+        }
+        Option.match(rule, {
+          onSome: held => holds.push(...held(left ?? column)),
+          onNone: () => inMemory.push(field),
+        })
+      }
+      if (inMemory.length === 0) return { holds, pins: [], read: Option.none() }
+      // Only what decides those fields is read and held: another writer moving the rest, the
+      // revision among it, does not make this one judge again.
+      const decides = (field: string) =>
+        [field, ...(sharing.get(field) ?? []).map(({ name }) => name)].some(name =>
+          inMemory.includes(name),
+        )
+      const only = <A>(record: Readonly<Record<string, A>>): Readonly<Record<string, A>> =>
+        Object.fromEntries(Object.entries(record).filter(([field]) => decides(field)))
+      const deciding: Bound = {
+        ...request,
+        increments: only(request.increments),
+        assignments: only(request.assignments),
+      }
+      const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]
+      const answered = returning(binding, pins)
+      const read = answeredOf(
+        yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
+          where: eq(idColumn(binding), id),
+        }),
+        answered,
+      )
+      if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
+      const after = yield* afterOf(read.value, deciding)
+      const refused = DomainEntity.refusedFields(of.entity, fieldsIn(after, inMemory))
+      if (refused.length > 0) holds.push(sql`false`)
+      else
+        for (const key of pins) {
+          const column = binding.columns[key]
+          if (column === undefined) return yield* missing(`column for "${key}" to read`)
+          const held = read.value[key]
+          holds.push(held === null ? isNull(column) : eq(column, held))
+        }
+      return { holds, pins, read }
+    })
+
   /**
    * The row by id, while it is still at the expected revision when one is, and
    * while it holds the write's precondition when there is one: all in the
@@ -2021,10 +2581,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     id: string,
     expect: Option.Option<{ readonly field: string; readonly revision: unknown }>,
     when: Option.Option<WriteWhen>,
-  ): Effect.Effect<
-    { readonly where: SQL | undefined; readonly bump: Record<string, SQL> },
-    RemoteServerError
-  > =>
+  ): Effect.Effect<SQL | undefined, RemoteServerError> =>
     Effect.gen(function* () {
       const holding = Option.isNone(when)
         ? []
@@ -2037,18 +2594,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ),
           )
       if (Option.isNone(expect)) {
-        return { where: and(eq(idColumn(binding), id), ...holding), bump: {} }
+        return and(eq(idColumn(binding), id), ...holding)
       }
       const { field, revision } = expect.value
       const column = binding.columns[field]
-      const key = keyOf(field)
-      if (column === undefined || key === undefined) {
+      if (column === undefined || keyOf(field) === undefined) {
         return yield* missing(`column for its revision "${field}"`)
       }
-      return {
-        where: and(eq(idColumn(binding), id), eq(column, revision), ...holding),
-        bump: { [key]: sql`${column} + 1` },
-      }
+      return and(eq(idColumn(binding), id), eq(column, revision), ...holding)
     })
 
   /**
@@ -2149,19 +2702,17 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     Effect.forEach(clearing, ({ entity, requires }) =>
       Effect.gen(function* () {
         const edges = clears.filter(edge => edge.entity === entity)
-        const [first] = edges
-        if (first === undefined)
+        if (!Arr.isReadonlyArrayNonEmpty(edges))
           return yield* new RemoteServerError({
             message: `${binding.name}'s writer was asked to hold ${entity}'s rows to their Update rules, but a delete of ${binding.name} clears no link of theirs`,
           })
-        const step = first.owner
+        const step = edges[0].owner
         const rule = and(...(yield* requiredOf(requires, step))) ?? sql`true`
-        const pointing = or(...edges.map(edge => sql`${edge.column} = ${id}`))
         return {
           entity,
           step,
           reason: requires.reason,
-          refused: sql`select ${idColumn(step)} from ${step.table} where (${pointing}) and (${rule}) is not true`,
+          refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${rule}) is not true`,
           would: `clear the link of a ${entity} you may not change`,
         }
       }),
@@ -2204,61 +2755,41 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
           return edges.map(edge => ({
             edge,
-            refused: sql`select ${idColumn(owner)} from ${owner.table} where ${edge.column} = ${id} and (${holds}) is not true`,
+            refused: sql`select ${idColumn(owner)} from ${owner.table} where ${clearedBy([edge], id)} and (${holds}) is not true`,
           }))
         }),
       ),
       Arr.flatten,
     )
 
-  /** Each assignment as its compiled computation, in the statement that writes. */
-  const assignmentsOf = (
-    assignments: Readonly<Record<string, Computation>>,
+  /** Each field a write moves or computes as the statement sets it: the expression its rules were judged of. */
+  const setMoved = (
+    { increments, assignments }: Pick<Bound, 'increments' | 'assignments'>,
+    moved: Readonly<Record<string, SQL>>,
   ): Effect.Effect<Record<string, SQL>, RemoteServerError> =>
     Effect.gen(function* () {
       const set: Record<string, SQL> = {}
-      for (const [field, computation] of Object.entries(assignments)) {
+      for (const field of [...Object.keys(increments), ...Object.keys(assignments)]) {
         const key = keyOf(field)
-        if (binding.columns[field] === undefined || key === undefined) {
-          return yield* missing(`column for "${field}" to compute`)
-        }
-        set[key] = yield* compileFor(() =>
-          computationSql(computation, binding, `${binding.name}'s "${field}"`),
-        )
+        if (key === undefined) return yield* missing(`column for "${field}" to write`)
+        set[key] = moved[field]!
       }
       return set
     })
 
-  /** Each increment as its column moved by the amount, in the statement that writes. */
-  const incrementsOf = (
-    increments: Readonly<Record<string, number>>,
-  ): Effect.Effect<Record<string, SQL>, RemoteServerError> =>
-    Effect.gen(function* () {
-      const set: Record<string, SQL> = {}
-      for (const [field, amount] of Object.entries(increments)) {
-        const column = binding.columns[field]
-        const key = keyOf(field)
-        if (column === undefined || key === undefined) {
-          return yield* missing(`column for "${field}" to increment`)
-        }
-        set[key] = sql`${column} + ${amount}`
-      }
-      return set
-    })
-
-  const clocked = new Set(binding.clocked ?? [])
   /**
    * Whether `row` holds what a write set: each value, and each link as its ref.
    * A field set from the write's clock is left out: a retry is stamped anew, and
    * its time is no evidence the write differs (#291).
    */
   const holdsWritten = (
+    of: Ruled,
     row: Readonly<Record<string, unknown>>,
     values: Readonly<Record<string, unknown>>,
     links: Readonly<Record<string, Option.Option<EntityRef>>>,
   ): boolean =>
     Object.entries(values).every(
-      ([key, value]) => clocked.has(key) || sameStored(row[key], value),
+      ([key, value]) => of.clocked.has(key) || sameStored(row[key], value),
     ) &&
     Object.entries(links).every(([key, link]) =>
       sameStored(
@@ -2272,6 +2803,25 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     answered: Returning,
   ): Option.Option<Readonly<Record<string, unknown>>> =>
     Option.map(Option.fromUndefinedOr(answered.patches(rows)[0]), patch => patch.values)
+
+  /** Whether `row` holds a write's `when`: one evaluation refuses is the server's error, not an answer. */
+  const meets = (
+    when: Option.Option<WriteWhen>,
+    row: Readonly<Record<string, unknown>>,
+  ): Effect.Effect<boolean, RemoteServerError> =>
+    Option.match(when, {
+      onNone: () => Effect.succeed(true),
+      onSome: ({ body, input }) =>
+        Effect.try({
+          try: () =>
+            evaluate(body, input, [row], { operators: binding.operators.memory }).length > 0,
+          catch: cause =>
+            new RemoteServerError({
+              message: `${binding.name}'s write precondition could not be judged`,
+              cause,
+            }),
+        }),
+    })
 
   /** A ledger's record of `operation`, unless past its retention, pruned yet or not: a retry that late is new. */
   const recordOf = (
@@ -2516,7 +3066,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return Option.isSome(now) ? now.value : yield* recordedAnswer(database, record)
     })
 
-  return {
+  const made: EntityWriter<P, DrizzleDatabase> = {
     entity: binding.name,
     preconditions: true,
     increments: true,
@@ -2529,7 +3079,9 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     judgesInStatement: true,
     operators: binding.operators.memory,
     commutes,
-    invariants: true,
+    storedWith: member => (sharing.get(member) ?? []).map(({ name }) => name),
+    // The very list each update and insert is judged by (`judging`), so it cannot name one they skip.
+    invariants: entity => ruledBy(entity).invariants,
     postconditions: true,
     cascades: true,
     restricts: true,
@@ -2540,6 +3092,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     // A fraction added to an integer column splits the dialects: Postgres refuses the
     // statement, SQLite stores the fraction. A field declared Schema.Number hides the column.
     refuses: write => [
+      ...disagreements(write.input.entity),
       ...write.increments.flatMap(({ key, field, integer }) =>
         !integer && holdsIntegers(binding.columns[field.key])
           ? [
@@ -2550,7 +3103,20 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       // Its precondition compiles into the statement and explains a miss in memory.
       ...Option.match(write.when, {
         onNone: () => [],
-        onSome: body => operatorProblems(body.where, binding, 'its precondition', writeOperations),
+        onSome: body => {
+          const problems = operatorProblems(
+            body.where,
+            binding,
+            'its precondition',
+            writeOperations,
+          )
+          if (problems.length > 0) return problems
+          // Each input as one left out: what it is given is judged where it is sent.
+          const nothing = Object.fromEntries(
+            Object.keys(write.input.schema.fields).map(key => [key, null]),
+          )
+          return compileProblems(() => compileWhere(body, binding, nothing, 'its precondition'))
+        },
       }),
       // So does its postcondition, which is judged beside the invariants.
       ...Option.match(write.ensures, {
@@ -2562,19 +3128,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             'next',
           ])
           if (problems.length > 0) return problems
-          try {
-            compilePredicates([held.predicate], binding, {}, named)
-            return []
-          } catch (error) {
-            if (error instanceof QueryCompileError) return [error.message]
-            throw error
-          }
+          return compileProblems(() => compilePredicates([held.predicate], binding, {}, named))
         },
       }),
       // So does each assignment, which a miss's row is worked out by.
-      ...write.assignments.flatMap(({ field, expr }) =>
-        operatorProblems([expr], binding, `its assignment to "${field.key}"`),
-      ),
+      ...write.assignments.flatMap(({ field, expr }) => {
+        const what = `its assignment to "${field.key}"`
+        const problems = operatorProblems([expr], binding, what)
+        if (problems.length > 0) return problems
+        if (keyOf(field.key) === undefined) return [`${what} has no column in its table`]
+        // Compiled here, so no request is the first to find it does not.
+        return Option.toArray(assignmentProblem(expr, binding, what))
+      }),
       // A fraction assigned to an integer column splits the dialects as an increment's does.
       ...write.assignments.flatMap(assignment =>
         !assignment.integer && holdsIntegers(binding.columns[assignment.field.key])
@@ -2584,6 +3149,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           : [],
       ),
       ...contextOverwrites(write, binding),
+      ...columnClashes(write, binding, revisionField),
     ],
     ...(ledger === undefined
       ? {}
@@ -2608,45 +3174,67 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               return Option.some(yield* recordedAnswer(database, String(record.value['answer'])))
             }),
         }),
-    update: ({
-      id,
-      values,
-      increments,
-      assignments,
-      links,
-      expect,
-      when,
-      requires,
-      ensures,
-      operation,
-      request,
-      principal,
-    }) =>
-      Effect.gen(function* () {
+    // Named, and told how many times it has run: a row judged in memory that moves before the
+    // statement writes is judged again (`storableOf`).
+    update: function update(
+      asked: WriteRequest<P>,
+      attempt = 0,
+    ): ReturnType<EntityWriter<P, DrizzleDatabase>['update']> {
+      const {
+        id,
+        values,
+        increments,
+        assignments,
+        links,
+        expect,
+        when,
+        requires,
+        ensures,
+        operation,
+        request,
+        principal,
+      } = asked
+      return Effect.gen(function* () {
         yield* serverOnly
-        const judged = judging(ensures)
-        const at = yield* rowOf(id, expect, when)
+        const of = ruledBy(yield* writtenEntity(asked, binding.name))
+        yield* refuseUnheld(id, asked)
+        const judged = judging(of, ensures)
+        const change = landing(asked)
         const required = yield* requiredOf(requires)
         const targets = targetsOf(links)
-        const where = and(
-          at.where,
-          ...required,
-          ...targets.map(({ exists }) => exists),
-          ...(yield* holdingInvariants(
-            judged,
-            { ...values, ...linkIds(links) },
-            increments,
-            assignments,
-          )),
+        // SQL cannot state what evaluation refuses of the input alone (a sum of two inputs past the
+        // safe range): nothing is written, and the row still answers first, gone or moved or unmet.
+        const stated = yield* Effect.result(
+          Effect.gen(function* () {
+            const at = yield* rowOf(id, expect, when)
+            const moved = yield* movedOf(of, change.increments, change.assignments)
+            const storable = yield* storableOf(of, id, change, moved)
+            const holding = yield* holdingInvariants(judged, setIn(change), moved)
+            return {
+              storable,
+              set: yield* setMoved(change, moved),
+              where: and(
+                at,
+                ...required,
+                ...targets.map(({ exists }) => exists),
+                ...holding,
+                ...storable.holds,
+              ),
+            }
+          }),
         )
-        const { bump } = at
+        const {
+          storable,
+          where,
+          set: movedSet,
+        } = Result.getOrElse(stated, () => ({
+          storable: { holds: [], pins: [], read: Option.none() } satisfies Storable,
+          set: {},
+          where: sql`false`,
+        }))
         const set = {
-          ...(yield* setOf(values, links)),
-          ...(yield* incrementsOf(increments)),
-          ...(yield* assignmentsOf(assignments)),
-          // An `expect` of the same column moves it by the same `+ 1`: once.
-          ...movesOn,
-          ...bump,
+          ...(yield* setOf(change.values, links)),
+          ...movedSet,
         }
         // A row a revision on could be another's increment or computation: only the
         // write itself says it landed, since neither repeats without effect.
@@ -2747,11 +3335,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         }
         const written = answeredOf(rows, answered)
         const conditioned =
+          Result.isFailure(stated) ||
           Option.isSome(expect) ||
           Option.isSome(when) ||
           judged.length > 0 ||
           requires !== undefined ||
-          targets.length > 0
+          targets.length > 0 ||
+          storable.holds.length > 0
         if (Option.isSome(written) || !conditioned) return written
         // The write missed. Why is read from the row as it is now: gone, moved
         // past the expected revision, not holding the precondition, or else
@@ -2764,7 +3354,9 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               onSome: ({ body }) => Query.dependencies(body).predicate.map(field => field.key),
             }),
             ...judged.flatMap(held => [...held.before, ...held.after]),
-            ...Write.boundReads({ increments, assignments }),
+            ...Write.boundReads(change),
+            // Every field, since its stored Schema judges the whole row the write leaves.
+            ...Object.keys(of.stored),
           ]),
         ])
         const current = yield* selectRows(
@@ -2796,14 +3388,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             row =>
               typeof revision === 'number' &&
               row[field] === revision + 1 &&
-              holdsWritten(row, values, links),
+              holdsWritten(of, row, values, links),
           )
         }
-        const holdsWhen = Option.match(when, {
-          onNone: () => true,
-          onSome: ({ body, input }) =>
-            evaluate(body, input, [row], { operators: binding.operators.memory }).length > 0,
-        })
+        const holdsWhen = yield* meets(when, row)
         // Unledgered, a row already holding what this write sets is taken for a
         // retry of one that landed, which neither its precondition nor a
         // transition invariant describes any more: writing it again changes
@@ -2812,30 +3400,43 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // consulted for it answers a retry itself, so with one nothing is guessed.
         const sets = Object.keys(values).length + Object.keys(links).length > 0
         const retried =
-          Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)
+          Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)
         // Holding its precondition, it missed by the row it would leave.
         if (holdsWhen) {
+          // A retry's row stays as it is: its revision moved on when it landed.
+          const after = yield* afterOf(row, retried ? asked : change)
+          yield* refuseUnstorable(of, id, after)
           const before = judgedRow(row)
-          const written = { ...values, ...linkIds(links) }
-          const after = proposedOf(before, { values: written, increments, assignments })
           const broken = brokenIn(judged, retried ? { after } : { before, after })
           if (Option.isSome(broken)) return yield* broken.value
+          if (Result.isFailure(stated)) return yield* stated.failure
         }
         if (retried) return now
-        // A write with no precondition missed only by its revision.
-        if (Option.isNone(when)) return Option.none()
-        return yield* RemoteServer.unmet(
-          `${binding.name} ${id} does not hold what the write asks of it`,
-        )
-      }),
-    insert: ({ id, values, links, ensures, operation, request, principal }) =>
+        if (!holdsWhen)
+          return yield* RemoteServer.unmet(
+            `${binding.name} ${id} does not hold what the write asks of it`,
+          )
+        // Nothing in the row read explains the miss, so it is not the row the statement met: another
+        // write moved it between the two, or before the statement and after it was judged in memory.
+        // Judged again, as the row it is now.
+        if (attempt < RETRIES) return yield* update(asked, attempt + 1)
+        if (Option.isSome(expect)) return Option.none()
+        return yield* new RemoteServerError({
+          message: `${binding.name} ${id}: the row kept changing while the write was judged`,
+        })
+      })
+    },
+    insert: ({ entity, id, values, links, ensures, operation, request, principal }) =>
       Effect.gen(function* () {
         yield* serverOnly
+        const of = ruledBy(yield* writtenEntity({ entity, id }, binding.name))
+        yield* refuseUnheld(id, { values, links })
+        yield* refuseUnstorable(of, id, setIn({ values, links }))
         // There is no row yet: the row it would make is its values, judged before it is written.
         yield* Match.value(
           DomainEntity.judgeAgainst(
-            judging(ensures),
-            { after: { ...values, ...linkIds(links), id } },
+            judging(of, ensures),
+            { after: { ...setIn({ values, links }), id } },
             binding.operators.memory,
           ),
         ).pipe(
@@ -2954,12 +3555,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     delete: ({ id, expect, when, requires, cascading = [], clearing = [], principal }) =>
       Effect.gen(function* () {
         yield* serverOnly
-        const at = yield* rowOf(id, expect, when)
+        const stated = yield* Effect.result(rowOf(id, expect, when))
         const required = yield* requiredOf(requires)
         const restricted = pointedAt(id)
         const breaking = yield* clearBreaks(id)
         const where = and(
-          at.where,
+          Result.getOrElse(stated, () => sql`false`),
           ...required,
           ...restricted.map(({ exists }) => sql`not ${exists}`),
           ...breaking.map(({ refused }) => sql`not exists (${refused})`),
@@ -3004,16 +3605,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             : yield* withCascade(plan, id, where, refusing, principal)
         if (removal.deleted)
           return DeleteOutcome.Deleted({ cascaded: removal.cascaded, cleared: removal.cleared })
-        if (
-          Option.isNone(expect) &&
-          Option.isNone(when) &&
-          requires === undefined &&
-          refusing.length === 0 &&
-          restricted.length === 0 &&
-          breaking.length === 0
-        )
-          return DeleteOutcome.Absent()
-        // The delete missed: gone is gone (a retry of this delete, or another's);
+        // The delete missed: gone is gone (a retry of this delete, or another's), once the
+        // row is read to be;
         // still there, it moved past the revision this delete expected, or else
         // does not hold its precondition.
         const revisionField = Option.map(expect, ({ field }) => field)
@@ -3075,6 +3668,21 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             return DeleteOutcome.Referenced({ entity: edge.entity, relation: edge.relation })
         }
         if (Option.isNone(when)) return DeleteOutcome.Moved()
+        // Unknown to the statement may be a rule evaluation refuses, which is no answer.
+        const reads = returning(
+          binding,
+          Query.dependencies(when.value.body).predicate.map(field => field.key),
+        )
+        const judged = answeredOf(
+          yield* selectRows(yield* DrizzleDatabase, binding.table, reads.columns, {
+            where: eq(idColumn(binding), id),
+          }),
+          reads,
+        )
+        if (Option.isNone(judged)) return DeleteOutcome.Absent()
+        // It holds now, so it is the row, or what it was judged by, that changed since.
+        if (yield* meets(when, judged.value))
+          return Result.isFailure(stated) ? yield* stated.failure : DeleteOutcome.Moved()
         return yield* RemoteServer.unmet(
           `${binding.name} ${id} does not hold what the delete asks of it`,
         )
@@ -3095,6 +3703,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               Option.fromUndefinedOr(records.find(record => record.id === id)?.values),
             ),
         }),
+  }
+  if (options.isolation === undefined || is(binding.table, SQLiteTable)) return made
+  const whole = serializably(binding.name)
+  return {
+    ...made,
+    update: asked => whole(made.update(asked)),
+    insert: asked => whole(made.insert(asked)),
+    delete: asked => whole(made.delete(asked)),
   }
 }
 

@@ -1,7 +1,7 @@
 /**
  * Set operations over scalar sets (held as arrays of finite numbers or
- * NUL-free strings): `union`, `intersect`, `difference`, `subset`, `disjoint`
- * (core primitives) plus derived helpers (`has`, `include`, `exclude`, `count`,
+ * NUL-free strings): `union`, `intersect`, `difference` (core primitives) plus
+ * derived helpers (`subset`, `disjoint`, `has`, `include`, `exclude`, `count`,
  * `isEmpty`, `nonEmpty`, `superset`, `equal`, `properSubset`, `overlaps`,
  * `symDiff`).
  *
@@ -11,12 +11,69 @@
  * (`unportable`), non-finite numbers (`non-finite`), and mixed scalar kinds
  * (`ill-typed`), and are null-strict.
  */
+import { coreOp, screensBoth } from './coreOp.js'
+import { Schema, SchemaAST } from 'effect'
+import { listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
+import { scalarSet } from '../nodeOrder.js'
+import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
+import { ownValue } from '../pathSchemaLists.js'
+import { declaredSet } from '../setHeld.js'
 import * as Arr from './arr.js'
+import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
-import { byCodePoint, wellFormed } from './str.js'
+import { call, termOf, type ExprInput, type NullIn } from './core.js'
+
+/** The kinds that have no order, by the id Effect declares each under, with why. */
+const UNORDERED_KINDS: Readonly<Record<string, string>> = {
+  'effect/schema/Redacted':
+    'a Redacted, since it would tell of the secret. Hold it in a keyed list (Arr.keyed), or hold in the set what is no secret',
+  'effect/schema/RegExp': 'a RegExp. Hold its source text',
+}
+
+/** The first kind with no order declared in `ast`. A suspended Schema may not be ready while one is declared, so it is not opened. */
+const unorderedIn = (ast: SchemaAST.AST): string | undefined => {
+  const within = (parts: ReadonlyArray<SchemaAST.AST>): string | undefined => {
+    for (const part of parts) {
+      const kind = unorderedIn(part)
+      if (kind !== undefined) return kind
+    }
+    return undefined
+  }
+  if (SchemaAST.isDeclaration(ast)) {
+    const id = ownValue(ownValue(ast.annotations, 'representation'), 'id')
+    return typeof id === 'string' && Object.hasOwn(UNORDERED_KINDS, id)
+      ? UNORDERED_KINDS[id]
+      : within(ast.typeParameters)
+  }
+  if (SchemaAST.isUnion(ast)) return within(ast.types)
+  if (SchemaAST.isArrays(ast)) return within([...ast.elements, ...ast.rest])
+  if (SchemaAST.isObjects(ast)) {
+    return within([
+      ...ast.propertySignatures.map(each => each.type),
+      ...ast.indexSignatures.map(each => each.type),
+    ])
+  }
+  return undefined
+}
+
+/**
+ * Declare a set Schema over `element`, backed by Effect's `Schema.ReadonlySet`.
+ * Readers read a declared set as a canonical ascending list of its elements, and
+ * writes rebuild the `Set` with duplicates collapsed. Throws where an element
+ * holds a kind with no order: a `Redacted` or a `RegExp`.
+ */
+export const of = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => {
+  registerSetReader(canonicalSetFrom)
+  const unordered = unorderedIn(element.ast)
+  if (unordered !== undefined) {
+    throw new Error(
+      `[metakit] Sets.of: a set is read in the order of its elements, and there is none for ${unordered}`,
+    )
+  }
+  return declaredSet(element)
+}
 
 /** A scalar element a set may hold. */
 export type SetElement = number | string
@@ -35,212 +92,151 @@ export type SetElementOf<S> =
       ? Extract<E, SetElement>
       : SetElement
 
-const scalarOf = (id: Node.CoreOpId, value: unknown): number | string | Node.Refusal => {
-  if (typeof value === 'string') {
-    return Node.holdsNul([value]) ? Node.unportable(id) : wellFormed(value)
-  }
-  if (typeof value !== 'number') return Node.illTyped(id, 'a number or text', value)
-  return Number.isFinite(value)
-    ? value + 0
-    : new Node.Refusal({ reason: 'non-finite', at: id, detail: `${value} in a set` })
-}
-
-const compareScalar = (a: number | string, b: number | string): number =>
-  typeof a === 'number' && typeof b === 'number'
-    ? Math.sign(a - b)
-    : byCodePoint(a as string, b as string)
-
-/** Validate and normalize both array operands to sorted unique scalar lists of one kind. */
+/** Validate both lists and normalize their scalars to one kind. */
 const readPair = (
   id: Node.CoreOpId,
   rawA: unknown,
   rawB: unknown,
 ): readonly [ReadonlyArray<number | string>, ReadonlyArray<number | string>] | Node.Refusal => {
-  if (!Array.isArray(rawA)) return Node.illTyped(id, 'an array', rawA)
-  if (!Array.isArray(rawB)) return Node.illTyped(id, 'an array', rawB)
+  const left = listRows(rawA)
+  if (left === undefined) return Node.illTyped(id, 'an array', rawA)
+  const right = listRows(rawB)
+  if (right === undefined) return Node.illTyped(id, 'an array', rawB)
   let kind: 'number' | 'string' | undefined
   const parse = (items: ReadonlyArray<unknown>): Array<number | string> | Node.Refusal => {
     const out: Array<number | string> = []
     for (const item of items) {
-      const scalar = scalarOf(id, item)
+      const scalar = setScalar(id, item)
       if (Node.isRefusal(scalar)) return scalar
-      const k = typeof scalar as 'number' | 'string'
+      const k = typeof scalar === 'number' ? 'number' : 'string'
       if (kind === undefined) kind = k
       else if (kind !== k) return Node.illTyped(id, `a ${kind} in a set of ${kind}s`, scalar)
       out.push(scalar)
     }
     return out
   }
-  const a = parse(rawA)
+  const a = parse(left)
   if (Node.isRefusal(a)) return a
-  const b = parse(rawB)
+  const b = parse(right)
   if (Node.isRefusal(b)) return b
   return [a, b]
 }
 
-const canonicalize = (items: ReadonlyArray<number | string>): ReadonlyArray<number | string> => {
-  if (items.length <= 1) return [...items]
-  const sorted = [...items].sort(compareScalar)
-  const out: Array<number | string> = [sorted[0]!]
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i] !== out[out.length - 1]) out.push(sorted[i]!)
-  }
-  return out
-}
-
-const nulRefusal =
+const setRefusal =
   (id: Node.CoreOpId) =>
   (value: unknown): Node.Refusal | undefined =>
-    Node.holdsNul([value]) ? Node.unportable(id) : undefined
+    refusedForSet(id, value)
 
-export const unionOp: Node.Op<'set.union'> = {
+export const unionOp: Node.Op<'set.union'> = /* @__PURE__ */ coreOp({
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.union'),
+  screens: screensBoth,
+  refuses: /* @__PURE__ */ setRefusal('set.union'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.union', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
-    return canonicalize([...a, ...b])
+    return scalarSet([...a, ...b])
   },
-}
+  properties: {},
+})
 
-export const intersectOp: Node.Op<'set.intersect'> = {
+export const intersectOp: Node.Op<'set.intersect'> = /* @__PURE__ */ coreOp({
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.intersect'),
+  screens: screensBoth,
+  refuses: /* @__PURE__ */ setRefusal('set.intersect'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.intersect', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalize(a.filter(x => inB.has(x)))
+    return scalarSet(a.filter(x => inB.has(x)))
   },
-}
+  properties: {},
+})
 
-export const differenceOp: Node.Op<'set.difference'> = {
+export const differenceOp: Node.Op<'set.difference'> = /* @__PURE__ */ coreOp({
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
-  refuses: nulRefusal('set.difference'),
+  screens: screensBoth,
+  refuses: /* @__PURE__ */ setRefusal('set.difference'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.difference', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalize(a.filter(x => !inB.has(x)))
+    return scalarSet(a.filter(x => !inB.has(x)))
   },
-}
+  properties: {},
+})
 
-export const subsetOp: Node.Op<'set.subset'> = {
-  id: 'set.subset',
-  returns: 'boolean',
-  nulls: 'strict',
-  refuses: nulRefusal('set.subset'),
-  evaluate: ([rawA, rawB]) => {
-    const pair = readPair('set.subset', rawA, rawB)
-    if (Node.isRefusal(pair)) return pair
-    const [a, b] = pair
-    const inB = new Set(b)
-    for (const x of a) if (!inB.has(x)) return false
-    return true
-  },
-}
+/** A set's value: a list of scalars, or null. */
+type Held = ReadonlyArray<SetElement> | null
 
-export const disjointOp: Node.Op<'set.disjoint'> = {
-  id: 'set.disjoint',
-  returns: 'boolean',
-  nulls: 'strict',
-  refuses: nulRefusal('set.disjoint'),
-  evaluate: ([rawA, rawB]) => {
-    const pair = readPair('set.disjoint', rawA, rawB)
-    if (Node.isRefusal(pair)) return pair
-    const [a, b] = pair
-    const inB = new Set(b)
-    for (const x of a) if (inB.has(x)) return false
-    return true
-  },
-}
+/** The element of a set's value `S`. */
+type Elem<S extends Held> = NonNullable<S>[number]
 
-/** Companion set operand: allows empty `[]` alongside any scalar set while catching mixed scalar kinds. */
-type MatchingSet<A extends NullableSet> = [SetElementOf<A>] extends [never]
-  ? NullableSet
-  : NullableSet<SetElementOf<A>>
+/** What may meet a set of value `S`: any scalar beside the empty `[]`, else its own element kind. */
+type Member<S extends Held> = [Elem<S>] extends [never] ? SetElement : Elem<S>
 
-type MergedElement<A extends NullableSet, B extends NullableSet> = SetElementOf<A> | SetElementOf<B>
+// Two sets of one scalar kind: the left's value `A`, the right held to its element.
+type Pair<Result> = <E1, E2, A extends Held, B extends ReadonlyArray<Member<A>> | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+) => Expr<E1 & E2, Result | NullIn<A> | NullIn<B>>
+
+type Merged = <E1, E2, A extends Held, B extends ReadonlyArray<Member<A>> | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+) => Expr<E1 & E2, ReadonlyArray<Elem<A> | Elem<B>> | NullIn<A> | NullIn<B>>
 
 /** Set union `A ∪ B` in canonical ascending unique order. */
-export const union = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(unionOp, [a, b])
+export const union: Merged = (a, b) => call(unionOp, [a, b])
 
 /** Set intersection `A ∩ B` in canonical ascending unique order. */
-export const intersect = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(intersectOp, [a, b])
+export const intersect: Merged = (a, b) => call(intersectOp, [a, b])
 
 /** Set difference `A \ B` in canonical ascending unique order. */
-export const difference = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(differenceOp, [a, b])
+export const difference: Merged = (a, b) => call(differenceOp, [a, b])
 
-/** True when every element of `a` is in `b` (`A ⊆ B`). */
-export const subset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(subsetOp, [a, b])
+const contained = <Env, A>(a: NullableSet, b: NullableSet): Expr<Env, A> =>
+  call(Arr.isEmptyOp, [call(differenceOp, [a, b])])
 
-/** True when `a` and `b` share no elements (`A ∩ B = ∅`). */
-export const disjoint = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(disjointOp, [a, b])
+/** True when every element of `a` is in `b` (`A ⊆ B`): `Arr.isEmpty(Sets.difference(a, b))`. */
+export const subset: Pair<boolean> = (a, b) => contained(a, b)
+
+/** True when `a` and `b` share no elements (`A ∩ B = ∅`): `Arr.isEmpty(Sets.intersect(a, b))`. */
+export const disjoint: Pair<boolean> = (a, b) => call(Arr.isEmptyOp, [call(intersectOp, [a, b])])
 
 /** Insert `value` into set `s` (`S ∪ {x}`), canonical ascending unique order. */
-export const include = <
-  S extends NullableSet,
-  V extends ExprInput<
-    never,
-    ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-  >,
->(
-  s: S,
-  value: V,
-): Expr<
-  EnvOfInput<S> & EnvOfInput<V>,
-  | ReadonlyArray<SetElementOf<S> | Exclude<V extends ExprInput<never, infer X> ? X : never, null>>
-  | NullOf<S>
-> => call(Arr.includeOp, [s, value])
+export const include = <E1, E2, S extends Held, V extends Member<S> | null>(
+  s: ExprInput<E1, S>,
+  value: ExprInput<E2, V>,
+): Expr<E1 & E2, ReadonlyArray<Elem<S> | Exclude<V, null>> | NullIn<S>> =>
+  call(Arr.includeOp, [s, value])
 
 /** Remove `value` from set `s` (`S \ {x}`), canonical ascending unique order. */
-export const exclude = <
-  S extends NullableSet,
-  V extends ExprInput<
-    never,
-    ([SetElementOf<S>] extends [never] ? SetElement : SetElementOf<S>) | null
-  >,
->(
-  s: S,
-  value: V,
-): Expr<EnvOfInput<S> & EnvOfInput<V>, ReadonlyArray<SetElementOf<S>> | NullOf<S>> =>
-  call(Arr.excludeOp, [s, value])
+export const exclude = <E1, E2, S extends Held, V extends Member<S> | null>(
+  s: ExprInput<E1, S>,
+  value: ExprInput<E2, V>,
+): Expr<E1 & E2, ReadonlyArray<Elem<S>> | NullIn<S>> => call(Arr.excludeOp, [s, value])
 
 /** True when `value` is a member of `s` (`x ∈ S`). */
-export const has = Arr.has
+export const has: {
+  <EV, V extends SetElement | null>(
+    value: ExprInput<EV, V>,
+  ): <ES, S extends Held>(
+    s: ExprInput<ES, S> & ([V] extends [Member<S> | null] ? unknown : never),
+  ) => Expr<ES & EV, boolean | NullIn<S> | NullIn<V>>
+  <ES, EV, S extends Held, V extends Member<S> | null>(
+    s: ExprInput<ES, S>,
+    value: ExprInput<EV, V>,
+  ): Expr<ES & EV, boolean | NullIn<S> | NullIn<V>>
+} = Arr.has
 
 /** Cardinality of `s` (`|S|`). */
 export const count = Arr.count
@@ -252,37 +248,25 @@ export const isEmpty = Arr.isEmpty
 export const nonEmpty = Arr.nonEmpty
 
 /** Derived helper: `A ⊇ B` (`subset(b, a)`). */
-export const superset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> => call(subsetOp, [b, a])
+export const superset: Pair<boolean> = (a, b) => contained(b, a)
 
 /** Derived helper: extensional set equality `A = B` (`A ⊆ B ∧ B ⊆ A`). */
-export const equal = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.andOp, [call(subsetOp, [a, b]), call(subsetOp, [b, a])])
+export const equal: Pair<boolean> = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(Bool.andOp, [contained(x, y), contained(y, x)])
+}
 
 /** Derived helper: strict subset `A ⊂ B` (`A ⊆ B ∧ ¬(B ⊆ A)`). */
-export const properSubset = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.andOp, [call(subsetOp, [a, b]), call(Bool.notOp, [call(subsetOp, [b, a])])])
+export const properSubset: Pair<boolean> = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(Bool.andOp, [contained(x, y), call(Bool.notOp, [contained(y, x)])])
+}
 
 /** Derived helper: `A` and `b` share at least one element (`A ∩ B ≠ ∅`). */
-export const overlaps = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, boolean | NullOf<A> | NullOf<B>> =>
-  call(Bool.notOp, [call(disjointOp, [a, b])])
+export const overlaps: Pair<boolean> = (a, b) => call(Bool.notOp, [disjoint(a, b)])
 
 /** Derived helper: symmetric difference `A △ B = (A \ B) ∪ (B \ A)`. */
-export const symDiff = <A extends NullableSet, B extends MatchingSet<A>>(
-  a: A,
-  b: B,
-): Expr<
-  EnvOfInput<A> & EnvOfInput<B>,
-  ReadonlyArray<MergedElement<A, B>> | NullOf<A> | NullOf<B>
-> => call(unionOp, [call(differenceOp, [a, b]), call(differenceOp, [b, a])])
+export const symDiff: Merged = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(unionOp, [call(differenceOp, [x, y]), call(differenceOp, [y, x])])
+}

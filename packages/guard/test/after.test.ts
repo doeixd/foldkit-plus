@@ -16,6 +16,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -75,7 +76,7 @@ const Order = Related.Order.pipe(
     relations: { account: { Link: [G.notApproved], Unlink: [G.notLarge] } },
   }),
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 const Db = bind(
   { Order, Account },
   {

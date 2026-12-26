@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Path, Verdict } from 'metakit'
-import { Text } from 'metakit/domain'
-import * as Policy from 'metakit/policy'
-import * as Prove from 'metakit/prove'
+import { Bool, Eq, Expr, Opt, Num, Path, Verdict } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Policy from '@doeixd/metakit/policy'
+import * as Prove from '@doeixd/metakit/prove'
 import { describe, expect, it } from 'vitest'
 
 // Text holding no NUL, so a comparison of ids is never refused and partial evaluation may drop it.
@@ -25,7 +25,8 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       principal: Principal,
       rules: ({ row }) => ({ Update: Eq.is(row.code, 'a'), Read: Eq.is(row.code, 1) }),
     })
-    const verdict = await Effect.runPromise(Prove.policyImplies(policy, 'Update', 'Read'))
+    const { Update, Read } = policy.rules
+    const verdict = await Effect.runPromise(Prove.policyImplies(policy, Update, Read))
     // The solver names the path it cannot sort, not whichever operation met it first.
     expect(Verdict.isUnknown(verdict) && verdict.reason).toContain(
       'mixed literal types at row.code',
@@ -47,19 +48,20 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
   it('proves nothing of a number that may be NaN, which no comparison orders', async () => {
     const policy = split(Schema.Number)
     const env = { row: { x: NaN }, principal: { userId: 'u', role: 'guest' as const } }
-    expect((['Update', 'Read', 'Neither'] as const).map(rule => policy.allow(rule, env))).toEqual([
+    const { Update, Read, Neither } = policy.rules
+    expect([Update, Read, Neither].map(rule => Policy.allow(policy, rule, env))).toEqual([
       true,
       false,
       false,
     ])
     const sync = [
-      Policy.checkImplication(policy, 'Update', 'Read'),
-      Policy.checkConsistent(policy, 'Neither'),
+      Policy.checkImplication(policy, Update, Read),
+      Policy.checkConsistent(policy, Neither),
     ]
     const proved = await Effect.runPromise(
       Effect.all([
-        Prove.policyImplies(policy, 'Update', 'Read'),
-        Prove.policyConsistent(policy, 'Neither'),
+        Prove.policyImplies(policy, Update, Read),
+        Prove.policyConsistent(policy, Neither),
       ]),
     )
     expect([...sync, ...proved].map(verdict => verdict._tag)).toEqual(Array(4).fill('Unknown'))
@@ -70,11 +72,12 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
 
   it('orders a number that is always finite', async () => {
     const policy = split(Schema.Finite)
-    expect(Verdict.isTrue(Policy.checkImplication(policy, 'Update', 'Read'))).toBe(true)
-    expect(Verdict.isFalse(Policy.checkConsistent(policy, 'Neither'))).toBe(true)
-    expect(
-      Verdict.isFalse(await Effect.runPromise(Prove.policyConsistent(policy, 'Neither'))),
-    ).toBe(true)
+    const { Update, Read, Neither } = policy.rules
+    expect(Verdict.isTrue(Policy.checkImplication(policy, Update, Read))).toBe(true)
+    expect(Verdict.isFalse(Policy.checkConsistent(policy, Neither))).toBe(true)
+    expect(Verdict.isFalse(await Effect.runPromise(Prove.policyConsistent(policy, Neither)))).toBe(
+      true,
+    )
   }, 30_000)
 
   // Whenever the antecedent allows, the number is not NaN, so `Positive => NonNegative` holds;
@@ -86,7 +89,7 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       principal: Principal,
       rules: () => ({ Positive: Num.gt(x, 0), NonNegative: Num.gte(x, 0) }),
     })
-    return Policy.checkImplication(policy, 'Positive', 'NonNegative')
+    return Policy.checkImplication(policy, policy.rules.Positive, policy.rules.NonNegative)
   }
 
   it('leaves a synchronous implication undecided where a rule reads a number it cannot order', () => {
@@ -117,8 +120,11 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
         Read: Expr.any(Num.gt(x, 0), Num.lte(x, 0)),
       }),
     })
-    expect(policy.allow('Read', { row: {}, principal: { userId: 'u', role: 'guest' } })).toBe(false)
-    expect(Verdict.isUnknown(Policy.checkImplication(policy, 'Update', 'Read'))).toBe(true)
+    const { Update, Read } = policy.rules
+    expect(Policy.allow(policy, Read, { row: {}, principal: { userId: 'u', role: 'guest' } })).toBe(
+      false,
+    )
+    expect(Verdict.isUnknown(Policy.checkImplication(policy, Update, Read))).toBe(true)
   })
 
   it('takes a comparison of a null for one that does not hold', async () => {
@@ -132,23 +138,24 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       rules: ({ row }) => ({
         Zeroed: Expr.all(Num.gte(compared, 0), Num.lte(compared, 0)),
         Zero: Eq.is(row.x, 0),
-        Empty: Null.isNull(row.x),
+        Empty: Opt.isNone(row.x),
       }),
     })
     const env = { row: { x: null }, principal: { userId: 'u', role: 'guest' as const } }
-    expect((['Zeroed', 'Zero', 'Empty'] as const).map(rule => policy.allow(rule, env))).toEqual([
+    const { Zeroed, Zero, Empty } = policy.rules
+    expect([Zeroed, Zero, Empty].map(rule => Policy.allow(policy, rule, env))).toEqual([
       false,
       false,
       true,
     ])
     // The synchronous check may leave it undecided; it may not refute it.
-    expect(Verdict.isFalse(Policy.checkImplication(policy, 'Zeroed', 'Zero'))).toBe(false)
-    expect(Verdict.isTrue(Policy.checkImplication(policy, 'Empty', 'Empty'))).toBe(true)
+    expect(Verdict.isFalse(Policy.checkImplication(policy, Zeroed, Zero))).toBe(false)
+    expect(Verdict.isTrue(Policy.checkImplication(policy, Empty, Empty))).toBe(true)
     // The solver holds null apart from zero: where `Zeroed` holds, `x` is zero and not null.
     const run = Effect.runPromise
-    expect(Verdict.isTrue(await run(Prove.policyImplies(policy, 'Zeroed', 'Zero')))).toBe(true)
+    expect(Verdict.isTrue(await run(Prove.policyImplies(policy, Zeroed, Zero)))).toBe(true)
     // `Empty` holds of a null `x`, where `Zeroed` does not: a replayed counterexample.
-    const refuted = await run(Prove.policyImplies(policy, 'Empty', 'Zeroed'))
+    const refuted = await run(Prove.policyImplies(policy, Empty, Zeroed))
     expect(Verdict.isFalse(refuted) && refuted.witness).toEqual(
       Option.some({
         'row.x': null,
@@ -164,7 +171,9 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       principal: Principal,
       rules: ({ row }) => ({ Update: Num.gt(row.x, 0), Read: Num.gte(row.x, 1) }),
     })
-    const verdict = await Effect.runPromise(Prove.policyImplies(policy, 'Update', 'Read'))
+    const verdict = await Effect.runPromise(
+      Prove.policyImplies(policy, policy.rules.Update, policy.rules.Read),
+    )
     const half = Verdict.isFalse(verdict) ? Option.getOrThrow(verdict.witness)['row.x'] : undefined
     expect(half).toBeGreaterThan(0)
     expect(half).toBeLessThan(1)
@@ -176,7 +185,9 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       principal: Principal,
       rules: () => ({ Update: Expr.opaque({ name: 'staff' }, () => false), Read: Expr.lit(false) }),
     })
-    expect(Verdict.isUnknown(Policy.checkImplication(policy, 'Update', 'Read'))).toBe(true)
+    expect(
+      Verdict.isUnknown(Policy.checkImplication(policy, policy.rules.Update, policy.rules.Read)),
+    ).toBe(true)
   })
 
   it('validates a satisfying assignment against checks outside the solver theory', async () => {
@@ -186,7 +197,9 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       rules: ({ row }) => ({ Update: Eq.is(row.code, 'a') }),
     })
     expect(
-      Verdict.isUnknown(await Effect.runPromise(Prove.policyConsistent(policy, 'Update'))),
+      Verdict.isUnknown(
+        await Effect.runPromise(Prove.policyConsistent(policy, policy.rules.Update)),
+      ),
     ).toBe(true)
   })
   it('evaluates runtime allow() and partial-evaluation can() hints before row or principal arrives', () => {
@@ -207,15 +220,16 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
     const owner = { userId: 'u1', role: 'owner' as const }
     const guest = { userId: 'u2', role: 'guest' as const }
 
-    expect(DocPolicy.allow('Update', { row: doc, principal: owner })).toBe(true)
-    expect(DocPolicy.allow('Update', { row: doc, principal: guest })).toBe(false)
+    const { Update, AdminOnly } = DocPolicy.rules
+    expect(Policy.allow(DocPolicy, Update, { row: doc, principal: owner })).toBe(true)
+    expect(Policy.allow(DocPolicy, Update, { row: doc, principal: guest })).toBe(false)
 
     // Partial evaluation with only { principal }: AdminOnly is False for guest without needing any row!
-    expect(Verdict.isFalse(DocPolicy.can('AdminOnly', { principal: guest }))).toBe(true)
+    expect(Verdict.isFalse(Policy.can(DocPolicy, AdminOnly, { principal: guest }))).toBe(true)
     // Partial evaluation with only { row: frozen }: Update is False without needing principal!
-    expect(Verdict.isFalse(DocPolicy.can('Update', { row: { ...doc, status: 'frozen' } }))).toBe(
-      true,
-    )
+    expect(
+      Verdict.isFalse(Policy.can(DocPolicy, Update, { row: { ...doc, status: 'frozen' } })),
+    ).toBe(true)
   })
 
   it('proves non-disclosure (Update => Read) and refutes leaky policies with a concrete counterexample', async () => {
@@ -232,7 +246,7 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
     })
 
     const safeImplication = await Effect.runPromise(
-      Prove.policyImplies(SafePolicy, 'Update', 'Read'),
+      Prove.policyImplies(SafePolicy, SafePolicy.rules.Update, SafePolicy.rules.Read),
     )
     expect(Verdict.isTrue(safeImplication)).toBe(true)
 
@@ -246,7 +260,9 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       }),
     })
 
-    const leakyVerdict = await Effect.runPromise(Prove.policyImplies(LeakyPolicy, 'Update', 'Read'))
+    const leakyVerdict = await Effect.runPromise(
+      Prove.policyImplies(LeakyPolicy, LeakyPolicy.rules.Update, LeakyPolicy.rules.Read),
+    )
     expect(Verdict.isFalse(leakyVerdict)).toBe(true)
     if (Verdict.isFalse(leakyVerdict)) {
       expect(Option.isSome(leakyVerdict.witness)).toBe(true)
@@ -268,23 +284,24 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       }),
     })
 
+    const { Reachable, ContradictoryStatus, ViolatesRowInvariant } = PolicyWithDeadRules.rules
     // Tier 3 synchronously catches both dead rules without booting Z3
-    expect(
-      Verdict.isFalse(Policy.checkConsistent(PolicyWithDeadRules, 'ContradictoryStatus')),
-    ).toBe(true)
-    expect(
-      Verdict.isFalse(Policy.checkConsistent(PolicyWithDeadRules, 'ViolatesRowInvariant')),
-    ).toBe(true)
+    expect(Verdict.isFalse(Policy.checkConsistent(PolicyWithDeadRules, ContradictoryStatus))).toBe(
+      true,
+    )
+    expect(Verdict.isFalse(Policy.checkConsistent(PolicyWithDeadRules, ViolatesRowInvariant))).toBe(
+      true,
+    )
 
     // Z3 confirms Reachable is satisfiable and dead rules are unsatisfiable
     expect(
       Verdict.isTrue(
-        await Effect.runPromise(Prove.policyConsistent(PolicyWithDeadRules, 'Reachable')),
+        await Effect.runPromise(Prove.policyConsistent(PolicyWithDeadRules, Reachable)),
       ),
     ).toBe(true)
     expect(
       Verdict.isFalse(
-        await Effect.runPromise(Prove.policyConsistent(PolicyWithDeadRules, 'ContradictoryStatus')),
+        await Effect.runPromise(Prove.policyConsistent(PolicyWithDeadRules, ContradictoryStatus)),
       ),
     ).toBe(true)
   }, 30_000)
@@ -305,16 +322,55 @@ describe('metakit/policy (consistency, non-disclosure, opaque principal soundnes
       }),
     })
 
+    const { AdminRead, AdminUpdate, PublicRead } = OpaquePolicy.rules
     // AdminUpdate => AdminRead holds unconditionally even though isAdmin is opaque!
-    const holds = await Effect.runPromise(
-      Prove.policyImplies(OpaquePolicy, 'AdminUpdate', 'AdminRead'),
-    )
+    const holds = await Effect.runPromise(Prove.policyImplies(OpaquePolicy, AdminUpdate, AdminRead))
     expect(Verdict.isTrue(holds)).toBe(true)
 
     // PublicRead => AdminRead depends on opaque isAdmin: MUST return Unknown (never bogus False!)
     const undecided = await Effect.runPromise(
-      Prove.policyImplies(OpaquePolicy, 'PublicRead', 'AdminRead'),
+      Prove.policyImplies(OpaquePolicy, PublicRead, AdminRead),
     )
     expect(Verdict.isUnknown(undecided)).toBe(true)
   }, 30_000)
+})
+
+describe('a policy names its rules', () => {
+  const make = () =>
+    Policy.make({
+      row: Document,
+      principal: Principal,
+      rules: ({ row, principal }) => {
+        const owner = Eq.is(row.ownerId, principal.userId)
+        return { Update: owner, Delete: owner }
+      },
+    })
+  const doc = { id: 'd1', ownerId: 'u1', balance: 100, status: 'open' as const }
+  const env = { row: doc, principal: { userId: 'u1', role: 'owner' as const } }
+
+  it('gives one rule under two keys two rules, each with its own name', () => {
+    const policy = make()
+    expect(policy.rules.Update.name).toBe('Update')
+    expect(policy.rules.Delete.name).toBe('Delete')
+    expect(policy.rules.Update).not.toBe(policy.rules.Delete)
+    expect(Policy.allow(policy, policy.rules.Delete, env)).toBe(true)
+  })
+
+  it('refuses a rule of another policy in every taker, though its name is one of this policy', async () => {
+    const policy = make()
+    const other = make().rules.Update
+    const refused = 'the rule named "Update" is not a member of this definition'
+    expect(() => Policy.allow(policy, other, env)).toThrow(`Policy.allow: ${refused}`)
+    expect(() => Policy.can(policy, other, { principal: env.principal })).toThrow(
+      `Policy.can: ${refused}`,
+    )
+    expect(() => Policy.checkConsistent(policy, other)).toThrow(
+      `Policy.checkConsistent: ${refused}`,
+    )
+    expect(() => Policy.checkImplication(policy, policy.rules.Update, other)).toThrow(
+      `Policy.checkImplication: ${refused}`,
+    )
+    expect(() => Prove.policyConsistent(policy, other)).toThrow(refused)
+    expect(() => Prove.policyImplies(policy, other, policy.rules.Update)).toThrow(refused)
+  })
 })

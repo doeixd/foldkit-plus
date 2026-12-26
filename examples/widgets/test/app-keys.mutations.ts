@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: view,
-        find: "on: [Keys.chord('ArrowDown')],",
-        replace: "on: [Keys.chord('F2')],",
+        find: "on: [Behaviors.Keys.chord('ArrowDown')],",
+        replace: "on: [Behaviors.Keys.chord('F2')],",
       },
     ],
     tests: unit,
@@ -72,8 +72,8 @@ export default [
     edits: [
       {
         file: view,
-        find: "on: [Keys.chord('ArrowDown')],",
-        replace: "on: [Keys.chord('F2')],",
+        find: "on: [Behaviors.Keys.chord('ArrowDown')],",
+        replace: "on: [Behaviors.Keys.chord('F2')],",
       },
     ],
     tests: browser,

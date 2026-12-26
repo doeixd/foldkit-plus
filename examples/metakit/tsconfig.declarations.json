@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": ".tsbuild-declarations" },
+  "include": ["test/exportComposed*.ts"],
+  "references": [{ "path": "../../packages/metakit/tsconfig.build.json" }]
+}

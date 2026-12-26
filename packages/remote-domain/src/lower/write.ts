@@ -366,6 +366,7 @@ export const write = <
       ),
     )
   chainOver(storeOf(entity.name, {}).store)
+  const readable = GuardServer.filter(entity, config.policy)
 
   const remembered = (
     operations: ReadonlyArray<Decided>,
@@ -415,6 +416,12 @@ export const write = <
               operation: Option.none(),
               now: DateTime.toEpochMillis(ctx.now),
               read: () => Effect.succeedNone,
+              // The View holds the whole row: a caller is shown what the guard does not hide.
+              serves: (_, fields) => fields,
+              shows: (_, fields) =>
+                Effect.map(readable(principal, fields), ({ hides }) =>
+                  fields.filter(field => !hides.includes(field)),
+                ),
             })
             .pipe(Effect.map(() => decodeRow(held.row())))
         }).pipe(

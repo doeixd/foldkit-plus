@@ -7,6 +7,31 @@ const file = '../src/sse.ts'
 
 export default [
   {
+    name: 'a lone CR does not end a field',
+    edits: [{ file, find: 'text.split(/\\r\\n?|\\n/)', replace: 'text.split(/\\r\\n|\\n/)' }],
+    tests,
+  },
+  {
+    name: 'a lone CR does not end a frame',
+    edits: [{ file, find: '\\r\\n|\\r(?!\\n)|\\n', replace: '\\r\\n|\\n' }],
+    tests,
+  },
+  {
+    name: 'one CRLF counts as a blank line',
+    edits: [{ file, find: '\\r(?!\\n)', replace: '\\r' }],
+    tests,
+  },
+  {
+    name: 'a malformed refusal passes as an ordinary failure',
+    edits: [{ file, find: "onExcessProperty: 'error'", replace: "onExcessProperty: 'ignore'" }],
+    tests,
+  },
+  {
+    name: 'a refusal is treated as retryable',
+    edits: [{ file, find: "if ('refused' in said)", replace: 'if (false)' }],
+    tests,
+  },
+  {
     name: 'live opens as a read',
     edits: [
       {
@@ -26,8 +51,6 @@ export default [
     name: 'data lines join without their newline',
     edits: [{ file, find: "frame.data.join('\\n')", replace: "frame.data.join('')" }],
     tests,
-    survives:
-      'every multi-data split of one JSON payload is whitespace-tolerant: where the newline join parses, the empty join parses to the same value (a newline inside a string or number token is invalid either way)',
   },
   {
     name: 'the request is never abortable',
@@ -41,7 +64,13 @@ export default [
   },
   {
     name: 'an error frame drops its incident',
-    edits: [{ file, find: '{ message, ...incidentOf(said) }', replace: '{ message }' }],
+    edits: [
+      {
+        file,
+        find: 'new RemoteLiveError(said)',
+        replace: 'new RemoteLiveError({ message: said.message })',
+      },
+    ],
     tests,
   },
   {

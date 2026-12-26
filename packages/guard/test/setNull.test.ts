@@ -25,6 +25,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 postgres()
@@ -90,7 +91,7 @@ const domainOf = (by: 'row' | 'link') => {
     // `may` tells the page what each doc's rules allow, so it can refuse a delete where it is made.
     Guards.may,
   )
-  const Policy = G.implement({})
+  const Policy = GuardPolicy.implement(G, {})
   const bindOn = ({ folders, docs }: Tables) =>
     bind(
       { Folder, Doc },

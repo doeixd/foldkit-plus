@@ -20,11 +20,11 @@ guarded writes.
 ## Install
 
 ```bash
-pnpm add foldkit-remote-drizzle drizzle-orm effect
+pnpm add foldkit-remote-drizzle drizzle-orm effect @doeixd/metakit
 ```
 
-`effect` and `drizzle-orm` are peer dependencies, so the adapter reads the
-tables you define with your own Drizzle; `foldkit-entity`, `foldkit-remote`,
+`effect`, `@doeixd/metakit` and `drizzle-orm` are peer dependencies, so the
+adapter reads the tables you define with your own Drizzle; `foldkit-entity`, `foldkit-remote`,
 and `foldkit-remote-server` come with the package.
 
 ### SQLite and Postgres
@@ -192,6 +192,15 @@ const User = entity('User', users, {
 })
 ```
 
+`fields` says what the table's columns are read as. What a declared write may
+store is the Entity's to say: `writer` holds each field, named in `fields` or
+not, to the Schema of the Entity the write is declared on. So a Schema you give
+here for a field of such an Entity must be the Entity's own, or
+`RemoteServer.write` throws where the write is served, naming the field. Take
+it from the Entity (`Entity.fields(Item, 'id', 'name')`), share one constant
+between the two, or leave the field out. The same rule built twice is two
+Schemas.
+
 Relation/computed fields are derived on top of that map.
 
 Definition-time checks reject ambiguous bindings such as a relation/computed
@@ -214,17 +223,18 @@ infers, metadata other packages attach, and **a query body**. Only a
 `foldkit-remote`'s own `Entity.make` has, for the same reason.
 
 <!-- docs-check standalone
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 const users = sqliteTable('users', { id: text('id').primaryKey(), name: text('name').notNull() })
 const posts = sqliteTable('posts', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   authorId: text('author_id').notNull(),
 })
-const postFans = sqliteTable('post_fans', {
-  postId: text('post_id').notNull(),
-  userId: text('user_id').notNull(),
-})
+const postFans = sqliteTable(
+  'post_fans',
+  { postId: text('post_id').notNull(), userId: text('user_id').notNull() },
+  table => [primaryKey({ columns: [table.postId, table.userId] })],
+)
 -->
 
 ```ts
@@ -260,7 +270,7 @@ source(Db.Post) // an ordinary binding
 | --- | --- |
 | Field | same-named column, or `fields: { name: posts.title }` |
 | `one` relation | `{ field }`: foreign key on the owner's table |
-| `many` relation | `{ foreignKey, localKey? }` on target, or `{ through, localColumn, foreignColumn }` |
+| `many` relation | `{ foreignKey, localKey? }` on target, or `{ through, localColumn, foreignColumn, assumeUnique? }` (the two columns unique together) |
 | `Derived.count(Other.relations.pointer)` | counted on the pointing table by `{ field }` |
 | `Derived.exists(Other.relations.pointer, { viewer })` | checked on the pointing table by both `{ field }` columns |
 | `Derived.make` | `{ relation, where? }` for a count, or `{ supplied: true }` |
@@ -393,6 +403,10 @@ rule on one would leave three open. Every one applies it:
 | as the children of a relation | not listed, not counted by a derived count, and not a gap in a page |
 | as the target of a `one` ref | the ref reads `null`, so it does not say the row exists |
 | through a query | not in any page; an id cursor on a hidden row does not resolve |
+| as the target of a link a query's body reads | the link is null to every operator, as the ref reads: `Expr.isNull(Note.relations.team)` lists a note whose team is hidden, and `Expr.eq` finds none by it |
+
+A write's `when`, an invariant and a Read rule are the server's own decisions, so
+they ask a link as it is stored.
 
 - A required `one` whose target can be hidden will read `null` for a principal
   who may not see it, which its schema refuses. Make such a relation
@@ -540,9 +554,18 @@ of issuing one query per parent. The wire value remains normalized refs:
 Post:p1.comments = ["Comment:c1", "Comment:c2"]
 ```
 
+A list tells its reader which rows point at the owner, and a count (a
+[computed field](#computed-fields), `Derived.count`, `Derived.exists`) how many
+or whether any do, even where that reader is not shown the link on those rows:
+leave the member out of the owner's `authorize`, or give it a Read rule in
+`foldkit-guard`, to hide it.
+
 Collection relations may also declare:
 
-- `orderBy` — defaults to target id;
+- `orderBy` — defaults to target id. The order tells how the rows compare by each
+  member it reads, so `RemoteServer.make` refuses one no source serves, and a
+  reader who may not read one is not shown the relation. Where that is meant, name
+  it where you serve the owner: `source(Db.Post, { discloses: [comments.createdAt] })`;
 - `where` — a static filter, such as excluding soft-deleted rows.
 
 ### Many-to-many
@@ -550,13 +573,14 @@ Collection relations may also declare:
 Use a through table when the relation is many-to-many:
 
 <!-- docs-check standalone
-import { pgTable, text } from 'drizzle-orm/pg-core'
+import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core'
 const posts = pgTable('posts', { id: text('id').primaryKey(), title: text('title').notNull() })
 const tags = pgTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-const postTags = pgTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = pgTable(
+  'post_tags',
+  { postId: text('post_id').notNull(), tagId: text('tag_id').notNull() },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 -->
 
 ```ts
@@ -577,6 +601,13 @@ const Post = entity('Post', posts, {
 
 The Source joins through the link table to the target, drops dangling through
 rows, and emits target refs.
+
+The table links two rows at most once: declare a primary key or a unique index
+over its two columns (`primaryKey({ columns: [table.postId, table.tagId] })`),
+or a relation through it is refused where it is declared, here and in `bind`. A
+pair linked twice would list the tag twice, and a page's cursor would stand at
+either place. If the database holds such an index that the Drizzle table does
+not declare, say so with `assumeUnique: true`.
 
 ### Principal-scoped collection policy
 
@@ -640,7 +671,8 @@ Give the writer the same column and every update it lands moves the revision
 on by one in its statement (once, beside `revisionTrigger` or an `expect` of
 it) and sends it with the answer. A client whose pending increment landed
 right after the row it read then takes the answer without reading the row
-again.
+again. A declared update that names the revision itself, as a value, an amount or
+a computed value, is refused where it is served.
 
 <!-- docs-check standalone
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -978,17 +1010,31 @@ values, so "load more" carries on after the last row read was deleted, stopped
 matching, or moved, from where the page ended. A cursor is client input, and
 is refused unless it holds exactly one key value (text, a number, a boolean,
 null, or a tagged date, bigint, or `Infinity`, `-Infinity` or `NaN`, which JSON
-would write as null) for each term of the order it pages. A cursor
-from before keys is a row id, still read by re-reading that row's keys; one
-whose row is gone fails rather than restarting at page one. Such an id may
-itself begin `k:`, so a cursor that reads as keyed is first looked up as an
-id, and a row holding it is the row it names. A page whose keys JSON cannot
-carry ends on a cursor naming its row's id (`k:{"id":...}`), never a bare id.
+would write as null) for each term of the order it pages. A page whose keys
+JSON cannot carry ends on a cursor naming its row's id (`k:{"id":...}`), and the
+next page reads that row's keys as they are then; one whose row is gone fails
+rather than restarting at page one. Ask for the next page with the
+cursor the last one ended on, `after: page.end.cursor`. A bare id is refused:
+any text may be a row's id, that of another reader's cursor too. A relation's cursor is likewise
+the whole key of its last ref (`Comment:c1`), never the id alone.
 
 A key cursor carries those values to the client as they are stored. Ordering
 already tells a reader how rows compare by a field; the cursor tells them the
-value at each page's end. Do not offer an order (`Order.chosen`) by a field
-some reader may not read.
+value at each page's end. So an order by a field the source does not serve is
+refused when the server is made, and one by a field this reader may not read is
+`Forbidden` ([what an order or a filter
+tells](https://github.com/doeixd/foldkit-plus/blob/main/packages/remote-server/README.md#what-an-order-or-a-filter-tells)).
+That holds for an `orderBy` given here too, by the field each column is bound
+to; a column no field is bound to is served by none.
+
+To order by such a member all the same, name it, as a member or a column:
+`query(Cheapest, { entity: Db.Part, discloses: [Part.fields.cost] })`. Its
+readers then learn the order and no value: the page ends on a cursor that names
+its row, and a cursor that holds values is refused. A page ordered by SQL of
+your own (`sql`…``) ends on such a cursor too. It is held to the columns you
+interpolate (`sql`abs(${parts.margin})``). A column you spell out in the SQL's
+text is not seen, so nothing checks what it tells: interpolate every column you
+order by, and name in `discloses` each one your readers are not shown.
 
 Client-supplied windows are bounded: the default page size is `20`, the default
 maximum is `100`, and malformed combinations such as `after + before` or
@@ -1220,8 +1266,9 @@ the revision, so it holds of the row the write changes, on SQLite and Postgres
 alike. When nothing was written, the row read back says why: gone, moved on
 (a conflict), or else not holding the precondition (unmet). A row that already
 holds every value the write sets is the retry of one that landed, and answers as
-written. An increment is `column = column + amount` in the same statement, and
-its sum is in the answer. Over a column that holds integers (SQLite `integer`;
+written. An increment adds the amount to the column in the same statement, by the
+sum `Expr.add` makes: one past the safe integer range (±(2^53 − 1)) writes nothing
+and is the server's error, as it is in memory. The sum is in the answer. Over a column that holds integers (SQLite `integer`;
 Postgres `integer`, `smallint`, `bigint` read as a number) its amount must be
 `Schema.Int`, whatever the field is declared as: Postgres refuses a fraction
 there and SQLite would store it, so the writer refuses the write where it is
@@ -1246,10 +1293,13 @@ it expects one; a row already gone is gone.
 deleted one through a relation declared `Relation.one(Post, { onDelete:
 'cascade' })` is removed too, and so on from it (a reply's replies, the likes
 of each), by the writer itself in the transaction that deletes, or on D1 in
-the same `batch`: first what each removal will take, then the rest, leaves
-first, each only while the row named is still there and holds its revision,
-`when` and guard, then the row itself, so a delete that missed removes
-nothing. It holds on a store without foreign keys (sql.js, a
+the same `batch`. What each removal will take is read first. Then the delete is
+judged once, over the rows as they were: the row named is there and holds its
+revision, `when` and guard. Then the rest go, leaves first, and the row itself. A
+delete that missed is undone whole, on D1 by failing its batch. Rows that point at
+each other in a circle, or at themselves, each go once and are named once. A
+delete is answered as done only where the store reports removing the rows it read:
+if a row was linked meanwhile, or a trigger kept one, it is undone and refused. It holds on a store without foreign keys (sql.js, a
 connection without `pragma foreign_keys = on`). The writer answers what it
 removed that the principal may see (`visible`) as `DeleteOutcome.Deleted({
 cascaded })`, which `RemoteServer.write` names as deleted, re-reading what each
@@ -1278,8 +1328,10 @@ where the writer is made: restrict the root, or cascade those pointers too.
 **A delete clears the links the domain says point nowhere after.** A row
 pointing at the deleted one through `Relation.one(Folder, { optional: true,
 onDelete: 'setNull' })` stays, with its link set to null, in the transaction
-(or D1 batch) that deletes, and only while the row named is still there and
-holds what the delete asks, so a delete that missed clears nothing. The
+(or D1 batch) that deletes, once the delete is judged, so a delete that missed
+clears nothing, and a `when` that reads such a link reads it as it was. A row
+the same delete removes, the row named among them, is not cleared or held to the
+rules of a clear. The
 writer answers the cleared rows the principal could see before the clear
 (their `visible` may read the link) as `DeleteOutcome.Deleted({ cleared })`, and `RemoteServer.write` reads them
 again for the answer, so a page holding one sees its link gone. `delete`
@@ -1320,16 +1372,32 @@ references the target's id (`on delete cascade`, `restrict` or
 against it), or with `isolation: 'serializable'`, where the link's write
 reads the row the delete removes, so one of the two is refused.
 
+`writer(binding, { isolation: 'serializable' })` runs each write in a
+serializable transaction it opens itself, whatever level your database is set
+to. Its driver must have transactions: `neon-http`, `xata-http` and `pg-proxy`
+have none, and a write through one fails, saying so. On Neon use
+`drizzle-orm/neon-serverless`, or leave the option out and declare the foreign
+key. Postgres rolls
+such a transaction back when another ran beside it in a way no order explains
+(SQLSTATE `40001`), or to end a deadlock; nothing is stored, and the writer
+runs the write again, up to eight times, before it fails as a database error.
+Only the writer's own statements run again, with your binding's `visible` and a
+parent lock's `onWrite`, never the handler or anything else you run around the
+write. What Postgres does not roll back happens each time: a sequence moves on,
+and a trigger that calls out of the database calls again.
+Inside a transaction you opened (`databaseLayer(tx)`) it writes in yours, and
+fails if yours runs at a lower level, naming both: open it with
+`{ isolationLevel: 'serializable' }`. There running it again is yours to do;
+`isSerializationFailure(error)` says whether an error, or its cause, asks for it.
+
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's
-`GuardServer.writer` hands them over), and judges it in the statement that
-deletes the row named, over every row the cascade would take through a
+`GuardServer.writer` hands them over), and judges it before anything is
+written, over every row the cascade would take through a
 relation that holds rows to their own rule (`authorizedBy: 'child'`, the
 default): `not exists` a row that does not hold it. A rule unknown for a row
 (a null it compares) refuses it. Refused, the row stays, so nothing after it
-goes, and the writer fails `Forbidden`, naming the Entity, never the row; on
-D1 the same statement sits in the same batch, so the decision is read before
-anything is written. A row reached only through `authorizedBy: 'parent'` is
+goes, and the writer fails `Forbidden`, naming the Entity, never the row. A row reached only through `authorizedBy: 'parent'` is
 not judged, and a requirement for an Entity the delete takes nothing of under
 its own rule is refused as its caller's mistake. A writer given none judges
 nothing: without a guard there is no rule.
@@ -1346,10 +1414,11 @@ asked.)
 
 ### Invariants: the row a write leaves
 
-An Entity's invariants (`Entity.invariant`, kept on the binding by `bind`) are
-judged over the row a write would leave, in the statement that writes it. Each
+The invariants of the Entity a write is declared on (`Entity.invariant`) are
+judged, whether `bind` or `entity` made the binding, over the row a write would
+leave, in the statement that writes it. Each
 is compiled into the update's `WHERE` with the fields the write sets read as
-their new values, each incremented field as its column moved by the amount and
+their new values, typed as their columns are, each incremented field as its column moved by the amount and
 each computed one as its computation; every other field is its column. So `quantity = 3` against `reserved <= quantity`
 is `… where id = ? and reserved <= 3`, and a `reserved` another writer raised
 after the client read the row is judged too. A row whose invariant comes to SQL's
@@ -1366,9 +1435,16 @@ breaking an invariant. A row already holding what the write sets is answered as
 written, as the retry of a write that landed finds it: writing it again changes
 nothing, so it is judged as a row and not as a change. A write that repairs a
 row already invalid is judged by the row it leaves, so it lands. An invariant the database cannot compile is
-refused when the writer is made, not at the first write. A table-only binding
-(`entity`) has no Entity, so no invariants; a handler's writes, and raw SQL, are
-not judged by the writer.
+refused where the write is served, not at the first request, and through `bind`
+already where the writer is made. A handler's writes, and raw SQL, are not
+judged by the writer.
+
+A link and a field stored in one column (`author` beside `authorId`) are one
+value: whichever the write names, the rules of both are judged. A write that
+gives them two values is refused, naming the field (a link the input leaves out
+points at nothing, which is a value), and one that moves or
+computes either beside the other is refused where it is served.
+The revision an update moves on by one is judged as it will be stored, too.
 
 An invariant that reads the row before too (a transition invariant, `before.status`)
 is judged the same way over the change an update makes: the row before is the
@@ -1494,10 +1570,65 @@ transaction that writes the row, and answers a retry of that operation from the
 record instead of writing again. So an increment of an integer needs no
 `expect`: two made from one read both land, and a lost answer's retry is not
 written again. A computed assignment `field := op(field, amount)`, its amount
-reading no field, lands without one too when both of the binding's tables record
-`op`'s commutativity and associativity as tested over every value (`Operators.withEvidence`,
-`DrizzleOperators.withEvidence`, from `Conformance.laws` and `Conformance.lawsBy`
-over `compileCall`); any other needs `expect`. It is
+reading no field, lands without one too when both of the binding's tables
+implement `op` and the writer's `rewritePolicy` applies its `commutative` and
+`associative` claims. `RewritePolicy.verified` applies the claims
+`Conformance.claims` tested of the memory table the binding runs, and of no other:
+
+<!-- docs-check standalone
+import { sql } from 'drizzle-orm'
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { Schema } from 'effect'
+import { Entity, Expr as EntityExpr, Operators } from 'foldkit-entity'
+import { DrizzleOperators, bind, writer } from 'foldkit-remote-drizzle'
+const Part = Entity.define('Part', Schema.Struct({ id: Schema.String, score: Schema.Int }))
+const larger = EntityExpr.operator('acme.larger', {
+  input: [Schema.Int, Schema.Int],
+  output: Schema.Int,
+  claims: { commutative: true, associative: true },
+})
+const memory = Operators.memory(
+  Operators.implement(larger, (left, right) => (left > right ? left : right)),
+)
+const Db = bind(
+  { Part },
+  {
+    Part: {
+      table: sqliteTable('parts', { id: text('id').primaryKey(), score: integer('score').notNull() }),
+    },
+  },
+  {
+    operators: {
+      memory,
+      sql: DrizzleOperators.make(
+        DrizzleOperators.implement(larger, ({ args: [left, right] }) => sql`max(${left}, ${right})`),
+      ),
+    },
+  },
+)
+const ledger = {
+  table: sqliteTable('write_ledger', {
+    scope: text('scope').notNull(),
+    operation: text('operation').notNull(),
+    target: text('target').notNull(),
+    answer: text('answer').notNull(),
+    at: integer('at').notNull(),
+    request: text('request'),
+  }),
+  scope: (principal: string) => principal,
+}
+-->
+```ts
+import { Expr } from '@doeixd/metakit'
+import { Conformance } from 'foldkit-entity/conformance'
+
+const report = Conformance.claims(larger, memory) // report.failures says why a claim broke
+writer(Db.Part, { ledger, rewritePolicy: Expr.RewritePolicy.verified(report.evidence) })
+```
+
+`RewritePolicy.trusted` applies the claims as declared. Neither tests the SQL
+implementation: compare the two with `Conformance.operator` over `compileCall`.
+Any other computed assignment needs `expect`. It is
 answered, as every write is, with the row as it now is, read back under its
 reader's rules: a later write's values, and none it may no longer see.
 
@@ -1893,9 +2024,9 @@ The adapter tells a caller only about the request the caller itself sent, with
 | --- | --- |
 | a query window with `after` and `before`, or `first` and `last` | `A query window cannot combine after with before, or first with last` |
 | a query cursor whose row is gone, or hidden from the caller | `The query cursor no longer resolves to a row` |
-| a query cursor of another order, or one this server did not make | `The query cursor is not one this server minted for this order` |
+| a query cursor of another order, or one this server did not make | `The query cursor is not one this server minted for this order: send the cursor a page of it gave …` |
 | a relation window's cursor with more than one parent | `Relation "<field>" cursor needs a single parent` |
-| a relation window's cursor whose row is gone, or hidden from the caller | `Relation "<field>" cursor no longer resolves` |
+| a relation window's cursor whose row is gone, hidden from the caller, or not in this parent's relation | `Relation "<field>" cursor no longer resolves` |
 | an operation id reused with a different mutation, keys, or input | `Operation "<id>" cannot be sent again with another mutation, keys or input…` |
 
 The full operation-id error ends with `: a retry sends the same ones`. A declared refusal (`Taken`, `Conflict`, `Unmet`, `Invalid`, `Referenced`) is
@@ -1947,6 +2078,28 @@ membership, `LIKE … ESCAPE`, `COLLATE "C"` search, keyset queries with
 `test/d1.test.ts` proves the core paths against a miniflare binding, which
 rejects what production D1 rejects; `databaseLayer(drizzle(env.DB))` is the
 only wiring.
+
+D1 binds at most 100 parameters in a statement. A read sends the rows it asks
+for as one, however many they are, so a page may be longer than that. What
+bounds it is the size of that one value: D1 in Miniflare took a list of 2.1 MB
+and refused one of 5 MB (`SQLITE_TOOBIG`). A list of `blob` keys, or of numbers
+that are not finite, still binds a parameter for each. In a statement of your
+own, `among(column, values)` is that condition, in place of Drizzle's
+`inArray`:
+
+<!-- docs-check standalone
+import { drizzle } from 'drizzle-orm/node-sqlite'
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+const posts = sqliteTable('posts', { id: text('id').primaryKey(), title: text('title').notNull() })
+const db = drizzle(':memory:')
+declare const ids: ReadonlyArray<string>
+-->
+
+```ts
+import { among } from 'foldkit-remote-drizzle'
+
+const found = db.select().from(posts).where(among(posts.id, ids))
+```
 
 Declared writes run there too: a revision, a precondition, an increment and an
 invariant are one statement, as everywhere. A [ledger](#a-ledger-a-retry-is-never-applied-twice)

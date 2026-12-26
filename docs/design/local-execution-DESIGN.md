@@ -406,8 +406,8 @@ rather than a blanket widening of every read.
 
 `assemble` returns wire values and `Data.query` decodes them at read time, so
 the store holds **encoded** values. A `QueryRef`'s input is the **decoded**
-domain value, and a body's literals are written in domain terms
-(`Expr.eq(Post.fields.published, true)`).
+domain value. A body's literals are written encoded, as rows are stored, and a
+decoded one is a type error, with a refusal by name behind it (`de2b5b19b`).
 
 Comparing a decoded input against an encoded row is a correctness bug that
 typechecks. `Expr.input` and `FieldExpr` both carry their schema, so the

@@ -1,10 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Ord, Path, Transition, Verdict } from 'metakit'
-import { CalendarDay, Decimal, Domain, Money, OrderedEnum } from 'metakit/domain'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { CalendarDay, Decimal, Domain, Money, OrderedEnum } from '@doeixd/metakit/domain'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Usd = Money.make('USD')
 const OrderStatus = OrderedEnum.make(['draft', 'pending', 'paid', 'refunded'] as const)
@@ -16,8 +17,8 @@ const Wallet = Schema.Struct({
 }).pipe(
   Expr.refine($ =>
     Expr.all(
-      Money.gte($.balance, Money.minor('USD', 0)),
-      Money.gte($.reserved, Money.minor('USD', 0)),
+      Money.gte($.balance, Money.minor(Usd, 0)),
+      Money.gte($.reserved, Money.minor(Usd, 0)),
       Money.lte($.reserved, $.balance),
     ),
   ),
@@ -26,7 +27,7 @@ const Wallet = Schema.Struct({
 const DebitWallet = Transition.make({
   state: Wallet,
   input: Schema.Struct({
-    amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0)))),
+    amount: Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0)))),
   }),
   when: ({ state, input }) => Money.lte(input.amount, Money.sub(state.balance, state.reserved)),
   apply: ({ state, input }) => [
@@ -46,7 +47,7 @@ let db: PGlite
 beforeAll(async () => {
   db = new PGlite()
   const check = Sql.toCheck(Booking)
-  if (Result.isFailure(check)) throw new Error(check.failure.reason)
+  if (Result.isFailure(check)) throw new Error(check.failure.message)
   await db.exec(`
     CREATE TABLE "bookings" (
       "id" TEXT PRIMARY KEY,
@@ -65,12 +66,12 @@ afterAll(async () => {
 describe('metakit/domain', () => {
   it('Money: proves Wallet debit in Tier 3 Zone without Z3 and exposes domain metadata', () => {
     expect(Domain.domainOf(Usd)).toEqual(Option.some({ kind: 'money', currency: 'USD', scale: 2 }))
-    const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor('USD', 0))))
+    const PositiveUsd = Usd.pipe(Expr.refine($ => Money.gt($, Money.minor(Usd, 0))))
     expect(Domain.domainOf(PositiveUsd)).toEqual(
       Option.some({ kind: 'money', currency: 'USD', scale: 2 }),
     )
-    expect(Money.format(Money.minor('USD', 1250), 'USD', { scale: 2 })).toBe('12.50 USD')
-    expect(() => Money.minor('USD', 12.5)).toThrow(/integer/)
+    expect(Money.format(Usd, Money.minor(Usd, 1250))).toBe('12.50 USD')
+    expect(() => Money.minor(Usd, 12.5)).toThrow(/integer/)
     expect(() => Money.make('USD', { scale: -1 })).toThrow(/scale/)
     expect(() => Money.make('')).toThrow(/currency/)
 

@@ -1,0 +1,278 @@
+/**
+ * Loading a definition the page already trusts (`Interpreter.load`): a
+ * transition's bundle and the records its step reads, made into a
+ * `Transition` with the operators the caller gives and none other. It
+ * imports no module of Effect's Schema and no table of every operator, so a
+ * page that loads and steps holds the step, the evaluator and the operators
+ * it named.
+ */
+import { Data, Option, Result } from 'effect'
+import { refName } from './artifactOpRef.js'
+import type { ArtifactEntry } from './artifactSchema.js'
+import type { PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
+import {
+  entryOf,
+  MalformedDefinition,
+  refusingMalformed,
+  type DefinitionPlace,
+} from './malformed.js'
+import { listedChecks, listedForms, listedOwners } from './listedChecks.js'
+import { absenceHold, keepsOf } from './loadedStages.js'
+import * as Node from './node.js'
+import { scalar } from './nodeTree.js'
+import { wrap } from './ops/core.js'
+import { isLiteralPrefix } from './pathSegments.js'
+import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
+import { produced } from './transitionRecorded.js'
+import type { WrittenCheck, WrittenOrTested } from './writtenCheck.js'
+
+/**
+ * A transition as a page loads it: its bundle (`docs/bundles.md`), what its
+ * step checks of its input and supplied values, and the check of each Schema
+ * its `State` and `Written` stages keep, at its place, the state's at the
+ * root first. `Artifact.encodeLoadable` writes one at build time,
+ * where `accepts` and `keeps` are plain data the build writes into a module,
+ * and which JSON text gives back unchanged;
+ * `Artifact.decodeLoadable` makes one from a bundle received from elsewhere,
+ * after every check `decodeBundle` makes, with `accepts` and `keeps` read from
+ * the receiver's own Schemas. Nothing else should make one: `load` believes it.
+ */
+export interface Loadable<State = unknown, Input = unknown, Emit = unknown, Supplied = unknown> {
+  readonly bundle: PortableTransitionBundle
+  readonly accepts: {
+    readonly input: ReadonlyArray<WrittenOrTested>
+    readonly supplied: ReadonlyArray<WrittenOrTested>
+  }
+  readonly keeps: ReadonlyArray<{
+    readonly at: ReadonlyArray<string>
+    readonly check: WrittenCheck
+  }>
+  readonly _types?: (state: State, input: Input, supplied: Supplied) => Emit
+}
+
+/**
+ * The definition does not say what its step must check of `of`: no state check
+ * (`keeps` is empty or no list), or no list of checks of the input or the supplied values,
+ * as in a definition an older version wrote.
+ */
+export class MissingAdmission extends Data.TaggedError('MissingAdmission')<{
+  readonly of: 'state' | 'input' | 'supplied'
+}> {
+  override get message(): string {
+    return this.of === 'state'
+      ? 'the definition carries no state check (keeps is empty, or no list of checks), so its step cannot admit a state'
+      : `the definition carries no list of checks at accepts.${this.of}, so its step cannot tell which values to admit; write it again with this version's Artifact.encodeLoadable`
+  }
+}
+
+/** The definition calls `op` (an operator id, or `id@version`), which `load` was not given. */
+export class MissingOperator extends Data.TaggedError('MissingOperator')<{
+  readonly op: string
+}> {
+  override get message(): string {
+    return `the definition calls ${this.op}, which this load was not given`
+  }
+}
+
+const nameOf = (op: Node.AnyOp): string => (Node.isForeign(op) ? Node.foreignName(op) : op.id)
+
+const requirements: Readonly<Record<WriteRequirement['_tag'], true>> = {
+  Present: true,
+  Variant: true,
+  KeepsTag: true,
+}
+
+/** What a write requires of the state, as the bundle states it, back in the form the step reads. */
+const variantOf = (
+  target: ReadonlyArray<string>,
+  given: ReadonlyArray<WriteRequirement>,
+  at: DefinitionPlace,
+): VariantWrite => {
+  // Copied, then asked: one left out for its tag would be a check the step never makes.
+  const requires = given.map((each, index) => {
+    const copy = { ...each }
+    entryOf(requirements, copy._tag, 'requirement of a write', [...at, index, '_tag'])
+    return copy
+  })
+  // A requirement's slot is `['state', ...at, tag]`, where the write's target is under `at`; `Present` the step refuses by itself.
+  const place = (slot: ReadonlyArray<string>) => {
+    const inner = slot.slice(1, -1)
+    if (
+      slot.length < 2 ||
+      slot[0] !== 'state' ||
+      inner.length >= target.length ||
+      !isLiteralPrefix(inner, target)
+    )
+      throw new MalformedDefinition({
+        at,
+        detail:
+          'a requirement of a tag the write is not beside: write the definition again with Artifact.encodeLoadable',
+      })
+    return Object.freeze({ at: Object.freeze(inner), tag: slot.at(-1)! })
+  }
+  const variants = requires.filter(
+    (each): each is Extract<WriteRequirement, { readonly _tag: 'Variant' }> =>
+      each._tag === 'Variant',
+  )
+  const [kept, second] = requires.filter(each => each._tag === 'KeepsTag')
+  // A write is of one place, so it is of one tag: a second would be a check the step never makes.
+  if (second !== undefined)
+    throw new MalformedDefinition({
+      at,
+      detail:
+        'a write that keeps two tags: write the definition again with Artifact.encodeLoadable',
+    })
+  return {
+    checks: Object.freeze(
+      variants.map(each =>
+        Object.freeze({
+          ...place(each.slot),
+          field: target[each.slot.length - 2]!,
+          allowed: Object.freeze([...each.allowed]),
+        }),
+      ),
+    ),
+    tagWrite: Option.map(Option.fromUndefinedOr(kept), each => place(each.slot)),
+  }
+}
+
+type Builders = {
+  readonly [Tag in ArtifactEntry['_tag']]: (
+    entry: Extract<ArtifactEntry, { readonly _tag: Tag }>,
+    at: (index: number) => Node.Node,
+    operator: (name: string) => Result.Result<Node.AnyOp, MissingOperator>,
+    index: number,
+  ) => Result.Result<Node.Node, MissingOperator>
+}
+
+const builders: Builders = {
+  Lit: ({ value }, _at, _operator, index) => {
+    // Every bundle profile admits only scalar literals, even though artifacts can hold records.
+    if (value !== null && typeof value === 'object')
+      throw new MalformedDefinition({
+        at: ['bundle', 'nodes', index, 'value'],
+        detail: 'a bundle literal must be a scalar',
+      })
+    return Result.succeed(scalar(value))
+  },
+  // A trusted step reads a path by its segments and the forms the bundle carries; no Schema is needed.
+  Path: ({ segments, forms }, _at, _operator, index) =>
+    Result.succeed(
+      Node.Path({
+        segments,
+        ast: Option.none(),
+        forms: listedForms(forms, segments.length + 1, ['bundle', 'nodes', index, 'forms']),
+      }),
+    ),
+  Call: ({ op, args }, at, operator, index) =>
+    Result.map(operator(refName(op, ['bundle', 'nodes', index, 'op'])), found =>
+      Node.Call({ op: found, args: args.map(at) }),
+    ),
+  If: ({ cond, then: t, otherwise }, at) =>
+    Result.succeed(Node.If({ cond: at(cond), then: at(t), otherwise: at(otherwise) })),
+  Match: ({ on, cases, otherwise }, at) =>
+    Result.succeed(
+      Node.Match({
+        on: at(on),
+        cases: cases.map(([label, index]) => [label, at(index)] as const),
+        otherwise: Option.map(Option.fromUndefinedOr(otherwise), at),
+      }),
+    ),
+  // No bundle holds a fold, and no operator given here is one.
+  Rows: ({ fold }) => Result.fail(new MissingOperator({ op: `the fold ${fold}` })),
+}
+
+/**
+ * The `Transition` of `definition`, its calls bound to `operators` (core
+ * operators' descriptors such as `Num.addOp`, or foreign operations'),
+ * `MissingAdmission` where `definition.keeps` is empty or no list, or `accepts` holds no
+ * list of checks of the input or the supplied values, `MissingOperator`
+ * naming the first operator its table calls that `operators` lacks, and
+ * `MalformedDefinition`, naming the place, for a list or record literal, a path that leaves out
+ * how a position is read, or a node, check, rule or record of a write tagged as none
+ * this version knows, such as one a newer version wrote. Nothing else is
+ * decoded and no Schema is read: the definition's records (each write's
+ * `absence`, `accepts`, and `keeps`) are believed, which is right for one this
+ * build wrote and wrong for anything received; decode those with
+ * `Artifact.decodeLoadable` first. One whose `absence` is of another form than its place holds
+ * loads, and its step refuses that `null` as `Invalid`. Step the result with `Transition.step`,
+ * which reads `input` and `supplied` once under `accepts`, checks the start
+ * and the next state by the kept checks, and refuses a `null` each write's
+ * place holds no absence for, as it does for the transition the definition
+ * came from. Given live Schemas with `Transition.assemble`, the step refuses
+ * what either Schema refuses, the live one or the one the definition was
+ * written from, and "not a value of its Schema" may mean the latter.
+ */
+export const load = <State, Input, Emit, Supplied>(
+  definition: Loadable<State, Input, Emit, Supplied>,
+  operators: ReadonlyArray<Node.AnyOp>,
+): Result.Result<
+  Transition<State, Input, Emit, Supplied>,
+  MissingOperator | MissingAdmission | MalformedDefinition
+> =>
+  refusingMalformed(
+    (): Result.Result<
+      Transition<State, Input, Emit, Supplied>,
+      MissingOperator | MissingAdmission
+    > => {
+      const kept = Option.getOrElse(listedOwners(definition.keeps), () => [])
+      if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))
+      // A definition kept as JSON may have no such part, whatever its type says.
+      const rawAccepts: Partial<typeof definition.accepts> | undefined = definition.accepts
+      const input = listedChecks(rawAccepts?.input, ['accepts', 'input'])
+      if (Option.isNone(input)) return Result.fail(new MissingAdmission({ of: 'input' }))
+      const supplied = listedChecks(rawAccepts?.supplied, ['accepts', 'supplied'])
+      if (Option.isNone(supplied)) return Result.fail(new MissingAdmission({ of: 'supplied' }))
+      const accepts: Accepts = Object.freeze({ input: input.value, supplied: supplied.value })
+      const given = new Map(operators.map(op => [nameOf(op), op] as const))
+      const operator = (name: string) =>
+        Option.match(Option.fromUndefinedOr(given.get(name)), {
+          onNone: () => Result.fail(new MissingOperator({ op: name })),
+          onSome: Result.succeed,
+        })
+      const { bundle } = definition
+      const live: Array<Node.Node> = []
+      const at = (index: number) => live[index]!
+      for (const entry of bundle.nodes) {
+        const tagAt = ['bundle', 'nodes', live.length, '_tag']
+        // cast: `builders` holds one builder per tag, each taking its own variant.
+        const build = entryOf(builders, entry._tag, 'entry of the table of nodes', tagAt) as (
+          entry: ArtifactEntry,
+          at: (index: number) => Node.Node,
+          operator: (name: string) => Result.Result<Node.AnyOp, MissingOperator>,
+          index: number,
+        ) => Result.Result<Node.Node, MissingOperator>
+        const node = build(entry, at, operator, live.length)
+        if (Result.isFailure(node)) return Result.fail(node.failure)
+        live.push(node.success)
+      }
+      const writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>> =
+        bundle.writes.map((write, index) => ({
+          _tag: 'WriteEquation',
+          target: write.target,
+          value: wrap(at(write.value)),
+          variant: Result.succeed(
+            variantOf(write.target, write.requires ?? [], ['bundle', 'writes', index, 'requires']),
+          ),
+          optionHold: absenceHold(write.absence, ['bundle', 'writes', index, 'absence']),
+        }))
+      return Result.succeed(
+        produced<State, Input, Emit, Supplied>({
+          stateSchema: Option.none(),
+          carried: [],
+          keeps: keepsOf(accepts, kept),
+          inputSchema: Option.none(),
+          suppliedSchema: Option.none(),
+          accepts,
+          when: wrap(at(bundle.when)),
+          writes,
+          emits: bundle.emits.map(emit => ({
+            tag: emit.tag,
+            when: Option.map(Option.fromUndefinedOr(emit.when), at),
+            fields: emit.fields.map(([name, index]) => [name, at(index)] as const),
+          })),
+          ensures: Option.none(),
+        }),
+      )
+    },
+  )

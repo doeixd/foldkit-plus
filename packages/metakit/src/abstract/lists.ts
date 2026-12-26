@@ -9,7 +9,9 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arr.js'
-import { isFiniteNumber, present } from '../ops/kind.js'
+import { countFold } from '../ops/folds.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber } from '../schemaAdmits.js'
 import { addOp } from '../ops/num.js'
 
 const countOf = (list: Node.Node): Node.Node => Node.Call({ op: countOp, args: [list] })
@@ -34,7 +36,7 @@ export interface CountBounds {
 
 /** The bounds `node` keeps against another count, where it is a count the checker relates. */
 export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
-  if (Node.$is('Rows')(node) && node.fold === 'count') {
+  if (Node.$is('Rows')(node) && node.fold.id === 'count') {
     return Node.RowsOver.$match(node.over, {
       List: ({ list }) =>
         Option.some({ base: countOf(list), below: -Infinity, above: 0, kind: 'passing' as const }),
@@ -48,28 +50,30 @@ export const countBounds = (node: Node.Node): Option.Option<CountBounds> => {
   const appendsTo =
     Node.$is('Call')(otherwise) &&
     otherwise.op.id === 'arr.append' &&
-    Node.key(otherwise.args[0]!) === Node.key(then)
+    Node.sameTerm(otherwise.args[0]!, then)
   return appendsTo
     ? Option.some({ base: countOf(then), below: 0, above: 1, kind: 'inserted' as const })
     : Option.none()
 }
 
 /** The count of a list a transition's written value makes, in terms the checker relates. */
-export const countOfWritten = (list: Node.Node): Node.Node => {
-  if (Node.$is('Call')(list) && list.op.id === 'arr.append') {
+export const countOfWritten = (list: Node.Node, written?: ReadonlySet<string>): Node.Node => {
+  const isWritten = written?.has(Node.termKey(list)) === true
+  if (isWritten && Node.$is('Call')(list) && list.op.id === 'arr.append') {
     return Node.Call({ op: addOp, args: [countOf(list.args[0]!), Node.Lit({ value: 1 })] })
   }
   // An insert's count keeps its `If`, which `countBounds` relates to the list's count.
   if (Node.$is('Rows')(list) && Node.RowsOver.$is('List')(list.over)) {
     // A patch is written only where it is not refused, and changes no element's place.
-    if (list.fold === 'patch') return countOf(list.over.list)
-    if (list.fold === 'keep') {
+    if (isWritten && list.fold.id === 'patch') return countOf(list.over.list)
+    if (list.fold.id === 'keep') {
       return Node.Rows({
-        fold: 'count',
+        fold: countFold,
         over: list.over,
         where: list.where,
         value: Option.none(),
         set: [],
+        binder: list.binder,
       })
     }
   }
@@ -79,7 +83,7 @@ export const countOfWritten = (list: Node.Node): Node.Node => {
 const isBool = (node: Node.Node): boolean => {
   if (Node.$is('Lit')(node)) return typeof node.value === 'boolean'
   if (Node.$is('Path')(node)) {
-    return Option.exists(node.ast, ast => present(ast).every(SchemaAST.isBoolean))
+    return Option.exists(node.ast, ast => membersDroppingChecks(ast).every(SchemaAST.isBoolean))
   }
   return Node.$is('Call')(node) && node.op.returns === 'boolean' && refusesNothing(node)
 }
@@ -92,7 +96,9 @@ const isFiniteOrBool = (node: Node.Node): boolean => {
     )
   if (Node.$is('Path')(node)) {
     return Option.exists(node.ast, ast =>
-      present(ast).every(member => SchemaAST.isBoolean(member) || isFiniteNumber(member)),
+      membersDroppingChecks(ast).every(
+        member => SchemaAST.isBoolean(member) || isFiniteNumber(member),
+      ),
     )
   }
   return Node.$is('Call')(node) && node.op.returns === 'boolean' && refusesNothing(node)
@@ -115,7 +121,6 @@ export const refusesNothing = (node: Node.Node): boolean => {
     case 'bool.not':
       return node.args.every(isBool)
     case 'eq.is':
-    case 'eq.isNot':
     case 'eq.equals':
       return node.args.every(isFiniteOrBool)
     default:

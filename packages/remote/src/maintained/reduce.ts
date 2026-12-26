@@ -1,38 +1,51 @@
 /**
  * Custom `reduce` fold kind for `foldkit-remote/maintained` (Phase 4 Part B, Bout 4.20).
  *
- * Folds a `metakit/operation` commutative monoid (`commutative`, `associative`,
- * `identity`) over maintained rows. When the operation also declares an
- * `invertible` inverse that is present in `implementations`, deletes and
- * replacements update in O(1); otherwise deletes mark dirty and rescan on read.
+ * Folds a `@doeixd/metakit/operation` commutative monoid (`commutative`, `associative`,
+ * `identity`) over maintained rows. Where `rewritePolicy` applies its
+ * `commutative` and `associative` claims to the implementation given, an
+ * insert combines in O(1); where it also applies `invertible` and the inverse
+ * is present in `implementations`, deletes and replacements do too. Any change
+ * a claim does not cover marks the value dirty, and a read folds the rows
+ * again from the identity. With no policy every change does.
  */
 import { Option } from 'effect'
-import { Node } from 'metakit'
-import { applyForeign, type AnyOperation, type OperationImplementations } from 'metakit/operation'
+import { Node, type Expr } from '@doeixd/metakit'
+import { applyForeign, checkReaderOptions, reduceProperties } from '@doeixd/metakit/build'
+import type { Top as OperationTop, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Keeper } from './deltas.js'
 
 export interface ReduceDefinition<Row, V> {
   readonly _tag: 'Reduce'
-  readonly op: AnyOperation
+  readonly op: OperationTop
   readonly pick: (row: Row) => V | null | undefined
   readonly implementations: OperationImplementations
+  readonly rewritePolicy: Expr.ForeignRewritePolicy | undefined
 }
 
-const opTag = (op: AnyOperation): string => `${op.descriptor.id}@${op.descriptor.version}`
+/** What `reduce` reads the operation's claims under: `Expr.RewritePolicy.verified(evidence)` or `trusted`. */
+export interface ReduceOptions {
+  readonly rewritePolicy?: Expr.ForeignRewritePolicy
+}
 
-const hasImpl = (implementations: OperationImplementations, key: string): boolean =>
-  Object.hasOwn(implementations, key) && implementations[key] !== undefined
+const opTag = (op: OperationTop): string => `${op.descriptor.id}@${op.descriptor.version}`
 
 /**
- * Define a maintained fold over a custom `metakit/operation` commutative monoid.
+ * Define a maintained fold over a custom `@doeixd/metakit/operation` commutative monoid.
  * Refuses at definition time if `op` does not claim `commutative: true`,
- * `associative: true`, and an `identity`.
+ * `associative: true`, and an `identity`, and a table or policy MetaKit did
+ * not make.
  */
 export const reduce = <Row, V>(
-  op: AnyOperation,
+  op: OperationTop,
   pick: (row: Row) => V | null | undefined,
   implementations: OperationImplementations,
+  options?: ReduceOptions,
 ): ReduceDefinition<Row, V> => {
+  const table = checkReaderOptions({ implementations }, 'implementations')
+  if (!table.ok) throw table.refusal
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   if (op.descriptor.args.length !== 2) {
     throw new Error(
       `[metakit] Arr.reduce: "${opTag(op)}" takes ${op.descriptor.args.length} arguments, but reduce requires a binary operation.`,
@@ -50,17 +63,23 @@ export const reduce = <Row, V>(
     )
   }
   const tag = opTag(op)
-  if (!hasImpl(implementations, tag)) {
+  if (table.implementations?.[tag] === undefined) {
     throw new Error(
       `[metakit] evaluate: no implementation of "${tag}" was given; pass Operation.implementations(…, Operation.implement(op, …)) to this reader.`,
     )
   }
-  return { _tag: 'Reduce', op, pick, implementations }
+  return Object.freeze({
+    _tag: 'Reduce',
+    op,
+    pick,
+    implementations: table.implementations,
+    rewritePolicy: asked.rewritePolicy,
+  })
 }
 
 /** Create an incremental `Keeper` for a `ReduceDefinition`. */
 export const reduceKeeper = <Row, V>(definition: ReduceDefinition<Row, V>): Keeper<Row, V> => {
-  const { op, pick, implementations } = definition
+  const { op, pick, implementations, rewritePolicy } = definition
   const identity = op.descriptor.claims.identity!.value as V
   const forwardOp: Node.ForeignOp = op.descriptor
   const applyChecked = (targetOp: Node.ForeignOp, a: V, b: V): V => {
@@ -70,13 +89,18 @@ export const reduceKeeper = <Row, V>(definition: ReduceDefinition<Row, V>): Keep
   }
   const combine = (a: V, b: V): V => applyChecked(forwardOp, a, b)
 
-  const inverseRef = op.descriptor.claims.invertible?.inverse
+  // What the claims let a change do without a rescan, under the policy given.
+  const properties = reduceProperties(forwardOp, { foreign: implementations, rewritePolicy })
+  const reorders = properties.commutative !== undefined && properties.associative !== undefined
+
+  const inverseRef =
+    properties.invertible === undefined ? undefined : forwardOp.claims.invertible?.inverse
   const inverseOp: Node.ForeignOp | undefined =
     inverseRef === undefined
       ? undefined
       : inverseRef === 'self'
         ? forwardOp
-        : hasImpl(implementations, `${inverseRef.id}@${inverseRef.version}`)
+        : implementations[`${inverseRef.id}@${inverseRef.version}`] !== undefined
           ? inverseRef
           : undefined
   const inverse =
@@ -135,6 +159,11 @@ export const reduceKeeper = <Row, V>(definition: ReduceDefinition<Row, V>): Keep
 
   return {
     step: ({ before, after }) => {
+      // A change folded in where it arrives, not where the rows hold it, needs the order not to matter.
+      if (!reorders) {
+        dirty = true
+        return
+      }
       if (Option.isNone(before)) {
         if (Option.isSome(after)) add(after.value)
       } else if (Option.isSome(after)) {

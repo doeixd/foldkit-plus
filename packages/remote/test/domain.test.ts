@@ -552,6 +552,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -563,6 +564,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -574,6 +576,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -643,6 +646,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -700,6 +704,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -712,6 +717,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [{ entity: 'Project', id: 'p1', fields: ['name'] }],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1574,6 +1580,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1629,6 +1636,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1656,6 +1664,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1797,6 +1806,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })

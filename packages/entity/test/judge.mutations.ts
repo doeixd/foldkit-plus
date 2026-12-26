@@ -32,7 +32,7 @@ export default [
   },
   {
     name: 'an exists is false where pointing rows may be missing',
-    edits: [{ file: lowerEnv, find: 'whole: Option.isNone(missing),', replace: 'whole: true,' }],
+    edits: [{ file: lowerEnv, find: 'Option.isNone(missing),', replace: 'true,' }],
     tests: judge,
   },
   {
@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '    if (verdicts.some(Verdict.isFalse)) return Verdict.False()',
+        find: '  if (verdicts.some(Verdict.isFalse)) return Verdict.False()',
         replace:
-          '    if (verdicts.some(each => Verdict.isFalse(each) && Option.isNone(each.witness))) return Verdict.False()',
+          '  if (verdicts.some(each => Verdict.isFalse(each) && Option.isNone(each.witness))) return Verdict.False()',
       },
     ],
     tests: judge,
@@ -85,8 +85,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '    return options.serverOnly === undefined',
-        replace: '    return true',
+        find: '  return options.serverOnly === undefined',
+        replace: '  return true',
       },
     ],
     tests: judge,
@@ -188,7 +188,7 @@ export default [
     edits: [
       {
         file: dependencies,
-        find: '          inner.inputs.forEach(key => found.inputs.add(key))',
+        find: '          inner.inputs.forEach((asts, key) => addInput(found, key, asts))',
         replace: '',
       },
     ],

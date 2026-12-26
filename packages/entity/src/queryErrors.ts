@@ -3,12 +3,16 @@
  * gave, an operator the table lacks, a context or rows the run was not given.
  */
 import { Option } from 'effect'
-import type { Node } from 'metakit'
+import type { Node } from '@doeixd/metakit'
 import type { OperatorDescriptor } from './expr/operator.js'
 import { missingName, noOperators, type OperatorTable } from './expr/table.js'
 import { show } from './expr/show.js'
 import type { NowExpr, ViewerExpr } from './context.js'
 
+/**
+ * A plain `Error`, not a `Schema.TaggedError`: evaluation throws it synchronously
+ * and the run catches it nearby, so the Effect channel never carries it.
+ */
 export class QueryEvaluateError extends Error {
   /** What metakit's evaluator refused, when it is what refused the run. */
   readonly refusal: Option.Option<Node.Refusal>

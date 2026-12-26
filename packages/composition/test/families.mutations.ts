@@ -4,7 +4,7 @@
  * test fails for every one.
  */
 const tests = ['packages/composition/test/families.test.ts']
-const file = '../src/surface/index.ts'
+const file = '../src/surface/core.ts'
 
 export default [
   {

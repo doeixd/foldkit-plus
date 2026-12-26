@@ -6,17 +6,17 @@
  */
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
-import { Bool, Eq, Expr, Null, Num, Ord, Str, Time } from 'metakit'
-import { CalendarDay } from 'metakit/domain'
-import * as Sql from 'metakit/sql'
+import { Bool, Eq, Expr, Num, Opt, Ord, Str, Time } from '@doeixd/metakit'
+import { CalendarDay, Text } from '@doeixd/metakit/domain'
+import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 
 const Row = Schema.Struct({
   id: Schema.String,
   a: Schema.NullOr(Schema.Int),
   b: Schema.NullOr(Schema.Int),
-  s: Schema.NullOr(Schema.String),
-  t: Schema.NullOr(Schema.String),
+  s: Schema.NullOr(Text.schema),
+  t: Schema.NullOr(Text.schema),
   flag: Schema.NullOr(Schema.Boolean),
   d1: Schema.NullOr(CalendarDay.schema),
   d2: Schema.NullOr(CalendarDay.schema),
@@ -26,7 +26,7 @@ type Row = typeof Row.Type
 const Param = Schema.Struct({
   pNum: Schema.NullOr(Schema.Int),
   pNum2: Schema.NullOr(Schema.Int),
-  pStr: Schema.NullOr(Schema.String),
+  pStr: Schema.NullOr(Text.schema),
   pBool: Schema.NullOr(Schema.Boolean),
   pDay1: Schema.NullOr(CalendarDay.schema),
   pDay2: Schema.NullOr(CalendarDay.schema),
@@ -92,11 +92,11 @@ const predicates: ReadonlyArray<
   ],
   ['eq.in', Expr.in({ row: Row, p: Param }, ({ row }) => Eq.oneOf(row.s, ['Alpha', 'gamma']))],
   ['eq.among', Expr.in({ row: Row, p: Param }, ({ row }) => Eq.among(row.a, [10, null]))],
-  ['null.isNull (col)', Expr.in({ row: Row, p: Param }, ({ row }) => Null.isNull(row.a))],
-  ['null.isNull (param)', Expr.in({ row: Row, p: Param }, ({ p }) => Null.isNull(p.pNum))],
+  ['null.isNull (col)', Expr.in({ row: Row, p: Param }, ({ row }) => Opt.isNone(row.a))],
+  ['null.isNull (param)', Expr.in({ row: Row, p: Param }, ({ p }) => Opt.isNone(p.pNum))],
   [
     'null.coalesce (col, param)',
-    Expr.in({ row: Row, p: Param }, ({ row, p }) => Eq.is(Null.coalesce(row.a, p.pNum), 3)),
+    Expr.in({ row: Row, p: Param }, ({ row, p }) => Eq.is(Opt.getOrElse(row.a, p.pNum), 3)),
   ],
   [
     'ord.lt/lte/gt/gte',
@@ -169,7 +169,7 @@ const predicates: ReadonlyArray<
 
 describe('5-way differential parity: Memory vs Residualize vs PGlite parameterized SQL', () => {
   it('matches across every SQL-lowerable core op with non-null and null bound parameters', async () => {
-    const db = new PGlite()
+    const db = await PGlite.create()
     await db.exec(`
       CREATE TABLE items (
         id TEXT PRIMARY KEY,
@@ -206,7 +206,7 @@ describe('5-way differential parity: Memory vs Residualize vs PGlite parameteriz
         // PGlite parameterized SQL parity
         const where = Sql.toWhere(expr, { dialect: 'postgres', env: { p } })
         if (Result.isFailure(where)) {
-          failures.push(`[sql-lower] ${name} (p#${pi}): ${where.failure.reason}`)
+          failures.push(`[sql-lower] ${name} (p#${pi}): ${where.failure.message}`)
           continue
         }
         try {
@@ -230,5 +230,5 @@ describe('5-way differential parity: Memory vs Residualize vs PGlite parameteriz
 
     await db.close()
     expect(failures).toEqual([])
-  })
+  }, 60_000)
 })

@@ -98,8 +98,8 @@ export default [
   ),
   edit(
     'an entity name and an id can share a key',
-    '../../remote/src/store.ts',
-    "`${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:${id}`",
-    '`${entity}:${id}`',
+    '../../remote/src/storeKey.ts',
+    "`${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:`",
+    '`${entity}:`',
   ),
 ]

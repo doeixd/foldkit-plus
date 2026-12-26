@@ -5,7 +5,7 @@
 import { Match, Option, Result, Schema } from 'effect'
 import { Write as DomainWrite, type AnyWrite, type ExprContext } from 'foldkit-entity'
 import type { HeldRow, MemoryOperators } from 'foldkit-entity'
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 import { Can, CanRefusal, type CapabilityChecks, type CapabilityRequest } from './can.js'
 import { forbiddenByWrite, judgedByWrite, metByWrite, unheldByWrite } from './mutation.js'
 import { holderOf } from './held.js'
@@ -47,7 +47,11 @@ export const canOf = (
   if (own(input, write.id.key) === undefined) return Can.undecided([`${write.id.key} is not given`])
   const operators = tableOf(given)
   const entity = write.input.entity
-  const { id } = DomainWrite.bind(write, input as never)
+  const invalid = (rule: string, message: string, path: ReadonlyArray<string>): Can =>
+    Verdict.False(Option.some(CanRefusal.Invalid({ entity: entity.name, rule, message, path })))
+  const named = DomainWrite.rowId(write, input as never)
+  if (Result.isFailure(named)) return invalid('input', named.failure.message, [named.failure.field])
+  const id = named.success
   // An insert finds no row; any other write needs the one it changes.
   const found = Match.valueTags(write, {
     Insert: () => Option.some(Option.none<HeldRow>()),
@@ -59,7 +63,7 @@ export const canOf = (
   const forbidden = forbiddenByWrite(write, input, undefined, store)
   if (Option.isSome(forbidden))
     return Verdict.False(Option.some(CanRefusal.Forbidden(forbidden.value)))
-  const unheld = unheldByWrite(write, input, undefined, store)
+  const unheld = unheldByWrite(write, input, store)
   const reasons: Array<string> =
     unheld.length === 0
       ? []
@@ -68,19 +72,20 @@ export const canOf = (
     // An input the schema cannot encode is one the server refuses too.
     const encoded = encodedGiven(write, input)
     if (Result.isFailure(encoded))
-      return Verdict.False(
-        Option.some(
-          CanRefusal.Invalid({
-            entity: entity.name,
-            rule: 'input',
-            message: `${encoded.failure.key}: ${encoded.failure.message}`,
-            path: [encoded.failure.key],
-          }),
-        ),
-      )
+      return invalid('input', `${encoded.failure.key}: ${encoded.failure.message}`, [
+        encoded.failure.key,
+      ])
     const met = metByWrite(write, row.value, encoded.success, context, store, operators)
     if (Verdict.isFalse(met)) return Verdict.False(Option.some(CanRefusal.Unmet({})))
     if (Verdict.isUnknown(met)) reasons.push(met.reason)
+  }
+  const bound = DomainWrite.bind(write, input as never)
+  if (Result.isFailure(bound)) {
+    const { key, field, message } = bound.failure
+    // A computed member reads a key by its schema, so one not given yet fails as a wrong one would.
+    return own(input, key) === undefined
+      ? Can.undecided([...reasons, `${key} is not given`])
+      : invalid('input', message, [field])
   }
   const judged = judgedByWrite(write, input, undefined, context, store, operators)
   if (Option.isSome(judged)) {

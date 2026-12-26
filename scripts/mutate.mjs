@@ -11,7 +11,9 @@
  * pass. Each mutation is applied in memory by `mutation-plugin.mjs`, which
  * every test run loads, never to the file, so a crash leaves nothing mutated.
  *
- * A mutation is killed when a test fails with the same tests collected,
+ * A mutation is killed when a test fails with the same tests collected, or
+ * when the run does not finish in ten times the clean run (at least two
+ * minutes): Vitest cannot time out code that loops without yielding,
  * survived when every test passes, invalid when the run broke otherwise (a
  * module that no longer loads, a different collection), and not applied
  * when no module it edits was loaded. Anything but killed fails the run,
@@ -25,6 +27,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
+import { namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 // One directory per run, so two runs at once do not read each other's reports.
@@ -44,6 +48,7 @@ const load = async path => {
   const absolute = resolve(path)
   const problems = []
   const { default: mutations } = await import(pathToFileURL(absolute).href)
+  const text = textOf(absolute)
   if (!Array.isArray(mutations) || mutations.length === 0) {
     return { mutations: [], problems: [`${path} exports no mutations`] }
   }
@@ -81,6 +86,10 @@ const load = async path => {
         problems.push(`${where}: ${file} does not exist`)
         return []
       }
+      if (!namesAny([file])(text))
+        problems.push(
+          `${where}: spell ${file} whole, or the gate cannot tell that a change to it reaches this spec`,
+        )
       const source = readFileSync(target, 'utf8')
       const count = source.split(find).length - 1
       if (count === 0)
@@ -115,6 +124,9 @@ const everySpec = () => {
   )
 }
 
+// A URL, so a space in the path does not split the option.
+const childHook = pathToFileURL(join(root, 'scripts', 'mutation-child.mjs')).href
+
 const vitestBin = join(root, 'node_modules', 'vitest', 'vitest.mjs')
 
 /** Narrow Vitest to the project(s) matching `tests` so unit mutations never boot Chromium. */
@@ -135,10 +147,11 @@ const projectsFor = tests => {
  * cache: Vitest 5 keeps transformed modules on disk, keyed without the edits,
  * so a run would reuse another's transform and never call the plugin.
  */
-const run = (tests, env) => {
+const run = (tests, env, timeout) => {
   mkdirSync(work, { recursive: true })
   const report = join(work, 'report.json')
   rmSync(report, { force: true })
+  const started = Date.now()
   const result = spawnSync(
     process.execPath,
     [
@@ -150,11 +163,23 @@ const run = (tests, env) => {
       '--reporter=json',
       `--outputFile=${report}`,
     ],
-    { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' },
+    {
+      cwd: root,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+      timeout,
+      killSignal: 'SIGKILL',
+      // A run that loops forever can print without end; keep the report, not the output.
+      maxBuffer: 64 * 1024 * 1024,
+    },
   )
   const json = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : undefined
   const cases = json?.testResults.flatMap(suite => suite.assertionResults) ?? []
   return {
+    // Vitest's own test timeout cannot interrupt a loop that never yields, so a
+    // mutation that makes the code under test loop forever is stopped here.
+    timedOut: result.error?.code === 'ETIMEDOUT',
+    duration: Date.now() - started,
     status: result.status,
     output: `${result.stdout}${result.stderr}`,
     collected: new Set(cases.map(test => test.fullName)),
@@ -167,6 +192,8 @@ const sameSet = (a, b) => a.size === b.size && [...a].every(item => b.has(item))
 /** What a mutated run says of the mutation, against the run without it. */
 const outcomeOf = (edits, applied, result, baseline) => {
   if (applied.size < edits.length) return 'not applied'
+  // The code under test never returned: a test that waits for it can only fail.
+  if (result.timedOut) return 'killed'
   // A different collection is a module that broke, not a test that caught it.
   if (!sameSet(result.collected, baseline.collected)) return 'invalid'
   if (result.failed.length > 0) return 'killed'
@@ -174,7 +201,9 @@ const outcomeOf = (edits, applied, result, baseline) => {
 }
 
 /** Why the line says what it says: which test killed it, or why it may survive. */
-const reasonOf = ({ mutation, outcome, failed }) => {
+const reasonOf = ({ mutation, outcome, failed, timedOut }) => {
+  if (outcome === 'killed' && timedOut)
+    return 'by a timeout: the mutated code never returned, so the tests could not pass'
   if (outcome === 'killed')
     return `by ${failed[0]}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}`
   if (outcome === 'survived' && mutation.survives !== undefined)
@@ -182,13 +211,13 @@ const reasonOf = ({ mutation, outcome, failed }) => {
   return ''
 }
 
-const args = process.argv.slice(2)
-// Repeatable, never a comma list: mutation names contain commas.
-const only = args.flatMap((arg, index) => (arg === '--only' ? [args[index + 1]] : []))
-if (only.some(name => name === undefined || name.startsWith('--')))
-  fail('--only needs a mutation name')
-const checkOnly = args.includes('--check')
-const named = args.filter((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--only')
+// `--only` is repeatable, never a comma list: mutation names contain commas.
+const { flags, names: named } = takeArguments('pnpm mutate', args =>
+  readFlags(args, { only: 'values', check: 'switch' }),
+)
+const { only = [], check: checkOnly = false } = flags
+if (checkOnly && only.length > 0)
+  fail('--check reads every mutation of a spec and --only picks some: pass one or the other')
 
 // `--check`: every anchor and test of every spec (or of those named), and no
 // test run, so a spec whose code moved under it says so before anyone needs it.
@@ -228,21 +257,32 @@ for (const tests of new Set(mutations.map(m => JSON.stringify(m.tests)))) {
 const results = mutations.map(mutation => {
   const marker = join(work, 'applied.txt')
   rmSync(marker, { force: true })
-  const result = run(mutation.tests, {
-    FOLDKIT_MUTATION: JSON.stringify(mutation.edits),
-    FOLDKIT_MUTATION_MARKER: marker,
-  })
+  const baseline = baselines.get(JSON.stringify(mutation.tests))
+  // Generous, so a loaded machine is not read as a hang: ten times the clean
+  // run, and never under two minutes.
+  const timeout = Math.max(120_000, baseline.duration * 10)
+  const result = run(
+    mutation.tests,
+    {
+      FOLDKIT_MUTATION: JSON.stringify(mutation.edits),
+      FOLDKIT_MUTATION_MARKER: marker,
+      NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${childHook}`.trim(),
+    },
+    timeout,
+  )
   const applied = existsSync(marker)
     ? new Set(readFileSync(marker, 'utf8').split('\n').filter(Boolean))
     : new Set()
-  const outcome = outcomeOf(
-    mutation.edits,
-    applied,
-    result,
-    baselines.get(JSON.stringify(mutation.tests)),
-  )
+  const outcome = outcomeOf(mutation.edits, applied, result, baseline)
   const expected = mutation.survives === undefined ? outcome === 'killed' : outcome === 'survived'
-  return { mutation, outcome, expected, failed: result.failed, output: result.output }
+  return {
+    mutation,
+    outcome,
+    expected,
+    failed: result.failed,
+    timedOut: result.timedOut,
+    output: result.output,
+  }
 })
 
 for (const result of results) {

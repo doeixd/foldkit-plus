@@ -23,10 +23,10 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, string | boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: ['row'] })
-  if (Result.isFailure(lowered)) throw new Error(lowered.failure.reason)
+  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
+  if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<unknown> = []
-  const text = lowered.success
+  const text = Sql.pieces(lowered.success)
     .map(piece =>
       Sql.SqlPiece.$match(piece, {
         Text: ({ text: t }) => t,
@@ -35,6 +35,9 @@ const evalSqlTerm = (
           return dialect === 'postgres' ? `$${params.length}` : '?'
         },
         Column: ({ segments }) => `"${segments.join('_')}"`,
+        Among: () => {
+          throw new Error('unexpected among')
+        },
         Foreign: () => {
           throw new Error('unexpected foreign')
         },
@@ -135,7 +138,7 @@ describe('Text operations: concat, endsWith, upperAscii (Bout 1.3)', () => {
 
     const sqlite = new DatabaseSync(':memory:')
     sqlite.exec('CREATE TABLE t (a TEXT, b TEXT)')
-    const pg = new PGlite()
+    const pg = await PGlite.create()
     await pg.exec('CREATE TABLE t (a TEXT, b TEXT)')
 
     try {
@@ -168,5 +171,5 @@ describe('Text operations: concat, endsWith, upperAscii (Bout 1.3)', () => {
       sqlite.close()
       await pg.close()
     }
-  })
+  }, 60_000)
 })

@@ -22,6 +22,7 @@ import { Match, Option, Schema, type SchemaAST } from 'effect'
 import { OperatorMissingError, truthOver, type Row } from './evaluate.js'
 import { kernelOperators } from './memoryTable.js'
 import type { MemoryOperators } from './operators.js'
+import { Given, given } from './keyValue.js'
 import { put } from './record.js'
 import { linkId, oneRelations } from './rows.js'
 import { dependenciesOf } from './expr/dependencies.js'
@@ -454,24 +455,27 @@ export const judgeInput = (
     if (!Object.hasOwn(value, key)) continue
     // A `one` relation's key holds the id it points at: the row holds that id, or null.
     if (member._tag === 'RelationInput' && member.relation.cardinality === 'one') {
-      const given = value[key]
-      const id = Option.isOption(given) ? Option.getOrUndefined(given) : given
-      if (id === null || typeof id === 'string') put(row, member.relation.key, id)
+      Given.$match(given(value[key]), {
+        Nothing: () => {},
+        Value: ({ value: id }) => {
+          if (id === null || typeof id === 'string') put(row, member.relation.key, id)
+        },
+      })
       continue
     }
     if (member._tag !== 'Field') continue
     const encode = Schema.encodeUnknownOption(
       member.schema as unknown as Schema.Codec<unknown, unknown>,
     )
-    const given = value[key]
-    const held = Option.isOption(given) ? given : Option.fromUndefinedOr(given)
-    // The value as the field holds it: itself for a field typed `Option`, else what it holds.
-    // One the field cannot hold is no row the store would keep, so it decides nothing here.
-    const stored = Option.orElse(encode(given), () => Option.flatMap(held, encode))
-    Option.map(
-      Option.flatMap(held, () => stored),
-      encoded => put(row, member.key, encoded),
-    )
+    Given.$match(given(value[key]), {
+      Nothing: () => {},
+      Value: ({ value: held }) => {
+        // The value as the field holds it: itself for a field typed `Option`, else what it holds.
+        // One the field cannot hold is no row the store would keep, so it decides nothing here.
+        const stored = Option.orElse(encode(value[key]), () => encode(held))
+        Option.map(stored, encoded => put(row, member.key, encoded))
+      },
+    })
   }
   const operators = options.operators ?? kernelOperators
   if (options.over === undefined) return judgeAgainst(invariants, { after: row }, operators)

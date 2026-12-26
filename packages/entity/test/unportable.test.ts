@@ -64,6 +64,18 @@ describe('NaN', () => {
   })
 })
 
+describe('an infinity', () => {
+  it.each([Infinity, -Infinity])('%s, given or written, refuses the run, as SQL does', value => {
+    const given = Expr.input('given', Schema.Number)
+    const asked = from.pipe(Query.where(Expr.lt(Scored.fields.score, given)))
+    const written = from.pipe(Query.where(Expr.lt(Scored.fields.score, value)))
+    const rows = [{ id: 'n1', a: 'x', b: 'y', score: 3 }]
+    expect(evaluate(asked, { given: 4 }, rows)).toHaveLength(1)
+    expect(() => evaluate(asked, { given: value }, rows)).toThrow()
+    expect(() => evaluate(written, {}, rows)).toThrow()
+  })
+})
+
 describe('a where list', () => {
   const row = { id: 'r', a: 'x', b: `y${String.fromCharCode(0)}`, score: 1 }
   const misses = Expr.eq(Scored.fields.a, 'nope')

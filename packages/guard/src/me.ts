@@ -5,15 +5,15 @@
  */
 import { Schema } from 'effect'
 import { Entity } from 'foldkit-entity'
-import { Attaching, type Attach } from './attach.js'
+import { anyone, attach, type Attach } from './attach.js'
 import { May } from './may.js'
 
 /** The one row's id. */
 export const ME = 'me'
 
-const MeFields = Entity.define(
+const MeFields = /* @__PURE__ */ Entity.define(
   'Me',
-  Schema.Struct({
+  /* @__PURE__ */ Schema.Struct({
     id: Schema.String,
     /** Whether the server answered as someone. */
     signedIn: Schema.Boolean,
@@ -46,8 +46,8 @@ export const me = <Name extends string, User>(
   } = {},
 ): MeEntity =>
   MeFields.pipe(
-    Attaching.attach(G, {
-      row: { Read: [Attaching.anyone], Write: [] },
+    attach(G, {
+      row: { Read: [anyone], Write: [] },
       ...(options.interactions === undefined ? {} : { interactions: options.interactions }),
     }),
     May.member,

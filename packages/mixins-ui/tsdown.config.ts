@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 // One output file per source file, each importing its neighbours rather than
 // linking them. Linked, rolldown turns `export * as Recipes` into an object
@@ -14,6 +15,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
+  plugins: [effectByPath()],
   deps: {
     neverBundle: [
       /^\.\.?\//,

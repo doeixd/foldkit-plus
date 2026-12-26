@@ -8,8 +8,8 @@ import { Schema } from 'effect'
 import type { HtmlBuilder } from 'foldkit/html'
 import { defineMessageUnion } from 'foldkit/message'
 import * as Runtime from 'foldkit/runtime'
-import { Num, Path, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Num, Path, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Surface } from '../src/index.js'
 import { Writes } from '../src/writes.js'
@@ -70,11 +70,11 @@ const Right = App.surface('Right', { model: ({ model }) => ({ counter: model.rig
 
 const update = (state: Model, message: Message): { readonly model: Model } => ({
   model: Message.match(message, {
-    Renamed: input => Board.update(state, { _tag: 'Renamed', input })[0],
-    LeftAdded: input => Board.update(state, { _tag: 'LeftAdded', input })[0],
-    LeftLabelled: input => Board.update(state, { _tag: 'LeftLabelled', input })[0],
-    RightAdded: input => Board.update(state, { _tag: 'RightAdded', input })[0],
-    RightLabelled: input => Board.update(state, { _tag: 'RightLabelled', input })[0],
+    Renamed: input => Machine.update(Board, state, { _tag: 'Renamed', input })[0],
+    LeftAdded: input => Machine.update(Board, state, { _tag: 'LeftAdded', input })[0],
+    LeftLabelled: input => Machine.update(Board, state, { _tag: 'LeftLabelled', input })[0],
+    RightAdded: input => Machine.update(Board, state, { _tag: 'RightAdded', input })[0],
+    RightLabelled: input => Machine.update(Board, state, { _tag: 'RightLabelled', input })[0],
   }),
 })
 

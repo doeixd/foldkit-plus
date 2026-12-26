@@ -14,7 +14,31 @@ const edit = (name: string, find: string, replace: string) => ({
   tests,
 })
 
+const schemaTests = ['packages/remote-server/test/memoryWriterSchema.test.ts']
+
 export default [
+  {
+    name: 'a field’s stored Schema refuses nothing',
+    edits: [
+      {
+        file: '../../entity/src/entity.ts',
+        find: 'Object.hasOwn(row, key) && !accepts(row[key]) ? [key] : []',
+        replace: '[]',
+      },
+    ],
+    tests: schemaTests,
+  },
+  {
+    name: 'an update leaves a row a field’s Schema refuses',
+    edits: [
+      {
+        file: writer,
+        find: '            yield* refuseUnstorable(id, change.after, declared)\n',
+        replace: '',
+      },
+    ],
+    tests: schemaTests,
+  },
   edit(
     'a link through an onDelete relation is written whatever row it points at',
     'Option.isSome(relation.onDelete) ? [{ key, target: relation.target().name }] : []',
@@ -40,27 +64,23 @@ export default [
   edit('a delete ignores its when', 'if (!(yield* holds(row, when))) return yield* unmet(id)', ''),
   edit(
     'no invariant is judged',
-    'ensures === undefined ? invariants : [...invariants, ensures],',
+    'ensures === undefined ? invariantsOf(of) : [...invariantsOf(of), ensures],',
     'ensures === undefined ? [] : [ensures],',
   ),
   edit(
     "the write's postcondition is not judged",
-    'ensures === undefined ? invariants : [...invariants, ensures],',
-    'invariants,',
+    'ensures === undefined ? invariantsOf(of) : [...invariantsOf(of), ensures],',
+    'invariantsOf(of),',
   ),
-  edit(
-    'the revision does not move',
-    "typeof revision === 'number' ? revision + 1 : revision",
-    'revision',
-  ),
+  edit('the revision does not move', '...Object.fromEntries(on.map(field => [field, 1])) ', ''),
   edit(
     'amounts and computations read the row after the values set',
-    'Write.apply(\n                before,',
-    'Write.apply(\n                { ...before, ...values },',
+    'Write.apply(before, change,',
+    'Write.apply({ ...before, ...values }, change,',
   ),
   edit(
     'a retry is never recognised',
-    'holdsWritten(row, written)\n            ? answer(row)',
+    'holdsWritten(declared, row, written)\n            ? answer(row)',
     'false\n            ? answer(row)',
   ),
   edit(
@@ -97,12 +117,12 @@ export default [
   edit('the writer declares no revision', '    revision: revisionField,\n', ''),
   edit(
     'an update expecting none leaves the revision where it was',
-    '...(revisionField === undefined ? {} : movedOn(revisionField)),',
-    '',
+    '          ...(revisionField === undefined ? [] : [revisionField]),\n        ].filter(',
+    '        ].filter(',
   ),
   edit(
     'an update does not answer the revision it moved',
-    '...(revisionField === undefined ? [] : [revisionField]),',
+    '              ...(revisionField === undefined ? [] : [revisionField]),\n',
     '',
   ),
   edit(

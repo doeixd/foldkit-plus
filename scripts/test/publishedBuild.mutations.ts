@@ -73,4 +73,20 @@ export default [
     'src/do.ts',
     'src/remote.ts',
   ]),
+  {
+    name: "a Remote Model asks more of metakit than whether a value is Effect's",
+    edits: [
+      {
+        file: '../../packages/remote/src/runtimeJson.ts',
+        find: "import { isEffectOption } from '@doeixd/metakit/build'",
+        replace: "import { isEffectOption, isPlainObject } from '@doeixd/metakit/build'",
+      },
+      {
+        file: '../../packages/remote/src/runtimeJson.ts',
+        find: 'if (isEffectOption(value))',
+        replace: 'if (isEffectOption(value) && !isPlainObject(value))',
+      },
+    ],
+    tests,
+  },
 ]

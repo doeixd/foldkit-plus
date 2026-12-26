@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: 'where: and(eq(targetId, cursorId(shape.cursor)), policyWhere),',
-        replace: 'where: eq(targetId, cursorId(shape.cursor)),',
+        find: 'among(side.parent, parentKeys), ...shown)',
+        replace: 'among(side.parent, parentKeys))',
       },
     ],
     tests,

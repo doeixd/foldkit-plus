@@ -12,10 +12,11 @@ import { Entity, Expr, Held, Relation, Write } from 'foldkit-entity'
 import { Laws } from 'foldkit-entity/laws'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer, type MemoryStore } from 'foldkit-remote-server'
-import { Expr as MetaExpr, Verdict } from 'metakit'
+import { Expr as MetaExpr, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { GuardCheck } from '../src/check.js'
 import { Condition, Guards, type RuleFor } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const NUL = '\u0000'
@@ -62,7 +63,7 @@ const G = Guards.declare(
   }),
   { key: user => user.id, unguarded: 'deny' },
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 const ada = Option.some<User>({ id: 'ada' })
 
 const row = { id: 'i1', ownerId: 'ada', title: 'open', stock: 1, revision: 1, team: 'Team:t1' }
@@ -189,7 +190,7 @@ describe('a principal’s field no reader agrees on', () => {
     }),
     { key: user => user.id, unguarded: 'deny' },
   )
-  const RankedPolicy = Ranked.implement({})
+  const RankedPolicy = GuardPolicy.implement(Ranked, {})
 
   it.each([Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY])(
     'refuses %s, which SQL cannot compile, as memory does',
@@ -274,13 +275,17 @@ describe('the page’s hint', () => {
     return { item: Option.getOrThrow(rows.row(Related.Item, 'i1')), rows }
   }
 
-  it.each(refusing)('says nothing over $what, where the server refuses', ({ guard, values }) => {
-    const condition = conditionOf({ Update: [G.titled, guard] })
-    const ok = held(row)
-    expect(Verdict.isTrue(Condition.judge(condition, ok.item, ok.rows))).toBe(true)
-    const bad = held(values)
-    expect(Verdict.isUnknown(Condition.judge(condition, bad.item, bad.rows))).toBe(true)
-  })
+  it.each(refusing)(
+    'says no over $what, carrying the refusal, as the server refuses',
+    ({ guard, values }) => {
+      const condition = conditionOf({ Update: [G.titled, guard] })
+      const ok = held(row)
+      expect(Verdict.isTrue(Condition.judge(condition, ok.item, ok.rows))).toBe(true)
+      const bad = held(values)
+      const verdict = Condition.judge(condition, bad.item, bad.rows)
+      expect(Verdict.isFalse(verdict) && Option.isSome(verdict.witness)).toBe(true)
+    },
+  )
 
   it('does not take a yes beside a rule over who asks, which may yet be refused', () => {
     // A principal whose id holds a NUL is refused by the server: see above.

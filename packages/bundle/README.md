@@ -20,10 +20,10 @@ The **parent `Model` owns each placement's state**; a `Bundle` describes the tra
 ## Install
 
 ```bash
-pnpm add foldkit-bundle effect foldkit
+pnpm add foldkit-bundle effect foldkit @doeixd/metakit
 ```
 
-`effect` and `foldkit` are peer dependencies.
+`effect`, `foldkit` and `@doeixd/metakit` are peer dependencies. `@doeixd/metakit` holds the expressions and checked updates this package is written in; an application needs one copy of it.
 
 ## A first Bundle: one counter
 

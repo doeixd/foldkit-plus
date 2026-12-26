@@ -17,7 +17,7 @@
  * checked when a source is registered, and the order terms.
  */
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
-import { Match, Option } from 'effect'
+import { Match, Option, Schema } from 'effect'
 import {
   Computation,
   Expr,
@@ -26,6 +26,7 @@ import {
   dependenciesOf,
   lowerAsciiName,
   type AnyEntity,
+  type FieldDependency,
   type Collation,
   type EntityIdentity,
   type Reach,
@@ -39,12 +40,12 @@ import type {
   Predicate,
   Ordering,
 } from 'foldkit-entity'
-import { Node, Str } from 'metakit'
-import { wrap } from 'metakit/build'
+import { Node, Str } from '@doeixd/metakit'
+import { wrap } from '@doeixd/metakit/build'
 import type { OrderTerm } from './cursor.js'
 import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
-import { callOperator, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { callOperator, movedBy, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { bindNode, decided, envFor, readingFor } from './lowering.js'
 import { ownFieldKey } from './nodes.js'
 import { frameOf, toSql } from './render.js'
@@ -54,6 +55,7 @@ import {
   dialectOf,
   linkOf,
   operatorsOf,
+  readAs,
   reachedTable,
   type CompileTarget,
 } from './target.js'
@@ -81,12 +83,40 @@ const predicate = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity: AnyEntity | undefined,
+  inline: boolean,
 ): SQL => {
   const reading = readingFor(node)
   const residual = decided(node.node, reading, target, input, query)
-  return Node.$is('Lit')(residual)
-    ? constant(residual.value, query)
-    : toSql(residual, frameOf(reading, target, entity, query))
+  if (Node.$is('Lit')(residual)) return constant(residual.value, query)
+  const written = (node: Node.Node, at: CompileTarget): SQL =>
+    toSql(node, frameOf(reading, at, entity, query, false, `query "${query}"`, inline))
+  const whole = written(residual, target)
+  const { linkVisible: _, ...stored } = target
+  const indexed = linkEqualities(residual, target, query).map(each => written(each, stored))
+  return indexed.length === 0 ? whole : sql.join([...indexed, whole], sql` and `)
+}
+
+/**
+ * The equalities of a link that `node` cannot hold without, where its reader may
+ * be shown less than is stored: asked of the column too, so an index on it
+ * serves. What the reader is shown is the column's value or null, so these
+ * leave out no row the whole keeps.
+ */
+const linkEqualities = (
+  node: Node.Node,
+  target: CompileTarget,
+  query: string,
+): ReadonlyArray<Node.Node> => {
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return []
+  if (node.op.id === 'bool.and') return node.args.flatMap(arg => linkEqualities(arg, target, query))
+  if (node.op.id !== 'eq.equals' && node.op.id !== 'eq.among') return []
+  const hidden = node.args.some(arg =>
+    Option.exists(
+      ownFieldKey(arg),
+      key => readAs(target, key, query) !== columnFor(target, key, query),
+    ),
+  )
+  return hidden ? [node] : []
 }
 
 /** Whether `expr` is a call that calls an operator: what `compileCall` selects. */
@@ -101,14 +131,32 @@ const callsAnOperator = (expr: AnyExpr): boolean =>
 const ordersByCall = (expr: AnyExpr): boolean =>
   callsAnOperator(expr) && Node.$is('Call')(expr.node) && expr.node.op.returns !== 'boolean'
 
+/** What the write's Entity says `key` holds. */
+const fieldSchema = (of: AnyEntity, key: string, query: string): Schema.Top => {
+  const fields: Readonly<Record<string, { readonly schema: Schema.Constraint }>> = of.fields
+  if (!Object.hasOwn(fields, key))
+    throw new QueryCompileError(`${query} reads "${key}", which is not a field of ${of.name}`)
+  return fields[key]!.schema as Schema.Top
+}
+
+/** A binding's table, and the Entity whose fields a computation reads: it says what each holds. */
+type ComputedTarget = CompileTarget & { readonly of: AnyEntity }
+
+/** A field of the row as its column, under its own Schema: the SQL operand-kind check asks what it holds. */
+const fieldNode = (target: ComputedTarget, key: string, query: string): Node.Node =>
+  Node.Path({
+    segments: ['row', key],
+    ast: Option.some(Schema.toEncoded(fieldSchema(target.of, key, query)).ast),
+  })
+
 /**
  * A computed assignment, as data, as a node: a field its column, a value
  * itself, a call by the operator the binding's tables name (text a collation
  * compares arrives folded, as a call of `lowerAsciiName`).
  */
-const computedNode = (computation: Computation, target: CompileTarget, query: string): Node.Node =>
+const computedNode = (computation: Computation, target: ComputedTarget, query: string): Node.Node =>
   Computation.$match(computation, {
-    Field: ({ key }) => Node.Path({ segments: ['row', key], ast: Option.none() }),
+    Field: ({ key }) => fieldNode(target, key, query),
     Value: ({ value }) => Node.Lit({ value }),
     Call: ({ operator, args }) => {
       if (operator === lowerAsciiName) {
@@ -140,13 +188,41 @@ const computedNode = (computation: Computation, target: CompileTarget, query: st
  */
 export const computationSql = (
   computation: Computation,
-  target: CompileTarget,
+  target: ComputedTarget,
   query: string,
-): SQL => {
-  const node = computedNode(computation, target, query)
+): SQL => writtenSql(computedNode(computation, target, query), target, query)
+
+/** A field moved by an amount as the SQL that writes it: the sum the evaluator makes, refused where it is. */
+export const movedSql = (
+  field: string,
+  amount: number,
+  target: ComputedTarget,
+  query: string,
+): SQL =>
+  writtenSql(movedBy(fieldNode(target, field, query), Node.Lit({ value: amount })), target, query)
+
+const writtenSql = (node: Node.Node, target: ComputedTarget, query: string): SQL => {
   // The foreign operations it calls, which its frame renders by the binding's SQL.
   const reading = readingOf([wrap<EntityEnv, unknown>(node)])
   return toSql(node, frameOf(reading, target, undefined, query, true, query))
+}
+
+/**
+ * Why a computed assignment does not compile for `target`, before any request:
+ * each input a parameter of its own Schema's kind, as in a prepared statement.
+ */
+export const assignmentProblem = (
+  expr: AnyExpr,
+  target: CompileTarget,
+  what: string,
+): Option.Option<string> => {
+  try {
+    toSql(expr.node, frameOf(readingOf([expr]), target, undefined, what, true, what, false, true))
+    return Option.none()
+  } catch (error) {
+    if (error instanceof QueryCompileError) return Option.some(error.message)
+    throw error
+  }
 }
 
 /**
@@ -191,6 +267,27 @@ export const reachedEntities = (body: AnyQuery): ReadonlyArray<EntityIdentity<st
     for (const owner of met) owners.set(owner.token, owner)
   }
   return [...owners.values()]
+}
+
+/**
+ * Every member a body reads as a value, of the rows it lists and of those its
+ * exists ask of: a link among them is read as its reader may see it, so a
+ * request resolves the `visible` of the table it points into (`linkVisible`).
+ * A path ends at a field, never at a link.
+ */
+export const membersRead = (body: AnyQuery): ReadonlyArray<FieldDependency> => {
+  const { fields, reaches } = Query.dependencies(body)
+  return [
+    ...fields,
+    ...reaches.flatMap(reached =>
+      Match.valueTags(reached, {
+        Path: () => [],
+        ViewerPath: () => [],
+        Exists: ({ where }) =>
+          Option.match(where, { onNone: () => [], onSome: each => dependenciesOf(each).fields }),
+      }),
+    ),
+  ]
 }
 
 /**
@@ -345,7 +442,15 @@ export const compilePredicates = (
   input: Readonly<Record<string, unknown>>,
   query: string,
   entity?: AnyEntity,
-): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, input, query, entity))
+): ReadonlyArray<SQL> =>
+  predicates.map(node => predicate(node, target, input, query, entity, false))
+
+/** `compilePredicates` for a CHECK: its literals are inlined, so they are not cast. */
+export const compileCheckPredicates = (
+  predicates: ReadonlyArray<Predicate>,
+  target: CompileTarget,
+  query: string,
+): ReadonlyArray<SQL> => predicates.map(node => predicate(node, target, {}, query, undefined, true))
 
 /**
  * One call of a primitive operator as SQL, by the binding's table, its
@@ -358,7 +463,7 @@ export const compileCall = (call: AnyExpr, target: CompileTarget, query: string)
     throw new QueryCompileError(`${query}: only a call of an operator compiles alone`)
   }
   const reading = readingFor(call)
-  const node = bindNode(call.node, envFor(call.node, reading, target, {}))
+  const node = bindNode(call.node, envFor(call.node, reading, target, {}, query))
   return toSql(node, frameOf(reading, target, undefined, query, true))
 }
 
@@ -398,7 +503,7 @@ export const compileOrderBy = (
         const reading = keyReading(term, query)
         // The key is the call folded under the term's collation; the node alone would order unfolded.
         const key = reading.keys[0]!
-        const bound = bindNode(key, envFor(key, reading, target, input))
+        const bound = bindNode(key, envFor(key, reading, target, input, query))
         const ordered = toSql(bound, frameOf(reading, target, body.entity, query))
         // Binary is a database's default only when it is not in a locale.
         const binary = Option.exists(term.collation, each => each._tag === 'Binary')

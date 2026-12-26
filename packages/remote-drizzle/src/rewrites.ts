@@ -6,10 +6,11 @@
  * lower both sides, which no index serves), and the numbers Postgres cannot
  * type for itself.
  */
-import { Schema } from 'effect'
-import { Collation } from 'foldkit-entity'
-import { Node, Ord } from 'metakit'
-import { define } from 'metakit/operation'
+import { Option, Schema } from 'effect'
+import { Collation, SchemaShape } from 'foldkit-entity'
+import { Eq, Node } from '@doeixd/metakit'
+import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
+import { define } from '@doeixd/metakit/operation'
 
 /** The segment under `row` a path not of the judged row is read at, so it lowers as a column of its own. */
 const PAST = { next: '#next', viewer: '#viewer', now: '#now', input: '#input' } as const
@@ -93,46 +94,68 @@ export const collated = (node: Node.Node): Node.Node => {
   return Node.Call({ op: collatedOp(id, column.fold), args: [column.path, against] })
 }
 
-/** The arithmetic whose operands a Postgres parameter must be typed in: it reads an untyped one as the column beside it. */
-const ARITHMETIC: ReadonlySet<string> = new Set(['num.add', 'num.sub', 'num.mul', 'num.neg'])
-
 /**
- * A fraction, or a null, given to arithmetic: Postgres types a parameter by
- * the column it meets, so `rank + $1` with 0.5 is refused where `rank` is an
- * `integer` column of a number field, and `$1 + $2` of two nulls resolves no
- * operator. Both are cast to `double precision`, as the operator's own number
- * input always cast them.
+ * What Postgres cannot type for itself: a parameter takes the type of the
+ * column it meets, so `rank + $1` with 0.5 is refused where `rank` is an
+ * `integer` column of a number field. A number no integer column holds (a
+ * fraction, or one past the safe range) is a `double precision` there: read, as
+ * `next` is, at a column of its own, which holds it. An integer field beside
+ * one is so what evaluation makes of it, and never a rounding.
  */
-export const typedNumber = define({
-  id: 'foldkit-remote-drizzle.number',
-  version: 1,
-  args: [Schema.NullOr(Schema.Finite)],
-  returns: Schema.NullOr(Schema.Finite),
-  nulls: 'own',
-}).descriptor
+export const REAL = '#real'
 
-const needsType = (arg: Node.Node): boolean =>
-  Node.$is('Lit')(arg) &&
-  (arg.value === null || (typeof arg.value === 'number' && !Number.isInteger(arg.value)))
+/** A number no integer column holds as itself: a fraction, or one past the safe range. */
+const isReal = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)
 
-export const typed = (node: Node.Node): Node.Node =>
-  Node.$is('Call')(node) &&
-  !Node.isForeign(node.op) &&
-  ARITHMETIC.has(node.op.id) &&
-  node.args.some(needsType)
+const NUMERIC = /^(?:num|ord|eq|null\.coalesce)\b/
+
+const typedCall = (node: Node.Call): Node.Node =>
+  node.args.some(arg => Node.$is('Lit')(arg) && isReal(arg.value))
     ? Node.Call({
         op: node.op,
         args: node.args.map(arg =>
-          needsType(arg) ? Node.Call({ op: typedNumber, args: [arg] }) : arg,
+          Node.$is('Lit')(arg) && isReal(arg.value)
+            ? Node.Path({
+                // `=` first: metakit reads a segment of digits alone as a position in a list.
+                segments: ['row', REAL, `=${arg.value}`],
+                ast: Option.some(Schema.Literal(arg.value).ast),
+              })
+            : arg,
         ),
       })
     : node
 
+/** Whether `node` is an integer or a null whatever row it reads: integer fields and their arithmetic. */
+const isInteger = (node: Node.Node): boolean =>
+  Node.$is('Path')(node)
+    ? Option.exists(node.ast, ast => SchemaShape.present(ast).every(SchemaShape.holdsIntegers))
+    : Node.$is('Lit')(node)
+      ? Number.isSafeInteger(node.value)
+      : Node.$is('Call')(node) &&
+        /^num\.(?:add|sub|mul|neg)$/.test(node.op.id) &&
+        node.args.every(isInteger)
+
+export const typed = (node: Node.Node): Node.Node => {
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+  if (node.op.id !== Eq.amongOp.id) return NUMERIC.test(node.op.id) ? typedCall(node) : node
+  // No integer is such a number, so a list asked of one holds without them: unknown for a null
+  // still, and where nothing else is listed (`n < n`) held by none.
+  const [needle, list] = node.args as readonly [Node.Node, Node.Node]
+  if (!Node.$is('Lit')(list) || !Array.isArray(list.value) || !isInteger(needle)) return node
+  const listed: ReadonlyArray<unknown> = list.value
+  const rest = listed.filter(value => !isReal(value))
+  if (rest.length === listed.length) return node
+  return rest.length === 0
+    ? Node.Call({ op: ltOp, args: [needle, needle] })
+    : Node.Call({ op: node.op, args: [needle, Node.Lit({ value: rest })] })
+}
+
 const comparisons: ReadonlyMap<string, Node.Op> = new Map<string, Node.Op>([
-  ['ord.lt', Ord.ltOp],
-  ['ord.lte', Ord.lteOp],
-  ['ord.gt', Ord.gtOp],
-  ['ord.gte', Ord.gteOp],
+  ['ord.lt', ltOp],
+  ['ord.lte', lteOp],
+  ['ord.gt', gtOp],
+  ['ord.gte', gteOp],
 ])
 
 const ACROSS: Readonly<Record<string, string>> = {

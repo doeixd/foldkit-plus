@@ -50,6 +50,7 @@
     "foldkit-bundle": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0",
     "foldkit-crud": "workspace:*",
@@ -64,12 +65,13 @@
     }
   },
   "devDependencies": {
-    "effect": "4.1.4",
+    "@doeixd/metakit": "workspace:*",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-crud": "workspace:*",
     "foldkit-entity": "workspace:*",
     "foldkit-remote": "workspace:*",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

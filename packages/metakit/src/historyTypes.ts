@@ -1,0 +1,484 @@
+/** Core types, brands, errors, and runner contracts for MetaKit histories. */
+import { Context, Data, Effect, Option, Schema } from 'effect'
+import type { Digest, HashDomain } from './hash.js'
+import type {
+  ClientTransitions,
+  EmitOf,
+  InputOf,
+  Machine,
+  SuppliedOf,
+  WireMessageOf,
+} from './machineTypes.js'
+import type { ForeignImplementations } from './ops/eval.js'
+import type { LowerUnsupportedError } from './passes/error.js'
+import type { RunFailed } from './historyFault.js'
+import type { Expr } from './path.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
+import type { TransitionPostEnv } from './transitionShape.js'
+import type { CheckingStage } from './writeStepOrder.js'
+import type { RejectedWhyWire, WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
+import type { MachineStateOf } from './machineTypes.js'
+import type { MachineSignature } from './historySignature.js'
+
+/** Wire format identifier for MetaKit histories, as one made now is written. */
+export const FORMAT = 'metakit-history@2' as const
+
+/**
+ * Each format a history is read in, the one written now first. A reader of `@1` refuses the envelope
+ * `@2` writes for a null or an `undefined` where a place takes both, and `@2` reads every text of
+ * `@1` as it was read. A history keeps the format it was read in, and with it its text and its hash,
+ * and holds nothing that `@1` cannot say: a text or a value that does is refused under that name.
+ */
+export const readFormats = [FORMAT, 'metakit-history@1'] as const
+export type HistoryFormat = (typeof readFormats)[number]
+export const isReadFormat = (format: unknown): format is HistoryFormat =>
+  readFormats.some(each => each === format)
+
+/** Whether a history of `format` writes a null and an `undefined` apart: every one after the first. */
+export const tellsAbsence = (format: string): boolean => format !== 'metakit-history@1'
+
+export const absenceNotIn = (format: string): string =>
+  `"${format}" has no way to write a null and an undefined apart; a later format does`
+
+/** Content-hash domain for histories (`metakit/history@1`). */
+export const HISTORY_DOMAIN: HashDomain<'history'> = {
+  kind: 'history',
+  version: 1,
+  tag: 'metakit/history@1',
+}
+
+/** Dispatch mode recorded in a history header. */
+export type HistoryMode = 'host' | 'client'
+
+/** Any MetaKit machine type. */
+export type AnyMachine = Machine<any, Readonly<Record<string, any>>>
+
+/** State type of machine or machine signature `M`. */
+export type StateOf<M> = MachineStateOf<M>
+
+/** Transitions record of machine or machine signature `M`. */
+export type TransitionsOf<M> =
+  M extends MachineSignature<any, infer T extends Readonly<Record<string, unknown>>> ? T : never
+
+/** Arm tag union of machine `M`. */
+export type TagOf<M> = keyof TransitionsOf<M> & string
+
+/** Client-callable arm tag union of machine `M`. */
+export type ClientTagOf<M> = keyof ClientTransitions<TransitionsOf<M>> & string
+
+/** Emitted record union of machine `M`. */
+export type EmitOfMachine<M> = EmitOf<TransitionsOf<M>>
+
+/** Wire message union of machine `M`. */
+export type MessageOfMachine<M> = WireMessageOf<TransitionsOf<M>>
+
+/** Any arm value belonging to machine `M`. */
+export type ArmOf<M> = TransitionsOf<M>[TagOf<M>]
+
+/** Any client-callable arm value belonging to machine `M`. */
+export type ClientArmOf<M> = ClientTransitions<TransitionsOf<M>>[ClientTagOf<M>]
+
+/** Definition hashes pinned by a run-produced history. */
+export interface Pins {
+  readonly stateSchema: Digest<'schema'>
+  readonly arms: Readonly<Record<string, Option.Option<Digest<'transition'>>>>
+  readonly foreign: Readonly<Record<string, Option.Option<string>>>
+}
+
+/** A command sent to a machine in a history entry. */
+export type SentCommand<M> = {
+  readonly [K in TagOf<M>]: {
+    readonly _tag: 'Sent'
+    readonly arm: K
+    readonly input: InputOf<TransitionsOf<M>[K]>
+    readonly supplied: [keyof SuppliedOf<TransitionsOf<M>[K]>] extends [never]
+      ? Readonly<Record<string, never>>
+      : SuppliedOf<TransitionsOf<M>[K]>
+  }
+}[TagOf<M>]
+
+/** An undecoded JSON command allowed only in `Authored` histories. */
+export interface RawCommand {
+  readonly _tag: 'Raw'
+  readonly message: unknown
+  readonly supplied?: unknown
+}
+
+/** A step-1 rejected command allowed only in `Recorded` histories (no input or place). */
+export interface RejectedCommand<M> {
+  readonly _tag: 'Rejected'
+  readonly arm: Option.Option<TagOf<M>>
+}
+
+export type RecordedCommand<M> = SentCommand<M> | RejectedCommand<M>
+export type AuthoredCommand<M> = SentCommand<M> | RawCommand
+export type Command<M> = SentCommand<M> | RawCommand | RejectedCommand<M>
+
+/** Step-1 rejection reason stored on a `Rejected` entry (never holds a place or prose): its wire schema's type. */
+export type RejectedWhy = Schema.Schema.Type<typeof RejectedWhyWire>
+
+/** Exact outcome of a stepped entry. */
+export type Outcome<M> =
+  | {
+      readonly _tag: 'Admitted'
+      readonly writes: ReadonlyArray<ObservedWrite>
+      readonly emitted: ReadonlyArray<EmitOfMachine<M>>
+    }
+  | {
+      readonly _tag: 'Refused'
+      readonly why: WhyWire
+    }
+
+/** Outcome of a `Rejected` entry (never holds a place). */
+export interface RejectedOutcome {
+  readonly _tag: 'Refused'
+  readonly why: RejectedWhy
+}
+
+/** A post-step predicate expression over `{ state, input, supplied, next }`. */
+export type PostPredicate<M> = Expr<TransitionPostEnv<StateOf<M>, any, any>, boolean | null>
+
+/** A state invariant expression over `{ state }` (or `StateOf<M>`). */
+export type StatePredicate<M> = Expr<StateOf<M>, boolean | null>
+
+/** What an author expects from an entry. */
+export type Expectation<M> =
+  | { readonly _tag: 'Exact'; readonly outcome: Outcome<M> }
+  | {
+      readonly _tag: 'Admitted'
+      readonly predicates: ReadonlyArray<PostPredicate<M>>
+      readonly emitted: Option.Option<ReadonlyArray<EmitOfMachine<M>>>
+    }
+  | { readonly _tag: 'Refused'; readonly pattern: WhyPattern }
+
+/** Claim that a `Witness` history breaks at its last entry. */
+export type WitnessClaim<M> =
+  | {
+      readonly _tag: 'StateInvariant'
+      readonly at: ReadonlyArray<SegmentWire>
+      readonly origin: 'Write' | 'Selection'
+    }
+  | { readonly _tag: 'Ensures'; readonly arm: TagOf<M> }
+  | { readonly _tag: 'Predicate'; readonly expr: StatePredicate<M> }
+
+export interface RecordedEntry<M> {
+  readonly command: RecordedCommand<M>
+  readonly outcome: Outcome<M> | RejectedOutcome
+}
+
+export interface AuthoredEntry<M> {
+  readonly command: AuthoredCommand<M>
+  readonly expect: Expectation<M>
+}
+
+export interface ExactEntry<M> {
+  readonly command: SentCommand<M>
+  readonly outcome: Outcome<M>
+}
+
+/** Unbranded data shape of a `Recorded` history. */
+export interface RecordedData<M> {
+  readonly _tag: 'Recorded'
+  readonly format: HistoryFormat
+  readonly mode: HistoryMode
+  readonly pins: Pins
+  readonly previous: Option.Option<Digest<'history'>>
+  readonly start: StateOf<M>
+  readonly entries: ReadonlyArray<RecordedEntry<M>>
+}
+
+/** Unbranded data shape of an `Authored` history. */
+export interface AuthoredData<M> {
+  readonly _tag: 'Authored'
+  readonly format: HistoryFormat
+  readonly mode: HistoryMode
+  readonly start: StateOf<M>
+  readonly invariants: ReadonlyArray<StatePredicate<M>>
+  readonly entries: ReadonlyArray<AuthoredEntry<M>>
+}
+
+/** Unbranded data shape of a `Generated` history. */
+export interface GeneratedData<M> {
+  readonly _tag: 'Generated'
+  readonly format: HistoryFormat
+  readonly mode: HistoryMode
+  readonly pins: Pins
+  readonly seed: number
+  readonly bounds: Readonly<Record<string, number>>
+  readonly assumptions: Readonly<Record<string, string | number | boolean>>
+  readonly start: StateOf<M>
+  readonly entries: ReadonlyArray<ExactEntry<M>>
+}
+
+/** Unbranded data shape of a `Witness` history. */
+export interface WitnessData<M> {
+  readonly _tag: 'Witness'
+  readonly format: HistoryFormat
+  readonly mode: HistoryMode
+  readonly pins: Pins
+  readonly claim: WitnessClaim<M>
+  readonly reached: boolean
+  readonly start: StateOf<M>
+  readonly entries: ReadonlyArray<ExactEntry<M>>
+}
+
+declare const Made: unique symbol
+
+/** A history decoded from bytes. Accepted by `verify`, never by `replay`, `cut`, or `adopt`. */
+export type Decoded<M> = (RecordedData<M> | AuthoredData<M> | GeneratedData<M> | WitnessData<M>) & {
+  readonly [Made]?: never
+}
+
+/** A `Recorded` history constructed in-process. */
+export type Recorded<M> = RecordedData<M> & { readonly [Made]: true }
+/** An `Authored` history constructed in-process. */
+export type Authored<M> = AuthoredData<M> & { readonly [Made]: true }
+/** A `Generated` history constructed in-process. */
+export type Generated<M> = GeneratedData<M> & { readonly [Made]: true }
+/** A `Witness` history constructed in-process. */
+export type Witness<M> = WitnessData<M> & { readonly [Made]: true }
+
+/** Any history constructed in-process. */
+export type History<M> = Recorded<M> | Authored<M> | Generated<M> | Witness<M>
+
+/** Run-produced histories that can be adopted into an `Authored` history. */
+export type RunHistory<M> = Recorded<M> | Generated<M> | Witness<M>
+
+/** Histories whose entries came from running the rule and may be replayed or cut. */
+export type Replayable<M> = Recorded<M> | Generated<M>
+
+const brandedHistories = new WeakSet<object>()
+
+const freezeShallowDeep = (value: unknown, seen = new Set<object>()): void => {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) freezeShallowDeep(value[i], seen)
+    Object.freeze(value)
+    return
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Object.prototype || proto === null) {
+    for (const k of Object.keys(value)) {
+      freezeShallowDeep((value as Readonly<Record<string, unknown>>)[k], seen)
+    }
+    Object.freeze(value)
+  }
+}
+
+/** Internal: freeze and attach the in-process brand to a history value. */
+export const brandHistory = <T extends object>(value: T): T & { readonly [Made]: true } => {
+  freezeShallowDeep(value)
+  brandedHistories.add(value)
+  return value as T & { readonly [Made]: true }
+}
+
+/** Internal: runtime check that a history was constructed in-process (immune to prototype forgery). */
+export const isBrandedHistory = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && brandedHistories.has(value)
+
+/** Identity of a lowering target attached to a runner. */
+export interface TargetIdentity {
+  readonly id: string
+  readonly version: string
+}
+
+declare const VerifiedBrand: unique symbol
+
+/** Passing verification certificate carrying the decoded history, hash, target, and foreign identities. */
+export interface Verified<M> {
+  readonly [VerifiedBrand]: true
+  readonly history: Decoded<M>
+  readonly hash: Digest<'history'>
+  readonly target: Option.Option<TargetIdentity>
+  readonly foreignIdentities: Readonly<Record<string, string>>
+}
+
+const verifiedHashes = new WeakMap<object, Digest<'history'>>()
+
+/** Internal: construct a frozen, branded `Verified<M>` certificate with an immutable hash binding. */
+export const brandVerified = <M>(
+  data: Omit<Verified<M>, typeof VerifiedBrand>,
+  cloneHistory?: (h: Decoded<M>) => Decoded<M>,
+): Verified<M> => {
+  const sealed = data.history
+  const out = {
+    hash: data.hash,
+    target: Option.map(data.target, t => Object.freeze({ id: t.id, version: t.version })),
+    foreignIdentities: Object.freeze({ ...data.foreignIdentities }),
+  }
+  Object.defineProperty(out, 'history', {
+    enumerable: true,
+    configurable: false,
+    get: cloneHistory !== undefined ? () => cloneHistory(sealed) : () => sealed,
+  })
+  Object.freeze(out)
+  verifiedHashes.set(out, data.hash)
+  return out as Verified<M>
+}
+
+/** Internal: read the immutable hash recorded when `value` was minted by `verify`. */
+export const getVerifiedHash = (value: unknown): Option.Option<Digest<'history'>> =>
+  typeof value === 'object' && value !== null
+    ? Option.fromUndefinedOr(verifiedHashes.get(value))
+    : Option.none()
+
+/** Finite budget for `verify`. */
+export interface VerifyBudget {
+  readonly steps: number
+  readonly evaluations: number
+}
+
+/** Default finite budget for `verify`. */
+export const DEFAULT_BUDGET: VerifyBudget = Object.freeze({
+  steps: 10_000,
+  evaluations: 1_000_000,
+})
+
+/** Required byte-length and nesting-depth limits for `decode`. */
+export interface DecodeOptions {
+  readonly maxBytes: number
+  readonly maxDepth: number
+}
+
+/** Answer returned by a prepared runner for one step. */
+export type StepAnswer<M> =
+  | {
+      readonly _tag: 'Admitted'
+      readonly next: StateOf<M>
+      readonly emitted: ReadonlyArray<EmitOfMachine<M>>
+    }
+  | { readonly _tag: 'Refused'; readonly why: WhyWire }
+
+/** A runner prepared for the arms a history uses. */
+export interface Prepared<M, R = never> {
+  readonly hashes: ReadonlyMap<TagOf<M>, Option.Option<Digest<'transition'>>>
+  readonly step: (
+    state: StateOf<M>,
+    command: SentCommand<M> | RawCommand,
+  ) => Effect.Effect<StepAnswer<M>, RunFailed, R>
+}
+
+/** Anything that can execute a machine's steps for `verify`. */
+export interface Runner<R = never> {
+  readonly name: string
+  readonly fidelity: 'full' | 'state-only'
+  readonly target: Option.Option<TargetIdentity>
+  readonly prepare: <M extends AnyMachine>(
+    machine: M,
+    arms: ReadonlyArray<TagOf<M>>,
+    mode: HistoryMode,
+  ) => Effect.Effect<Prepared<M, R>, LowerUnsupportedError, R>
+}
+
+/** Foreign operation implementations and their stable identities for `verify`. */
+export interface ForeignService {
+  readonly implementations: ForeignImplementations
+  readonly identities: Readonly<Record<string, Option.Option<string>>>
+}
+
+/** Service supplying foreign operation implementations during `verify`. */
+export class Foreign extends Context.Service<Foreign, ForeignService>()(
+  '@doeixd/metakit/History.Foreign',
+) {}
+
+/** Error raised when `History.schema(machine)` refuses a Schema or arm. */
+export class HistorySchemaError extends Data.TaggedError('HistorySchemaError')<{
+  readonly reason:
+    | 'unwrapped-redacted'
+    | 'redacted-key'
+    | 'unsupported-declaration'
+    | 'custom-codec'
+    /** A field or a record is under a symbol, which no JSON key can say. */
+    | 'symbol-key'
+    | 'unguarded-dynamic'
+    | 'secret-flow'
+  readonly place: ReadonlyArray<string>
+  readonly detail: string
+}> {
+  override get message(): string {
+    const where = this.place.length === 0 ? 'root' : this.place.join('.')
+    return `[metakit/history] ${this.reason} at ${where}: ${this.detail}`
+  }
+}
+
+/** Error raised when decoding a history JSON fails. */
+export class HistoryDecodeError extends Data.TaggedError('HistoryDecodeError')<{
+  readonly phase:
+    | 'bytes'
+    | 'depth'
+    | 'json'
+    | 'format'
+    | 'schema'
+    | 'expr'
+    | 'write-place'
+    | 'envelope'
+  readonly detail: string
+}> {
+  override get message(): string {
+    return `[metakit/history] decode (${this.phase}): ${this.detail}`
+  }
+}
+
+/** Error raised when encoding a history fails. */
+export class HistoryEncodeError extends Data.TaggedError('HistoryEncodeError')<{
+  readonly phase: 'expr' | 'schema' | 'hash'
+  readonly entry?: number | undefined
+  readonly detail: string
+}> {
+  override get message(): string {
+    const at = this.entry === undefined ? '' : ` at entry ${this.entry}`
+    return `[metakit/history] encode (${this.phase})${at}: ${this.detail}`
+  }
+}
+
+/** Error raised when recording a step cannot represent a value or place. */
+export class UnrecordableError extends Data.TaggedError('UnrecordableError')<{
+  readonly reason:
+    | 'unobservable'
+    | 'unregistered-symbol'
+    | 'unencodable'
+    /** What the log would hold decodes as another value than the one that ran. */
+    | 'reads-back-differently'
+  readonly at: ReadonlyArray<string>
+}> {
+  override get message(): string {
+    const where = this.at.length === 0 ? 'root' : this.at.join('.')
+    return `[metakit/history] unrecordable (${this.reason}) at ${where}`
+  }
+}
+
+/** Error raised when `replay` or `cut` cannot apply a write or index. */
+export class ReplayError extends Data.TaggedError('ReplayError')<{
+  readonly reason: 'has-previous' | 'out-of-range' | 'write-failed' | 'unbranded' | 'invalid-origin'
+  readonly entry?: number | undefined
+  readonly at: ReadonlyArray<string>
+}> {
+  override get message(): string {
+    const where = this.at.length === 0 ? 'root' : this.at.join('.')
+    return `[metakit/history] replay (${this.reason}) at ${where}`
+  }
+}
+
+/** Error raised when `adopt` refuses an unbranded, non-run, or `Rejected`-holding history. */
+export class AdoptError extends Data.TaggedError('AdoptError')<{
+  readonly reason: 'unbranded' | 'invalid-origin' | 'rejected-entry'
+  readonly entry?: number | undefined
+}> {
+  override get message(): string {
+    const at = this.entry === undefined ? '' : ` at entry ${this.entry}`
+    return `[metakit/history] adopt (${this.reason})${at}`
+  }
+}
+
+/** Error raised when `History.witness` cannot confirm the witness claim. */
+export class WitnessError extends Data.TaggedError('WitnessError')<{
+  readonly reason: 'no-witness' | 'claim-did-not-stand' | 'unhashable'
+  readonly arm: string
+}> {
+  override get message(): string {
+    return `[metakit/history] witness (${this.reason}) for arm "${this.arm}"`
+  }
+}
+
+export type { CheckingStage }

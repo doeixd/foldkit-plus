@@ -4,7 +4,7 @@
  * does not compile.
  */
 import { Option, Schema } from 'effect'
-import { Eq, Expr, Num, Transition, type Verdict } from 'metakit'
+import { Eq, Expr, type Node, Num, Transition, type Verdict } from '@doeixd/metakit'
 import { expectTypeOf } from 'vitest'
 import { Form, type Control } from '../src/index.js'
 import { Declared } from '../src/metakit.js'
@@ -31,7 +31,7 @@ void declared.constraints.amont
 
 // A transition over the form's own value, with the state it is over.
 expectTypeOf(declared.can(WithdrawForm.initial, Withdraw, { balance: 100 })).toEqualTypeOf<
-  Verdict.Verdict<never>
+  Verdict.Verdict<Node.Refusal>
 >()
 // @ts-expect-error a state of the wrong shape
 declared.can(WithdrawForm.initial, Withdraw, { balance: 'all of it' })

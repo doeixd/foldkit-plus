@@ -4,7 +4,7 @@
  * statement, so a first run, a test or a Domain aggregate lands the same
  * writes with no database.
  */
-import { Effect, Match, Option } from 'effect'
+import { Effect, Match, Option, Result } from 'effect'
 import {
   Entity,
   Expr,
@@ -32,6 +32,7 @@ import {
   type EntityWriter,
   type MemoryStore,
   type WriteWhen,
+  writtenEntity,
 } from './index.js'
 
 /** What `RemoteServer.memoryWriter` is made with. */
@@ -127,17 +128,27 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
       `[foldkit-remote-server] RemoteServer.memoryWriter: ${entity.name} has no field "${revisionField}" for its revision`,
     )
   }
-  const invariants = Entity.invariants(entity)
-  // An invariant reads the row after the write (`next`), which a query does not.
-  const unrun = Expr.unsupported(
-    invariants.map(held => held.predicate),
-    { operations: [...writeOperations, 'next'], operators },
-  )
-  if (unrun.length > 0) {
-    throw new Error(
-      `[foldkit-remote-server] RemoteServer.memoryWriter: ${entity.name}'s invariants need ${unrun.join(', ')}, which this writer does not run`,
+  const ruled = new WeakMap<AnyEntity, ReadonlyArray<Invariant>>()
+  /** The invariants a write of `of` is judged by, refused where this writer cannot run one. */
+  const invariantsOf = (of: AnyEntity): ReadonlyArray<Invariant> => {
+    const known = ruled.get(of)
+    if (known !== undefined) return known
+    const invariants = Entity.invariants(of)
+    // An invariant reads the row after the write (`next`), which a query does not.
+    const unrun = Expr.unsupported(
+      invariants.map(held => held.predicate),
+      { operations: [...writeOperations, 'next'], operators },
     )
+    if (unrun.length > 0) {
+      throw new Error(
+        `[foldkit-remote-server] RemoteServer.memoryWriter: ${of.name}'s invariants need ${unrun.join(', ')}, which this writer does not run`,
+      )
+    }
+    ruled.set(of, invariants)
+    return invariants
   }
+  // Refused where the writer is made when its own Entity's cannot run.
+  invariantsOf(entity)
   // The rows keep a link as its ref key; a body and an invariant read the id it points at.
   const relations: Readonly<Record<string, EntityMember>> = entity.relations
   const links = Object.entries(relations)
@@ -151,12 +162,6 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     }
     return read
   }
-  const clocked = new Set(
-    Object.entries(entity.sets)
-      .filter(([, set]) => set.value.term === 'now')
-      .map(([field]) => field),
-  )
-
   const stored = (id: string): Option.Option<Readonly<Record<string, unknown>>> =>
     Option.fromUndefinedOr(store.rows(entity.name).find(row => String(row['id']) === id))
 
@@ -194,6 +199,24 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         )
   }
 
+  /** Refuses a row a field's stored Schema refuses, as `transitionOf`'s state Schema does. */
+  const refuseUnstorable = (
+    id: string,
+    row: Readonly<Record<string, unknown>>,
+    declared: AnyEntity,
+  ): Effect.Effect<void, RemoteInvalid> => {
+    const [field] = Entity.refusedFields(declared, row)
+    return field === undefined
+      ? Effect.void
+      : Effect.fail(
+          new RemoteInvalid({
+            message: `${entity.name} ${id}: ${field} would hold a value its field does not accept`,
+            rule: Option.none(),
+            path: [field],
+          }),
+        )
+  }
+
   /**
    * The first invariant the change breaks, the write's postcondition after the
    * Entity's, as the writer refuses it; none when it keeps them.
@@ -201,11 +224,12 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
   const broken = (
     change: { readonly after: Row; readonly before?: Row },
     id: string,
+    of: AnyEntity,
     ensures: Invariant | undefined,
   ) =>
     Match.value(
       Entity.judgeAgainst(
-        ensures === undefined ? invariants : [...invariants, ensures],
+        ensures === undefined ? invariantsOf(of) : [...invariantsOf(of), ensures],
         change,
         operators,
       ),
@@ -250,10 +274,15 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
 
   /** Whether `row` holds what a write set; a field set from its clock is stamped anew by a retry. */
   const holdsWritten = (
+    of: AnyEntity,
     row: Readonly<Record<string, unknown>>,
     written: Readonly<Record<string, unknown>>,
   ): boolean =>
-    Object.entries(written).every(([key, value]) => clocked.has(key) || sameStored(row[key], value))
+    Object.entries(written).every(
+      ([key, value]) =>
+        (Object.hasOwn(of.sets, key) && of.sets[key]?.value.term === 'now') ||
+        sameStored(row[key], value),
+    )
 
   const unmet = (id: string) =>
     new RemoteUnmet({ message: `${entity.name} ${id} does not hold what the write asks of it` })
@@ -263,7 +292,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     preconditions: true,
     increments: true,
     assignments: true,
-    invariants: true,
+    invariants: invariantsOf,
     postconditions: true,
     // One synchronous step reads and writes the row: no other write lands between.
     pins: true,
@@ -308,8 +337,9 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     // Every row is the writer's to read; the answer names its id, as a source's read does.
     read: ({ id, fields }) =>
       Effect.succeed(Option.map(stored(id), row => picked(row, ['id', ...fields]))),
-    update: ({ id, values, increments, assignments, links, expect, when, ensures }) =>
+    update: ({ entity: of, id, values, increments, assignments, links, expect, when, ensures }) =>
       Effect.gen(function* () {
+        const declared = yield* writtenEntity({ entity: of, id }, entity.name)
         const found = stored(id)
         if (Option.isNone(found)) return Option.none()
         yield* refuseGone(id, links)
@@ -337,7 +367,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           return !incrementing &&
             typeof revision === 'number' &&
             row[field] === revision + 1 &&
-            holdsWritten(row, written)
+            holdsWritten(declared, row, written)
             ? answer(row)
             : Option.none()
         }
@@ -345,7 +375,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // that landed, and judged as a row, not as a change: writing it again
         // changes nothing. The Drizzle writer guesses the same.
         const retried =
-          Object.keys(written).length > 0 && !incrementing && holdsWritten(row, written)
+          Object.keys(written).length > 0 && !incrementing && holdsWritten(declared, row, written)
         if (!(yield* holds(row, when))) {
           if (retried) return answer(row)
           return yield* unmet(id)
@@ -354,15 +384,19 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // Amounts and computations read the row before the write, as a statement's do.
         // A value the evaluator refuses (a sum past the safe range) is the writer's error,
         // as an operator's own is; its message is not sent, since an operator may say anything.
+        // The revision moves on by an amount too, so every rule reads it as it will be stored.
+        const on = [
+          ...Option.match(expect, { onNone: () => [], onSome: ({ field }) => [field] }),
+          ...(revisionField === undefined ? [] : [revisionField]),
+        ].filter(field => typeof row[field] === 'number')
+        const change = {
+          values: { ...values, ...linkIds(links) },
+          increments: { ...increments, ...Object.fromEntries(on.map(field => [field, 1])) },
+          assignments,
+        }
         const applied = yield* Effect.suspend(() => {
           try {
-            return Effect.succeed(
-              Write.apply(
-                before,
-                { values: { ...values, ...linkIds(links) }, increments, assignments },
-                { operators },
-              ),
-            )
+            return Effect.succeed(Write.apply(before, change, { operators }))
           } catch (error) {
             if (!(error instanceof QueryEvaluateError)) throw error
             return Effect.fail(
@@ -378,32 +412,34 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           })
         }
         const after = applied.row
-        const breaks = yield* broken({ before, after }, id, ensures)
-        if (Option.isSome(breaks)) {
-          if (!retried) return yield* breaks.value
-          const asRow = yield* broken({ after }, id, ensures)
-          if (Option.isSome(asRow)) return yield* asRow.value
+        const judge = (change: { readonly after: Row; readonly before?: Row }) =>
+          Effect.gen(function* () {
+            yield* refuseUnstorable(id, change.after, declared)
+            const breaks = yield* broken(change, id, declared, ensures)
+            if (Option.isSome(breaks)) yield* breaks.value
+          })
+        const verdict = yield* Effect.result(judge({ before, after }))
+        if (Result.isFailure(verdict)) {
+          if (!retried) return yield* Effect.fail(verdict.failure)
+          yield* judge({ after: before })
           return answer(row)
         }
-        const moved = [...Object.keys(increments), ...Object.keys(assignments)]
-        const movedOn = (field: string) => {
-          const revision = row[field]
-          return { [field]: typeof revision === 'number' ? revision + 1 : revision }
-        }
-        const next = {
-          ...written,
-          ...picked(after, moved),
-          ...Option.match(expect, { onNone: () => ({}), onSome: ({ field }) => movedOn(field) }),
-          // The same field as `expect`'s moves once: both spread the one value.
-          ...(revisionField === undefined ? {} : movedOn(revisionField)),
-        }
+        const moved = [...Object.keys(change.increments), ...Object.keys(assignments)]
+        const next = { ...written, ...picked(after, moved) }
         store.write(entity.name, id, next)
         return answer({ ...row, ...next })
       }),
-    insert: ({ id, values, links, ensures }) =>
+    insert: ({ entity: of, id, values, links, ensures }) =>
       Effect.gen(function* () {
+        const declared = yield* writtenEntity({ entity: of, id }, entity.name)
+        yield* refuseUnstorable(id, values, declared)
         // There is no row yet: the row it would make is its values, judged before it is written.
-        const breaks = yield* broken({ after: { ...values, ...linkIds(links), id } }, id, ensures)
+        const breaks = yield* broken(
+          { after: { ...values, ...linkIds(links), id } },
+          id,
+          declared,
+          ensures,
+        )
         if (Option.isSome(breaks)) return yield* breaks.value
         if (Option.isSome(stored(id))) {
           return yield* new RemoteTaken({ message: `${entity.name} ${id} is already taken` })

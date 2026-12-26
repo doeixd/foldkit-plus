@@ -9,7 +9,7 @@
  * reply's replies). The rows are removed leaves first, so each subquery still
  * finds the rows it reads through.
  */
-import { getTableName, sql, type AnyColumn, type SQL } from 'drizzle-orm'
+import { getTableName, ne, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Option } from 'effect'
 import type { AnyEntityBinding } from './binding.js'
 
@@ -34,7 +34,10 @@ export interface CascadeStep {
 /** The Entities a delete of one row cascades into, leaves first, and how to find each one's rows. */
 export interface CascadePlan {
   readonly steps: ReadonlyArray<CascadeStep>
-  /** Each step's removed ids, for the row `id` deleted: a subquery of one `id` column. */
+  /**
+   * Each step's removed ids, for the row `id` deleted: a subquery of one `id` column. Never `id`
+   * itself, though a cycle comes back to it: it is the row named, deleted as that.
+   */
   readonly removed: (step: CascadeStep, id: string) => SQL
   /**
    * Those of a step's removed ids reached through a relation that holds them
@@ -121,7 +124,10 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
       step.self.map(({ column }) => sql`${column} = ${found}.${sql.identifier('id')}`),
       sql` or `,
     )
-    return sql`with recursive ${found}(${sql.identifier('id')}) as (${base} union select ${own} from ${table} join ${found} on ${joined}) select ${sql.identifier('id')} from ${found}`
+    const reached = sql`with recursive ${found}(${sql.identifier('id')}) as (${base} union select ${own} from ${table} join ${found} on ${joined}) select ${sql.identifier('id')} from ${found}`
+    return step.binding === root
+      ? sql`select ${own} from ${table} where ${own} in (${reached}) and ${ne(own, id)}`
+      : reached
   }
   const judged = (step: CascadeStep, id: string): Option.Option<SQL> => {
     const seeds = [
@@ -138,8 +144,10 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
         ]),
     ]
     if (seeds.length === 0) return Option.none()
+    const own = idOf(step.binding)
+    const named = step.binding === root ? sql` and ${ne(own, id)}` : sql``
     return Option.some(
-      sql`select ${idOf(step.binding)} from ${step.binding.table} where ${sql.join(seeds, sql` or `)}`,
+      sql`select ${own} from ${step.binding.table} where (${sql.join(seeds, sql` or `)})${named}`,
     )
   }
   return { steps: ordered, removed, judged }

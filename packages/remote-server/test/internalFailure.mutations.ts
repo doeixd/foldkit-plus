@@ -36,8 +36,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'failingAs(`read ${name}`, said => new RemoteReadError(said)).source,',
-        replace: 'error => Effect.fail(new RemoteReadError({ message: error.message })),',
+        find: "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', failed.source))",
+        replace:
+          "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteReadError({ message: error.message }))))",
       },
     ],
     tests,
@@ -58,9 +59,9 @@ export default [
     edits: [
       {
         file: index,
-        find: "Effect.catchTag('RemoteServerError', failed.source),",
+        find: "Effect.catchTag('RemoteServerError', failed.source),\n            Effect.catchTag('MutationRefused'",
         replace:
-          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),",
+          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),\n            Effect.catchTag('MutationRefused'",
       },
     ],
     tests,
@@ -293,8 +294,8 @@ export default [
     edits: [
       {
         file: `${remote}/remoteData.ts`,
-        find: 'Option.fromUndefinedOr(error.incident),',
-        replace: 'Option.none(),',
+        find: 'Option.fromUndefinedOr(error.incident)',
+        replace: 'Option.none()',
       },
     ],
     tests,
@@ -304,7 +305,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: "    Effect.succeed({ message: 'Internal error', incident: '0000000000000000' }),",
       },
     ],
@@ -315,7 +316,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: '    internalFailure(during, Cause.fail(cause)),',
       },
     ],

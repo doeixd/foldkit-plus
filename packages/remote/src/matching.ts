@@ -25,7 +25,7 @@
  * it. A local filter is not an access decision.
  */
 import { Option, Schema } from 'effect'
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 import { Query as Relational } from 'foldkit-entity'
 import {
   Held,
@@ -39,7 +39,8 @@ import {
 } from 'foldkit-entity'
 import { holderOf, type StoreHolder } from './held.js'
 import type { QueryDescriptor } from './query.js'
-import type { EntityKey, EntityStore } from './store.js'
+import type { EntityStore } from './store.js'
+import { entityKeyPrefix, type EntityKey } from './storeKey.js'
 import type { WholeLists } from './whole.js'
 
 /**
@@ -125,14 +126,11 @@ export interface BelongsOptions extends Omit<MatchingOptions, 'among'> {
  * through the descriptor's own `Input` codec. That is deliberate and is the
  * whole reason this takes a descriptor rather than a bare body: a store holds
  * wire values, so an input has to be in that space to be compared against them,
- * and handing an interpreter a decoded value is a mistake **no runtime error
- * catches** — the reference interpreter answers "no rows", which reads exactly
- * like a correct answer. Doing it here means a caller cannot get it wrong.
+ * and every interpreter refuses a decoded one by name. Doing it here means a
+ * caller has nothing to encode.
  *
- * Literals in the body are deliberately *not* encoded. A literal written in
- * domain terms is already broken against the server, which binds it to a column
- * the same way; accepting it here would make the client quietly more permissive
- * than the thing it has to agree with.
+ * Literals in the body are not encoded: they are written encoded, and one that
+ * is not is refused where its comparison is built.
  */
 export const matching = <Name extends string, Input>(
   store: EntityStore,
@@ -165,11 +163,10 @@ const matchingEncoded = <Name extends string, Input>(
     )
   }
 
-  const entity = body.entity.name
-  const prefix = `${entity}:`
+  const prefix = entityKeyPrefix(body.entity.name)
   const needed = decidableOn(body)
 
-  const candidates = options.among ?? Object.keys(store).filter(key => key.startsWith(prefix))
+  const candidates = options.among ?? Object.keys(store)
 
   const rows: Array<Row & { readonly __key: EntityKey }> = []
   const skipped: EntityKey[] = []

@@ -20,6 +20,7 @@ import {
   bind,
   databaseLayer,
   checkConstraints,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -155,7 +156,7 @@ const refused = (rule: string) => ({
 describe.each(backends)('Transition invariants over %s', (_, backend) => {
   const handlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(backend.Db.Order)],
       mutations: [
         RemoteServer.write(SetStatus, writer(backend.Db.Order)),
         RemoteServer.write(SetTotal, writer(backend.Db.Order)),

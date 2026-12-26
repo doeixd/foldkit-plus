@@ -10,8 +10,8 @@
  *    the rendering mode, with the package manager, as printed.
  * 3. In the scaffold, every npm step the guide prints: the `package.json`
  *    fields, the install line, then each adapter's line. Each must exit 0 with
- *    no ERESOLVE, even as a warning, and leave one `effect` and one `foldkit`,
- *    with nothing of Effect's, Foldkit's or ours that `npm ls` calls invalid.
+ *    no ERESOLVE, even as a warning, and leave one `effect`, one `foldkit`
+ *    and one `@doeixd/metakit`, with nothing of Effect's, Foldkit's or ours that `npm ls` calls invalid.
  *    With pnpm, the pins and the install line, as in 5.
  * 4. The scaffold's own `lint` and `typecheck` scripts over what it drew and a
  *    module importing every entry point of `foldkit-plus`, so our types meet
@@ -47,38 +47,48 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { notOneCopy } from './pnpm-copies.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const args = process.argv.slice(2)
+const { flags, names } = takeArguments('published-setup', args =>
+  readFlags(args, { rendering: 'value', manager: 'value' }, { most: 1 }),
+)
 const option = (name, values) => {
-  const at = args.indexOf(name)
-  if (at === -1) return values[0]
-  const [value] = args.splice(at, 2).slice(1)
-  if (!values.includes(value)) throw new Error(`${name} takes ${values.join(', ')}`)
+  const { [name]: value = values[0] } = flags
+  if (!values.includes(value)) throw new Error(`--${name} takes ${values.join(', ')}`)
   return value
 }
-const rendering = option('--rendering', ['ssr', 'spa', 'ssg'])
-const manager = option('--manager', ['npm', 'pnpm'])
+const rendering = option('rendering', ['ssr', 'spa', 'ssg'])
+const manager = option('manager', ['npm', 'pnpm'])
 const full = rendering === 'ssr' && manager === 'npm'
 
 /** Each of our packages' name, to its tarball. */
 const tarballs = new Map()
-const given = args[0]
+// A scoped package packs without its `@` and with `-` for `/`
+// (`@doeixd/metakit` → `doeixd-metakit-0.1.0.tgz`), so the file name does
+// not give the package name back: the tarball's own manifest does.
+const nameIn = file => {
+  const read = spawnSync('tar', ['-xzOf', file, 'package/package.json'], { encoding: 'utf8' })
+  if (read.status !== 0) throw new Error(`could not read the manifest in ${file}: ${read.stderr}`)
+  return JSON.parse(read.stdout).name
+}
+const [given] = names
 if (given === undefined) {
   for (const dir of readdirSync(join(root, 'packages'))) {
     const manifest = join(root, 'packages', dir, 'package.json')
     if (!existsSync(manifest)) continue
     const { name, version, private: unpublished } = JSON.parse(readFileSync(manifest, 'utf8'))
     if (unpublished) continue
-    const file = join(root, 'packages', dir, `${name}-${version}.tgz`)
+    const packed = `${name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`
+    const file = join(root, 'packages', dir, packed)
     if (!existsSync(file)) throw new Error(`${file} is missing: run pnpm pack first`)
     tarballs.set(name, file)
   }
 } else {
   for (const file of readdirSync(given)) {
-    const named = /^(.+)-\d+\.\d+\.\d+.*\.tgz$/.exec(file)
-    if (named !== null) tarballs.set(named[1], join(given, file))
+    if (file.endsWith('.tgz')) tarballs.set(nameIn(join(given, file)), join(given, file))
   }
 }
 if (!tarballs.has('foldkit-plus')) throw new Error('No foldkit-plus tarball')
@@ -101,6 +111,9 @@ const fail = message => {
   console.error(`published-setup: ${message}\n(left in ${work})`)
   process.exit(1)
 }
+
+/** What an application holds one copy of: a value one copy made, another refuses. */
+const single = ['effect', 'foldkit', '@doeixd/metakit']
 
 /** Runs a shell command, as a user would type it, and returns its output. */
 const run = (command, cwd) => {
@@ -302,14 +315,16 @@ const npmSteps = () => {
     // may leave an unrelated optional peer of its own unmet (i18next's TypeScript).
     const listed = JSON.parse(run('npm ls --all --json', app).stdout)
     const problems = (listed.problems ?? []).filter(problem =>
-      /^\w+: (?:effect|@effect\/[^@\s]+|foldkit[^@\s]*|@foldkit\/[^@\s]+)@/.test(problem),
+      /^\w+: (?:effect|@effect\/[^@\s]+|foldkit[^@\s]*|@foldkit\/[^@\s]+|@doeixd\/metakit)@/.test(
+        problem,
+      ),
     )
     if (problems.length > 0)
       fail(`npm ls refuses the tree after ${command}:\n${problems.join('\n')}`)
     const versions = new Map()
     const walk = node => {
       for (const [name, child] of Object.entries(node.dependencies ?? {})) {
-        if (name === 'effect' || name === 'foldkit')
+        if (single.includes(name))
           versions.set(name, new Set([...(versions.get(name) ?? []), child.version]))
         walk(child)
       }
@@ -341,7 +356,8 @@ const pnpmSteps = (name, project, top, adapters) => {
   const direct = new Set(commands.flatMap(command => command.split(' ')))
   const ours = [...tarballs].filter(([each]) => !direct.has(each))
   if (block[1] === 'yaml') {
-    const tarballLines = ours.map(([each, file]) => `  ${each}: 'file:${file}'`)
+    // YAML reserves `@` at the start of a plain key: a scoped name is quoted.
+    const tarballLines = ours.map(([each, file]) => `  '${each}': 'file:${file}'`)
     const merged = block[2].replace('overrides:\n', `overrides:\n${tarballLines.join('\n')}\n`)
     writeFileSync(target, `${readFileSync(target, 'utf8')}${merged}\n`)
   } else {
@@ -385,17 +401,16 @@ const pnpmSteps = (name, project, top, adapters) => {
     // pnpm names an unmet peer and installs anyway, so its words are the verdict.
     const unmet = installed.output
       .split('\n')
-      .filter(line => /unmet peer (?:effect|@effect\/|foldkit|@foldkit\/)/.test(line))
+      .filter(line =>
+        /unmet peer (?:effect|@effect\/|foldkit|@foldkit\/|@doeixd\/metakit)/.test(line),
+      )
     if (unmet.length > 0) fail(`${name}: ${command} left peers unmet:\n${unmet.join('\n')}`)
     // The lockfile, not `node_modules/.pnpm`, which keeps what the scaffold's
     // own install resolved after the pins moved past it.
     const lock = readFileSync(join(top, 'pnpm-lock.yaml'), 'utf8')
-    for (const each of ['effect', 'foldkit']) {
-      const versions = new Set(
-        [...lock.matchAll(new RegExp(`^  '?${each}@(\\d[^(:'\\s]*)`, 'gm'))].map(found => found[1]),
-      )
-      if (versions.size !== 1)
-        fail(`${name}: after ${command} pnpm holds ${each} ${[...versions].join(', ')}`)
+    for (const each of single) {
+      const problem = notOneCopy(lock, each)
+      if (problem !== undefined) fail(`${name}: after ${command} pnpm holds ${problem}`)
     }
     console.log(`published-setup: ${name}: ${command}`)
   }

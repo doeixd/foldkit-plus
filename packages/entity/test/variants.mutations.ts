@@ -80,7 +80,7 @@ export default [
   ),
   expr(
     'is hands out the stored field',
-    'read(Object.freeze({ ...stored[key]!, schema }))',
+    'read(amended(stored[key]!, { schema }))',
     'read(stored[key]!)',
   ),
   expr(

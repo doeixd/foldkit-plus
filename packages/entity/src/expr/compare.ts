@@ -6,8 +6,10 @@
  * chosen here, where the comparison is written, and reaches no operation.
  */
 import { Option, type Schema } from 'effect'
-import { Node, Ord, Str } from 'metakit'
-import type { Collation } from '../collation.js'
+import { Node } from '@doeixd/metakit'
+import * as Ord from '@doeixd/metakit/ord'
+import * as Str from '@doeixd/metakit/str'
+import { checked, type Collation } from '../collation.js'
 import type { EntityField } from '../index.js'
 import type { Fits } from './logic.js'
 import {
@@ -23,6 +25,7 @@ import {
   type Predicate,
   type Reads,
   type ReadsOf,
+  type StoredOf,
   type ValueOf,
 } from './operand.js'
 import { kindOf } from './kind.js'
@@ -107,7 +110,7 @@ const collationFor = (
 
 /** What a comparison's other side may be, typed from the side it is applied to: a field too. */
 type CompareRight<L> =
-  | ValueOf<L>
+  | StoredOf<L>
   | Expr<ValueOf<L> | null>
   | EntityField<string, string, Schema.Constraint & Schema.Codec<ValueOf<L> | null, any, any, any>>
 
@@ -132,7 +135,7 @@ const comparison = (operator: CompareOperator) => {
       operator,
       leftSide,
       rightSide,
-      Option.fromUndefinedOr(options.collation),
+      Option.map(Option.fromUndefinedOr(options.collation), checked),
     )
     const node = Option.match(collation, {
       onNone: () => Node.Call({ op: numberOrder[operator], args: [leftSide, rightSide] }),

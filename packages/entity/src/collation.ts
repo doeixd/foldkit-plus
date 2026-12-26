@@ -10,8 +10,9 @@
  * Collation.binary) })`), so most queries declare nothing; an order term may
  * override it (`Order.asc(field, { collation })`).
  */
-import { Option } from 'effect'
+import { Match, Option } from 'effect'
 import { Metadata } from 'foldkit-metadata'
+import * as CollationMembers from './collationMembers.js'
 
 export type Collation =
   /** By code point: SQLite `BINARY`, Postgres `COLLATE "C"`. */
@@ -30,28 +31,68 @@ const key = Metadata.key<Collation>('foldkit-entity/collation', {
 /** A collation name a backend can be told, and nothing that could be read as SQL. */
 const localeName = /^[A-Za-z0-9_.@-]{1,64}$/
 
-export const Collation = {
-  binary: Object.freeze({ _tag: 'Binary' }) as Collation,
-  asciiFold: Object.freeze({ _tag: 'AsciiFold' }) as Collation,
-  locale: (locale: string): Collation => {
-    if (!localeName.test(locale)) {
-      throw new Error(`[foldkit-entity] Collation.locale: "${locale}" is not a collation name`)
-    }
-    return Object.freeze({ _tag: 'Locale', locale })
-  },
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+// Exported under the type's name; `export * as` would make the type's name one
+// the declaration emitter refuses.
+export { CollationMembers as Collation }
 
-  /** Member metadata: how a text field orders, wherever a query orders by it. */
-  of: (collation: Collation): Metadata => key.of(collation),
-
-  /** The collation a member's metadata declares, if any. */
-  declared: (metadata: Metadata): Option.Option<Collation> =>
-    Option.fromUndefinedOr(key.get(metadata)[0]),
-
-  /**
-   * Text as `asciiFold` compares it: ASCII letters lowercased, every other
-   * character as it is, which is what SQLite's `lower` does without ICU and so
-   * what compiled SQL folds to. `toLowerCase` would fold `É` to `é` here and not
-   * there. An operator implementing `asciiFold` folds with this.
-   */
-  foldAscii: (text: string): string => text.replace(/[A-Z]+/g, upper => upper.toLowerCase()),
+/** By code point: SQLite `BINARY`, Postgres `COLLATE "C"`. */
+export const binary: Collation = Object.freeze({ _tag: 'Binary' })
+/** ASCII letters folded to lower case, then by code point. */
+export const asciiFold: Collation = Object.freeze({ _tag: 'AsciiFold' })
+/** The backend's collation by this name: ordered by the server, never by a client. */
+export const locale = (locale: string): Collation => {
+  // A list of one name passes the pattern as its text would, so the type is asked too.
+  if (typeof locale !== 'string' || !localeName.test(locale)) {
+    throw new Error(`[foldkit-entity] Collation.locale: "${locale}" is not a collation name`)
+  }
+  return Object.freeze({ _tag: 'Locale', locale })
 }
+
+const tags: { readonly [Tag in Collation['_tag']]: true } = {
+  Binary: true,
+  AsciiFold: true,
+  Locale: true,
+}
+
+/** Whether a value says it is a collation. A `Locale`'s name is still to be checked. */
+export const isCollation = (value: unknown): value is Collation =>
+  typeof value === 'object' &&
+  value !== null &&
+  '_tag' in value &&
+  typeof value._tag === 'string' &&
+  Object.hasOwn(tags, value._tag)
+
+/**
+ * A collation a caller gave, as this module makes it. A collation is plain
+ * data, so one written out or decoded is taken by what it says, its name
+ * checked as `Collation.locale` checks it.
+ */
+export const checked = (given: Collation): Collation => {
+  if (!isCollation(given)) {
+    throw new Error(
+      '[foldkit-entity] not a Collation: it is Collation.binary, Collation.asciiFold or Collation.locale(name)',
+    )
+  }
+  return Match.valueTags(given, {
+    Binary: () => binary,
+    AsciiFold: () => asciiFold,
+    Locale: named => locale(named.locale),
+  })
+}
+
+/** Member metadata: how a text field orders, wherever a query orders by it. */
+export const of = (collation: Collation): Metadata => key.of(checked(collation))
+
+/** The collation a member's metadata declares, if any. */
+export const declared = (metadata: Metadata): Option.Option<Collation> =>
+  Option.fromUndefinedOr(key.get(metadata)[0])
+
+/**
+ * Text as `asciiFold` compares it: ASCII letters lowercased, every other
+ * character as it is, which is what SQLite's `lower` does without ICU and so
+ * what compiled SQL folds to. `toLowerCase` would fold `É` to `é` here and not
+ * there. An operator implementing `asciiFold` folds with this.
+ */
+export const foldAscii = (text: string): string =>
+  text.replace(/[A-Z]+/g, upper => upper.toLowerCase())

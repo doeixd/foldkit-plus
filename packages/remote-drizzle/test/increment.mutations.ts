@@ -5,7 +5,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const entity = '../../entity/src/write.ts'
 const tests = [
   'packages/remote-drizzle/test/increment.test.ts',
@@ -23,14 +23,14 @@ export default [
   edit(
     'the writer leaves increments out of its SET',
     drizzle,
-    '...(yield* incrementsOf(increments)),',
-    '',
+    '[...Object.keys(increments), ...Object.keys(assignments)]) {\n        const key',
+    '[...Object.keys(assignments)]) {\n        const key',
   ),
   edit(
     'the writer sets the amount rather than adding it',
     drizzle,
-    'set[key] = sql`${column} + ${amount}`',
-    'set[key] = sql`${amount}`',
+    'sql`(${movedSql(field, amount, target, named(field))})`',
+    'sql`(${amount})`',
   ),
   edit(
     'a row a revision on is taken as this increment having landed',
@@ -41,8 +41,8 @@ export default [
   edit(
     'a row holding the set values passes an unmet increment as its retry',
     drizzle,
-    'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
-    'Option.isNone(book) && sets && holdsWritten(row, values, links)',
+    'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
+    'Option.isNone(book) && sets && holdsWritten(of, row, values, links)',
   ),
   edit('the answer leaves the sum out', drizzle, '          ...Object.keys(increments),\n', ''),
   edit(
@@ -72,8 +72,8 @@ export default [
   edit(
     'keys does not narrow increments',
     entity,
-    '      if (!asked(key)) continue\n      const schema',
-    '      const schema',
+    '      if (!asked(key)) continue\n      const by',
+    '      const by',
   ),
   edit(
     'Write.writes leaves increments out',
@@ -84,14 +84,14 @@ export default [
   edit(
     'the incremented member needs no Update rule',
     guard,
-    '            ...Object.keys(context.increments),\n',
+    '          ...Object.keys(context.increments),\n',
     '',
   ),
   edit(
     'the guard judges the row as it was, not with the sum',
     '../../entity/src/write.ts',
-    'args: [rowField(field), Node.Lit({ value: amount })]',
-    'args: [rowField(field), Node.Lit({ value: 0 })]',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: amount })))',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: 0 })))',
   ),
   edit(
     'a guarded writer hides its writer’s increments',

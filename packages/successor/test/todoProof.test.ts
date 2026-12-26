@@ -1,9 +1,9 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Eq, Expr, Node, Num, Transition, Verdict } from 'metakit'
-import { wrap } from 'metakit/build'
-import * as Machine from 'metakit/machine'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Node, Num, Transition, Verdict } from '@doeixd/metakit'
+import { withValues, wrap } from '@doeixd/metakit/build'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
 import { memoryLayer } from 'foldkit-successor/journal'
 import { uncovered } from 'foldkit-successor/surface'
 import { keySegment } from 'foldkit-successor/block'
@@ -19,6 +19,7 @@ import {
   target,
   todos,
   toggle,
+  type Delta,
 } from './fixtures/todos.js'
 import { reachability, todoSurface } from './fixtures/todoSurface.js'
 
@@ -65,16 +66,24 @@ it('pins the actual composed equations over every supported untouched-row count'
       Eq.equals(remaining, Num.add(others, Expr.when(done, { then: 0, else: 1 }))),
     ),
   )
-  const check = (delta: typeof countedToggle) => {
+  const check = (delta: Delta) => {
     const terms = Option.getOrThrow(countTerms(delta))
     return Transition.make({
       state: State,
       input: Schema.Undefined,
       apply: ({ state }) => {
-        const nextDone = Node.substitutePaths(terms.nextDone, path =>
+        const put = (
+          node: Node.Node,
+          values: (path: ReadonlyArray<string>) => Option.Option<Node.Node>,
+        ) =>
+          Result.getOrThrowWith(
+            withValues(node, ({ segments }) => values(segments)),
+            why => new Error(why),
+          )
+        const nextDone = put(terms.nextDone, path =>
           path[0] === 'state' && path[1] === 'done' ? Option.some(state.done.node) : Option.none(),
         )
-        const nextRemaining = Node.substitutePaths(terms.nextRemaining, path => {
+        const nextRemaining = put(terms.nextRemaining, path => {
           if (path[0] === 'input') return Option.some(nextDone)
           if (path[0] === 'state' && path[1] === 'remaining')
             return Option.some(state.remaining.node)
@@ -87,15 +96,15 @@ it('pins the actual composed equations over every supported untouched-row count'
       },
     })
   }
-  const prove = (delta: typeof countedToggle) =>
-    Effect.runPromise(
+  const prove = (delta: Delta) => {
+    const machine = Machine.make({ state: State, transitions: { Toggle: check(delta) } })
+    return Effect.runPromise(
       Effect.provide(
-        Prove.machine(Machine.make({ state: State, transitions: { Toggle: check(delta) } }), {
-          pin: ['Toggle'],
-        }),
+        Prove.machine(machine, { pin: [machine.transitions.Toggle] }),
         Prove.z3SolverLayer,
       ),
     )
+  }
   const good = await prove(countedToggle)
   const bad = await prove(invertedDelta)
   expect(good.format()).toContain('PROVED')
@@ -112,32 +121,27 @@ it('uses the incremental equation for arbitrary keys without evaluating sibling 
       { incarnation: String(i), model: { label: String(i), done: i % 2 === 0 } },
     ]),
   )
-  let siblingReads = 0
   const rows = {
     ...occurrences,
     [keySegment('constructor')]: {
       incarnation: 'new',
       model: { label: 'Constructor', done: false },
     },
-    [keySegment('*')]: {
-      incarnation: 'other',
-      model: {
-        label: 'Wildcard',
-        get done() {
-          siblingReads++
-          return true
-        },
-      },
-    },
+    [keySegment('*')]: { incarnation: 'other', model: { label: 'Wildcard', done: true } },
   }
   const before = { ...base, rows, remaining: 76 }
   const machine = prepareToggle()
   const completed = Result.getOrThrow(machine.toggle(before, 'constructor')).state
   const toggledBack = Result.getOrThrow(machine.toggle(completed, 'constructor')).state
-  expect(siblingReads).toBe(0)
   expect(completed.remaining).toBe(75)
   expect(toggledBack.remaining).toBe(76)
   expect(invariant(completed) && invariant(toggledBack)).toBe(true)
+  // A count no recount would give: the step moves it by one and never counts the siblings
+  // (a recount answers 75). The step's whole check still reads them, as data, not as a count.
+  const offCount = Result.getOrThrow(
+    machine.toggle({ ...before, remaining: 1076 }, 'constructor'),
+  ).state
+  expect(offCount.remaining).toBe(1075)
 })
 
 it('checks resume read coverage for the binding and every admitted intent', () => {

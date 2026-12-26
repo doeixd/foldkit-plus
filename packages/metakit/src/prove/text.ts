@@ -7,14 +7,16 @@
  * operation follows.
  */
 import { Option } from 'effect'
+import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
+import { heldAt, valueName } from './placeRead.js'
 import * as Str from '../ops/str.js'
-import * as Path from '../path.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
-import type { Shape } from './shape.js'
+import { unsupported } from './lowerTypes.js'
+import { positionSegments, type Shape } from './shape.js'
 
 /** What the text rows take from the lowering they belong to. */
-export interface TextKit {
+interface TextKit {
   readonly z3: Z3
   readonly shape: Shape
   readonly flagVar: (name: string) => ZBool
@@ -27,13 +29,15 @@ export interface TextKit {
   readonly assert: (fact: ZBool) => void
   readonly lower: (node: Node.Node) => Term
   readonly codeOf: (value: string) => number
+  /** The solver's name for a read of the environment; refuses a read of a fold's element. */
+  readonly readName: (path: Node.PathNode) => string
 }
 
 const knownText = (node: Node.Node): Option.Option<string> =>
   Node.$is('Lit')(node) && typeof node.value === 'string' ? Option.some(node.value) : Option.none()
 
 export const textReading = (kit: TextKit) => {
-  const { z3, shape, flagVar, opaque, present, literal, strict, length } = kit
+  const { z3, shape, flagVar, opaque, present, literal, strict, length, readName } = kit
   const never = z3.Bool.val(false)
 
   const free = (key: string, make: () => ZExpr): ZExpr => {
@@ -48,20 +52,29 @@ export const textReading = (kit: TextKit) => {
   const nulOf = (node: Node.Node): ZBool =>
     Node.$match(node, {
       Lit: ({ value }) => z3.Bool.val(Node.holdsNul([value])),
-      Path: ({ segments }) => {
-        const name = Path.format(segments)
-        const info = shape.paths.get(name)
+      Path: path => {
+        const name = valueName(shape, path)
+        const info = heldAt(shape, path)
         const textless =
           info !== undefined &&
           (info.sort === 'int' ||
             info.sort === 'real' ||
             info.sort === 'bool' ||
-            info.sort === 'struct' ||
             info.text.nulFree ||
             info.setElement === 'int' ||
             (info.setElement === 'text' && info.setValid === true) ||
             (info.literals.length > 0 && !Node.holdsNul(info.literals)))
-        return textless ? never : flagVar(`nul:${name}`)
+        if (textless) return never
+        // A list the solver holds by its positions holds a NUL only in one of them.
+        if (info?.positions !== undefined) {
+          return z3.Or(
+            never,
+            ...Array.from({ length: info.positions.max }, (_, index) =>
+              nulOf(heldRead(positionSegments(info.segments, index))),
+            ),
+          )
+        }
+        return flagVar(`nul:${name}`)
       },
       // An operator that gives text refuses a NUL in what it takes; `null.coalesce`
       // passes the NUL flag only of whichever operand is actually selected.
@@ -91,22 +104,28 @@ export const textReading = (kit: TextKit) => {
           fallback,
         )
       },
-      Opaque: opaqueNode => flagVar(`nul:${Node.key(opaqueNode)}`),
+      Opaque: opaqueNode => flagVar(`nul:${Node.termKey(opaqueNode)}`),
       Rows: rows =>
-        rows.fold === 'count' ||
-        rows.fold === 'any' ||
-        rows.fold === 'every' ||
-        rows.fold === 'sum' ||
-        rows.fold === 'min' ||
-        rows.fold === 'max'
+        rows.fold.id === 'count' ||
+        rows.fold.id === 'any' ||
+        rows.fold.id === 'every' ||
+        rows.fold.id === 'sum' ||
+        rows.fold.id === 'min' ||
+        rows.fold.id === 'max'
           ? never
-          : flagVar(`nul:${Node.key(rows)}`),
+          : flagVar(`nul:${Node.termKey(rows)}`),
     })
 
   /** A text predicate the solver cannot read: free, but for the lengths it implies. */
   const search =
     (op: Node.Op<'str.startsWith' | 'str.endsWith' | 'str.contains'>): Lowerer =>
     ([text, part], [textNode, partNode]) => {
+      if (
+        (text!.kind !== 'text' && text!.kind !== 'null') ||
+        (part!.kind !== 'text' && part!.kind !== 'null')
+      ) {
+        throw unsupported(`${op.id} on non-text operand (${text!.kind}, ${part!.kind})`)
+      }
       const a = knownText(textNode!)
       const b = knownText(partNode!)
       // A refusal (a NUL) is added by the caller from the operands.
@@ -114,9 +133,9 @@ export const textReading = (kit: TextKit) => {
         return present(z3.Bool.val(Node.apply(op, [a.value, b.value]) === true), 'bool')
       }
       // Every text begins with and contains the empty one.
-      if (Option.isSome(b) && b.value === '')
+      if (Option.isSome(b) && b.value === '' && text!.kind === 'text')
         return strict('bool', [text!, part!], z3.Bool.val(true))
-      const key = `${op.id}:${Node.key(textNode!)}:${Node.key(partNode!)}`
+      const key = `${op.id}:${Node.termKey(textNode!)}:${Node.termKey(partNode!)}`
       const known = opaque.has(key)
       const value = free(key, () => z3.Bool.const(key))
       if (!known && z3.isBool(value)) {
@@ -129,7 +148,7 @@ export const textReading = (kit: TextKit) => {
   const choicesOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
     if (Node.$is('Lit')(node)) return Option.map(knownText(node), each => [each])
     if (!Node.$is('Path')(node)) return Option.none()
-    const info = shape.paths.get(Path.format(node.segments))
+    const info = heldAt(shape, node)
     const texts = (info?.literals ?? []).filter(each => typeof each === 'string')
     return info !== undefined && texts.length > 0 && texts.length === info.literals.length
       ? Option.some(texts)
@@ -146,7 +165,10 @@ export const textReading = (kit: TextKit) => {
   const transform =
     (op: Node.Op<'str.lowerAscii' | 'str.upperAscii' | 'str.trim'>): Lowerer =>
     ([text], [node]) => {
-      const key = `${op.id}:${Node.key(node!)}`
+      if (text!.kind !== 'text' && text!.kind !== 'null') {
+        throw unsupported(`${op.id} on non-text operand (${text!.kind})`)
+      }
+      const key = `${op.id}:${Node.termKey(node!)}`
       const results = Option.map(choicesOf(node!), choices =>
         choices.map(each => [each, Node.apply(op, [each])] as const),
       )
@@ -170,6 +192,12 @@ export const textReading = (kit: TextKit) => {
   const order =
     (op: Node.Op<'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>, reflexive: boolean): Lowerer =>
     ([left, right], [a, b]) => {
+      if (
+        (left!.kind !== 'text' && left!.kind !== 'null') ||
+        (right!.kind !== 'text' && right!.kind !== 'null')
+      ) {
+        throw unsupported(`${op.id} on non-text operand (${left!.kind}, ${right!.kind})`)
+      }
       const x = choicesOf(a!)
       const y = choicesOf(b!)
       if (Option.isSome(x) && Option.isSome(y)) {
@@ -182,10 +210,14 @@ export const textReading = (kit: TextKit) => {
         )
         return strict('bool', [left!, right!], value)
       }
-      if (Node.key(a!) === Node.key(b!)) {
+      if (
+        Node.termKey(a!) === Node.termKey(b!) &&
+        left!.kind === 'text' &&
+        right!.kind === 'text'
+      ) {
         return strict('bool', [left!, right!], z3.Bool.val(reflexive))
       }
-      const key = `${op.id}:${Node.key(a!)}:${Node.key(b!)}`
+      const key = `${op.id}:${Node.termKey(a!)}:${Node.termKey(b!)}`
       return strict(
         'bool',
         [left!, right!],
@@ -194,13 +226,19 @@ export const textReading = (kit: TextKit) => {
     }
 
   const concat: Lowerer = ([left, right], [a, b]) => {
+    if (
+      (left!.kind !== 'text' && left!.kind !== 'null') ||
+      (right!.kind !== 'text' && right!.kind !== 'null')
+    ) {
+      throw unsupported(`str.concat on non-text operand (${left!.kind}, ${right!.kind})`)
+    }
     const x = knownText(a!)
     const y = knownText(b!)
     if (Option.isSome(x) && Option.isSome(y)) {
       const out = Node.apply(Str.concatOp, [x.value, y.value])
       if (typeof out === 'string') return literal(out)
     }
-    const key = `str.concat:${Node.key(a!)}:${Node.key(b!)}`
+    const key = `str.concat:${Node.termKey(a!)}:${Node.termKey(b!)}`
     return strict(
       'text',
       [left!, right!],

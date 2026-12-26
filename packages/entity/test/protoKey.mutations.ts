@@ -18,8 +18,8 @@ export default [
   edit(
     'an input row is built by assignment',
     '../src/invariant.ts',
-    'encoded => put(row, member.key, encoded),',
-    'encoded => void (row[member.key] = encoded),',
+    'encoded => put(row, member.key, encoded))',
+    'encoded => void (row[member.key] = encoded))',
   ),
   edit(
     'a checked row is built by assignment',
@@ -43,14 +43,14 @@ export default [
   edit(
     'a bound link is assigned',
     write,
-    '      put(\n        links,\n        relation.key,\n',
-    '      ((k: string, v: Option.Option<EntityRef>) => void (links[k] = v))(\n        relation.key,\n',
+    'put(links, relation.key, Option.some({ entity: target.name, id: String(id) }))',
+    'links[relation.key] = Option.some({ entity: target.name, id: String(id) })',
   ),
   edit(
     'a bound assignment is assigned',
     write,
-    'put(assignments, field.key, computationOf(write, expr.node, input))',
-    'assignments[field.key] = computationOf(write, expr.node, input)',
+    'put(assignments, field.key, yield* computationOf(write, field.key, expr.node, input))',
+    'assignments[field.key] = yield* computationOf(write, field.key, expr.node, input)',
   ),
   edit(
     'a computed field is assigned to the row after',
@@ -67,14 +67,14 @@ export default [
   edit(
     'a context link is assigned',
     write,
-    'put(\n                  links,\n                  relation.key,\n                  Option.some({ entity: relation.target().name, id: String(given) }),\n                )',
+    'put(\n                links,\n                relation.key,\n                Option.some({ entity: relation.target().name, id: String(given) }),\n              )',
     'void (links[relation.key] = Option.some({ entity: relation.target().name, id: String(given) }))',
   ),
   edit(
     'an input key is read with what it inherits',
     write,
-    'setValue(field, own(input, key))',
-    'setValue(field, input[key])',
+    'setValue(entity, { key, field }, own(input, key))',
+    'setValue(entity, { key, field }, input[key])',
   ),
   edit(
     'a key a write names is read with what the members inherit',
@@ -139,7 +139,7 @@ export default [
   ),
   edit(
     'a set is assigned',
-    entity,
+    '../src/sets.ts',
     'put(added, key, checkedSet(entity, key, value, options.on))',
     'added[key] = checkedSet(entity, key, value, options.on)',
   ),

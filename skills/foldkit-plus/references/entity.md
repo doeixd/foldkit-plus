@@ -182,6 +182,19 @@ CreatePost.members.authorId.relation.target() // Blog.Author: what a picker choo
 CreatePost.members.notify // Entity.unmapped: about the operation, not the Post
 ```
 
+**Read an input's key yourself** with `Entity.given(input[key])`, when you write a reader of inputs beside
+`Write.bind`, `Entity.judgeInput` and a form, which all ask it. A key left out, `undefined` and
+`Option.none()` are `Nothing`; `Option.some(x)` is `Value` of `x`, and `null` or any other value is `Value`
+of it. Do not ask `Option.isOption`: decoded JSON can spell the key it looks for, and is then opened as an `Option`.
+
+```ts
+const titleSaid = (input: { readonly title?: unknown }) =>
+  Entity.Given.$match(Entity.given(input.title), {
+    Nothing: () => 'left as it is',
+    Value: ({ value }) => `set to ${String(value)}`,
+  })
+```
+
 **Read a long relation a page at a time.** `many` only; the value is
 `{ items, hasNext, hasPrevious }`, and the cursor is the interpreter's.
 
@@ -206,7 +219,8 @@ reuses the fields' schemas, and a mapping may name a member by key:
 a `one` relation key is pointed (bound to a ref in `links`), and an unmapped key is not written; a `many`
 or nested key is refused. `Write.writes(write)` is what it may change, `Write.reads(write)` what it
 reads from its row, and `Write.bind(write, value, keys?)` the row and its encoded new values, for an
-optimistic patch or a server to write. See "Declared writes and invariants" below for what a write may
+optimistic patch or a server to write: a `Result`, failing with the `key`, `field` and `message` where the
+Entity's field does not accept what a looser input schema did (a server answers it `Invalid`). See "Declared writes and invariants" below for what a write may
 ask of its row. Where every input key is a field named for itself, `foldkit-remote`'s
 `Mutation.update(name, Post, { set: { title: Schema.String } })` (and `insert`, `delete`) declares the
 input (`{ id, ...set }`), the write and the mutation in one call; the value is the long form's.
@@ -354,7 +368,10 @@ const Restock = Write.update(
   `Computation.Call` carries no collation: text a collation compares arrives as a call of `text.lowerAscii`.
 - **`transitionOf(write)` (`foldkit-entity/transition`)** is a declared write as a metakit `Transition` over
   `{ present, row }`: a set, link or context value is `set`, an increment `add` (a decrement adds the amount
-  negated), an insert sets `present` to true and a delete to false, so the checker, `Transition.commutes` and
+  negated), an insert sets `present` to true and a delete to false (a column may be absent from `row`; one
+  left holding a value its field's stored Schema refuses refuses the step: `Entity.storedSchema(field)`,
+  the field's Schema's encoded side, and `Entity.refusedFields(entityOrBinding, row)`, the fields of `row`
+  it refuses, which both writers run too), so the checker, `commutes` (`@doeixd/metakit/pairs`) and
   the graph read it; `suppliedOf(write, by, read)` gives the `viewer` and `now` it is run with. Not in the
   main entry, so a page that binds writes does not carry it.
 - **An invariant's lifecycle is what it reads.** `after` only: a state invariant, judged on every create
@@ -547,6 +564,14 @@ value on the right, typed from it (a comparison takes a field second as
 `Expr.field(Post.fields.x)`; in an invariant `before.x` and `after.x` are
 expressions already and go second as they are, `Expr.eq(after.authorId,
 before.authorId)`); a field compared to the wrong type is an error where it is written.
+A value counts as a member, an Entity or a query only if this copy of `foldkit-entity`
+made it: a copy (`{ ...Post.fields.title }`) and decoded JSON that looks like one both
+throw, so do not spread one. To compare with a decoded value that may be an object, pass
+`Expr.literal(value)`.
+Write a literal and give an input **encoded, as rows store it** (ISO text beside a
+`Schema.DateFromString` field, not a `Date`): a decoded literal is a type error, and
+`evaluate`, `evaluateEach`, `Judge` and the SQL compiler refuse a decoded input by name
+(`Schema.encodeSync(Input)(input)` encodes one; `foldkit-remote` does it for you).
 `Query.where` refuses, at compile time, a predicate over another Entity than the
 query's (its type names the Entities its fields belong to). It also refuses predicates that expand past `maxQueryNodes` (1,000) nodes,
 counting a shared node (`Expr.eq(n, n)`) on every path, since interpreters read
@@ -764,7 +789,7 @@ Expr.path(Feed.Post.relations.author,
   list orders by one.
 - `evaluate` (one plain row) refuses a path or an exists. `Judge.query(body,
   input, row)` reads a `HeldRow` (`Held.rows(tables)` over plain records) and
-  answers a metakit `Verdict` (read with `Verdict.match` from `metakit`): `True` or `False`
+  answers a metakit `Verdict` (read with `Verdict.match` from `@doeixd/metakit`): `True` or `False`
   (SQL's answer), or `Unknown` with why, when the
   answer rests on a field or row the holder lacks or may not see, or an operator
   only the server runs. SQL's null is `False`; `Judge.query`'s `False` carries no witness, where

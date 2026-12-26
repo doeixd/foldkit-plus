@@ -88,7 +88,12 @@ export const openServer = () => {
 
   return {
     server: RemoteServer.make({
-      entities: [source(Db.Author), source(Db.Post), source(Db.Comment)],
+      entities: [
+        source(Db.Author),
+        // A post's comments are listed oldest first, though no field says when each was made.
+        source(Db.Post, { discloses: [comments.createdAt] }),
+        source(Db.Comment),
+      ],
       mutations: [EditPost, DeletePost, WritePost],
       // A list is a query someone declared: nothing lists a table because a relation points at it.
       queries: [

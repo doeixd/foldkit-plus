@@ -3,28 +3,30 @@
  * relation written, and how is `exists`?"): a hop is a `Path` through the
  * segment `@relation` (`row.@author.handle`), null where the link is null or
  * reaches no row; `Expr.exists` is metakit's `Rows` node with the fold `any`
- * over the rows pointing at a row, held under `<Entity.relation`, whose filter
+ * over the rows pointing at a row, held under the relation's own symbol, whose filter
  * reads the pointing row under `each`. `Expr.is` asks a row's case.
  */
 import { Match, Option, type Schema } from 'effect'
-import { Node } from 'metakit'
-import { isExpr, loadRows } from 'metakit/build'
+import { anyFold, Node } from '@doeixd/metakit'
+import { isExpr, wrap } from '@doeixd/metakit/build'
 import type { ViewerExpr, ViewerPathExpr } from '../context.js'
 import type { AnyEntity, AnyVariantEntity, EntityField, EntityRelation } from '../index.js'
+import { amended, isMade, refuseUnmade } from '../made.js'
 import { put } from '../record.js'
 import { variantsOf } from '../variants.js'
 import { dependenciesOf } from './dependencies.js'
 import { and, eq } from './logic.js'
 import {
   asOne,
+  elementFieldNode,
   exprOf,
-  fieldNode,
   made,
   originOf,
   originTagged,
   readStored,
-  relationName,
+  relationRef,
   toNode,
+  type EntityEnv,
   type Expr,
   type FieldOrigin,
   type OneRelation,
@@ -65,8 +67,8 @@ interface PathOf {
 
 /** A value checked to be a `one` relation, or refused with what to write instead. */
 const oneRelation = (step: 'path' | 'exists', value: unknown): OneRelation => {
-  // tag-check: open, an operand is any value a caller passed
-  if ((value as { readonly _tag?: unknown } | null)?._tag !== 'Relation') {
+  refuseUnmade(`Expr.${step}`, value)
+  if (!isMade('relation', value)) {
     throw new Error(
       `[foldkit-entity] Expr.${step}: the first argument is a relation (Post.relations.author)`,
     )
@@ -91,25 +93,25 @@ const reached = (
   field: FieldOrigin,
 ): Node.Node => readStored([...hops(start, via), field.key], field.schema, true)
 
-/** The rows pointing through `relation` at the row `via` reaches from the judged one. */
+/** The rows pointing through `relation` at the row `via` reaches from the judged one, `where` reading each through `binder`. */
 const pointing = (
   via: ReadonlyArray<OneRelation>,
   relation: OneRelation,
   where: Option.Option<Node.Node>,
-): Node.Node => {
+  binder: Node.Binder,
+): Node.Node =>
   // The readers' folds arrive on a page with the first exists it builds.
-  loadRows()
-  return Node.Rows({
-    fold: 'any',
+  Node.Rows({
+    fold: anyFold,
     over: Node.RowsOver.Related({
       of: Node.Path({ segments: hops(['row'], via), ast: Option.none() }),
-      relation: relationName(relation),
+      relation: relationRef(relation),
     }),
     where,
     value: Option.none(),
     set: [],
+    binder,
   })
-}
 
 /** Where an exists starts on the judged row: the relation it follows first, or the row's id. */
 export const existsStart = (
@@ -132,10 +134,10 @@ const viewerPathOf = (from: AnyEntity, end: unknown): ViewerPathExpr<unknown> =>
   const node = endOf(end)
   const start = ['viewer', from.name]
   const built = (via: ReadonlyArray<OneRelation>, field: FieldOrigin) =>
-    Object.freeze({
-      ...exprOf(made(reached(start, via, field), { _tag: 'ViewerHop', viewer: from, via, field })),
-      term: 'viewerPath' as const,
-    })
+    wrap<EntityEnv, unknown, { readonly term: 'viewerPath' }>(
+      made(reached(start, via, field), { _tag: 'ViewerHop', viewer: from, via, field }),
+      { term: 'viewerPath' },
+    )
   const refused = (): never => {
     throw new Error(
       `[foldkit-entity] Expr.path: a path from the viewer ends at a field or a path, not ${show(exprOf(node))}`,
@@ -208,8 +210,11 @@ const pathOf = (relation: unknown, end: unknown): Expr<unknown> => {
         Match.tag('Exists', exists => {
           onTarget(existsStart(exists).owner, show(exprOf(node)))
           const via = [first, ...exists.via]
-          const where = Node.$is('Rows')(node) ? node.where : Option.none<Node.Node>()
-          const built = made(pointing(via, exists.relation, where), { ...exists, via })
+          // The exists keeps its filter and the binder the filter reads its row through.
+          const [where, binder] = Node.$is('Rows')(node)
+            ? [node.where, node.binder]
+            : [Option.none<Node.Node>(), Node.binder()]
+          const built = made(pointing(via, exists.relation, where, binder), { ...exists, via })
           capped(via, () => show(exprOf(built)))
           return exprOf(built)
         }),
@@ -235,13 +240,18 @@ const pathOf = (relation: unknown, end: unknown): Expr<unknown> => {
 export const path = pathOf as PathOf
 
 /**
- * `where`'s node read on the pointing row: each field of the row as `each`,
- * every other read as it is, each origin carried to the node built for it.
+ * `where`'s node read on the pointing row: each field of the row as a read
+ * of the element `binder` holds, every other read as it is, each origin
+ * carried to the node built for it.
  */
-const resliced = (node: Node.Node, seen: Map<Node.Node, Node.Node>): Node.Node => {
+const resliced = (
+  node: Node.Node,
+  seen: Map<Node.Node, Node.Node>,
+  binder: Node.Binder,
+): Node.Node => {
   const known = seen.get(node)
   if (known !== undefined) return known
-  const again = (each: Node.Node) => resliced(each, seen)
+  const again = (each: Node.Node) => resliced(each, seen, binder)
   const rebuilt = (): Node.Node =>
     Node.$match(node, {
       Lit: lit => lit,
@@ -264,7 +274,7 @@ const resliced = (node: Node.Node, seen: Map<Node.Node, Node.Node>): Node.Node =
     onSome: origin =>
       Match.value(origin).pipe(
         Match.tag('Field', ({ slice, field }) =>
-          slice === 'row' ? fieldNode(field, 'each') : made(rebuilt(), origin),
+          slice === 'row' ? elementFieldNode(field, binder) : made(rebuilt(), origin),
         ),
         Match.tag('Call', call =>
           made(rebuilt(), {
@@ -313,12 +323,14 @@ const existsOf = (relation: unknown, where: unknown): Predicate => {
     }
     return node
   })
+  const binder = Node.binder()
   return exprOf(
     made(
       pointing(
         [],
         through,
-        Option.map(filter, node => resliced(node, new Map())),
+        Option.map(filter, node => resliced(node, new Map(), binder)),
+        binder,
       ),
       { _tag: 'Exists', via: [], relation: through, where: filter },
     ),
@@ -394,16 +406,13 @@ const isOf = (
   tag: string,
   build?: (fields: Readonly<Record<string, unknown>>) => unknown,
 ): Predicate => {
-  // tag-check: open, an operand is any value a caller passed
-  const relation =
-    (subject as { readonly _tag?: unknown } | null)?._tag === 'Relation'
-      ? asOne('Expr.is', subject, ', which reaches no one row')
-      : undefined
+  refuseUnmade('Expr.is', subject)
+  const relation = isMade('relation', subject)
+    ? asOne('Expr.is', subject, ', which reaches no one row')
+    : undefined
   const entity = relation === undefined ? (subject as AnyEntity) : relation.target()
   const variants = Option.getOrThrowWith(
-    typeof entity === 'object' && entity !== null && 'identity' in entity
-      ? variantsOf(entity.identity)
-      : Option.none(),
+    isMade('entity', entity) ? variantsOf(entity.identity) : Option.none(),
     () =>
       new Error(
         '[foldkit-entity] Expr.is: the first argument is an Entity declared with Entity.defineVariants, or a one relation to one',
@@ -425,7 +434,7 @@ const isOf = (
   const caseFields: Record<string, unknown> = {}
   for (const [key, schema] of Object.entries(variants.cases[tag]!)) {
     // The stored field, whatever a descriptor annotated on it, typed as the case holds it.
-    put(caseFields, key, read(Object.freeze({ ...stored[key]!, schema })))
+    put(caseFields, key, read(amended(stored[key]!, { schema })))
   }
   const asked = build(Object.freeze(caseFields))
   if (!isExpr(asked) || kindOf(asked.node) !== 'boolean') {

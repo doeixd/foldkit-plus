@@ -6,6 +6,7 @@
  */
 import { Option, Schema } from 'effect'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { GuardSync } from 'foldkit-guard/sync'
 import { Product, editedColumns } from './domain.js'
 
@@ -19,7 +20,7 @@ export const G = Guards.declare(
   { key: editor => editor.actorId, unguarded: 'allow' },
 )
 
-export const Policy = G.implement({ isEditor: Option.isSome, isPricer: Option.isSome })
+export const Policy = GuardPolicy.implement(G, { isEditor: Option.isSome, isPricer: Option.isSome })
 
 /** The product, with who may change it and its price. */
 export const GuardedProduct = Product.pipe(

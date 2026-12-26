@@ -9,8 +9,9 @@
  * Its own file, imported by `laws.ts` alone: a page never carries the checker.
  */
 import { Data, Match, Option, Schema } from 'effect'
-import { Abstract, Expr, Node, Verdict } from 'metakit'
-import { evalNode } from 'metakit/build'
+import { Expr, Node, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { evaluateWith } from '@doeixd/metakit/build'
 import { finiteValues } from './enumerate.js'
 import { judgeAgainst, readsBefore, type Invariant } from './invariant.js'
 import type { Row } from './evaluate.js'
@@ -22,7 +23,12 @@ import type { MemoryOperators } from './operators.js'
 import { own, put } from './record.js'
 import { oneRelations } from './rows.js'
 import { Write, type AnyWrite } from './write.js'
-import { transitionOf, type WriteState, type WriteTransition } from './writeTransition.js'
+import {
+  TransitionUnreadable,
+  transitionOf,
+  type WriteState,
+  type WriteTransition,
+} from './writeTransition.js'
 
 type AnyField = EntityField<string, string, Schema.Constraint>
 
@@ -58,14 +64,20 @@ const expr = (node: Node.Node) => Expr.fromNode(node)
  * (`after`) or `state.row.x` (a rule assumed to hold of the row before).
  */
 const underStates = (node: Node.Node, after: 'next' | 'state', before: boolean): Node.Node =>
-  Node.substitutePaths(node, segments => {
+  Node.mapPaths(node, path => {
+    const { segments } = path
     const [slice, key, ...rest] = segments
+    // Under a slice more, the read's own positions keep how they take their value.
+    const moved = (to: 'next' | 'state', field: string) =>
+      Node.Path({
+        segments: [to, 'row', field],
+        ast: Option.none(),
+        ...Node.placedRead(Node.SLICE_FORMS, path),
+      })
     const plain = key !== undefined && rest.length === 0 && !/^[@<#]/.test(key)
     if (!plain) throw new Unreadable(`it reads ${segments.join('.')}, another row than its own`)
-    if (slice === 'next')
-      return Option.some(Node.Path({ segments: [after, 'row', key], ast: Option.none() }))
-    if (slice === 'row' && before)
-      return Option.some(Node.Path({ segments: ['state', 'row', key], ast: Option.none() }))
+    if (slice === 'next') return moved(after, key)
+    if (slice === 'row' && before) return moved('state', key)
     throw new Unreadable(`it reads ${segments.join('.')}`)
   })
 
@@ -118,8 +130,7 @@ const build = (write: AnyWrite, assumed: ReadonlyArray<Invariant>): Built => {
     transition = transitionOf(write)
   } catch (error) {
     // Only what `transitionOf` itself refuses to translate: a programming error stays loud.
-    if (error instanceof Error && error.message.startsWith('[foldkit-entity] transitionOf'))
-      throw new Unreadable(error.message.replace(/^\[foldkit-entity\] transitionOf [^:]*: /, ''))
+    if (error instanceof TransitionUnreadable) throw new Unreadable(error.reason)
     throw error
   }
   const assume: Array<ReturnType<typeof expr>> = []
@@ -153,7 +164,7 @@ const checkOver = (
   write: AnyWrite,
   assumed: ReadonlyArray<Invariant>,
   goal: Node.Node,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Abstract.Witness> => {
   const { transition, stateSchema, assume } = build(write, assumed)
   return Abstract.checkGoal(stateSchema, transition, {
     assume: assume as never,
@@ -176,7 +187,7 @@ export const meetable = (write: AnyWrite, invariants: ReadonlyArray<Invariant>):
   }
 }
 
-const tierOf = (verdict: Extract<Verdict.Verdict<never>, { readonly _tag: 'True' }>) =>
+const tierOf = (verdict: Extract<Verdict.Verdict<Abstract.Witness>, { readonly _tag: 'True' }>) =>
   Option.match(verdict.evidence, { onNone: () => 'concrete' as const, onSome: ({ tier }) => tier })
 
 /** One declared write against one invariant of its Entity (or its own postcondition). */
@@ -187,7 +198,7 @@ export const decide = (
   operators: MemoryOperators,
 ): Decision => {
   const assumed = assumedOf(write, invariants)
-  let verdict: Verdict.Verdict<never>
+  let verdict: Verdict.Verdict<Abstract.Witness>
   try {
     const goal = underStates(held.predicate.node, 'next', true)
     verdict = checkOver(write, assumed, goal)
@@ -233,8 +244,7 @@ const literalsOf = (node: Node.Node): ReadonlyArray<number> =>
 /** What a number's Schema holds: whether it is one, and where it ends. */
 const rangeOf = (schema: Schema.Top) => {
   const encoded = Schema.toEncoded(schema)
-  const infos = new Map<string, Abstract.FieldInfo>()
-  Abstract.collectFields(encoded.ast, ['v'], infos)
+  const infos = Abstract.fieldsOf([[['v'], encoded]])
   const info = [...infos.values()].find(each => each.segments.length === 1)
   return {
     number: info !== undefined && info.kind === 'number',
@@ -394,6 +404,7 @@ const search = (
     ]),
     operators,
   )
+  const evaluate = evaluateWith(foreign)
   for (const combo of ordered) {
     const before: Record<string, unknown> = {}
     const input: Record<string, unknown> = {}
@@ -401,9 +412,9 @@ const search = (
     const state = { present: !insert, row: before }
     const env = { state, input, supplied: {} }
     // The transition's guard holds only where true, as `Transition.step` reads it.
-    if (evalNode(transition.when.node, env, foreign) !== true) continue
+    if (evaluate(transition.when.node, env) !== true) continue
     const values = transition.writes.map(
-      each => [each.target, evalNode(each.value.node, env, foreign)] as const,
+      each => [each.target, evaluate(each.value.node, env, 'state')] as const,
     )
     // A member the table cannot compute (an operator it lacks) need not be, where the rule does not read it.
     const unworked = (target: ReadonlyArray<string>, value: unknown): boolean =>

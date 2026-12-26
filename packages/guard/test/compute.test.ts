@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { Entity, Expr, Operators, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import {
@@ -22,6 +22,7 @@ import { RemoteServer, type EntityWriter } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -85,7 +86,8 @@ const Tag = Fields.pipe(
     members: { label: { Update: [G.labeler] }, stock: { Update: [G.inStock] } },
   }),
 )
-const Policy = G.implement(
+const Policy = GuardPolicy.implement(
+  G,
   {
     anyone: () => true,
     labeler: principal => Option.exists(principal, user => user.id === 'mo'),
@@ -165,11 +167,14 @@ const open = (
 const direct = (guarded: Guarded) => {
   const sqlite = seeded()
   const update = (prefix: string) => {
-    const bound = Write.bind(Retag.write, { id: 't1', revision: 1, title: 'New', prefix, by: 0 })
+    const bound = Result.getOrThrow(
+      Write.bind(Retag.write, { id: 't1', revision: 1, title: 'New', prefix, by: 0 }),
+    )
     return Effect.runPromise(
       guarded
         .update({
           ...bound,
+          entity: Tag,
           operation: Option.none(),
           request: 'Retag',
           expect: Option.some({ field: 'revision', revision: 1 }),
@@ -230,7 +235,7 @@ describe('A guarded write that sets, moves and computes', () => {
 
   it("judges the value the writer computes, by the writer's table, whatever the policy's", async () => {
     // The policy runs no concat; the writer does, and its value is what is judged.
-    const Blind = G.implement({ anyone: () => true, labeler: () => true }, {})
+    const Blind = GuardPolicy.implement(G, { anyone: () => true, labeler: () => true }, {})
     const { retag, row } = open(
       GuardServer.writer(Tag, Blind, writer(Db.Tag), { revision: 'revision' }),
     )
@@ -245,7 +250,7 @@ describe('A guarded write that sets, moves and computes', () => {
 
   it('is refused where registered when nothing it holds can work the computed value out', () => {
     // A writer naming no table: its rules would judge the label as it was.
-    const Blind = G.implement({ anyone: () => true, labeler: () => true }, {})
+    const Blind = GuardPolicy.implement(G, { anyone: () => true, labeler: () => true }, {})
     const tableless = { ...writer(Db.Tag), operators: undefined }
     expect(() =>
       RemoteServer.write(
@@ -256,7 +261,7 @@ describe('A guarded write that sets, moves and computes', () => {
   })
 
   it('refuses, called directly, a computed value it cannot work out, rather than judge the old one', async () => {
-    const Blind = G.implement({ anyone: () => true, labeler: () => true }, {})
+    const Blind = GuardPolicy.implement(G, { anyone: () => true, labeler: () => true }, {})
     const tableless = { ...writer(Db.Tag), operators: undefined }
     const { update, row } = direct(
       GuardServer.writer(Tag, Blind, tableless, { revision: 'revision' }),
@@ -300,17 +305,20 @@ describe('A guarded write that sets, moves and computes', () => {
     const sqlite = seeded()
     const collected = Diagnostics.collect()
     const guarded = GuardServer.writer(Tag, Policy, writer(Db.Tag), { revision: 'revision' })
-    const bound = Write.bind(Retag.write, {
-      id: 't1',
-      revision: 1,
-      title: 'New',
-      prefix: REFUSED,
-      by: 0,
-    })
+    const bound = Result.getOrThrow(
+      Write.bind(Retag.write, {
+        id: 't1',
+        revision: 1,
+        title: 'New',
+        prefix: REFUSED,
+        by: 0,
+      }),
+    )
     const answer = await Effect.runPromise(
       guarded
         .update({
           ...bound,
+          entity: Tag,
           operation: Option.none(),
           request: 'Retag',
           expect: Option.some({ field: 'revision', revision: 1 }),

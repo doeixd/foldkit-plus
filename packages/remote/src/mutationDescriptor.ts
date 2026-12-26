@@ -53,20 +53,22 @@ export interface MutationDescriptor<Name extends string, Input, Output, Refused 
   readonly [Installs]: Install
 }
 
-const conflict = Schema.TaggedStruct('Conflict', {})
-const unmet = Schema.TaggedStruct('Unmet', {})
+/** The row moved on since the client read it; the author decides what wins. */
+export const conflict = Schema.TaggedStruct('Conflict', {})
+/** The row does not hold what the write's `when` asks of it, where it would commit. */
+export const unmet = Schema.TaggedStruct('Unmet', {})
 /**
  * Another row already holds the id an insert names: its Entity and that id,
  * both the caller's own, and nothing of the row, which may be hidden from them.
  */
-const taken = Schema.TaggedStruct('Taken', { entity: Schema.String, id: Schema.String })
+export const taken = Schema.TaggedStruct('Taken', { entity: Schema.String, id: Schema.String })
 /**
  * The row the write would leave breaks one of its Entity's invariants: which
  * one (its Entity and its id, since an id is unique only within one), what to
  * tell the author, and the fields to show it beside. None and empty when the
  * invariant reads a member hidden from whoever asked.
  */
-const invalid = Schema.TaggedStruct('Invalid', {
+export const invalid = Schema.TaggedStruct('Invalid', {
   entity: Schema.OptionFromOptionalNullOr(Schema.String),
   rule: Schema.OptionFromNullOr(Schema.String),
   message: Schema.String,
@@ -77,7 +79,7 @@ const invalid = Schema.TaggedStruct('Invalid', {
  * declared `onDelete: 'restrict'` (#467): that relation's Entity and key, and
  * nothing of the rows, which may be hidden from whoever asked.
  */
-const referenced = Schema.TaggedStruct('Referenced', {
+export const referenced = Schema.TaggedStruct('Referenced', {
   entity: Schema.String,
   relation: Schema.String,
 })
@@ -97,44 +99,40 @@ const refusalOfWrite = (write: AnyWrite) => {
 }
 const anyField = Schema.TaggedStruct('Field', { key: Schema.String, reason: Schema.Unknown })
 
-/** Refusals a form or an editor knows how to show. */
-export const Refusal = {
-  /** One input key was refused, for `reason`, which a form shows beside that key. */
-  field: <const Key extends string, Reason extends Schema.Top>(key: Key, reason: Reason) =>
-    Schema.TaggedStruct('Field', { key: Schema.Literal(key), reason }),
-  /** The row moved on since the client read it; the author decides what wins. */
-  conflict,
-  /** The row does not hold what the write's `when` asks of it, where it would commit. */
-  unmet,
-  /** The id an insert names is taken: another create made it, or a retry the server could not tell. */
-  taken,
-  /** The row the write would leave breaks an invariant of its Entity. */
-  invalid,
-  /** A delete of a row that rows still point at through a relation that restricts it. */
-  referenced,
-  /** Whether a refusal, of whatever mutation, is a `Refusal.field`. */
-  isField: Schema.is(anyField),
-  /** Whether a refusal, of whatever mutation, is `Refusal.conflict`. */
-  isConflict: Schema.is(conflict),
-  /** Whether a refusal, of whatever mutation, is `Refusal.unmet`. */
-  isUnmet: Schema.is(unmet),
-  /** Whether a refusal, of whatever mutation, is `Refusal.taken`. */
-  isTaken: Schema.is(taken),
-  /** Whether a refusal, of whatever mutation, is `Refusal.invalid`. */
-  isInvalid: Schema.is(invalid),
-  /** Whether a refusal, of whatever mutation, is `Refusal.referenced`. */
-  isReferenced: Schema.is(referenced),
-  /**
-   * Whether a refusal is `Refusal.invalid` naming this invariant, by its
-   * Entity and its id: the declaration `Entity.invariant` returned, once
-   * attached, or one `Entity.invariants` reads. An invariant over a member
-   * hidden from the asker names none, so it matches nothing.
-   */
-  isInvalidBy: (refusal: unknown, invariant: Pick<Invariant, 'entity' | 'id'>): boolean =>
-    Schema.is(invalid)(refusal) &&
-    Option.contains(refusal.entity, invariant.entity) &&
-    Option.contains(refusal.rule, invariant.id),
-}
+/** `Refusal.field`: one input key was refused, for `reason`, which a form shows beside that key. */
+export const fieldRefusal = <const Key extends string, Reason extends Schema.Top>(
+  key: Key,
+  reason: Reason,
+) => Schema.TaggedStruct('Field', { key: Schema.Literal(key), reason })
+/** Whether a refusal, of whatever mutation, is a `Refusal.field`. */
+export const isField = /* @__PURE__ */ Schema.is(anyField)
+/** Whether a refusal, of whatever mutation, is `Refusal.conflict`. */
+export const isConflict = /* @__PURE__ */ Schema.is(conflict)
+/** Whether a refusal, of whatever mutation, is `Refusal.unmet`. */
+export const isUnmet = /* @__PURE__ */ Schema.is(unmet)
+/** Whether a refusal, of whatever mutation, is `Refusal.taken`. */
+export const isTaken = /* @__PURE__ */ Schema.is(taken)
+/** Whether a refusal, of whatever mutation, is `Refusal.invalid`. */
+export const isInvalid = /* @__PURE__ */ Schema.is(invalid)
+/** Whether a refusal, of whatever mutation, is `Refusal.referenced`. */
+export const isReferenced = /* @__PURE__ */ Schema.is(referenced)
+/**
+ * Whether a refusal is `Refusal.invalid` naming this invariant, by its
+ * Entity and its id: the declaration `Entity.invariant` returned, once
+ * attached, or one `Entity.invariants` reads. An invariant over a member
+ * hidden from the asker names none, so it matches nothing.
+ */
+export const isInvalidBy = (
+  refusal: unknown,
+  invariant: Pick<Invariant, 'entity' | 'id'>,
+): boolean =>
+  Schema.is(invalid)(refusal) &&
+  Option.contains(refusal.entity, invariant.entity) &&
+  Option.contains(refusal.rule, invariant.id)
+
+// Refusals a form or an editor knows how to show: a namespace, not an object,
+// so a page keeps only the members it reads (rule 29).
+export * as Refusal from './refusalMembers.js'
 
 type KindOf<W> = W extends { readonly _tag: infer Kind extends WriteKind } ? Kind : WriteKind
 
@@ -367,7 +365,19 @@ const inputOver = (
   )
 }
 
-const ofWrite = <
+/**
+ * `Mutation.write`: a mutation that is a declared `Write` (`update`, `insert`
+ * or `delete`): its input is the write's, and it answers nothing but the row it
+ * changed, as a patch, or its deletion. An insert may be refused as taken, when
+ * a row already holds its id; an update or a delete as a conflict, when it
+ * `expect`s a revision the row has moved past, and as unmet, when it has a
+ * `when`; a delete as referenced, while rows point at the row through a
+ * relation that restricts it; and any as invalid, when the row it would
+ * leave breaks an invariant.
+ *
+ * `Mutation.update`, `insert` and `delete` say the common case in one call.
+ */
+export const ofWrite = <
   const Name extends string,
   Fields extends Schema.Struct.Fields,
   W extends Write<any, Fields> = Write<any, Fields>,
@@ -384,7 +394,40 @@ const ofWrite = <
 })
 
 // Each is `Mutation.write` of the long form it stands for, so the two declare the same value.
-const update: UpdateMutation = (
+/**
+ * `Mutation.update`: a write that updates one row of `entity`, by its id: the
+ * same mutation as `Mutation.write(name, Write.update(Entity.input(entity,
+ * schema, mapping), { id: 'id', ...options }))`, where `schema` is the
+ * Entity's `id` field beside `set` and `input`, and `mapping` maps each key of
+ * `input` to `Entity.unmapped`.
+ *
+ * ```ts
+ * const Rename = Mutation.update('Rename', Product, { set: { name: Schema.String } })
+ * const Publish = Mutation.update('Publish', Product, {
+ *   set: { status: Schema.Literal('published') },
+ *   from: Draft,
+ *   becomes: Published,
+ * })
+ * ```
+ *
+ * `when`, `from`, `becomes`, `expect`, `increment`, `decrement` and
+ * `compute` are `Write.update`'s. `input` holds the keys about the operation
+ * alone, mapped to `Entity.unmapped`, which `increment`, `decrement`,
+ * `compute` and `when` read:
+ *
+ * ```ts
+ * const Deposit = Mutation.update('Deposit', Account, {
+ *   input: { amount: Schema.Number },
+ *   from: Open,
+ *   increment: { balance: 'amount' },
+ * })
+ * ```
+ *
+ * A key in both `set` and `input`, or the id in `input`, is refused at the
+ * key and where it is declared. An input key named otherwise than its field,
+ * or a relation, takes the long form.
+ */
+export const updateWrite: UpdateMutation = (
   name: string,
   entity: AnyEntity,
   {
@@ -398,106 +441,58 @@ const update: UpdateMutation = (
     Write.update(inputOver(entity, set, input), { ...options, id: 'id' } as never),
   ) as never
 
-const insert = <const Name extends string, E extends AnyEntity, Set extends Schema.Struct.Fields>(
+/**
+ * `Mutation.insert`: a write that inserts one row of `entity`, under an id the
+ * client chose: `Mutation.write(name, Write.insert(Entity.input(entity, input),
+ * { id: 'id' }))`, where `input` is the Entity's `id` field beside `set`.
+ */
+export const insertWrite = <
+  const Name extends string,
+  E extends AnyEntity,
+  Set extends Schema.Struct.Fields,
+>(
   name: Name,
   entity: E,
   { set, becomes }: SetOptions<E, Set>,
 ): WriteMutation<Name, WriteInputFields<E, Set>, Write<E, WriteInputFields<E, Set>, 'Insert'>> =>
   ofWrite(name, Write.insert(inputOver(entity, set), { id: 'id', becomes }) as never) as never
 
-const remove: DeleteMutation = (
+/**
+ * `Mutation.delete`: a write that deletes one row of `entity`, by its id, the
+ * input's one key: `Mutation.write(name, Write.delete(Entity.input(entity,
+ * input), { id: 'id' }))`. `when` and `from` are `Write.delete`'s.
+ */
+export const deleteWrite: DeleteMutation = (
   name: string,
   entity: AnyEntity,
   options?: { readonly when?: unknown; readonly from?: unknown },
 ) => ofWrite(name, Write.delete(inputOver(entity, {}), { ...options, id: 'id' } as never)) as never
 
-export const Mutation = {
-  /**
-   * A mutation that is a declared `Write` (`update`, `insert` or `delete`): its
-   * input is the write's, and it answers nothing but the row it changed, as a
-   * patch, or its deletion. An insert may be refused as taken, when a row
-   * already holds its id; an update or a delete as a conflict, when it
-   * `expect`s a revision the row has moved past, and as unmet, when it has a
-   * `when`; a delete as referenced, while rows point at the row through a
-   * relation that restricts it; and any as invalid, when the row it would
-   * leave breaks an invariant.
-   *
-   * `Mutation.update`, `insert` and `delete` say the common case in one call.
-   */
-  write: ofWrite,
+/**
+ * `Mutation.make`: declares a mutation. `Input` and `Output` are codecs, or the
+ * fields of the `Schema.Struct` they would be (`{ id: ProjectId, name:
+ * Schema.String }`). `Refusal`, when given, is what the server may refuse with:
+ * a codec, usually a union of `Refusal.field(...)` and `Refusal.conflict`.
+ */
+export const makeMutation = <
+  const Name extends string,
+  Input extends SchemaOrFields,
+  Output extends SchemaOrFields,
+  Refused = never,
+>(
+  name: Name,
+  config: {
+    readonly Input: Input
+    readonly Output: Output
+    readonly Refusal?: Schema.Codec<Refused, any>
+  },
+): MutationDescriptor<Name, TypeOf<Input>, TypeOf<Output>, Refused> => ({
+  name,
+  Input: schemaOf(config.Input),
+  Output: schemaOf(config.Output),
+  Refusal: config.Refusal ?? Schema.Never,
+  [Installs]: installWrites,
+})
 
-  /**
-   * A write that updates one row of `entity`, by its id: the same mutation as
-   * `Mutation.write(name, Write.update(Entity.input(entity, schema, mapping), {
-   * id: 'id', ...options }))`, where `schema` is the Entity's `id` field beside
-   * `set` and `input`, and `mapping` maps each key of `input` to
-   * `Entity.unmapped`.
-   *
-   * ```ts
-   * const Rename = Mutation.update('Rename', Product, { set: { name: Schema.String } })
-   * const Publish = Mutation.update('Publish', Product, {
-   *   set: { status: Schema.Literal('published') },
-   *   from: Draft,
-   *   becomes: Published,
-   * })
-   * ```
-   *
-   * `when`, `from`, `becomes`, `expect`, `increment`, `decrement` and
-   * `compute` are `Write.update`'s. `input` holds the keys about the operation
-   * alone, mapped to `Entity.unmapped`, which `increment`, `decrement`,
-   * `compute` and `when` read:
-   *
-   * ```ts
-   * const Deposit = Mutation.update('Deposit', Account, {
-   *   input: { amount: Schema.Number },
-   *   from: Open,
-   *   increment: { balance: 'amount' },
-   * })
-   * ```
-   *
-   * A key in both `set` and `input`, or the id in `input`, is refused at the
-   * key and where it is declared. An input key named otherwise than its field,
-   * or a relation, takes the long form.
-   */
-  update,
-
-  /**
-   * A write that inserts one row of `entity`, under an id the client chose:
-   * `Mutation.write(name, Write.insert(Entity.input(entity, input), { id: 'id' }))`,
-   * where `input` is the Entity's `id` field beside `set`.
-   */
-  insert,
-
-  /**
-   * A write that deletes one row of `entity`, by its id, the input's one key:
-   * `Mutation.write(name, Write.delete(Entity.input(entity, input), { id: 'id' }))`.
-   * `when` and `from` are `Write.delete`'s.
-   */
-  delete: remove,
-
-  /**
-   * Declares a mutation. `Input` and `Output` are codecs, or the fields of the
-   * `Schema.Struct` they would be (`{ id: ProjectId, name: Schema.String }`).
-   * `Refusal`, when given, is what the server may refuse with: a codec, usually
-   * a union of `Refusal.field(...)` and `Refusal.conflict`.
-   */
-  make: <
-    const Name extends string,
-    Input extends SchemaOrFields,
-    Output extends SchemaOrFields,
-    Refused = never,
-  >(
-    name: Name,
-    config: {
-      readonly Input: Input
-      readonly Output: Output
-      readonly Refusal?: Schema.Codec<Refused, any>
-    },
-  ): MutationDescriptor<Name, TypeOf<Input>, TypeOf<Output>, Refused> => ({
-    name,
-    Input: schemaOf(config.Input),
-    Output: schemaOf(config.Output),
-    Refusal: config.Refusal ?? Schema.Never,
-    [Installs]: installWrites,
-  }),
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Mutation from './mutationMembers.js'

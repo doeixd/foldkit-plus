@@ -41,7 +41,7 @@ export default [
     edits: [
       {
         file: dependencies,
-        find: '          ...Object.values(choices).map(choice => choice.node),\n',
+        find: ', ...Object.values(walked.choices).map(choice => choice.node)',
         replace: '',
       },
     ],
@@ -51,7 +51,13 @@ export default [
   // ownership now read a chosen order's choices through the one `nodesOf`, so it is the one above.
   {
     name: 'the evaluator ignores the order',
-    edits: [{ file: evaluate, find: 'orderFor(body, input),', replace: '[],' }],
+    edits: [
+      {
+        file: evaluate,
+        find: '    terms,\n    body.entity.name,\n    { input, operators, context },',
+        replace: '    [],\n    body.entity.name,\n    { input, operators, context },',
+      },
+    ],
     tests,
   },
   {

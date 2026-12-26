@@ -19,20 +19,20 @@ export default [
   edit(
     'the statement does not judge the row',
     drizzle,
-    '...(yield* holdingInvariants(\n            judged,',
-    '...(yield* holdingInvariants(\n            [],',
+    'yield* holdingInvariants(judged,',
+    'yield* holdingInvariants([],',
   ),
   edit(
     'the statement judges the row before the write',
     drizzle,
-    '[wrap<EntityEnv, boolean | null>(setValues(held.predicate.node))],',
-    '[held.predicate],',
+    'if (Object.hasOwn(values, name)) next[name] = asColumn(column, values[name])',
+    '{ void column; void name }',
   ),
   edit(
     'an increment is judged unmoved',
     drizzle,
-    'next[field] = sql`(${binding.columns[field]} + ${amount})`',
-    '',
+    'const next: Record<string, SQL> = Object.assign(Object.create(null), moved)',
+    'const next: Record<string, SQL> = Object.create(null)',
   ),
   edit(
     'a miss is never classified as invalid',
@@ -44,8 +44,8 @@ export default [
   edit(
     'a miss judges the row without its amounts',
     drizzle,
-    'proposedOf(before, { values: written, increments, assignments })',
-    'proposedOf(before, { values: written, increments: {}, assignments })',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })',
+    'proposedOf(judgedRow(row), { values: setIn(bound), increments: {}, assignments })',
   ),
   edit(
     'a miss judges no transition',
@@ -114,7 +114,7 @@ export default [
   {
     ...edit(
       'an invariant over a hidden member is named',
-      '../../guard/src/server.ts',
+      '../../guard/src/serverMembers.ts',
       '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
       'false,',
     ),

@@ -21,6 +21,7 @@ import {
   bind,
   databaseLayer,
   checkConstraints,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -175,7 +176,7 @@ const invalid = (rule: string, path: ReadonlyArray<string>) =>
 describe.each(backends)('Invariants over %s', (_, backend) => {
   const handlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(backend.Db.Stock)],
       mutations: [
         RemoteServer.write(SetQuantity, writer(backend.Db.Stock)),
         RemoteServer.write(SetReserved, writer(backend.Db.Stock)),
@@ -387,7 +388,7 @@ describe('A binding of the descriptor its invariants were attached after (#539)'
     db.exec(`${create}; insert into stock values ('s1', 'packed', 10, 5, null, 1)`)
     const handlers = RemoteServer.handlers(
       RemoteServer.make({
-        entities: [],
+        entities: [source(Bare.Stock)],
         mutations: [RemoteServer.write(SetQuantity, writer(Bare.Stock))],
       }),
       undefined,

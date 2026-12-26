@@ -17,11 +17,11 @@ it running in the live [Chirp demo](https://foldkit-chirp-demo.pages.dev/).
 ## Install
 
 ```bash
-pnpm add foldkit-remote foldkit-entity
+pnpm add foldkit-remote foldkit-entity @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the
-package, and [`foldkit-remote-server`](../remote-server) runs the server side.
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies;
+`foldkit-surface` comes with the package, and [`foldkit-remote-server`](../remote-server) runs the server side.
 
 ## Example: render one server-owned project
 
@@ -1420,12 +1420,18 @@ reads in flight—so every active Surface's read and live entries restart and as
 again as whoever the client now is. A read or stream begun before is
 interrupted, and an answer it had already sent, still queued behind the
 `forget`, is dropped because each answer carries the generation it was asked
-under. A mutation in flight is treated as applied, so its answer writes nothing
-into the new store, and the mutation sequence is kept so request ids stay
-unique.
+under. A read or list asked again at once is sent again too: it never joins
+a call still in flight from before the `forget`. A mutation in flight is
+treated as applied, so its answer writes nothing into the new store, and the
+mutation sequence is kept so request ids stay unique.
 
 Who the client is belongs to the `RemoteClient` layer or the server's session,
-not to Remote. `forget` only says that what was known no longer is.
+not to Remote. `forget` only says that what was known no longer is. When the
+session changes without your `update` knowing (another tab signs in as
+someone else, a cookie expires), the first answer naming someone other than
+whom the page last heard forgets the same way on its own, and then lands as
+the new principal's, while the writes a durable outbox holds wait (see
+[A write that outlives the page](#a-write-that-outlives-the-page-outbox)).
 
 ## Queries and pagination
 
@@ -2204,6 +2210,16 @@ carries only the table it was given (`Data.operators`, an `Option`, none for
 the default): what judges a body on the client takes the kernel's for none,
 so a page that only reads keeps none of Entity's expression code.
 
+**A pending custom-operation write replays only where you give its implementation.**
+A write that combines a field with a custom operation (`combines` in a pending
+patch) is replayed over a newer value when its answer lands, instead of the field
+being read again, only if `Remote.make({ ..., replay: { foreign, rewritePolicy } })`
+holds the page's implementations of the operation and a policy that applies its
+`commutative` and `associative` claims (`Expr.RewritePolicy.verified(evidence)`
+or `trusted`). Without either, the field is read again. Give the table
+`Operation.implementations` made: `Remote.make` throws for one written by hand or
+copied, and names the option.
+
 **A placement can be checked against the server.** `Remote.make({ ...,
 verifyPredictions: true })` places as usual, and also fetches each list it placed
 what the server said in (an answer, as above, or a read or a live patch, as
@@ -2575,7 +2591,7 @@ server to write; the input is still sent and validated whole.
 
 `Data.can(model, Mutation, input)` tells, before anything is sent, whether the
 server would refuse a declared write, from what the Model holds. It answers a
-metakit `Verdict` (read it with `Verdict.match` from `metakit`): `False`, whose
+metakit `Verdict` (read it with `Verdict.match` from `@doeixd/metakit`): `False`, whose
 witness is the refusal, `Forbidden` (a held `may`), `Unmet` (the `when`) or
 `Invalid` (an invariant), checked in the server's order; `Unknown` with its
 reasons where the row, a field it reads, a `may` member or an input key is
@@ -3043,11 +3059,15 @@ How the durable lifecycle runs:
   A write to a server with no `viewer` names no one, and nor does one queued
   where the scope's queue has heard no one yet.
 - **Held when the cookie changes hands.** When an answer names someone other
-  than whom the queue's writes were made for, while the `scope` stays, the
-  outbox sends none of them, nor any after them: `outboxStatus` shows each as
-  `WaitingForSignIn` with a `PrincipalChanged` error, and each page that hears
-  it says so once with `OutboxHeld { requestIds, scope }`. An answer naming
-  them again sends them, in order.
+  than whom the page last heard, everything read for the one before is
+  forgotten as `Data.forget` forgets it, its reads in flight restarted, before
+  the answer lands; the first answer to name anyone forgets nothing. The
+  queue's writes stay, and when the answer names someone other than whom they
+  were made for, while the `scope` stays, the outbox sends none of them, nor
+  any after them: `outboxStatus` shows each as `WaitingForSignIn` with a
+  `PrincipalChanged` error, and each page that hears it says so once with
+  `OutboxHeld { requestIds, scope }`. An answer naming them again sends them,
+  in order.
 - **A visitor's writes go to whoever signs in first.** A write made with no
   one signed in (the last answer said a visitor, and no one owns the queue)
   is sent as a visitor's (`principal: null`), which the server runs only for
@@ -3369,6 +3389,14 @@ when it expires (see [How long a saved read lasts](#how-long-a-saved-read-lasts)
 Session machinery (live cursors, optimistic layers, mutation bookkeeping, gaps,
 retention roots) is never in one.
 
+A `Schema.Redacted` value cannot be stored: written as JSON it becomes
+`"<redacted>"` and the value is lost on restore. `dehydrate` throws an
+error naming the field of a row that holds one, and
+`Data.mutate(…, { durable: true })` throws the same at the call when the
+mutation's `Input` has a `Redacted` field at any depth. Keep a reference to the
+secret in the row or input instead, or make the write in memory (without
+`durable`).
+
 <!-- docs-check standalone
 import { Schema } from 'effect'
 import { Bundle } from 'foldkit-bundle'
@@ -3637,14 +3665,24 @@ server packages together.
 
 ## Clients and transports
 
-Every client is a `Layer<RemoteClient>`, and Remote's semantics do not change
-with it: a read, a query, a write and a live stream mean the same over Effect
-RPC, JSON or a port. What differs is how each reports a request that did not
-get an answer.
+Every client is a `Layer<RemoteClient>`. Reads, queries and writes have the
+same meaning over Effect RPC, JSON and a port. Transports report unanswered
+requests differently and offer their own ways to stream live changes.
 
 `Remote.json(send)` is the JSON client over any way of sending the request
-text; `Remote.http(url, { headers, fetch })` is it over `fetch`. `headers` is
-read for each request, so a token that changes reaches the next call.
+text. `Remote.http(url, { headers, fetch })` sends it over `fetch`. Remote
+calls `headers(askedAs)` for each request, so a token that changes reaches
+the next call. When several users share a client, `askedAs` identifies
+[the session for this request](#the-transport-seam). A custom
+`send(request, signal, askedAs)` receives the same value.
+
+For a JSON client, create the domain with `Remote.makeDomain`. Pass the same
+`model`, `entities`, `queries` and `mutations` you would give `Remote.make`.
+Keep calling `Data.get`, `Data.query` and `Data.mutate` with the same inputs.
+This also works with `httpWithLive` from `foldkit-remote/live`. The client
+supplies the transport, so a JSON-only bundle can omit the Effect RPC group.
+Use `Remote.make` when callers use the bound `Data.rpc`, or `Remote.define`
+when they need an unbound definition with `.rpc`.
 
 **Who is asking.** A 401 fails every call kind, a read, a query, a mutation or
 a live stream, with `_tag: 'Unauthenticated'` (and `reason` when the server
@@ -4418,6 +4456,43 @@ any more is interrupted ([Deadlines, aborts and limits](#clients-and-transports)
 `Remote.coalesced(layer, options)` adds the same behavior to a hand-written
 `RemoteClient` layer; `window` widens batching beyond work issued concurrently.
 
+**One client, several principals.** If you share a client across users,
+give each request a key that identifies the session it runs under.
+Provide that key through `AskedAs` in the request's Effect context.
+Remote batches compatible reads and joins identical in-flight reads or
+queries only when their keys agree. Requests without a key all share the
+default, `Option.none()`.
+
+For example, to send a session header, use the same key Remote uses to
+group requests.
+
+```ts standalone
+import { Effect, Option } from 'effect'
+import { AskedAs, Remote, RemoteClient, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
+
+const http = Remote.http('/remote', {
+  headers: askedAs => Option.match(askedAs, {
+    onNone: () => ({}),
+    onSome: session => ({ 'x-session': session }),
+  }),
+})
+const read = RemoteClient.use(client => client.read({
+  version: REMOTE_PROTOCOL_VERSION,
+  requests: [{ entity: 'Note', id: 'n1', fields: ['body'] }],
+}))
+const readAs = (session: string) =>
+  read.pipe(Effect.provideService(AskedAs, Option.some(session)))
+
+const both = Effect.all([readAs('ada'), readAs('grace')], { concurrency: 'unbounded' })
+  .pipe(Effect.provide(Remote.clientLayer(http)))
+```
+
+When you run `both`, Ada and Grace ask for the same row through one client.
+Each request carries its own session header. With no key, this callback
+omits the header. If your transport reads the current user from a global,
+build a client per principal. A client that serves only one principal
+needs no `AskedAs`.
+
 ## Boundaries: what Remote manages vs. your app
 
 Remote manages:
@@ -4455,8 +4530,9 @@ transport and authentication belong to your RPC/HTTP layers.
   (`maxCollection` in `foldkit-remote-drizzle`).
 - The wire `LiveChange` union carries entity patches/deletes and connection
   insert/remove/invalidate changes; `RemoteServer.live` serves them as a stream.
-- Coalescing is scoped to one `RemoteClient` layer. Separate layers do not share
-  batches.
+- Separate `RemoteClient` layers never share batches. On a shared layer,
+  compatible reads from different users can share a batch unless you set
+  [`AskedAs` for each request](#the-transport-seam).
 - Retention keeps what active Surfaces (and explicit retain entries) reach, and
   what the Surfaces left reached while it fits the budget (`Remote.make({
   budget })`, entries of rows and lists). Past it, the Surface left longest ago

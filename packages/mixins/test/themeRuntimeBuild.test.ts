@@ -45,8 +45,9 @@ const built = async (entry: string) => {
 
 const rendered = async (entry: string) => (await built(entry)).modules
 
-// The modules that compile a Style or write style values into a page.
-const style = ['styleRules.ts', 'styleValue.ts', 'theme/core.ts', 'theme/themes.ts', 'theme.ts']
+// The modules that compile a Style or write style values into a page. `theme.ts` is not one: it
+// only names its namespaces, so a build that reads none of them renders nothing of it.
+const style = ['styleRules.ts', 'styleValue.ts', 'theme/core.ts', 'theme/themes.ts']
 
 // The knob definitions, their shadow and gamut tables, and the math they pull in.
 const knobCode = [

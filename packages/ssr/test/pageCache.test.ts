@@ -10,6 +10,7 @@ import type { EntryResult, RenderedApplication } from 'foldkit/experimental/serv
 import { CacheStore, CachedRead, type CachePolicy } from 'foldkit-surface'
 import { describe, expect, it } from 'vitest'
 import { FALLBACK_FIELD, SSR } from 'foldkit-ssr'
+import { pageKey } from '../src/pageCache.js'
 import { config as todos, plan as todosPlan } from './fallbackFixture.js'
 import { config, plan, type Model } from './handoverFixture.js'
 import { reads } from './pageReads.js'
@@ -92,6 +93,31 @@ describe('a page drawn from its URL alone', () => {
     expect(headersOf(await entry.renderPage(get())).get('cache-control')).toBe(
       'public, max-age=300',
     )
+  })
+})
+
+describe('pageKey', () => {
+  it.each([
+    [
+      'empty buildId',
+      '',
+      'https://example.test/',
+      'https://example.test/__foldkit/cache/page/929cc3b8f3f38b8b7d5155a4f7da34d1ee6728219f2b3a15d212f0b394f35d29',
+    ],
+    [
+      'ASCII buildId and query string',
+      'b1',
+      'https://example.test/posts?q=a&p=2',
+      'https://example.test/__foldkit/cache/page/04f3f7e0b8aafeb2bbf10638558868672e655ca0db6079568233244140f8da34',
+    ],
+    [
+      'UTF-8 bytes >= 0x80',
+      'café-🚀',
+      'https://example.test/über',
+      'https://example.test/__foldkit/cache/page/882d0e2ea4d007a44c345b1d80a151f65044ca10652f805a5b0f946a5c3a1c4b',
+    ],
+  ])('pins the SHA-256 hex page key for %s', async (_, buildId, url, expected) => {
+    expect(await Effect.runPromise(pageKey(buildId, url))).toBe(expected)
   })
 })
 

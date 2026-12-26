@@ -7,6 +7,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Operators, Relation, type AnyEntity } from 'foldkit-entity'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -57,7 +58,7 @@ const Todo = TodoFields.pipe(
 )
 
 let asked = 0
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => {
     asked += 1
     return Option.exists(principal, user => user.role === 'admin')
@@ -102,7 +103,7 @@ describe('a row its rules cannot judge', () => {
 
 describe('a body that refuses with a reason', () => {
   // `{ allowed: false, reason }` is an object, and so truthy: it must still refuse.
-  const Refusing = G.implement({
+  const Refusing = GuardPolicy.implement(G, {
     isAdmin: () => ({ allowed: false, reason: 'Only an admin.' }),
     signedIn: () => true,
   })
@@ -139,7 +140,7 @@ describe('Policy.readable', () => {
       unguarded: 'deny',
     })
     const Locked = Project.pipe(Guards.attach(Closed, { always: [Closed.signedIn] }))
-    const policy = Closed.implement({ signedIn: Option.isSome })
+    const policy = GuardPolicy.implement(Closed, { signedIn: Option.isSome })
     expect(Effect.runSync(policy.readable(Locked, Option.some(ada)))).toBe(Condition.never)
     const Open = Project.pipe(Guards.attach(G, { always: [G.signedIn] }))
     expect(readable(Open, Option.some(ada))).toBe(Condition.always)
@@ -163,7 +164,7 @@ describe('Policy.readable', () => {
       { key: user => user.id, unguarded: 'allow' },
     )
     const Shared = TodoFields.pipe(Guards.attach(Open, { row: { Read: [Open.isShared] } }))
-    const Opened = Open.implement({})
+    const Opened = GuardPolicy.implement(Open, {})
     const condition = Effect.runSync(Opened.readable(Shared, Option.none()))
     expect(
       [own, shared, other]
@@ -292,7 +293,7 @@ describe('write rules', () => {
     }),
   )
   const told: Array<string> = []
-  const Telling = G.implement({
+  const Telling = GuardPolicy.implement(G, {
     isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
     signedIn: (principal, { interaction }) => {
       told.push(interaction)

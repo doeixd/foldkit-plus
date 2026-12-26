@@ -1,0 +1,59 @@
+const tests = ['packages/metakit/test/transition-refused.test.ts']
+
+export default [
+  {
+    name: 'swaps the input and supplied refusal variants',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: "stage === 'Input' ? Why.Input() : Why.Supplied()",
+        replace: "stage === 'Input' ? Why.Supplied() : Why.Input()",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'reports a refusing guard as a false guard',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'return new Refused({ why: Why.GuardRefused({ refusal }) })',
+        replace: 'return new Refused({ why: Why.Guard({ answer: false }) })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'returns the last evaluation refusal',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'const refusal = refusals[0]',
+        replace: 'const refusal = refusals.at(-1)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'reports a null guard as a false guard',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'Why.Guard({ answer: answer ?? null })',
+        replace: 'Why.Guard({ answer: answer ?? false })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'wraps a nested child refusal as an evaluation refusal',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: '          if (isRefused(refusal.cause)) return Result.fail(refusal.cause)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+]

@@ -15,14 +15,14 @@ import { Match, Option, Schema } from 'effect'
 import { Query as Relational, QueryEvaluateError, type ExprContext } from 'foldkit-entity'
 import { Capability, visibleOf } from '../capability.js'
 import { items, type Connection, type Edge } from '../connection.js'
-import type { QueryInput, QueryProjection, RemoteDomain } from '../index.js'
+import type { QueryInput, QueryProjection, ClientDomain } from '../index.js'
 import { innerOf } from '../inner.js'
 import { matching } from '../matching.js'
 import type { RemoteModel } from '../model.js'
 import type { OptimisticState } from '../optimistic.js'
 import { singleInsertOf } from '../placement.js'
 import type { QueryDescriptor } from '../query.js'
-import { stableStringify } from '../query.js'
+import { stableStringify } from '../queryIdentity.js'
 import { assertRegistered } from '../registered.js'
 import { readRow } from '../rowRead.js'
 import { relationOf } from '../selection.js'
@@ -30,7 +30,7 @@ import { entityKey, isTombstone, type EntityKey, type EntityStore } from '../sto
 import { watchStoreSteps } from '../storeSteps.js'
 import { tableOf } from '../table.js'
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /**
  * Where a delta came from. `server`: the step wrote the row's server value.

@@ -10,7 +10,7 @@
       "rotate-ccw": "lucide:rotate-ccw",
       "rotate-cw": "lucide:rotate-cw",
       "success": "lucide:circle-check",
-      "warning": "lucide:triangle-alert",
+      "warning": "lucide:triangle-exclamation-point",
       "error": "lucide:circle-x",
       "info": "lucide:info",
       "lock": "lucide:lock",

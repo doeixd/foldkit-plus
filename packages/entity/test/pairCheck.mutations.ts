@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: "Node.Path({ segments: [after, 'row', key], ast: Option.none() })",
-        replace: "Node.Path({ segments: ['state', 'row', key], ast: Option.none() })",
+        find: "if (slice === 'next') return moved(after, key)",
+        replace: "if (slice === 'next') return moved('state', key)",
       },
     ],
     tests: [account, bounds],
@@ -48,8 +48,19 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: "if (error instanceof Error && error.message.startsWith('[foldkit-entity] transitionOf'))",
+        find: 'if (error instanceof TransitionUnreadable)',
         replace: 'if (false)',
+      },
+    ],
+    tests: [pair],
+  },
+  {
+    name: 'a write transitionOf cannot translate throws a plain Error',
+    edits: [
+      {
+        file: '../src/writeTransition.ts',
+        find: 'throw new TransitionUnreadable({ entity: write.input.entity.name, reason })',
+        replace: 'throw new Error(reason)',
       },
     ],
     tests: [pair],
@@ -81,7 +92,7 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: '    if (evalNode(transition.when.node, env, foreign) !== true) continue\n',
+        find: '    if (evaluate(transition.when.node, env) !== true) continue\n',
         replace: '',
       },
     ],

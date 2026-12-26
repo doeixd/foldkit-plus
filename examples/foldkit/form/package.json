@@ -8,7 +8,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-entity": "workspace:*",
     "foldkit-form": "workspace:*",
@@ -17,10 +17,10 @@
     "foldkit-mixins-ui": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
     "@foldkit/vite-plugin": "0.29.0",
     "jsdom": "30.1.3",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   }
 }

@@ -30,34 +30,32 @@ const layout = appKeysStyle(AppKeysSlots)
 /** The styles the section draws with, for the page's sheet. */
 export const appKeysStyles = [layout, CommandStyle, BarStyle, BarMenuStyle] as const
 
-const { Keys } = Behaviors
-
-const clearOnEscape: Command.CommandRoute<string, Message> = Keys.route('Clear', {
-  on: [Keys.chord('Escape')],
+const clearOnEscape: Command.CommandRoute<string, Message> = Behaviors.Keys.route('Clear', {
+  on: [Behaviors.Keys.chord('Escape')],
   handle: ({ input }) => (input.query === '' ? Option.none() : Option.some(Message.ClearedQuery())),
 })
 
-const lastRow: Command.CommandRoute<string, Message> = Keys.route('Last row', {
-  on: [Keys.chord('End')],
+const lastRow: Command.CommandRoute<string, Message> = Behaviors.Keys.route('Last row', {
+  on: [Behaviors.Keys.chord('End')],
   handle: ({ input }) =>
     Option.map(Option.fromNullishOr(input.rows.at(-1)), value => Message.Moved({ value })),
 })
 
-const lastMenu: Menubar.Route<Message> = Keys.route('Last menu', {
-  on: [Keys.chord('PageDown')],
+const lastMenu: Menubar.Route<Message> = Behaviors.Keys.route('Last menu', {
+  on: [Behaviors.Keys.chord('PageDown')],
   handle: () =>
     Option.some(Message.GotBarMessage({ message: Menubar.Message.Pressed({ key: 'End' }) })),
 })
 
 /** ArrowDown is the Command's own "Next"; a second route on it is refused. */
-const downAgain: Command.CommandRoute<string, Message> = Keys.route('Down again', {
-  on: [Keys.chord('ArrowDown')],
+const downAgain: Command.CommandRoute<string, Message> = Behaviors.Keys.route('Down again', {
+  on: [Behaviors.Keys.chord('ArrowDown')],
   handle: () => Option.none(),
 })
 
 /** Home is the bar's own "Menubar Home". */
-const homeAgain: Menubar.Route<Message> = Keys.route('Home again', {
-  on: [Keys.chord('Home')],
+const homeAgain: Menubar.Route<Message> = Behaviors.Keys.route('Home again', {
+  on: [Behaviors.Keys.chord('Home')],
   handle: () => Option.none(),
 })
 

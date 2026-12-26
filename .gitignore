@@ -10,6 +10,7 @@ coverage/
 *.tgz
 PLAN.md
 .tsbuild/
+.tsbuild-declarations/
 # scripts/cached.mjs: the passes of the repo-wide checks.
 .cache/
 # Vite's Pages output. The worker script it copies lives in pages/static.
@@ -18,3 +19,13 @@ examples/cloudflare/pages/public/
 .vitest/
 packages/plus/skill/
 packages/plus/guides/
+# Agents' probe and review scratch folders (`.r705`, `.rsound-sql`); `.rtypes` is kept.
+packages/*/.r*/
+!packages/metakit/.rtypes/
+# scripts/rules-tree.mjs: the commit's tree, checked out for the rules gate.
+.rules-tree-*/
+# scripts/typecheck-fast.mjs: its temporary per-run config.
+tsconfig.fast*.json
+# Local secrets (never committed).
+.env
+.env.local

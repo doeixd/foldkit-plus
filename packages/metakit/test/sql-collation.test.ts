@@ -6,8 +6,8 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Path, Str } from 'metakit'
-import * as Sql from 'metakit/sql'
+import { Eq, Expr, Path, Str } from '@doeixd/metakit'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({
   id: Schema.String,
@@ -26,7 +26,7 @@ const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
   'eq.is a collated column against a literal': Eq.is(row.v, 'z'),
   'eq.is a literal against a collated column': Eq.is('z', row.v),
   'eq.oneOf a collated column': Eq.oneOf(row.v, ['z']),
-  'a match on a collated column': Eq.is(Expr.matchOrElse(row.v, { z: 1 }, 0), 1),
+  'a match on a collated column': Eq.equals(Expr.matchOrElse(row.v, { z: 1 }, 0), 1),
   'str.lt a BINARY column': Str.lt(row.d, 'a'),
   'eq.is a BINARY column': Eq.is(row.d, 'z'),
   'str.startsWith a collated prefix': Str.startsWith(row.v, row.p),

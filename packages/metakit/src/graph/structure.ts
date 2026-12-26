@@ -1,5 +1,5 @@
 /**
- * Unified dependency graph structure (`metakit/graph`).
+ * Unified dependency graph structure (`@doeixd/metakit/graph`).
  *
  * One indexed graph built once at definition time over:
  *   - Unified `PathAddress`es (Model paths and stored-row entity fields, joined
@@ -31,17 +31,20 @@ export type PathAddress =
       readonly segments: ReadonlyArray<string>
     }
 
-/** Construct a Model `PathAddress`. */
-export const modelPath = (segments: ReadonlyArray<string>): PathAddress => ({
+/** The Model address of raw `segments`, for code that already walks a footprint's segments. */
+export const modelAddress = (segments: ReadonlyArray<string>): PathAddress => ({
   kind: 'model',
   segments,
 })
 
-/** Construct a stored-row `PathAddress` for `entity` and field `segments`. */
-export const rowPath = (entity: string, segments: ReadonlyArray<string>): PathAddress => ({
+/** The `PathAddress` of the Model `path` (`Path.forSchema(Model).todos`). */
+export const modelPath = (path: Path.AnyPath): PathAddress => modelAddress(path.segments)
+
+/** The `PathAddress` of `path`, a field path of the row set `entity`. */
+export const rowPath = (entity: string, path: Path.AnyPath): PathAddress => ({
   kind: 'row',
   entity,
-  segments,
+  segments: path.segments,
 })
 
 /** Format a `PathAddress` for diagnostics and explanations. */

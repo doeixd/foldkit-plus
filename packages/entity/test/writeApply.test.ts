@@ -3,7 +3,7 @@
  * range and text holding NUL are refused, never written, and a collation
  * reaches the wire as the fold it is.
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
   Collation,
@@ -109,7 +109,9 @@ describe('a computed assignment under a collation', () => {
   })
 
   it('binds the text its collation compares as a call of the fold, with no collation', () => {
-    const [call] = Object.values(Write.bind(relabel, { id: 'i', suffix: 'CD' }).assignments)
+    const [call] = Object.values(
+      Result.getOrThrow(Write.bind(relabel, { id: 'i', suffix: 'CD' })).assignments,
+    )
     expect(call).toEqual(
       Computation.Call({
         operator: 'acme.joined',
@@ -130,8 +132,11 @@ describe('a computed assignment under a collation', () => {
 
   it('applies to the folded text', () => {
     expect(
-      Write.apply({ name: 'AB' }, Write.bind(relabel, { id: 'i', suffix: 'CD' }), { operators })
-        .row,
+      Write.apply(
+        { name: 'AB' },
+        Result.getOrThrow(Write.bind(relabel, { id: 'i', suffix: 'CD' })),
+        { operators },
+      ).row,
     ).toEqual({ name: 'AB', label: 'abcd' })
   })
 })

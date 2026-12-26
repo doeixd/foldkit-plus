@@ -11,6 +11,7 @@ import { Option } from 'effect'
 import { relationsOf } from './descriptor.js'
 import type { OneRelation } from './expr/operand.js'
 import { dependencies, type AnyQuery } from './expr/query.js'
+import * as HeldMembers from './heldMembers.js'
 import type { AnyEntity, EntityIdentity, EntityMember } from './index.js'
 import { own, put } from './record.js'
 
@@ -86,15 +87,30 @@ export interface HeldRows {
   readonly find: (entity: AnyEntity, id: unknown) => Held<Option.Option<HeldRow>>
 }
 
-const held = <A>(value: A): Held<A> => ({ _tag: 'Held', value })
-const unheld = <A = never>(reason: string): Held<A> => ({ _tag: 'Unheld', reason })
+/** `Held.of`: a value the holder has. */
+export const held = <A>(value: A): Held<A> => ({ _tag: 'Held', value })
+/** A value the holder does not have, and why. */
+export const unheld = <A = never>(reason: string): Held<A> => ({ _tag: 'Unheld', reason })
+
+/** The held value, or why it is not held. */
+export const match = <A, B>(
+  value: Held<A>,
+  cases: { readonly onHeld: (value: A) => B; readonly onUnheld: (reason: string) => B },
+): B => {
+  switch (value._tag) {
+    case 'Held':
+      return cases.onHeld(value.value)
+    case 'Unheld':
+      return cases.onUnheld(value.reason)
+  }
+}
 
 /**
- * Rows held as plain records: each table complete or not, with keys hidden.
- * What a test, a conformance check or a server that has the rows in hand
- * judges over.
+ * `Held.rows`: rows held as plain records, each table complete or not, with
+ * keys hidden. What a test, a conformance check or a server that has the rows
+ * in hand judges over.
  */
-const rowsOf = (tables: ReadonlyArray<HeldTable>): HeldRows => {
+export const rowsOf = (tables: ReadonlyArray<HeldTable>): HeldRows => {
   interface Table {
     readonly entity: AnyEntity
     readonly complete: boolean
@@ -214,7 +230,7 @@ const linksOf = (query: AnyQuery): ReadonlyArray<string> => {
  * each link `query` reads as the id it points at. The row itself when the
  * query reads no link.
  */
-const fromRefs = (
+export const fromRefs = (
   query: AnyQuery,
   row: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> => {
@@ -234,7 +250,7 @@ const fromRefs = (
  * ref-keyed holder reads as the id it points at on a row it knows only by
  * identity, as a row pointing through `HeldRow.pointing`'s relation is.
  */
-const isLink = (owner: EntityIdentity<string>, key: string): boolean => {
+export const isLink = (owner: EntityIdentity<string>, key: string): boolean => {
   const member = own(relationsOf(owner), key)
   return member?._tag === 'Relation' && member.cardinality === 'one'
 }
@@ -250,24 +266,7 @@ export const idOfRef = (ref: unknown, where: string): string => {
   return (ref as string).slice(separator + 1)
 }
 
-export const Held = {
-  /** A value the holder has. */
-  of: held,
-  /** A value the holder does not have, and why. */
-  unheld,
-  match: <A, B>(
-    value: Held<A>,
-    cases: { readonly onHeld: (value: A) => B; readonly onUnheld: (reason: string) => B },
-  ): B => {
-    switch (value._tag) {
-      case 'Held':
-        return cases.onHeld(value.value)
-      case 'Unheld':
-        return cases.onUnheld(value.reason)
-    }
-  },
-  /** Rows held as plain records; see `HeldTable`. */
-  rows: rowsOf,
-  fromRefs,
-  isLink,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+// Exported under the type's name; `export * as` would make the type's name one
+// the declaration emitter refuses.
+export { HeldMembers as Held }

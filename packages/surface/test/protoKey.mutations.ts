@@ -9,7 +9,7 @@ export default [
     name: 'a record reads a key it inherits',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: 'root === null || root === undefined || !Object.hasOwn(root, key)',
         replace: 'root === null || root === undefined',
       },
@@ -20,12 +20,12 @@ export default [
     name: 'a field reference is assigned to the tree',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '      Object.defineProperty(node, key, {\n        value: makeTree(',
         replace: '      node[key] = makeTree(',
       },
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '          owner,\n        ),\n        enumerable: true,\n        writable: true,\n        configurable: true,\n      })',
         replace: '          owner,\n        )',
       },
@@ -36,7 +36,7 @@ export default [
     name: 'Projection.of picks into a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '      const picked: Record<string, AnySchema> = Object.create(null)\n      const dependencies',
         replace: '      const picked: Record<string, AnySchema> = {}\n      const dependencies',
       },
@@ -47,7 +47,7 @@ export default [
     name: 'Projection.of reads into a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '        const out: Record<string, unknown> = Object.create(null)\n        for (const [key, reader] of readers) out[key] = reader(root)\n        return out\n      }',
         replace:
           '        const out: Record<string, unknown> = {}\n        for (const [key, reader] of readers) out[key] = reader(root)\n        return out\n      }',
@@ -59,7 +59,7 @@ export default [
     name: 'Projection.pick finds a picked field on a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '    const paths: Record<string, string> = Object.create(null)\n    for (const focus of [...selected]) {',
         replace:
           '    const paths: Record<string, string> = {}\n    for (const focus of [...selected]) {',
@@ -71,7 +71,7 @@ export default [
     name: 'Projection.pick keeps its fields on a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '    const fields: Record<string, AnySchema> = Object.create(null)\n    const paths: Record<string, string> = Object.create(null)\n    for (const focus of [...selected]) {',
         replace:
           '    const fields: Record<string, AnySchema> = {}\n    const paths: Record<string, string> = Object.create(null)\n    for (const focus of [...selected]) {',
@@ -83,7 +83,7 @@ export default [
     name: 'Projection.pick reads into a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '        const out: Record<string, unknown> = Object.create(null)\n        for (const focus of selected)',
         replace:
           '        const out: Record<string, unknown> = {}\n        for (const focus of selected)',
@@ -95,7 +95,7 @@ export default [
     name: 'Projection.compose keeps its fields on a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '    const fields: Record<string, AnySchema> = Object.create(null)\n    // Where each field',
         replace: '    const fields: Record<string, AnySchema> = {}\n    // Where each field',
       },
@@ -106,7 +106,7 @@ export default [
     name: 'Projection.compose finds a field’s path on a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '    // fields that would be read as one, as in `pick`.\n    const paths: Record<string, string> = Object.create(null)',
         replace:
           '    // fields that would be read as one, as in `pick`.\n    const paths: Record<string, string> = {}',
@@ -118,7 +118,7 @@ export default [
     name: 'Projection.compose reads into a plain object',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/core.ts',
         find: '        const out: Record<string, unknown> = Object.create(null)\n        for (const part of parts)',
         replace:
           '        const out: Record<string, unknown> = {}\n        for (const part of parts)',

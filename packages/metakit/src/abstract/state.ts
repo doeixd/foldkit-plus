@@ -1,32 +1,38 @@
+import type { AskedOptions } from '../optionReads.js'
 import { Match, Option } from 'effect'
+import { EMPTY_FOREIGN } from '../implementationTable.js'
+import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import type { ForeignImplementations } from '../ops/eval.js'
+import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
-import { SAFE, type FieldInfo } from './fields.js'
-import { fits } from './fits.js'
+import { fieldReads, type FieldInfo } from './fields.js'
+import { assume, assumeEvaluated, markNotNull, markValued, refute } from './facts.js'
+import { fits, refusedCases } from './fits.js'
 import * as Interval from './interval.js'
-import { evalMatchInterval, matchCandidates, resolveMatchArm } from './matches.js'
+import { SAFE } from './interval.js'
+import { evalMatchInterval, matchCandidates } from './matches.js'
 import { foldProperties } from '../properties.js'
 import { countBounds, type CountBounds } from './lists.js'
 import { abstractOf } from './rowOf.js'
-import { MAX_SPLITS, noCandidate, show } from './support.js'
+import { MAX_SPLITS, show, undecided } from './support.js'
 import { hasValue, notRefused, portable } from './values.js'
 import { Zone, ZERO } from './zone.js'
 
+const splitting = new Set<Node.Node>() // state: the `If` nodes `evalInterval` is splitting, on the stack of one synchronous call; emptied as each returns, so no call sees another's
+let propagatingBranch = 0 // state: how many split branches are propagating on the stack of one synchronous call; back to 0 as each returns
+
 /**
- * Relational abstract state: Zone DBM, equality and inequality facts, which
- * paths are null, which terms are known to have a value, and the
- * disjunctions still to split.
- *
- * The methods that answer and narrow (`assumeLeq`, `propagate`, `entails`,
- * `decide`, `entailsLeq`, `fits`) have their bodies in `entail.ts` and
- * `fits.ts`, which keeps each file reviewable; they are functions with `this`
- * typed as the state, so their text reads as it did in the class.
+ * Relational abstract state. Methods that narrow live in entail.ts and
+ * fits.ts, those that record assumptions in facts.ts.
  */
 export class AbstractState {
   readonly fields: ReadonlyMap<string, FieldInfo>
-  readonly foreign: ForeignImplementations
+  readonly reads: ReturnType<typeof fieldReads>
+  readonly foreign: Authentic<ForeignImplementations>
+  /** What lets the checker read a custom operation's `monotone` claim (`abstractOf`). */
+  readonly rewritePolicy: ForeignRewritePolicy | undefined
   readonly varIndex: Map<string, number>
   readonly intVars: Set<number>
   readonly termNodes: Map<number, Node.Node>
@@ -51,17 +57,37 @@ export class AbstractState {
   readonly pendingOrs: Array<readonly [Node.Node, Node.Node]>
   /** Each count of a list's passing elements, with the count of the whole list. */
   readonly counted: Array<readonly [count: Node.Node, bounds: CountBounds]>
+  /**
+   * The assumptions `assume` and `refute` could not read and so left out.
+   * Shared with every clone: a state that knows less admits more, so a
+   * refutation found in it, or in any branch split from it, may lie in a
+   * state a dropped rule excludes.
+   */
+  readonly dropped: Array<{ readonly kind: 'unsupported' | 'opaque'; readonly detail: string }>
+  /**
+   * What a Schema asks of a written value that no reader here can show (a
+   * check it cannot read, a union member, a finite number): `fits` answers
+   * `Unknown` for each, and the prover, which reads no more of a Schema than
+   * this state does, does not prove past one. Shared with every clone.
+   */
+  readonly gaps: Array<Verdict.Verdict<never>>
+  /** Top-level transition write expressions already assumed evaluated without refusing. */
+  readonly writtenWrites: ReadonlySet<string>
   zone: Zone
 
+  /** Throws for a node, a table or a policy this copy of MetaKit did not make. */
   constructor(
     nodes: ReadonlyArray<Node.Node>,
     fields: ReadonlyMap<string, FieldInfo>,
     from?: AbstractState,
-    foreign: ForeignImplementations = {},
+    asked?: AskedOptions,
+    writtenWrites: ReadonlySet<string> = new Set(),
   ) {
     this.fields = fields
+    this.reads = from?.reads ?? fieldReads(fields)
     if (from !== undefined) {
       this.foreign = from.foreign
+      this.rewritePolicy = from.rewritePolicy
       this.varIndex = from.varIndex
       this.intVars = from.intVars
       this.termNodes = from.termNodes
@@ -74,10 +100,15 @@ export class AbstractState {
       this.portableKeys = new Set(from.portableKeys)
       this.pendingOrs = [...from.pendingOrs]
       this.counted = from.counted
+      this.dropped = from.dropped
+      this.gaps = from.gaps
+      this.writtenWrites = from.writtenWrites
       this.zone = from.zone.clone()
       return
     }
-    this.foreign = foreign
+    this.writtenWrites = writtenWrites
+    this.foreign = asked?.foreign ?? EMPTY_FOREIGN
+    this.rewritePolicy = asked?.rewritePolicy
     this.varIndex = new Map()
     this.intVars = new Set()
     this.termNodes = new Map()
@@ -90,6 +121,8 @@ export class AbstractState {
     this.portableKeys = new Set()
     this.pendingOrs = []
     this.counted = []
+    this.dropped = []
+    this.gaps = []
 
     for (const [key, info] of fields) {
       if (!info.nullable) this.nullFacts.set(key, false)
@@ -109,7 +142,7 @@ export class AbstractState {
     }
     for (const [id, term] of this.termNodes) {
       if (Node.$is('Call')(term)) {
-        Match.valueTags(abstractOf(term.op, this.foreign), {
+        Match.valueTags(abstractOf(term.op, this), {
           Term: ({ range }) => this.bound(id, range),
           Predicate: () => {},
           Value: () => {},
@@ -137,7 +170,7 @@ export class AbstractState {
     this.zone.constrainDiff(ZERO, ZERO, -1)
   }
 
-  private bound(id: number, interval: Interval.Interval): void {
+  bound(id: number, interval: Interval.Interval): void {
     if (Interval.isBottom(interval)) {
       this.markBottom()
       return
@@ -156,9 +189,25 @@ export class AbstractState {
   }
 
   fieldOf(node: Node.Node): Option.Option<FieldInfo> {
-    return Node.$is('Path')(node)
-      ? Option.fromUndefinedOr(this.fields.get(Node.key(node)))
-      : Option.none()
+    return Option.fromUndefinedOr(this.reads.of(node).field)
+  }
+
+  factKey(node: Node.Node): string {
+    return this.reads.of(node).key
+  }
+
+  /** Whether two terms evaluate to one value in the domain, by what they are and how they read. */
+  sameRead(a: Node.Node, b: Node.Node): boolean {
+    return this.factKey(a) === this.factKey(b)
+  }
+
+  presenceKey(node: Node.Node): string {
+    return this.reads.of(node).presence
+  }
+
+  /** What the state knows of whether `node` reads as null: `true` null, `false` not, none unknown. */
+  nullness(node: Node.Node): Option.Option<boolean> {
+    return Option.fromUndefinedOr(this.nullFacts.get(this.presenceKey(node)))
   }
 
   isIntNode(node: Node.Node): boolean {
@@ -167,7 +216,7 @@ export class AbstractState {
       Path: path =>
         Option.match(this.fieldOf(path), { onNone: () => false, onSome: info => info.isInt }),
       Call: ({ op, args }) =>
-        Match.valueTags(abstractOf(op, this.foreign), {
+        Match.valueTags(abstractOf(op, this), {
           Term: ({ integral }) => integral(args.map(arg => this.isIntNode(arg))),
           Predicate: () => false,
           Value: () => false,
@@ -177,7 +226,7 @@ export class AbstractState {
         cases.every(([, arm]) => this.isIntNode(arm)) &&
         Option.match(otherwise, { onNone: () => true, onSome: arm => this.isIntNode(arm) }),
       Opaque: () => false,
-      Rows: ({ fold }) => fold === 'count',
+      Rows: ({ fold: { id: fold } }) => fold === 'count',
     })
   }
 
@@ -187,10 +236,10 @@ export class AbstractState {
       Path: () => {},
       Call: ({ op, args }) => {
         for (const arg of args) this.collectTerms(arg)
-        Match.valueTags(abstractOf(op, this.foreign), {
+        Match.valueTags(abstractOf(op, this), {
           Term: ({ relation }) => {
             const isInt = this.isIntNode(node)
-            const id = this.register(Node.key(node), isInt)
+            const id = this.register(this.factKey(node), isInt)
             this.termNodes.set(id, node)
             // Sums and differences of doubles round, so only integers relate
             // exactly; `propagate` reads of a double what rounding keeps.
@@ -224,13 +273,13 @@ export class AbstractState {
   private collectCount(node: Node.Node): void {
     const bounds = countBounds(node)
     if (Option.isNone(bounds)) return
-    this.termNodes.set(this.register(Node.key(node), true), node)
+    this.termNodes.set(this.register(this.factKey(node), true), node)
     this.collectTerms(bounds.value.base)
     this.counted.push([node, bounds.value])
   }
 
   varOf(node: Node.Node): Option.Option<number> {
-    return Option.fromUndefinedOr(this.varIndex.get(Node.key(node)))
+    return Option.fromUndefinedOr(this.varIndex.get(this.factKey(node)))
   }
 
   isIntRef(node: Node.Node): boolean {
@@ -241,12 +290,12 @@ export class AbstractState {
 
   /** Whether an arithmetic term's operands and result are known to stay in the safe range, so it is not refused. */
   inRange(node: Node.Call): boolean {
-    return Match.valueTags(abstractOf(node.op, this.foreign), {
+    return Match.valueTags(abstractOf(node.op, this), {
       Predicate: () => true,
       Value: () => true,
       Term: ({ refuses, unrefused }) =>
         !refuses ||
-        this.unrefused.has(Node.key(node)) ||
+        this.unrefused.has(this.factKey(node)) ||
         (unrefused === undefined
           ? // Evaluation refuses an operand past the safe range as it does a result.
             [node, ...node.args].every(term => Interval.within(this.evalInterval(term), SAFE))
@@ -272,113 +321,14 @@ export class AbstractState {
     return notRefused.call(this, node)
   }
 
-  /**
-   * Record what a strict call that was not null says of its operands: each
-   * has a value (a core operation refuses NaN where it takes a number), or,
-   * of a foreign one, which may take NaN, each is not null.
-   */
-  private markOperands(call: Node.Call): void {
-    for (const arg of call.args) {
-      if (Node.isForeign(call.op)) this.markNotNull(arg)
-      else this.markValued(arg)
-    }
-  }
-
-  /**
-   * Record that an operation refusing text with a NUL took `args` without
-   * refusing; it refuses one before null. `eq.among` of no candidate reads
-   * no operand, so it says nothing.
-   */
-  private markPortable(call: Node.Call): void {
-    if (!abstractOf(call.op, this.foreign).unportable) return
-    if (call.op.id === 'eq.among' && noCandidate(call.args[1])) return
-    for (const arg of call.args) this.portableKeys.add(Node.key(arg))
-  }
-
   /** The values a match's scrutinee may hold, where they are known to be few. */
   scrutinized(on: Node.Node): Option.Option<ReadonlyArray<unknown>> {
     if (Node.$is('Lit')(on)) return Option.some([on.value ?? null])
     if (!Node.$is('Path')(on)) return Option.none()
-    const pk = Node.key(on)
-    if (this.nullFacts.get(pk) === true) return Option.some([null])
+    const pk = this.factKey(on)
+    if (this.nullFacts.get(this.presenceKey(on)) === true) return Option.some([null])
     if (this.eqFacts.has(pk)) return Option.some([this.eqFacts.get(pk)])
     return matchCandidates(this, pk)
-  }
-
-  /** Record that `node` evaluates to a value, and so does every operand a strict operator passed through. */
-  markValued(node: Node.Node): void {
-    const key = Node.key(node)
-    if (this.valued.has(key)) return
-    this.valued.add(key)
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value === null || value === undefined || Node.isRefusal(value)) this.markBottom()
-      },
-      Path: () => {
-        if (this.nullFacts.get(key) === true) this.markBottom()
-        else this.nullFacts.set(key, false)
-      },
-      Call: call => {
-        this.markPortable(call)
-        if (call.op.nulls !== 'strict') return
-        this.markOperands(call)
-        this.keepInRange(call)
-      },
-      If: ({ cond }) => this.markValued(cond),
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
-  }
-
-  /**
-   * Record that `node` is not null. For a path that is all it says: the
-   * number there may still be NaN, which only a comparison rules out. An
-   * operator's result that is not null is a value.
-   */
-  markNotNull(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value === null || value === undefined) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.nullFacts.get(pk) === true) this.markBottom()
-        else this.nullFacts.set(pk, false)
-      },
-      Call: call => this.markValued(call),
-      If: () => {},
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
-  }
-
-  /** An integer arithmetic term that was not refused, over operands with values, is a safe integer. */
-  private keepInRange(call: Node.Call): void {
-    const id = this.varOf(call)
-    if (Option.isNone(id) || !this.intVars.has(id.value)) return
-    Match.valueTags(abstractOf(call.op, this.foreign), {
-      Predicate: () => {},
-      Value: () => {},
-      Term: ({ refuses }) => {
-        if (refuses) this.bound(id.value, SAFE)
-      },
-    })
-  }
-
-  /**
-   * Record that `node` was evaluated without a refusal, as a written value
-   * is: a strict operator was refused if an operand was. The value may still
-   * be null.
-   */
-  assumeEvaluated(node: Node.Node): void {
-    if (!Node.$is('Call')(node)) return
-    this.markPortable(node)
-    if (node.op.nulls !== 'strict') return
-    for (const arg of node.args) this.assumeEvaluated(arg)
-    this.unrefused.add(Node.key(node))
-    if (node.args.every(arg => this.hasValue(arg))) this.keepInRange(node)
   }
 
   /** Interval of a numeric node where it has a value (including `If` branches such as `min`/`max`/`abs`/`clamp`). */
@@ -387,18 +337,43 @@ export class AbstractState {
       return typeof node.value === 'number' ? Interval.constant(node.value) : Interval.top
     }
     if (Node.$is('If')(node)) {
-      const cond = this.decide(node.cond)
-      if (Verdict.isTrue(cond)) return this.evalInterval(node.then)
-      if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
-      // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
-      const taken = this.clone()
-      taken.assume(node.cond)
-      const skipped = this.clone()
-      skipped.refute(node.cond)
-      return Interval.join(
-        taken.propagate() ? taken.evalInterval(node.then) : Interval.bottom,
-        skipped.propagate() ? skipped.evalInterval(node.otherwise) : Interval.bottom,
-      )
+      // Deciding the condition, or a branch's propagation, bounds every term the state holds, this
+      // `If` among them when a term contains it; deciding or splitting it again there never ends
+      // (an `or` condition decides its right side in a propagated clone). Inside its own decision
+      // or split, both branches unnarrowed.
+      const unsplit = () =>
+        Interval.join(this.evalInterval(node.then), this.evalInterval(node.otherwise))
+      if (splitting.has(node)) return unsplit()
+      splitting.add(node)
+      try {
+        const cond = this.decide(node.cond)
+        if (Verdict.isTrue(cond)) return this.evalInterval(node.then)
+        if (Verdict.isFalse(cond)) return this.evalInterval(node.otherwise)
+        // Nor does a branch's propagation split another `If` the state holds: each such split
+        // propagates again and splits the next, so a sum of n conditionals took n! rounds.
+        if (propagatingBranch > 0) return unsplit()
+        // Narrow each branch with its guard for tighter bounds (e.g. abs(x) >= 0).
+        const settled = (branch: AbstractState): boolean => {
+          propagatingBranch++
+          try {
+            return branch.propagate()
+          } finally {
+            propagatingBranch--
+          }
+        }
+        const taken = this.clone()
+        taken.assume(node.cond)
+        const skipped = this.clone()
+        skipped.refute(node.cond)
+        // Where neither case holds the condition is null or refused, and so is the `If`: the
+        // empty interval says it has no value, which `propagate` does not read as unreachable.
+        return Interval.join(
+          settled(taken) ? taken.evalInterval(node.then) : Interval.bottom,
+          settled(skipped) ? skipped.evalInterval(node.otherwise) : Interval.bottom,
+        )
+      } finally {
+        splitting.delete(node)
+      }
     }
     if (Node.$is('Match')(node)) return evalMatchInterval(this, node)
     const fromZone = Option.match(this.varOf(node), {
@@ -408,7 +383,7 @@ export class AbstractState {
     if (!Node.$is('Call')(node)) return fromZone
     // An insert's count is where `countBounds` put it; its `If` is not split again.
     if (Option.isSome(countBounds(node))) return fromZone
-    return Match.valueTags(abstractOf(node.op, this.foreign), {
+    return Match.valueTags(abstractOf(node.op, this), {
       Predicate: () => fromZone,
       Value: () => fromZone,
       Term: ({ range, forward }) => {
@@ -435,57 +410,39 @@ export class AbstractState {
 
   /** Record that `node` evaluates to true. */
   assume(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value !== true) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.eqFacts.get(pk) === false) this.markBottom()
-        else this.eqFacts.set(pk, true)
-        this.markValued(path)
-      },
-      Call: call => this.settle(call, true),
-      If: () => {},
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
+    assume.call(this, node)
   }
 
   /** Record that `node` evaluates to false. */
   refute(node: Node.Node): void {
-    Node.$match(node, {
-      Lit: ({ value }) => {
-        if (value !== false) this.markBottom()
-      },
-      Path: path => {
-        const pk = Node.key(path)
-        if (this.eqFacts.get(pk) === true) this.markBottom()
-        else this.eqFacts.set(pk, false)
-        this.markValued(path)
-      },
-      Call: call => this.settle(call, false),
-      If: () => {},
-      Match: () => {},
-      Opaque: () => {},
-      Rows: () => {},
-    })
+    refute.call(this, node)
   }
 
-  /** A call with a truth value was evaluated: a strict one over operands that all have values. */
-  private settle(call: Node.Call, truth: boolean): void {
-    Match.valueTags(abstractOf(call.op, this.foreign), {
-      Term: () => {},
-      // A value of `null.coalesce` that is true says nothing this state holds.
-      Value: () => {},
-      Predicate: row => {
-        this.markPortable(call)
-        if (call.op.nulls === 'strict') this.markOperands(call)
-        if (truth) row.assume(call.args, this)
-        else row.refute(call.args, this)
-      },
-    })
+  /** Record that `node` evaluates to a value, and so does every operand a strict operator passed through. */
+  markValued(node: Node.Node): void {
+    markValued.call(this, node)
+  }
+
+  /** Record that `node` is not null (a path may still be NaN). */
+  markNotNull(node: Node.Node): void {
+    markNotNull.call(this, node)
+  }
+
+  /** Record that `node` was evaluated without a refusal, as a written value is. */
+  assumeEvaluated(node: Node.Node): void {
+    assumeEvaluated.call(this, node)
+  }
+
+  /** Leave out an assumption this state cannot read, and say so (see `dropped`). */
+  drop(kind: 'unsupported' | 'opaque', detail: string): void {
+    this.dropped.push({ kind, detail })
+  }
+
+  /** `Unknown` for a fact of a Schema no reader can show, recorded in `gaps`. */
+  gap(reason: string, detail: string): Verdict.Verdict<never> {
+    const gap = undecided('unsupported', reason, detail)
+    this.gaps.push(gap)
+    return gap
   }
 
   /** Bounded fixed-point propagation. */
@@ -504,8 +461,10 @@ export class AbstractState {
   }
 
   unvalued(node: Node.Node): Verdict.Verdict<never> {
-    return Verdict.Unknown(
+    return undecided(
+      'refused',
       `"${show(node)}" may be null, absent, NaN or past the safe range, so what reads it may not hold`,
+      show(node),
     )
   }
 
@@ -521,5 +480,16 @@ export class AbstractState {
    */
   fits(value: Node.Node, info: FieldInfo): Verdict.Verdict<never> {
     return fits.call(this, value, info)
+  }
+
+  /** Where `value` takes a case `fits` refutes, as a term true exactly there; none where no case is. */
+  refusedCases(value: Node.Node, info: FieldInfo): Option.Option<Node.Node> {
+    // It asks `fits` again of each case: what that finds is `fits`' to record, not this question's.
+    const recorded = this.gaps.length
+    try {
+      return refusedCases.call(this, value, info)
+    } finally {
+      this.gaps.splice(recorded)
+    }
   }
 }

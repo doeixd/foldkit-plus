@@ -1,6 +1,6 @@
 const arr = '../src/ops/arr.ts'
-const rows = '../src/ops/rows.ts'
-const sql = '../src/sql.ts'
+const folds = '../src/ops/folds.ts'
+const render = '../src/sqlRender.ts'
 const tests = ['packages/metakit/test/reduce.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -17,21 +17,39 @@ export default [
     '// skipped',
   ),
   edit(
-    'foldAnswers reduce does not skip null contributions',
-    rows,
-    'if (value === null || value === undefined) continue',
-    'if (false && (value === null || value === undefined)) continue',
+    'reduceFold does not skip null contributions',
+    folds,
+    'if (value === null || value === undefined) return undefined',
+    'if (false && (value === null || value === undefined)) return undefined',
   ),
   edit(
-    'foldAnswers reduce skips unsupported check on empty list',
-    rows,
-    'if (!Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
-    'if (false && !Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
+    'reduceFold skips unsupported check on empty list',
+    folds,
+    'if (Node.isRefusal(held)) return held',
+    '',
   ),
   edit(
-    'sql reduce omits COALESCE identity wrapper',
-    sql,
-    'idSql => `COALESCE(${agg}, ${idSql})`',
-    '_idSql => agg',
+    'sql reduce omits empty-count identity branch',
+    render,
+    "          Option.some(\n            join([\n              text('CASE WHEN COUNT(\"v\") = 0 THEN '),\n              idSql,\n              text(' ELSE '),\n              agg,\n              text(' END'),\n            ]),\n          ),",
+    '          Option.some(agg),',
+  ),
+  edit(
+    'invertible evidence outlives a rebound inverse',
+    '../src/operationChecksDependencies.ts',
+    "  if (inverse !== undefined && inverse !== 'self') enqueueKey(Node.foreignName(inverse))\n",
+    '',
+  ),
+  edit(
+    'reduceProperties reads the claims with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    '    RewritePolicy.applies(rewritePolicy, op, claim, foreign)',
+    '    claims[claim] !== undefined',
+  ),
+  edit(
+    'reduceProperties reads invertible with no policy (K29)',
+    '../src/ops/reduceProperties.ts',
+    "    ...(applies('invertible') ? { invertible: { over: 'all' as const } } : {}),",
+    "    ...(claims.invertible !== undefined ? { invertible: { over: 'all' as const } } : {}),",
   ),
 ]

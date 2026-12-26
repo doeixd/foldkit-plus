@@ -9,22 +9,22 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "foldkit-agent": "workspace:*",
     "foldkit-durable": "workspace:*",
-    "foldkit-sync": "workspace:*",
     "foldkit-surface": "workspace:*",
-    "ws": "^8.22.0"
+    "foldkit-sync": "workspace:*",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
+    "@effect/platform-browser": "4.2.0",
     "@types/jsdom": "30.0.0",
     "@types/ws": "^8.18.2",
-    "fake-indexeddb": "6.2.6",
+    "fake-indexeddb": "6.2.9",
     "foldkit-agent-mcp": "workspace:*",
     "jsdom": "30.1.3",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.1"
   }
 }

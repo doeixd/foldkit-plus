@@ -23,7 +23,7 @@ export default [
     'onSome: () => Effect.succeed(submitted),',
   ),
   edit('a key names any part of the store', 'isFileKey(key)\n          ?', 'true\n          ?'),
-  edit('keys repeat', 'hex(yield* random.randomBytes(16))', "'0'.repeat(32)"),
+  edit('keys repeat', 'Hex.encode(yield* random.randomBytes(16))', "'0'.repeat(32)"),
   edit('a shorter key is minted', 'random.randomBytes(16)', 'random.randomBytes(15)'),
   {
     name: 'the record is written before the bytes',

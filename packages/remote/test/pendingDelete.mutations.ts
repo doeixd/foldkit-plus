@@ -121,8 +121,8 @@ export default [
     edits: [
       {
         file: '../src/mutation.ts',
-        find: "return [{ _tag: 'Delete', entity, id }]",
-        replace: 'return [] as never',
+        find: "{ _tag: 'Delete', entity: bound.entity, id: bound.id },",
+        replace: '',
       },
     ],
     tests,

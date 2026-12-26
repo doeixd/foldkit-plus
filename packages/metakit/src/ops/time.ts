@@ -8,15 +8,14 @@
  * 0001–9999 (`-719_162 .. 2_932_896`), matching SQLite and Postgres with zero
  * timezone dependence.
  */
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type EnvOfInput, type ExprInput, type NullOf } from './core.js'
-import type { NullableNumber } from './ord.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
+import { notFinite } from './nonFinite.js'
+import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
-/** `0001-01-01` as an epoch day. */
-export const EARLIEST_DAY = -719_162
-/** `9999-12-31` as an epoch day. */
-export const LATEST_DAY = 2_932_896
+export { EARLIEST_DAY, LATEST_DAY }
 
 const isLeapYear = (y: number): boolean => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
 
@@ -54,8 +53,15 @@ const checkSafeInt = (id: Node.CoreOpId, value: unknown): number | Node.Refusal 
   if (!Number.isFinite(value)) {
     return new Node.Refusal({ reason: 'non-finite', at: id, detail: `an operand is ${value}` })
   }
+  if (!Number.isInteger(value)) {
+    return Node.illTyped(id, 'an integer', value)
+  }
   if (!Number.isSafeInteger(value)) {
-    return Node.illTyped(id, 'a safe integer', value)
+    return new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: id,
+      detail: `the operand ${value} is past ±(2^53−1)`,
+    })
   }
   return Object.is(value, -0) ? 0 : value
 }
@@ -111,10 +117,12 @@ export const startOfMonthInt = (day: number): number | Node.Refusal => {
   return Object.is(result, -0) ? 0 : result
 }
 
-export const addDaysOp: Node.Op<'time.addDays'> = {
+export const addDaysOp: Node.Op<'time.addDays'> = /* @__PURE__ */ coreOp({
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
+  refuses: /* @__PURE__ */ notFinite('time.addDays'),
   evaluate: ([day, days]) => {
     const d = checkSafeInt('time.addDays', day)
     if (Node.isRefusal(d)) return d
@@ -130,12 +138,18 @@ export const addDaysOp: Node.Op<'time.addDays'> = {
     }
     return Object.is(sum, -0) ? 0 : sum
   },
-}
+  properties: {
+    identity: { value: 0, side: 'right', over: 'integers' },
+    monotone: ['up', 'up'],
+  },
+})
 
-export const addMonthsOp: Node.Op<'time.addMonths'> = {
+export const addMonthsOp: Node.Op<'time.addMonths'> = /* @__PURE__ */ coreOp({
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
+  refuses: /* @__PURE__ */ notFinite('time.addMonths'),
   evaluate: ([day, months]) => {
     const d = checkCalendarDay('time.addMonths', day)
     if (Node.isRefusal(d)) return d
@@ -143,12 +157,18 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = {
     if (Node.isRefusal(n)) return n
     return addMonthsInt(d, n)
   },
-}
+  properties: {
+    identity: { value: 0, side: 'right', over: 'calendarDays' },
+    monotone: ['up', 'up'],
+  },
+})
 
-export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
+export const daysBetweenOp: Node.Op<'time.daysBetween'> = /* @__PURE__ */ coreOp({
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
+  refuses: /* @__PURE__ */ notFinite('time.daysBetween'),
   evaluate: ([a, b]) => {
     const da = checkSafeInt('time.daysBetween', a)
     if (Node.isRefusal(da)) return da
@@ -164,23 +184,29 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
     }
     return Object.is(diff, -0) ? 0 : diff
   },
-}
+  properties: { monotone: ['up', 'down'] },
+})
 
-export const startOfMonthOp: Node.Op<'time.startOfMonth'> = {
+export const startOfMonthOp: Node.Op<'time.startOfMonth'> = /* @__PURE__ */ coreOp({
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
+  refuses: /* @__PURE__ */ notFinite('time.startOfMonth'),
   evaluate: ([day]) => {
     const d = checkCalendarDay('time.startOfMonth', day)
     if (Node.isRefusal(d)) return d
     return startOfMonthInt(d)
   },
-}
+  properties: { idempotent: true, monotone: ['up'] },
+})
 
-export const overlapsOp: Node.Op<'time.overlaps'> = {
+export const overlapsOp: Node.Op<'time.overlaps'> = /* @__PURE__ */ coreOp({
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNaN,
+  refuses: /* @__PURE__ */ notFinite('time.overlaps'),
   evaluate: ([s1, e1, s2, e2]) => {
     const a = checkSafeInt('time.overlaps', s1)
     if (Node.isRefusal(a)) return a
@@ -192,46 +218,46 @@ export const overlapsOp: Node.Op<'time.overlaps'> = {
     if (Node.isRefusal(d)) return d
     return a < d && c < b
   },
-}
+  properties: {},
+})
 
 /** Add an integer number of days to a calendar day. */
-export const addDays = <D extends NullableNumber, N extends NullableNumber>(
-  day: D,
-  days: N,
-): Expr<EnvOfInput<D> & EnvOfInput<N>, number | NullOf<D> | NullOf<N>> =>
-  call(addDaysOp, [day, days])
+export const addDays = <E1, E2, D extends number | null, N extends number | null>(
+  day: ExprInput<E1, D>,
+  days: ExprInput<E2, N>,
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => scalarCall(addDaysOp, [day, days])
 
 /** Add an integer number of months to a calendar day, clamping to the target month's end. */
-export const addMonths = <D extends NullableNumber, N extends NullableNumber>(
-  day: D,
-  months: N,
-): Expr<EnvOfInput<D> & EnvOfInput<N>, number | NullOf<D> | NullOf<N>> =>
-  call(addMonthsOp, [day, months])
+export const addMonths = <E1, E2, D extends number | null, N extends number | null>(
+  day: ExprInput<E1, D>,
+  months: ExprInput<E2, N>,
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => scalarCall(addMonthsOp, [day, months])
 
 /** Signed day difference `a - b` in days. */
-export const daysBetween = <A extends NullableNumber, B extends NullableNumber>(
-  a: A,
-  b: B,
-): Expr<EnvOfInput<A> & EnvOfInput<B>, number | NullOf<A> | NullOf<B>> =>
-  call(daysBetweenOp, [a, b])
+export const daysBetween = <E1, E2, A extends number | null, B extends number | null>(
+  a: ExprInput<E1, A>,
+  b: ExprInput<E2, B>,
+): Expr<E1 & E2, number | NullIn<A> | NullIn<B>> => scalarCall(daysBetweenOp, [a, b])
 
 /** First day of the calendar month holding `day`. */
-export const startOfMonth = <D extends NullableNumber>(
-  day: D,
-): Expr<EnvOfInput<D>, number | NullOf<D>> => call(startOfMonthOp, [day])
+export const startOfMonth = <E, D extends number | null>(
+  day: ExprInput<E, D>,
+): Expr<E, number | NullIn<D>> => scalarCall(startOfMonthOp, [day])
 
 /** Whether half-open ranges `[s1, e1)` and `[s2, e2)` overlap (`s1 < e2 && s2 < e1`). */
 export const overlaps = <
-  S1 extends ExprInput<never, number | null>,
-  E1 extends ExprInput<never, number | null>,
-  S2 extends ExprInput<never, number | null>,
-  E2 extends ExprInput<never, number | null>,
+  F1,
+  F2,
+  F3,
+  F4,
+  S1 extends number | null,
+  E1 extends number | null,
+  S2 extends number | null,
+  E2 extends number | null,
 >(
-  s1: S1,
-  e1: E1,
-  s2: S2,
-  e2: E2,
-): Expr<
-  EnvOfInput<S1> & EnvOfInput<E1> & EnvOfInput<S2> & EnvOfInput<E2>,
-  boolean | NullOf<S1> | NullOf<E1> | NullOf<S2> | NullOf<E2>
-> => call(overlapsOp, [s1, e1, s2, e2])
+  s1: ExprInput<F1, S1>,
+  e1: ExprInput<F2, E1>,
+  s2: ExprInput<F3, S2>,
+  e2: ExprInput<F4, E2>,
+): Expr<F1 & F2 & F3 & F4, boolean | NullIn<S1> | NullIn<E1> | NullIn<S2> | NullIn<E2>> =>
+  scalarCall(overlapsOp, [s1, e1, s2, e2])

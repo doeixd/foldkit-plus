@@ -63,23 +63,53 @@ const scrollFade = {
   ].join(', '),
 } as const
 
-/** The block is scrollable, so a keyboard reaches it: its ring sits inside, where the box does not clip it. */
-const scrollFocus = Style.nest('&:focus-visible', {
-  outline: `2px solid ${t.accent.default}`,
-  outlineOffset: '-2px',
-})
+/** The block is scrollable, so a keyboard reaches it. Scrollbars appear only while the block is hovered or focused. */
+const scrollInteraction = Style.compose(
+  Style.nest('&:focus-visible', {
+    outline: `2px solid ${t.accent.default}`,
+    outlineOffset: '-2px',
+  }),
+  Style.self({
+    scrollbarColor: 'transparent transparent',
+  }),
+  Style.nest(':where(:hover, :focus-within) > &', {
+    scrollbarColor: `${t.outline.subtle} transparent`,
+  }),
+  Style.nest('&::-webkit-scrollbar', { inlineSize: '0.375rem', blockSize: '0.375rem' }),
+  Style.nest('&::-webkit-scrollbar-track', { backgroundColor: 'transparent' }),
+  Style.nest('&::-webkit-scrollbar-thumb', {
+    backgroundColor: 'transparent',
+    backgroundClip: 'padding-box',
+    border: '2px solid transparent',
+    borderRadius: '999px',
+  }),
+  Style.nest(':where(:hover, :focus-within) > &::-webkit-scrollbar-thumb', {
+    backgroundColor: t.outline.subtle,
+  }),
+  Style.nest('&::-webkit-scrollbar-thumb:hover', { backgroundColor: t.outline.default }),
+)
 
 /** The room the copy button takes at a line's end: its width, and the block's own padding. */
 const COPY_ROOM = `calc(${t.space.md} + 4.5rem)`
 
+/** The touch target height of the Copy button band on a touch screen. */
+const TOUCH_BAND = '2.75rem'
+
+/** Matches the touch header band at the bottom of the code so the lines sit centered. */
+const touchBalance = Style.at(
+  '@media (hover: none)',
+  Style.self({ paddingBlockEnd: `calc(${t.space.md} + ${TOUCH_BAND})` }),
+)
+
 /**
  * No header band with a pointer: a site's block names no file, so the band
  * would hold the Copy button and nothing else. The button floats over the
- * code's top inline-end corner, quiet until the block is hovered or the
- * button focused (still a tab stop at rest), and the first line ends in room
- * for it, so scrolled to its end it is clear of the button. A touch screen
- * has no hover to reveal it, so there the button is always shown, in a band
- * above the code. Every site block takes these slots, so one source styles them all.
+ * code's top inline-end corner, quiet until the block is hovered or focused
+ * (still a tab stop at rest), and the first line ends in room for it, so
+ * scrolled to its end it is clear of the button. On a touch screen it still
+ * appears only on hover or focus, taking a band of its own above the code
+ * (matched by equal room below via `touchBalance`) rather than lying over a
+ * line. Every site block takes these slots, so one source styles them all.
  */
 const floatedCopy = {
   header: Style.compose(
@@ -93,12 +123,7 @@ const floatedCopy = {
       transition: `opacity ${t.motion.fast}`,
     }),
     Style.nest(':where(:not(:hover, :focus-within)) > &', { opacity: '0' }),
-    Style.at(
-      '@media (hover: none)',
-      Style.nest(':where(:not(:hover, :focus-within)) > &', { opacity: '1' }),
-    ),
-    // A touch screen has no hover to reveal it, so the button is always there:
-    // it takes a band of its own above the code rather than lie over a line.
+    // On a touch screen the button takes a band of its own above the code rather than lie over a line.
     Style.at(
       '@media (hover: none)',
       Style.self({ position: 'static', justifyContent: 'flex-end' }),
@@ -107,10 +132,10 @@ const floatedCopy = {
   // The language is not a title: the label would sit under the button.
   title: Style.self({ display: 'none' }),
   // A finger's target: the button that opens a collapsed block, and Copy on a touch screen.
-  expand: Style.self({ minBlockSize: '2.75rem' }),
+  expand: Style.self({ minBlockSize: TOUCH_BAND }),
   copy: Style.at(
     '@media (hover: none)',
-    Style.nest('&', { minBlockSize: '2.75rem', minInlineSize: '2.75rem' }),
+    Style.nest('&', { minBlockSize: TOUCH_BAND, minInlineSize: TOUCH_BAND }),
   ),
   line: Style.compose(
     Style.nest('&:first-child', { paddingInlineEnd: COPY_ROOM }),
@@ -125,7 +150,7 @@ export const CodeStyle = Style.forSlots(CodeBlockSlots)(
     base: {
       // The example frames' surface (`codeBox`) in place of the recipe's muted one.
       root: Style.self({ background: codeSurface }),
-      body: Style.compose(Style.self(scrollFade), scrollFocus),
+      body: Style.compose(Style.self(scrollFade), scrollInteraction, touchBalance),
       ...floatedCopy,
     },
   })({}),
@@ -154,7 +179,8 @@ export const DiagramStyle = Style.forSlots(CodeBlockSlots)(
           whiteSpace: 'pre',
           tabSize: '4',
         }),
-        scrollFocus,
+        scrollInteraction,
+        touchBalance,
       ),
       ...floatedCopy,
       line: Style.compose(Style.self({ lineHeight: 'inherit' }), floatedCopy.line),
@@ -209,10 +235,10 @@ export const navLink = (selector: string) =>
       display: 'block',
       padding: '0.3125rem 0 0.3125rem 0.75rem',
       borderInlineStart: '2px solid transparent',
-      color: t.text.muted,
+      color: t.text.subtle,
       textDecoration: 'none',
-      fontSize: '0.875rem',
-      lineHeight: '1.35',
+      fontSize: '0.8125rem',
+      lineHeight: '1.5',
     }),
     Style.nest(`${selector}:hover`, {
       color: t.text.overt,
@@ -343,8 +369,36 @@ export const SiteStyle = slots(
     ]),
     // What the rail holds below the brand; on a phone the menu holds it instead.
     railBody: [
-      { display: 'flex', flexDirection: 'column', gap: t.space.lg },
+      {
+        display: 'flex',
+        flex: '1 1 0%',
+        flexDirection: 'column',
+        gap: t.space.lg,
+        minBlockSize: '0',
+        overflow: 'hidden',
+      },
       Style.nest('> [role="group"]', { alignSelf: 'flex-start' }),
+      Style.nest('> nav[aria-label="Posts"]', {
+        flex: '1 1 0%',
+        minBlockSize: '0',
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
+        scrollbarWidth: 'thin',
+        scrollbarColor: `${t.outline.subtle} transparent`,
+      }),
+      Style.nest('> nav[aria-label="Posts"]::-webkit-scrollbar', { inlineSize: '0.375rem' }),
+      Style.nest('> nav[aria-label="Posts"]::-webkit-scrollbar-track', {
+        backgroundColor: 'transparent',
+      }),
+      Style.nest('> nav[aria-label="Posts"]::-webkit-scrollbar-thumb', {
+        backgroundColor: t.outline.subtle,
+        backgroundClip: 'padding-box',
+        border: '2px solid transparent',
+        borderRadius: '999px',
+      }),
+      Style.nest('> nav[aria-label="Posts"]::-webkit-scrollbar-thumb:hover', {
+        backgroundColor: t.outline.default,
+      }),
       Style.media(NARROW, { display: 'none' }),
     ],
     // The menu's head: its name, and the button that closes it.

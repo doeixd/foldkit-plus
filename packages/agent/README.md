@@ -7,10 +7,10 @@ Letting an AI assistant or external service operate a web app usually ends up cr
 ## Install
 
 ```bash
-pnpm add foldkit-agent
+pnpm add foldkit-agent @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies.
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies. `@doeixd/metakit` holds the expressions and checked updates this package is written in; an application needs one copy of it.
 
 ## A first agent contract
 

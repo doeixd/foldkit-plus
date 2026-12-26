@@ -103,6 +103,7 @@ const race = async (
     await run(reset)
     const activate = tasksWriter.update({
       ...update,
+      entity: Task,
       id: 't1',
       request: `activate ${round}`,
       values: { active: true },
@@ -110,6 +111,7 @@ const race = async (
     })
     const close = projectsWriter.update({
       ...update,
+      entity: Project,
       id: 'p1',
       request: `close ${round}`,
       values: { open: false },

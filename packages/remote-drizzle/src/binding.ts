@@ -18,6 +18,7 @@ import { Effect, type Option, Schema } from 'effect'
 import type { AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
 import type { RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
+import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 
 /** The Effect select schema Drizzle derives for a table. */
@@ -136,6 +137,13 @@ export interface EntityBinding<
 > extends EntityDescriptor<Name, F> {
   readonly table: Table
   readonly columns: Readonly<Record<string, AnyColumn>>
+  /**
+   * The Schemas the author gave (`fields`, or the bound Entity's own), by
+   * field: what a write's Entity must agree with, the same Schema and no copy.
+   * None where `fields` was read from the table's columns, which is a reading
+   * of each column and no rule of its field.
+   */
+  readonly given: Readonly<Record<string, Schema.Top>>
   readonly relations: Relations
   readonly computed: Readonly<Record<string, ComputedConfig>>
   /**
@@ -151,12 +159,6 @@ export interface EntityBinding<
    * from a table alone (`entity`).
    */
   readonly invariants: ReadonlyArray<Invariant>
-  /**
-   * The fields the bound Entity sets from the write's clock (`Entity.sets`
-   * with `Expr.now`): a retry stamps them anew, so a writer telling a retry
-   * from another write leaves them out. None for a binding made from a table.
-   */
-  readonly clocked?: ReadonlyArray<string> | undefined
   /**
    * How its expressions' primitive operators run: in SQL (queries, `when`,
    * invariants, Read rules) and in memory (a predicate decided from the input
@@ -289,16 +291,24 @@ export const manyToMany = <Target extends AnyEntityBinding>(
     readonly foreignColumn: AnyColumn
     readonly orderBy?: readonly OrderTerm[] | undefined
     readonly where?: SQL | undefined
+    /**
+     * No two rows of `through` link the same pair, though the table declares no
+     * primary key and no unique index over the two columns: vouch for it.
+     */
+    readonly assumeUnique?: true | undefined
   },
-): ManyToManyRelation<Target> => ({
-  kind: 'manyToMany',
-  entity,
-  through: options.through,
-  localColumn: options.localColumn,
-  foreignColumn: options.foreignColumn,
-  ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
-  ...(options.where === undefined ? {} : { where: options.where }),
-})
+): ManyToManyRelation<Target> => {
+  holdsLinkPair(`a relation to "${entity.name}"`, options)
+  return {
+    kind: 'manyToMany',
+    entity,
+    through: options.through,
+    localColumn: options.localColumn,
+    foreignColumn: options.foreignColumn,
+    ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
+    ...(options.where === undefined ? {} : { where: options.where }),
+  }
+}
 
 export const entity = <
   const Name extends string,
@@ -398,6 +408,7 @@ export const entity = <
     columns,
     relations,
     computed,
+    given: { ...options?.fields },
     invariants: [],
     operators: operatorsFrom(options?.operators),
     ...(options?.visible === undefined ? {} : { visible: options.visible }),

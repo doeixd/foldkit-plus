@@ -12,11 +12,12 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -75,7 +76,7 @@ const Like = Ruled.pipe(
   Guards.attach(G, { row: { Read: [G.isLiker], Create: [G.isLiker] } }),
   Entity.sets({ accountId: Expr.viewer(UserRow), createdAt: Expr.now }, { on: 'create' }),
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const LikePost = Mutation.write(
   'LikePost',
@@ -102,10 +103,14 @@ const guardedWriter = (entity: typeof Like) =>
     ),
   )
 const likeWriter = guardedWriter(Like)
+const LikeDb = bind(
+  { Like },
+  { Like: { table: likes, visible: GuardDrizzle.visible(Policy, [Like]).Like } },
+)
 // Made per test, not where the file loads: registration is what the first test checks.
 const serve = (likes = likeWriter) =>
   RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-    entities: [],
+    entities: [source(LikeDb.Like, { filter: GuardServer.filter(Like, Policy) })],
     mutations: [RemoteServer.write(LikePost, likes)],
     viewer: principal => Option.map(principal, user => ({ entity: 'User', id: user.id })),
   })
@@ -240,7 +245,7 @@ describe('a field the context sets on an update, under a guard', () => {
     Guards.attach(N, { row: { Update: [N.dated] } }),
     Entity.sets({ editedAt: Expr.now }, { on: 'write' }),
   )
-  const NotesPolicy = N.implement({})
+  const NotesPolicy = GuardPolicy.implement(N, {})
   const Notes = bind(
     { Note },
     { Note: { table: notes, visible: GuardDrizzle.visible(NotesPolicy, [Note]).Note } },

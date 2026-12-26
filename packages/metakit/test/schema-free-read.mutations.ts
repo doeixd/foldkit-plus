@@ -1,0 +1,47 @@
+/** Each part of the one read with no Schema, taken away in turn. */
+const tests = ['packages/metakit/test/schema-free-read.test.ts']
+
+const mutation = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: `../src/${file}`, find, replace }],
+  tests,
+})
+
+export default [
+  mutation(
+    'a storage position opens one Option only',
+    'loweredOption.ts',
+    '    held = heldIn(inner)\n  }',
+    '    return heldIn(inner)\n  }',
+  ),
+  mutation(
+    'a read with no Schema refuses a number that is not finite',
+    'pathRead.ts',
+    "toLogicalValue(value, 'path', { allowNonFinite: true, shape: reads?.reads?.shape })",
+    "toLogicalValue(value, 'path', { shape: reads?.reads?.shape })",
+  ),
+  mutation(
+    'a partial read with no Schema gives text as it is held',
+    'ops/partial.ts',
+    'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
+    'return found',
+  ),
+  mutation(
+    'a row a fold gives is read as one of a declared list',
+    'pathRead.ts',
+    "over.list.forms.terminal === 'logical'",
+    'false',
+  ),
+  mutation(
+    'a row a fold gives of a declared list is read with no Schema',
+    'pathRead.ts',
+    "over.list.forms.terminal === 'logical'",
+    'true',
+  ),
+  mutation(
+    'an opaque term under a place reads one Option down',
+    'nodeText.ts',
+    "readValue(heldAt(current, 'storage'))",
+    'readHeld(current)',
+  ),
+]

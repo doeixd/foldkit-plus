@@ -13,10 +13,58 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'the writer’s words reach whoever asks',
+    server,
+    'Effect.flatMap(toldOf(refused, given), Effect.fail)',
+    'Effect.fail(refusedAs(refused))',
+  ),
+  edit(
+    'the row before is taken for the caller’s own',
+    server,
+    '...before,\n                      ...unset([',
+    '...unset(before),\n                      ...unset([',
+  ),
+  edit(
+    'a value given in the input is not the caller’s own',
+    server,
+    'keys.filter(key => !own.has(key))',
+    'keys',
+  ),
+  edit(
+    'a rule over another row is told by its own members',
+    server,
+    'return broken.length === 0 || broken.some(held => beyond.has(held))',
+    'return broken.length === 0',
+  ),
+  edit(
+    'a path outside any rule is told',
+    server,
+    ': Option.some(unset(refused.path)),',
+    ': Option.some([]),',
+  ),
+  edit(
+    'a rule the write is not judged by is told',
+    server,
+    'return broken.length === 0 || broken.some(held => beyond.has(held))',
+    'return broken.some(held => beyond.has(held))',
+  ),
+  edit(
+    'words that rest on nothing named are told',
+    server,
+    'refused.path.length === 0\n',
+    'false\n',
+  ),
+  edit(
+    'the path beside a rule is told unasked',
+    server,
+    '...unset([...after, ...path, ...refused.path]),',
+    '...unset([...after, ...path]),',
+  ),
+  edit(
     'any invalid refusal matches every invariant',
     '../../remote/src/mutationDescriptor.ts',
-    '    Option.contains(refusal.rule, invariant.id),',
-    '    true,',
+    '  Option.contains(refusal.rule, invariant.id)',
+    '  true',
   ),
   edit(
     'an unnamed refusal matches every invariant',
@@ -33,7 +81,7 @@ export default [
   edit(
     'a writer that judges no invariant is taken',
     server,
-    'if (declared.length > 0 && writer.invariants !== true) {',
+    'if (unjudged.length > 0) {',
     'if (false) {',
   ),
   edit('the refusal names no rule', server, 'rule: refused.rule,', 'rule: Option.none(),'),

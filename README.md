@@ -90,7 +90,7 @@ npx --legacy-peer-deps foldkit-plus setup
 Or install the umbrella package directly with pnpm (every package is also published on its own):
 
 ```bash
-pnpm add foldkit-plus
+pnpm add foldkit-plus @doeixd/metakit
 ```
 
 ## Where to go next

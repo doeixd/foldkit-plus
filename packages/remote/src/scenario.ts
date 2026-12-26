@@ -23,9 +23,9 @@ import {
 import { Evidence } from 'foldkit-metadata'
 import { RemoteClient } from './client.js'
 import { Law } from './law.js'
-import type { RemoteDomain } from './index.js'
+import type { ClientDomain } from './index.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { REMOTE_PROTOCOL_VERSION } from './wire.js'
 import { Walk } from './walk.js'
 
@@ -113,7 +113,7 @@ const lands = (expect: WriteExpectation): boolean =>
     Unauthenticated: () => false,
   })
 
-const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): Decision =>
+export const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): Decision =>
   Match.valueTags(expect, {
     Accepted: (): Decision => ({ _tag: 'Accepted' }),
     Forbidden: (): Decision => ({ _tag: 'Forbidden' }),
@@ -122,7 +122,7 @@ const expectedDecision = ({ expect }: { readonly expect: WriteExpectation }): De
   })
 
 /** The id of the row the write is aimed at, read from its encoded input. */
-const target = ({ when: [mutation, input] }: WriteScenario<unknown>): string => {
+export const target = ({ when: [mutation, input] }: WriteScenario<unknown>): string => {
   const key = mutation.write.id.key
   const encoded = Schema.encodeUnknownSync(mutation.Input)(input) as Readonly<
     Record<string, unknown>
@@ -141,7 +141,7 @@ const seeded = (scenario: WriteScenario<unknown>): Row => {
 }
 
 /** The fields the scenario says the row holds afterwards: what the write changes, or the seeded ones. */
-const expectedRow = (scenario: WriteScenario<unknown>): Row =>
+export const expectedRow = (scenario: WriteScenario<unknown>): Row =>
   Match.valueTags(scenario.expect, {
     Accepted: ({ row }) => row,
     Refused: () => seeded(scenario),
@@ -150,7 +150,7 @@ const expectedRow = (scenario: WriteScenario<unknown>): Row =>
   })
 
 /** The fields of `row` that `of` names. */
-const pick = (row: Row, of: Row): Row =>
+export const pick = (row: Row, of: Row): Row =>
   Object.fromEntries(Object.keys(of).map(key => [key, row[key]]))
 
 const decodeRefusalOf = (mutation: AnyMutation, refusal: unknown) =>
@@ -184,7 +184,7 @@ const failedAs = (
   )
 
 /** Whatever a mutation call answered, as one `Decision`. */
-const decisionOf = <E extends { readonly _tag: string }, R>(
+export const decisionOf = <E extends { readonly _tag: string }, R>(
   mutation: AnyMutation,
   call: Effect.Effect<unknown, E, R>,
 ): Effect.Effect<Decision, never, R> =>
@@ -196,16 +196,16 @@ const decisionOf = <E extends { readonly _tag: string }, R>(
 const same = (left: unknown, right: unknown): boolean =>
   stableStringify(left) === stableStringify(right)
 
-const mismatches = (steps: ReadonlyArray<ScenarioStep>): ReadonlyArray<ScenarioStep> =>
+export const mismatches = (steps: ReadonlyArray<ScenarioStep>): ReadonlyArray<ScenarioStep> =>
   steps.filter(({ expected, actual }) => !same(expected, actual))
 
 /** A mismatch as a line: which backend, which step, and both sides. */
-const describeMismatch = ({ backend, step, expected, actual }: ScenarioStep): string =>
+export const describeMismatch = ({ backend, step, expected, actual }: ScenarioStep): string =>
   `${backend} / ${step}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`
 
 /** What `Scenario.remote` is made from. */
 export interface RemoteRunnerOptions<AppModel, Principal> {
-  readonly data: RemoteDomain<AppModel, any, any, any, any>
+  readonly data: ClientDomain<AppModel, any, any, any, any>
   /** The application's Model before the client holds anything. */
   readonly model: AppModel
   /**
@@ -233,84 +233,83 @@ const encodedInput = (scenario: WriteScenario<unknown>) =>
  * `operation` is sent with the write, but `Law.check` does not take one: a
  * runner that asserts a ledger is an example's.
  */
-const remote = <AppModel, Principal>(
+export const remote = <AppModel, Principal>(
   options: RemoteRunnerOptions<AppModel, Principal>,
 ): ScenarioRunner<Principal> => ({
   name: 'remote',
-  run: scenario =>
-    Effect.gen(function* () {
-      const [mutation, input] = scenario.when
-      const id = target(scenario)
-      const entities = [...new Set(scenario.given.map(({ entity }) => entity))]
-      const holds = entities.map(entity => ({
-        entity,
-        ids: scenario.given
-          .filter(each => each.entity === entity)
-          .map(({ row }) => String(row['id'])),
-      }))
-      // Nobody it refuses may read the row, and the client cannot know who asks, so the
-      // prediction is compared only for a write the principal may make.
-      const readable = Match.valueTags(scenario.expect, {
-        Accepted: () => true,
-        Refused: () => true,
-        Forbidden: () => false,
-        Unauthenticated: () => false,
-      })
-      const report = readable
-        ? yield* Law.check(options.data, {
-            model: options.model,
-            holds,
-            mutation,
-            input,
-            now: scenario.now,
-          }).pipe(Effect.provide(options.backend(scenario.given, scenario.principal)))
-        : undefined
-      const served = Effect.gen(function* () {
-        const client = yield* RemoteClient
-        const decision = yield* decisionOf(
+  run: Effect.fn('Scenario.remote')(function* (scenario: WriteScenario<Principal>) {
+    const [mutation, input] = scenario.when
+    const id = target(scenario)
+    const entities = [...new Set(scenario.given.map(({ entity }) => entity))]
+    const holds = entities.map(entity => ({
+      entity,
+      ids: scenario.given
+        .filter(each => each.entity === entity)
+        .map(({ row }) => String(row['id'])),
+    }))
+    // Nobody it refuses may read the row, and the client cannot know who asks, so the
+    // prediction is compared only for a write the principal may make.
+    const readable = Match.valueTags(scenario.expect, {
+      Accepted: () => true,
+      Refused: () => true,
+      Forbidden: () => false,
+      Unauthenticated: () => false,
+    })
+    const report = readable
+      ? yield* Law.check(options.data, {
+          model: options.model,
+          holds,
           mutation,
-          client.mutate({
-            requestId: scenario.operation,
-            operation: scenario.operation,
-            mutation: mutation.name,
-            input: encodedInput(scenario),
-            now: scenario.now,
-          }),
-        )
-        const wanted = expectedRow(scenario)
-        const entity = mutation.write.input.entity.name
-        const read = yield* client.read({
-          version: REMOTE_PROTOCOL_VERSION,
-          requests: [{ entity, id, fields: Object.keys(wanted) }],
-        })
-        const held = read.entities.find(each => each.entity === entity && each.id === id)
-        return { decision, wanted, held: (held?.values ?? {}) as Row }
-      })
-      const after = yield* served.pipe(
-        Effect.provide(options.backend(scenario.given, scenario.principal)),
+          input,
+          now: scenario.now,
+        }).pipe(Effect.provide(options.backend(scenario.given, scenario.principal)))
+      : undefined
+    const served = Effect.gen(function* () {
+      const client = yield* RemoteClient
+      const decision = yield* decisionOf(
+        mutation,
+        client.mutate({
+          requestId: scenario.operation,
+          operation: scenario.operation,
+          mutation: mutation.name,
+          input: encodedInput(scenario),
+          now: scenario.now,
+        }),
       )
-      return [
-        ...(report === undefined
-          ? []
-          : [{ backend: 'remote', step: 'law', expected: [], actual: report.disagreed }]),
-        {
-          backend: 'remote',
-          step: 'decision',
-          expected: expectedDecision(scenario),
-          actual: after.decision,
-        },
-        ...(readable
-          ? [
-              {
-                backend: 'remote',
-                step: 'row',
-                expected: after.wanted,
-                actual: pick(after.held, after.wanted),
-              },
-            ]
-          : []),
-      ]
-    }),
+      const wanted = expectedRow(scenario)
+      const entity = mutation.write.input.entity.name
+      const read = yield* client.read({
+        version: REMOTE_PROTOCOL_VERSION,
+        requests: [{ entity, id, fields: Object.keys(wanted) }],
+      })
+      const held = read.entities.find(each => each.entity === entity && each.id === id)
+      return { decision, wanted, held: (held?.values ?? {}) as Row }
+    })
+    const after = yield* served.pipe(
+      Effect.provide(options.backend(scenario.given, scenario.principal)),
+    )
+    return [
+      ...(report === undefined
+        ? []
+        : [{ backend: 'remote', step: 'law', expected: [], actual: report.disagreed }]),
+      {
+        backend: 'remote',
+        step: 'decision',
+        expected: expectedDecision(scenario),
+        actual: after.decision,
+      },
+      ...(readable
+        ? [
+            {
+              backend: 'remote',
+              step: 'row',
+              expected: after.wanted,
+              actual: pick(after.held, after.wanted),
+            },
+          ]
+        : []),
+    ]
+  }),
 })
 
 /** The invariants a write could break: each pair of its name whose invariant reads a member it writes. */
@@ -391,41 +390,47 @@ const checkAgainst = (scenario: WriteScenario<unknown>, report: LawsReport): voi
  * With `report`, a scenario that expects what enumeration disproved throws
  * here, before any runner runs. The runners run in order.
  */
-const run = <Principal>(
+export const run = <Principal>(
   scenario: WriteScenario<Principal>,
   runners: ReadonlyArray<ScenarioRunner<Principal>>,
   options: { readonly report?: LawsReport | undefined } = {},
 ): Effect.Effect<ScenarioResult, unknown, never> => {
   if (options.report !== undefined) checkAgainst(scenario, options.report)
-  return Effect.gen(function* () {
-    const steps = (yield* Effect.forEach(runners, runner => runner.run(scenario))).flat()
-    const wrong = mismatches(steps)
-    const [mutation] = scenario.when
-    const laws =
-      options.report === undefined || !lands(scenario.expect)
-        ? []
-        : lawsOf(options.report, mutation.name)
-    const evidence = runners
-      .filter(
-        runner =>
-          steps.some(({ backend }) => backend === runner.name) &&
-          !wrong.some(({ backend }) => backend === runner.name),
-      )
-      .flatMap(runner =>
-        laws.map(law =>
-          issuer.issue(
-            Evidence.Scenario({
-              transition: `write:${mutation.name}`,
-              law,
-              name: scenario.name,
-              runner: runner.name,
-            }),
-          ),
-        ),
-      )
-    return { steps, mismatches: wrong, evidence }
-  })
+  return runChecked(scenario, runners, options)
 }
+
+const runChecked = /* @__PURE__ */ Effect.fn('Scenario.run')(function* <Principal>(
+  scenario: WriteScenario<Principal>,
+  runners: ReadonlyArray<ScenarioRunner<Principal>>,
+  options: { readonly report?: LawsReport | undefined },
+) {
+  const steps = (yield* Effect.forEach(runners, runner => runner.run(scenario))).flat()
+  const wrong = mismatches(steps)
+  const [mutation] = scenario.when
+  const laws =
+    options.report === undefined || !lands(scenario.expect)
+      ? []
+      : lawsOf(options.report, mutation.name)
+  const evidence = runners
+    .filter(
+      runner =>
+        steps.some(({ backend }) => backend === runner.name) &&
+        !wrong.some(({ backend }) => backend === runner.name),
+    )
+    .flatMap(runner =>
+      laws.map(law =>
+        issuer.issue(
+          Evidence.Scenario({
+            transition: `write:${mutation.name}`,
+            law,
+            name: scenario.name,
+            runner: runner.name,
+          }),
+        ),
+      ),
+    )
+  return { steps, mismatches: wrong, evidence }
+})
 
 /** A state the report's arrow or pair needs a row in, and none of `starts` is. */
 const noStart = (what: string): never => {
@@ -455,7 +460,7 @@ const setOver = (write: AnyWrite, encoded: Row): Row =>
  * author's word (`Declared`), an undecided one and an undeclared arrow
  * imply none, since the report decided nothing there.
  */
-const fromReport = <Principal>(
+export const fromReport = <Principal>(
   report: LawsReport,
   options: FromReportOptions<Principal>,
 ): ReadonlyArray<WriteScenario<Principal>> => {
@@ -594,7 +599,7 @@ const reader = <Model>(
 }
 
 /** Applies the history and `when` over the Model, and judges `expect`. */
-const runMessages = <Model, Message>(
+export const runMessages = <Model, Message>(
   scenario: MessageScenario<Message>,
   options: MessageRunOptions<Model, Message>,
 ): ScenarioResult => {
@@ -640,33 +645,40 @@ const runMessages = <Model, Message>(
   return { steps, mismatches: wrong, evidence }
 }
 
-export const Scenario = {
-  /** A write scenario; the types are the declaration. */
-  write: <Principal>(scenario: WriteScenario<Principal>): WriteScenario<Principal> => scenario,
-  /** The write lands; `row` holds the fields it changes. */
-  accepted: (row: Row): WriteExpectation => ({ _tag: 'Accepted', row }),
-  /** Refused by an invariant (or a write's `ensures`), or by `'Unmet'`, `'Conflict'`, `'Taken'`, `'Referenced'`. */
-  refused: (refusal: RefusalMatch): WriteExpectation => ({ _tag: 'Refused', refusal }),
-  forbidden: { _tag: 'Forbidden' } as WriteExpectation,
-  unauthenticated: { _tag: 'Unauthenticated' } as WriteExpectation,
-  remote,
-  run,
-  fromReport,
-  /** A Message scenario. */
-  messages: <Message>(scenario: MessageScenario<Message>): MessageScenario<Message> => scenario,
-  reads: (reader: string, equals: unknown): MessageExpectation => ({
-    _tag: 'Reads',
-    reader,
-    equals,
-  }),
-  breaks: (law: string): MessageExpectation => ({ _tag: 'Breaks', law }),
-  runMessages,
-  /** For a runner of another package: the decision a failed call reads as, and the scenario's own sides. */
-  decisionOf,
-  expectedDecision,
-  expectedRow,
-  target,
-  pick,
-  mismatches,
-  describeMismatch,
-}
+/** `Scenario.write`: a write scenario; the types are the declaration. */
+export const scenarioWrite = <Principal>(
+  scenario: WriteScenario<Principal>,
+): WriteScenario<Principal> => scenario
+
+/** `Scenario.accepted`: the write lands; `row` holds the fields it changes. */
+export const scenarioAccepted = (row: Row): WriteExpectation => ({ _tag: 'Accepted', row })
+
+/** `Scenario.refused`: refused by an invariant (or a write's `ensures`), or by `'Unmet'`, `'Conflict'`, `'Taken'`, `'Referenced'`. */
+export const scenarioRefused = (refusal: RefusalMatch): WriteExpectation => ({
+  _tag: 'Refused',
+  refusal,
+})
+
+export const scenarioForbidden = { _tag: 'Forbidden' } as WriteExpectation
+
+export const scenarioUnauthenticated = { _tag: 'Unauthenticated' } as WriteExpectation
+
+/** `Scenario.messages`: a Message scenario. */
+export const scenarioMessages = <Message>(
+  scenario: MessageScenario<Message>,
+): MessageScenario<Message> => scenario
+
+/** `Scenario.reads`: the reader named `reader` reads `equals` after the Message. */
+export const scenarioReads = (reader: string, equals: unknown): MessageExpectation => ({
+  _tag: 'Reads',
+  reader,
+  equals,
+})
+
+/** `Scenario.breaks`: the Message breaks the law named `law`. */
+export const scenarioBreaks = (law: string): MessageExpectation => ({ _tag: 'Breaks', law })
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+// `decisionOf` and the members after it are for a runner of another package: the
+// decision a failed call reads as, and the scenario's own sides.
+export * as Scenario from './scenarioMembers.js'

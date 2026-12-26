@@ -9,12 +9,13 @@
  * - `Expr.residualize` & `Expr.judge` with `{ foreign }`
  */
 import { Schema } from 'effect'
-import { Arr, Bool, Eq, Expr, Num } from 'metakit'
-import { Text } from 'metakit/domain'
-import * as Language from 'metakit/language'
-import * as Operation from 'metakit/operation'
-import { lowering, lowerings, piece } from 'metakit/operation/sql'
-import * as Relation from 'metakit/relation'
+import { Arr, Bool, Eq, Expr, Num } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Language from '@doeixd/metakit/language'
+import * as LanguageSql from '@doeixd/metakit/language/sql'
+import * as Operation from '@doeixd/metakit/operation'
+import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
+import * as Relation from '@doeixd/metakit/relation'
 
 export const Bucket = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 }))
 export const Priority = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
@@ -22,7 +23,6 @@ export const Priority = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum:
 /** Deterministic 0..99 rollout bucket from `(userId, salt)`. */
 export const bucket = Operation.define({
   id: 'rollout.bucket',
-  version: 1,
   args: [Text.schema, Text.schema],
   returns: Bucket,
   nulls: 'strict',
@@ -32,7 +32,6 @@ export const bucket = Operation.define({
 /** Semver comparison `version >= minVersion` (major.minor.patch). */
 export const semverGte = Operation.define({
   id: 'rollout.semverGte',
-  version: 1,
   args: [Text.schema, Text.schema],
   returns: Schema.Boolean,
   nulls: 'strict',
@@ -42,7 +41,6 @@ export const semverGte = Operation.define({
 /** Commutative monoid `max(a, b)` over `0..100` for combining rule priorities via `Arr.reduce`. */
 export const maxPriority = Operation.define({
   id: 'rollout.maxPriority',
-  version: 1,
   args: [Priority, Priority],
   returns: Priority,
   nulls: 'strict',
@@ -83,13 +81,15 @@ export const RolloutLanguage = Language.make({
   rollout: { bucket, semverGte, maxPriority },
 })
 
-export const rolloutImpl = RolloutLanguage.implement('edge', {
-  rollout: {
-    bucket: hashBucket,
-    semverGte: compareSemverGte,
-    maxPriority: (a, b) => Math.max(a, b),
-  },
-})
+export const rolloutImpl = Language.complete(
+  RolloutLanguage,
+  Operation.implementations(
+    'edge',
+    Operation.implement(bucket, hashBucket),
+    Operation.implement(semverGte, compareSemverGte),
+    Operation.implement(maxPriority, (a, b) => Math.max(a, b)),
+  ),
+)
 
 const rolloutLowerings = lowerings(
   lowering(bucket, {
@@ -110,8 +110,8 @@ const rolloutLowerings = lowerings(
   }),
 )
 
-export const rolloutPgSql = RolloutLanguage.sql('postgres', rolloutLowerings)
-export const rolloutSqliteSql = RolloutLanguage.sql('sqlite', rolloutLowerings)
+export const rolloutPgSql = LanguageSql.sql(RolloutLanguage, 'postgres', rolloutLowerings)
+export const rolloutSqliteSql = LanguageSql.sql(RolloutLanguage, 'sqlite', rolloutLowerings)
 
 export const FlagRule = Schema.Struct({
   id: Schema.String,

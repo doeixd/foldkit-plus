@@ -14,6 +14,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import {
+  aliasedField,
   CachedRead,
   MutationResult,
   PageReads,
@@ -28,20 +29,28 @@ import {
   type RelationRequirement,
   type RemoteRpcClient,
 } from 'foldkit-remote'
+import type { Asked } from './asks.js'
 import type { EntitySource, ServerDefinition } from './index.js'
 
 type Batch = Schema.Schema.Type<typeof ReadBatch>
 type QueryAsked = Schema.Schema.Type<typeof QueryRequest>
 
-/** A source's freshness, where nothing it runs is a rule about who asks. */
-const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
-  source === undefined ||
+/** Whether a source runs a rule about who asks. */
+const readerRuled = <P, R>(source: EntitySource<P, R>): boolean =>
   source.authorize !== undefined ||
   source.filter !== undefined ||
   source.visible !== undefined ||
   (source.perViewer ?? []).length > 0
-    ? Option.none()
-    : Option.fromUndefinedOr(source.cache)
+
+/** A source's freshness, where nothing it runs is a rule about who asks. */
+const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
+  source === undefined || readerRuled(source) ? Option.none() : Option.fromUndefinedOr(source.cache)
+
+/** Whether what `asked` tells of is ruled by who asks, so an answer of it, or none, is theirs. */
+const askedRuled = <P, R>(server: ServerDefinition<P, R>, asked: ReadonlyArray<Asked>): boolean =>
+  asked.some(({ entity }) =>
+    Option.exists(Option.fromUndefinedOr(server.entities.get(entity)), readerRuled),
+  )
 
 /** Two policies' shorter, none when either is none. */
 const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
@@ -51,11 +60,14 @@ const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
 const slicePolicy = <P, R>(
   server: ServerDefinition<P, R>,
   slice: RelationRequirement,
-): Option.Option<CachePolicy> =>
-  Object.values(slice.relations ?? {}).reduce(
+): Option.Option<CachePolicy> => {
+  const source = server.entities.get(slice.entity)
+  const ordered = slice.fields.flatMap(field => source?.asks?.get(aliasedField(field)) ?? [])
+  return Object.values(slice.relations ?? {}).reduce(
     (policy, relation) => both(policy, slicePolicy(server, relation)),
-    sourcePolicy(server.entities.get(slice.entity)),
+    askedRuled(server, ordered) ? Option.none() : sourcePolicy(source),
   )
+}
 
 /** A read batch's policy: none for an empty one, which keeps nothing worth a key. */
 export const readPolicy = <P, R>(
@@ -77,6 +89,8 @@ export const queryPolicy = <P, R>(
     Option.fromUndefinedOr(source.cache),
     sourcePolicy(server.entities.get(source.entity)),
   )
+  // Whether they may ask it, and what a row it reaches says, can turn on who asks.
+  if (askedRuled(server, source.asks?.members ?? [])) return Option.none()
   return request.select === undefined ? own : both(own, slicePolicy(server, request.select))
 }
 
@@ -149,7 +163,8 @@ const hex = (bytes: ArrayBuffer): string =>
 /**
  * The key a request's answer is kept under: the SHA-256 of `text` (the
  * request as stable JSON), under the request's own origin, since the Workers
- * Cache API keys by URL.
+ * Cache API keys by URL. The digest is `crypto.subtle`, not Effect's `crypto/Digest`,
+ * which is unstable and needs a service every caller is given.
  */
 export const cacheKey = (url: string, kind: string, text: string): Effect.Effect<string> =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(

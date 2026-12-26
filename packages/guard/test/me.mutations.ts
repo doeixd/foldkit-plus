@@ -1,7 +1,7 @@
 /**
  * `Me`, each part broken in turn: `pnpm mutate packages/guard/test/me.mutations.ts`.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/me.test.ts']
 
 export default [
@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file,
-        find: '        filter: GuardServer.filter(entity, policy),\n      }),',
-        replace: '      }),',
+        find: '      filter: filter(entity, policy),\n    }),',
+        replace: '    }),',
       },
     ],
     tests,
@@ -53,7 +53,7 @@ export default [
     edits: [
       {
         file: '../src/me.ts',
-        find: 'row: { Read: [Attaching.anyone], Write: [] },',
+        find: 'row: { Read: [anyone], Write: [] },',
         replace: 'row: { Write: [] },',
       },
     ],
@@ -64,8 +64,8 @@ export default [
     edits: [
       {
         file: '../src/me.ts',
-        find: 'row: { Read: [Attaching.anyone], Write: [] },',
-        replace: 'row: { Read: [Attaching.anyone] },',
+        find: 'row: { Read: [anyone], Write: [] },',
+        replace: 'row: { Read: [anyone] },',
       },
     ],
     tests,
@@ -101,7 +101,7 @@ export default [
     name: 'an always of anyone reads the row, for Sync',
     edits: [
       {
-        file: '../src/sync.ts',
+        file: '../src/syncMembers.ts',
         find: "rule._tag !== 'PrincipalGuard' && !isAnyone(rule)",
         replace: "rule._tag !== 'PrincipalGuard'",
       },
