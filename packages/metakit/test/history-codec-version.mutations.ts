@@ -32,6 +32,48 @@ export default [
     "_tag: 'Authored' as const,\n        format: h.format,",
     "_tag: 'Authored' as const,\n        format: 'metakit-history@2' as const,",
   ),
+  each(
+    'a text of format 1 is read with an envelope it has not',
+    'historyTake',
+    '!tellsAbsence(format) && spellsAbsence(copy)',
+    'false',
+  ),
+  each(
+    'a history of format 1 is written with an envelope it has not',
+    'historyEncode',
+    '!tellsAbsence(snap.format) && spellsAbsence(wire)',
+    'false',
+  ),
+  each(
+    'a journal of format 2 is read with an envelope it has not',
+    'journalCodec',
+    "envelope.format === 'metakit-journal@2' && envelope.segments.some(spellsAbsence)",
+    'false',
+  ),
+  each(
+    'an undefined in a raw command is taken for the envelope of a later format',
+    'historyEscape',
+    "if (sent && (within(command['input']) || within(command['supplied']))) return true",
+    'if (within(command)) return true',
+  ),
+  each(
+    'data that spells an envelope is taken for one',
+    'historyEscape',
+    'const data = isWireEscape(value) ? value.value : value',
+    'const data = value',
+  ),
+  each(
+    'what a step wrote is not asked',
+    'historyEscape',
+    "(within(answer['writes']) || within(answer['emitted']))",
+    "within(answer['emitted'])",
+  ),
+  each(
+    'what a step emitted is not asked',
+    'historyEscape',
+    "(within(answer['writes']) || within(answer['emitted']))",
+    "within(answer['writes'])",
+  ),
   {
     name: 'the hash of a rule does not say which codec version its expression is of',
     edits: [

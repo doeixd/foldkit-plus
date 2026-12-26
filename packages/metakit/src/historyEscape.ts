@@ -309,3 +309,34 @@ export const unescapeWireValue = (
     ancestors.delete(value)
   }
 }
+
+/**
+ * Whether the text of a history, or of a segment of a journal, holds a `null` or an `undefined` as
+ * the envelope that `metakit-history@2` and `metakit-journal@3` began with. Only what a Schema reads
+ * is asked: `metakit/Undefined` in a raw command is as old as raw commands are.
+ */
+export const spellsAbsence = (text: unknown): boolean => {
+  const within = (value: unknown): boolean => {
+    if (Array.isArray(value)) return value.some(within)
+    if (!isPlainRecord(value)) return false
+    const id = value['_id']
+    if (id === WIRE_NULL_ID || id === WIRE_UNDEFINED_ID) return true
+    // Data that spells an envelope is under an escape, where only its fields may hold one.
+    const data = isWireEscape(value) ? value.value : value
+    return isPlainRecord(data) && Object.values(data).some(within)
+  }
+  const ofStep = (entry: unknown): boolean => {
+    if (!isPlainRecord(entry)) return false
+    const { command, outcome, expect } = entry
+    // tag-check: open — the text of an entry before any Schema has read it
+    const sent = isPlainRecord(command) && command['_tag'] === 'Sent'
+    if (sent && (within(command['input']) || within(command['supplied']))) return true
+    const answers = [outcome, expect, isPlainRecord(expect) ? expect['outcome'] : undefined]
+    return answers.some(
+      answer => isPlainRecord(answer) && (within(answer['writes']) || within(answer['emitted'])),
+    )
+  }
+  if (!isPlainRecord(text)) return false
+  const { start, entries } = text
+  return within(start) || (Array.isArray(entries) && entries.some(ofStep))
+}

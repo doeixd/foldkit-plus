@@ -6,7 +6,7 @@
  *
  * `pnpm mutate packages/metakit/test/history-codec-version.mutations.ts`.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Expr from '../src/expr.js'
 import * as History from '../src/history.js'
@@ -16,7 +16,8 @@ import * as Migration from '../src/migration.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Transition from '../src/transition.js'
-import { codecTexts } from './support/codecTexts.js'
+import { hashAny } from '../src/historyEncode.js'
+import { absenceTexts, codecTexts } from './support/codecTexts.js'
 
 const counter = (n: Schema.Codec<number>, by: Schema.Codec<number> = Schema.Number) => {
   const State = Schema.Struct({ n })
@@ -208,6 +209,16 @@ describe('the format of a text', () => {
     expect(await Effect.runPromise(History.encode(either, history))).toBe(text)
   })
 
+  it('1 is that of the history once it is verified, and its hash with it', async () => {
+    const text = eitherText('metakit-history@1', '"a"')
+    const history = await Effect.runPromise(History.decode(either, text, limits))
+    if (history._tag !== 'Authored') throw new Error(history._tag)
+    const verification = await Effect.runPromise(History.verify(either, history, History.runner))
+    const verified = Result.getOrThrow(verification.verified)
+    expect(verified.history).toMatchObject({ format: 'metakit-history@1' })
+    expect(verified.hash).toBe(await Effect.runPromise(hashAny(either, history)))
+  })
+
   it('2 is written now, where it has a spelling 1 has not', async () => {
     const history = History.author(either, { v: undefined }).done()
     const text = await Effect.runPromise(History.encode(either, history))
@@ -300,5 +311,105 @@ describe.each(codecTexts)('the stored bytes of $history and $journal', stored =>
     expect(
       Result.getOrThrow(await inStore(store, Journal.append(at, fixture, { _tag: 'Put', input }))),
     ).toMatchObject({ revision: 2, state: input })
+  })
+})
+
+const items = {
+  null: Schema.Union([Schema.Null, Schema.Undefined, Schema.String]),
+  undefined: Schema.Union([Schema.Undefined, Schema.Null, Schema.String]),
+}
+/** A machine over a list whose items take both forms of absence, the union naming `first` first. */
+const absences = (first: keyof typeof items) => {
+  const State = Schema.Struct({ v: Schema.Array(items[first]) })
+  return Machine.make({
+    state: State,
+    transitions: {
+      Put: Transition.make({
+        state: State,
+        input: State,
+        apply: ({ state, input }) => [Transition.set(state.v, input.v)],
+        emits: ({ input }) => [Transition.emit('Said', { v: input.v })],
+      }),
+    },
+  })
+}
+const envelope = { null: '{"_id":"metakit/Undefined"}', undefined: '{"_id":"metakit/Null"}' }
+
+describe('a history of format 1 where a place takes a null and an undefined', () => {
+  it.each(absenceTexts)(
+    'comes back byte for byte, and with its hash: $first first',
+    async given => {
+      const machine = absences(given.first)
+      const history = await Effect.runPromise(History.decode(machine, given.text, limits))
+      const v = given.first === 'null' ? null : undefined
+      expect(history.start).toStrictEqual({ v: [v, v, 'a'] })
+      expect(await Effect.runPromise(History.encode(machine, history))).toBe(given.text)
+      expect(await Effect.runPromise(hashAny(machine, history))).toBe(given.hash)
+    },
+  )
+
+  const said = /"metakit-history@1" has no way to write a null and an undefined apart/
+
+  it.each([
+    ['null', '"start":{"v":[null'],
+    ['undefined', '"start":{"v":[null'],
+    ['null', '"input":{"v":[null'],
+    ['null', '"value":[null'],
+    ['undefined', '"_tag":"Said","v":[null'],
+  ] as const)(
+    'is refused with an envelope it has not, as before: %s first, at %s',
+    async (first, at) => {
+      const machine = absences(first)
+      const text = absenceTexts.find(each => each.first === first)?.text ?? ''
+      expect(text.split(at)).toHaveLength(2)
+      const newer = text.replace(at, at.replace('null', envelope[first]))
+      const refused = await Effect.runPromise(Effect.flip(History.decode(machine, newer, limits)))
+      expect(refused).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'envelope' })
+      expect(refused.message).toMatch(said)
+      const now = newer.replace('metakit-history@1', 'metakit-history@2')
+      const read = await Effect.runPromise(History.decode(machine, now, limits))
+      expect(await Effect.runPromise(History.encode(machine, read))).toBe(now)
+    },
+  )
+
+  it('is not written with a value it has no text for', async () => {
+    const machine = absences('null')
+    const { text } = absenceTexts[0]
+    const history = await Effect.runPromise(History.decode(machine, text, limits))
+    if (history._tag !== 'Recorded') throw new Error(history._tag)
+    const changed = { ...history, start: { v: [null, undefined, 'a'] } }
+    const refused = await Effect.runPromise(Effect.flip(History.encode(machine, changed)))
+    expect(refused).toMatchObject({ _tag: 'HistoryEncodeError', phase: 'schema' })
+    expect(refused.message).toMatch(said)
+    const now = await Effect.runPromise(
+      History.encode(machine, { ...changed, format: History.FORMAT }),
+    )
+    expect(now).toContain('"start":{"v":[null,{"_id":"metakit/Undefined"},"a"]}')
+  })
+
+  it('is followed by one of the format written now, which names its hash', async () => {
+    const machine = absences('null')
+    const { text, hash } = absenceTexts[0]
+    const before = await Effect.runPromise(History.decode(machine, text, limits))
+    const previous = Option.some(await Effect.runPromise(hashAny(machine, before)))
+    const begun = Result.getOrThrow(History.recording(machine, before.start, { previous }))
+    const step = { _tag: 'Put', input: { v: [undefined] } } as const
+    const { recording } = Result.getOrThrow(History.record(begun, step))
+    const next = await Effect.runPromise(History.finish(recording))
+    expect(next.format).toBe('metakit-history@2')
+    const written = await Effect.runPromise(History.encode(machine, next))
+    expect(written).toContain(`"previous":{"_tag":"Some","value":"${hash}"}`)
+    expect(written).toContain('"input":{"v":[{"_id":"metakit/Undefined"}]}')
+  })
+
+  it('in a journal of format 2 is refused so too', async () => {
+    const [{ journalText: text }] = codecTexts
+    const newer = text.replace('"input":{"either":null', `"input":{"either":${envelope.null}`)
+    expect(newer).not.toBe(text)
+    const refused = await Effect.runPromise(Effect.flip(Journal.restore(newer, limits)))
+    expect(refused).toMatchObject({ phase: 'envelope' })
+    expect(refused.message).toContain('"metakit-journal@2" has no way to write')
+    const now = newer.replace('metakit-journal@2', 'metakit-journal@3')
+    expect(Journal.encode(await Effect.runPromise(Journal.restore(now, limits)))).toBe(now)
   })
 })

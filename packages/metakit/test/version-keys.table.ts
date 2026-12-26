@@ -2002,6 +2002,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; the prover reads isIntegerTerm and isAlwaysInteger, which stay as they were',
       },
+      {
+        version: '+prove@31 1',
+        hash: 'c6ff27a9af7569a4f7d09053c51c5fa669d2928af20b5e4863d355ce15145a14',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a text of an older format is refused where it holds what that format cannot write',
+      },
     ],
   },
   {
@@ -5473,6 +5479,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the Schema of a value is projected once, where it was projected at each node to what it was already: 19,980 values are written alike',
       },
+      {
+        version: 'metakit-history@2 metakit/history@1 1',
+        hash: 'a33bba0c0bdf4852c51eb33088341b937cdc55d75fe392b26b0ef4672a17e597',
+        unchanged:
+          'no text a writer of either format made is read or written otherwise: one that no writer of format 1 made is refused under that name',
+      },
     ],
   },
   {
@@ -5590,6 +5602,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '318e23e8745eb1cc8506ffd676fc619e78826dcb837cd88efdd8e280700e1973',
         unchanged:
           'the Schema of a value is projected once, where it was projected at each node to what it was already: 19,980 values are written alike',
+      },
+      {
+        version: "'metakit-journal@3' metakit-journal@3 1",
+        hash: '66bf59653e903af8b1d06194ed9b4c738d5ed18f484ef62ef60baad2c23b220c',
+        unchanged:
+          'no text a writer of either format made is read or written otherwise: one that no writer of format 2 made is refused under that name',
       },
     ],
   },

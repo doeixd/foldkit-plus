@@ -5,11 +5,13 @@
  */
 import { Result } from 'effect'
 import { givenBound } from './givenBound.js'
-import { MAX_WIRE_DEPTH } from './historyEscape.js'
+import { MAX_WIRE_DEPTH, spellsAbsence } from './historyEscape.js'
 import {
+  absenceNotIn,
   HistoryDecodeError,
   isReadFormat,
   readFormats,
+  tellsAbsence,
   type DecodeOptions,
 } from './historyTypes.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
@@ -127,6 +129,14 @@ const formatOf = (format: unknown): Result.Result<void, HistoryDecodeError> => {
       )
 }
 
+/** `copy`, held to the format it names. */
+const saidIn = (copy: unknown): Result.Result<unknown, HistoryDecodeError> => {
+  const format = isPlainRecord(copy) ? copy['format'] : undefined
+  return typeof format === 'string' && !tellsAbsence(format) && spellsAbsence(copy)
+    ? refuse('envelope', absenceNotIn(format))
+    : Result.succeed(copy)
+}
+
 /** The history `text` holds, its format checked; no reader after it goes deeper than `MAX_WIRE_DEPTH` (text counts its root as a level). */
 export const takeHistoryText = (
   text: string,
@@ -135,7 +145,7 @@ export const takeHistoryText = (
   const { maxBytes, maxDepth } = statedLimits(limits)
   return Result.flatMap(
     takeText(text, { maxBytes, maxDepth: Math.min(maxDepth, MAX_WIRE_DEPTH + 1) }),
-    raw => Result.map(formatOf(isPlainRecord(raw) ? raw.format : undefined), () => raw),
+    raw => Result.flatMap(formatOf(isPlainRecord(raw) ? raw.format : undefined), () => saidIn(raw)),
   )
 }
 
@@ -144,6 +154,6 @@ export const takeHistory = (raw: unknown): Result.Result<unknown, HistoryDecodeE
   const version = readVersion(raw, 'format')
   if ('refusal' in version) return refused(version.refusal)
   return Result.flatMap(formatOf(version.first?.value), () =>
-    taken(raw, HISTORY_VALUE_LIMITS, version.first),
+    Result.flatMap(taken(raw, HISTORY_VALUE_LIMITS, version.first), saidIn),
   )
 }

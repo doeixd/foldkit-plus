@@ -26,12 +26,19 @@ export const FORMAT = 'metakit-history@2' as const
 /**
  * Each format a history is read in, the one written now first. A reader of `@1` refuses the envelope
  * `@2` writes for a null or an `undefined` where a place takes both, and `@2` reads every text of
- * `@1` as it was read. A history keeps the format it was read in, and with it its text and its hash.
+ * `@1` as it was read. A history keeps the format it was read in, and with it its text and its hash,
+ * and holds nothing that `@1` cannot say: a text or a value that does is refused under that name.
  */
 export const readFormats = [FORMAT, 'metakit-history@1'] as const
 export type HistoryFormat = (typeof readFormats)[number]
 export const isReadFormat = (format: unknown): format is HistoryFormat =>
   readFormats.some(each => each === format)
+
+/** Whether a history of `format` writes a null and an `undefined` apart: every one after the first. */
+export const tellsAbsence = (format: string): boolean => format !== 'metakit-history@1'
+
+export const absenceNotIn = (format: string): string =>
+  `"${format}" has no way to write a null and an undefined apart; a later format does`
 
 /** Content-hash domain for histories (`metakit/history@1`). */
 export const HISTORY_DOMAIN: HashDomain<'history'> = {

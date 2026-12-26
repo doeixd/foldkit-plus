@@ -1,11 +1,12 @@
 /**
- * A journal's log as text (`metakit-journal@2`). A segment is written as it is
+ * A journal's log as text (`metakit-journal@3`). A segment is written as it is
  * held, so writing one or reading one back takes no machine.
  */
 import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { recordedEntryCodec } from './historySchema.js'
+import { spellsAbsence } from './historyEscape.js'
 import { takeText } from './historyTake.js'
-import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
+import { absenceNotIn, HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import type { LogData } from './journalData.js'
 import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
 import { heldLog, isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
@@ -182,6 +183,9 @@ export const restore = (
     const envelope = yield* Schema.decodeUnknownEffect(envelopeCodec)(parsed, strict).pipe(
       Effect.mapError(() => refuse('schema', 'journal does not match schema')),
     )
+    if (envelope.format === 'metakit-journal@2' && envelope.segments.some(spellsAbsence)) {
+      return yield* refuse('envelope', absenceNotIn(envelope.format))
+    }
     const named: StreamId = yield* Effect.fromResult(
       asked(() => stream(envelope.stream), 'invalid stream'),
     )

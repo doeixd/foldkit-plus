@@ -344,7 +344,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     // Error details must not quote offending runtime values
     const badJson = JSON.stringify({
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 'LEAKED_VALUE_XYZ', b: 0 },
       invariants: [],
@@ -468,7 +468,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     // 0-entry witness must fail
     const zeroWitness: History.Decoded<typeof M> = {
       _tag: 'Witness',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       pins: recorded.pins,
       claim: { _tag: 'Ensures', arm: 'Inc' },
@@ -483,7 +483,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     // Cross-arm Ensures spoofing (claim Inc, entry SetNeg) must fail
     const crossWitness: History.Decoded<typeof M> = {
       _tag: 'Witness',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       pins: recorded.pins,
       claim: { _tag: 'Ensures', arm: 'Inc' },
@@ -556,7 +556,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     let reads = 0
     const toctou: History.Decoded<typeof Bank> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 10, b: 0 },
       invariants: [],
@@ -672,7 +672,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     let cmdReads = 0
     const nestedToctou: History.Decoded<typeof Bank> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 10, b: 0 },
       invariants: [],
@@ -865,7 +865,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     })
     const badJson = JSON.stringify({
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { box: { _tag: 'B', s: { _id: 'metakit/Redacted' } } },
       invariants: [],
@@ -924,7 +924,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const exprSpoof: History.Decoded<typeof Bank> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 10, b: 0 },
       invariants: [],
@@ -960,7 +960,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     protoEntry.expect = goodAuthored.entries[0]!.expect
     const protoSpoof: History.Decoded<typeof Bank> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 10, b: 0 },
       invariants: [],
@@ -982,7 +982,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const mutableStart = new Date(t1.getTime())
     const dateHist: History.Decoded<typeof DateM> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { at: mutableStart },
       invariants: [],
@@ -1037,7 +1037,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const invToctou: History.Decoded<typeof Bank> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { a: 10, b: 0 },
       invariants: [trickyInv as never],
@@ -1081,7 +1081,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const protoMsg = Object.assign(Object.create({}), { _tag: 'CheckSec', input: {} })
     const rawProto: History.Decoded<typeof SecM> = {
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { secret: Option.none(), ok: false },
       invariants: [],
@@ -1212,7 +1212,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     // Excess marker on Variant B (which omits `s`) must fail decode
     const badB = JSON.stringify({
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { box: { _tag: 'B', x: 1, s: { _id: 'metakit/Redacted' } } },
       invariants: [],
@@ -1223,7 +1223,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     // Legitimate Variant A with optionalKey(Redacted) still decodes and omits `s`
     const goodA = JSON.stringify({
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { box: { _tag: 'A', s: { _id: 'metakit/Redacted' } } },
       invariants: [],
@@ -1247,7 +1247,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     })
     const untagged = JSON.stringify({
       _tag: 'Authored',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       start: { box: { s: { _id: 'metakit/Redacted' } } },
       invariants: [],
@@ -1269,7 +1269,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
 
     const stripped: History.Decoded<typeof M> = {
       _tag: 'Recorded',
-      format: 'metakit-history@1',
+      format: History.FORMAT,
       mode: 'host',
       pins: { stateSchema: recorded.pins.stateSchema, arms: {}, foreign: {} },
       previous: Option.none(),

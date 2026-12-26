@@ -3,14 +3,16 @@ import { Effect, Match, Option, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { collectRedactedPaths } from './redactedFlow.js'
 import { encodeOptionString, encodePins, encodeState, entryEncoders } from './historyEntryEncode.js'
-import { escapeWireValue } from './historyEscape.js'
+import { escapeWireValue, spellsAbsence } from './historyEscape.js'
 import { validateGeneratedMeta } from './historyFlow.js'
 import { snapshotEncodeInput } from './historyRedactedMarkers.js'
 import { encodeExprCore, getMachineCodecs, postRedactedPaths } from './historySchema.js'
 import {
+  absenceNotIn,
   getVerifiedHash,
   HISTORY_DOMAIN,
   HistoryEncodeError,
+  tellsAbsence,
   HistorySchemaError,
   type AnyMachine,
   type Authored,
@@ -40,7 +42,7 @@ export const encodeValue = <M extends AnyMachine>(
       snap.mode,
     )
 
-    return yield* Match.valueTags(snap, {
+    const wire = yield* Match.valueTags(snap, {
       Recorded: (h: RecordedData<M>) =>
         Effect.gen(function* () {
           const entries = yield* Effect.forEach(h.entries, encodeRecorded)
@@ -184,6 +186,10 @@ export const encodeValue = <M extends AnyMachine>(
           } as Hashable
         }),
     })
+    if (!tellsAbsence(snap.format) && spellsAbsence(wire)) {
+      return yield* new HistoryEncodeError({ phase: 'schema', detail: absenceNotIn(snap.format) })
+    }
+    return wire
   })
 
 /** Encode a history to a JSON string. */
