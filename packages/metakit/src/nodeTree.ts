@@ -4,6 +4,7 @@ import { type ReadPlan, storageRead } from './readPlan.js'
 import { READ_PLAN, takeRead } from './readPlanTaken.js'
 import { Data, Option, type SchemaAST } from 'effect'
 import type { CallFrame } from './foreignFrame.js'
+import type { ForeignImplementations } from './foreignImplementation.js'
 import type { Copying } from './copyWalk.js'
 import { literalValue, dataValue, type Outside } from './literalValue.js'
 import { type Authentic, isAuthentic, made } from './made.js'
@@ -131,47 +132,6 @@ export interface Match extends LabeledNode {
   readonly on: Node
   readonly cases: ReadonlyArray<readonly [value: string, then: Node]>
   readonly otherwise: Option.Option<Node>
-}
-
-/** Marks, for the checker alone, what only this package makes; evaluation asks `made.ts`. */
-export declare const MadeHere: unique symbol
-
-/** One implementation of a custom operation, made by `Operation.implement`. */
-export interface ForeignImplementation {
-  readonly [MadeHere]: 'implementation'
-  /**
-   * The operation on argument values, after its null rule. It returns a
-   * value, null, or a `Node.Refusal`; a throw is refused as `failed`. The
-   * author's function is handed copies of what it could change.
-   */
-  readonly run: (args: ReadonlyArray<unknown>, foreign: ForeignImplementations) => unknown
-  /**
-   * How a call of `op` differs from the operation this implementation was
-   * bound to, or none where it is that operation. A reader refuses a call it
-   * names (`unsupported`), so an implementation bound to one operation never
-   * answers for another of the same `id@version`.
-   */
-  readonly mismatch: (op: ForeignOp) => Option.Option<string>
-  /** The refusal of every call of `op` where `mismatch` names a difference, noted in `foreign`; undefined where it names none. */
-  readonly misbound: (op: ForeignOp, foreign: ForeignImplementations) => Refusal | undefined
-  /** A call of `op` this implementation is bound to: `run`, behind every check of the arguments and the answer. */
-  readonly call: (
-    op: Authentic<ForeignOp>,
-    args: ReadonlyArray<unknown>,
-    foreign: Authentic<ForeignImplementations>,
-    frame?: CallFrame,
-  ) => unknown
-}
-
-/**
- * The implementations a reader is given, by `id@version` (`Node.foreignName`),
- * so two versions of one operation each have theirs: a table made by
- * `Operation.implementations`, `Operation.override` or `Operation.restrict`.
- * It does not change; a reader refuses any other record by name.
- */
-export interface ForeignImplementations {
-  readonly [MadeHere]: 'table'
-  readonly [name: string]: ForeignImplementation
 }
 
 /**

@@ -693,6 +693,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
       },
+      // A fold over no row gives the identity its operation claims as the result Schema holds it,
+      // where an Option in it was a plain object, and refuses one that Schema does not admit.
+      {
+        version: '59',
+        hash: '024ff3766dc5f2254793d92318b2a0388e87a4c86d4e98007a87ff72540307ab',
+      },
     ],
   },
   {
@@ -2140,6 +2146,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '37f9886bda0779209dd94599b037369051a9eabec681034728d914e89dbcdeb6',
         unchanged:
           'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
+      },
+      {
+        version: '+prove@33 1',
+        hash: 'd0137a9b72b57bcd00c33c4a62c2097de52a968dc032574c5c9d3784aa8b6c2e',
+        unchanged:
+          'No encoding moves: a kept proof is keyed by evaluation 59 too, and no fold with a custom operation is encoded.',
       },
     ],
   },
@@ -4060,6 +4072,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 24',
         hash: 'dc2b68f4623a0340d1e3de729aa27be61b5716b7920359912c26a9461cab5015',
       },
+      {
+        version: '2,2 2 24',
+        hash: 'ee212dd4acafeb135edd05cd5eade8229edfd3efacc6f341b0f98fa884a9eef3',
+        unchanged:
+          'The SQL is the same for every fold that lowers: one whose identity its operation does not admit was refused by name before and is now, and a scalar identity is written as it was.',
+      },
     ],
   },
   {
@@ -5413,6 +5431,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The pass asks the judge for a verdict, and no verdict moved: only the reads an open one names.',
       },
+      {
+        version: '2',
+        hash: '3192ec6820c289237b3402e0887708ec079388f870ec54d505533ceda0dd5a8b',
+        unchanged: 'No verdict moved: the pass reads no claimed value.',
+      },
     ],
   },
   {
@@ -5599,6 +5622,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f7fac2285665608f532b0b8e9443823a6c70e9587d6b3c8dd189f17f16018e23',
         unchanged:
           'A reader of a fold says whether its answer still waits on related rows, which only partial evaluation asks. No artifact is written or read otherwise.',
+      },
+      {
+        version: '5',
+        hash: '030541e5fca9fb49ab1145704514a6dfec63f09ade238a1c7ef0c81ab648875f',
+        unchanged:
+          'An implementation says what its operation gives over no row, which only a fold asks when it is run. No artifact is written or read otherwise.',
       },
     ],
   },

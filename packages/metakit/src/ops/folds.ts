@@ -366,7 +366,8 @@ export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
     // Asked before any element, so an empty list too refuses an implementation it could not use.
     const held = heldForeign(op, foreign)
     if (Node.isRefusal(held)) return held
-    let acc: unknown = op.claims.identity.value
+    let acc = held.none(op)
+    if (Node.isRefusal(acc)) return acc
     return (
       eachPassing(rows, elements, answers, index => {
         const value = answers.value(index)

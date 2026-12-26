@@ -218,6 +218,21 @@ export const implementationOf = (
       table: Authentic<Node.ForeignImplementations>,
       frame?: CallFrame,
     ) => answer(entry, op, args, table, frame),
+    none: (op: Node.ForeignOp) => {
+      const identity = op.claims?.identity?.value
+      if (op.checkResult === undefined || identity === null) return identity
+      return Result.getOrElse(
+        Result.flatMap(parameterOf(op.checkResult).prepare, prepare => prepare(identity)),
+        why =>
+          Node.isRefusal(why)
+            ? why
+            : new Node.Refusal({
+                reason: 'ill-typed',
+                at: op.id,
+                detail: `${Node.foreignName(op)}: its identity is outside its result Schema (${why})`,
+              }),
+      )
+    },
   } as Node.ForeignImplementation)
   return entry
 }

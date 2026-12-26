@@ -7,7 +7,7 @@
  */
 import { atRead } from './foreignFrame.js'
 import { made } from './made.js'
-import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
+import type { ForeignImplementation, ForeignImplementations } from './foreignImplementation.js'
 import type { Implementation } from './operationImplementations.js'
 import { create, facts, freeze, put } from './platform.js'
 import { askTable, EMPTY_FOREIGN, invocations, type ForeignFault } from './implementationTable.js'

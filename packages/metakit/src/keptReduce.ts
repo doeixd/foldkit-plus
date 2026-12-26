@@ -27,7 +27,7 @@ import {
 } from './keptPositions.js'
 import type { Authentic } from './made.js'
 import * as Node from './node.js'
-import { applyForeign, foreignEntry } from './implementationTable.js'
+import { applyForeign, foreignEntry, heldForeign } from './implementationTable.js'
 import { reduceProperties } from './ops/reduceProperties.js'
 
 /** Persistent state of a kept custom `reduce` fold. */
@@ -62,6 +62,12 @@ const buildReduceMeta = <Row, V>(spec: Authentic<KeptReduceSpec<Row, V>>) => {
   return { canIncrementalAdd, inverseOp }
 }
 
+/** What the fold of no row gives, or why nothing answers it (`ops/folds.ts` asks the same). */
+const overNone = <Row, V>({ op, implementations }: Authentic<KeptReduceSpec<Row, V>>): unknown => {
+  const held = heldForeign(op, implementations)
+  return Node.isRefusal(held) ? held : held.none(op)
+}
+
 /** Initialize a persistent `ReduceState`. */
 export const initReduce = <Row, V>(
   given: KeptReduceSpec<Row, V>,
@@ -72,12 +78,13 @@ export const initReduce = <Row, V>(
 ): ReduceState<Row, V> => {
   const spec = askReduce(given, 'Kept.initFold')
   const { canIncrementalAdd, inverseOp } = buildReduceMeta(spec)
-  const identity = spec.op.claims!.identity!.value as V
+  const hasImpl = foreignEntry(spec.implementations, Node.foreignName(spec.op)) !== undefined
+  const none = hasImpl ? overNone(spec) : null
   let values = emptyAuxTable<V>()
   let refusals = emptyAuxTable<Node.Refusal>()
-  let current: V = identity
-  let dirty = false
-  const hasImpl = foreignEntry(spec.implementations, Node.foreignName(spec.op)) !== undefined
+  // Where nothing answers for no row, every answer is `reduceOutcome`'s to refuse.
+  let dirty = Node.isRefusal(none)
+  let current = none as V
 
   for (let i = 0; i < entries.length; i++) {
     const row = entries[i]![1]
@@ -125,7 +132,8 @@ export const reduceOutcome = <Row, V>(state: ReduceState<Row, V>): KeptOutcome<V
   if (state.refusals.size === 0 && !state.dirty) return keptValue(state.current)
   const firstRefusal = state.refusals.size > 0 ? entryAt(state.refusals, 0) : undefined
   const stopOrd = firstRefusal === undefined ? Number.POSITIVE_INFINITY : firstRefusal[0]
-  let acc: unknown = spec.op.claims!.identity!.value
+  let acc = overNone(spec)
+  if (Node.isRefusal(acc)) return keptRefused(acc)
   for (let i = 0; i < state.values.size; i++) {
     const [ord, , val] = entryAt(state.values, i)
     if (ord > stopOrd) break

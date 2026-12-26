@@ -771,7 +771,7 @@ describe('a published function that takes a table or a policy', () => {
     const found = [
       publishedTakers({
         named: ['ForeignImplementations'],
-        every: 'nodeTree.ts#ForeignImplementations',
+        every: 'foreignImplementation.ts#ForeignImplementations',
       }),
       publishedTakers({
         named: ['ForeignRewritePolicy'],

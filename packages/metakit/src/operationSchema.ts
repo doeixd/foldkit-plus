@@ -8,6 +8,7 @@ import { Equal, Match, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { valueKind } from './operationDefine.js'
+import { parameterOf } from './operationParameter.js'
 import type { Top as OperationTop } from './operationTop.js'
 import { readerAst } from './path.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
@@ -197,15 +198,15 @@ const recordAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST> = new Se
 
 /** Refuse a claimed value a Schema does not admit, naming the claim, the Schema's place and what it admits. */
 const admitted = (
-  schema: Schema.Top,
+  at: Node.ForeignSchemaCheck | undefined,
   value: unknown,
   what: string,
   id: string,
   place: string,
 ): void => {
-  if (!Schema.is(schema)(value)) {
+  if (at !== undefined && !parameterOf(at).is(value)) {
     throw new Error(
-      `[metakit] Operation.define: ${what} of "${id}" is ${String(value)}, which its ${place} Schema does not admit (${describeSchema(schema)}).`,
+      `[metakit] Operation.define: ${what} of "${id}" is ${JSON.stringify(value)}, which its ${place} Schema does not admit (${describeAst(at.ast)}).`,
     )
   }
 }
@@ -220,7 +221,7 @@ const admitted = (
  * `Language.make`, `Conformance.checkOperation` and the tooling manifest call it.
  */
 export const validate = <O extends OperationTop>(op: O): O => {
-  const { id, args, result, claims } = op.descriptor
+  const { id, args, result, claims, checkArgs, checkResult } = op.descriptor
   const unmade = Node.unknownOp(op.descriptor)
   if (unmade !== undefined) throw new Error(`[metakit] ${unmade.detail}`)
   args.forEach((argument, index) => {
@@ -232,26 +233,26 @@ export const validate = <O extends OperationTop>(op: O): O => {
   if (valueKind(resultAst) === undefined && !recordAst(resultAst)) {
     unsupportedSchema(result, id, 'result')
   }
-  const [first, second] = args
+  const [first, second] = checkArgs ?? []
   if (claims.identity !== undefined) {
     const { value, side } = claims.identity
-    if (side !== 'right' && first !== undefined) {
+    if (side !== 'right') {
       admitted(first, value, 'the identity', id, 'first argument')
     }
-    if (side !== 'left' && second !== undefined) {
+    if (side !== 'left') {
       admitted(second, value, 'the identity', id, 'second argument')
     }
-    if (side === 'both') admitted(result, value, 'the identity', id, 'result')
+    if (side === 'both') admitted(checkResult, value, 'the identity', id, 'result')
   }
   if (claims.absorbing !== undefined) {
     const { value, result: absorbed, side } = claims.absorbing
-    if (side !== 'right' && first !== undefined) {
+    if (side !== 'right') {
       admitted(first, value, 'the absorbing value', id, 'first argument')
     }
-    if (side !== 'left' && second !== undefined) {
+    if (side !== 'left') {
       admitted(second, value, 'the absorbing value', id, 'second argument')
     }
-    admitted(result, absorbed, 'the absorbing result', id, 'result')
+    admitted(checkResult, absorbed, 'the absorbing result', id, 'result')
   }
   return op
 }

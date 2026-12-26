@@ -462,6 +462,7 @@ export const roles = {
   'nodeListAst.ts': 'value',
   'nodeOps.ts': 'value',
   'foreignFrame.ts': 'shared',
+  'foreignImplementation.ts': 'value',
   'foreignNames.ts': 'value',
   'nodeOrder.ts': 'shared',
   'nodeParts.ts': 'value',

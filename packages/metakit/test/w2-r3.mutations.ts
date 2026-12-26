@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: '../src/operationDefine.ts',
-        find: 'identity: Object.freeze({ value: freezeClaimValue(identity.value), side: identity.side }),',
+        find: "identity: Object.freeze({\n            value: claimedValue(identity.value, 'identity', id),\n            side: identity.side,\n          }),",
         replace: 'identity,',
       },
       {

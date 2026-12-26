@@ -18,7 +18,7 @@ import {
   type Refusal,
 } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
-import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
+import type { ForeignImplementation, ForeignImplementations } from './foreignImplementation.js'
 import { create, facts, hasOwn, listOf } from './platform.js'
 
 /** The table of a reader that was given none. */

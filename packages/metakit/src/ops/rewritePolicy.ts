@@ -10,7 +10,7 @@ import * as Node from '../node.js'
 import type { ObservedRewritePolicy } from './factSource.js'
 import { askTable, foreignEntry, UNMADE_POLICY } from '../implementationTable.js'
 import { type Authentic, isAuthentic } from '../made.js'
-import type { MadeHere } from '../nodeTree.js'
+import type { MadeHere } from '../foreignImplementation.js'
 import {
   ASSURANCE_RANK,
   ForeignRewriteEvidence,

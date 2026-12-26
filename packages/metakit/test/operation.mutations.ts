@@ -52,13 +52,13 @@ export default [
   edit(
     'validate accepts an identity outside its result Schema',
     operationSchema,
-    "if (side === 'both') admitted(result, value, 'the identity', id, 'result')",
+    "if (side === 'both') admitted(checkResult, value, 'the identity', id, 'result')",
     '',
   ),
   edit(
     'validate accepts an absorbing result outside its result Schema',
     operationSchema,
-    "admitted(result, absorbed, 'the absorbing result', id, 'result')",
+    "admitted(checkResult, absorbed, 'the absorbing result', id, 'result')",
     '',
   ),
   edit(

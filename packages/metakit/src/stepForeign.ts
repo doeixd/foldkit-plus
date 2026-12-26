@@ -1,7 +1,7 @@
 import { Result } from 'effect'
 import type { Authentic } from './made.js'
 import type { Refusal } from './nodeOps.js'
-import type { ForeignImplementations } from './nodeTree.js'
+import type { ForeignImplementations } from './foreignImplementation.js'
 import { type AskedOptions, checkReaderOptions, readForeignOption } from './optionReads.js'
 import type { ReaderOptions } from './expr.js'
 import { Refused, Why } from './transitionStep.js'

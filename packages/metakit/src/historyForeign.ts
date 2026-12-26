@@ -3,7 +3,7 @@ import { Effect, identity, Option } from 'effect'
 import { Foreign, type ForeignService } from './historyTypes.js'
 import { askTable, UNMADE_TABLE } from './implementationTable.js'
 import type { Authentic } from './made.js'
-import type { ForeignImplementations } from './nodeTree.js'
+import type { ForeignImplementations } from './foreignImplementation.js'
 import { noIds, ownIds, type Own, type ForeignIds } from './journalTake.js'
 import { madeOption, orThrow } from './optionReads.js'
 

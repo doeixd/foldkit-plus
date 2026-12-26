@@ -92,6 +92,11 @@ export type {
   ValueKind,
   View,
 } from './nodeOps.js'
+export type {
+  ForeignImplementation,
+  ForeignImplementations,
+  MadeHere,
+} from './foreignImplementation.js'
 export type { ForeignOperation } from './foreignNames.js'
 export {
   $is,
@@ -121,10 +126,7 @@ export type {
   OpaqueGives,
   OpaqueParts,
   Fold,
-  ForeignImplementation,
-  ForeignImplementations,
   HeldRead,
-  MadeHere,
   Node,
   PathNode,
   PathRoot,

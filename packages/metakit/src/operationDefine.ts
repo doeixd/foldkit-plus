@@ -4,6 +4,8 @@
  * nothing; `Operation.validate` (`operationSchema.ts`) walks the Schemas.
  */
 import { Result, Schema, SchemaAST } from 'effect'
+import { dataValue } from './literalValue.js'
+import { toLogicalValue } from './logicalDomain.js'
 import { made } from './made.js'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
@@ -354,14 +356,15 @@ const checkOf = (schema: Schema.Top): Node.ForeignSchemaCheck => {
   }
 }
 
-const freezeClaimValue = <T>(value: T): T => {
-  if (value === null || typeof value !== 'object') return value
-  // cast: a frozen copy of an array is the array type it copies.
-  if (Array.isArray(value)) return Object.freeze(value.map(freezeClaimValue)) as T
-  const copy: Record<string, unknown> = {}
-  for (const [key, field] of Object.entries(value)) copy[key] = freezeClaimValue(field)
-  // cast: a frozen copy of a record has the record's type.
-  return Object.freeze(copy) as T
+/**
+ * A claimed value, held as a literal holds one, since each reader puts it where a literal goes (a
+ * term, a hash, SQL): an Option by what it holds and a none as null, the rest a frozen copy. Refused
+ * where no literal holds it.
+ */
+const claimedValue = (value: unknown, claim: string, id: string): unknown => {
+  const held = toLogicalValue(value, id)
+  if (Node.isRefusal(held)) throw invalidDefinition(`the ${claim} of "${id}" holds ${held.detail}`)
+  return dataValue(held, () => `cannot be the ${claim} of "${id}": it holds a value no term can`)
 }
 
 /** Claims as a declaration states them, read without their signature's types. */
@@ -387,7 +390,7 @@ const claimed = ({ descriptor }: Top): Node.ForeignOp => {
 }
 
 /** The claims a descriptor carries: frozen, an operation a claim names held as its descriptor. A sentence the types put in place of a claim states none. */
-const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims => {
+const toForeignClaims = (id: string, stated: StatedClaims | undefined): Node.ForeignClaims => {
   if (stated === undefined) return Object.freeze({})
   const {
     identity,
@@ -405,14 +408,17 @@ const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims =
     ...(identity === undefined || typeof identity === 'string'
       ? {}
       : {
-          identity: Object.freeze({ value: freezeClaimValue(identity.value), side: identity.side }),
+          identity: Object.freeze({
+            value: claimedValue(identity.value, 'identity', id),
+            side: identity.side,
+          }),
         }),
     ...(absorbing === undefined || typeof absorbing === 'string'
       ? {}
       : {
           absorbing: Object.freeze({
-            value: freezeClaimValue(absorbing.value),
-            result: freezeClaimValue(absorbing.result),
+            value: claimedValue(absorbing.value, 'absorbing value', id),
+            result: claimedValue(absorbing.result, 'absorbing result', id),
             side: absorbing.side,
           }),
         }),
@@ -465,7 +471,7 @@ export const declare = <
   const args = freeze(map(listed, settled))
   // cast: an omitted version infers `V` as its default, 1.
   const version = checkHead(id, spec.version) as V
-  const claims = toForeignClaims(spec.claims)
+  const claims = toForeignClaims(id, spec.claims)
   if (claims.monotone !== undefined && claims.monotone.length !== args.length) {
     throw invalidDefinition(
       `monotone claim of "${id}" has length ${claims.monotone.length}, expected ${args.length} to match args.`,
