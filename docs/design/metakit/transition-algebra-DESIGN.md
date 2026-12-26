@@ -1,6 +1,22 @@
 # Transition algebra: one step after another, either, and side by side
 
-**Status:** a proposal, 2026-12-26, for [W12 item 4](./workstreams/W12/item-04.md). Drafted by Gemini 4 Neon at `05236ae1a`, read and amended by the coordinator. Nothing is built, and the code waits for step 6 of the plan's §7. It still owes the design review by another model family. **(ran)** is what the draft's author ran in a probe since deleted; **(read)** is what it read.
+**Status:** a proposal, 2026-12-26, for [W12 item 4](./workstreams/W12/item-04.md). Drafted by Gemini 4 Neon at `05236ae1a`, read and amended by the coordinator. Nothing is built, and the code waits for step 6 of the plan's §7. **The other model family's review asks for a rework, and it is right:** see the next section. **(ran)** is what the draft's author ran in a probe since deleted; **(read)** is what it read.
+
+## The review, and the direction it gives
+
+[Codex's review](./probes/design-review-transition-algebra-codex-2026-12-26.md) shows that a composed step is not the first step's written terms put where the second step reads. Storing a value does more than compute it. Run by the coordinator on `05236ae1a`:
+
+| Steps | One after the other | As the draft composes them |
+| --- | --- | --- |
+| `x` is an optional field that may be null, and is missing. Set it to 1, then to null | `{ x: null }` | `{}` |
+| `xs` is a set. Write `[1, 1]` to it, then write its count to `n` | `n` is 1 | `n` is 2 |
+| The state is two numbers or two texts. Set `x` to a text beside setting `y` to a text | each alone is refused | both together are accepted |
+
+The review's other counterexamples were read and not run: duplicate keys written and then overwritten, an opaque first step, a choice that writes back a parent it did not touch, and a removal beside a patch of one key.
+
+**The direction.** A composed step is a sequence of whole step plans, run by the one driver of [W12 item 76](../metakit-step-pipeline-DESIGN.md). Each part runs through its own write checks and holds, and only the state's Schema waits for the end. A choice says which plans take part. Side by side is a sequence whose independence was proved first. It is fused into one ordinary transition only where the two are shown to agree, and a reader that cannot follow a sequence refuses by name. So this item needs item 76's plan, and not only its place in the order.
+
+**What stands of the draft:** the names (with `andThen`), the laws and the kept counterexamples of §3, the Schema rules checked once at the end (§4), §6 and its issue, and §7's type for overlapping writes. **What is withdrawn:** §2's lowering rules and the reader table built on them, and §5's claim that disjoint footprints with the rules' reads are enough: a union that couples two fields is neither. The note is rewritten to this after item 76's step 0.
 
 ## What the coordinator changed or decided
 
