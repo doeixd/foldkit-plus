@@ -51,7 +51,7 @@
     "typecheck": "tsc -b"
   },
   "peerDependencies": {
-    "effect": "^4.2.0"
+    "effect": "^4.1.0"
   },
   "dependencies": {
     "@effect/sql-sqlite-node": "4.2.0",

@@ -49,8 +49,8 @@ export default [
   ),
   edit(
     'the statements of a commit on D1 are sent one by one',
-    'yield* sql.batch([\n        known',
-    'yield* (d1 ? <A, E>(each: ReadonlyArray<Effect.Effect<A, E>>) => Effect.all(each) : sql.batch)([\n        known',
+    '    ? Effect.asVoid(sql.batch(statements))',
+    '    ? Effect.forEach(statements, statement => statement, { discard: true })',
   ),
   edit(
     'an operation is refused over its own commit',

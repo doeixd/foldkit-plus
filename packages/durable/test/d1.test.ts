@@ -8,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs'
 import * as D1Client from '@effect/sql-d1/D1Client'
+import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { Miniflare } from 'miniflare'
@@ -563,6 +564,33 @@ describe('durable over D1', () => {
     expect(await found()).toEqual([])
     expect((await Effect.runPromise(journal.load(key))).snapshot).toEqual([])
   }, 30_000)
+
+  it("refuses to open with d1 over a client that is not D1's, and writes nothing there", async () => {
+    const Notes = Journal.define<Note, ReadonlyArray<Note>, string>('test/NotD1')
+    const layer = Notes.layer({
+      operation: Note,
+      snapshot: Schema.Array(Note),
+      empty: () => [],
+      reduce: (state, value) => [...state, value],
+      opId: value => opId(value.opId),
+      actorId: principal => actorId(principal),
+      d1: true,
+    })
+    const { refused, tables } = await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const refused = yield* Effect.flip(
+          Effect.scoped(
+            Layer.build(layer.pipe(Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)))),
+          ),
+        )
+        return { refused, tables: yield* sql`SELECT name FROM sqlite_master` }
+      }).pipe(Effect.provide(SqliteClient.layer({ filename: ':memory:' }))),
+    )
+    expect(refused._tag).toBe('JournalError')
+    expect(refused.message).toMatch(/needs the client of @effect\/sql-d1/)
+    expect(tables).toEqual([])
+  })
 
   it('refuses d1 over a file: it is for a D1 SqlClient through core', async () => {
     const refused = await Effect.runPromise(

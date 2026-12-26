@@ -17,6 +17,7 @@ import {
 } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { isSqlError, type SqlError } from 'effect/sql/SqlError'
+import type { Statement } from 'effect/sql/Statement'
 import { resolveCodec, type Codec, type CodecInput } from './codec.js'
 import {
   actorId as toActorId,
@@ -635,6 +636,13 @@ const makeShapeEffect = <
 > =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
+    if (options.d1 === true && !isD1Client(sql))
+      return yield* Effect.fail(
+        journalError(
+          'd1: true needs the client of @effect/sql-d1 (D1Client.layer): over another, an append is not written whole',
+          undefined,
+        ),
+      )
     yield* migrate(sql, options.d1 === true)
     if (options.replicaId !== undefined) {
       const decode = resolveCodec(options.operation).decode
@@ -865,6 +873,31 @@ const atomically = <A, E, R>(
   d1: boolean,
   unit: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | SqlError, R> => (d1 ? unit : sql.withTransaction(unit))
+
+/** How `@effect/sql-d1` marks its client, in every version since 4.0.0. */
+const D1_CLIENT = '~@effect/sql-d1/D1Client'
+
+/**
+ * D1's client, whose `batch` D1 runs whole. Another client's may run its
+ * statements one by one, where a refusal between two would leave the first: it
+ * is refused, never fallen back to.
+ */
+const isD1Client = (
+  sql: SqlClient.SqlClient,
+): sql is SqlClient.SqlClient & {
+  readonly batch: (
+    statements: ReadonlyArray<Statement<unknown>>,
+  ) => Effect.Effect<unknown, SqlError>
+} => D1_CLIENT in sql
+
+/** Runs `statements` as one: D1's batch, or one by one in the transaction the caller is in (`atomically`). */
+const together = (
+  sql: SqlClient.SqlClient,
+  statements: ReadonlyArray<Statement<unknown>>,
+): Effect.Effect<void, SqlError> =>
+  isD1Client(sql)
+    ? Effect.asVoid(sql.batch(statements))
+    : Effect.forEach(statements, statement => statement, { discard: true })
 
 /**
  * Serializable: every append, and every unit that reads and writes, runs in
@@ -1484,7 +1517,7 @@ const makeShape = <
       // together, in the append's transaction or, on D1, as the one batch it runs whole.
       // Another actor who bound the replica meanwhile fails the insert, and so all of it;
       // the retry reads that binding and refuses.
-      yield* sql.batch([
+      yield* together(sql, [
         known === undefined
           ? sql`INSERT INTO epochs (key, epoch) VALUES (${key}, ${epoch})`
           : stillIn(key, epoch),
@@ -1690,7 +1723,7 @@ const makeShape = <
             : undefined
           // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
           // over payloads it removed.
-          yield* sql.batch([
+          yield* together(sql, [
             ...(state.epoch === null ? [] : [stillIn(key, state.epoch)]),
             ...(encoded === undefined
               ? []
@@ -1789,7 +1822,7 @@ const makeShape = <
     yield* atomically(
       sql,
       d1,
-      sql.batch([
+      together(sql, [
         sql`DELETE FROM operations WHERE key = ${key}`,
         sql`DELETE FROM documents WHERE key = ${key}`,
         sql`DELETE FROM epochs WHERE key = ${key}`,

@@ -431,7 +431,7 @@ How D1 mode behaves:
 - Route appends through a single Durable Object writer for exact read-your-commit consistency.
 - `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `@doeixd/metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).
 
-`Journal.make` (the Node file entrypoint) refuses `d1: true`; use `foldkit-durable/core` with `D1Client` instead.
+`d1: true` needs the client of `@effect/sql-d1`, any version from 4.0. Its batch is what makes a commit whole, so over any other `SqlClient` the journal refuses to open with a `JournalError`. `Journal.make` (the Node file entrypoint) refuses `d1: true` too; use `foldkit-durable/core` with `D1Client`.
 
 ## Limits
 

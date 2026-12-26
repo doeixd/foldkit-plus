@@ -81,4 +81,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'd1 opens over any client',
+    edits: [
+      {
+        file,
+        find: 'if (options.d1 === true && !isD1Client(sql))',
+        replace: 'if (options.d1 === undefined && !isD1Client(sql) && false)',
+      },
+    ],
+    tests,
+  },
 ]
