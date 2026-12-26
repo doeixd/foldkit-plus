@@ -92,8 +92,12 @@ const evaluated = <S, I>(
 ) => states.map(state => Result.getOrElse(Transition.run(transition, state, input), () => state))
 
 describe('text holding no NUL (Text.schema)', () => {
-  // `raw` may hold a NUL; `name` and `other` may not.
-  const State = Schema.Struct({ name: Text.schema, other: Text.schema, raw: Schema.String })
+  // `raw` may hold a NUL; `name` and `other`, each of its own Schema, may not.
+  const State = Schema.Struct({
+    name: Text.schema,
+    other: Text.schema.check(Schema.isMinLength(1)),
+    raw: Schema.String,
+  })
   type State = typeof State.Type
   const Take = Transition.make({
     state: State,

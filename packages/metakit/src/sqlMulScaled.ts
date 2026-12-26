@@ -52,9 +52,12 @@ export const mulScaledChunks = (
 ): ReadonlyArray<Chunk> => {
   // The product where it cannot overflow: `numeric` on Postgres, and SQLite's own float.
   const wide = wideProduct(dialect)
-  // The product as an integer, once the bound has passed.
-  const exact: ReadonlyArray<Chunk> =
-    dialect === 'postgres' ? ['CAST(', ...wide, ' AS bigint)'] : wide
+  // The product as an integer, once the bound has passed: a float would round the remainder's sum below.
+  const exact: ReadonlyArray<Chunk> = [
+    'CAST(',
+    ...wide,
+    dialect === 'postgres' ? ' AS bigint)' : ' AS INTEGER)',
+  ]
   // Evaluation refuses an operand past the range as well, whatever the other holds (a zero beside it).
   const guarded = (result: ReadonlyArray<Chunk>): ReadonlyArray<Chunk> =>
     covered

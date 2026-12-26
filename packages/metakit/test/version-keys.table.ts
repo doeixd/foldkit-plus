@@ -3857,6 +3857,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
+      {
+        version: '2,2 2 18',
+        hash: '8e8bc521b0019ac1be402affa37ae8058c9f4263b3867b644816cec66c1dcadc',
+      },
     ],
   },
   {

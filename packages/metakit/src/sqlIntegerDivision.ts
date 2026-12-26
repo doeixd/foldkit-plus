@@ -4,7 +4,7 @@ import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { isOnZero, isRoundingMode, type OnZero } from './ops/num.js'
 import * as Node from './node.js'
 import type { LowerUnsupportedError } from './passes/error.js'
-import { q, unsupported } from './sqlPieces.js'
+import { q, type Sql, unsupported } from './sqlPieces.js'
 import type { CheckedLowerer } from './sqlOperandKinds.js'
 import { both } from './sqlBuilders.js'
 
@@ -51,8 +51,11 @@ export const lowerDiv: CheckedLowerer<'num.div'> = ({ args }, ctx) => {
     )
   }
   return both([nNode!, dNode!], ctx, (rawN, rawD) => {
-    const wideN = ctx.dialect === 'postgres' ? q`CAST(${rawN} AS bigint)` : rawN
-    const wideD = ctx.dialect === 'postgres' ? q`CAST(${rawD} AS bigint)` : rawD
+    // A remainder and a divisor add up past 2^53, where a float (SQLite's `real` column) rounds.
+    const wide = (raw: Sql) =>
+      ctx.dialect === 'postgres' ? q`CAST(${raw} AS bigint)` : q`CAST(${raw} AS INTEGER)`
+    const wideN = wide(rawN)
+    const wideD = wide(rawD)
     const n =
       literalDivisor !== undefined && literalDivisor > 0
         ? wideN
