@@ -194,6 +194,14 @@ export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideD
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
   isExpr(input) ? input.node : literal(input)
 
+/**
+ * `input` as an expression. A builder that writes an argument at two places of
+ * a term takes it through this first: each conversion reads a caller's list or
+ * record, and one that answers otherwise the second time would be two literals.
+ */
+export const termOf = <Env, A>(input: ExprInput<Env, A>): Expr<Env, A> =>
+  isExpr(input) ? input : wrap(toNode(input))
+
 /** Build a `Call` expression from an operator, core or foreign, and argument `ExprInput`s. */
 export const call = <Env, A>(
   op: Node.AnyOp,

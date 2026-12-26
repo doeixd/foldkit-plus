@@ -129,8 +129,8 @@ export default [
   each(
     'a generated history holds steps that failed',
     'historyBuild',
-    'hosted(implementations, foreign => stepWritten',
-    '((table: never, run: (table: never) => never) => Result.succeed(run(table)))(implementations as never, foreign => stepWritten',
+    'hosted(implementations, foreign =>\n          stepWritten',
+    '((table: never, run: (table: never) => never) => Result.succeed(run(table)))(implementations as never, foreign =>\n          stepWritten',
   ),
   each(
     'a migration that failed is in the log',

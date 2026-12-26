@@ -23,6 +23,7 @@ import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from 
 import { schemaOf } from '../pathSchema.js'
 import {
   call,
+  termOf,
   toNode,
   wrapOver,
   type EnvOfInput,
@@ -271,15 +272,20 @@ export const at: {
     index: I,
   ): Expr<EL & EnvOfInput<I>, ItemAt<L, I>> => {
     const indexNode = toNode<never, unknown>(index)
-    checkPosition(toNode(list), Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
+    const term = termOf(list)
+    checkPosition(term.node, Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
     if (isPath(list) && Node.$is('Lit')(indexNode) && typeof indexNode.value === 'number') {
       const read = position(list, indexNode.value)
       // cast: the position's path reads what `ItemAt` types: that position of the tuple
       if (Option.isSome(read)) return read.value as never
     }
-    return call(atOp, [list, index])
+    return call(atOp, [term, index])
   },
 )
+
+/** The node of a value to be written, a table in it as its rows. The caller's value is read once: the literal is made of the copy. */
+export const writtenNode = (value: ExprInput<never, unknown>): Node.Node =>
+  toNode(unheld(value, undefined, 'literal'))
 
 /**
  * The call `arr.with(list, index, value)`, built by `name`. Throws where
@@ -299,7 +305,7 @@ export const withCall = (
     )
   }
   checkPosition(list, index, name)
-  return Node.Call({ op: withOp, args: [list, toNode(index), toNode(unheld(value))] })
+  return Node.Call({ op: withOp, args: [list, toNode(index), writtenNode(value)] })
 }
 
 /**

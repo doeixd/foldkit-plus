@@ -140,6 +140,11 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit`: a value you hand over is read once where it enters.
+  - `History.generated` and `History.witnessTrace` keep a copy of each command's input, the one the step ran on. They kept your object, so an input you changed afterwards changed the history.
+  - `Visible.enqueue` keeps a copy of the intent, so a later `rebase` replays what was enqueued. **`pending` holds that copy, not your object**: where you compared an entry of `pending` or `rejected` with your intent by `===`, compare their `id`.
+  - `Sets.equal`, `Sets.properSubset`, `Sets.symDiff`, `Arr.at`, `Arr.with` and the transition writes make one literal of a list or record you give, whose properties are read once.
+
 - `@doeixd/metakit/sql`: `Sql.toKeyWhere` binds the key it checked. It checked the key you gave and read it again to bind it, so an object that answers otherwise the second time (a getter, a proxy) could put a value the key's Schema refuses in the statement. A plain key, as JSON gives, was bound as it was checked.
 
 - **A verified history names the evaluation it was run by.** The target of `History.runner` was

@@ -14,7 +14,7 @@ import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import type { Transition } from './transitionShape.js'
 import { setOwnSafe } from './historyEscape.js'
 import { isPortableFinite } from './historyFlow.js'
-import { computePins, hosted, stepWritten } from './historyRecord.js'
+import { computePins, hosted, partCopy, stepWritten } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import type { ImplementationError } from './historyFault.js'
 import {
@@ -84,38 +84,45 @@ const stepCommands = <M extends AnyMachine>(
     let state = start
 
     for (let i = 0; i < commands.length; i++) {
-      const cmd = commands[i]!
-      if (!Object.hasOwn(machine.transitions, cmd.arm)) {
+      const { arm, input: givenInput, supplied: givenSupplied } = commands[i]!
+      if (!Object.hasOwn(machine.transitions, arm)) {
         return yield* new HistoryEncodeError({
           phase: 'schema',
           entry: i,
-          detail: `unknown arm "${cmd.arm}"`,
+          detail: `unknown arm "${arm}"`,
         })
       }
-      const tr = machine.transitions[cmd.arm] as Transition<StateOf<M>, unknown, unknown, unknown>
+      const tr = machine.transitions[arm] as Transition<StateOf<M>, unknown, unknown, unknown>
       if (mode === 'client' && !isClientArm(tr)) {
         return yield* new HistoryEncodeError({
           phase: 'schema',
           entry: i,
-          detail: `client-mode history cannot send non-client arm "${cmd.arm}"`,
+          detail: `client-mode history cannot send non-client arm "${arm}"`,
         })
       }
 
-      const supplied = (cmd.supplied ?? {}) as Readonly<Record<string, unknown>>
+      // The entry keeps copies, as `record` does, and the step runs on them: the history says what ran.
+      const input = partCopy(tr.inputSchema, givenInput)
+      const supplied = partCopy(tr.suppliedSchema, givenSupplied ?? {})
+      if (Option.isNone(input) || Option.isNone(supplied)) {
+        return yield* new UnrecordableError({ reason: 'unencodable', at: [] })
+      }
       const command = {
         _tag: 'Sent',
-        arm: cmd.arm,
-        input: cmd.input,
-        supplied,
+        arm,
+        input: input.value,
+        supplied: supplied.value,
       } as SentCommand<M>
 
       const from = state
       const stepped = yield* Effect.fromResult(
-        hosted(implementations, foreign => stepWritten(tr, from, cmd.input, supplied, { foreign })),
+        hosted(implementations, foreign =>
+          stepWritten(tr, from, input.value, supplied.value, { foreign }),
+        ),
       )
 
       prevState = state
-      usedArms.push(cmd.arm)
+      usedArms.push(arm)
 
       if (Result.isFailure(stepped)) {
         const { why } = stepped.failure
@@ -129,7 +136,7 @@ const stepCommands = <M extends AnyMachine>(
       }
 
       if (Option.isNone(stepped.success.writes)) {
-        return yield* new UnrecordableError({ reason: 'unencodable', at: [cmd.arm] })
+        return yield* new UnrecordableError({ reason: 'unencodable', at: [arm] })
       }
       const outcome: Outcome<M> = {
         _tag: 'Admitted',
@@ -202,7 +209,8 @@ export const generated = <M extends AnyMachine>(
 > =>
   Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(machine))
-    if (!isPortableFinite(meta.seed)) {
+    const { seed } = meta
+    if (!isPortableFinite(seed)) {
       return yield* new HistoryEncodeError({
         phase: 'schema',
         detail: 'generated history seed must be a finite portable number',
@@ -229,7 +237,7 @@ export const generated = <M extends AnyMachine>(
       format: FORMAT,
       mode,
       pins,
-      seed: meta.seed,
+      seed,
       bounds,
       assumptions,
       start: checkedStart,

@@ -97,8 +97,8 @@ const cloneFiniteAssumptions`,
     edits: [
       {
         file: '../src/historyRecord.ts',
-        find: `= copiedUnder(transition.inputSchema, read.input)`,
-        replace: `= Option.orElse(copiedUnder(transition.inputSchema, read.input), () => copiedUnder(transition.inputSchema, read.input))`,
+        find: `= partCopy(transition.inputSchema, read.input)`,
+        replace: `= Option.orElse(partCopy(transition.inputSchema, read.input), () => partCopy(transition.inputSchema, read.input))`,
       },
     ],
     tests,

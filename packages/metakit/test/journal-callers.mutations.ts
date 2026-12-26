@@ -25,8 +25,8 @@ export default [
   each(
     'a step runs on a second reading',
     'historyRecord',
-    '= copiedUnder(transition.inputSchema, read.input)',
-    '= Option.orElse(copiedUnder(transition.inputSchema, read.input), () => copiedUnder(transition.inputSchema, read.input))',
+    '= partCopy(transition.inputSchema, read.input)',
+    '= Option.orElse(partCopy(transition.inputSchema, read.input), () => partCopy(transition.inputSchema, read.input))',
   ),
   each(
     'a log is indented by any text',

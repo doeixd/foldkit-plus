@@ -98,8 +98,8 @@ export const unheld = (
       }
       Object.defineProperty(out, key, field)
     }
-    // Literal construction reads every field again, so give it the snapshot even when no table changed.
-    return changed || (mode === 'literal' && source !== part) ? out : part
+    // Literal construction reads every field again, so give it what was read here even when no table changed.
+    return changed || mode === 'literal' ? out : part
   }
   return visit(value)
 }

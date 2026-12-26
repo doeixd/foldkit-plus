@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: '../src/transitionLists.ts',
-        find: '{ whole: toNode(unheld(element)) }',
+        find: '{ whole: writtenNode(element) }',
         replace: '{ whole: toNode(element) }',
       },
     ],

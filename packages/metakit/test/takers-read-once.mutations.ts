@@ -1,0 +1,40 @@
+/** Mutations for reading a caller's value once at each door, killed by `takers-read-once.test.ts`. */
+const tests = ['packages/metakit/test/takers-read-once.test.ts']
+const once = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: `../src/${file}`, find, replace }],
+  tests,
+})
+
+export default [
+  once(
+    'termOf: hand the caller’s literal on, to be read at each place it is written',
+    'ops/core.ts',
+    '  isExpr(input) ? input : wrap(toNode(input))',
+    '  input as Expr<Env, A>',
+  ),
+  once(
+    'unheld: a literal is made of the caller’s value read again where no table was in it',
+    'nodeText.ts',
+    "return changed || mode === 'literal' ? out : part",
+    'return changed ? out : part',
+  ),
+  once(
+    'History.generated: the entry keeps the caller’s input, not the one stepped',
+    'historyBuild.ts',
+    '        input: input.value,\n',
+    '        input: givenInput,\n',
+  ),
+  once(
+    'Visible.enqueue: keep the caller’s intent, to be read at each rebase',
+    'journalVisibleCore.ts',
+    '  const { intent, whole } = ownIntent(visible.machine, given)\n',
+    '  const { intent, whole } = { intent: given, whole: true }\n',
+  ),
+  once(
+    'Journal.routeOf: name the arm by a second reading',
+    'journalRoute.ts',
+    '  return { arm, states',
+    '  return { arm: command.arm, states',
+  ),
+]

@@ -23,7 +23,7 @@ import { declaredSet } from '../setHeld.js'
 import * as Arr from './arr.js'
 import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { call, termOf, type ExprInput, type NullIn } from './core.js'
 
 /** The kinds that have no order, by the id Effect declares each under, with why. */
 const UNORDERED_KINDS: Readonly<Record<string, string>> = {
@@ -251,15 +251,22 @@ export const nonEmpty = Arr.nonEmpty
 export const superset: Pair<boolean> = (a, b) => contained(b, a)
 
 /** Derived helper: extensional set equality `A = B` (`A ⊆ B ∧ B ⊆ A`). */
-export const equal: Pair<boolean> = (a, b) => call(Bool.andOp, [contained(a, b), contained(b, a)])
+export const equal: Pair<boolean> = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(Bool.andOp, [contained(x, y), contained(y, x)])
+}
 
 /** Derived helper: strict subset `A ⊂ B` (`A ⊆ B ∧ ¬(B ⊆ A)`). */
-export const properSubset: Pair<boolean> = (a, b) =>
-  call(Bool.andOp, [contained(a, b), call(Bool.notOp, [contained(b, a)])])
+export const properSubset: Pair<boolean> = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(Bool.andOp, [contained(x, y), call(Bool.notOp, [contained(y, x)])])
+}
 
 /** Derived helper: `A` and `b` share at least one element (`A ∩ B ≠ ∅`). */
 export const overlaps: Pair<boolean> = (a, b) => call(Bool.notOp, [disjoint(a, b)])
 
 /** Derived helper: symmetric difference `A △ B = (A \ B) ∪ (B \ A)`. */
-export const symDiff: Merged = (a, b) =>
-  call(unionOp, [call(differenceOp, [a, b]), call(differenceOp, [b, a])])
+export const symDiff: Merged = (a, b) => {
+  const [x, y] = [termOf(a), termOf(b)]
+  return call(unionOp, [call(differenceOp, [x, y]), call(differenceOp, [y, x])])
+}

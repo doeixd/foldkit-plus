@@ -2,7 +2,6 @@
 import { Option, SchemaAST } from 'effect'
 import type { Keyed } from './keyedList.js'
 import { claimsTable } from './loweredTable.js'
-import { unheld } from './nodeText.js'
 import { declaredFieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import {
@@ -17,7 +16,7 @@ import {
   within,
   type Each,
 } from './ops/arr.js'
-import { withCall, type PositionFor, type ValueAt } from './ops/arrIndex.js'
+import { withCall, writtenNode, type PositionFor, type ValueAt } from './ops/arrIndex.js'
 import { keyDeclarationOfNode, type KeyedBy } from './ops/arrKeyed.js'
 import type { SelectedKey, Selection, StructuredKey } from './keySelection.js'
 import { anyFold, keepFold, patchFold } from './ops/folds.js'
@@ -75,10 +74,10 @@ const elementNodes = (
   typeof element !== 'object' ||
   Array.isArray(element) ||
   claimsTable(element) // a list this copy did not make is refused by name
-    ? { whole: toNode(unheld(element)) }
+    ? { whole: writtenNode(element) }
     : {
         fields: Object.entries(element as Record<string, unknown>).map(
-          ([name, value]) => [name, toNode(unheld(value))] as const,
+          ([name, value]) => [name, writtenNode(value)] as const,
         ),
       }
 
@@ -342,7 +341,7 @@ const setOf = (
   const entries = within(binder, elementAst(list), name, each =>
     Object.entries(set(each))
       .filter(([, value]) => value !== undefined)
-      .map(([field, value]) => [field, checkBody(toNode(unheld(value)), name)] as const),
+      .map(([field, value]) => [field, checkBody(writtenNode(value), name)] as const),
   )
   if (entries.length === 0) throw new Error(`[metakit] ${name}: a patch sets at least one field`)
   return entries

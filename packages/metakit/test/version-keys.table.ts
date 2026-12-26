@@ -662,6 +662,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the walk that orders a tuple or a struct by its parts is read by Key.order too, and the text order is the one leaf the operators ask: every pair is ordered as it was',
       },
+      {
+        version: '57',
+        hash: '76d4ba137763289e5ca5a07fdd2ed703b517bdd44c4b5148fbde2af38e2df941',
+        unchanged:
+          'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
+      },
     ],
   },
   {
@@ -2069,6 +2075,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@32 1',
         hash: '214cbe90b446d34067ce2c54ff13865e46bc4eabf0253b41bc453f24691971ff',
+      },
+      {
+        version: '+prove@32 1',
+        hash: '9acf338d019c0a283fbc50f271854eb65a6271ff39eddc2d84c161dd1d8007cc',
+        unchanged:
+          'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
       },
     ],
   },
@@ -3929,6 +3941,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 21',
         hash: 'e08c5af85faf4df9f43b32866c5848f90851d889adce298bb2fac97cb6adfbe5',
       },
+      {
+        version: '2,2 2 21',
+        hash: 'f5f2cbd25d29e57151984a95808d7e6828309c36fdce07b7394e1c0c286e1730',
+        unchanged:
+          'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
+      },
     ],
   },
   {
@@ -5258,6 +5276,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '884bdd576582edbe845dc7ff5923fceacb402add9b5e42ddfcb05ab4caf0f404',
         unchanged:
           '`build.ts` publishes `replaceReads` and `withValues`, and the pass calls neither.',
+      },
+      {
+        version: '2',
+        hash: '2f8bffa618f26e810b14f4de3dc6988b4a84bbb99d950301b5344cc7abbc4e26',
+        unchanged:
+          'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
       },
     ],
   },

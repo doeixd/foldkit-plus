@@ -111,7 +111,8 @@ export const ownCopy = <A>(
   value: A,
 ): Option.Option<A> => copied(schema, value, apart())
 
-const copiedUnder = <A>(
+/** The copy a history keeps of a caller's input or supplied values, read once; none where it could not be read so. */
+export const partCopy = <A>(
   schema: Option.Option<Schema.Codec<A, unknown, unknown, unknown>>,
   value: A,
 ): Option.Option<A> =>
@@ -275,8 +276,8 @@ const recordBy = <M extends AnyMachine>(
 
   // The entry keeps copies no code of the caller's is handed, and each run gets copies of those, so
   // the history holds what ran whatever that code does to its own.
-  const inputCopy = copiedUnder(transition.inputSchema, read.input)
-  const suppliedCopy = copiedUnder(transition.suppliedSchema, given)
+  const inputCopy = partCopy(transition.inputSchema, read.input)
+  const suppliedCopy = partCopy(transition.suppliedSchema, given)
   if (Option.isNone(inputCopy) || Option.isNone(suppliedCopy)) {
     // The step never runs on a second reading of what could not be read once. The checks that come
     // first say how such a value is refused; one they let through answered two ways, and no entry says what it is.

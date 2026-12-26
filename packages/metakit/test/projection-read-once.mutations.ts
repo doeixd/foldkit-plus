@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: "mode === 'literal' && source !== part",
-        replace: 'false',
+        find: "changed || mode === 'literal'",
+        replace: 'changed',
       },
     ],
     tests,

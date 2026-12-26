@@ -7,7 +7,7 @@ import { readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
-import { stepWritten } from './historyRecord.js'
+import { partCopy, stepWritten } from './historyRecord.js'
 import type { AnyMachine, HistoryMode, SentCommand, StateOf } from './historyTypes.js'
 import { whyToWire, type WhyWire } from './historyWire.js'
 import { intentIdIssue } from './journalTypes.js'
@@ -110,7 +110,8 @@ const stepOne = <M extends AnyMachine>(
   mode: HistoryMode,
   state: StateOf<M>,
   intent: PendingIntent<M>,
-  foreign?: Authentic<ForeignImplementations>,
+  foreign: Authentic<ForeignImplementations> | undefined,
+  whole: boolean,
 ): StepOutcome<StateOf<M>> => {
   const { arm: tag, input, supplied } = intent.command
   if (!Object.hasOwn(machine.transitions, tag)) {
@@ -124,11 +125,54 @@ const stepOne = <M extends AnyMachine>(
   const readerOpts = foreign === undefined ? undefined : { foreign }
   const stepped = stepWritten(tr, state, input, sup, readerOpts)
   if (Result.isSuccess(stepped)) {
+    if (!whole) return { _tag: 'Refused', why: { _tag: 'Input' } }
     return { _tag: 'Admitted', nextState: stepped.success.state, writes: stepped.success.writes }
   }
   const { why } = stepped.failure
   const w = whyToWire(why, machine.stateSchema.ast)
   return { _tag: 'Refused', why: Result.isSuccess(w) ? w.success : fallbackWhy }
+}
+
+/**
+ * The intent a visible model keeps: its parts read once, with copies of what
+ * the arm takes, so a rebase replays what was stepped whatever the caller does
+ * to its own. `whole` is false where a part could not be read so, which its
+ * stage refuses.
+ */
+const ownIntent = <M extends AnyMachine>(
+  machine: M,
+  given: PendingIntent<M>,
+): { readonly intent: PendingIntent<M>; readonly whole: boolean } => {
+  const { id, command } = given
+  const { _tag, arm, input, supplied } = command
+  if (!Object.hasOwn(machine.transitions, arm)) {
+    // cast: the command's own parts, each read once
+    return {
+      intent: { id, command: { _tag, arm, input, supplied } as SentCommand<M> },
+      whole: true,
+    }
+  }
+  const { inputSchema, suppliedSchema } = machine.transitions[arm] as Transition<
+    StateOf<M>,
+    unknown,
+    unknown,
+    unknown
+  >
+  const inputCopy = partCopy(inputSchema, input)
+  const suppliedCopy = partCopy(suppliedSchema, supplied ?? {})
+  return {
+    intent: {
+      id,
+      // cast: the command's own parts, with a copy for each its arm's Schema could read
+      command: {
+        _tag,
+        arm,
+        input: Option.getOrElse(inputCopy, () => input),
+        supplied: Option.getOrElse(suppliedCopy, () => supplied),
+      } as SentCommand<M>,
+    },
+    whole: Option.isSome(inputCopy) && Option.isSome(suppliedCopy),
+  }
 }
 
 const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
@@ -226,7 +270,7 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const rejected: Array<RejectedIntent<M>> = []
 
   for (const intent of intents) {
-    const res = stepOne(machine, mode, state, intent, foreign)
+    const res = stepOne(machine, mode, state, intent, foreign, true)
     if (res._tag === 'Refused') {
       rejected.push({ id: intent.id, command: intent.command, why: res.why })
       continue
@@ -324,10 +368,11 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
 /** Optimistically enqueue one pending intent with zero emitted records. */
 export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   visible: VisibleModel<M, Specs>,
-  intent: PendingIntent<M>,
+  given: PendingIntent<M>,
   options?: { readonly foreign?: ForeignImplementations },
 ): Result.Result<VisibleModel<M, Specs>, DuplicateIntentError> => {
   const { foreign } = readerOptions(options)
+  const { intent, whole } = ownIntent(visible.machine, given)
   const idIssue = intentIdIssue(intent.id)
   if (idIssue !== undefined) {
     throw new Error(`[metakit/visible] pending intent ${idIssue}`)
@@ -336,7 +381,7 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     return Result.fail(new DuplicateIntentError({ id: intent.id }))
   }
   const int = readInternal(visible)
-  const res = stepOne(visible.machine, visible.mode, visible.state, intent, foreign)
+  const res = stepOne(visible.machine, visible.mode, visible.state, intent, foreign, whole)
   if (res._tag === 'Refused') {
     return Result.succeed(
       wrap(

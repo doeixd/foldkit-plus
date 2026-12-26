@@ -15,8 +15,9 @@ export const routeOf = <M extends AnyMachine>(
   const eachKeys: Array<EachRouteKey> = []
   let childTag: Option.Option<string> = Option.none()
   let curM: AnyMachine = machine
-  let curTag: string = command.arm
-  let curIn: unknown = command.input
+  const { arm, input } = command
+  let curTag: string = arm
+  let curIn: unknown = input
 
   while (Object.hasOwn(curM.transitions, curTag)) {
     const placeOpt = placementOf(curM.transitions[curTag])
@@ -36,5 +37,5 @@ export const routeOf = <M extends AnyMachine>(
     curTag = p.tag
   }
 
-  return { arm: command.arm, states, placementPath, childTag, eachKeys }
+  return { arm, states, placementPath, childTag, eachKeys }
 }
