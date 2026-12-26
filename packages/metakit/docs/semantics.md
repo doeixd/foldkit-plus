@@ -117,6 +117,9 @@ A reader given part of a value (`Expr.judge`, `Expr.residualize`, `can`) takes a
 A key you leave out is one you did not tell the reader about, also where its Schema lets the key be missing. So a state you hold whole can get `Unknown` where evaluation answers. The judge takes a `null` there as a key that holds nothing, but TypeScript lets you write one only where the field's Schema allows it:
 
 ```ts
+import { Schema } from 'effect'
+import { Eq, Expr, Path } from '@doeixd/metakit'
+
 const State = Schema.Struct({ n: Schema.Int, spare: Schema.optionalKey(Schema.NullOr(Schema.Int)) })
 const rule = Eq.is(Path.forSchema(State).spare, null)
 
