@@ -37,19 +37,30 @@ export default [
     edits: [
       {
         file: './support/declined.ts',
-        find: '!pickedBySolver.has(kind) && countOf(kind) < ceiling',
-        replace: 'countOf(kind) < ceiling',
+        find: '!pickedBySolver.has(kind) && most < ceiling',
+        replace: 'most < ceiling',
       },
     ],
     tests: [test('declined')],
   },
   {
-    name: 'a run where time ran out is held from below',
+    name: 'an ask that ran out of time hides no decline',
     edits: [
       {
         file: './support/declined.ts',
-        find: 'outOfTime === 0 && !pickedBySolver',
-        replace: '!pickedBySolver',
+        find: 'const most = countOf(kind) + outOfTime',
+        replace: 'const most = countOf(kind)',
+      },
+    ],
+    tests: [test('declined')],
+  },
+  {
+    name: 'one ask that ran out of time hides every decline',
+    edits: [
+      {
+        file: './support/declined.ts',
+        find: '!pickedBySolver.has(kind) && most < ceiling',
+        replace: 'outOfTime === 0 && !pickedBySolver.has(kind) && most < ceiling',
       },
     ],
     tests: [test('declined')],
@@ -108,7 +119,7 @@ export default [
         replace: 'if (gap !== undefined) return synchronous(gap)',
       },
     ],
-    tests: [test('transition-conformance')],
+    tests: [test('prove-rules-left-out')],
   },
   {
     name: 'the prover leaves a literal written into a checked list Unknown',

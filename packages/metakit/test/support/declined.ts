@@ -71,7 +71,8 @@ export const declined = () => {
      * What breaks row 80: each decline of no named kind, whatever the ceilings;
      * each kind past its ceiling (a kind left out has a ceiling of 0); and each
      * kind below its ceiling, which must come down in the same commit, unless
-     * the solver's pick moves it or an ask ran out of time on this run.
+     * the solver's pick moves it. An ask that ran out of time hides one decline
+     * at most, of any kind, so each lets a count be one lower and no more.
      */
     against: (ceilings: Ceilings): ReadonlyArray<string> => {
       if (process.env['MEASURE_DECLINED']) {
@@ -92,11 +93,12 @@ export const declined = () => {
           ? [`${kind}: ${count} > ${ceiling} (${why}); the first: ${firsts.get(kind)}`]
           : []
       })
-      const under = Object.entries(ceilings).flatMap(([kind, [ceiling]]) =>
-        outOfTime === 0 && !pickedBySolver.has(kind) && countOf(kind) < ceiling
-          ? [`${kind}: ${countOf(kind)} < ${ceiling}: lower the ceiling to ${countOf(kind)}`]
-          : [],
-      )
+      const under = Object.entries(ceilings).flatMap(([kind, [ceiling]]) => {
+        const most = countOf(kind) + outOfTime
+        return !pickedBySolver.has(kind) && most < ceiling
+          ? [`${kind}: ${most} < ${ceiling}: lower the ceiling to ${most}`]
+          : []
+      })
       return [...unnamed.slice(0, 5), ...over, ...under]
     },
   }

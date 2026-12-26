@@ -105,3 +105,24 @@ it('a value written to a number that may be NaN costs no proof (the sweeps lost 
     ]),
   ).toBe('True')
 })
+
+describe('a value written that no reader shows is finite', () => {
+  const Sized = Schema.Struct({ n: State.fields.n, size: Schema.Finite })
+  const sizing = async (n: number): Promise<string> => {
+    const step = Transition.make({
+      state: Sized,
+      input: Schema.Struct({ size: Schema.Number }),
+      apply: ({ state, input }) => [
+        Transition.set(state.size, input.size),
+        Transition.set(state.n, n),
+      ],
+    })
+    return told(await Effect.runPromise(Prove.transition(Sized, step, { timeoutMs: 10_000 })))
+  }
+  it('leaves the step undecided where the rest of it holds', async () => {
+    expect(await sizing(1)).toMatch(/^Unknown/)
+  })
+  it('costs no refutation of another field', async () => {
+    expect(await sizing(11)).toBe('False')
+  })
+})

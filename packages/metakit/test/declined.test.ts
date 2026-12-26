@@ -2,7 +2,7 @@
  * Row 80's ceilings, as amended for K35: a decline of no named kind breaks a
  * sweep whatever its ceilings, a kind past its ceiling breaks it, and a kind
  * below its ceiling breaks it too, so a ceiling only comes down, unless the
- * solver's pick or its clock may have moved the count on this run.
+ * solver's pick may have moved the count, or its clock by as much, on this run.
  */
 import { describe, expect, it } from 'vitest'
 import { Option } from 'effect'
@@ -53,9 +53,12 @@ describe('declined', () => {
     expect(seen(named('unreplayed')).against(ceilings)).toEqual([])
   })
 
-  it('counts no time spent, and holds nothing from below on a run where time ran out', () => {
+  it('counts no time spent, and lets an ask that ran out of time hide one decline and no more', () => {
     const declines = seen(named('budget'), named('budget'), named('imprecise'))
     expect(declines.counts()).toEqual({ imprecise: 1, budget: 2 })
-    expect(declines.against({ imprecise: [2, 'overlap'] })).toEqual([])
+    expect(declines.against({ imprecise: [3, 'overlap'] })).toEqual([])
+    expect(declines.against({ imprecise: [4, 'overlap'] })).toEqual([
+      'imprecise: 3 < 4: lower the ceiling to 3',
+    ])
   })
 })
