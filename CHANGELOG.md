@@ -706,6 +706,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-server`, `foldkit-remote-drizzle`: a read of several ids answers in the order asked, whatever order its source or database keeps, each row once and none that was not asked for. Postgres gave rows in the order it holds them, which an update moves. `RemoteServer.inOrder(ids, records)` puts records a source of your own reads in that order.
 - `foldkit-guard`, `foldkit-entity`: a rule that compares an integer field with a principal's number has the answer evaluation gives. **A guard now lets through rows it denied:** with a fraction beside an integer field (`rank >= 2.5`), or a number past ±(2^53 − 1), every row was denied by a single judge while a list read them. A sum past that range still holds for no row.
   - An infinity given to a query, or written in one, is refused by `evaluate` and `Judge`, as NaN and text holding a NUL are. SQL already refused it. All three are refused before any row is read, so also over no rows.
   - `Expr.isUnportable(value)` says whether a value is one of them.

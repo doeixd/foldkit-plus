@@ -949,7 +949,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             })
         }
 
-        return rows.map(row => {
+        const records = rows.map(row => {
           const revision = row[REVISION_ALIAS]
           return {
             id: String(row.id),
@@ -957,6 +957,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ...(typeof revision === 'number' ? { revision } : {}),
           }
         })
+        return RemoteServer.inOrder(context.ids, records)
       }),
     ...(options?.authorize === undefined ? {} : { authorize: options.authorize }),
     ...(options?.filter === undefined ? {} : { filter: options.filter }),

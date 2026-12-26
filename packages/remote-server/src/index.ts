@@ -271,6 +271,7 @@ export interface EntitySource<P, R = never> {
   readonly entity: string
   /** The fields the entity declares; a request for any other never reaches `read`. */
   readonly fields?: ReadonlySet<string> | undefined
+  /** The rows of `ids` it finds, in any order: the server answers them in the order asked. */
   readonly read: (
     context: EntitySourceContext<P>,
   ) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>
@@ -373,20 +374,34 @@ const mayAsk = <P, R>(
   )
 }
 
-/** `source.read` of `fields`, through the source's `filter` when it has one. */
+/** `records` in the order `ids` asks for them, each once, and none that was not asked for. */
+const inOrder = <Read extends { readonly id: string }>(
+  ids: ReadonlyArray<string>,
+  records: ReadonlyArray<Read>,
+): ReadonlyArray<Read> => {
+  const found = new Map(records.map(record => [record.id, record]))
+  return [...new Set(ids)].flatMap(id => Option.toArray(Option.fromUndefinedOr(found.get(id))))
+}
+
+/**
+ * `source.read` of `fields`, through the source's `filter` when it has one,
+ * answered in the order of `ids` whatever order the source keeps.
+ */
 const readFiltered = <P, R>(
   source: EntitySource<P, R>,
   principal: P,
+  ids: ReadonlyArray<string>,
   fields: readonly string[],
   read: (
     fields: readonly string[],
   ) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>,
 ): Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R> =>
-  source.filter === undefined
+  (source.filter === undefined
     ? read(fields)
     : Effect.flatMap(source.filter(principal, fields), plan =>
         Effect.map(read(plan.fields), records => records.map(plan.apply)),
       )
+  ).pipe(Effect.map(records => inOrder(ids, records)))
 
 /**
  * A read as the handlers make it for `context.principal`: the asked fields the
@@ -401,7 +416,7 @@ const readAs = <P, R>(
   const { ids, principal, viewer } = context
   const allowed = allowedFields(source, principal, context.fields)
   if (allowed.length === 0) return Effect.succeed(Option.none())
-  return readFiltered(source, principal, allowed, fields =>
+  return readFiltered(source, principal, ids, allowed, fields =>
     source.read({ ids, fields, principal, viewer, ...windowsOf(context.windows, allowed) }),
   ).pipe(
     Effect.map(records =>
@@ -3577,6 +3592,9 @@ export const RemoteServer = {
       }),
   }),
 
+  /** Records in the order `ids` asks for them, as the server answers what a source reads. */
+  inOrder,
+
   /** What a source of a query's own making says its answers tell of: its `asks`. */
   queryAsks,
 
@@ -3846,7 +3864,7 @@ export const RemoteServer = {
           if (allowed.length === 0) continue
 
           const windows = windowsOf(slice.windows, allowed)
-          const records = yield* readFiltered(source, principal, allowed, fields =>
+          const records = yield* readFiltered(source, principal, idList, allowed, fields =>
             Effect.map(
               Effect.forEach(
                 Array.from({ length: Math.ceil(idList.length / maxIds) }, (_, chunk) =>
