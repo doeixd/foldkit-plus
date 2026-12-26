@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: keys,
-        find: "replace(to_json(${at}) #>> '{}', 'T', ' ')",
+        find: '${sql.raw(before)}${at}${sql.raw(after)}',
         replace: 'cast(${at} as text)',
       },
     ],

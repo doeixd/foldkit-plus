@@ -10,8 +10,9 @@
  * comes from outside: a form says which values it takes, so one the type cannot
  * hold is a refused cursor and not a failure of the database.
  */
+import { readsAs } from '@doeixd/metakit/sql/writer'
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
-import { Data, Option } from 'effect'
+import { Data, Option, Schema } from 'effect'
 import { isPostgresColumn } from './dialect.js'
 
 export interface KeyForm {
@@ -82,12 +83,16 @@ const isMoment =
   }
 
 /**
- * A date or time as Postgres writes it in JSON: ISO, to the microsecond, a year
- * before Christ and the ends of time included, whatever the session's `DateStyle`.
- * MetaKit's `readsAs` reads a time in a term by the same words, and is to be the
- * one copy of them when it is released with them (#967).
+ * A date or time as text, by the words a term reads one with: ISO, to the
+ * microsecond, a year before Christ and the ends of time included, whatever the
+ * session's `DateStyle`.
  */
-const written = (at: SQL): SQL => sql`replace(to_json(${at}) #>> '{}', 'T', ' ')`
+const written = (at: SQL): SQL => {
+  const { before, after } = Option.getOrThrow(
+    readsAs('postgres', { sql: 'timestamp', kind: 'scalar', gives: 'string' }, Schema.String),
+  )
+  return sql`${sql.raw(before)}${at}${sql.raw(after)}`
+}
 
 /** A float by its bits: its text drops digits under a low `extra_float_digits`. */
 const float = (column: AnyColumn, type: string): KeyForm =>
