@@ -646,6 +646,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
       },
+      {
+        version: '56',
+        hash: '8ff3c57d71d8ac3e8609646a08cf4c1cd120de79008644a134706c869c0f12d8',
+        unchanged:
+          'the walk hands a guide its own view of a value and finishes a record from what it read; no reader gives it a guide that asks, so no answer changes',
+      },
     ],
   },
   {

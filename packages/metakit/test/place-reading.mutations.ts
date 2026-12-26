@@ -13,7 +13,7 @@ export default [
     'for (const name of missing) put(out, name, null)',
     '',
   ),
-  edit('an undeclared key is read', guide, '!takes(wanted, refAt, key))', 'false)'),
+  edit('an undeclared key is read', guide, '!takes(declared, key)', 'false'),
   edit(
     'the first alternative that takes a value reads it',
     guide,
@@ -23,19 +23,19 @@ export default [
   edit(
     'an alternative with a key it does not declare counts as much',
     guide,
-    "place.kind === 'described' ? describes(place.raw, inside) : PARTLY",
-    "place.kind === 'described' ? describes(place.raw, inside) : FULLY",
+    "place.kind === 'described' ? describes(place.raw, inside, view) : PARTLY",
+    "place.kind === 'described' ? describes(place.raw, inside, view) : FULLY",
   ),
   edit(
     'an alternative is judged by its own keys alone',
     guide,
-    "place.kind === 'described' ? describes(place.raw, inside) : PARTLY",
+    "place.kind === 'described' ? describes(place.raw, inside, view) : PARTLY",
     "place.kind === 'described' ? FULLY : PARTLY",
   ),
   edit(
     'a row is not judged',
     guide,
-    'onSome: type => describes(type, item),',
+    'onSome: type => describes(type, item, view),',
     'onSome: () => FULLY,',
   ),
   edit(
@@ -47,7 +47,7 @@ export default [
   edit(
     'an inner alternative is not asked whether it takes the value',
     guide,
-    "purpose === 'read' && !passes(member, value)",
+    "purpose === 'read' && !passes(member, value, view)",
     'false',
   ),
   edit(
@@ -81,7 +81,12 @@ export default [
     "isArray(made) ? 'it is a list, where its Schema declares a record' : finish(made)",
     'finish(made)',
   ),
-  edit('a class is no record', guide, 'if (Option.isSome(fields)) entry.instance = true', ''),
+  edit(
+    'a class is no record',
+    guide,
+    "if (Option.isSome(fields) && purpose === 'read') {",
+    'if (false) {',
+  ),
   edit(
     'a literal may leave out any field',
     guide,
@@ -122,8 +127,8 @@ export default [
   edit(
     'the walk does not finish a record',
     'logicalWalk.ts',
-    'asked?.finish === undefined ||',
-    'true ||',
+    'entry?.finish === undefined ? out',
+    'true ? out',
   ),
   edit(
     'a key no field declares is read, and refuses the record',
@@ -135,14 +140,78 @@ export default [
   edit(
     'a reading gives a key no field declares',
     reading,
-    'if (entryOf(this.#guide)?.child?.(this.#stored, name) === undefined) return null',
+    'if (entryOf(this.#guide)?.child?.(this.#stored, key) === undefined) return null',
     '',
   ),
+  edit('a reading is stored at any place', reading, 'mine === entryOf(guide)?.of &&', ''),
+  edit('a list is read whole at once', reading, 'entry.child !== undefined &&', 'false &&'),
   edit(
-    'a reading is stored at any place',
-    reading,
-    'mine !== undefined && mine === entryOf(guide)?.of',
-    'mine !== undefined',
+    'an alternative is chosen of the stored value',
+    guide,
+    "const copy = view.seen.copyOf(type, value)\n        return typeof copy === 'string'\n          ? copy",
+    "const copy: string | object = value\n        return typeof copy === 'string'\n          ? copy",
   ),
-  edit('a list is read whole at once', reading, 'entry.child === undefined ? read', 'true ? read'),
+  edit(
+    'a question is asked again for each way down',
+    'placeSeen.ts',
+    'if (known !== undefined) return known.answer as A',
+    '',
+  ),
+  edit('each question sees the value anew', 'placeSeen.ts', 'seen.set(shape, made)', ''),
+  edit(
+    'any instance passes for the declared class',
+    guide,
+    'seen.once(own, copy, () => Result.isSuccess(parse(type, copy)))',
+    'true',
+  ),
+  edit(
+    'an instance is read by parts whatever its class',
+    reading,
+    'entry.admits(stored, shape)',
+    'true',
+  ),
+  edit(
+    'a finished record is the value as it is now',
+    'logicalWalk.ts',
+    'entry.finish(out)',
+    'entry.finish(value)',
+  ),
+  edit(
+    'a key is looked for as it is written',
+    reading,
+    "if (!name.includes('\\ufffd')) return name",
+    'return name',
+  ),
+  edit('one of two keys of one name is read', reading, 'keys.length > 1 || ', ''),
+  edit('a reading is stored with what its whole read leaves out', reading, 'all = false', ''),
+  edit(
+    'a reading is stored where its whole read is refused',
+    reading,
+    'all && !(given instanceof Refusal)',
+    'all',
+  ),
+  edit(
+    'the walk does not say it leaves a key out',
+    'logicalWalk.ts',
+    "(undeclared || typeof key === 'symbol')) leaves()",
+    "(typeof key === 'symbol')) leaves()",
+  ),
+  edit(
+    "the walk does not say it was handed a relation's rows",
+    'logicalWalk.ts',
+    "(undeclared || typeof key === 'symbol')) leaves()",
+    'undeclared) leaves()',
+  ),
+  edit(
+    'a copy made for one Schema is held to another',
+    'placeSeen.ts',
+    'sameItems(each.held, held)',
+    'true',
+  ),
+  edit(
+    'a part is copied again by each way down',
+    'placeSeen.ts',
+    'if (before !== undefined) return before.copy',
+    '',
+  ),
 ]

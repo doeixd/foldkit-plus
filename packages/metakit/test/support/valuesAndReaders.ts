@@ -606,6 +606,7 @@ export const roles = {
   'placeGuide.ts': 'reader',
   'placeMake.ts': 'value',
   'placeReading.ts': 'reader',
+  'placeSeen.ts': 'reader',
   'plainOption.ts': 'shared',
   'portable.ts': 'shared',
   'policy.ts': 'entry',

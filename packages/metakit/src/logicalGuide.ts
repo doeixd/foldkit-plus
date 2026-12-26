@@ -6,6 +6,7 @@
  * guide while it compiles; this leaf reads it and imports nothing of Effect.
  */
 import { isArray, matches } from './platform.js'
+import type { OwnShape } from './plainOption.js'
 import { matchesTag } from './portable.js'
 
 /**
@@ -39,14 +40,14 @@ export interface GuideEntry {
    * What `owner` holds at `key`, in place of the fields above; undefined for a key it does not declare.
    */
   readonly child?: (owner: object, key: string) => GuideRef | undefined
-  /** The alternative a value is, or why it is none. */
-  readonly choose?: (value: object) => number | string | null
+  /** The alternative a value is, or why it is none; asked of what the read sees through `shape`. */
+  readonly choose?: (value: object, shape: OwnShape) => number | string | null
   /** The record or list its converted parts make, or why they make none. */
   readonly finish?: (made: object) => object | string
   /** The Schema's node this reads: two entries of one node read alike, in whichever guide. */
   readonly of?: object
-  /** Set where the place holds instances of a class, read as the record of its fields. */
-  readonly instance?: boolean
+  /** Set where the place holds instances of a class, read as the record of its fields: whether a value is one, by the class's own check. */
+  readonly admits?: (value: object, shape: OwnShape) => boolean
 }
 
 export type Guide = ReadonlyArray<GuideEntry>

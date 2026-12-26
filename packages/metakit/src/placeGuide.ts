@@ -13,7 +13,6 @@
  */
 import { Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { shapeOnce } from './copyWalk.js'
 import { toLogicalValue } from './logicalDomain.js'
 import type { Guide, GuideEntry, Guided, GuideRef } from './logicalGuide.js'
 import { effectOption } from './loweredOption.js'
@@ -28,7 +27,6 @@ import {
   facts,
   hasOwn,
   isArray,
-  isPlainObject,
   listOf,
   ownKeys,
   protoOf,
@@ -36,15 +34,17 @@ import {
   setItems,
   setProto,
 } from './platform.js'
+import type { OwnShape } from './plainOption.js'
 import { canonicalMembers } from './placeMake.js'
+import { seenBy, type Seen } from './placeSeen.js'
 import { matchesTag, wellFormed } from './portable.js'
 import { flatUnion } from './schemaUnion.js'
 import { setElementOf } from './setElement.js'
 import { tagsOfStructs } from './variantTags.js'
-import { checkData } from './wholeCheck.js'
+import { checkData, parse } from './wholeCheck.js'
 import { classFields } from './wholeCheckForms.js'
 
-type Choose = NonNullable<GuideEntry['choose']>
+type Chosen = ReturnType<NonNullable<GuideEntry['choose']>>
 type Finish = NonNullable<GuideEntry['finish']>
 
 const APART = 'two alternatives of a union take it and read it apart'
@@ -77,8 +77,20 @@ interface Case {
   readonly as: Description
 }
 
-const passes = (member: SchemaAST.AST, value: unknown): boolean =>
-  Result.isSuccess(checkData(SchemaAST.toType(member), value))
+/** What a read has seen of the value it chooses an alternative for, and how it sees the rest. */
+interface View {
+  readonly seen: Seen
+  readonly shape: OwnShape
+}
+
+/** The alternative a part of a copy is. */
+type ChooseIn = (value: object, view: View) => Chosen
+
+const isPart = (value: unknown): value is object => typeof value === 'object' && value !== null
+
+/** `ask` of a part of a copy, once in a read; of a scalar, each time. */
+const onceOf = <A>(view: View, about: object, value: unknown, ask: () => A): A =>
+  isPart(value) ? view.seen.once(about, value, ask) : ask()
 
 /** A Schema that takes an object and says nothing of what is inside. */
 const declaresNothing = (ast: SchemaAST.AST): boolean =>
@@ -106,7 +118,8 @@ const said = (value: unknown): string => JSON.stringify(value) ?? String(value)
 
 /** The types of one key, for each key a record's guide was asked for. */
 interface Declared {
-  readonly names: ReadonlyArray<string>
+  /** The declared fields, as well-formed text. */
+  readonly names: ReadonlySet<string>
   readonly refAt: (key: string) => GuideRef | undefined
   readonly mayMiss: (name: string) => boolean
 }
@@ -124,26 +137,27 @@ const mayBeObject = (ast: SchemaAST.AST): boolean =>
 const onlyDeclared =
   ({ names, refAt }: Declared): Finish =>
   record => {
-    const wanted = names.map(wellFormed)
     const held = ownKeys(record)
-    const extra = held.filter(key => typeof key === 'string' && !takes(wanted, refAt, key))
-    const missing = wanted.filter(name => !hasOwn(record, name))
-    if (extra.length === 0 && missing.length === 0 && isPlainObject(record)) return record
+    const extra = new Set(
+      held.filter(key => typeof key === 'string' && !takes({ names, refAt }, key)),
+    )
+    const missing = [...names].filter(name => !hasOwn(record, name))
+    if (extra.size === 0 && missing.length === 0) return record
     const out: Record<PropertyKey, unknown> = {}
-    for (const key of held) if (!extra.includes(key)) put(out, key, Reflect.get(record, key))
+    for (const key of held) if (!extra.has(key)) put(out, key, Reflect.get(record, key))
     for (const name of missing) put(out, name, null)
     return out
   }
 
-const takes = (names: ReadonlyArray<string>, refAt: Declared['refAt'], key: string): boolean =>
-  names.includes(key) || refAt(key) !== undefined
+const takes = ({ names, refAt }: Pick<Declared, 'names' | 'refAt'>, key: string): boolean =>
+  names.has(key) || refAt(key) !== undefined
 
 /** A literal with null for each field it leaves out that may hold nothing. */
 const filled =
   (declared: Declared): Finish =>
   record => {
     for (const key of ownKeys(record))
-      if (typeof key === 'string' && !takes(declared.names, declared.refAt, key))
+      if (typeof key === 'string' && !takes(declared, key))
         return `it has "${key}", which its Schema does not declare`
     for (const name of declared.names)
       if (!hasOwn(record, name) && !declared.mayMiss(name))
@@ -155,6 +169,14 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
   const guide: Array<Entry> = []
   const known = new Map<SchemaAST.AST, GuideRef>()
   const refused = new Map<string, GuideRef>()
+
+  /** Each member's check, a question of its own beside the member's description. */
+  const checks = new Map<SchemaAST.AST, { readonly type: SchemaAST.AST }>()
+  const passes = (member: SchemaAST.AST, value: unknown, view: View): boolean => {
+    const check = checks.get(member) ?? { type: SchemaAST.toType(member) }
+    checks.set(member, check)
+    return onceOf(view, check, value, () => Result.isSuccess(checkData(check.type, value)))
+  }
 
   /** What a value of `ast` may be, its Suspends and unions opened; for a literal, an Option is what it holds. */
   const alternatives = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
@@ -185,7 +207,18 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
     guide.push(entry)
     known.set(ast, at)
     if (members.length === 1) describe(entry, only)
-    else entry.choose = purpose === 'read' ? takenBy(members) : completedBy(members)
+    else {
+      const choose = purpose === 'read' ? takenBy(members) : completedBy(members)
+      // A literal is plain data, and a list in it may stand for a set: it is copied as what it is.
+      const type = purpose === 'read' ? SchemaAST.toType(ast) : SchemaAST.unknown
+      entry.choose = (value, shape) => {
+        const view = { seen: seenBy(shape), shape }
+        const copy = view.seen.copyOf(type, value)
+        return typeof copy === 'string'
+          ? copy
+          : view.seen.once(entry, copy, () => choose(copy, view))
+      }
+    }
     return at
   }
 
@@ -222,7 +255,19 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
       return
     }
     const fields = Option.filter(classFields(member), SchemaAST.isObjects)
-    if (Option.isSome(fields)) entry.instance = true
+    if (Option.isSome(fields) && purpose === 'read') {
+      const type = SchemaAST.toType(member)
+      const own = {}
+      // Effect's check of a class asks whether the value is an instance, and its fields are read by their own guides.
+      entry.admits = (value, shape) => {
+        const seen = seenBy(shape)
+        const copy = seen.copyOf(type, value)
+        return (
+          typeof copy !== 'string' &&
+          seen.once(own, copy, () => Result.isSuccess(parse(type, copy)))
+        )
+      }
+    }
     const record = Option.getOrElse(fields, () => member)
     if (SchemaAST.isObjects(record)) describeRecord(entry, record)
   }
@@ -241,10 +286,12 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
     const fields = new Map<string, SchemaAST.AST>()
     for (const { name, type } of record.propertySignatures)
       if (typeof name === 'string') fields.set(name, type)
+    const byText = new Map([...fields].map(([name, type]) => [wellFormed(name), type] as const))
     const refs = new Map<string, GuideRef | undefined>()
     return {
-      names: [...fields.keys()],
-      mayMiss: name => mayHold(fields.get(name)!).noValue,
+      names: new Set(byText.keys()),
+      mayMiss: name =>
+        Option.exists(Option.fromUndefinedOr(byText.get(name)), type => mayHold(type).noValue),
       refAt: key => {
         if (refs.has(key)) return refs.get(key)
         const place = resolvePlace(record, [key])
@@ -273,34 +320,39 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
    * How well a member of a union describes a value it takes: fully, admitting
    * more than it declares at some depth, or not at all.
    */
-  const describes = (ast: SchemaAST.AST, value: unknown): Description => {
+  const describes = (ast: SchemaAST.AST, value: unknown, view: View): Description => {
     if (purpose === 'literal' && value === null) return mayHold(ast).noValue ? FULLY : NOT
     const members = alternatives(ast)
     return max(
       members.map(member =>
         // A union above took the value by one member, and that says nothing of the others here.
-        members.length > 1 && purpose === 'read' && !passes(member, value)
+        members.length > 1 && purpose === 'read' && !passes(member, value, view)
           ? NOT
-          : typeof value === 'object' && value !== null
-            ? describesInside(member, value)
-            : passes(member, value)
+          : isPart(value)
+            ? describesInside(member, value, view)
+            : passes(member, value, view)
               ? FULLY
               : NOT,
       ),
     )
   }
 
-  const describesInside = (member: SchemaAST.AST, value: object): Description => {
+  const describesInside = (member: SchemaAST.AST, value: object, view: View): Description =>
+    view.seen.once(member, value, () => describing(member, value, view))
+
+  const describing = (member: SchemaAST.AST, value: object, view: View): Description => {
     const held = optionInner(member)
     if (Option.isSome(held)) {
-      const option = effectOption(value, shapeOnce())
+      const option = effectOption(value)
       if (option === undefined || option.read === 'accessor') return NOT
-      return option.read === 'none' ? FULLY : describes(held.value, option.held)
+      return option.read === 'none' ? FULLY : describes(held.value, option.held, view)
     }
     const element = setElementOf(member)
     if (Option.isSome(element)) {
       const items = purpose === 'literal' ? listed(value) : membersOf(value)
-      return items === undefined ? NOT : min(items.map(item => describes(element.value, item)))
+      return items === undefined
+        ? NOT
+        : min(items.map(item => describes(element.value, item, view)))
     }
     const list = Option.match(keyedListOf(member), {
       onNone: () => member,
@@ -313,18 +365,18 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
         items.map((item, at) =>
           Option.match(positionOf(list, items.length, at), {
             onNone: () => NOT,
-            onSome: type => describes(type, item),
+            onSome: type => describes(type, item, view),
           }),
         ),
       )
     }
     const record = Option.getOrElse(classFields(member), () => member)
     if (!SchemaAST.isObjects(record))
-      return passes(member, value) ? (declaresNothing(member) ? PARTLY : FULLY) : NOT
+      return passes(member, value, view) ? (declaresNothing(member) ? PARTLY : FULLY) : NOT
     return min(
       Object.entries(value).map(([key, inside]) => {
         const place = resolvePlace(record, [key])
-        return place.kind === 'described' ? describes(place.raw, inside) : PARTLY
+        return place.kind === 'described' ? describes(place.raw, inside, view) : PARTLY
       }),
     )
   }
@@ -334,14 +386,14 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
    * holds go before those that admit it with more than they declare, and those
    * left must read it alike.
    */
-  const takenBy = (members: ReadonlyArray<SchemaAST.AST>): Choose => {
+  const takenBy = (members: ReadonlyArray<SchemaAST.AST>): ChooseIn => {
     const cases = members.map(member => ({ member, ref: refOf(member) }))
-    return value =>
+    return (value, view) =>
       agreed(
         cases.map(({ member, ref }) => ({
           ref,
-          read: () => readAt(ref, value),
-          as: passes(member, value) ? describesInside(member, value) : NOT,
+          read: () => readAt(ref, value, view),
+          as: passes(member, value, view) ? describesInside(member, value, view) : NOT,
         })),
       )
   }
@@ -352,11 +404,11 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
    * description does not win here: beside a struct and `Unknown`, a literal
    * without one of the struct's fields may mean the record as written.
    */
-  const completedBy = (members: ReadonlyArray<SchemaAST.AST>): Choose => {
+  const completedBy = (members: ReadonlyArray<SchemaAST.AST>): ChooseIn => {
     const cases = members.map(member => ({ ref: refOf(member), member, holds: kindOf(member) }))
     const records = members.filter(member => kindOf(member) === 'record')
     const tagged = tagsOfStructs(records.filter(SchemaAST.isObjects))
-    return value => {
+    return (value, view) => {
       const kind = isArray(value) ? 'list' : 'record'
       const able = cases.filter(({ holds }) => holds === kind || holds === 'any')
       if (kind === 'record' && Option.isSome(tagged) && able.length === records.length) {
@@ -368,25 +420,33 @@ const guideOf = (root: SchemaAST.AST, purpose: For): Guided => {
       if (able.length === 1) return able[0]!.ref
       return agreed(
         able.map(({ ref, member }) => {
-          const read = readAt(ref, value)
-          const taken = completes(member, read)
+          const read = readAt(ref, value, view)
+          const taken = completes(member, read, view)
           return { ref, read: () => read, as: taken ? FULLY : NOT }
         }),
       )
     }
   }
 
-  const completes = (member: SchemaAST.AST, read: unknown): boolean =>
-    !isRefusal(read) &&
-    typeof read === 'object' &&
-    read !== null &&
-    describesInside(member, read) !== NOT
+  const completes = (member: SchemaAST.AST, read: unknown, view: View): boolean =>
+    !isRefusal(read) && isPart(read) && describesInside(member, read, view) !== NOT
 
-  const readAt = (at: GuideRef, value: object): unknown =>
-    toLogicalValue(value, 'path', { guide: { guide, at }, allowNonFinite: true })
+  const readAt = (at: GuideRef, value: object, { seen, shape }: View): unknown => {
+    const read = () =>
+      toLogicalValue(value, 'path', { guide: { guide, at }, allowNonFinite: true, shape })
+    return typeof at === 'number' ? seen.once(readsAt(at), value, read) : read()
+  }
+
+  /** The question what a value reads as by one entry, apart from which alternative it is. */
+  const reads = new Map<number, object>()
+  const readsAt = (at: number): object => {
+    const known = reads.get(at) ?? {}
+    reads.set(at, known)
+    return known
+  }
 
   /** The one to read by, of those that describe the value best, where they read it alike. */
-  const agreed = (cases: ReadonlyArray<Case>): ReturnType<Choose> => {
+  const agreed = (cases: ReadonlyArray<Case>): Chosen => {
     const best = max(cases.map(({ as }) => as))
     if (best === NOT) return 'no alternative of the union takes it'
     const [first, ...others] = cases.filter(({ as }) => as === best)

@@ -45,8 +45,6 @@ import { SAME_TEXT } from './termText.js'
 import { wellFormed } from './portable.js'
 import { isRelationSlot } from './relationSlots.js'
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
-
 /** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
 const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
   descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
@@ -63,6 +61,8 @@ export interface LogicalIngressOptions {
   readonly guide?: Guided | undefined
   /** Allow `NaN` / `±Infinity` to pass through for operator-level screening (default false). */
   readonly allowNonFinite?: boolean
+  /** Called for each part of the value that is no part of what is read: a key no field declares, a relation's rows. */
+  readonly leaves?: (() => void) | undefined
   /** The walk that already checked these properties, where conversion follows a path read. */
   readonly shape?: OwnShape | undefined
 }
@@ -156,6 +156,7 @@ export const logicalReader = <R>(
     at: string,
     read: Read,
     shape: OwnShape,
+    leaves: LogicalIngressOptions['leaves'],
   ): unknown => {
     const list = isArray(value)
     const layout = list ? arrayLayout(value, shape) : undefined
@@ -178,7 +179,8 @@ export const logicalReader = <R>(
     const out: object = list ? [] : proto === null ? create(null) : {}
     const keys = layout?.keys ?? shape.ownKeys(value)
     const entry = guide === undefined ? undefined : entryOf(guide)
-    let changed = false
+    // An instance is read as the record of its fields.
+    let changed = !list && proto !== null && proto !== objectProto
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
       if (list && key === 'length') continue
@@ -206,13 +208,17 @@ export const logicalReader = <R>(
         guide !== undefined && typeof key === 'string' && !undeclared
           ? childOf(guide, value, key)
           : undefined
+      if (leaves !== undefined && (undeclared || typeof key === 'symbol')) leaves()
       // A key the place does not declare is no part of the value: named for `finish`, and not read.
       const next = undeclared ? null : read(descriptor.value, child)
       if (isRefusal(next)) return next
       if (name !== key || !same(next, descriptor.value)) changed = true
       put(out, name, next)
     }
-    return changed ? out : value
+    // Of what was read here, never of `value`: it may hold something else when it is asked again.
+    const made = entry?.finish === undefined ? out : entry.finish(out)
+    if (typeof made === 'string') return unsupported(at, made)
+    return changed || made !== out ? made : value
   }
 
   /** A held list with its rows read: itself where none changed, else rebuilt from them, or their plain list where it does not rebuild. */
@@ -230,13 +236,14 @@ export const logicalReader = <R>(
     read: Read,
     shape: OwnShape,
     guide: Guided | undefined,
+    leaves: LogicalIngressOptions['leaves'],
   ): unknown => {
     const asked = guide === undefined ? undefined : entryOf(guide)
     if (guide !== undefined && asked?.choose !== undefined) {
-      const chosen = asked.choose(value)
+      const chosen = asked.choose(value, shape)
       return typeof chosen === 'string'
         ? unsupported(at, chosen)
-        : objectOf(value, at, read, shape, { guide: guide.guide, at: chosen })
+        : objectOf(value, at, read, shape, { guide: guide.guide, at: chosen }, leaves)
     }
     // A plain Some record is data unless the page's guide says this place declares an Option.
     const plain = guide === undefined ? undefined : plainOption(value, shape)
@@ -281,18 +288,17 @@ export const logicalReader = <R>(
     }
     // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).
     if (
-      isArray(value)
-        ? proto === arrayProto
-        : proto === objectProto || proto === null || asked?.instance === true
+      asked?.admits !== undefined
+        ? asked.admits(value, shape)
+        : isArray(value)
+          ? proto === arrayProto
+          : proto === objectProto || proto === null
     ) {
       const variant =
         guide === undefined
           ? undefined
           : variantOf(guide, tag => heldBy(shape.descriptor(value, tag)))
-      const record = plainOf(variant, value, proto, at, read, shape)
-      if (asked?.finish === undefined || isRefusal(record) || !isObject(record)) return record
-      const made = asked.finish(record)
-      return typeof made === 'string' ? unsupported(at, made) : made
+      return plainOf(variant, value, proto, at, read, shape, leaves)
     }
     return unsupported(
       at,
@@ -319,6 +325,7 @@ export const logicalReader = <R>(
         (held, child) => normalizeInner(held, at, options, ancestors, child, shape),
         shape,
         guide,
+        options.leaves,
       )
     } finally {
       ancestors.delete(value)

@@ -345,6 +345,210 @@ describe('a reading', () => {
   })
 })
 
+describe('one reading of a value decides everything about it', () => {
+  const Pair = Schema.Union([
+    Schema.Struct({ a: Schema.optionalKey(Int), in: Schema.Struct({ n: Int }) }),
+    Schema.Struct({ b: Schema.optionalKey(Int), in: Schema.Struct({ n: Int }) }),
+  ])
+  const readers: ReadonlyArray<
+    readonly [string, (ast: Schema.Top['ast'], stored: unknown) => unknown]
+  > = [
+    ['whole', readWhole],
+    ['part by part', (ast, stored) => openedWhole(readBy(ast, stored))],
+  ]
+
+  it.each(readers)('an alternative is chosen without running a getter: %s', (_, read) => {
+    let ran = 0
+    const stored = {
+      get a() {
+        ran++
+        return 1
+      },
+      in: { n: 1 },
+    }
+    expect(read(Pair.ast, stored)).toMatchObject({ reason: 'unsupported' })
+    expect(ran).toBe(0)
+  })
+
+  it.each(readers)(
+    'an alternative is chosen of what is read, not of a later answer: %s',
+    (_, read) => {
+      const Numbered = Schema.Union([
+        Schema.Struct({ a: Schema.Literal(1), c: Schema.optionalKey(Int) }),
+        Schema.Struct({ a: Schema.Literal(2), d: Schema.optionalKey(Int) }),
+      ])
+      let asked = 0
+      // It holds 1 the first time it is asked, 2 the next, and 2 where it is read by its name.
+      const stored = new Proxy(
+        { a: 0 },
+        {
+          get: () => 2,
+          getOwnPropertyDescriptor: (_, key) =>
+            key === 'a'
+              ? { configurable: true, enumerable: true, writable: true, value: ++asked }
+              : undefined,
+        },
+      )
+      expect(read(Numbered.ast, stored)).toStrictEqual({ a: 1, c: null })
+      expect(asked).toBe(1)
+    },
+  )
+
+  it('does not ask more for each way down to a part of nested alternatives', () => {
+    let checks = 0
+    const counted = Int.check(
+      Schema.makeFilter(() => {
+        checks++
+        return true
+      }),
+    )
+    const nest = (depth: number): Schema.Top => {
+      if (depth === 0) return counted
+      const x = nest(depth - 1)
+      return Schema.Union([
+        Schema.Struct({ x, a: Schema.optionalKey(Int) }),
+        Schema.Struct({ x, a: Schema.optionalKey(Schema.Number) }),
+      ])
+    }
+    const held = (depth: number): unknown => (depth === 0 ? 1 : { x: held(depth - 1), a: 1 })
+    const cost = (depth: number): number => {
+      checks = 0
+      expect(readWhole(nest(depth).ast, held(depth))).toStrictEqual(held(depth))
+      return checks
+    }
+    // Each alternative above a part checks what it holds once, so twice the depth is four times the
+    // checks. Asked for each way down, it was 16 times and more.
+    expect(cost(8)).toBeLessThanOrEqual(cost(4) * 4)
+  })
+
+  it('refuses a value that holds itself where an alternative is chosen', () => {
+    const Loop: Schema.Codec<unknown> = Schema.suspend(() =>
+      Schema.Union([
+        Schema.Struct({ self: Loop, a: Int }),
+        Schema.Struct({ self: Loop, a: Schema.Number }),
+      ]),
+    )
+    const stored: Record<string, unknown> = { a: 1 }
+    stored['self'] = stored
+    expect(readWhole(Loop.ast, stored)).toMatchObject({ reason: 'unsupported' })
+  })
+
+  it.each(readers)('reads no instance of another class as the declared one: %s', (_, read) => {
+    class Point extends Schema.Class<Point>('Point')({ x: Int }) {}
+    class Other {
+      readonly x = 1
+    }
+    for (const place of [Point, Schema.Union([Point, Schema.Struct({ y: Int })])]) {
+      expect(read(place.ast, new Other())).toMatchObject({ reason: 'unsupported' })
+      expect(read(place.ast, { x: 1 })).toMatchObject({ reason: 'unsupported' })
+      expect(read(place.ast, new Point({ x: 1 }))).toStrictEqual({ x: 1 })
+    }
+    // Refused where it is met, and not when a part of it is asked for.
+    expect(isReading(readBy(Point.ast, new Other()))).toBe(false)
+  })
+
+  const P = Schema.Struct({ a: Int })
+  const more = { a: 1, note: 'not declared' }
+  it.each<readonly [string, Schema.Top, unknown, unknown]>([
+    ['at the top', P, { a: 1 }, more],
+    ['in a field', Schema.Struct({ p: P }), { p: { a: 1 } }, { p: more }],
+    ['in a list', Schema.Array(P), [{ a: 1 }], [more]],
+    [
+      'in an Option',
+      Schema.Struct({ p: Schema.Option(P) }),
+      { p: Option.some({ a: 1 }) },
+      { p: Option.some(more) },
+    ],
+    [
+      'in a set',
+      Schema.Struct({ p: Sets.of(P) }),
+      { p: new Set([{ a: 1 }]) },
+      { p: new Set([more]) },
+    ],
+    [
+      'in a HashSet',
+      Schema.Struct({ p: Schema.HashSet(P) }),
+      { p: HashSet.make({ a: 1 }) },
+      { p: HashSet.make(more) },
+    ],
+    [
+      'in a keyed list',
+      Arr.keyed(P, p => p.a),
+      Keyed.make(
+        Arr.keyed(P, p => p.a),
+        [{ a: 1 }],
+      ),
+      Keyed.make(
+        Arr.keyed(P, p => p.a),
+        [more],
+      ),
+    ],
+    [
+      'in one alternative',
+      Schema.Struct({ p: Schema.Union([P, Schema.Struct({ b: Int })]) }),
+      { p: { a: 1 } },
+      { p: more },
+    ],
+  ])(
+    'is not stored elsewhere with what its Schema does not declare: %s',
+    (_, schema, plain, holding) => {
+      expect(Option.getOrUndefined(storedOf(readBy(schema.ast, plain), schema.ast))).toBe(plain)
+      expect(storedOf(readBy(schema.ast, holding), schema.ast)).toStrictEqual(Option.none())
+    },
+  )
+
+  it('is not stored elsewhere with what the whole reading refuses, or was handed beside it', () => {
+    const notes = Relation.make('notes', Schema.Struct({ n: Int }))
+    const getter = Object.defineProperty({}, 'a', { enumerable: true, get: () => 1 })
+    const hidden = Object.defineProperty({}, 'a', { value: 1, enumerable: false })
+    const list = Schema.Array(Int)
+    const held: ReadonlyArray<readonly [Schema.Top, unknown]> = [
+      [P, Relation.withRows({ a: 1 }, notes, [{ n: 1 }])],
+      [P, getter],
+      [P, hidden],
+      [Schema.Struct({ p: P }), { p: getter }],
+      [list, Object.defineProperty([0], '0', { enumerable: true, get: () => 1 })],
+    ]
+    for (const [schema, stored] of held)
+      expect(storedOf(readBy(schema.ast, stored), schema.ast)).toStrictEqual(Option.none())
+  })
+
+  it.each([[['u', 'p']], [['p', 'u']]])(
+    'holds one value to the Schema of each place it is at, in any order: %s',
+    order => {
+      class Point extends Schema.Class<Point>('Point')({ x: Int }) {}
+      const Two = Schema.Struct({
+        u: Schema.Union([Schema.Unknown, Schema.Struct({ z: Int })]),
+        p: Schema.Union([Point, Schema.Struct({ y: Int })]),
+      })
+      const point = new Point({ x: 1 })
+      const reading = readBy(Two.ast, { u: point, p: point })
+      const read = new Map(
+        order.map(name => [name, isReading(reading) && openedWhole(reading.field(name))]),
+      )
+      expect(read.get('p')).toStrictEqual({ x: 1 })
+      expect(read.get('u')).toMatchObject({ reason: 'unsupported' })
+    },
+  )
+
+  it('finds a field by the name the whole reading gives it', () => {
+    const dictionary = Schema.Record(Text, Int).ast
+    const field = (stored: unknown, name: string) => {
+      const reading = readBy(dictionary, stored)
+      return isReading(reading) ? reading.field(name) : reading
+    }
+    expect(readWhole(dictionary, { ['\ud800']: 1 })).toStrictEqual({ ['\ufffd']: 1 })
+    expect(field({ ['\ud800']: 1 }, '\ufffd')).toBe(1)
+    expect(field({ ['\ufffd']: 1 }, '\ufffd')).toBe(1)
+    const declared = readBy(Schema.Struct({ '\ud800': Int }).ast, { '\ud800': 1 })
+    expect(isReading(declared) && declared.field('\ufffd')).toBe(1)
+    const both = { ['\ud800']: 1, ['\ufffd']: 2 }
+    expect(readWhole(dictionary, both)).toMatchObject({ reason: 'unsupported' })
+    expect(field(both, '\ufffd')).toMatchObject({ reason: 'unsupported' })
+    expect(field(JSON.parse('{"__proto__":1}'), '__proto__')).toBe(1)
+  })
+})
+
 describe('what a term builds', () => {
   const fields = Object.keys(Rec.fields).map(name => ({ name, set: name === 'tags' }))
   const built = (tags: unknown, a: unknown) => recordMade(fields, [tags, a, undefined, null, null])
