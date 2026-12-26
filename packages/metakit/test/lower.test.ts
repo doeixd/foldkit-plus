@@ -432,7 +432,9 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
     input: lineInput(random),
   })
 
-  it.each([
+  // Four seeds a test: all twelve took two seconds of a test's five on CI.
+  const parts = [SEEDS.slice(0, 4), SEEDS.slice(4, 8), SEEDS.slice(8)]
+  describe.each([
     ['the hand-written cart machine', HandCart, ['Add', 'Rename', 'Note']],
     [
       'the row machine placed by Machine.each, with inserts and removals',
@@ -444,45 +446,47 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
       SetLinesMachine,
       ['Insert', 'Remove', 'Append', 'Set', 'Missing'],
     ],
-  ] as const)('%s, keyed by its declaration', async (_, definition, tags) => {
-    const compiled = Compile.machine(definition as typeof Placed)
-    const lowered = await printed(compiled)
-    for (const seed of SEEDS) {
-      const random = seeded(seed)
-      const first = rowsOf(random)
-      // A keyed table refuses rows a page would never send.
-      if (first.some(row => row.id.includes('\u0000'))) continue
-      // Each step goes from a state picked among the walk's earlier ones, so two
-      // states stepped from one parent share its table and must not see each other.
-      const states: Array<{ readonly state: unknown; readonly rows: unknown }> = []
-      const keep = (state: unknown) => states.push({ state, rows: plain(state) })
-      keep({ lines: Lowered.keyed('id', first) })
-      for (let n = 0; n < STEPS; n++) {
-        const { state } = random() < 0.5 ? states[states.length - 1]! : pick(random, states)
-        const sent = message(random, tags) as never
-        const reference = compiled(state as never, sent)
-        const answer = lowered(state as never, sent)
-        agree(answer, reference, state, `seed ${seed} step ${n}`)
-        // The same step again from the same parent gives the same answer.
-        expect(plain(lowered(state as never, sent)), `seed ${seed} step ${n} again`).toEqual(
-          plain(answer),
-        )
-        if (reference.ok) {
-          // The interpreter's own keyed state, built from the rows, holds the same rows.
-          const direct = Machine.dispatch(
-            definition as typeof Placed,
-            { lines: Keyed.make(Lines, (plain(state) as { lines: never }).lines) } as never,
-            sent,
+  ] as const)('%s, keyed by its declaration', (_, definition, tags) => {
+    it.each(parts)('over seeds %i, %i, %i and %i', async (...seeds) => {
+      const compiled = Compile.machine(definition as typeof Placed)
+      const lowered = await printed(compiled)
+      for (const seed of seeds) {
+        const random = seeded(seed)
+        const first = rowsOf(random)
+        // A keyed table refuses rows a page would never send.
+        if (first.some(row => row.id.includes('\u0000'))) continue
+        // Each step goes from a state picked among the walk's earlier ones, so two
+        // states stepped from one parent share its table and must not see each other.
+        const states: Array<{ readonly state: unknown; readonly rows: unknown }> = []
+        const keep = (state: unknown) => states.push({ state, rows: plain(state) })
+        keep({ lines: Lowered.keyed('id', first) })
+        for (let n = 0; n < STEPS; n++) {
+          const { state } = random() < 0.5 ? states[states.length - 1]! : pick(random, states)
+          const sent = message(random, tags) as never
+          const reference = compiled(state as never, sent)
+          const answer = lowered(state as never, sent)
+          agree(answer, reference, state, `seed ${seed} step ${n}`)
+          // The same step again from the same parent gives the same answer.
+          expect(plain(lowered(state as never, sent)), `seed ${seed} step ${n} again`).toEqual(
+            plain(answer),
           )
-          if (Result.isSuccess(direct))
-            expect(plain(direct.success.state)).toEqual(plain(reference.state))
-          if (answer.ok) keep(answer.state)
+          if (reference.ok) {
+            // The interpreter's own keyed state, built from the rows, holds the same rows.
+            const direct = Machine.dispatch(
+              definition as typeof Placed,
+              { lines: Keyed.make(Lines, (plain(state) as { lines: never }).lines) } as never,
+              sent,
+            )
+            if (Result.isSuccess(direct))
+              expect(plain(direct.success.state)).toEqual(plain(reference.state))
+            if (answer.ok) keep(answer.state)
+          }
         }
+        // No step changed a state it was given.
+        for (const [n, { state, rows }] of states.entries())
+          expect(plain(state), `seed ${seed} state ${n}`).toEqual(rows)
       }
-      // No step changed a state it was given.
-      for (const [n, { state, rows }] of states.entries())
-        expect(plain(state), `seed ${seed} state ${n}`).toEqual(rows)
-    }
+    })
   })
 
   it('a page keyed table agrees with an array over random writes, every older table unchanged', () => {
