@@ -18,8 +18,11 @@ import {
   freeze,
   hasOwn,
   isArray,
+  isFrozen,
   max,
+  objectProto,
   ownKeys,
+  protoOf,
   put,
 } from './platform.js'
 import { wellFormed } from './portable.js'
@@ -67,6 +70,7 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
   copies.set(value, walk)
   const keys = ownKeys(value)
   const out: object = list ? [] : {}
+  let still = outside === undefined && isFrozen(value) && (list || protoOf(value) === objectProto)
   let depth = 1
   for (const [at, key] of keys.entries()) {
     const read = descriptorOf(value, key)
@@ -82,6 +86,7 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
     const part = copyOf(read!.value, walk)
     // Defined, not assigned: `__proto__` as an own key is a field, and no inherited setter runs.
     put(out, key, part)
+    still &&= part === read!.value
     depth = max(depth, 1 + (depths.get(part as object) ?? 0))
   }
   if (outside !== undefined) {
@@ -90,6 +95,11 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
       refuse('record must not hold distinct keys that normalize to the same well-formed text')
     if (depth > MOST_NESTED) refuse(`must not nest lists and records more than ${MOST_NESTED} deep`)
     made.add(out) // no part of it can change, so the next literal holds it as it is
+  }
+  if (still) {
+    // No part of it can change, so it is its own copy: a phase or a lifted child is known by who it is.
+    copies.set(value, value)
+    return value
   }
   freeze(out)
   copies.set(value, out)

@@ -574,6 +574,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '53',
         hash: '794f97dac317134a3cb6c45ee57e83c5dae1767decdca88936456ca4b510f185',
       },
+      {
+        version: '53',
+        hash: '5871b11495a2b9adbd8f97aa09ae4ebf68c4faed2fe48696c3d8c7ad8945826e',
+        unchanged:
+          'a literal is copied as before; a frozen part is kept where it was copied, with the same value',
+      },
     ],
   },
   {

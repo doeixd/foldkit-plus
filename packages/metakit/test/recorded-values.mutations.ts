@@ -17,7 +17,7 @@ export default [
   each(
     'For.table keeps the list it was given',
     'ops/forSource',
-    'Object.freeze([...values])',
+    'literalValue(values) as T',
     'values',
   ),
   each(

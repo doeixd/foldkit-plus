@@ -8,6 +8,7 @@
 import { Option, SchemaAST } from 'effect'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import { ForOriginSource, type ForCombination } from '../forOrigin.js'
+import { literalValue } from '../literalValue.js'
 import { isAuthentic, made } from '../made.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -222,8 +223,8 @@ export const table = <const T extends ReadonlyArray<unknown>>(
   values: T,
 ): ForTable<T> => {
   if (name.trim().length === 0) throw new Error('[metakit] For.table: the name must not be empty')
-  // cast: the same elements in the same places, in a list the caller cannot change
-  const held = Object.freeze([...values]) as unknown as T
+  // cast: the same elements in the same places, their lists and records copied to every depth, which the caller cannot change
+  const held = literalValue(values) as T
   return made('for-table', { [ForTableTypeId]: true as const, name, values: held })
 }
 

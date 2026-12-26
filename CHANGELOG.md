@@ -45,6 +45,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 - `@doeixd/metakit`: `Node.Op` says which operands an operator refuses for themselves: `screens: { nul, nan }`, text holding a NUL and NaN. A descriptor without it does not compile.
 
+- `@doeixd/metakit`: `For.table` holds a copy of its rows to every depth. **A row changed after the call changed the next term built from the table.** A path, a term, a phase or a machine in a row is still that one; a plain row is a frozen copy, so a body that compares a row by identity with the list it was given no longer finds it.
+
 - `@doeixd/metakit/temporal`: `Temporal.narrow` takes an arm of a machine (`machine.transitions.Add`) and no longer the transition you made it from, which `explore` refused when it ran. `ArmAssumption` has the arm as its type parameter, and `ExploreAssumptions` the machine.
 
 - `@doeixd/metakit/sql`, `/aggregates/sql`, `/graph/readiness` and `@doeixd/metakit-drizzle`: a statement reads and writes only the columns its row's Schema declares. **A WHERE could keep rows evaluation rejects**: over `{ p: Schema.Record(Schema.String, Schema.Int), p_a: Schema.Int }`, `$.p.a` was read from the column of `p_a`.
