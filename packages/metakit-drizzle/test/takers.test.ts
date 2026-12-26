@@ -86,7 +86,7 @@ describe('a published function that writes a statement', () => {
       const claims = [
         ...found({
           named: ['ForeignImplementations'],
-          every: 'nodeTree.ts#ForeignImplementations',
+          every: 'foreignImplementation.ts#ForeignImplementations',
         }),
         ...found({
           named: ['ForeignRewritePolicy'],

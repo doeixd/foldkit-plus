@@ -108,7 +108,8 @@ export const publishedTakers = ({
         within(checker.getBaseConstraintOfType(type))
       )
     }
-    if (type.isUnionOrIntersection()) return type.types.some(each => within(each))
+    // A member of a union is no further in than the union.
+    if (type.isUnionOrIntersection()) return type.types.some(each => within(each, 0))
     if (checker.getTypeArguments(type as ts.TypeReference)?.some(each => within(each)) === true)
       return true
     if (checker.getIndexInfosOfType(type).some(info => within(info.type))) return true

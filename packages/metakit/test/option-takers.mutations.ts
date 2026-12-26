@@ -385,4 +385,21 @@ export default [
     ],
     tests: ['packages/metakit/test/option-takers.test.ts'],
   },
+  {
+    name: 'the search counts a member of a union a step further in than the union',
+    edits: [
+      {
+        file: 'support/publishedTakers.ts',
+        find: 'type.types.some(each => within(each, 0))',
+        replace: 'type.types.some(each => within(each))',
+      },
+    ],
+    tests,
+  },
+  mutation(
+    'a step of a kept reduce runs a fold MetaKit did not make',
+    'keptReduce.ts',
+    "askReduce(state.spec, 'Kept.stepFold')",
+    'state.spec',
+  ),
 ]

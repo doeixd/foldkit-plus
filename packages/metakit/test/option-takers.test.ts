@@ -49,6 +49,7 @@ import * as Prove from '../src/prove.js'
 import { inProcessHost, type InProcessProgram } from '../src/hostBatch.js'
 import { specializingFront } from '../src/passes/specialize.js'
 import { run as runFront } from '../src/passes/front.js'
+import * as Relation from '../src/relation.js'
 import * as SqlStored from '../src/sqlStored.js'
 import * as Artifact from '../src/artifact.js'
 import * as Sql from '../src/sql.js'
@@ -179,6 +180,41 @@ const stream = Journal.stream('takers')
 const reducedNode = reduced.node
 if (!Node.$is('Rows')(reducedNode)) throw new Error('a reduce is a fold')
 const spec = Kept.reduce(State, Larger, row => row.n, table, { rewritePolicy: trusted })
+/** What holds a kept reduce fold, each with `given` for the one it was made with. */
+const alike = Relation.define({
+  name: 'takers.alike',
+  parent: State,
+  child: State,
+  parentKey: each => each.n,
+  foreignKey: each => each.n,
+})
+const Parents = Arr.keyed(State, each => each.n)
+const entries: ReadonlyArray<readonly [number, typeof State.Type]> = [[1, state]]
+const grouped = (given: typeof spec) => Kept.group(State, each => each.n, given)
+const joined = (given: typeof spec) => Kept.join(alike, given)
+const piped = (given: typeof spec) =>
+  Kept.pipeFold(
+    Kept.pipe(
+      Parents,
+      Kept.filter(State, each => Ord.gt(each.n, 0)),
+    ),
+    given,
+  )
+/** The state of a made fold, holding `given` where a step or a read asks it. */
+const steppedFold = (given: typeof spec) => {
+  const made = Kept.initFold(spec, entries, {})
+  if (made._tag !== 'Reduce') throw new Error('a kept reduce has the state of one')
+  return { ...made, spec: given }
+}
+const steppedPipe = (given: typeof spec) => {
+  const made = Kept.initPipeline(piped(spec), entries)
+  if (made.fold?._tag !== 'Reduce') throw new Error('its fold is a reduce')
+  // cast: a state a caller wrote, whose fold is of the rows of the pipeline
+  return { ...made, fold: { ...made.fold, spec: given } as typeof made.fold }
+}
+const added2: typeof State.Type = { n: 2, all: [2] }
+const fresh = [Kept.addedDelta(2, added2)]
+
 const inJournal = <A, E>(use: Effect.Effect<A, E, Journal.JournalStore>) =>
   Effect.provideServiceEffect(
     Effect.andThen(Journal.open(stream, machine, state), use),
@@ -367,6 +403,48 @@ const takers: Readonly<Record<string, Row>> = {
   '/kept#evaluateFold': { spec: given => Kept.evaluateFold(given, [state], {}) },
   '/kept#fromExpr': lowering(o => Kept.fromExpr(reduced, o)),
   '/kept#initFold': { spec: given => Kept.initFold(given, [[1, state]], {}) },
+  '/kept#classifyOperator': { spec: given => Kept.classifyOperator(grouped(given)) },
+  '/kept#rescanReport': {
+    spec: given => Kept.rescanReport([{ name: 'a', kind: 'fold', spec: given }]),
+  },
+  '/kept#evaluateJoin': { spec: given => Kept.evaluateJoin(joined(given), entries, entries) },
+  '/kept#initJoin': { spec: given => Kept.initJoin(joined(given), entries, entries) },
+  '/kept#stepJoin': {
+    spec: given =>
+      Kept.stepJoin(
+        { ...Kept.initJoin(joined(spec), entries, entries), spec: joined(given) },
+        fresh,
+        fresh,
+      ),
+  },
+  '/kept#evaluateOperator': {
+    spec: given => Kept.evaluateOperator(Parents, grouped(given), entries),
+  },
+  '/kept#initOperator': { spec: given => Kept.initOperator(Parents, grouped(given), entries) },
+  '/kept#stepOperator': {
+    spec: given => {
+      const made = Kept.initOperator(Parents, grouped(spec), entries)
+      if (made._tag !== 'Group') throw new Error('a group has the state of one')
+      return Kept.stepOperator({ ...made, spec: grouped(given) }, fresh)
+    },
+  },
+  '/kept#evaluatePipeline': { spec: given => Kept.evaluatePipeline(piped(given), entries) },
+  '/kept#initPipeline': { spec: given => Kept.initPipeline(piped(given), entries) },
+  '/kept#snapshotPipeline': { spec: given => Kept.snapshotPipeline(piped(given), entries) },
+  '/kept#pipelineOutcome': { spec: given => Kept.pipelineOutcome(steppedPipe(given)) },
+  '/kept#stepPipeline': { spec: given => Kept.stepPipeline(steppedPipe(given), fresh) },
+  '/kept#stepResumable': {
+    spec: given => Kept.stepResumable(Kept.asResumable(steppedPipe(given)), fresh),
+  },
+  '/kept#readResumable': {
+    spec: given =>
+      Kept.readResumable(
+        Kept.markUnknown({ ...Kept.initPipeline(piped(spec), entries), spec: piped(given) }),
+        () => entries,
+      ),
+  },
+  '/kept#foldOutcome': { spec: given => Kept.foldOutcome(steppedFold(given)) },
+  '/kept#stepFold': { spec: given => Kept.stepFold(steppedFold(given), fresh) },
   '/kept#reduce': {
     table: given => Kept.reduce(State, Larger, row => row.n, given),
     reads: ['rewritePolicy'],
@@ -458,6 +536,9 @@ const takers: Readonly<Record<string, Row>> = {
 
 const asked = 'what a made table or policy is called with: its reader asked who made it'
 const passesOn = 'gives back what holds the table; the reader of that asks'
+const fromState =
+  'reads the rows a step has made, whose fold was asked about when it was made or stepped'
+const ofTerms = 'reads the terms of a kept definition, and runs no fold of it'
 const ofTarget = 'reads a readiness target through Language.readiness'
 /** Those with no row above, and why. */
 const noCall: Readonly<Record<string, string>> = {
@@ -479,16 +560,29 @@ const noCall: Readonly<Record<string, string>> = {
   '/operation#expandDerived': 'takes operations, whose tables Operation.derived asked about',
   '/operation#implementations':
     'takes implementations, each asked as a part of made-tables.test.ts',
+  '/artifact#keptFingerprint':
+    'owed: gives a hash to a reduce fold MetaKit did not make. No evaluator runs that fold, so no kept result is stored under it',
+  '/kept#asResumable': passesOn,
   '/kept#group': passesOn,
   '/kept#join': passesOn,
+  '/kept#joinEntries': fromState,
+  '/kept#markUnknown': passesOn,
+  '/kept#operatorEntries': fromState,
+  '/kept#operatorOutcome': fromState,
   '/kept#parts': passesOn,
+  '/kept#pipe': passesOn,
   '/kept#pipeFold': passesOn,
   '/sql/stored#toValue': 'takes no claim option: `StoredSqlOptions` leaves both out',
   '/sql/stored#toWhere': 'takes no claim option: `StoredSqlOptions` leaves both out',
   '/tooling#SemanticIndexService.diagnostics': ofTarget,
+  '/tooling#Definition.kept': passesOn,
   '/tooling#SemanticIndexService.explain': ofTarget,
   '/tooling#SemanticIndexService.explainById': ofTarget,
+  '/tooling#SemanticIndexService.obligations': ofTerms,
   '/tooling#formatReadinessTarget': 'prints the target',
+  '/tooling#obligations': ofTerms,
+  '/tooling/verify#verify': ofTerms,
+  '/tooling/verify#verifyById': ofTerms,
 }
 
 /** What a call answers, refuses or throws, in words; `meanwhile` runs between the call and its Effect. */
@@ -923,22 +1017,9 @@ describe('a published function that takes a table or a policy', () => {
     expect(await said(() => (call as AnyPart)(made))).not.toContain('did not make')
   })
 
-  const folded = Kept.initFold(spec, [[1, state]], {})
-  if (folded._tag !== 'Reduce') throw new Error('a kept reduce has the state of one')
-  const added = [Kept.addedDelta(2, state)]
-  const ofSpec = [
-    ...Object.entries(takers).flatMap(([name, row]) =>
-      row.spec === undefined ? [] : [{ name, call: row.spec }],
-    ),
-    {
-      name: '/kept#foldOutcome',
-      call: (given: typeof spec) => Kept.foldOutcome({ ...folded, spec: given }),
-    },
-    {
-      name: '/kept#stepFold',
-      call: (given: typeof spec) => Kept.stepFold({ ...folded, spec: given }, added),
-    },
-  ]
+  const ofSpec = Object.entries(takers).flatMap(([name, row]) =>
+    row.spec === undefined ? [] : [{ name, call: row.spec }],
+  )
   it.each(ofSpec)('$name takes no reduce fold but one that was made', async ({ call }) => {
     expect(await said(() => call(spec))).not.toContain('did not make')
     // One with the parts of a made one, and one whose parts would turn after they were asked.
