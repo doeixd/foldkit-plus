@@ -6,7 +6,12 @@
 import { Result } from 'effect'
 import { givenBound } from './givenBound.js'
 import { MAX_WIRE_DEPTH } from './historyEscape.js'
-import { FORMAT, HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
+import {
+  HistoryDecodeError,
+  isReadFormat,
+  readFormats,
+  type DecodeOptions,
+} from './historyTypes.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import {
   describeRefusal,
@@ -114,9 +119,12 @@ const FORMAT_FIELD = 'history must be a JSON object with a string "format" field
 
 const formatOf = (format: unknown): Result.Result<void, HistoryDecodeError> => {
   if (typeof format !== 'string') return refuse('format', FORMAT_FIELD)
-  return format === FORMAT
+  return isReadFormat(format)
     ? Result.void
-    : refuse('format', `unsupported history format; expected "${FORMAT}"`)
+    : refuse(
+        'format',
+        `unsupported history format; expected ${readFormats.map(each => `"${each}"`).join(' or ')}`,
+      )
 }
 
 /** The history `text` holds, its format checked; no reader after it goes deeper than `MAX_WIRE_DEPTH` (text counts its root as a level). */

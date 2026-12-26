@@ -8,6 +8,7 @@ import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as History from '../src/history.js'
 import { decodeRecordedEntry } from '../src/historyEntryDecode.js'
+import { hashAny } from '../src/historyEncode.js'
 import { decodeState } from '../src/historyValueCodec.js'
 import { encodeRecordedEntry, encodeState } from '../src/historyEntryEncode.js'
 import * as Machine from '../src/machine.js'
@@ -104,11 +105,19 @@ const authored = () =>
 
 const digestOf = (text: string) => createHash('sha256').update(text).digest('hex')
 
+/** `text` as format 1 has it: format 2 spells no value here another way, so only the header differs. */
+const inFormat1 = (text: string) => {
+  expect(text.split(`"${History.FORMAT}"`)).toHaveLength(2)
+  return text.replace(`"${History.FORMAT}"`, '"metakit-history@1"')
+}
+/** The bytes of a history, held to those format 1 gave it. */
+const pinned = (text: string) => [text.length, digestOf(inFormat1(text))]
+
 describe('the bytes of an encoded history', () => {
   it('of a recorded one', () => {
     const text = Effect.runSync(History.encode(machine, recorded()))
     expect(text).not.toContain('second')
-    expect([text.length, digestOf(text)]).toEqual([
+    expect(pinned(text)).toEqual([
       2186,
       '05558aa5ed0c26102d1f081359123085d9cfad8cf85ef22f30ca24aa536f2c7d',
     ])
@@ -116,7 +125,7 @@ describe('the bytes of an encoded history', () => {
 
   it('of an authored one', () => {
     const text = Effect.runSync(History.encode(machine, authored()))
-    expect([text.length, digestOf(text)]).toEqual([
+    expect(pinned(text)).toEqual([
       990,
       '06675115fc7969585a2eadbf290e414abced424c51eac0b64be78dead8d80875',
     ])
@@ -178,7 +187,7 @@ describe('the bytes of an encoded history', () => {
       secrets(text).map((parts: ReadonlyArray<string>) => parts.filter(part => part !== 'command')),
     )
     expect(secrets(again).flat()).toContain('outcome')
-    expect([again.length, digestOf(again)]).toEqual([
+    expect(pinned(again)).toEqual([
       2116,
       '1c460e47e9bcfcca155026ee5ef30f713dcbaa56a29ae2473d0a52e095987f16',
     ])
@@ -192,6 +201,25 @@ describe('the bytes of an encoded history', () => {
       'Admitted',
     ])
   })
+
+  it.each([
+    ['a recorded one', recorded],
+    ['an authored one', authored],
+  ] as const)(
+    'of %s in format 1 are read and written as they were, with the hash they had',
+    (_name, make) => {
+      const limits = { maxBytes: 100_000, maxDepth: 64 }
+      const text = Effect.runSync(History.encode(machine, make()))
+      const old = inFormat1(text)
+      const read = Effect.runSync(History.decode(machine, old, limits))
+      const now = Effect.runSync(History.decode(machine, text, limits))
+      expect(read.format).toBe('metakit-history@1')
+      expect(read.start).toEqual(now.start)
+      const again = Effect.runSync(History.encode(machine, read))
+      expect(again).toBe(inFormat1(Effect.runSync(History.encode(machine, now))))
+      expect(Effect.runSync(hashAny(machine, read))).not.toBe(Effect.runSync(hashAny(machine, now)))
+    },
+  )
 
   it('are the bytes its start and each entry give by themselves, and read back alike', () => {
     const history = recorded()

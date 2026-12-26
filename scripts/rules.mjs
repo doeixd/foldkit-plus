@@ -288,7 +288,11 @@ export const checks = {
   ),
   'census:version-keys': census(
     `${metakit}test/version-keys.test.ts`,
-    metakitSrcOr(`${metakit}test/version-keys.table.ts`, `${metakit}test/support/versionKeys.ts`),
+    metakitSrcOr(
+      `${metakit}test/version-keys.table.ts`,
+      `${metakit}test/version-keys.outside.ts`,
+      `${metakit}test/support/versionKeys.ts`,
+    ),
   ),
   'census:absence-boundary': census(
     `${metakit}test/absence-boundary.test.ts`,
@@ -437,8 +441,11 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
     if (check.kind === 'census') {
       if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })
-      } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path)) ||
-        files.some(file => (file.added || !file.exists) && check.lists?.(file.path))) {
+      } else if (
+        all ||
+        touched.some(path => check.reads(path) || filesOf(check).includes(path)) ||
+        files.some(file => (file.added || !file.exists) && check.lists?.(file.path))
+      ) {
         steps.push({ name, files: filesOf(check) })
       } else {
         skipped.push({ name, why: 'the change touches nothing it reads' })

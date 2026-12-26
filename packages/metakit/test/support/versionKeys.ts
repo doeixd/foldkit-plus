@@ -136,6 +136,30 @@ export const modulesOf = (
   return [...own].sort()
 }
 
+/**
+ * The modules a file of `key` loads that it does not account for: not in the key, not under a
+ * version it rests on, and not in `outside`, which says of a module why the key need not move
+ * with it. A key made of `roots` alone has none, since its code is what they import. One taken
+ * into the key brings its own imports to be asked about.
+ */
+export const unheldImports = (
+  key: VersionKey,
+  all: ReadonlyArray<VersionKey>,
+  outside: Readonly<Record<string, string>> = {},
+  imports: ReadonlyMap<string, ReadonlyArray<string>> = importGraph(),
+): ReadonlyArray<string> => {
+  const held = new Set(modulesOf(key, all, imports))
+  const below = new Set(
+    all
+      .filter(({ id }) => key.through?.includes(id))
+      .flatMap(lower => modulesOf(lower, all, imports)),
+  )
+  const loaded = new Set([...held].flatMap(file => imports.get(file) ?? []))
+  return [...loaded]
+    .filter(file => !held.has(file) && !below.has(file) && !Object.hasOwn(outside, file))
+    .sort()
+}
+
 /** The hash of `key`'s code, each module's text read by `read` (by its path under `src`). */
 export const codeHash = (
   key: VersionKey,

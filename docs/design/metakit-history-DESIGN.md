@@ -85,7 +85,7 @@ The four variants are one Effect Schema built from the machine, `History.schema(
 
 ### 2.1 The header
 
-- **`format`** is `'metakit-history@1'` (§4).
+- **`format`** is `'metakit-history@2'` (§4). A text of `'metakit-history@1'` is read as it was, and the history keeps that format, its text and its hash. Format 2 spells a null or an `undefined` as an envelope where a place takes both (#931).
 - **`mode`** says whether each command was dispatched as the host or as a client. A client history names only client arms.
 - **`pins`** (all but `Authored`) name the definitions the history was made with: the state Schema's interface hash (`Artifact.schemaFingerprint`); for each arm the history sends, its tag and executable hash (none for an `Opaque` arm); and the identity of each foreign operation those arms call. Only the arms used are pinned, so editing an arm a history never sends does not make it stale.
 - **`previous`** (`Recorded` only) is the hash of the segment this one continues (§4).

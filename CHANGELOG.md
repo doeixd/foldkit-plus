@@ -104,6 +104,9 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history`, `/journal`: a history is written as `metakit-history@2` and a journal as `metakit-journal@3`, and MetaKit reads the texts of format 1 of a history and 2 of a journal as before. **A MetaKit from before the change refuses the new texts.** It could not read a null or an `undefined` where a Schema takes both (#931), and the text did not say so. A history you read keeps its format, so its text and hash stay. A history made now has another hash than the same one made before.
+  - `format` of a history you read is a `History.HistoryFormat`, one of the two.
+
 - `@doeixd/metakit/history`, `/journal`: a history read back from its text still says where a write put a secret. A secret in a `NullOr` or an `Option` was read back as a null or a none. An authored history that expects a secret the step does not write passed `History.verify` after `History.encode` and `History.decode`, and was encoded again as another text. **An answer changes: a decoded history that expects a secret where the step writes none is now `Differs`.**
   - A write you read from a history holds a `Redacted` without its content where the secret was. `History.isWithheld(value)` tells it from a secret that has one; `Redacted.value` of it gives a symbol, never a text.
   - No state holds one. `History.replaySegment` leaves the secret absent, as `History.replay` and a journal's state do; it put the empty `Redacted` in the state it gave. `Machine.applyObserved` throws for a write that holds one; it installed it where you gave no `schema`.

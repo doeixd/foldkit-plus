@@ -16,6 +16,7 @@ import * as Migration from '../src/migration.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Transition from '../src/transition.js'
+import { codecTexts } from './support/codecTexts.js'
 
 const counter = (n: Schema.Codec<number>, by: Schema.Codec<number> = Schema.Number) => {
   const State = Schema.Struct({ n })
@@ -177,5 +178,127 @@ describe('what version 3 of the codec wrote, over a state that holds', () => {
       await inStore(store, Journal.verify(next, machine, { budget })),
     )
     expect(Journal.passed(report)).toBe(true)
+  })
+})
+
+/** A place that takes a null and an `undefined`, one of which format 1 could not write. */
+const Both = Schema.Struct({ v: Schema.Union([Schema.Null, Schema.Undefined, Schema.String]) })
+const either = Machine.make({
+  state: Both,
+  transitions: {
+    Put: Transition.make({
+      state: Both,
+      input: Both,
+      apply: ({ state, input }) => [Transition.set(state.v, input.v)],
+    }),
+  },
+})
+const eitherText = (format: string, v: string) =>
+  `{"_tag":"Authored","format":"${format}","mode":"host","start":{"v":${v}},"invariants":[],"entries":[]}`
+
+describe('the format of a text', () => {
+  it.each([
+    ['null', null],
+    ['"a"', 'a'],
+  ])('1 is read as it was, and written again as it was: %s', async (wire, v) => {
+    const text = eitherText('metakit-history@1', wire)
+    const history = await Effect.runPromise(History.decode(either, text, limits))
+    expect(history).toMatchObject({ format: 'metakit-history@1' })
+    expect(history.start).toEqual({ v })
+    expect(await Effect.runPromise(History.encode(either, history))).toBe(text)
+  })
+
+  it('2 is written now, where it has a spelling 1 has not', async () => {
+    const history = History.author(either, { v: undefined }).done()
+    const text = await Effect.runPromise(History.encode(either, history))
+    expect(text).toBe(eitherText('metakit-history@2', '{"_id":"metakit/Undefined"}'))
+    const back = await Effect.runPromise(History.decode(either, text, limits))
+    expect(back.start).toStrictEqual({ v: undefined })
+  })
+
+  it('of none MetaKit writes is refused, and the ones it reads are named', async () => {
+    const refused = await Effect.runPromise(
+      Effect.flip(History.decode(either, eitherText('metakit-history@3', 'null'), limits)),
+    )
+    expect(refused).toMatchObject({ phase: 'format' })
+    expect(refused.message).toContain('expected "metakit-history@2" or "metakit-history@1"')
+    const [plain] = written
+    const text = journalText(plain).replace('metakit-journal@2', 'metakit-journal@1')
+    const journal = await Effect.runPromise(Effect.flip(Journal.restore(text, limits)))
+    expect(journal).toMatchObject({ phase: 'format' })
+    expect(journal.message).toContain('expected "metakit-journal@3" or "metakit-journal@2"')
+  })
+
+  it('of a journal that is read in 2 is written in 3, and nothing else of it moves', async () => {
+    const [plain] = written
+    const log = await Effect.runPromise(Journal.restore(journalText(plain), limits))
+    const text = Journal.encode(log)
+    expect(text).toBe(journalText(plain).replace('metakit-journal@2', 'metakit-journal@3'))
+    expect(await Effect.runPromise(Journal.restore(text, limits))).toEqual(log)
+  })
+})
+
+const Hidden = Schema.NullOr(Schema.Redacted(Schema.String))
+const Fixture = Schema.Struct({
+  either: Schema.Union([Schema.Null, Schema.Undefined, Schema.String]),
+  secret: Hidden,
+  data: Schema.Struct({ _id: Schema.String }),
+})
+const fixture = Machine.make({
+  state: Fixture,
+  transitions: {
+    Put: Transition.make({
+      state: Fixture,
+      input: Fixture,
+      apply: ({ state, input }) => [
+        Transition.set(state.either, input.either),
+        Transition.set(state.secret, input.secret),
+        Transition.set(state.data, input.data),
+      ],
+    }),
+  },
+})
+const spelled = { _id: 'metakit/Null' }
+
+describe.each(codecTexts)('the stored bytes of $history and $journal', stored => {
+  it('are a history that is read, and is the one that was recorded', async () => {
+    const history = await Effect.runPromise(History.decode(fixture, stored.historyText, limits))
+    if (history._tag !== 'Recorded') throw new Error(history._tag)
+    expect(history.format).toBe(stored.history)
+    expect(history.start).toEqual({ either: 'a', secret: null, data: { _id: 'a' } })
+    const [entry] = history.entries
+    expect(entry?.command).toStrictEqual({
+      _tag: 'Sent',
+      arm: 'Put',
+      input: { either: stored.either, secret: null, data: spelled },
+      supplied: {},
+    })
+    if (entry?.outcome._tag !== 'Admitted') throw new Error('expected an admitted step')
+    expect(entry.outcome.writes).toMatchObject([
+      { path: ['either'], value: null },
+      { path: ['secret'] },
+      { path: ['data'], value: spelled },
+    ])
+    expect(
+      entry.outcome.writes.map(write => 'value' in write && History.isWithheld(write.value)),
+    ).toEqual([false, true, false])
+  })
+
+  it('are a journal that is read, gives its state, and goes on', async () => {
+    const log = await Effect.runPromise(Journal.restore(stored.journalText, limits))
+    expect(Journal.encode(log)).toBe(
+      stored.journalText.replace(stored.journal, Journal.JOURNAL_FORMAT),
+    )
+    const store = await Effect.runPromise(Journal.makeMemoryStore)
+    await Effect.runPromise(store.create(log))
+    const at = Journal.stream('fixture')
+    const { state } = Result.getOrThrow(
+      await inStore(store, Journal.replay(at, { schema: fixture.stateSchema })),
+    )
+    expect(state).toEqual({ either: null, secret: null, data: spelled })
+    const input = { either: 'b', secret: null, data: { _id: 'b' } }
+    expect(
+      Result.getOrThrow(await inStore(store, Journal.append(at, fixture, { _tag: 'Put', input }))),
+    ).toMatchObject({ revision: 2, state: input })
   })
 })

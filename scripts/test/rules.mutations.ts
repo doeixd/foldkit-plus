@@ -151,8 +151,8 @@ export default [
     edits: [
       {
         file: gate,
-        find: '} else if (all || touched.some(',
-        replace: '} else if (true || touched.some(',
+        find: 'all ||\n        touched.some(',
+        replace: 'true ||\n        touched.some(',
       },
     ],
     tests,

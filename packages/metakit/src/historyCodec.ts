@@ -29,7 +29,7 @@ import {
 } from './historySchema.js'
 import { takeHistory, takeHistoryText } from './historyTake.js'
 import {
-  FORMAT,
+  readFormats,
   HistoryDecodeError,
   HistorySchemaError,
   type AnyMachine,
@@ -125,7 +125,7 @@ const PinsSchema = Schema.Struct({
   foreign: Schema.Record(Schema.String, Schema.Option(Schema.String)),
 })
 
-const header = { format: Schema.Literal(FORMAT), mode: Schema.Literals(['host', 'client']) }
+const header = { format: Schema.Literals(readFormats), mode: Schema.Literals(['host', 'client']) }
 const pinned = { ...header, pins: PinsSchema }
 const ExactEntries = Schema.Array(ExactEntrySchema)
 

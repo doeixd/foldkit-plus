@@ -12,6 +12,7 @@ import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
 import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import { PROVER } from '../src/prove/evidence.js'
 import { z3LowerPass } from '../src/prove/lowerTypes.js'
+import { outside, owed } from './version-keys.outside.js'
 import { versionKeys, notKeys } from './version-keys.table.js'
 import {
   codeHash,
@@ -24,6 +25,7 @@ import {
   sourceFiles,
   staleness,
   uncommittedCode,
+  unheldImports,
   type VersionKey,
 } from './support/versionKeys.js'
 
@@ -109,6 +111,40 @@ describe('the table holds every version written in src', () => {
   it('reads the evaluator`s version from the one site it is written in', () => {
     const evaluation = versionKeys.find(key => key.id === 'evaluation')!
     expect(siteValue(evaluation.sites[0]!)).toBe(String(EVALUATION_VERSION))
+  })
+})
+
+describe('every module a key`s files load is accounted for', () => {
+  for (const key of versionKeys) {
+    it(key.id, () => {
+      expect(
+        unheldImports(key, versionKeys, outside[key.id]),
+        `A file of ${key.id} loads a module the key does not hold. Add it to the key (version-keys.table.ts) with a record, or say in version-keys.outside.ts why the key need not move with it.`,
+      ).toEqual([...(owed[key.id] ?? [])].sort())
+    })
+  }
+
+  it('names no module outside a key that its files do not load, or that the key holds', () => {
+    const idle = Object.entries(outside).flatMap(([id, modules]) => {
+      const key = versionKeys.find(each => each.id === id)
+      const loaded = key === undefined ? [] : unheldImports(key, versionKeys)
+      return Object.keys(modules)
+        .filter(file => !loaded.includes(file))
+        .map(file => `${id}: ${file}`)
+    })
+    expect(idle).toEqual([])
+    expect(Object.keys(owed).filter(id => !versionKeys.some(key => key.id === id))).toEqual([])
+  })
+
+  it('finds a module taken out of a key', () => {
+    for (const id of ['codec-history', 'codec-journal']) {
+      const key = versionKeys.find(each => each.id === id)!
+      const without: VersionKey = {
+        ...key,
+        files: key.files!.filter(file => file !== 'historyHidden.ts'),
+      }
+      expect(unheldImports(without, versionKeys, outside[id])).toContain('historyHidden.ts')
+    }
   })
 })
 

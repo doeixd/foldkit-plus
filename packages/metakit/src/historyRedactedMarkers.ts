@@ -20,7 +20,7 @@ import {
   setOwnSafe,
 } from './historyEscape.js'
 import {
-  FORMAT,
+  isReadFormat,
   HistoryEncodeError,
   type AnyMachine,
   type Decoded,
@@ -464,7 +464,7 @@ export const snapshotEncodeInput = <M extends AnyMachine>(
     const start: unknown = snapshotPayloadOnce(Reflect.get(history, 'start'))
     if (
       (tag !== 'Recorded' && tag !== 'Authored' && tag !== 'Generated' && tag !== 'Witness') ||
-      format !== FORMAT ||
+      !isReadFormat(format) ||
       (mode !== 'host' && mode !== 'client')
     ) {
       return Result.fail(

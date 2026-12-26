@@ -40,6 +40,7 @@ export {
   type Generated,
   type GeneratedData,
   type History,
+  type HistoryFormat,
   type HistoryMode,
   type MessageOfMachine,
   type Outcome,

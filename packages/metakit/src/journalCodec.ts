@@ -20,8 +20,11 @@ import {
 } from './journalTypes.js'
 import { isPlainRecord, ObservedWrite } from './transitionObserveSchema.js'
 
-/** Wire format identifier for MetaKit journals. */
-export const JOURNAL_FORMAT = 'metakit-journal@2' as const
+/** Wire format identifier for MetaKit journals, as one is written now. */
+export const JOURNAL_FORMAT = 'metakit-journal@3' as const
+
+/** Each format a journal is read in. `@3` spells a value as `metakit-history@2` does, and reads `@2` as it was read. */
+const readFormats = [JOURNAL_FORMAT, 'metakit-journal@2'] as const
 
 const strict = { onExcessProperty: 'error' } as const
 
@@ -85,7 +88,7 @@ const policyCodec = /* @__PURE__ */ Schema.toCodecJson(RetentionPolicySchema)
 
 const envelopeCodec = /* @__PURE__ */ Schema.toCodecJson(
   Schema.Struct({
-    format: Schema.Literal(JOURNAL_FORMAT),
+    format: Schema.Literals(readFormats),
     stream: Schema.String,
     policy: RetentionPolicySchema,
     entriesSinceCompact: Count,
@@ -172,8 +175,9 @@ export const restore = (
     if (!isPlainRecord(parsed)) {
       return yield* refuse('format', 'a journal is a JSON object')
     }
-    if (parsed.format !== JOURNAL_FORMAT) {
-      return yield* refuse('format', `unsupported journal format; expected "${JOURNAL_FORMAT}"`)
+    if (!readFormats.some(format => format === parsed.format)) {
+      const expected = readFormats.map(format => `"${format}"`).join(' or ')
+      return yield* refuse('format', `unsupported journal format; expected ${expected}`)
     }
     const envelope = yield* Schema.decodeUnknownEffect(envelopeCodec)(parsed, strict).pipe(
       Effect.mapError(() => refuse('schema', 'journal does not match schema')),

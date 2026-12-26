@@ -16,6 +16,28 @@ if (recorded === undefined) throw new Error('the evaluation row holds no record'
 
 export default [
   {
+    name: 'a key does not hold a module its files load, and nothing says why',
+    edits: [
+      {
+        file: './support/versionKeys.ts',
+        find: '!held.has(file) && !below.has(file) && !Object.hasOwn(outside, file)',
+        replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a module is said to be outside a key that never loads it',
+    edits: [
+      {
+        file: './version-keys.outside.ts',
+        find: "    'historyBudget.ts',",
+        replace: "    'historyBudget.ts',\n    'historyPretty.ts',",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a closure changes and its recorded hash does not',
     edits: [
       {

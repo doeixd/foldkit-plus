@@ -82,10 +82,8 @@ export default [
     edits: [
       {
         file: '../src/historyTake.ts',
-        find: `  return format === FORMAT
-`,
-        replace: `  return format !== ''
-`,
+        find: '  return isReadFormat(format)\n',
+        replace: "  return isReadFormat(format) || format !== ''\n",
       },
     ],
     tests,

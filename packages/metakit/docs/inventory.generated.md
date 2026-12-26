@@ -944,6 +944,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `History` | type |
 | `HistoryDecodeError` | class |
 | `HistoryEncodeError` | class |
+| `HistoryFormat` | type |
 | `HistoryMode` | type |
 | `HistorySchemaError` | class |
 | `Host` | interface |

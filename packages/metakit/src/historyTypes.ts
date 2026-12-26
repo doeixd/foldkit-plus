@@ -20,8 +20,18 @@ import type { RejectedWhyWire, WhyWire, WhyPattern, SegmentWire } from './histor
 import type { MachineStateOf } from './machineTypes.js'
 import type { MachineSignature } from './historySignature.js'
 
-/** Wire format identifier for MetaKit histories. */
-export const FORMAT = 'metakit-history@1' as const
+/** Wire format identifier for MetaKit histories, as one made now is written. */
+export const FORMAT = 'metakit-history@2' as const
+
+/**
+ * Each format a history is read in, the one written now first. A reader of `@1` refuses the envelope
+ * `@2` writes for a null or an `undefined` where a place takes both, and `@2` reads every text of
+ * `@1` as it was read. A history keeps the format it was read in, and with it its text and its hash.
+ */
+export const readFormats = [FORMAT, 'metakit-history@1'] as const
+export type HistoryFormat = (typeof readFormats)[number]
+export const isReadFormat = (format: unknown): format is HistoryFormat =>
+  readFormats.some(each => each === format)
 
 /** Content-hash domain for histories (`metakit/history@1`). */
 export const HISTORY_DOMAIN: HashDomain<'history'> = {
@@ -162,7 +172,7 @@ export interface ExactEntry<M> {
 /** Unbranded data shape of a `Recorded` history. */
 export interface RecordedData<M> {
   readonly _tag: 'Recorded'
-  readonly format: typeof FORMAT
+  readonly format: HistoryFormat
   readonly mode: HistoryMode
   readonly pins: Pins
   readonly previous: Option.Option<Digest<'history'>>
@@ -173,7 +183,7 @@ export interface RecordedData<M> {
 /** Unbranded data shape of an `Authored` history. */
 export interface AuthoredData<M> {
   readonly _tag: 'Authored'
-  readonly format: typeof FORMAT
+  readonly format: HistoryFormat
   readonly mode: HistoryMode
   readonly start: StateOf<M>
   readonly invariants: ReadonlyArray<StatePredicate<M>>
@@ -183,7 +193,7 @@ export interface AuthoredData<M> {
 /** Unbranded data shape of a `Generated` history. */
 export interface GeneratedData<M> {
   readonly _tag: 'Generated'
-  readonly format: typeof FORMAT
+  readonly format: HistoryFormat
   readonly mode: HistoryMode
   readonly pins: Pins
   readonly seed: number
@@ -196,7 +206,7 @@ export interface GeneratedData<M> {
 /** Unbranded data shape of a `Witness` history. */
 export interface WitnessData<M> {
   readonly _tag: 'Witness'
-  readonly format: typeof FORMAT
+  readonly format: HistoryFormat
   readonly mode: HistoryMode
   readonly pins: Pins
   readonly claim: WitnessClaim<M>
