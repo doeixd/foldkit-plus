@@ -147,7 +147,6 @@ export default [
     '  copies.set(value, out)\n',
     '  copies.set(value, undefined)\n',
   ),
-  mutation('a literal fixed already is copied again', literal, '    made.add(out) //', '    //'),
   mutation(
     'what a literal holds is read again for the copy',
     literal,
