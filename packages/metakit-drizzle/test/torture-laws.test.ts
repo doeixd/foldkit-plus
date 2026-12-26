@@ -13,11 +13,12 @@
  * draws. Broken in turn:
  * `pnpm mutate packages/metakit-drizzle/test/torture-laws.mutations.ts`.
  */
-import { Option, Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr } from '@doeixd/metakit'
+import { Expr, Num, Path } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
+import * as Operation from '@doeixd/metakit/operation'
 import * as Sql from '@doeixd/metakit/sql'
 import { dialects, shown, shrink } from '../../metakit/test/support/sqlStress.js'
 import * as Drizzle from '../src/index.js'
@@ -378,18 +379,40 @@ describe.each(dialects)('%s', dialect => {
   )
 })
 
-// Open fault ST-5, reported to the owner of packages/metakit/src/ops: each holds its operand twice,
-// and evaluation works it out once for each, so a level more is twice the time.
-it.fails.each(['max', 'min', 'abs'])('%s, 16 deep, is evaluated in under 100 ms', name => {
-  const one: Spec = { k: 'lit', kind: 'num', value: 1 }
-  let spec: Spec = { k: 'given', kind: 'num', slot: 'n' }
-  for (let at = 0; at < 16; at++) {
-    spec = { k: 'op', kind: 'num', op: name, args: name === 'abs' ? [spec] : [spec, one] }
+// Open fault ST-5 (#964), reported to the owner of packages/metakit/src/ops: each holds its operand
+// twice, and evaluation works it out once for each, so a level more is twice the calls.
+describe('an operand is worked out a few times a level, 12 deep', () => {
+  const Same = Operation.define({
+    id: 'torture.same',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Int,
+    nulls: 'strict',
+  })
+  const { row } = Path.forEnv({ row: Schema.Struct({ n: Schema.Int }) })
+  const calls = (level: (of: Expr.Expr<{ row: { n: number } }, number>) => typeof of): number => {
+    let counted = 0
+    const foreign = Operation.implementations(
+      'torture',
+      Operation.implement(Same, n => {
+        counted++
+        return n
+      }),
+    )
+    let term: Expr.Expr<{ row: { n: number } }, number> = Same(row.n)
+    for (let at = 0; at < 12; at++) term = level(term)
+    const answer = Expr.evalResult(term, { row: { n: 1 } }, { foreign })
+    if (!Result.isSuccess(answer) || answer.success !== 1) throw new Error('not evaluated')
+    return counted
   }
-  const term = build(drawStatedTable(seeded(SEED), 'sqlite'), spec)
-  const env = { row: {}, given: { n: 1, t: '', b: false, none: null } }
-  Expr.evalResult(term, env)
-  const from = performance.now()
-  expect(Result.getOrThrow(Expr.evalResult(term, env))).toBe(1)
-  expect(performance.now() - from).toBeLessThan(100)
+  it('addition calls it once', () => expect(calls(of => Num.add(of, 0))).toBe(1))
+  // Counted here, so that a term that is not evaluated is an error and not a failure expected.
+  const counted = [
+    ['max', calls(of => Num.max(of, 1))],
+    ['min', calls(of => Num.min(of, 1))],
+    ['abs', calls(of => Num.abs(of))],
+  ] as const
+  it.fails.each(counted)('ST-5: %s, which called it %i times', (_, times) => {
+    expect(times).toBeLessThanOrEqual(4 * 12)
+  })
 })

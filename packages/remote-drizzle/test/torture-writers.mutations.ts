@@ -1,7 +1,8 @@
 /**
  * Faults put back for the drawn programs of writes to find: a revision moved
  * past an invariant that reads it (fdb77e3ec), a write not held to its
- * `becomes`, a precondition left out of the statement, and a retry run again.
+ * `becomes`, a precondition left out of the statement, and, for one sent twice at once on
+ * D1, a copy answered with its failure.
  * `pnpm mutate packages/remote-drizzle/test/torture-writers.mutations.ts`.
  */
 const edit = (name: string, find: string, replace: string) => ({
@@ -25,5 +26,10 @@ export default [
     'an update that expects a revision drops its precondition',
     'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
     'return and(eq(idColumn(binding), id), eq(column, revision))',
+  ),
+  edit(
+    'D1 answers a copy that lost the race with its failure',
+    'if (Option.isSome(after)) return after.value',
+    '',
   ),
 ]

@@ -3,8 +3,9 @@
  * increments, decrements, computed fields, links, `expect`, `when`,
  * `becomes`, invariants over the row and over the change, inserts and
  * deletes) sent to `RemoteServer.memoryWriter`, which is the reference, and
- * to this package's writer on SQLite and on Postgres (PGlite). After each
- * write the answers and every row left are the same. A write one of them
+ * to this package's writer on SQLite, Postgres (PGlite) and D1. After each
+ * write the answers and every row left are the same, and a refused one leaves
+ * the whole store as it was, its ledger too. A write one of them
  * refuses where it is registered is left out for all, and counted.
  *
  * A write is then sent again under its operation id: a writer with a ledger
@@ -19,6 +20,7 @@ import { appendFileSync } from 'node:fs'
 import { inspect } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
+import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import {
   bigint as pgBigint,
@@ -33,6 +35,7 @@ import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite
 import { Cause, Effect, Logger, Option, type Layer } from 'effect'
 import { Remote } from 'foldkit-remote'
 import { RemoteServer, type EntityWriter } from 'foldkit-remote-server'
+import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 import {
@@ -49,10 +52,13 @@ import {
   type Said,
   type Sent,
 } from './support/tortureWrites.js'
+import { liteD1 } from './support/liteD1.js'
+import { gated, turnstile } from './support/turnstile.js'
 
 postgres()
 
 const asked = process.env['SQL_TORTURE_SEED']
+const RACES = Math.round(120 * Number(process.env['SQL_TORTURE_TIMES'] ?? '1'))
 const SEED =
   asked === undefined
     ? 20261225
@@ -69,13 +75,22 @@ interface Mode {
 }
 
 type Stored = Readonly<Record<string, unknown>>
+type Any = ReturnType<typeof Reflect.get>
 /** One writer over a store of its own. */
 interface Backend {
   /** Which writes of the program it registers: the rest it refuses by name. */
   readonly takes: ReadonlySet<string>
   readonly refused: ReadonlyArray<string>
-  readonly send: (sent: Sent, name: string, operation: string) => Promise<unknown>
+  /** Sends a write, of the row's revision as it is, or as `revision` says it was read. */
+  readonly send: (
+    sent: Sent,
+    name: string,
+    operation: string,
+    revision?: unknown,
+  ) => Promise<unknown>
   readonly rows: () => Promise<ReadonlyArray<Stored>>
+  /** Everything the store holds, its ledger and the rows linked to among them. */
+  readonly whole: () => Promise<string>
 }
 interface Mutations {
   readonly [name: string]: {
@@ -191,7 +206,8 @@ const inMemory = (domain: Domain, program: Program, mode: Mode): Backend => {
     takes: registered!.takes,
     refused: registered!.refused,
     rows,
-    send: async (sent, name, operation) => {
+    whole: async () => JSON.stringify(await rows()),
+    send: async (sent, name, operation, revision) => {
       const row = backend.rows('Item').find(({ id }) => id === sent.id)
       return told(
         await Effect.runPromise(
@@ -199,7 +215,7 @@ const inMemory = (domain: Domain, program: Program, mode: Mode): Backend => {
             .FoldkitRemoteMutate({
               requestId: operation,
               mutation: name,
-              input: request(mutations, name, sent, row?.['revision']),
+              input: request(mutations, name, sent, revision ?? row?.['revision']),
               operation,
             })
             .pipe(Effect.result, Effect.provide(quiet)),
@@ -297,7 +313,7 @@ const overDrizzle = (
   mode: Mode,
   tables: typeof sqliteTables | typeof pgTables,
   layer: Layer.Layer<DrizzleDatabase>,
-  read: () => Promise<ReadonlyArray<Stored>>,
+  read: (statement: string) => Promise<ReadonlyArray<Stored>>,
 ): Backend => {
   const mutations = mutationsOf(domain, program)
   const { owners, items, ledger } = tables
@@ -328,7 +344,7 @@ const overDrizzle = (
   const handlers = RemoteServer.handlers(server, undefined)
   const rows = async () =>
     sorted(
-      (await read()).map(({ owner_id, shelf_id, ...row }) =>
+      (await read('select * from items')).map(({ owner_id, shelf_id, ...row }) =>
         withRefs({
           ...row,
           flag: row['flag'] === 1 || row['flag'] === true,
@@ -341,15 +357,25 @@ const overDrizzle = (
     takes: registered.takes,
     refused: registered.refused,
     rows,
-    send: async (sent, name, operation) => {
-      const row = (await read()).find(({ id }) => id === sent.id)
+    whole: async () =>
+      JSON.stringify(
+        await Promise.all(
+          [
+            'owners order by id',
+            'items order by id',
+            'write_ledger order by operation, target',
+          ].map(each => read(`select * from ${each}`)),
+        ),
+      ),
+    send: async (sent, name, operation, revision) => {
+      const row = (await read('select * from items')).find(({ id }) => id === sent.id)
       return told(
         await Effect.runPromise(
           handlers
             .FoldkitRemoteMutate({
               requestId: operation,
               mutation: name,
-              input: request(mutations, name, sent, row?.['revision']),
+              input: request(mutations, name, sent, revision ?? row?.['revision']),
               operation,
             })
             .pipe(Effect.result, Effect.provide(layer), Effect.provide(quiet)),
@@ -378,19 +404,35 @@ const overSqlite = (domain: Domain, program: Program, mode: Mode): Backend => {
     mode,
     sqliteTables,
     databaseLayer(drizzle({ client: database })),
-    async () => database.prepare('select * from items').all(),
+    async statement => database.prepare(statement).all(),
   )
 }
 
 let pglite: PGlite
+let miniflare: Miniflare
 beforeAll(async () => {
+  miniflare = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("ok") } }',
+    d1Databases: ['DB'],
+    host: '127.0.0.1',
+    port: 0,
+  })
+  const d1 = await miniflare.getD1Database('DB')
+  await d1.batch([
+    ...schemaOf('integer', 'real', 'integer').map(statement => d1.prepare(statement)),
+    ...ownerIds.map(id => d1.prepare('insert into owners values (?)').bind(id)),
+  ])
   pglite = await PGlite.create()
   for (const statement of schemaOf('bigint', 'double precision', 'boolean')) {
     await pglite.exec(statement)
   }
   for (const id of ownerIds) await pglite.query('insert into owners values ($1)', [id])
 }, 60_000)
-afterAll(() => pglite.close())
+afterAll(async () => {
+  await pglite.close()
+  await miniflare.dispose()
+})
 
 const overPostgres = async (domain: Domain, program: Program, mode: Mode): Promise<Backend> => {
   await pglite.exec('delete from items; delete from write_ledger')
@@ -406,9 +448,54 @@ const overPostgres = async (domain: Domain, program: Program, mode: Mode): Promi
     mode,
     pgTables,
     databaseLayer(drizzlePg({ client: pglite })),
-    async () => (await pglite.query<Stored>('select * from items')).rows,
+    async statement => (await pglite.query<Stored>(statement)).rows,
   )
 }
+
+/** D1, which lands a write's statements as one batch where the others run a transaction. */
+const overD1 = async (
+  domain: Domain,
+  program: Program,
+  mode: Mode,
+  given?: Any,
+): Promise<Backend> => {
+  const d1 = given ?? (await miniflare.getD1Database('DB'))
+  const insert = d1.prepare(`insert into items values (${columns.map(() => '?').join(', ')})`)
+  await d1.batch([
+    d1.prepare('delete from items'),
+    d1.prepare('delete from write_ledger'),
+    ...program.rows.map(row =>
+      insert.bind(
+        ...columns.map(key => {
+          const value = row[key]
+          return typeof value === 'string'
+            ? heldText(value)
+            : typeof value === 'boolean'
+              ? Number(value)
+              : value
+        }),
+      ),
+    ),
+  ])
+  return connectedD1(domain, program, mode, d1)
+}
+
+/** The writer over `d1` as it stands, each round trip going `through` what is given. */
+const connectedD1 = (
+  domain: Domain,
+  program: Program,
+  mode: Mode,
+  d1: Any,
+  through: (d1: Any) => Any = d1 => d1,
+): Backend =>
+  overDrizzle(
+    domain,
+    program,
+    mode,
+    sqliteTables,
+    databaseLayer(drizzleD1(through(d1))),
+    async statement => (await d1.prepare(statement).all()).results,
+  )
 
 /** One write sent, with what the memory writer and the database's writer said of it. */
 interface Answered {
@@ -422,17 +509,18 @@ interface Answered {
   readonly databaseLog: string
 }
 const given = (at: string): Said => ({ k: 'i', at })
-/** Faults found here and repaired, each as its smallest program. */
-const repaired: ReadonlyArray<{
-  readonly id: string
-  readonly program: Program
-}> = [
+
+/**
+ * The smallest programs of the faults these walks found, repaired since, and
+ * asked by name so that one that comes back says which it is.
+ */
+const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }> = [
   {
-    id: 'W1: an increment of a real past ±(2^53−1) is refused',
+    id: 'an increment of a real past ±(2^53−1) is refused',
     program: oneWrite({ increments: ['weight'] }, { by_weight: 1e300 }),
   },
   {
-    id: 'W2: a value the write alone refuses is answered as the row is: gone, moved on or unmet',
+    id: 'a value the write alone refuses is answered after the row is asked for',
     program: oneWrite(
       { computes: [['held', { k: 'op', op: 'add', args: [given('n'), given('n')] }]] },
       { n: Number.MAX_SAFE_INTEGER },
@@ -441,7 +529,7 @@ const repaired: ReadonlyArray<{
     ),
   },
   {
-    id: 'W3: a delete whose precondition evaluation refuses is a server failure',
+    id: 'a delete whose precondition evaluation refuses answers as memory does',
     program: oneWrite(
       {
         kind: 'Delete',
@@ -455,7 +543,7 @@ const repaired: ReadonlyArray<{
     ),
   },
   {
-    id: 'W4: a precondition over an integer field and a fraction is judged',
+    id: 'a precondition over an integer field and a fraction is judged or refused where it is registered',
     program: oneWrite(
       {
         sets: ['flag'],
@@ -472,7 +560,7 @@ const repaired: ReadonlyArray<{
     ),
   },
   {
-    id: 'W5: a fraction set in a real field an invariant compares with an integer field lands',
+    id: 'a fraction set in a real field an invariant compares with an integer field lands',
     program: oneWrite({ sets: ['weight'] }, { weight: 2.5 }, [
       {
         before: false,
@@ -511,6 +599,7 @@ const guessed = ({ program, sent, row, want, got }: Answered): boolean => {
 const databases = [
   ['SQLite', overSqlite],
   ['Postgres', overPostgres],
+  ['D1', overD1],
 ] as const
 
 const counts = new Map<string, number>()
@@ -551,6 +640,7 @@ const parting = async (
     const name = sent.by === 'Insert' ? 'Insert' : `Write${sent.by}`
     if (!memory.takes.has(name) || !database.takes.has(name)) continue
     const row = (await memory.rows()).find(({ id }) => id === sent.id)
+    const whole = await database.whole()
     logged = ''
     const want = await memory.send(sent, name, `op${at}`)
     const memoryLog = logged
@@ -559,6 +649,9 @@ const parting = async (
     const left = JSON.stringify(await memory.rows())
     const held = JSON.stringify(await database.rows())
     if (counting) count(`${name === 'Insert' ? name : 'Write'} ${tagOf(want)}`)
+    if (tagOf(got) !== 'Success' && (await database.whole()) !== whole) {
+      return `write ${at} (${name}) was refused and left something\n  ${short(got)}\n  before ${short(whole)}\n  after  ${short(await database.whole())}`
+    }
     const answered: Answered = {
       program,
       sent,
@@ -609,7 +702,10 @@ const shown = (program: Program): string => {
 describe.each(databases)('%s', (dialect, open) => {
   it('answers and leaves what the memory writer does, write after write', async () => {
     const found: Array<string> = []
-    for (let n = 0; n < PROGRAMS; n++) {
+    // Each of D1's statements is a round trip.
+    const programs = dialect === 'D1' ? Math.ceil(PROGRAMS / 15) : PROGRAMS
+    counts.clear()
+    for (let n = 0; n < programs; n++) {
       const draw = drawer(SEED + n * 7919)
       let program = drawProgram(draw, LENGTH)
       const mode = { moves: draw.next() < 0.5, ledger: draw.next() < 0.6 }
@@ -640,7 +736,7 @@ describe.each(databases)('%s', (dialect, open) => {
     if (file !== undefined) {
       appendFileSync(
         file,
-        `${JSON.stringify({ file: 'writers', seed: SEED, ...Object.fromEntries([...counts].sort(([, a], [, b]) => b - a)) })}\n`,
+        `${JSON.stringify({ file: 'writers', dialect, seed: SEED, ...Object.fromEntries([...counts].sort(([, a], [, b]) => b - a)) })}\n`,
       )
     }
     expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
@@ -652,7 +748,7 @@ describe.each(databases)('%s', (dialect, open) => {
       'Write Unmet',
       'Write Invalid',
     ]) {
-      expect(counts.get(outcome) ?? 0, outcome).toBeGreaterThan(5)
+      expect(counts.get(outcome) ?? 0, outcome).toBeGreaterThan(dialect === 'D1' ? 0 : 5)
     }
   }, 600_000)
 
@@ -660,3 +756,121 @@ describe.each(databases)('%s', (dialect, open) => {
     expect(await parting(program, { moves: false, ledger: false }, open, false)).toBeUndefined()
   })
 })
+
+const written = (answer: unknown) => JSON.stringify(answer).includes('"_tag":"Success"')
+
+/** D1's interface over `node:sqlite`, with the tables made: what a race is cheap on. */
+const liteBinding = async () => {
+  const database = new DatabaseSync(':memory:')
+  for (const statement of schemaOf('integer', 'real', 'integer')) database.exec(statement)
+  for (const id of ownerIds) database.prepare('insert into owners values (?)').run(id)
+  return liteD1(database)
+}
+
+it.each([
+  ['node:sqlite as D1', RACES, liteBinding],
+  ['D1', Math.ceil(RACES / 24), () => miniflare.getD1Database('DB')],
+] as ReadonlyArray<readonly [string, number, () => Promise<Any>]>)(
+  '%s: two writes of one row sent at once, or one sent twice, end as one after the other does',
+  async (binding, races, open) => {
+    const db = await open()
+    const seen = new Map<string, number>()
+    const see = (key: string) => seen.set(key, (seen.get(key) ?? 0) + 1)
+    const found: Array<string> = []
+    for (let n = 0, tries = 0; n < races && tries < races * 40; tries++) {
+      const draw = drawer(SEED + tries * 104_729)
+      const program = drawProgram(draw, 2)
+      const twice = draw.next() < 0.3
+      const mode: Mode = { moves: draw.next() < 0.5, ledger: twice || draw.next() < 0.6 }
+      const one = program.sends[0]!
+      const two = twice ? one : { ...program.sends[1]!, id: one.id }
+      const sends = [one, two].map((sent, at) => ({
+        sent,
+        name: sent.by === 'Insert' ? 'Insert' : `Write${sent.by}`,
+        operation: twice ? 'op' : `op${at}`,
+      }))
+      // Both were read from the row as it was before either.
+      const revision = program.rows.find(({ id }) => id === one.id)?.['revision'] ?? 0
+      /** One after the other on SQLite, which the walk above holds to the memory writer. */
+      const inOrder = async (order: ReadonlyArray<number>) => {
+        const store = overSqlite(domainOf(program), program, mode)
+        if (!sends.every(({ name }) => store.takes.has(name))) return undefined
+        const answers: Array<unknown> = []
+        for (const at of order) {
+          const { sent, name, operation } = sends[at]!
+          answers[at] = await store.send(sent, name, operation, revision)
+        }
+        return { answers, left: await store.rows() }
+      }
+      type Ended = Awaited<ReturnType<typeof inOrder>>
+      let ends: ReadonlyArray<Ended>
+      try {
+        const first = await inOrder([0, 1])
+        // Sent twice, a write that is refused is refused twice: only one that is written can go wrong.
+        if (first === undefined || (twice && !written(first.answers[0]))) continue
+        ends = [first, await inOrder([1, 0])]
+      } catch (error) {
+        if (error instanceof Error && error.name === 'QueryCompileError') continue
+        throw error
+      }
+      const orders = ends.map(end => JSON.stringify([end!.answers, end!.left]))
+      if (!twice && orders[0] === orders[1] && draw.next() < 0.95) continue
+      n++
+      const { through, both, order } = turnstile(draw.next)
+      // The first fills the store; the second is the same store by another connection.
+      const store = await overD1(domainOf(program), program, mode, db)
+      const backends = [0, 1].map(lane =>
+        connectedD1(domainOf(program), program, mode, db, d1 => gated(d1, through(lane))),
+      )
+      const answers = await both(
+        sends.map(
+          ({ sent, name, operation }, lane) =>
+            () =>
+              backends[lane]!.send(sent, name, operation, revision),
+        ),
+      )
+      const left = await store.rows()
+      const got = JSON.stringify([answers, left])
+      // Or one says the row moved under it, and then all is as the other alone leaves it.
+      const moved = answers.findIndex(answer =>
+        JSON.stringify(answer).includes('"_tag":"Conflict"'),
+      )
+      if (moved >= 0 && !orders.includes(got)) {
+        const alone = await inOrder([1 - moved])
+        if (
+          JSON.stringify([alone!.answers[1 - moved], alone!.left]) ===
+          JSON.stringify([answers[1 - moved], left])
+        ) {
+          see('one moved under the other, and wrote nothing')
+          continue
+        }
+      }
+      see(
+        twice
+          ? 'twice'
+          : orders[0] === orders[1]
+            ? 'either order'
+            : got === orders[0]
+              ? 'first'
+              : 'second',
+      )
+      if (orders.includes(got)) continue
+      found.push(
+        `seed ${SEED} race ${tries}${twice ? ', one write sent twice' : ''}${mode.moves ? ', the writer moving the revision' : ''}${mode.ledger ? ', with a ledger' : ''}, turns ${order.join('')}\n  ${shown({ ...program, sends: [one, two] })}\n  got   ${got}\n  first ${orders[0]}\n  other ${orders[1]}`,
+      )
+    }
+    const file = process.env['SQL_TORTURE_REPORT']
+    if (file !== undefined)
+      appendFileSync(
+        file,
+        `${JSON.stringify({ file: `races of writers, ${binding}`, seed: SEED, ...Object.fromEntries(seen) })}\n`,
+      )
+    expect(
+      found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 5).join('\n')}`,
+    ).toBe('')
+    if (binding === 'D1') return
+    for (const kind of ['twice', 'first', 'second'])
+      expect(seen.get(kind) ?? 0, kind).toBeGreaterThan(races / 20)
+  },
+  600_000,
+)
