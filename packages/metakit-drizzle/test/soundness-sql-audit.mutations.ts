@@ -44,9 +44,9 @@ export default [
     name: 'H2: identKey skips ASCII case folding on SQLite',
     edits: [
       {
-        file: '../../metakit/src/sqlRender.ts',
-        find: "export const identKey = (name: string, dialect: SqlDialect): string =>\n  dialect === 'sqlite' ? foldAscii(name) : name",
-        replace: 'export const identKey = (name: string, _dialect: SqlDialect): string => name',
+        file: '../../metakit/src/sqlIdent.ts',
+        find: "  dialect === 'sqlite' ? foldAscii(name) : cutAsPostgres(name)",
+        replace: "  dialect === 'sqlite' ? name : cutAsPostgres(name)",
       },
     ],
     tests,

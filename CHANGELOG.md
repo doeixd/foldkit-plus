@@ -19,6 +19,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- SQL for Postgres refuses two columns whose names share their first 63 bytes, which Postgres holds as one. `Sql.toKeyedTable` gave a statement that failed in the database, and other statements read one column for both. Rebuild cached statements for SQL lowering 16.
 - `@doeixd/metakit`: a read that carries no Schema gives one answer wherever it is put. **Lifting such a read under a typed place could change the answer of a term, and make two unequal values compare equal.** `Path.of()` opens every `Option` inside what it reads and gives a set as its list; put under a place with a Schema (`Expr.lift`, `Path.compose`, `Transition.lift`) it stopped doing so. What changes:
   - A lifted read of this kind converts, as it does on its own.
   - Its hash changes, so an artifact, a proof or a lowering stored for a term that holds one is not found again. Every other read keeps its hash. An artifact written before is read as it was written, without the conversion: encode the term again.

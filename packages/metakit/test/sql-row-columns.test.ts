@@ -101,10 +101,31 @@ const clashing: Readonly<
     row: Schema.Struct({ ...common, q: Schema.Int, Q: Schema.Int }),
     on: ['sqlite'],
   },
+  'names that differ past the 63 bytes Postgres keeps': {
+    row: Schema.Struct({
+      ...common,
+      [`${'c'.repeat(63)}1`]: Schema.Int,
+      [`${'c'.repeat(63)}2`]: Schema.Int,
+    }),
+    on: ['postgres'],
+  },
+  'names of 40 characters that differ past byte 63': {
+    row: Schema.Struct({
+      ...common,
+      [`${'é'.repeat(39)}1`]: Schema.Int,
+      [`${'é'.repeat(39)}2`]: Schema.Int,
+    }),
+    on: ['postgres'],
+  },
 }
 
 /** Rows whose every place has a column of its own. */
 const honest: Readonly<Record<string, Row>> = {
+  'long names that differ in byte 63': Schema.Struct({
+    ...common,
+    [`${'c'.repeat(62)}1`]: Schema.Int,
+    [`${'c'.repeat(62)}2`]: Schema.Int,
+  }),
   'flat fields': Schema.Struct({ ...common, p_a: Schema.Int }),
   'one name under two structs': Schema.Struct({ ...common, p: A, q: A }),
   'one field of two variants': Schema.Struct({

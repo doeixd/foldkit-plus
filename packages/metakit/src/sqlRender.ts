@@ -11,6 +11,7 @@ import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
 import type { RelationRef } from './foldMade.js'
 import type { Relation } from './relation.js'
 import type { LowerUnsupportedError } from './passes/error.js'
+import { columnKey, identKey } from './sqlIdent.js'
 import {
   literal,
   postgresArrayType,
@@ -97,17 +98,6 @@ export const snapshotRelations = <R extends RelationName, T, K>(
           },
         ] as const
       })
-
-/** ASCII-fold A–Z to a–z, matching SQLite's identifier comparison (`sqlite3StrICmp`). */
-const foldAscii = (name: string): string => name.replace(/[A-Z]/g, ch => ch.toLowerCase())
-
-/** Dialect-aware identifier identity key: ASCII case-insensitive on SQLite, exact on Postgres. */
-export const identKey = (name: string, dialect: SqlDialect): string =>
-  dialect === 'sqlite' ? foldAscii(name) : name
-
-/** Whether two SQL identifiers name the same identifier under `dialect`. */
-export const sameIdent = (a: string, b: string, dialect: SqlDialect): boolean =>
-  identKey(a, dialect) === identKey(b, dialect)
 
 /**
  * Validate and quote a SQL identifier for `dialect`: refuses embedded NUL
@@ -237,7 +227,7 @@ export const onePathPerColumn = (
 ): ((column: string, path: string) => Result.Result<void, LowerUnsupportedError>) => {
   const paths = new Map<string, string>()
   return (column, path) => {
-    const key = identKey(column, dialect)
+    const key = columnKey(column, dialect)
     const prior = paths.get(key)
     if (prior !== undefined && prior !== path) {
       return unsupported(`paths "${prior}" and "${path}" both name the column ${column}`)

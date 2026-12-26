@@ -20,7 +20,8 @@ import { isInteger } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
 import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
-import { identKey, quoteIdentFor } from './sqlRender.js'
+import { columnKey } from './sqlIdent.js'
+import { quoteIdentFor } from './sqlRender.js'
 import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
 import { defaultColumn, renderer, type SqlFragment } from './sqlText.js'
 import type { NoSupplied, Refused, Transition } from './transition.js'
@@ -160,7 +161,7 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
     const quotedCol = quoteIdentFor(column.path.join('_'), dialect, 'column name')
     if (Result.isFailure(quotedCol)) return Result.fail(quotedCol.failure)
     const name = quotedCol.success
-    const colKey = identKey(name, dialect)
+    const colKey = columnKey(name, dialect)
     if (seenColumnKeys.has(colKey))
       return unsupported(`more than one row field maps to the column ${name}`)
     seenColumnKeys.add(colKey)

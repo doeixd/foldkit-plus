@@ -22,6 +22,7 @@ import {
   type SqlDialect,
   type SqlPiece,
 } from './sqlPieces.js'
+import { columnKey, sameIdent } from './sqlIdent.js'
 import { columnOfRows, fieldsOf, type RowSchema } from './sqlPresence.js'
 import {
   PARAMETER_LIMIT,
@@ -35,7 +36,6 @@ import {
   relatedSubquery,
   relationSql,
   relationTables,
-  sameIdent,
   selfAliases,
   type RelationName,
 } from './sqlRender.js'
@@ -385,7 +385,7 @@ export const rendering = <Table, Key, Ref, Out>(
                 const column = Result.getOrUndefined(table.at([field.name]))
                 return (
                   column !== undefined &&
-                  sameIdent(column.label, label, dialect) &&
+                  columnKey(column.label, dialect) === columnKey(label, dialect) &&
                   astOperandKind(field.type) === 'text'
                 )
               })
