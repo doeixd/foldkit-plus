@@ -274,6 +274,19 @@ test.concurrent('reaches a script a test starts as a process, and a copy a test 
   expect(status).toBe(0)
 }, 300_000)
 
+test.concurrent('reaches a source a test reads from the disk, and edits it once', async () => {
+  // Its replacement holds what it replaces, so a second edit of what was read would show in the sum.
+  const { status, output } = await mutate('disk', [
+    {
+      name: 'adds one more',
+      edits: [edit('a + b', 'a + b + 1')],
+      tests: ['scripts/test/fixture/disk.test.ts'],
+    },
+  ])
+  expect(output).toMatch(/adds one more: killed by the source read as text adds and 4 more/)
+  expect(status).toBe(0)
+}, 300_000)
+
 test.concurrent('sorts each mutation, and leaves the file as it was', async () => {
   const before = readFileSync(sum, 'utf8')
   const { status, output } = await mutate('sorted', [

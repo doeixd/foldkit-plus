@@ -144,5 +144,3 @@ export default [
     tests,
   },
 ]
-// `shape-guard.test.ts` reads source text from disk, which a mutation applied in memory does
-// not change: it was failed by hand by adding `readNumericCheck`'s import to `abstract/fields.ts`.

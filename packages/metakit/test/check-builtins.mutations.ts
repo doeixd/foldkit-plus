@@ -1,8 +1,6 @@
 /**
  * Rows 243 and 244: mutations of the source guard's own rules and of how it
- * finds the modules a step runs, each killed by `check-builtins.test.ts`. The
- * guard reads the modules' source from disk, which a mutation (applied in
- * memory to loaded modules) never changes, so its rules are what is mutated.
+ * finds the modules a step runs, each killed by `check-builtins.test.ts`.
  */
 const guard = './support/builtinGuard.ts'
 const tests = ['packages/metakit/test/check-builtins.test.ts']

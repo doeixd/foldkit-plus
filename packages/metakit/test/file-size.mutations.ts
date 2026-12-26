@@ -1,6 +1,6 @@
 /**
- * The size limit on `src`, broken in turn. The test reads the files from disk and
- * loads none of them, so each mutation edits the test's own rule:
+ * The size limit on `src`, broken in turn. Each mutation edits the test's own rule:
+ * a file grown past the limit would be a mutation of thousands of characters.
  *   `pnpm mutate packages/metakit/test/file-size.mutations.ts`
  */
 const own = 'packages/metakit/test/file-size.test.ts'

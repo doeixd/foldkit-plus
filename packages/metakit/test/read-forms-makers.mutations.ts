@@ -1,7 +1,6 @@
 /**
  * The read-form makers broken in turn (#896). A site given back a bare
- * `Path({ segments, ast })` is found by the seam map's detectors, which read
- * the source from disk, so no in-memory mutation reaches them; their own
+ * `Path({ segments, ast })` is found by the seam map's detectors, whose own
  * cases are in seams-map.test.ts.
  * `pnpm mutate packages/metakit/test/read-forms-makers.mutations.ts`.
  */
