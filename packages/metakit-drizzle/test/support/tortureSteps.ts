@@ -170,32 +170,6 @@ export const smallerStep = (step: Step): ReadonlyArray<Step> => [
   ),
 ]
 
-/**
- * Steps left out of the comparison, each the exact shape of a fault found here
- * and not repaired yet. Its smallest case is an `it.fails` in
- * `torture-steps.test.ts`: when that goes red, remove the entry.
- */
-export const openStepFaults: ReadonlyArray<{
-  readonly id: string
-  readonly is: (step: Step) => boolean
-}> = [
-  {
-    id: 'ST-2: null written to a required struct inside one written whole, whose every column takes null, is stored',
-    is: step => {
-      const holds = (value: Written): boolean =>
-        value.k === 'struct' &&
-        value.fields.some(([name, each], at) => {
-          const field = value.member.fields[at]![1]
-          return each.k === 'null'
-            ? field.label.startsWith('{') &&
-                field.places([name], false).every(({ nullable }) => nullable)
-            : holds(each)
-        })
-      return step.writes.some(({ value }) => holds(value))
-    },
-  },
-]
-
 export type StepTransition = ReturnType<typeof transitionOf>
 
 /** `step` as a transition of `table`'s row; throws where a builder refuses it. */

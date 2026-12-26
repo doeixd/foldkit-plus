@@ -50,7 +50,6 @@ import {
 } from './support/tortureRows.js'
 import {
   drawStep,
-  openStepFaults,
   heldBy,
   readColumns,
   shownStep,
@@ -218,11 +217,6 @@ describe.each(dialects)('%s', dialect => {
             unbuilt++
             continue
           }
-          const open = openStepFaults.find(({ is }) => is(step))
-          if (open !== undefined) {
-            drew.add(open.id)
-            continue
-          }
           const after = states.map(state => next(transition, state, input))
           for (const state of states) for (const form of formsOf(table, state)) forms.add(form)
           const answers = states.map(state => Transition.step(transition, state, input))
@@ -330,8 +324,7 @@ describe.each(dialects)('%s', dialect => {
     600_000,
   )
 
-  // Open fault ST-2, reported to the owner of packages/metakit/src/sqlStatements.ts.
-  it.fails('a null in a required struct of nullable fields is refused, as the step refuses it', async () => {
+  it('a null in a required struct of nullable fields is refused, as the step refuses it', async () => {
     const Inner = Schema.Struct({ x: Schema.NullOr(Schema.String) })
     const Outer = Schema.Struct({ inner: Inner, n: Schema.Int })
     const replace = Transition.make({
