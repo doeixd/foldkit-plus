@@ -4,7 +4,13 @@
  * sentences over rows in memory, which decides what each write must do. Used by
  * `torture-links.test.ts` and `torture-races.test.ts`.
  */
-import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  foreignKey,
+  integer as pgInteger,
+  pgTable,
+  text as pgText,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core'
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Logger, Schema, type Layer } from 'effect'
@@ -341,11 +347,20 @@ const domainOf = (plan: Plan) => {
   return { related, mutations: new Map(mutations as Any) as ReadonlyMap<string, Any> }
 }
 
-/** Each Entity's table, a link that must point somewhere held in a column that takes no null. */
-const tablesOf = (plan: Plan, dialect: 'sqlite' | 'postgres'): Any => {
+type Keyed = Edge & { readonly policy: Exclude<Policy, 'none'> }
+const keysOf = ({ edges }: Plan) => edges.filter((edge): edge is Keyed => edge.policy !== 'none')
+
+/** What a foreign key on a link says of a delete, for each thing a relation may declare; a link that declares nothing has none. */
+const onDelete = { cascade: 'cascade', restrict: 'restrict', setNull: 'set null' } as const
+
+/**
+ * Each Entity's table, a link that must point somewhere held in a column that
+ * takes no null; `keyed`, with the foreign key of each link that declares what a delete does.
+ */
+const tablesOf = (plan: Plan, dialect: 'sqlite' | 'postgres', keyed: boolean): Any => {
   const needed = (from: Name, link: Link) =>
     plan.edges.some(edge => edge.from === from && edge.link === link && !edge.optional)
-  return Object.fromEntries(
+  const tables: Any = Object.fromEntries(
     names.map(name => {
       const lite = (link: Link) => (needed(name, link) ? text(link).notNull() : text(link))
       const pg = (link: Link) => (needed(name, link) ? pgText(link).notNull() : pgText(link))
@@ -358,19 +373,34 @@ const tablesOf = (plan: Plan, dialect: 'sqlite' | 'postgres'): Any => {
               l0: lite('l0'),
               l1: lite('l1'),
             })
-          : pgTable(name, {
-              id: pgText('id').primaryKey(),
-              n: pgInteger('n').notNull(),
-              l0: pg('l0'),
-              l1: pg('l1'),
-            }),
+          : pgTable(
+              name,
+              {
+                id: pgText('id').primaryKey(),
+                n: pgInteger('n').notNull(),
+                l0: pg('l0'),
+                l1: pg('l1'),
+              },
+              table =>
+                (keyed ? keysOf(plan) : [])
+                  .filter(({ from }) => from === name)
+                  .map(({ link, to, policy }) =>
+                    foreignKey({
+                      columns: [table[link]],
+                      foreignColumns: [tables[to].id as AnyPgColumn],
+                    }).onDelete(onDelete[policy]),
+                  ),
+            ),
       ]
     }),
   )
+  return tables
 }
 
 export interface Store {
   readonly dialect: 'sqlite' | 'postgres'
+  /** On Postgres, what holds a link: a database that runs serializable, or the foreign keys (README). */
+  readonly holds?: 'serializable' | 'foreign keys'
   readonly layer: Layer.Layer<DrizzleDatabase>
   readonly exec: (statements: ReadonlyArray<string>) => Promise<void>
   readonly all: (statement: string) => Promise<ReadonlyArray<Any>>
@@ -470,9 +500,10 @@ export interface Reply {
 }
 
 /** The plan's domain served over `store`, whose tables hold `rows`; `send` answers with what was said and left. */
-export const serve = async (store: Store, name: string, plan: Plan, rows: Rows) => {
+export const serve = async (store: Store, plan: Plan, rows: Rows) => {
   const { related, mutations } = domainOf(plan)
-  const tables = tablesOf(plan, store.dialect)
+  const keyed = store.holds === 'foreign keys'
+  const tables = tablesOf(plan, store.dialect, keyed)
   const Db: Any = bind(
     related,
     Object.fromEntries(
@@ -498,7 +529,7 @@ export const serve = async (store: Store, name: string, plan: Plan, rows: Rows) 
     try {
       const through = writer(
         Db[key.split(' ')[1]!],
-        name === 'Postgres' ? { isolation: 'serializable' } : {},
+        store.holds === 'serializable' ? { isolation: 'serializable' } : {},
       )
       served.set(key, RemoteServer.write(mutation, through as Any))
     } catch (error) {
@@ -512,16 +543,20 @@ export const serve = async (store: Store, name: string, plan: Plan, rows: Rows) 
     }),
     undefined,
   )
-  await store.exec(
-    names.flatMap(each => [
-      `DROP TABLE IF EXISTS "${each}"`,
+  await store.exec([
+    ...names.flatMap(each => [
+      `DROP TABLE IF EXISTS "${each}"${store.dialect === 'postgres' ? ' CASCADE' : ''}`,
       `CREATE TABLE "${each}" (id text primary key, n integer not null, l0 text, l1 text)`,
       ...rows[each].map(
         ({ id, n, l0, l1 }) =>
           `INSERT INTO "${each}" VALUES ('${id}', ${n}, ${text_(l0)}, ${text_(l1)})`,
       ),
     ]),
-  )
+    ...(keyed ? keysOf(plan) : []).map(
+      ({ from, link, to, policy }) =>
+        `ALTER TABLE "${from}" ADD FOREIGN KEY ("${link}") REFERENCES "${to}" (id) ON DELETE ${onDelete[policy]}`,
+    ),
+  ])
   let turn = 0
   return {
     refused,

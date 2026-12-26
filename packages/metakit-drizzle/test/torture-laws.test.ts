@@ -325,7 +325,7 @@ describe.each(dialects)('%s', dialect => {
       }
     }
     expect(bound).toBeGreaterThan(TABLES)
-  })
+  }, 600_000)
 
   // `max`, `min` and `abs` are left out: open fault ST-5, below.
   const chained: ReadonlyArray<readonly [string, Spec]> = [

@@ -7,9 +7,12 @@
  *
  * On D1 each statement, or batch of them, waits to be let through, and a seed
  * says whose goes next, so an interleaving is drawn and comes back with its
- * seed. Most run on `support/liteD1.ts`, a few on Miniflare. On Postgres the two run on connections of their own, at the server's
- * mercy, and one of them may fail to serialize, with nothing written; that runs where
- * `FOLDKIT_LOCALE_PG` names a server, since PGlite has one connection.
+ * seed. Most run on `support/liteD1.ts`, a few on Miniflare. On Postgres the
+ * two run on connections of their own, at the server's mercy, in each of the two
+ * ways the README gives to hold a link: a database that runs serializable, and
+ * foreign keys at read committed. One of the two may fail there, with nothing
+ * written. That runs where `FOLDKIT_LOCALE_PG` names a server, as CI does;
+ * on PGlite, with one connection, the two meet only between their transactions.
  *
  * `SQL_TORTURE_SEED=<n|random> SQL_TORTURE_TIMES=<n>` runs other and more
  * pairs. Broken in turn:
@@ -18,9 +21,11 @@
 import { postgres } from '../src/pg.js'
 import { appendFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { drizzle } from 'drizzle-orm/node-postgres'
+import { drizzle as drizzleLite } from 'drizzle-orm/pglite'
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Layer, Logger, Schema } from 'effect'
 import { Entity, Write } from 'foldkit-entity'
@@ -139,11 +144,11 @@ const race = async (
         plan,
         rows,
         pair,
-        name === 'Postgres' ? ['moved', 'failed'] : ['moved'],
+        store.dialect === 'postgres' ? ['moved', 'failed'] : ['moved'],
       )
       // Most pairs should meet: keep those whose order shows, and one in twenty of the rest.
       if (orders[0] === orders[1] && draw.next() < 0.95) continue
-      const served = await serve(store, name, plan, rows)
+      const served = await serve(store, plan, rows)
       if (!pair.every(served.takes)) continue
       raced++
       const { both, layers, order } = sending(draw.next)
@@ -212,35 +217,90 @@ describe('D1, each round trip let through in a drawn order', () => {
 })
 
 const pg = process.env['FOLDKIT_LOCALE_PG']
-describe.skipIf(pg === undefined)('Postgres, each on a connection of its own', () => {
-  const db = drizzle(pg ?? 'postgres://unnamed')
-  afterAll(async () => {
-    for (const each of names) await db.execute(sql.raw(`DROP TABLE IF EXISTS "${each}"`))
-    await db.$client.end()
-  })
+/** `url`, each connection running its transactions at `level`. */
+const at = (url: string, level: string) => {
+  const named = new URL(url)
+  named.searchParams.set('options', `-c default_transaction_isolation=${level.replace(' ', '\\ ')}`)
+  return named.toString()
+}
+/** What holds a link on Postgres (README), and the level each is walked at. */
+const holding = [
+  ['serializable', 'serializable'],
+  ['foreign keys', 'read committed'],
+] as const
+type Postgres = Pick<Store, 'layer' | 'exec' | 'all'>
 
-  it('two writes at once end as one order of them does', async () => {
-    const layer = databaseLayer(db)
-    await race(
-      'Postgres',
-      DOMAINS / 4,
-      {
-        dialect: 'postgres',
-        layer,
-        exec: async statements => {
-          for (const each of statements) await db.execute(sql.raw(each))
+const racePostgres = async (
+  { layer, exec, all }: Postgres,
+  holds: (typeof holding)[number][0],
+  domains: number,
+) =>
+  race(
+    `Postgres, held by ${holds}`,
+    domains,
+    { dialect: 'postgres', holds, layer, exec, all, failing: () => [[], []] },
+    () => ({
+      both: lanes => Promise.all(lanes.map(start => start())),
+      layers: [layer, layer],
+      order: [],
+    }),
+  )
+
+describe('Postgres on one connection, where two writes meet only between their transactions', () => {
+  let pglite: PGlite
+  beforeAll(async () => {
+    pglite = await PGlite.create()
+  }, 60_000)
+  afterAll(() => pglite.close())
+
+  it.each(holding)(
+    'held by %s: two writes end as one order of them does',
+    async holds => {
+      await racePostgres(
+        {
+          layer: databaseLayer(drizzleLite({ client: pglite })),
+          exec: async statements => {
+            for (const each of statements) await pglite.exec(each)
+          },
+          all: async statement => (await pglite.query(statement)).rows,
         },
-        all: async statement => (await db.execute<Any>(sql.raw(statement))).rows,
-        failing: () => [[], []],
-      },
-      () => ({
-        both: lanes => Promise.all(lanes.map(start => start())),
-        layers: [layer, layer],
-        order: [],
-      }),
-    )
-  }, 600_000)
+        holds,
+        DOMAINS / 6,
+      )
+    },
+    600_000,
+  )
 })
+
+describe.skipIf(pg === undefined).each(holding)(
+  'Postgres, each on a connection of its own, held by %s at %s',
+  (holds, level) => {
+    const db = drizzle(at(pg ?? 'postgres://unnamed', level))
+    const all = async (statement: string) => (await db.execute<Any>(sql.raw(statement))).rows
+    afterAll(async () => {
+      for (const each of names) await db.execute(sql.raw(`DROP TABLE IF EXISTS "${each}" CASCADE`))
+      await db.$client.end()
+    })
+
+    it('two writes at once end as one order of them does', async () => {
+      // The writer is told what holds a link, and does not ask: told wrongly, it leaves orphans.
+      expect(await all('SHOW transaction_isolation')).toEqual([{ transaction_isolation: level }])
+      const counts = await racePostgres(
+        {
+          layer: databaseLayer(db),
+          exec: async statements => {
+            for (const each of statements) await db.execute(sql.raw(each))
+          },
+          all,
+        },
+        holds,
+        DOMAINS,
+      )
+      // Some pairs met: one of the two gave way.
+      expect(counts['one moved under the other, and wrote nothing'] ?? 0).toBeGreaterThan(0)
+    }, 600_000)
+  },
+)
 
 /**
  * A field whose rule SQL does not state is judged in memory over the row read,

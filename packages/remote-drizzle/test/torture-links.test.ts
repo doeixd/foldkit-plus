@@ -101,6 +101,8 @@ const stores: ReadonlyArray<readonly [string, () => Promise<Store>]> = [
     'Postgres',
     async () => ({
       dialect: 'postgres',
+      // PGlite has one connection, so its transactions do run one after the other.
+      holds: 'serializable',
       layer: databaseLayer(drizzlePg({ client: pglite })),
       exec: async statements => {
         for (const each of statements) await pglite.exec(each)
@@ -166,13 +168,13 @@ describe.each(stores)('%s', (name, open) => {
   it('a row that restricts itself stays', async () => {
     const plan = selfLink('restrict')
     const rows = { ...none, Aa: [row('x0', 'x0')] }
-    const served = await serve(await open(), name, plan, rows)
+    const served = await serve(await open(), plan, rows)
     const reply = await sendOne(served, remove('x0'))
     expect(agrees(Model(plan)(rows, remove('x0')), rows, reply), reply.said).toBe(true)
   })
 
   it.each(small)('$title', async ({ plan, rows, sent }) => {
-    const served = await serve(await open(), name, plan, rows)
+    const served = await serve(await open(), plan, rows)
     const want = Model(plan)(rows, sent)
     const reply = await sendOne(served, sent)
     expect(reply).toEqual({
@@ -204,7 +206,7 @@ describe.each(stores)('%s', (name, open) => {
           if (made.tag === 'done') rows = made.rows
         }
       }
-      const served = await serve(store, name, plan, rows)
+      const served = await serve(store, plan, rows)
       for (const why of served.refused)
         count(`not served: ${why.replace(/"[^"]*"|\b(Aa|Bb|Cc|Dd|l0|l1)\b/g, '…').slice(0, 130)}`)
       for (let turn = 0; turn < LENGTH; turn++) {
