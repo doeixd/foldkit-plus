@@ -5,6 +5,7 @@
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
 import { literalKey, termKey } from '../nodeKey.js'
+import { unheld } from '../nodeText.js'
 import { type Authentic, isPathMember, made, pathMemberName } from '../made.js'
 import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
@@ -193,6 +194,10 @@ export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideD
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
   isExpr(input) ? input.node : literal(input)
+
+/** The node of a value to be written, a table in it as its rows. The caller's value is read once: the literal is made of the copy. */
+export const writtenNode = (value: ExprInput<never, unknown>): Node.Node =>
+  toNode(unheld(value, undefined, 'literal'))
 
 /**
  * `input` as an expression. A builder that writes an argument at two places of

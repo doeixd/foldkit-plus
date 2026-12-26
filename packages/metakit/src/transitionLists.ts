@@ -16,12 +16,20 @@ import {
   within,
   type Each,
 } from './ops/arr.js'
-import { withCall, writtenNode, type PositionFor, type ValueAt } from './ops/arrIndex.js'
+import { withCall, type PositionFor, type ValueAt } from './ops/arrIndex.js'
 import { keyDeclarationOfNode, type KeyedBy } from './ops/arrKeyed.js'
 import type { SelectedKey, Selection, StructuredKey } from './keySelection.js'
 import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
-import { claimsTerm, isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
+import {
+  claimsTerm,
+  isExpr,
+  toNode,
+  wrap,
+  writtenNode,
+  type ExprInput,
+  type NoInferEach,
+} from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'

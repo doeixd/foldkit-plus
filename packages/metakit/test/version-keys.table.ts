@@ -668,6 +668,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
       },
+      {
+        version: '57',
+        hash: '40427bc034a8768ad9a6baf1319c6354afc6a9737af2cd8f125366230b05d8bf',
+        unchanged:
+          'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
+      },
     ],
   },
   {
@@ -2087,6 +2093,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b6e6e6015a2b623c5f1d75310375af3551cdc901c1991bd34a0e44bcb3d8f553',
         unchanged:
           'A source of facts asks who made the node it is given where it takes it, and the state it builds no longer asks. Every node the prover gives is one this copy made.',
+      },
+      {
+        version: '+prove@32 1',
+        hash: '535319d51fee103cc05e52ebdc4f976c7ad910887b3dee0bcfb7c88480e3bd3f',
+        unchanged:
+          'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
       },
     ],
   },
@@ -3959,6 +3971,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The passes ask the checker of nodes this copy made, which a source of facts now asks about where it takes them. Nothing they are answered changes.',
       },
+      {
+        version: '2,2 2 21',
+        hash: '5dcb0615efbdbf5c07bbd5a7e1162c64379090d9de54bf51728003a9d6f504af',
+        unchanged:
+          'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
+      },
     ],
   },
   {
@@ -5294,6 +5312,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2f8bffa618f26e810b14f4de3dc6988b4a84bbb99d950301b5344cc7abbc4e26',
         unchanged:
           'a literal is made of a copy with the same own properties as the value given, so a value that holds still gives the same literal, term and hash; only one that answers otherwise when read again is told apart',
+      },
+      {
+        version: '2',
+        hash: '2b4a2a385e1b7a7f8f75cb53d3d303295214b1bc88b6dbe1cb85c21d0e16f012',
+        unchanged:
+          'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
       },
     ],
   },

@@ -7,7 +7,6 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { unheld } from '../nodeText.js'
 import { editTable } from '../pathStore.js'
 import {
   isList,
@@ -26,6 +25,7 @@ import {
   termOf,
   toNode,
   wrapOver,
+  writtenNode,
   type EnvOfInput,
   type ExprInput,
   type NoInferEach,
@@ -282,10 +282,6 @@ export const at: {
     return call(atOp, [term, index])
   },
 )
-
-/** The node of a value to be written, a table in it as its rows. The caller's value is read once: the literal is made of the copy. */
-export const writtenNode = (value: ExprInput<never, unknown>): Node.Node =>
-  toNode(unheld(value, undefined, 'literal'))
 
 /**
  * The call `arr.with(list, index, value)`, built by `name`. Throws where
