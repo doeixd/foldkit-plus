@@ -170,6 +170,26 @@ const upTo = Mutation.write(
     when: ({ row, input }) => Expr.lte(row.qty, input.at),
   }),
 )
+const spareOver = Mutation.write(
+  'SpareOver',
+  Write.update(
+    Entity.input(
+      Item,
+      Schema.Struct({
+        ...keyed,
+        qty: Schema.Int,
+        a: Schema.NullOr(Schema.Finite),
+        b: Schema.NullOr(Schema.Finite),
+      }),
+      { a: Entity.unmapped, b: Entity.unmapped },
+    ),
+    {
+      id: 'id',
+      expect: 'revision',
+      when: ({ row, input }) => Expr.gt(row.weight, Expr.add(input.a, input.b)),
+    },
+  ),
+)
 const exactly = Mutation.write(
   'Exactly',
   Write.update(asked, {
@@ -314,6 +334,12 @@ const cases: ReadonlyArray<Case> = [
     input: { price: 1e21 },
     answers: 'Success',
     leaves: { price: 1e21 },
+  },
+  {
+    says: 'a precondition over the sum of two nulls',
+    mutation: spareOver,
+    input: { qty: 5, a: null, b: null },
+    answers: 'Unmet',
   },
   {
     says: 'a null set where a rule asks whether it is one',

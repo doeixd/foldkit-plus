@@ -1257,10 +1257,13 @@ it expects one; a row already gone is gone.
 deleted one through a relation declared `Relation.one(Post, { onDelete:
 'cascade' })` is removed too, and so on from it (a reply's replies, the likes
 of each), by the writer itself in the transaction that deletes, or on D1 in
-the same `batch`: first what each removal will take, then the rest, leaves
-first, each only while the row named is still there and holds its revision,
-`when` and guard, then the row itself, so a delete that missed removes
-nothing. It holds on a store without foreign keys (sql.js, a
+the same `batch`. What each removal will take is read first. Then the delete is
+judged once, over the rows as they were: the row named is there and holds its
+revision, `when` and guard. Then the rest go, leaves first, and the row itself. A
+delete that missed is undone whole, on D1 by failing its batch. Rows that point at
+each other in a circle, or at themselves, each go once and are named once. A
+delete is answered as done only where the store reports removing the rows it read:
+if a row was linked meanwhile, or a trigger kept one, it is undone and refused. It holds on a store without foreign keys (sql.js, a
 connection without `pragma foreign_keys = on`). The writer answers what it
 removed that the principal may see (`visible`) as `DeleteOutcome.Deleted({
 cascaded })`, which `RemoteServer.write` names as deleted, re-reading what each
@@ -1289,8 +1292,10 @@ where the writer is made: restrict the root, or cascade those pointers too.
 **A delete clears the links the domain says point nowhere after.** A row
 pointing at the deleted one through `Relation.one(Folder, { optional: true,
 onDelete: 'setNull' })` stays, with its link set to null, in the transaction
-(or D1 batch) that deletes, and only while the row named is still there and
-holds what the delete asks, so a delete that missed clears nothing. The
+(or D1 batch) that deletes, once the delete is judged, so a delete that missed
+clears nothing, and a `when` that reads such a link reads it as it was. A row
+the same delete removes, the row named among them, is not cleared or held to the
+rules of a clear. The
 writer answers the cleared rows the principal could see before the clear
 (their `visible` may read the link) as `DeleteOutcome.Deleted({ cleared })`, and `RemoteServer.write` reads them
 again for the answer, so a page holding one sees its link gone. `delete`
@@ -1333,14 +1338,12 @@ reads the row the delete removes, so one of the two is refused.
 
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's
-`GuardServer.writer` hands them over), and judges it in the statement that
-deletes the row named, over every row the cascade would take through a
+`GuardServer.writer` hands them over), and judges it before anything is
+written, over every row the cascade would take through a
 relation that holds rows to their own rule (`authorizedBy: 'child'`, the
 default): `not exists` a row that does not hold it. A rule unknown for a row
 (a null it compares) refuses it. Refused, the row stays, so nothing after it
-goes, and the writer fails `Forbidden`, naming the Entity, never the row; on
-D1 the same statement sits in the same batch, so the decision is read before
-anything is written. A row reached only through `authorizedBy: 'parent'` is
+goes, and the writer fails `Forbidden`, naming the Entity, never the row. A row reached only through `authorizedBy: 'parent'` is
 not judged, and a requirement for an Entity the delete takes nothing of under
 its own rule is refused as its caller's mistake. A writer given none judges
 nothing: without a guard there is no rule.

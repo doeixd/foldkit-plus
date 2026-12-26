@@ -663,6 +663,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-drizzle`: a delete that takes rows with it or clears links is judged once and lands whole.
+  - **A delete whose cascade came back to the row named was answered as done and deleted nothing** on SQLite and Postgres. On D1 the rows went and the answer named only one. A row that points at itself, or a circle of them, now goes, each row once and each named.
+  - **On D1 a refused delete could leave links cleared.** Its `when`, `requires` or cascade rules were judged again after the first links were cleared. They are now judged once, before anything is written, and a miss undoes the batch. The same fault refused deletes that should have landed on every store.
+  - A delete the store passes over (a trigger that ignores it) is refused. It was answered as done.
+  - A row the delete removes is no longer held to the rules of a cleared link.
 - `foldkit-remote-drizzle`: a declared write answers from SQL what the memory writer answers.
   - **An `increment` or `decrement` past ±(2^53 − 1) was stored, and a computed sum past it was stored as null in a field that may be null.** Both are now refused, and nothing is written.
   - A number that is not an integer can meet an integer field: in an invariant, a `becomes`, a `when`, an `Expr.in` list or any query. Setting `weight` to 2.5 under `qty <= weight` answered "Internal error" every time.

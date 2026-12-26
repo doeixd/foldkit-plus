@@ -71,8 +71,8 @@ export default [
   edit(
     'a delete whose precondition is refused is answered as unmet',
     server,
-    'Option.isSome(judged) && (yield* meets(when, judged.value))',
-    'Option.isSome(judged)',
+    'if (yield* meets(when, judged.value))',
+    'if (false)',
   ),
   edit(
     'a delete the statement cannot say is a failure before the row is asked',

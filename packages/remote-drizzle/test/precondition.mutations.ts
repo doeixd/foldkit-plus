@@ -55,8 +55,8 @@ export default [
   edit(
     'a delete’s miss is not read back when only the precondition could explain it',
     drizzle,
-    'Option.isNone(expect) &&\n          Option.isNone(when) &&\n          requires === undefined &&',
-    'Option.isNone(expect) &&\n          requires === undefined &&',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || Option.isSome(when)) return DeleteOutcome.Absent()',
   ),
   edit(
     'an unmet delete reads as moved',

@@ -11,13 +11,6 @@ const guard = '../../guard/src/serverMembers.ts'
 const entity = '../../entity/src/relationMembers.ts'
 const client = '../../remote/src/mutation.ts'
 const lawTests = [...writerTests, ...guardTests]
-const selectCleared = `        ...clearing.map(({ edge, visible }) =>
-          db
-            .select({ id: idColumn(edge.owner), seen: seenFlag(visible) })
-            .from(edge.owner.table)
-            .where(sql\`\${edge.column} = \${id}\`),
-        ),
-`
 const edit = (
   name: string,
   file: string,
@@ -30,14 +23,14 @@ export default [
   edit(
     'no link is cleared',
     index,
-    '.where(sql`${edge.column} = ${id} and ${taken}`)',
-    '.where(sql`false`)',
+    '.set({ [clearedKey(edge)]: null })\n            .where(clearedBy([edge], id))',
+    '.set({ [clearedKey(edge)]: null })\n            .where(sql`false`)',
   ),
   edit(
     'a link is cleared though the delete misses',
     index,
-    '.where(sql`${edge.column} = ${id} and ${taken}`)',
-    '.where(sql`${edge.column} = ${id}`)',
+    'sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`',
+    'sql`1 = 1`',
   ),
   edit(
     'a cleared row hidden from its asker is named',
@@ -45,30 +38,6 @@ export default [
     '.select({ id: idColumn(edge.owner), seen: seenFlag(visible) })',
     '.select({ id: idColumn(edge.owner), seen: seenFlag(undefined) })',
   ),
-  {
-    // The old order: each cleared row judged once its link is cleared (every
-    // doc here starts in a folder, so the null links are the cleared ones).
-    name: 'a cleared row is judged visible after its link is cleared',
-    edits: [
-      { file: index, find: selectCleared, replace: '' },
-      {
-        file: index,
-        find: '        // Each row the cascade takes is judged before anything is removed: one',
-        replace: `${selectCleared.replace('${edge.column} = ${id}', '${edge.column} is null')}        // Each row the cascade takes is judged before anything is removed: one`,
-      },
-      {
-        file: index,
-        find: '(results[seen.length + at] ?? [])\n            .filter',
-        replace: '(results[seen.length + clearing.length + at] ?? [])\n            .filter',
-      },
-      {
-        file: index,
-        find: 'return (results[seen.length + clearing.length + at] ?? [])',
-        replace: 'return (results[seen.length + at] ?? [])',
-      },
-    ],
-    tests: writerTests,
-  },
   edit(
     'a cleared row is not held to its rule',
     index,
@@ -78,8 +47,8 @@ export default [
   edit(
     'a rule unknown for a cleared row lets it through',
     index,
-    'where (${pointing}) and (${rule}) is not true',
-    'where (${pointing}) and (${rule}) = false',
+    'where ${clearedBy(edges, id)} and (${rule}) is not true',
+    'where ${clearedBy(edges, id)} and (${rule}) = false',
   ),
   edit(
     'a delete with only clears runs one statement',
@@ -102,8 +71,8 @@ export default [
   edit(
     'an invariant unknown for a cleared row lets it through',
     index,
-    'where ${edge.column} = ${id} and (${holds}) is not true',
-    'where ${edge.column} = ${id} and (${holds}) = false',
+    'where ${clearedBy([edge], id)} and (${holds}) is not true',
+    'where ${clearedBy([edge], id)} and (${holds}) = false',
   ),
   edit(
     'a clear that breaks an invariant is answered as moved',
@@ -114,8 +83,8 @@ export default [
   edit(
     'a refused clear is answered as absent',
     index,
-    'restricted.length === 0 &&\n          breaking.length === 0',
-    'restricted.length === 0',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || breaking.length > 0) return DeleteOutcome.Absent()',
   ),
   edit('bind clears nothing', bind, '      clears,\n', '      clears: [],\n'),
   edit(

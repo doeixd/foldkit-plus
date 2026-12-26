@@ -36,8 +36,8 @@ export default [
   edit(
     'a restricted miss reads as gone',
     index,
-    'refusing.length === 0 &&\n          restricted.length === 0',
-    'refusing.length === 0',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || restricted.length > 0) return DeleteOutcome.Absent()',
   ),
   edit('bind restricts nothing', bind, '      restricts,\n', '      restricts: [],\n'),
   edit(
