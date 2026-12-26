@@ -306,6 +306,8 @@ export type Place =
   | { readonly kind: 'keyed'; readonly row: Place }
   | { readonly kind: 'struct'; readonly fields: Readonly<Record<string, StructFieldPlace>> }
   | { readonly kind: 'record'; readonly value: Place }
+  /** A place whose Schema says nothing of what it holds: `Unknown`. */
+  | { readonly kind: 'unknown' }
   | { readonly kind: 'union'; readonly members: ReadonlyArray<UnionMemberPlace> }
 
 export const Place = {
@@ -321,12 +323,104 @@ export const Place = {
     fields,
   }),
   record: (value: Place): Place => ({ kind: 'record', value }),
+  unknown: (): Place => ({ kind: 'unknown' }),
   union: (members: ReadonlyArray<UnionMemberPlace>): Place => ({ kind: 'union', members }),
 } as const
 
 export type OracleResult =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly reason: 'ambiguous' | 'unsupported' }
+
+/**
+ * Whether `place` can hold `stored`, whatever its Schema's check says, at every
+ * depth. A dictionary's and a struct's check takes any object, and neither
+ * reads a list or a set; nor is an Option a dictionary.
+ */
+const mayHold = (stored: unknown, place: Place): boolean => {
+  switch (place.kind) {
+    case 'union':
+      return place.members.some(member => member.admits(stored) && mayHold(stored, member.place))
+    case 'option':
+      return !Option.isOption(stored) || Option.isNone(stored) || mayHold(stored.value, place.inner)
+    case 'set':
+      return !(stored instanceof Set) || [...stored].every(item => mayHold(item, place.element))
+    case 'array':
+      return logicalListOf(stored)?.every(item => mayHold(item, place.element)) ?? true
+    case 'keyed':
+      return logicalListOf(stored)?.every(row => mayHold(row, place.row)) ?? true
+    case 'record':
+      return (
+        isPlainRecord(stored) && Object.keys(stored).every(key => mayHold(stored[key], place.value))
+      )
+    case 'struct':
+      return Option.isOption(stored)
+        ? true
+        : isPlainRecord(stored) &&
+            Object.entries(place.fields).every(
+              ([key, field]) => stored[key] === undefined || mayHold(stored[key], field.place),
+            )
+    default:
+      return true
+  }
+}
+
+/**
+ * Whether `place` declares everything `stored` holds, at every depth. A key no
+ * field names is undeclared, a list or a set is declared by a list or a set
+ * alone (an empty one too), and a dictionary declares each key it admits.
+ */
+const declaresAll = (stored: unknown, place: Place): boolean => {
+  switch (place.kind) {
+    case 'scalar':
+    case 'text':
+    case 'literal':
+      return true
+    case 'option':
+      return !Option.isOption(stored) || Option.isNone(stored)
+        ? Option.isOption(stored)
+        : declaresAll(stored.value, place.inner)
+    case 'set':
+      return (
+        (stored instanceof Set || HashSet.isHashSet(stored)) &&
+        [...stored].every(item => declaresAll(item, place.element))
+      )
+    case 'array':
+      return logicalListOf(stored)?.every(item => declaresAll(item, place.element)) ?? false
+    case 'keyed':
+      return logicalListOf(stored)?.every(row => declaresAll(row, place.row)) ?? false
+    case 'struct':
+      // An Option has the keys of a struct tagged Some, so beside one neither is the better.
+      return (
+        (isPlainRecord(stored) || Option.isOption(stored)) &&
+        Object.keys(stored).every(key => {
+          const field = Object.hasOwn(place.fields, key) ? place.fields[key] : undefined
+          if (field === undefined) return false
+          const held: unknown = Reflect.get(stored, key)
+          return held === undefined || declaresAll(held, field.place)
+        })
+      )
+    case 'record':
+      return (
+        isPlainRecord(stored) &&
+        Object.keys(stored).every(key => declaresAll(stored[key], place.value))
+      )
+    case 'unknown':
+      return typeof stored !== 'object' || stored === null
+    case 'union':
+      return place.members.some(
+        member => member.admits(stored) && declaresAll(stored, member.place),
+      )
+  }
+}
+
+/** What `stored` holds where no Schema says: each form is read by what it is. */
+const undeclaredPlace = (stored: unknown): Place => {
+  const unknown = Place.unknown()
+  if (Option.isOption(stored)) return Place.option(unknown)
+  if (stored instanceof Set || HashSet.isHashSet(stored)) return Place.set(unknown)
+  if (logicalListOf(stored) !== undefined) return Place.array(unknown)
+  return isPlainRecord(stored) ? Place.record(unknown) : Place.scalar()
+}
 
 /**
  * Computes the expected logical value of `stored` at its declared `place`,
@@ -337,8 +431,11 @@ export type OracleResult =
  *   intended plain `{ _tag: 'Some', value }` records distinct from `Option`s;
  * - keyed lists walk and convert every row;
  * - strings and record keys replace lone surrogates with U+FFFD;
- * - unions require every admitting member to yield the same logical value,
- *   returning `{ ok: false, reason: 'ambiguous' }` when two disagree.
+ * - of a union's members that admit the value (a dictionary admits a set and
+ *   cannot hold one, so it is no candidate for it), those that declare everything
+ *   it holds go before those that admit it with more than they declare; the
+ *   ones left must yield the same logical value, and two that disagree give
+ *   `{ ok: false, reason: 'ambiguous' }`.
  */
 export const expectedLogical = (stored: unknown, place: Place): OracleResult => {
   switch (place.kind) {
@@ -448,8 +545,17 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       }
       return { ok: true, value: out }
     }
+    case 'unknown':
+      // The one place whose Schema takes undefined itself.
+      return stored === undefined
+        ? { ok: true, value: null }
+        : expectedLogical(stored, undeclaredPlace(stored))
     case 'union': {
-      const admitted = place.members.filter(member => member.admits(stored))
+      const taking = place.members.filter(
+        member => member.admits(stored) && mayHold(stored, member.place),
+      )
+      const declaring = taking.filter(member => declaresAll(stored, member.place))
+      const admitted = declaring.length > 0 ? declaring : taking
       if (admitted.length === 0) return { ok: false, reason: 'unsupported' }
       let chosen: unknown
       let hasChosen = false
