@@ -753,6 +753,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit/prove`: `Prove.transition` proves a promise about a value the step writes, as that a counter set to `n + 1` is more than it was, and refutes one that is untrue. It answered `Unknown`: the only counterexample found was a state where `n + 1` is past the largest number kept exactly, and there the step is refused and leaves no state. Prover 33.
 - `foldkit-remote-drizzle`: an update that missed is no longer told that its precondition does not hold where it does. Why a write missed is read after it missed, and another write may have moved the row between the two: where the row read explains nothing, the update is judged again, up to eight times, and lands or is answered for the row it then meets. One that never settles is a `Conflict`.
 - `@doeixd/metakit/abstract`: a source of facts (`Abstract.facts`) refuses a literal that another installed copy of the package made, as it refused every other term of one. `decide` answered it, and the refusal says that a second copy may be the cause.
 - `@doeixd/metakit`: `Prove.fn` proves again what a function promises of a list, a set or an `Option` it computes and declares no `returns` for, as that `Sets.difference(roles, denied)` holds nothing denied. It answered `Unknown`, with the untrue reason that a rule read the result in a form its Schema does not declare.

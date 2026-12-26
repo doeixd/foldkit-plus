@@ -14,12 +14,7 @@ import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
 import { run as runMigration } from '../migrationRun.js'
-import {
-  MigrationRefused,
-  MigrationWhy,
-  type Migration,
-  type ReversibleMigration,
-} from '../migrationTypes.js'
+import { MigrationRefused, type Migration, type ReversibleMigration } from '../migrationTypes.js'
 import * as Node from '../node.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { isOp } from '../ops/eq.js'
@@ -31,6 +26,7 @@ import { withoutSlice } from '../readPlan.js'
 import { keyedListOf, setListOf } from '../pathSchema.js'
 import type { ProveOptions } from '../prove.js'
 import { isRedactedLeafAst } from '../redactedFlow.js'
+import { breaksClaim } from '../refusalClaims.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Verdict from '../verdict.js'
 import { classFields, mapOf, representationOf } from '../wholeCheckForms.js'
@@ -40,7 +36,13 @@ import { unsupported } from './lower.js'
 import { shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
-import { copyFits, neverTaken, recordFits, refuseUnfollowable } from './transition.js'
+import {
+  copyFits,
+  neverTaken,
+  recordFits,
+  refuseUnfollowable,
+  scalarDefined,
+} from './transition.js'
 import { at, holdsOf } from './witness.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -48,11 +50,6 @@ const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
 const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
   nodes.length === 0 ? lit(true) : nodes.reduce((acc, next) => call(andOp, acc, next))
-
-const scalarDefined = (node: Node.Node): Node.Node => {
-  const nullCheck = call(isNullOp, node)
-  return call(orOp, nullCheck, call(notOp, nullCheck))
-}
 
 /**
  * Recursive well-definedness goals for `node`: recurses into `rec.make` field
@@ -256,10 +253,7 @@ export const migration = <From, To, Supplied>(
         const supVal = (at(env, ['supplied']) ?? {}) as Supplied
         const ran = runWithOptionalSupplied(m, fromVal, supVal)
         if (Result.isFailure(ran)) {
-          return (
-            MigrationWhy.$is('Evaluation')(ran.failure.why) ||
-            MigrationWhy.$is('Invalid')(ran.failure.why)
-          )
+          return breaksClaim('MigrationNeverRefuses', ran.failure.why)
         }
         if (Option.isSome(m.ensures)) {
           return !holdsOf(m.ensures.value.node, {

@@ -2100,6 +2100,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
       },
+      {
+        version: '+prove@33 1',
+        hash: 'de301b36375edbb47601b6be50fe427200f8bd77664f2c4695baf6c4a093ef12',
+      },
     ],
   },
   {
@@ -3976,6 +3980,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5dcb0615efbdbf5c07bbd5a7e1162c64379090d9de54bf51728003a9d6f504af',
         unchanged:
           'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
+      },
+      {
+        version: '2,2 2 21',
+        hash: '997b5e4fdb4c7b0a524ab3cec6f9a9d500afc4dfcb9db7e14515208914208a51',
+        unchanged:
+          'The checker reads which operator refuses a NUL from the descriptor, where a table of its own said the same of each, and which refusal breaks a claim from the one table. No answer of the checker changes.',
       },
     ],
   },

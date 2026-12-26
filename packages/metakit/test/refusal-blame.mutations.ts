@@ -14,8 +14,8 @@ export default [
     edits: [
       {
         file: '../src/prove/migration.ts',
-        find: "MigrationWhy.$is('Evaluation')(ran.failure.why) ||",
-        replace: 'false ||',
+        find: "return breaksClaim('MigrationNeverRefuses', ran.failure.why)",
+        replace: "return breaksClaim('TransitionKeepsSchema', ran.failure.why)",
       },
     ],
     tests: ['packages/metakit/test/refusal-blame.test.ts'],

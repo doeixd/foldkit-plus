@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/entail.ts',
-        find: 'if (row.unportable && ',
-        replace: 'if (false && row.unportable && ',
+        find: 'if (refusesNul(call.op) && ',
+        replace: 'if (false && refusesNul(call.op) && ',
       },
       {
         file: '../src/abstract/entail.ts',

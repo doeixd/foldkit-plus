@@ -29,8 +29,6 @@ export interface TermOp {
   ) => boolean
   /** The difference constraints an integer result has with its operands. */
   readonly relation: 'add' | 'sub' | 'none'
-  /** Whether the evaluator refuses an operand that is text holding a NUL. */
-  readonly unportable: boolean
   /** Whether the operands are proven to have the runtime kinds the operator expects (no `ill-typed` refusal). */
   readonly operandsFit?: (args: ReadonlyArray<Node.Node>, state: AbstractState) => boolean
   /** Whether the call has a value, where its operands having theirs and `inRange` do not rule out null (`num.div`/`num.rem` with `onZero: 'null'`). */
@@ -50,8 +48,6 @@ export interface PredicateOp {
   readonly assume: (args: ReadonlyArray<Node.Node>, state: AbstractState) => void
   /** Record that the call evaluates to false. */
   readonly refute: (args: ReadonlyArray<Node.Node>, state: AbstractState) => void
-  /** Whether the evaluator refuses an operand that is text holding a NUL. */
-  readonly unportable: boolean
   /** Whether the operands are proven to have the runtime kinds the operator expects (no `ill-typed` refusal). */
   readonly operandsFit?: (args: ReadonlyArray<Node.Node>, state: AbstractState) => boolean
   /** Whether the call has a value, where its operands having theirs does not say (`eq.among`). */
@@ -61,8 +57,6 @@ export interface PredicateOp {
 /** A row for a call whose value is text or an operand: no interval, no truth value. */
 export interface ValueOp {
   readonly _tag: 'Value'
-  /** Whether the evaluator refuses an operand that is text holding a NUL. */
-  readonly unportable: boolean
   /** Whether the operands are proven to have the runtime kinds the operator expects (no `ill-typed` refusal). */
   readonly operandsFit?: (args: ReadonlyArray<Node.Node>, state: AbstractState) => boolean
   /** Whether the call has a value, for one that is not strict (`null.coalesce`). */

@@ -26,7 +26,7 @@ import {
   show,
   undecided,
 } from './support.js'
-import { notNaN, refusesNaN } from './values.js'
+import { notNaN, refusesNaN, refusesNul } from './values.js'
 import { ZERO } from './zone.js'
 
 const MAX_ROUNDS = 16
@@ -307,7 +307,7 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
             if (open !== undefined) return this.unvalued(open)
           }
           // Text holding a NUL is refused, which is neither true nor false.
-          if (row.unportable && !call.args.every(arg => this.portable(arg))) {
+          if (refusesNul(call.op) && !call.args.every(arg => this.portable(arg))) {
             return undecided('refused', 'an operand may be text holding a NUL')
           }
           // NaN is refused by equality and ordering operations, which is neither true nor false.

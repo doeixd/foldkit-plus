@@ -209,13 +209,11 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: "          if (stepped.failure.why._tag !== 'Invalid') return false",
-        replace: '          return false',
+        find: "          if (observed.kind === 'written-schema') {",
+        replace: '          if (false) {',
       },
     ],
-    tests: steps,
-    survives:
-      "the steps' replay holds a True to the reference, and every step of this row where the reference refuses as Invalid is one the prover answers False or Unknown before this check is asked (the written check on b >= 0: False with a witness). Owed: a step whose Invalid only this check sees",
+    tests: ['packages/metakit/test/soundness-prove-abstract-audit.test.ts'],
   },
 
   // Numeric and text portability.

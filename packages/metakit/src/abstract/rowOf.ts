@@ -25,12 +25,10 @@ const foreignTerm: TermOp = {
   integral: () => false,
   refuses: true,
   relation: 'none',
-  unportable: true,
 }
 
 const foreignPredicate: PredicateOp = {
   _tag: 'Predicate',
-  unportable: true,
   neverNull: false,
   measures: () => [],
   valued: () => false,
@@ -43,7 +41,7 @@ const foreignPredicate: PredicateOp = {
   refute: (_, state) => state.drop('unsupported', 'a foreign operation'),
 }
 
-const foreignValue: ValueOp = { _tag: 'Value', unportable: true, valued: () => false }
+const foreignValue: ValueOp = { _tag: 'Value', valued: () => false }
 
 const isBoundComparison = (node: Node.Node): boolean =>
   Node.$is('Call')(node) &&
@@ -159,7 +157,6 @@ const monotoneForeignTerm = (
   const resultShape =
     op.result !== undefined ? numericArgShape(op.result.ast) : { convex: false, isInt: false }
   const resultIsInt = resultShape.isInt
-  const allNumeric = op.args !== undefined && op.args.every(arg => SchemaAST.isNumber(arg.ast))
   return {
     _tag: 'Term',
     range: Interval.top,
@@ -188,7 +185,6 @@ const monotoneForeignTerm = (
       return Option.isSome(evaluateCorners(op, foreign, monotone, checkArgs, intervals))
     },
     relation: 'none',
-    unportable: !allNumeric,
   }
 }
 

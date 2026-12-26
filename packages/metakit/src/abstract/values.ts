@@ -68,7 +68,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
       }
       const settled = (arg: Node.Node): boolean => isRead(this, arg) || this.hasValue(arg)
       const row = abstractOf(call.op, this)
-      if (row.unportable && !call.args.every(arg => this.portable(arg))) return false
+      if (refusesNul(call.op) && !call.args.every(arg => this.portable(arg))) return false
       if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg)))
         return false
       if (row.operandsFit !== undefined && !row.operandsFit(call.args, this)) return false
@@ -111,7 +111,14 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
   })
 }
 
-/** The predicates that refuse NaN, in either operand, besides refusing a refused one. */
+/** Whether `op` refuses an operand that is text holding a NUL, as its descriptor says; a custom operation is taken to. */
+export const refusesNul = (op: Node.AnyOp): boolean => Node.isForeign(op) || op.screens.nul
+
+/**
+ * The predicates that refuse NaN, in either operand, besides refusing a refused one. The other operators whose
+ * descriptor says so (`screens.nan`) are a number's, whose range is asked apart, or take a list, whose rows no
+ * fact here shows free of one: `operator-screens` names each.
+ */
 export const refusesNaN: ReadonlySet<string> = new Set([
   'ord.lt',
   'ord.lte',
@@ -203,7 +210,7 @@ export function notRefused(this: AbstractState, node: Node.Node): boolean {
   return (
     row._tag === 'Predicate' &&
     node.args.every(arg => this.notRefused(arg)) &&
-    (!row.unportable || node.args.every(arg => this.portable(arg))) &&
+    (!refusesNul(node.op) || node.args.every(arg => this.portable(arg))) &&
     (!refusesNaN.has(node.op.id) || node.args.every(arg => notNaN.call(this, arg))) &&
     (row.operandsFit === undefined || row.operandsFit(node.args, this))
   )

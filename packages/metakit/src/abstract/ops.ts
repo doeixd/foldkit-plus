@@ -70,7 +70,6 @@ const divRemValued =
 export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'bool.and': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: false,
     measures: none,
     operandsFit: (args, state) => args.every(arg => isBooleanNode(state, arg)),
@@ -89,7 +88,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'bool.or': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: false,
     measures: none,
     operandsFit: (args, state) => args.every(arg => isBooleanNode(state, arg)),
@@ -117,7 +115,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'bool.not': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: false,
     measures: none,
     operandsFit: ([arg], state) => isBooleanNode(state, arg!),
@@ -127,7 +124,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'eq.is': {
     _tag: 'Predicate',
-    unportable: true,
     neverNull: true,
     measures: none,
     decide: decideEqual,
@@ -136,7 +132,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'eq.in': {
     _tag: 'Predicate',
-    unportable: true,
     neverNull: true,
     measures: none,
     operandsFit: ([, haystack], state) => isListNode(state, haystack!) && state.hasValue(haystack!),
@@ -180,7 +175,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'eq.equals': {
     _tag: 'Predicate',
-    unportable: true,
     neverNull: false,
     measures: none,
     decide: decideEqual,
@@ -191,7 +185,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   // value says the value had one (null, NaN and a NUL refused or null first).
   'eq.among': {
     _tag: 'Predicate',
-    unportable: true,
     neverNull: false,
     measures: none,
     operandsFit: ([, candidates], state) => isListNode(state, candidates!),
@@ -264,7 +257,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'null.coalesce': {
     _tag: 'Value',
-    unportable: false,
     // A read that cannot be refused or non-finite when non-null falls back cleanly.
     valued: ([value, fallback], state) => {
       if (state.hasValue(value!)) return true
@@ -292,7 +284,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'str.gte': textOrder(Str.gteOp, true),
   'null.isNull': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: true,
     measures: none,
     decide: (args, state) => {
@@ -466,7 +457,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'time.overlaps': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: false,
     measures: none,
     operandsFit: (args, state) =>
@@ -522,7 +512,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'arr.count': measure,
   'arr.isEmpty': {
     _tag: 'Predicate',
-    unportable: false,
     neverNull: false,
     measures: args => [countOf(args[0]!)],
     operandsFit: ([list], state) => isListNode(state, list!),
@@ -545,7 +534,6 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   },
   'arr.has': {
     _tag: 'Predicate',
-    unportable: true,
     neverNull: false,
     measures: args => [countOf(args[0]!)],
     operandsFit: ([list, needle], state) => compatibleListAndScalar(state, list!, needle!),
@@ -567,16 +555,16 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
     },
     refute: (_, state) => state.drop('unsupported', 'arr.has'),
   },
-  'arr.append': { _tag: 'Value', unportable: false },
+  'arr.append': { _tag: 'Value' },
   'arr.include': setModify,
   'arr.exclude': setModify,
-  'arr.move': { _tag: 'Value', unportable: false },
+  'arr.move': { _tag: 'Value' },
   // Null past the list's end and refused for a fraction, so its operands' values say neither.
-  'arr.at': { _tag: 'Value', unportable: false, valued: () => false },
-  'arr.with': { _tag: 'Value', unportable: false },
-  'rec.make': { _tag: 'Value', unportable: false },
+  'arr.at': { _tag: 'Value', valued: () => false },
+  'arr.with': { _tag: 'Value' },
+  'rec.make': { _tag: 'Value' },
   // Null when the field is absent or Option.none(), so its operands' values do not guarantee non-null.
-  'rec.get': { _tag: 'Value', unportable: false, valued: () => false },
+  'rec.get': { _tag: 'Value', valued: () => false },
   'set.union': setBinary,
   'set.intersect': setBinary,
   'set.difference': setBinary,

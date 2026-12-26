@@ -17,28 +17,24 @@ import type { PredicateOp, TermOp, ValueOp } from './opsTypes.js'
 /** Text a text operation gives: refused, rather than holding a NUL or non-text operand. */
 export const text: ValueOp = {
   _tag: 'Value',
-  unportable: true,
   operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
 }
 
 /** A binary set operation over two homogeneous scalar lists of matching kind. */
 export const setBinary: ValueOp = {
   _tag: 'Value',
-  unportable: true,
   operandsFit: ([a, b], state) => compatibleScalarLists(state, a!, b!),
 }
 
 /** A set membership update (`arr.include`, `arr.exclude`) over a scalar list and matching element. */
 export const setModify: ValueOp = {
   _tag: 'Value',
-  unportable: true,
   operandsFit: ([list, item], state) => compatibleListAndScalar(state, list!, item!),
 }
 
 /** A comparison of text by code point, decided where both sides are literals. */
 export const textOrder = (op: Node.Op, reflexive: boolean): PredicateOp => ({
   _tag: 'Predicate',
-  unportable: true,
   neverNull: false,
   measures: none,
   operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
@@ -65,7 +61,6 @@ export const arithmetic = (relation: TermOp['relation'], forward: TermOp['forwar
   integral: args => args.every(Boolean),
   refuses: true,
   relation,
-  unportable: false,
   operandsFit: (args, state) => args.every(arg => isNumberNode(state, arg)),
 })
 
@@ -93,14 +88,12 @@ export const measure: TermOp = {
   integral: () => true,
   refuses: false,
   relation: 'none',
-  unportable: false,
   operandsFit: ([arg], state) => isListNode(state, arg!),
 }
 
 /** A length of text: a count, refused for text holding a NUL or non-text operand. */
 export const length: TermOp = {
   ...measure,
-  unportable: true,
   operandsFit: ([arg], state) => isTextNode(state, arg!),
 }
 
@@ -112,7 +105,6 @@ export const comparison = (
   strict: boolean,
 ): PredicateOp => ({
   _tag: 'Predicate',
-  unportable: false,
   neverNull: false,
   measures: none,
   operandsFit: (args, state) => args.every(arg => isNumberNode(state, arg)),

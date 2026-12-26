@@ -12,7 +12,7 @@ export default [
         file: '../src/ops/str.ts',
         find: "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  screens: screensNul,",
         replace:
-          "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  screens: screensNone,",
+          "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  screens: { nul: false, nan: false },",
       },
     ],
     tests,
@@ -23,7 +23,8 @@ export default [
       {
         file: '../src/ops/eq.ts',
         find: "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  screens: screensBoth,",
-        replace: "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  screens: screensNul,",
+        replace:
+          "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  screens: { nul: true, nan: false },",
       },
     ],
     tests,
@@ -48,6 +49,11 @@ export default [
         replace: 'screensNone: Screens = { nul: true, nan: true }',
       },
     ],
+    tests,
+  },
+  {
+    name: 'the checker asks no comparison for a NaN',
+    edits: [{ file: '../src/abstract/values.ts', find: "  'ord.lt',\n", replace: '' }],
     tests,
   },
 ]

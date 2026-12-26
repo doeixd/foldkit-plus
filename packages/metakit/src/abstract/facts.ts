@@ -11,7 +11,7 @@ import { SAFE } from './interval.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { noCandidate } from './support.js'
-import { notNaN } from './values.js'
+import { notNaN, refusesNul } from './values.js'
 
 /** Record that `node` evaluates to true. */
 export function assume(this: AbstractState, node: Node.Node): void {
@@ -218,7 +218,7 @@ function markOperands(this: AbstractState, call: Node.Call): void {
  * no operand, so it says nothing.
  */
 function markPortable(this: AbstractState, call: Node.Call): void {
-  if (!abstractOf(call.op, this).unportable) return
+  if (!refusesNul(call.op)) return
   if (call.op.id === 'eq.among' && noCandidate(call.args[1])) return
   for (const arg of call.args) this.portableKeys.add(this.factKey(arg))
 }

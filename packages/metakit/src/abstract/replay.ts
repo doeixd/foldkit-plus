@@ -9,11 +9,12 @@ import * as Path from '../path.js'
 import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../platform.js'
+import { breaksClaim } from '../refusalClaims.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import { areSame } from '../schemaSame.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import { watchingWritten } from '../transitionPreserve.js'
-import { stepWith, Why } from '../transitionStep.js'
+import { stepWith, type Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
 import type { WholeCheck } from '../wholeCheck.js'
 import { checkDeclaredForm, declaredCheck, domainCheck } from './domain.js'
@@ -245,7 +246,7 @@ export const replayCandidate = (
 
 const invalid = (check: WholeCheck, value: unknown): boolean => {
   const checked = check(value)
-  return Result.isFailure(checked) && checked.failure._tag === 'Invalid'
+  return Result.isFailure(checked) && breaksClaim('TransitionKeepsSchema', checked.failure)
 }
 
 /**
@@ -348,7 +349,7 @@ const replayStep = <S, I, Emit, Sup>(
   const env = candidate as TransitionEnv<S, I, Sup>
   let invalidOutput = Option.none<unknown>()
   const watched = watchingWritten(transition, (left, checked) => {
-    if (Result.isFailure(checked) && Why.$is('Invalid')(checked.failure.why)) {
+    if (Result.isFailure(checked) && breaksClaim('TransitionKeepsSchema', checked.failure.why)) {
       invalidOutput = Option.some(left)
     }
   })
@@ -395,7 +396,7 @@ export const observeTransitionStep = <S, I, Emit, Sup>(
     return invalid(check, next) ? { kind: 'outside-schema', next } : { kind: 'ok', next }
   }
   const { why } = result.failure
-  if (!Why.$is('Invalid')(why)) return { kind: 'other-refusal', why }
+  if (!breaksClaim('TransitionKeepsSchema', why)) return { kind: 'other-refusal', why }
   if (Option.isSome(invalidOutput)) {
     return invalid(check, invalidOutput.value)
       ? { kind: 'written-schema', candidate: invalidOutput.value, why }

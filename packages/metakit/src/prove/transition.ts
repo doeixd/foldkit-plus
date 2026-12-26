@@ -30,6 +30,7 @@ import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
+import { kindOf } from '../ops/kind.js'
 import { addOp } from '../ops/num.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { gteOp, ltOp, lteOp } from '../ops/ord.js'
@@ -481,6 +482,12 @@ export const proveTransition = <State, Input, Emit, Supplied>(
  */
 export const neverTaken = (refused: Node.Node): Node.Node =>
   call(notOp, call(coalesceOp, refused, lit(false)))
+
+/** That `node` is not refused: it is null, or it is not. */
+export const scalarDefined = (node: Node.Node): Node.Node => {
+  const isNull = call(isNullOp, node)
+  return call(orOp, isNull, call(notOp, isNull))
+}
 
 const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
   nodes.length === 0 ? lit(true) : nodes.reduce((all, each) => call(andOp, all, each))
@@ -1042,9 +1049,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
         )
         const suppliedOpt = Transition.declaresSupplied(tr) ? Option.some(supplied) : Option.none()
         if (Result.isFailure(stepped)) {
-          // Classify `Invalid` via the shared concrete replay observer so evaluation refusals
-          // and carried-owner rejections are never mistaken for requested state-Schema counterexamples.
-          if (stepped.failure.why._tag !== 'Invalid') return false
+          // The shared replay says what kind of refusal it is, so one that breaks no claim, an evaluation's
+          // or a carried owner's is never taken for a counterexample to the state's Schema.
           const observed = observeTransitionStep(stateSchema, tr, {
             state: before,
             input,
@@ -1116,7 +1122,11 @@ const solveTransition = <State, Input, Emit, Supplied>(
           ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
           : []),
       ]
-      return ask(reachAll, goals, elapsed)
+      // A step that goes through has evaluated each value it writes: `n + 1` it wrote is a safe integer.
+      const evaluated = writes.flatMap(({ value }) =>
+        !Node.$is('Path')(value) && Option.isSome(kindOf(value)) ? [scalarDefined(value)] : [],
+      )
+      return ask([...reachAll, ...evaluated], goals, elapsed)
     } catch (error) {
       return Effect.succeed({ verdict: unsupportedGoal(error), env: Option.none() })
     }

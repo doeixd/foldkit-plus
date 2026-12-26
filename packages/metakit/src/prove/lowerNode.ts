@@ -1,5 +1,5 @@
 import { Option, SchemaAST } from 'effect'
-import { abstractOps, noCandidate } from '../abstract/readers.js'
+import { noCandidate } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { asHeld, heldAt, mayRefuse, valueName } from './placeRead.js'
 import { countOp } from '../ops/arrOps.js'
@@ -120,7 +120,7 @@ export const nodeLowering = (
         }
         const operands = args.map(lower)
         const term = ops[op.id](operands, args)
-        if (!abstractOps[op.id].unportable) return term
+        if (!op.screens.nul) return term
         if (op.id === 'eq.among' && noCandidate(args[1])) return term
         // Text holding a NUL is refused after a refused operand, and before null. A null operand
         // holds no text, whatever `nulOf` says of the branches it did not take.

@@ -160,7 +160,7 @@ const text = [
     unportableTests,
     'the checker decides an operation over text that may hold a NUL',
     '../src/abstract/entail.ts',
-    'if (row.unportable && !call.args.every(arg => this.portable(arg))) {',
+    'if (refusesNul(call.op) && !call.args.every(arg => this.portable(arg))) {',
     'if (false) {',
   ),
   mutation(
@@ -174,7 +174,7 @@ const text = [
     unportableTests,
     'the solver reads no NUL into text',
     '../src/prove/lowerNode.ts',
-    'if (!abstractOps[op.id].unportable) return term',
+    'if (!op.screens.nul) return term',
     'return term',
   ),
   mutation(

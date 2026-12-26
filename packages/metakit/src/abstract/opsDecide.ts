@@ -195,7 +195,6 @@ export const countOf = (items: Node.Node): Node.Node =>
 /** `str.startsWith` or `str.contains`: the text is at least as long as the part it holds. */
 export const search = (op: Node.Op): PredicateOp => ({
   _tag: 'Predicate',
-  unportable: true,
   neverNull: false,
   measures: args => [lengthOf(args[0]!)],
   operandsFit: (args, state) => args.every(arg => isTextNode(state, arg)),
