@@ -62,7 +62,7 @@ export default [
   each(
     'a write of another shape is in the error',
     'journalOps',
-    'if (!isArray(copied) || !every(copied, isWrite))',
-    'if ((void isWrite, void every, !isArray(copied)))',
+    'if (!every(copied, isWrite))',
+    'if (!every(copied, (write): write is ObservedWrite => (void isWrite, write !== copied)))',
   ),
 ]

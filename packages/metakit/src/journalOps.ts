@@ -3,7 +3,7 @@
  * `checkpoint` and `compact`. Each reads the log once, works out its whole
  * change, and commits it once against the version it read.
  */
-import { Effect, Option, Result, type Schema } from 'effect'
+import { Effect, Option, Predicate, Result, type Schema, type SchemaAST } from 'effect'
 import { snapshotPayloadOnce } from './historyBudget.js'
 import { encodeWriteWire } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
@@ -423,6 +423,15 @@ export const appendRaw = <M extends AnyMachine>(
 ): Effect.Effect<AppendResult<M>, AppendError, JournalStore> =>
   appendInternal(stream, machine, message, options)
 
+/** Where a write of no known shape writes: its path where the state has that place, up to a secret; else nothing of it. */
+const placeOfWrite = (ast: SchemaAST.AST, write: unknown): ReadonlyArray<string> => {
+  const path = Predicate.hasProperty(write, 'path') ? write.path : undefined
+  if (!isArray(path) || !every(path, Predicate.isString)) return []
+  return isValidWritePlace(ast, { kind: 'path', path, value: null })
+    ? stopStringPathAtRedacted(ast, path)
+    : []
+}
+
 /** Install external writes onto a stream without running guards. */
 export const install = <M extends AnyMachine>(
   stream: StreamId,
@@ -447,8 +456,13 @@ export const install = <M extends AnyMachine>(
       try: () => snapshotPayloadOnce(writes),
       catch: () => refuse('write-failed', []),
     })
-    // Its type stops no JavaScript caller, whose value may be a secret: a write of another shape is in no error.
-    if (!isArray(copied) || !every(copied, isWrite)) return yield* refuse('invalid-write', [])
+    // Its type stops no JavaScript caller, whose value may be a secret: of a write of another shape
+    // (a NaN is one, being no value here) an error says only the place, where the state declares it.
+    if (!isArray(copied)) return yield* refuse('invalid-write', [])
+    if (!every(copied, isWrite)) {
+      const [other] = copied.filter(write => !isWrite(write))
+      return yield* refuse('invalid-write', placeOfWrite(ast, other))
+    }
     const misplaced = copied.find(write => !isValidWritePlace(ast, write))
     if (misplaced !== undefined) {
       return yield* refuse('invalid-write-place', stopStringPathAtRedacted(ast, misplaced.path))

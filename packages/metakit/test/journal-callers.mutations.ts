@@ -17,6 +17,18 @@ const each = (name: string, file: string, find: string, replace: string, survive
 
 export default [
   each(
+    'a refused write is not named by its place',
+    'journalOps',
+    'placeOfWrite(ast, other)',
+    '(void placeOfWrite, other, [])',
+  ),
+  each(
+    'a refused write is named by a path the state does not declare',
+    'journalOps',
+    "return isValidWritePlace(ast, { kind: 'path', path, value: null })",
+    'return true',
+  ),
+  each(
     'the recorded command holds the caller’s date',
     'historyRecord',
     '): Option.Option<A> => copied(schema, value, apart())',
@@ -300,8 +312,8 @@ export default [
   each(
     'an installed write keeps the caller’s fields',
     'journalOps',
-    'if (!isArray(copied) || !every(copied, isWrite))',
-    'if ((void isWrite, void every, !isArray(copied)))',
+    'if (!every(copied, isWrite))',
+    'if (!every(copied, (write): write is ObservedWrite => (void isWrite, write !== copied)))',
   ),
   each(
     'an emitted record is compared as its fields alone',

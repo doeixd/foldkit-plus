@@ -959,6 +959,27 @@ describe('a record a step emitted', () => {
   })
 })
 
+describe('a write an install refuses', () => {
+  it.each<readonly [string, ReadonlyArray<string>, unknown, ReadonlyArray<string>]>([
+    ['is named by its place where its value is a NaN', ['count'], Number.NaN, ['count']],
+    ['is named by nothing where the state has no such place', ['told-you'], Number.NaN, []],
+  ])('%s', async (_, path, value, at) => {
+    const s = Journal.stream('nan')
+    const refused = await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Counter, { count: 0 })
+        return yield* Effect.flip(
+          Journal.install(s, Counter, Journal.authority('ops'), [
+            { kind: 'path', path: ['count'], value: 1 },
+            { kind: 'path', path, value },
+          ]),
+        )
+      }),
+    )
+    expect(refused).toMatchObject({ _tag: 'JournalInstallError', reason: 'invalid-write', at })
+  })
+})
+
 describe('what is written can be read back', () => {
   it('an installed write with a field of the caller’s own is refused', async () => {
     const s = Journal.stream('extra')
@@ -971,7 +992,7 @@ describe('what is written can be read back', () => {
         expect(yield* Effect.flip(Journal.install(s, Counter, by, [labelled]))).toMatchObject({
           _tag: 'JournalInstallError',
           reason: 'invalid-write',
-          at: [],
+          at: ['count'],
         })
         yield* Journal.install(s, Counter, by, [write])
         const log = yield* readLog(s)

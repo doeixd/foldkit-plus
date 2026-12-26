@@ -141,6 +141,8 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit`: `Journal.install` names the place of a write it refuses as `invalid-write`, a `NaN` among them, where the state has that place.
+
 - `@doeixd/metakit`: a value you hand over is read once where it enters.
   - `History.generated` and `History.witnessTrace` keep a copy of each command's input, the one the step ran on. They kept your object, so an input you changed afterwards changed the history.
   - `Visible.enqueue` keeps a copy of the intent, so a later `rebase` replays what was enqueued. **`pending` holds that copy, not your object**: where you compared an entry of `pending` or `rejected` with your intent by `===`, compare their `id`.
