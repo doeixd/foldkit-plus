@@ -8,6 +8,24 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'a projection loses every plain index signature',
+    'writeHoldsShape.ts',
+    'if (!closes && Option.isNone(plan)) return []',
+    'if (Option.isNone(plan)) return []',
+  ),
+  mutation(
+    'a replacement of an indexed record retains every unmatched key',
+    'writeHolds.ts',
+    'if (!closed) continue',
+    'if (!closed || rest.signatures.length > 0) continue',
+  ),
+  mutation(
+    'only names are projected, leaving unmatched symbols in a replaced record',
+    'writeHolds.ts',
+    'for (const key of ownKeys(record)) {',
+    'for (const key of Object.keys(record)) {',
+  ),
+  mutation(
     'a tagged record ignores the declaring variant',
     'variantTags.ts',
     'if (first === undefined || structs.length < 2)',

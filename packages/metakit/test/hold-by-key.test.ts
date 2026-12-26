@@ -1,19 +1,24 @@
 /**
  * The form a record's value is held in is chosen by its key: by every index
  * signature the key falls under and by the field of that name, together, as
- * the Schema checks it (`declaredAt`). A key under none is stored as written.
+ * the Schema checks it (`declaredAt`). A direct target under none keeps its value.
+ * A whole replacement stores only the keys its Schema declares.
  * Two that hold a value in different forms are refused where the plan is made.
  *
  * Mutations: `pnpm mutate packages/metakit/test/hold-by-key.mutations.ts`.
  */
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Sets, Transition } from '@doeixd/metakit'
+import * as Artifact from '../src/artifact.js'
+import { covers } from '@doeixd/metakit/abstract'
+import * as Relation from '@doeixd/metakit/relation'
+import { Expr, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
 import { printableHoldPlan } from '../src/passes/held.js'
+import { stepAst } from '../src/passes/heldAsts.js'
 import { describeHoldPlan } from '../src/writeHolds.js'
 import { hydrateHoldPlan } from '../src/writeHoldsCodec.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
@@ -45,11 +50,85 @@ describe('a record whose keys choose the form', () => {
     ['a null', 'n_a', null, null],
     ['a value beside null', 'n_a', 1, 1],
     ['a set', 's_a', [2, 2], new Set([2])],
-    ['a null under no signature', 'other', null, null],
-    ['a value under no signature', 'other', 1, 1],
   ])('holds %s, alone and in a record written whole', (_, key, written, held) => {
     expect(stored(Held, [key], written)).toStrictEqual(held)
     expect(stored(Held, [], { [key]: written })).toStrictEqual({ [key]: held })
+  })
+
+  it.each([null, 1])(
+    'leaves a direct unmatched target %s alone and drops it on replacement',
+    value => {
+      expect(stored(Held, ['other'], value)).toBe(value)
+      expect(stored(Held, [], { other: value, n_named: null })).toStrictEqual({ n_named: null })
+    },
+  )
+
+  it('stores only matching fields of a wider covered input, including declared symbols', () => {
+    const tag = Symbol('declared')
+    const extra = Symbol('outside')
+    const wide = Schema.Struct({
+      id: Schema.Int,
+      n_a: Schema.NullOr(Schema.Int),
+      other: Schema.Int,
+      [tag]: Schema.Int,
+      [extra]: Schema.Int,
+    })
+    const destination = Schema.StructWithRest(
+      Schema.Struct({ id: Schema.Int, [tag]: Schema.Int }),
+      [under('n_', Schema.NullOr(Schema.Int))],
+    )
+    const stateSchema = Schema.Struct({ box: destination })
+    const inputSchema = Schema.Struct({ next: wide })
+    const send = Transition.make({
+      state: stateSchema,
+      input: inputSchema,
+      apply: ({ state, input }) => [Transition.set(state.box, input.next)],
+    })
+    const start = { box: { id: 0, [tag]: 0 } }
+    const next = { id: 1, n_a: null, other: 3, [tag]: 9, [extra]: 8 }
+    expect(covers(stateSchema)(start)).toBe(true)
+    expect(covers(inputSchema)({ next })).toBe(true)
+    const attached = Relation.withRows(
+      next,
+      Relation.make('related', Schema.Struct({ n: Schema.Int })),
+      [{ n: 42 }],
+    )
+    for (const row of [next, attached]) {
+      const { state } = Result.getOrThrow(Transition.step(send, start, { next: row }))
+      expect(state.box).toStrictEqual({ id: 1, n_a: null, [tag]: 9 })
+      expect(covers(stateSchema)(state)).toBe(true)
+    }
+  })
+
+  it('round-trips an indexed record only with the receiver projection', async () => {
+    const Box = under('n_', Schema.NullOr(Schema.Int))
+    const Target = Schema.Struct({ box: Box })
+    const expr = Expr.in({ row: Box }, ({ row }) => Rec.make(Target, { box: row }))
+    const wire = await Effect.runPromise(Artifact.encodeExpr(expr))
+    const receiver = { env: { row: Box }, result: Target }
+    const again = await Effect.runPromise(Artifact.decodeExpr(wire, receiver))
+    const row = { n_a: null, other: 1 }
+    expect(Result.getOrThrow(Expr.evalResult(again, { row }))).toStrictEqual({ box: { n_a: null } })
+    const stale: Artifact.PortableArtifact = {
+      ...wire,
+      nodes: wire.nodes.map(node =>
+        node._tag === 'Lit'
+          ? {
+              ...node,
+              value: [
+                [
+                  'box',
+                  false,
+                  false,
+                  { _tag: 'Absence', write: 'refused', forms: [], inner: null },
+                ],
+              ],
+            }
+          : node,
+      ),
+    }
+    const error = await Effect.runPromise(Effect.flip(Artifact.decodeExpr(stale, receiver)))
+    expect(error).toMatchObject({ _tag: 'ArtifactDecodeError' })
   })
 
   it('normalizes numeric declarations to their own text keys', () => {
@@ -109,11 +188,36 @@ describe('a record whose keys choose the form', () => {
   it('is read back from the plan as data only where the Schema says which key is which', () => {
     const plan = describeHoldPlan(Option.getOrThrow(writePlanOf(Held.ast, [])).plan)
     expect(plan).toMatchObject({
-      inner: { rest: [{ keys: 'o_${string}' }, { keys: 's_${string}' }] },
+      inner: {
+        closed: true,
+        rest: [
+          { keys: 'o_${string}' },
+          { keys: 'n_${string}', plan: null },
+          { keys: 's_${string}' },
+        ],
+      },
     })
     const live = Option.getOrThrow(writePlanOf(Held.ast, [])).plan
     expect(hydrateHoldPlan(plan, new Map(), live)).toStrictEqual(Option.some(live))
     expect(hydrateHoldPlan(plan, new Map())).toStrictEqual(Option.none())
+    if (
+      plan._tag !== 'Absence' ||
+      plan.inner?._tag !== 'Fields' ||
+      plan.inner.rest === null ||
+      '_tag' in plan.inner.rest
+    )
+      throw new Error('expected indexed fields')
+    const { rest, fields, known } = plan.inner
+    const stale = { ...plan, inner: { _tag: 'Fields', fields, known, rest: [rest[0], rest[2]] } }
+    expect(hydrateHoldPlan(stale, new Map(), live)).toStrictEqual(Option.none())
+    expect(hydrateHoldPlan(stale, new Map())).toStrictEqual(Option.none())
+    expect(
+      hydrateHoldPlan(
+        { ...plan, inner: { ...plan.inner, rest: stale.inner.rest } },
+        new Map(),
+        live,
+      ),
+    ).toStrictEqual(Option.none())
   })
 })
 
@@ -153,6 +257,15 @@ describe('a key two declarations hold', () => {
   ])('is held as %s says', (_, schema, written) => {
     expect(stored(schema, ['a'], written)).toStrictEqual(Option.some(written))
     expect(stored(schema, [], { a: null })).toStrictEqual({ a: Option.none() })
+  })
+
+  // Every reader that comes this far has refused such a key already, so the page's own refusal is asked alone.
+  it('has no one declaration for a page to read it by', () => {
+    const refuse = (why: string): never => {
+      throw new Error(why)
+    }
+    const schema = field({ a: Schema.optionalKey(IntOption) }, Schema.UndefinedOr(Schema.Int))
+    expect(() => stepAst(refuse, [schema.ast], 'a')).toThrow('cannot resolve "a"')
   })
 
   it('leaves out a key its field may leave out', () => {

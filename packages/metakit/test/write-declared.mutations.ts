@@ -19,7 +19,7 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '  if (closed) {\n    for (const key of ownKeys(record)) {',
+        find: '  if (closed || rest.signatures.length > 0) {\n    for (const key of ownKeys(record)) {',
         replace: '  if (false) {\n    for (const key of ownKeys(record)) {',
       },
     ],
@@ -30,8 +30,30 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: 'const closed = closes && structs.every(member => member.indexSignatures.length === 0)',
-        replace: 'const closed = false',
+        find: 'const closed = closes\n  // An untagged record',
+        replace: 'const closed = false\n  // An untagged record',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "an untagged union's writer plan drops a key only a record of it declares",
+    edits: [
+      {
+        file: '../src/writeHoldsShape.ts',
+        find: '? anyRestOf(structs)',
+        replace: '? noRest',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "an untagged union's writer plan takes every key where a record is one of it",
+    edits: [
+      {
+        file: '../src/writeHoldsShape.ts',
+        find: '(signatures.some(({ keys }) => takesKey(keys, key)) ? Option.none() : undefined)',
+        replace: 'Option.none()',
       },
     ],
     tests,
@@ -41,8 +63,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: 'const closed = closes && member.indexSignatures.length === 0',
-        replace: 'const closed = closes',
+        find: 'const rest = restOf(member, planOf, closes)',
+        replace: 'const rest = closes ? noRest : restOf(member, planOf, closes)',
       },
     ],
     tests,

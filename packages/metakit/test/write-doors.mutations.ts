@@ -46,7 +46,7 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '  if (closed) {\n    for (const key of ownKeys(record)) {',
+        find: '  if (closed || rest.signatures.length > 0) {\n    for (const key of ownKeys(record)) {',
         replace: '  if (false) {\n    for (const key of ownKeys(record)) {',
       },
     ],

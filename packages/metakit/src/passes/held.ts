@@ -81,7 +81,7 @@ const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
     Array: () => false,
     Fields: ({ fields, rest, known }) =>
       fields.some(([name, inner]) => name === field && planHoldsOption(inner)) ||
-      (!known.has(field) && Option.exists(rest.at(field), planHoldsOption)),
+      (!known.has(field) && Option.exists(rest.at(field) ?? Option.none(), planHoldsOption)),
     Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     Recur: receiverOnly,
@@ -178,6 +178,10 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
       if (rest.signatures.length > 0 && Option.isNone(every)) {
         return refuse('a write to a record whose keys choose the form a value is held in')
       }
+      if (closed && rest.signatures.length > 0)
+        return refuse(
+          'a replacement with indexed record keys whose projection has no portable form',
+        )
       const restAsts = expanded.flatMap(member =>
         SchemaAST.isObjects(member) ? member.indexSignatures.map(sig => sig.type) : [],
       )
@@ -320,7 +324,7 @@ const transitionHeld = (
 /** The Held fact of a transition, read against its own state Schema. */
 export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
   id: 'metakit.held.transition',
-  version: 4,
+  version: 5,
   of: transition =>
     transitionHeld(
       transition,
@@ -337,7 +341,7 @@ interface MachineHeld {
 export const heldOfMachine = fact<Machine<unknown, Readonly<Record<string, unknown>>>, MachineHeld>(
   {
     id: 'metakit.held.machine',
-    version: 4,
+    version: 5,
     of: machine => {
       const state = Option.some(machine.stateSchema.ast)
       const arms = new Map<AnyTransition, TransitionHeld>()

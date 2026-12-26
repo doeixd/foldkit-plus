@@ -55,29 +55,29 @@ export default [
     "    if (false && rows.fold.id === 'patch' && !returnsRows && Node.RowsOver.$is('List')(rows.over)) {",
   ),
 
-  // H3: writeHolds.ts & transitionWrites.ts (containsKeyed over every HoldPlan position & union outer key rename)
+  // H3: writeHolds.ts & transitionWrites.ts (containsKeyedOrSet over every HoldPlan position & union outer key rename)
   edit(
-    'H3: containsKeyed ignores Fields rest (Schema.Record and index signatures)',
+    'H3: containsKeyedOrSet ignores Fields rest (Schema.Record and index signatures)',
     '../src/writeHolds.ts',
-    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyed(inner)) ||\n      rest.signatures.some(({ plan: inner }) => containsKeyed(inner)),',
-    '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyed(inner)),',
+    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),',
+    '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),',
   ),
   edit(
-    'H3: containsKeyed ignores Option inner keyed holds',
+    'H3: containsKeyedOrSet ignores Option inner keyed holds',
     '../src/writeHolds.ts',
-    '    Option: ({ inner }) => Option.exists(inner, containsKeyed),',
+    '    Option: ({ inner }) => Option.exists(inner, containsKeyedOrSet),',
     '    Option: () => false,',
   ),
   edit(
-    'H3: containsKeyed ignores Array/Tuple keyed holds',
+    'H3: containsKeyedOrSet ignores Array/Tuple keyed holds',
     '../src/writeHolds.ts',
-    '    Array: ({ elements, rest }) =>\n      elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),',
+    '    Array: ({ elements, rest }) =>\n      elements.some(el => Option.exists(el, containsKeyedOrSet)) ||\n      Option.exists(rest, containsKeyedOrSet),',
     '    Array: () => false,',
   ),
   edit(
-    'H3: containsKeyed ignores Variants keyed holds',
+    'H3: containsKeyedOrSet ignores Variants keyed holds',
     '../src/writeHolds.ts',
-    '    Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),',
+    '    Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),',
     '    Variants: () => false,',
   ),
   edit(

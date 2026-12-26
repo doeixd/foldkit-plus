@@ -14,6 +14,8 @@ import * as Pairs from '@doeixd/metakit/pairs'
 import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { readsOfNode } from '../src/ops/reads.js'
+import { containsKeyedOrSet } from '../src/writeHolds.js'
+import { writePlanOf } from '../src/writeHoldsOf.js'
 import { readsAt, writesAt } from './footprintRoots.js'
 
 describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-changing patches', () => {
@@ -488,6 +490,20 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     { iid: '1', v: 1 },
     { iid: '1', v: 2 },
   ] as const
+
+  // Asked alone: the verdicts below are Unknown for a second reason too.
+  it.each([
+    ['an Option', Row.fields.optItems, true],
+    ['a NullOr', Row.fields.nullDict, true],
+    ['a tuple', Row.fields.tupDict, true],
+    ['a list', Row.fields.arrDict, true],
+    ['a tagged union', Row.fields.varDict, true],
+    ['a set in a record', Row.fields.setDict, true],
+    ['no keyed list in a record', Row.fields.optIntDict, false],
+  ])('finds a keyed list or a set in %s', (_, schema, want) => {
+    const plan = writePlanOf(schema.ast, [])
+    expect(Option.exists(plan, ({ writeHolds }) => containsKeyedOrSet(writeHolds.held))).toBe(want)
+  })
 
   it('refuses Verdict.True for patch assigning a Path to Schema.Record(String, Arr.keyed) beside remove (minimal counterexample)', () => {
     const PatchDict = Transition.make({

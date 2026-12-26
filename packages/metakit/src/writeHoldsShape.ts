@@ -51,20 +51,21 @@ const keyText = (ast: SchemaAST.AST): { readonly text: string; readonly checked:
   }
 }
 
-/** Which text keys fall under `signature`: none where only symbols do, and no test where every one does. */
-const keysOf = ({ parameter }: SchemaAST.IndexSignature): Option.Option<Option.Option<KeyTest>> => {
+/** Every string key needs no test. A symbol always requires a matching declaration. */
+const keysOf = ({ parameter }: SchemaAST.IndexSignature): Option.Option<KeyTest> => {
   const ast = SchemaAST.toEncoded(unwrapSuspend(parameter))
-  if (SchemaAST.isSymbol(ast)) return Option.none()
-  if (SchemaAST.isString(ast) && ast.checks === undefined) return Option.some(Option.none())
+  if (SchemaAST.isString(ast) && ast.checks === undefined) return Option.none()
   const { text, checked } = keyText(ast)
-  return Option.some(
-    Option.some({
-      name: text,
-      takes: key => indexKeys({ [key]: true }, parameter).length > 0,
-      checked: checked ? Option.some(ast) : Option.none(),
-    }),
-  )
+  return Option.some({
+    name: text,
+    takes: key => indexKeys({ [key]: true }, parameter).length > 0,
+    checked: checked ? Option.some(ast) : Option.none(),
+  })
 }
+
+/** Whether `key` falls under a signature of `keys`: every text one where it has no test. */
+const takesKey = (keys: Option.Option<KeyTest>, key: string | symbol): boolean =>
+  Option.isNone(keys) ? typeof key === 'string' : keys.value.takes(key)
 
 /** The text every key of `parameter` starts with, or ends with where `last`. */
 const edgeOf = (parameter: SchemaAST.AST, last: boolean): string => {
@@ -120,7 +121,9 @@ const heldInside = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => 
     !HoldPlan.$is('Fields')(one) ||
     !HoldPlan.$is('Fields')(other) ||
     !one.closed ||
-    !other.closed
+    !other.closed ||
+    one.rest.signatures.length > 0 ||
+    other.rest.signatures.length > 0
   )
     return Option.none()
   const known = declaredKeys([
@@ -232,7 +235,7 @@ const sayingHow = <A extends { readonly type: SchemaAST.AST }>(
 
 /** The one plan of `key`, held to every declaration it falls under (`plans`, one for each that has a plan). */
 const heldToAll = (
-  key: string,
+  key: string | symbol,
   plans: ReadonlyArray<Option.Option<HoldPlan>>,
   at: Intersection,
 ): Option.Option<HoldPlan> => {
@@ -242,7 +245,7 @@ const heldToAll = (
     if (Option.isNone(held)) held = plan
     else {
       held = heldToBoth(held.value, plan.value, at)
-      if (Option.isNone(held)) throw inTwoForms(`the key "${key}"`, 'of an index signature')
+      if (Option.isNone(held)) throw inTwoForms(`the key "${String(key)}"`, 'of an index signature')
     }
   }
   return held
@@ -264,27 +267,21 @@ export const planOfKey = (
 }
 
 /** The plans of the keys `member` declares no field for, by the index signatures each falls under. */
-export const restOf = (member: SchemaAST.Objects, planOf: PlanField): RestPlans => {
-  const signatures = member.indexSignatures.flatMap(signature =>
-    Option.toArray(
-      Option.flatMap(keysOf(signature), keys =>
-        Option.map(
-          planOf(
-            signature.type,
-            member.indexSignatures.some(
-              other => other !== signature && mayShareKey(signature.parameter, other.parameter),
-            ),
-          ),
-          plan => ({
-            keys,
-            plan,
-            parameter: signature.parameter,
-            type: signature.type,
-          }),
-        ),
+export const restOf = (
+  member: SchemaAST.Objects,
+  planOf: PlanField,
+  closes: boolean,
+): RestPlans => {
+  const signatures = member.indexSignatures.flatMap(signature => {
+    const plan = planOf(
+      signature.type,
+      member.indexSignatures.some(
+        other => other !== signature && mayShareKey(signature.parameter, other.parameter),
       ),
-    ),
-  )
+    )
+    if (!closes && Option.isNone(plan)) return []
+    return [{ keys: keysOf(signature), plan, parameter: signature.parameter, type: signature.type }]
+  })
   const named = (keys: Option.Option<KeyTest>) =>
     `\`${Option.match(keys, { onNone: () => '${string}', onSome: ({ name }) => name })}\``
   for (const [at, one] of signatures.entries()) {
@@ -292,7 +289,9 @@ export const restOf = (member: SchemaAST.Objects, planOf: PlanField): RestPlans 
       if (
         takesAny(one.type) === takesAny(other.type) &&
         mayShareKey(one.parameter, other.parameter) &&
-        Option.isNone(heldToBoth(one.plan, other.plan, 'key'))
+        Option.isSome(one.plan) &&
+        Option.isSome(other.plan) &&
+        Option.isNone(heldToBoth(one.plan.value, other.plan.value, 'key'))
       ) {
         throw inTwoForms(`a key ${named(one.keys)}`, named(other.keys))
       }
@@ -300,26 +299,26 @@ export const restOf = (member: SchemaAST.Objects, planOf: PlanField): RestPlans 
   }
   return {
     signatures: signatures.map(({ keys, plan }) => ({ keys, plan })),
-    at: key =>
-      heldToAll(
+    at: key => {
+      const matched = signatures.filter(({ keys }) => takesKey(keys, key))
+      if (matched.length === 0) return undefined
+      return heldToAll(
         key,
-        sayingHow(
-          signatures.filter(({ keys }) => Option.isNone(keys) || keys.value.takes(key)),
-        ).map(({ plan }) => Option.some(plan)),
+        sayingHow(matched).map(({ plan }) => plan),
         'key',
-      ),
+      )
+    },
   }
 }
 
 /** The plans of a record with no index signature of its own to read. */
-export const noRest: RestPlans = { signatures: [], at: () => Option.none() }
+export const noRest: RestPlans = { signatures: [], at: () => undefined }
 
 type PlanField = (type: SchemaAST.AST, intersection: boolean) => Option.Option<HoldPlan>
 
 /**
- * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
- * no index signature leaves out every key the struct does not declare, so a
- * write stores the declared fields alone; a held-form plan reads none.
+ * A writer projects onto the named fields and every matching signature.
+ * Held-form readers require only the conversions.
  */
 export const fieldsPlanOf = (
   member: SchemaAST.Objects,
@@ -331,11 +330,24 @@ export const fieldsPlanOf = (
       ? Option.toArray(Option.map(planOfKey(member, name, planOf), inner => [name, inner] as const))
       : [],
   )
-  const rest = restOf(member, planOf)
-  const closed = closes && member.indexSignatures.length === 0
-  if (fields.length === 0 && rest.signatures.length === 0 && !closed) return Option.none()
+  const rest = restOf(member, planOf, closes)
+  if (fields.length === 0 && rest.signatures.length === 0 && !closes) return Option.none()
   const known = declaredKeys(member.propertySignatures.map(property => property.name))
-  return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
+  return Option.some(HoldPlan.Fields({ fields, rest, known, closed: closes }))
+}
+
+/**
+ * The keys any of `structs` declares by an index signature, each held as it is
+ * written: no tag says whose value it is, so none of them says its form.
+ */
+const anyRestOf = (structs: ReadonlyArray<SchemaAST.Objects>): RestPlans => {
+  const signatures = structs.flatMap(({ indexSignatures }) =>
+    indexSignatures.map(signature => ({ keys: keysOf(signature), plan: Option.none<HoldPlan>() })),
+  )
+  return {
+    signatures,
+    at: key => (signatures.some(({ keys }) => takesKey(keys, key)) ? Option.none() : undefined),
+  }
 }
 
 /** An untagged writer retains fields agreed on by their declaring branches. */
@@ -353,17 +365,23 @@ export const mergedFieldsOf = (
     const inner = agreedHoldPlan(plans)
     if (Option.isSome(inner)) fields.push([name, inner.value])
   }
-  const closed = closes && structs.every(member => member.indexSignatures.length === 0)
+  const closed = closes
   // An untagged record can select only an identical rest in every arm.
-  const common = closed
+  const common = structs.every(member => member.indexSignatures.length === 0)
     ? Option.none()
     : agreedHoldPlan(
         structs.map(member =>
-          Option.some(HoldPlan.Fields({ fields: [], rest: restOf(member, planOf), known, closed })),
+          Option.some(
+            HoldPlan.Fields({ fields: [], rest: restOf(member, planOf, closes), known, closed }),
+          ),
         ),
       )
   const rest =
-    Option.isSome(common) && HoldPlan.$is('Fields')(common.value) ? common.value.rest : noRest
+    Option.isSome(common) && HoldPlan.$is('Fields')(common.value)
+      ? common.value.rest
+      : closed
+        ? anyRestOf(structs)
+        : noRest
   if (fields.length > 0 || closed || rest.signatures.length > 0) {
     return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
   }

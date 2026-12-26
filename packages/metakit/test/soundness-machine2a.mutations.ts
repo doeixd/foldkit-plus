@@ -45,14 +45,14 @@ export default [
   mutation(
     'H6: fieldsPlanOf ignores indexSignatures (rest)',
     'writeHoldsShape.ts',
-    '  const rest = restOf(member, planOf)',
+    '  const rest = restOf(member, planOf, closes)',
     '  const rest = noRest',
   ),
   mutation(
     'H6: applyFieldsPlan skips rest hold plan for dynamic keys',
     'writeHolds.ts',
-    '  if (rest.signatures.length > 0) {',
-    '  if (false && rest.signatures.length > 0) {',
+    '  if (closed || rest.signatures.length > 0) {',
+    '  if (false) {',
   ),
   mutation(
     'H6: applyFieldsPlan applies rest hold plan to declared non-held properties',
@@ -63,7 +63,7 @@ export default [
   mutation(
     'H6: containsKeyedOrSet ignores Fields rest plan',
     'writeHolds.ts',
-    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      rest.signatures.some(({ plan: inner }) => containsKeyedOrSet(inner)),',
+    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),',
     '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),',
   ),
 

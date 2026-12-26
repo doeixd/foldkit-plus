@@ -19,6 +19,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: **a write of a whole record could store keys its Schema does not declare.** With `box: Schema.Record(Schema.TemplateLiteral(['n_', Schema.String]), Schema.Int)`, writing `{ n_a: 1, other: 2 }` to `box` stored `other` too, in a state that its own Schema then does not cover. The write now stores the keys an index signature or a field declares and leaves out the rest, as it does for a struct.
+  - In an untagged union, a key is kept where any member declares it.
+  - A write to one key (`box.other`) is as it was.
+  - Rebuild cached results for this evaluation version and for held facts.
+
 - `@doeixd/metakit`: a path's own names (`node`, `segments`, `ast`, `pipe`, `toString`, `toJSON`) are refused where a term takes a value. **Over a Schema with a field of such a name, `Arr.has(row.segments, row.tag)` compiled and searched the path's own names instead of the field.** Read the field with the new `Path.at(row, 'segments')`; the refusal gives the call. `row.pipe`, `row.toString` and `row.toJSON` are the path's own on a struct too, where they gave the field.
 - SQL for Postgres refuses two columns whose names share their first 63 bytes, which Postgres holds as one. `Sql.toKeyedTable` gave a statement that failed in the database, and other statements read one column for both. Rebuild cached statements for SQL lowering 16.
 - `@doeixd/metakit`: a read that carries no Schema gives one answer wherever it is put. **Lifting such a read under a typed place could change the answer of a term, and make two unequal values compare equal.** `Path.of()` opens every `Option` inside what it reads and gives a set as its list; put under a place with a Schema (`Expr.lift`, `Path.compose`, `Transition.lift`) it stopped doing so. What changes:

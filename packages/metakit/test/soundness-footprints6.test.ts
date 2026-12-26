@@ -444,7 +444,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
           elements.some(each => Option.exists(each, projects)) || Option.exists(rest, projects),
         Fields: ({ fields, rest }) =>
           fields.some(([, inner]) => projects(inner)) ||
-          rest.signatures.some(({ plan: inner }) => projects(inner)),
+          rest.signatures.some(({ plan }) => Option.exists(plan, projects)),
         Variants: ({ members }) => members.some(([, inner]) => projects(inner)),
         ByVariant: () => false,
         Union: ({ members }) => members.some(projects),

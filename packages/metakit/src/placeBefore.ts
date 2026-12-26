@@ -94,8 +94,8 @@ export const valueBefore = (before: Before): unknown =>
 
 /** What stood at `key` of `record`, where one stood. */
 export const fieldBefore = (
-  record: Readonly<Record<string, unknown>> | undefined,
-  key: string,
+  record: Readonly<Record<PropertyKey, unknown>> | undefined,
+  key: PropertyKey,
 ): Before =>
   record === undefined ? NothingStood : hasOwn(record, key) ? heldBefore(record[key]) : KeyLeftOut
 

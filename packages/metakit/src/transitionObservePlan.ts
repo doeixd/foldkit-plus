@@ -54,7 +54,7 @@ class SignaturePlans {
 
   static at(rest: SignaturePlans | LivePlan, key: string): LivePlan | undefined {
     if (!(#rest in rest)) return rest
-    const held = rest.#rest.at(key)
+    const held = rest.#rest.at(key) ?? Option.none()
     if (Option.isNone(held)) return undefined
     // Only an overlap can give a new plan of several declarations together.
     return rest.#plans.get(held.value) ?? live.fromHoldPlan(held.value)
@@ -93,7 +93,9 @@ const project = <R extends SignaturePlans>(
   const observedRest = (rest: RestPlans): Plan<R> | R | undefined => {
     const every = planOfEvery(rest)
     if (Option.isSome(every)) return fromHoldPlan(every.value)
-    const signatures = rest.signatures.flatMap(({ keys, plan: hold }) => {
+    const signatures = rest.signatures.flatMap(({ keys, plan: chosen }) => {
+      if (Option.isNone(chosen)) return []
+      const hold = chosen.value
       const plan = fromHoldPlan(hold)
       const name = Option.isSome(keys) ? keys.value.name : 'every key'
       return plan === undefined ? [] : [{ name, hold, plan }]

@@ -18,6 +18,7 @@ import { proveTransition } from '../src/prove/transition.js'
 
 const X = Schema.Struct({ x: Schema.Int })
 const XY = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+const ByPrefix = Schema.Record(Schema.TemplateLiteral(['n_', Schema.String]), Schema.Int)
 
 /** One copy of a wider value `s` onto a narrower place `r`, from `start`, and the state it should leave. */
 interface Case {
@@ -83,6 +84,30 @@ const cases: ReadonlyArray<Case> = [
     start: { r: {}, s: { a: { x: 1, y: 2 } } },
     after: { a: { x: 1 } },
     // A record's whole check has no plain form.
+    compiles: false,
+  },
+  {
+    name: 'a record whose keys a pattern declares',
+    state: struct(ByPrefix, Schema.Record(Schema.String, Schema.Int)),
+    start: { r: {}, s: { n_a: 1, other: 2 } },
+    after: { n_a: 1 },
+    compiles: false,
+  },
+  {
+    name: 'an untagged union of a struct and a record whose keys a pattern declares',
+    state: struct(Schema.Union([X, ByPrefix]), Schema.Record(Schema.String, Schema.Int)),
+    start: { r: { x: 0 }, s: { n_a: 1, other: 2 } },
+    after: { n_a: 1 },
+    compiles: false,
+  },
+  {
+    name: 'an untagged union of a struct and a record of any text key',
+    state: struct(
+      Schema.Union([X, Schema.Record(Schema.String, Schema.Int)]),
+      Schema.Record(Schema.String, Schema.Int),
+    ),
+    start: { r: { x: 0 }, s: { n_a: 1, other: 2 } },
+    after: { n_a: 1, other: 2 },
     compiles: false,
   },
   {

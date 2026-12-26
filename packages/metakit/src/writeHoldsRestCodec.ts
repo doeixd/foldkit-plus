@@ -25,8 +25,13 @@ export const validateRest = (
       return Option.none()
     const keys = dataOf(each, 'keys')
     if (keys !== null && typeof keys !== 'string') return Option.none()
+    const inner = dataOf(each, 'plan')
+    if (inner === null) {
+      signatures.push({ keys, plan: null })
+      continue
+    }
     if (raw.length === 1 && keys === null) return Option.none()
-    const plan = validate(dataOf(each, 'plan'))
+    const plan = validate(inner)
     if (Option.isNone(plan)) return Option.none()
     signatures.push({ keys, plan: plan.value })
   }
@@ -43,7 +48,7 @@ export const hydrateRest = (
   if (rest === null) return Option.some(noRest)
   if (bySignature(rest)) return Option.none()
   return Option.map(hydrate(rest), plan => ({
-    signatures: [{ keys: Option.none(), plan }],
-    at: () => Option.some(plan),
+    signatures: [{ keys: Option.none(), plan: Option.some(plan) }],
+    at: key => (typeof key === 'string' ? Option.some(plan) : undefined),
   }))
 }

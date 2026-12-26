@@ -109,8 +109,8 @@ export type HoldPlan = Data.TaggedEnum<{
     readonly rest: RestPlans
     readonly known: DeclaredKeys
     /**
-     * A writer's plan of a struct with no index signature: an own key outside
-     * `known`, a name or a symbol, is one its Schema does not declare, and the
+     * A whole replacement retains every named field and every key under
+     * an index signature. When neither declaration applies, the
      * write leaves it out, so no undeclared key enters committed state. Rows
      * a relation attaches to a row (`Relation.withRows`, under the relation's
      * symbol or its `<name` segment) are such keys: they are handed to a read,
@@ -138,7 +138,7 @@ export const HoldPlan = /* @__PURE__ */ Data.taggedEnum<HoldPlan>()
 export interface KeyTest {
   /** The keys as text, a template literal as it is written: `o_${string}`. */
   readonly name: string
-  readonly takes: (key: string) => boolean
+  readonly takes: (key: string | symbol) => boolean
   /** The key's Schema, where a check on it is not part of `name`. */
   readonly checked: Option.Option<SchemaAST.AST>
 }
@@ -146,15 +146,15 @@ export interface KeyTest {
 /** The plan of the keys under one index signature; every key where `keys` is none (a plain string key). */
 interface RestPlan {
   readonly keys: Option.Option<KeyTest>
-  readonly plan: HoldPlan
+  readonly plan: Option.Option<HoldPlan>
 }
 
 /** The plans of a record's undeclared keys (`writeHoldsShape.restOf`). */
 export interface RestPlans {
-  /** One for each index signature that has a plan, in the order written. */
+  /** A writer keeps every declaration, including those that need no conversion. */
   readonly signatures: ReadonlyArray<RestPlan>
-  /** What a value at `key` is held by: the plans of every signature the key falls under, as one. */
-  readonly at: (key: string) => Option.Option<HoldPlan>
+  /** Undefined outside every declaration, none for a declared value needing no conversion. */
+  readonly at: (key: string | symbol) => Option.Option<HoldPlan> | undefined
 }
 
 /** Whether `plan` contains any `Keyed` list or declared `Sets.of` anywhere inside it. */
@@ -169,29 +169,11 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
       Option.exists(rest, containsKeyedOrSet),
     Fields: ({ fields, rest }) =>
       fields.some(([, inner]) => containsKeyedOrSet(inner)) ||
-      rest.signatures.some(({ plan: inner }) => containsKeyedOrSet(inner)),
+      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),
     Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     Recur: receiverOnly,
     Union: ({ members }) => members.some(containsKeyedOrSet),
-  })
-
-/** Whether `plan` contains any `Keyed` list anywhere inside it (fields, index signatures, arrays, tuples, Options, unions). */
-export const containsKeyed = (plan: HoldPlan): boolean =>
-  HoldPlan.$match(plan, {
-    Keyed: () => true,
-    Set: () => false,
-    Absence: ({ inner }) => Option.exists(inner, containsKeyed),
-    Option: ({ inner }) => Option.exists(inner, containsKeyed),
-    Array: ({ elements, rest }) =>
-      elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),
-    Fields: ({ fields, rest }) =>
-      fields.some(([, inner]) => containsKeyed(inner)) ||
-      rest.signatures.some(({ plan: inner }) => containsKeyed(inner)),
-    Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
-    ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
-    Recur: receiverOnly,
-    Union: ({ members }) => members.some(containsKeyed),
   })
 
 /** Shift every `ByVariant.at` inside `plan` by `prefix` when lifting without an outer state Schema. */
@@ -227,9 +209,14 @@ const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan 
             rest: {
               signatures: rest.signatures.map(({ keys, plan: inner }) => ({
                 keys,
-                plan: shiftHoldPlan(inner, prefix),
+                plan: Option.map(inner, p => shiftHoldPlan(p, prefix)),
               })),
-              at: key => Option.map(rest.at(key), inner => shiftHoldPlan(inner, prefix)),
+              at: key => {
+                const found = rest.at(key)
+                return found === undefined
+                  ? undefined
+                  : Option.map(found, inner => shiftHoldPlan(inner, prefix))
+              },
             },
             known,
             closed,
@@ -352,7 +339,7 @@ export const rowLocal = (plan: HoldPlan): boolean =>
     Absence: ({ write, inner }) => write === 'refused' && noneOrRowLocal(inner),
     Fields: ({ fields, rest }) =>
       fields.every(([, inner]) => rowLocal(inner)) &&
-      rest.signatures.every(({ plan: inner }) => rowLocal(inner)),
+      rest.signatures.every(({ plan }) => noneOrRowLocal(plan)),
     Array: ({ elements, rest }) => elements.every(noneOrRowLocal) && noneOrRowLocal(rest),
     Option: () => false,
     Keyed: () => false,
@@ -509,7 +496,7 @@ const applyArrayPlan = (
   })
 }
 
-const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+const setOwn = (target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void => {
   if (key === '__proto__') {
     Object.defineProperty(target, key, {
       value,
@@ -542,13 +529,13 @@ const applyFieldsPlan = (
   ) {
     return value
   }
-  const record = value as Readonly<Record<string, unknown>>
+  const record = value as Readonly<Record<PropertyKey, unknown>>
   const prevRaw = readable(valueBefore(before))
   const prevRec =
     prevRaw !== null && typeof prevRaw === 'object'
-      ? (prevRaw as Readonly<Record<string, unknown>>)
+      ? (prevRaw as Readonly<Record<PropertyKey, unknown>>)
       : undefined
-  let next: Record<string, unknown> | undefined
+  let next: Record<PropertyKey, unknown> | undefined
   for (const [field, inner] of fields) {
     if (!Object.hasOwn(record, field)) continue
     const kept = applyHoldPlan(record[field], inner, fieldBefore(prevRec, field), state, phase)
@@ -558,10 +545,16 @@ const applyFieldsPlan = (
     if (kept === leftOut) Reflect.deleteProperty(next, field)
     else setOwn(next, field, kept)
   }
-  if (rest.signatures.length > 0) {
-    for (const key of Object.keys(record)) {
+  if (closed || rest.signatures.length > 0) {
+    for (const key of ownKeys(record)) {
       if (known.has(key)) continue
       const plan = rest.at(key)
+      if (plan === undefined) {
+        if (!closed) continue
+        next ??= { ...record }
+        Reflect.deleteProperty(next, key)
+        continue
+      }
       if (Option.isNone(plan)) continue
       const kept = applyHoldPlan(record[key], plan.value, fieldBefore(prevRec, key), state, phase)
       if (Node.isRefusal(kept)) return kept
@@ -569,13 +562,6 @@ const applyFieldsPlan = (
       next ??= { ...record }
       if (kept === leftOut) Reflect.deleteProperty(next, key)
       else setOwn(next, key, kept)
-    }
-  }
-  if (closed) {
-    for (const key of ownKeys(record)) {
-      if (known.has(key)) continue
-      next ??= { ...record }
-      Reflect.deleteProperty(next, key)
     }
   }
   return next ?? record
@@ -783,13 +769,13 @@ export type HoldPlanDescriptor =
 /** One index signature's plan: `keys` is null where every key falls under it. */
 export type RestDescriptor = {
   readonly keys: string | null
-  readonly plan: HoldPlanDescriptor
+  readonly plan: HoldPlanDescriptor | null
 }
 
 /** The one plan every undeclared key is held by; none where there is none, or a key chooses. */
 export const planOfEvery = ({ signatures }: RestPlans): Option.Option<HoldPlan> =>
   signatures.length === 1 && Option.isNone(signatures[0]!.keys)
-    ? Option.some(signatures[0]!.plan)
+    ? signatures[0]!.plan
     : Option.none()
 
 const describeRest = (
@@ -804,7 +790,7 @@ const describeRest = (
         live.push(Option.isSome(keys) ? Option.getOrUndefined(keys.value.checked) : undefined)
         return {
           keys: Option.isSome(keys) ? keys.value.name : null,
-          plan: describeHoldPlan(plan, live),
+          plan: Option.isSome(plan) ? describeHoldPlan(plan.value, live) : null,
         }
       })
 }

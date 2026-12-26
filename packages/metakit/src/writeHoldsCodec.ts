@@ -50,7 +50,7 @@ const forEachChildPlan = (plan: HoldPlan, visit: (child: HoldPlan) => void): voi
     },
     Fields: ({ fields, rest }) => {
       for (const [, inner] of fields) visit(inner)
-      for (const { plan: inner } of rest.signatures) visit(inner)
+      for (const { plan } of rest.signatures) if (Option.isSome(plan)) visit(plan.value)
     },
     Variants: ({ members }) => {
       for (const [, inner] of members) visit(inner)

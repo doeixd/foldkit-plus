@@ -586,6 +586,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
       },
+      {
+        version: '54',
+        hash: '5d4e1b6e7f85e5a3ac93f293cd4e17991b014231c45d0dbb3a5d1d784cc51281',
+      },
     ],
   },
   {
@@ -1909,6 +1913,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a write read back from a text says where its secret was, and what builds a state still leaves it absent',
       },
+      {
+        version: '+prove@30 1',
+        hash: 'fa596c188aec5474dbb337982bdae4975b4ec5e4a99b51db0065a6a848c9e011',
+        unchanged:
+          'a write of a record with an index signature is answered Unknown where its keys can be ones the place does not declare, before and after: no answer is read from which keys the write leaves out',
+      },
     ],
   },
   {
@@ -2743,6 +2753,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,11,2,8,2 metakit/lowered@29 metakit/lowered-structured@4 9',
         hash: 'f5b806631aea1f472bcad8e601642a8e3156514dcea5a32a2f0246e54c7d475a',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@29 metakit/lowered-structured@4 9',
+        hash: '9fb4fc2c5d55c4ec3f00a1242d7013f29a88c004e92b6fd1ea9deb9f148f78d5',
+        unchanged:
+          'a step whose state holds a record with an index signature has no plain form, for its whole check, and is refused as it was: no code is written from the new plan',
       },
     ],
   },
@@ -4201,6 +4217,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a2604ee839b38d016308e83e14bef81ce828d279b54ff95dac004185b4ab57ae',
         unchanged:
           'the walk for a set inside a place is bounded and passes a set Effect declares by, where it threw: no Schema the pass gave an answer for gets another',
+      },
+      {
+        version: '5,5,4 1 3,1 4',
+        hash: '299c9b76a9b7cefbcf2ace1268df134b3caa9259d73a31eed40d400a5067ebb9',
       },
     ],
   },
