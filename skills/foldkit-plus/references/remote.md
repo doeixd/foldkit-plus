@@ -1563,7 +1563,8 @@ An increment of a column that holds integers needs a `Schema.Int` amount, whatev
 declared as: the writer refuses it through `EntityWriter.refuses`, which `RemoteServer.write` asks
 where the write is served (`GuardServer.writer` passes it on). Each `Write` increment says whether
 its amount is an integer (`WriteIncrement.integer`), and each assignment whether it computes one
-(`WriteAssignment.integer`), which the writer asks of an integer column the same way.
+(`WriteAssignment.integer`), which the writer asks of an integer column the same way. A sum past
+±(2^53 − 1), incremented or computed, writes nothing and is the server's error, as in memory.
 Migrate `checkConstraints(binding)` (each state invariant as `check ((…) is true)`, and each
 column's field rules SQL holds exactly; `serverOnly` lists the rest, which a binding's first
 write through `writer` reports as one `ServerOnlyRules` warning: on SQLite a number bound

@@ -83,12 +83,10 @@ const pgSafe = (sum: string) => pgClamp(`((${sum}) + 0)`)
 // Postgres adds integers as numeric, so int4 arithmetic never overflows, then reads the sum back as a bigint;
 // doubles are widened per operand, and a parameter's double is stripped of NaN and the infinities.
 const pgDouble = (value: string) => `CAST(${value} AS double precision)`
-const pgFinite = (value: string) =>
-  `NULLIF(NULLIF(NULLIF(${value}, 'NaN'::float8), 'Infinity'::float8), '-Infinity'::float8)`
 const pgWide = (column: string, param: string, type: string) =>
   `CAST(${pgClamp(`(CAST(${column} AS numeric) + CAST(cast(${param} as ${type}) AS numeric))`)} AS bigint)`
 const pgFractionSum = pgSafe(
-  `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
+  `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble('cast($1 as double precision)')}`,
 )
 const liteSafe = (sum: string) => liteClamp(`((${sum}) + 0)`)
 
@@ -174,13 +172,23 @@ describe('who asks', () => {
 })
 
 describe('a fraction beside an integer field', () => {
-  it.each([
-    ['SQLite', sqliteLanes],
-    ['Postgres', pgLanes],
-  ])('is refused, as a rounding no rule names, on %s', (_, target) => {
-    expect(() => compile(Expr.eq(Expr.add(Lane.fields.count, 0.5), 2), target)).toThrow(
-      'a fraction beside an integer column',
-    )
+  it('is compared as the number it is, which no integer equals', () => {
+    const where = Expr.lte(Lane.fields.count, 2.5)
+    expect(pg(compile(where, pgLanes))).toEqual({
+      sql: '"lanes"."count" <= cast($1 as double precision)',
+      params: [2.5],
+    })
+    expect(lite(compile(where, sqliteLanes))).toEqual({
+      sql: '"lanes"."count" <= ?',
+      params: [2.5],
+    })
+  })
+
+  it('leaves a list asked of one, which then holds for no row or is unknown', () => {
+    const among = (...of: ReadonlyArray<number>) =>
+      compile(Expr.in(Lane.fields.count, of), sqliteLanes)
+    expect(lite(among(0.5, 2)).params).toEqual([2])
+    expect(lite(among(0.5, 1.5)).sql).toBe('"lanes"."count" < "lanes"."count"')
   })
 
   it('is read as it is beside a number field, and typed so on Postgres', () => {
@@ -262,7 +270,7 @@ describe('a computed assignment', () => {
     })
     expect(pg(computationSql(fraction, { ...pgDoubleLanes, of: Lane }, 'Lane.weight')).sql).toBe(
       pgSafe(
-        `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble(pgClamp(`(${pgFinite('cast($1 as double precision)')} + 0)`))}`,
+        `${pgDouble(pgClamp('"lanes"."weight"'))} + ${pgDouble('cast($1 as double precision)')}`,
       ),
     )
   })

@@ -176,8 +176,8 @@ export default [
     edits: [
       {
         file: index,
-        find: "onSome: body => operatorProblems(body.where, binding, 'its precondition', writeOperations),",
-        replace: 'onSome: () => [],',
+        find: "          const problems = operatorProblems(\n            body.where,\n            binding,\n            'its precondition',\n            writeOperations,\n          )\n",
+        replace: '          const problems: ReadonlyArray<string> = []\n',
       },
     ],
     tests,

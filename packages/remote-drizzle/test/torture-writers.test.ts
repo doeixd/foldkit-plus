@@ -422,47 +422,26 @@ interface Answered {
   readonly databaseLog: string
 }
 const given = (at: string): Said => ({ k: 'i', at })
-const past = (value: unknown) => Math.abs(Number(value)) > Number.MAX_SAFE_INTEGER
-
-/**
- * Faults found here that are not repaired yet, each the exact shape left out
- * of the comparison. When a fault is repaired its own
- * `it.fails` below goes red: remove the entry.
- */
-const openFaults: ReadonlyArray<{
+/** Faults found here and repaired, each as its smallest program. */
+const repaired: ReadonlyArray<{
   readonly id: string
-  readonly owner: string
-  readonly is: (answered: Answered) => boolean
-  /** Its smallest program. */
   readonly program: Program
 }> = [
   {
-    id: 'W1: an increment of a real past ±(2^53−1) is refused in memory and stored by SQL',
+    id: 'W1: an increment of a real past ±(2^53−1) is refused',
     program: oneWrite({ increments: ['weight'] }, { by_weight: 1e300 }),
-    owner: 'packages/remote-drizzle/src/index.ts, incrementsOf and movedOf',
-    is: ({ program, sent, row, want, got }) => {
-      if (sent.by === 'Insert' || row === undefined || !want.includes('"incident"')) return false
-      const { increments, decrements } = program.writes[sent.by]!
-      if (![...increments, ...decrements].includes('weight')) return false
-      const by = Number(sent.input['by_weight'])
-      return got.includes('"Success"') && [row['weight'], by, Number(row['weight']) + by].some(past)
-    },
   },
   {
-    id: 'W2: a value the write alone refuses is a server failure before the row is asked whether it is there, moved on or unmet',
+    id: 'W2: a value the write alone refuses is answered as the row is: gone, moved on or unmet',
     program: oneWrite(
       { computes: [['held', { k: 'op', op: 'add', args: [given('n'), given('n')] }]] },
       { n: Number.MAX_SAFE_INTEGER },
       [],
       'gone',
     ),
-    owner: 'packages/remote-drizzle/src/index.ts, update',
-    is: ({ want, databaseLog }) =>
-      databaseLog.includes('QueryCompileError') &&
-      ['"Conflict"', '"No Item', '"Unmet"'].some(each => want.includes(each)),
   },
   {
-    id: 'W3: a delete whose precondition evaluation refuses is a server failure in memory and Unmet from SQL',
+    id: 'W3: a delete whose precondition evaluation refuses is a server failure',
     program: oneWrite(
       {
         kind: 'Delete',
@@ -474,15 +453,9 @@ const openFaults: ReadonlyArray<{
       },
       { n: Number.MAX_SAFE_INTEGER },
     ),
-    owner: 'packages/remote-drizzle/src/index.ts, delete',
-    is: ({ program, sent, got, memoryLog }) =>
-      sent.by !== 'Insert' &&
-      program.writes[sent.by]!.kind === 'Delete' &&
-      memoryLog.includes('precondition could not be judged') &&
-      got.includes('"Unmet"'),
   },
   {
-    id: 'W4: a precondition SQL cannot state is taken where the write is registered and fails when it is sent',
+    id: 'W4: a precondition over an integer field and a fraction is judged',
     program: oneWrite(
       {
         sets: ['flag'],
@@ -497,13 +470,9 @@ const openFaults: ReadonlyArray<{
       },
       { flag: true },
     ),
-    owner: 'packages/remote-drizzle/src/index.ts, refuses',
-    is: ({ databaseLog }) =>
-      databaseLog.includes('QueryCompileError') &&
-      databaseLog.includes("Item's write precondition"),
   },
   {
-    id: 'W5: a fraction set in a real field an invariant compares with an integer field always fails',
+    id: 'W5: a fraction set in a real field an invariant compares with an integer field lands',
     program: oneWrite({ sets: ['weight'] }, { weight: 2.5 }, [
       {
         before: false,
@@ -517,10 +486,6 @@ const openFaults: ReadonlyArray<{
         },
       },
     ]),
-    owner: 'packages/remote-drizzle/src/index.ts, holdingInvariants',
-    is: ({ databaseLog }) =>
-      databaseLog.includes('a fraction beside an integer column') &&
-      /Item's (invariant|becomes)/.test(databaseLog),
   },
 ]
 
@@ -566,7 +531,6 @@ const parting = async (
   mode: Mode,
   open: (domain: Domain, program: Program, mode: Mode) => Backend | Promise<Backend>,
   counting: boolean,
-  faults = openFaults,
 ): Promise<string | undefined> => {
   const memory = inMemory(domainOf(program), program, mode)
   let database: Backend
@@ -606,13 +570,6 @@ const parting = async (
     }
     if (mode.ledger && guessed(answered)) {
       if (counting) count('answered as a retry in memory, judged with a ledger')
-      if (left !== held) return undefined
-      continue
-    }
-    const open = faults.find(({ is }) => is(answered))
-    if (open !== undefined && (left !== held || JSON.stringify(want) !== JSON.stringify(got))) {
-      if (counting) count(open.id)
-      // The two parted, so the rest of the program would be over other rows.
       if (left !== held) return undefined
       continue
     }
@@ -699,8 +656,7 @@ describe.each(databases)('%s', (dialect, open) => {
     }
   }, 600_000)
 
-  // Each reaches its fault, whichever way the program stops: see `openFaults`.
-  it.fails.each(openFaults)('$id', async ({ program }) => {
-    expect(await parting(program, { moves: false, ledger: false }, open, false, [])).toBeUndefined()
+  it.each(repaired)('$id', async ({ program }) => {
+    expect(await parting(program, { moves: false, ledger: false }, open, false)).toBeUndefined()
   })
 })

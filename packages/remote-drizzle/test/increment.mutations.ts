@@ -23,14 +23,14 @@ export default [
   edit(
     'the writer leaves increments out of its SET',
     drizzle,
-    '...(yield* incrementsOf(change.increments)),',
-    '',
+    '[...Object.keys(increments), ...Object.keys(assignments)]) {\n        const key',
+    '[...Object.keys(assignments)]) {\n        const key',
   ),
   edit(
     'the writer sets the amount rather than adding it',
     drizzle,
-    'set[key] = sql`${column} + ${amount}`',
-    'set[key] = sql`${amount}`',
+    'sql`(${movedSql(field, amount, target, named(field))})`',
+    'sql`(${amount})`',
   ),
   edit(
     'a row a revision on is taken as this increment having landed',
@@ -90,8 +90,8 @@ export default [
   edit(
     'the guard judges the row as it was, not with the sum',
     '../../entity/src/write.ts',
-    'args: [rowField(field), Node.Lit({ value: amount })]',
-    'args: [rowField(field), Node.Lit({ value: 0 })]',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: amount })))',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: 0 })))',
   ),
   edit(
     'a guarded writer hides its writer’s increments',

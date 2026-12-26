@@ -24,15 +24,15 @@ export default [
   edit(
     'a computed field is not set',
     writerFile,
-    '...(yield* assignmentsOf(of, change.assignments)),',
-    '',
+    '[...Object.keys(increments), ...Object.keys(assignments)]) {\n        const key',
+    '[...Object.keys(increments)]) {\n        const key',
     drizzleTests,
   ),
   edit(
     'an invariant is compiled over the field as it was',
     writerFile,
-    '        moved[field] =\n          sql`(${computationSql(computation, { ...binding, of: of.entity }, `${binding.name}\'s "${field}"`)})`\n',
-    '        void computation\n',
+    '...holding,',
+    '...(yield* holdingInvariants(judged, setIn(change), {})),',
     drizzleTests,
   ),
   edit(

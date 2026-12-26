@@ -19,20 +19,20 @@ export default [
   edit(
     'the statement does not judge the row',
     drizzle,
-    '...(yield* holdingInvariants(judged,',
-    '...(yield* holdingInvariants([],',
+    'yield* holdingInvariants(judged,',
+    'yield* holdingInvariants([],',
   ),
   edit(
     'the statement judges the row before the write',
     drizzle,
-    '[wrap<EntityEnv, boolean | null>(setValues(held.predicate.node))],',
-    '[held.predicate],',
+    'if (Object.hasOwn(values, name)) next[name] = asColumn(column, values[name])',
+    '{ void column; void name }',
   ),
   edit(
     'an increment is judged unmoved',
     drizzle,
-    'moved[field] = sql`(${binding.columns[field]} + ${amount})`',
-    '',
+    'const next: Record<string, SQL> = Object.assign(Object.create(null), moved)',
+    'const next: Record<string, SQL> = Object.create(null)',
   ),
   edit(
     'a miss is never classified as invalid',

@@ -20,7 +20,7 @@ import { Node, Path } from '@doeixd/metakit'
 import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { lowerNode, pieces, relatedSubquery, SqlPiece, type Sql } from '@doeixd/metakit/sql'
 import { collatedColumn } from './cursor.js'
-import { collated, collatedInfo, columnFirst, pastRow, typed, typedNumber } from './rewrites.js'
+import { collated, collatedInfo, columnFirst, pastRow, REAL, typed } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
 import {
   QueryCompileError,
@@ -193,6 +193,11 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
         query,
       )
     }
+    case REAL: {
+      const value = sql`${Number(rest[0]!.slice(1))}`
+      // SQLite's drivers bind it as the REAL it is.
+      return dialectOf(target) === 'postgres' ? sql`cast(${value} as double precision)` : value
+    }
     case '#now':
       throw new QueryCompileError(
         `query "${query}" reads the time, but ${target.context === undefined ? 'was compiled with no context to read it from' : 'was given no time'}`,
@@ -266,12 +271,6 @@ const foreignSql = (
   const written = args.map(pieces)
   const info = collatedInfo.get(op)
   if (info !== undefined) return collatedSql(info, written, frame)
-  if (op === typedNumber) {
-    const [piece] = written[0]!
-    const value =
-      piece !== undefined && SqlPiece.$is('Value')(piece) ? sql`${piece.value}` : sql`null`
-    return sql`cast(${value} as double precision)`
-  }
   const name = Node.foreignName(op)
   const descriptor = frame.foreign.get(name)
   const build =
@@ -404,16 +403,15 @@ export const toSql = (node: Node.Node, frame: Frame): SQL => {
     dialect: dialectOf(frame.target),
     rowPrefix: Path.of<{ readonly row: object }>().row,
   }
-  const read = rewrite(rewrite(pastRow(node), columnFirst), collated)
-  let wrote = read
-  if (options.dialect === 'postgres') {
-    wrote = rewrite(read, typed)
-    // A fraction beside an integer column is metakit's refusal to make, before it is typed away.
-    if (walk(wrote).some(each => Node.$is('Call')(each) && each.op === typedNumber)) {
-      unwrap(lowerNode(read, options), frame.subject)
-    }
-  }
-  const written = pieces(unwrap(lowerNode(wrote, options), frame.subject))
+  const read = rewrite(pastRow(node), columnFirst)
+  const inCollation = rewrite(read, collated)
+  const wrote = rewrite(inCollation, typed)
+  // A comparison under a column's collation is this package's own, which metakit does not know the
+  // refusals of: where that matters (beside another in an `or`), its own comparison says the same.
+  const lowered = Result.orElse(lowerNode(wrote, options), refused =>
+    inCollation === read ? Result.fail(refused) : lowerNode(rewrite(read, typed), options),
+  )
+  const written = pieces(unwrap(lowered, frame.subject))
   return render(isConnective(wrote) ? written : unparenthesized(written), frame)
 }
 

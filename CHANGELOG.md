@@ -650,6 +650,14 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
 
 ### Fixed
+
+- `foldkit-remote-drizzle`: a declared write answers from SQL what the memory writer answers.
+  - **An `increment` or `decrement` past ±(2^53 − 1) was stored, and a computed sum past it was stored as null in a field that may be null.** Both are now refused, and nothing is written.
+  - A number that is not an integer can meet an integer field: in an invariant, a `becomes`, a `when`, an `Expr.in` list or any query. Setting `weight` to 2.5 under `qty <= weight` answered "Internal error" every time.
+  - On Postgres, a value a write sets has its column's type wherever a rule reads it, so a null or an enum's value set alone is no longer a statement the database refuses.
+  - `Expr.or` takes a text comparison beside a field that may be null. It was refused at every request.
+  - A `when` the database cannot state is refused by `RemoteServer.write`, not at the first request.
+  - Where the input alone makes a write impossible, a row that is gone, moved on or does not hold the `when` is still answered as that. A delete whose `when` evaluation refuses is the server's error, not `Unmet`.
 - `Prove` no longer settles a claim over a read built with no Schema (`Path.of()`), or with a form its place does not declare, from the value held there. Such a read gives another value where it reaches an `Option`, an `undefined` or a set inside a list or a record: `{ v: Option.some(1) }` is read as `{ v: 1 }`. Every prover that takes a term answered `True` for some false claims, `Prove.policyConsistent` called some live rules dead, and `Abstract.checkTransition` passed some steps that are refused. The same holds of `Conformance.proveExprEquivalent` and `proveTransitionEquivalent`. Two kinds of valid step are no longer proved: one that copies a list, or a whole record, of plain Options read with no Schema. Read it through the step's own `input` and `state`, whose reads carry their Schema, and the proof stands. Prover 28.
 
 - `foldkit-remote-drizzle` and `foldkit-entity` (#941): `RewritePolicy.verified` lets a computed assignment land without an `expect`. **The writer refused it whatever the evidence, so only `RewritePolicy.trusted`, which tests nothing, worked.**

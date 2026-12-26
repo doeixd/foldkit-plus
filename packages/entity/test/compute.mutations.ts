@@ -72,8 +72,8 @@ export default [
   ),
   edit(
     'an amount is not added',
-    'args: [rowField(field), Node.Lit({ value: amount })]',
-    'args: [rowField(field), Node.Lit({ value: 0 })]',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: amount })))',
+    'valueOf(movedBy(rowField(field), Node.Lit({ value: 0 })))',
   ),
   edit(
     'a computation it cannot work out is not named',

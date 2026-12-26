@@ -24,7 +24,7 @@ export default [
   edit(
     'a rule SQL states is not held of the moved value',
     drizzle,
-    'onSome: held => holds.push(...held(moved[field] ?? column)),',
+    'onSome: held => holds.push(...held(left ?? column)),',
     'onSome: () => {},',
   ),
   edit(

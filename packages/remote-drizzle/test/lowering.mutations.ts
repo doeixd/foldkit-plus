@@ -41,27 +41,11 @@ export default [
     edits: [
       {
         file: rewrites,
-        find: "(typeof arg.value === 'number' && !Number.isInteger(arg.value))",
+        find: "node.args.some(arg => Node.$is('Lit')(arg) && isReal(arg.value))",
         replace: 'false',
       },
     ],
     tests: [...tests, 'packages/remote-drizzle/test/conformance.test.ts'],
-  },
-  {
-    name: 'a null given to arithmetic is left untyped on Postgres',
-    edits: [{ file: rewrites, find: '(arg.value === null ||', replace: '(false ||' }],
-    tests: ['packages/remote-drizzle/test/operatorConformance.test.ts'],
-  },
-  {
-    name: 'a fraction beside an integer column is typed away before metakit refuses it',
-    edits: [
-      {
-        file: render,
-        find: '      unwrap(lowerNode(read, options), frame.subject)\n',
-        replace: '',
-      },
-    ],
-    tests,
   },
   {
     name: 'a comparison with its value first is written value first',
@@ -104,8 +88,8 @@ export default [
     edits: [
       {
         file: render,
-        find: '  const read = rewrite(rewrite(pastRow(node), columnFirst), collated)',
-        replace: '  const read = rewrite(pastRow(node), columnFirst)',
+        find: 'const inCollation = rewrite(read, collated)',
+        replace: 'const inCollation = read',
       },
     ],
     tests: [

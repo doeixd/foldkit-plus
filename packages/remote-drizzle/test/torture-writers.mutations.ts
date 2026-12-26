@@ -13,8 +13,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the revision an update moves on is judged by nothing (fdb77e3ec)',
-    '        const moved = yield* movedOf(of, change.increments, change.assignments)\n',
-    '        const moved = yield* movedOf(of, increments, assignments)\n',
+    'const moved = yield* movedOf(of, change.increments, change.assignments)',
+    'const moved = yield* movedOf(of, increments, assignments)',
   ),
   edit(
     'an update is not held to its postcondition',

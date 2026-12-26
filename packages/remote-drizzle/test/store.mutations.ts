@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '          at,\n          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
+        find: '                ...required,\n                ...targets.map(({ exists }) => exists),\n                ...holding,',
         replace:
-          '          at,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants(judged,',
+          '                ...targets.map(({ exists }) => exists),\n                ...holding,',
       },
     ],
     tests: ['packages/remote-drizzle/test/parentRace.test.ts'],

@@ -56,7 +56,7 @@ export default [
   ),
   inTransition(
     'an increment is a set',
-    'value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),',
+    'value: wrap(movedBy(rowOf(field), by)),',
     'value: wrap(by),',
   ),
   inTransition(

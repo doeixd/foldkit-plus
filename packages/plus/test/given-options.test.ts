@@ -529,7 +529,10 @@ const made = new Set([
 const places: Readonly<Record<string, { readonly rows: string } | { readonly asked: string }>> = {
   'agent/metakit.ts#machineTools': { rows: 'foldkit-agent machineTools' },
   'entity/judgeRun.ts#run': { asked: 'takes none: it makes the table by foreignOf' },
-  'entity/reading.ts#foreignOf': { asked: 'takes none: it makes the table from entity operators' },
+  'entity/reading.ts#foreignOf': { asked: 'takes none: implementedOf makes the table' },
+  'entity/reading.ts#implementedOf': {
+    asked: 'takes none: Conformance.claims and foreignOf give it entity operators',
+  },
   'form/metakitMembers.ts#of': { rows: 'foldkit-form Declared.of' },
   'remote-drizzle/index.ts#writer': { rows: 'foldkit-remote-drizzle writer' },
   'remote/domain.ts#bindRemote': { asked: 'Remote.make and Remote.at call it' },

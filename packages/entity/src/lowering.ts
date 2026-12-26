@@ -6,6 +6,7 @@
  * expressions does not carry it.
  */
 export { readingOf, foreignOf, type Reading, type RelatedSlot } from './reading.js'
+export { movedBy } from './write.js'
 export { envOf, type EnvSource } from './environment.js'
 export { misgiven } from './given.js'
 export { ASKER } from './expr/operand.js'

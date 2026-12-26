@@ -999,6 +999,14 @@ const rowField = (key: string): Node.Node =>
   Node.Path({ segments: ['row', key], ast: Option.none() })
 
 /**
+ * What an increment leaves in `field`: the sum `Expr.add` makes, which every
+ * reader of an increment runs (the evaluator, the transition, the SQL that
+ * writes), so all refuse the same sums.
+ */
+export const movedBy = (field: Node.Node, amount: Node.Node): Node.Node =>
+  Node.Call({ op: Num.addOp, args: [field, amount] })
+
+/**
  * A computation as a metakit node over `row`, the row before the write: none
  * when the row lacks a field it reads, or `operators` lacks an operator it
  * names; one it names but does not implement is refused.
@@ -1480,11 +1488,7 @@ export const apply = (
   for (const [field, amount] of Object.entries(bound.increments)) {
     const held = Object.hasOwn(row, field) ? row[field] : undefined
     if (held === null || typeof held === 'number') {
-      put(
-        after,
-        field,
-        valueOf(Node.Call({ op: Num.addOp, args: [rowField(field), Node.Lit({ value: amount })] })),
-      )
+      put(after, field, valueOf(movedBy(rowField(field), Node.Lit({ value: amount }))))
     } else unknown.push(field)
   }
   for (const [field, computation] of Object.entries(bound.assignments)) {

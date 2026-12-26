@@ -16,8 +16,8 @@ export default [
   edit(
     'an update is not held to its rule in the statement',
     drizzle,
-    '          ...required,\n          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants',
-    '          ...targets.map(({ exists }) => exists),\n          ...(yield* holdingInvariants',
+    '                ...required,\n                ...targets.map(({ exists }) => exists),\n                ...holding,',
+    '                ...targets.map(({ exists }) => exists),\n                ...holding,',
   ),
   edit(
     'a delete is not held to its rule in the statement',

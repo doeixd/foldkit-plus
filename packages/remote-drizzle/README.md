@@ -1230,8 +1230,9 @@ the revision, so it holds of the row the write changes, on SQLite and Postgres
 alike. When nothing was written, the row read back says why: gone, moved on
 (a conflict), or else not holding the precondition (unmet). A row that already
 holds every value the write sets is the retry of one that landed, and answers as
-written. An increment is `column = column + amount` in the same statement, and
-its sum is in the answer. Over a column that holds integers (SQLite `integer`;
+written. An increment adds the amount to the column in the same statement, by the
+sum `Expr.add` makes: one past the safe integer range (±(2^53 − 1)) writes nothing
+and is the server's error, as it is in memory. The sum is in the answer. Over a column that holds integers (SQLite `integer`;
 Postgres `integer`, `smallint`, `bigint` read as a number) its amount must be
 `Schema.Int`, whatever the field is declared as: Postgres refuses a fraction
 there and SQLite would store it, so the writer refuses the write where it is
@@ -1360,7 +1361,7 @@ The invariants of the Entity a write is declared on (`Entity.invariant`) are
 judged, whether `bind` or `entity` made the binding, over the row a write would
 leave, in the statement that writes it. Each
 is compiled into the update's `WHERE` with the fields the write sets read as
-their new values, each incremented field as its column moved by the amount and
+their new values, typed as their columns are, each incremented field as its column moved by the amount and
 each computed one as its computation; every other field is its column. So `quantity = 3` against `reserved <= quantity`
 is `… where id = ? and reserved <= 3`, and a `reserved` another writer raised
 after the client read the row is judged too. A row whose invariant comes to SQL's
@@ -1517,6 +1518,49 @@ implement `op` and the writer's `rewritePolicy` applies its `commutative` and
 `associative` claims. `RewritePolicy.verified` applies the claims
 `Conformance.claims` tested of the memory table the binding runs, and of no other:
 
+<!-- docs-check standalone
+import { sql } from 'drizzle-orm'
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { Schema } from 'effect'
+import { Entity, Expr as EntityExpr, Operators } from 'foldkit-entity'
+import { DrizzleOperators, bind, writer } from 'foldkit-remote-drizzle'
+const Part = Entity.define('Part', Schema.Struct({ id: Schema.String, score: Schema.Int }))
+const larger = EntityExpr.operator('acme.larger', {
+  input: [Schema.Int, Schema.Int],
+  output: Schema.Int,
+  claims: { commutative: true, associative: true },
+})
+const memory = Operators.memory(
+  Operators.implement(larger, (left, right) => (left > right ? left : right)),
+)
+const Db = bind(
+  { Part },
+  {
+    Part: {
+      table: sqliteTable('parts', { id: text('id').primaryKey(), score: integer('score').notNull() }),
+    },
+  },
+  {
+    operators: {
+      memory,
+      sql: DrizzleOperators.make(
+        DrizzleOperators.implement(larger, ({ args: [left, right] }) => sql`max(${left}, ${right})`),
+      ),
+    },
+  },
+)
+const ledger = {
+  table: sqliteTable('write_ledger', {
+    scope: text('scope').notNull(),
+    operation: text('operation').notNull(),
+    target: text('target').notNull(),
+    answer: text('answer').notNull(),
+    at: integer('at').notNull(),
+    request: text('request'),
+  }),
+  scope: (principal: string) => principal,
+}
+-->
 ```ts
 import { Expr } from '@doeixd/metakit'
 import { Conformance } from 'foldkit-entity/conformance'

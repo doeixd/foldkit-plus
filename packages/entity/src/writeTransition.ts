@@ -35,6 +35,7 @@ import {
   type ContextRead,
   type ContextSet,
   type WriteSet,
+  movedBy,
 } from './write.js'
 
 /**
@@ -283,7 +284,7 @@ const build = (write: AnyWrite): WriteTransition => {
         return {
           _tag: 'WriteEquation',
           target: ['row', field.key],
-          value: wrap(Node.Call({ op: Num.addOp, args: [rowOf(field), by] })),
+          value: wrap(movedBy(rowOf(field), by)),
         }
       }),
     )

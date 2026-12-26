@@ -44,7 +44,7 @@ import { wrap } from '@doeixd/metakit/build'
 import type { OrderTerm } from './cursor.js'
 import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
-import { callOperator, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { callOperator, movedBy, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { bindNode, decided, envFor, readingFor } from './lowering.js'
 import { ownFieldKey } from './nodes.js'
 import { frameOf, toSql } from './render.js'
@@ -113,6 +113,13 @@ const fieldSchema = (of: AnyEntity, key: string, query: string): Schema.Top => {
 /** A binding's table, and the Entity whose fields a computation reads: it says what each holds. */
 type ComputedTarget = CompileTarget & { readonly of: AnyEntity }
 
+/** A field of the row as its column, under its own Schema: the SQL operand-kind check asks what it holds. */
+const fieldNode = (target: ComputedTarget, key: string, query: string): Node.Node =>
+  Node.Path({
+    segments: ['row', key],
+    ast: Option.some(Schema.toEncoded(fieldSchema(target.of, key, query)).ast),
+  })
+
 /**
  * A computed assignment, as data, as a node: a field its column, a value
  * itself, a call by the operator the binding's tables name (text a collation
@@ -120,12 +127,7 @@ type ComputedTarget = CompileTarget & { readonly of: AnyEntity }
  */
 const computedNode = (computation: Computation, target: ComputedTarget, query: string): Node.Node =>
   Computation.$match(computation, {
-    // The field's own Schema, so the SQL operand-kind check knows what the column holds.
-    Field: ({ key }) =>
-      Node.Path({
-        segments: ['row', key],
-        ast: Option.some(Schema.toEncoded(fieldSchema(target.of, key, query)).ast),
-      }),
+    Field: ({ key }) => fieldNode(target, key, query),
     Value: ({ value }) => Node.Lit({ value }),
     Call: ({ operator, args }) => {
       if (operator === lowerAsciiName) {
@@ -159,8 +161,18 @@ export const computationSql = (
   computation: Computation,
   target: ComputedTarget,
   query: string,
-): SQL => {
-  const node = computedNode(computation, target, query)
+): SQL => writtenSql(computedNode(computation, target, query), target, query)
+
+/** A field moved by an amount as the SQL that writes it: the sum the evaluator makes, refused where it is. */
+export const movedSql = (
+  field: string,
+  amount: number,
+  target: ComputedTarget,
+  query: string,
+): SQL =>
+  writtenSql(movedBy(fieldNode(target, field, query), Node.Lit({ value: amount })), target, query)
+
+const writtenSql = (node: Node.Node, target: ComputedTarget, query: string): SQL => {
   // The foreign operations it calls, which its frame renders by the binding's SQL.
   const reading = readingOf([wrap<EntityEnv, unknown>(node)])
   return toSql(node, frameOf(reading, target, undefined, query, true, query))
