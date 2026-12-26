@@ -2,7 +2,7 @@
 import { Effect, identity, Option, Result, SchemaAST, type Schema } from 'effect'
 import type { Digest } from './hash.js'
 import { requestedIds } from './journalTake.js'
-import { dispatched, type MessageWhy } from './loweredStep.js'
+import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
@@ -21,7 +21,8 @@ import { stepObserving } from './transitionObserve.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
-import { askedAdmission as admission, Refused, Why, type StepResult } from './transitionStep.js'
+import { messageRefusal } from './messageRefusal.js'
+import { askedAdmission as admission, Refused, type StepResult } from './transitionStep.js'
 import { withoutContent } from './historyEntryEncode.js'
 import { setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
@@ -87,21 +88,6 @@ export const recording = <M extends AnyMachine>(
     state: held,
     entries: [],
   })
-}
-
-const messageRefusal = (why: MessageWhy): Why => {
-  switch (why._tag) {
-    case 'Supplied':
-      return Why.Supplied()
-    case 'Input':
-      return Why.Input()
-    case 'UnknownMessage':
-      return Why.UnknownMessage({ tag: why.tag })
-    case 'Unreadable':
-      return Why.Unreadable({ stage: why.stage, at: [], kind: why.kind })
-    default:
-      return why satisfies never
-  }
 }
 
 /** `value` read once under `schema` into a frozen copy, or none where it cannot be read. */

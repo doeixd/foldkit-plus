@@ -14,7 +14,7 @@ import { Effect, Layer, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import type { Digest } from './hash.js'
-import { dispatched, type MessageWhy } from './loweredStep.js'
+import { dispatched } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
@@ -23,7 +23,7 @@ import { transitionFingerprint } from './transitionHash.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
-import { Why } from './transitionStep.js'
+import { messageRefusal } from './messageRefusal.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
 import { hosted } from './historyRecord.js'
@@ -59,21 +59,6 @@ export const foreignLayer = (
     Foreign,
     Object.freeze({ implementations: table, identities: ownIds(identities).value }),
   )
-}
-
-const messageRefusal = (why: MessageWhy): Why => {
-  switch (why._tag) {
-    case 'Supplied':
-      return Why.Supplied()
-    case 'Input':
-      return Why.Input()
-    case 'UnknownMessage':
-      return Why.UnknownMessage({ tag: why.tag })
-    case 'Unreadable':
-      return Why.Unreadable({ stage: why.stage, at: [], kind: why.kind })
-    default:
-      return why satisfies never
-  }
 }
 
 /**

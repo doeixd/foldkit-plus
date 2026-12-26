@@ -221,6 +221,8 @@ const readByTag: Readonly<Record<string, string>> = {
   'historyVerify.ts': 'a count of the answers a runner of this library gave',
   'journalVerify.ts': 'a count of the answers a runner of this library gave',
   'loweredRules.ts': 'the rules of a check `listedChecks` copied, or that a Schema made',
+  'refusalClaims.ts':
+    'a reason a step gives or a Schema decoded; one it does not know breaks no claim',
   'toolingObligations.ts': 'a count of the statuses this library gave',
   'valueCheck.ts': 'a check `listedChecks` copied, or that a Schema made',
 }

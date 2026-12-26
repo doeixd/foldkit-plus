@@ -8,7 +8,7 @@
  */
 import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
-import { dispatched, type MessageWhy } from './loweredStep.js'
+import { dispatched } from './loweredStep.js'
 import {
   isClientArm,
   type ClientTransitions,
@@ -19,7 +19,8 @@ import {
 } from './machineTypes.js'
 import { step } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
-import { Refused, Why, type StepResult } from './transitionStep.js'
+import { messageRefusal } from './messageRefusal.js'
+import { Refused, type StepResult } from './transitionStep.js'
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
   x: infer I,
@@ -57,22 +58,6 @@ export type WireDispatchArgs<Transitions extends Readonly<Record<string, unknown
 
 type MessageKeys<M> = M extends unknown ? keyof M : never
 type HostSuppliedOnly<M> = 'supplied' extends MessageKeys<M> ? never : unknown
-
-/** A refusal of the message or host options, as `Transition.Why` gives it. */
-const messageRefusal = (why: MessageWhy): Why => {
-  switch (why._tag) {
-    case 'Supplied':
-      return Why.Supplied()
-    case 'Input':
-      return Why.Input()
-    case 'UnknownMessage':
-      return Why.UnknownMessage({ tag: why.tag })
-    case 'Unreadable':
-      return Why.Unreadable({ stage: why.stage, at: [], kind: why.kind })
-    default:
-      return why satisfies never
-  }
-}
 
 /**
  * Steps the arm a message names. The message and the host's options are

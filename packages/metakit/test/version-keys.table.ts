@@ -1866,6 +1866,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: the change is in how a verification compares a recorded secret with an answered one',
       },
+      {
+        version: '+prove@29 1',
+        hash: '63b6138638d0e56ac5eb1c0aeadf4f3b16e78cbc0470b98fa02d6a058828f44c',
+        unchanged: 'the step it replays gained an exported function and answers as before',
+      },
     ],
   },
   {
@@ -1986,6 +1991,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '022d12795797054d0b66a91d01ab4dc4a7eb511b8df0c8dba776889f156b2c03',
         unchanged:
           'The pair walk and its questions are unchanged. Each answer already includes evaluation 50, which keys variant selection.',
+      },
+      {
+        version: '+pairs@7',
+        hash: 'ba8573bd4907b52885a2f3bb897dacf4a002c6aa9725611381e55a6ddc5692d5',
+        unchanged: 'the step it runs gained an exported function and answers as before',
       },
     ],
   },
@@ -4955,6 +4965,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The runner reads the authenticated table held for verification. Capturing the identities and table together changes no step for a fixed implementation.',
       },
+      {
+        version: "1,'1' 1",
+        hash: '37a0f26902eb86c4a0ec055b527abed9c9c5912158052060721c9a211f39afce',
+        unchanged: 'which refusals break a claim is read from one table, with the same answers',
+      },
     ],
   },
   {
@@ -5298,6 +5313,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2f92bcc2b8882fa94ef9123158e08f16d849ca157a9f563f5516d0ff8bbd6871',
         unchanged:
           'the table of a program is asked about once for each call; what goes over the wire is the same',
+      },
+      {
+        version: '1',
+        hash: 'd9b27d5cc8d0f45c9effb4735d2ba344cddc2cd4e558299059ce8fde7eb9990b',
+        unchanged: 'the refusal of a message is made by one function, with the same fields',
       },
     ],
   },

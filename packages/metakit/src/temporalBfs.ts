@@ -9,6 +9,7 @@ import { hosted } from './historyRecord.js'
 import { askTable } from './implementationTable.js'
 import type { Digest } from './hash.js'
 import * as History from './history.js'
+import { stateClaimOf } from './historyStateClaim.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import { checkedState, startsOf } from './machineStart.js'
 import { isClientArm } from './machineTypes.js'
@@ -436,31 +437,25 @@ const traverse = <M extends History.AnyMachine>(
 
         if (Result.isFailure(res)) {
           const { why } = res.failure
-          if (stopOnDefect && why._tag === 'Invalid') {
-            const wire = History.whyToWire(why, machine.stateSchema.ast)
-            if (Result.isSuccess(wire) && wire.success._tag === 'Invalid') {
-              const base = reconstructTrace(nodes, nodeIndex)
-              return {
-                nodes,
-                defect: Option.some({
-                  start: base.start,
-                  commands: [...base.commands, cmd],
-                  claim: {
-                    _tag: 'StateInvariant',
-                    at: wire.success.at,
-                    origin: wire.success.origin._tag,
-                  },
-                }),
-                startDefect: Option.none(),
-                reachedTarget: Option.none(),
-                edgeTraces,
-                deadEndIndices,
-                stepsEvaluated,
-                maxDepthReached,
-                exhausted: false,
-                phaseTracker,
-                redactedIds,
-              }
+          const claim = stopOnDefect ? stateClaimOf(why, machine.stateSchema.ast) : Option.none()
+          if (Option.isSome(claim)) {
+            const base = reconstructTrace(nodes, nodeIndex)
+            return {
+              nodes,
+              defect: Option.some({
+                start: base.start,
+                commands: [...base.commands, cmd],
+                claim: claim.value,
+              }),
+              startDefect: Option.none(),
+              reachedTarget: Option.none(),
+              edgeTraces,
+              deadEndIndices,
+              stepsEvaluated,
+              maxDepthReached,
+              exhausted: false,
+              phaseTracker,
+              redactedIds,
             }
           }
           continue

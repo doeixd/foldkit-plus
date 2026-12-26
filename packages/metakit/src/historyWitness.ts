@@ -31,7 +31,8 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import type { Difference, Verification, VerificationRun } from './historyVerdict.js'
-import { sameSegments, stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
+import { breaksStateClaim } from './historyStateClaim.js'
+import { stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
 /** Strict CI pass check: `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. */
 export const passed = <M>(verification: Verification<M>): boolean =>
@@ -333,13 +334,8 @@ export const checkWitnessClaim = <M extends AnyMachine>(
   ) => Result.Result<boolean, VerificationRun>,
 ): Result.Result<boolean, VerificationRun> =>
   Match.valueTags(claim, {
-    StateInvariant: ({ at, origin }) =>
-      Result.succeed(
-        lastAnswer._tag === 'Refused' &&
-          lastAnswer.why._tag === 'Invalid' &&
-          lastAnswer.why.origin._tag === origin &&
-          sameSegments(lastAnswer.why.at, at),
-      ),
+    StateInvariant: stateClaim =>
+      Result.succeed(lastAnswer._tag === 'Refused' && breaksStateClaim(lastAnswer.why, stateClaim)),
     Ensures: ({ arm }) => {
       if (lastAnswer._tag !== 'Admitted' || lastCommand === undefined || lastCommand.arm !== arm) {
         return Result.succeed(false)

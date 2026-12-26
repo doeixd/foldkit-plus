@@ -13,6 +13,7 @@ import { covers } from './abstract/readers.js'
 import { heldOption } from './heldOption.js'
 import * as History from './history.js'
 import { getMachineCodecs } from './historySchema.js'
+import { stateClaimOf } from './historyStateClaim.js'
 import { isRefusal } from './nodeOps.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { step as runStep } from './transitionRun.js'
@@ -128,18 +129,7 @@ const deriveClaim = <M extends History.AnyMachine>(
   )
 
   if (Result.isFailure(res)) {
-    const { why } = res.failure
-    if (why._tag === 'Invalid') {
-      const wire = History.whyToWire(why, machine.stateSchema.ast)
-      if (Result.isSuccess(wire) && wire.success._tag === 'Invalid') {
-        return Option.some({
-          _tag: 'StateInvariant',
-          at: wire.success.at,
-          origin: wire.success.origin._tag,
-        })
-      }
-    }
-    return Option.none()
+    return stateClaimOf(res.failure.why, machine.stateSchema.ast)
   }
 
   const nextState = res.success.state

@@ -3,7 +3,7 @@ import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import { boundBatchJson, MIN_META_STRING, withBatchBounds } from './hostBatchTake.js'
 import { wireValueSchema } from './hostWire.js'
-import { dispatched, type MessageWhy } from './loweredStep.js'
+import { dispatched } from './loweredStep.js'
 import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { checkReaderOptions, type CheckedReaderOptions, orThrow } from './optionReads.js'
@@ -14,6 +14,7 @@ import { holdsLoneSurrogate } from './portable.js'
 import { Segment } from './storedPath.js'
 import { stepObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
+import { messageRefusal } from './messageRefusal.js'
 import { Origin, Refused, Why } from './transitionStep.js'
 import { StepOrder } from './writeStepOrder.js'
 
@@ -342,16 +343,6 @@ export const refusedToAnswer = (refused: Refused): Answer => {
   })
 }
 
-const messageWhyToRefused = (why: MessageWhy): Refused =>
-  new Refused({
-    why: Match.valueTags(why, {
-      Supplied: () => Why.Supplied(),
-      Input: () => Why.Input(),
-      UnknownMessage: ({ tag }) => Why.UnknownMessage({ tag }),
-      Unreadable: ({ stage, kind }) => Why.Unreadable({ stage, at: [], kind }),
-    }),
-  })
-
 const unloadable = (code: UnloadableCode, detail: string): BatchResponse => ({
   _tag: 'Unloadable',
   version: BATCH_PROTOCOL_VERSION,
@@ -418,7 +409,7 @@ const executeCall = (
           options,
           arm => clientOnly !== true || isClientArm(arm),
         )
-        if (!read.ok) return refusedToAnswer(messageWhyToRefused(read.why))
+        if (!read.ok) return refusedToAnswer(new Refused({ why: messageRefusal(read.why) }))
         // cast: an arm of a machine is a transition over the machine's state
         const arm = read.arm as AnyTransition
         return steppedToAnswer(stepObserved(arm, state, read.input, read.supplied, { foreign }))

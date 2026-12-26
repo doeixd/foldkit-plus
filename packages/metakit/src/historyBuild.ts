@@ -35,7 +35,8 @@ import {
   type Witness,
   type WitnessClaim,
 } from './historyTypes.js'
-import { isStepOneRefusal, sameSegments, whyToWire } from './historyWire.js'
+import { breaksStateClaim } from './historyStateClaim.js'
+import { isStepOneRefusal, whyToWire } from './historyWire.js'
 import { answerUnlike } from './historyWitness.js'
 
 /** Input command for building a `Generated` or multi-entry `Witness` history. */
@@ -295,11 +296,7 @@ export const witnessTrace = <M extends AnyMachine>(
     const stands = yield* Effect.fromResult(
       hosted(implementations, foreign =>
         Match.valueTags(lastEntry.outcome, {
-          Refused: ({ why }) =>
-            claim._tag === 'StateInvariant' &&
-            why._tag === 'Invalid' &&
-            why.origin._tag === claim.origin &&
-            sameSegments(why.at, claim.at),
+          Refused: ({ why }) => claim._tag === 'StateInvariant' && breaksStateClaim(why, claim),
           Admitted: () =>
             Match.valueTags(claim, {
               StateInvariant: () => false,
