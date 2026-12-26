@@ -22,10 +22,13 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import {
+  bigint,
   doublePrecision,
   integer as pgInteger,
+  numeric,
   pgTable,
   text as pgText,
+  timestamp,
   primaryKey as pgPrimaryKey,
 } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
@@ -302,12 +305,14 @@ describe.each(stores)('%s', (name, open) => {
         // The rows past the one the last page ended on, as it was: each is asked with it alone.
         const past = now.filter(row => {
           if (ended === undefined) return true
-          const pair = evaluate(whole, input, [ended, { ...row, id: row['id'] }]) as Any
+          const beside = { ...row, id: row['id'] }
+          const pair = evaluate(whole, input, [ended, beside]) as Any
           if (pair[0] !== ended && pair[1] !== ended) return false
-          return row['id'] === ended.id &&
-            terms.every(({ text: by }) => row[by[0]!] === ended![by[0]!])
-            ? false
-            : (pair[1] === ended) === back
+          // The order says nothing of a tie, so the rows come as they were given, either way round:
+          // the row the page ended on, perhaps written again as text the order takes for the same.
+          const turned = evaluate(whole, input, [beside, ended]) as Any
+          if ((pair[0] === ended) !== (turned[0] === ended)) return false
+          return (pair[1] === ended) === back
         })
         const ahead = back ? [...past].reverse() : past
         const expected = ahead.slice(0, size).map(({ id }) => String(id))
@@ -387,6 +392,28 @@ describe.each(stores)('%s', (name, open) => {
     ])
       expect(counts[key] ?? 0, key).toBeGreaterThan(WALKS / 12)
   }, 600_000)
+
+  it('a row whose id is the text of a cursor does not take that cursor over', async () => {
+    const store = open()
+    const { listed } = bodyOf([{ text: 's', term: Order.asc(Part.fields.s) }], false)
+    const Db = bind({ Part }, { Part: { table: store.tables.parts as typeof lite.parts } })
+    const run = query<undefined, { readonly n: number }>(listed, { entity: Db.Part })
+    await store.run('delete from parts')
+    const row = (id: string, s: string): Row => ({ id, n: null, r: null, s, t: '' })
+    for (const each of [row('a', 'a'), row('b', 'b'), row('c', 'c'), row('k:["a","a"]', 'z')])
+      await insert(store, each)
+    const page = (window: { readonly first: number; readonly after?: string }) =>
+      Effect.runPromise(
+        run
+          .run({ input: { n: 0 }, principal: undefined, window })
+          .pipe(Effect.provide(store.layer)),
+      )
+    const first = await page({ first: 1 })
+    if (first.end._tag !== 'Cursor') throw new Error('the first page ends the list')
+    expect(first.end.cursor).toBe('k:["a","a"]')
+    const second = await page({ first: 1, after: first.end.cursor })
+    expect(second.edges.map(({ id }) => id)).toEqual(['b'])
+  })
 
   it('the pages of a relation join up to the relation read whole', async () => {
     const draw = drawer(SEED + 7 + name.length)
@@ -482,4 +509,90 @@ describe.each(stores)('%s', (name, open) => {
     ).toBe('')
     expect(pages).toBeGreaterThan(WALKS * 2)
   }, 600_000)
+})
+
+/**
+ * Columns that hold more than the value read of them: rows apart by less than JavaScript's
+ * `Date` or number tells. The reference is the column's own text, ordered as Postgres orders it.
+ */
+const Fine = Entity.define(
+  'Fine',
+  Schema.Struct({ id: Schema.String, at: Schema.Date, much: Schema.Finite, big: Schema.Finite }),
+)
+const fine = pgTable('fine', {
+  id: pgText('id').primaryKey(),
+  at: timestamp('at', { precision: 6, withTimezone: true, mode: 'date' }).notNull(),
+  much: numeric('much', { mode: 'number' }).notNull(),
+  big: bigint('big', { mode: 'number' }).notNull(),
+})
+describe('Postgres', () => {
+  it.each([[['at']], [['much']], [['big']], [['at', 'big']], [['big', 'much', 'at']]] as const)(
+    'rows apart by less than JavaScript tells are each listed once, ordered by %s',
+    async by => {
+      const { pick, next } = drawer(SEED + by.join().length)
+      await pglite.exec('drop table if exists fine')
+      await pglite.exec(
+        'create table fine (id text primary key, at timestamptz(6) not null, much numeric not null, big bigint not null)',
+      )
+      const Db = bind({ Fine }, { Fine: { table: fine } })
+      const found: Array<string> = []
+      let close = 0
+      for (let walk = 0; walk < WALKS / 2; walk++) {
+        await pglite.exec('delete from fine')
+        const count = pick([2, 5, 9])
+        for (const id of ids.slice(0, count))
+          await pglite.query('insert into fine values ($1, $2, $3, $4)', [
+            id,
+            `2026-01-01T00:00:00.00${pick([0, 1])}00${pick([0, 1, 2])}Z`,
+            `0.1000000000000000000${pick([0, 1, 2])}`,
+            `900719925474099${pick([2, 3, 4])}`,
+          ])
+        const terms = by.map(column => ({ column, direction: pick(['asc', 'desc'] as const) }))
+        const whole = await pglite.query<{ id: string; held: string }>(
+          `select id, concat_ws(' ', ${by.map(column => `${column}::text`).join()}) as held from fine order by ${terms.map(each => `${each.column} ${each.direction}`).join()}, id collate "C" asc`,
+        )
+        const want = whole.rows.map(({ id }) => id)
+        if (new Set(whole.rows.map(({ held }) => held)).size > 1) close++
+        const listed = Query.define('Fines', { n: Schema.Int }, () =>
+          Relational.from(Fine).pipe(
+            Relational.orderBy(
+              ...(terms.map(each => Order[each.direction](Fine.fields[each.column])) as Any),
+            ),
+          ),
+        )
+        const run = query<undefined, { readonly n: number }>(listed, { entity: Db.Fine })
+        const back = next() < 0.35
+        const got: Array<string> = []
+        let cursor: string | undefined
+        // One page a row and one more: a walk that goes round ends here.
+        for (let page = 0; page <= count; page++) {
+          const answer = await Effect.runPromise(
+            run
+              .run({
+                input: { n: 0 },
+                principal: undefined,
+                window: {
+                  [back ? 'last' : 'first']: pick([1, 1, 2]),
+                  ...(cursor === undefined ? {} : { [back ? 'before' : 'after']: cursor }),
+                },
+              })
+              .pipe(Effect.provide(databaseLayer(drizzlePg({ client: pglite })))),
+          )
+          const edges = answer.edges.map(({ id }) => id)
+          got.push(...(back ? edges.reverse() : edges))
+          const boundary = back ? answer.start : answer.end
+          if (boundary._tag !== 'Cursor') break
+          cursor = boundary.cursor
+        }
+        const wanted = back ? want.reverse() : want
+        if (JSON.stringify(got) !== JSON.stringify(wanted))
+          found.push(
+            `seed ${SEED} walk ${walk}: ${terms.map(each => `${each.column} ${each.direction}`).join()} ${back ? 'back' : 'on'}\n  want ${wanted.join(' ')}\n  got  ${got.join(' ')}\n  rows ${JSON.stringify(whole.rows)}`,
+          )
+      }
+      expect(close).toBeGreaterThan(WALKS / 6)
+      expect(found.length === 0 ? '' : `${found.length} faults\n${found[0]}`).toBe('')
+    },
+    120_000,
+  )
 })
