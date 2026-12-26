@@ -952,9 +952,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
     )
       return []
     const row = value.args[1]
-    if (heldAt(shape, row) === undefined) {
-      throw unsupported(`the key of "${Path.format(row.segments)}", read as its Schema does not`)
-    }
+    // Not known to be the rows' own key as the solver holds it, so nothing is said of it.
+    if (heldAt(shape, row) === undefined) return []
     const fields = declaration.structured?.fields ?? [declaration.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
       heldRead([...segments, field])

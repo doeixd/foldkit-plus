@@ -420,9 +420,21 @@ describe('Prove.implements (W12 item 64 phase 4)', () => {
       expect(Option.map(carriedVerdict.obligation, o => o.kind)).toEqual(Option.some('unsupported'))
     }
 
-    const opaqueContract = Transition.contract({ state: Account, input: PositiveAmount }).requires(
-      ({ state }) => Expr.opaque({ name: 'custom-pred', reads: [state.balance] }, () => true),
+    // The contract asks what no reader sees into: the solver's counterexample is replayed under it.
+    const asking = (admits: (balance: number, amount: number) => boolean) =>
+      Transition.contract({ state: Account, input: PositiveAmount }).requires(({ state, input }) =>
+        Expr.opaque({ name: 'custom-pred', reads: [state.balance, input.amount] }, env =>
+          admits(env.state.balance, env.input.amount),
+        ),
+      )
+    const admitsMore = await run(
+      Prove.implements(
+        asking(() => true),
+        tr,
+      ),
     )
+    expect(admitsMore._tag).toBe('False')
+    const opaqueContract = asking((balance, amount) => amount <= balance)
     const opaqueVerdict = await run(Prove.implements(opaqueContract, tr))
     expect(Verdict.isUnknown(opaqueVerdict)).toBe(true)
     if (Verdict.isUnknown(opaqueVerdict)) {

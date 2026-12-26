@@ -2159,6 +2159,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'types alone change: the place a child machine is lifted to is inferred from its path alone, and the code that runs is the same',
       },
+      {
+        version: '+prove@34 1',
+        hash: 'e1db34eb667d0640cb433baa285c62f2d5c2788f28cec79ba60b8e16990a3678',
+      },
     ],
   },
   {

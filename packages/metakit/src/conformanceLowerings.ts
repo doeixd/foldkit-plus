@@ -375,7 +375,7 @@ export const checkOpLowerings = async (
         .slice(0, cap),
     ]
     for (const { c, problem, expect, claim } of planned) {
-      const { verdict } = await Effect.runPromise(
+      const { verdict, unread } = await Effect.runPromise(
         refute(
           [[[], c.schema]],
           problem.given,
@@ -384,7 +384,8 @@ export const checkOpLowerings = async (
           env => !holdsOf(problem.goal, env),
         ).pipe(Effect.provideService(Solver, solver)),
       )
-      if (Verdict.isUnknown(verdict)) continue
+      // A counterexample found without the claim says nothing of how the solver reads the call.
+      if (Verdict.isUnknown(verdict) || unread === true) continue
       expect(c.chosen, !Verdict.isTrue(verdict), claim)
     }
   }

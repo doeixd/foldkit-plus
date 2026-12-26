@@ -50,8 +50,8 @@ export default [
   policy(
     'the solver proves a policy goal over a number that may be NaN',
     proveSolve,
-    "if (nanReads.size > 0 && status === 'unsat') {",
-    'if (false) {',
+    "if (status === 'unsat' && nanReads.size > 0) return",
+    'if (false) return',
   ),
   unordered(
     'the Zone proves an invariant over a number that may be NaN',
@@ -62,14 +62,14 @@ export default [
   unordered(
     'the solver proves an invariant over a number that may be NaN',
     proveSolve,
-    "if (nanReads.size > 0 && status === 'unsat') {",
-    'if (false) {',
+    "if (status === 'unsat' && nanReads.size > 0) return",
+    'if (false) return',
   ),
   unordered(
     'the solver proves a transition over a number that may be NaN',
     proveSolve,
-    "if (nanReads.size > 0 && status === 'unsat') {",
-    'if (false) {',
+    "if (status === 'unsat' && nanReads.size > 0) return",
+    'if (false) return',
   ),
   {
     ...unordered(

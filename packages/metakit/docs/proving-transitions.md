@@ -46,7 +46,10 @@ const AccountMachine = Machine.make({
       state: Account,
       input: Schema.Struct({}),
       when: ({ state }) =>
-        Expr.opaque({ name: 'fraudCheck', reads: [state.balance] }, () => true),
+        Expr.opaque(
+          { name: 'fraudCheck', reads: [state.balance, state.reserved] },
+          env => env.state.balance > env.state.reserved,
+        ),
       apply: ({ state }) => [Transition.set(state.balance, Num.sub(state.balance, 1))],
     }),
   },
@@ -66,7 +69,7 @@ const report = await Effect.runPromise(
 //   UNDECIDED (allowed: Calls external fraudCheck callback) ExternalReconcile: ...
 ```
 
-What happened: `Withdraw` is proved, and the label `(zone)` names the checker that proved it (`concrete`, `interval` and `zone` run in the same process, `z3` is the solver). `ExternalReconcile` reads an opaque function, so it stays undecided; its reason in `allowUnknown` makes that acceptable, and the line prints the reason beside the result. `report.ok` is `true`.
+What happened: `Withdraw` is proved, and the label `(zone)` names the checker that proved it (`concrete`, `interval` and `zone` run in the same process, `z3` is the solver). `ExternalReconcile` asks an opaque function, which no checker can read. The solver finds a state where taking 1 breaks the rule, `fraudCheck` turns that state down when it is run, and nothing shows that it turns down every such state, so the transition stays undecided. Had `fraudCheck` let the state through, it would be `refuted`. Its reason in `allowUnknown` makes that acceptable, and the line prints the reason beside the result. `report.ok` is `true`.
 
 ## What causes `report.ok` to be `false`
 

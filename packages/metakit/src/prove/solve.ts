@@ -75,7 +75,7 @@ export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 /** The goal handed to a backend after the synchronous checks. */
 export interface SolverProblem {
   readonly slices: ReadonlyArray<Slice>
-  /** Rules that hold of every environment considered. */
+  /** Rules that hold of every environment considered. They only narrow the search: one the solver cannot read is left out of it. */
   readonly given: ReadonlyArray<Node.Node>
   /** The search is for an environment where one of these does not hold. */
   readonly goals: ReadonlyArray<Node.Node>
@@ -92,13 +92,23 @@ export interface SolverProblem {
   readonly wholeSlots?: ReadonlyArray<string>
 }
 
+/** Why the solver could not tell; `obligation` names it (the conformance sweeps count declines by its kind). */
+interface Decline {
+  readonly reason: string
+  readonly obligation: Verdict.Obligation
+}
+
 export type SolverAnswer = Data.TaggedEnum<{
   /** No environment keeps `given` and breaks a goal. */
   Unsat: {}
-  /** The solver's assignment, as an environment and as `path -> value`. */
-  Sat: { readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> }
-  /** The solver could not tell; `obligation` names why (the conformance sweeps count declines by its kind). */
-  Undecided: { readonly reason: string; readonly obligation: Verdict.Obligation }
+  /** The solver's assignment, as an environment and as `path -> value`, and what the search did not hold it to. */
+  Sat: {
+    readonly env: unknown
+    readonly flat: Readonly<Record<string, unknown>>
+    readonly without?: Decline
+  }
+  /** The solver could not tell. */
+  Undecided: Decline
 }>
 export const SolverAnswer = Data.taggedEnum<SolverAnswer>()
 
@@ -107,6 +117,17 @@ const undecided = (
   kind: Verdict.Obligation['kind'],
   detail: string,
 ): SolverAnswer => SolverAnswer.Undecided({ reason, obligation: { kind, detail } })
+
+const unlowered = (error: LowerUnsupportedError): Decline => {
+  const detail = explain(error)
+  return {
+    reason: `z3 lowering unsupported: ${detail}`,
+    obligation: { kind: 'unsupported', detail },
+  }
+}
+
+const orderless = (path: string): SolverAnswer =>
+  undecided(`"${path}" may hold NaN, which the checkers do not order`, 'refused', path)
 
 /** When a solve began (before it waited for the gate), the clock it reads, and where it leaves a counterexample it found before its last ask. */
 interface Session {
@@ -139,13 +160,45 @@ const solve = async (
     solver.add(z3.Not(flagVar(`relRefused:${slotKey}`)))
   }
 
-  // A term the lowering cannot read throws its refusal, which `z3Solve` fails with.
-  for (const rule of problem.given) solver.add(holds(lower(rule)))
+  // A rule narrows the search, so a proof found without one stands, and a counterexample is replayed
+  // under every rule. One the solver cannot read is left out, and one that reads a number that may be
+  // NaN, which the solver holds never to be, helps to find a counterexample and proves nothing.
+  let without: Decline | undefined
+  const overNaN: Array<ReturnType<typeof holds>> = []
+  let mayBeNaN = Option.none<string>()
+  for (const rule of problem.given) {
+    nanReads.clear()
+    try {
+      const kept = holds(lower(rule))
+      const [path] = nanReads
+      if (path === undefined) solver.add(kept)
+      else {
+        overNaN.push(kept)
+        mayBeNaN = Option.some(path)
+      }
+    } catch (error) {
+      if (!(error instanceof LowerUnsupportedError)) throw error
+      without ??= unlowered(error)
+    }
+  }
+  const opaqueInRules = opaque.size
   if (problem.goals.length === 0) return SolverAnswer.Unsat()
+  // A term of a goal the lowering cannot read throws its refusal, which `z3Solve` fails with.
+  nanReads.clear()
   const goals: ReadonlyArray<Term> = problem.goals.map(lower)
   solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))
+  // Z3 answers a solver that was pushed by a slower way, so one is pushed only for these.
+  if (overNaN.length > 0) solver.push()
+  for (const kept of overNaN) solver.add(kept)
 
   let status = await check()
+  if (status === 'unsat' && nanReads.size === 0 && overNaN.length > 0) {
+    solver.pop()
+    const left = remainingBudget(effectiveTimeout, startedAt, now())
+    if (left <= 0) return undecided(budgetReason(effectiveTimeout, capped), 'budget', 'timeout')
+    solver.set('timeout', z3Timeout(left))
+    if ((await check()) !== 'unsat') return orderless(Option.getOrThrow(mayBeNaN))
+  }
   // A witness holds no text with a NUL where one without exists: the replay writes none.
   const nul = lowered.nulFlags()
   if (status === 'sat' && nul.length > 0) {
@@ -168,17 +221,16 @@ const solve = async (
       ? undecided(budgetReason(effectiveTimeout, capped), 'budget', why)
       : undecided(`z3 could not decide: ${why}`, 'nonlinear', why)
   }
-  if (nanReads.size > 0 && status === 'unsat') {
-    const [path] = nanReads
-    return undecided(`"${path}" may hold NaN, which the checkers do not order`, 'refused', path!)
-  }
+  if (status === 'unsat' && nanReads.size > 0) return orderless([...nanReads][0]!)
   if (status === 'unsat') return SolverAnswer.Unsat()
   if (opaque.size > 0) {
-    return undecided(
-      'counterexample involves opaque term',
-      'opaque',
-      Array.from(opaque.keys()).join(', '),
-    )
+    const names = Array.from(opaque.keys()).join(', ')
+    const about: Decline = {
+      reason: 'counterexample involves opaque term',
+      obligation: { kind: 'opaque', detail: names },
+    }
+    if (opaque.size > opaqueInRules) return SolverAnswer.Undecided(without ?? about)
+    without ??= about
   }
 
   const read = (): SolverAnswer => {
@@ -191,7 +243,7 @@ const solve = async (
             'unreplayed',
             'the solver assignment',
           ),
-        onSome: built => SolverAnswer.Sat(built),
+        onSome: built => SolverAnswer.Sat(without === undefined ? built : { ...built, without }),
       })
     } finally {
       model.release()
@@ -399,12 +451,9 @@ export const z3Backend: SolverBackend = {
   version: z3Version,
   solve: problem =>
     z3Solve(problem).pipe(
-      Effect.catchTag('LowerUnsupportedError', error => {
-        const detail = explain(error)
-        return Effect.succeed(
-          undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail),
-        )
-      }),
+      Effect.catchTag('LowerUnsupportedError', error =>
+        Effect.succeed(SolverAnswer.Undecided(unlowered(error))),
+      ),
     ),
 }
 

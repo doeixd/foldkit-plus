@@ -86,8 +86,8 @@ export default [
     edits: [
       {
         file: '../src/prove/solve.ts',
-        find: "undecided(`z3 lowering unsupported: ${detail}`, 'unsupported', detail)",
-        replace: "undecided(`z3 lowering unsupported: ${detail}`, 'opaque', detail)",
+        find: "obligation: { kind: 'unsupported', detail },",
+        replace: "obligation: { kind: 'opaque', detail },",
       },
     ],
     tests: ['packages/metakit/test/nested-fold-readers.test.ts'],

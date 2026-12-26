@@ -233,6 +233,9 @@ describe('nested list folds: Prover (metakit/prove)', () => {
     Option.some({ kind: 'unsupported', detail: unbounded }),
   )
 
+  // A catalog with no rows keeps the fold rule, whether or not the solver reads it.
+  const noRows = Verdict.False(Option.some({ research: [], eras: [] }))
+
   it('Prove.invariant refuses the cross-list nested fold as Unknown in Z3, naming rows.every both as goal and as Schema refinement', async () => {
     expect(await Effect.runPromise(Prove.invariant(BaseCatalog, crossListExpr))).toEqual(
       expectedUnknown,
@@ -244,7 +247,7 @@ describe('nested list folds: Prover (metakit/prove)', () => {
       await Effect.runPromise(Prove.invariant(CatalogCrossList, nonEmptyResearchRequiresEra)),
     ).toEqual(expectedUnknown)
     expect(await Effect.runPromise(Prove.invariant(CatalogCrossList, Expr.lit(false)))).toEqual(
-      expectedUnknown,
+      noRows,
     )
   }, 30_000)
 
@@ -258,9 +261,7 @@ describe('nested list folds: Prover (metakit/prove)', () => {
     expect(
       await Effect.runPromise(Prove.invariant(CatalogUnique, Ord.lte(Arr.count($.research), 1))),
     ).toEqual(expectedUnknown)
-    expect(await Effect.runPromise(Prove.invariant(CatalogUnique, Expr.lit(false)))).toEqual(
-      expectedUnknown,
-    )
+    expect(await Effect.runPromise(Prove.invariant(CatalogUnique, Expr.lit(false)))).toEqual(noRows)
   }, 30_000)
 })
 

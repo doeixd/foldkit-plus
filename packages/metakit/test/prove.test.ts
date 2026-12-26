@@ -206,7 +206,11 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
     const CustomOpaque = Transition.make({
       state: Account,
       input: Schema.Struct({}),
-      when: () => Expr.opaque({ name: 'externalCheck' }, () => true),
+      when: ({ state }) =>
+        Expr.opaque(
+          { name: 'externalCheck', reads: [state.balance] },
+          env => env.state.balance > 0,
+        ),
       apply: ({ state }) => [Transition.set(state.balance, Num.sub(state.balance, 1))],
     })
     const OpaqueMachine = Machine.make({

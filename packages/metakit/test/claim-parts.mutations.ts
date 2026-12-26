@@ -66,7 +66,7 @@ export default [
   mutation(
     'a solver that decided nothing is not named',
     'conformanceLowerings.ts',
-    'if (Verdict.isUnknown(verdict)) continue',
+    'if (Verdict.isUnknown(verdict) || unread === true) continue',
     '',
   ),
   mutation(

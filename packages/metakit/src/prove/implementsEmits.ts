@@ -28,7 +28,7 @@ import type { EmitSchemaEntry } from '../transitionContract.js'
 import type { EmitSpec } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
-import { readName, unsupported } from './lower.js'
+import { readName } from './lower.js'
 import { rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { heldAt } from './placeRead.js'
 import { positionSegments, shapeOf, type Shape } from './shape.js'
@@ -98,9 +98,8 @@ const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): Readonly
       return []
     }
     const row = value.args[1]
-    if (heldAt(shape, row) === undefined) {
-      throw unsupported(`the key of "${Path.format(row.segments)}", read as its Schema does not`)
-    }
+    // Not known to be the rows' own key as the solver holds it, so nothing is said of it.
+    if (heldAt(shape, row) === undefined) return []
     const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
     const readKey = (segments: ReadonlyArray<string>, field: string) =>
       heldRead([...segments, field])

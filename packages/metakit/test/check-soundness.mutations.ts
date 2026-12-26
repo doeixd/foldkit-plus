@@ -140,8 +140,8 @@ export default [
     edits: [
       {
         file: '../src/prove/solve.ts',
-        find: "  if (nanReads.size > 0 && status === 'unsat') {",
-        replace: '  if (false) {',
+        find: "  if (status === 'unsat' && nanReads.size > 0) return",
+        replace: '  if (false) return',
       },
     ],
     tests,

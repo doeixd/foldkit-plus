@@ -101,8 +101,8 @@ export const underFacts = (
  * Search for an environment the Schemas of `slices` accept where every rule
  * of `given` holds and one of `goals` does not. `True`: there is none, marked
  * vacuous where the facts of `options` leave no environment at all
- * (`underFacts`). `False`: one was found and replayed. Anything else is
- * `Unknown`.
+ * (`underFacts`). `False`: one was found and replayed, `unread` saying that the
+ * search left out a rule the solver could not read. Anything else is `Unknown`.
  */
 export const refute = (
   slices: ReadonlyArray<Slice>,
@@ -115,7 +115,7 @@ export const refute = (
   /** The lists to hold as one row (`SolverProblem.perRow`). */
   perRow: ReadonlyArray<string> = [],
 ): Effect.Effect<
-  { readonly verdict: Proof; readonly env: Option.Option<unknown> },
+  { readonly verdict: Proof; readonly env: Option.Option<unknown>; readonly unread?: boolean },
   SolverUnavailableError
 > => {
   const options = snapshotProofRequest(rawOptions)
@@ -135,7 +135,7 @@ export const refute = (
       }),
     )
     const answered: Effect.Effect<
-      { readonly verdict: Proof; readonly env: Option.Option<unknown> },
+      { readonly verdict: Proof; readonly env: Option.Option<unknown>; readonly unread?: boolean },
       SolverUnavailableError
     > = SolverAnswer.$match(solved, {
       Unsat: () =>
@@ -162,14 +162,24 @@ export const refute = (
           verdict: Verdict.Unknown(reason, Option.some(obligation)),
           env: Option.none(),
         }),
-      Sat: ({ env, flat }) =>
+      Sat: ({ env, flat, without }) =>
         Effect.succeed(
           valid(slices, env) &&
             given.every(rule => holdsOf(rule, env)) &&
             reproduces(env) &&
             assumedNodes.every(rule => holdsOf(rule, env))
-            ? { verdict: Verdict.False(Option.some(flat)), env: Option.some(env) }
-            : { verdict: unreproduced, env: Option.none() },
+            ? {
+                verdict: Verdict.False(Option.some(flat)),
+                env: Option.some(env),
+                unread: without !== undefined,
+              }
+            : {
+                verdict:
+                  without === undefined
+                    ? unreproduced
+                    : Verdict.Unknown(without.reason, Option.some(without.obligation)),
+                env: Option.none(),
+              },
         ),
     })
     return yield* answered
