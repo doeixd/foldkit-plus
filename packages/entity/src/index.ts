@@ -518,7 +518,9 @@ export type {
 export { missingName, noOperators, type OperatorTable } from './expr/table.js'
 export { maxPathLength, type CaseFields, type CasePaths, type PathEnd } from './expr/relation.js'
 export {
+  askedMembers,
   dependenciesOf,
+  type AskedMember,
   type Dependencies,
   type ExistsReach,
   type FieldDependency,

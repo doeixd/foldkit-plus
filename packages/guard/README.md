@@ -516,7 +516,8 @@ It throws with a descriptive list if any of the following hold:
   Source or undeclared Entity without them.
 - A query body filters or orders by a `Read`-guarded member (or reached member),
   preventing existence or value oracles across shared query definitions. Move
-  secret values to a separate row-guarded Entity when filtering is needed.
+  secret values to a separate row-guarded Entity when filtering is needed, or
+  name the member in the query source's `discloses` where telling it is meant.
 - A declared write bypasses `GuardServer.writer`, or leaves `Create`/`Update`/`Delete`
   unguarded under `unguarded: 'allow'` (use `[Guards.anyone]` for explicit
   public writes).

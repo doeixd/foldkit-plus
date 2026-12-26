@@ -198,6 +198,31 @@ needs no hand-written Source: `RemoteServer.memory` runs its body with
 `evaluate`, and `foldkit-remote-drizzle` compiles it to SQL (see [Reference
 semantics](#reference-semantics-evaluate-and-the-conformance-suite)).
 
+### What an order or a filter tells
+
+A list tells its reader more than its rows show. Ordered by `cost`, it says
+whose cost is lower; filtered by `cost < input.max` and asked twenty times, it
+says what each cost is. So a query with a body is held to the members it orders
+by, and to those it compares with its input:
+
+- **One you do not serve** makes `RemoteServer.make` throw, naming the query and
+  the member.
+- **One some callers may not read** (`authorize`, or a `filter` that may hide
+  it) makes the query fail as `Forbidden` for them, before any row is read. For
+  an order chosen by the input, only the chosen one counts.
+- **A filter that compares nothing the caller sends** stays allowed over a
+  member you do not serve: a tenant, a deleted flag.
+
+If telling it is what you mean, name the member where you serve the query:
+`RemoteServer.query(Cheapest, run, { discloses: [Part.fields.cost] })`. A
+member named there that the query neither orders nor filters by is refused. Your
+`run` must then keep its value out of the cursors it gives; the source
+`foldkit-remote-drizzle` makes does.
+
+A query without a body (`Query.make`) says nothing of what your `run` orders
+by, so it is not checked. Give its source `asks: RemoteServer.queryAsks(query, {
+order })` to have it checked.
+
 ## Mutations
 
 A Mutation Source changes server-owned state. It returns the protocol output

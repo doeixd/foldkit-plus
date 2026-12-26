@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: index,
-        find: "Effect.catchTag('RemoteServerError', failed.source),",
+        find: "Effect.catchTag('RemoteServerError', failed.source),\n            Effect.catchTag('MutationRefused'",
         replace:
-          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),",
+          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),\n            Effect.catchTag('MutationRefused'",
       },
     ],
     tests,

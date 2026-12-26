@@ -1277,7 +1277,11 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 ```
 
 Also: `RemoteServer.query(Q, ({ input, window, principal }) => ...)` returning
-`{ edges, start, end }` with `Boundary` values;
+`{ edges, start, end }` with `Boundary` values. A query with a body that orders by a member
+no source serves, or compares one with its input, is refused by `make`; for a caller who may
+not read it the query is `Forbidden`. `{ discloses: [Part.fields.cost] }` (third argument, or
+an option of foldkit-remote-drizzle's `query`) says it is meant; that `query` then puts no
+values in its cursors;
 `RemoteServer.live(Entity, { subscribe: ({ requirements, queries, after, principal }) => … })`
 gets the lists of its Entity read live as `LiveQuery`s (`identity`, `select`, and `edges`, the
 registered query already run as the subscriber with the page's window); such a Source sends

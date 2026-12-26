@@ -27,6 +27,7 @@ import {
 import { Query, Remote } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { compileWhere } from '../src/compile.js'
 import {
   bind,
   databaseLayer,
@@ -243,4 +244,18 @@ it('an equality of a link is asked of its column too, which an index serves', as
     ]).pipe(Effect.provide(databaseLayer(drizzle({ client })))),
   )
   expect(JSON.stringify(plans)).toContain('notes_team')
+})
+
+it('refuses a link whose table is not given, rather than read it as stored', () => {
+  const asked = Body.from(Note).pipe(Body.where(Expr.isNull(team)))
+  const target = {
+    table: lite.notes,
+    columns: { id: lite.notes.id },
+    relations: { team: { kind: 'one', field: lite.notes.team } },
+  } as const
+  // A rule the server decides by reads what is stored.
+  expect(compileWhere(asked, target, {}, 'Asked')).toHaveLength(1)
+  expect(() =>
+    compileWhere(asked, { ...target, linkVisible: () => Option.none() }, {}, 'Asked'),
+  ).toThrow('query "Asked" reads the link "team" for a reader who may not see every row')
 })

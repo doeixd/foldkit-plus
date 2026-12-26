@@ -270,8 +270,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'entity: options.entity.name,',
-        replace: "entity: '',",
+        find: 'entity: options.entity.name,\n    asks,',
+        replace: "entity: '',\n    asks,",
       },
     ],
     tests: ['packages/remote-drizzle/test/query.test.ts'],

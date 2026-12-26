@@ -12,12 +12,12 @@ import {
   Query,
   QueryEvaluateError,
   Write,
+  askedMembers,
   dependenciesOf,
   supported,
   type AnyEntity,
   type AnyQuery,
   type Invariant,
-  type Reach,
 } from 'foldkit-entity'
 import {
   Diagnostics,
@@ -32,6 +32,7 @@ import {
   DeleteOutcome,
   RemoteServerError,
   RowRequirement,
+  type Asked,
   type EntityRecord,
   type EntitySource,
   type EntityWriter,
@@ -78,40 +79,6 @@ const hiddenOf = (
 ): ReadonlyArray<string> => [
   ...new Set(fields.map(field => field.key).filter(key => readRuled(attachment, key))),
 ]
-
-/** A member of a row a body reaches: the Entity it belongs to, by name, and its key. */
-interface ReachedMember {
-  readonly entity: string
-  readonly key: string
-}
-
-/**
- * Each member a body reads on a row it reaches rather than judges: every
- * relation a path, a path from the viewer or an exists follows, the field a
- * path ends at, and an exists' pointing relation and filter. SQL reads such a
- * row under its `visible` rule alone, never its members'.
- */
-const reachedMembers = (reaches: ReadonlyArray<Reach>): ReadonlyArray<ReachedMember> =>
-  reaches.flatMap(reached => {
-    const via = reached.via.map(relation => ({ entity: relation.owner.name, key: relation.key }))
-    return Match.valueTags(reached, {
-      Path: ({ field }) => [...via, { entity: field.owner.name, key: field.key }],
-      ViewerPath: ({ field }) => [...via, { entity: field.owner.name, key: field.key }],
-      Exists: ({ relation, where }) => {
-        const filter = Option.match(where, {
-          onNone: () => [],
-          onSome: body => {
-            const read = dependenciesOf(body)
-            return [
-              ...read.fields.map(field => ({ entity: field.entity, key: field.key })),
-              ...reachedMembers(read.reaches),
-            ]
-          },
-        })
-        return [...via, { entity: relation.owner.name, key: relation.key }, ...filter]
-      },
-    })
-  })
 
 /** Each guarded writer's `revision`, or none: one a change can fall between check and write of. */
 const pins = new WeakMap<object, Option.Option<string>>()
@@ -1283,7 +1250,7 @@ export const validate = <User, R>(
 ): void => {
   const byName = new Map(config.entities.map(entity => [entity.name, entity]))
   /** Whether a reached member has a Read rule; one of an Entity not validated has none checked. */
-  const hidesFromReach = ({ entity, key }: ReachedMember) =>
+  const hidesFromReach = ({ entity, key }: Asked) =>
     Option.exists(
       Option.flatMap(Option.fromUndefinedOr(byName.get(entity)), enforced),
       attachment => readRuled(attachment, key),
@@ -1331,27 +1298,31 @@ export const validate = <User, R>(
         // filter or an order on that member: `cost < $max`, halved twenty
         // times, reads the cost the row came back without.
         const bodyProblems = [...config.domain.registry.queries].flatMap(
-          ([queryName, { body }]) => {
-            if (body === undefined || body.entity.name !== name) return []
-            const { predicate, order, reaches } = Query.dependencies(body)
-            const reached = [
-              ...new Set(
-                reachedMembers(reaches)
-                  .filter(hidesFromReach)
-                  .map(
-                    ({ entity, key }) =>
-                      `query ${queryName} reaches ${entity}'s ${key}, which has a Read rule`,
-                  ),
-              ),
-            ]
+          ([queryName, { body, Result }]) => {
+            if (!(body === undefined ? lists(Result, name) : body.entity.name === name)) return []
+            // What its source says it discloses is meant; one that says nothing is read here.
+            const asked =
+              config.server.queries.get(queryName)?.asks?.members ??
+              (body === undefined ? [] : askedMembers(body.where, body.orderBy))
+            const own = (by: Asked['by']) =>
+              hiddenOf(
+                attachment,
+                asked.filter(each => !each.reached && each.by === by),
+              )
+            const reached = asked.filter(each => each.reached && hidesFromReach(each))
             return [
-              ...hiddenOf(attachment, predicate).map(
+              ...own('Filter').map(
                 member => `query ${queryName} filters ${name} by ${member}, which has a Read rule`,
               ),
-              ...hiddenOf(attachment, order).map(
+              ...own('Order').map(
                 member => `query ${queryName} orders ${name} by ${member}, which has a Read rule`,
               ),
-              ...reached,
+              ...new Set(
+                reached.map(
+                  ({ entity, key }) =>
+                    `query ${queryName} reaches ${entity}'s ${key}, which has a Read rule`,
+                ),
+              ),
             ]
           },
         )

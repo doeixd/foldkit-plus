@@ -155,9 +155,12 @@ export const columnFor = (target: CompileTarget, key: string, query: string): An
 export const readAs = (target: CompileTarget, key: string, query: string): AnyColumn | SQL => {
   const column = columnFor(target, key, query)
   const link = Object.hasOwn(target.columns, key) ? undefined : target.relations?.[key]
-  if (target.linkVisible === undefined || link?.kind !== 'one' || link.entity === undefined)
-    return column
+  if (target.linkVisible === undefined || link?.kind !== 'one') return column
   const to = link.entity
+  if (to === undefined)
+    throw new QueryCompileError(
+      `query "${query}" reads the link "${key}" for a reader who may not see every row, but the table it points into is not given ({ entity })`,
+    )
   return Option.match(target.linkVisible(to), {
     onNone: () => column,
     onSome: rule => {

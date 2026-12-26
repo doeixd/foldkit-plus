@@ -36,6 +36,7 @@ import {
   type ExprContext,
   type MemoryOperators,
   type AnyWrite,
+  type Cardinality,
   type BoundWrite,
   type Computation,
   type Computed,
@@ -114,6 +115,9 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
+import { queryAsks, type Asked, type QueryAsks } from './asks.js'
+
+export type { Asked, Disclosed, QueryAsks } from './asks.js'
 
 /** What a call `RemoteServer.answer` makes can fail with, before the answer says so. */
 type AnswerError =
@@ -342,6 +346,31 @@ const shownFields = <P, R>(
         const hidden = new Set(hides)
         return allowed.filter(field => !hidden.has(field))
       })
+}
+
+/**
+ * Whether `principal` may be told what the answer to this request tells: each
+ * member it is ordered by, or compares with its input, is one they are shown
+ * of every row. Reads no row, so a refusal says nothing of one.
+ */
+const mayAsk = <P, R>(
+  server: ServerDefinition<P, R>,
+  source: QuerySource<P, R>,
+  input: unknown,
+  principal: P,
+): Effect.Effect<boolean, RemoteServerError, R> => {
+  const asked = source.asks?.of(input, principal) ?? []
+  const entities = [...new Set(asked.map(({ entity }) => entity))]
+  return Effect.map(
+    Effect.forEach(entities, entity => {
+      const from = server.entities.get(entity)
+      const keys = [...new Set(asked.filter(each => each.entity === entity).map(({ key }) => key))]
+      return from === undefined
+        ? Effect.succeed(false)
+        : Effect.map(shownFields(from, principal, keys), shown => shown.length === keys.length)
+    }),
+    each => each.every(Boolean),
+  )
 }
 
 /** `source.read` of `fields`, through the source's `filter` when it has one. */
@@ -880,6 +909,11 @@ type FieldOf<W extends AnyWrite> = EntityField<
   Schema.Constraint
 >
 
+/** A member a query's `discloses` names: a field, or a relation, of any Entity it reads. */
+export type Discloses =
+  | EntityField<string, string, Schema.Constraint>
+  | EntityRelation<string, string, AnyEntity, Cardinality, boolean>
+
 /** A computed member of a write, and the other fields its value is worked out from. */
 export interface ComputedFlow {
   readonly field: string
@@ -1006,6 +1040,14 @@ export interface QuerySource<P, R = never> {
   }) => Effect.Effect<QueryPage, RemoteServerError, R>
   /** The rule that decides which rows the query lists. See `EntitySource.visible`. */
   readonly visible?: unknown
+  /**
+   * What its order and filters tell of members no row of the answer need show
+   * (`RemoteServer.queryAsks`). `make` refuses one no source serves, and a
+   * request by someone who may not read one is `Forbidden` before any row is
+   * read. A source that gives none (a `RemoteServer.query` over a query with
+   * no body) is not checked.
+   */
+  readonly asks?: QueryAsks<P> | undefined
   /** How long an answer stays fresh, from the Query's declaration. See `EntitySource.cache`. */
   readonly cache?: CachePolicy | undefined
 }
@@ -2097,6 +2139,19 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
     if (Array.isArray(value)) return value.filter(shown)
     return shown(value) ? value : null
   }
+  /** `row` as its reader is shown it: a query's body reads the links a read answers. */
+  const rowShown = (readable: MemoryReadable, entity: string, row: Row): Row =>
+    readable === everyRow || !relationsOf.has(entity)
+      ? row
+      : Object.assign(
+          Object.create(null) as Row,
+          Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [
+              key,
+              refsShown(readable, entity, key, value),
+            ]),
+          ),
+        )
 
   // Every row this backend reads, it reads through `readable`.
   const visible = config.readable === undefined ? {} : { visible: config.readable }
@@ -2177,7 +2232,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                   // The rows keep a link as its ref key; the body reads the id it points at.
                   const rows = (store.rows(entity) as ReadonlyArray<Row>)
                     .filter(row => readable(entity, row))
-                    .map(row => Held.fromRefs(body, row))
+                    .map(row => Held.fromRefs(body, rowShown(readable, entity, row)))
                   const matched = evaluate(body, encoded, rows, { operators, context })
                   // A cursor row that no longer matches still has a place in the
                   // order, as a keyset has it: sort it among the matches with the
@@ -2452,20 +2507,23 @@ const answerQuery = <P, R>(
       }
     }
 
-    const page = yield* source
-      .run({
-        input,
-        window: payload.window,
-        principal: caller,
-        viewer: viewerOf(server, caller),
-        ...(select === undefined ? {} : { select }),
-      })
-      .pipe(
-        Effect.catchTag(
-          'RemoteServerError',
-          failingAs(`query ${payload.query}`, said => new RemoteQueryError(said)).source,
-        ),
-      )
+    const page = yield* mayAsk(server, source, input, caller).pipe(
+      Effect.flatMap(may =>
+        may
+          ? source.run({
+              input,
+              window: payload.window,
+              principal: caller,
+              viewer: viewerOf(server, caller),
+              ...(select === undefined ? {} : { select }),
+            })
+          : Effect.fail(tell('Forbidden')),
+      ),
+      Effect.catchTag(
+        'RemoteServerError',
+        failingAs(`query ${payload.query}`, said => new RemoteQueryError(said)).source,
+      ),
+    )
 
     if (select === undefined) return { edges: page.edges, start: page.start, end: page.end }
     // The page's items as requirements, so the selected fields ride back
@@ -3481,6 +3539,15 @@ export const RemoteServer = {
     }
   },
 
+  /**
+   * A query's source over `run`. A query declared with a body
+   * (`Query.define`) is held to what it orders by and compares with its
+   * input: `make` refuses it where a source does not serve such a member, and
+   * a request by someone who may not read one is `Forbidden`, since the order
+   * of the rows, or which are there, would tell them of it. `discloses` names
+   * the members that is meant for (`{ discloses: [Part.fields.cost] }`); `run`
+   * then keeps their values out of its cursors.
+   */
   query: <P = unknown, R = never, Input = unknown>(
     query: QueryDescriptor<string, Input, ConnectionSpec>,
     run: (context: {
@@ -3491,9 +3558,13 @@ export const RemoteServer = {
       readonly viewer?: Option.Option<EntityRef> | undefined
       readonly select?: RelationRequirement | undefined
     }) => Effect.Effect<QueryPage, RemoteServerError, R>,
+    options: { readonly discloses?: ReadonlyArray<Discloses> } = {},
   ): QuerySource<P, R> => ({
     query: query.name,
     entity: query.Result.entity,
+    ...(query.body === undefined && options.discloses === undefined
+      ? {}
+      : { asks: queryAsks<P>(query, options) }),
     Input: query.Input,
     ...(query.cache === undefined ? {} : { cache: query.cache }),
     run: context =>
@@ -3505,6 +3576,9 @@ export const RemoteServer = {
         ...(context.select === undefined ? {} : { select: context.select }),
       }),
   }),
+
+  /** What a source of a query's own making says its answers tell of: its `asks`. */
+  queryAsks,
 
   /**
    * Reads through `source` as the read handlers and the live hub do: only the
@@ -3588,6 +3662,24 @@ export const RemoteServer = {
         const name = writes.entity
         throw new Error(
           `[foldkit-remote-server] write "${mutation}" computes "${read[0]}" from ${unserved.map(key => `"${key}"`).join(', ')}, which the source of ${name} does not serve, so whoever reads "${read[0]}" would learn of it; if that is meant, say so where the write is served: { discloses: [${unserved.map(key => `${name}.fields.${key}`).join(', ')}] }`,
+        )
+      }
+    }
+    for (const { query, asks } of config.queries ?? []) {
+      const unserved = (asks?.members ?? []).filter(({ entity, key, by, chosen }) => {
+        const source = config.entities.find(each => each.entity === entity)
+        const told = by === 'Order' || chosen
+        return told && (source === undefined || servedFields(source, [key]).length === 0)
+      })
+      const said = (how: Asked['by'], verb: string): ReadonlyArray<string> => {
+        const names = new Set(
+          unserved.filter(({ by }) => by === how).map(({ entity, key }) => `${entity}.${key}`),
+        )
+        return names.size === 0 ? [] : [`${verb} ${[...names].join(', ')}`]
+      }
+      if (unserved.length > 0) {
+        throw new Error(
+          `[foldkit-remote-server] query "${query}" ${[...said('Order', 'orders by'), ...said('Filter', 'compares its input with')].join(' and ')}, which no source of this server serves, so whoever reads the list would learn of it; serve it, or, if that is meant, name it in the query's \`discloses\``,
         )
       }
     }
@@ -4090,6 +4182,12 @@ export const RemoteServer = {
             )
             const caller = yield* asking
             const viewer = viewerOf(server, caller)
+            for (const { source, input } of admitted) {
+              const may = yield* mayAsk(server, source, input, caller).pipe(
+                Effect.catchTag('RemoteServerError', failed.source),
+              )
+              if (!may) return yield* new RemoteLiveRefused({ message: 'Forbidden' })
+            }
             const queries: ReadonlyArray<LiveQuery<R>> = admitted.map(
               ({ request, select, source, input }) => ({
                 identity: queryIdentity(request.query, request.input),

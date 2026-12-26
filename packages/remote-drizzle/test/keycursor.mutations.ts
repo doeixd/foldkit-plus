@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: index,
-        find: 'Option.getOrElse(keyCursor(keysOf(orderBy, row, own)), () =>',
-        replace: 'Option.getOrElse(Option.none<string>(), () =>',
+        find: 'byId ? Option.none() : keyCursor(keysOf(orderBy, row, own)),',
+        replace: 'Option.none<string>(),',
       },
     ],
     tests,

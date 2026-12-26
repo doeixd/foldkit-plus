@@ -7,6 +7,8 @@ const may = '../src/may.ts'
 const poll = '../../remote-drizzle/src/poll.ts'
 const tests = ['packages/guard/test/server.test.ts']
 
+const dependencies = '../../entity/src/expr/dependencies.ts'
+
 export default [
   {
     name: 'a rule from a provided Policy is not its origin’s',
@@ -424,7 +426,7 @@ export default [
     edits: [
       {
         file,
-        find: '...hiddenOf(attachment, predicate).map(',
+        find: "...own('Filter').map(",
         replace: '...hiddenOf(attachment, []).map(',
       },
     ],
@@ -435,7 +437,7 @@ export default [
     edits: [
       {
         file,
-        find: '...hiddenOf(attachment, order).map(',
+        find: "...own('Order').map(",
         replace: '...hiddenOf(attachment, []).map(',
       },
     ],
@@ -451,8 +453,8 @@ export default [
     edits: [
       {
         file,
-        find: 'if (body === undefined || body.entity.name !== name) return []',
-        replace: 'if (body === undefined) return []',
+        find: 'if (!(body === undefined ? lists(Result, name) : body.entity.name === name)) return []',
+        replace: 'if (body === undefined && !lists(Result, name)) return []',
       },
     ],
     tests,
@@ -514,16 +516,16 @@ export default [
   },
   {
     name: 'a body may reach what a Read rule hides through a path',
-    edits: [{ file, find: '              ...reached,', replace: '' }],
+    edits: [{ file, find: 'each.reached && hidesFromReach(each)', replace: 'false' }],
     tests,
   },
   {
     name: 'a path from the viewer reads nothing but its relations',
     edits: [
       {
-        file,
-        find: 'ViewerPath: ({ field }) => [...via, { entity: field.owner.name, key: field.key }],',
-        replace: 'ViewerPath: () => via,',
+        file: dependencies,
+        find: 'ViewerPath: ({ via, field }) => [...via, field],',
+        replace: 'ViewerPath: ({ via }) => via,',
       },
     ],
     tests,
@@ -532,9 +534,9 @@ export default [
     name: "an exists' filter reads nothing",
     edits: [
       {
-        file,
-        find: 'return [...via, { entity: relation.owner.name, key: relation.key }, ...filter]',
-        replace: 'return [...via, { entity: relation.owner.name, key: relation.key }]',
+        file: dependencies,
+        find: 'return [...read.fields, ...read.reaches.flatMap(readsOf)]',
+        replace: 'return []',
       },
     ],
     tests,
@@ -543,9 +545,9 @@ export default [
     name: 'a path reads only the field it ends at',
     edits: [
       {
-        file,
-        find: 'const via = reached.via.map(relation => ({ entity: relation.owner.name, key: relation.key }))',
-        replace: 'const via: Array<ReachedMember> = []',
+        file: dependencies,
+        find: '    Path: ({ via, field }) => [...via, field],',
+        replace: '    Path: ({ field }) => [field],',
       },
     ],
     tests,

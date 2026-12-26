@@ -68,6 +68,17 @@ export default [
     tests,
   },
   {
+    name: 'a query is asked of a link as it is stored',
+    edits: [
+      {
+        file,
+        find: 'Held.fromRefs(body, rowShown(readable, entity, row))',
+        replace: 'Held.fromRefs(body, row)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a readable is given no row to follow',
     edits: [
       {

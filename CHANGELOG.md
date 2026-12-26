@@ -19,6 +19,17 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server`, `foldkit-remote-drizzle`: **a query may order by, and compare its input with, only what its reader may read.** The order of a list, or which rows answer an input, tells what a member holds even where no row shows it, and a keyed cursor carried the value itself. For a query declared with `Query.define`, or a Drizzle `query` with an `orderBy` of its own:
+  - `RemoteServer.make` throws where a member it orders by, or compares with its input, is one no source of the server serves.
+  - A caller who may not read such a member (`authorize`, `filter`) is answered `Forbidden` before any row is read, in a query and in a live list.
+  - Where it is meant, name the member: `discloses` in `RemoteServer.query`'s third argument, or in the Drizzle `query`'s options. That list's cursors name a row and hold no value.
+  - A filter over an unserved member that compares nothing of the input (a tenant, a deleted flag) stays allowed.
+  - `GuardServer.validate` asks the same function, and leaves out what a query `discloses`.
+  - A list ordered by SQL of your own ends its pages on cursors that hold no value.
+  - An answer to a query that filters or orders by a row of another Entity with rules about its reader is no longer cached for everyone.
+- `foldkit-remote-server`: a query of `RemoteServer.memory` reads a link as its reader does, null where `readable` hides the row it points at.
+- `foldkit-remote-drizzle`: a link compiled for a reader without the table it points into is refused, where it was read as stored.
+- `foldkit-entity`: `askedMembers(where, orderBy)` lists the members a query's answer tells of.
 - `@doeixd/metakit`: **a list that is no real array of its claimed length is refused, by the same rule wherever it is read.** It concerns `Proxy` objects in state or input. A length that is negative, fractional, `NaN` or past the array limit is refused before any element is asked for; a list whose own keys leave out a position it answers for is refused by name (`an array whose own keys disagree with its index descriptors`), where a partial read took it for a hole that was still unknown. No loop runs to a length the list only claims. The compiled step answers alike: print a page again.
 
 - `@doeixd/metakit/fn`: `Fn.partial` and a call read a value you give them as the parameter is read (#963). **A function with a value fixed could give another answer than the function run whole**: with `b` fixed to `Option.none()`, `Opt.isNone(b)` was `false`. The same held of an argument a call decodes (`null` for a `Schema.OptionFromNullOr`).

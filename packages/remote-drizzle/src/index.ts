@@ -27,7 +27,7 @@ import {
   sql,
   SQL,
   type AnyColumn,
-  type Column,
+  Column,
   type Table,
 } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
@@ -79,6 +79,8 @@ import {
   type LinkRelation,
   type EntitySource,
   type EntitySourceContext,
+  type Asked,
+  type Discloses,
   type QuerySource,
   type StoreCapabilities,
   type WriteRequirement,
@@ -962,6 +964,14 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   }
 }
 
+/** The field or link `column` is bound to, or a name no member has. */
+const memberOf = (binding: AnyEntityBinding, column: AnyColumn): string =>
+  Object.keys(binding.columns).find(key => binding.columns[key] === column) ??
+  Object.entries(binding.relations).find(
+    ([, relation]) => relation.kind === 'one' && relation.field === column,
+  )?.[0] ??
+  `column "${column.name}"`
+
 /**
  * A `RemoteServer.query` source over a keyset-paginated table. The connection's
  * cursor is the row identity; a requested cursor's ordering tuple is re-read
@@ -990,6 +1000,16 @@ export const query = <P = unknown, Input = unknown>(
      * binding can narrow a query it did not write.
      */
     readonly where?: ((input: Input, principal: P) => SQL | undefined) | undefined
+    /**
+     * The members the list may tell of though its reader is not shown them: a
+     * field, a link or, in an `orderBy`, a column no field is bound to. The
+     * order of the rows, or which of them answer the input, says what such a
+     * member holds, so `RemoteServer.make` refuses a query that orders by, or
+     * compares its input with, one its source does not serve, and a reader who
+     * may not read one is `Forbidden`. A list ordered by one named here pages on
+     * cursors that name a row and hold no value.
+     */
+    readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
     readonly defaultPageSize?: number | undefined
     readonly maxPageSize?: number | undefined
   },
@@ -1027,9 +1047,41 @@ export const query = <P = unknown, Input = unknown>(
       `[foldkit-remote-drizzle] query "${descriptor.name}" lists "${descriptor.Result.entity}", but is bound to ${options.entity.name}'s table`,
     )
   }
+  const { orderBy: ownOrder } = options
+  /** A term's member, as the source serves it; a column no field is bound to is served by none. */
+  const askedBy = (terms: ReadonlyArray<OrderTerm>): ReadonlyArray<Asked> =>
+    terms.flatMap(({ key }) =>
+      is(key, Column) && key !== idColumn(options.entity)
+        ? [
+            {
+              entity: options.entity.name,
+              key: memberOf(options.entity, key),
+              by: 'Order',
+              reached: false,
+              chosen: false,
+            },
+          ]
+        : [],
+    )
+  const asks = RemoteServer.queryAsks<P>(descriptor, {
+    discloses: options.discloses?.map(said =>
+      is(said, Column)
+        ? { owner: { name: options.entity.name }, key: memberOf(options.entity, said) }
+        : said,
+    ),
+    ...(ownOrder === undefined
+      ? {}
+      : {
+          order:
+            typeof ownOrder === 'function'
+              ? (input, principal) => askedBy(ownOrder(input as Input, principal))
+              : askedBy(ownOrder),
+        }),
+  })
   const declared: QuerySource<P, DrizzleDatabase> = {
     query: descriptor.name,
     entity: options.entity.name,
+    asks,
     Input: descriptor.Input,
     ...(options.entity.visible === undefined ? {} : { visible: options.entity.visible }),
     run: ({ input, window, principal, viewer }) =>
@@ -1104,6 +1156,13 @@ export const query = <P = unknown, Input = unknown>(
         const visible = yield* visibleFor(binding, principal)
         const baseWhere = and(...compiled, asked, visible)
         let where = baseWhere
+        // SQL this binding orders by may read anything, so its value is kept from the cursor too.
+        const byId =
+          asks.ordersByDisclosed ||
+          (ownOrder !== undefined && orderBy.some(({ key }) => !is(key, Column)))
+        const unminted = RemoteServer.tell(
+          'The query cursor is not one this server minted for this order',
+        )
 
         if (shape.cursor !== undefined) {
           const cursor = shape.cursor
@@ -1126,18 +1185,14 @@ export const query = <P = unknown, Input = unknown>(
           const values: ReadonlyArray<unknown> = Option.isSome(legacy)
             ? legacy.value
             : yield* CursorRead.$match(read, {
-                Keys: ({ values }) => Effect.succeed(values),
+                // Values where none was minted are a guess at what the order hides.
+                Keys: ({ values }) => (byId ? Effect.fail(unminted) : Effect.succeed(values)),
                 Id: ({ id: cursorId }) =>
                   Effect.flatMap(
                     keysAt(cursorId),
                     Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
                   ),
-                Invalid: () =>
-                  Effect.fail(
-                    RemoteServer.tell(
-                      'The query cursor is not one this server minted for this order',
-                    ),
-                  ),
+                Invalid: () => Effect.fail(unminted),
               })
           const predicate = keysetWhere(orderBy, values, shape.traversal)
           where =
@@ -1166,7 +1221,9 @@ export const query = <P = unknown, Input = unknown>(
           cursor: shape.cursor,
           idOf: row => String(row.id),
           cursorOf: row =>
-            Option.getOrElse(keyCursor(keysOf(orderBy, row, own)), () => idCursor(String(row.id))),
+            Option.getOrElse(byId ? Option.none() : keyCursor(keysOf(orderBy, row, own)), () =>
+              idCursor(String(row.id)),
+            ),
         })
       }),
   }

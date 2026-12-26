@@ -45,4 +45,16 @@ export default [
     "if (node.op.id === 'bool.and')",
     "if (node.op.id === 'bool.and' || node.op.id === 'bool.or')",
   ),
+  edit(
+    'a link asked to be null is asked of the column too',
+    '../src/compile.ts',
+    "node.op.id !== 'eq.equals' && node.op.id !== 'eq.among'",
+    "!['eq.equals', 'eq.among', 'null.isNull'].includes(node.op.id)",
+  ),
+  edit(
+    'a link whose table is not given is read as stored',
+    '../src/target.ts',
+    '  if (to === undefined)\n    throw',
+    '  if (to === undefined) return column\n  if (to === undefined)\n    throw',
+  ),
 ]

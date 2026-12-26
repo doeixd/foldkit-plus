@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '                    .map(row => Held.fromRefs(body, row))',
-        replace: '',
+        find: 'Held.fromRefs(body, rowShown(readable, entity, row))',
+        replace: 'row',
       },
     ],
     tests,

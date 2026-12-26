@@ -1001,8 +1001,19 @@ carry ends on a cursor naming its row's id (`k:{"id":...}`), never a bare id.
 
 A key cursor carries those values to the client as they are stored. Ordering
 already tells a reader how rows compare by a field; the cursor tells them the
-value at each page's end. Do not offer an order (`Order.chosen`) by a field
-some reader may not read.
+value at each page's end. So an order by a field the source does not serve is
+refused when the server is made, and one by a field this reader may not read is
+`Forbidden` ([what an order or a filter
+tells](https://github.com/doeixd/foldkit-plus/blob/main/packages/remote-server/README.md#what-an-order-or-a-filter-tells)).
+That holds for an `orderBy` given here too, by the field each column is bound
+to; a column no field is bound to is served by none.
+
+To order by such a member all the same, name it, as a member or a column:
+`query(Cheapest, { entity: Db.Part, discloses: [Part.fields.cost] })`. Its
+readers then learn the order and no value: the page ends on a cursor that names
+its row, and a cursor that holds values is refused. A page ordered by SQL of
+your own (`sql`…``) ends on such a cursor too, since that SQL may read
+anything; nothing checks what it tells, so that is yours to judge.
 
 Client-supplied windows are bounded: the default page size is `20`, the default
 maximum is `100`, and malformed combinations such as `after + before` or

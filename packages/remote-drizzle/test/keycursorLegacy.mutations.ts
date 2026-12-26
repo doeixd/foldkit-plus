@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: '() => idCursor(String(row.id))',
-        replace: '() => String(row.id)',
+        find: 'idCursor(String(row.id)),',
+        replace: 'String(row.id),',
       },
     ],
     tests,

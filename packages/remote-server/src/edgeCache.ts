@@ -33,15 +33,16 @@ import type { EntitySource, ServerDefinition } from './index.js'
 type Batch = Schema.Schema.Type<typeof ReadBatch>
 type QueryAsked = Schema.Schema.Type<typeof QueryRequest>
 
-/** A source's freshness, where nothing it runs is a rule about who asks. */
-const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
-  source === undefined ||
+/** Whether a source runs a rule about who asks. */
+const readerRuled = <P, R>(source: EntitySource<P, R>): boolean =>
   source.authorize !== undefined ||
   source.filter !== undefined ||
   source.visible !== undefined ||
   (source.perViewer ?? []).length > 0
-    ? Option.none()
-    : Option.fromUndefinedOr(source.cache)
+
+/** A source's freshness, where nothing it runs is a rule about who asks. */
+const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
+  source === undefined || readerRuled(source) ? Option.none() : Option.fromUndefinedOr(source.cache)
 
 /** Two policies' shorter, none when either is none. */
 const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
@@ -77,6 +78,13 @@ export const queryPolicy = <P, R>(
     Option.fromUndefinedOr(source.cache),
     sourcePolicy(server.entities.get(source.entity)),
   )
+  // Whether they may ask it, and what a row it reaches says, can turn on who asks.
+  const ruled = (source.asks?.members ?? []).some(
+    ({ entity }) =>
+      entity !== source.entity &&
+      Option.exists(Option.fromUndefinedOr(server.entities.get(entity)), readerRuled),
+  )
+  if (ruled) return Option.none()
   return request.select === undefined ? own : both(own, slicePolicy(server, request.select))
 }
 
