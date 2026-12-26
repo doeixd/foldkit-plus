@@ -149,12 +149,15 @@ const AmbiguousOptionalPlace = Place.union([
 type Env = Readonly<Record<string, unknown>>
 
 const profile = Language.safeIntK3
-const operators = Object.values(coreOps)
+export const operators = Object.values(coreOps)
 
 const call = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>): Node.Node =>
   Node.Call({ op: coreOps[id], args })
 
-const pathAt = (root: unknown, segments: ReadonlyArray<string>): Expr.Expr<never, unknown> => {
+export const pathAt = (
+  root: unknown,
+  segments: ReadonlyArray<string>,
+): Expr.Expr<never, unknown> => {
   let at: unknown = root
   for (const segment of segments)
     at = typeof at === 'object' && at !== null ? Reflect.get(at, segment) : undefined
@@ -206,7 +209,7 @@ export const readerNames = [
 export type ReaderName = (typeof readerNames)[number]
 
 /** One compiled/prepared evaluation function per reader, or a decline reason where a reader declined by name. */
-interface ReaderPlan {
+export interface ReaderPlan {
   readonly name: ReaderName
   readonly eval: Result.Result<(env: unknown) => unknown, string>
 }
@@ -225,7 +228,7 @@ const referenceEval = (node: Node.Node, env: unknown): unknown => {
  * - `Interpreter.load` (encoded `PortableTransitionBundle` loaded and stepped)
  * - `Expr.residualize` (residualized with an empty environment `{}`)
  */
-const prepareReaders = async <S extends Schema.Top>(
+export const prepareReaders = async <S extends Schema.Top>(
   stateSchema: S,
   buildExpr: (statePaths: unknown) => Node.Node,
 ): Promise<ReadonlyArray<ReaderPlan>> => {
