@@ -732,6 +732,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-drizzle` exports `among(column, values)`, the condition its own reads ask for a list of rows with: one parameter however long the list is, where Drizzle's `inArray` binds one for each value and D1 takes at most 100 in a statement. `foldkit-cms-drizzle` uses it for the state of a page of entries, so a page of more than 100 can be read on D1.
 - **`@doeixd/metakit`: a printed counterexample no longer shows a secret held in a `Schema.ReadonlyMap`.** It happened where the state was never decoded, so the secret was plain text and only its Schema said that it is one. `Expr.explain` no longer throws "use Sets.of" on a record that holds an Effect set.
 
 - `foldkit-durable` on Cloudflare D1 (`d1: true`): **an operation your rules refused still bound its replica id to whoever sent it, and the replica's owner was refused from then on.** The binding is now written with the operation, in one D1 batch, once every rule has passed. A file or in-memory SQLite journal was not affected. It and `foldkit-plus` now need `effect` 4.2.0. `foldkit-sync` still takes 4.1.0, but not beside `foldkit-durable`: with both installed, npm asks for 4.2.0.

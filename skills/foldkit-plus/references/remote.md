@@ -1369,6 +1369,8 @@ declare const db: Parameters<typeof databaseLayer>[0]
 const RemoteClientLive = Remote.clientLayer(RemoteServer.handlers(Server, 'user-1')).pipe(
   Layer.provide(databaseLayer(db)), // handlers require DrizzleDatabase because the Sources do
 )
+// In a statement of your own, `among(column, ids)` (not Drizzle's `inArray`) binds one parameter
+// for a list of any length, so D1's limit of 100 does not bound it.
 // In a mutation handler: `const writes = yield* drizzleWrites` (insert/update/delete typed by
 // the table), run each with `yield* runStatement(() => writes.update(…)…, 'Database write
 // failed')` (a refusal fails as a RemoteServerError, which the caller reads as 'Internal error'

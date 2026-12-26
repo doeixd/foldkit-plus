@@ -2060,6 +2060,28 @@ membership, `LIKE … ESCAPE`, `COLLATE "C"` search, keyset queries with
 rejects what production D1 rejects; `databaseLayer(drizzle(env.DB))` is the
 only wiring.
 
+D1 binds at most 100 parameters in a statement. A read sends the rows it asks
+for as one, however many they are, so a page may be longer than that. What
+bounds it is the size of that one value: D1 in Miniflare took a list of 2.1 MB
+and refused one of 5 MB (`SQLITE_TOOBIG`). A list of `blob` keys, or of numbers
+that are not finite, still binds a parameter for each. In a statement of your
+own, `among(column, values)` is that condition, in place of Drizzle's
+`inArray`:
+
+<!-- docs-check standalone
+import { drizzle } from 'drizzle-orm/node-sqlite'
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+const posts = sqliteTable('posts', { id: text('id').primaryKey(), title: text('title').notNull() })
+const db = drizzle(':memory:')
+declare const ids: ReadonlyArray<string>
+-->
+
+```ts
+import { among } from 'foldkit-remote-drizzle'
+
+const found = db.select().from(posts).where(among(posts.id, ids))
+```
+
 Declared writes run there too: a revision, a precondition, an increment and an
 invariant are one statement, as everywhere. A [ledger](#a-ledger-a-retry-is-never-applied-twice)
 works without transactions (D1's Drizzle database exposes `transaction`, but D1

@@ -143,6 +143,7 @@ import {
 } from './parentLock.js'
 
 export * from './bind.js'
+export { among } from './among.js'
 export { checkConstraints, entityChecks, type EntityCheckOptions } from './checks.js'
 export type { RemoteDrizzleDiagnostic, ServerOnlyRules, StatementFailed } from './diagnostics.js'
 export * from './compile.js'
