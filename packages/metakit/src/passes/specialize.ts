@@ -39,7 +39,7 @@ export const under = <Env>(options: Options<Env>) => {
   const assumptions = value as FactSources<Env> | undefined
   return Pass.rewrite<Node.Node>({
     id: 'metakit.specialize',
-    version: 4,
+    version: 5,
     rewrite: node => {
       const term = wrap<Env, unknown>(node)
       return assumptions === undefined

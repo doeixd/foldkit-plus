@@ -39,16 +39,16 @@ export default [
 
   // H2: ops/reads.ts (RowsOver.Related source provenance separation)
   edit(
-    'H2: Related routes all source reads into bases instead of separating auxiliary reads',
+    'H2: Related takes every read of its source as a place its rows hang from',
     '../src/ops/reads.ts',
-    'Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),',
-    'Related: ({ of: row }) => visit(row, each => source.push(each)),',
+    '      source.rows.map(read => ({',
+    '      source.all.map(read => ({',
   ),
   edit(
-    'H2: Related drops row provenance and emits direct row Path without relation segment',
+    'H2: Related reads its rows at the row they hang from',
     '../src/ops/reads.ts',
-    'Related: ({ of: row }) => visitListSource(row, each => source.push(each), read),',
-    'Related: ({ of: row }) => visit(row, read),',
+    'segments: [...read.segments, Node.relatedSegment(relation.name)],',
+    'segments: read.segments,',
   ),
 
   // H3: loweredStructured.ts & loweredScreen.ts (move validation before null/empty short-circuits)

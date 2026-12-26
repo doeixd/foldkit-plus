@@ -39,22 +39,22 @@ export default [
 
   // H2: ops/reads.ts
   edit(
-    'H2: readsOfRows omits whole-row read for value-less find / byKey',
+    'H2: readingOfRows omits whole-row read for value-less find / byKey',
     '../src/ops/reads.ts',
     "(rows.fold.id === 'find' && Option.isNone(rows.value))",
     'false',
   ),
   edit(
-    'H2: readsOfRows omits whole-row read for keep',
+    'H2: readingOfRows omits whole-row read for keep',
     '../src/ops/reads.ts',
-    "rows.fold.id === 'keep' ||\n      rows.fold.id === 'patch' ||",
-    "false ||\n      rows.fold.id === 'patch' ||",
+    'readsElement && (handsRowsOn || ',
+    "readsElement && (rows.fold.id === 'patch' || ",
   ),
   edit(
-    'H2: visitListSource emits whole-row read for inner streaming keep',
+    'H2: an inner streaming keep reads whole rows',
     '../src/ops/reads.ts',
-    'const sources = visitRows(inner, onAux, returnsRows)',
-    'const sources = visitRows(inner, onAux, true)',
+    'beside: [...folded, ...ofPlaces, ...keysChecked]',
+    'beside: [...all, ...keysChecked]',
   ),
 
   // H3: footprint.ts

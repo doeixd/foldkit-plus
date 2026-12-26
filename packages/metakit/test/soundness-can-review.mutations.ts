@@ -89,14 +89,14 @@ export default [
   edit(
     'Confirm-H2-opaque-judge: judgeNode hands an Opaque the live environment',
     'ops/judge.ts',
-    'return runOpaque(opaque, env, foreign, walk)',
-    'return normalizeRead(opaque.run(env, foreign, () => null))',
+    'const value = runOpaque(opaque, env, foreign, walk)',
+    'const value = normalizeRead(opaque.run(env, foreign, () => null))',
   ),
   edit(
     'Confirm-H2-opaque-residualize: residualizeNode hands an Opaque the live environment',
     'ops/residualize.ts',
-    'value: runOpaque(opaque, env, foreign, reads)',
-    'value: normalizeRead(opaque.run(env, foreign, () => null))',
+    'const value = runOpaque(opaque, env, foreign, reads)',
+    'const value = normalizeRead(opaque.run(env, foreign, () => null))',
   ),
   {
     ...edit(

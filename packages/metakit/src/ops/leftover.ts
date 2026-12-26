@@ -15,14 +15,14 @@ import {
   safeBoundedSum,
   sameKind,
 } from './kind.js'
-import type { Read } from './reads.js'
+import { readingOfCall, readingOfChoice, readsNothing, type Reading } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
 
 export type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
 
-/** What a part left over reads, an element a fold around it holds among them. */
-export type Found = Option.Option<ReadonlyArray<Read>>
+/** What a part left over reads, an element a fold around it holds among them: none where it reads everything. */
+export type Found = Option.Option<Reading>
 
 /** Open subterm summary read by operator laws; anything else is a concrete value, null, or Refusal. */
 export class Leftover {
@@ -43,11 +43,7 @@ export class Leftover {
 export const isLeftover = (judged: unknown): judged is Leftover => judged instanceof Leftover
 
 export const readsOf = (judged: unknown): Found =>
-  isLeftover(judged) ? judged.reads : Option.some([])
-
-/** What the parts left over read, together: none where one reads everything. */
-export const readsTogether = (parts: ReadonlyArray<unknown>): Found =>
-  Option.map(Option.all(parts.map(readsOf)), reads => reads.flat())
+  isLeftover(judged) ? judged.reads : Option.some(readsNothing)
 
 export const opaqueIn = (parts: ReadonlyArray<unknown>): boolean =>
   parts.some(part => isLeftover(part) && part.opaque)
@@ -136,7 +132,7 @@ export const openCall = (
     args.length === 1 && isLeftover(only)
       ? { id: Node.isForeign(op) ? Node.foreignName(op) : op.id, arg: only }
       : undefined,
-    readsTogether(args),
+    Option.map(Option.all(args.map(readsOf)), reads => readingOfCall(op, reads)),
     opaqueIn(args),
     Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined
       ? op
@@ -160,7 +156,9 @@ export const openChoice = (
     unrefused,
     undefined,
     undefined,
-    readsTogether([on, ...arms]),
+    Option.map(Option.all([on.reads, Option.all(arms.map(readsOf))]), ([from, reads]) =>
+      readingOfChoice(from, reads),
+    ),
     opaqueIn([on, ...arms]),
     unsupportedIn([on, ...arms]),
     Option.none(),

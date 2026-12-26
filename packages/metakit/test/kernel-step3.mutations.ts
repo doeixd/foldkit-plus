@@ -154,8 +154,8 @@ export default [
     rowsTests,
     'a body’s read of its element reads the list, not each element',
     reads,
-    "? bases.map(base => ({ ...base, segments: [...base.segments, '*', ...read.segments] }))",
-    '? bases',
+    "places.map(place => ({ ...place, segments: [...place.segments, '*', ...rest] }))",
+    'places',
   ),
   mutation(
     rowsTests,

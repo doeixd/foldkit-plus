@@ -67,7 +67,7 @@ export default [
   change(
     'a partly known fold gives a row back unread',
     'ops/partialRows.ts',
-    'if (isRefusedForRow && emitsRows) return keptOpen()',
+    'if (isRefusedForRow && emitsRows) return kept()',
     '',
   ),
   change(

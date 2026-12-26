@@ -59,7 +59,7 @@ export default [
           const matched = matchWithFacts(on, match, activeFacts, sink)
           if (Option.isSome(matched)) {
             return 'arm' in matched.value
-              ? visit(matched.value.arm, env, activeFacts, inBranch)
+              ? visit(matched.value.arm, env, activeFacts, inBranch, waits)
               : Node.Lit({ value: matched.value.value })
           }
         }`,

@@ -25,13 +25,13 @@ export default [
   edit(
     'partially judge a keyed child on its projected data',
     'machineEachFold',
-    'const sourceValue = fromPath ? lookup(sourceNode) : known',
-    'const sourceValue = known',
+    "Option.isSome(known) && Node.$is('Path')(sourceNode) ? lookup(sourceNode) : known",
+    'known',
   ),
   edit(
     'carry projected rows into a residual guard',
     'machineEachFold',
-    'fromPath ? reader.judge(sourceNode, {}) : source',
+    'reader.judge(sourceNode, partialEnv, true)',
     'source',
   ),
 ]

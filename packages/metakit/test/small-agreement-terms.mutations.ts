@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: 'Option.getOrElse(lookupRead(env, path, walk), () =>',
-        replace: 'Option.getOrElse(lookupRead(env, { ...path, forms: undefined }, walk), () =>',
+        find: 'Option.match(lookupRead(env, path, walk), {',
+        replace: 'Option.match(lookupRead(env, { ...path, forms: undefined }, walk), {',
       },
     ],
     tests: readForms('evaluators'),

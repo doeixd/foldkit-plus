@@ -70,6 +70,7 @@ import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.
 import { reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
+import { argsWait, holdsRow } from './waits.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -192,9 +193,10 @@ const runSpecialize = (
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch = false,
+    waits = false,
   ): Node.Node => {
     handed.add(current)
-    const made = visitOnce(current, env, activeFacts, inBranch)
+    const made = visitOnce(current, env, activeFacts, inBranch, waits)
     if (Node.$is('Lit')(made)) {
       const value = unheld(made.value, reads)
       if (!Object.is(value, made.value))
@@ -208,6 +210,7 @@ const runSpecialize = (
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch: boolean,
+    waits: boolean,
   ): Node.Node =>
     Node.$match(current, {
       Lit: lit =>
@@ -218,7 +221,8 @@ const runSpecialize = (
             : lit,
       Path: path =>
         Option.match(lookupRead(env, path, reads), {
-          onSome: value => Node.Lit({ value: unheld(value, reads, 'literal') }),
+          onSome: value =>
+            waits && holdsRow(value) ? path : Node.Lit({ value: unheld(value, reads, 'literal') }),
           onNone: () => {
             const settled = settlePathWithFacts(path, activeFacts, sink)
             if (Option.isSome(settled)) return Node.Lit({ value: settled.value })
@@ -234,7 +238,8 @@ const runSpecialize = (
           },
         }),
       Call: ({ op, args }) => {
-        const visited = args.map(arg => visit(arg, env, activeFacts, inBranch))
+        const ofArgs = argsWait(op, waits)
+        const visited = args.map(arg => visit(arg, env, activeFacts, inBranch, ofArgs))
         const list = readsRows(op, args)
         const [first] = visited
         const isKeptGiven =
@@ -408,7 +413,7 @@ const runSpecialize = (
         if (Node.$is('Lit')(cond)) {
           const taken = ifArm(branch, evalNode(cond, undefined))
           return 'arm' in taken
-            ? visit(taken.arm, env, activeFacts, inBranch)
+            ? visit(taken.arm, env, activeFacts, inBranch, waits)
             : Node.Lit({ value: taken.value })
         }
         const decided = decideIfCondWithFacts(
@@ -419,13 +424,14 @@ const runSpecialize = (
           sink,
         )
         if (Option.isSome(decided)) {
-          return visit(decided.value ? branch.then : branch.otherwise, env, activeFacts, inBranch)
+          const arm = decided.value ? branch.then : branch.otherwise
+          return visit(arm, env, activeFacts, inBranch, waits)
         }
         const [thenFacts, elseFacts] = narrowBranchFacts(activeFacts, cond)
         return Node.If({
           cond,
-          then: visit(branch.then, env, thenFacts, true),
-          otherwise: visit(branch.otherwise, env, elseFacts, true),
+          then: visit(branch.then, env, thenFacts, true, waits),
+          otherwise: visit(branch.otherwise, env, elseFacts, true, waits),
         })
       },
       Match: match => {
@@ -433,23 +439,23 @@ const runSpecialize = (
         if (Node.$is('Lit')(on)) {
           const taken = matchArm(match, evalNode(on, undefined))
           return 'arm' in taken
-            ? visit(taken.arm, env, activeFacts, inBranch)
+            ? visit(taken.arm, env, activeFacts, inBranch, waits)
             : Node.Lit({ value: taken.value })
         }
         if (activeFacts.length > 0) {
           const matched = matchWithFacts(on, match, activeFacts, sink)
           if (Option.isSome(matched)) {
             return 'arm' in matched.value
-              ? visit(matched.value.arm, env, activeFacts, inBranch)
+              ? visit(matched.value.arm, env, activeFacts, inBranch, waits)
               : Node.Lit({ value: matched.value.value })
           }
         }
         return Node.Match({
           on,
           cases: match.cases.map(
-            ([value, arm]) => [value, visit(arm, env, activeFacts, true)] as const,
+            ([value, arm]) => [value, visit(arm, env, activeFacts, true, waits)] as const,
           ),
-          otherwise: Option.map(match.otherwise, arm => visit(arm, env, activeFacts, true)),
+          otherwise: Option.map(match.otherwise, arm => visit(arm, env, activeFacts, true, waits)),
         })
       },
       Opaque: opaque => {
@@ -464,7 +470,8 @@ const runSpecialize = (
             ),
           )
         ) {
-          return Node.Lit({ value: runOpaque(opaque, env, foreign, reads) })
+          const value = runOpaque(opaque, env, foreign, reads)
+          if (!waits || !holdsRow(value)) return Node.Lit({ value })
         }
         recordLeftAlone(
           trace,
@@ -480,14 +487,16 @@ const runSpecialize = (
           rows,
           env,
           {
-            judge: (inner, innerEnv) => visit(inner, innerEnv, activeFacts, inBranch),
+            waits,
+            judge: (inner, innerEnv, ofInner) =>
+              visit(inner, innerEnv, activeFacts, inBranch, ofInner),
             known: residual.known,
             value: value => Node.Lit({ value }),
             kept: (kept, source, outer, lowerBound) => {
               const built = Node.mapRows(
                 kept,
                 () => source,
-                body => visit(body, outer, activeFacts, true),
+                body => visit(body, outer, activeFacts, true, waits),
               )
               if (lowerBound !== undefined) {
                 bounds.set(built, { lowerBound, cannotRefuse: partialFoldCannotRefuse(kept) })

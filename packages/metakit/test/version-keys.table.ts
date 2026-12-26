@@ -680,6 +680,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'evaluation takes a pin only on a keyed list, whose key is text, a number, a boolean or null, and `givesKey` says of each of those what it said; it says yes anew only of a declaration Effect names (a Redacted, a Date), which no keyed list admits as its key',
       },
+      // What partial evaluation leaves keeps the read of a row while a fold in it still waits on the
+      // related rows of that row, where it wrote the row in and the fold later answered null; the
+      // judge names the reads that residual keeps.
+      {
+        version: '58',
+        hash: '6e76ad229e623469977ca56ffcd553c0d005242f9f9a2e58e56f4d76def7b083',
+      },
     ],
   },
   {
@@ -2109,6 +2116,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@33 1',
         hash: 'de301b36375edbb47601b6be50fe427200f8bd77664f2c4695baf6c4a093ef12',
+      },
+      {
+        version: '+prove@33 1',
+        hash: '85e1172ea41814f843b35e5bdb398750ff7d86410a1af858710912758919f80b',
+        unchanged:
+          'No encoding moves: a kept proof is keyed by evaluation 58 too, and what the prover asks of the reads of a term (readsOfTerm) is answered as it was, by functions the judge now shares.',
       },
     ],
   },
@@ -4003,6 +4016,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the renderer refuses a parameterLimit that is no count before it writes, where it did so at the first parameter: the SQL of every statement is as it was, and a stored one is kept without its limit',
       },
+      {
+        version: '2,2 2 22',
+        hash: '66039e0dad79c5f3477e1032576f07c5d143b77a2e445f6fac2dffc6a676a9e8',
+        unchanged:
+          'The SQL is the same for every term that lowers. A fold over the related rows of a row that is not the one asked of is refused by name before and after, whether the row was written in or read.',
+      },
     ],
   },
   {
@@ -4541,6 +4560,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '5,5,4 1 3,1 4',
         hash: '299c9b76a9b7cefbcf2ace1268df134b3caa9259d73a31eed40d400a5067ebb9',
+      },
+      // metakit.specialize leaves a read where it wrote in a row whose related rows were not told.
+      {
+        version: '5,5,4 1 3,1 5',
+        hash: '383cb7099f9c3541e48ecb07d95acbbd7bfd995d6678ccf3712afdf1f01568ec',
       },
     ],
   },
@@ -5345,6 +5369,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'one function moves from ops/arrIndex to ops/core with its text as it was, and its callers import it from there: every term, statement and hash is made as before',
       },
+      {
+        version: '2',
+        hash: '62cabd0cde4600dd6a05b4ad8eccf7ce19d71d8f9fb082360aad1c5befe05976',
+        unchanged:
+          'The pass asks the judge for a verdict, and no verdict moved: only the reads an open one names.',
+      },
     ],
   },
   {
@@ -5525,6 +5555,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '93763d75ff849b9fd9840f82e63384004471ca18e2cc3aa29c588ebd7e9cb374',
         unchanged:
           'the key now holds the names of the forms of a read and of the folds, which its Schema admits, and how the forms of a path are written. None of them changed since its last record.',
+      },
+      {
+        version: '5',
+        hash: 'f7fac2285665608f532b0b8e9443823a6c70e9587d6b3c8dd189f17f16018e23',
+        unchanged:
+          'A reader of a fold says whether its answer still waits on related rows, which only partial evaluation asks. No artifact is written or read otherwise.',
       },
     ],
   },

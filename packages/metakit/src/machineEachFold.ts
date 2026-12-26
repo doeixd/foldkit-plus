@@ -247,10 +247,9 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           const outer = withoutEach(partialEnv, rows.binder)
           // A known source proves completeness. Admission needs the held row, including nested tables.
           const known = reader.known(source)
-          const fromPath = Option.isSome(known) && sourceNode._tag === 'Path'
-          const sourceValue = fromPath ? lookup(sourceNode) : known
-          const kept = (): T =>
-            reader.kept(rows, fromPath ? reader.judge(sourceNode, {}) : source, outer)
+          const sourceValue =
+            Option.isSome(known) && Node.$is('Path')(sourceNode) ? lookup(sourceNode) : known
+          const kept = (): T => reader.kept(rows, reader.judge(sourceNode, partialEnv, true), outer)
           const held = Option.isSome(sourceValue)
             ? Option.filter(sourceValue, isHeldList)
             : partialListAt(sourceNode, lookup)

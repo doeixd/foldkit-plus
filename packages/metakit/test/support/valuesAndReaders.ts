@@ -556,6 +556,7 @@ export const roles = {
   'ops/textChecks.ts': 'reader',
   'ops/time.ts': 'value',
   'ops/traits.ts': 'value',
+  'ops/waits.ts': 'value',
   'ops/ways.ts': 'value',
   'optionReads.ts': 'shared',
   // The package version an evidence key's reader identity holds.

@@ -77,16 +77,16 @@ export default [
   ),
   mutation(
     'a read left over is refusable whatever its Schema',
-    `                kindOf(path),
-                cannotRefuse(path),`,
-    `                kindOf(path),
-                false,`,
+    `            kindOf(path),
+            cannotRefuse(path),`,
+    `            kindOf(path),
+            false,`,
   ),
   mutation(
     'an opaque term left over is not marked',
-    `          Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+    `          readingOfOpaque(opaque),
           true,`,
-    `          Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+    `          readingOfOpaque(opaque),
           false,`,
   ),
   mutation(
@@ -101,8 +101,8 @@ export default [
   ),
   mutation(
     'a body left over reads its element unexpanded',
-    'readsOfRows(kept, from, read),',
-    'read,',
+    'readingOfRows(kept, from, read),',
+    'read[0] ?? from,',
   ),
   mutation(
     'an unsupported call is named before an opaque term',
@@ -119,5 +119,5 @@ export default [
     'isKeptGiven ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)] : parts',
     'parts',
   ),
-  mutation('a kept operand reads nothing', '    readsOfTerm(node),\n', '    Option.some([]),\n'),
+  mutation('a kept operand reads nothing', '    readingOf(node),\n', '    readsOf(null),\n'),
 ]

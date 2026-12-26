@@ -155,7 +155,7 @@ export default [
   edit(
     'partialRows folds non-atomic Related rows on find/keep/patch',
     'ops/partialRows.ts',
-    '    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()',
+    '    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()',
     '',
     residualizeTests,
   ),
@@ -163,8 +163,8 @@ export default [
   edit(
     'residualize Opaque leaves undefined unnormalized',
     'ops/residualize.ts',
-    '          return Node.Lit({ value: runOpaque(opaque, env, foreign, reads) })',
-    '          return Node.Lit({ value: undefined })',
+    '          const value = runOpaque(opaque, env, foreign, reads)',
+    '          const value = undefined',
     residualizeTests,
   ),
   edit(

@@ -13,6 +13,7 @@ import { Arr, Expr, Node, Path } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import { keepsGivenOperand } from '../src/ops/eval.js'
 import { Leftover, view as judgeView } from '../src/ops/leftover.js'
+import { readingOfPath, readsNothing } from '../src/ops/reads.js'
 import { nodeView as residualView } from '../src/ops/residualize.js'
 
 const Env = Schema.Struct({
@@ -23,9 +24,25 @@ const Env = Schema.Struct({
 })
 const $ = Path.forSchema(Env)
 const read = (path: Node.PathNode): Leftover =>
-  new Leftover(Option.none(), true, path, undefined, Option.some([path]), false, undefined)
+  new Leftover(
+    Option.none(),
+    true,
+    path,
+    undefined,
+    Option.some(readingOfPath(path)),
+    false,
+    undefined,
+  )
 const open = (): Leftover =>
-  new Leftover(Option.none(), false, undefined, undefined, Option.some([]), false, undefined)
+  new Leftover(
+    Option.none(),
+    false,
+    undefined,
+    undefined,
+    Option.some(readsNothing),
+    false,
+    undefined,
+  )
 const choice = Expr.when($.c, { then: $.ta, else: $.tb }).node
 
 /** A call, what is left of each operand as residualize leaves it and as the judge leaves it, and whether the list operand is kept whole. */

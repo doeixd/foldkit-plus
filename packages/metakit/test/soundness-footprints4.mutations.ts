@@ -51,8 +51,8 @@ export default [
   edit(
     'H1: ops/reads.ts omits key-field reads for inner key-changing Rows(patch)',
     '../src/ops/reads.ts',
-    "    if (rows.fold.id === 'patch' && !returnsRows && Node.RowsOver.$is('List')(rows.over)) {",
-    "    if (false && rows.fold.id === 'patch' && !returnsRows && Node.RowsOver.$is('List')(rows.over)) {",
+    "    rows.fold.id === 'patch' && Node.RowsOver.$is('List')(rows.over)\n",
+    "    false && Node.RowsOver.$is('List')(rows.over)\n",
   ),
 
   // H3: writeHolds.ts & transitionWrites.ts (containsKeyedOrSet over every HoldPlan position & union outer key rename)

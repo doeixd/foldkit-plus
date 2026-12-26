@@ -106,16 +106,16 @@ export default [
   ),
   // H4: ops/reads.ts separates list bases from auxiliary condition reads
   mutation(
-    'H4: visitListSource attaches element suffix to If.cond instead of emitting top-level',
+    'H4: a choice’s condition is read as a place its rows are at',
     'ops/reads.ts',
-    '        visit(cond, onAux)',
-    '        visit(cond, onBase)',
+    '  rows: arms.flatMap(arm => arm.rows),',
+    '  rows: [on, ...arms].flatMap(arm => arm.rows),',
   ),
   mutation(
-    'H4: visitListSource drops Rows(keep) base propagation',
+    'H4: a keep hands on no place its rows are at',
     'ops/reads.ts',
-    `        if (inner.fold.id !== 'keep' && inner.fold.id !== 'patch') return`,
-    `        return`,
+    `  if (!handsRowsOn) return placeless(all)`,
+    `  return placeless(all)`,
   ),
   // H5: Refusal-before-null and unsafe-integer reason on time.*, set.*, arr.has/include/exclude/move
   mutation(
@@ -191,7 +191,7 @@ export default [
     'H12: Num.abs skips mul(value, 1) on non-negative branch',
     'ops/num.ts',
     '      otherwise: mul(value, 1).node,',
-    '      otherwise: toNode(value),',
+    '      otherwise: scalarNode(value),',
   ),
   // H13: Build.call accepts rec.make and arr.append record forms
   mutation(

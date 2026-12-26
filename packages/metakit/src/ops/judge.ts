@@ -49,8 +49,9 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.js'
-import { readsOfRows, readsOfTerm } from './reads.js'
+import { readingOf, readingOfOpaque, readingOfPath, readingOfRows } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
+import { argsWait, holdsRow } from './waits.js'
 import {
   Leftover,
   isLeftover,
@@ -59,7 +60,6 @@ import {
   openChoice,
   opaqueIn,
   readsOf,
-  readsTogether,
   toNode,
   unsupportedIn,
   view,
@@ -84,7 +84,7 @@ const leftoverOfNode = (node: Node.Node, foreign: Authentic<ForeignImplementatio
     nodeCannotRefuse(node),
     Node.$is('Path')(node) ? node : undefined,
     unaryArg,
-    readsOfTerm(node),
+    readingOf(node),
     holdsOpaque(node),
     foreignCallsIn(node).find(op => foreignEntry(foreign, Node.foreignName(op)) === undefined),
     Node.$is('Path')(node)
@@ -125,8 +125,8 @@ export const Settled = /* @__PURE__ */ Data.taggedEnum<Settled>()
 
 /** Each read of the environment once; a read of an element no fold around holds is a malformed term. */
 const once = (reads: Found): Reads =>
-  Option.map(reads, found => {
-    const paths = found.map(({ segments, bound }) => {
+  Option.map(reads, ({ all }) => {
+    const paths = all.map(({ segments, bound }) => {
       if (bound !== undefined) throw Node.escaped()
       return segments
     })
@@ -155,8 +155,9 @@ const settleWithTracker = (
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch = false,
+    waits = false,
   ): unknown => {
-    const answer = visitOnce(node, env, activeFacts, inBranch)
+    const answer = visitOnce(node, env, activeFacts, inBranch, waits)
     return isLeftover(answer) ? answer : unheld(answer, walk)
   }
 
@@ -165,6 +166,7 @@ const settleWithTracker = (
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch: boolean,
+    waits: boolean,
   ): unknown => {
     const settleRewrite = (made: Node.Rewrite<unknown>): unknown => {
       if ('value' in made) return made.value
@@ -191,26 +193,27 @@ const settleWithTracker = (
 
     return Node.$match(node, {
       Lit: ({ value }) => (value === undefined ? null : normalizeRead(value)),
-      Path: path =>
-        Option.getOrElse(lookupRead(env, path, walk), () =>
-          Option.getOrElse(
-            settlePathWithFacts(path, activeFacts, sink),
-            () =>
-              new Leftover(
-                kindOf(path),
-                cannotRefuse(path),
-                path,
-                undefined,
-                Option.some([path]),
-                false,
-                undefined,
-                path.ast,
-                activeFacts.length > 0 ? path : undefined,
-              ),
-          ),
-        ),
+      Path: path => {
+        const open = () =>
+          new Leftover(
+            kindOf(path),
+            cannotRefuse(path),
+            path,
+            undefined,
+            Option.some(readingOfPath(path)),
+            false,
+            undefined,
+            path.ast,
+            activeFacts.length > 0 ? path : undefined,
+          )
+        return Option.match(lookupRead(env, path, walk), {
+          onSome: value => (waits && holdsRow(value) ? open() : value),
+          onNone: () => Option.getOrElse(settlePathWithFacts(path, activeFacts, sink), open),
+        })
+      },
       Call: ({ op, args }) => {
-        const parts = args.map(arg => visit(arg, env, activeFacts, inBranch))
+        const ofArgs = argsWait(op, waits)
+        const parts = args.map(arg => visit(arg, env, activeFacts, inBranch, ofArgs))
         const list = readsRows(op, args)
         const isKeptGiven =
           (list !== undefined && refusedForRow(env, list, parts[0], walk)) ||
@@ -253,7 +256,7 @@ const settleWithTracker = (
         const cond = visit(branch.cond, env, activeFacts, inBranch)
         if (!isLeftover(cond)) {
           const taken = ifArm(branch, cond === undefined ? null : cond)
-          return 'arm' in taken ? visit(taken.arm, env, activeFacts, inBranch) : taken.value
+          return 'arm' in taken ? visit(taken.arm, env, activeFacts, inBranch, waits) : taken.value
         }
         if (cond.node !== undefined) {
           const decided = decideIfCondWithFacts(
@@ -264,12 +267,13 @@ const settleWithTracker = (
             sink,
           )
           if (Option.isSome(decided)) {
-            return visit(decided.value ? branch.then : branch.otherwise, env, activeFacts, inBranch)
+            const arm = decided.value ? branch.then : branch.otherwise
+            return visit(arm, env, activeFacts, inBranch, waits)
           }
         }
         const [thenFacts, elseFacts] = narrowBranchFacts(activeFacts, cond.node)
-        const thenVal = visit(branch.then, env, thenFacts, true)
-        const elseVal = visit(branch.otherwise, env, elseFacts, true)
+        const thenVal = visit(branch.then, env, thenFacts, true, waits)
+        const elseVal = visit(branch.otherwise, env, elseFacts, true, waits)
         const arms = [thenVal, elseVal]
         return openChoice(
           cond,
@@ -286,18 +290,20 @@ const settleWithTracker = (
         const on = visit(match.on, env, activeFacts, inBranch)
         if (!isLeftover(on)) {
           const taken = matchArm(match, on === undefined ? null : on)
-          return 'arm' in taken ? visit(taken.arm, env, activeFacts, inBranch) : taken.value
+          return 'arm' in taken ? visit(taken.arm, env, activeFacts, inBranch, waits) : taken.value
         }
         if (activeFacts.length > 0 && on.node !== undefined) {
           const matched = matchWithFacts(on.node, match, activeFacts, sink)
           if (Option.isSome(matched)) {
             return 'arm' in matched.value
-              ? visit(matched.value.arm, env, activeFacts, inBranch)
+              ? visit(matched.value.arm, env, activeFacts, inBranch, waits)
               : matched.value.value
           }
         }
-        const cases = match.cases.map(([, arm]) => visit(arm, env, activeFacts, true))
-        const otherwise = Option.map(match.otherwise, arm => visit(arm, env, activeFacts, true))
+        const cases = match.cases.map(([, arm]) => visit(arm, env, activeFacts, true, waits))
+        const otherwise = Option.map(match.otherwise, arm =>
+          visit(arm, env, activeFacts, true, waits),
+        )
         return openChoice(
           on,
           [...cases, ...Option.toArray(otherwise)],
@@ -328,14 +334,15 @@ const settleWithTracker = (
             ),
           )
         ) {
-          return runOpaque(opaque, env, foreign, walk)
+          const value = runOpaque(opaque, env, foreign, walk)
+          if (!waits || !holdsRow(value)) return value
         }
         return new Leftover(
           Option.none(),
           false,
           undefined,
           undefined,
-          Option.map(opaque.reads, list => list.map(segments => ({ segments }))),
+          readingOfOpaque(opaque),
           true,
           undefined,
           Option.none(),
@@ -347,11 +354,14 @@ const settleWithTracker = (
           rows,
           env,
           {
-            judge: (inner, at) => visit(inner, at, activeFacts, inBranch),
+            waits,
+            judge: (inner, at, ofInner) => visit(inner, at, activeFacts, inBranch, ofInner),
             known: view.known,
             value: value => value,
             kept: (kept, source, outer, lowerBound) => {
-              const body = Node.rowsBody(kept).map(each => visit(each, outer, activeFacts, true))
+              const body = Node.rowsBody(kept).map(each =>
+                visit(each, outer, activeFacts, true, waits),
+              )
               let bodyIndex = 0
               const keptNode =
                 activeFacts.length > 0
@@ -376,8 +386,9 @@ const settleWithTracker = (
                     ),
                 undefined,
                 undefined,
-                Option.map(Option.all([readsOf(source), readsTogether(body)]), ([from, read]) =>
-                  readsOfRows(kept, from, read),
+                Option.map(
+                  Option.all([readsOf(source), Option.all(body.map(readsOf))]),
+                  ([from, read]) => readingOfRows(kept, from, read),
                 ),
                 opaqueIn([source, ...body]),
                 kept.op !== undefined &&

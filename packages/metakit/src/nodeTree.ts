@@ -277,9 +277,14 @@ export type RowsOver = Data.TaggedEnum<{
 
 export const RowsOver = Data.taggedEnum<RowsOver>()
 
-/** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
+/**
+ * How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. Where
+ * `waits`, `judge` leaves a read of a row as it is, since a fold around it may yet be told the row's
+ * related rows (`ops/waits.ts`); `waits` on the reader says so of the node's own answer.
+ */
 export interface RowsReader<T> {
-  readonly judge: (node: Node, env: unknown) => T
+  readonly judge: (node: Node, env: unknown, waits?: boolean) => T
+  readonly waits: boolean
   readonly known: (judged: T) => Option.Option<unknown>
   readonly value: (value: unknown) => T
   readonly kept: (rows: Rows, source: T, outer: unknown, lowerBound?: number) => T

@@ -28,24 +28,7 @@ import {
   elementsOf,
   passing,
 } from './rows.js'
-
-const containsRelated = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Opaque: () => false,
-    Call: ({ args }) => args.some(containsRelated),
-    If: ({ cond, then, otherwise }) =>
-      containsRelated(cond) || containsRelated(then) || containsRelated(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      containsRelated(on) ||
-      cases.some(([, arm]) => containsRelated(arm)) ||
-      Option.exists(otherwise, containsRelated),
-    Rows: rows =>
-      Node.RowsOver.$is('Related')(rows.over) ||
-      containsRelated(Node.rowsSource(rows.over)) ||
-      Node.rowsBody(rows).some(containsRelated),
-  })
+import { holdsRow, sourceWaits } from './waits.js'
 
 /** Whether `value` holds no plain object, `HeldList`, or `Set` (so it cannot carry an incomplete related row). */
 const isAtomic = (value: unknown): boolean => {
@@ -106,7 +89,14 @@ export const partialRows = <T>(
   frame?: CallFrame,
 ): T => {
   const sourceNode = Node.rowsSource(rows.over)
-  const source = reader.judge(sourceNode, partialEnv)
+  const emitsRows =
+    rows.fold.id === 'keep' ||
+    rows.fold.id === 'patch' ||
+    ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
+  // Rows handed to a fold that waits are kept, so their source is judged once: a chain of folds
+  // would be judged twice at each of them.
+  const isKeptForWaiting = reader.waits && emitsRows
+  const source = reader.judge(sourceNode, partialEnv, isKeptForWaiting)
   const outer = withoutEach(partialEnv, rows.binder)
   const found = reader.known(source)
   // Evaluation refuses such a list only where the fold reads the row, so its rows are asked one by one.
@@ -116,17 +106,16 @@ export const partialRows = <T>(
     Option.exists(found, Node.isRefusal) &&
     !Option.exists(lookup(sourceNode), Node.isRefusal)
   const sourceValue = isRefusedForRow ? lookup(sourceNode) : found
-  const kept = (dropBakedSource = false, lowerBound?: number): T =>
-    reader.kept(
+  // Decided by what the source is known to give, and kept over what of it still waits.
+  const kept = (lowerBound?: number): T => {
+    const waits = isRefusedForRow || sourceWaits(rows, reader.waits)
+    return reader.kept(
       rows,
-      (dropBakedSource || isRefusedForRow) && Option.isSome(sourceValue)
-        ? reader.judge(sourceNode, {})
-        : source,
+      waits && !isKeptForWaiting ? reader.judge(sourceNode, partialEnv, true) : source,
       outer,
       lowerBound,
     )
-  const keptOpen = (lowerBound?: number): T =>
-    kept(Node.rowsBody(rows).some(containsRelated), lowerBound)
+  }
   const knownRows = Option.isNone(sourceValue)
     ? Node.RowsOver.$match(rows.over, {
         List: () => partialListAt(sourceNode, lookup),
@@ -142,9 +131,9 @@ export const partialRows = <T>(
         )
       : Option.none()
   // The rows but the pinned one pass a negated pin, and a partial list lacks some.
-  if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()
+  if (Option.exists(pinned, ({ pin }) => pin.negated)) return kept()
   // A pinned row the list lacks may sit among the rows it does not hold.
-  if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()
+  if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return kept()
   const held: Option.Option<Elements> = Option.isSome(sourceValue)
     ? Option.some(elementsOf(rows, sourceValue.value, true))
     : Node.RowsOver.$match(rows.over, {
@@ -169,10 +158,10 @@ export const partialRows = <T>(
   if (Option.isNone(held)) return kept()
   // Narrowed, not matched: `$match` over a reader's own type does not unify to it.
   if (Elements.$is('Value')(held.value)) return reader.value(held.value.value)
-  if (Elements.$is('Absent')(held.value)) return kept(true)
+  if (Elements.$is('Absent')(held.value)) return kept()
   const { elements, whole } = held.value
   for (let index = 0; index < elements.length; index++) {
-    if (!Object.hasOwn(elements, index)) return keptOpen()
+    if (!Object.hasOwn(elements, index)) return kept()
   }
   const answer = (node: Node.Node, index: number): T =>
     reader.judge(node, Node.withEach(outer, elements[index], rows.binder))
@@ -213,18 +202,15 @@ export const partialRows = <T>(
     )
     if (!open) {
       const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)
-      const emitsRows =
-        rows.fold.id === 'keep' ||
-        rows.fold.id === 'patch' ||
-        ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
       // The rows of such a list are as they are held: only evaluation reads the one it gives.
-      if (isRefusedForRow && emitsRows) return keptOpen()
-      if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
+      if (isRefusedForRow && emitsRows) return kept()
+      if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()
+      if (reader.waits && holdsRow(combined)) return kept()
       return reader.value(readFoldResult(rows, combined))
     }
   }
   if (rows.fold.id === 'count' || rows.fold.id === 'countDistinct') {
-    return keptOpen(lowerBound(rows, tests, values, reader.known))
+    return kept(lowerBound(rows, tests, values, reader.known))
   }
   // `the` reads every test before it judges: two passes are ambiguous where no row's test can refuse.
   if (
@@ -235,7 +221,7 @@ export const partialRows = <T>(
     return reader.value(ambiguous(rows))
   }
   return Option.match(decidedBy(rows, whole, tests, reader.known), {
-    onNone: () => keptOpen(),
+    onNone: () => kept(),
     onSome: value => reader.value(value),
   })
 }

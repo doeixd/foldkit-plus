@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: partialRows,
-        find: 'if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return keptOpen()',
+        find: 'if (Option.exists(pinned, ({ row }) => Option.isNone(row))) return kept()',
         replace: '',
       },
     ],
@@ -81,7 +81,7 @@ export default [
     edits: [
       {
         file: partialRows,
-        find: 'if (Option.exists(pinned, ({ pin }) => pin.negated)) return keptOpen()',
+        find: 'if (Option.exists(pinned, ({ pin }) => pin.negated)) return kept()',
         replace: '',
       },
     ],

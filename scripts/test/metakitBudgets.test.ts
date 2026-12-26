@@ -1991,6 +1991,9 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'ops/kind',
       'ops/partialRows',
       'ops/rows',
+      // 2026-12-26: what a fold in a residual still waits on, a leaf `ops/partialRows`, `ops/judge`
+      // and `machineEachFold` ask.
+      'ops/waits',
       'passes/shapeSchema',
       'path',
       'pathRoot',
@@ -2733,6 +2736,9 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'ops/kind',
       'ops/partialRows',
       'ops/rows',
+      // 2026-12-26: what a fold in a residual still waits on, a leaf `ops/partialRows`, `ops/judge`
+      // and `machineEachFold` ask.
+      'ops/waits',
       // `ops/kind` reads a number's magnitude from the Shape fact's Schema half (compile-passes
       // item C), where it read the checks itself.
       'passes/shapeSchema',
@@ -2909,6 +2915,9 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/ord',
       'ops/partial',
       'ops/reads',
+      // 2026-12-26: what a fold in a residual still waits on, a leaf `ops/partialRows`, `ops/judge`
+      // and `machineEachFold` ask.
+      'ops/waits',
       // `ops/judge` and `ops/kind` read a number's magnitude from the Shape fact's Schema half
       // (compile-passes item C), where `ops/kind` read the checks itself.
       'passes/shapeSchema',

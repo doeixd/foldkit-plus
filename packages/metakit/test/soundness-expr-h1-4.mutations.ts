@@ -24,23 +24,23 @@ export default [
     tests,
   },
   {
-    name: 'H3: partialRows bakes source when Related slot is Absent',
+    name: 'H3: a row told no word of its related rows is baked in',
     edits: [
       {
-        file: '../src/ops/partialRows.ts',
-        find: "  if (Elements.$is('Absent')(held.value)) return kept(true)",
-        replace: "  if (Elements.$is('Absent')(held.value)) return kept()",
+        file: '../src/ops/waits.ts',
+        find: "Node.RowsOver.$is('Related')(rows.over) || Node.rowsBody(rows)",
+        replace: 'Node.rowsBody(rows)',
       },
     ],
     tests,
   },
   {
-    name: 'H3: partialRows bakes outer List rows when body contains nested Related',
+    name: 'H3: a list’s rows are baked in where the body folds their related rows',
     edits: [
       {
-        file: '../src/ops/partialRows.ts',
-        find: '  const keptOpen = (lowerBound?: number): T =>\n    kept(Node.rowsBody(rows).some(containsRelated), lowerBound)',
-        replace: '  const keptOpen = (lowerBound?: number): T => kept(false, lowerBound)',
+        file: '../src/ops/waits.ts',
+        find: ' || Node.rowsBody(rows).some(containsRelated)',
+        replace: '',
       },
     ],
     tests,
