@@ -55,8 +55,10 @@ export const loweredCopying = [
   'logicalWalk',
   'logicalGuide',
   'relationSlots',
-  // The one walk over own data, on which both copies build.
+  // The one walk over own data, on which both copies build, and what an array's keys say, which it
+  // and the conversion both ask.
   'copyWalk',
+  'arrayLayout',
   // What stood where a write goes, and so the absence a null stores there.
   'placeBefore',
   // An expression's one read of its environment, as evaluation has it.

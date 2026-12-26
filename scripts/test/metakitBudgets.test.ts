@@ -1403,6 +1403,7 @@ const wholeChecking = [
   'typeAdmits',
   // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
   'copyWalk',
+  'arrayLayout',
   'domain/annotation',
   'domain/id',
   'domain/ordinal',
@@ -1446,6 +1447,7 @@ const loweredChecking = [
   'absent',
   // 2026-12-18, 545566abb: the one copy walk `stateCopy` builds on.
   'copyWalk',
+  'arrayLayout',
   'loweredCopy',
   // 2026-12-21, 1d5ab4d8f: cut out of `loweredScreen` and `loweredBase`, which every use here kept.
   'loweredKey',
@@ -1675,6 +1677,7 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'portable',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
       'copyWalk',
+      'arrayLayout',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'platform',
       'readOnce',
@@ -2104,6 +2107,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'pathStore',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
       'copyWalk',
+      'arrayLayout',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
       'stateCopyMarks',
@@ -2192,6 +2196,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'pathStore',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
       'copyWalk',
+      'arrayLayout',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
       'stateCopyMarks',
@@ -2287,6 +2292,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'pathStore',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
       'copyWalk',
+      'arrayLayout',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'readOnce',
       'stateCopyMarks',
@@ -2919,6 +2925,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'pathStore',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
       'copyWalk',
+      'arrayLayout',
       // 2026-12-18: 137228bd3 (`readOnce`, `loweredOption`) and the `stateCopy` split.
       'platform',
       'readOnce',

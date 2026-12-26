@@ -596,6 +596,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
       },
+      {
+        version: '55',
+        hash: '12f603f26e05142af624e16c1893a57f9dce64614d94874abe496fa7c2f6f4c1',
+      },
     ],
   },
   {
@@ -2777,6 +2781,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9fb4fc2c5d55c4ec3f00a1242d7013f29a88c004e92b6fd1ea9deb9f148f78d5',
         unchanged:
           'a step whose state holds a record with an index signature has no plain form, for its whole check, and is refused as it was: no code is written from the new plan',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@30 metakit/lowered-structured@4 9',
+        hash: '3fa62de06e3751e11036958543f05edd53185a5500104d6e391372b08358d963',
       },
     ],
   },

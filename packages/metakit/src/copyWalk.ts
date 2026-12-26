@@ -29,8 +29,9 @@ import {
   protoOf,
   put,
 } from './platform.js'
+import { arrayLayout, type ArrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import { directShape, type OptionRead, type OwnShape } from './plainOption.js'
-import { isObject, made, ours, positionOf, priorAt, settled } from './stateCopyMarks.js'
+import { isObject, made, ours, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
 // Re-exported so a reader built on the walk alone imports this module.
@@ -345,15 +346,38 @@ const dataOf = <S>(
   const reads = state?.reads
   if (reads !== undefined && !ours.has(value) && !state!.fresh.has(value)) {
     const read = reads.once<S>(value, key, state!)
-    if (read === undefined) return new Stop<S>([], undefined, isArray(value))
+    if (read === undefined) return new Stop<S>([], isArray(value) ? INCONSISTENT_INDEX : undefined)
     if (isStop(read)) return read
     return read.enumerable === false ? new Stop<S>([], undefined) : read
   }
   const descriptor = descriptorOf(value, key)
-  if (descriptor === undefined) return new Stop<S>([], undefined, isArray(value))
+  if (descriptor === undefined)
+    return new Stop<S>([], isArray(value) ? INCONSISTENT_INDEX : undefined)
   return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
     : { value: descriptor.value }
+}
+
+const layoutOf = <S>(
+  value: ReadonlyArray<unknown>,
+  shape: OwnShape,
+  keySegment: (name: PropertyKey) => S,
+): ArrayLayout | Stop<S> => {
+  const layout = arrayLayout(value, shape)
+  if (layout === undefined) return new Stop<S>([], BAD_LENGTH)
+  if (layout.extra !== undefined) return new Stop<S>([keySegment(layout.extra)], undefined)
+  return layout
+}
+
+/** Only a real hole is evidence of an unknown position in a partial input. */
+const gapAt = <S>(
+  value: ReadonlyArray<unknown>,
+  shape: OwnShape,
+  index: number,
+  segment: S,
+): Stop<S> => {
+  const missing = shape.descriptor(value, index) === undefined
+  return new Stop<S>([segment], missing ? undefined : INCONSISTENT_INDEX, missing)
 }
 
 /**
@@ -371,19 +395,14 @@ export const positionsOf = <S>(
 ): ReadonlyArray<unknown> | Stop<S> => {
   // A filter may yield the source itself. Its terminal read must see these same positions.
   const shape = state.reads?.shape ?? directShape
-  const length: unknown = shape.descriptor(value, 'length')?.value
-  if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
-  const keys = shape.ownKeys(value)
-  for (let each = 0; each < keys.length; each++) {
-    const key = keys[each]!
-    const at = positionOf(key)
-    if (key !== 'length' && (at === undefined || at >= length))
-      return new Stop<S>([keySegment(key)], undefined)
-  }
-  for (let at = 0; at < length; at++) {
+  const layout = layoutOf(value, shape, keySegment)
+  if (isStop<S>(layout)) return layout
+  const { length, end } = layout
+  for (let at = 0; at < end; at++) {
     const read = dataOf<S>(value, `${at}`, state)
     if (isStop(read)) return read.under(indexSegment(at))
   }
+  if (end < length) return gapAt(value, shape, end, indexSegment(end))
   return value
 }
 
@@ -430,21 +449,13 @@ const arrayCopy = <G, S>(
   state: Copying,
 ): unknown => {
   const shape = state.reads?.shape ?? directShape
-  const size = shape.descriptor(value, 'length')
-  const length: unknown = size?.value
-  if (typeof length !== 'number') return new Stop<S>([], 'an array whose length cannot be read')
-  const keys = shape.ownKeys(value)
-  for (let each = 0; each < keys.length; each++) {
-    const key = keys[each]!
-    const at = positionOf(key)
-    // A list is its elements: any other own property is one no decoded list holds.
-    if (key !== 'length' && (at === undefined || at >= length))
-      return new Stop<S>([side.keySegment(key)], undefined)
-  }
+  const layout = layoutOf(value, shape, side.keySegment)
+  if (isStop<S>(layout)) return layout
+  const { size, length, end } = layout
   const out: Array<unknown> = []
   let deep = true
   let same = sharedAsRead(value, state)
-  for (let at = 0; at < length; at++) {
+  for (let at = 0; at < end; at++) {
     const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`, state)
     if (isStop(read)) return read.under(segment)
@@ -457,7 +468,8 @@ const arrayCopy = <G, S>(
     deep &&= settled(part)
     same &&= part === read.value
   }
-  if (state.reads?.snapshots && size) {
+  if (end < length) return gapAt(value, shape, end, side.indexSegment(end))
+  if (state.reads?.snapshots) {
     define(out, 'length', size)
     state.reads.snapshots.set(value, out)
   }

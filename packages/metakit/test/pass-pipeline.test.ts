@@ -524,19 +524,29 @@ describe('Compile through the pipeline', () => {
       return counted
     }
     const standard = over(Front.standard, Definition.machine<typeof Cart>, Definition.machineTerms)
-    const front = calls(() => Pipeline.runSync(standard, Cart))
-    const direct = calls(() => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta))
-    const piped = calls(() => Pipeline.runSync(jsMachinePipeline, Cart))
+    const measured = () => {
+      const front = calls(() => Pipeline.runSync(standard, Cart))
+      const direct = calls(() => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta))
+      const piped = calls(() => Pipeline.runSync(jsMachinePipeline, Cart))
+      const alone = new Map(direct)
+      for (const [name, count] of front) alone.set(name, (alone.get(name) ?? 0) + count)
+      const compared = [...piped].filter(([name]) => alone.has(name))
+      // Of about 290: a run that counts nothing, or little, compares nothing.
+      expect(compared.length).toBeGreaterThan(200)
+      // What neither calls alone is the `run` of a pass, which runs once.
+      return [...piped]
+        .map(([name, count]) => ({ name, piped: count, alone: alone.get(name) ?? 1 }))
+        .filter(each => each.piped > each.alone)
+    }
+    // V8 now and then counts one call more of a function than was made, with no call more of
+    // what that function always calls: 23 of 583 names did so once each in 41 measurements. A
+    // pass or a walk that runs twice is over in every one, so a name fails that is over in three.
+    let oftener = measured()
+    for (let again = 0; again < 2 && oftener.length > 0; again++) {
+      const names = new Set(measured().map(each => each.name))
+      oftener = oftener.filter(each => names.has(each.name))
+    }
     session.disconnect()
-    const alone = new Map(direct)
-    for (const [name, count] of front) alone.set(name, (alone.get(name) ?? 0) + count)
-    const compared = [...piped].filter(([name]) => alone.has(name))
-    // Of about 290: a run that counts nothing, or little, compares nothing.
-    expect(compared.length).toBeGreaterThan(200)
-    // What neither calls alone is the `run` of a pass, which runs once.
-    const oftener = [...piped]
-      .map(([name, count]) => ({ name, piped: count, alone: alone.get(name) ?? 1 }))
-      .filter(each => each.piped > each.alone)
     expect(oftener).toEqual([])
   })
 })

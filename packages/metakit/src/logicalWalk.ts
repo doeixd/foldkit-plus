@@ -6,6 +6,7 @@ import {
   isEffectDuration,
   isEffectHashSet,
 } from './effectValue.js'
+import { arrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import type { OwnShape } from './plainOption.js'
 import { shapeOnce } from './copyWalk.js'
 import { effectOption } from './loweredOption.js'
@@ -32,7 +33,6 @@ import {
   isFiniteNumber,
   marks,
   type Marks,
-  matches,
   objectProto,
   protoOf,
   put,
@@ -51,8 +51,6 @@ const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
 
 const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
 const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
-
-const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** Why a page declines a value evaluation reads: its host may hold an Option as a plain record. */
 export const EITHER_OPTION =
@@ -158,16 +156,25 @@ export const logicalReader = <R>(
     shape: OwnShape,
   ): unknown => {
     const list = isArray(value)
-    const length = list ? heldBy(shape.descriptor(value, 'length')) : 0
-    if (typeof length !== 'number') return unsupported(at, 'an array whose length cannot be read')
-    for (let index = 0; index < length; index++) {
-      if (shape.descriptor(value, index) === undefined) {
-        return unsupported(at, 'a sparse array is outside the logical domain')
+    const layout = list ? arrayLayout(value, shape) : undefined
+    if (list && layout === undefined) return unsupported(at, BAD_LENGTH)
+    if (layout !== undefined) {
+      // A gap is refused before an element or a property beside the elements is.
+      for (let index = 0; index < layout.end; index++) {
+        if (shape.descriptor(value, index) === undefined) return unsupported(at, INCONSISTENT_INDEX)
+      }
+      if (layout.end < layout.length) {
+        return unsupported(
+          at,
+          shape.descriptor(value, layout.end) === undefined
+            ? 'a sparse array is outside the logical domain'
+            : INCONSISTENT_INDEX,
+        )
       }
     }
     const what = list ? 'an array' : 'a record'
     const out: object = list ? [] : proto === null ? create(null) : {}
-    const keys = shape.ownKeys(value)
+    const keys = layout?.keys ?? shape.ownKeys(value)
     let changed = false
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
@@ -175,7 +182,7 @@ export const logicalReader = <R>(
       if (typeof key === 'symbol' && (list || !isRelationSlot(key))) {
         return unsupported(at, `${what} with a symbol-keyed own property`)
       }
-      if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {
+      if (layout !== undefined && key === layout.extra) {
         return unsupported(at, 'an array with an extra own property')
       }
       const descriptor = shape.descriptor(value, key)

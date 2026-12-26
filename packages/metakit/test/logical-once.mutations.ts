@@ -18,8 +18,9 @@ export default [
   ),
   edit(
     'read the original array length through a get trap',
-    "heldBy(shape.descriptor(value, 'length'))",
-    'value.length',
+    "shape.descriptor(value, 'length')",
+    '{value: value.length}',
+    '../src/arrayLayout.ts',
   ),
   edit(
     'recheck array positions on the owner',

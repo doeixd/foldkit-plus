@@ -653,6 +653,21 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     expect(Result.isFailure(ab)).toBe(true)
     expect(Result.isSuccess(ba)).toBe(true)
 
+    // The outer key agrees, so only the lists inside a row say that a second run may refuse.
+    const PatchToggleNested = Transition.make({
+      state: State,
+      input: Schema.Struct({ bad: PlainNestedItems }),
+      apply: ({ state, input }) => [
+        Transition.patchWhere(
+          state.rows,
+          r => r.flag,
+          // @ts-expect-error: same outer key field `iid`, but row holds unkeyed `dict` records
+          () => ({ flag: false, nestedItems: input.bad }),
+        ),
+      ],
+    })
+    expect(Verdict.isUnknown(Pairs.idempotent(PatchToggleNested))).toBe(true)
+
     // Pairs.idempotent also catches record-keyed refusal when a patch modifies its selection field.
     const PatchToggleDict = Transition.make({
       state: State,

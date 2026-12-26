@@ -7,6 +7,11 @@ Read before writing a file through a script, chaining commands with && or a pipe
 - **A background command that never ends keeps its agent open for hours.**
   On 2026-12-13/14 five finished subagents stayed "waiting on their own background work". Four had run `python - <<'EOF'` (on this machine `python` is the Windows Store stub, which waits forever on stdin). One had run `until grep -q … <another agent's output file>; do sleep 20; done` for a line that never came. Do not run `python`/`python3` here. Never loop on a file another agent writes. Give every background command an end it reaches by itself; to wait on CI, loop on `gh run view <id> --json status` until `completed`. Before reporting, make sure none of your background commands is still running. To find a hung one, read the `eval '…'` part of each `bash.exe` CommandLine (`Get-CimInstance Win32_Process -Filter "Name='bash.exe'"`) and end it with `taskkill /PID <root> /T /F`.
 
+## Arguments
+
+- **An argument of several lines reaches a Node program as its first line: pass a file.**
+  In Git Bash `node` is Volta's shim and `pnpm` is a `.cmd`, and both cut an argument at its first newline with no error: `rules.mjs --message "$(cat msg.txt)"` judged the subject of a commit message and never saw its body (2026-12-25). Use the flag that takes a path (`--message-file`, `git commit -F`). To see what a program was given: `node -e 'console.log(process.argv[1].split("\n").length)' "$text"`.
+
 ## Writing source through scripts
 
 Write source with the Edit or Write tool, never a heredoc, `sed` or Python. After any write that holds escapes, `grep -F` the literal and check bytes (`cat -A`, `repr`). Variants that bit:

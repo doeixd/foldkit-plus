@@ -85,14 +85,14 @@ export default [
   edit(
     'logicalDomain: accepts sparse arrays',
     walk,
-    '    if (shape.descriptor(value, index) === undefined) {',
-    '    if (false && shape.descriptor(value, index) === undefined) {',
+    '      if (layout.end < layout.length) {',
+    '      if (false) {',
   ),
   edit(
     'logicalDomain: accepts extra own properties on arrays',
     walk,
-    "    if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
-    "    if (false && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
+    '      if (layout !== undefined && key === layout.extra) {',
+    '      if (false) {',
   ),
   edit(
     'logicalDomain: accepts non-finite numbers',

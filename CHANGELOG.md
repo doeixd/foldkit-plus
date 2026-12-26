@@ -19,6 +19,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: **a list that is no real array of its claimed length is refused, by the same rule wherever it is read.** It concerns `Proxy` objects in state or input. A length that is negative, fractional, `NaN` or past the array limit is refused before any element is asked for; a list whose own keys leave out a position it answers for is refused by name (`an array whose own keys disagree with its index descriptors`), where a partial read took it for a hole that was still unknown. No loop runs to a length the list only claims. The compiled step answers alike: print a page again.
+
 - `@doeixd/metakit/fn`: `Fn.partial` and a call read a value you give them as the parameter is read (#963). **A function with a value fixed could give another answer than the function run whole**: with `b` fixed to `Option.none()`, `Opt.isNone(b)` was `false`. The same held of an argument a call decodes (`null` for a `Schema.OptionFromNullOr`).
   - A fixed `Option`, a set, and a record or a list read through `Path.of()`, now give what `Fn.run` gives.
   - A value the body cannot read is refused by `Fn.partial`, naming the place.

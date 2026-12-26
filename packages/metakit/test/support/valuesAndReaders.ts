@@ -367,6 +367,7 @@ export const roles = {
   'loadableStore.ts': 'reader',
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
+  'arrayLayout.ts': 'shared',
   'logicalDomain.ts': 'shared',
   'logicalGuide.ts': 'shared',
   'logicalWalk.ts': 'shared',

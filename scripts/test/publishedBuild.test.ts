@@ -268,7 +268,7 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // Effect, `effectValue` to tell any value Effect made from data that spells its key, `effectOptions` for Effect's Option prototypes, and the built-ins `platform` captured at
   // load. They are evaluator code a page that evaluates already runs; their bytes were accepted with
   // the read-once ceilings (f2140830d).
-  /^(readOnce|copyWalk|stateCopyMarks|stateCopyStop|loweredOption|effectValue|effectOptions|platform)$/,
+  /^(readOnce|copyWalk|arrayLayout|stateCopyMarks|stateCopyStop|loweredOption|effectValue|effectOptions|platform)$/,
   // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
   // canonical order of values `nodeText` used to hold (c1dadd868), and `textOrder` the order of text
   // cut out of it as a leaf. All are evaluator code.
