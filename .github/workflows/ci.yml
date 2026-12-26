@@ -50,7 +50,7 @@ jobs:
                   *) code=true ;;
                 esac
                 case "$file" in
-                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/metakit-drizzle/* | packages/guard/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
+                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/metakit-drizzle/* | packages/guard/* | packages/cms/* | packages/cms-drizzle/* | packages/durable/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
                     postgres=true
                     ;;
                 esac
@@ -352,6 +352,45 @@ jobs:
           files=$(git grep -l FOLDKIT_LOCALE_PG -- '*.test.ts')
           echo "$files"
           pnpm exec vitest run --project unit $files
+        env:
+          FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
+
+  # The drawn walks over SQL again, three times as long and from a seed of this
+  # commit, so every commit tries other draws than the fixed seed the unit tests
+  # keep. A find here may be older than the commit, so it reports beside the
+  # other jobs and fails none of them: read its summary.
+  sql-torture:
+    name: SQL torture (long, reports only)
+    needs: changes
+    if: needs.changes.outputs.postgres == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_INITDB_ARGS: --locale=en_US.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+
+      - run: |
+          seed=$((16#${GITHUB_SHA::7}))
+          files=$(git ls-files 'packages/*/test/torture-*.test.ts' packages/metakit-drizzle/test/sql-stress-limits.test.ts | tr '\n' ' ')
+          again="SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 pnpm exec vitest run --project unit $files"
+          echo "$again"
+          printf 'Seed %s. To repeat:\n\n```bash\n%s\n```\n' "$seed" "$again" >> "$GITHUB_STEP_SUMMARY"
+          SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 timeout 10m pnpm exec vitest run --project unit $files
         env:
           FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
 
