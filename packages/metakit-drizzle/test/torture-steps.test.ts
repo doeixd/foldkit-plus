@@ -324,6 +324,25 @@ describe.each(dialects)('%s', dialect => {
     600_000,
   )
 
+  it('an undefined copied into a required place is refused, as the step refuses it', async () => {
+    const copy = Transition.make({
+      state: Schema.Struct({ from: Schema.UndefinedOr(Schema.Boolean), to: Schema.Boolean }),
+      input: Schema.Struct({}),
+      // cast: the type refuses the copy, which a drawn or stored step may still make.
+      apply: ({ state }) => [Transition.set(state.to, state.from as never)],
+    })
+    expect(Result.isFailure(Transition.step(copy, { from: undefined, to: true }, {}))).toBe(true)
+    await db.exec('DROP TABLE IF EXISTS "st6"')
+    await db.exec('CREATE TABLE "st6" ("from" boolean, "to" boolean)')
+    await db.exec('INSERT INTO "st6" VALUES (NULL, TRUE)')
+    const lowered = Sql.toUpdate('st6', copy, {}, { dialect })
+    if (Result.isSuccess(lowered)) await db.run(lowered.success.text, lowered.success.params)
+    const left = await db.run('SELECT count(*) AS "n" FROM "st6" WHERE "to" IS NOT NULL')
+    expect(Result.map(left, rows => rows.map(each => Number(each['n'])))).toEqual(
+      Result.succeed([1]),
+    )
+  })
+
   it('a null in a required struct of nullable fields is refused, as the step refuses it', async () => {
     const Inner = Schema.Struct({ x: Schema.NullOr(Schema.String) })
     const Outer = Schema.Struct({ inner: Inner, n: Schema.Int })
