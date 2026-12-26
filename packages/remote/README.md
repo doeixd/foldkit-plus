@@ -2452,6 +2452,17 @@ version, and the next save has to name it. `Data.mutate` hands you the request's
 id; once the write has applied, `Data.output` reads what the server answered it,
 as the mutation's `Output`:
 
+<!-- docs-check standalone use bare-app
+import { Mutation } from 'foldkit-remote'
+
+const SavesPage = Mutation.make('SavePage', {
+  Input: { page: Schema.String, text: Schema.String },
+  Output: { version: Schema.String },
+})
+const Data = Remote.make({ model: App.model.remote, entities: [], mutations: [SavesPage] })
+declare const model: typeof Model.Type
+-->
+
 ```ts
 const SavePage = Mutation.make('SavePage', {
   Input: { page: Schema.String, text: Schema.String },
