@@ -1569,7 +1569,7 @@ interface Storable {
   readonly read: Option.Option<Readonly<Record<string, unknown>>>
 }
 
-/** How many times an update is tried again when the row it judged in memory moved before it wrote. */
+/** How many times an update is tried again when the row moved between its statement and what it was judged by, before or after. */
 const RETRIES = 8
 
 export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBinding>(
@@ -3418,24 +3418,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           if (Result.isFailure(stated)) return yield* stated.failure
         }
         if (retried) return now
-        // The row judged in memory moved, or came, before the statement ran: judged again.
-        const pinsMoved =
-          storable.pins.length > 0 &&
-          Option.match(storable.read, {
-            onNone: () => true,
-            onSome: read => storable.pins.some(key => !sameStored(read[key], row[key])),
-          })
-        if (holdsWhen && pinsMoved) {
-          if (attempt < RETRIES) return yield* update(asked, attempt + 1)
-          return yield* new RemoteServerError({
-            message: `${binding.name} ${id}: the row kept changing while the write was judged`,
-          })
-        }
-        // A write with no precondition missed only by its revision.
-        if (Option.isNone(when)) return Option.none()
-        return yield* RemoteServer.unmet(
-          `${binding.name} ${id} does not hold what the write asks of it`,
-        )
+        if (!holdsWhen)
+          return yield* RemoteServer.unmet(
+            `${binding.name} ${id} does not hold what the write asks of it`,
+          )
+        // Nothing in the row read explains the miss, so it is not the row the statement met: another
+        // write moved it between the two, or before the statement and after it was judged in memory.
+        // Judged again, as the row it is now.
+        if (attempt < RETRIES) return yield* update(asked, attempt + 1)
+        if (Option.isSome(expect)) return Option.none()
+        return yield* new RemoteServerError({
+          message: `${binding.name} ${id}: the row kept changing while the write was judged`,
+        })
       })
     },
     insert: ({ entity, id, values, links, ensures, operation, request, principal }) =>

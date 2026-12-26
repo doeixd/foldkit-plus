@@ -42,16 +42,6 @@ export default [
     'return Option.none()',
   ),
   edit('a landed write’s retry is unmet', drizzle, 'if (retried) return now', ''),
-  {
-    ...edit(
-      'a write with no precondition, missed at its revision, is unmet',
-      drizzle,
-      'if (Option.isNone(when)) return Option.none()',
-      '',
-    ),
-    survives:
-      'only a race reaches it: a write expecting a revision misses while the row is at that revision, between the statement and its re-read',
-  },
   edit(
     'a delete’s miss is not read back when only the precondition could explain it',
     drizzle,
