@@ -28,7 +28,7 @@ export default [
     'an unknown check is taken as it is',
     'listedChecks.ts',
     "throw unknownTag(tag, 'check', [...at, '_tag'])",
-    'return check',
+    'return written',
   ),
   one(
     'an unknown rule is taken as it is',

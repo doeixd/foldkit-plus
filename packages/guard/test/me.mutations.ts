@@ -43,7 +43,7 @@ export default [
       {
         file,
         find: "visible: rowRules.add(Object.freeze({ reads: 'the asker’s own row' }), policy, [entity]),",
-        replace: 'visible: rowRules.add(GuardServer, policy, [entity]),',
+        replace: 'visible: rowRules.add(rowRules, policy, [entity]),',
       },
     ],
     tests,

@@ -36,6 +36,12 @@ export default [
         find: 'plugins: [loadables({ store: false })],',
         replace: 'plugins: [loadables(options)],',
       },
+      {
+        file: './loadable-vite.test.ts',
+        find: 'const config = (root: string): InlineConfig => ({',
+        replace:
+          'const options = { store: false } as const\nconst config = (root: string): InlineConfig => ({',
+      },
     ],
     tests,
   },

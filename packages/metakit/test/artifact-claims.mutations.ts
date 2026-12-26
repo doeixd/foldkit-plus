@@ -79,7 +79,8 @@ export default [
       {
         file: claims,
         find: "      const result = yield* Effect.result(\n        checkForms(carriedForms, positions, candidate.formsAt, at),\n      )\n      if (result._tag === 'Success') return candidate",
-        replace: '      return candidate',
+        replace:
+          '      const result = yield* Effect.result(\n        checkForms(carriedForms, positions, candidate.formsAt, at),\n      )\n      if (result._tag !== undefined) return candidate',
       },
     ],
     tests,

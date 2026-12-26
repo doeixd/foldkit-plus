@@ -173,9 +173,9 @@ export default [
     name: 'H4: a shifted child hold plan drops the outer Option',
     edits: [
       {
-        file: holdRun,
-        find: '  if (isRefusal(planned)) return planned',
-        replace: '  if (plan !== undefined || isRefusal(planned)) return planned',
+        file: '../src/writeHolds.ts',
+        find: 'holdOuter(shifted.hold(value, before, state), before)',
+        replace: 'shifted.hold(value, before, state)',
       },
     ],
     tests,

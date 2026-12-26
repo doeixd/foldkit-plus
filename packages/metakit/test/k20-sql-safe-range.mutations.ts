@@ -18,7 +18,7 @@ export default [
   mutation(
     'the guard is dropped for num.mul',
     "'num.mul': exact('*'),",
-    "'num.mul': numeric(() => '*'),",
+    "'num.mul': ({ args }, ctx) => both(args, ctx, (l, r) => q`(${l} * ${r})`),",
   ),
   mutation(
     'the guard is dropped for a Finite term in num.add, num.sub and num.mul',

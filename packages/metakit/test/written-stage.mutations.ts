@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'add(notices, { write, before: nextState, after: written.success })',
-        replace: 'onWrite(write, nextState, written.success)',
+        find: 'if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))',
+        replace: 'if (onWrite !== undefined && notices !== undefined)',
       },
     ],
     tests: stage,
@@ -223,7 +223,7 @@ export default [
       {
         file: '../src/transitionObserve.ts',
         find: 'onSome: at => Result.fail(new Refused({ why: Why.Unobservable({ at }) })),',
-        replace: 'onSome: () => Result.succeed({ ...result, writes }),',
+        replace: 'onSome: () => Result.succeed(observed),',
       },
     ],
     tests: observed,

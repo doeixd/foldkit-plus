@@ -85,5 +85,16 @@ export default [
     "value !== null && found(value, '~effect/Schema') !== undefined",
     'value !== null',
   ),
-  one('a reader asks Effect', 'valueJson.ts', 'isEffectRedacted(', 'Redacted.isRedacted('),
+  {
+    name: 'a reader asks Effect',
+    edits: [
+      {
+        file: '../src/valueJson.ts',
+        find: "import { Option } from 'effect'",
+        replace: "import { Option, Redacted } from 'effect'",
+      },
+      { file: '../src/valueJson.ts', find: 'isEffectRedacted(', replace: 'Redacted.isRedacted(' },
+    ],
+    tests,
+  },
 ]

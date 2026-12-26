@@ -91,7 +91,7 @@ export default [
         file: '../src/keptSort.ts',
         find: "import { sameStored } from './storedSame.js'",
         replace:
-          "import { sameStored } from './storedSame.js'\nexport const plantedSame = (a: unknown, b: unknown): boolean => Equal.equals(a, b)",
+          "import { Equal } from 'effect'\nimport { sameStored } from './storedSame.js'\nexport const plantedSame = (a: unknown, b: unknown): boolean => Equal.equals(a, b)",
       },
     ],
     tests: seams,

@@ -40,7 +40,7 @@ export default [
         file,
         find: 'routes.find(candidate => candidate.on.some(takes))',
         replace:
-          'routes.find(candidate => candidate.on.some(gesture => gestureMatches(gesture, press.key, press.modifiers)))',
+          'routes.find(candidate => candidate.on.some(gesture => matches(gesture, press.key, press.modifiers)))',
       },
     ],
     tests: unit,

@@ -35,7 +35,7 @@ export default [
       {
         file: '../src/ops/opt.ts',
         find: 'call(coalesceOp, [value, fallback])',
-        replace: 'wrap(toNode(value))',
+        replace: 'call(coalesceOp, [value, value])',
       },
     ],
     tests,

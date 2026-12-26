@@ -77,7 +77,7 @@ export default [
       {
         file: '../src/machineEachFold.ts',
         find: 'own === undefined ? patchPlanOf',
-        replace: 'true ? writePlanOf',
+        replace: 'true ? patchPlanOf',
       },
       {
         file: '../src/machineEachSubstitute.ts',

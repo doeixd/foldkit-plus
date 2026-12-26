@@ -88,7 +88,7 @@ export default [
     'an Option Effect made is not ordered with its plain form',
     order,
     "  if (option?.read === 'some') return { place: 7, held: [option.held] }",
-    "  if (option?.read === 'some') return { place: protoOf(value) === objectProto ? 7 : 4, held: [option.held] }",
+    "  if (option?.read === 'some') return { place: isPlainObject(value) ? 7 : 4, held: [option.held] }",
   ),
   one(
     'NaN is ordered as equal to every number',

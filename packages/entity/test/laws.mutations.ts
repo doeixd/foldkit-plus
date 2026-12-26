@@ -188,7 +188,7 @@ export default [
         file: '../src/laws.ts',
         find: '    Refused: () => Option.none(),\n    Undecided: () => Option.none(),',
         replace:
-          '    Refused: () => Option.none(),\n    Undecided: () =>\n      Option.some(issuer.issue(Evidence.Enumerated({ transition: transition({ name }), law: law(held) }))),',
+          '    Refused: () => Option.none(),\n    Undecided: () =>\n      Option.some(issuer.issue(Evidence.Enumerated({ transition: transitionId({ name }), law: lawId(held) }))),',
       },
     ],
     tests: [laws],
@@ -200,7 +200,7 @@ export default [
         file: '../src/laws.ts',
         find: '    Refused: () => Option.none(),\n    Undecided',
         replace:
-          '    Refused: () =>\n      Option.some(issuer.issue(Evidence.Enumerated({ transition: transition({ name }), law: law(held) }))),\n    Undecided',
+          '    Refused: () =>\n      Option.some(issuer.issue(Evidence.Enumerated({ transition: transitionId({ name }), law: lawId(held) }))),\n    Undecided',
       },
     ],
     tests: [laws],

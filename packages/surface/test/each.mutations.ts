@@ -13,7 +13,7 @@ export default [
       {
         file,
         find: '      const parent = config.from.projectionOf(model)\n      if (Option.isNone(parent)) return []\n',
-        replace: '',
+        replace: '      const parent = Option.some({ read: (root: Root): any => root })\n',
       },
     ],
     tests,

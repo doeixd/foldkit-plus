@@ -406,8 +406,8 @@ export default [
     edits: [
       edit(
         '../../src/tabs/readingKeys.ts',
-        'mount: () => ReadingKeys(),',
-        'mount: () => FollowDirection(),',
+        "import { ReadingKeys } from '../direction.js'",
+        "import { FollowDirection as ReadingKeys } from '../direction.js'",
       ),
     ],
     tests: tabs,

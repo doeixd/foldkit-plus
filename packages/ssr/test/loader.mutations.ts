@@ -172,7 +172,7 @@ export default [
       {
         file: keep,
         find: 'const sentChange = (field: KeptField): boolean =>\n',
-        replace: 'const sentChange = (_field: KeptField): boolean => true || ',
+        replace: 'const sentChange = (field: KeptField): boolean => true || ',
       },
     ],
     tests: checked,

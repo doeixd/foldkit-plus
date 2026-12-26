@@ -12,12 +12,24 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit(
-    'the compiled step screens a key for equality before it asks whether it is a scalar',
-    'loweredKey.ts',
-    '  const value = keyRead(raw)\n  return isRefusal(value) ? value : scalarKey(value, keyRefusals)',
-    "  if (raw === undefined || raw === null) return null\n  const refused = equalityRefusal('keyed', raw)\n  if (refused !== undefined) return refused\n  return scalarKey(raw, keyRefusals)",
-  ),
+  {
+    name: 'the compiled step screens a key for equality before it asks whether it is a scalar',
+    edits: [
+      {
+        file: '../src/loweredKey.ts',
+        find: "import { effectOption } from './loweredOption.js'",
+        replace:
+          "import { effectOption } from './loweredOption.js'\nimport { equalityRefusal } from './loweredScreen.js'",
+      },
+      {
+        file: '../src/loweredKey.ts',
+        find: '  return isRefusal(value) ? value : scalarKey(value, keyRefusals)',
+        replace:
+          "  if (isRefusal(value)) return value\n  const refused = value === null ? undefined : equalityRefusal('keyed', value)\n  return refused ?? scalarKey(value, keyRefusals)",
+      },
+    ],
+    tests,
+  },
   edit(
     'the compiled step reads an Option held at a key field as no scalar',
     'loweredKey.ts',

@@ -59,6 +59,11 @@ export default [
     edits: [
       {
         file: '../src/valueJson.ts',
+        find: "import { Option } from 'effect'",
+        replace: "import { Option, Redacted } from 'effect'",
+      },
+      {
+        file: '../src/valueJson.ts',
         find: 'if (isEffectRedacted(value)) return REDACTED_MARKER',
         replace: 'if (isEffectRedacted(value)) return Redacted.value(value)',
       },

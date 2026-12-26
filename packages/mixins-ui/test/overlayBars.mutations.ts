@@ -38,6 +38,11 @@ export default [
     edits: [
       {
         file: '../src/menu/overlayBars.ts',
+        find: "import { ScrollBars } from 'foldkit-primitives/dom'",
+        replace: "import { FluidHover } from 'foldkit-primitives/dom'",
+      },
+      {
+        file: '../src/menu/overlayBars.ts',
         find: 'mount: () => ScrollBars({}),',
         replace: 'mount: () => FluidHover({ name: "x", item: "x", axis: "y", gapClick: false }),',
       },

@@ -175,8 +175,7 @@ export default [
       {
         file: '../src/model.ts',
         find: ": invalidateConnections(next, [applied.invalidated], 'its live stream asked for it again')",
-        replace:
-          ": updateRemote(next, { _tag: 'ConnectionInvalidated', connection: applied.invalidated })",
+        replace: ": invalidated(next, applied.invalidated, 'it was refreshed (Data.refresh)')",
       },
     ],
     tests: ['packages/remote/test/liveBelongs.test.ts'],

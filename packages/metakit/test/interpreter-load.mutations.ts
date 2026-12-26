@@ -109,7 +109,7 @@ export default [
       {
         file: '../src/loadedStages.ts',
         find: 'heldAbsence(forms, write, before)',
-        replace: 'heldAbsence(forms, write, heldBefore(1))',
+        replace: 'heldAbsence(forms, write, 1 as never)',
       },
     ],
     tests,

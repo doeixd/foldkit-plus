@@ -104,7 +104,7 @@ export default [
       {
         file: '../src/operationDerived.ts',
         find: 'const result = runChecked(definition, env, { foreign })',
-        replace: 'const result = runChecked(definition, env, { foreign: spec.foreign ?? {} })',
+        replace: 'const result = runChecked(definition, env, { foreign: given.foreign ?? {} })',
       },
     ],
     tests,

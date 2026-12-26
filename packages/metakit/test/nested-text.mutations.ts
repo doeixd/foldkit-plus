@@ -4,12 +4,23 @@ const change = (name: string, file: string, find: string, replace: string) => ({
   tests: ['packages/metakit/test/nested-text.test.ts'],
 })
 export default [
-  change(
-    'canonicalize a set before reading its keys',
-    'pathRead.ts',
-    'return readDeclared(value, reads)',
-    'return readDeclared(readValue(value), reads)',
-  ),
+  {
+    name: 'canonicalize a set before reading its keys',
+    edits: [
+      {
+        file: '../src/pathRead.ts',
+        find: "import { readDeclared } from './readDeclared.js'",
+        replace:
+          "import { readDeclared } from './readDeclared.js'\nimport { readValue } from './nodeText.js'",
+      },
+      {
+        file: '../src/pathRead.ts',
+        find: 'return readDeclared(value, reads)',
+        replace: 'return readDeclared(readValue(value), reads)',
+      },
+    ],
+    tests: ['packages/metakit/test/nested-text.test.ts'],
+  },
   change(
     'leave record keys in their stored spelling',
     'termText.ts',

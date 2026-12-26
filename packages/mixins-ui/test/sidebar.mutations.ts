@@ -78,7 +78,13 @@ export default [
   },
   {
     name: 'a group heading names the navigation, not its rows',
-    edits: [{ file, find: 'h.AriaControls(linksId),', replace: 'h.AriaControls(navId),' }],
+    edits: [
+      {
+        file,
+        find: 'h.AriaControls(linksId),',
+        replace: 'h.AriaControls(`${drawing.prefix}-nav`),',
+      },
+    ],
     tests: unit,
   },
   {

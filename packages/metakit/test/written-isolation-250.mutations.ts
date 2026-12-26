@@ -94,7 +94,7 @@ export default [
     'M-2: a throw while a loaded transition checks its input escapes',
     'transitionStep.ts',
     '  try {\n    admitted = admittedBy(transition.accepts[part], read)\n  } catch {\n    return Result.fail(new Refused({ why: unreadable(stage) }))\n  }\n',
-    '  admitted = admits(check, read)\n',
+    '  admitted = admittedBy(transition.accepts[part], read)\n',
   ),
   one(
     "M-2: the lowered copy asks a value's prototype chain by `in`",

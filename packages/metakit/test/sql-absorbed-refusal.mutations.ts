@@ -141,7 +141,7 @@ export default [
   lowerMut(
     'drop finding 6 Postgres CASE arm casts',
     "const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql => {\n  if (dialect !== 'postgres' || !Node.$is('Lit')(node)) return sql",
-    'const typedArm = (_dialect: SqlDialect, _node: Node.Node, sql: Sql): Sql => {\n  return sql\n  if (false) return sql',
+    "const typedArm = (dialect: SqlDialect, node: Node.Node, sql: Sql): Sql => {\n  if (dialect !== 'none' || !Node.$is('Lit')(node)) return sql",
     findingsTests,
     'a number or boolean literal already carries its own cast (Value cast: operand), and Postgres types two untyped text arms as text, so typedArm only casts again',
   ),

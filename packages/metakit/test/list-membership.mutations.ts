@@ -21,7 +21,7 @@ export default [
     'lowered membership checks only arrays',
     'loweredOps',
     'if (!isList(haystack))',
-    'if (!isArray(haystack))',
+    'if (!Array.isArray(haystack))',
   ),
   change(
     'membership forgets a null beside a miss',

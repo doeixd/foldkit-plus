@@ -22,7 +22,7 @@ const commuting = [
     'different literals are compared as raw values',
     '../src/transitionWrites.ts',
     'return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))',
-    'return Option.exists(literals(wa, wb), ([x, y]) => !sameAnswer(x, y))',
+    'return Option.exists(literals(wa, wb), ([x, y]) => !Object.is(x, y))',
   ),
   mutation(
     gateTests,

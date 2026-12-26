@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
+import { brokenBy } from '../mutation-names.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const fixture = (file: string) =>
@@ -87,6 +88,88 @@ test.concurrent('refuses an anchor found twice unless told to take every one', a
   expect(output).toMatch(/occurs \d+ times/)
 }, 60_000)
 
+const held = `import { type Kind, scale } from './scale.js'
+export const area = (wide: number, high: number): number => {
+  const whole = wide * high * ('flat' === kindOf ? 1 : 0)
+  return scale(whole)
+}
+const kindOf = 'round'
+export class Box { fits = (kind: Kind) => kind.name }
+`
+test.each<
+  readonly [
+    says: string,
+    fault: string | undefined,
+    edits: ReadonlyArray<readonly [string, string]>,
+  ]
+>([
+  ['a name from nowhere', 'names gauge', [['scale(whole)', 'gauge(whole)']]],
+  ['a name in a shorthand', 'names gauge', [['scale(whole)', 'scale({ gauge })']]],
+  ['a name in a template', 'names gauge', [['scale(whole)', '`${gauge}`']]],
+  [
+    'a name exported',
+    'names gauge',
+    [
+      ['  return', 'return'],
+      ['.name }\n', '.name }\nexport { gauge }\n'],
+    ],
+  ],
+  ['an import taken out', 'names scale', [['Kind, scale', 'Kind']]],
+  ['a name said in a string it takes the place of', 'names flat', [["('flat' ===", '(flat ===']]],
+  [
+    'a value taken out',
+    'names whole',
+    [["  const whole = wide * high * ('flat' === kindOf ? 1 : 0)\n", '']],
+  ],
+  ['a value read outside its scope', 'names whole', [['=> kind.name', '=> whole']]],
+  ['a type read as a value', 'names Kind', [['scale(whole)', 'scale(Kind)']]],
+  ['text that does not parse', 'does not parse', [['scale(whole)', 'scale(whole']]],
+  ['another name it holds', undefined, [['scale(whole)', 'scale(high)']]],
+  [
+    'a value it brings along',
+    undefined,
+    [
+      ['  return', '  const gauge = high\n  return'],
+      ['(whole)', '(gauge)'],
+    ],
+  ],
+  ['a member by a new name', undefined, [['kind.name', 'kind.gauge']]],
+  ['a type by a new name', undefined, [['wide: number', 'wide: Gauge']]],
+  ['a global of Node', undefined, [['scale(whole)', 'scale(Math.abs(whole))']]],
+  ['a function of a page', undefined, [['scale(whole)', 'scale(getComputedStyle(whole))']]],
+  ['a class of a page', undefined, [['whole)', 'whole instanceof Text)']]],
+  ['a variable of a page, a likelier slip', 'names parent', [['scale(whole)', 'scale(parent)']]],
+])('says of a mutated file whether it can run: %s', (_, fault, edits) => {
+  const found = brokenBy(
+    'area.ts',
+    held,
+    edits.map(([find, replace]) => ({ file: 'area.ts', find, replace, all: false })),
+  )
+  expect(edits.every(([find]) => held.split(find).length === 2)).toBe(true)
+  expect(found).toHaveLength(fault === undefined ? 0 : 1)
+  if (fault !== undefined) expect(found[0]).toContain(fault)
+})
+
+test('blames an edit for no fault the file had before it', () => {
+  expect(
+    brokenBy('page.ts', 'document.title = 1\n', [
+      { find: 'document.title = 1', replace: 'const one = 1\ndocument.title = one', all: false },
+    ]),
+  ).toEqual([])
+})
+
+test.concurrent('refuses an edit whose file could not run, before running anything', async () => {
+  const spec = [{ name: 'unbound', edits: [edit('a + b', 'a + c')], tests }]
+  for (const flags of [[], ['--check']]) {
+    const { status, output } = await mutate(`unbound${flags.length}`, spec, {}, flags)
+    expect(status).not.toBe(0)
+    expect(output).toMatch(
+      /unbound: the edited sum\.ts names c, which it neither declares nor imports/,
+    )
+    expect(output).not.toMatch(/as expected|killed/)
+  }
+}, 60_000)
+
 test.concurrent('checks every anchor and test without running one, and names each problem', async () => {
   const [{ status, output }, clean] = await Promise.all([
     mutate(
@@ -120,7 +203,7 @@ test.concurrent('checks every anchor and test without running one, and names eac
 test.concurrent('--only is repeatable, runs just those, and refuses a name that is not there', async () => {
   const spec = [
     { name: 'flip,sign', edits: [edit('a + b', 'a - b')], tests },
-    { name: 'breakit', edits: [edit('a + b', 'a +')], tests },
+    { name: 'breakit', edits: [edit('a + b', `a + b\nthrow new Error('as it loads')`)], tests },
     { name: 'flipagain', edits: [edit('a + b', 'a * b')], tests },
   ]
   const [two, one, gone] = await Promise.all([
@@ -202,7 +285,11 @@ test.concurrent('sorts each mutation, and leaves the file as it was', async () =
       survives: 'addition commutes',
     },
     { name: 'reorders it undeclared', edits: [edit('a + b', 'b + a')], tests },
-    { name: 'breaks the module', edits: [edit('a + b', 'a +')], tests },
+    {
+      name: 'breaks the module',
+      edits: [edit('a + b', `a + b\nthrow new Error('as it loads')`)],
+      tests,
+    },
     { name: 'edits a file no test loads', edits: [edit('= 1', '= 2', fixture('other.ts'))], tests },
   ])
   expect(status).toBe(1)

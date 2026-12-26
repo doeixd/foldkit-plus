@@ -7,8 +7,9 @@
  *
  * `file` is relative to the spec; `tests` are Vitest filters from the repo
  * root. Each `find` must occur exactly once in its file (every time with
- * `all`), and must change it. The tests run once unmutated first, and must
- * pass. Each mutation is applied in memory by `mutation-plugin.mjs`, which
+ * `all`), must change it, and must leave a file that parses and declares or
+ * imports what it names (`mutation-names.mjs`). The tests run once unmutated
+ * first, and must pass. Each mutation is applied in memory by `mutation-plugin.mjs`, which
  * every test run loads, never to the file, so a crash leaves nothing mutated.
  *
  * A mutation is killed when a test fails with the same tests collected, or
@@ -20,14 +21,18 @@
  * except a mutation that says why it survives (`survives: 'reason'`).
  * `--only <name>` runs one mutation; repeat the flag for several (one
  * Vitest start each, baselines shared; names contain commas, so no list). `--check` runs nothing: it checks every
- * spec's anchors and tests (or those of the specs named) and lists every
- * problem, which CI does, since the mutations themselves are too slow to.
+ * spec's anchors, names and tests (or those of the specs named) and lists every
+ * problem, which CI does, since the mutations themselves are too slow to. It
+ * does not show that a mutation tests anything: an import of a name its module
+ * does not export, a value of the wrong type and a throw as the module loads
+ * are not seen, and only a run says `invalid` or `survived`.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFlags, takeArguments } from './flags.mjs'
+import { brokenBy } from './mutation-names.mjs'
 import { namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -101,6 +106,12 @@ const load = async path => {
       if (find === replace) problems.push(`${where}: the edit changes nothing`)
       return [{ file: target, find, replace, all }]
     })
+    if (applied.length === edits.length)
+      for (const [target, made] of Map.groupBy(applied, edit => edit.file))
+        for (const fault of brokenBy(target, readFileSync(target, 'utf8'), made))
+          problems.push(
+            `${where}: the edited ${basename(target)} ${fault}, so its tests fail whatever they check`,
+          )
     return { name, edits: applied, tests, survives }
   })
   return { mutations: checked, problems }

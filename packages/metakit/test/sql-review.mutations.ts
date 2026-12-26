@@ -40,7 +40,7 @@ export default [
       {
         file: '../src/sqlBuilders.ts',
         find: '? literal(arithmetic[operator].evaluate([left.value, right.value]))',
-        replace: '? numeric(() => operator)(args, ctx)',
+        replace: '? both(args, ctx, (l, r) => q`(${l} ${operator} ${r})`)',
       },
     ],
     tests: [review],

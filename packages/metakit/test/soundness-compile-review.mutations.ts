@@ -325,13 +325,13 @@ export default [
     tests,
   },
   {
-    name: 'F2: loweredHold makeSome infers Effect Option from previous instead of explicit host boundary',
+    name: 'F2: loweredHold makeSome builds a plain Some for a host that holds Effect Options',
     edits: [
       {
         file: loweredHold,
         find: 'const makeSome = (kept: unknown, effect: EffectOptions | undefined): unknown => {\n  if (effect !== undefined) {',
         replace:
-          'const makeSome = (kept: unknown, _effect: EffectOptions | undefined): unknown => {\n  if (false) {',
+          'const makeSome = (kept: unknown, effect: EffectOptions | undefined): unknown => {\n  if (effect !== undefined && false) {',
       },
     ],
     tests,

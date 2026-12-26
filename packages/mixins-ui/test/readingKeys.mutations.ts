@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: '../src/tabs/readingKeys.ts',
-        find: 'mount: () => ReadingKeys(),',
-        replace: 'mount: () => FollowDirection(),',
+        find: "import { ReadingKeys } from '../direction.js'",
+        replace: "import { FollowDirection as ReadingKeys } from '../direction.js'",
       },
     ],
     tests,

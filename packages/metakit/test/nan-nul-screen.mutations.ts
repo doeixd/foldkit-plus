@@ -90,7 +90,7 @@ export default [
       {
         file: '../src/prove/lowerNode.ts',
         find: '        const nul = z3.And(z3.Not(target.refused), z3.Not(target.isNull), nulOf(on))',
-        replace: '        const nul = never',
+        replace: '        const nul = z3.Bool.val(false)',
       },
     ],
     tests,

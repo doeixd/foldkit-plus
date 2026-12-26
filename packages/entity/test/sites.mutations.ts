@@ -57,7 +57,7 @@ export default [
     'a guarded read in memory runs with the kernel',
     guardServer,
     '              policy.operators,\n            )',
-    '              Operators.kernel,\n            )',
+    '              Option.none(),\n            )',
   ),
   edit(
     'the in-memory server ignores its table',

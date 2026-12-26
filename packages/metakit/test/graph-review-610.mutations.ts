@@ -11,15 +11,8 @@ export default [
     edits: [
       {
         file: '../src/graph/match.ts',
-        find: `  return unique.filter(
-    (candidate, i) => !unique.some((other, j) => i !== j && covers(other, candidate)),
-  )`,
-        replace: `  return unique.filter(
-    (candidate, i) =>
-      !unique.some(
-        (other, j) => i !== j && other.length < candidate.length && Path.isPrefix(other, candidate),
-      ),
-  )`,
+        find: "if (b === '*' || a !== b) return false",
+        replace: "if (a !== b && b !== '*') return false",
       },
     ],
     tests,

@@ -159,7 +159,7 @@ export default [
     'opaque asks for its body at each step',
     'transitionOpaque',
     '=> run(state, input, supplied)',
-    '=> given.run(state, input, supplied)',
+    '=> config.run(state, input, supplied)',
   ),
   each(
     'lift asks its path for its segments twice',

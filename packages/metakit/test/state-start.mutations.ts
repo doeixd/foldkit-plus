@@ -68,7 +68,8 @@ export default [
       {
         file: '../src/machineEachFold.ts',
         find: '  const started = admission.written.copy(row)\n  if (Result.isSuccess(started)) return { ok: true, row: started.success }',
-        replace: '  return { ok: true, row }',
+        replace:
+          '  const started = admission.written.copy(row)\n  if (admission !== undefined) return { ok: true, row }',
       },
     ],
     tests,

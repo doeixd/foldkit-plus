@@ -79,7 +79,7 @@ export default [
     'the solver takes the last case of a match for every value no case names',
     '../src/prove/lowerNode.ts',
     'refused: z3.Not(target.isNull),',
-    'refused: never,',
+    'refused: z3.Bool.val(false),',
     proveTests,
   ),
   mutation(

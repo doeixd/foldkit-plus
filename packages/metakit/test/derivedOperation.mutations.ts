@@ -88,7 +88,7 @@ export default [
         \`[metakit] Operation.derived(\${id}@\${version}): definition needs a return Schema declared with .returns(schema)\`,
       ),
   )`,
-        replace: '  const returns = Option.getOrElse(definition.returnSchema, () => Schema.Number)',
+        replace: '  const returns = Option.getOrUndefined(definition.returnSchema)',
       },
     ],
     tests,

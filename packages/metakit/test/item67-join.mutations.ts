@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)\n',
+        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)\n    fields.push(new SchemaAST.PropertySignature(prop.name, joined))\n',
         replace: '    return Option.none()\n',
       },
     ],
