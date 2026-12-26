@@ -38,8 +38,8 @@ export default [
   change(
     'an empty suffix replaces a declared place with its logical read',
     'path',
-    'if (keepOuter(from, along)) return outer',
-    '',
+    'const identity = keepOuter(outer, along)',
+    'const identity = false',
   ),
   change(
     'an empty suffix cannot describe an untyped place',

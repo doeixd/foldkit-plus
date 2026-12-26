@@ -28,7 +28,7 @@
  * reads; the scope's sizes are the only knobs (item 74's Seams).
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { Arr, Node, Path } from '@doeixd/metakit'
+import { Arr, Expr, Node, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import { leafCandidates } from '../../src/conformanceValues.js'
 import { optionInner } from '../../src/path.js'
@@ -40,6 +40,8 @@ export type Row = 'read forms' | 'refusal order' | 'portability'
 export interface SmallTerm {
   readonly label: string
   readonly node: Node.Node
+  /** The term the reference is asked of, where `node` came through a join a fault in would reach both. */
+  readonly written?: Node.Node
   /** Whether it answers a boolean, so the judge and a `WHERE` are asked of it. */
   readonly predicate: boolean
 }
@@ -80,14 +82,65 @@ const term = (label: string, node: Node.Node, predicate = false): SmallTerm => (
   predicate,
 })
 
-/** The read the Schema gives at `segments`, its forms carried, as `Path.forSchema` builds it. */
-const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.Node => {
-  let at: unknown = Path.forSchema(schema)
+type AnyRead = Path.Path<unknown, unknown>
+
+/** Whether `at` is a path; a family's environments are of no type of their own. */
+const isRead = (at: unknown): at is AnyRead => Path.isPath(at)
+
+/** The path `segments` leads to from `start`. */
+const pathAt = (start: unknown, segments: ReadonlyArray<string>): AnyRead => {
+  let at = start
   for (const segment of segments)
     at = typeof at === 'object' && at !== null ? Reflect.get(at, segment) : undefined
-  if (!Path.isPath(at)) throw new Error(`no path at ${segments.join('.')}`)
-  return at.node
+  if (!isRead(at)) throw new Error(`no path at ${segments.join('.')}`)
+  return at
 }
+
+/** The read the Schema gives at `segments`, its forms carried, as `Path.forSchema` builds it. */
+const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.Node =>
+  pathAt(Path.forSchema(schema), segments).node
+
+/** A read of `segments` as a path with no Schema gives it: the place it starts at, where there are none. */
+const freeRead = (segments: ReadonlyArray<string>): AnyRead =>
+  segments.length === 0 ? Path.root<unknown>() : pathAt(Path.of(), segments)
+
+/** What `placedRead` should build, its plan written out: the place as its Schema stores it, storage from there, converted. */
+const writtenRead = (
+  schema: Schema.Top,
+  outer: ReadonlyArray<string>,
+  inner: ReadonlyArray<string>,
+): Node.Node => {
+  const place = pathAt(Path.forSchema(schema), outer).node
+  return Node.Path({
+    segments: [...outer, ...inner],
+    ast: Option.none(),
+    forms: {
+      positions: [...place.forms.positions, ...inner.map(() => 'storage' as const)],
+      terminal: 'logical',
+    },
+  })
+}
+
+/** `terms` over a placed read, each with its reference over the read written out. */
+const placedTerms = (
+  schema: Schema.Top,
+  outer: ReadonlyArray<string>,
+  inner: ReadonlyArray<string>,
+  terms: (read: Node.Node) => ReadonlyArray<SmallTerm>,
+): ReadonlyArray<SmallTerm> => {
+  const written = terms(writtenRead(schema, outer, inner))
+  return terms(placedRead(schema, outer, inner)).map((each, at) => ({
+    ...each,
+    written: written[at]!.node,
+  }))
+}
+
+/** A read of `inner` that carries no Schema, put under the place the Schema gives at `outer`. */
+const placedRead = (
+  schema: Schema.Top,
+  outer: ReadonlyArray<string>,
+  inner: ReadonlyArray<string>,
+): Node.Node => Expr.lift(pathAt(Path.forSchema(schema), outer), freeRead(inner)).node
 
 /** A read of `segments` carrying no Schema: every position storage. */
 const storageRead = (segments: ReadonlyArray<string>): Node.Node =>
@@ -167,10 +220,45 @@ export const readFormFamilies = (size: number, valueSize: number): ReadonlyArray
       .filter(parent => field.size + 1 + parent.size <= size)
       .flatMap(parent => familyOf(() => nestedFamily(field, parent, valueSize))),
   )
-  return [...flat, ...nested].sort((left, right) => left.size - right.size)
+  return [...flat, ...nested, ...undecided.map(each => undecidedFamily(each, valueSize))].sort(
+    (left, right) => left.size - right.size,
+  )
 }
 
-/** A field `a` at the top, read by its Schema's path and by storage. */
+const Some = Schema.TaggedStruct('Some', { value: Schema.Int })
+
+/** Places whose Schema does not say whether a plain `{ _tag: 'Some' }` is an Option: evaluation knows one by its class, and a page declines it. */
+const undecided = [
+  { label: 'Option(Int) | Some record', schema: Schema.Union([Schema.Option(Schema.Int), Some]) },
+  {
+    label: 'Option(Int) | Unknown',
+    schema: Schema.Union([Schema.Option(Schema.Int), Schema.Unknown]),
+  },
+  {
+    label: '{ v: Option(Int) } | { v: Some record }',
+    schema: Schema.Union([
+      Schema.Struct({ v: Schema.Option(Schema.Int) }),
+      Schema.Struct({ v: Some }),
+    ]),
+  },
+]
+
+/** An undecided place `u` in a record `p`, read whole: a path of the Schema's may not reach into it. */
+const undecidedFamily = (place: (typeof undecided)[number], valueSize: number): Family => {
+  const env = Schema.Struct({ p: Schema.Struct({ u: place.schema }) })
+  return {
+    label: `{ p: { u: ${place.label} } }`,
+    size: 3,
+    env,
+    valueSize,
+    terms: placedTerms(env, ['p'], [], read => [
+      term('placed p', read),
+      term('null.isNull(placed p)', call('null.isNull', read), true),
+    ]),
+  }
+}
+
+/** A field `a` at the top, read by its Schema's path, by storage, and by storage under the Schema's place. */
 const readFamily = (field: Field, valueSize: number): Family => {
   const env = Schema.Struct({ a: field.schema })
   return {
@@ -181,11 +269,12 @@ const readFamily = (field: Field, valueSize: number): Family => {
     terms: [
       ...readsOf(field, typedRead(env, ['a']), 'a'),
       ...readsOf(field, storageRead(['a']), 'storage a'),
+      ...placedTerms(env, ['a'], [], read => readsOf(field, read, 'placed a')),
     ],
   }
 }
 
-/** A field `a` in a record `p` held in `parent`'s form, read by its Schema's path and by storage. */
+/** A field `a` in a record `p` held in `parent`'s form, read by its Schema's path, by storage, and by storage under the Schema's `p`. */
 const nestedFamily = (
   field: Field,
   parent: (typeof parents)[number],
@@ -200,6 +289,8 @@ const nestedFamily = (
     terms: [
       ...readsOf(field, typedRead(env, ['p', 'a']), 'p.a'),
       ...readsOf(field, storageRead(['p', 'a']), 'storage p.a'),
+      ...placedTerms(env, ['p'], ['a'], read => readsOf(field, read, 'placed p.a')),
+      ...placedTerms(env, ['p'], [], read => [term('placed p', read)]),
       term('null.isNull(p)', call('null.isNull', typedRead(env, ['p'])), true),
     ],
   }

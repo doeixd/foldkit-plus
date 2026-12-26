@@ -10,6 +10,7 @@
  * imports nothing of Effect.
  */
 import { at, readTerm, type Segment, type SetsRead } from './loweredBase.js'
+import type { OwnShape } from './plainOption.js'
 import type { HeldRead } from './nodeTree.js'
 import { openRead } from './loweredScreen.js'
 import { Refusal, isRefusal } from './loweredRefusal.js'
@@ -368,6 +369,8 @@ export const copyChecked = (
 
 /** How a compiled expression reads its environment, once (`reads`). */
 export interface EnvReads {
+  /** Reuse descriptors already read during this evaluation. */
+  readonly shape?: OwnShape | undefined
   /** The environment a read starts from: the caller's plain record, or any other value walked once. */
   readonly root: unknown
   /** One segment of a read, `from` at `key`, or null where it holds none. */
@@ -411,6 +414,7 @@ export const reads = (env: unknown): EnvReads => {
   }
   return {
     root: walked(env),
+    shape: state.reads?.shape,
     at: (from, key) => {
       const held = walked(from)
       if (!isObject(held)) return null

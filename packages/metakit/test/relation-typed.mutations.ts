@@ -100,7 +100,7 @@ export default [
     name: 'a relation is found by a symbol its name gives',
     edits: [
       {
-        file: '../src/foldMade.ts',
+        file: '../src/relationSlots.ts',
         find: 'const slot = freshSymbol(name)',
         replace: 'const slot = Symbol.for(name)',
       },

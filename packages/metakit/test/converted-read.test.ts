@@ -448,7 +448,13 @@ const places: ReadonlyArray<Place> = [
   { name: 'text', field: Schema.String, values: ['a', ''], itself: false },
   { name: 'a number', field: Schema.Int, values: [0, -0, 1] },
 ]
-const forms: ReadonlyArray<Node.HeldRead | undefined> = [undefined, ...HELD_READS]
+/** How a read may take the place, and whether it then converts what it holds. */
+interface Read {
+  readonly position: Node.HeldRead
+  readonly terminal: 'logical' | 'declared'
+}
+const declaredAs = (position: Node.HeldRead): Read => ({ position, terminal: 'declared' })
+const converting = (position: Node.HeldRead): Read => ({ position, terminal: 'logical' })
 
 /** Whether evaluation gives true for each covered value, with none refused. */
 const holds = (schema: Schema.Top, goal: Expr.Expr<any, any>, values: ReadonlyArray<unknown>) =>
@@ -461,17 +467,22 @@ describe('a read is the value held only where evaluation gives it, whatever form
     '$name',
     async ({ field, values, itself }) => {
       const schema = Schema.Struct({ x: field })
-      const at = (form: Node.HeldRead | undefined): any =>
+      const reads = [
+        converting('storage'),
+        converting(formOf(field.ast)),
+        ...HELD_READS.map(declaredAs),
+      ]
+      const at = ({ position, terminal }: Read): any =>
         Expr.fromNode(
           Node.Path({
             segments: ['x'],
             ast: Option.none(),
-            ...(form === undefined ? {} : { forms: ['storage', form] }),
+            forms: { positions: ['storage', position], terminal },
           }),
         )
       const wrong: Array<string> = []
-      for (const left of forms) {
-        for (const right of forms) {
+      for (const left of reads) {
+        for (const right of reads) {
           const goals = {
             equal: Eq.is(at(left), at(right)),
             absent: Eq.is(Opt.isNone(at(left)), Opt.isNone(at(right))),
@@ -481,12 +492,12 @@ describe('a read is the value held only where evaluation gives it, whatever form
           for (const [asked, goal] of Object.entries(goals)) {
             if (holds(schema, goal, values)) continue
             const { _tag } = await run(Prove.invariant(schema, goal))
-            if (_tag === 'True') wrong.push(`${asked}: ${left} and ${right}`)
+            if (_tag === 'True') wrong.push(`${asked}: ${JSON.stringify([left, right])}`)
           }
         }
       }
       expect(wrong).toEqual([])
-      const declared = at(formOf(field.ast))
+      const declared = at(declaredAs(formOf(field.ast)))
       const { _tag } = await run(Prove.invariant(schema, Eq.is(declared, declared)))
       expect(_tag).toBe(itself === false ? 'Unknown' : 'True')
     },
@@ -496,7 +507,13 @@ describe('a read is the value held only where evaluation gives it, whatever form
   it('a storage read of a nested Option is another value than its declared one', () => {
     const schema = places[1]!.field
     const read = (form: Node.HeldRead): any =>
-      Expr.fromNode(Node.Path({ segments: ['x'], ast: Option.none(), forms: ['storage', form] }))
+      Expr.fromNode(
+        Node.Path({
+          segments: ['x'],
+          ast: Option.none(),
+          forms: { positions: ['storage', form], terminal: 'declared' },
+        }),
+      )
     expect(formOf(schema.ast)).toBe('option')
     const env = { x: some(none) }
     expect(Expr.eval(Opt.isNone(read('storage')), env)).toBe(true)

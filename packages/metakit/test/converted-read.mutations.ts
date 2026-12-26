@@ -8,14 +8,14 @@ export default [
   mutation(
     'a converted read is thought to give what the place holds',
     'logicalSchema',
-    'SchemaAST.isDeclaration(node) || absenceOf(node).declaresUndefined ? undefined : partsOf(node)',
-    'partsOf(node)',
+    'opensOnce(ast) && unchanged(ast)',
+    'opensOnce(ast)',
   ),
   mutation(
     'no read with no Schema is thought to give what the place holds',
     'logicalSchema',
-    'opensOnce(ast) &&\n  everyPart(',
-    'false &&\n  everyPart(',
+    'opensOnce(ast) && unchanged(ast)',
+    'false',
   ),
   mutation(
     'the checker takes a converted read for the declared one',
@@ -33,7 +33,7 @@ export default [
     'the solver takes any form for the one its place declares',
     'prove/placeRead',
     'info !== undefined && givesHeld(shape, path, info) ? info : undefined',
-    'info !== undefined && (path.forms !== undefined || givesHeld(shape, path, info)) ? info : undefined',
+    "info !== undefined && (path.forms.terminal === 'declared' || givesHeld(shape, path, info)) ? info : undefined",
   ),
   mutation(
     'a storage read of a nested Option is thought to open it once',

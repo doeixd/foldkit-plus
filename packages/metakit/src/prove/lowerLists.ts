@@ -278,8 +278,8 @@ const elementsOf = (
       held: count.gt(index),
       read: path => {
         const place = positionSegments(list.segments, index)
-        // A read of the element that carries no Schema converts what it gives here as well.
-        return path.forms === undefined
+        // A read of the element that converts does so here as well.
+        return path.forms.terminal === 'logical'
           ? Node.Path({ segments: [...place, ...path.segments], ast: Option.none() })
           : heldRead([...place, ...path.segments])
       },

@@ -1,4 +1,4 @@
-const logical = '../src/logicalDomain.ts'
+const logical = '../src/logicalWalk.ts'
 const edit = (name: string, find: string, replace: string, file = logical) => ({
   name,
   edits: [{ file, find, replace }],
@@ -7,8 +7,8 @@ const edit = (name: string, find: string, replace: string, file = logical) => ({
 export default [
   edit(
     'start a fresh snapshot for each nested result',
-    'at, options, ancestors, shape)',
-    'at, options, ancestors, shapeOnce())',
+    'at, options, ancestors, child, shape)',
+    'at, options, ancestors, child, shapeOnce())',
   ),
   edit(
     'a schema-free path drops the operation shape',
@@ -44,6 +44,6 @@ export default [
   edit(
     'read a data property again after the walk',
     'shape.descriptor(value, key)',
-    'descriptorOf(value, key)',
+    'Object.getOwnPropertyDescriptor(value, key)',
   ),
 ]

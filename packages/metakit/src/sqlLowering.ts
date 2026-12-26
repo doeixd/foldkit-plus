@@ -42,6 +42,7 @@ import {
 import { exactValue } from './sqlExact.js'
 import { isAlwaysInteger } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
+import { placeAstOf } from './schemaAt.js'
 import { isInteger } from './schemaAdmits.js'
 import {
   astOperandKind,
@@ -215,7 +216,7 @@ const armKind = (node: Node.Node): string => {
 }
 
 const isStructPath = (node: Node.Node): boolean =>
-  Node.$is('Path')(node) && Option.exists(node.ast, holdsStruct)
+  Node.$is('Path')(node) && Option.exists(placeAstOf(node), holdsStruct)
 
 /**
  * Refuse a conditional whose arms are known to differ in kind (a number and

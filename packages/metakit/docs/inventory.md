@@ -224,7 +224,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `ownNode` | base | The node it is given, once it is found to be one this copy made; throws for any other. A reader that takes a node asks it first. |
 | `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
-| `readForms` | base | The read forms a path node built over segments with an end Schema carries, as `Path.make` writes them; with no Schema, none, which reads as storage. A module that builds a `Node.Path` by hand takes its forms here. |
+| `readForms` | base | The read forms a path node built over segments with an end Schema carries, as `Path.make` writes them; with no Schema, storage at each position and a read that converts at its end. A module that builds a `Node.Path` by hand takes its forms here. |
 | `readHeld` | base | A held value as a read gives it: an `Option` unwrapped, `undefined` as null, `-0` as `0`, a `Set` through the canonical reader. A second reader shares it. |
 | `readBigDecimal` | base | Reads a `BigDecimal` as exact safe integer units at a declared scale. The fixed-scale codecs and `readHeldValue` use the same reader. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |

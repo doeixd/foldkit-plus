@@ -1,0 +1,322 @@
+import {
+  found,
+  hashSetItems,
+  isEffectDateTime,
+  isEffectDecimal,
+  isEffectDuration,
+  isEffectHashSet,
+} from './effectValue.js'
+import type { OwnShape } from './plainOption.js'
+import { shapeOnce } from './copyWalk.js'
+import { effectOption } from './loweredOption.js'
+import { plainOption } from './plainOption.js'
+import { childOf, eachOf, entryOf, insideOption, variantOf, type Guided } from './logicalGuide.js'
+import {
+  claimsList,
+  isPart,
+  PARTIAL_LIST,
+  isTable,
+  tableRows,
+  termRebuild,
+  LIST_NOT_MADE_HERE,
+} from './loweredTable.js'
+import type { KeyedTable } from './keyedTable.js'
+import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
+import {
+  arrayProto,
+  asText,
+  create,
+  dateTime,
+  hasOwn,
+  isArray,
+  isFiniteNumber,
+  marks,
+  type Marks,
+  matches,
+  objectProto,
+  protoOf,
+  put,
+  regExpText,
+  same,
+  setItems,
+  setProto,
+} from './platform.js'
+import { SAME_TEXT } from './termText.js'
+import { wellFormed } from './portable.js'
+import { isRelationSlot } from './relationSlots.js'
+
+/** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
+const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
+  descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
+
+const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
+const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
+
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+
+/** Why a page declines a value evaluation reads: its host may hold an Option as a plain record. */
+export const EITHER_OPTION =
+  'a plain Option where its Schema does not say whether the value is one or a record of that shape'
+
+export interface LogicalIngressOptions {
+  /** Which places of the value declare an Option, where a page may hold one as plain data. */
+  readonly guide?: Guided | undefined
+  /** Allow `NaN` / `±Infinity` to pass through for operator-level screening (default false). */
+  readonly allowNonFinite?: boolean
+  /** The walk that already checked these properties, where conversion follows a path read. */
+  readonly shape?: OwnShape | undefined
+}
+
+/** Share the walk while preserving each caller's private refusal identity. */
+export const logicalReader = <R>(
+  isRefusal: (value: unknown) => value is R,
+  refuse: (reason: 'unsupported' | 'non-finite', at: string, detail: string) => R,
+) => {
+  const unsupported = (at: string, detail: string): R => refuse('unsupported', at, detail)
+
+  const accessor = (at: string): R => unsupported(at, 'an accessor property, which no reader runs')
+
+  /** True iff `value` has any own accessor property (getter/setter). */
+  const hasOwnAccessor = (value: object, shape: OwnShape): boolean => {
+    const keys = shape.ownKeys(value)
+    for (let at = 0; at < keys.length; at++) {
+      const desc = shape.descriptor(value, keys[at]!)
+      if (desc !== undefined && !hasOwn(desc, 'value')) return true
+    }
+    return false
+  }
+
+  const ctorLabel = (proto: object | null, shape: OwnShape): string => {
+    if (proto === null) return 'null-prototype object'
+    const ctor = heldBy(shape.descriptor(proto, 'constructor'))
+    const name = typeof ctor === 'function' ? heldBy(shape.descriptor(ctor, 'name')) : undefined
+    return typeof name === 'string' && name.length > 0 ? name : 'Object'
+  }
+
+  /** A value that is no object, as the domain holds it. */
+  const scalar = (value: unknown, at: string, options: LogicalIngressOptions): unknown => {
+    switch (typeof value) {
+      case 'boolean':
+        return value
+      case 'string':
+        return wellFormed(value)
+      case 'number':
+        if (!isFiniteNumber(value)) {
+          return options.allowNonFinite ? value : refuse('non-finite', at, `gave ${asText(value)}`)
+        }
+        return same(value, -0) ? 0 : value
+      default:
+        return value === undefined || value === null
+          ? null
+          : unsupported(at, `a ${typeof value} is outside the logical domain`)
+    }
+  }
+
+  /** How a value held inside another is read: the same conversion, under the same ancestors. */
+  type Read = (value: unknown, guide?: Guided) => unknown
+
+  /** `items` each read: `items` itself where none changed, or the first refusal. */
+  const membersOf = <Items extends ArrayLike<unknown>>(
+    items: Items,
+    read: Read,
+  ): Items | ReadonlyArray<unknown> | R => {
+    const out: Array<unknown> = []
+    let changed = false
+    for (let at = 0; at < items.length; at++) {
+      const next = read(items[at])
+      if (isRefusal(next)) return next
+      if (!same(next, items[at])) changed = true
+      put(out, at, next)
+    }
+    return changed ? out : items
+  }
+
+  /** The canonical sorted deduplicated list of a set's `items`, each read. */
+  const setOf = (items: ArrayLike<unknown>, at: string, read: Read): unknown => {
+    const members = membersOf(items, read)
+    if (isRefusal(members)) return members
+    let apart = false
+    const list = canonicalizeSet(members, () => {
+      apart = true
+    })
+    return apart ? unsupported(at, MEMBERS_APART) : list
+  }
+
+  /**
+   * A plain array or record with each own enumerable data property read:
+   * `value` itself where nothing changed. A hole, a symbol that is no
+   * relation's (and any symbol of an array), a property an array
+   * holds beside its elements, a non-enumerable property, an accessor and two
+   * keys of one well-formed text are refused by name.
+   */
+  const plainOf = (
+    guide: Guided | undefined,
+    value: object,
+    proto: object | null,
+    at: string,
+    read: Read,
+    shape: OwnShape,
+  ): unknown => {
+    const list = isArray(value)
+    const length = list ? heldBy(shape.descriptor(value, 'length')) : 0
+    if (typeof length !== 'number') return unsupported(at, 'an array whose length cannot be read')
+    for (let index = 0; index < length; index++) {
+      if (shape.descriptor(value, index) === undefined) {
+        return unsupported(at, 'a sparse array is outside the logical domain')
+      }
+    }
+    const what = list ? 'an array' : 'a record'
+    const out: object = list ? [] : proto === null ? create(null) : {}
+    const keys = shape.ownKeys(value)
+    let changed = false
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k]!
+      if (list && key === 'length') continue
+      if (typeof key === 'symbol' && (list || !isRelationSlot(key))) {
+        return unsupported(at, `${what} with a symbol-keyed own property`)
+      }
+      if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {
+        return unsupported(at, 'an array with an extra own property')
+      }
+      const descriptor = shape.descriptor(value, key)
+      if (descriptor === undefined || !descriptor.enumerable) {
+        return unsupported(at, `${what} with a non-enumerable own ${list ? 'element' : 'property'}`)
+      }
+      if (!hasOwn(descriptor, 'value')) return accessor(at)
+      const name = typeof key === 'string' ? wellFormed(key) : key
+      if (hasOwn(out, name)) {
+        return unsupported(at, SAME_TEXT)
+      }
+      const child =
+        guide !== undefined && typeof key === 'string' ? childOf(guide, value, key) : undefined
+      const next = read(descriptor.value, child)
+      if (isRefusal(next)) return next
+      if (name !== key || !same(next, descriptor.value)) changed = true
+      put(out, name, next)
+    }
+    return changed ? out : value
+  }
+
+  /** A held list with its rows read: itself where none changed, else rebuilt from them, or their plain list where it does not rebuild. */
+  const heldListOf = (value: KeyedTable, read: Read): unknown => {
+    const rows = tableRows(value)!
+    const next = membersOf(rows, read)
+    if (isRefusal(next)) return next
+    return next === rows ? value : termRebuild(value, next)
+  }
+
+  /** An object that is no refusal and no ancestor of itself. */
+  const objectOf = (
+    value: object,
+    at: string,
+    read: Read,
+    shape: OwnShape,
+    guide: Guided | undefined,
+  ): unknown => {
+    // A plain Some record is data unless the page's guide says this place declares an Option.
+    const plain = guide === undefined ? undefined : plainOption(value, shape)
+    if (plain !== undefined && guide?.at === 'undecided') return unsupported(at, EITHER_OPTION)
+    const declared = guide !== undefined && entryOf(guide)?.option !== undefined
+    const option = effectOption(value, shape) ?? (declared ? plain : undefined)
+    if (option !== undefined) {
+      if (option.read === 'accessor') {
+        return unsupported(at, 'an Option whose tag or value is an accessor, which no reader runs')
+      }
+      if (option.read === 'none') return null
+      return read(option.held, guide === undefined ? undefined : insideOption(guide))
+    }
+    const proto: object | null = protoOf(value)
+    const each = guide === undefined ? undefined : eachOf(guide)
+    const member = (item: unknown) => read(item, each)
+    // JavaScript Set: exact Set.prototype, no own properties.
+    if (proto === setProto) {
+      return shape.ownKeys(value).length > 0
+        ? unsupported(at, 'a Set with own properties is outside the logical domain')
+        : setOf(setItems(value), at, member)
+    }
+    if (isEffectHashSet(value, shape.descriptor)) {
+      if (hasOwnAccessor(value, shape)) return accessor(at)
+      return setOf(hashSetItems(value, shape.descriptor), at, member)
+    }
+    if (isPart(value)) return unsupported(at, PARTIAL_LIST)
+    if (isTable(value)) return heldListOf(value, member)
+    if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)
+
+    // Allowed atomic Effect / host data types (L2 table in design doc):
+    // Date, RegExp, DateTime.Utc (not Zoned), Duration, BigDecimal.
+    const host =
+      (proto === dateProto && dateTime(value) !== undefined) ||
+      (proto === regExpProto && regExpText(value) !== undefined)
+    const time = !host && isEffectDateTime(value)
+    if (time && heldBy(found(value, '_tag', shape.descriptor)) !== 'Utc') {
+      return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')
+    }
+    if (host || time || isEffectDuration(value) || isEffectDecimal(value)) {
+      return hasOwnAccessor(value, shape) ? accessor(at) : value
+    }
+    // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).
+    if (isArray(value) ? proto === arrayProto : proto === objectProto || proto === null) {
+      const variant =
+        guide === undefined
+          ? undefined
+          : variantOf(guide, tag => heldBy(shape.descriptor(value, tag)))
+      return plainOf(variant, value, proto, at, read, shape)
+    }
+    return unsupported(
+      at,
+      `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,
+    )
+  }
+
+  const normalizeInner = (
+    value: unknown,
+    at: string,
+    options: LogicalIngressOptions,
+    ancestors: Marks,
+    guide: Guided | undefined,
+    shape: OwnShape,
+  ): unknown => {
+    if (typeof value !== 'object' || value === null) return scalar(value, at, options)
+    if (isRefusal(value)) return value
+    if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
+    ancestors.add(value)
+    try {
+      return objectOf(
+        value,
+        at,
+        (held, child) => normalizeInner(held, at, options, ancestors, child, shape),
+        shape,
+        guide,
+      )
+    } finally {
+      ancestors.delete(value)
+    }
+  }
+
+  /**
+   * Single Schema-free ingress function (Row 296, Decisions 3 & 4): recursively
+   * converts `value` to MetaKit's logical domain, or returns a structured
+   * `Node.Refusal` naming `at` if `value` lies outside the domain.
+   */
+  const toLogicalValue = (
+    value: unknown,
+    at: string,
+    options: LogicalIngressOptions = {},
+  ): unknown => {
+    if (typeof value !== 'object' || value === null) return scalar(value, at, options)
+    try {
+      return normalizeInner(
+        value,
+        at,
+        options,
+        marks(),
+        options.guide,
+        options.shape ?? shapeOnce(),
+      )
+    } catch {
+      return unsupported(at, 'a value whose reading throws')
+    }
+  }
+
+  return { unsupported, accessor, toLogicalValue }
+}

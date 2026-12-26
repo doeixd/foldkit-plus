@@ -481,10 +481,10 @@ const heldAtPath = (
   if (path.bound === undefined) {
     const root = safeRootOf(partial)
     if (Node.isRefusal(root)) return Option.some(root)
-    return lookupPartial(root, path.segments, path.ast, raw, reads, path.forms)
+    return lookupPartial(root, path.segments, path.ast, raw, reads, path.forms.positions)
   }
   return Option.flatMap(Node.held(partial, path.bound), element =>
-    lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
+    lookupPartial(element, path.segments, path.ast, raw, reads, path.forms.positions, true),
   )
 }
 

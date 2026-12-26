@@ -21,6 +21,7 @@ import { intersectDeclarations } from './placeIntersection.js'
 import { entails } from './placeEntails.js'
 import { ARRAY_INDEX } from './pathStore.js'
 import { append, every, find, hasOwn, map, matches } from './platform.js'
+import { endingAt, type ReadPlan } from './readPlan.js'
 import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
 import { keyedListOf, setInfoOf } from './pathSchemaLists.js'
@@ -40,7 +41,6 @@ const apply = Reflect.apply // at load
 const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
-const freeze = Object.freeze // at load
 const MapOf = Map // at load
 const mapGet = /* @__PURE__ */ (() => Map.prototype.get)() // at load
 const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
@@ -113,18 +113,13 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
 export const formOf = (ast: SchemaAST.AST): HeldRead =>
   declaredFormsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
 
-/**
- * The read forms of a path node over `segments` whose end is `ast`, as
- * `Path.make` writes them: each position above the end storage, since no
- * Schema is carried there, and the end read as `ast` declares. A node built
- * with no Schema (`Option.none()`) carries none, which reads as storage
- * throughout, so asking here is how a builder says so.
- */
+/** Make a new endpoint with storage positions above it. */
 export const readForms = (
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
-): { readonly forms?: ReadonlyArray<HeldRead> } =>
-  Option.isNone(ast) ? {} : { forms: freeze(formsEnding(segments, formOf(ast.value))) }
+): { readonly forms: ReadPlan } => ({
+  forms: endingAt(formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value)), ast),
+})
 
 /** A position per segment read as storage, then the end read as `end`. */
 const formsEnding = (segments: ReadonlyArray<string>, end: HeldRead): Array<HeldRead> => {
@@ -134,18 +129,12 @@ const formsEnding = (segments: ReadonlyArray<string>, end: HeldRead): Array<Held
   return forms
 }
 
-/**
- * The read forms of a read that goes along a path read as `outer` says
- * (`Node.formsAlong`) and on along `segments` to an end of `ast`,
- * joined as `Path.compose` joins two paths (`placedForms`); none where every
- * position is storage.
- */
+/** Project a child read through the positions used to reach its parent. */
 export const joinedReadForms = (
   outer: ReadonlyArray<HeldRead>,
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
-): { readonly forms?: ReadonlyArray<HeldRead> } =>
-  placedForms(outer, formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value)))
+): { readonly forms: ReadPlan } => placedForms(outer, readForms(segments, ast).forms)
 
 /** `ast`, once no member of it is a raw set of Effect's, which `Sets.of` declares; throws for one. */
 const noRawSet = (ast: SchemaAST.AST): SchemaAST.AST => {

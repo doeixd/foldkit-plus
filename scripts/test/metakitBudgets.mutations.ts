@@ -96,8 +96,8 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'ceilings: { rolldown: 20_228,',
-        replace: 'ceilings: { rolldown: 20_227,',
+        find: 'ceilings: { rolldown: 21_064,',
+        replace: 'ceilings: { rolldown: 21_063,',
       },
     ],
     tests,

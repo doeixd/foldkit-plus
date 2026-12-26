@@ -12,13 +12,7 @@ import type { OwnShape } from './plainOption.js'
 
 export type { HeldRead } from './nodeTree.js'
 
-/** Every `HeldRead`: what an artifact's Schema admits as a form, and a loaded definition may name. */
-export const HELD_READS = [
-  'option',
-  'value',
-  'exact',
-  'storage',
-] as const satisfies ReadonlyArray<HeldRead>
+export { HELD_READS } from './readPlan.js'
 
 /**
  * `value` at one position of a read, as `form` takes it: where the Schema

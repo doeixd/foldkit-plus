@@ -491,9 +491,13 @@ describe('a node holds what was checked, where what it was given answers twice',
 
   test('the segments of a path, and how it reads each', () => {
     const forms = listOf<'storage' | 'option'>('storage', 'option', 'storage')
-    const path = Node.Path({ segments: listOf('n', 'name'), ast: Option.none(), forms })
+    const path = Node.Path({
+      segments: listOf('n', 'name'),
+      ast: Option.none(),
+      forms: { positions: forms, terminal: 'declared' },
+    })
     expect([path.segments[0], path.segments[0]]).toEqual(['n', 'n'])
-    expect([path.forms?.[0], path.forms?.[0]]).toEqual(['storage', 'storage'])
+    expect([path.forms.positions[0], path.forms.positions[0]]).toEqual(['storage', 'storage'])
   })
 
   test('what a rewrite gives for a node is asked for once', () => {

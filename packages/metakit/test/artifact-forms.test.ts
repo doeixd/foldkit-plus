@@ -8,6 +8,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
+import { fromWire } from '../src/wireRead.js'
 import { HELD_READS } from '../src/heldRead.js'
 import { Eq, Expr, Node, Opt, Path } from '../src/index.js'
 import { wrap } from '../src/ops/core.js'
@@ -61,7 +62,9 @@ const everyForm = async <Env>(
   const wire = await Effect.runPromise(Artifact.encodeExpr(term))
   const paths = wire.nodes.filter(entry => entry._tag === 'Path')
   expect(paths).toHaveLength(1)
-  const { forms: own = [], segments } = paths[0]!
+  const { forms: read, segments } = paths[0]!
+  const { positions: own, terminal } = fromWire(read, segments.length)
+  expect(terminal).toBe('declared')
   expect(own).toHaveLength(segments.length + 1)
   let otherwise = 0
   for (const position of own.keys()) {
@@ -70,7 +73,9 @@ const everyForm = async <Env>(
       const nodes = wire.nodes.map(entry => (entry._tag === 'Path' ? { ...entry, forms } : entry))
       const decoded = await Effect.runPromise(Effect.result(decode({ ...wire, nodes })))
       const changed = wrap<Env, unknown>(
-        Node.mapPaths(term.node, path => Node.Path({ segments, ast: path.ast, forms })),
+        Node.mapPaths(term.node, path =>
+          Node.Path({ segments, ast: path.ast, forms: { positions: forms, terminal } }),
+        ),
       )
       const alike = show(outcomes(changed)) === show(outcomes(term))
       if (!alike) otherwise++

@@ -206,8 +206,8 @@ export default [
   each(
     'lift asks its path for its forms again',
     'transitionLift',
-    'given && Object.freeze(listOf(given))',
-    'given',
+    'const outer = { segments, forms }',
+    'const outer = { segments, forms: path.node.forms }',
   ),
   each(
     'opaque asks a list for its own map of what is written',

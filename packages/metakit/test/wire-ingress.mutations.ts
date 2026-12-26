@@ -117,8 +117,8 @@ export default [
   broken(
     'a path may carry any number of forms',
     'bundleCheck',
-    'forms.length === segments.length + 1',
-    'true',
+    'count !== segments.length + 1',
+    'false',
   ),
   broken(
     "a bundle's names may hold half a character",

@@ -33,7 +33,7 @@ export const oneOf =
     names.includes(part) ? part : wrong(at, names.join(' or '), part)
 
 /** The item a list holds itself at `each`; a hole is refused, not filled by what the list inherits. */
-const own = <P extends ReadonlyArray<unknown>, K extends number>(
+export const own = <P extends ReadonlyArray<unknown>, K extends number>(
   part: P,
   each: K,
   at: string,

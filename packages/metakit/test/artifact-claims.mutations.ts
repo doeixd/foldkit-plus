@@ -203,8 +203,8 @@ export default [
     edits: [
       {
         file: '../src/exprMatch.ts',
-        find: '    ...(onForms === undefined\n',
-        replace: '    ...(true\n',
+        find: 'Node.formsAlong(on.node)',
+        replace: "Node.formsAlong(on.node).map(() => 'storage')",
       },
     ],
     tests,
@@ -235,9 +235,9 @@ export default [
     name: 'a loaded path may have any number of forms',
     edits: [
       {
-        file: '../src/listedChecks.ts',
-        find: 'taken.length === positions && ',
-        replace: '',
+        file: '../src/readPlanTaken.ts',
+        find: 'positions.length !== places',
+        replace: 'false',
       },
     ],
     tests: loadTests,
@@ -247,8 +247,8 @@ export default [
     edits: [
       {
         file: '../src/listedChecks.ts',
-        find: ' && taken.every(form => HELD_READS.includes(form))',
-        replace: '',
+        find: 'takeRead(fromWire(forms, positions - 1), positions)',
+        replace: 'Option.some(fromWire(forms, positions - 1))',
       },
     ],
     tests: loadTests,

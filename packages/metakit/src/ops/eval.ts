@@ -173,12 +173,8 @@ const readSegmentsRaw = (
  * number is let through for the operators to refuse. A read whose Schema says
  * how it is held retains nested storage while normalizing its text.
  */
-export const enterRead = (
-  value: unknown,
-  forms?: ReadonlyArray<Node.HeldRead>,
-  reads?: Copying,
-): unknown => {
-  if (forms === undefined)
+export const enterRead = (value: unknown, forms?: Node.ReadPlan, reads?: Copying): unknown => {
+  if (forms === undefined || forms.terminal === 'logical')
     return toLogicalValue(value, 'path', { allowNonFinite: true, shape: reads?.reads?.shape })
   return readDeclared(value, reads)
 }
@@ -187,10 +183,10 @@ export const readSegments = (
   env: unknown,
   segments: ReadonlyArray<string>,
   reads?: Copying,
-  forms?: ReadonlyArray<Node.HeldRead>,
+  forms?: Node.ReadPlan,
   rows = false,
 ): unknown => {
-  const raw = readSegmentsRaw(env, segments, reads, forms, rows)
+  const raw = readSegmentsRaw(env, segments, reads, forms?.positions, rows)
   if (Node.isRefusal(raw)) return raw
   // A set's members are converted before it is a list: two texts may read as one member.
   return rows && isList(raw) ? raw : enterRead(raw, forms, reads)
@@ -201,7 +197,7 @@ const enterRow =
   (forms: Node.PathNode['forms'], reads: Copying) =>
   (row: unknown): unknown =>
     // The list's forms end at the list: a row is read in storage, by the domain its path reads in.
-    readSegments(row, [], reads, forms && [])
+    readSegments(row, [], reads, { positions: [], terminal: forms.terminal })
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
 const matchHoldsNul = (target: unknown): boolean => {

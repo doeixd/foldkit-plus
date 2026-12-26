@@ -1259,7 +1259,11 @@ const indexTransparent = (result: Tally): void => {
   // reader without that earlier rejection, as a trusted caller can.
   const segments = ['lines']
   for (const env of partials)
-    expectPartial('direct partial read', env, readSegments(env, segments, undefined, []))
+    expectPartial(
+      'direct partial read',
+      env,
+      readSegments(env, segments, undefined, { positions: [], terminal: 'declared' }),
+    )
   const path = typedRead(Held, segments)
   for (const id of listOps) {
     const [fixture, args, expected] = witnesses[id]

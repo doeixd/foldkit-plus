@@ -69,16 +69,18 @@ const under = (fields: ReadonlyMap<string, FieldInfo>, segments: ReadonlyArray<s
  * Whether `path` reads each position on its way as the Schema there declares.
  * Such a read is never refused in the domain (`covers`), which holds no Option
  * where none is declared. A storage read opens what is on the way, and one
- * that carries no form takes at its end only what `readsLogically` says. Any
+ * that converts takes at its end only what `readsLogically` says. Any
  * other form that is not the declared one can meet an Option it refuses, or
  * open a record shaped like Some, changing every child below it.
  */
 const readsAsDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): boolean => {
   // A fold's element is described by the list the fold is over.
   if (path.bound !== undefined || !under(fields, path.segments)) return false
-  if (path.forms === undefined) {
-    return Option.exists(declaredAstAt(fields, path.segments), readsLogically)
-  }
+  if (
+    path.forms.terminal === 'logical' &&
+    !Option.exists(declaredAstAt(fields, path.segments), readsLogically)
+  )
+    return false
   return formsAsDeclared(path, segments => {
     const ast = declaredAstAt(fields, segments)
     // A slice's prefix names a record the checker builds around the slice.
@@ -96,7 +98,7 @@ export const formsAsDeclared = (
   declaredAt: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST.AST> | undefined,
 ): boolean => {
   for (let at = path.segments.length; at >= 0; at--) {
-    const read = formAt(path.forms, at)
+    const read = formAt(path.forms.positions, at)
     if (read === 'storage') continue
     const ast = declaredAt(path.segments.slice(0, at))
     if (ast === undefined) return false
@@ -117,24 +119,31 @@ export const declaredRead = (
 /** Whether `path` gives a value the Schema of its place describes: read as declared, and not converted to another. */
 const givesDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): boolean =>
   readsAsDeclared(fields, path) &&
-  (path.forms !== undefined || Option.exists(declaredAstAt(fields, path.segments), keptLogically))
+  (path.forms.terminal === 'declared' ||
+    Option.exists(declaredAstAt(fields, path.segments), keptLogically))
 
 /**
  * `path` with the forms every declared read of its place is named by, where
  * all of them give one value: a storage read and the declared one differ only
- * at a position `opensOnce` does not hold of. A read that carries no form is
- * kept apart from them, since it also converts what the value holds inside.
+ * at a position `opensOnce` does not hold of. A read that converts is
+ * kept apart from them, since it also changes what the value holds inside.
  */
 const oneRead = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): Node.PathNode => {
-  if (path.forms === undefined || !readsAsDeclared(fields, path)) return path
-  const forms = Array.from({ length: path.segments.length + 1 }, () => 'storage' as const)
-  const same = forms.every((_, at) =>
+  if (path.forms.terminal === 'logical' || !readsAsDeclared(fields, path)) return path
+  const positions = Array.from({ length: path.segments.length + 1 }, () => 'storage' as const)
+  const same = positions.every((_, at) =>
     Option.match(declaredAstAt(fields, path.segments.slice(0, at)), {
       onNone: () => true,
       onSome: opensOnce,
     }),
   )
-  return same ? Node.Path({ segments: path.segments, ast: path.ast, forms }) : path
+  return same
+    ? Node.Path({
+        segments: path.segments,
+        ast: path.ast,
+        forms: { positions, terminal: 'declared' },
+      })
+    : path
 }
 
 interface FieldRead {

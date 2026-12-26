@@ -29,7 +29,7 @@ export default [
   ),
   change(
     'opaque answers pass incomplete rows through',
-    'logicalDomain',
+    'logicalWalk',
     'if (isPart(value)) return unsupported(at, PARTIAL_LIST)',
   ),
   change(

@@ -5,7 +5,9 @@
 import { Option } from 'effect'
 import { made, madeAs } from './made.js'
 import type { Fold } from './nodeTree.js'
-import { create, descriptorOf, facts, freeze, ownKeys, ownSymbols } from './platform.js'
+import { relationSlot, slotName } from './relationSlots.js'
+export { symbolOf, isRelationSlot } from './relationSlots.js'
+import { descriptorOf, facts, freeze, ownKeys, ownSymbols } from './platform.js'
 
 const owners = /* @__PURE__ */ facts<Fold, string>() // state: who built a fold with a reading of its own; each entry dies with its fold
 
@@ -58,29 +60,13 @@ export interface RelationRef {
   readonly cardinality?: 'one' | 'optional' | 'many' | undefined
 }
 
-// Symbols cannot be weak keys on every engine. Keep one entry per symbol for
-// both literal identity and source recognition. Only a fresh slot gets a name.
-const freshSymbol = Symbol
-const symbols: Record<symbol, { readonly id: number; readonly name: string | undefined }> =
-  /* @__PURE__ */ create(null) // state: this copy's literal keys and relation slots
-let nextSymbol = 0 // state: numbers each symbol once for in-process node keys
-
-/** Naming a literal by a symbol it carries never makes that symbol a relation slot. */
-export const symbolOf = (key: symbol): number =>
-  (symbols[key] ??= { id: ++nextSymbol, name: undefined }).id
-
-/** Whether this copy made the key for a fold's related source. */
-export const isRelationSlot = (key: PropertyKey): boolean =>
-  typeof key === 'symbol' && symbols[key]?.name !== undefined
-
 /** A relation known by nothing but the value this gives: two calls with one name are two relations. */
 export const relationRef = (
   name: string,
   cardinality?: RelationRef['cardinality'],
 ): RelationRef => {
   if (typeof name !== 'string') throw new TypeError('[metakit] a relation name must be text')
-  const slot = freshSymbol(name)
-  symbols[slot] = { id: ++nextSymbol, name }
+  const slot = relationSlot(name)
   return made(
     'relation',
     freeze({ name, slot, ...(cardinality === undefined ? {} : { cardinality }) }),
@@ -117,7 +103,7 @@ export const misplacedRows = (row: Held, relation: RelationRef): Option.Option<s
       `the row holds a key "${relatedSegment(name)}", which is no place for the rows of "${name}"; ${attach}`,
     )
   }
-  return ownSymbols(row).some(key => symbols[key]?.name === name)
+  return ownSymbols(row).some(key => slotName(key) === name)
     ? Option.some(`the row holds the rows of another relation named "${name}"; ${attach}`)
     : Option.none()
 }

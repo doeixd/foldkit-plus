@@ -39,3 +39,12 @@ export const RawAstKey: unique symbol = Symbol.for('metakit/Path.rawAst') // glo
 
 export const rawAstOf = (path: object): Option.Option<SchemaAST.AST> =>
   Option.fromUndefinedOr((path as { readonly [RawAstKey]?: SchemaAST.AST })[RawAstKey])
+
+/** A declared outer place anchors a relative read even when the suffix has no root. */
+export const anchorOf = (path: Pick<PathNode, 'ast'>, node: PathNode): PathRoot | undefined => {
+  if (node.bound !== undefined) return undefined
+  if (node.root !== undefined) return node.root
+  const ast = path.ast
+  if (Option.isNone(ast)) return undefined
+  return { at: node.segments, ast: Option.getOrElse(rawAstOf(path), () => ast.value) }
+}

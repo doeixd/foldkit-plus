@@ -3,6 +3,7 @@
  * that every row it rewrites still meets its row's Schema, what the solver is
  * told of the rows before the step, and the lists it may hold as one row.
  */
+import { withoutSlice } from '../readPlan.js'
 import { Option, Schema, SchemaAST } from 'effect'
 import { project, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
@@ -47,7 +48,7 @@ const fromRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
           segments: path.segments.slice(1),
           ast: path.ast,
           bound: binder,
-          ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+          forms: withoutSlice(path.forms),
         })
       : path,
   )
@@ -182,7 +183,7 @@ export const rowsMeetTheirRules = (
           segments: path.segments,
           ast: path.ast,
           bound: binder,
-          ...(path.forms === undefined ? {} : { forms: path.forms }),
+          forms: path.forms,
         }),
       )
     return [

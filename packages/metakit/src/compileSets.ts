@@ -7,7 +7,9 @@
  */
 import { Option } from 'effect'
 import * as J from './compileJs.js'
-import { refuser, use, type Scope } from './compileScope.js'
+import { resultOf } from './logicalSchema.js'
+import { logicalGuideOf } from './passes/logicalGuide.js'
+import { hoist, refuser, use, type Scope } from './compileScope.js'
 import * as Node from './node.js'
 import {
   mayBeSet,
@@ -69,15 +71,49 @@ const handed = (scope: Scope, may: boolean): ReadonlyArray<J.Js> =>
 export const termReader = (scope: Scope): J.Js =>
   scope.reads === undefined ? use(scope.unit, 'readTerm') : J.member(scope.reads, 'term')
 
+/**
+ * Whether a read that converts gives a value of `leaf` as it is held: the value
+ * was checked against a Schema the conversion changes nothing of (`resultOf`),
+ * so the page needs no walk for it.
+ */
+const convertsNothing = (scope: Scope, path: Node.PathNode, leaf: Places): boolean =>
+  scope.checked &&
+  leaf.length > 0 &&
+  leaf.every(ast => Option.isSome(resultOf(path.forms, Option.some(ast))))
+
 /** Fold sources leave rows to the fold. Only a checked scalar can skip reading a whole term. */
-export const readValue = (scope: Scope, path: Node.PathNode, js: J.Js, rows: boolean): J.Js => {
-  const args = [js, ...handed(scope, mayBeSet(checkedPlaces(scope, path)))]
-  if (rows) return J.invoke(use(scope.unit, 'read'), args)
+export const readValue = (
+  scope: Scope,
+  path: Node.PathNode,
+  js: J.Js,
+  rows: boolean,
+  leaf: Places,
+): J.Js => {
   const scalar =
+    !rows &&
     scope.checked &&
     path.bound === undefined &&
-    scalarPath(scope.read(path.segments.slice(0, 1), path).leaf, path.segments.slice(1))
-  return J.invoke(scalar ? use(scope.unit, 'read') : termReader(scope), args)
+    scalarPath(
+      scope.read(path.segments.slice(0, 1), path).leaf,
+      path.segments.slice(1),
+      path.forms.terminal,
+    )
+  if (
+    !rows &&
+    !scalar &&
+    path.forms.terminal === 'logical' &&
+    !convertsNothing(scope, path, leaf)
+  ) {
+    // The walk orders a set's members itself, and reuses the descriptors the way here already read.
+    const guide = Option.map(logicalGuideOf(leaf), given => hoist(scope.unit, 'g', J.value(given)))
+    const args = Option.match(guide, {
+      onNone: () => (scope.reads === undefined ? [js] : [js, scope.reads]),
+      onSome: hoisted => [js, scope.reads ?? J.value(undefined), hoisted],
+    })
+    return J.invoke(use(scope.unit, 'readLogical'), args)
+  }
+  const args = [js, ...handed(scope, mayBeSet(scope.checked ? leaf : []))]
+  return J.invoke(rows || scalar ? use(scope.unit, 'read') : termReader(scope), args)
 }
 
 /** What an equality of `args` is handed after them. */

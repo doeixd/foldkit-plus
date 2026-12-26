@@ -206,6 +206,9 @@ export const roles = {
   'hash.ts': 'reader',
   'hashAnswer.ts': 'shared',
   'hashSha256.ts': 'reader',
+  'heldKind.ts': 'shared',
+  'keptSchemas.ts': 'value',
+  'setElement.ts': 'shared',
   'heldForms.ts': 'shared',
   'heldOption.ts': 'value',
   // The host adapter to loweredOption and the form vocabulary. Neither walks a term.
@@ -363,6 +366,8 @@ export const roles = {
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
   'logicalDomain.ts': 'shared',
+  'logicalGuide.ts': 'shared',
+  'logicalWalk.ts': 'shared',
   'logicalSchema.ts': 'shared',
   'termText.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
@@ -381,6 +386,7 @@ export const roles = {
   'loweredPlaces.ts': 'reader',
   'loweredStoredPlace.ts': 'reader',
   'loweredScreen.ts': 'reader',
+  'loweredLogical.ts': 'reader',
   'loweredSets.ts': 'reader',
   'loweredEdit.ts': 'reader',
   'loweredSelector.ts': 'reader',
@@ -564,6 +570,7 @@ export const roles = {
   'passes/frontOver.ts': 'reader',
   'passes/frontTerm.ts': 'reader',
   'passes/held.ts': 'reader',
+  'passes/logicalGuide.ts': 'reader',
   'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',
   'passes/normalize.ts': 'reader',
@@ -643,6 +650,10 @@ export const roles = {
   'prove/witness.ts': 'reader',
   'prove/z3Instance.ts': 'reader',
   'provePretty.ts': 'reader',
+  'readPlan.ts': 'value',
+  'readPlanTaken.ts': 'value',
+  'relationSlots.ts': 'value',
+  'schemaInside.ts': 'value',
   'readFormsJoin.ts': 'value',
   'readsNone.ts': 'value',
   'putField.ts': 'value',
@@ -867,6 +878,7 @@ export const roles = {
   'writeStepChecks.ts': 'value',
   // The order of a step's stages, as plain constants every reader of a step walks.
   'writeStepOrder.ts': 'shared',
+  'wireRead.ts': 'value',
   'writtenCheck.ts': 'shared',
   // The step's `Written` stage, built where a transition is assembled, as `checkerOf` is.
   'writtenStage.ts': 'value',

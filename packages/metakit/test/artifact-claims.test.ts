@@ -9,6 +9,7 @@ import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Transition } from '../src/in
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
 import { fingerprintOf } from '../src/bundle.js'
+import { fromWire } from '../src/wireRead.js'
 import { formAt } from '../src/heldRead.js'
 import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
@@ -415,7 +416,9 @@ const readAs =
         ? {
             ...entry,
             forms: Array.from({ length: entry.segments.length + 1 }, (_, at) =>
-              at === segments.length ? form : formAt(entry.forms, at),
+              at === segments.length
+                ? form
+                : formAt(fromWire(entry.forms, entry.segments.length).positions, at),
             ),
           }
         : entry,
@@ -506,7 +509,10 @@ describe('what a term starts in, by the decoder that is asked', () => {
           ...wire,
           nodes: wire.nodes.map(entry =>
             entry._tag === 'Path' && entry.segments.join() === segments.join()
-              ? { ...entry, forms: [form, ...(entry.forms ?? []).slice(1)] }
+              ? {
+                  ...entry,
+                  forms: [form, ...fromWire(entry.forms, entry.segments.length).positions.slice(1)],
+                }
               : entry,
           ),
         },

@@ -5,6 +5,8 @@
  * there, and each foreign call's `calls` against what the receiver's
  * registered operation of that name means.
  */
+import { resultOf } from './logicalSchema.js'
+import { fromWire, type WireRead } from './wireRead.js'
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
@@ -298,12 +300,21 @@ export const pathCandidates = (
  */
 export const choosePathClaim = (
   carriedRead: PortableLiteral,
-  carriedForms: ReadonlyArray<HeldRead> | undefined,
+  wire: WireRead | undefined,
   positions: number,
-  candidates: ReadonlyArray<PathCandidate>,
+  offered: ReadonlyArray<PathCandidate>,
   at: string,
 ): Effect.Effect<PathCandidate, ArtifactClaimError> =>
   Effect.gen(function* () {
+    const plan = fromWire(wire, positions - 1)
+    const carriedForms = wire === undefined ? undefined : plan.positions
+    // A read that ends in the logical conversion gives a declared value only where that changes none.
+    const candidates =
+      carriedRead === null || wire === undefined // which `checkForms` refuses below
+        ? offered
+        : offered.filter(({ read }) => Option.isNone(read) || Option.isSome(resultOf(plan, read)))
+    if (candidates.length === 0)
+      return yield* refusedRead(at, 'A logical terminal cannot claim the declared result')
     if (carriedRead === null) {
       if (candidates.some(candidate => Option.isSome(candidate.read))) {
         return yield* refusedRead(
@@ -384,7 +395,7 @@ export const checkMatchLabels = (
       if (on._tag === 'Path' && on.segments.length > 0) {
         const narrowedOn = narrowedRead(narrowed, undefined, on.segments)
         if (Option.isSome(narrowedOn) && Node.$is('Path')(onNode)) {
-          onNode = Node.Path({ ...onNode, ast: narrowedOn })
+          onNode = Node.Path({ ...onNode, ast: resultOf(onNode.forms, narrowedOn) })
         }
         const prefix = on.segments.slice(0, -1)
         const prefixAst = Option.orElse(narrowedRead(narrowed, undefined, prefix), () =>

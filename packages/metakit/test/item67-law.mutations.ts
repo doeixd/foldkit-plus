@@ -133,8 +133,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: "    ...(forms.every(form => form === 'storage') ? {} : { forms }),",
-        replace: '    ...{},',
+        find: '    forms,\n  })\n  return Object.assign',
+        replace: '  })\n  return Object.assign',
       },
     ],
     tests: [
@@ -158,7 +158,7 @@ export default [
     edits: [
       {
         file: '../src/artifactTable.ts',
-        find: '                ...(path.forms === undefined ? {} : { forms: [...path.forms] }),\n',
+        find: '                ...wireForms(path.forms),\n',
         replace: '',
       },
     ],
@@ -169,7 +169,7 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: '              ...(formed === undefined ? {} : { forms: formed }),\n',
+        find: '              forms: plan,\n',
         replace: '',
       },
     ],
@@ -180,8 +180,8 @@ export default [
     edits: [
       {
         file: '../src/nodePaths.ts',
-        find: '        ...forms,\n',
-        replace: '',
+        find: '        ast: path.ast,\n        ...forms,\n',
+        replace: '        ast: path.ast,\n',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -214,8 +214,9 @@ export default [
     edits: [
       {
         file: '../src/exprRules.ts',
-        find: 'forms: Node.formsJoined(place, [formOf(ast)]),',
-        replace: 'forms: Node.formsJoined([...place.slice(0, -1), formOf(ast)], [formOf(ast)]),',
+        find: "...Node.placedForms(place, { positions: [formOf(ast)], terminal: 'declared' }),",
+        replace:
+          "...Node.placedForms([...place.slice(0, -1), formOf(ast)], { positions: [formOf(ast)], terminal: 'declared' }),",
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -225,9 +226,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'prefixAt(nodeOf(expr), pathNode(path))',
-        replace:
-          'Node.prefix(nodeOf(expr), path.segments, Node.formsAlong({ segments: path.segments }))',
+        find: 'prefixAt(child, { node, ast: path.ast, anchor: anchorOf(path, node), resultOf })',
+        replace: "Node.prefix(child, path.segments, Node.formsAlong(node).map(() => 'storage'))",
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],

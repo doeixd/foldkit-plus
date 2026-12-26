@@ -77,7 +77,7 @@ export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment =
 
 // --- Reading ---
 
-export type Read = Result.Result<unknown, 'undeclared Option' | 'colliding keys'>
+export type Read = Result.Result<unknown, 'undeclared Option' | 'colliding keys' | 'no such value'>
 
 /**
  * Open a path position without reading its siblings. A path with no Schema
@@ -118,6 +118,36 @@ const normalize = (value: unknown): Read => {
     entries.push([name, part.success])
   }
   return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
+}
+
+/** The mark the document says a keyed list carries. */
+const LIST_MARKS = [
+  Symbol.for('@doeixd/metakit/HeldList'),
+  Symbol.for('@doeixd/metakit/KeyedTable'),
+]
+
+/**
+ * What a read that carries no Schema gives of the value it ends on: every
+ * `Option` in it opened, every undefined a null, and a value of no kind the
+ * language has refused.
+ */
+export const converted = (value: unknown): Read => {
+  if (value === undefined || value === null) return Result.succeed(null)
+  if (typeof value === 'string') return Result.succeed(formedText(value))
+  if (typeof value === 'number') return Result.succeed(value === 0 ? 0 : value)
+  if (typeof value === 'boolean') return Result.succeed(value)
+  if (Option.isOption(value))
+    return Option.match(value, { onNone: () => Result.succeed(null), onSome: converted })
+  if (Array.isArray(value)) return Result.all(value.map(converted))
+  if (!isRecord(value)) return Result.fail('no such value')
+  // Its rows are not looked into: where a reader changes one, the two answers differ and the sweep says so.
+  if (LIST_MARKS.some(mark => mark in value)) return Result.succeed(value)
+  if (Object.getPrototypeOf(value) !== Object.prototype) return Result.fail('no such value')
+  return Result.flatMap(normalize(value), named =>
+    Result.all(
+      Object.fromEntries(Object.entries(named ?? {}).map(([key, each]) => [key, converted(each)])),
+    ),
+  )
 }
 
 /** `built`, or `from` itself where it was built from `from` and no part differs by identity. */
@@ -177,20 +207,26 @@ export const outOfForm = (
 export const ownOf = (held: unknown, name: string): Option.Option<unknown> =>
   isRecord(held) && Object.hasOwn(held, name) ? Option.some(held[name]) : Option.none()
 
-/** The value at `segments` of `held`, opened at every position; a step into nothing is null. */
+/**
+ * The value at `segments` of `held`, opened at every position; a step into nothing is null.
+ * `place` describes the first `described` positions, the one `held` stands at first.
+ */
 export const readAt = (
   place: Option.Option<Place>,
   held: unknown,
   segments: ReadonlyArray<string>,
+  described = segments.length + 1,
 ): Read => {
   const [name, ...rest] = segments
-  return Result.flatMap(opened(place, held), value =>
+  const here = described > 0 ? place : Option.none()
+  return Result.flatMap(opened(here, held), value =>
     name === undefined
       ? normalize(value === 0 ? 0 : value)
       : readAt(
-          Option.map(place, each => placeUnder(each, name)),
+          Option.map(here, each => placeUnder(each, name)),
           Option.getOrNull(ownOf(value, name)),
           rest,
+          described - 1,
         ),
   )
 }
@@ -203,17 +239,20 @@ export const listAt = (
   place: Option.Option<Place>,
   held: unknown,
   segments: ReadonlyArray<string>,
+  described = segments.length + 1,
 ): Read => {
   const [name, ...rest] = segments
-  return Result.flatMap(opened(place, held), value =>
+  const here = described > 0 ? place : Option.none()
+  return Result.flatMap(opened(here, held), value =>
     name === undefined
       ? Array.isArray(value)
         ? Result.succeed(value)
         : normalize(value === 0 ? 0 : value)
       : listAt(
-          Option.map(place, each => placeUnder(each, name)),
+          Option.map(here, each => placeUnder(each, name)),
           Option.getOrNull(ownOf(value, name)),
           rest,
+          described - 1,
         ),
   )
 }

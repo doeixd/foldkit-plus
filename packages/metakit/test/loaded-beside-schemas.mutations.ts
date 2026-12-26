@@ -109,8 +109,8 @@ export default [
   each(
     'a read of a loaded definition is given no Schema',
     'readBy',
-    'onSome: declared => Node.Path({ ...path, ast: Option.some(readOf(declared).ast) })',
-    'onSome: () => path',
+    'resultOf(path.forms, Option.some(readOf(declared).ast))',
+    'Option.none()',
   ),
   each(
     'a read in a case is given the Schema of the whole union',

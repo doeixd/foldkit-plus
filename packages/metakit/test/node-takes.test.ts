@@ -58,7 +58,7 @@ const good: Good = {
     ast: Option.some(ast),
     bound: binder,
     root: { at: ['x'], ast },
-    forms: ['storage', 'exact', 'value'],
+    forms: { positions: ['storage', 'exact', 'value'], terminal: 'declared' },
     label: 'path',
   },
   Call: { op: Build.coreOps['ord.lt'], args: [one, one], label: 'call' },
@@ -346,10 +346,14 @@ describe('the AST of a second installed copy of Effect', () => {
 
 describe('a Path node', () => {
   const formed = (forms: ReadonlyArray<Node.HeldRead>) => () =>
-    Node.Path({ segments: ['x', 'y'], ast: Option.none(), forms })
+    Node.Path({
+      segments: ['x', 'y'],
+      ast: Option.none(),
+      forms: { positions: forms, terminal: 'declared' },
+    })
 
   it('holds a form for the environment and one for each segment, and no other number', () => {
-    expect(formed(['storage', 'exact', 'value'])().forms).toHaveLength(3)
+    expect(formed(['storage', 'exact', 'value'])().forms.positions).toHaveLength(3)
     expect(formed(['exact'])).toThrow(/one form more than it has segments/)
     expect(formed(['storage', 'exact', 'value', 'value'])).toThrow(/one form more/)
   })
@@ -528,7 +532,7 @@ describe('a maker of paths', () => {
     expect([path.segments, path.node.segments, path.node.forms]).toEqual([
       ['x'],
       ['x'],
-      ['storage', 'exact'],
+      { positions: ['storage', 'exact'], terminal: 'declared' },
     ])
     expect([reads, called]).toEqual([1, []])
     expect(() => make({ ...spies, ...iterating, length: 1, 0: 'x' } as never)).toThrow(/a list/)

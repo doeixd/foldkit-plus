@@ -28,6 +28,7 @@ export {
   type Segment,
   type Why,
 } from './loweredBase.js'
+export { readLogical } from './loweredLogical.js'
 export { ill, Refusal } from './loweredRefusal.js'
 export { sets } from './loweredSets.js'
 export { declared, nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'

@@ -63,8 +63,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'underOption(outer) || holdsOption(outer) || underOption(inner),',
-        replace: 'underOption(outer) || underOption(inner),',
+        find: 'underOption(outer) || (!identity && (holdsOption(outer) || underOption(inner))),',
+        replace: 'underOption(outer) || (!identity && underOption(inner)),',
       },
     ],
     tests,
@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'underOption(outer) || holdsOption(outer) || underOption(inner),',
-        replace: 'underOption(outer) || holdsOption(outer),',
+        find: 'underOption(outer) || (!identity && (holdsOption(outer) || underOption(inner))),',
+        replace: 'underOption(outer) || (!identity && holdsOption(outer)),',
       },
     ],
     tests,

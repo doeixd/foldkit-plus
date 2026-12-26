@@ -12,7 +12,7 @@ import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
-import { listOf } from './platform.js'
+import { READ_PLAN, takeRead } from './readPlanTaken.js'
 import { rootOf } from './pathRoot.js'
 import { liftTransitionParts } from './transitionPreserve.js'
 import { ownTransition } from './transitionMade.js'
@@ -201,7 +201,10 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   const { forms: given, bound } = path.node
   if (bound !== undefined)
     throw new Error("[metakit] Transition.lift: a fold's element is not a place to write")
-  const outer = { segments, forms: given && Object.freeze(listOf(given)) }
+  const forms = Option.getOrElse(takeRead(given, segments.length + 1), () => {
+    throw new Error(`[metakit] Transition.lift: its path has not ${READ_PLAN}`)
+  })
+  const outer = { segments, forms }
   refuseOption(segments, ast, Path.underOption(path))
   const transition = ownTransition(child)
   const projected = new WeakMap<object, unknown>()

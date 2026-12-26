@@ -50,8 +50,8 @@ const slicesOf = (question: Question): ReadonlyArray<Slice> => [
 const overSlices = ({ state, input, supplied, given, before, after }: Question): Question => {
   const lift = Node.rewriteReads(
     path =>
-      path.segments.length > 0 && path.forms?.[0] === 'exact'
-        ? Node.Path({ ...path, forms: Node.formsJoined(Node.SLICE_FORMS, path.forms, 1) })
+      path.segments.length > 0 && path.forms.positions[0] === 'exact'
+        ? Node.Path({ ...path, ...Node.placedRead(Node.SLICE_FORMS, path, 1) })
         : path,
     opaque => opaque,
   )

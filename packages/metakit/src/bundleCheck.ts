@@ -7,6 +7,7 @@
  * interface and forms, each slot, a write's `absence` and `requires`) is
  * `decodeBundle`'s alone; without them it stays the sender's claim.
  */
+import { fromWire } from './wireRead.js'
 import { Effect, Match, Option, Schema } from 'effect'
 import {
   boundStrings,
@@ -142,11 +143,13 @@ const namesOf = (bundle: PortableBundle): ReadonlyArray<string> => [
 const entryProblem = (entry: ArtifactEntry): string | undefined =>
   callsProblem(entry) ??
   Match.value(entry).pipe(
-    Match.tag('Path', ({ forms, segments }) =>
-      forms === undefined || forms.length === segments.length + 1
-        ? undefined
-        : `it carries ${forms.length} forms for ${segments.length + 1} positions of "${formatPath(segments)}"`,
-    ),
+    Match.tag('Path', ({ forms, segments }) => {
+      if (forms === undefined) return undefined
+      const count = fromWire(forms, segments.length).positions.length
+      if (count !== segments.length + 1)
+        return `it carries ${count} forms for ${segments.length + 1} positions of "${formatPath(segments)}"`
+      return undefined
+    }),
     Match.orElse(() => undefined),
   )
 

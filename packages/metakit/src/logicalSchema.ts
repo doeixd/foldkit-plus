@@ -1,57 +1,74 @@
 /**
- * What converting to the logical domain (`logicalDomain.ts`) does to the values
- * a Schema holds: what a reader asks of a read that carries no Schema, since
- * the conversion refuses what is outside that domain.
+ * What converting to the logical domain (`logicalWalk.ts`) does to the values
+ * a Schema holds. Every reader that gives a read with no Schema of its own the
+ * one its place declares asks here, since the conversion can give another value.
  */
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
-import { optionInner } from './absenceShape.js'
-import { HeldForm, heldFormOf } from './heldForms.js'
+import { membersDroppingChecks, optionInner } from './absenceShape.js'
+import { heldKindOf } from './heldKind.js'
+import { keptSchemas } from './keptSchemas.js'
+import { keyedListOf } from './pathSchemaLists.js'
+import { concat, map, some } from './platform.js'
 import { optionAmbiguity } from './optionAmbiguity.js'
 import { formOf } from './pathSchema.js'
-import { keyedListOf, setListOf } from './pathSchemaLists.js'
+import type { ReadPlan } from './readPlan.js'
+import { walkSchema } from './schemaInside.js'
+import { flatUnion } from './schemaUnion.js'
+import { setElementOf } from './setElement.js'
 
-/** A Schema with more parts than this, or one whose Suspend makes new ones each time, is not read to its end. */
-const MOST_PARTS = 20_000
+type Parts = ReadonlyArray<SchemaAST.AST>
 
-/** The Schemas of what a value of `node` holds; undefined where the conversion may refuse the value itself. */
-const partsOf = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> | undefined => {
-  if (SchemaAST.isSuspend(node)) return [node.thunk()]
-  if (SchemaAST.isUnion(node)) return node.types
-  if (SchemaAST.isArrays(node)) return [...node.elements, ...node.rest]
-  if (SchemaAST.isObjects(node)) {
-    return node.propertySignatures.every(p => typeof p.name === 'string') &&
-      node.indexSignatures.every(s => !SchemaAST.isSymbol(s.parameter))
-      ? [...node.propertySignatures.map(p => p.type), ...node.indexSignatures.map(s => s.type)]
-      : undefined
+/** What the conversion does to the value a part of a Schema holds, before what is inside it. */
+type Conversion =
+  | { readonly value: 'kept' | 'changed'; readonly inside: Parts }
+  /** It may refuse the value, or nothing says what the value is. */
+  | { readonly value: 'unknown' }
+
+const NONE: Parts = []
+const unknown: Conversion = { value: 'unknown' }
+const kept = (inside: Parts): Conversion => ({ value: 'kept', inside })
+const changed = (inside: Parts): Conversion => ({ value: 'changed', inside })
+
+const declaration = (ast: SchemaAST.Declaration): Conversion => {
+  const element = setElementOf(ast)
+  if (Option.isSome(element)) return changed([element.value])
+  if (heldKindOf(ast) !== undefined) return kept(NONE)
+  const keyed = keyedListOf(ast)
+  if (Option.isSome(keyed)) return kept([keyed.value.list])
+  const inner = optionInner(ast)
+  return Option.isSome(inner) ? changed([inner.value]) : unknown
+}
+
+const conversionOf = (ast: SchemaAST.AST): Conversion => {
+  if (SchemaAST.isSuspend(ast)) return kept([ast.thunk()])
+  if (SchemaAST.isDeclaration(ast)) return declaration(ast)
+  if (SchemaAST.isUnion(ast)) return kept(ast.types)
+  if (SchemaAST.isArrays(ast)) return kept(concat(ast.elements, ast.rest))
+  if (SchemaAST.isObjects(ast)) {
+    const { propertySignatures: fields, indexSignatures: rest } = ast
+    return some(fields, ({ name }) => typeof name !== 'string') ||
+      some(rest, ({ parameter }) => SchemaAST.isSymbol(parameter))
+      ? unknown
+      : kept(
+          concat(
+            map(fields, ({ type }) => type),
+            map(rest, ({ type }) => type),
+          ),
+        )
   }
-  if (SchemaAST.isDeclaration(node)) {
-    const keyed = keyedListOf(node)
-    if (Option.isSome(keyed)) return [keyed.value.list]
-    const inner = optionInner(node)
-    if (Option.isSome(inner)) return [inner.value]
-    // Asked before `setListOf`, which throws for a set not declared by `Sets.of`; a read with no Schema takes one.
-    const form = Option.getOrUndefined(heldFormOf(node))
-    if (form === undefined)
-      return Option.getOrUndefined(Option.map(setListOf(node), set => [set.element]))
-    if (HeldForm.$is('Set')(form)) return [form.element]
-    return HeldForm.$is('Timestamp')(form) ||
-      HeldForm.$is('Duration')(form) ||
-      HeldForm.$is('BigDecimal')(form)
-      ? []
-      : undefined
-  }
-  return SchemaAST.isString(node) ||
-    SchemaAST.isNumber(node) ||
-    SchemaAST.isBoolean(node) ||
-    SchemaAST.isNull(node) ||
-    SchemaAST.isUndefined(node) ||
-    SchemaAST.isTemplateLiteral(node) ||
-    SchemaAST.isEnum(node) ||
-    SchemaAST.isNever(node) ||
-    (SchemaAST.isLiteral(node) && typeof node.literal !== 'bigint')
-    ? []
-    : undefined
+  // An undefined held inside a value is given as null.
+  if (SchemaAST.isUndefined(ast)) return changed(NONE)
+  return SchemaAST.isString(ast) ||
+    SchemaAST.isNumber(ast) ||
+    SchemaAST.isBoolean(ast) ||
+    SchemaAST.isNull(ast) ||
+    SchemaAST.isTemplateLiteral(ast) ||
+    SchemaAST.isEnum(ast) ||
+    SchemaAST.isNever(ast) ||
+    (SchemaAST.isLiteral(ast) && typeof ast.literal !== 'bigint')
+    ? kept(NONE)
+    : unknown
 }
 
 /**
@@ -60,32 +77,50 @@ const partsOf = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> | undefined 
  * any depth. False of a Schema that says nothing of its values, as `Unknown`:
  * one of them may be anything.
  */
-export const readsLogically = (ast: SchemaAST.AST): boolean => everyPart(ast, partsOf)
+export const readsLogically = (ast: SchemaAST.AST): boolean =>
+  walkSchema([ast], part => {
+    const given = conversionOf(part)
+    return given.value === 'unknown' ? undefined : given.inside
+  }) === 'all'
+
+/** What a read that ends on `ast` gives: any read opens the Option there, and gives an undefined as null. */
+const endsOf = (ast: SchemaAST.AST): Parts =>
+  map(flatUnion(ast), member =>
+    Option.match(optionInner(member), {
+      onNone: () => membersDroppingChecks(member),
+      onSome: inner => [inner],
+    }),
+  ).flat()
+
+/** Whether a read that ends in the conversion gives what one that ends on `ast` gives, or refuses it. */
+const unchanged = (ast: SchemaAST.AST): boolean => {
+  const known = keptSchemas.get(ast)
+  if (known !== undefined) return known
+  const answer =
+    walkSchema(endsOf(ast), part => {
+      const given = conversionOf(part)
+      return given.value === 'kept' ? given.inside : undefined
+    }) === 'all'
+  keptSchemas.set(ast, answer)
+  return answer
+}
 
 /**
- * Whether a read of a place of `ast` that carries no Schema gives a value its
- * declared read could give: what the place holds, once its own Option is
- * opened, is data the conversion changes only as reading its fields does (text
- * made well formed, a -0 made 0). An Option, an undefined, a set or a date
- * inside it becomes another value.
+ * The Schema of what `read` gives of a place read by `ast`: `ast` itself, unless
+ * the read ends in the conversion and that gives some value of it another form.
  */
-export const keptLogically = (ast: SchemaAST.AST): boolean =>
-  opensOnce(ast) &&
-  everyPart(absenceOf(ast).inner, node =>
-    SchemaAST.isDeclaration(node) || absenceOf(node).declaresUndefined ? undefined : partsOf(node),
-  )
+export const resultOf = (
+  read: ReadPlan,
+  ast: Option.Option<SchemaAST.AST>,
+): Option.Option<SchemaAST.AST> =>
+  read.terminal === 'declared' ? ast : Option.filter(ast, unchanged)
 
-const everyPart = (ast: SchemaAST.AST, inside: typeof partsOf): boolean => {
-  const seen = new Set<SchemaAST.AST>([ast])
-  // A Set is read in the order it is added to, so what is added on the way is reached.
-  for (const node of seen) {
-    if (seen.size > MOST_PARTS) return false
-    const parts = inside(node)
-    if (parts === undefined) return false
-    for (const part of parts) seen.add(part)
-  }
-  return true
-}
+/**
+ * Whether a read of a place of `ast` that converts gives the value held there,
+ * once the place's own Option is opened: the conversion changes no value of it,
+ * and there is no Option in an Option for it to open besides.
+ */
+export const keptLogically = (ast: SchemaAST.AST): boolean => opensOnce(ast) && unchanged(ast)
 
 /**
  * Whether opening an Option of `ast` once, as the Schema declares, gives what

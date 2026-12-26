@@ -192,7 +192,7 @@ const rebindPath = (path: Node.PathNode, from: string, to: string): Node.PathNod
   Node.Path({
     segments: [to, ...path.segments.slice(1)],
     ast: path.ast,
-    ...(path.forms === undefined ? {} : { forms: path.forms }),
+    forms: path.forms,
     ...(path.root === undefined
       ? {}
       : {

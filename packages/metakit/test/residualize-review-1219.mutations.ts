@@ -103,8 +103,8 @@ export default [
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: 'JSON.stringify(node.forms ?? null)',
-        replace: "node.forms === undefined ? 'absent' : 'present'",
+        find: 'JSON.stringify(node.forms)',
+        replace: 'node.forms.terminal',
       },
     ],
     tests,

@@ -9,7 +9,7 @@ import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { fieldReads, fieldsOf } from '../src/abstract/fields.js'
-import { HELD_READS } from '../src/heldRead.js'
+import { freeRead, HELD_READS } from '../src/readPlan.js'
 
 const some = Option.some
 const none = Option.none()
@@ -128,9 +128,12 @@ const readsOf = ({ field, under }: Shape) => {
   const segments = ['f', ...(under === undefined ? [] : [under])]
   const Env = Schema.Struct({ f: field })
   const reads = fieldReads(fieldsOf([[[], Env]]))
-  const paths = [undefined, ...formLists(segments.length + 1)].map(forms =>
-    Node.Path({ segments, ast: Option.none(), ...(forms === undefined ? {} : { forms }) }),
-  )
+  const lists = formLists(segments.length + 1)
+  const plans = [
+    freeRead(segments.length),
+    ...lists.map(positions => ({ positions, terminal: 'declared' as const })),
+  ]
+  const paths = plans.map(forms => Node.Path({ segments, ast: Option.none(), forms }))
   return { Env, reads, paths }
 }
 const isNullOf = (node: Node.Node) => Opt.isNone(Expr.fromNode(node)).node
@@ -157,7 +160,9 @@ describe('one key for the reads of a place that give one value', () => {
 
   it.each(shapes)('$name: its declared reads have one key where none differs', shape => {
     const { reads, paths } = readsOf(shape)
-    const declared = paths.filter(path => path.forms !== undefined && reads.of(path).declared)
+    const declared = paths.filter(
+      path => path.forms.terminal === 'declared' && reads.of(path).declared,
+    )
     expect(declared.length).toBeGreaterThan(1)
     for (const wrap of [(node: Node.Node) => node, isNullOf]) {
       const keys = new Set(declared.map(path => reads.of(wrap(path)).key))

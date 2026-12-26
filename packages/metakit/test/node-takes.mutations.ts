@@ -77,12 +77,12 @@ export default [
     mutation(
       `Path.${maker} maps what looks like an Option`,
       [
-        '  const read = Option.map(takenAst(ast), readOf)',
+        '  const heldAst = takenAst(ast)',
         '  const at = takenSegments(segments)\n  const end = takenAst(ast)',
         '  const { bound, root } = pathNode(path)\n  const end = takenAst(ast)',
       ][at]!,
       [
-        '  const read = Option.map(ast, readOf)',
+        '  const heldAst = ast',
         '  const at = takenSegments(segments)\n  const end = ast',
         '  const { bound, root } = pathNode(path)\n  const end = ast',
       ][at]!,
@@ -109,8 +109,9 @@ export default [
   ),
   mutation(
     'a path holds any number of forms',
-    'held.forms.length !== held.segments.length + 1',
+    'positions.length !== places',
     'false',
+    '../src/readPlanTaken.ts',
   ),
   mutation(
     'a term a caller writes holds a key that is a symbol',

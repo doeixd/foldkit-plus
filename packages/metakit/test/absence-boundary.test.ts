@@ -580,10 +580,10 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     ),
   },
   'logicalSchema.ts': {
-    'SchemaAST.isNull': nullNode(1, 'the conversion to the logical domain takes null'),
+    'SchemaAST.isNull': nullNode(1, 'the conversion to the logical domain gives null as it is'),
     'SchemaAST.isUndefined': undefinedNode(
       1,
-      'the conversion to the logical domain takes undefined, as null',
+      'the conversion gives an undefined held inside a value as null, so its Schema no longer holds',
     ),
   },
   'ops/arrKeyed.ts': {
@@ -804,10 +804,6 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
   'keyAdmission.ts': [
     1,
     'names the reason a key is refused; a Schema that takes a null itself is refused after it, as no key either',
-  ],
-  'logicalSchema.ts': [
-    1,
-    'asks which part spells an `undefined`, which a read with no Schema gives as null; one that takes an undefined itself (an Unknown, a declaration) is answered no beside it',
   ],
   'machineEachInput.ts': [
     2,

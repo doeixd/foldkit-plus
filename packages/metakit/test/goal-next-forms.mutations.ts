@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/support.ts',
-        find: '    ...(path.forms === undefined ? {} : { forms: path.forms }),\n',
+        find: '    forms: path.forms,\n',
         replace: '',
       },
     ],

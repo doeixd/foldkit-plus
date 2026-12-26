@@ -11,7 +11,7 @@
  */
 import type { Node } from '@doeixd/metakit'
 import { Match, Option, Predicate, Result, Schema } from 'effect'
-import { formedText, listAt, type Read, readAt, rowOf } from './held.js'
+import { converted, formedText, listAt, type Read, readAt, rowOf } from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
@@ -66,11 +66,15 @@ const strict = (op: Node.Op, args: ReadonlyArray<unknown>): Evaluated => {
 /** The operators that read positions only ("Lists are read row by row"). */
 const positional = new Set(['arr.count', 'arr.isEmpty', 'arr.at'])
 
+/** Whether `node` is a read that gives its value converted all the way down. */
+const converts = (node: Node.Node | undefined): boolean =>
+  node?._tag === 'Path' && node.forms.terminal === 'logical'
+
 const refusedRead = (read: Read): Evaluated =>
   Result.mapError(read, reason =>
-    reason === 'colliding keys'
-      ? Refused.named('unsupported', 'path')
-      : Refused.unstated('an Effect Option read where the Schema declares none'),
+    reason === 'undeclared Option'
+      ? Refused.unstated('an Effect Option read where the Schema declares none')
+      : Refused.named('unsupported', 'path'),
   )
 
 const call = (node: Extract<Node.Node, { readonly _tag: 'Call' }>, ask: Ask): Evaluated => {
@@ -84,7 +88,11 @@ const call = (node: Extract<Node.Node, { readonly _tag: 'Call' }>, ask: Ask): Ev
     op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args)),
   )
   // The row it gives is the one row it reads.
-  return op.id === 'arr.at' ? Result.flatMap(answered, row => refusedRead(rowOf(row))) : answered
+  return op.id === 'arr.at'
+    ? Result.flatMap(answered, row =>
+        refusedRead(converts(node.args[0]) ? converted(row) : rowOf(row)),
+      )
+    : answered
 }
 
 type Ask = (node: Node.Node, asList?: boolean) => Evaluated
@@ -101,12 +109,20 @@ export const evaluate = (
     Lit: ({ value }) => Result.succeed(value),
     Path: path => {
       if (path.bound !== undefined) throw new NotSpecified("a fold's element")
-      const read = asList ? listAt : readAt
+      const { positions } = path.forms
+      // A read that converts, put under a place that has a Schema, is described as far as that place.
+      const free = positions.indexOf('storage')
+      const isFree = converts(path)
+      const read = (asList ? listAt : readAt)(
+        isFree || Option.isSome(path.ast) ? Option.some([schema.ast]) : Option.none(),
+        env,
+        path.segments,
+        isFree && free !== -1 ? free : undefined,
+      )
       return refusedRead(
-        read(
-          Option.map(path.ast, () => [schema.ast]),
-          env,
-          path.segments,
+        // A list read by its positions converts the one row an operator takes (`call`).
+        Result.flatMap(read, value =>
+          isFree && !(asList && Array.isArray(value)) ? converted(value) : Result.succeed(value),
         ),
       )
     },

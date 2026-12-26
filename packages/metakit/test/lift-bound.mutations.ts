@@ -7,7 +7,7 @@ const change = (name: string, find: string, replace: string, file = '../src/node
 export default [
   change(
     'lift treats a row as the root environment',
-    'const bound = place?.bound',
+    'const bound = place?.node.bound',
     'const bound = undefined',
   ),
   change('lift takes a zero-length read from the inner schema', 'keepOuter(place, path)', 'false'),
@@ -23,8 +23,8 @@ export default [
   ),
   change(
     'lift trusts a forged place',
-    'prefixAt(nodeOf(expr), pathNode(path))',
-    'prefixAt(nodeOf(expr), path.node)',
+    'const node = pathNode(path)',
+    'const node = path.node',
     '../src/exprTerms.ts',
   ),
 ]

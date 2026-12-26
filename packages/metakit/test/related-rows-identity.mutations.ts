@@ -10,7 +10,7 @@ export default [
     name: 'numbering a caller symbol as a literal key makes it a relation slot',
     edits: [
       {
-        file: '../src/foldMade.ts',
+        file: '../src/relationSlots.ts',
         find: 'symbols[key] ??= { id: ++nextSymbol, name: undefined }',
         replace: 'symbols[key] ??= { id: ++nextSymbol, name: key.description }',
       },
@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: 'symbols[key]?.name === name',
-        replace: 'symbols[key]?.name !== name',
+        find: 'slotName(key) === name',
+        replace: 'slotName(key) !== name',
       },
     ],
     tests,
@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: 'symbols[key]?.name === name',
+        find: 'slotName(key) === name',
         replace: 'key.description === name',
       },
     ],
@@ -198,7 +198,7 @@ export default [
     name: 'a read with no Schema refuses a row that holds related rows',
     edits: [
       {
-        file: '../src/logicalDomain.ts',
+        file: '../src/logicalWalk.ts',
         find: '(list || !isRelationSlot(key))',
         replace: '(list || key !== undefined)',
       },

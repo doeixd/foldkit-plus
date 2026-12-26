@@ -9,7 +9,7 @@ import * as Node from './node.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { LowerUnsupportedError } from './passes/error.js'
-import { resolveRawSegments } from './schemaAt.js'
+import { placeAstOf, resolveRawSegments } from './schemaAt.js'
 import { unsupported } from './sqlPieces.js'
 import { taggedUnion } from './variantWrite.js'
 
@@ -302,13 +302,14 @@ export const rowsOfSchema = (
  */
 export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, LowerUnsupportedError> => {
   if (!Node.$is('Path')(node)) return Result.succeed(node)
-  if (Option.isNone(node.ast)) {
+  const place = placeAstOf(node)
+  if (Option.isNone(place)) {
     return unsupported(
       `whether "${Path.format(node.segments)}" holds no value: its path carries no Schema, and a struct has no column of its own; read it by a path made from the Schema`,
       node,
     )
   }
-  const ast = node.ast.value
+  const ast = place.value
   if (Option.isNone(fieldsOf(ast)) && !membersDroppingChecks(ast).some(SchemaAST.isObjects)) {
     return Result.succeed(node)
   }

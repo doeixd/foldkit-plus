@@ -49,10 +49,14 @@ it.each(cases)(
     const composed = Migration.compose(extract, step)
     const forms = ['exact', 'exact', form, 'option', 'option']
     const at = ['bag', ...segments]
-    expect(call.node).toMatchObject({ segments: at, forms, root: { at: [] } })
+    expect(call.node).toMatchObject({
+      segments: at,
+      forms: { positions: forms, terminal: 'declared' },
+      root: { at: [] },
+    })
     expect(composed.transform.node).toMatchObject({
       segments: ['from', ...at],
-      forms: ['storage', ...forms],
+      forms: { positions: ['storage', ...forms], terminal: 'declared' },
       root: { at: ['from'] },
     })
     if (

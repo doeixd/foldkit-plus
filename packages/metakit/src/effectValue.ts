@@ -29,7 +29,7 @@ import type {
   Redacted,
   SchemaAST,
 } from 'effect'
-import { descriptorOf, objectProto, protoOf } from './platform.js'
+import { apply, descriptorOf, drained, objectProto, protoOf } from './platform.js'
 import type { OwnShape } from './plainOption.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
@@ -82,6 +82,18 @@ export const isEffectHashSet = (
   byEffect(value) &&
   descriptorAt(value, '~effect/HashSet') !== undefined &&
   typeof found(protoOf(value), iterator, descriptorAt)?.value === 'function'
+
+/** The members of a `HashSet`, by the iterator it has and the step that iterator has, each found and not looked up. */
+export const hashSetItems = (
+  value: HashSet.HashSet<unknown>,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+): ArrayLike<unknown> => {
+  const each: unknown = found(protoOf(value), iterator, descriptorAt)?.value
+  const items: unknown = typeof each === 'function' ? apply(each, value, []) : undefined
+  const next: unknown = typeof items === 'object' ? found(items, 'next')?.value : undefined
+  if (typeof next !== 'function') throw new TypeError('a HashSet with no iterator')
+  return drained(items, next)
+}
 
 /** An AST holds its key itself and has no equality; it is told by the `toString` its class gives. It asks for none of Effect's Schema code, so a page that reads no Schema carries none. */
 export const isEffectAst = (value: unknown): value is SchemaAST.AST =>

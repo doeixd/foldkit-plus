@@ -3,12 +3,14 @@
  * questions the Held fact asks of Schema ASTs and of portable Checks, and the
  * `refuse` a part with no plain form is refused through.
  */
+import { walkSchema } from '../schemaInside.js'
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { optionAmbiguity } from '../optionAmbiguity.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { keyedListOf, resolvePlace, setListOf } from '../pathSchema.js'
+import { setElementOf } from '../setElement.js'
 import { ARRAY_INDEX } from '../pathStore.js'
 import type { StructuredKey } from '../keySelection.js'
 import { Check, type PortableCheck } from '../valueCheck.js'
@@ -53,76 +55,66 @@ export const expandAst = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): P
 export const isOptionAst = (asts: Places): boolean =>
   expandAst(asts).some(member => Option.isSome(optionInner(member)))
 
+/** What a Schema declares directly inside `ast`, whatever holds it. */
+const childrenAt = (ast: SchemaAST.AST): Places => {
+  if (SchemaAST.isSuspend(ast)) return [ast.thunk()]
+  const element = setElementOf(ast)
+  if (Option.isSome(element)) return [element.value]
+  const option = optionInner(ast)
+  if (Option.isSome(option)) return [option.value]
+  const keyed = keyedListOf(ast)
+  if (Option.isSome(keyed)) return [keyed.value.list]
+  if (SchemaAST.isUnion(ast)) return ast.types
+  if (SchemaAST.isObjects(ast))
+    return [...ast.propertySignatures, ...ast.indexSignatures].map(({ type }) => type)
+  if (SchemaAST.isArrays(ast)) return [...ast.elements, ...ast.rest]
+  return []
+}
+
+/** Whether some part of `asts` is `found`; a Schema with no end may declare it. */
+const declares = (asts: Places, found: (ast: SchemaAST.AST) => boolean): boolean =>
+  walkSchema(asts, ast => (found(ast) ? undefined : childrenAt(ast))) !== 'all'
+
+/** Whether `asts` build a new Schema at every depth, which no walk comes to the end of. */
+export const isEndless = (asts: Places): boolean => walkSchema(asts, childrenAt) === 'endless'
+
 /**
  * Whether `asts` declares a set (`Sets.of`) anywhere inside (structs, lists, keyed lists, options,
  * unions, suspends); what an open Schema admits is `mayContainSet`'s to say.
  */
-export const declaresSet = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): boolean => {
-  for (const ast of asts) {
-    if (seen.has(ast)) continue
-    seen.add(ast)
-    if (Option.isSome(setListOf(ast))) return true
-    if (SchemaAST.isSuspend(ast)) {
-      if (declaresSet([ast.thunk()], seen)) return true
-      continue
-    }
-    const opt = optionInner(ast)
-    if (Option.isSome(opt)) {
-      if (declaresSet([opt.value], seen)) return true
-      continue
-    }
-    const keyed = keyedListOf(ast)
-    if (Option.isSome(keyed)) {
-      if (declaresSet([keyed.value.list], seen)) return true
-      continue
-    }
-    if (SchemaAST.isUnion(ast)) {
-      if (declaresSet(ast.types, seen)) return true
-      continue
-    }
-    if (SchemaAST.isObjects(ast)) {
-      if (
-        declaresSet(
-          ast.propertySignatures.map(property => property.type),
-          seen,
-        ) ||
-        declaresSet(
-          ast.indexSignatures.map(signature => signature.type),
-          seen,
-        )
-      ) {
-        return true
-      }
-      continue
-    }
-    if (SchemaAST.isArrays(ast)) {
-      if (declaresSet([...ast.elements, ...ast.rest], seen)) return true
-      continue
-    }
-  }
-  return false
-}
+export const declaresSet = (asts: Places): boolean =>
+  declares(asts, ast => Option.isSome(setListOf(ast)))
+
+/** Whether `asts` declares an `Option` anywhere inside, as `declaresSet` asks of a set. */
+export const declaresOption = (asts: Places): boolean =>
+  declares(asts, ast => Option.isSome(optionInner(ast)))
 
 /**
  * Whether every value `ast` can admit is one scalar, and so neither a set nor a
- * holder of one. It says nothing of absence: whether a place may hold no
+ * holder of one. A logical read refuses a symbol and a bigint, so there neither
+ * is a scalar to pass on. It says nothing of absence: whether a place may hold no
  * value is `absenceOf`'s to say (`absence.ts`). A kind Effect adds is a type
  * error here until it has an answer.
  */
-const isScalar = (ast: SchemaAST.AST): boolean => {
+const isScalar = (
+  ast: SchemaAST.AST,
+  terminal: Node.ReadPlan['terminal'] = 'declared',
+): boolean => {
   switch (ast._tag) {
     case 'BigInt':
+    case 'Symbol':
+    case 'UniqueSymbol':
+      return terminal === 'declared'
+    case 'Literal':
+      return terminal === 'declared' || typeof ast.literal !== 'bigint'
     case 'Boolean':
     case 'Enum':
-    case 'Literal':
     case 'Never':
     case 'Null':
     case 'Number':
     case 'String':
-    case 'Symbol':
     case 'TemplateLiteral':
     case 'Undefined':
-    case 'UniqueSymbol':
       return true
     case 'Any':
     case 'Arrays':
@@ -138,11 +130,15 @@ const isScalar = (ast: SchemaAST.AST): boolean => {
 }
 
 /** Only a declaration covering the entire path rules out a composite extra field. */
-export const scalarPath = (roots: Places, segments: ReadonlyArray<string>): boolean =>
+export const scalarPath = (
+  roots: Places,
+  segments: ReadonlyArray<string>,
+  terminal: Node.ReadPlan['terminal'],
+): boolean =>
   roots.length > 0 &&
   roots.every(root => {
     const place = resolvePlace(root, segments)
-    return place.kind === 'described' && !place.excess && isScalar(place.raw)
+    return place.kind === 'described' && !place.excess && isScalar(place.raw, terminal)
   })
 
 /**

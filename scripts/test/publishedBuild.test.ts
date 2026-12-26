@@ -288,8 +288,11 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   /^(nodeListAst|schemaJoin)$/,
   // A node is made only by its constructor, of parts it asked and copied (8db2a2cb8): what each asks of
   // a part and of a literal, the walks over a node's parts, what a fold's body reads, and the names
-  // and marks a node's key is read with. Every term a page makes, walks or keys runs them.
+  // and marks a node's key is read with. Every term a page makes, walks or keys runs them. How a path
+  // says it is read is taken and held apart from the node (`readPlan`), and the symbols a relation's
+  // rows are held under were `foldMade` code.
   /^(nodeParts|literalValue|nodeWalks|foldScope|foreignNames|fieldHold|foldMade)$/,
+  /^(readPlan|readPlanTaken|keptSchemas|relationSlots)$/,
   // An implementation runs only where MetaKit made it (cccc9ac0b): evaluation and the judge ask the
   // table they are given (`optionReads`) and call through it (`implementationTable`).
   /^(implementationTable|optionReads)$/,
@@ -304,7 +307,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`
   // known (`heldOption`) and opened at every level (12201f0b7), a keyed table known by its mark
   // (`loweredTable`). Evaluation, equality and a node's key ask them.
-  /^(logicalDomain|heldOption|loweredTable)$/,
+  // The walk was `logicalDomain` code until a page's lowered step ran the same one (`logicalWalk`), told
+  // by a guide where a plain Option stands (`logicalGuide`).
+  /^(logicalDomain|logicalGuide|logicalWalk|heldOption|loweredTable)$/,
   // Entity takes any MetaKit term as an operand, an application's `Expr.opaque` included, so the judge
   // runs its function over a view of the environment (`callerView`, 29d60cc95), and `Node.Opaque`
   // hands a function copies (`handedOver`, 9ebe60477); both rebuild a built-in or a class instance by

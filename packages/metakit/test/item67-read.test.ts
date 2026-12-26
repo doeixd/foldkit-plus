@@ -79,10 +79,10 @@ describe('W12 item 67: the read half and one equality', () => {
     const Child = Schema.Struct({ x: Schema.Struct({}), k: Schema.Int })
     const x = Path.from(Child).x
     const prefixed = Node.inSlice(x.node, ['outer'])
-    expect(Node.$is('Path')(prefixed) ? prefixed.forms : undefined).toEqual([
-      'storage',
-      ...(x.node.forms ?? []),
-    ])
+    expect(Node.$is('Path')(prefixed) ? prefixed.forms : undefined).toEqual({
+      positions: ['storage', ...x.node.forms.positions],
+      terminal: 'declared',
+    })
     expect(
       referenceOutcome(Expr.fromNode(prefixed), { outer: { x: Option.none(), k: 0 } }),
     ).toEqual({ kind: 'refused', reason: 'unsupported' })

@@ -691,3 +691,15 @@ describe('the artifact codec applies the build label checks (K27)', () => {
     await run(Artifact.decodeExpr(labelled, { env: { s: Schema.String }, result: Schema.Number }))
   })
 })
+
+it('refuses a bundle whose read does not say how each position is read', async () => {
+  const bundle = JSON.parse(
+    JSON.stringify(await run(Artifact.encodeExprBundle(remaining, { env, profile }))),
+  )
+  const read = bundle.nodes.find((node: { _tag: string }) => node._tag === 'Path')
+  expect(read.forms).toBeDefined()
+  delete read.forms
+  const failed = await failureOf(Artifact.decodeBundle(bundle, { env, profile }))
+  expect(failed).toMatchObject({ _tag: 'ArtifactClaimError' })
+  expect(failed.message).toMatch(/carries no forms/)
+})

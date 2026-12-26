@@ -1,4 +1,5 @@
 /** Reading a bundle (`docs/bundles.md`) with every check its encoder applies. */
+import { fromWire } from './wireRead.js'
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import {
   checkMatchLabels,
@@ -39,6 +40,7 @@ import {
   type Refusal,
 } from './bundleSchema.js'
 import { checkParts, predicateRefusals, writeOf, type Checked } from './bundleSlots.js'
+import { resultOf } from './logicalSchema.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
 import { format as formatPath } from './path.js'
@@ -90,14 +92,16 @@ const rebuild = (
             Effect.map(literal => Node.Lit({ value: literal })),
           ),
         // The forms a path carries say how it reads, as its hash holds them.
-        Path: ({ segments, forms }) =>
-          Effect.succeed(
+        Path: ({ segments, forms }) => {
+          const plan = fromWire(forms, segments.length)
+          return Effect.succeed(
             Node.Path({
               segments,
-              ast: resolveAstSegments(root, segments),
-              ...(forms === undefined ? {} : { forms }),
+              ast: resultOf(plan, resolveAstSegments(root, segments)),
+              forms: plan,
             }),
-          ),
+          )
+        },
         Call: ({ op, args }) => {
           if (!isCoreOpId(op.id)) {
             return Effect.fail(

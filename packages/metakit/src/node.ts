@@ -112,6 +112,7 @@ export {
 export { element, escaped, held, rootOf, withEach, withoutEach } from './foldScope.js'
 export { mapRows, partsOf, rowsBody, rowsSource } from './nodeWalks.js'
 export { ownerOf, relatedSegment, relationRef, withRelated, type RelationRef } from './foldMade.js'
+export type { ReadPlan } from './readPlan.js'
 export { formsJoined, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 export type {
   Binder,

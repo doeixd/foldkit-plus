@@ -25,8 +25,8 @@ export default [
   change(
     'the row given back is not walked for an accessor',
     'ops/eval.ts',
-    'readSegments(row, [], reads, forms && [])',
-    'readSegments(row, [], undefined, forms && [])',
+    'readSegments(row, [], reads, { positions: [], terminal: forms.terminal })',
+    'readSegments(row, [], undefined, { positions: [], terminal: forms.terminal })',
   ),
   change(
     'a set is taken for a list before its members are converted',

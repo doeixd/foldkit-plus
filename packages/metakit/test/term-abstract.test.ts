@@ -38,6 +38,21 @@ describe('abstract facts are about a read', () => {
     expect(Verdict.isTrue(known.decide(same.node))).toBe(false)
   })
 
+  it('keeps two declared reads of a nested Option apart, which open it once and at every level', () => {
+    const Nested = Schema.Struct({ v: Schema.Option(Schema.Option(Schema.Int)) })
+    const read = (form: Node.HeldRead) =>
+      Expr.fromNode<typeof Nested.Type, unknown>(
+        Node.Path({
+          segments: ['v'],
+          ast: Option.some(Nested.fields.v.ast),
+          forms: { positions: [form, form], terminal: 'declared' },
+        }),
+      )
+    const same = Eq.is(read('exact'), read('storage'))
+    expect(Expr.eval(same, { v: Option.some(Option.some(1)) })).toBe(false)
+    expect(Verdict.isTrue(Abstract.facts(Nested).decide(same.node))).toBe(false)
+  })
+
   it('retains numeric field bounds and aliases of a supported scalar', () => {
     const facts = Abstract.facts(Env, { assume: [Eq.is(typed.n, 3)] })
     expect(facts.constant?.(free.n.node)).toMatchObject({ value: { value: 3 } })
@@ -55,7 +70,7 @@ describe('abstract facts are about a read', () => {
     const wrapped = Schema.Struct({ parent: Schema.Option(Env) })
     const exact = Node.Path({
       segments: ['parent', 'n'],
-      forms: ['exact', 'exact', 'exact'],
+      forms: { positions: ['exact', 'exact', 'exact'], terminal: 'declared' },
       ast: Option.some(Schema.Int.ast),
     })
     const score = Expr.fromNode<typeof wrapped.Type, number | null>(exact)
@@ -70,7 +85,7 @@ describe('abstract facts are about a read', () => {
     const flag = Expr.fromNode(
       Node.Path({
         segments: ['flag'],
-        forms: ['exact', 'value'],
+        forms: { positions: ['exact', 'value'], terminal: 'declared' },
         ast: Option.none(),
       }),
     )
@@ -138,7 +153,11 @@ const unlessRefused = (segments: ReadonlyArray<string>, forms?: ReadonlyArray<No
     true,
     Opt.isNone(
       Expr.fromNode(
-        Node.Path({ segments, ast: Option.none(), ...(forms === undefined ? {} : { forms }) }),
+        Node.Path({
+          segments,
+          ast: Option.none(),
+          forms: forms && { positions: forms, terminal: 'declared' },
+        }),
       ),
     ),
   )

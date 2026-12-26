@@ -13,7 +13,7 @@ import type { PathInfo, Shape } from './shape.js'
 
 /** Whether `path`, a read of `info`'s place, gives the value held there. */
 const givesHeld = (shape: Shape, path: Node.PathNode, info: PathInfo): boolean =>
-  path.forms === undefined
+  path.forms.terminal === 'logical'
     ? keptLogically(info.declared)
     : formsAsDeclared(path, segments => {
         const at = shape.paths.get(Path.format(segments))
@@ -39,7 +39,7 @@ export const valueName = (shape: Shape, path: Node.PathNode): string =>
 /** Whether a read of a described place that gives another value than the one held there can be refused. */
 export const mayRefuse = (shape: Shape, path: Node.PathNode): boolean => {
   const info = shape.paths.get(readName(path))
-  return info !== undefined && !(path.forms === undefined && readsLogically(info.declared))
+  return info !== undefined && !(path.forms.terminal === 'logical' && readsLogically(info.declared))
 }
 
 /** Operators that ask nothing of what is inside the value they are given. */
@@ -50,7 +50,7 @@ export const asHeld = (shape: Shape, id: string, node: Node.Node): Node.Node => 
   if (!INSIDE_UNREAD.has(id) || !Node.$is('Path')(node) || node.bound !== undefined) return node
   const info = shape.paths.get(readName(node))
   return info !== undefined &&
-    node.forms === undefined &&
+    node.forms.terminal === 'logical' &&
     readsLogically(info.declared) &&
     opensOnce(info.declared)
     ? heldRead(node.segments)

@@ -5,6 +5,7 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
+import { endingAt, sameRead, type ReadPlan } from './readPlan.js'
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import { isTable } from './loweredTable.js'
@@ -12,8 +13,9 @@ import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { pathKey, pathTermKey } from './nodeKey.js'
-import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
+import { anchorOf, RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
+import { resultOf } from './logicalSchema.js'
 import { beforeOf } from './absenceWrite.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 import { format, readable, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
@@ -155,25 +157,30 @@ const formAtEnd = (read: Option.Option<PathRead>): Node.HeldRead =>
  * A `Path` over `read`, what was read of its Schema; none for a path of raw
  * segments. `forms` is how each position is read, the environment first and
  * the end last, from the Schemas the accessors on the way were built from.
- * It is no term yet: whoever hands it out calls `finished`.
+ * `given` is the Schema of what the term gives, where that is not the place's
+ * own: only a join puts a read that converts at a place with a Schema, so only
+ * `compose` asks `resultOf`, and a page that builds paths alone loads no walk
+ * over a Schema. It is no term yet: whoever hands it out calls `finished`.
  */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
   read: Option.Option<PathRead>,
   bound: Node.Binder | undefined,
-  forms: ReadonlyArray<Node.HeldRead>,
+  forms: ReadPlan,
   under = false,
   root?: Node.PathRoot,
+  start?: Node.PathRoot,
+  given: Option.Option<SchemaAST.AST> = Option.map(read, ({ ast }) => ast),
 ): Path<Env, A> => {
   const ast = Option.map(read, ({ ast }) => ast)
   const rawAst = Option.isSome(read) ? (read.value.rawAst ?? read.value.ast) : undefined
   const node = Node.Path({
     segments,
-    ast,
+    // The path keeps what the place declares; the term says what its read gives.
+    ast: given,
     ...(bound === undefined ? {} : { bound }),
     ...(bound === undefined && root !== undefined ? { root } : {}),
-    // A read of no Schema anywhere is storage, which a path with no `forms` says.
-    ...(forms.every(form => form === 'storage') ? {} : { forms }),
+    forms,
   })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
@@ -182,6 +189,7 @@ const carrier = <Env, A>(
     [HoldsOption]: Option.exists(read, ({ option }) => option),
     [UnderOption]: under,
     ...(rawAst === undefined ? {} : { [RawAstKey]: rawAst }),
+    ...(start === undefined ? {} : { [StartKey]: start }),
     node,
     segments: node.segments,
     ast,
@@ -202,8 +210,9 @@ export const make = <Env, A>(
   bound?: Node.Binder,
 ): Path<Env, A> => {
   const held = takenSegments(segments)
-  const read = Option.map(takenAst(ast), readOf)
-  return finished(carrier(held, read, bound, [...stored(held), formAtEnd(read)]))
+  const heldAst = takenAst(ast)
+  const read = Option.map(heldAst, readOf)
+  return finished(carrier(held, read, bound, endingAt([...stored(held), formAtEnd(read)], heldAst)))
 }
 
 /** The identity path `Env -> Env`. */
@@ -232,7 +241,7 @@ export const child = <Env, A>(
       [...path.segments, name],
       read,
       node.bound,
-      [...Node.formsAlong(node), formAtEnd(read)],
+      endingAt([...Node.formsAlong(node), formAtEnd(read)], Option.some(ast)),
       underOption(path) || holdsOption(path),
     ),
     path,
@@ -258,35 +267,28 @@ export function compose<Outer, Mid, Inner>(
     throw new Error(
       '[metakit] Path.compose: a bound element is not a relative path. Use Expr.lift for reads.',
     )
-  // The identity suffix reaches no child. Keep the place itself, including a
-  // fold element's lifetime and the declaration its logical read stripped.
-  if (keepOuter(from, along)) return outer
-  const outerAst = outer.ast
-  const anchor: Node.PathRoot | undefined =
-    from.bound !== undefined
-      ? undefined
-      : (from.root ??
-        (Option.isSome(outerAst)
-          ? {
-              at: outer.segments,
-              ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
-            }
-          : undefined))
-  const forms = Node.formsJoined(Node.formsAlong(from), Node.formsAlong(along))
+  const { forms } = Node.placedForms(Node.formsAlong(from), along.forms)
+  // The declaration is a property of the place. The conversion belongs to the suffix.
+  const identity = keepOuter(outer, along)
+  if (identity && sameRead(from.forms, forms)) return outer
+  const end = identity ? outer : inner
+  const anchor = anchorOf(outer, from)
   return finished(
     withRoot(
       carrier<Outer, Inner>(
         [...outer.segments, ...inner.segments],
-        Option.map(inner.ast, ast => ({
+        Option.map(end.ast, ast => ({
           ast,
-          rawAst: Option.getOrUndefined(rawAstOf(inner)),
-          option: holdsOption(inner),
-          form: forms.at(-1)!,
+          rawAst: Option.getOrUndefined(rawAstOf(end)),
+          option: holdsOption(end),
+          form: forms.positions.at(-1)!,
         })),
         from.bound,
         forms,
-        underOption(outer) || holdsOption(outer) || underOption(inner),
+        underOption(outer) || (!identity && (holdsOption(outer) || underOption(inner))),
         anchor,
+        identity ? Option.getOrUndefined(startOf(outer)) : undefined,
+        resultOf(forms, end.ast),
       ),
       rootOf(outer),
     ),
@@ -638,7 +640,10 @@ const rootedAccessor = <Env, A>(
     segments,
     schema,
     element?.binder,
-    [...above, own === 'storage' ? formAtEnd(schema) : own],
+    endingAt(
+      [...above, own === 'storage' ? formAtEnd(schema) : own],
+      Option.map(schema, part => part.ast),
+    ),
     Option.exists(schema, ({ underOption }) => underOption),
     anchor,
   )

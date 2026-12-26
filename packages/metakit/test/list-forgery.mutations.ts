@@ -72,7 +72,7 @@ export default [
     name: 'an answer a caller gives is not asked whether it claims to be a list',
     edits: [
       {
-        file: `${src}/logicalDomain.ts`,
+        file: `${src}/logicalWalk.ts`,
         find: '  if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)\n',
         replace: '',
       },

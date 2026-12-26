@@ -3,11 +3,13 @@
  * as they are read, so nothing the caller does to it later reaches what a loaded step asks. What it
  * does not list is not read as a list of none (`listed`).
  */
-import type { Option } from 'effect'
+import { isArray } from './platform.js'
+import { Option } from 'effect'
 import { listed } from './acceptedBy.js'
-import { HELD_READS } from './heldRead.js'
+import { HELD_READS, type ReadPlan } from './readPlan.js'
+import { takeRead } from './readPlanTaken.js'
+import { fromWire, hasDeclaredPosition, type WireRead } from './wireRead.js'
 import { entryOf, MalformedDefinition, unknownTag, type DefinitionPlace } from './malformed.js'
-import type { HeldRead } from './nodeTree.js'
 import type { Check, PortableCheck, Rule } from './valueCheck.js'
 import type { Literal, WrittenCheck, WrittenOrTested } from './writtenCheck.js'
 
@@ -179,16 +181,20 @@ export const listedOwners = (keeps: unknown): Option.Option<ReadonlyArray<Owner>
 
 /** The forms a path of a definition lists, copied; throws `MalformedDefinition` where they do not say how each of its `positions` is read. */
 export const listedForms = (
-  forms: ReadonlyArray<HeldRead> | undefined,
+  forms: WireRead | undefined,
   positions: number,
   at: DefinitionPlace,
-): ReadonlyArray<HeldRead> => {
-  // Copied first: `every` passes over a gap.
-  const taken = [...(forms ?? [])]
-  if (taken.length === positions && taken.every(form => HELD_READS.includes(form)))
-    return Object.freeze(taken)
+): ReadPlan => {
+  const plan =
+    forms === undefined ? Option.none() : takeRead(fromWire(forms, positions - 1), positions)
+  if (
+    Option.isSome(plan) &&
+    (isArray(forms) ||
+      (plan.value.terminal === 'logical' && hasDeclaredPosition(plan.value.positions)))
+  )
+    return plan.value
   throw new MalformedDefinition({
     at,
-    detail: `a path needs a form for each of its ${positions} positions, one of ${HELD_READS.join(', ')}`,
+    detail: `a path needs a form for each of its ${positions} positions, one of ${HELD_READS.join(', ')}, and a terminal`,
   })
 }

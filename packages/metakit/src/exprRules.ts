@@ -221,7 +221,7 @@ const collectChecks = (
   const self = Node.Path({
     segments: at,
     ast: Option.some(ast),
-    forms: Node.formsJoined(place, [formOf(ast)]),
+    ...Node.placedForms(place, { positions: [formOf(ast)], terminal: 'declared' }),
   })
   // A rule holds of the parsed value; one that reads where storage may differ is unread.
   const keep = (node: Node.Node, message: Option.Option<string>): void =>

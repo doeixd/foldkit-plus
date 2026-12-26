@@ -1,4 +1,6 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
+import { fromWire } from './wireRead.js'
+import { resultOf } from './logicalSchema.js'
 import { resolveLimits } from './artifactLimits.js'
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
@@ -410,10 +412,14 @@ const decodeAgainstRoot = <Env, A>(
               scope.bound,
               read === null ? [] : scope.narrowed,
             )
-            const formed = yield* formsOf(segments, carried)
+            const plan = fromWire(carried, segments.length)
+            const formed = yield* formsOf(
+              segments,
+              carried === undefined ? undefined : plan.positions,
+            )
             const parts = {
               ...(binder === undefined ? {} : { bound: binder }),
-              ...(formed === undefined ? {} : { forms: formed }),
+              forms: plan,
             }
             const at = formatPath(segments)
             // A path written with no Schema (`read: null`) is refused when the receiver resolves a
@@ -448,22 +454,22 @@ const decodeAgainstRoot = <Env, A>(
                 )
               }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
-              receiverReads.set(path, Option.flatMap(raw, given))
+              receiverReads.set(path, resultOf(plan, Option.flatMap(raw, given)))
               return path
             }
             const matched = yield* choosePathClaim(
               read,
-              formed,
+              carried,
               segments.length + 1,
               candidates,
               at,
             ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, fallback)))
             const path = Node.Path({
               segments: [...segments],
-              ast: matched.read,
+              ast: resultOf(plan, matched.read),
               ...parts,
             })
-            receiverReads.set(path, Option.flatMap(matched.read, given))
+            receiverReads.set(path, resultOf(plan, Option.flatMap(matched.read, given)))
             return path
           }),
         Call: ({ op, args, calls }) =>

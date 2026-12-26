@@ -287,7 +287,10 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
           'x',
         ])
         const typed = Expr.fromNode<{ readonly state: typeof Nested.Type }, unknown>(
-          Node.Path({ ...p.node, forms: ['storage', 'storage', 'value', 'storage'] }),
+          Node.Path({
+            ...p.node,
+            forms: { positions: ['storage', 'storage', 'value', 'storage'], terminal: 'declared' },
+          }),
         )
         return Bool.or(true, Eq.is(typed, 1))
       },

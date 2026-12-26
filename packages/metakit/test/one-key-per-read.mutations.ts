@@ -8,8 +8,8 @@ export default [
   mutation(
     'every declared read of a place has one key',
     '../src/abstract/fields.ts',
-    'return same ? Node.Path(',
-    'return same || !same ? Node.Path(',
+    'return same\n    ? Node.Path(',
+    'return same || !same\n    ? Node.Path(',
   ),
   mutation(
     'an Option in an Option is thought to open once',

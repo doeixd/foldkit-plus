@@ -62,7 +62,7 @@ const stored = <E, A>(path: Path.Path<E, A>) =>
     Node.Path({
       segments: path.segments,
       ast: Option.none(),
-      forms: Node.formsAlong(path.node),
+      forms: { positions: Node.formsAlong(path.node), terminal: 'declared' },
     }),
   )
 

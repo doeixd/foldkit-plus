@@ -55,7 +55,7 @@ export default [
     name: 'a set read with no Schema keeps one of two members and its related rows',
     edits: [
       {
-        file: '../src/logicalDomain.ts',
+        file: '../src/logicalWalk.ts',
         find: 'return apart ? unsupported(at, MEMBERS_APART) : list',
         replace: 'return list',
       },

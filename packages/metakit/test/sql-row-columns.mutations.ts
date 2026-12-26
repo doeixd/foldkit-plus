@@ -21,8 +21,8 @@ export default [
   change(
     'whether a place of unknown kind holds no value is read off a column of its name',
     'sqlPresence.ts',
-    'if (Option.isNone(node.ast)) {',
-    'if (Option.isNone(node.ast)) return Result.succeed(node)\n  if (Option.isNone(node.ast)) {',
+    'if (Option.isNone(place)) {',
+    'if (Option.isNone(place)) return Result.succeed(node)\n  if (Option.isNone(place)) {',
   ),
   change(
     'a struct is read as a column',

@@ -50,6 +50,11 @@ export const observedModules = [
 
 /** What a lowered step has beside those, to copy the state it checks and to write it. */
 export const loweredCopying = [
+  // The one conversion of a value a read with no Schema gives, its guide on a page, and the
+  // symbols a relation's rows are held under, which it alone lets through.
+  'logicalWalk',
+  'logicalGuide',
+  'relationSlots',
   // The one walk over own data, on which both copies build.
   'copyWalk',
   // What stood where a write goes, and so the absence a null stores there.

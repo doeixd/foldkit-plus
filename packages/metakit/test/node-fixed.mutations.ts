@@ -70,8 +70,8 @@ export default [
   mutation(
     'a path reads its parts twice',
     tree,
-    'constructors.Path(held)',
-    'constructors.Path(parts)',
+    'constructors.Path({ ...held, forms })',
+    'constructors.Path({ ...parts, forms })',
   ),
   mutation(
     'a call reads its arguments twice',

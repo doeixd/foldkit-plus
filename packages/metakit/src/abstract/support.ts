@@ -149,7 +149,10 @@ export const heldRead = (segments: ReadonlyArray<string>): Node.PathNode =>
   Node.Path({
     segments,
     ast: Option.none(),
-    forms: Array.from({ length: segments.length + 1 }, () => 'storage' as const),
+    forms: {
+      positions: Array.from({ length: segments.length + 1 }, () => 'storage' as const),
+      terminal: 'declared',
+    },
   })
 
 /**
@@ -162,7 +165,7 @@ export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
   Node.Path({
     segments: [root, ...path.segments.slice(1)],
     ast: Option.none(),
-    ...(path.forms === undefined ? {} : { forms: path.forms }),
+    forms: path.forms,
   })
 
 /** A path with an incompatible read can refuse even under a presence test. */

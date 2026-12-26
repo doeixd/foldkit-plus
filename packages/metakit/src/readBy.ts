@@ -13,6 +13,7 @@ import { mapNodes } from './nodeWalks.js'
 import { wrap } from './ops/core.js'
 import { readerAst, type Expr } from './path.js'
 import { nodeOf } from './term.js'
+import { resultOf } from './logicalSchema.js'
 import { readOf } from './pathSchema.js'
 import { hasOwn } from './platform.js'
 import type { EmitSpec, TransitionWrite } from './transitionShape.js'
@@ -45,7 +46,8 @@ const bindIn = (
       ? path
       : Option.match(declaredAt(path.segments), {
           onNone: () => path,
-          onSome: declared => Node.Path({ ...path, ast: Option.some(readOf(declared).ast) }),
+          onSome: declared =>
+            Node.Path({ ...path, ast: resultOf(path.forms, Option.some(readOf(declared).ast)) }),
         })
   const readMatch = ({ on, cases, otherwise, label }: Node.Match): Node.Node => {
     const narrowings =

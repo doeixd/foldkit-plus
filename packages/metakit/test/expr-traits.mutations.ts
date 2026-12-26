@@ -10,9 +10,9 @@ export default [
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: 'JSON.stringify(node.forms ?? null)',
+        find: 'JSON.stringify(node.forms)',
         replace:
-          "JSON.stringify(node.forms?.every(form => form === 'storage') ? null : node.forms ?? null)",
+          "JSON.stringify(node.forms.positions.every(form => form === 'storage') ? node.forms.positions : node.forms)",
       },
     ],
     tests,

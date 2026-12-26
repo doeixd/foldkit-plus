@@ -3,9 +3,11 @@
  * bundle and the reads of a loaded definition beside its Schemas (`readBy.ts`)
  * resolve a place by.
  */
+import { endingAt } from './readPlan.js'
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { Path, formsAlong, type PathNode } from './nodeTree.js'
+import { isPrefix } from './pathSegments.js'
 import { type Place, readerAst, resolvePlace } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 
@@ -44,6 +46,19 @@ export const resolveAstSegments = (
   segments: ReadonlyArray<string>,
 ): Option.Option<SchemaAST.AST> => Option.map(resolveRawSegments(root, segments), readerAst)
 
+/**
+ * The Schema of the place `path` reads, whatever the read gives of it: a read
+ * that converts may carry none, and still knows the place it was put in by its
+ * root. For a reader that asks what is stored there, such as whether a row has
+ * a column for it.
+ */
+export const placeAstOf = (path: PathNode): Option.Option<SchemaAST.AST> => {
+  const { root } = path
+  if (Option.isSome(path.ast) || root === undefined || !isPrefix(root.at, path.segments))
+    return path.ast
+  return resolveAstSegments(root.ast, path.segments.slice(root.at.length))
+}
+
 /** Substitute a path in a function or migration, retaining every intermediate read form. */
 export const projectPath = (path: PathNode, rest: ReadonlyArray<string>): PathNode => {
   if (rest.length === 0) return path
@@ -68,7 +83,7 @@ export const projectPath = (path: PathNode, rest: ReadonlyArray<string>): PathNo
   return Path({
     segments: [...path.segments, ...rest],
     ast,
-    forms,
+    forms: endingAt(forms, ast),
     bound: path.bound,
     root: path.root,
   })

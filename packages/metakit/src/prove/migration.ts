@@ -27,6 +27,7 @@ import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
+import { withoutSlice } from '../readPlan.js'
 import { keyedListOf, setListOf } from '../pathSchema.js'
 import type { ProveOptions } from '../prove.js'
 import { isRedactedLeafAst } from '../redactedFlow.js'
@@ -150,7 +151,7 @@ const stripParamsPrefix = (node: Node.Node): Node.Node =>
       ? Node.Path({
           segments: path.segments.slice(1),
           ast: path.ast,
-          ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+          forms: withoutSlice(path.forms),
         })
       : path,
   )
@@ -347,7 +348,7 @@ export const renameRoot = (node: Node.Node, fromRoot: string, toRoot: string): N
       ? Node.Path({
           segments: [toRoot, ...path.segments.slice(1)],
           ast: path.ast,
-          ...(path.forms === undefined ? {} : { forms: path.forms }),
+          forms: path.forms,
         })
       : path,
   )

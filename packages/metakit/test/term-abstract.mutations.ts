@@ -25,12 +25,23 @@ export default [
     'state.sameRead(args[0]!, args[1]!)',
     'Node.key(args[0]!) === Node.key(args[1]!)',
   ),
-  mutation(
-    'abstract record facts are facts of every projection',
-    '../src/abstract/fields.ts',
-    'key: scalar ? Node.key(node) : term',
-    'key: field !== undefined ? Node.key(node) : term',
-  ),
+  {
+    // Either guard alone keeps the two reads apart: a field is one a read gives as declared, and a record's facts are its read's.
+    name: 'abstract record facts are facts of every projection',
+    edits: [
+      {
+        file: '../src/abstract/fields.ts',
+        find: 'Option.exists(declaredAstAt(fields, path.segments), keptLogically)',
+        replace: 'true',
+      },
+      {
+        file: '../src/abstract/fields.ts',
+        find: 'key: scalar ? Node.key(node) : term',
+        replace: 'key: field !== undefined ? Node.key(node) : term',
+      },
+    ],
+    tests: ['packages/metakit/test/term-abstract.test.ts'],
+  },
   mutation(
     'abstract scalar aliases lose the field bounds',
     '../src/abstract/fields.ts',
@@ -76,19 +87,19 @@ export default [
   mutation(
     'abstract reads of no Schema take every value',
     '../src/abstract/fields.ts',
-    'return Option.exists(declaredAstAt(fields, path.segments), readsLogically)',
-    'return Option.isSome(declaredAstAt(fields, path.segments))',
+    '!Option.exists(declaredAstAt(fields, path.segments), readsLogically)',
+    'Option.isNone(declaredAstAt(fields, path.segments))',
   ),
   mutation(
     'a Schema-free read is thought to take a bigint literal',
     '../src/logicalSchema.ts',
-    "SchemaAST.isLiteral(node) && typeof node.literal !== 'bigint'",
-    'SchemaAST.isLiteral(node)',
+    "SchemaAST.isLiteral(ast) && typeof ast.literal !== 'bigint'",
+    'SchemaAST.isLiteral(ast)',
   ),
   mutation(
     'a Schema-free read is thought to take whatever a list holds',
     '../src/logicalSchema.ts',
-    'return [...node.elements, ...node.rest]',
-    'return []',
+    'kept(concat(ast.elements, ast.rest))',
+    'kept(NONE)',
   ),
 ]

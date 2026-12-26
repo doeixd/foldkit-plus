@@ -85,10 +85,10 @@ const pathKeyWithin = ({ segments, bound }: PathNode, scope: ReadonlyArray<Binde
 /** A path keeps only its own arm of the key reader, even when compared to a wrapped path. */
 export const pathKey = (node: PathNode): string => rootKey(node, pathKeyWithin)
 
-// Even explicit storage throughout differs from omitted forms. Only the
-// latter takes the Schema-free conversion of a whole value at the leaf.
+// Two reads of one place in the same forms may still give different values:
+// the plan's terminal says whether the last one is converted.
 const pathTermWithin = (node: PathNode, scope: ReadonlyArray<Binder>): string =>
-  `${pathKeyWithin(node, scope)}@${JSON.stringify(node.forms ?? null)}`
+  `${pathKeyWithin(node, scope)}@${JSON.stringify(node.forms)}`
 
 export const pathTermKey = (node: PathNode): string => rootKey(node, pathTermWithin, terms)
 

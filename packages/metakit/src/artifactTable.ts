@@ -3,6 +3,7 @@
  * each distinct encoding once, every entry after its children, each with its
  * hash. An artifact, a bundle and every definition hash are read off it.
  */
+import { wireForms } from './wireRead.js'
 import { Effect, Match, Option } from 'effect'
 import { entryHash, entryKey, literalSize } from './artifactEntry.js'
 import { resolveLimits } from './artifactLimits.js'
@@ -251,7 +252,7 @@ export const tableWith = (
                 segments: [...segments],
                 ...(distance === undefined ? {} : { bound: distance }),
                 read,
-                ...(path.forms === undefined ? {} : { forms: [...path.forms] }),
+                ...wireForms(path.forms),
               } satisfies ArtifactEntry
             }),
           Call: ({ op, args }) =>

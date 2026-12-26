@@ -2,6 +2,7 @@
 import { Match, Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { mayHold } from './mayHold.js'
+import { resultOf } from './logicalSchema.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { isLengthCheck } from './passes/shapeSchema.js'
@@ -70,7 +71,7 @@ export const withReads = (
     Lit: () => node,
     Path: path => {
       const ast = readOf(path)
-      return Option.isNone(ast) ? node : Node.Path({ ...path, ast })
+      return Option.isNone(ast) ? node : Node.Path({ ...path, ast: resultOf(path.forms, ast) })
     },
     Call: call => Node.Call({ ...call, args: call.args.map(under) }),
     If: ({ cond, then: t, otherwise }) =>

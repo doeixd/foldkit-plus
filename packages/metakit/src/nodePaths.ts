@@ -1,8 +1,9 @@
 /** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
+import { sameRead, type ReadPlan } from './readPlan.js'
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
-import { freeze, isPlainObject, sameItems } from './platform.js'
+import { isPlainObject } from './platform.js'
 import {
   Opaque,
   Path,
@@ -13,7 +14,7 @@ import {
   type PathNode,
 } from './nodeTree.js'
 import { labelled, mapNodes } from './nodeWalks.js'
-import { formsJoined, keepOuter, placedForms, SLICE_FORMS } from './readFormsJoin.js'
+import { keepOuter, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 
 /**
  * The printer's view of a node, handed to a `Note` by `Expr.show`: the
@@ -97,32 +98,52 @@ export const prefix = (
   outer: ReadonlyArray<HeldRead>,
 ): Node => rewritePrefix(node, segments, outer)
 
-/** Lift free reads to the place itself, including the row that binds it. */
-export const prefixAt = (node: Node, place: PathNode): Node =>
-  rewritePrefix(node, place.segments, formsAlong(place), place)
+/**
+ * Where a term is put: the path to it, the Schema and root it is declared by, and
+ * `resultOf` of `logicalSchema.ts`, handed in so this module holds no Schema walk.
+ */
+interface Place {
+  readonly node: PathNode
+  readonly ast: PathNode['ast']
+  readonly anchor: PathNode['root']
+  readonly resultOf: (read: ReadPlan, ast: PathNode['ast']) => PathNode['ast']
+}
 
-/** An explicit read keeps its terminal conversion even if every position reads storage. */
+/** Lift free reads to the place itself, including the row that binds it. */
+export const prefixAt = (node: Node, place: Place): Node =>
+  rewritePrefix(node, place.node.segments, formsAlong(place.node), place)
+
 export const placedRead = (
   outer: ReadonlyArray<HeldRead>,
-  { segments, forms }: Pick<PathNode, 'segments' | 'forms'>,
+  path: Pick<PathNode, 'forms'>,
   replaced = 0,
-): { readonly forms?: ReadonlyArray<HeldRead> } =>
-  forms === undefined
-    ? placedForms(outer, formsAlong({ segments }), replaced)
-    : { forms: freeze(formsJoined(outer, forms, replaced)) }
+): { readonly forms: ReadPlan } => placedForms(outer, path.forms, replaced)
 
 const rewritePrefix = (
   node: Node,
   segments: ReadonlyArray<string>,
   outer: ReadonlyArray<HeldRead>,
-  place?: PathNode,
+  place?: Place,
 ): Node => {
-  const bound = place?.bound
+  const bound = place?.node.bound
   return rewriteReads(
     path => {
-      if (place !== undefined && keepOuter(place, path)) return place
       const forms = placedRead(outer, path)
-      if (bound === undefined && segments.length === 0 && sameItems(forms.forms, path.forms))
+      if (place !== undefined && keepOuter(place, path))
+        return sameRead(place.node.forms, forms.forms)
+          ? place.node
+          : Path({
+              ...place.node,
+              ast: place.resultOf(forms.forms, place.ast),
+              root: place.anchor,
+              ...forms,
+            })
+      if (
+        bound === undefined &&
+        segments.length === 0 &&
+        (path.root !== undefined || place?.anchor === undefined) &&
+        sameRead(forms.forms, path.forms)
+      )
         return path
       const joined = [...segments, ...path.segments]
       if (bound !== undefined) return Path({ segments: joined, ast: path.ast, bound, ...forms })
@@ -130,9 +151,10 @@ const rewritePrefix = (
         segments: joined,
         ast: path.ast,
         ...forms,
-        ...(path.root === undefined
-          ? {}
-          : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
+        root:
+          path.root === undefined
+            ? place?.anchor
+            : { at: [...segments, ...path.root.at], ast: path.root.ast },
       })
     },
     ({ name, gives, reads, run }) => {

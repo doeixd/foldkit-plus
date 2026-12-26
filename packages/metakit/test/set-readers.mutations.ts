@@ -41,8 +41,8 @@ export default [
   edit(
     'a read asks what its value holds',
     'compileSets.ts',
-    'mayBeSet(checkedPlaces(scope, path))',
-    'mayContainSet(checkedPlaces(scope, path))',
+    'mayBeSet(scope.checked ? leaf : [])',
+    'mayContainSet(scope.checked ? leaf : [])',
   ),
   edit(
     'a struct is taken to hold only what it declares',

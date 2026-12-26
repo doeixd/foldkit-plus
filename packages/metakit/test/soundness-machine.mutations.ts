@@ -92,8 +92,8 @@ export default [
   mutation(
     'H2: declaresSet fails to detect setListOf declarations',
     'passes/heldAsts.ts',
-    `    if (Option.isSome(setListOf(ast))) return true`,
-    `    if (Option.isSome(setListOf(ast))) return false`,
+    `ast => Option.isSome(setListOf(ast))`,
+    `() => false`,
     SET_REFUSED_BY_PLAN,
   ),
 

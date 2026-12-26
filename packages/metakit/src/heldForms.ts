@@ -14,6 +14,7 @@ import {
 } from './effectValue.js'
 import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { representationId } from './heldKind.js'
 import * as Node from './node.js'
 import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 
@@ -114,12 +115,6 @@ const declaredDecimalScale = (
   return scaleFromNode(target)
 }
 
-const representationId = (ast: SchemaAST.Declaration): Option.Option<string> =>
-  Predicate.isObject(ast.annotations?.representation) &&
-  typeof ast.annotations.representation['id'] === 'string'
-    ? Option.some(ast.annotations.representation['id'])
-    : Option.none()
-
 /**
  * Look up the kernel held form for `ast`, or `Option.none()` when `ast` is an
  * ordinary scalar, struct, tuple, array, or union with no special host wrapper.
@@ -143,8 +138,7 @@ export const heldFormOf = (ast: SchemaAST.AST): Option.Option<HeldForm> => {
   }
   if (!SchemaAST.isDeclaration(current)) return Option.none()
   const id = representationId(current)
-  if (Option.isNone(id)) return Option.none()
-  switch (id.value) {
+  switch (id) {
     case 'effect/schema/DateTimeUtc':
       return Option.some(HeldForm.Timestamp({ kind: 'DateTimeUtc' }))
     case 'effect/schema/Date':

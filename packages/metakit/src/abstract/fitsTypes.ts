@@ -1,5 +1,6 @@
 /** Type-compatibility and source-field helpers for `AbstractState.fits`. */
 import { Option, SchemaAST } from 'effect'
+import { resultOf } from '../logicalSchema.js'
 import * as Node from '../node.js'
 import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
 import { divOp, remOp } from '../ops/divRem.js'
@@ -72,7 +73,7 @@ export const sourceFieldOf = (state: AbstractState, value: Node.Node): Option.Op
     const parent = state.fields.get(pathKey(value.segments.slice(0, i)))
     if (parent === undefined) continue
     const found = variantFieldAst(parent.ast, value.segments.slice(i))
-    if (Option.isNone(found)) return Option.none()
+    if (Option.isNone(found) || Option.isNone(resultOf(value.forms, found))) return Option.none()
     const local = new Map<string, FieldInfo>()
     collectFields(found.value, value.segments, local, true, true)
     return Option.fromUndefinedOr(local.get(pathKey(value.segments)))

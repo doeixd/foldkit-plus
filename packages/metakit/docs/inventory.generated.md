@@ -1616,6 +1616,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `push` | const |
 | `put` | const |
 | `read` | const |
+| `readLogical` | const |
 | `readTerm` | const |
 | `reads` | const |
 | `record` | const |
@@ -1861,6 +1862,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PathNode` | interface |
 | `PathRoot` | interface |
 | `RESERVED_PREFIXES` | const |
+| `ReadPlan` | interface |
 | `Refusal` | class |
 | `RelationRef` | interface |
 | `Rewrite` | type |

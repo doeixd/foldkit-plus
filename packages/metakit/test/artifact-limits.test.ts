@@ -209,7 +209,13 @@ it('bounds path segments independently of expression depth and node count', asyn
   )
   const forms = [...segments, 'end'].map((): Node.HeldRead => 'exact')
   const raw = wire({ _tag: 'Path', segments, read: intRead, forms })
-  const expr = wrap(Node.Path({ segments, ast: Option.some(Schema.Int.ast), forms }))
+  const expr = wrap(
+    Node.Path({
+      segments,
+      ast: Option.some(Schema.Int.ast),
+      forms: { positions: forms, terminal: 'declared' },
+    }),
+  )
   const limits = { maxNodes: 1, maxDepth: 100 }
   const decodeOptions = { schema: root, result: Schema.Int, limits }
   expect(await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))).toEqual(raw)

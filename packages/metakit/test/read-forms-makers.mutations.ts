@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: 'freeze(formsEnding(segments, formOf(ast.value)))',
-        replace: "freeze(formsEnding(segments, 'storage'))",
+        find: "formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value))",
+        replace: "formsEnding(segments, 'storage')",
       },
     ],
     tests: makers,
@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: "Option.isNone(ast) ? 'storage' : formOf(ast.value)",
-        replace: "(void ast, 'storage')",
+        find: 'placedForms(outer, readForms(segments, ast).forms)',
+        replace: 'placedForms(outer, readForms(segments, Option.none()).forms)',
       },
     ],
     tests: makers,
@@ -35,9 +35,9 @@ export default [
     edits: [
       {
         file: '../src/readFormsJoin.ts',
-        find: '  const forms = formsJoined(outer, inner, replaced)\n',
+        find: 'formsJoined(outer, inner.positions, replaced)',
         replace:
-          "  if (inner.every(form => form === 'storage')) return {}\n  const forms = formsJoined(outer, inner, replaced)\n",
+          "formsJoined(inner.positions.every(form => form === 'storage') ? outer.map(() => 'storage') : outer, inner.positions, replaced)",
       },
     ],
     tests: makers,
@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: '../src/readFormsJoin.ts',
-        find: 'inner, replaced)',
-        replace: 'inner, 0 * replaced)',
+        find: 'inner.positions, replaced)',
+        replace: 'inner.positions, 0 * replaced)',
       },
     ],
     tests: ['packages/metakit/test/artifact-claims.test.ts'],

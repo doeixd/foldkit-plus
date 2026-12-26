@@ -1,4 +1,5 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
+import { hasDeclaredPosition } from './wireRead.js'
 import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
 import { HELD_READS } from './heldRead.js'
@@ -253,8 +254,22 @@ export const ArtifactEntry = Schema.Union([
     /** For a read of a fold's element: the folds between this read and that fold. */
     bound: Schema.optionalKey(Distance),
     read: PortableLiteral,
-    /** How each position is read (`Node.PathNode.forms`), one more than the segments; absent, every position is storage. */
-    forms: Schema.optionalKey(Schema.Array(Schema.Literals(HELD_READS))),
+    /** Omission means logical storage throughout. Explicit arrays are declared. A logical read below a declaration carries both parts. */
+    forms: Schema.optionalKey(
+      Schema.Union([
+        Schema.Array(Schema.Literals(HELD_READS)),
+        Schema.Struct({
+          positions: Schema.Array(Schema.Literals(HELD_READS)).check(
+            Schema.makeFilter(positions =>
+              hasDeclaredPosition(positions)
+                ? undefined
+                : 'A logical read of storage throughout omits its forms',
+            ),
+          ),
+          terminal: Schema.Literal('logical'),
+        }),
+      ]),
+    ),
   }),
   Schema.TaggedStruct('Call', {
     op: PortableOpRef,

@@ -46,7 +46,7 @@ export default [
     edits: [
       {
         file: '../src/compileNode.ts',
-        find: "const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms, offset + position)",
+        find: "const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms.positions, offset + position)",
         replace: "const form: Node.HeldRead = 'exact'",
       },
     ],

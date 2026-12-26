@@ -3,6 +3,7 @@
  * rebinding for scoped `Relation.*` folds. Pure value module with zero policy
  * or reader imports.
  */
+import { withoutSlice } from './readPlan.js'
 import { Match, Option } from 'effect'
 import type { Types } from 'effect'
 import { handedAsHeld } from './handedOver.js'
@@ -85,7 +86,7 @@ const rebindReadRule = (readRule: Node.Node, binder: Node.Binder): Node.Node =>
             ast: path.ast,
             bound: binder,
             // The element stands where `row` stood; its positions keep their forms.
-            ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+            forms: withoutSlice(path.forms),
           })
         : path,
     ({ name, gives, reads, run }) =>

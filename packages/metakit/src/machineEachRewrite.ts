@@ -3,6 +3,7 @@
  * child's `state` becomes a read of the one row a fold binds, and its reads
  * of `input` follow where the placed input keeps the child's own.
  */
+import { withoutSlice } from './readPlan.js'
 import { Option, type Schema } from 'effect'
 import { handedAsHeld } from './handedOver.js'
 import { childInputNodeOf, childInputOf, placedRead, stripKey } from './machineEachInput.js'
@@ -50,7 +51,7 @@ export const stateToEach = (
                 ast: path.ast,
                 bound: binder,
                 // The element stands where `state` stood; its positions keep their forms.
-                ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+                forms: withoutSlice(path.forms),
               })
             : path.segments[0] === 'input'
               ? nested

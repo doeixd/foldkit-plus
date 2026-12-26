@@ -68,9 +68,10 @@ describe('the read forms of a path node built by hand (#896)', () => {
     expect(readForms(segments, ast).forms).toEqual(Path.make(segments, ast).node.forms)
   })
 
-  it('readForms with no Schema carries none, which reads as storage', () => {
-    expect(readForms(['a'], Option.none())).toEqual({})
-    expect(Path.make(['a']).node.forms).toBeUndefined()
+  it('readForms with no Schema reads storage through a logical terminal', () => {
+    const forms = { positions: ['storage', 'storage'], terminal: 'logical' }
+    expect(readForms(['a'], Option.none())).toEqual({ forms })
+    expect(Path.make(['a']).node.forms).toEqual(forms)
   })
 
   it.each(ends)('joinedReadForms under %s is what Path.compose writes', (_, schema) => {
@@ -104,10 +105,10 @@ describe('the read forms of a path node built by hand (#896)', () => {
     const to = Path.from(Outer).child
     // The term says nothing of how `a` is read, and the place says how `child` is.
     expect(readAt(Expr.lift(to, Eq.is(Path.of<typeof Child.Type>().a, 5)).node, 'child.a')).toEqual(
-      [['exact', 'exact', 'storage']],
+      [{ positions: ['exact', 'exact', 'storage'], terminal: 'logical' }],
     )
     expect(readAt(Transition.lift(to, step).when.node, 'state.child.a')).toEqual([
-      ['storage', 'exact', 'exact', 'storage'],
+      { positions: ['storage', 'exact', 'exact', 'storage'], terminal: 'logical' },
     ])
   })
 })

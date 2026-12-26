@@ -8,6 +8,7 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Num, Transition } from '@doeixd/metakit'
+import { fromWire } from '../src/wireRead.js'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
@@ -105,7 +106,7 @@ describe('a definition the build wrote', () => {
     const written = await run(Artifact.encodeLoadable(Add, { profile }))
     const nodes = written.bundle.nodes.map(entry =>
       entry._tag === 'Path' && entry.segments.join('.') === 'state.count'
-        ? { ...entry, forms: change(entry.forms ?? []) }
+        ? { ...entry, forms: change(fromWire(entry.forms, entry.segments.length).positions) }
         : entry,
     )
     expect(nodes).not.toEqual(written.bundle.nodes)

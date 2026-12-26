@@ -69,9 +69,9 @@ export default [
   ),
   one(
     'a module walks a prototype chain itself',
-    'logicalDomain.ts',
-    "  const toArray = heldBy(found(value, 'toArray', shape.descriptor))\n",
-    "  let toArray: unknown\n  for (let at: object | null = value; at !== null; at = protoOf(at)) {\n    const own = descriptorOf(at, 'toArray')\n    if (own !== undefined) {\n      toArray = heldBy(own)\n      break\n    }\n  }\n",
+    'logicalWalk.ts',
+    "if (time && heldBy(found(value, '_tag', shape.descriptor))",
+    "let tag:unknown; for (let at: object | null = value; at !== null; at = protoOf(at)) { const own = Object.getOwnPropertyDescriptor(at, '_tag'); if (own !== undefined) { tag=heldBy(own); break } }\n    if (time && tag",
   ),
   one(
     'a node written by hand is taken as a record',

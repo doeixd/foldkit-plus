@@ -27,6 +27,7 @@ import {
   Transition,
 } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
+import { fromWire } from '../src/wireRead.js'
 import { coreOps } from '../src/build.js'
 import { HELD_READS } from '../src/heldRead.js'
 import * as Keyed from '../src/keyed.js'
@@ -386,10 +387,11 @@ describe('an honest artifact is read back, and only an honest one', () => {
       same(read)
       for (const [index, entry] of wire.nodes.entries()) {
         if (entry._tag !== 'Path') continue
-        for (const [position, own] of (entry.forms ?? []).entries())
+        const { positions } = fromWire(entry.forms, entry.segments.length)
+        for (const [position, own] of (entry.forms === undefined ? [] : positions).entries())
           for (const form of HELD_READS) {
             if (form === own) continue
-            const forms = entry.forms!.map((each, p) => (p === position ? form : each))
+            const forms = positions.map((each, p) => (p === position ? form : each))
             const nodes = wire.nodes.map((each, i) => (i === index ? { ...entry, forms } : each))
             const changed = await attempt(decode(viaJson({ ...wire, nodes })))
             const where = `${Path.format(entry.segments)} position ${position}: ${own} as ${form}`

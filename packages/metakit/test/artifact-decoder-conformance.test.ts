@@ -23,6 +23,7 @@
  * `pnpm mutate packages/metakit/test/artifact-decoder-conformance.mutations.ts`.
  */
 import { Effect, Result, Schema } from 'effect'
+import { fromWire } from '../src/wireRead.js'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -82,7 +83,7 @@ const tampersOf = (wire: Artifact.PortableArtifact): ReadonlyArray<Tamper> => {
   )
   return paths.flatMap(([entry, at]): ReadonlyArray<Tamper> => {
     const path = entry.segments.join('.')
-    const honest = entry.forms
+    const honest = entry.forms && fromWire(entry.forms, entry.segments.length).positions
     const formTampers: ReadonlyArray<Tamper> =
       honest === undefined
         ? []

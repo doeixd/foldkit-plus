@@ -125,7 +125,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
       Node.Path({
         segments: ['x'],
         ast: Option.none(),
-        forms: ['storage', 'storage'],
+        forms: { positions: ['storage', 'storage'], terminal: 'declared' },
       }),
     )
     expect(Expr.eval(free, env)).toEqual({ v: 1 })

@@ -164,7 +164,10 @@ describe("a child's input placed under `input` holds an Option", () => {
     })
     expect(reads).not.toEqual([])
     for (const { forms } of reads) {
-      expect(forms).toEqual(['storage', 'exact', 'exact', 'option'])
+      expect(forms).toEqual({
+        positions: ['storage', 'exact', 'exact', 'option'],
+        terminal: 'declared',
+      })
       expect(Node.$is('Path')(own) ? own.forms : undefined).toEqual(forms)
     }
   })

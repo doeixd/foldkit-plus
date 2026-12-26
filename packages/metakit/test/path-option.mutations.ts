@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: `          rawAst: Option.getOrUndefined(rawAstOf(inner)),
-          option: holdsOption(inner),`,
+        find: `          rawAst: Option.getOrUndefined(rawAstOf(end)),
+          option: holdsOption(end),`,
         replace: `          option: false,`,
       },
       {

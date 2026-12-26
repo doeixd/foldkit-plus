@@ -40,6 +40,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../../src/abstract/domain.js'
+import { EITHER_OPTION } from '../../src/logicalWalk.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { optionInner, root } from '../../src/path.js'
 import {
@@ -108,12 +109,17 @@ const reasons: ReadonlyArray<Node.Refusal['reason']> = [
 ]
 
 /** A compiled term's answer as evaluation gives it: the value, or its refusal as a `Node.Refusal`; a reason evaluation has no name for agrees with nothing. */
-const fromCompiled = (outcome: ReturnType<Compile.Evaluation<unknown, unknown>>): unknown => {
-  if (outcome.ok) return outcome.value
+const fromCompiled = (outcome: ReturnType<Compile.Evaluation<unknown, unknown>>): Answer => {
+  if (outcome.ok) return value(outcome.value)
+  // Counted as declined, not skipped: evaluation answers here (`semantics.md`, where a page may decline).
+  if (outcome.refusal.detail.includes(EITHER_OPTION))
+    return { kind: 'declined', why: outcome.refusal.detail }
   const reason = reasons.find(each => each === outcome.refusal.reason)
-  return reason === undefined
-    ? `an unnamed refusal: ${outcome.refusal.reason}`
-    : new Node.Refusal({ reason, at: outcome.refusal.at, detail: outcome.refusal.detail })
+  return value(
+    reason === undefined
+      ? `an unnamed refusal: ${outcome.refusal.reason}`
+      : new Node.Refusal({ reason, at: outcome.refusal.at, detail: outcome.refusal.detail }),
+  )
 }
 
 /**
@@ -371,7 +377,7 @@ const askSql = async (
       ids,
     )
     for (const { id, env } of rows) {
-      const want = reference(each.node, env)
+      const want = reference(each.written ?? each.node, env)
       // A record or a list is no value a scalar column gives back.
       if (!Node.isRefusal(want) && typeof want === 'object' && want !== null) continue
       const got = values.get(id) ?? Result.fail('no answer')
@@ -403,7 +409,7 @@ const askSql = async (
     ids,
   )
   for (const { id, env } of rows) {
-    const want = reference(each.node, env)
+    const want = reference(each.written ?? each.node, env)
     const got = kept.get(id) ?? Result.fail('no answer')
     const holds = Result.isSuccess(got) && got.success.length > 0
     // A refused or null predicate holds no row; an error stands for a refusal only.
@@ -514,7 +520,7 @@ const askEvaluators = async (
 
   for (const env of envs) {
     result.runs++
-    const want = reference(each.node, env)
+    const want = reference(each.written ?? each.node, env)
     const inside = inDomain(env)
     if (!inside && !(Node.isRefusal(want) && want.at === 'path')) {
       result.excluded++
@@ -535,7 +541,7 @@ const askEvaluators = async (
         'Compile.expr',
         env,
         Node.isRefusal(want) ? want : toHeldOptions(want),
-        answered(() => value(fromCompiled(compiled.success(toHeldOptions(env))))),
+        answered(() => fromCompiled(compiled.success(toHeldOptions(env)))),
       )
     else if (Result.isSuccess(compiled)) bump(result.declines, 'Compile.expr')
 

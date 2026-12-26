@@ -3,6 +3,7 @@
  * paths joins none. `pathSchema.ts`'s makers run while a step builds paths, so
  * what they call here reads by index and calls no built-in.
  */
+import type { ReadPlan } from './readPlan.js'
 import { Option } from 'effect'
 import type { HeldRead, PathNode } from './nodeTree.js'
 import { freeze } from './platform.js'
@@ -45,19 +46,14 @@ export const formsJoined = (
   return out
 }
 
-/**
- * The forms of a path read as `inner` says (`Node.formsAlong`) from the place
- * `outer` reaches, where its first `replaced` segments stood: none where every
- * position is storage, which is how a path with no forms is read. One that
- * carries none still takes what `outer` says of the way to it.
- */
+/** Only the suffix consumes the final value, even when it adds no segments. */
 export const placedForms = (
   outer: ReadonlyArray<HeldRead>,
-  inner: ReadonlyArray<HeldRead>,
+  inner: ReadPlan,
   replaced = 0,
-): { readonly forms?: ReadonlyArray<HeldRead> } => {
-  const forms = formsJoined(outer, inner, replaced)
-  for (let at = 0; at < forms.length; at++)
-    if (forms[at] !== 'storage') return { forms: freeze(forms) }
-  return {}
-}
+): { readonly forms: ReadPlan } => ({
+  forms: freeze({
+    positions: freeze(formsJoined(outer, inner.positions, replaced)),
+    terminal: inner.terminal,
+  }),
+})

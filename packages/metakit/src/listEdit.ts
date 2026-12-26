@@ -1,3 +1,4 @@
+import { sameRead } from './readPlan.js'
 import type * as Node from './node.js'
 import { isForeign } from './nodeOps.js'
 import { every, sameItems } from './platform.js'
@@ -21,7 +22,7 @@ export const listCall = (node: Node.Node): Node.Call | undefined => {
     (node.then._tag !== 'Path' ||
       node.then.bound !== source.bound ||
       !sameItems(node.then.segments, source.segments) ||
-      !sameItems(node.then.forms, source.forms))
+      !sameRead(node.then.forms, source.forms))
   )
     return undefined
   return call

@@ -547,20 +547,19 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
           ),
           path.segments,
         ]
-  const options: ReadonlyArray<boolean> =
+  const { options, leaf } =
     path.bound === undefined
-      ? scope.read(path.segments, path).options
+      ? scope.read(path.segments, path)
       : (() => {
           const element = scope.elementAsts.get(path.bound)
-          return element === undefined
-            ? Array<boolean>(segments.length + 1).fill(false)
-            : walkAstOptions(refuser(scope, path), element, segments).options
+          if (element === undefined) return { options: [], leaf: [] }
+          return walkAstOptions(refuser(scope, path), element, segments)
         })()
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   // Where no Option is declared, the form the path carries says how evaluation reads the position.
   const offset = path.segments.length - segments.length
   const unwrap = (expr: J.Js, position: number, isOpt: boolean): J.Js => {
-    const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms, offset + position)
+    const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms.positions, offset + position)
     if (scope.reads !== undefined && form !== 'exact') {
       const source =
         position === segments.length
@@ -590,7 +589,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
       ),
     start,
   )
-  return readValue(scope, path, endRead(scope, walked, rows), rows)
+  return readValue(scope, path, endRead(scope, walked, rows), rows, leaf)
 }
 
 /** `node` as an expression of the function `scope` writes. */

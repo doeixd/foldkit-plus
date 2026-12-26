@@ -1,4 +1,7 @@
 /** The seven node kinds, a `Rows` node's folds, and the constructors, which alone make a node. */
+import { keptSchemas } from './keptSchemas.js'
+import { type ReadPlan, storageRead } from './readPlan.js'
+import { READ_PLAN, takeRead } from './readPlanTaken.js'
 import { Data, Option, type SchemaAST } from 'effect'
 import type { CallFrame } from './foreignFrame.js'
 import type { Copying } from './copyWalk.js'
@@ -85,9 +88,9 @@ export type HeldRead = 'option' | 'value' | 'exact' | 'storage'
 /**
  * A read at `segments`, typed by the Schema it was built from: of the
  * environment, or, where `bound` is set, of the element that binder holds.
- * `forms` says how each position is read, the environment first and the
- * value read last (`segments.length + 1` of them); absent, every position is
- * storage. It is part of what the path means, so its key and its hash hold it.
+ * Its plan opens each position, the environment first, then converts the
+ * last value once. `ast` is the Schema of what that gives: none where the plan
+ * ends in the conversion and it changes a value of the place (`resultOf`).
  */
 export interface PathNode extends LabeledNode {
   readonly _tag: 'Path'
@@ -95,12 +98,12 @@ export interface PathNode extends LabeledNode {
   readonly ast: Option.Option<SchemaAST.AST>
   readonly bound?: Binder | undefined
   readonly root?: PathRoot | undefined
-  readonly forms?: ReadonlyArray<HeldRead> | undefined
+  readonly forms: ReadPlan
 }
 
-/** How `path` reads each of its positions: storage throughout where it carries no forms. */
-export const formsAlong = (path: Pick<PathNode, 'segments' | 'forms'>): ReadonlyArray<HeldRead> =>
-  path.forms ?? ['storage', ...path.segments.map((): HeldRead => 'storage')]
+/** The positional projection used when walking on to another place. */
+export const formsAlong = (path: Pick<PathNode, 'forms'>): ReadonlyArray<HeldRead> =>
+  path.forms.positions
 
 /** An operator applied to arguments. */
 export interface Call extends LabeledNode {
@@ -387,23 +390,31 @@ export const scalar = (value: Scalar): Lit => {
   return finished(constructors.Lit({ value }))
 }
 
-const pathParts: Takes<Parts<'Path'>> = {
+type PathParts = Omit<Parts<'Path'>, 'forms'> & { readonly forms?: ReadPlan | undefined }
+const pathParts: Takes<Omit<PathParts, 'forms'>> = {
   segments,
   ast: /* @__PURE__ */ option(ast),
   bound: /* @__PURE__ */ optional(ownBinder),
   root: /* @__PURE__ */ optional((part, at) => freeze(taken({ at: segments, ast }, part, at))),
-  forms: /* @__PURE__ */ optional(
-    /* @__PURE__ */ list(/* @__PURE__ */ oneOf<HeldRead>('option', 'value', 'exact', 'storage')),
-  ),
   label: maybeText,
 }
 
-export const Path = (parts: Parts<'Path'>): PathNode => {
-  const held = taken(pathParts, parts)
-  // The environment's form comes first, so a list of another length reads some position as another's.
-  if (held.forms !== undefined && held.forms.length !== held.segments.length + 1)
-    wrong('forms', 'one form more than it has segments', held.forms)
-  return finished(constructors.Path(held))
+/**
+ * A path. A read that converts carries a Schema only where `resultOf` found
+ * that the conversion changes none of its values: any other would tell every
+ * reader of the term of values the read does not give.
+ */
+export const Path = (parts: PathParts): PathNode => {
+  const held = taken<Omit<PathParts, 'forms'>>(pathParts, parts)
+  const { forms: given } = parts
+  const { length } = held.segments
+  const forms =
+    given === undefined
+      ? storageRead(length, held.ast)
+      : Option.getOrElse(takeRead(given, length + 1), () => wrong('forms', READ_PLAN, given))
+  if (forms.terminal === 'logical' && Option.exists(held.ast, ast => keptSchemas.get(ast) !== true))
+    wrong('ast', 'no Schema of a value the read converts', 'one')
+  return finished(constructors.Path({ ...held, forms }))
 }
 
 const callParts: Takes<Parts<'Call'>> = {

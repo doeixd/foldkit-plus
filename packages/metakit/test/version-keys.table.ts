@@ -570,6 +570,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
+      {
+        version: '53',
+        hash: '794f97dac317134a3cb6c45ee57e83c5dae1767decdca88936456ca4b510f185',
+      },
     ],
   },
   {
@@ -1871,6 +1875,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '63b6138638d0e56ac5eb1c0aeadf4f3b16e78cbc0470b98fa02d6a058828f44c',
         unchanged: 'the step it replays gained an exported function and answers as before',
       },
+      {
+        version: '+prove@30 1',
+        hash: '5144a239dc2859b37c306783191a04af159bfb7110517a4b6fc1e95fd120ef11',
+      },
     ],
   },
   {
@@ -2701,6 +2709,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2f55e9648274d0ac48743c169d6eed5e0c8d0e0513f429c0695a843604277a5e',
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@29 metakit/lowered-structured@4 9',
+        hash: 'f5b806631aea1f472bcad8e601642a8e3156514dcea5a32a2f0246e54c7d475a',
       },
     ],
   },
@@ -3611,6 +3623,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
+      {
+        version: '2,2 2 15',
+        hash: '34f60bc45bcbcad1f4853e177cab95273e4c7b2186f082b2d5ebb937bea410c5',
+      },
     ],
   },
   {
@@ -4139,6 +4155,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7eaa269197faf9f0b6af7549a6123b64ae06ac31226b28d20c06042deb69bd73',
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
+      },
+      {
+        version: '4,4,4 1 3,1 4',
+        hash: 'a2604ee839b38d016308e83e14bef81ce828d279b54ff95dac004185b4ab57ae',
+        unchanged:
+          'the walk for a set inside a place is bounded and passes a set Effect declares by, where it threw: no Schema the pass gave an answer for gets another',
       },
     ],
   },
@@ -4883,6 +4905,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
+      {
+        version: '2',
+        hash: 'fd640b55aa429779f2cd3a5ec9ddbea7746452191ccc66f24c307fb9d9dac223',
+        unchanged:
+          'a path says how it ends in `forms.terminal` where a missing list said it, and the table of held kinds is read from `heldKind.ts`: no check of a write is built from either, so the pass gives what it gave',
+      },
     ],
   },
   {
@@ -5029,6 +5057,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '76f00b870951659e993da6048affef0be52635fa4a90eb99edbcbeeb826c5a40',
         unchanged:
           'Only the record predicate import moved in the artifact schema. JSON arrays already have a distinct wire form. Neither emitted fields nor tags changed.',
+      },
+      {
+        version: '5',
+        hash: '3a7e53c6a12f81157af6c49e4c2b843ef4665cf171b603c452d1ab176e03c2ea',
+        unchanged:
+          'a read that converts under a place with a Schema is written `{ positions, terminal }`, which a reader before this refuses; every form written before reads as it did, and every other term is written as it was',
       },
     ],
   },
@@ -5429,6 +5463,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '31a8721127dc0e39cea69bf2d27ebcb2ec2d414b1df7aec9f2a794beabcb2192',
         unchanged:
           'a fold over related rows is written with the digest of its relation, and one with no digest has no hash: no payload written before held one, so the hash of such a term is a new one and no kept answer is found under it by another term; a term that folds no related rows is hashed as it was',
+      },
+      {
+        version: '4',
+        hash: 'cf3cf773063263c9728156e0d4e3ddaeaad5abda832d0ffa9743e499cd786ec0',
+        unchanged:
+          'only a read that converts under a place with a Schema is written another way, and so gets a hash of its own where it had the hash of the read that does not convert; `read-hashes.test.ts` holds the hash of every other kind of read',
       },
     ],
   },

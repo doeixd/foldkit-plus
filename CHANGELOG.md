@@ -19,6 +19,16 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: a read that carries no Schema gives one answer wherever it is put. **Lifting such a read under a typed place could change the answer of a term, and make two unequal values compare equal.** `Path.of()` opens every `Option` inside what it reads and gives a set as its list; put under a place with a Schema (`Expr.lift`, `Path.compose`, `Transition.lift`) it stopped doing so. What changes:
+  - A lifted read of this kind converts, as it does on its own.
+  - Its hash changes, so an artifact, a proof or a lowering stored for a term that holds one is not found again. Every other read keeps its hash. An artifact written before is read as it was written, without the conversion: encode the term again.
+  - `Path` nodes always carry `forms`, now `{ positions, terminal }` where it was a list or left out. `terminal` is `'logical'` for a read that converts and `'declared'` for one that does not. `Node.Path` with a Schema and no `forms` reads its end as declared; it converted it.
+  - `Node.Path` refuses a converting read that carries a Schema the conversion changes.
+  - A compiled read of this kind is refused as `unsupported`, naming the place, where the page holds a plain `{ _tag: 'Some', value }` and the Schema does not say whether that is an `Option` or a record.
+  - A record holding a set Effect declares (`Schema.ReadonlySet`, `Schema.HashSet`) can be read whole this way, by evaluation and by a page: both give the set's list. A page gave the set.
+  - `Expr.judge` and the checkers say `Unknown` of a whole record read this way, where they could say `True` of a comparison that is false.
+  - SQL refuses by name a null test of a struct no column answers for, where it named a column that does not exist.
+
 - SQL refuses a null written for a required struct inside a record written whole, as `Transition.step` does; where every column of the struct takes a null, `Sql.toUpdate` wrote the row. `Sql.migrationUpdate` and `Sql.migrationSelect` leave out such a row, and `Sql.migrationPreflight` lists it. A migration that writes a literal to a required column runs on Postgres. Rebuild cached statements for SQL lowering 14.
 - SQL refuses `Opt.isNone` and `Opt.isSome` of a path that carries no Schema, such as `Path.make(['row', 'a'])`: where `a` is a struct the statement named a column the table does not have (#896). Make the path from the Schema, with `Path.forEnv` or `Path.forSchema`. Rebuild cached statements for SQL lowering 13.
 - `foldkit-remote-server`: a writer's words reach the caller only where what they rest on is known. **An `Invalid` from a writer of your own was sent whole when it named a rule the write is not judged by, or neither a rule nor a path.** It is now `The row would be invalid`. To have your message sent, name the fields it rests on as the path: `RemoteServer.invalid('Stock is short', Option.none(), ['quantity'])`.

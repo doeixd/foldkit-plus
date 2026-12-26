@@ -3,6 +3,7 @@
  * bounded `WireValue` codecs for portable expression and transition bundles,
  * backed by a sealed `targetTable` support matrix and wired to `hostedLaw`.
  */
+import { fromWire } from './wireRead.js'
 import { Context, Effect, Layer, Match, Option, Result, type Schema } from 'effect'
 import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import type { ArtifactDecodeError, ArtifactEntry, ArtifactLimitError } from './artifactSchema.js'
@@ -204,7 +205,13 @@ const rebuildNodes = (
         Path: ({ segments, bound, forms }) =>
           bound !== undefined
             ? failReason('unsupported-program', `node ${i} reads a fold element`)
-            : Effect.succeed(Node.Path({ segments, ast: Option.none(), ...(forms && { forms }) })),
+            : Effect.succeed(
+                Node.Path({
+                  segments,
+                  ast: Option.none(),
+                  forms: fromWire(forms, segments.length),
+                }),
+              ),
         Call: ({ op, args }) =>
           Match.valueTags(op, {
             Foreign: ({ id, version }) =>

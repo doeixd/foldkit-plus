@@ -181,13 +181,8 @@ export const makeSnapshotExpr = (
             ast,
             ...(bound !== undefined ? { bound: bound as Node.Binder } : {}),
             ...(root !== undefined ? { root: root as Node.PathNode['root'] } : {}),
-            ...(forms !== undefined
-              ? {
-                  forms: Object.freeze(
-                    copyArrayOnce(forms, 'Path.forms'),
-                  ) as ReadonlyArray<Node.HeldRead>,
-                }
-              : {}),
+            // cast: `Node.Path` takes it part by part, and refuses what is no plan of these segments.
+            forms: forms as Node.ReadPlan | undefined,
             ...readLabel(raw),
           })
         },

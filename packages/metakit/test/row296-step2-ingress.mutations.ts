@@ -20,6 +20,7 @@ const edit = (
   tests,
 })
 
+const walk = '../src/logicalWalk.ts'
 const logical = '../src/logicalDomain.ts'
 const literal = '../src/literalValue.ts'
 const evalFile = '../src/ops/eval.ts'
@@ -29,98 +30,98 @@ const strFile = '../src/ops/str.ts'
 export default [
   edit(
     'logicalDomain: skips lone-surrogate replacement on strings',
-    logical,
-    "    case 'string':\n      return wellFormed(value)",
-    "    case 'string':\n      return value",
+    walk,
+    "    case 'string':\n        return wellFormed(value)",
+    "    case 'string':\n        return value",
   ),
   edit(
     'logicalDomain: silently overwrites colliding well-formed record keys',
-    logical,
+    walk,
     '    if (hasOwn(out, name)) {',
     '    if (false && hasOwn(out, name)) {',
   ),
   edit(
     'logicalDomain: accepts non-enumerable own record property',
-    logical,
+    walk,
     'descriptor === undefined || !descriptor.enumerable',
     'descriptor === undefined || (list && !descriptor.enumerable)',
   ),
   edit(
     'logicalDomain: accepts symbol-keyed own record property',
-    logical,
+    walk,
     '(list || !isRelationSlot(key))',
     'list',
   ),
   edit(
     'logicalDomain: accepts non-enumerable own array element',
-    logical,
+    walk,
     'descriptor === undefined || !descriptor.enumerable',
     'descriptor === undefined || (!list && !descriptor.enumerable)',
   ),
   edit(
     'logicalDomain: fails to unwrap genuine Effect Option',
-    logical,
-    '  const option = effectOption(value, shape)',
-    '  const option = undefined',
+    walk,
+    'effectOption(value, shape) ??',
+    'undefined ??',
   ),
   edit(
     'logicalDomain: fails to canonicalize JS Set',
-    logical,
+    walk,
     '  if (proto === setProto) {',
     '  if (false && proto === setProto) {',
   ),
   edit(
     'logicalDomain: accepts DateTime.Zoned',
-    logical,
+    walk,
     '  if (time && heldBy(',
     '  if (false && heldBy(',
   ),
   edit(
     'logicalDomain: accepts arbitrary class instances',
-    logical,
-    '  return unsupported(\n    at,\n    `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,\n  )',
+    walk,
+    '  return unsupported(\n      at,\n      `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,\n    )',
     '  return value',
   ),
   edit(
     'logicalDomain: accepts sparse arrays',
-    logical,
+    walk,
     '    if (shape.descriptor(value, index) === undefined) {',
     '    if (false && shape.descriptor(value, index) === undefined) {',
   ),
   edit(
     'logicalDomain: accepts extra own properties on arrays',
-    logical,
+    walk,
     "    if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
     "    if (false && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
   ),
   edit(
     'logicalDomain: accepts non-finite numbers',
-    logical,
+    walk,
     '      if (!isFiniteNumber(value)) {',
     '      if (false && !isFiniteNumber(value)) {',
   ),
   edit(
     'logicalDomain: reads a value that holds itself for ever',
-    logical,
+    walk,
     "  if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')\n",
     '',
   ),
   edit(
     'logicalDomain: calls one value held twice a cycle',
-    logical,
+    walk,
     '    ancestors.delete(value)\n',
     '    void ancestors\n',
   ),
   edit(
     'logicalDomain: reads an accessor of a record',
-    logical,
+    walk,
     "    if (!hasOwn(descriptor, 'value')) return accessor(at)\n",
     '',
   ),
   edit(
     'logicalDomain: keeps a held list whose rows changed',
-    logical,
-    '  if (next === rows) return value\n',
+    walk,
+    '  return next === rows ? value : termRebuild(value, next)\n',
     '  return value\n',
   ),
   edit(
@@ -162,7 +163,7 @@ export default [
   edit(
     'ops/eval: Schema-free Path skips logical ingress',
     evalFile,
-    'if (forms === undefined)',
+    "if (forms === undefined || forms.terminal === 'logical')",
     'if (false)',
   ),
   edit(

@@ -71,7 +71,12 @@ it('refuses a literal containing a partial list at construction', () => {
 
 it('refuses partial leaves and positions even without a lazy walk', () => {
   for (const segments of [['lines'], ['lines', '0', 'id']]) {
-    expect(readSegments({ lines: partial }, segments, undefined, [])).toMatchObject({
+    expect(
+      readSegments({ lines: partial }, segments, undefined, {
+        positions: [],
+        terminal: 'declared',
+      }),
+    ).toMatchObject({
       reason: 'unsupported',
     })
   }

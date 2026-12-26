@@ -8,8 +8,8 @@ export default [
   change(
     'read the fold source eagerly',
     'compileSets.ts',
-    'if (rows) return J.invoke',
-    'if (false) return J.invoke',
+    'J.invoke(rows || scalar ?',
+    'J.invoke(scalar ?',
   ),
   change('skip the found row read', 'compileRows.ts', ": id === 'find'", ': false'),
   change(

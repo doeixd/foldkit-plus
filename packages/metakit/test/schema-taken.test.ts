@@ -603,7 +603,10 @@ describe('each part given is read once', () => {
   it('and by Transition.lift each form of the path', () => {
     const reads = new Map<string, number>()
     const { row } = Path.from(Schema.Struct({ row: Row }))
-    const node = { ...row.node, forms: watched(['storage', 'storage'], 'form', reads) }
+    const node = {
+      ...row.node,
+      forms: { positions: watched(['storage', 'storage'], 'form', reads), terminal: 'declared' },
+    }
     const given = new Proxy(row, {
       get: (of, key) => (key === 'node' ? node : Reflect.get(of, key)),
     })
