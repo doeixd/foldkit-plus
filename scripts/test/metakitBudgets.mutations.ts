@@ -92,12 +92,14 @@ export default [
     tests,
   },
   {
-    name: 'the path ceiling in Rolldown is lowered below its reading',
+    // Not a ceiling's own number: each is set anew before a push.
+    name: 'each use keeps one byte more than its ceiling',
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: 'ceilings: { rolldown: 21_064,',
-        replace: 'ceilings: { rolldown: 21_063,',
+        find: 'withinCeiling(`${name} in ${bundler}`, kept.bytes, use.ceilings[bundler])',
+        replace:
+          'withinCeiling(`${name} in ${bundler}`, use.ceilings[bundler] + 1, use.ceilings[bundler])',
       },
     ],
     tests,
