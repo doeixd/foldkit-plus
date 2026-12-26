@@ -165,7 +165,7 @@ const ceilings: Record<string, number> = {
   // 965 (1.6%) over the last ceiling, 2,792 (4.8%) over f0ab3a706's.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7869, checkSame +4317.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
-  './aggregates/sql': 80_800,
+  './aggregates/sql': 80_793,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -404,7 +404,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); lowered SQL is a rope (`32050f20d`) and the SQL doors take every build (`03c011a9a`, `6ce72cb85`); measured 65,107 (62,952 at ee2e1b334), plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes checkSame +4317, literalValue +2166.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
-  './graph/readiness': 89_374,
+  './graph/readiness': 89_430,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -452,7 +452,7 @@ const ceilings: Record<string, number> = {
   // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
   // 6,473 on 2026-12-12, plus 2%: as `./operation/sql`, the one LowerUnsupportedError (compile-passes item F).
   // 2026-12-14: `targetTable` combinator (`a476193cd`) and `RowsSql.toSql` soundness fixes (`f51674fcd`); measured 7,177, plus 2%.
-  './language/sql': 7_041,
+  './language/sql': 7_040,
   // 5,804 bytes measured on 2026-11-29.
   './store': 5_823,
   // 17,959 bytes measured on 2026-11-29. Effect 4.2: 18,771.
@@ -575,7 +575,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,340 rendered) in place of `Schema.is` (see `./path`); measured 109,749 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7869, checkSame +4329.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
-  './sql': 136_742,
+  './sql': 136_752,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -597,10 +597,10 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,340 rendered) in place of `Schema.is` (see `./path`); measured 127,219 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7883, checkSame +4331.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
-  './sql/stored': 157_062,
+  './sql/stored': 157_061,
   // First published writer entry, measured with the adapter outside MetaKit.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
-  './sql/writer': 129_448,
+  './sql/writer': 129_516,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -670,7 +670,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); lowered SQL is a rope (`32050f20d`) and the SQL doors take every build (`03c011a9a`, `6ce72cb85`); variance records (`6de3abab6`); measured 259,794 (257,279 at ee2e1b334), plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,352 rendered) in place of `Schema.is` (see `./path`); measured 261,357 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8959, sqlRenderer +7893.
-  './conformance': 314_495,
+  './conformance': 314_318,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).
