@@ -33,11 +33,13 @@ const write = Transition.make({
   apply: ({ state, input }) => [Transition.set(state.p, input.p), Transition.set(state.id, lone)],
 })
 
-/** Every text among a statement's parameters, those of a list bound as JSON or as an array included. */
+/** Every text among a statement's parameters, those of a list bound as JSON, as an array or as the text of one included. */
 const textsOf = (params: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
   params
     .flatMap(param =>
-      typeof param === 'string' && param.startsWith('[') ? JSON.parse(param) : param,
+      typeof param === 'string' && /^[[{]/.test(param)
+        ? JSON.parse(`[${param.slice(1, -1)}]`)
+        : param,
     )
     .filter(text => typeof text === 'string')
 

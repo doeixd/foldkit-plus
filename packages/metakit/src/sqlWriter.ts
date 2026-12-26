@@ -20,6 +20,7 @@ import { columnRead, type SqlColumnType } from './sqlColumns.js'
 import { pipelinesOf, type SharedOptions, type SqlForm } from './sqlPipeline.js'
 import { unsupported, unsupportedError, type SqlDialect } from './sqlPieces.js'
 import { rowsOfSchema } from './sqlPresence.js'
+import type { ParameterOptions } from './sqlBinding.js'
 import { quoteIdentFor, snapshotRelations } from './sqlRender.js'
 import {
   rendering,
@@ -86,7 +87,7 @@ export interface SqlWriter<Table, Key, Ref, Out, Update> {
 }
 
 /** As `Sql.toWhere`'s options, each relation given by the library's own table and columns. */
-export interface StatementOptions<Table, Key> extends ClaimOptions {
+export interface StatementOptions<Table, Key> extends ClaimOptions, ParameterOptions {
   /** Default `postgres`. */
   readonly dialect?: SqlDialect
   /** Default `row`; `Path.root()` reads every path as a column. */
@@ -100,7 +101,8 @@ export interface StatementOptions<Table, Key> extends ClaimOptions {
 }
 
 export type UpdateOptions = Pick<StatementOptions<never, never>, 'dialect' | 'foreign' | 'front'> &
-  ClaimOptions
+  ClaimOptions &
+  ParameterOptions
 
 export interface SqlStatements<Table, Key, Out, Update> {
   /** A Schema's rules as one expression for a `CHECK`; fails on any it cannot state. */
@@ -202,6 +204,7 @@ export const make = <Table, Key, Ref, Out, Update>(
         table: options.table,
         foreign: options.foreign,
         relations: options.relations,
+        parameterLimit: options.parameterLimit,
       }),
       finish: out => out,
     }),
@@ -213,6 +216,7 @@ export const make = <Table, Key, Ref, Out, Update>(
           inline: false,
           table,
           foreign: options.foreign,
+          parameterLimit: options.parameterLimit,
         }),
         finish: (sets, where) =>
           update(
@@ -225,11 +229,12 @@ export const make = <Table, Key, Ref, Out, Update>(
 
   /** The options every statement reads, each read once, with the claims that were asked. */
   const shared = (
-    { dialect, foreign, front = Front.standard }: UpdateOptions = {},
+    { dialect, foreign, parameterLimit, front = Front.standard }: UpdateOptions = {},
     asked: AskedOptions<'implementations'>,
   ) => ({
     ...(dialect === undefined ? {} : { dialect }),
     ...(foreign === undefined ? {} : { foreign }),
+    ...(parameterLimit === undefined ? {} : { parameterLimit }),
     front,
     ...claimsOf(asked),
   })

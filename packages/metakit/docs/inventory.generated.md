@@ -2358,6 +2358,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlParam` | type |
 | `SqlPiece` | const, type |
 | `SuppliedOptionsArgs` | type |
+| `amongParameter` | const |
 | `lowerNode` | const |
 | `migrationPreflight` | const |
 | `migrationPreflightPartial` | const |

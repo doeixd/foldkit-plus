@@ -21,6 +21,7 @@ import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLow
 import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
 import { columnKey } from './sqlIdent.js'
+import type { ParameterOptions } from './sqlBinding.js'
 import { quoteIdentFor } from './sqlRender.js'
 import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
 import { defaultColumn, renderer, type SqlFragment } from './sqlText.js'
@@ -138,17 +139,10 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
       : 'tuple' in shape
         ? shape.tuple.map((field, index) => [[String(index)], field])
         : shape.struct.map(([name, field]) => [[name], field])
-  const byField = new Map<string, Column[]>()
-  for (const column of all.success) {
-    const field = column.path[0]!
-    const columns = byField.get(field)
-    if (columns === undefined) byField.set(field, [column])
-    else columns.push(column)
-  }
   const keyColumns = selected.flatMap(([path, field]) =>
-    (byField.get(field) ?? []).map(
-      column => [[...path, ...column.path.slice(1)], defaultColumn(column.path)] as const,
-    ),
+    all.success
+      .filter(column => column.path[0] === field)
+      .map(column => [[...path, ...column.path.slice(1)], defaultColumn(column.path)] as const),
   )
   const primary = new Set(keyColumns.map(([, name]) => name))
   if (keyColumns.length === 0 || primary.size !== keyColumns.length) {
@@ -253,19 +247,27 @@ const predicate = <Q extends Selection, D extends SqlDialect>(
   return Result.succeed(joined(tests, ' AND '))
 }
 
+interface KeyedOptions extends ParameterOptions {
+  readonly front?: Front
+}
+
+const tableRenderer = <D extends SqlDialect>(dialect: D, parameterLimit: number | undefined) =>
+  renderer({
+    dialect,
+    column: defaultColumn,
+    // `toKeyedTable` holds each column to one field, which the statement names by its table.
+    rows: [],
+    inline: false,
+    parameterLimit,
+  })
+
 /** Equality on each primary key column, running the front on each scalar key part. */
 export const toKeyWhere = <Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
   key: NoInfer<SelectedKey<Q>>,
-  options?: { readonly front?: Front },
+  options?: KeyedOptions,
 ): Outcome<SqlFragment<D>> => {
-  const { render, params } = renderer({
-    dialect: table[plan].dialect,
-    column: defaultColumn,
-    // `toKeyedTable` holds each column to one field, and the statement names them by its table.
-    rows: [],
-    inline: false,
-  })
+  const { render, params } = tableRenderer(table[plan].dialect, options?.parameterLimit)
   return Result.map(Result.flatMap(predicate(table, key, options?.front), render), text => ({
     text,
     params,
@@ -314,7 +316,7 @@ export const toKeyedUpdate = <
   table: KeyedSqlTable<Q, D>,
   given: Transition<State, Input, Emit, Supplied, InputServices>,
   input: NoInfer<Input>,
-  ...[options]: SuppliedOptionsArgs<Supplied, { readonly front?: Front }>
+  ...[options]: SuppliedOptionsArgs<Supplied, KeyedOptions>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const transition = ownTransition(given)
   const admittedInput = admission(transition, 'Input', input)
@@ -396,13 +398,7 @@ export const toKeyedUpdate = <
   const when = runFront(front, transition.when.node)
   const guard = lowerPredicate(when, at, 'transition.when')
   if (Result.isFailure(guard)) return Result.fail(atNode(guard.failure, transition.when.node, when))
-  const { render, params } = renderer({
-    dialect: declared.dialect,
-    column: defaultColumn,
-    // `toKeyedTable` holds each column to one field, and the statement names them by its table.
-    rows: [],
-    inline: false,
-  })
+  const { render, params } = tableRenderer(declared.dialect, options?.parameterLimit)
   const assignments: string[] = []
   const refusal: Sql[] = []
   for (const [field, body] of node.set) {

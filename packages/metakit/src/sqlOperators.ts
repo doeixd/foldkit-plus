@@ -12,6 +12,7 @@ import {
   type Sql,
   unsupported,
   q,
+  amongItems,
   joined,
   literal,
   flipObserve,
@@ -20,14 +21,7 @@ import {
   type LoweringContext,
   type SqlDialect,
 } from './sqlPieces.js'
-import {
-  exactCollation,
-  exactMatch,
-  exactText,
-  exactValue,
-  sqliteCollation,
-  withSqliteBinary,
-} from './sqlExact.js'
+import { exactCollation, exactText, sqliteCollation, withSqliteBinary } from './sqlExact.js'
 import { isNullLit } from './passes/shape.js'
 import { holdsLists, isLitBool, isNullGuardDisjunction, needleKind } from './sqlShapes.js'
 import { nullTestOf } from './sqlPresence.js'
@@ -107,16 +101,6 @@ const oneKind =
       proof => lower(checked, proof, ctx),
     )
 
-/** `target IN (items)`, with the text among `items` compared by code point (`exactMatch`). */
-const exactIn = (dialect: SqlDialect, target: Sql, items: ReadonlyArray<Sql>): Sql =>
-  exactMatch(
-    q`(${target} IN (${joined(items, ', ')}))`,
-    q`(${target} IN (${joined(
-      items.map(item => exactValue(dialect, item)),
-      ', ',
-    )}))`,
-  )
-
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> } = {
   'bool.and': ({ args }, ctx) => {
@@ -169,12 +153,6 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
     return absorb('eq.in', [args[0]!], ctx, inner =>
       Result.flatMap(inner.lower(args[0]!), needle => {
         const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
-        const items: Array<Sql> = []
-        for (const item of present) {
-          const lowered = literal(item)
-          if (Result.isFailure(lowered)) return lowered
-          items.push(lowered.success)
-        }
         // Unlike `eq.among`, membership refuses NUL text and NaN even among no candidate.
         const guarded = (body: Sql) =>
           Result.succeed(
@@ -183,8 +161,10 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
               : guardOperands(ctx.dialect, [[args[0]!, needle]], body, { nul: true, nan: true }),
           )
         if (candidates.length === 0) return guarded(sqlBool(ctx.dialect, false))
-        if (items.length === 0) return guarded(q`(${target} IS NULL)`)
-        const among = exactIn(ctx.dialect, target, items)
+        if (present.length === 0) return guarded(q`(${target} IS NULL)`)
+        const tested = amongItems(ctx.dialect, target, present)
+        if (Result.isFailure(tested)) return tested
+        const among = tested.success
         // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
         return guarded(
           present.length < candidates.length
@@ -214,16 +194,18 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
     }
     return Result.flatMap(ctx.lower(args[0]!), needle => {
       const target = withSqliteBinary(ctx.dialect, needle, needleKind(args[0]!) === 'text')
-      const items: Array<Sql> = []
-      for (const item of candidates) {
-        const lowered = literal(item)
-        if (Result.isFailure(lowered)) return lowered
-        items.push(lowered.success)
-      }
-      const among = exactIn(ctx.dialect, target, items)
-      if (ctx.covered) return Result.succeed(among)
-      return Result.succeed(
-        guardOperands(ctx.dialect, [[args[0]!, needle]], among, { nul: true, nan: true }),
+      const present = candidates.filter(item => item !== null && item !== undefined)
+      // A null among the candidates leaves a needle equal to none of them unknown.
+      const tested =
+        present.length === 0
+          ? Result.succeed(q`(${target} IN (NULL))`)
+          : Result.map(amongItems(ctx.dialect, target, present), among =>
+              present.length < candidates.length ? q`(${among} OR NULL)` : among,
+            )
+      return Result.map(tested, among =>
+        ctx.covered
+          ? among
+          : guardOperands(ctx.dialect, [[args[0]!, needle]], among, { nul: true, nan: true }),
       )
     })
   }),

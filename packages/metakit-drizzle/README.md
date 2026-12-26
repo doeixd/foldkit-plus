@@ -67,7 +67,7 @@ The database checks the balance in the statement that lowers it, so two withdraw
 | `toCheckPartial(schema, table, options?)` | `{ sql, omitted }`: the rules it could write, and a list of the ones it could not | `check('name', ...)`, when a weaker one will do |
 | `toUpdate(transition, input, table, options?)` | `{ set, where }` | `.update(table).set(set).where(where)` |
 
-Pass `{ dialect: 'sqlite' }` for a SQLite table. The default is Postgres.
+Pass `{ dialect: 'sqlite' }` for a SQLite table. The default is Postgres. On Cloudflare D1, which takes at most 100 parameters in a statement, pass `parameterLimit: 100` as well: a statement that needs more is refused when you write it. A list, as in `Eq.in(row.id, ids)`, is one parameter however long it is.
 
 ## Ask about rows in another table
 

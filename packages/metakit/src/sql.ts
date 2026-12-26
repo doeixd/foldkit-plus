@@ -34,6 +34,7 @@ import {
   type PartialCheck,
   type SuppliedOptionsArgs,
 } from './sqlStatements.js'
+import type { ParameterOptions } from './sqlBinding.js'
 import { snapshotRelations } from './sqlRender.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import { nodeOf } from './term.js'
@@ -53,6 +54,7 @@ export type SqlPiece = SqlPieceType
 /** Public tagged-enum helper for external renderers inspecting `lowerNode` output. */
 export const SqlPiece = Data.taggedEnum<SqlPiece>()
 export { pieces } from './sqlRope.js'
+export { amongParameter } from './sqlBinding.js'
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
 export type { ClaimOptions, PartialCheck, SuppliedOptionsArgs } from './sqlStatements.js'
@@ -173,6 +175,7 @@ const fragment = <Env, D extends SqlDialect>(
     foreign,
     table,
     relations: given,
+    parameterLimit,
     front = Front.standard,
   } = options ?? {}
   const relations = snapshotRelations(given)
@@ -184,6 +187,7 @@ const fragment = <Env, D extends SqlDialect>(
     ...(foreign === undefined ? {} : { foreign }),
     ...(table === undefined ? {} : { table }),
     ...(relations === undefined ? {} : { relations }),
+    ...(parameterLimit === undefined ? {} : { parameterLimit }),
     front,
     ...claimsOf(asked.success),
   }
@@ -241,7 +245,8 @@ export const toUpdate = <
        * under `input` (`Front` from `@doeixd/metakit/kit`); default `Front.standard`.
        */
       readonly front?: Front.Front
-    } & ClaimOptions
+    } & ClaimOptions &
+      ParameterOptions
   >
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const transition = ownTransition(given)
@@ -252,6 +257,7 @@ export const toUpdate = <
   const dialect = options?.dialect
   const column = options?.column
   const foreign = options?.foreign
+  const parameterLimit = options?.parameterLimit
   const front = options?.front ?? Front.standard
   const rawWhereId = options?.whereId
   const key = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
@@ -266,6 +272,7 @@ export const toUpdate = <
     ...(dialect === undefined ? {} : { dialect }),
     ...(column === undefined ? {} : { column }),
     ...(foreign === undefined ? {} : { foreign }),
+    ...(parameterLimit === undefined ? {} : { parameterLimit }),
     front,
     ...claimsOf(asked.success),
   }

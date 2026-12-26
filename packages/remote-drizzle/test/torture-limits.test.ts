@@ -116,8 +116,7 @@ describe('MetaKit on D1', () => {
     expect(await named(100)).toBe(100)
   })
 
-  // Open fault ST-4, reported to the owner of packages/metakit/src/sql*.ts: "too many SQL variables".
-  it.fails.each([101, 1000])('a list of %i is answered or refused by name', async size => {
+  it.each([101, 1000])('a list of %i is answered or refused by name', async size => {
     expect([size, 'refused']).toContain(await named(size))
   })
 })

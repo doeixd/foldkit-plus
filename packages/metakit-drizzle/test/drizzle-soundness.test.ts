@@ -20,7 +20,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Ord, Path, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Drizzle from '../src/index.js'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -73,7 +73,13 @@ const pgNumbers = pgTable('numbers', { id: pgText('id').primaryKey(), n: pgInt('
 const sqNumbers = sqliteTable('numbers', { id: sqText('id').primaryKey(), n: sqInt('n') })
 const numberRow = Path.forSchema(Schema.Struct({ row: NumberRow })).row
 
-const candidates = (n: number): ReadonlyArray<number> => Array.from({ length: n }, (_, i) => i)
+/** Binds a label and an answer for each arm, and one answer more. */
+const matching = (arms: number) =>
+  Expr.matchOrElse(
+    numberRow.id,
+    Object.fromEntries(Array.from({ length: arms }, (_, i) => [`s${i}`, true])),
+    false,
+  )
 
 describe('Drizzle soundness regressions', () => {
   it('H1: toUpdate writes __proto__ column cleanly on Postgres (PGlite)', async () => {
@@ -206,15 +212,15 @@ describe('Drizzle soundness regressions', () => {
   })
 
   it.each([
-    ['sqlite', 32_766, sqNumbers],
-    ['postgres', 65_535, pgNumbers],
+    ['sqlite', 32_766, 16_382, sqNumbers],
+    ['postgres', 65_535, 32_767, pgNumbers],
   ] as const)(
-    'L1: on %s, %d bound parameters lower and one more is refused',
-    (dialect, limit, table) => {
-      const within = Drizzle.toWhere(Eq.oneOf(numberRow.n, candidates(limit)), table, { dialect })
+    'L1: on %s, %d bound parameters lower and more are refused',
+    (dialect, limit, arms, table) => {
+      const within = Drizzle.toWhere(matching(arms), table, { dialect })
       expect(Result.isSuccess(within)).toBe(true)
 
-      const over = Drizzle.toWhere(Eq.oneOf(numberRow.n, candidates(limit + 1)), table, { dialect })
+      const over = Drizzle.toWhere(matching(arms + 1), table, { dialect })
       expect(Result.isFailure(over)).toBe(true)
       if (Result.isFailure(over)) {
         expect(over.failure.message).toContain(String(limit))

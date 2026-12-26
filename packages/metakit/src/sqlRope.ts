@@ -69,6 +69,7 @@ const enclosing = (parts: ReadonlyArray<Sql>, around: number, readsColumn: boole
 const measure = Data.taggedEnum<SqlPiece>().$match({
   Text: ({ text }) => parentheses(text),
   Value: () => plain,
+  Among: () => plain,
   Column: () => read,
   Each: () => read,
   Foreign: ({ args }) => enclosing(args, 2, false),

@@ -3917,6 +3917,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A rule over a written row is put through `withValues`, which reads the term of a column as the rule reads the column (#963). 960 updates, over four kinds of column, eleven ways a rule reads it, four written values and both dialects, are the same text before and after.',
       },
+      {
+        version: '2,2 2 19',
+        hash: '8526730e7e7bf3122178d9e14e665a36c3950901d0fec3b95938297946da6854',
+      },
     ],
   },
   {

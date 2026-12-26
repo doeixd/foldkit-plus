@@ -1,7 +1,7 @@
 /**
  * Stress: the SQL lowerings at their limits, on Postgres (PGlite) and SQLite
- * (`node:sqlite`). A membership list at each dialect's binding limit lowers
- * and runs, and one past it is refused by name; a term deeper than the
+ * (`node:sqlite`). As many values as each dialect binds lower and
+ * run, more are refused by name, and a list of any length is one value; a term deeper than the
  * lowering takes or nested deeper than the dialect parses is refused by name
  * (SS-L1, SS-L2), a deep sum lowers in time linear in its depth (SS-L3), and a
  * term whose SQL grows exponentially (`Num.mul(x, x)` chained) is refused by
@@ -78,48 +78,43 @@ describe.each(dialects)('%s', dialect => {
       .filter(row => Result.getOrNull(Expr.evalResult(predicate, { row })) === true)
       .map(row => row.id)
 
-  it('binds a membership list up to the binding limit, and refuses one past it by name', async () => {
+  it('binds values up to the binding limit, and refuses more by name; a list is one value', async () => {
     const limit = LIMIT[dialect]
-    const lists = {
-      numbers: (size: number) =>
-        Eq.among(
-          n.n,
-          Array.from({ length: size }, (_, index) => index - 20),
+    const list = Array.from({ length: limit + 10 }, (_, index) => index - 20)
+    // Each arm binds its label and its answer, and the default binds one more.
+    const matching = (arms: number) =>
+      Expr.matchOrElse(
+        n.s,
+        Object.fromEntries(
+          Array.from({ length: arms }, (_, index) => [index === 0 ? 'a' : `t${index}`, true]),
         ),
-      texts: (size: number) =>
-        Eq.among(
-          n.s,
-          Array.from({ length: size }, (_, index) => (index === 0 ? 'a' : `t${index}`)),
+        false,
+      )
+    const arms = Math.floor((limit - 1) / 2)
+    const cases = [
+      [Eq.among(n.n, list), 1],
+      [Eq.among(n.s, ['a', ...list.map(String)]), dialect === 'postgres' ? 2 : 1],
+      [matching(arms), arms * 2 + 1],
+      [matching(arms + 1), 'refused'],
+    ] as const
+    for (const [predicate, binds] of cases) {
+      const doors: Readonly<Record<string, Lowered>> = {
+        'Sql.toWhere': Sql.toWhere(predicate, { dialect }),
+        'Drizzle.toWhere': Result.map(
+          Drizzle.toWhere(predicate, table(dialect), { dialect }),
+          each => drizzleQuery(dialect, each),
         ),
-    }
-    for (const list of Object.values(lists)) {
-      // How many parameters a candidate binds (a text may be bound twice: once for an index of the
-      // column's collation, once pinned), so the list is sized to the limit exactly.
-      const per = Result.getOrThrow(Sql.toWhere(list(8), { dialect })).params.length / 8
-      const fits = Math.floor(limit / per)
-      for (const size of [fits, fits + 1]) {
-        const predicate = list(size)
-        for (const door of ['Sql.toWhere', 'Drizzle.toWhere'] as const) {
-          const lowered: Lowered =
-            door === 'Sql.toWhere'
-              ? Result.map(Sql.toWhere(predicate, { dialect }), each => ({
-                  text: each.text,
-                  params: each.params,
-                }))
-              : Result.map(Drizzle.toWhere(predicate, table(dialect), { dialect }), each =>
-                  drizzleQuery(dialect, each),
-                )
-          if (size > fits) {
-            expect(Result.isFailure(lowered), `${door} ${size}`).toBe(true)
-            if (Result.isFailure(lowered))
-              expect(lowered.failure.message).toMatch(/binds at most \d+ parameters/)
-            continue
-          }
-          expect(Result.isSuccess(lowered), `${door} ${size}`).toBe(true)
-          if (Result.isFailure(lowered)) continue
-          expect(lowered.success.params.length).toBe(size * per)
-          expect(await kept(db, 't', lowered.success)).toEqual(Result.succeed(want(predicate)))
+      }
+      for (const [door, lowered] of Object.entries(doors)) {
+        if (binds === 'refused') {
+          expect(Result.getOrThrow(Result.flip(lowered)).message, door).toContain(
+            `binds at most ${limit} parameters`,
+          )
+          continue
         }
+        const where = Result.getOrThrow(lowered)
+        expect(where.params.length, door).toBe(binds)
+        expect(await kept(db, 't', where), door).toEqual(Result.succeed(want(predicate)))
       }
     }
   }, 120_000)

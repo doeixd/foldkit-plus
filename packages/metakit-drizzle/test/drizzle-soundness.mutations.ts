@@ -49,9 +49,9 @@ export default [
     name: 'L1: the renderer skips the dialect’s limit of parameters',
     edits: [
       {
-        file: '../../metakit/src/sqlRenderer.ts',
-        find: 'if (++params > limit) {',
-        replace: 'if (false) {',
+        file: '../../metakit/src/sqlBinding.ts',
+        find: 'return count > limit',
+        replace: 'return false',
       },
     ],
     tests,

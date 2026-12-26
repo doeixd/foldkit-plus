@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Added
 
+- `foldkit-remote-drizzle`: a query's `Eq.in(field, list)` binds the list as one parameter, so a list of more than 100 is answered on Cloudflare D1, which refused it as too many SQL variables. `@doeixd/metakit` writes every list so, and its SQL functions take `parameterLimit`, the most parameters your database binds (100 for D1): a statement that needs more is refused by name where you write it.
 - `Sql.toUpdate` and `Drizzle.toUpdate` write more columns whose Schema checks more than a kind and a bound: a copy of another column of the same Schema and a literal, whatever the check; and a computed value under `Schema.NonEmptyString`, `Schema.UndefinedOr`, `Schema.isMultipleOf`, `Text.wellFormed`, a prefix, suffix or substring, or a count of code points. A computed text under a limit of UTF-16 units, or under a filter with no identity, is still refused by name.
 - MetaKit reads a named field beside an index signature by the field's own declaration, where that takes nothing the signature's refuses: `$.kind` of `Schema.StructWithRest(Schema.Struct({ kind: Schema.Literal('x') }), [Schema.Record(Schema.String, Schema.String)])` was refused as "overlapping field and record declarations". Its type is the field's own, where it was the record's or undefined.
   - A key under two index signatures is read by the one that takes no more than the other.

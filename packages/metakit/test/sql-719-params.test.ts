@@ -55,9 +55,9 @@ describe('params are typed by the dialect (#719)', () => {
 
   it('binds a boolean as 1 or 0 on SQLite, and as it is on Postgres', () => {
     const lite = Result.getOrThrow(Sql.toWhere(pick, { dialect: 'sqlite' }))
-    expect(lite.params).toEqual([1, 1, 3, 5])
+    expect(lite.params).toEqual([1, '[1,3,5]'])
     const pg = Result.getOrThrow(Sql.toWhere(pick, { dialect: 'postgres' }))
-    expect(pg.params).toEqual([true, 1, 3, 5])
+    expect(pg.params).toEqual([true, '{"1","3","5"}'])
   })
 
   it('refuses a whereId key no column holds, and binds one that is', () => {

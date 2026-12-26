@@ -90,6 +90,7 @@ const textForm: SqlForm<
       foreign: options?.foreign,
       table: options?.table,
       relations: options?.relations,
+      parameterLimit: options?.parameterLimit,
     })
     return { column, render, finish: text => ({ text, params }) }
   },
@@ -101,6 +102,7 @@ const textForm: SqlForm<
         rows,
         inline: false,
         foreign: options?.foreign,
+        parameterLimit: options?.parameterLimit,
       })
       return {
         column,

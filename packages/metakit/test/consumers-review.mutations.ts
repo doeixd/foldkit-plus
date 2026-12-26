@@ -247,7 +247,7 @@ export default [
   mutation(
     'a list of only null is written IN ()',
     '../src/sqlOperators.ts',
-    'if (items.length === 0) return guarded(q`(${target} IS NULL)`)',
+    'if (present.length === 0) return guarded(q`(${target} IS NULL)`)',
     'if (false) return guarded(q`(${target} IS NULL)`)',
     loweringTests,
   ),

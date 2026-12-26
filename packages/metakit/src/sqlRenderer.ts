@@ -25,7 +25,12 @@ import {
 import { columnKey, sameIdent } from './sqlIdent.js'
 import { columnOfRows, fieldsOf, type RowSchema } from './sqlPresence.js'
 import {
-  PARAMETER_LIMIT,
+  amongInline,
+  amongParameter,
+  parameterRefusal,
+  type ParameterOptions,
+} from './sqlBinding.js'
+import {
   bound,
   inlineLiteral,
   listParameter,
@@ -134,7 +139,7 @@ const listOf = <K>(keys: K | ReadonlyArray<K>): ReadonlyArray<K> => (isList(keys
 /** Renders pieces over the rows of `table` with `writer`. One per statement. */
 export const rendering = <Table, Key, Ref, Out>(
   writer: StatementWriter<Table, Key, Ref, Out>,
-  options: {
+  options: ParameterOptions & {
     readonly dialect: SqlDialect
     readonly table: Table
     /** The Schemas of the table's rows, which say which columns it has; none where no Schema is known. */
@@ -183,7 +188,6 @@ export const rendering = <Table, Key, Ref, Out>(
     if (known !== undefined) return known.as
     const table = writer.table(given)
     const { schema, name } = table
-    const found = new Map<string, Found<Ref>>()
     // The writer is asked once for a column, whether it is read or only named.
     const asked = new Map<string, Found<Ref>>()
     const ask = (segments: ReadonlyArray<string>): Found<Ref> => {
@@ -205,15 +209,11 @@ export const rendering = <Table, Key, Ref, Out>(
       table,
       at: segments => {
         const path = Path.format(segments)
-        const known = found.get(path)
-        if (known !== undefined) return known
-        const column = Result.flatMap(ask(segments), column =>
+        return Result.flatMap(ask(segments), column =>
           Result.flatMap(inRows(segments, column.label), declared =>
             Result.map(entry.held(column.label, path), () => ({ ...column, declared })),
           ),
         )
-        found.set(path, column)
-        return column
       },
     }
     const entry = {
@@ -251,8 +251,9 @@ export const rendering = <Table, Key, Ref, Out>(
     Result.flatMap(validName(schema, `${role} schema`), () => validName(name, `${role} name`))
   const validRoot = validTable(root, 'table')
   const foreign = options.foreign ?? lowerings()
-  const limit = PARAMETER_LIMIT[dialect]
   let params = 0
+  const counted = (): Option.Option<LowerUnsupportedError> =>
+    parameterRefusal(dialect, ++params, options.parameterLimit)
 
   /** A row in scope: whose columns they are, and how a column of it is written. */
   interface Scope {
@@ -289,11 +290,8 @@ export const rendering = <Table, Key, Ref, Out>(
           read({ table: root, row: scopes.length > 0 ? SqlRow.Outer() : SqlRow.Own() }, segments),
         Value: ({ value, cast }) => {
           if (options.inline) return Result.map(inlineLiteral(value, dialect), writer.text)
-          if (++params > limit) {
-            return unsupported(
-              `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
-            )
-          }
+          const past = counted()
+          if (Option.isSome(past)) return Result.fail(past.value)
           const own = options.onValue?.(value, cast) ?? Option.none()
           if (Option.isSome(own)) return Result.succeed(own.value)
           const param = writer.param(asParam(bound(value, dialect)))
@@ -306,6 +304,16 @@ export const rendering = <Table, Key, Ref, Out>(
               param,
               ...(after === '' ? [] : [writer.text(after)]),
             ]),
+          )
+        },
+        Among: piece => {
+          if (options.inline) {
+            return Result.map(amongInline(dialect, piece.items, piece.exact), writer.text)
+          }
+          const past = counted()
+          if (Option.isSome(past)) return Result.fail(past.value)
+          return Result.succeed(
+            amongParameter(piece, dialect, writer.text, writer.param, writer.join),
           )
         },
         // Each argument is rendered where the lowering writes it: SQLite's `?` binds in text order.

@@ -42,10 +42,10 @@ import { checkArgDomain } from './sqlOperandKinds.js'
 import { joined, Sql, unsupportedError } from './sqlPieces.js'
 import * as Front from './passes/front.js'
 import { rowsOfTerm } from './sqlPresence.js'
-import { PARAMETER_LIMIT } from './sqlRender.js'
+import { parameterRefusal, type ParameterOptions } from './sqlBinding.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
-export interface AggregateSqlOptions<D extends SqlDialect = SqlDialect> {
+export interface AggregateSqlOptions<D extends SqlDialect = SqlDialect> extends ParameterOptions {
   /** Rewrites shared by the value and the test of refusal. */
   readonly front?: Front.Front
   /** Default `'postgres'`; it also types what the statement binds (`SqlParam`). */
@@ -86,6 +86,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
 ): Result.Result<AggregateSql<D>, LowerUnsupportedError> => {
   // cast: `options.dialect` is `D`, defaulting to `'postgres'` when absent.
   const dialect = (options?.dialect ?? 'postgres') as D
+  const parameterLimit = options?.parameterLimit
   const postgres = dialect === 'postgres'
   const fold = aggregate._tag.toLowerCase()
   /**
@@ -111,6 +112,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
       column: options?.column ?? defaultColumn,
       rows: rowsOfTerm(expr.node, []),
       inline: false,
+      parameterLimit,
     })
     // One renderer for both fragments, so Postgres numbers their parameters apart.
     const rendered = (sql: Sql): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
@@ -143,16 +145,10 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
       const total =
         built.value.params.length +
         Option.match(built.refused, { onNone: () => 0, onSome: r => r.params.length })
-      const limit = PARAMETER_LIMIT[dialect]
-      return total > limit
-        ? Result.fail(
-            locate(
-              unsupportedError(
-                `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
-              ),
-            ),
-          )
-        : Result.succeed(built)
+      return Option.match(parameterRefusal(dialect, total, parameterLimit), {
+        onNone: () => Result.succeed(built),
+        onSome: past => Result.fail(locate(past)),
+      })
     }
     if (refusal.length === 0) {
       return checkParamLimit({ value, refused: Option.fromUndefinedOr(outside) })

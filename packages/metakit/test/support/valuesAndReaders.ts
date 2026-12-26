@@ -697,6 +697,7 @@ export const roles = {
   'sqlBuilders.ts': 'reader',
   'sqlCheckExact.ts': 'reader',
   'sqlChecksApart.ts': 'reader',
+  'sqlBinding.ts': 'reader',
   'sqlColumns.ts': 'reader',
   'sqlDepth.ts': 'reader',
   'sqlElementAt.ts': 'reader',

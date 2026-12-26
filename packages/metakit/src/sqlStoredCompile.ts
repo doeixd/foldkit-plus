@@ -46,6 +46,7 @@ import {
   SqlTemplateSchema,
   type SqlTemplate,
 } from './sqlTemplate.js'
+import { parameterRefusal, type ParameterOptions } from './sqlBinding.js'
 import { snapshotRelations } from './sqlRender.js'
 import type { RelationTables, SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
@@ -180,6 +181,17 @@ const dialectOf = <D extends SqlDialect>(dialect: D | undefined): D =>
   // cast: as `Sql`'s own: `D` is inferred from `options.dialect`, and is `postgres` where it is absent.
   (dialect ?? 'postgres') as D
 
+/** `sql`, or its refusal where its database takes fewer parameters: a stored statement is kept whatever the limit. */
+const within =
+  (dialect: SqlDialect, limit: number | undefined) =>
+  <D extends SqlDialect>(
+    sql: SqlFragment<D>,
+  ): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
+    Option.match(parameterRefusal(dialect, sql.params.length, limit), {
+      onNone: () => Result.succeed(sql),
+      onSome: Result.fail,
+    })
+
 /** Single read-once snapshot of static expression compilation options. */
 interface ExprCompileRequest<D extends SqlDialect> {
   readonly dialect: D
@@ -248,6 +260,7 @@ export const storedWith = (compiler: SqlCompiler) => {
   > =>
     Effect.gen(function* () {
       const env = options?.env
+      const parameterLimit = options?.parameterLimit
       const request: ExprCompileRequest<D> = {
         dialect: dialectOf(options?.dialect),
         rowPrefix: options?.rowPrefix,
@@ -283,7 +296,9 @@ export const storedWith = (compiler: SqlCompiler) => {
           }),
         ),
       })
-      const sql = yield* Effect.fromResult(bindSlots(kept.value, { env }))
+      const sql = yield* Effect.fromResult(
+        Result.flatMap(bindSlots(kept.value, { env }), within(request.dialect, parameterLimit)),
+      )
       return {
         sql,
         key: kept.key,
@@ -382,7 +397,8 @@ export const storedWith = (compiler: SqlCompiler) => {
           }
           readonly foreign?: ForeignLowerings
           readonly front?: Front.Front
-        } & StoredOptions
+        } & StoredOptions &
+          ParameterOptions
       >
     ): Effect.Effect<
       StoredSql<SqlFragment<D>>,
@@ -399,6 +415,7 @@ export const storedWith = (compiler: SqlCompiler) => {
       return Effect.gen(function* () {
         const dialect = dialectOf(options?.dialect)
         const front = options?.front ?? Front.standard
+        const parameterLimit = options?.parameterLimit
         const foreign = options?.foreign
         const loweringIdentities = options?.loweringIdentities
         const trust = options?.trust
@@ -449,14 +466,17 @@ export const storedWith = (compiler: SqlCompiler) => {
         const sql = yield* Effect.fromResult(
           namingTransition(
             transition,
-            bindSlots(kept.value, {
-              input: admitted.input,
-              supplied: admitted.supplied,
-              whereIdValue: Option.match(whereId, {
-                onNone: () => undefined,
-                onSome: ({ value }) => value,
+            Result.flatMap(
+              bindSlots(kept.value, {
+                input: admitted.input,
+                supplied: admitted.supplied,
+                whereIdValue: Option.match(whereId, {
+                  onNone: () => undefined,
+                  onSome: ({ value }) => value,
+                }),
               }),
-            }),
+              within(dialect, parameterLimit),
+            ),
           ),
         )
         return {

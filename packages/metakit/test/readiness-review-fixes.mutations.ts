@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '          return paramCount > PARAMETER_LIMIT.postgres',
-        replace: '          return false',
+        find: '++paramCount',
+        replace: '0',
       },
     ],
     tests,

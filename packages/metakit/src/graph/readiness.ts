@@ -19,7 +19,8 @@ import { relatedRowAst } from '../relationHash.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
 import { rowsOfTerm, type RowSchema } from '../sqlPresence.js'
-import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
+import { parameterRefusal } from '../sqlBinding.js'
+import { columnNames } from '../sqlRender.js'
 import { atPiece } from '../sqlSource.js'
 import { defaultColumn } from '../sqlText.js'
 import { minimizePaths } from './match.js'
@@ -229,6 +230,11 @@ const checkStructural = (
   let paramCount = 0
   const column = columnNames(defaultColumn, rows)
   const relatedColumnNames = new Map<symbol, ReturnType<typeof columnNames>>()
+  const counted = (): Result.Result<void, LowerUnsupportedError> =>
+    Option.match(parameterRefusal('postgres', ++paramCount, undefined), {
+      onNone: () => Result.void,
+      onSome: Result.fail,
+    })
   const walk = (
     lowered: Sql,
     relatedStack: ReadonlyArray<ReturnType<typeof columnNames>> = [],
@@ -237,16 +243,8 @@ const checkStructural = (
       const step: Result.Result<unknown, LowerUnsupportedError> = matchSqlPiece(piece, {
         Text: () => Result.succeed(undefined),
         Column: ({ segments }) => column(segments),
-        Value: () => {
-          paramCount++
-          return paramCount > PARAMETER_LIMIT.postgres
-            ? Result.fail(
-                unsupportedError(
-                  `postgres binds at most ${PARAMETER_LIMIT.postgres} parameters in one statement, and this one binds more`,
-                ),
-              )
-            : Result.succeed(undefined)
-        },
+        Value: counted,
+        Among: counted,
         Foreign: ({ args }) => {
           for (const arg of args) {
             const checked = walk(arg, relatedStack)

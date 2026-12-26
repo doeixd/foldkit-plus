@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: 'return total > limit',
-        replace: 'return false && total > limit',
+        find: 'parameterRefusal(dialect, total,',
+        replace: 'parameterRefusal(dialect, 0,',
       },
     ],
     tests,

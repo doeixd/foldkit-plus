@@ -192,7 +192,7 @@ describe('a fraction beside an integer field', () => {
   it('leaves a list asked of one, which then holds for no row or is unknown', () => {
     const among = (...of: ReadonlyArray<number>) =>
       compile(Expr.in(Lane.fields.count, of), sqliteLanes)
-    expect(lite(among(0.5, 2)).params).toEqual([2])
+    expect(lite(among(0.5, 2)).params).toEqual(['[2]'])
     expect(lite(among(0.5, 1.5)).sql).toBe('"lanes"."count" < "lanes"."count"')
   })
 

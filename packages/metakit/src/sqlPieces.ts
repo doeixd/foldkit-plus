@@ -20,7 +20,7 @@ export const sqlTargetId = 'sql'
  * could change a statement's text: a stored statement is keyed by it
  * (`sqlStoredCompile.ts`).
  */
-export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 18 }
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 19 }
 
 /** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
 export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>
@@ -34,6 +34,14 @@ export type SqlPiece = Data.TaggedEnum<{
    * where Postgres cannot type the parameter from what it meets (`ParameterCast`).
    */
   Value: { readonly value: unknown; readonly cast?: ParameterCast }
+  /**
+   * The test that what stands before it is among `items`, scalars of one kind,
+   * bound as one parameter however many they are: a database takes only so many
+   * parameters (D1 a hundred), and one text for every length is one statement to
+   * prepare. A `CHECK` binds nothing and holds no subquery, so it lists them.
+   * `exact` compares text by code point on Postgres (`exactMatch`).
+   */
+  Among: { readonly items: ReadonlyArray<string | number | boolean>; readonly exact: boolean }
   /** A column, by its path under the row. */
   Column: { readonly segments: ReadonlyArray<string> }
   /** A call of a foreign operation over its lowered arguments, which the renderer's own table writes. */
@@ -150,6 +158,30 @@ export const sqlIsFalse = (dialect: SqlDialect, expr: Sql): Sql =>
 export const sqlIsNotTrue = (dialect: SqlDialect, expr: Sql): Sql =>
   q`(${expr})${sqlIsBoolText(dialect, true, true)}`
 
+/**
+ * `target` is among `items`, with text compared by code point (`exactMatch`):
+ * Postgres is asked twice of text, so that an index of the column's own collation serves.
+ */
+export const amongItems = (
+  dialect: SqlDialect,
+  target: Sql,
+  items: ReadonlyArray<unknown>,
+): Lowered => {
+  const held: Array<string | number | boolean> = []
+  for (const item of items) {
+    const why = unheld(item)
+    if (Option.isSome(why)) return unsupported(why.value)
+    if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean')
+      held.push(item)
+  }
+  const test = (exact: boolean): Sql => q`${target}${Sql.of([Piece.Among({ items: held, exact })])}`
+  return Result.succeed(
+    dialect === 'postgres' && held.some(item => typeof item === 'string')
+      ? q`((${test(false)}) AND (${test(true)}))`
+      : q`(${test(false)})`,
+  )
+}
+
 /** A column read under the current row. */
 export const columnPiece = (segments: ReadonlyArray<string>): Sql =>
   Sql.of([Piece.Column({ segments })])
@@ -199,6 +231,7 @@ const castValues = (sql: Sql): Sql =>
     pieces(sql).map(piece =>
       Piece.$match(piece, {
         Text: each => each,
+        Among: each => each,
         Column: each => each,
         Each: each => each,
         Rows: each => each,

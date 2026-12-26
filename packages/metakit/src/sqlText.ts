@@ -60,6 +60,7 @@ export const renderer = <D extends SqlDialect>(options: {
   /** The Schemas of the rows it leaves, where they are not `rows`. */
   readonly into?: ReadonlyArray<RowSchema> | undefined
   readonly inline: boolean
+  readonly parameterLimit?: number | undefined
   readonly foreign?: ForeignLowerings | undefined
   readonly table?: string | undefined
   readonly relations?: RelationTables | undefined

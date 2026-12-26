@@ -44,12 +44,14 @@ import {
   updateGuard,
   type ClaimOptions,
 } from './sqlStatements.js'
+import type { ParameterOptions } from './sqlBinding.js'
 import { rowsOfSchema, rowsOfTerm, type RowSchema } from './sqlPresence.js'
 import type { ColumnName, RelationTables } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { ownTransition } from './transitionMade.js'
 
-export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOptions {
+export interface SqlOptions<D extends SqlDialect = SqlDialect>
+  extends ClaimOptions, ParameterOptions {
   /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
   readonly dialect?: D
   /**
@@ -80,7 +82,14 @@ export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOpti
 /** The options every form reads. */
 export type SharedOptions = Pick<
   SqlOptions,
-  'dialect' | 'rowPrefix' | 'env' | 'foreign' | 'front' | 'rewritePolicy' | 'implementations'
+  | 'dialect'
+  | 'rowPrefix'
+  | 'env'
+  | 'foreign'
+  | 'front'
+  | 'parameterLimit'
+  | 'rewritePolicy'
+  | 'implementations'
 >
 
 /** An expression to lower: its term, the options, and whether it is a `WHERE` (`truth`) or a value. */
@@ -107,7 +116,13 @@ export interface StepRequest<
 }
 export type StepOptions = Pick<
   SqlOptions,
-  'dialect' | 'column' | 'foreign' | 'front' | 'rewritePolicy' | 'implementations'
+  | 'dialect'
+  | 'column'
+  | 'foreign'
+  | 'front'
+  | 'parameterLimit'
+  | 'rewritePolicy'
+  | 'implementations'
 >
 
 /** One statement being written: how its pieces and columns are, and what it comes to. */

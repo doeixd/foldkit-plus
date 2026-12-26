@@ -119,19 +119,20 @@ describe('queryReadiness reader review fixes', () => {
     })
 
     it('reports unsupported when bound parameters exceed Postgres 65,535 limit', () => {
-      // One list, so the time goes to the count and not to building a comparison for each parameter.
-      const binding = (count: number) =>
+      // Each arm binds its label and its answer, and the default binds one more.
+      const binding = (arms: number) =>
         queryReadiness(
           Expr.in({ row: Row }, ({ row }) =>
-            Eq.among(
-              row.a,
-              Array.from({ length: count }, (_, i) => i),
+            Expr.matchOrElse(
+              row.t,
+              Object.fromEntries(Array.from({ length: arms }, (_, i) => [`t${i}`, true])),
+              false,
             ),
           ),
           {},
         )
-      expect(binding(65_535).ready).toBe(true)
-      const readiness = binding(65_536)
+      expect(binding(32_767).ready).toBe(true)
+      const readiness = binding(32_768)
       expect(readiness.ready).toBe(false)
       if (!readiness.ready) {
         expect(readiness.missing).toEqual(Option.some([]))

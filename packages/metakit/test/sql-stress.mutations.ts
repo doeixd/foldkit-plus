@@ -60,9 +60,9 @@ export default [
   ),
   edit(
     'a statement past the binding limit is not refused',
-    '../src/sqlRenderer.ts',
-    'if (++params > limit) {',
-    'if (++params > limit + 1) {',
+    '../src/sqlBinding.ts',
+    'return count > limit',
+    'return count > limit + 2',
     [limits],
   ),
   edit(

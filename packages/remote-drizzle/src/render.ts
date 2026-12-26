@@ -18,7 +18,14 @@ import {
 import { type Reading, type RelatedSlot } from 'foldkit-entity/lowering'
 import { Node, Path } from '@doeixd/metakit'
 import type { LowerUnsupportedError } from '@doeixd/metakit/pass'
-import { lowerNode, pieces, relatedSubquery, SqlPiece, type Sql } from '@doeixd/metakit/sql'
+import {
+  amongParameter,
+  lowerNode,
+  pieces,
+  relatedSubquery,
+  SqlPiece,
+  type Sql,
+} from '@doeixd/metakit/sql'
 import { collatedColumn } from './cursor.js'
 import { collated, collatedInfo, columnFirst, pastRow, REAL, typed } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
@@ -94,6 +101,22 @@ const valueSql = (value: unknown, frame: Frame, cast?: ValueCast): SQL => {
   return frame.castNumbers && typeof value === 'number' && dialectOf(frame.target) === 'postgres'
     ? sql`cast(${bound} as ${sql.raw(numberType(value))})`
     : sql`${bound}`
+}
+
+/** A list after what is asked to be in it: one parameter, or in a CHECK its literals. */
+const amongSql = (piece: Extract<SqlPiece, { readonly _tag: 'Among' }>, frame: Frame): SQL => {
+  if (!frame.inline) {
+    return amongParameter<SQL>(
+      piece,
+      dialectOf(frame.target),
+      text => sql.raw(text),
+      value => sql`${value}`,
+      parts => sql.join([...parts]),
+    )
+  }
+  const collation = sql.raw(piece.exact ? ' COLLATE "C"' : '')
+  const items = piece.items.map(item => sql`${valueSql(item, frame)}${collation}`)
+  return sql` in (${sql.join(items, sql`, `)})`
 }
 
 /**
@@ -343,6 +366,7 @@ const render = (written: Written, frame: Frame, each?: CompileTarget): SQL =>
       SqlPiece.$match(piece, {
         Text: ({ text }) => sql.raw(text),
         Value: ({ value, cast }) => valueSql(value, frame, cast),
+        Among: list => amongSql(list, frame),
         Column: ({ segments }) => columnSql(segments, frame),
         Each: ({ segments }) => {
           if (each === undefined || segments.length !== 1) {

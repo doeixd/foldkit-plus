@@ -53,6 +53,9 @@ const evalSqlTerm = (
           return dialect === 'postgres' ? `$${params.length}` : '?'
         },
         Column: ({ segments }) => `"${segments.join('_')}"`,
+        Among: () => {
+          throw new Error('unexpected among')
+        },
         Foreign: () => {
           throw new Error('unexpected foreign')
         },

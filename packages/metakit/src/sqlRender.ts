@@ -28,12 +28,6 @@ import {
 import { sqliteCollation } from './sqlExact.js'
 import { columnOfRows, type RowSchema } from './sqlPresence.js'
 
-/** SQLite's `SQLITE_MAX_VARIABLE_NUMBER` since 3.32, and the 16-bit parameter count of Postgres's protocol. */
-export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const satisfies Record<
-  SqlDialect,
-  number
->
-
 /**
  * A relation as a table of relations names it: the `Relation` value, with
  * the Schema of its rows, which says what their keys hold.

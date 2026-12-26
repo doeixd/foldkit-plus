@@ -251,10 +251,7 @@ describe('a Postgres column whose type compares text otherwise (#855 H1)', () =>
         Eq.is(s.s, 'a'),
         '(("s" IS NOT DISTINCT FROM $1) AND ("s" IS NOT DISTINCT FROM $2 COLLATE "C"))',
       ],
-      [
-        Eq.among(s.s, ['a', 'b']),
-        '(("s" IN ($1, $2)) AND ("s" IN ($3 COLLATE "C", $4 COLLATE "C")))',
-      ],
+      [Eq.among(s.s, ['a', 'b']), '(("s" = ANY($1)) AND ("s" = ANY($2 COLLATE "C")))'],
       [Str.startsWith(s.s, 'a'), 'LEFT("s", char_length($1)) COLLATE "C" = $2'],
       [Str.endsWith(s.s, 'a'), 'RIGHT("s", char_length($1)) COLLATE "C" = $2'],
       [Str.contains(s.s, 'a'), 'strpos("s" COLLATE "C", $1)'],
