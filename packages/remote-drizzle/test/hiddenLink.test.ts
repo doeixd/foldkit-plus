@@ -246,6 +246,39 @@ it('an equality of a link is asked of its column too, which an index serves', as
   expect(JSON.stringify(plans)).toContain('notes_team')
 })
 
+it('a link into its own table reads as null however the table was declared', async () => {
+  // The rows of `notes` again, as another Entity a note points at.
+  const Twin = Entity.define('Twin', Schema.Struct({ id }))
+  const Aside = Entity.define('Aside', Schema.Struct({ id }))
+  const Domain = Entity.relate(
+    { Aside, Twin },
+    { Aside: { about: Relation.one(Twin, { optional: true }) } },
+  )
+  const again = sqliteTable('Notes', {
+    id: text('id').primaryKey(),
+    hidden: integer('hidden', { mode: 'boolean' }).notNull(),
+  })
+  const Db = bind(Domain, {
+    Aside: { table: lite.notes, relations: { about: { field: lite.notes.about } } },
+    Twin: { table: again, visible: () => eq(again.hidden, false) },
+  })
+  const client = new DatabaseSync(':memory:')
+  for (const statement of [...SCHEMA, ...world(true)]) client.exec(statement)
+  const Asked = Query.define('Asked', {}, () =>
+    Body.from(Domain.Aside).pipe(
+      Body.where(Expr.isNotNull(Domain.Aside.relations.about)),
+      Body.orderBy(Order.asc(Domain.Aside.fields.id)),
+    ),
+  )
+  const page = await Effect.runPromise(
+    query(Asked, { entity: Db.Aside })
+      .run({ input: {}, window: { first: 9 }, principal: null })
+      .pipe(Effect.provide(databaseLayer(drizzle({ client })))),
+  )
+  // n1 points at the hidden n0, and n2 at n3.
+  expect(page.edges.map(edge => edge.id)).toEqual(['n2'])
+})
+
 it('refuses a link whose table is not given, rather than read it as stored', () => {
   const asked = Body.from(Note).pipe(Body.where(Expr.isNull(team)))
   const target = {

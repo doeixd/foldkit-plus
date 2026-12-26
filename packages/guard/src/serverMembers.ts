@@ -50,6 +50,7 @@ import {
 import {
   attachedRules,
   enforced,
+  reachingGuards,
   reachingRules,
   readRowsRuled,
   readRuled,
@@ -406,6 +407,26 @@ export const writer = <E extends AnyEntity, User, R, RW>(
   if (clearJudging.length > 0 && (writer.requires !== true || writer.clears !== true)) {
     throw new Error(
       `[foldkit-guard] GuardServer.writer: a delete of ${entity.name} clears links of ${clearJudging.map(({ child }) => child.name).join(', ')} rows under their own Update rules, which only a writer judging rules in its statement and clearing links can hold it to (foldkit-remote-drizzle's writer); this writer does not`,
+    )
+  }
+  const held = [
+    ...(['Update', 'Delete'] as const).map(interaction => ({ of: entity, interaction })),
+    ...judging.map(of => ({ of, interaction: 'Delete' as const })),
+    ...clearJudging.map(({ child }) => ({ of: child, interaction: 'Update' as const })),
+  ]
+  const unheld = held.flatMap(({ of, interaction }) =>
+    Option.match(enforced(of), {
+      onNone: () => [],
+      onSome: attachment =>
+        reachingGuards(attachment, interaction).flatMap(
+          guard =>
+            writer.refusesRule?.({ name: `${of.name}.${guard.name}`, body: guard.query }) ?? [],
+        ),
+    }),
+  )
+  if (unheld.length > 0) {
+    throw new Error(
+      `[foldkit-guard] GuardServer.writer: ${entity.name}'s writer cannot hold a row to its rules: ${[...new Set(unheld)].join('; ')}`,
     )
   }
   // A rule reading another row decides from a row a concurrent write can change, so

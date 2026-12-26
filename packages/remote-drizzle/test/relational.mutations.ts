@@ -57,7 +57,11 @@ export default [
   {
     name: 'a table met twice is compiled without an alias',
     edits: [
-      { file: compile, find: '    if (met.includes(table.table)) {', replace: '    if (false) {' },
+      {
+        file: compile,
+        find: '    if (met.some(each => sameTable(each, table.table))) {',
+        replace: '    if (false) {',
+      },
     ],
     tests: registration,
   },

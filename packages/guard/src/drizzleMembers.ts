@@ -5,7 +5,7 @@
  */
 import { and, or, sql, type SQL } from 'drizzle-orm'
 import { Effect, Match, Option } from 'effect'
-import { Operators, Query, type AnyEntity } from 'foldkit-entity'
+import { Operators, Query, type AnyEntity, type AnyQuery } from 'foldkit-entity'
 import {
   DrizzleOperators,
   bodyOperations,
@@ -58,12 +58,18 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
   const sqlOperators = options.operators ?? DrizzleOperators.kernel
   const byName = new Map(entities.map(entity => [entity.name, entity] as const))
   const inherits = new Map<string, ReadonlyArray<string>>()
+  const bodies = new Map<
+    string,
+    ReadonlyArray<{ readonly name: string; readonly body: AnyQuery }>
+  >()
   for (const entity of entities) {
     const targets: Array<string> = []
+    const rules: Array<{ readonly name: string; readonly body: AnyQuery }> = []
     for (const rule of flattenRules(readRules(entity))) {
       Match.valueTags(rule, {
         PrincipalGuard: () => {},
         RowGuard: guard => {
+          rules.push({ name: `${entity.name}.${guard.name}`, body: guard.query })
           // The kernel's operators (`Expr.add`) are metakit's operations, whose SQL it lowers.
           const missing = Query.unsupported(guard.query, bodyOperations, {
             has: operator => Operators.kernel.has(operator) || sqlOperators.has(operator),
@@ -90,6 +96,7 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
       })
     }
     inherits.set(entity.name, targets)
+    bodies.set(entity.name, rules)
   }
   // A loop of inherited Reads would be a subquery that never ends.
   const closure = (name: string, path: ReadonlyArray<string>): ReadonlyArray<string> => {
@@ -173,8 +180,13 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
           }),
       )
     }
+  /** The rule, and the bodies it compiles: an inherited Read's with it, over the Entity that is of. */
+  const checked = (name: string): Visible =>
+    Object.assign(visible(name), {
+      rules: reaches.get(name)!.flatMap(each => bodies.get(each) ?? []),
+    })
   return Object.fromEntries(
-    entities.map(entity => [entity.name, rowRules.add(visible(entity.name), policy, [entity])]),
+    entities.map(entity => [entity.name, rowRules.add(checked(entity.name), policy, [entity])]),
   ) as {
     readonly [K in Es[number]['name']]: Visible
   }

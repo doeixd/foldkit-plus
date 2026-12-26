@@ -305,11 +305,19 @@ export const reachingRules = (
   attachment: Attachment,
   interaction: string,
 ): ReadonlyArray<string> => [
+  ...new Set(reachingGuards(attachment, interaction).map(guard => guard.name)),
+]
+
+/** The guards `reachingRules` names. */
+export const reachingGuards = (
+  attachment: Attachment,
+  interaction: string,
+): ReadonlyArray<RowGuard<any, AnyEntity>> => [
   ...new Set(
     flattenRules(attachment.row[interaction]?.rules ?? []).flatMap(rule =>
       Match.valueTags(rule, {
         PrincipalGuard: () => [],
-        RowGuard: guard => (reachesOther(guard) ? [guard.name] : []),
+        RowGuard: guard => (reachesOther(guard) ? [guard] : []),
         All: () => [],
         Inherit: () => [],
       }),

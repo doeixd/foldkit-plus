@@ -96,6 +96,7 @@ import { idColumn, projectsAny, contextOverwrites } from './columns.js'
 import { columnClashes, storedMembers } from './members.js'
 import {
   checkFields,
+  checkRule,
   compileOrderBy,
   compilePredicates,
   membersRead,
@@ -172,6 +173,19 @@ export * from './poll.js'
  * names are developer-supplied, so an inherited member like `toString` must not
  * satisfy the lookup.
  */
+/** Refuses a binding whose rule of who may see a row has a body it cannot compile. */
+const checkVisible = (binding: AnyEntityBinding): void =>
+  binding.visible?.rules?.forEach(rule =>
+    checkRule(rule.body, rowsOf(binding, rule.body), rule.name),
+  )
+
+/** The binding a rule's rows are of: this one's, or one bound beside it (an inherited Read, a child's Delete). */
+const rowsOf = (binding: AnyEntityBinding, body: AnyQuery): AnyEntityBinding =>
+  Option.getOrElse(
+    Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(body.entity.identity)),
+    () => binding,
+  )
+
 /** The binding's visibility rule for a principal, whichever form it answers in. */
 const visibleFor = (
   binding: AnyEntityBinding,
@@ -587,6 +601,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
   },
 ): EntitySource<P, DrizzleDatabase> => {
+  checkVisible(binding)
   const maxCollection = options?.maxCollection ?? 100
   const revisionColumn =
     options?.revision === undefined || !Object.hasOwn(binding.columns, options.revision)
@@ -1051,6 +1066,7 @@ export const query = <P = unknown, Input = unknown>(
   // binding at registration; an ordering the input chooses is resolved per
   // request.
   if (body !== undefined) checkFields(body, options.entity, descriptor.name)
+  checkVisible(options.entity)
   if (body !== undefined && body.orderBy.length === 0 && options.orderBy === undefined) {
     throw new Error(
       `[foldkit-remote-drizzle] query "${descriptor.name}" has a body with no ordering; a connection pages on a stable order, so give it one`,
@@ -3072,6 +3088,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     increments: true,
     assignments: true,
     requires: true,
+    refusesRule: ({ name, body }) =>
+      compileProblems(() => checkRule(body, rowsOf(binding, body), name)),
     revision: revisionField,
     store: storeOf(binding.table, options.isolation === 'serializable', parentLock !== undefined),
     // `when`, `requires`, invariants and the postcondition are clauses of the UPDATE or

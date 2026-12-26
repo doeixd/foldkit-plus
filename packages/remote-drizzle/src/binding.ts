@@ -15,7 +15,7 @@ import type { BuildSchema } from 'drizzle-orm/effect-schema'
 import { getTableColumns, type AnyColumn, type SQL, type Table as DrizzleTable } from 'drizzle-orm'
 import { Entity, type EntityDescriptor, type EntityRef } from 'foldkit-remote'
 import { Effect, type Option, Schema } from 'effect'
-import type { AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
+import type { AnyQuery, AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
 import type { RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
 import { holdsLinkPair } from './linkPair.js'
@@ -228,10 +228,18 @@ export interface CascadeEdge {
  * columns, or an Effect of one for a rule that must ask something first. It
  * is given its own binding, so a rule built before `bind` can name columns.
  */
-export type Visible = (
-  principal: unknown,
-  self: AnyEntityBinding,
-) => SQL | undefined | Effect.Effect<SQL | undefined, RemoteServerError>
+export interface Visible {
+  (
+    principal: unknown,
+    self: AnyEntityBinding,
+  ): SQL | undefined | Effect.Effect<SQL | undefined, RemoteServerError>
+  /**
+   * The bodies the rule compiles once it knows who asks, each by the name it is
+   * refused by. `source` and `query` ask whether each compiles over the binding,
+   * so one that does not is refused where a server starts, not by a request.
+   */
+  readonly rules?: ReadonlyArray<{ readonly name: string; readonly body: AnyQuery }>
+}
 
 /**
  * A binding with its derived field map erased. The field map is invariant

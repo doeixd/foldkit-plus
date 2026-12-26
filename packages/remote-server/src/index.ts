@@ -596,6 +596,15 @@ export interface EntityWriter<P, R = never> {
    */
   readonly requires?: true
   /**
+   * Why this writer could not hold a row to a rule it would be handed in
+   * `requires`, each a sentence; none where it can. Asked where a server is made,
+   * so a rule the writer cannot judge is refused there and not by a write.
+   */
+  readonly refusesRule?: (rule: {
+    readonly name: string
+    readonly body: AnyQuery
+  }) => ReadonlyArray<string>
+  /**
    * Whether `update` and `delete` honour `when`. `RemoteServer.write` refuses
    * a write with a precondition over a writer without it, which would write
    * whatever the row held.

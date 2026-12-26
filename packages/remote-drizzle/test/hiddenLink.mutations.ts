@@ -30,7 +30,7 @@ export default [
   edit(
     'a link into its own table is asked of the row around it',
     '../src/target.ts',
-    'to.table === target.table',
+    'sameTable(to.table, target.table)',
     'to.table !== to.table',
   ),
   edit(

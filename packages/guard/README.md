@@ -491,6 +491,10 @@ GuardServer.mutation(
 they evaluate atomically at write time on SQLite and Postgres (Postgres apps
 call `postgres()` from `foldkit-remote-drizzle/pg` at startup).
 
+- A rule may not come back to a table it has been through, as a folder's rule
+  about its parent folder does: `source`, `query` or `GuardServer.writer` throws
+  where it is made, and names the rule. Keep what the rule needs of the other row
+  in a column of its own row.
 - Cross-row `Update`/`Delete` rules read the stored row, blocking writes that
   would move a row out of reach (such as moving a note to another team).
 - `may` leaves cross-row interactions undecided (`May.answer` returns an `Unknown` `Verdict`).

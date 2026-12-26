@@ -907,8 +907,11 @@ never reads past what its reader may see, here either.
 Checked at registration: each relation on the way is stored on its owner's
 own table (`{ field }`), each Entity is bound beside this one, and no table is
 met twice along one path (that needs SQL aliases, which this compiler does not
-write yet). An invariant, a write's `when` and a Read rule take no path yet,
-and are refused one where they are registered.
+write yet), so a row cannot be asked about its own parent. Two Entities bound to
+one table name are one table here. A guard's rules are held to the same: a Read
+rule where `source` or `query` is made over its binding, and an Update or Delete
+rule where `GuardServer.writer` is. An invariant and a write's `when` take no path
+yet, and are refused one where they are registered.
 
 ### Sorting by what the user chose
 
