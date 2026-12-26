@@ -35,6 +35,13 @@ export default [
     'key-read',
   ),
   change(
+    'a key that is not text, a number or a boolean gives no value',
+    'keyRead.ts',
+    'Option.exists(ast, holdsNoOption)\n}',
+    "Option.exists(ast, key => formOf(key) === 'exact')\n}",
+    'key-read',
+  ),
+  change(
     'a pin takes any read of the key',
     'keyedPin.ts',
     'givesKey(node.forms, node.ast)',

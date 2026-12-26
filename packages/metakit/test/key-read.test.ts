@@ -196,3 +196,99 @@ describe('a key put in place of a read of it', () => {
     }
   })
 })
+
+class Id extends Schema.Class<Id>('KeyReadId')({ n: Schema.Int }) {}
+/**
+ * Every kind of key, with two values of each. A kind of key not here is a kind no change of `givesKey` is asked about.
+ * The key's type is known to each row alone, so what is built over any of them is cast.
+ */
+const kinds: Readonly<Record<string, readonly [Schema.Top, one: unknown, two: unknown]>> = {
+  text: [Schema.String, 'a', 'b'],
+  'an integer': [Schema.Int, 1, 2],
+  'a boolean': [Schema.Boolean, true, false],
+  'a literal': [Schema.Literals(['a', 'b']), 'a', 'b'],
+  'a number or null': [Schema.NullOr(Schema.Int), 1, 2],
+  'a number or text': [Schema.Union([Schema.Int, Schema.String]), 1, 'b'],
+  'an Option': [Schema.Option(Schema.Int), Option.some(1), Option.some(2)],
+  'a Redacted': [Schema.Redacted(Schema.String), Redacted.make('a'), Redacted.make('b')],
+  'a Date': [Schema.Date, new Date(1), new Date(2)],
+  'a BigDecimal': [Schema.BigDecimal, BigDecimal.make(1n, 0), BigDecimal.make(2n, 0)],
+  'a bigint': [Schema.BigInt, 1n, 2n],
+  'a class': [Id, new Id({ n: 1 }), new Id({ n: 2 })],
+  'a record': [Schema.Struct({ a: Schema.Int }), { a: 1 }, { a: 2 }],
+  anything: [Schema.Unknown, 1, 2],
+}
+
+/** Whether `Transition.explain` names the row an input's key finds, rather than the whole list. */
+const explained = (key: Schema.Top, one: unknown, two: unknown): boolean => {
+  const S = Schema.Struct({ rows: Schema.Array(Schema.Struct({ id: key })) })
+  const found = Transition.make({
+    state: S,
+    input: Schema.Struct({ id: key }),
+    when: ({ state, input }) =>
+      Arr.any(state.rows, row => Eq.is((row as any).id, (input as any).id)),
+    apply: () => [],
+  })
+  const { parts } = Transition.explain(found, {
+    state: { rows: [{ id: one }, { id: two }] },
+    input: { id: two },
+  } as any)
+  return parts.some(part => part.reads.some(({ place }) => place[1] === 'rows' && place.length > 2))
+}
+
+/** What `Graph.disjoint` says of a patch by one key and a sum over another, and over the same one. */
+const keyedApart = (key: Schema.Top, one: unknown, two: unknown): string => {
+  const each = (row: any): any => row.id
+  let Keys
+  try {
+    Keys = Arr.keyed(Schema.Struct({ id: key, x: Schema.Int }) as any, each as never) as Schema.Top
+  } catch {
+    return 'no keyed list takes it'
+  }
+  const S = Schema.Struct({ rows: Keys })
+  const patched = Transition.make({
+    state: S,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [
+      Transition.patch(state.rows as any, logical(one) as never, () => ({ x: 9 }) as never),
+    ],
+  })
+  const { writes } = Graph.ofState(Transition.footprint(patched))
+  const [other, same] = [two, one].map(value => {
+    const list = (Path.from(S) as any).rows
+    const sum = Arr.sum(
+      list,
+      (row: any) => row.x,
+      (row: any) => Eq.is(row.id, lit(logical(value))),
+    )
+    return Graph.disjoint(writes, Graph.readsOf(sum, S))
+  })
+  expect(same).toBe(false)
+  return other === true ? 'apart' : 'not apart'
+}
+const logical = (key: unknown): unknown => (Option.isOption(key) ? Option.getOrNull(key) : key)
+
+it('what a pin of each kind of key is good for', () => {
+  const answers = Object.entries(kinds).map(([name, [key, one, two]]) => {
+    const row = explained(key, one, two) ? 'the row is named' : 'the list is named'
+    return `${name}: ${row}; ${keyedApart(key, one, two)}`
+  })
+  expect(answers).toMatchInlineSnapshot(`
+    [
+      "text: the row is named; apart",
+      "an integer: the row is named; apart",
+      "a boolean: the row is named; apart",
+      "a literal: the row is named; apart",
+      "a number or null: the row is named; apart",
+      "a number or text: the row is named; apart",
+      "an Option: the list is named; apart",
+      "a Redacted: the row is named; no keyed list takes it",
+      "a Date: the row is named; no keyed list takes it",
+      "a BigDecimal: the row is named; no keyed list takes it",
+      "a bigint: the row is named; no keyed list takes it",
+      "a class: the list is named; no keyed list takes it",
+      "a record: the row is named; no keyed list takes it",
+      "anything: the list is named; no keyed list takes it",
+    ]
+  `)
+})
