@@ -303,6 +303,8 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // Evaluation recognizes list operands retained in storage through the same classifier as a step.
   // The judge reads key fields and projected array checks through the declaration's parser identity.
   /^(collectionOrigin|keyDeclaration|keyFields)$/,
+  // What a Redacted, a class and a map declare: `ops/partial` held a copy until 26d716f03.
+  /^wholeCheckForms$/,
   /^ifArm$/,
   /^listEdit$/,
   // What a value read without a Schema is: taken into the logical domain (7a438e390), an `Option`
