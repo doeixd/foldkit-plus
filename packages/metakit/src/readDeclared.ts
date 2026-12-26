@@ -1,7 +1,4 @@
-import { Option } from 'effect'
 import type { Copying } from './copyWalk.js'
-import { heldAt } from './heldRead.js'
-import type { Rows } from './node.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { readValue } from './nodeText.js'
 import { termText } from './termText.js'
@@ -23,19 +20,4 @@ export const readDeclared = (value: unknown, reads?: Copying): unknown => {
       ? error
       : new Refusal({ reason: 'unsupported', at: 'path', detail: 'a value whose reading throws' })
   }
-}
-
-/** A fold source is lazy. Only rows that become the answer enter the term. */
-export const readFoldResult = (
-  rows: Rows,
-  result: unknown,
-  reads?: Copying,
-  whole?: (part: unknown) => unknown,
-): unknown => {
-  const single = (rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value)
-  if ((!single && rows.fold.id !== 'keep') || isRefusal(result)) return result
-  const value = whole === undefined ? result : whole(result)
-  if (isRefusal(value)) return value
-  const leaf = single ? heldAt(value, 'storage', reads?.reads?.shape) : value
-  return isRefusal(leaf) ? leaf : readDeclared(leaf, reads)
 }

@@ -181,3 +181,25 @@ export const enterRow =
   (row: unknown): unknown =>
     // The list's forms end at the list: a row is read in storage, by the domain its path reads in.
     readSegments(row, [], reads, { positions: [], terminal: forms.terminal })
+
+/** Whether `rows` are of a list its path reads with no Schema, so a row of it is read with none too. */
+const ofFreeList = ({ over }: Node.Rows): boolean =>
+  Node.RowsOver.$is('List')(over) &&
+  Node.$is('Path')(over.list) &&
+  over.list.forms.terminal === 'logical'
+
+/** A fold source is lazy. Only rows that become the answer enter the term, as the list's own whole read gives them. */
+export const readFoldResult = (
+  rows: Node.Rows,
+  result: unknown,
+  reads?: Copying,
+  whole?: (part: unknown) => unknown,
+): unknown => {
+  const single = (rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value)
+  if ((!single && rows.fold.id !== 'keep') || Node.isRefusal(result)) return result
+  const value = whole === undefined ? result : whole(result)
+  if (Node.isRefusal(value)) return value
+  const leaf = single ? heldAt(value, 'storage', reads?.reads?.shape) : value
+  if (Node.isRefusal(leaf)) return leaf
+  return ofFreeList(rows) ? enterRead(leaf, undefined, reads) : readDeclared(leaf, reads)
+}

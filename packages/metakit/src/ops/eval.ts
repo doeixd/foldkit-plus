@@ -13,9 +13,15 @@ import { type Authentic, isAuthentic } from '../made.js'
 import * as Node from '../node.js'
 import { askNode } from '../nodeTree.js'
 import { givenTable } from '../optionReads.js'
-import { readDeclared, readFoldResult } from '../readDeclared.js'
 import { toLogicalValue } from '../logicalDomain.js'
-import { enterRow, readSegments, safeRootOf, unreadable, whole } from '../pathRead.js'
+import {
+  enterRow,
+  readFoldResult,
+  readSegments,
+  safeRootOf,
+  unreadable,
+  whole,
+} from '../pathRead.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
 import { descriptorOf, hasOwn } from '../platform.js'
 import { listCall } from '../listEdit.js'

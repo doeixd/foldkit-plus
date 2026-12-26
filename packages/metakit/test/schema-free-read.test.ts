@@ -7,7 +7,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Expr, Node, Num, Opt, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import { evalNode } from '../src/ops/eval.js'
@@ -104,6 +104,88 @@ describe('a read with no Schema', () => {
     )
     const env = { p: Option.some(Option.some({ a: 7 })) }
     expect(evalNode(under, env)).toBe(7)
+  })
+})
+
+describe('a row that a fold gives, of a list with no Schema', () => {
+  interface Row {
+    readonly id: string
+    readonly n: number | null
+    readonly tags: ReadonlyArray<string>
+    readonly in: { readonly m: number | null }
+  }
+  interface Env {
+    readonly rows: ReadonlyArray<Row>
+    readonly some: ReadonlyArray<number | null>
+  }
+  const $ = Path.of<Env>()
+  const env: unknown = {
+    rows: [
+      {
+        id: 'a\ud800',
+        n: Option.some(Option.some(1)),
+        tags: new Set(['y', 'x', 'y']),
+        in: { m: Option.none() },
+      },
+    ],
+    some: [Option.some(Option.some(1)), Option.none()],
+  }
+  const row = { id: 'a\ufffd', n: 1, tags: ['x', 'y'], in: { m: null } }
+  const folds: ReadonlyArray<readonly [string, Expr.Expr<Env, unknown>, unknown]> = [
+    ['the whole list', $.rows, [row]],
+    ['at', Arr.at($.rows, 0), row],
+    ['find', Arr.find($.rows, each => Eq.is(each.n, 1)), row],
+    [
+      'the',
+      Arr.the(
+        $.rows,
+        each => each,
+        each => Eq.is(each.n, 1),
+      ),
+      row,
+    ],
+    ['keep', Arr.keep($.rows, each => Eq.is(each.n, 1)), [row]],
+    ['find of an Option', Arr.find($.some, () => true), 1],
+    ['keep of Options', Arr.keep($.some, () => true), [1, null]],
+  ]
+
+  it.each(folds)('is read as the list is, whole: %s', (_, term, want) => {
+    expect(evalNode(term.node, env)).toStrictEqual(want)
+    const known = Expr.residualize(Expr.fromNode<unknown, unknown>(term.node), env)
+    expect(evalNode(known.node, env)).toStrictEqual(want)
+    expect(prepared(Expr.fromNode<unknown, unknown>(term.node)).evaluateSync(env)).toStrictEqual(
+      want,
+    )
+  })
+
+  it('keeps its stored form where the list has a Schema, as the list read whole does', () => {
+    const State = Schema.Struct({
+      rows: Schema.Array(Schema.Struct({ n: Schema.Option(Schema.Int) })),
+    })
+    const { rows } = Path.from(State)
+    const held = { rows: [{ n: Option.some(1) }] }
+    expect(Expr.evaluate(rows, held)).toStrictEqual(held.rows)
+    expect(
+      Expr.evaluate(
+        Arr.find(rows, () => true),
+        held,
+      ),
+    ).toStrictEqual(held.rows[0])
+    expect(
+      Expr.evaluate(
+        Arr.keep(rows, () => true),
+        held,
+      ),
+    ).toStrictEqual(held.rows)
+  })
+
+  it('is refused where the list is, whole', () => {
+    const held = { rows: [], some: [new Map()] }
+    for (const term of [$.some, Arr.find($.some, () => true), Arr.keep($.some, () => true)])
+      expect(evaluated(Expr.fromNode<unknown, unknown>(term.node), held)).toEqual({
+        refused: 'unsupported',
+        at: 'path',
+      })
   })
 })
 
