@@ -23,6 +23,10 @@ export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
     ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
     : Option.none()
 
+/** Whether a declaration is a `Schema.Redacted`, by the representation it names. */
+export const isRedactedForm = (ast: SchemaAST.AST): ast is SchemaAST.Declaration =>
+  SchemaAST.isDeclaration(ast) && representationOf(ast) === 'effect/schema/Redacted'
+
 /**
  * The Schema a `Schema.Redacted` declaration holds its value under; none for
  * any other AST. Effect's parse of a Redacted checks the value it hides, so
@@ -30,9 +34,7 @@ export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
  * `Option` is.
  */
 export const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  representationOf(ast) === 'effect/schema/Redacted' &&
-  ast.typeParameters.length === 1
+  isRedactedForm(ast) && ast.typeParameters.length === 1
     ? Option.some(ast.typeParameters[0]!)
     : Option.none()
 

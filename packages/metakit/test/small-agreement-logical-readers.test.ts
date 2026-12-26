@@ -147,6 +147,9 @@ const provers: ReadonlyArray<Asked> = Object.entries(goals).flatMap(([label, goa
   },
 ])
 
+const Spare = Schema.Struct({ spare: Schema.NullOr(Schema.Int).pipe(Schema.optionalKey) })
+const noSpare = Eq.is(Path.forSchema(Spare).spare, null)
+
 const partial: ReadonlyArray<Asked> = [
   {
     reader: 'Expr.judge',
@@ -168,15 +171,18 @@ const partial: ReadonlyArray<Asked> = [
     want: true,
     ask: () => evaluated(Expr.residualize(asked(Eq.is($.p, $.q)), known)),
   })),
+  // A key left out is one the judge was not told: nothing marks a state as whole.
   {
     reader: 'Expr.judge',
-    label: 'an optional key left out is an absence, not a value it was not told',
+    label: 'a state known in part, its optional key left out',
+    want: 'Unknown',
+    ask: () => Expr.judge(noSpare, {})._tag,
+  },
+  {
+    reader: 'Expr.judge',
+    label: 'an optional key told to hold nothing',
     want: 'True',
-    ask: () => {
-      const Spare = Schema.Struct({ spare: Schema.optionalKey(Schema.Int) })
-      return Expr.judge(Eq.is(Path.forSchema(Spare).spare, null), {})._tag
-    },
-    apart: 'an absent key is told as a missing environment',
+    ask: () => Expr.judge(noSpare, { spare: null })._tag,
   },
   {
     reader: 'the identity of a term',
@@ -340,7 +346,7 @@ const emitted: ReadonlyArray<Asked> = [
     label: 'through a journal',
     want: true,
     ask: () => journalled('Bump'),
-    apart: 'a journal encodes an emitted Option at the top of a field only',
+    apart: 'a keyed list, or a row picked from a list, is no value of the Schema derived for it',
   },
   {
     reader: 'an emitted record',
@@ -367,7 +373,7 @@ const emitted: ReadonlyArray<Asked> = [
     label: 'through the text of a history and its verification',
     want: 'Agreed',
     ask: () => verified('Bump'),
-    apart: 'a history encodes an emitted Option at the top of a field only',
+    apart: 'a keyed list, or a row picked from a list, is no value of the Schema derived for it',
   },
   {
     reader: 'an emitted record',

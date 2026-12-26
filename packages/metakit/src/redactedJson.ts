@@ -9,6 +9,7 @@ import { type Redacted, Schema, SchemaAST, SchemaGetter } from 'effect'
 import type { Hashable } from './hash.js'
 import { create, facts, protoOf } from './platform.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
+import { isRedactedForm } from './wholeCheckForms.js'
 
 const Marker = Schema.Struct({ _id: Schema.Literal(REDACTED_MARKER._id) })
 
@@ -18,17 +19,6 @@ const markerLink = Schema.link<Redacted.Redacted<unknown>>()(Marker, {
   ),
   encode: SchemaGetter.transform(() => REDACTED_MARKER),
 })
-
-const isRedacted = (ast: SchemaAST.AST): boolean => {
-  const representation: unknown = ast.annotations?.['representation']
-  return (
-    SchemaAST.isDeclaration(ast) &&
-    typeof representation === 'object' &&
-    representation !== null &&
-    'id' in representation &&
-    representation.id === 'effect/schema/Redacted'
-  )
-}
 
 /** Effect's own map of a node's children (`SchemaAST.ts`), present at run time on every node that has them, absent from the published declarations. */
 interface Recurs {
@@ -40,7 +30,7 @@ const marked = facts<SchemaAST.AST, SchemaAST.AST>() // state: a node's marked f
 const mark = (ast: SchemaAST.AST): SchemaAST.AST => {
   const known = marked.get(ast)
   if (known !== undefined) return known
-  const made: SchemaAST.AST = isRedacted(ast)
+  const made: SchemaAST.AST = isRedactedForm(ast)
     ? // Its JSON link is replaced, and with it whatever `disallowJsonEncode` would refuse: the marker holds nothing of the value.
       Object.assign(create(protoOf(ast)), ast, {
         annotations: { ...ast.annotations, toCodecJson: () => markerLink },

@@ -24,6 +24,7 @@ import {
   unreadable,
 } from '../pathRead.js'
 import { membersDroppingChecks } from '../absenceShape.js'
+import { classFields, mapOf, redactedInner } from '../wholeCheckForms.js'
 
 const isPlainSafe = (value: unknown): value is Readonly<Record<string, unknown>> => {
   try {
@@ -57,38 +58,6 @@ const ownData = (
     return 'bad'
   }
 }
-
-const ownField = (value: unknown, key: string): unknown => {
-  if (typeof value !== 'object' || value === null) return undefined
-  const read = ownData(value, key)
-  return read !== 'bad' && read.present ? read.value : undefined
-}
-
-const representationId = (ast: SchemaAST.Declaration): unknown =>
-  ownField(ownField(ast.annotations, 'representation'), 'id')
-
-const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  ownField(ast.annotations, '~constructor') !== undefined &&
-  ast.typeParameters.length === 1
-    ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
-    : Option.none()
-
-const redactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  representationId(ast) === 'effect/schema/Redacted' &&
-  ast.typeParameters.length === 1
-    ? Option.some(ast.typeParameters[0]!)
-    : Option.none()
-
-const mapOf = (
-  ast: SchemaAST.AST,
-): Option.Option<{ readonly key: SchemaAST.AST; readonly value: SchemaAST.AST }> =>
-  SchemaAST.isDeclaration(ast) &&
-  representationId(ast) === 'effect/schema/ReadonlyMap' &&
-  ast.typeParameters.length === 2
-    ? Option.some({ key: ast.typeParameters[0]!, value: ast.typeParameters[1]! })
-    : Option.none()
 
 const structWhole = (
   value: object,

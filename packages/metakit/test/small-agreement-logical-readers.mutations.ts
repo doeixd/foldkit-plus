@@ -83,6 +83,12 @@ export default [
     "const value = typeof made.value === 'object' ? null : made.value",
   ),
   each(
+    'the judge takes a key it was not told for an absence',
+    'ops/partial',
+    'if (next === undefined) return Option.none()\n    current = next',
+    'if (next === undefined) return Option.some(null)\n    current = next',
+  ),
+  each(
     'a written value is stored as the term holds it',
     'writeHolds',
     '  if (value === undefined) return undefined\n  if (onlyIfOption',

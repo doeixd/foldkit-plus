@@ -604,6 +604,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '56',
         hash: '98ac12e230609df68583e85b09c3038616624c8dcd63957cff7ee565cf0d89a3',
       },
+      {
+        version: '56',
+        hash: '93ee2009ace90935e6172863c9380966375bdcf8706d915216cca2115da58187',
+        unchanged:
+          'two copies of the forms of wholeCheckForms.ts became reads of it, and no answer changed',
+      },
     ],
   },
   {
@@ -1954,6 +1960,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@31 1',
         hash: 'ffad87379cf2d561659b7d59a913b308fbb468d8169010bc90260c5c8f53023b',
+      },
+      {
+        version: '+prove@31 1',
+        hash: '081e2da2aea1e1edc6afd2a54149c981845b943eeead1804d93506eed34445df',
+        unchanged:
+          'two copies of the forms of wholeCheckForms.ts became reads of it, and no answer changed',
       },
     ],
   },

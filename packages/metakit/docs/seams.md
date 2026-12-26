@@ -205,6 +205,8 @@ In a history and a journal the marker is only text. From Effect's codec to the t
 
 JSON has one `null` for a null and an `undefined`. Which of the two a bare `null` is under a union that takes both is asked of the union's own codec, and of nothing else (`lostNullish`, `historyHidden.ts`): the other is written as an envelope, through the private symbol `HELD_NULL` as a secret is through `HIDDEN`. `test/null-and-undefined-text.test.ts` holds it for a history and a journal (#931).
 
+Which declaration is a `Schema.Redacted`, a `Schema.Class` or a `Schema.ReadonlyMap` is asked of `wholeCheckForms.ts` (`isRedactedForm`, `redactedInner`, `classFields`, `mapOf`), which partial evaluation (`ops/partial.ts`) and the JSON of a definition (`redactedJson.ts`) read too. `keyAdmission.ts` and `ops/set.ts` compare the name of the representation themselves, to word a refusal.
+
 A plain `Some` around the marker is recognised in two steps: its form by `plainOption` (`plainOption.ts`; the absence row's question, #903), then what it holds by `isRedactedMarker`.
 
 **Other answers:**

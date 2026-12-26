@@ -44,9 +44,9 @@ export default [
     name: 'no node is recognised as redacted',
     edits: [
       {
-        file: '../src/redactedJson.ts',
-        find: "representation.id === 'effect/schema/Redacted'",
-        replace: "representation.id === 'effect/schema/Redacted!'",
+        file: '../src/wholeCheckForms.ts',
+        find: "representationOf(ast) === 'effect/schema/Redacted'",
+        replace: "representationOf(ast) === 'effect/schema/Redacted!'",
       },
     ],
     tests,
@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: '../src/redactedJson.ts',
-        find: '    SchemaAST.isDeclaration(ast) &&\n    typeof representation',
-        replace: '    SchemaAST.isDeclaration(ast) || typeof representation',
+        find: 'const made: SchemaAST.AST = isRedactedForm(ast)',
+        replace: 'const made: SchemaAST.AST = SchemaAST.isDeclaration(ast)',
       },
     ],
     tests,
