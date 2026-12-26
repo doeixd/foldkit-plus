@@ -300,8 +300,11 @@ const wrappers: ReadonlyArray<{
   { label: 'UndefinedOr', wrap: Schema.UndefinedOr, some: value => value, none: undefined },
 ]
 
-const wrapped = (inner: Drawn, { pick }: Draw): Drawn => {
-  const form = pick(wrappers)
+/** The forms whose write SQL states the check of: `undefined` beside a value is declined by name. */
+const stated = wrappers.filter(({ label }) => label !== 'optional' && label !== 'UndefinedOr')
+
+const wrapped = (inner: Drawn, { pick }: Draw, forms = wrappers): Drawn => {
+  const form = pick(forms)
   return {
     ...inner,
     label: `${form.label}(${inner.label})`,
@@ -446,6 +449,54 @@ export const tableOf = (fields: Table_['fields']): Table_ => ({
   holders: fields.flatMap(([name, field]) => field.holders([name])),
   keys: fields.flatMap(([name, field]) => (field === open_ ? [[name, 'k']] : [])),
 })
+
+/** Schemas of one column whose check SQL does not state, so a write of one is declined by name. */
+const unstated: ReadonlyArray<string> = ['Id', 'NonEmpty']
+
+/** Operations SQL declines whatever they read, or over most operands. */
+export const declinedOperations: ReadonlySet<string> = new Set([
+  'anyNum',
+  'everyText',
+  'numAtOf',
+  'numAt',
+  'textAt',
+  'div',
+  'divBy',
+  'rem',
+  'addDays',
+  'addMonths',
+  'daysBetween',
+  'startOfMonth',
+])
+
+/**
+ * A row of the Schemas an `UPDATE` takes: each column's check is one SQL
+ * states, and no struct may be absent, so no write is inside one that is.
+ */
+export const drawStatedTable = (draw: Draw, dialect: Dialect): Table_ => {
+  const { pick, next } = draw
+  const leaf = (): Drawn => {
+    let inner = pick(scalars(dialect))()
+    while (
+      unstated.includes(inner.label) ||
+      inner.places([], false).some(({ kind }) => kind === 'opaque')
+    ) {
+      inner = pick(scalars(dialect))()
+    }
+    return next() < 0.45 ? wrapped(inner, draw, stated) : inner
+  }
+  const field = (depth: number): Drawn => {
+    const roll = next()
+    if (depth === 0 || roll < 0.7) return leaf()
+    if (roll < 0.92) {
+      return struct(names(draw, pick([2, 3])).map(name => [name, field(depth - 1)] as const))
+    }
+    // Open fault ST-1: a field `toString` of one variant reads as the accessor's own method.
+    const [first = 'a', second = 'b'] = names(draw, 4).filter(name => name !== 'toString')
+    return union([first, leaf()], [second, leaf()])
+  }
+  return tableOf(names(draw, pick([3, 4, 5, 6])).map(name => [name, field(2)] as const))
+}
 
 /**
  * A row of three to six fields. With `writes`, mostly of the columns an
@@ -901,6 +952,7 @@ export const termsOver = (
   draw: Draw,
   dialect: Dialect,
   rows: ReadonlyArray<Row>,
+  without: ReadonlySet<string> = new Set(),
 ) => {
   const { pick, next } = draw
   const words = texts(dialect).filter(each => each.length < 100)
@@ -933,7 +985,7 @@ export const termsOver = (
   }
   const given = (kind: Kind): Spec =>
     kind === 'num'
-      ? { k: 'given', kind, slot: pick(['n', 'none'] as const) }
+      ? { k: 'given', kind, slot: without.size > 0 ? 'n' : pick(['n', 'none'] as const) }
       : { k: 'given', kind, slot: kind === 'text' ? 't' : 'b' }
   const placesOf = (kind: Kind) => table.places.filter(place => place.kind === kind)
   const leaf = (kind: Kind): Option.Option<Spec> => {
@@ -957,7 +1009,7 @@ export const termsOver = (
     ]
     return Option.some(pick(all))
   }
-  const names = Object.keys(operations)
+  const names = Object.keys(operations).filter(name => !without.has(name))
   const candidates = (held: Operation['held']): ReadonlyArray<string | number | null> => {
     switch (held) {
       case undefined:

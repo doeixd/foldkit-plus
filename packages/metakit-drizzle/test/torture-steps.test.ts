@@ -27,6 +27,8 @@ import {
   clash,
   createTable,
   drawRow,
+  declinedOperations,
+  drawStatedTable,
   drawTable,
   drizzleTable,
   insertInto,
@@ -175,139 +177,158 @@ describe.each(dialects)('%s', dialect => {
         }
   }
 
-  it('each UPDATE leaves every row as Transition.step does, one step after another', async () => {
-    const draw = seeded(SEED + (dialect === 'postgres' ? 11 : 12))
-    const found: Array<string> = []
-    const lowered = tally()
-    const declined = tally()
-    const drew = tally()
-    const forms = tally()
-    let changed = 0
-    let refused = 0
-    let unbuilt = 0
-    for (let n = 0; n < TABLES; n++) {
-      const table = drawTable(draw, dialect, true)
-      if (clash(table, dialect) !== 'none') continue
-      let states: ReadonlyArray<Row> = Array.from({ length: ROWS }, () => drawRow(table, draw))
-      for (const name of ['s0', 's1', 's2', 'one']) {
-        await db.exec(`DROP TABLE IF EXISTS "${name}"`)
-        await db.exec(createTable(table, dialect, name))
-        await refill(table, name, states)
-      }
-      for (let at = 0; at < STEPS; at++) {
-        const terms = termsOver(table, draw, dialect, states)
-        const step = drawStep(table, draw, terms)
-        const input = terms.given()
-        const transition = made(table, step)
-        if (transition === undefined || step.writes.length === 0) {
-          unbuilt++
-          continue
+  // The first mix draws whatever a row declares, which keeps the refusals honest; the second only
+  // what an UPDATE takes, so that most of its steps are compared.
+  it.each(['any', 'stated'] as const)(
+    'each UPDATE leaves every row as Transition.step does, one step after another: %s Schemas',
+    async mix => {
+      const draw = seeded(SEED + (dialect === 'postgres' ? 11 : 12) + (mix === 'any' ? 0 : 20))
+      const found: Array<string> = []
+      const lowered = tally()
+      const declined = tally()
+      const drew = tally()
+      const forms = tally()
+      let asks = 0
+      let compared = 0
+      let changed = 0
+      let refused = 0
+      let unbuilt = 0
+      for (let n = 0; n < TABLES; n++) {
+        const table =
+          mix === 'any' ? drawTable(draw, dialect, true) : drawStatedTable(draw, dialect)
+        if (clash(table, dialect) !== 'none') continue
+        let states: ReadonlyArray<Row> = Array.from({ length: ROWS }, () => drawRow(table, draw))
+        for (const name of ['s0', 's1', 's2', 'one']) {
+          await db.exec(`DROP TABLE IF EXISTS "${name}"`)
+          await db.exec(createTable(table, dialect, name))
+          await refill(table, name, states)
         }
-        const open = openStepFaults.find(({ is }) => is(step))
-        if (open !== undefined) {
-          drew.add(open.id)
-          continue
-        }
-        const after = states.map(state => next(transition, state, input))
-        for (const state of states) for (const form of formsOf(table, state)) forms.add(form)
-        const answers = states.map(state => Transition.step(transition, state, input))
-        const behind: Array<string> = []
-        let ran = 0
-        for (const [index, door] of doors.entries()) {
-          const name = `s${index}`
-          const asked = await ask(door, dialect, table, name, transition, input)
-          if (asked._tag === 'refused') {
-            declined.add(reasonOf(asked.message))
+        for (let at = 0; at < STEPS; at++) {
+          const terms = termsOver(
+            table,
+            draw,
+            dialect,
+            states,
+            mix === 'any' ? undefined : declinedOperations,
+          )
+          const step = drawStep(table, draw, terms)
+          const input = terms.given()
+          const transition = made(table, step)
+          if (transition === undefined || step.writes.length === 0) {
+            unbuilt++
+            continue
+          }
+          const open = openStepFaults.find(({ is }) => is(step))
+          if (open !== undefined) {
+            drew.add(open.id)
+            continue
+          }
+          const after = states.map(state => next(transition, state, input))
+          for (const state of states) for (const form of formsOf(table, state)) forms.add(form)
+          const answers = states.map(state => Transition.step(transition, state, input))
+          const behind: Array<string> = []
+          let ran = 0
+          for (const [index, door] of doors.entries()) {
+            const name = `s${index}`
+            const asked = await ask(door, dialect, table, name, transition, input)
+            asks++
+            if (asked._tag !== 'refused') compared++
+            if (asked._tag === 'refused') {
+              declined.add(reasonOf(asked.message))
+              behind.push(name)
+              continue
+            }
+            ran++
+            lowered.add(door)
+            let wrong = -1
+            let raised = ''
+            if (asked._tag === 'sql') {
+              const done = await db.run(asked.text, asked.params)
+              const got = await readColumns(db, table, name)
+              if (Result.isFailure(done)) raised = done.failure
+              wrong = after.findIndex((state, row) => !same(got[row]!, heldBy(table, state)))
+              if (wrong < 0 && raised === '') continue
+            }
             behind.push(name)
-            continue
-          }
-          ran++
-          lowered.add(door)
-          let wrong = -1
-          let raised = ''
-          if (asked._tag === 'sql') {
-            const done = await db.run(asked.text, asked.params)
-            const got = await readColumns(db, table, name)
-            if (Result.isFailure(done)) raised = done.failure
-            wrong = after.findIndex((state, row) => !same(got[row]!, heldBy(table, state)))
-            if (wrong < 0 && raised === '') continue
-          }
-          behind.push(name)
-          // One row at a time says which row it is, and then how small the step can be.
-          const rows = [...states.keys()]
-          const order = wrong < 0 ? rows : [wrong, ...rows.filter(row => row !== wrong)]
-          let row = -1
-          for (const each of order) {
-            if ((await onRow(door, table, step, states[each]!, input)) === undefined) continue
-            row = each
-            break
-          }
-          if (row < 0) {
-            found.push(
-              `seed ${SEED} ${dialect} ${door} over the table alone: ${raised}; ${shownStep(step)}`,
+            // One row at a time says which row it is, and then how small the step can be.
+            const rows = [...states.keys()]
+            const order = wrong < 0 ? rows : [wrong, ...rows.filter(row => row !== wrong)]
+            let row = -1
+            for (const each of order) {
+              if ((await onRow(door, table, step, states[each]!, input)) === undefined) continue
+              row = each
+              break
+            }
+            if (row < 0) {
+              found.push(
+                `seed ${SEED} ${dialect} ${door} over the table alone: ${raised}; ${shownStep(step)}`,
+              )
+              continue
+            }
+            const small = await shrink(
+              step,
+              smallerStep,
+              async each => (await onRow(door, table, each, states[row]!, input)) !== undefined,
             )
-            continue
+            const fault = (await onRow(door, table, small, states[row]!, input))!
+            const said = Transition.step(transitionOf(table, small), states[row]!, input)
+            const names = new Set([
+              ...small.writes.map(each => each.at[0]),
+              ...[...JSON.stringify(small).matchAll(/"path":\["((?:[^"\\]|\\.)*)"/g)].map(
+                each => JSON.parse(`"${each[1]!}"`) as unknown,
+              ),
+            ])
+            found.push(
+              [
+                `seed ${SEED} ${dialect} ${door}`,
+                `schema ${tableOf(table.fields.filter(([name]) => names.has(name))).label}`,
+                `state ${shown(Object.fromEntries(Object.entries(states[row]!).filter(([name]) => names.has(name)))).slice(0, 500)}`,
+                `step ${shownStep(small).slice(0, 700)}`,
+                `input ${shown(input)}`,
+                `sql ${fault.sql.slice(0, 1200)}`,
+                `evaluation ${Result.isSuccess(said) ? 'answers' : `refuses (${said.failure.message})`}`,
+                ...(typeof fault.got === 'string'
+                  ? [`database ${fault.got}`]
+                  : table.places.flatMap(({ path }, column) =>
+                      shown(fault.got[column]) === shown(fault.want[column])
+                        ? []
+                        : [
+                            `  ${JSON.stringify(path)}: evaluation ${shown(fault.want[column]).slice(0, 200)}, database ${shown(fault.got[column]).slice(0, 200)}`,
+                          ],
+                    )),
+              ].join('\n  '),
+            )
           }
-          const small = await shrink(
-            step,
-            smallerStep,
-            async each => (await onRow(door, table, each, states[row]!, input)) !== undefined,
-          )
-          const fault = (await onRow(door, table, small, states[row]!, input))!
-          const said = Transition.step(transitionOf(table, small), states[row]!, input)
-          const names = new Set([
-            ...small.writes.map(each => each.at[0]),
-            ...[...JSON.stringify(small).matchAll(/"path":\["((?:[^"\\]|\\.)*)"/g)].map(
-              each => JSON.parse(`"${each[1]!}"`) as unknown,
-            ),
-          ])
-          found.push(
-            [
-              `seed ${SEED} ${dialect} ${door}`,
-              `schema ${tableOf(table.fields.filter(([name]) => names.has(name))).label}`,
-              `state ${shown(Object.fromEntries(Object.entries(states[row]!).filter(([name]) => names.has(name)))).slice(0, 500)}`,
-              `step ${shownStep(small).slice(0, 700)}`,
-              `input ${shown(input)}`,
-              `sql ${fault.sql.slice(0, 1200)}`,
-              `evaluation ${Result.isSuccess(said) ? 'answers' : `refuses (${said.failure.message})`}`,
-              ...(typeof fault.got === 'string'
-                ? [`database ${fault.got}`]
-                : table.places.flatMap(({ path }, column) =>
-                    shown(fault.got[column]) === shown(fault.want[column])
-                      ? []
-                      : [
-                          `  ${JSON.stringify(path)}: evaluation ${shown(fault.want[column]).slice(0, 200)}, database ${shown(fault.got[column]).slice(0, 200)}`,
-                        ],
-                  )),
-            ].join('\n  '),
-          )
-        }
-        if (ran > 0) {
-          refused += answers.filter(Result.isFailure).length
-          changed += after.filter((state, row) => state !== states[row]).length
-          for (const { by, value } of step.writes) drew.add(`${by} ${value.k}`)
-          states = after
-          for (const name of behind) await refill(table, name, states)
+          if (ran > 0) {
+            refused += answers.filter(Result.isFailure).length
+            changed += after.filter((state, row) => state !== states[row]).length
+            for (const { by, value } of step.writes) drew.add(`${by} ${value.k}`)
+            states = after
+            for (const name of behind) await refill(table, name, states)
+          }
         }
       }
-    }
-    reportCounts({
-      file: 'steps',
-      dialect,
-      seed: SEED,
-      changed,
-      refused,
-      unbuilt,
-      lowered: lowered.all(),
-      drew: drew.all(),
-      forms: forms.all(),
-      declined: declined.all(),
-    })
-    expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
-    expect(changed).toBeGreaterThan(100)
-    expect(refused).toBeGreaterThan(100)
-    for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(20)
-  }, 600_000)
+      reportCounts({
+        file: `steps ${mix}`,
+        share: compared / asks,
+        dialect,
+        seed: SEED,
+        changed,
+        refused,
+        unbuilt,
+        lowered: lowered.all(),
+        drew: drew.all(),
+        forms: forms.all(),
+        declined: declined.all(),
+      })
+      expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
+      if (mix === 'stated') expect(compared / asks).toBeGreaterThan(0.8)
+      expect(changed).toBeGreaterThan(100)
+      expect(refused).toBeGreaterThan(100)
+      for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(20)
+    },
+    600_000,
+  )
 
   // Open fault ST-2, reported to the owner of packages/metakit/src/sqlStatements.ts.
   it.fails('a null in a required struct of nullable fields is refused, as the step refuses it', async () => {
