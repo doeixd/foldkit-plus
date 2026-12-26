@@ -3,6 +3,7 @@
  * keys worked out once (a term's call through metakit, as every judge runs
  * it), then compared term by term, text by code point under its collation.
  */
+import * as Str from '@doeixd/metakit/str'
 import { Option } from 'effect'
 import { checkTermsGiven } from './given.js'
 import { Collation } from './collation.js'
@@ -24,31 +25,15 @@ const isNull = (value: unknown): boolean => value === null || value === undefine
 const comparable = new Set(['string', 'number', 'boolean'])
 
 /**
- * Text by code point, as SQLite's `BINARY` and Postgres's `"C"` compare it.
- * JavaScript's `<` compares UTF-16 code units, which puts a character past
- * U+FFFF (two units, the first from U+D800) before U+E000 to U+FFFF, where
- * every byte-ordered backend puts it after.
+ * Two keys of one term, text by its collation: by code point when none is
+ * declared, in metakit's order, which SQLite's `BINARY` and Postgres's `"C"` agree with.
  */
-const byCodePoint = (left: string, right: string): number => {
-  let i = 0
-  let j = 0
-  while (i < left.length && j < right.length) {
-    const a = left.codePointAt(i)!
-    const b = right.codePointAt(j)!
-    if (a !== b) return a < b ? -1 : 1
-    i += a > 0xffff ? 2 : 1
-    j += b > 0xffff ? 2 : 1
-  }
-  return i < left.length ? 1 : j < right.length ? -1 : 0
-}
-
-/** Two keys of one term, text by its collation (code point when none is declared). */
 const compare = (left: unknown, right: unknown, collation: Option.Option<Collation>): number => {
   if (typeof left === 'string' && typeof right === 'string') {
     const fold = Option.exists(collation, declared => declared._tag === 'AsciiFold')
     return fold
-      ? byCodePoint(Collation.foldAscii(left), Collation.foldAscii(right))
-      : byCodePoint(left, right)
+      ? Str.byCodePoint(Collation.foldAscii(left), Collation.foldAscii(right))
+      : Str.byCodePoint(left, right)
   }
   if (typeof left === 'boolean' && typeof right === 'boolean') {
     return Number(left) - Number(right)

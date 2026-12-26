@@ -133,8 +133,8 @@ export default [
     name: 'compareCodePoint orders by UTF-16 code unit',
     edits: [
       {
-        file: map,
-        find: '    const x = a.codePointAt(i)\n    const y = b.codePointAt(j)',
+        file: '../src/textOrder.ts',
+        find: '    const x = codePointAt(a, i)\n    const y = codePointAt(b, j)',
         replace:
           '    const x = a.charCodeAt(i) || undefined\n    const y = b.charCodeAt(j) || undefined',
       },
@@ -197,9 +197,9 @@ export default [
     edits: [
       {
         file: distinct,
-        find: '      const named = compareCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named\n      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c',
+        find: '      const named = byCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named\n      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c',
         replace:
-          '      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c\n      const named = compareCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named',
+          '      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c\n      const named = byCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named',
       },
     ],
     tests,

@@ -156,6 +156,17 @@ describe('Ord.order', () => {
     },
   )
 
+  test('orders a tuple and a struct by the parts their Schema declares, in that order', () => {
+    const pair = Ord.order(Schema.Tuple([Schema.Int, Text.schema]))
+    expect(pair([1, 'b'], [2, 'a'])).toBe(-1)
+    expect(pair([1, 'b'], [1, 'a'])).toBe(1)
+    expect(pair([1, 'a'], [1, 'a'])).toBe(0)
+    // Declared `z` first: neither the names nor the values as built say so.
+    const struct = Ord.order(Schema.Struct({ z: Schema.Int, a: Schema.Int }))
+    expect(struct({ a: 9, z: 1 }, { a: 0, z: 2 })).toBe(-1)
+    expect(struct({ a: 9, z: 1 }, { a: 0, z: 1 })).toBe(1)
+  })
+
   test('orders booleans, handles -0 === 0, code-point order, lone surrogates, and Array.sort', () => {
     const boolOrd = Ord.order(Schema.Boolean)
     expect(boolOrd(false, false)).toBe(0)

@@ -5,6 +5,7 @@
  */
 import { filled } from './platform.js'
 import { wellFormed } from './portable.js'
+import { byCodePoint } from './textOrder.js'
 
 /** Read both parts of each caller's entry before the next index can change either. */
 export const takeEntries = <Row>(
@@ -76,19 +77,6 @@ export const concatTwo = <A>(left: ReadonlyArray<A>, right: ReadonlyArray<A>): R
   return out
 }
 
-/** Code-point comparison over strings (never locale collation or UTF-16 code units). */
-export const compareCodePoint = (a: string, b: string): number => {
-  if (a === b) return 0
-  for (let i = 0, j = 0; ;) {
-    const x = a.codePointAt(i)
-    const y = b.codePointAt(j)
-    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
-    if (x === undefined) return 0
-    i += x > 0xffff ? 2 : 1
-    j += y! > 0xffff ? 2 : 1
-  }
-}
-
 const keyRank = (value: unknown): number => {
   if (value === null || value === undefined) return 0
   const t = typeof value
@@ -116,8 +104,8 @@ export const compareCanonicalKey = (a: unknown, b: unknown): number => {
     if (Number.isNaN(nb)) return -1
     return na < nb ? -1 : na > nb ? 1 : 0
   }
-  if (ra === 3) return compareCodePoint(wellFormed(a as string), wellFormed(b as string))
-  return compareCodePoint(String(a), String(b))
+  if (ra === 3) return byCodePoint(wellFormed(a as string), wellFormed(b as string))
+  return byCodePoint(String(a), String(b))
 }
 
 export const normalizeMapKey = (key: unknown): unknown => (Object.is(key, -0) ? 0 : key)

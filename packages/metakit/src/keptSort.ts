@@ -10,7 +10,8 @@ import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } fro
 import type { SortOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import type { KeyOrder } from './keptKeyOrder.js'
-import { normalizeMapKey, compareCanonicalKey, compareCodePoint } from './keptMap.js'
+import { normalizeMapKey, compareCanonicalKey } from './keptMap.js'
+import { byCodePoint } from './textOrder.js'
 import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
   emptyAuxTable,
@@ -98,7 +99,7 @@ const makeTupleComparator =
       if (typeof av === 'number' && typeof bv === 'number') {
         cmp = av < bv ? -1 : av > bv ? 1 : 0
       } else if (typeof av === 'string' && typeof bv === 'string') {
-        cmp = compareCodePoint(av, bv)
+        cmp = byCodePoint(av, bv)
       } else if (typeof av === 'boolean' && typeof bv === 'boolean') {
         cmp = av ? 1 : -1
       } else {

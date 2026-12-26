@@ -129,8 +129,8 @@ export const by = <Each, const Chosen extends Selection>(
           const decoded = readText(text)
           return Result.isSuccess(decoded) ? decoded.success : undefined
         },
-        // cast: `read` returns this Schema's keys, which `orderForAst` compares part by part.
-        order: orderForAst(admittedKey.ast) as (a: unknown, b: unknown) => number,
+        // cast: `read` returns this Schema's keys, which `Ord.order` compares part by part.
+        order: orderOf(admittedKey) as (a: unknown, b: unknown) => number,
       }
       madeByKeyBy.set(structured, admittedKey)
       return sealedKey(structured)
@@ -168,36 +168,6 @@ export const equivalence = <S extends KeySchema>(
   schema: S & KeyTypeCheck<S['Type']>,
 ): Equivalence.Equivalence<S['Type']> => equivalenceOf(admitted(schema))
 
-const byParts =
-  (parts: ReadonlyArray<readonly [PropertyKey, Order.Order<never>]>): Order.Order<never> =>
-  (a, b) => {
-    for (const [at, compare] of parts) {
-      const ordering = compare(
-        (a as Readonly<Record<PropertyKey, never>>)[at]!,
-        (b as Readonly<Record<PropertyKey, never>>)[at]!,
-      )
-      if (ordering !== 0) return ordering
-    }
-    return 0
-  }
-
-/** Derive an order for an already-admitted key AST, unwrapping `Suspend` inside unions too (H9). */
-const orderForAst = (ast: SchemaAST.AST): Order.Order<never> => {
-  if (SchemaAST.isSuspend(ast)) return orderForAst(ast.thunk())
-  if (SchemaAST.isObjects(ast)) {
-    return byParts(ast.propertySignatures.map(prop => [prop.name, orderForAst(prop.type)] as const))
-  }
-  if (SchemaAST.isArrays(ast)) {
-    return byParts(ast.elements.map((element, i) => [i, orderForAst(element)] as const))
-  }
-  if (SchemaAST.isUnion(ast) && ast.types.length > 0) {
-    // `admitted` guarantees every member of an admitted union shares one acyclic scalar kind.
-    return orderForAst(ast.types[0]!)
-  }
-  // cast: `orderOf` returns an Order matching this scalar leaf AST.
-  return orderOf(Schema.make<KeySchema>(ast)) as unknown as Order.Order<never>
-}
-
 /**
  * Which of two keys comes first: text by code point, numbers by value, `false`
  * before `true`, and a tuple or a struct by its first part, then the next, in
@@ -205,9 +175,7 @@ const orderForAst = (ast: SchemaAST.AST): Order.Order<never> => {
  */
 export const order = <S extends KeySchema>(
   schema: S & KeyTypeCheck<S['Type']>,
-): Order.Order<S['Type']> =>
-  // cast: `orderForAst` builds a comparator matching every part of `admitted(schema)`.
-  orderForAst(admitted(schema).ast) as unknown as Order.Order<S['Type']>
+): Order.Order<S['Type']> => orderOf(admitted(schema))
 
 /**
  * A number for a hash table that follows equality: equal keys hash equally,

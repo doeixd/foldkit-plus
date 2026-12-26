@@ -56,7 +56,7 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: ': byCodePoint(left, right)',
+        find: ': Str.byCodePoint(left, right)',
         replace: ': left < right ? -1 : left > right ? 1 : 0',
       },
     ],

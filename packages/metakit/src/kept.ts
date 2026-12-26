@@ -8,13 +8,8 @@
  * to the kernel's `ops/folds.ts` reference, pipelines (`pipe`, `pipeFold`,
  * `fromExpr`), continuation/resume helpers, and algebraic classification.
  */
-export {
-  compareCanonicalKey,
-  compareCodePoint,
-  emptyMap,
-  mapFromEntries,
-  PersistentMap,
-} from './keptMap.js'
+export { compareCanonicalKey, emptyMap, mapFromEntries, PersistentMap } from './keptMap.js'
+export { byCodePoint as compareCodePoint } from './textOrder.js'
 export {
   emptyOrderIndex,
   OrderIndex,

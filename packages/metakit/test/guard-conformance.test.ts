@@ -90,6 +90,18 @@ const claimed = (verdict: Verdict.Verdict<unknown>): Option.Option<Guarded> =>
     Unknown: () => Option.none<Guarded>(),
   })
 
+/** `atGuard` of one transition, each state and input stepped once however often it is asked. */
+const guardsOf = <S, I>(transition: GeneratedTransition<S, I>['transition']) => {
+  const stepped = new Map<S, Map<I, Guarded>>()
+  return (state: S, input: I): Guarded => {
+    const known = stepped.get(state) ?? new Map<I, Guarded>()
+    stepped.set(state, known)
+    const answer = known.get(input) ?? atGuard(transition, state, input)
+    known.set(input, answer)
+    return answer
+  }
+}
+
 const transitions = generateTransitions(seed, count)
 
 /**
@@ -149,6 +161,7 @@ const canSweep = <S, I>(
   const declines = declined()
   for (const g of sweep) {
     const inputs = inputsOf(g)
+    const guardAt = guardsOf(g.transition)
     const disagree = (
       asked: string,
       verdict: Verdict.Verdict<unknown>,
@@ -157,11 +170,11 @@ const canSweep = <S, I>(
       Option.match(claimed(verdict), {
         onNone: () => false,
         onSome: claim => {
-          const wrong = envs.find(([state, input]) => atGuard(g.transition, state, input) !== claim)
+          const wrong = envs.find(([state, input]) => guardAt(state, input) !== claim)
           if (wrong === undefined) return true
           const [state, input] = wrong
           failures.push(
-            `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${atGuard(g.transition, state, input)}`,
+            `${g.label}\nasked ${asked}, can answers ${claim}, yet from ${show(state)} with ${show(input)} the step's guard ${guardAt(state, input)}`,
           )
           return true
         },
@@ -170,7 +183,7 @@ const canSweep = <S, I>(
       const { whole, alone, withoutOne } = ask(g.transition, state, input)
       Option.match(claimed(whole), {
         onNone: () => {
-          if (atGuard(g.transition, state, input) !== 'holds') declines.saw(whole, g.label)
+          if (guardAt(state, input) !== 'holds') declines.saw(whole, g.label)
         },
         onSome: claim => counts[claim]++,
       })
@@ -280,6 +293,24 @@ describe('guard conformance', { timeout: 60_000 }, () => {
 describe('guard conformance over a list known in part', () => {
   const partSeed = 20261221
   const draws = 1_500
+  const none = {}
+  const { state } = Path.forSchema(Schema.Struct({ state: Held }))
+  const build = (guard: ReturnType<typeof readsList<{ readonly state: Held }>>) => {
+    const Step = Transition.make({
+      state: Held,
+      input: Schema.Struct({}),
+      when: () => guard,
+      apply: () => [],
+    })
+    return { Step, machine: Machine.make({ state: Held, transitions: { Step } }) }
+  }
+  const built = new Map<string, ReturnType<typeof build>>()
+  /** The machine of a guard, built once: the draws hold some hundred guards apart. */
+  const guardedBy = (guard: Parameters<typeof build>[0]) => {
+    const made = built.get(Expr.show(guard)) ?? build(guard)
+    built.set(Expr.show(guard), made)
+    return made
+  }
 
   it(`holds each answer of Transition.can and Machine.affordances to the step on every whole list (seed ${partSeed}, ${draws} draws)`, () => {
     const random = randomOf(partSeed)
@@ -288,16 +319,9 @@ describe('guard conformance over a list known in part', () => {
     const counts = { holds: 0, false: 0, refused: 0 }
     for (let draw = 0; draw < draws; draw++) {
       const { part, wholes } = partlyKnown(random)
-      const Step = Transition.make({
-        state: Held,
-        input: Schema.Struct({}),
-        when: ({ state }) => readsList(random, state, state.k),
-        apply: () => [],
-      })
-      const { available, disabled } = Machine.affordances(
-        Machine.make({ state: Held, transitions: { Step } }),
-        part,
-      )
+      const { Step, machine } = guardedBy(readsList(random, state, state.k))
+      const guardAt = guardsOf(Step)
+      const { available, disabled } = Machine.affordances(machine, part)
       const claims = [
         ['can', claimed(Transition.can(Step, { state: part, input: {} }))],
         ['available', Option.filter(Option.some<Guarded>('holds'), () => available.length > 0)],
@@ -306,14 +330,14 @@ describe('guard conformance over a list known in part', () => {
       for (const [reader, claim] of claims) {
         if (Option.isNone(claim)) continue
         counts[claim.value]++
-        const wrong = wholes.find(state => atGuard(Step, state, {}) !== claim.value)
+        const wrong = wholes.find(state => guardAt(state, none) !== claim.value)
         if (wrong !== undefined) {
           failures.push(
-            `${Expr.show(Step.when)}\n${reader} over ${show(part)} answers ${claim.value}, yet on ${show(wrong)} the guard ${atGuard(Step, wrong, {})}`,
+            `${Expr.show(Step.when)}\n${reader} over ${show(part)} answers ${claim.value}, yet on ${show(wrong)} the guard ${guardAt(wrong, none)}`,
           )
         }
       }
-      if (disabled.length > 0 && wholes.some(state => atGuard(Step, state, {}) === 'holds')) {
+      if (disabled.length > 0 && wholes.some(state => guardAt(state, none) === 'holds')) {
         failures.push(
           `${Expr.show(Step.when)}\ndisabled over ${show(part)}, yet a whole list holds it`,
         )

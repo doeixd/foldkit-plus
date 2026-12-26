@@ -656,6 +656,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '57',
         hash: '5ad9f4e3782302e494dedeb1ae16fe227c4d035111d9a2ad7073f17df4a7848c',
       },
+      {
+        version: '57',
+        hash: '8c228fab70f459fd153700cf81dabf96e57afd31357dcee18387331682b15aab',
+        unchanged:
+          'the walk that orders a tuple or a struct by its parts is read by Key.order too, and the text order is the one leaf the operators ask: every pair is ordered as it was',
+      },
     ],
   },
   {

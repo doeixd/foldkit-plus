@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
-        replace: '  a < b ? -1 : a > b ? 1 : 0',
+        find: 'byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
+        replace: 'a < b ? -1 : a > b ? 1 : 0',
       },
     ],
     tests,
@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
-        replace: '  byCodePoint(a, b)',
+        find: 'byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
+        replace: 'byCodePoint(a, b)',
       },
     ],
     tests,
@@ -53,9 +53,20 @@ export default [
     name: 'byCodePoint drops prefix length comparison',
     edits: [
       {
+        file: '../src/textOrder.ts',
+        find: 'x === undefined ? -1 : y === undefined ? 1 :',
+        replace: 'x === undefined || y === undefined ? 0 :',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a tuple or a struct is ordered by its last part first',
+    edits: [
+      {
         file: '../src/ops/traits.ts',
-        find: '  if (left.length < right.length) return -1\n  if (left.length > right.length) return 1\n  return 0',
-        replace: '  return 0',
+        find: '    for (const [at, compare] of parts) {',
+        replace: '    for (const [at, compare] of [...parts].reverse()) {',
       },
     ],
     tests,

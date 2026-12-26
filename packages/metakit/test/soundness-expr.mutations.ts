@@ -90,10 +90,10 @@ export default [
   ),
   // H9: Key.order unwraps Schema.suspend inside Schema.Union
   mutation(
-    'H9: Key.order calls orderOf directly without unwrapping suspended unions',
-    'key.ts',
-    `  orderForAst(admitted(schema).ast) as unknown as Order.Order<S['Type']>`,
-    `  orderOf(admitted(schema))`,
+    'H9: the order of a scalar does not unwrap a suspended member',
+    'ops/traits.ts',
+    `return orderKindOf(ast.thunk(), next)`,
+    `throw new Error('suspended')`,
   ),
   // H10: Key.encodeSegments passes strict ({ onExcessProperty: 'error' })
   mutation(

@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file: '../../../packages/entity/src/rowOrder.ts',
-        find: 'return fold\n      ? byCodePoint(Collation.foldAscii(left), Collation.foldAscii(right))\n      : byCodePoint(left, right)',
+        find: 'return fold\n      ? Str.byCodePoint(Collation.foldAscii(left), Collation.foldAscii(right))\n      : Str.byCodePoint(left, right)',
         replace: 'return left < right ? -1 : left > right ? 1 : 0',
       },
     ],

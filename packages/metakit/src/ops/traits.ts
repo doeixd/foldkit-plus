@@ -17,24 +17,12 @@ import * as Node from '../node.js'
 import { same } from '../nodeText.js'
 import { hasNul } from '../portable.js'
 import { isFiniteNumber, isText } from '../schemaAdmits.js'
+import { byCodePoint } from '../textOrder.js'
 
 type OrderKind = 'number' | 'text' | 'boolean'
 
 /** `Eq.is` of two admitted values: the kernel's equality, an absent value read as `null`. */
 const sameValue = (a: unknown, b: unknown): boolean => same(a ?? null, b ?? null)
-
-const byCodePoint = (a: string, b: string): Ordering.Ordering => {
-  const left = Array.from(a)
-  const right = Array.from(b)
-  for (let i = 0; i < Math.min(left.length, right.length); i++) {
-    const x = left[i]!.codePointAt(0)!
-    const y = right[i]!.codePointAt(0)!
-    if (x !== y) return x < y ? -1 : 1
-  }
-  if (left.length < right.length) return -1
-  if (left.length > right.length) return 1
-  return 0
-}
 
 const compareNumber = (a: number, b: number): Ordering.Ordering => {
   if (a < b) return -1
@@ -43,7 +31,7 @@ const compareNumber = (a: number, b: number): Ordering.Ordering => {
 }
 
 const compareText = (a: string, b: string): Ordering.Ordering =>
-  byCodePoint(Node.wellFormed(a), Node.wellFormed(b))
+  compareNumber(byCodePoint(Node.wellFormed(a), Node.wellFormed(b)), 0)
 
 const compareBoolean = (a: boolean, b: boolean): Ordering.Ordering => {
   if (a === b) return 0

@@ -179,8 +179,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
-        replace: '  (a < b ? -1 : a > b ? 1 : 0)',
+        find: 'byCodePoint(Node.wellFormed(a), Node.wellFormed(b))',
+        replace: 'a < b ? -1 : a > b ? 1 : 0',
       },
     ],
     tests: laws,
@@ -236,7 +236,8 @@ export default [
       {
         file: '../src/domain/id.ts',
         find: "        [DOMAIN_ANNOTATION_KEY]: { kind: 'id', entity },\n        representation: { id: 'metakit/id', payload: { entity } },\n        expected: `${entity} identifier`,",
-        replace: "        representation: { id: 'metakit/id', payload: null },",
+        replace:
+          "        [DOMAIN_ANNOTATION_KEY]: { kind: 'id', entity: 'Stock' },\n        representation: { id: 'metakit/id', payload: { entity: 'Stock' } },\n        expected: 'Stock identifier',",
       },
     ],
     tests: address,

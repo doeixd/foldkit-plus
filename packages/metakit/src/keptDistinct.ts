@@ -11,7 +11,8 @@ import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'
 import type { KeyOrder } from './keptKeyOrder.js'
 import type { DistinctOp } from './keptMake.js'
 import { keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { compareCanonicalKey, compareCodePoint, emptyMap, type PersistentMap } from './keptMap.js'
+import { compareCanonicalKey, emptyMap, type PersistentMap } from './keptMap.js'
+import { byCodePoint } from './textOrder.js'
 import { type OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
   emptyAuxTable,
@@ -85,7 +86,7 @@ const orderedRecordKeys = (
 ): ReadonlyArray<string> => {
   const own = Object.keys(record)
   if (order.kind === 'built') return own
-  if (order.kind === 'canonical') return own.sort(compareCodePoint)
+  if (order.kind === 'canonical') return own.sort(byCodePoint)
   const rank = new Map<string, number>()
   for (let i = 0; i < order.fields.length; i++) rank.set(order.fields[i]!, i)
   return own.sort((a, b) => {
@@ -94,14 +95,14 @@ const orderedRecordKeys = (
     if (ra !== undefined && rb !== undefined) return ra - rb
     if (ra !== undefined) return -1
     if (rb !== undefined) return 1
-    return compareCodePoint(a, b)
+    return byCodePoint(a, b)
   })
 }
 
 /**
  * A row's value, screened as equality screens it, and its canonical identity
  * text: scalars and positional tuples tagged by shape, and records keyed by
- * `compareCodePoint`-sorted entries so identity never depends on runtime
+ * `byCodePoint`-sorted entries so identity never depends on runtime
  * property insertion order and special keys like `__proto__` are preserved.
  */
 const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown): Projected => {
@@ -160,7 +161,7 @@ const compareDistinctFor =
     const xs = orderedRecordKeys(x, order)
     const ys = orderedRecordKeys(y, order)
     for (let i = 0; i < xs.length && i < ys.length; i++) {
-      const named = compareCodePoint(xs[i]!, ys[i]!)
+      const named = byCodePoint(xs[i]!, ys[i]!)
       if (named !== 0) return named
       const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))
       if (c !== 0) return c

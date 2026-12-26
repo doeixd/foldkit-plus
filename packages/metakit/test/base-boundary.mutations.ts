@@ -14,6 +14,18 @@ const reading = (appended: string, target: string) =>
 
 export default [
   {
+    name: 'base boundary: the inventory lists a namespace member that is gone',
+    edits: [
+      {
+        file: './base-boundary.test.ts',
+        find: "const baseSections = base.split('\\n## ')[0]!",
+        replace:
+          "const baseSections = base.split('\\n## ')[0]! + '\\n| `Facts.gone` | namespace member | x |'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'base boundary: a non-kernel module imports a name no kernel entry exports',
     edits: [
       {

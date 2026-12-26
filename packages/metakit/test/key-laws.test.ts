@@ -25,25 +25,55 @@ import {
 const SEED = 55
 const generated = generateKeys(SEED, 40)
 
-/** Every pair of `count` keys drawn twice each from `key`, with the shapes they drew counted. */
-const pairsOf = (key: Generated, counts: ReturnType<typeof shapeCounts>, count = 12) => {
-  const keys = drawKeys(key, seeded(SEED + key.label.length), count)
+const drawnOf = new Map<Generated, ReturnType<typeof drawKeys>>()
+
+/** Twelve keys drawn twice each from `key`, the same in every law, with the shapes they drew counted. */
+const pairsOf = (key: Generated, counts: ReturnType<typeof shapeCounts>) => {
+  const keys = drawnOf.get(key) ?? drawKeys(key, seeded(SEED + key.label.length), 12)
+  drawnOf.set(key, keys)
   for (const each of keys) counts.drew(...partsOf(each).flatMap(shapesOfPart))
   // `drawKeys` draws each key twice, as two objects where it is a tuple or a struct.
   if (typeof keys[0] === 'object') counts.drew(keyShapes.builtApart)
   return keys
 }
 
+const negativeZero = Symbol('-0')
+/** A key as a `Map` tells it from every other: one finds a -0 under 0. */
+const apart = (key: unknown): unknown => (Object.is(key, -0) ? negativeZero : key)
+
+/** `ask` answered once for each pair of keys: the laws ask the same reference of the same pairs. */
+const oncePerPair = <A>(ask: (a: unknown, b: unknown) => A) => {
+  const answers = new Map<unknown, Map<unknown, { readonly given: A }>>()
+  return (a: unknown, b: unknown): A => {
+    const row = answers.get(apart(a)) ?? new Map<unknown, { readonly given: A }>()
+    answers.set(apart(a), row)
+    const known = row.get(apart(b)) ?? { given: ask(a, b) }
+    row.set(apart(b), known)
+    return known.given
+  }
+}
+
 /** Whether `Eq.is` evaluates true on two keys of `schema`, and that it never refuses them. */
 const referenceEquals = (schema: Schema.Top) => {
   const $ = Path.forSchema(Schema.Struct({ a: schema, b: schema }))
   const is = Eq.is($.a, $.b)
-  return (a: unknown, b: unknown): boolean => {
+  return oncePerPair((a, b): boolean => {
     const result = Expr.evalResult(is, { a, b })
     if (Result.isFailure(result)) throw new Error(`Eq.is refused a key: ${result.failure.detail}`)
     return result.success === true
-  }
+  })
 }
+const equalsOf = new Map(generated.map(key => [key, referenceEquals(key.schema)]))
+
+/**
+ * What breaks a law, asked once at the end of a walk: an `expect` for each of
+ * some hundred thousand pairs and triples is most of the walk's time.
+ */
+const faultsOf = (key: Generated, faults: Array<string>) => ({
+  holds: (law: string, held: boolean, ...keys: ReadonlyArray<unknown>) => {
+    if (!held) faults.push(`${law}, ${key.label}: ${JSON.stringify(keys)}`)
+  },
+})
 
 const sign = (n: number) => (n < 0 ? -1 : n > 0 ? 1 : 0)
 
@@ -53,7 +83,7 @@ const scalarLess = (() => {
   const texts = Path.forSchema(Schema.Struct({ a: Text.wellFormed, b: Text.wellFormed }))
   const numberLt = Ord.lt(numbers.a, numbers.b)
   const textLt = Str.lt(texts.a, texts.b)
-  return (a: unknown, b: unknown): boolean => {
+  return oncePerPair((a, b): boolean => {
     if (typeof a === 'boolean') return a === false && b === true
     let result: Result.Result<boolean | null, unknown>
     if (typeof a === 'number' && typeof b === 'number') result = Expr.evalResult(numberLt, { a, b })
@@ -62,11 +92,11 @@ const scalarLess = (() => {
     else throw new Error(`parts of two kinds: ${String(a)} and ${String(b)}`)
     if (Result.isFailure(result)) throw new Error(`an ordering operator refused a key part`)
     return result.success === true
-  }
+  })
 })()
 
 /** The order law 7 states, built from the reference's scalar order: parts in declared order, the first that differs decides. */
-const referenceCompare = (a: unknown, b: unknown): number => {
+const referenceCompare = oncePerPair((a, b): number => {
   const left = partsOf(a)
   const right = partsOf(b)
   for (let i = 0; i < left.length; i++) {
@@ -74,7 +104,7 @@ const referenceCompare = (a: unknown, b: unknown): number => {
     if (scalarLess(right[i], left[i])) return 1
   }
   return 0
-}
+})
 
 describe('law 1: admission is total and named', () => {
   const refused: ReadonlyArray<
@@ -167,12 +197,12 @@ describe('law 1: admission is total and named', () => {
     for (const schema of admitted) expect(Key.admit(schema)).toEqual(Result.succeed(schema))
   })
 
-  it('a value of every admitted Schema is never refused by Eq.is or an ordering operator', () => {
-    const counts = shapeCounts(keyApplies)
-    for (const key of generated) {
-      const equals = referenceEquals(key.schema)
-      const keys = pairsOf(key, counts)
-      // Both references throw on refusal. Attach the Schema label once for the whole product.
+  describe('a value of an admitted Schema is never refused by Eq.is or an ordering operator', () => {
+    // A test for each Schema: every pair asked of evaluation is most of this file's time.
+    it.each(generated.map(key => [key.label, key] as const))('%s', (_, key) => {
+      const equals = equalsOf.get(key) ?? referenceEquals(key.schema)
+      const keys = pairsOf(key, shapeCounts(keyApplies))
+      // Both references throw on refusal.
       expect(() => {
         for (const a of keys) {
           for (const b of keys) {
@@ -180,9 +210,14 @@ describe('law 1: admission is total and named', () => {
             referenceCompare(a, b)
           }
         }
-      }, key.label).not.toThrow()
-    }
-    expect(counts.missing()).toEqual([])
+      }).not.toThrow()
+    })
+
+    it('over every shape of key', () => {
+      const counts = shapeCounts(keyApplies)
+      for (const key of generated) pairsOf(key, counts)
+      expect(counts.missing()).toEqual([])
+    })
   })
 })
 
@@ -190,22 +225,26 @@ describe('law 2: equality is the reference’s', () => {
   it('holds two drawn keys equal exactly where Eq.is evaluates true, and agrees with Effect’s Equal', () => {
     const counts = shapeCounts(keyApplies)
     let equalPairsApart = 0
+    const faults: Array<string> = []
     for (const key of generated) {
-      const equals = referenceEquals(key.schema)
+      const equals = equalsOf.get(key) ?? referenceEquals(key.schema)
       const eq = Key.equivalence(key.schema)
       const keys = pairsOf(key, counts)
+      const { holds } = faultsOf(key, faults)
       for (const a of keys) {
-        expect(eq(a, a), key.label).toBe(true)
+        holds('a key is itself', eq(a, a), a)
         for (const b of keys) {
           const expected = equals(a, b)
-          expect(eq(a, b), `${key.label}: ${JSON.stringify([a, b])}`).toBe(expected)
-          expect(eq(b, a), key.label).toBe(expected)
-          expect(Equal.equals(a, b), key.label).toBe(expected)
+          holds('as Eq.is', eq(a, b) === expected, a, b)
+          holds('either way round', eq(b, a) === expected, a, b)
+          holds('as Equal', Equal.equals(a, b) === expected, a, b)
           if (expected && a !== b && typeof a === 'object') equalPairsApart++
-          for (const c of keys) if (eq(a, b) && eq(b, c)) expect(eq(a, c), key.label).toBe(true)
+          if (!eq(a, b)) continue
+          for (const c of keys) if (eq(b, c)) holds('through a third', eq(a, c), a, b, c)
         }
       }
     }
+    expect(faults).toEqual([])
     expect(equalPairsApart).toBeGreaterThan(0)
     expect(counts.missing()).toEqual([])
   })
@@ -252,23 +291,26 @@ describe('law 3: hash follows equality', () => {
 describe('law 7: order is total, agrees with equality, and is by part', () => {
   it('orders drawn keys by their parts in declared order, by the reference’s scalar order, zero exactly where equal', () => {
     const counts = shapeCounts(keyApplies)
+    const faults: Array<string> = []
     for (const key of generated) {
       const order = Key.order(key.schema)
       const eq = Key.equivalence(key.schema)
       const keys = pairsOf(key, counts)
+      const { holds } = faultsOf(key, faults)
       for (const a of keys) {
         for (const b of keys) {
           const ordering = order(a, b)
-          expect(ordering, `${key.label}: ${JSON.stringify([a, b])}`).toBe(referenceCompare(a, b))
-          expect(ordering === 0, key.label).toBe(eq(a, b))
-          expect(sign(order(b, a)) + sign(ordering), key.label).toBe(0)
+          holds('by part', ordering === referenceCompare(a, b), a, b)
+          holds('zero where equal', (ordering === 0) === eq(a, b), a, b)
+          holds('the other way round', sign(order(b, a)) + sign(ordering) === 0, a, b)
           for (const c of keys) {
             if (ordering <= 0 && order(b, c) <= 0)
-              expect(order(a, c), key.label).toBeLessThanOrEqual(0)
+              holds('through a third', order(a, c) <= 0, a, b, c)
           }
         }
       }
     }
+    expect(faults).toEqual([])
     expect(counts.missing()).toEqual([])
   })
 

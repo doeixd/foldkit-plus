@@ -380,6 +380,18 @@ test('MetaKit source modules use the public kernel, entry and reader doors witho
     [...documentedBuild.keys()].sort(),
   )
 
+  for (const [, space, member] of baseSections.matchAll(
+    /^\| `(\w+)\.(\w+)` \| namespace member \|/gm,
+  )) {
+    const held = [rootEntry, buildEntry].flatMap(
+      entry => exportsByFile.get(entry)!.names.get(space!)?.file ?? [],
+    )
+    expect(
+      held.flatMap(file => [...exportNames(file)]),
+      `Inventory member ${space}.${member}`,
+    ).toContain(member)
+  }
+
   const abstractSection = read('docs/inventory.md')
     .replaceAll('\r\n', '\n')
     .split('\n## `@doeixd/metakit/abstract`\n')[1]!
