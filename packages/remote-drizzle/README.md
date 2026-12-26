@@ -1537,6 +1537,12 @@ What a column cannot hold is where the dialects part:
   written: `isLessThanOrEqualTo(0.1)` would refuse 0.1. A number rule over a
   float4 column is in `serverOnly`; use `double precision` to compile it. `bind`
   does not refuse the column, since how a field is stored stays yours.
+- **Text in a Postgres column of another type.** Text rules over an enum, a
+  `uuid`, or a `date`, `timestamp` or `numeric` your driver gives as text judge
+  that text. SQL has no such text of a `Date` column, `char(n)`, `citext`, a
+  `bigint` given as text or a `timestamptz`, so a text rule over one is in
+  `serverOnly`.
+
 A binding's first write through `writer` reports its `serverOnly` rules as
 one `ServerOnlyRules` [diagnostic](#diagnostics), since a write past the
 server (raw SQL, another service) is not refused by them.

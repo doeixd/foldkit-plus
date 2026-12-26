@@ -28,7 +28,7 @@ import {
   type CheckBuilder as SQLiteCheckBuilder,
   type SQLiteColumn,
 } from 'drizzle-orm/sqlite-core'
-import { Match, Option, Schema, SchemaAST } from 'effect'
+import { Match, Option, Result, Schema, SchemaAST } from 'effect'
 import * as Domain from 'foldkit-entity'
 import { SchemaShape, type Invariant } from 'foldkit-entity'
 import type { AnyEntityBinding, RelationBinding } from './binding.js'
@@ -41,6 +41,7 @@ import {
 import { isPostgresTable, isSqliteTable, postgresOperations } from './dialect.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 import { quoted } from './quoted.js'
+import { textRead } from './termRead.js'
 
 type Dialect = 'sqlite' | 'postgres'
 
@@ -475,6 +476,7 @@ const fieldRules = (
   // Postgres' `real` is float4: a CHECK would compare a rounding of the number written.
   const rounds = dialect === 'postgres' && column.getSQLType() === 'real'
   const ROUNDS = 'a float4 column holds the number rounded; double precision compiles it'
+  const asText = textRead(column, of)
   const present = SchemaShape.present(encoded)
   const literals = present.flatMap(member => (SchemaAST.isLiteral(member) ? [member.literal] : []))
   const [only] = present
@@ -486,13 +488,17 @@ const fieldRules = (
       Option.match(literalList(literals), {
         onNone: () => shapes.push(listed),
         onSome: list =>
-          parts.push(
-            typeof literals[0] === 'string'
-              ? dialect === 'sqlite'
-                ? sql`${of} collate binary in (${list})`
-                : sql`(${of} collate "C") in (${list})`
-              : sql`${of} in (${list})`,
-          ),
+          typeof literals[0] === 'string'
+            ? Result.match(asText, {
+                onFailure: why => shapes.push(`${listed} (${why})`),
+                onSuccess: text =>
+                  parts.push(
+                    dialect === 'sqlite'
+                      ? sql`${text} collate binary in (${list})`
+                      : sql`(${text} collate "C") in (${list})`,
+                  ),
+              })
+            : parts.push(sql`${of} in (${list})`),
       })
   } else if (
     present.length === 1 &&
@@ -515,14 +521,17 @@ const fieldRules = (
         ? Option.some(ROUNDS)
         : numeric && dialect === 'sqlite' && !finite
           ? Option.some('SQLite stores NaN as NULL; a finite field (Schema.Finite) compiles it')
-          : Option.none<string>()
+          : numeric
+            ? Option.none<string>()
+            : Result.getFailure(asText)
+    const read = numeric ? of : Result.getOrElse(asText, () => of)
     for (const { filter, id, payload } of represented) {
       if (!Object.hasOwn(table, id)) continue
       if (Option.isSome(why)) {
         withheld.set(filter, why.value)
         continue
       }
-      Option.match(table[id]!(payload, of, { dialect, ascii }), {
+      Option.match(table[id]!(payload, read, { dialect, ascii }), {
         onNone: () => {},
         onSome: held => {
           compiled.add(filter)
