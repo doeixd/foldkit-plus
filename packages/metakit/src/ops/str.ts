@@ -10,7 +10,7 @@
  * surrogate pairs and emoji. Text is compared by character, as a database
  * holds it: a lone surrogate, which UTF-8 cannot encode, reads as U+FFFD.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNul } from './coreOp.js'
 import * as Node from '../node.js'
 import { wellFormed } from '../node.js'
 import { byCodePoint } from '../textOrder.js'
@@ -54,6 +54,7 @@ export const lenOp: Node.Op<'str.len'> = /* @__PURE__ */ coreOp({
   id: 'str.len',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.len'),
   evaluate: /* @__PURE__ */ textual('str.len', ([text]) => codePointLength(text!)),
   properties: {},
@@ -65,6 +66,7 @@ export const startsWithOp: Node.Op<'str.startsWith'> = /* @__PURE__ */ coreOp({
   id: 'str.startsWith',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.startsWith'),
   evaluate: /* @__PURE__ */ textual('str.startsWith', ([text, part]) => text!.startsWith(part!)),
   properties: {},
@@ -75,6 +77,7 @@ export const endsWithOp: Node.Op<'str.endsWith'> = /* @__PURE__ */ coreOp({
   id: 'str.endsWith',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.endsWith'),
   evaluate: /* @__PURE__ */ textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
   properties: {},
@@ -85,6 +88,7 @@ export const containsOp: Node.Op<'str.contains'> = /* @__PURE__ */ coreOp({
   id: 'str.contains',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.contains'),
   evaluate: /* @__PURE__ */ textual('str.contains', ([text, part]) => text!.includes(part!)),
   properties: {},
@@ -95,6 +99,7 @@ export const lowerAsciiOp: Node.Op<'str.lowerAscii'> = /* @__PURE__ */ coreOp({
   id: 'str.lowerAscii',
   returns: 'text',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.lowerAscii'),
   evaluate: /* @__PURE__ */ textual('str.lowerAscii', ([text]) =>
     text!.replace(/[A-Z]/g, letter => letter.toLowerCase()),
@@ -107,6 +112,7 @@ export const upperAsciiOp: Node.Op<'str.upperAscii'> = /* @__PURE__ */ coreOp({
   id: 'str.upperAscii',
   returns: 'text',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.upperAscii'),
   evaluate: /* @__PURE__ */ textual('str.upperAscii', ([text]) =>
     text!.replace(/[a-z]/g, letter => letter.toUpperCase()),
@@ -119,6 +125,7 @@ export const concatOp: Node.Op<'str.concat'> = /* @__PURE__ */ coreOp({
   id: 'str.concat',
   returns: 'text',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.concat'),
   evaluate: /* @__PURE__ */ textual('str.concat', ([left, right]) => left! + right!),
   properties: { identity: { value: '', side: 'both', over: 'portableText' } },
@@ -132,6 +139,7 @@ export const trimOp: Node.Op<'str.trim'> = /* @__PURE__ */ coreOp({
   id: 'str.trim',
   returns: 'text',
   nulls: 'strict',
+  screens: screensNul,
   refuses: /* @__PURE__ */ nul('str.trim'),
   evaluate: /* @__PURE__ */ textual('str.trim', ([text]) => text!.replace(EDGE_SPACE, '')),
   properties: { idempotent: true },
@@ -149,6 +157,7 @@ const order = <Id extends 'str.lt' | 'str.lte' | 'str.gt' | 'str.gte'>(
     id,
     returns: 'boolean',
     nulls: 'strict',
+    screens: screensNul,
     refuses: nul(id),
     evaluate: textual(id, ([a, b]) => holds(byCodePoint(a!, b!))),
     properties: {},

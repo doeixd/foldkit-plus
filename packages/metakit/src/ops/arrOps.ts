@@ -4,7 +4,7 @@
  * `arr.move`, and `arr.include` and `arr.exclude` over a set held as a sorted
  * list of scalars). `arr.ts` builds the expressions that call them.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensBoth, screensNone } from './coreOp.js'
 import { Option } from 'effect'
 import { readSelectorShape, sameSelector, selectorReader } from '../keyRow.js'
 import {
@@ -46,6 +46,7 @@ export const countOp: LengthOp<'arr.count'> = /* @__PURE__ */ coreOp({
   id: 'arr.count',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNone,
   evaluate: count,
   evaluateRows: count,
   properties: {},
@@ -60,6 +61,7 @@ export const isEmptyOp: LengthOp<'arr.isEmpty'> = /* @__PURE__ */ coreOp({
   id: 'arr.isEmpty',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNone,
   evaluate: isEmpty,
   evaluateRows: isEmpty,
   properties: {},
@@ -84,6 +86,7 @@ export const hasOp: Node.Op<'arr.has'> = /* @__PURE__ */ coreOp({
   id: 'arr.has',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: value => refusedForSet('arr.has', value),
   evaluate: ([held, rawNeedle]) => {
     const rows = rowsOf(held)
@@ -175,6 +178,7 @@ export const appendOp: Node.Op<'arr.append'> & {
   id: 'arr.append',
   returns: 'operand',
   nulls: 'own',
+  screens: screensNone,
   evaluate: args => evaluateAppend(args),
   evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
     evaluateAppend(args, nodes),
@@ -213,6 +217,7 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     id,
     returns: 'operand',
     nulls: 'own',
+    screens: screensBoth,
     evaluate: args => {
       const refused = refusedOf(args)
       if (refused !== undefined) return refused
@@ -284,6 +289,7 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
   id: 'arr.move',
   returns: 'operand',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args => {
     const refused = refusedOf(args)
     if (refused !== undefined) return refused

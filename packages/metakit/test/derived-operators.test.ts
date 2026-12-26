@@ -12,7 +12,7 @@ import { Eq, Expr, Node, Path, Sets, Verdict } from '@doeixd/metakit'
 import { sameLawAnswer } from '@doeixd/metakit/build'
 import { refusedForSet } from '../src/nodeText.js'
 import * as Interpreter from '@doeixd/metakit/interpreter'
-import { coreOp } from '../src/ops/coreOp.js'
+import { coreOp, screensBoth } from '../src/ops/coreOp.js'
 
 // The removed descriptors, as they read before the removal. Only `Node.apply`
 // reads them, so the id they carry (which no longer names them) is never consulted.
@@ -26,6 +26,7 @@ const oldIsNot: Node.Op<'eq.is'> = coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args =>
     args.find(Node.isRefusal) ??
     Node.refusedForEquality('eq.isNot', args) ??
@@ -76,6 +77,7 @@ const oldSetPredicate = (
     id: 'set.difference',
     returns: 'boolean',
     nulls: 'strict',
+    screens: screensBoth,
     refuses: value => refusedForSet('set', value),
     evaluate: ([rawA, rawB]) => {
       const pair = readPair(rawA, rawB)

@@ -1869,6 +1869,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RowsOver` | const, type |
 | `RowsReader` | interface |
 | `SLICE_FORMS` | const |
+| `Screens` | interface |
 | `SliceAt` | type |
 | `ValueKind` | type |
 | `View` | interface |

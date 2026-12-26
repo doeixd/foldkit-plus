@@ -3,7 +3,7 @@
  * (struct path, `Rec.make`, `Arr.at` of records, etc.), returning `null` when
  * the record is `null` or the field is absent / `Option.none()`.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNone } from './coreOp.js'
 import { Function, Option } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import { readOwnEnumerableField } from '../logicalDomain.js'
@@ -35,6 +35,7 @@ export const getOp: Node.Op<'rec.get'> = /* @__PURE__ */ coreOp({
   id: 'rec.get',
   returns: 'operand',
   nulls: 'strict',
+  screens: screensNone,
   evaluate: ([record, fieldName]) => {
     if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', record)
     if (typeof fieldName !== 'string') return Node.illTyped('rec.get', 'a field name', fieldName)

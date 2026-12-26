@@ -3,7 +3,7 @@
  * as ops, apart from `num.ts` so that `divRem.ts` can scale by `num.mul`
  * while `num.ts` re-exports `divRem.ts`.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import { notFinite } from './nonFinite.js'
 
@@ -40,6 +40,7 @@ export const addOp: Node.Op<'num.add'> = /* @__PURE__ */ coreOp({
   id: 'num.add',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.add'),
   evaluate: /* @__PURE__ */ arithmetic('num.add', (a, b) => a + b),
   // The ways of writing (`ops/ways.ts`) and the folds `sum` and `count` derive from this row.
@@ -56,6 +57,7 @@ export const subOp: Node.Op<'num.sub'> = /* @__PURE__ */ coreOp({
   id: 'num.sub',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.sub'),
   evaluate: /* @__PURE__ */ arithmetic('num.sub', (a, b) => a - b),
   // No `x - x -> 0`: over a null `x` it is null.
@@ -66,6 +68,7 @@ export const mulOp: Node.Op<'num.mul'> = /* @__PURE__ */ coreOp({
   id: 'num.mul',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.mul'),
   evaluate: /* @__PURE__ */ arithmetic('num.mul', (a, b) => a * b),
   // No `x * 0 -> 0`: over a null `x` it is null.
@@ -76,6 +79,7 @@ export const negOp: Node.Op<'num.neg'> = /* @__PURE__ */ coreOp({
   id: 'num.neg',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.neg'),
   evaluate: /* @__PURE__ */ arithmetic('num.neg', a => -a),
   properties: { involution: true, monotone: ['down'] },

@@ -3,7 +3,7 @@
  * range helper (`Ord.between`). Null-strict: a comparison with null is null.
  * NaN has no order, so a comparison over it is refused, before null.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
@@ -39,6 +39,7 @@ const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
     id,
     returns: 'boolean',
     nulls: 'strict',
+    screens: screensNaN,
     refuses: nan(id),
     evaluate: comparison(id, decide),
     properties: { monotone },

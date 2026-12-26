@@ -3,7 +3,7 @@
  * `omit`, `merge`, `schemaOf`): typed record construction, field reading, and
  * transformation over Effect `Schema.Struct`s.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNone } from './coreOp.js'
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
 import { fieldsOf } from '../fieldSelector.js'
@@ -69,6 +69,7 @@ export const makeOp: Node.Op<'rec.make'> = /* @__PURE__ */ coreOp({
   id: 'rec.make',
   returns: 'operand',
   nulls: 'own',
+  screens: screensNone,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused

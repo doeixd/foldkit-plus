@@ -33,6 +33,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 - `@doeixd/metakit`: a machine refuses to hold one transition of a child under two names: `Machine.compose({ transitions: { Again: lifted.transitions.Pay }, children: { Checkout: lifted } })` made one. `Machine.diagram` drew one of the two names and left the other out. Name it once. For a second form of it, such as an internal one, give the child a second transition.
 
+- `@doeixd/metakit`: `Node.Op` says which operands an operator refuses for themselves: `screens: { nul, nan }`, text holding a NUL and NaN. A descriptor without it does not compile.
+
 - `@doeixd/metakit/temporal`: `Temporal.narrow` takes an arm of a machine (`machine.transitions.Add`) and no longer the transition you made it from, which `explore` refused when it ran. `ArmAssumption` has the arm as its type parameter, and `ExploreAssumptions` the machine.
 
 - `@doeixd/metakit/sql`, `/aggregates/sql`, `/graph/readiness` and `@doeixd/metakit-drizzle`: a statement reads and writes only the columns its row's Schema declares. **A WHERE could keep rows evaluation rejects**: over `{ p: Schema.Record(Schema.String, Schema.Int), p_a: Schema.Int }`, `$.p.a` was read from the column of `p_a`.

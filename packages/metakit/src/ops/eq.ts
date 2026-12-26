@@ -10,7 +10,7 @@
  * through the one kernel, `nodeText.same`. SQL lowering emits
  * `IS NOT DISTINCT FROM` / `IS` on nullable columns so JS and SQL never diverge.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensBoth } from './coreOp.js'
 import { Option } from 'effect'
 import { candidateMatch, isList, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import * as Node from '../node.js'
@@ -40,6 +40,7 @@ export const isOp: Node.Op<'eq.is'> = /* @__PURE__ */ coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args =>
     args.find(Node.isRefusal) ??
     Node.refusedForEquality('eq.is', args) ??
@@ -52,6 +53,7 @@ export const inOp: Node.Op<'eq.in'> = /* @__PURE__ */ coreOp({
   id: 'eq.in',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused
@@ -75,6 +77,7 @@ export const equalsOp: Node.Op<'eq.equals'> = /* @__PURE__ */ coreOp({
   id: 'eq.equals',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: value => Node.refusedForEquality('eq.equals', value),
   evaluate: args => sameValue(args[0], args[1]),
   properties: {},
@@ -107,6 +110,7 @@ export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
   id: 'eq.among',
   returns: 'boolean',
   nulls: 'own',
+  screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
     if (refused !== undefined) return refused

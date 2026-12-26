@@ -8,7 +8,7 @@
  * halves and negatives.
  */
 import { checkedOption, numberOption } from '../optionReads.js'
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { scalarCall, type ExprInput, type NullIn } from './core.js'
@@ -109,6 +109,7 @@ export const divOp: Node.Op<'num.div'> = /* @__PURE__ */ coreOp({
   id: 'num.div',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.div'),
   evaluate: args => {
     const [rawA, rawB, mode, onZero] = args
@@ -127,6 +128,7 @@ export const remOp: Node.Op<'num.rem'> = /* @__PURE__ */ coreOp({
   id: 'num.rem',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.rem'),
   evaluate: args => {
     const [rawA, rawB, onZero = 'refuse'] = args

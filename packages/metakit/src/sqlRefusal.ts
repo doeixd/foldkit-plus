@@ -335,13 +335,12 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       if (op.id === 'time.startOfMonth' || op.id === 'time.addMonths') {
         return calendarRefusal(call, ctx)
       }
+      const { screens } = op
+      // An operator that refuses for its operands' values alone, and the two memberships, whose
+      // second operand is known here to be a list.
       const screened =
-        op.id === 'eq.is' ||
-        op.id === 'eq.equals' ||
-        op.id === 'eq.in' ||
-        op.id === 'eq.among' ||
-        op.id.startsWith('ord.') ||
-        op.id.startsWith('str.')
+        (screens.nul || screens.nan) &&
+        (op.total !== undefined || op.id === 'eq.in' || op.id === 'eq.among')
       const arithmetic =
         arithmeticOperators.has(op.id) || op.id === 'num.neg' || op.id === 'num.mulScaled'
       // SQL division and remainder propagate operand refusals only when their policy and divisor cannot refuse.
@@ -368,18 +367,17 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         return known(checks)
       }
       const operands: Array<readonly [Node.Node, Sql]> = []
-      const screen = { nul: !op.id.startsWith('ord.'), nan: !op.id.startsWith('str.') }
       for (const arg of args) {
         if (
-          !(screen.nul && ctx.dialect === 'sqlite' && mayHoldNul(arg)) &&
-          !(screen.nan && ctx.dialect === 'postgres' && mayBeNaN(arg))
+          !(screens.nul && ctx.dialect === 'sqlite' && mayHoldNul(arg)) &&
+          !(screens.nan && ctx.dialect === 'postgres' && mayBeNaN(arg))
         )
           continue
         const lowered = ctx.lower(arg)
         if (Result.isFailure(lowered)) return Option.none()
         operands.push([arg, lowered.success])
       }
-      return known([...checks, ...operandScreens(ctx.dialect, operands, screen)])
+      return known([...checks, ...operandScreens(ctx.dialect, operands, screens)])
     },
   })
 }

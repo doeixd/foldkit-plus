@@ -3,7 +3,7 @@
  * (`ops/arrIndex.ts`), so a reader that writes the read itself (the read of a
  * tuple's position over the state a list write leaves) carries no builder.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import { isList, listAt } from '../loweredTable.js'
@@ -53,6 +53,7 @@ export const atOp: Node.Op<'arr.at'> & {
   id: 'arr.at',
   returns: 'operand',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
   evaluate: values => elementOf(values, row => readHeld(row)),
   evaluateRows: elementOf,

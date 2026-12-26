@@ -200,8 +200,8 @@ export default [
   mutation(
     'a module that makes no term makes an operator',
     '../src/ops/arrAt.ts',
-    "import { coreOp } from './coreOp.js'",
-    "import { made } from '../made.js'\nconst coreOp = <O extends object>(op: O): O => made('op', op)",
+    "import { coreOp, screensNaN } from './coreOp.js'",
+    "import { made } from '../made.js'\nimport { screensNaN } from './coreOp.js'\nconst coreOp = <O extends object>(op: O): O => made('op', op)",
     makers,
   ),
   mutation(

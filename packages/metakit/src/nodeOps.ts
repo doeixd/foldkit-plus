@@ -160,6 +160,12 @@ export const unportable = (at: string): Refusal =>
 export const unordered = (at: string): Refusal =>
   new Refusal({ reason: 'non-finite', at, detail: NAN_REFUSED })
 
+/** Which operands an operator refuses for themselves, whatever the others hold: text holding a NUL, and NaN. */
+export interface Screens {
+  readonly nul: boolean
+  readonly nan: boolean
+}
+
 /** What an operator's result is, which decides the properties that may return an operand of it. */
 export type ValueKind = 'number' | 'boolean' | 'text'
 
@@ -211,6 +217,12 @@ export interface Op<Id extends CoreOpId = CoreOpId> {
    * `isNull`, SQL's `in`).
    */
   readonly nulls: 'strict' | 'own'
+  /**
+   * Which operands the operator refuses for themselves, for a reader that
+   * asks before it runs one (SQL, the shape queries). Each operator says it:
+   * a custom operation cannot, and is taken to refuse both.
+   */
+  readonly screens: Screens
   /**
    * The refusal of one operand the operator refuses whatever the others hold
    * (text holding a NUL, NaN), which a strict operator gives before null.

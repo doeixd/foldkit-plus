@@ -10,7 +10,7 @@
  * other value is refused (`unsafe-integer`, or `ill-typed` for a fraction).
  */
 import { numberOption } from '../optionReads.js'
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { scalarCall, type ExprInput, type NullIn } from './core.js'
@@ -74,6 +74,7 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = /* @__PURE__ */ coreOp({
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.mulScaled'),
   evaluate,
   // No identity: the unit that leaves a product alone is `10^shift`, which one descriptor cannot name per call.

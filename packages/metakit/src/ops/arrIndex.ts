@@ -41,7 +41,7 @@ import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { applyHoldPlan } from '../writeHolds.js'
 import { writePlanOf } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
   const refused = args.find(Node.isRefusal)
@@ -107,6 +107,7 @@ export const withOp: Node.Op<'arr.with'> & {
   id: 'arr.with',
   returns: 'operand',
   nulls: 'own',
+  screens: screensNaN,
   evaluate: args => evaluateWith(args),
   evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
     evaluateWith(args, nodes),

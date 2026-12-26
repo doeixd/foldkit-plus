@@ -8,7 +8,7 @@
  * 0001–9999 (`-719_162 .. 2_932_896`), matching SQLite and Postgres with zero
  * timezone dependence.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import { scalarCall, type ExprInput, type NullIn } from './core.js'
@@ -121,6 +121,7 @@ export const addDaysOp: Node.Op<'time.addDays'> = /* @__PURE__ */ coreOp({
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.addDays'),
   evaluate: ([day, days]) => {
     const d = checkSafeInt('time.addDays', day)
@@ -147,6 +148,7 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = /* @__PURE__ */ coreOp({
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.addMonths'),
   evaluate: ([day, months]) => {
     const d = checkCalendarDay('time.addMonths', day)
@@ -165,6 +167,7 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = /* @__PURE__ */ coreOp
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.daysBetween'),
   evaluate: ([a, b]) => {
     const da = checkSafeInt('time.daysBetween', a)
@@ -188,6 +191,7 @@ export const startOfMonthOp: Node.Op<'time.startOfMonth'> = /* @__PURE__ */ core
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.startOfMonth'),
   evaluate: ([day]) => {
     const d = checkCalendarDay('time.startOfMonth', day)
@@ -201,6 +205,7 @@ export const overlapsOp: Node.Op<'time.overlaps'> = /* @__PURE__ */ coreOp({
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
+  screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.overlaps'),
   evaluate: ([s1, e1, s2, e2]) => {
     const a = checkSafeInt('time.overlaps', s1)

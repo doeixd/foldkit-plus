@@ -564,6 +564,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A term reads each place by the form its path carries, which is made when the path is built. The change is in which paths can be built and what they are described by, and every path built before is described as it was. `sameData` and `flatChecks` call captured built-ins and answer as they did.',
       },
+      {
+        version: '52',
+        hash: 'c21af9c1cf265eac66bdd02b0c0178792326e684b54bf25a5b85ee462f322a40',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
+      },
     ],
   },
   {
@@ -1848,6 +1854,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: the change is in the text of a null and an undefined under a Schema that takes both',
       },
+      {
+        version: '+prove@29 1',
+        hash: '6eba7b1e5a313a76b58ac5267bba9b4d6b3e93c8e3e778a1f634935ae1369524',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
+      },
     ],
   },
   {
@@ -2667,6 +2679,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '16f175ed7e1bfe1b356863255d9a5625f8d82545612c3078285606e3687d1fd7',
         unchanged:
           'It imports the held pass, whose version number changed. That number is in the identity an output is kept under, and no answer of this pass changed. `sameData` and `flatChecks` call captured built-ins and answer as they did.',
+      },
+      {
+        version: '2,10,2,7,2 metakit/lowered@28 metakit/lowered-structured@4 8',
+        hash: '2f55e9648274d0ac48743c169d6eed5e0c8d0e0513f429c0695a843604277a5e',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
     ],
   },
@@ -3571,6 +3589,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 14',
         hash: '2e3d8e55e42011288a732d2e511d71710d8d1dd411ef82672ffba9ecd9c7d281',
       },
+      {
+        version: '2,2 2 14',
+        hash: 'de580a82a15616db015b4586be6a1f379121c287b0fa884d9d075b0ff6f1a282',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
+      },
     ],
   },
   {
@@ -4093,6 +4117,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '4,4,4 1 3,1 4',
         hash: 'afc50c050cbaf924d8589b57dec094cf2f052c5ac5a8bb6e4b9412d4a7c85992',
+      },
+      {
+        version: '4,4,4 1 3,1 4',
+        hash: '7eaa269197faf9f0b6af7549a6123b64ae06ac31226b28d20c06042deb69bd73',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
     ],
   },
@@ -4830,6 +4860,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8661c3d102559428f7a1bd84cf5fd7e1f897a30459c4f0f951a1011ad2b29fb8',
         unchanged:
           'The walk to a written place asks `declaredAt`, whose answer is the one it gave: the choice of a signature moved into a function both askers share. `sameData` and `flatChecks` call captured built-ins and answer as they did.',
+      },
+      {
+        version: '2',
+        hash: '1f667273f165e61757f04602e3987b1467b3e4a7c60c3b36139127531c6ea6b9',
+        unchanged:
+          'no operator evaluates otherwise; each says as data which operands it refuses, and the readers take the operators they listed',
       },
     ],
   },

@@ -11,7 +11,7 @@
  * (`unportable`), non-finite numbers (`non-finite`), and mixed scalar kinds
  * (`ill-typed`), and are null-strict.
  */
-import { coreOp } from './coreOp.js'
+import { coreOp, screensBoth } from './coreOp.js'
 import { Schema, SchemaAST } from 'effect'
 import { listRows } from '../loweredTable.js'
 import * as Node from '../node.js'
@@ -131,6 +131,7 @@ export const unionOp: Node.Op<'set.union'> = /* @__PURE__ */ coreOp({
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.union'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.union', rawA, rawB)
@@ -145,6 +146,7 @@ export const intersectOp: Node.Op<'set.intersect'> = /* @__PURE__ */ coreOp({
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.intersect'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.intersect', rawA, rawB)
@@ -160,6 +162,7 @@ export const differenceOp: Node.Op<'set.difference'> = /* @__PURE__ */ coreOp({
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
+  screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.difference'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.difference', rawA, rawB)

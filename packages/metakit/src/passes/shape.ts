@@ -12,6 +12,7 @@
  * Postgres gives a parameter) stay in that target.
  */
 import { Option, SchemaAST } from 'effect'
+import { coreArity } from '../ops/arity.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { isSafeNumber } from '../ops/admitted.js'
 import { cannotRefuse, isSafeRead, kindOf } from '../ops/kind.js'
@@ -124,33 +125,20 @@ export const mayRefuse = (node: Node.Node): boolean => {
           args.length !== 2 || args.some(arg => mayRefuse(arg) || !isNullOrKind(arg, 'boolean'))
         )
       }
-      if (op.id === 'ord.lt' || op.id === 'ord.lte' || op.id === 'ord.gt' || op.id === 'ord.gte') {
+      // An operator that refuses for its operands' values alone: a NUL, a NaN, or another kind.
+      if (op.total !== undefined && (op.screens.nul || op.screens.nan)) {
+        const { over } = op.total
         return (
-          args.length !== 2 ||
-          args.some(arg => !cannotYieldRefusalOrNonFinite(arg) || !isNullOrKind(arg, 'number'))
+          args.length !== coreArity[op.id] ||
+          args.some(
+            arg =>
+              !cannotYieldRefusalOrNonFinite(arg) ||
+              (over !== undefined && !isNullOrKind(arg, over)),
+          )
         )
-      }
-      if (op.id === 'eq.is' || op.id === 'eq.equals') {
-        return args.length !== 2 || args.some(arg => !cannotYieldRefusalOrNonFinite(arg))
       }
       if (op.id === 'time.overlaps') {
         return args.length !== 4 || args.some(arg => !isSafeIntReadOrNull(arg))
-      }
-      if (
-        op.id === 'str.endsWith' ||
-        op.id === 'str.upperAscii' ||
-        op.id === 'str.concat' ||
-        op.id === 'str.startsWith' ||
-        op.id === 'str.contains' ||
-        op.id === 'str.lowerAscii' ||
-        op.id === 'str.trim' ||
-        op.id === 'str.len' ||
-        op.id === 'str.lt' ||
-        op.id === 'str.lte' ||
-        op.id === 'str.gt' ||
-        op.id === 'str.gte'
-      ) {
-        return args.some(arg => !cannotRefuse(arg) || !isNullOrKind(arg, 'text'))
       }
       if (op.id === 'arr.count' || op.id === 'arr.isEmpty') {
         return args.length !== 1 || !isArrayRead(args[0]!)
