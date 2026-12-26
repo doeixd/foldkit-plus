@@ -1112,6 +1112,22 @@ const neverNull = (term: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<s
   })
 
 /**
+ * The fit of a column of Schema `ast` that reads as null where `none` says:
+ * for the column written, where the write stores a null, and for the place a
+ * read copies, where it may hold no value, in whichever form.
+ */
+const fitTaking = (
+  ast: SchemaAST.AST,
+  none: boolean,
+  term: Node.Node,
+  held: boolean,
+  dialect: SqlDialect,
+): Option.Option<Fit> => {
+  const fit = (each: boolean) => fitOfSchema(ast, term, each, dialect)
+  return none ? orNull(term, held, fit) : fit(held)
+}
+
+/**
  * Whether a read `term` fits as `fit` asks by its own place's check, which
  * the row held before the step: every condition of `fit` is one the place's
  * own check asks of it, and an integer it asks the place's check asks too.
@@ -1125,7 +1141,7 @@ const fitsByOwn = (
   dialect: SqlDialect,
 ): boolean =>
   Option.exists(statePlace(term, root, prefix), ast =>
-    Option.exists(fitOfSchema(ast, term, held, dialect), own => {
+    Option.exists(fitTaking(ast, mayHoldNoValue(ast), term, held, dialect), own => {
       const asked = new Set(own.conditions.map(Node.termKey))
       return (
         fit.conditions.every(each => asked.has(Node.termKey(each))) &&
@@ -1251,12 +1267,14 @@ const owedAt = (
   }
   const held = neverNull(term, root, prefix)
   const nullFits = storedFits(check, stored, null)
-  const fitIn = (each: boolean): Option.Option<Fit> =>
-    Option.match(ast, {
-      onNone: () => Option.flatMap(portableCheck(check), own => fitOf(own, term, each, dialect)),
-      onSome: own => fitOfSchema(own, term, each, dialect),
-    })
-  const fit = nullFits ? orNull(term, held, fitIn) : fitIn(held)
+  const fit = Option.match(ast, {
+    onNone: () => {
+      const fitIn = (each: boolean): Option.Option<Fit> =>
+        Option.flatMap(portableCheck(check), own => fitOf(own, term, each, dialect))
+      return nullFits ? orNull(term, held, fitIn) : fitIn(held)
+    },
+    onSome: own => fitTaking(own, nullFits, term, held, dialect),
+  })
   return Option.map(fit, each =>
     fitsByOwn(term, each, held, root, prefix, dialect) ? fitsWhole : each,
   )
