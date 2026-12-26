@@ -40,13 +40,13 @@ export default [
   ),
   each(
     'an Option is not looked into',
-    'historySecretsWritten',
+    'heldParts',
     "onSome: held => [['value', held] as const],",
     'onSome: () => [],',
   ),
   each(
     'a keyed list is not looked into',
-    'historySecretsWritten',
+    'heldParts',
     'if (isHeldList(value)) return listed(value.toArray())',
     'if (isHeldList(value)) return []',
   ),

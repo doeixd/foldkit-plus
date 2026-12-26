@@ -8,6 +8,7 @@
  */
 import {
   Effect,
+  Match,
   Option,
   Redacted,
   Result,
@@ -19,7 +20,8 @@ import {
 import { SECRET_STAND_IN } from './redactedStandIn.js'
 import { escapeWireValue, HELD_NULL, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
-import { misplacedSecret, placesIn } from './historySecretsWritten.js'
+import { holdsPart } from './heldParts.js'
+import { misplacedSecret } from './historySecretsWritten.js'
 import { isEffectRedacted } from './effectValue.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { facts } from './platform.js'
@@ -29,41 +31,47 @@ type Secret = Redacted.Redacted<unknown>
 
 const Hidden = wireLeaf((u): u is typeof HIDDEN => u === HIDDEN)
 
-/** An `Option` of a secret as its JSON; read back, it holds none. */
-export const optionSecretLink = Schema.link<Option.Option<Secret>>()(
-  Schema.Union([
-    Schema.Struct({ _tag: Schema.Literal('None') }),
-    Schema.Struct({ _tag: Schema.Literal('Some'), value: Hidden }),
-  ]),
-  {
-    decode: SchemaGetter.transform(() => Option.none()),
-    encode: SchemaGetter.transform(held =>
-      Option.isSome(held)
-        ? ({ _tag: 'Some', value: HIDDEN } as const)
-        : ({ _tag: 'None' } as const),
-    ),
-  },
-)
-
-/** A secret or null as its JSON; read back, it is null. */
-export const nullSecretLink = Schema.link<Secret | null>()(Schema.Union([Schema.Null, Hidden]), {
-  decode: SchemaGetter.transform(() => null),
-  encode: SchemaGetter.transform(held => (held === null ? null : HIDDEN)),
-})
-
-/** A secret whose key may be left out, as its JSON; read back, the key is left out. */
-export const keySecretLink = Schema.link<Secret>()(Hidden, {
-  decode: SchemaGetter.omit(),
-  encode: SchemaGetter.transform(() => HIDDEN),
-})
+/**
+ * What a secret is read back as, since no text holds its content: absent, as a state holds it, or a
+ * secret whose content is gone, as the writes of a history hold it, which say where one was written.
+ */
+export type SecretsRead = 'absent' | 'stand-in'
 
 /**
- * A secret that is the whole value of a write, whose place may be left out: there is no
- * key to leave out here, so read back it is a secret whose content is gone.
+ * A secret as its JSON, in an `Option`, beside a null, and under a key that may be left out. A key's
+ * is absent by being left out, so the codec of a value that is a secret itself reads the stand-in.
  */
-export const writtenSecretLink = Schema.link<Secret>()(Hidden, {
-  decode: SchemaGetter.transform(() => SECRET_STAND_IN),
-  encode: SchemaGetter.transform(() => HIDDEN),
+export const secretLinks = (read: SecretsRead) => ({
+  option: Schema.link<Option.Option<Secret>>()(
+    Schema.Union([
+      Schema.Struct({ _tag: Schema.Literal('None') }),
+      Schema.Struct({ _tag: Schema.Literal('Some'), value: Hidden }),
+    ]),
+    {
+      decode: SchemaGetter.transform(json =>
+        Match.valueTags(json, {
+          None: () => Option.none(),
+          Some: () => (read === 'absent' ? Option.none() : Option.some(SECRET_STAND_IN)),
+        }),
+      ),
+      encode: SchemaGetter.transform(held =>
+        Option.isSome(held)
+          ? ({ _tag: 'Some', value: HIDDEN } as const)
+          : ({ _tag: 'None' } as const),
+      ),
+    },
+  ),
+  nullable: Schema.link<Secret | null>()(Schema.Union([Schema.Null, Hidden]), {
+    decode: SchemaGetter.transform(json =>
+      json !== null && read === 'stand-in' ? SECRET_STAND_IN : null,
+    ),
+    encode: SchemaGetter.transform(held => (held === null ? null : HIDDEN)),
+  }),
+  key: Schema.link<Secret>()(Hidden, {
+    decode:
+      read === 'stand-in' ? SchemaGetter.transform(() => SECRET_STAND_IN) : SchemaGetter.omit(),
+    encode: SchemaGetter.transform(() => HIDDEN),
+  }),
 })
 
 const HeldNull = wireLeaf((u): u is typeof HELD_NULL => u === HELD_NULL)
@@ -129,7 +137,7 @@ export const takingNoSecret = (ast: SchemaAST.AST): SchemaAST.AST => {
     !SchemaAST.isObjects(ast) ||
     (ast.propertySignatures.length === 0 && ast.indexSignatures.length === 0)
   return Schema.make<Schema.Codec<unknown>>(ast).check(
-    Schema.makeFilter(u => (keyless ? placesIn(u, isOurs).length === 0 : !isOurs(u))),
+    Schema.makeFilter(u => (keyless ? !holdsPart(u, isOurs) : !isOurs(u))),
   ).ast
 }
 
@@ -200,7 +208,7 @@ export const closedCodec = (
       }
       // The absence of a secret may be no value where the secret was one, as in a union that
       // takes one member alone: such a text would be written and never read.
-      if (placesIn(wire, isSecret).length > 0) {
+      if (holdsPart(wire, isSecret)) {
         const absent = checkOfType(checked, decode(wire, { onExcessProperty: 'error' }))
         if (Result.isFailure(absent)) return Result.fail(MISFIT)
       }

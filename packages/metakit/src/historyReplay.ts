@@ -15,15 +15,11 @@ import { heldOption } from './heldOption.js'
 import { isRefusal } from './nodeOps.js'
 import { setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { applyObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { applyRecorded, foldEntries, notReplayed } from './historyApplied.js'
 import { copyArrayOnce, makeSnapshotExpr } from './historyBudget.js'
 import { childElementAst, childFieldAst, symbolKeysOf } from './historyEscape.js'
-import { encodeWriteWire } from './historyEntryEncode.js'
-import { placesIn } from './historySecretsWritten.js'
-import { decodeWriteWire, withoutSecret } from './historyValueCodec.js'
-import { isStandIn } from './redactedStandIn.js'
 import { writeValueAst } from './historyFlow.js'
 import {
   armAstsOf,
@@ -46,71 +42,18 @@ import {
   type Replayable,
   type StateOf,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted } from './historyWire.js'
-
-/** Whether `value` holds a secret whose content is gone. */
-export const holdsStandIn = (value: unknown): boolean => placesIn(value, isStandIn).length > 0
-
-/**
- * `state` with the writes of an entry applied. A secret whose content they do not hold is
- * absent there, as where the history was written as a text and read back. It throws on a write that does not fit.
- */
-export const applyRecorded = <S>(
-  schema: Schema.Codec<S, unknown, unknown, unknown>,
-  state: S,
-  writes: ReadonlyArray<ObservedWrite>,
-): S => {
-  const absent = holdsStandIn(writes)
-    ? writes.map(write =>
-        withoutSecret(
-          // cast: an encoded write has the shape of a write
-          Result.getOrThrow(
-            decodeWriteWire(
-              schema.ast,
-              encodeWriteWire(schema.ast, write) as unknown as ObservedWrite,
-            ),
-          ),
-        ),
-      )
-    : writes
-  return applyObserved(state, absent, { schema })
-}
 
 const replayPrefix = <M extends AnyMachine>(
   machine: M,
   history: Replayable<M>,
   count: number,
 ): Result.Result<StateOf<M>, ReplayError> => {
-  if (!isBrandedHistory(history)) {
-    return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-  }
-  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  }
+  const refused = notReplayed(history, ['Recorded', 'Generated'])
+  if (Option.isSome(refused)) return Result.fail(refused.value)
   if (history._tag === 'Recorded' && Option.isSome(history.previous)) {
     return Result.fail(new ReplayError({ reason: 'has-previous', at: [] }))
   }
-  let current: StateOf<M> = history.start
-  const stateAst = machine.stateSchema.ast
-  for (let i = 0; i < count; i++) {
-    const entry = history.entries[i]!
-    if (entry.command._tag === 'Rejected' || entry.outcome._tag === 'Refused') continue
-    const { writes } = entry.outcome
-    if (writes.length === 0) continue
-    try {
-      current = applyRecorded(machine.stateSchema, current, writes)
-    } catch {
-      const firstPath = writes[0]?.path ?? []
-      return Result.fail(
-        new ReplayError({
-          reason: 'write-failed',
-          entry: i,
-          at: stopStringPathAtRedacted(stateAst, firstPath),
-        }),
-      )
-    }
-  }
-  return Result.succeed(current)
+  return foldEntries(machine, history.start, history.entries.slice(0, count), applyRecorded)
 }
 
 /**
@@ -137,12 +80,8 @@ export const cut = <M extends AnyMachine, H extends Replayable<M>>(
   history: H,
   n: number,
 ): Result.Result<H, ReplayError> => {
-  if (!isBrandedHistory(history)) {
-    return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-  }
-  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  }
+  const refused = notReplayed(history, ['Recorded', 'Generated'])
+  if (Option.isSome(refused)) return Result.fail(refused.value)
   if (!Number.isInteger(n) || n < 0 || n > history.entries.length) {
     return Result.fail(new ReplayError({ reason: 'out-of-range', at: [] }))
   }

@@ -23,7 +23,8 @@ import {
   type VerifyBudget,
 } from './historyTypes.js'
 import { skippedOf, type Difference, type PassedOver } from './historyVerdict.js'
-import { hidesSecret, placesIn } from './historySecretsWritten.js'
+import { holdsPart } from './heldParts.js'
+import { holdsStandIn } from './redactedStandIn.js'
 import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
@@ -63,6 +64,9 @@ import {
 } from './journalTypes.js'
 import { hasOwn } from './platform.js'
 import { collectRedactedPaths } from './redactedFlow.js'
+import { livePlanOf } from './transitionObservePlan.js'
+import { applyWrites } from './transitionObserveReplay.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 
 /** Options of `Journal.verify`. */
@@ -203,18 +207,16 @@ const verifyLog = <R = never>(
         if (Option.isNone(emitted))
           return stop({ _tag: 'Failed', entry: at, reason: 'invalid-answer' })
         if (outcome._tag !== 'Admitted') return yield* anotherKind()
-        // The log's states hold no secret, and neither did this command. Compared without its secrets, an
-        // answer that made one up, or that has none where the log says one was written, would agree.
-        const texts = Match.valueTags(raw.outcome, {
-          Refused: () => [],
-          Admitted: ({ writes }) => writes,
-        })
-        const written = outcome.writes.find((_, index) => hidesSecret(texts[index]))
-        if (Option.exists(answer.next, held => holdsSecret(held) === (written === undefined))) {
-          const place =
-            written?.path ??
-            Option.getOrUndefined(Option.flatMap(answer.next, held => liveDifference(after, held)))
-          return yield* differ({ _tag: 'State', place: place ?? [] })
+        // The log's states hold no secret, and neither did this command. Below, both sides are compared
+        // without their secrets, so where each has one is asked first, of the writes as the log has them.
+        let withheld = false
+        if (Option.isSome(answer.next)) {
+          const { value: held } = answer.next
+          const parted =
+            holdsStandIn(outcome.writes) || holdsSecret(held)
+              ? secretsParted(schema, before, outcome.writes, held, () => (withheld = true))
+              : Option.none()
+          if (Option.isSome(parted)) return yield* differ({ _tag: 'State', place: parted.value })
         }
         const next = Option.isNone(answer.next)
           ? answer.next
@@ -236,7 +238,7 @@ const verifyLog = <R = never>(
           if (index !== -1) return yield* differ({ _tag: 'Emitted', index })
         }
         tally.admitted++
-        if (written !== undefined) tally.passedOver.push({ entry: at, because: 'withheld' })
+        if (withheld) tally.passedOver.push({ entry: at, because: 'withheld' })
         else tally.compared++
         return Option.none()
       })
@@ -393,7 +395,26 @@ const verifyLog = <R = never>(
     }
   })
 
-const holdsSecret = (value: unknown): boolean => placesIn(value, isEffectRedacted).length > 0
+/**
+ * The first place where `answered` is not what `writes` make of `before`, a secret whose content they
+ * leave out taken for any at its own place, of which `withheld` is told; the root where they do not fit.
+ */
+const secretsParted = (
+  schema: StateSchema<unknown>,
+  before: unknown,
+  writes: ReadonlyArray<ObservedWrite>,
+  answered: unknown,
+  withheld: () => void,
+): Option.Option<ReadonlyArray<string>> => {
+  try {
+    const expected = applyWrites(before, writes, livePlanOf(schema))
+    return liveDifference(expected, answered, { secrets: { withheld }, unread: 'passed' })
+  } catch {
+    return Option.some([])
+  }
+}
+
+const holdsSecret = (value: unknown): boolean => holdsPart(value, isEffectRedacted)
 
 /** Whether two texts, both as the log holds them, are one. */
 const sameText = (a: Hashable, b: Hashable): boolean =>

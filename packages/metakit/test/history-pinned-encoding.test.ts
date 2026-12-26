@@ -164,14 +164,23 @@ describe('the bytes of an encoded history', () => {
     })
   })
 
-  it('and of a recorded one decoded, whose secrets are then absent', () => {
+  it('and of a recorded one decoded, whose writes alone still say where a secret was', () => {
     const text = Effect.runSync(History.encode(machine, recorded()))
     const back = Effect.runSync(History.decode(machine, text, { maxBytes: 100_000, maxDepth: 64 }))
     const again = Effect.runSync(History.encode(machine, back))
-    expect(again).not.toContain('metakit/Redacted')
+    const secrets = (json: string) =>
+      JSON.parse(json).entries.map((entry: object) =>
+        Object.entries(entry).flatMap(([part, held]) =>
+          JSON.stringify(held).includes('metakit/Redacted') ? [part] : [],
+        ),
+      )
+    expect(secrets(again)).toEqual(
+      secrets(text).map((parts: ReadonlyArray<string>) => parts.filter(part => part !== 'command')),
+    )
+    expect(secrets(again).flat()).toContain('outcome')
     expect([again.length, digestOf(again)]).toEqual([
-      2081,
-      '44477f3a43ac399e9e42d4d1b3faafdb7a8b39c70c89095f346b7671c50f2abe',
+      2116,
+      '1c460e47e9bcfcca155026ee5ef30f713dcbaa56a29ae2473d0a52e095987f16',
     ])
     expect(back._tag === 'Recorded' ? back.entries.map(e => e.outcome._tag) : []).toEqual([
       'Admitted',

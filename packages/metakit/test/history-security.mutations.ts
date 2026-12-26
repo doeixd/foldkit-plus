@@ -22,15 +22,9 @@ export default [
     name: 'H2: replayPrefix omits runtime _tag guard for Witness/Authored',
     edits: [
       {
-        file: '../src/historyReplay.ts',
-        find: `  if (history._tag !== 'Recorded' && history._tag !== 'Generated') {
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  }
-  if (history._tag === 'Recorded' && Option.isSome(history.previous)) {`,
-        replace: `  if (false && history._tag !== 'Recorded' && history._tag !== 'Generated') {
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  }
-  if (history._tag === 'Recorded' && Option.isSome(history.previous)) {`,
+        file: '../src/historyApplied.ts',
+        find: 'return origins.includes(history._tag)',
+        replace: 'return origins.length > 0',
       },
     ],
     tests,

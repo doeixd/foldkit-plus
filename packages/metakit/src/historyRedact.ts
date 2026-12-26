@@ -24,17 +24,15 @@ import { historySetOf, mapChildren, keyedInfoOf } from './collectionOrigin.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { flatUnion } from './schemaUnion.js'
 import { isHeldList } from './pathStore.js'
-import { create, protoOf } from './platform.js'
+import { create, facts, protoOf } from './platform.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
 import { recordedInOrder } from './historyOrder.js'
 import {
   closedCodec,
-  keySecretLink,
   lostNullish,
-  nullSecretLink,
-  optionSecretLink,
+  secretLinks,
   takingNoSecret,
-  writtenSecretLink,
+  type SecretsRead,
 } from './historyHidden.js'
 import { HistorySchemaError } from './historyTypes.js'
 import { withContextAndChecks } from './historyBudget.js'
@@ -358,22 +356,25 @@ const isNullable = (u: unknown): u is Redacted.Redacted<unknown> | null =>
   u === null || isEffectRedacted(u)
 const isOptional = (u: unknown): u is Option.Option<Redacted.Redacted<unknown>> =>
   Option.exists(heldOption(u), held => Option.isNone(held) || isEffectRedacted(held.value))
-const optionSecret = Schema.declare(isOptional, { toCodecJson: () => optionSecretLink }).ast
-const nullSecret = Schema.declare(isNullable, { toCodecJson: () => nullSecretLink }).ast
-const keySecret = Schema.declare((u): u is Redacted.Redacted<unknown> => isEffectRedacted(u), {
-  toCodecJson: () => keySecretLink,
-}).ast
+const isSecret = (u: unknown): u is Redacted.Redacted<unknown> => isEffectRedacted(u)
 
-const writtenSecret = Schema.declare((u): u is Redacted.Redacted<unknown> => isEffectRedacted(u), {
-  toCodecJson: () => writtenSecretLink,
-}).ast
+/** Each form a secret is declared in, with the codec that reads it back as `read`. */
+const secretsRead = (read: SecretsRead) => {
+  const { option, nullable, key } = secretLinks(read)
+  return {
+    option: Schema.declare(isOptional, { toCodecJson: () => option }).ast,
+    nullable: Schema.declare(isNullable, { toCodecJson: () => nullable }).ast,
+    key: Schema.declare(isSecret, { toCodecJson: () => key }).ast,
+  }
+}
+const SECRETS = { absent: secretsRead('absent'), 'stand-in': secretsRead('stand-in') }
 
 /** `ast`, what a write puts at a place, with each secret that may be the whole of it declared as one. */
 const asWritten = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaAST.AST => {
   if (seen.has(ast)) return ast
   seen.add(ast)
   if (SchemaAST.isSuspend(ast)) return asWritten(ast.thunk(), seen)
-  if (isRedactedAst(ast)) return writtenSecret
+  if (isRedactedAst(ast)) return SECRETS['stand-in'].key
   return SchemaAST.isUnion(ast) && Option.isNone(isNullOrRedacted(ast))
     ? mapChildren(ast, member => asWritten(member, seen))
     : ast
@@ -395,8 +396,11 @@ interface Within {
 }
 const ALONE: Within = { text: false, nullish: false }
 
-type RewriteMemos = ReadonlyArray<Map<SchemaAST.AST, SchemaAST.AST>>
-const newMemos = (): RewriteMemos => [new Map(), new Map(), new Map(), new Map()]
+/** One rewriting of a Schema: how it reads a secret back, and what it made of each node, by `Within`. */
+interface Rewriting {
+  readonly read: SecretsRead
+  readonly memos: ReadonlyArray<Map<SchemaAST.AST, SchemaAST.AST>>
+}
 
 /** Whether `ast` takes a null and an `undefined`, which JSON writes as one. */
 const takesBothNullish = (ast: SchemaAST.AST): boolean => {
@@ -411,11 +415,11 @@ const takesBothNullish = (ast: SchemaAST.AST): boolean => {
  */
 const rewriteAst = (
   given: SchemaAST.AST,
-  memos: RewriteMemos = newMemos(),
+  rewriting: Rewriting,
   within: Within = ALONE,
 ): SchemaAST.AST => {
   const ast = SchemaAST.toType(given)
-  const memo = memos[(within.text ? 1 : 0) + (within.nullish ? 2 : 0)]!
+  const memo = rewriting.memos[(within.text ? 1 : 0) + (within.nullish ? 2 : 0)]!
   const known = memo.get(ast)
   if (known !== undefined) return known
 
@@ -433,12 +437,13 @@ const rewriteAst = (
     return made
   }
 
+  const secrets = SECRETS[rewriting.read]
   const secret = isOptionOfRedacted(ast)
-    ? optionSecret
+    ? secrets.option
     : Option.isSome(isNullOrRedacted(ast))
-      ? nullSecret
+      ? secrets.nullable
       : isRedactedAst(ast)
-        ? keySecret
+        ? secrets.key
         : undefined
   if (secret !== undefined) {
     const made = withContextAndChecks(secret, ast)
@@ -448,7 +453,7 @@ const rewriteAst = (
 
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed) && SchemaAST.isDeclaration(ast)) {
-    const rebuilt = mapChildren(ast, child => rewriteAst(child, memos))
+    const rebuilt = mapChildren(ast, child => rewriteAst(child, rewriting))
     if (!SchemaAST.isDeclaration(rebuilt))
       throw new Error('[metakit] history: invalid keyed declaration')
     const rowAst = rebuilt.typeParameters[0]!
@@ -484,7 +489,7 @@ const rewriteAst = (
   const inside: Within = SchemaAST.isUnion(ast)
     ? { text: within.text || unionAllowsString(ast), nullish: within.nullish || nullish }
     : { text: false, nullish: SchemaAST.isSuspend(ast) && within.nullish }
-  const children = recordedInOrder(mapChildren(ast, child => rewriteAst(child, memos, inside)))
+  const children = recordedInOrder(mapChildren(ast, child => rewriteAst(child, rewriting, inside)))
   const recurred =
     nullish && SchemaAST.isUnion(children)
       ? withContextAndChecks(
@@ -501,15 +506,27 @@ const rewriteAst = (
   return made
 }
 
-const writeValueCodecCache = new WeakMap<SchemaAST.AST, Schema.Codec<unknown, unknown>>()
+const rewritten = (ast: SchemaAST.AST, read: SecretsRead): SchemaAST.AST =>
+  rewriteAst(ast, { read, memos: [new Map(), new Map(), new Map(), new Map()] })
 
-/** The JSON codec of what a write puts at a place of a validated state: it takes the stand-in of a secret too. */
-export const getWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, unknown> => {
+const writeValueCodecs = {
+  absent: facts<SchemaAST.AST, Schema.Codec<unknown, unknown>>(), // state: each codec dies with its Schema
+  'stand-in': facts<SchemaAST.AST, Schema.Codec<unknown, unknown>>(), // state: each codec dies with its Schema
+}
+
+/**
+ * The JSON codec of what a write puts at a place of a validated state: it takes the stand-in of a
+ * secret too, and reads a secret back as `read`.
+ */
+export const getWriteValueCodec = (
+  ast: SchemaAST.AST,
+  read: SecretsRead,
+): Schema.Codec<unknown, unknown> => {
   const typeAst = SchemaAST.toType(ast)
-  const cached = writeValueCodecCache.get(typeAst)
-  if (cached !== undefined) return cached
-  const codec = closedCodec(typeAst, rewriteAst(asWritten(typeAst)), true)
-  writeValueCodecCache.set(typeAst, codec)
+  const known = writeValueCodecs[read].get(typeAst)
+  if (known !== undefined) return known
+  const codec = closedCodec(typeAst, rewritten(asWritten(typeAst), read), true)
+  writeValueCodecs[read].set(typeAst, codec)
   return codec
 }
 
@@ -520,5 +537,7 @@ export const buildHistoryValueCodec = (
 ): Result.Result<Schema.Codec<unknown, unknown>, HistorySchemaError> => {
   const validated = validateAst(schema.ast, rootName === '' ? [] : [rootName], false, new Set())
   if (Result.isFailure(validated)) return Result.fail(validated.failure)
-  return Result.succeed(closedCodec(SchemaAST.toType(schema.ast), rewriteAst(schema.ast), false))
+  return Result.succeed(
+    closedCodec(SchemaAST.toType(schema.ast), rewritten(schema.ast, 'absent'), false),
+  )
 }

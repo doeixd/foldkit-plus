@@ -1903,6 +1903,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression or encodes one for the solver: a verification says why its history cannot be stored',
       },
+      {
+        version: '+prove@30 1',
+        hash: '8a87cf2b65819fd7248f990d0b974f34f984023d124c61aa565ecbe7088c9a66',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a write read back from a text says where its secret was, and what builds a state still leaves it absent',
+      },
     ],
   },
   {
@@ -5281,6 +5287,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '21976b7ffc51011b34975de5e3aeef61e31426b5e5d59724268f106203b3416b',
         unchanged:
           'the text written and what it is read as are unchanged: a verification no longer agrees with an answer that leaves a secret out',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '12568d1b5f6e58ca14404691cde70fa73a6c2b8ffd41ad8142c031211d9148e3',
+        unchanged:
+          'the text written is the same: a write read back from it holds a secret without its content where the secret was, and is written again as the same text',
       },
     ],
   },

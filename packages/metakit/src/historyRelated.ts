@@ -4,7 +4,8 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
-import { partsOf, shownPath } from './historySecretsWritten.js'
+import { partsOf } from './heldParts.js'
+import { shownPath } from './historySecretsWritten.js'
 import { isRelationSlot } from './foldMade.js'
 
 interface RelatedRows {

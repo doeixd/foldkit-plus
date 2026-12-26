@@ -14,6 +14,7 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
+import { holdsStandIn } from './redactedStandIn.js'
 import { rebuiltType } from './schemaRebuild.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -270,7 +271,8 @@ export const stepObserved = <State, Input, Emit, Supplied>(
  * `Machine.stepObserved` replayed on the state before the step give the state
  * after it, with no transition run. A keyed field reads only its own row. A
  * write that names a row or a place `state` lacks throws: the writes were
- * not made on this state.
+ * not made on this state. So does a write of a history that says where a secret
+ * was: the history does not hold it, and `History.replay` leaves it absent.
  *
  * Pass `{ plan }` (shared with `@doeixd/metakit/lowered/observed`) or
  * `{ schema }` (derived once and cached per AST) to rebuild `Set`, `Keyed`,
@@ -281,6 +283,11 @@ export const applyObserved = <State>(
   writes: ReadonlyArray<ObservedWrite>,
   options?: ApplyObservedOptions,
 ): State => {
+  if (holdsStandIn(writes)) {
+    throw new Error(
+      '[metakit] applyObserved: a write holds a secret whose content its history left out',
+    )
+  }
   const schema = options?.schema
   const plan = schema === undefined ? options?.plan : livePlanOf(schema)
   const hasPlan =

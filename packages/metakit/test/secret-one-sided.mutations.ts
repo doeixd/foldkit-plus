@@ -30,22 +30,4 @@ export default [
     'compareStates(expectedNext, act.next.value, stateAst, withhold)',
     'compareStates(expectedNext, act.next.value, stateAst, () => {})',
   ),
-  each(
-    'a journal agrees with an answer that made a secret up',
-    'journalVerify',
-    'held => holdsSecret(held) === (written === undefined)',
-    'held => !holdsSecret(held) && written !== undefined',
-  ),
-  each(
-    'a journal agrees with a record that leaves out what it wrote',
-    'journalVerify',
-    'held => holdsSecret(held) === (written === undefined)',
-    'held => holdsSecret(held) && written === undefined',
-  ),
-  each(
-    'a journal says nothing of a secret that both gave and neither shows',
-    'journalVerify',
-    'if (written !== undefined) tally',
-    'if (written !== undefined && false) tally',
-  ),
 ]

@@ -27,7 +27,7 @@ export default [
   each(
     'a struct of no key is asked of itself alone',
     'historyHidden',
-    '(keyless ? placesIn(u, isOurs).length === 0 : !isOurs(u))',
+    '(keyless ? !holdsPart(u, isOurs) : !isOurs(u))',
     '(void keyless, !isOurs(u))',
   ),
   each(

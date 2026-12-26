@@ -6,6 +6,7 @@
  */
 import { Redacted, Result } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
+import { holdsPart } from './heldParts.js'
 
 const GONE = Symbol('the content of a secret is gone')
 
@@ -15,6 +16,7 @@ export const SECRET_STAND_IN = Redacted.make(GONE)
 /**
  * Whether `value` is a secret whose content is gone. A copy of the stand-in is one
  * too, so its content is asked; one whose content was wiped by its owner gives none.
+ * `History.isWithheld` to a caller, who meets one in the writes of a history.
  */
 export const isStandIn = (value: unknown): boolean =>
   isEffectRedacted(value) &&
@@ -22,3 +24,6 @@ export const isStandIn = (value: unknown): boolean =>
     Result.try(() => Redacted.value(value) === GONE),
     () => false,
   )
+
+/** Whether `value` holds a secret whose content is gone. */
+export const holdsStandIn = (value: unknown): boolean => holdsPart(value, isStandIn)

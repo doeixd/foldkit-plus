@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/historyHidden.ts',
-        find: 'decode: SchemaGetter.transform(() => SECRET_STAND_IN),',
-        replace: 'decode: SchemaGetter.omit(),',
+        find: "read === 'stand-in' ? SchemaGetter.transform(() => SECRET_STAND_IN) : SchemaGetter.omit(),",
+        replace: '(void read, SchemaGetter.omit()),',
       },
     ],
     tests,

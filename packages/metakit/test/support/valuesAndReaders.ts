@@ -211,6 +211,7 @@ export const roles = {
   'setElement.ts': 'shared',
   'heldForms.ts': 'shared',
   'heldOption.ts': 'value',
+  'heldParts.ts': 'value',
   // The host adapter to loweredOption and the form vocabulary. Neither walks a term.
   'heldRead.ts': 'shared',
   'history.ts': 'reader',
@@ -218,6 +219,7 @@ export const roles = {
   'historyBuild.ts': 'reader',
   'historyCodec.ts': 'reader',
   'historyEncode.ts': 'reader',
+  'historyApplied.ts': 'reader',
   'historyBudget.ts': 'reader',
   'historyEntryDecode.ts': 'reader',
   'historyEntryEncode.ts': 'reader',

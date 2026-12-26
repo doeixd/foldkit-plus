@@ -9,6 +9,7 @@ import { Effect, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import { buildHistoryValueCodec, getWriteValueCodec } from './historyRedact.js'
+import type { SecretsRead } from './historyHidden.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObserveSchema.js'
@@ -16,13 +17,14 @@ import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObse
 const decodeWritePair = (
   targetAst: SchemaAST.AST | undefined,
   raw: unknown,
+  read: SecretsRead,
 ): Result.Result<{ readonly decoded: unknown; readonly observed: unknown }, HistoryDecodeError> => {
   if (targetAst === undefined) {
     return Result.fail(
       new HistoryDecodeError({ phase: 'write-place', detail: 'write place has no schema' }),
     )
   }
-  const codec = getWriteValueCodec(targetAst)
+  const codec = getWriteValueCodec(targetAst, read)
   let decoded: unknown
   try {
     decoded = Schema.decodeUnknownSync(codec)(raw, { onExcessProperty: 'error' })
@@ -43,17 +45,11 @@ const decodeWritePair = (
   return Result.succeed({ decoded, observed })
 }
 
-/** Decode and observe-normalize a write target value against `targetAst`. */
-export const decodeWriteTargetValue = (
-  targetAst: SchemaAST.AST | undefined,
-  raw: unknown,
-): Result.Result<unknown, HistoryDecodeError> =>
-  Result.map(decodeWritePair(targetAst, raw), pair => pair.observed)
-
 /** Decode a `keyed-insert` write value and verify its decoded row key matches `w.key.value`. */
-export const decodeKeyedInsertWrite = (
+const decodeKeyedInsertWrite = (
   stateAst: SchemaAST.AST,
   w: Extract<ObservedWrite, { readonly kind: 'keyed-insert' }>,
+  read: SecretsRead,
 ): Result.Result<ObservedWrite, HistoryDecodeError> => {
   const branches = matchingKeyedBranches(stateAst, w)
   if (branches.length === 0) {
@@ -63,7 +59,7 @@ export const decodeKeyedInsertWrite = (
   }
   let sawSchemaOk = false
   for (const branch of branches) {
-    const pair = decodeWritePair(branch.rowAst, w.value)
+    const pair = decodeWritePair(branch.rowAst, w.value, read)
     if (Result.isFailure(pair)) continue
     sawSchemaOk = true
     if (rowKeyMatchesBranch(branch, pair.success.decoded, w.key.value)) {
@@ -93,20 +89,36 @@ export const stateCodecOf = (
   return built
 }
 
-/** Decode the value a write holds, from its JSON. */
-export const decodeWriteWire = (
+const decodeWrite = (
   stateAst: SchemaAST.AST,
   w: ObservedWrite,
+  read: SecretsRead,
 ): Result.Result<ObservedWrite, HistoryDecodeError> => {
-  if (w.kind === 'keyed-insert') return decodeKeyedInsertWrite(stateAst, w)
+  if (w.kind === 'keyed-insert') return decodeKeyedInsertWrite(stateAst, w, read)
   if (w.kind === 'path' || w.kind === 'membership' || w.kind === 'keyed-field') {
-    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
+    return Result.map(decodeWritePair(writeValueAst(stateAst, w), w.value, read), pair => ({
       ...w,
-      value,
+      value: pair.observed,
     }))
   }
   return Result.succeed(w)
 }
+
+/**
+ * Decode the value a write holds, from its JSON, as the write of a history that was not written
+ * yet holds it: a secret stands at its place, with its content gone.
+ */
+export const decodeWriteWire = (
+  stateAst: SchemaAST.AST,
+  w: ObservedWrite,
+): Result.Result<ObservedWrite, HistoryDecodeError> => decodeWrite(stateAst, w, 'stand-in')
+
+/** Decode a write from its JSON as it is applied to a state that holds no secret: each is absent. */
+export const decodeAppliedWrite = (
+  stateAst: SchemaAST.AST,
+  w: ObservedWrite,
+): Result.Result<ObservedWrite, HistoryDecodeError> =>
+  Result.map(decodeWrite(stateAst, w, 'absent'), withoutSecret)
 
 /** Decode a state of `schema` from its JSON, as a history's start holds it. */
 export const decodeState = <S>(
@@ -128,7 +140,7 @@ export const decodeState = <S>(
   )
 
 /** A secret written whole at a key that may be left out: what is stored is that key left out. */
-export const withoutSecret = (write: ObservedWrite): ObservedWrite => {
+const withoutSecret = (write: ObservedWrite): ObservedWrite => {
   if (!('value' in write) || !isEffectRedacted(write.value)) return write
   if (write.kind === 'path') return { kind: 'delete', path: write.path }
   return write.kind === 'keyed-field'

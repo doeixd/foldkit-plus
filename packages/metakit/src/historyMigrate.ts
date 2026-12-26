@@ -38,6 +38,7 @@ import * as Node from './node.js'
 import { heldBefore } from './placeBefore.js'
 import { hasOwn } from './platform.js'
 import { captureCommand, checkPart, UpcastRefused, type Captured } from './historyUpcastInput.js'
+import { applyRecorded, foldEntries, notReplayed } from './historyApplied.js'
 import { livePlanOf } from './transitionObservePlan.js'
 import { applyWrites } from './transitionObserveReplay.js'
 import type { Transition } from './transitionShape.js'
@@ -56,39 +57,18 @@ export { UpcastRefused } from './historyUpcastInput.js'
  * Fold a single `Recorded<M>` segment's entries from `segment.start`
  * regardless of `segment.previous`, enabling chained `M1 -> M2 -> M3`
  * migrations while keeping `History.replay`'s `has-previous` guard intact.
+ *
+ * A secret an entry wrote is absent in the state, as one never set is. The writes tell them
+ * apart: where the last write to the place holds a value of which `History.isWithheld` is
+ * true, a secret was written there and the segment does not hold its content.
  */
 export const replaySegment = <M extends AnyMachine>(
   machine: M,
   segment: Recorded<M>,
 ): Result.Result<StateOf<M>, ReplayError> => {
-  if (!isBrandedHistory(segment)) {
-    return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-  }
-  if (segment._tag !== 'Recorded') {
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  }
-  let current: StateOf<M> = segment.start
-  const stateAst = machine.stateSchema.ast
-  const obsPlan = livePlanOf(machine.stateSchema)
-  for (let i = 0; i < segment.entries.length; i++) {
-    const entry = segment.entries[i]!
-    if (entry.command._tag === 'Rejected' || entry.outcome._tag === 'Refused') continue
-    const { writes } = entry.outcome
-    if (writes.length === 0) continue
-    try {
-      current = applyWrites(current, writes, obsPlan)
-    } catch {
-      const firstPath = writes[0]?.path ?? []
-      return Result.fail(
-        new ReplayError({
-          reason: 'write-failed',
-          entry: i,
-          at: stopStringPathAtRedacted(stateAst, firstPath),
-        }),
-      )
-    }
-  }
-  return Result.succeed(current)
+  const refused = notReplayed(segment, ['Recorded'])
+  if (Option.isSome(refused)) return Result.fail(refused.value)
+  return foldEntries(machine, segment.start, segment.entries, applyRecorded)
 }
 
 const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {
@@ -193,15 +173,17 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       return yield* new CrossSegmentError({ reason: 'drifted-pins', detail: drift.value })
     }
 
-    const rawFinalStateV1 = yield* Effect.fromResult(replaySegment(mm.from, segment))
+    const finalStateV1 = yield* Effect.fromResult(replaySegment(mm.from, segment))
+    // The same state with a stand-in at each secret the segment does not hold: it says which places
+    // no transform may compute with, and nothing runs on it.
+    const marked = yield* Effect.fromResult(
+      foldEntries(mm.from, segment.start, segment.entries, (schema, state, writes) =>
+        applyWrites(state, writes, livePlanOf(schema)),
+      ),
+    )
 
     const markerPaths: Array<ReadonlyArray<string>> = []
-    const normalizedFinalStateV1 = normalizeRedactedMarkers(
-      rawFinalStateV1,
-      mm.from.stateSchema.ast,
-      [],
-      markerPaths,
-    ) as StateOf<M1>
+    normalizeRedactedMarkers(marked, mm.from.stateSchema.ast, [], markerPaths)
 
     const prefixedMarkers = markerPaths.map(p => ['from', ...p])
     const badRead = findNonIdentityRedactedRead(mm.state.transform.node, prefixedMarkers)
@@ -214,7 +196,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 
     const run = yield* Effect.fromResult(given)
     const migrated = yield* Effect.fromResult(
-      hosted(implementations, foreign => run(normalizedFinalStateV1, foreign)),
+      hosted(implementations, foreign => run(finalStateV1, foreign)),
     )
     const startV2 = yield* Effect.fromResult(migrated)
 
@@ -235,7 +217,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       entries: [],
     })
 
-    return { segment: nextSegment, finalStateV1: normalizedFinalStateV1 }
+    return { segment: nextSegment, finalStateV1 }
   })
 }
 

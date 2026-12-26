@@ -4,33 +4,14 @@
  * one is refused, so a mistake in how a Schema is rewritten loses a write and
  * never a secret.
  */
-import { Option, Result, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
-import { heldOption } from './heldOption.js'
+import { partsOf } from './heldParts.js'
 import { optionInner } from './absenceShape.js'
-import { childElementAst, childFieldAst, HIDDEN, unescapeWireValue } from './historyEscape.js'
+import { childElementAst, childFieldAst, HIDDEN } from './historyEscape.js'
 import { isHeldList } from './pathStore.js'
 
 type Place = ReadonlyArray<PropertyKey>
-type Part = readonly [key: string | symbol, held: unknown]
-
-/** The parts of a value, or of what was written for it, by the keys both have them at. */
-export const partsOf = (value: object): ReadonlyArray<Part> => {
-  const listed = (items: ReadonlyArray<unknown>) =>
-    items.map((item, index): Part => [`${index}`, item])
-  const option = heldOption(value)
-  if (Option.isSome(option)) {
-    return Option.match(option.value, {
-      onNone: () => [],
-      onSome: held => [['value', held] as const],
-    })
-  }
-  if (Array.isArray(value)) return listed(value)
-  if (isHeldList(value)) return listed(value.toArray())
-  if (value instanceof Map || value instanceof Set) return listed([...value])
-  if (ArrayBuffer.isView(value)) return []
-  return Reflect.ownKeys(value).map((key): Part => [key, Reflect.get(value, key)])
-}
 
 /** The places of what `isSecret` takes in `value`, each list's items at one place: the order of a map is not that of its text. */
 export const placesIn = (
@@ -50,13 +31,6 @@ export const placesIn = (
 }
 
 const isHidden = (part: unknown): boolean => part === HIDDEN
-
-/** Whether `json`, as a text holds it, has a secret left out; data that spells the marker is none. */
-export const hidesSecret = (json: unknown): boolean =>
-  Result.match(unescapeWireValue(json, new Set()), {
-    onFailure: () => true,
-    onSuccess: held => placesIn(held, isHidden).length > 0,
-  })
 
 /**
  * The first place where `value` holds a secret and `wire` does not hide one, or

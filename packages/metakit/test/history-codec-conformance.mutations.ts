@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: '../src/historyValueCodec.ts',
-        find: `    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
+        find: `    return Result.map(decodeWritePair(writeValueAst(stateAst, w), w.value, read), pair => ({
       ...w,
-      value,
+      value: pair.observed,
     }))`,
         replace: '    return Result.succeed(w)',
       },

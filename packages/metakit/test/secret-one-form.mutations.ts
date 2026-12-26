@@ -39,8 +39,8 @@ export default [
   each(
     'a written secret is read back as a key left out',
     'historyHidden',
-    'decode: SchemaGetter.transform(() => SECRET_STAND_IN),',
-    'decode: SchemaGetter.omit(),',
+    "read === 'stand-in' ? SchemaGetter.transform(() => SECRET_STAND_IN) : SchemaGetter.omit(),",
+    '(void read, SchemaGetter.omit()),',
   ),
   each(
     'a written secret in a union is declared as any other',
@@ -57,8 +57,8 @@ export default [
   each(
     'a write is not asked whether it can be read back',
     'historyHidden',
-    'if (placesIn(wire, isSecret).length > 0) {',
-    'if (!standIns && placesIn(wire, isSecret).length > 0) {',
+    'if (holdsPart(wire, isSecret)) {',
+    'if (!standIns && holdsPart(wire, isSecret)) {',
   ),
   each(
     'a secret no Schema declares is written as the marker',
@@ -92,7 +92,7 @@ export default [
   ),
   each(
     'a symbol is the text of its name',
-    'historySecretsWritten',
+    'heldParts',
     'map((key): Part => [key, Reflect.get(value, key)])',
     'map((key): Part => [String(key), Reflect.get(value, key)])',
   ),

@@ -127,6 +127,8 @@ export { finish, record, recording, type Recording, type RecordStep } from './hi
 
 export { cut, replay } from './historyReplay.js'
 
+export { isStandIn as isWithheld } from './redactedStandIn.js'
+
 export {
   CrossSegmentError,
   crossSegment,

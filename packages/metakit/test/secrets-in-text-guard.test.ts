@@ -36,7 +36,7 @@ it('is a codec every value of a history is written with', async () => {
     await vi.importActual<typeof import('../src/historyRedact.js')>('../src/historyRedact.js')
   vi.mocked(closedCodec).mockClear()
   real.buildHistoryValueCodec(State, 'state')
-  real.getWriteValueCodec(State.ast)
+  real.getWriteValueCodec(State.ast, 'absent')
   expect(closedCodec).toHaveBeenCalledTimes(2)
 })
 

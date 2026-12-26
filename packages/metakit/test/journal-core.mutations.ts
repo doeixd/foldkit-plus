@@ -101,8 +101,8 @@ export default [
     edits: [
       {
         file: '../src/journalFold.ts',
-        find: 'isValidWritePlace(ast, write) ? decodeWriteWire(ast, write) : undefined',
-        replace: 'decodeWriteWire(ast, write)',
+        find: 'isValidWritePlace(ast, write) ? decodeAppliedWrite(ast, write) : undefined',
+        replace: 'decodeAppliedWrite(ast, write)',
       },
     ],
     tests,

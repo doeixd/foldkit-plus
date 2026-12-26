@@ -6,7 +6,7 @@
 import { Effect, Match, Option, Result, type Schema, type SchemaAST } from 'effect'
 import { isValidWritePlace } from './historyFlow.js'
 import type { HistorySchemaError } from './historyTypes.js'
-import { decodeState, decodeWriteWire, withoutSecret } from './historyValueCodec.js'
+import { decodeAppliedWrite, decodeState } from './historyValueCodec.js'
 import type { LogData } from './journalData.js'
 import { JournalFoldError, type JournalSegment } from './journalTypes.js'
 import { stopStringPathAtRedacted } from './redactedFlow.js'
@@ -28,14 +28,14 @@ export const decodeWrites = (
   for (const each of raw) {
     // cast: a segment's writes are encoded `ObservedWrite`s, held to that shape where they were made or restored
     const write = each as unknown as ObservedWrite
-    const decoded = isValidWritePlace(ast, write) ? decodeWriteWire(ast, write) : undefined
+    const decoded = isValidWritePlace(ast, write) ? decodeAppliedWrite(ast, write) : undefined
     if (decoded === undefined || Result.isFailure(decoded)) {
       return Result.fail({
         reason: 'invalid-write',
         at: stopStringPathAtRedacted(ast, write.path),
       })
     }
-    out.push(withoutSecret(decoded.success))
+    out.push(decoded.success)
   }
   return Result.succeed(out)
 }

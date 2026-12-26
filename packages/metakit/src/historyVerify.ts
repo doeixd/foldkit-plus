@@ -36,7 +36,9 @@ import type {
 } from './historyVerdict.js'
 import { skippedOf } from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
-import { applyRecorded, snapshotCommand, startedHistory, holdsStandIn } from './historyReplay.js'
+import { applyRecorded } from './historyApplied.js'
+import { snapshotCommand, startedHistory } from './historyReplay.js'
+import { holdsStandIn } from './redactedStandIn.js'
 import {
   armReadsTainted,
   checkWitnessClaim,

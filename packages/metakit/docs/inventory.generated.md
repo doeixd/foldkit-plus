@@ -1018,6 +1018,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `generated` | const |
 | `hash` | const |
 | `isStepOneRefusal` | const |
+| `isWithheld` | const |
 | `matchesWhyPattern` | const |
 | `originToWire` | const |
 | `passed` | const |

@@ -113,7 +113,8 @@ export const encodeWriteTargetValue = (
   const plan = livePlanOf(Schema.make(targetAst))
   const runtime = plan !== undefined ? holdInterp(decoded, plan) : decoded
   return Result.getOrThrowWith(
-    writtenBy(getWriteValueCodec(targetAst), runtime),
+    // Whoever applies the write leaves its secret absent, so the codec that does says whether it may be.
+    writtenBy(getWriteValueCodec(targetAst, 'absent'), runtime),
     detail => new Error(detail),
   ) as Hashable
 }

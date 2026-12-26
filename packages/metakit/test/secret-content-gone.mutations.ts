@@ -8,7 +8,7 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 export default [
   each(
     'a write is applied with what stands for its secret',
-    'historyReplay',
+    'historyApplied',
     'const absent = holdsStandIn(writes)',
     'const absent = holdsStandIn(writes) && writes.length < 0',
   ),

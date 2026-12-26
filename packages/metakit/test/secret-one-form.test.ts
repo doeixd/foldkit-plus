@@ -144,9 +144,9 @@ describe('data is no secret, however it is spelled', () => {
     const [pin] = secret.recorded.writes
     expect(pin !== undefined && 'value' in pin && isStandIn(pin.value)).toBe(true)
     expect(secret.recorded).toMatchObject({ writes: [{ path: ['pin'] }, write] })
-    expect(secret.read.entries).toMatchObject([
-      { outcome: { writes: [{ path: ['pin'], value: null }, write] } },
-    ])
+    // Read back, the write says the same of the secret as the one that was recorded.
+    expect(secret.read.entries).toMatchObject([{ outcome: { writes: secret.recorded.writes } }])
+    expect(Redacted.isRedacted(pin !== undefined && 'value' in pin && pin.value)).toBe(true)
   })
 
   it('a getter is read once, so what is escaped is what is written', () => {

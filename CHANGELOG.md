@@ -90,6 +90,11 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history`, `/journal`: a history read back from its text still says where a write put a secret. A secret in a `NullOr` or an `Option` was read back as a null or a none. An authored history that expects a secret the step does not write passed `History.verify` after `History.encode` and `History.decode`, and was encoded again as another text. **An answer changes: a decoded history that expects a secret where the step writes none is now `Differs`.**
+  - A write you read from a history holds a `Redacted` without its content where the secret was. `History.isWithheld(value)` tells it from a secret that has one; `Redacted.value` of it gives a symbol, never a text.
+  - No state holds one. `History.replaySegment` leaves the secret absent, as `History.replay` and a journal's state do; it put the empty `Redacted` in the state it gave. `Machine.applyObserved` throws for a write that holds one; it installed it where you gave no `schema`.
+  - `Journal.verify` compares secrets place by place. It passed over an answer that had one at another place, or one more or one fewer, as `withheld`. That is now `Differs`, at the place.
+
 - `@doeixd/metakit/history` (#886): `verified`, in what `History.verify` gives, is a `Result` and says why there is no `Verified` history. **It was a none for a run that passed and could not be stored, with no word of why.** Read `Result.isSuccess(answer.verified)` where you read `Option.isSome`. The failure is `NotPassed`, `Unidentified` with the operations that were given no identity, or `Unstorable` with the error `History.encode` gives.
   - You can test any machine with `History.author` and `History.verify`, one that holds a live secret included. Where `History.schema` refuses the machine, its history can be run and printed, and not stored.
   - `History.verify` keeps what a state holds under a symbol. It dropped it, so a step that needs it was refused.
