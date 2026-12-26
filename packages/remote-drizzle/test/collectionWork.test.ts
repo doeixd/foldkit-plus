@@ -14,9 +14,9 @@ import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { pgTable, text as pgText, primaryKey as pgPrimaryKey } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, type Layer, Schema } from 'effect'
 import { Entity, Relation } from 'foldkit-entity'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -40,10 +40,14 @@ const sqliteProject = (() => {
     projectId: text('project_id').notNull(),
   })
   const tags = sqliteTable('tags', { id: text('id').primaryKey() })
-  const projectTags = sqliteTable('project_tags', {
-    projectId: text('project_id').notNull(),
-    tagId: text('tag_id').notNull(),
-  })
+  const projectTags = sqliteTable(
+    'project_tags',
+    {
+      projectId: text('project_id').notNull(),
+      tagId: text('tag_id').notNull(),
+    },
+    table => [primaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   return bind(Related, {
     Project: {
       table: projects,
@@ -68,10 +72,14 @@ const pgProject = (() => {
     projectId: pgText('project_id').notNull(),
   })
   const tags = pgTable('tags', { id: pgText('id').primaryKey() })
-  const projectTags = pgTable('project_tags', {
-    projectId: pgText('project_id').notNull(),
-    tagId: pgText('tag_id').notNull(),
-  })
+  const projectTags = pgTable(
+    'project_tags',
+    {
+      projectId: pgText('project_id').notNull(),
+      tagId: pgText('tag_id').notNull(),
+    },
+    table => [pgPrimaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   return bind(Related, {
     Project: {
       table: projects,

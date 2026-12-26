@@ -26,6 +26,17 @@ interface ForeignKeyShape {
 interface TableConfigShape {
   readonly foreignKeys: ReadonlyArray<ForeignKeyShape>
   readonly checks: ReadonlyArray<{ readonly name: string; readonly value: SQL }>
+  readonly columns: ReadonlyArray<AnyColumn>
+  readonly primaryKeys: ReadonlyArray<{ readonly columns: ReadonlyArray<AnyColumn> }>
+  readonly uniqueConstraints: ReadonlyArray<{ readonly columns: ReadonlyArray<AnyColumn> }>
+  readonly indexes: ReadonlyArray<{
+    readonly config: {
+      readonly unique: boolean
+      readonly where?: SQL | undefined
+      /** Each a column, by its name, or SQL. */
+      readonly columns: ReadonlyArray<object>
+    }
+  }>
   readonly schema?: string | undefined
 }
 

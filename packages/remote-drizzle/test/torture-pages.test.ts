@@ -21,9 +21,15 @@ import { appendFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { doublePrecision, integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  doublePrecision,
+  integer as pgInteger,
+  pgTable,
+  text as pgText,
+  primaryKey as pgPrimaryKey,
+} from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, real, sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema, type Layer } from 'effect'
 import {
   Collation,
@@ -191,11 +197,15 @@ const lite = {
     owner: text('owner'),
   }),
   owners: sqliteTable('owners', { id: text('id').primaryKey() }),
-  held: sqliteTable('held', {
-    owner: text('owner').notNull(),
-    part: text('part').notNull(),
-    at: integer('at'),
-  }),
+  held: sqliteTable(
+    'held',
+    {
+      owner: text('owner').notNull(),
+      part: text('part').notNull(),
+      at: integer('at'),
+    },
+    table => [primaryKey({ columns: [table.owner, table.part] })],
+  ),
 }
 const pg = {
   parts: pgTable('parts', {
@@ -207,16 +217,20 @@ const pg = {
     owner: pgText('owner'),
   }),
   owners: pgTable('owners', { id: pgText('id').primaryKey() }),
-  held: pgTable('held', {
-    owner: pgText('owner').notNull(),
-    part: pgText('part').notNull(),
-    at: pgInteger('at'),
-  }),
+  held: pgTable(
+    'held',
+    {
+      owner: pgText('owner').notNull(),
+      part: pgText('part').notNull(),
+      at: pgInteger('at'),
+    },
+    table => [pgPrimaryKey({ columns: [table.owner, table.part] })],
+  ),
 }
 const create = (int: string, float: string) => [
   `create table parts (id text primary key, n ${int}, r ${float}, s text, t text not null, owner text)`,
   'create table owners (id text primary key)',
-  'create table held (owner text not null, part text not null, at integer)',
+  'create table held (owner text not null, part text not null, at integer, primary key (owner, part))',
 ]
 
 let pglite: PGlite

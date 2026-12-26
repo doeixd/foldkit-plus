@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Query } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
@@ -43,10 +43,14 @@ const tags = sqliteTable('tags', {
   name: text('name').notNull(),
 })
 
-const postTags = sqliteTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = sqliteTable(
+  'post_tags',
+  {
+    postId: text('post_id').notNull(),
+    tagId: text('tag_id').notNull(),
+  },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 
 const UserBinding = entity('User', users)
 const CommentBinding = entity('Comment', comments)

@@ -18,6 +18,7 @@ import { Effect, type Option, Schema } from 'effect'
 import type { AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
 import type { RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
+import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 
 /** The Effect select schema Drizzle derives for a table. */
@@ -290,16 +291,24 @@ export const manyToMany = <Target extends AnyEntityBinding>(
     readonly foreignColumn: AnyColumn
     readonly orderBy?: readonly OrderTerm[] | undefined
     readonly where?: SQL | undefined
+    /**
+     * No two rows of `through` link the same pair, though the table declares no
+     * primary key and no unique index over the two columns: vouch for it.
+     */
+    readonly assumeUnique?: true | undefined
   },
-): ManyToManyRelation<Target> => ({
-  kind: 'manyToMany',
-  entity,
-  through: options.through,
-  localColumn: options.localColumn,
-  foreignColumn: options.foreignColumn,
-  ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
-  ...(options.where === undefined ? {} : { where: options.where }),
-})
+): ManyToManyRelation<Target> => {
+  holdsLinkPair(`a relation to "${entity.name}"`, options)
+  return {
+    kind: 'manyToMany',
+    entity,
+    through: options.through,
+    localColumn: options.localColumn,
+    foreignColumn: options.foreignColumn,
+    ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
+    ...(options.where === undefined ? {} : { where: options.where }),
+  }
+}
 
 export const entity = <
   const Name extends string,

@@ -11,9 +11,14 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { ne, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import {
+  integer as pgInteger,
+  pgTable,
+  text as pgText,
+  primaryKey as pgPrimaryKey,
+} from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, type Layer, Schema } from 'effect'
 import { Entity, Relation } from 'foldkit-entity'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -38,11 +43,15 @@ const sqliteTables = (() => {
     projectId: text('project_id').notNull(),
   })
   const tags = sqliteTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-  const projectTags = sqliteTable('project_tags', {
-    projectId: text('project_id').notNull(),
-    tagId: text('tag_id').notNull(),
-    at: integer('at').notNull(),
-  })
+  const projectTags = sqliteTable(
+    'project_tags',
+    {
+      projectId: text('project_id').notNull(),
+      tagId: text('tag_id').notNull(),
+      at: integer('at').notNull(),
+    },
+    table => [primaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   const Project = bind(Related, {
     Project: {
       table: projects,
@@ -70,11 +79,15 @@ const pgTables = (() => {
     projectId: pgText('project_id').notNull(),
   })
   const tags = pgTable('tags', { id: pgText('id').primaryKey(), name: pgText('name').notNull() })
-  const projectTags = pgTable('project_tags', {
-    projectId: pgText('project_id').notNull(),
-    tagId: pgText('tag_id').notNull(),
-    at: pgInteger('at').notNull(),
-  })
+  const projectTags = pgTable(
+    'project_tags',
+    {
+      projectId: pgText('project_id').notNull(),
+      tagId: pgText('tag_id').notNull(),
+      at: pgInteger('at').notNull(),
+    },
+    table => [pgPrimaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   const Project = bind(Related, {
     Project: {
       table: projects,

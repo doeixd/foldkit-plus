@@ -6,7 +6,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Schema } from 'effect'
 import { Derived, Entity, Relation } from 'foldkit-entity'
 import { expect, it } from 'vitest'
@@ -45,10 +45,14 @@ const likes = sqliteTable('likes', {
   post: text('post').notNull(),
   user: text('user').notNull(),
 })
-const reads = sqliteTable('reads', {
-  post: text('post').notNull(),
-  reader: text('reader').notNull(),
-})
+const reads = sqliteTable(
+  'reads',
+  {
+    post: text('post').notNull(),
+    reader: text('reader').notNull(),
+  },
+  table => [primaryKey({ columns: [table.post, table.reader] })],
+)
 
 const Db = bind(
   { User: Social.User, Post, Like: Social.Like },

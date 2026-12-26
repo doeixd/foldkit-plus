@@ -1,6 +1,6 @@
 import { postgres } from '../src/pg.js'
 import { eq, type SQL } from 'drizzle-orm'
-import { pgTable, PgDialect, text } from 'drizzle-orm/pg-core'
+import { pgTable, PgDialect, text, primaryKey } from 'drizzle-orm/pg-core'
 import { Effect, Schema } from 'effect'
 import { Diagnostics, Selection, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
@@ -57,10 +57,14 @@ const tags = pgTable('tags', {
   name: text('name').notNull(),
 })
 
-const postTags = pgTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = pgTable(
+  'post_tags',
+  {
+    postId: text('post_id').notNull(),
+    tagId: text('tag_id').notNull(),
+  },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 
 const TagBinding = entity('Tag', tags)
 

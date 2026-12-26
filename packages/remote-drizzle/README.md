@@ -223,17 +223,18 @@ infers, metadata other packages attach, and **a query body**. Only a
 `foldkit-remote`'s own `Entity.make` has, for the same reason.
 
 <!-- docs-check standalone
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 const users = sqliteTable('users', { id: text('id').primaryKey(), name: text('name').notNull() })
 const posts = sqliteTable('posts', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   authorId: text('author_id').notNull(),
 })
-const postFans = sqliteTable('post_fans', {
-  postId: text('post_id').notNull(),
-  userId: text('user_id').notNull(),
-})
+const postFans = sqliteTable(
+  'post_fans',
+  { postId: text('post_id').notNull(), userId: text('user_id').notNull() },
+  table => [primaryKey({ columns: [table.postId, table.userId] })],
+)
 -->
 
 ```ts
@@ -269,7 +270,7 @@ source(Db.Post) // an ordinary binding
 | --- | --- |
 | Field | same-named column, or `fields: { name: posts.title }` |
 | `one` relation | `{ field }`: foreign key on the owner's table |
-| `many` relation | `{ foreignKey, localKey? }` on target, or `{ through, localColumn, foreignColumn }` |
+| `many` relation | `{ foreignKey, localKey? }` on target, or `{ through, localColumn, foreignColumn, assumeUnique? }` (the two columns unique together) |
 | `Derived.count(Other.relations.pointer)` | counted on the pointing table by `{ field }` |
 | `Derived.exists(Other.relations.pointer, { viewer })` | checked on the pointing table by both `{ field }` columns |
 | `Derived.make` | `{ relation, where? }` for a count, or `{ supplied: true }` |
@@ -563,13 +564,14 @@ Collection relations may also declare:
 Use a through table when the relation is many-to-many:
 
 <!-- docs-check standalone
-import { pgTable, text } from 'drizzle-orm/pg-core'
+import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core'
 const posts = pgTable('posts', { id: text('id').primaryKey(), title: text('title').notNull() })
 const tags = pgTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-const postTags = pgTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = pgTable(
+  'post_tags',
+  { postId: text('post_id').notNull(), tagId: text('tag_id').notNull() },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 -->
 
 ```ts
@@ -590,6 +592,13 @@ const Post = entity('Post', posts, {
 
 The Source joins through the link table to the target, drops dangling through
 rows, and emits target refs.
+
+The table links two rows at most once: declare a primary key or a unique index
+over its two columns (`primaryKey({ columns: [table.postId, table.tagId] })`),
+or a relation through it is refused where it is declared, here and in `bind`. A
+pair linked twice would list the tag twice, and a page's cursor would stand at
+either place. If the database holds such an index that the Drizzle table does
+not declare, say so with `assumeUnique: true`.
 
 ### Principal-scoped collection policy
 

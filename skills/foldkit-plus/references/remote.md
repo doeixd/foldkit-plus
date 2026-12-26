@@ -1453,7 +1453,7 @@ column under `collate "C"`, as the compiled order says.
 Storage: field = same-named column or `fields: { name: column }`; `one` =
 `{ field }`, or for an optional `one` read from the target's table
 `{ foreignKey, localKey?, assumeUnique? }` (the column must be unique); `many` = `{ foreignKey, localKey? }` or `{ through, localColumn,
-foreignColumn }`; a `Derived.make` member = `{ relation, where? }` (a count) or
+foreignColumn, assumeUnique? }` (a key or unique index over the two columns, or bind refuses); a `Derived.make` member = `{ relation, where? }` (a count) or
 `{ supplied: true }`; a `Derived.count` takes no entry (bind counts the pointing
 table by its foreign key, under its `visible`), nor does a `Derived.exists`, read for
 `RemoteServer.make({ viewer: principal => Option<{ entity, id }> })`, the one viewer of

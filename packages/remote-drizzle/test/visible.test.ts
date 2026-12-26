@@ -12,7 +12,7 @@ import { isNotNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Derived, Entity, Relation } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
@@ -34,10 +34,14 @@ const comments = sqliteTable('comments', {
   postId: text('post_id'),
 })
 const tags = sqliteTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-const postTags = sqliteTable('post_tags', {
-  postId: text('post_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const postTags = sqliteTable(
+  'post_tags',
+  {
+    postId: text('post_id').notNull(),
+    tagId: text('tag_id').notNull(),
+  },
+  table => [primaryKey({ columns: [table.postId, table.tagId] })],
+)
 
 const Id = Schema.String
 /** The Entities unrelated: each binding below relates a domain of its own. */

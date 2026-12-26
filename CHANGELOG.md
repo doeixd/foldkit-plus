@@ -19,6 +19,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-drizzle`: a relation through a table (`bind`'s `through`, `manyToMany`) is refused where it is declared unless the table links two rows at most once: a primary key, a unique constraint or a unique index over its two columns, or over one of them. A pair linked twice listed the child twice, and a page's cursor could stand at either place. The error names the table and the index to add; `assumeUnique: true` vouches for one the Drizzle table does not declare. On Postgres such a relation needs `postgres()` called first, as binding a table with checks does.
 - `@doeixd/metakit`: **a row that `Arr.find` or `Arr.keep` gives of a list with no Schema is converted as the list read whole is.** With `$ = Path.of<State>()`, `Arr.find($.rows, …)` gave a row with an Effect `Option` or a `Set` still in it, where `$.rows` and `Arr.at($.rows, 0)` give the value or null and the list. A row holding a `Map` or another class instance is refused, as the list is. A list with a Schema is read as before.
 
 - `foldkit-remote-server`, `foldkit-remote-drizzle`: **a query may order by, and compare its input with, only what its reader may read.** The order of a list, or which rows answer an input, tells what a member holds even where no row shows it, and a keyed cursor carried the value itself. For a query declared with `Query.define`, or a Drizzle `query` with an `orderBy` of its own:

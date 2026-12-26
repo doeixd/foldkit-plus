@@ -12,6 +12,7 @@ import { getTableConfig as sqliteTableConfig } from 'drizzle-orm/sqlite-core'
 import { holdsChecks } from './checks.js'
 import { isPostgresTable, isSqliteTable, postgresOperations } from './dialect.js'
 import { contextSharers } from './columns.js'
+import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 import { Option, Schema, SchemaAST } from 'effect'
 import { SchemaShape, type AuthorizedBy } from 'foldkit-entity'
@@ -75,11 +76,20 @@ export interface ManyStorage extends ManyOptions {
   readonly localKey?: AnyColumn | undefined
 }
 
-/** A `many` relation joined through a table: `localColumn` references the owner's `id`. */
+/**
+ * A `many` relation joined through a table: `localColumn` references the
+ * owner's `id`. The table links two rows at most once, so `bind` requires a
+ * key or a unique index over the two columns.
+ */
 export interface ThroughStorage extends ManyOptions {
   readonly through: DrizzleTable
   readonly localColumn: AnyColumn
   readonly foreignColumn: AnyColumn
+  /**
+   * No two rows of `through` link the same pair, though the table declares no
+   * primary key and no unique index over the two columns: vouch for it.
+   */
+  readonly assumeUnique?: true | undefined
 }
 
 type RelationStorage<Relation> =
@@ -510,6 +520,13 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
                   localKey: stored.localKey ?? columns.id,
                   ...many,
                 }
+      if (shape.kind === 'manyToMany' && 'through' in shape)
+        holdsLinkPair(`relation "${field}" on entity "${name}"`, {
+          through: shape.through,
+          localColumn: shape.localColumn,
+          foreignColumn: shape.foreignColumn,
+          assumeUnique: stored.assumeUnique,
+        })
       // Read on use: the target may be bound after its owner.
       relations[field] = Object.defineProperty(shape, 'entity', {
         get: () => bindings[targetKey],
