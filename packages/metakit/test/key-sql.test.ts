@@ -218,3 +218,25 @@ it('keeps a structured Id together as a foreign key', () => {
     db.close()
   }
 })
+
+it("binds the key it admitted, however often the caller's key changes", () => {
+  const table = Result.getOrThrow(
+    Sql.toKeyedTable('inventory', Rows, {
+      dialect: 'postgres',
+      references: [[TenantId, { table: 'tenants' }]],
+    }),
+  )
+  const key = [tenant, 'a,b', 1] as const
+  const steady = Result.getOrThrow(Sql.toKeyWhere(table, key))
+  // Its product is no value of the key from its `turn`th reading on.
+  const bound = Array.from({ length: 6 }, (_, turn) => {
+    let reads = 0
+    const shifting = new Proxy(key, {
+      get: (held, at) => (at === '2' && reads++ >= turn ? 1.5 : Reflect.get(held, at)),
+    })
+    return Result.map(Sql.toKeyWhere(table, shifting), ({ params }) => params)
+  })
+  expect(bound[0]).toMatchObject({ _tag: 'Failure' })
+  expect(bound.at(-1)).toEqual(Result.succeed(steady.params))
+  for (const each of bound) if (Result.isSuccess(each)) expect(each.success).toEqual(steady.params)
+})

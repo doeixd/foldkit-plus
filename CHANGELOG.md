@@ -127,6 +127,8 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/sql`: `Sql.toKeyWhere` binds the key it checked. It checked the key you gave and read it again to bind it, so an object that answers otherwise the second time (a getter, a proxy) could put a value the key's Schema refuses in the statement. A plain key, as JSON gives, was bound as it was checked.
+
 - **A verified history names the evaluation it was run by.** The target of `History.runner` was
   `metakit/reference` version `1` whatever evaluation answered; its version now ends in
   `+evaluation@` and the number.

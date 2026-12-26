@@ -232,12 +232,13 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
 // A direct lookup takes a runtime key. Only a pinned update has a source term for it.
 const predicate = <Q extends Selection, D extends SqlDialect>(
   table: KeyedSqlTable<Q, D>,
-  key: unknown,
+  given: unknown,
   front: Front = standard,
 ): Outcome<Sql> => {
   const declared = table[plan]
-  if (declared.key.encode(key) === undefined)
-    return unsupported('the pin has no value admitted by the structured key')
+  // The columns are bound from the text the key was admitted as, never from the caller's key read again.
+  const key = declared.key.decode(declared.key.encode(given))
+  if (key === undefined) return unsupported('the pin has no value admitted by the structured key')
   const tests: Sql[] = []
   for (const [path, column] of declared.keyColumns) {
     const part = Node.Lit({ value: Option.getOrNull(Path.get(Path.make(path), key)) })
