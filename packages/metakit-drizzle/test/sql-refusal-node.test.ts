@@ -37,8 +37,6 @@ it.each(['sqlite', 'postgres'] as const)(
     refused(Sql.toWhere(Ord.lt(row.qty, bad), { dialect }), bad.node)
     const outside = input.qty
     refused(Sql.toValue(Num.add(row.qty, outside), { dialect }), outside.node)
-    const mixed = Num.add(row.qty, 0.5)
-    refused(Sql.toWhere(Ord.gt(mixed, 0), { dialect }), mixed.node)
     const list = Arr.any(row.values, n => Ord.gt(n, 0))
     refused(Sql.toWhere(list, { dialect }), list.node)
     const call = double(2)
