@@ -37,7 +37,7 @@ export default [
     tests,
   },
   {
-    name: 'a fraction given to arithmetic is left untyped on Postgres',
+    name: 'a number past the safe range is typed as the integer it is not',
     edits: [
       {
         file: rewrites,

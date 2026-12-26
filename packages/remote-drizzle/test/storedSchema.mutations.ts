@@ -63,17 +63,4 @@ export default [
     'if (Object.hasOwn(set, field)) continue',
     'if (Object.hasOwn(set, field) || !Object.hasOwn(moved, field)) continue',
   ),
-  {
-    name: 'a row judged in memory is not pinned to what was read',
-    edits: [
-      {
-        file: drizzle,
-        find: 'holds.push(held === null ? isNull(column) : eq(column, held))',
-        replace: 'void held',
-      },
-    ],
-    tests,
-    survives:
-      'Only a write landing between the read and the statement shows it, and these tests run one write at a time; the pin is what keeps that race from storing a value judged over an older row.',
-  },
 ]

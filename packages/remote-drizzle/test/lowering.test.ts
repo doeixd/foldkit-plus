@@ -153,6 +153,11 @@ describe('an operand the request settles', () => {
     const plus = Expr.gt(Expr.add(Lane.fields.weight, Expr.input('a', Schema.Number)), 0)
     expect(lite(compile(plus, sqliteLanes, { a: null })).sql).toBe('null')
     expect(lite(compile(plus, sqliteLanes, {})).sql).toBe('null')
+    // Two nulls, which Postgres would add as text of no known type.
+    const sum = Expr.add(Expr.input('a', Schema.Number), Expr.input('b', Schema.Number))
+    const above = Expr.gt(Lane.fields.weight, sum)
+    for (const target of [sqliteLanes, pgLanes])
+      expect(compile(above, target, { a: null, b: null })).toEqual(compile(plus, target, {}))
   })
 })
 
@@ -200,6 +205,20 @@ describe('a fraction beside an integer field', () => {
     expect(lite(compile(where, sqliteLanes))).toEqual({
       sql: `${liteSafe(`${liteClamp('"lanes"."weight"')} + ?`)} = ?`,
       params: [0.5, 2.5],
+    })
+  })
+})
+
+describe('a number past the safe range', () => {
+  it('is typed as the double it is, for no bigint holds it', () => {
+    const where = Expr.lt(Lane.fields.weight, 1e300)
+    expect(pg(compile(where, pgLanes))).toEqual({
+      sql: `CASE WHEN ("lanes"."weight" = 'NaN'::float8) THEN NULL ELSE ("lanes"."weight" < cast($1 as double precision)) END`,
+      params: [1e300],
+    })
+    expect(lite(compile(where, sqliteLanes))).toEqual({
+      sql: '"lanes"."weight" < ?',
+      params: [1e300],
     })
   })
 })
