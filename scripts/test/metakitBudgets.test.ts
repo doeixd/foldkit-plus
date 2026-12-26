@@ -2702,6 +2702,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'keyedIndex',
       'keyedList',
       'keyedParse',
+      // 2026-12-26: which reads of a key give its value (`keyRead`, #963), which the pin asks.
+      'keyRead',
       'keyedPin',
       'keyedTable',
       'keyedTree',

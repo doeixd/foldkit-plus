@@ -110,6 +110,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `properties.ts` | kernel |
 | `readDeclared.ts` | kernel |
 | `readLiteral.ts` | kernel |
+| `replaceReads.ts` | kernel |
 | `readFormsJoin.ts` | kernel |
 | `readsNone.ts` | kernel |
 | `schemaAdmits.ts` | kernel |
@@ -253,6 +254,9 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `takenForms` | base | Answers which forms of absence a place of a Schema AST surely takes: what a claim that an absence fits rests on. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
 | `valueOf` | base | What a literal or an opaque term's result reads as: `undefined` is null, `-0` is `0`. A second reader shares it. |
+| `replaceReads` | base | Puts a term where a read was, read as that read reads: the one function that does. |
+| `ReadReplacement` | base | Why a term may take a read's place: what it holds and how far the read reaches it, or that it is what the read gives. |
+| `withValues` | base | Puts a value where a read was, read by that path's forms, or says why it cannot be read so. |
 | `wrap` | base | Exposes a node as a typed expression. |
 | `writeTargetsProblem` | base | Says why one step cannot write the targets given (one written twice, or one under another), as `Transition.make` checks them; a decoder applies the builder's check through it. |
 
@@ -476,6 +480,8 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readLiteral` | Kernel | gives the literal to put in place of a read of a value that is known | 0 | No | No, reference read rule |
+| `replaceReads` | Kernel | puts terms in place of reads, each read by its path's forms | 0 | No | No, reference read rule |
+| `withValues` | Kernel | puts values in place of reads, each read by its path's forms | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
 | `readsRows` | Kernel | names the list a core call takes by its positions | 0 | No | No, reference read rule |

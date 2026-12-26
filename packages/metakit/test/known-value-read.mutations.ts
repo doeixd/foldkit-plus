@@ -14,9 +14,9 @@ export default [
   ),
   change(
     'a known value stands as it was given',
-    'fnSubstitute.ts',
-    'Lit: ({ value }) => literalRead(read, at, value),',
-    'Lit: lit => (rest.length === 0 ? lit : literalRead(read, at, lit.value)),',
+    'replaceReads.ts',
+    'const literal = readLiteral(read, at, value)',
+    'const literal = rest.length === 0 ? Node.Lit({ value }) : readLiteral(read, at, value)',
   ),
   change(
     'a held list stays a held list in a literal',
@@ -26,15 +26,15 @@ export default [
   ),
   change(
     'a refused read of a known value is put in the term',
-    'fnSubstitute.ts',
-    'if (!Node.isRefusal(literal)) return literal',
-    'if (!Node.isRefusal(literal)) return literal\n  if (at > 0) return Node.Lit({ value: literal })',
+    'replaceReads.ts',
+    '? computed.refuse(`cannot read the value given: ${literal.message}`)',
+    '? Node.Lit({ value: literal })',
   ),
   change(
     'all the parameters of a call are given unread',
     'fnSubstitute.ts',
-    'literalRead(path, 1, Object.fromEntries(entries))',
-    'Node.Lit({ value: Object.fromEntries(entries) })',
+    'return argumentFor(\n          Node.Lit',
+    'if (entries.length > 0)\n          return Option.some({ given: Node.Lit({ value: Object.fromEntries(entries) }) })\n        return argumentFor(\n          Node.Lit',
   ),
   change(
     'a clause that reads all the parameters misses the fixed ones',

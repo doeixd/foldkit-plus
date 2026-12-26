@@ -394,6 +394,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NullIn` | type | formation rule: apply |
 | `NullOf` | type | formation rule: apply |
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
+| `ReadReplacement` | type | boundary: reader |
 | `RewritePolicy` | namespace re-export | boundary: laws a reader may rewrite by |
 | `Settled` | const, type | boundary: reader |
 | `UnionToIntersection` | type | formation rule: apply |
@@ -456,6 +457,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readsRows` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `refuseClaim` | const | formation rule: the judgement |
+| `replaceReads` | const | boundary: reader |
 | `residualizeNode` | const | boundary: reader |
 | `same` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |
@@ -467,6 +469,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `takenForms` | const | derived abstraction: absence read off a Schema |
 | `toNode` | const | formation rule: the judgement |
 | `valueOf` | const | function valueOf() { [native code] } |
+| `withValues` | const | boundary: reader |
 | `wrap` | const | formation rule: the judgement |
 | `writeTargetsProblem` | const | formation rule: the judgement |
 
@@ -1922,7 +1925,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `rowsSource` | const |
 | `sameTerm` | const |
 | `storedResult` | const |
-| `substitutePaths` | const |
 | `termKey` | const |
 | `termKeyWithin` | const |
 | `termResult` | const |

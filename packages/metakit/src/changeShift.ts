@@ -7,10 +7,11 @@
  * after the step is the value before plus it wherever no part of the three
  * leaves the safe range, which the caller shows.
  */
-import { Option } from 'effect'
+import { Option, Result } from 'effect'
 import { linearForm, type LinearForm } from './changeLinear.js'
 import * as Node from './node.js'
 import { addOp, mulOp, negOp, subOp } from './ops/arith.js'
+import { withValues } from './replaceReads.js'
 
 const text = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
 
@@ -56,14 +57,16 @@ export const carried = (
   before: Node.Node,
   values: ReadonlyMap<string, Node.Node>,
 ): Option.Option<Node.Node> => {
-  const after = (node: Node.Node): Node.Node =>
-    Node.substitutePaths(node, segments => Option.fromUndefinedOr(values.get(text(segments))))
+  const after = (node: Node.Node): Node.Node | undefined =>
+    Result.getOrUndefined(
+      withValues(node, read => Option.fromUndefinedOr(values.get(text(read.segments)))),
+    )
   const zero = Node.Lit({ value: 0 })
   const change = (node: Node.Node): Node.Node | undefined => {
     if (Node.$is('Lit')(node)) return zero
     if (Node.$is('Path')(node)) {
-      const value = node.bound === undefined ? values.get(text(node.segments)) : undefined
-      return value === undefined ? zero : written(node, value)
+      const value = after(node)
+      return value === undefined ? undefined : value === node ? zero : written(node, value)
     }
     if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return undefined
     const [a, b] = node.args
@@ -82,7 +85,9 @@ export const carried = (
       case 'num.mul': {
         if (da === undefined || db === undefined) return undefined
         const left = isZero(da) ? undefined : call(mulOp, da, b!)
-        const right = isZero(db) ? undefined : call(mulOp, isZero(da) ? a! : after(a!), db)
+        const first = isZero(da) ? a! : after(a!)
+        if (first === undefined) return undefined
+        const right = isZero(db) ? undefined : call(mulOp, first, db)
         if (left === undefined) return right ?? zero
         return right === undefined ? left : call(addOp, left, right)
       }

@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/fnGuardedCall.ts',
-        find: 'readArg(value, path, 0, subject)',
-        replace: 'readArg(value, path, 0, GuardSubject.Result())',
+        find: 'argumentFor(value, path, 0, subject)',
+        replace: 'argumentFor(value, path, 0, GuardSubject.Result())',
       },
     ],
     tests: ['packages/metakit/test/fn-deferred.test.ts'],
@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: '../src/fnSubstitute.ts',
-        find: 'computed(ProjectedFrom.Computed())',
-        replace: 'computed(ProjectedFrom.Opaque())',
+        find: ': ProjectedFrom.Computed()',
+        replace: ': ProjectedFrom.Opaque()',
       },
     ],
     tests: ['packages/metakit/test/fn-deferred.test.ts'],

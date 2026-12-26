@@ -83,7 +83,9 @@ it.each(cases)(
     const substitutions = Arr.any(items, row =>
       Eq.is(
         Expr.fromNode<unknown, number | null>(
-          substituteRoot(step.transform.node, 'from', row.bag.node),
+          substituteRoot(step.transform.node, 'from', row.bag.node, why => {
+            throw new Error(why)
+          }),
         ),
         7,
       ),

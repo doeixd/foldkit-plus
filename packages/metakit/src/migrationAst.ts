@@ -5,10 +5,9 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { projectPath } from './schemaAt.js'
 import { readsOfTerm } from './ops/reads.js'
-import * as Rec from './ops/rec.js'
 import * as Path from './path.js'
+import { replaceReads } from './replaceReads.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
 import { whyNotSame } from './schemaSame.js'
@@ -96,53 +95,21 @@ export const mergeSuppliedSchemas = (
   )
 }
 
-const projectWithRecGet = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node => {
-  let current = expr
-  for (const seg of rest) {
-    current = Node.Call({ op: Rec.getOp, args: [current, Node.Lit({ value: seg })] })
-  }
-  return current
-}
-
-/** Project nested field segments `rest` off a substituted `Node`. */
-const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node => {
-  if (rest.length === 0) return expr
-  const rec = Rec.recordFields(expr)
-  if (Option.isSome(rec)) {
-    const [head, ...tail] = rest
-    const found = rec.value.find(([name]) => name === head)
-    return found === undefined ? Node.Lit({ value: null }) : projectNode(found[1], tail)
-  }
-  return Node.$match(expr, {
-    Path: path => projectPath(path, rest),
-    Lit: ({ value }) =>
-      Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
-    If: ({ cond, then, otherwise }) =>
-      Node.If({
-        cond,
-        then: projectNode(then, rest),
-        otherwise: projectNode(otherwise, rest),
-      }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on,
-        cases: cases.map(([v, b]) => [v, projectNode(b, rest)] as const),
-        otherwise: Option.map(otherwise, b => projectNode(b, rest)),
-      }),
-    Call: () => projectWithRecGet(expr, rest),
-    Opaque: () => projectWithRecGet(expr, rest),
-    Rows: () => projectWithRecGet(expr, rest),
-  })
-}
-
-/** Substitute every path rooted at `rootName` in `node` with `replacement`, projecting tail segments. */
+/** Each read of `rootName` in `node` read off `replacement`, which stands for it; one it cannot answer is handed to `refuse`, which names it. */
 export const substituteRoot = (
   node: Node.Node,
   rootName: string,
   replacement: Node.Node,
+  refuse: (why: string) => never,
 ): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    segments[0] === rootName
-      ? Option.some(projectNode(replacement, segments.slice(1)))
+  replaceReads(node, path =>
+    path.segments[0] === rootName
+      ? Option.some({
+          held: replacement,
+          at: 1,
+          computed: {
+            refuse: why => refuse(`the read of "${Path.format(path.segments)}" ${why}`),
+          },
+        })
       : Option.none(),
   )

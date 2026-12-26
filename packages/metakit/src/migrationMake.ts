@@ -307,6 +307,10 @@ export const carry = <
   return Rec.make(to, fields as never) as Expr<Env, ToSchema['Type']>
 }
 
+const unread = (why: string): never => {
+  throw new Error(`[metakit] Migration: ${why}`)
+}
+
 /**
  * Fuse two migrations `V1 -> V2` and `V2 -> V3` into one `Migration<V1, V3, S1 & S2>`
  * via capture-avoiding path substitution.
@@ -326,7 +330,7 @@ export const compose = <V1, V2, V3, S1, S2>(
     'Migration.compose',
   )
 
-  const m2When = substituteRoot(m2.when.node, 'from', m1.transform.node)
+  const m2When = substituteRoot(m2.when.node, 'from', m1.transform.node, unread)
   const isTotal = m1.isTotal && m2.isTotal
   const whenNode = isTotal
     ? Node.Lit({ value: true })
@@ -338,10 +342,10 @@ export const compose = <V1, V2, V3, S1, S2>(
             wrap<unknown, boolean | null>(m1.when.node),
             wrap<unknown, boolean | null>(m2When),
           ).node
-  const transformNode = substituteRoot(m2.transform.node, 'from', m1.transform.node)
+  const transformNode = substituteRoot(m2.transform.node, 'from', m1.transform.node, unread)
 
-  const e1 = Option.map(m1.ensures, e => substituteRoot(e.node, 'to', m1.transform.node))
-  const e2 = Option.map(m2.ensures, e => substituteRoot(e.node, 'from', m1.transform.node))
+  const e1 = Option.map(m1.ensures, e => substituteRoot(e.node, 'to', m1.transform.node, unread))
+  const e2 = Option.map(m2.ensures, e => substituteRoot(e.node, 'from', m1.transform.node, unread))
   const ensuresNode: Option.Option<Node.Node> =
     Option.isSome(e1) && Option.isSome(e2)
       ? Option.some(

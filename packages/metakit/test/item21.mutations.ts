@@ -94,8 +94,8 @@ export default [
   ),
   edit(
     "a product's change reads the old left side",
-    '        const right = isZero(db) ? undefined : call(mulOp, isZero(da) ? a! : after(a!), db)',
-    '        const right = isZero(db) ? undefined : call(mulOp, a!, db)',
+    'const first = isZero(da) ? a! : after(a!)',
+    'const first = a!',
     '../src/changeShift.ts',
   ),
   edit(

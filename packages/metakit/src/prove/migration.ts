@@ -103,6 +103,11 @@ export const wellDefinedGoals = (node: Node.Node): ReadonlyArray<Node.Node> => {
   })
 }
 
+/** The prover's policy for a read that a value put in its place cannot answer: the proof is undecided. */
+export const unread = (why: string): never => {
+  throw unsupported(why)
+}
+
 /** `node` with each read under `root`, a value of `schema`, read off `value`. */
 const readOff = (
   node: Node.Node,
@@ -112,9 +117,16 @@ const readOff = (
 ): Node.Node =>
   replaceReads(node, root, schema.ast, refuseUnfollowable, ({ segments }) =>
     Option.some(
-      substituteRoot(heldRead(['__root', ...segments.slice(root.length)]), '__root', value),
+      substituteRoot(heldRead(['__root', ...segments.slice(root.length)]), '__root', value, unread),
     ),
   )
+
+/** The proof of a claim the prover could not state, which `error` says; any other error is a fault. */
+const undecided = (error: unknown): Effect.Effect<Proof> => {
+  if (!(error instanceof LowerUnsupportedError)) throw error
+  const detail = explain(error)
+  return Effect.succeed(Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })))
+}
 
 export const fitGoalsForTarget = (
   targetSchema: Schema.Top,
@@ -235,11 +247,7 @@ export const migration = <From, To, Supplied>(
         : []
       goals = [...wellDefinedGoals(m.transform.node), ...fitGoals, ...neverRefused, ...ensuresGoals]
     } catch (error) {
-      if (!(error instanceof LowerUnsupportedError)) throw error
-      const detail = explain(error)
-      return Effect.succeed<Proof>(
-        Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
-      )
+      return undecided(error)
     }
 
     return Effect.map(
@@ -392,18 +400,20 @@ const proveOneWayRoundTrip = <From, To, S1, S2>(
     const secondWhenRaw = renameRoot(second.when.node, 'supplied', 'suppliedDown')
     const secondTransformRaw = renameRoot(second.transform.node, 'supplied', 'suppliedDown')
 
-    const secondWhen = substituteRoot(secondWhenRaw, 'from', firstTransform)
-    const afterNode = substituteRoot(secondTransformRaw, 'from', firstTransform)
-
-    const eqWithBefore = renameRoot(eqNode, 'before', 'from')
-    const eqGoal = substituteRoot(eqWithBefore, 'after', afterNode)
-
-    const goals: ReadonlyArray<Node.Node> = [
-      secondWhen,
-      ...wellDefinedGoals(firstTransform),
-      ...wellDefinedGoals(afterNode),
-      eqGoal,
-    ]
+    let goals: ReadonlyArray<Node.Node>
+    try {
+      const secondWhen = substituteRoot(secondWhenRaw, 'from', firstTransform, unread)
+      const afterNode = substituteRoot(secondTransformRaw, 'from', firstTransform, unread)
+      const eqWithBefore = renameRoot(eqNode, 'before', 'from')
+      goals = [
+        secondWhen,
+        ...wellDefinedGoals(firstTransform),
+        ...wellDefinedGoals(afterNode),
+        substituteRoot(eqWithBefore, 'after', afterNode, unread),
+      ]
+    } catch (error) {
+      return undecided(error)
+    }
 
     return Effect.map(
       refute(slices, [firstWhen], goals, options, env => {

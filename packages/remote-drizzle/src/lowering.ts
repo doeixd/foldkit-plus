@@ -4,11 +4,11 @@
  * time bound into them, and what reads no column decided by metakit's partial
  * evaluation (`render.ts` writes what is left).
  */
-import { Option } from 'effect'
+import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
 import { ASKER, foreignOf, misgiven, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Node } from '@doeixd/metakit'
-import { EMPTY_FOREIGN, residualizeNode } from '@doeixd/metakit/build'
+import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
 
@@ -79,8 +79,9 @@ export const envFor = (
 
 /** `node` with the paths `env` holds as constants, and nothing else simplified. */
 export const bindNode = (node: Node.Node, env: unknown): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    Option.map(readEnv(env, segments), value => Node.Lit({ value })),
+  Result.getOrThrowWith(
+    withValues(node, read => Option.map(readEnv(env, read.segments), value => Node.Lit({ value }))),
+    why => new QueryCompileError(`the request gives a value a query cannot read: ${why}`),
   )
 
 const refusalIn = (node: Node.Node): Node.Refusal | undefined => {

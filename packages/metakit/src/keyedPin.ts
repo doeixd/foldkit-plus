@@ -5,6 +5,7 @@
  * list keeps none of it.
  */
 import { Option } from 'effect'
+import { givesKey } from './keyRead.js'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
 import { cannotRefuse, kindOf } from './ops/kind.js'
@@ -36,7 +37,10 @@ const callOf = (node: Node.Node, id: Node.CoreOpId): ReadonlyArray<Node.Node> | 
   Node.$is('Call')(node) && node.op.id === id ? node.args : undefined
 
 const keyFieldOf = (node: Node.Node, binder: Node.Binder): string | undefined =>
-  Node.$is('Path')(node) && node.bound === binder && node.segments.length === 1
+  Node.$is('Path')(node) &&
+  node.bound === binder &&
+  node.segments.length === 1 &&
+  givesKey(node.forms, node.ast)
     ? node.segments[0]
     : undefined
 

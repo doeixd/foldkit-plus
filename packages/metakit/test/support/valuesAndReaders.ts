@@ -325,6 +325,8 @@ export const roles = {
   'keyedTree.ts': 'shared',
   'keyedTerms.ts': 'value',
   // Which key a fold's test pins, read off the test's shape: no evaluation.
+  'keyEqualities.ts': 'value',
+  'keyRead.ts': 'value',
   'keyedPin.ts': 'value',
   'keyedRegion.ts': 'value',
   // Kept collections: pure entry, shared persistent indexes/deltas, value specs, and incremental readers.
@@ -373,6 +375,7 @@ export const roles = {
   'logicalGuide.ts': 'shared',
   'logicalWalk.ts': 'shared',
   'logicalSchema.ts': 'shared',
+  'logicalTerm.ts': 'shared',
   'termText.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
   'lowered.ts': 'reader',
@@ -742,6 +745,7 @@ export const roles = {
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'readLiteral.ts': 'value',
+  'replaceReads.ts': 'value',
   // The one walk of a caller's value, of an environment or of one a definition is given: it sees no term.
   'readOnce.ts': 'shared',
   // Effect's `Option` prototypes, handed to `readOnce` by evaluation and a compiled step.

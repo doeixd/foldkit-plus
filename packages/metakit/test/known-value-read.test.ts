@@ -177,7 +177,7 @@ describe('a value fixed by Fn.partial is read as the parameter was', () => {
     const asValue = reads.find(read => read.name === 'value, declared')!
     const fn = Fn.make({ b: MaybeInt, c: Int }, () => asValue.at(MaybeInt, []))
     expect(() => Fn.run(fn, { b: none, c: 1 })).toThrow()
-    expect(() => Fn.partial(fn, { b: none })).toThrow(/the value given is one "b" cannot read/)
+    expect(() => Fn.partial(fn, { b: none })).toThrow(/the read of "b" cannot read the value given/)
   })
 
   it('is not left out of the parameters a clause reads whole', () => {

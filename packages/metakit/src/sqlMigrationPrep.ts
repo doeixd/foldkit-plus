@@ -9,6 +9,7 @@ import { recordFields } from './ops/rec.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isRedactedBranch } from './redactedFlow.js'
+import { withValues } from './replaceReads.js'
 import { givesRecord } from './sqlHeldRecord.js'
 import type { Sql } from './sqlLowering.js'
 import { columnPiece, q, unsupportedError } from './sqlPieces.js'
@@ -226,18 +227,14 @@ export const substituteToRule = (
   colByKey: ReadonlyMap<string, LoweredColumn>,
 ): Result.Result<Node.Node, string> => {
   let missing: string | undefined
-  const replaced = Node.mapPaths(ruleNode, path => {
-    if (path.bound !== undefined) return path
+  const replaced = withValues(ruleNode, path => {
     const found = colByKey.get(JSON.stringify(path.segments))
-    if (found === undefined) {
-      missing ??= Path.format(path.segments)
-      return path
-    }
-    return found.expr
+    if (found === undefined) missing ??= Path.format(path.segments)
+    return Option.map(Option.fromUndefinedOr(found), ({ expr }) => expr)
   })
-  return missing === undefined
-    ? Result.succeed(replaced)
-    : Result.fail(`rule reads "${missing}" which has no lowered target column`)
+  if (missing !== undefined)
+    return Result.fail(`rule reads "${missing}" which has no lowered target column`)
+  return replaced
 }
 
 /** Non-null checks for every required non-redacted column of `fromRebuilt`. */

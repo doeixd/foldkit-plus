@@ -3,9 +3,9 @@
  * A region is the key-only part of a fold's `where` test — no second algebra.
  */
 import { Option, SchemaAST } from 'effect'
+import { givesKey } from './keyRead.js'
 import { pinOf, safeConjunct } from './keyedPin.js'
 import * as Node from './node.js'
-import { joinedReadForms } from './pathSchema.js'
 import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp } from './ops/bool.js'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
@@ -13,6 +13,7 @@ import { isSafeNumber } from './ops/admitted.js'
 import { cannotRefuse, isSafeRead, kindOf } from './ops/kind.js'
 import * as Path from './path.js'
 import { Dynamic, type Root } from './place.js'
+import { replaceReads } from './replaceReads.js'
 
 export type KeyPlace = Extract<Dynamic, { readonly _tag: 'Key' }>
 export type RegionPlace = Extract<Dynamic, { readonly _tag: 'Region' }>
@@ -220,7 +221,8 @@ const isDisallowedConjunct = (node: Node.Node): boolean =>
     !Node.isForeign(node.op) &&
     (node.op.id === 'bool.or' || node.op.id === 'bool.not'))
 
-const flattenAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
+/** The tests `node` holds together: itself, where it is no `and`. */
+export const flattenAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
   Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'bool.and'
     ? node.args.flatMap(flattenAnd)
     : [node]
@@ -416,38 +418,41 @@ export const conjoinRegions = (
   })
 }
 
-const projectPart = (
-  part: Node.Node,
-  rest: ReadonlyArray<string>,
-  ast: Option.Option<SchemaAST.AST>,
+/** The root a row is read under while its key's fields are replaced; no environment holds it. */
+const KEYED = '<keyed>'
+
+type KeyAsts = RegionPlace['keyAsts']
+
+/**
+ * `node` with each read of `binder`'s row replaced by the term `part` gives for
+ * the key field it reads: none where one reads another field, a part of one, or
+ * the field in a form that gives another value than the key's own read does.
+ */
+export const withKey = (
+  node: Node.Node,
+  binder: Node.Binder,
+  part: (field: string) => Node.Node | undefined,
+  asts: KeyAsts,
 ): Option.Option<Node.Node> => {
-  if (rest.length === 0) return Option.some(part)
-  if (Node.$is('Path')(part)) {
-    return Option.some(
-      Node.Path({
-        segments: [...part.segments, ...rest],
-        ast,
-        ...(part.bound === undefined ? {} : { bound: part.bound }),
-        ...(part.root === undefined ? {} : { root: part.root }),
-        ...(part.label === undefined ? {} : { label: part.label }),
-        ...joinedReadForms(Node.formsAlong(part), rest, ast),
-      }),
-    )
-  }
-  if (Node.$is('Lit')(part)) {
-    let cur: unknown = part.value
-    for (const seg of rest) {
-      if (cur === null || typeof cur !== 'object' || !Object.hasOwn(cur, seg)) return Option.none()
-      cur = Reflect.get(cur, seg)
-    }
-    return Option.some(Node.Lit({ value: cur }))
-  }
-  return Option.none()
+  const replaced = replaceReads(bindToSlice(node, binder, KEYED), read => {
+    const [root, field, ...rest] = read.segments
+    if (root !== KEYED || field === undefined || rest.length > 0) return Option.none()
+    const ast = Option.fromUndefinedOr(asts?.find(([name]) => name === field)?.[1])
+    if (!givesKey(read.forms, ast)) return Option.none()
+    return Option.map(Option.fromUndefinedOr(part(field)), given => ({ given }))
+  })
+  return readsRoot(replaced, KEYED) ? Option.none() : Option.some(replaced)
 }
+
+/** Whether `node` reads under `root`, or holds a term that does not say what it reads. */
+const readsRoot = (node: Node.Node, root: string): boolean =>
+  Node.$is('Opaque')(node) ||
+  (Node.$is('Path')(node) && node.bound === undefined && node.segments[0] === root) ||
+  Node.partsOf(node).some(part => readsRoot(part, root))
 
 /**
  * Substitute a `Dynamic.Key`'s value/parts into `region.test` by field name.
- * Returns `Option.none()` if any referenced key field is missing or unprojectable.
+ * Returns `Option.none()` if any referenced key field is missing, or read as the key is not.
  */
 export const substituteRegionKey = (
   region: RegionPlace,
@@ -459,43 +464,11 @@ export const substituteRegionKey = (
     if (key.parts !== undefined) return key.parts.find(([f]) => f === field)?.[1]
     return region.fields.length === 1 && field === region.field ? key.value : undefined
   }
-  let failed = false
-  const visit = (node: Node.Node): Node.Node => {
-    if (failed) return node
-    return Node.$match(node, {
-      Lit: () => node,
-      Path: path => {
-        if (path.bound !== region.binder) return node
-        const head = path.segments[0]
-        const part = head === undefined ? undefined : lookup(head)
-        const projected =
-          part === undefined
-            ? Option.none()
-            : projectPart(mapKeyTerm(part), path.segments.slice(1), path.ast)
-        if (Option.isNone(projected)) {
-          failed = true
-          return node
-        }
-        return projected.value
-      },
-      Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
-      If: ({ cond, then, otherwise }) =>
-        Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: visit(on),
-          cases: cases.map(([label, arm]) => [label, visit(arm)] as const),
-          otherwise: Option.map(otherwise, visit),
-        }),
-      Rows: rows => Node.mapRows(rows, visit, visit),
-      Opaque: () => {
-        failed = true
-        return node
-      },
-    })
+  const part = (field: string): Node.Node | undefined => {
+    const found = lookup(field)
+    return found === undefined ? undefined : mapKeyTerm(found)
   }
-  const result = visit(region.test)
-  return failed ? Option.none() : Option.some(result)
+  return withKey(region.test, region.binder, part, region.keyAsts)
 }
 
 /** Rewrite all bound reads of `binder` to unbound slice paths `[slice, ...segments]`. */

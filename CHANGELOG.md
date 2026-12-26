@@ -20,6 +20,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: a term put where a read was is read as that read reads (#963). **`Fn.compose`, `Fn.contramap`, a function's `bare`, `Migration.compose` and `Policy.substituteNext` could give another answer than their parts run one after the other**: the read's own form was lost, so a written `Option.none()` was not none to a rule that asked.
+  - Where the term cannot answer such a read, the composition is refused, naming the read. That is a read that takes a value as it is held (`exact`, `value`), where the term is computed, or a record or a write may store it in an `Option`; and a read that converts, of a value that is computed. You can meet the second with `Path.of()`, over what `Opt.getOrElse` or `Arr.keep` gives. The message names the read; read it through a Schema (`Path.from`) instead.
+  - `Node.substitutePaths` is removed. It gave your function a path's segments and not how the path reads. To put a value where a read was, use `withValues` of `@doeixd/metakit/build`, which reads the value by the path's forms, or says why it cannot be read. `replaceReads`, beside it, puts any term there. To move a read to another place, use `Node.mapPaths`, which now takes a path for a path.
+  - A keyed list whose key is an `Option` answers a hand-built read of the key as a plain list of the same rows does.
+  - The hash of a composition that changes its answer changes, so what was stored under the old one is not found.
+
 - `@doeixd/metakit`: **a part that holds an `Option` or a list kept by key can be placed under the path its own Schema gives.** `Transition.lift`, `Machine.lift`, `Machine.each`, `Expr.lift`, `Path.compose`, `Kept.pipe`, `Kept.pipeFold`, `Relation.over` with its folds, `Transition.replace` and a migration's `transform` compared the type the part stores with the type the path reads, so you had to write the path's type by hand.
   - They now compare with `Path.ReadOf<Child>`, a new type: `Child` as a path reads it, or as it is stored.
   - `Rec.make` gives the record as a path reads it. A type you wrote for its result as the stored record may need to change where a field may be missing or holds an `Option`.
@@ -737,6 +743,9 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `@doeixd/metakit`: `Prove.fn` proves again what a function promises of a list, a set or an `Option` it computes and declares no `returns` for, as that `Sets.difference(roles, denied)` holds nothing denied. It answered `Unknown`, with the untrue reason that a rule read the result in a form its Schema does not declare.
+- `@doeixd/metakit/graph`: **`Graph.disjoint` could say that a step and a read are apart where the step changes what is read** (#963). Over rows keyed by an `Option`, take a step that patches the row whose key is `1`, and a sum over the rows whose key, read as it is held by a path built by hand (`exact`), is `Option.some(1)`: the two were called apart, and the step changes the sum. Two `Transition.patchWhere` tests that read a key in different ways could be called apart too. A test now names a row by its key only where it reads the key's value. Four of the 64 pairs of such tests we compare were rightly called apart, and are now not known to be: each reads the key as it is held.
+- `@doeixd/metakit/prove`: **`Prove.roundTrip` proved a round trip that does not give back an `Option`, for a read built by hand** (#963). Take a record holding an `Option`, and a way back that reads it by a path that refuses one (`value`): the way back fails, and the answer was `True`, of a composition that had lost how the read is made. It is asked of the composition as `Migration.compose` now makes it, and is `Unknown` where that is refused. Prover 32.
 - `foldkit-remote-drizzle` exports `among(column, values)`, the condition its own reads ask for a list of rows with: one parameter however long the list is, where Drizzle's `inArray` binds one for each value and D1 takes at most 100 in a statement. `foldkit-cms-drizzle` uses it for the state of a page of entries, so a page of more than 100 can be read on D1.
 - **`@doeixd/metakit`: a printed counterexample no longer shows a secret held in a `Schema.ReadonlyMap`.** It happened where the state was never decoded, so the secret was plain text and only its Schema said that it is one. `Expr.explain` no longer throws "use Sets.of" on a record that holds an Effect set.
 

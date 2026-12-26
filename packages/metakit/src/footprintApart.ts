@@ -13,6 +13,7 @@ import {
   unknownImprecise,
 } from './footprintReceipt.js'
 import { EMPTY_FOREIGN } from './implementationTable.js'
+import { sliceField, underEqualities } from './keyEqualities.js'
 import { bindToSlice, substituteRegionKey, type KeyPlace, type RegionPlace } from './keyedRegion.js'
 import * as Node from './node.js'
 import { andOp, notOp } from './ops/bool.js'
@@ -173,46 +174,6 @@ const chooseSliceName = (
   for (let i = 0; ; i++) if (!used.has(`__key_${i}`)) return Option.some(`__key_${i}`)
 }
 
-const flattenAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
-  Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'bool.and'
-    ? node.args.flatMap(flattenAnd)
-    : [node]
-
-const sliceField = (node: Node.Node, slice: string): string | undefined =>
-  Node.$is('Path')(node) &&
-  node.bound === undefined &&
-  node.segments[0] === slice &&
-  node.segments.length === 2
-    ? node.segments[1]
-    : undefined
-
-const extractSliceEqs = (node: Node.Node, slice: string): ReadonlyMap<string, Node.Node> => {
-  const eqs = new Map<string, Node.Node>()
-  for (const part of flattenAnd(node)) {
-    if (
-      !Node.$is('Call')(part) ||
-      Node.isForeign(part.op) ||
-      part.op.id !== 'eq.is' ||
-      part.args.length !== 2
-    )
-      continue
-    const [a, b] = part.args as readonly [Node.Node, Node.Node]
-    const fa = sliceField(a, slice)
-    const fb = sliceField(b, slice)
-    if (fa !== undefined) eqs.set(fa, b)
-    else if (fb !== undefined) eqs.set(fb, a)
-  }
-  return eqs
-}
-
-const subEqs = (node: Node.Node, slice: string, eqs: ReadonlyMap<string, Node.Node>): Node.Node =>
-  eqs.size === 0
-    ? node
-    : Node.mapPaths(node, p => {
-        const f = sliceField(p, slice)
-        return f !== undefined ? (eqs.get(f) ?? p) : p
-      })
-
 const buildKeySchema = (
   r1: RegionPlace,
   r2: RegionPlace,
@@ -248,12 +209,10 @@ const apartRegions = (r1: RegionPlace, r2: RegionPlace, facts?: FactSources): Ap
   const slice = fresh.value
   const t1 = bindToSlice(left, r1.binder, slice)
   const t2 = bindToSlice(right, r2.binder, slice)
+  const asts = new Map([...(r2.keyAsts ?? []), ...(r1.keyAsts ?? [])])
   const conj = Node.Call({
     op: andOp,
-    args: [
-      subEqs(t1, slice, extractSliceEqs(t2, slice)),
-      subEqs(t2, slice, extractSliceEqs(t1, slice)),
-    ],
+    args: [underEqualities(t1, t2, slice, asts), underEqualities(t2, t1, slice, asts)],
   })
   // A source may hold slices absent from its public assumptions. Only a
   // successful extension vouches that the synthetic name was free there.

@@ -16,7 +16,8 @@
  * values, with its argument nodes for Schema-aware builders), `readsRows`
  * (whether a call takes its list by its positions) and `readSegment`
  * (one step of a path read), `readLiteral` (the literal a read gives of a value known
- * when the term is built), `valueOf` (what a literal or an opaque result
+ * when the term is built), `replaceReads` (a term where a read was, read as that read
+ * reads), `withValues` (the same of values you know), `valueOf` (what a literal or an opaque result
  * reads as) and `readHeld` (a held value as a read gives it), so it cannot
  * drift from evaluation. A decoder rebuilds what a builder makes through
  * `pathReadOf` (what a path's reads and writes need of its Schema), refuses
@@ -90,6 +91,7 @@ export {
 } from './ops/eval.js'
 export { readSegment, readSegments } from './pathRead.js'
 export { readLiteral } from './readLiteral.js'
+export { type ReadReplacement, replaceReads, withValues } from './replaceReads.js'
 export { compareCanonical } from './nodeOrder.js'
 export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'

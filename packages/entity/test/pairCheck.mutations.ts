@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: "Node.Path({ segments: [after, 'row', key], ast: Option.none() })",
-        replace: "Node.Path({ segments: ['state', 'row', key], ast: Option.none() })",
+        find: "if (slice === 'next') return moved(after, key)",
+        replace: "if (slice === 'next') return moved('state', key)",
       },
     ],
     tests: [account, bounds],

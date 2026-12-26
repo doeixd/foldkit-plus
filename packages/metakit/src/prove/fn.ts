@@ -12,6 +12,7 @@ import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import { runChecked } from '../fnRun.js'
 import { keptLogically } from '../logicalSchema.js'
+import { givesLogical } from '../logicalTerm.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
@@ -20,7 +21,6 @@ import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import { unionFits } from './fits.js'
-import { writtenKind } from './fitsKinds.js'
 import { unsupported } from './lower.js'
 import { heldAt } from './placeRead.js'
 import { shapeOf, type Shape } from './shape.js'
@@ -31,21 +31,20 @@ import { timeoutKeyOf, type Proof, type SolverUnavailableError } from './solve.j
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
-/** What is known of `value`, which `schema` declares where there is one, and else the place it reads. */
+/** What is known of `value`: what `schema` declares where there is one, else the place it reads, else what its own parts give. */
 const declaredOf = (
   schema: Option.Option<Schema.Top>,
   value: Node.Node,
   shape: Shape,
 ): Declared => {
-  const placeOf = (node: Node.Node) =>
-    Node.$is('Path')(node) ? heldAt(shape, node)?.ast : undefined
   return (
     Option.getOrUndefined(schema)?.ast ??
-    placeOf(value) ??
-    (node => {
-      const place = placeOf(node)
-      return place === undefined ? Option.isSome(writtenKind(node, shape)) : keptLogically(place)
-    })
+    (Node.$is('Path')(value) ? heldAt(shape, value)?.ast : undefined) ??
+    (node =>
+      givesLogical(node, path => {
+        const place = heldAt(shape, path)
+        return place !== undefined && keptLogically(place.declared)
+      }))
   )
 }
 

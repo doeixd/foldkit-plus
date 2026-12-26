@@ -17,7 +17,7 @@ import { rebuilt } from '../schemaRebuild.js'
 import type { Transition } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
 import { direction, ChangeDirection } from './direction.js'
-import { fitGoalsForTarget, migration, renameRoot, wellDefinedGoals } from './migration.js'
+import { fitGoalsForTarget, migration, renameRoot, unread, wellDefinedGoals } from './migration.js'
 import { shapeOf } from './shape.js'
 import { refuseUnfollowable } from './transition.js'
 import { refute } from './refute.js'
@@ -212,7 +212,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
               ({ segments }) =>
                 Option.flatMap(Option.fromUndefinedOr(segments[0]), root =>
                   Option.map(Option.fromUndefinedOr(given.get(root)), value =>
-                    substituteRoot(heldRead(segments), root, value),
+                    substituteRoot(heldRead(segments), root, value, unread),
                   ),
                 ),
             )

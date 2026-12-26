@@ -3,11 +3,11 @@
  * bundle and the reads of a loaded definition beside its Schemas (`readBy.ts`)
  * resolve a place by.
  */
-import { endingAt } from './readPlan.js'
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { Path, formsAlong, type PathNode } from './nodeTree.js'
+import type { HeldRead, PathNode } from './nodeTree.js'
 import { isPrefix } from './pathSegments.js'
+import { opensOnce } from './logicalSchema.js'
 import { type Place, readerAst, resolvePlace } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 
@@ -59,34 +59,23 @@ export const placeAstOf = (path: PathNode): Option.Option<SchemaAST.AST> => {
   return resolveAstSegments(root.ast, path.segments.slice(root.at.length))
 }
 
-/** Substitute a path in a function or migration, retaining every intermediate read form. */
-export const projectPath = (path: PathNode, rest: ReadonlyArray<string>): PathNode => {
-  if (rest.length === 0) return path
-  const forms = [...formsAlong(path)]
-  let ast = path.ast
+/** What `from` declares of the places `rest` steps through: the form each is read by, and the Schema of the last. */
+export const projected = (
+  from: Option.Option<SchemaAST.AST>,
+  rest: ReadonlyArray<string>,
+): { readonly ast: Option.Option<SchemaAST.AST>; readonly forms: ReadonlyArray<HeldRead> } => {
+  const forms: Array<HeldRead> = []
+  let ast = from
   for (const key of rest) {
-    if (Option.isNone(ast)) {
-      forms.push('storage')
-      continue
-    }
-    const child = resolvePlace(ast.value, [key])
-    if (child.kind === 'unsupported')
+    const child = Option.isNone(ast) ? undefined : resolvePlace(ast.value, [key])
+    if (child?.kind === 'unsupported')
       throw new Error(`[metakit] cannot project "${key}" through ${child.detail}`)
-    if (child.kind === 'undeclared') {
-      ast = Option.none()
-      forms.push('storage')
-      continue
-    }
-    forms.push(child.form)
-    ast = Option.some(readerAst(child.raw))
+    const found = child !== undefined && child.kind !== 'undeclared' ? child : undefined
+    // A place that opens twice is read by what it holds, which no one form says.
+    forms.push(found !== undefined && opensOnce(found.raw) ? found.form : 'storage')
+    ast = Option.map(Option.fromUndefinedOr(found), each => readerAst(each.raw))
   }
-  return Path({
-    segments: [...path.segments, ...rest],
-    ast,
-    forms: endingAt(forms, ast),
-    bound: path.bound,
-    root: path.root,
-  })
+  return { ast, forms }
 }
 
 export const arrayElementAst = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {

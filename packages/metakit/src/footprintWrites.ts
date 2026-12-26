@@ -14,6 +14,8 @@ import {
   regionFromTest,
   type KeyDeclaration,
   type KeyPlace,
+  type RegionPlace,
+  withKey,
 } from './keyedRegion.js'
 import * as Node from './node.js'
 import { EVERY } from './pathSegments.js'
@@ -172,55 +174,17 @@ const extractAppendKey = (
   return Option.some(Dynamic.Key({ field: declared.field, value, parts, termRoot: Root.Env }))
 }
 
-/** Substitute `binder.<keyField>` with `oldParts` in a `patch` set expression; reject non-key row reads or `Opaque`. */
+/** `node`, set in a patched row, over the row's old key: none where it reads another field, or is a fold. */
 const deriveKeyExpr = (
   node: Node.Node,
   binder: Node.Binder,
   oldParts: ReadonlyMap<string, Node.Node>,
+  asts: RegionPlace['keyAsts'],
 ): Option.Option<Node.Node> =>
-  Node.$match(node, {
-    Lit: () => Option.some(node),
-    Path: path => {
-      if (path.bound !== binder) return Option.some(node)
-      if (path.segments.length !== 1) return Option.none()
-      const replacement = oldParts.get(path.segments[0]!)
-      return replacement === undefined ? Option.none() : Option.some(replacement)
-    },
-    Call: ({ op, args }) => {
-      const next: Array<Node.Node> = []
-      for (const arg of args) {
-        const sub = deriveKeyExpr(arg, binder, oldParts)
-        if (Option.isNone(sub)) return Option.none()
-        next.push(sub.value)
-      }
-      return Option.some(Node.Call({ op, args: next }))
-    },
-    If: ({ cond, then, otherwise }) =>
-      Option.all([
-        deriveKeyExpr(cond, binder, oldParts),
-        deriveKeyExpr(then, binder, oldParts),
-        deriveKeyExpr(otherwise, binder, oldParts),
-      ]).pipe(Option.map(([c, t, o]) => Node.If({ cond: c, then: t, otherwise: o }))),
-    Match: ({ on, cases, otherwise }) => {
-      const nextOn = deriveKeyExpr(on, binder, oldParts)
-      if (Option.isNone(nextOn)) return Option.none()
-      const nextCases: Array<readonly [string, Node.Node]> = []
-      for (const [label, arm] of cases) {
-        const nextArm = deriveKeyExpr(arm, binder, oldParts)
-        if (Option.isNone(nextArm)) return Option.none()
-        nextCases.push([label, nextArm.value] as const)
-      }
-      const nextOtherwise = Option.isSome(otherwise)
-        ? deriveKeyExpr(otherwise.value, binder, oldParts)
-        : Option.none()
-      if (Option.isSome(otherwise) && Option.isNone(nextOtherwise)) return Option.none()
-      return Option.some(
-        Node.Match({ on: nextOn.value, cases: nextCases, otherwise: nextOtherwise }),
-      )
-    },
-    Rows: () => Option.none(),
-    Opaque: () => Option.none(),
-  })
+  holdsFold(node) ? Option.none() : withKey(node, binder, field => oldParts.get(field), asts)
+
+const holdsFold = (node: Node.Node): boolean =>
+  Node.$is('Rows')(node) || Node.partsOf(node).some(holdsFold)
 
 const deriveNewKey = (
   rows: Node.Rows,
@@ -228,6 +192,9 @@ const deriveNewKey = (
   oldKey: KeyPlace,
 ): Option.Option<KeyPlace> => {
   const fields = declared.structured?.fields ?? [declared.field]
+  const asts = Node.RowsOver.$is('List')(rows.over)
+    ? keyAstsOfList(rows.over.list, fields)
+    : undefined
   const oldParts = new Map<string, Node.Node>()
   if (declared.structured === undefined) {
     oldParts.set(declared.field, oldKey.value)
@@ -243,7 +210,7 @@ const deriveNewKey = (
     if (expr === undefined) {
       newParts.set(f, oldParts.get(f)!)
     } else {
-      const derived = deriveKeyExpr(expr, rows.binder, oldParts)
+      const derived = deriveKeyExpr(expr, rows.binder, oldParts, asts)
       if (Option.isNone(derived)) return Option.none()
       newParts.set(f, derived.value)
     }

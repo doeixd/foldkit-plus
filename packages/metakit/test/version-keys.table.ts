@@ -652,6 +652,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the walk hands a guide its own view of a value and finishes a record from what it read; no reader gives it a guide that asks, so no answer changes',
       },
+      {
+        version: '57',
+        hash: '5ad9f4e3782302e494dedeb1ae16fe227c4d035111d9a2ad7073f17df4a7848c',
+      },
     ],
   },
   {
@@ -2056,6 +2060,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
       },
+      {
+        version: '+prove@32 1',
+        hash: '214cbe90b446d34067ce2c54ff13865e46bc4eabf0253b41bc453f24691971ff',
+      },
     ],
   },
   {
@@ -2269,6 +2277,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bb03cdc839cc34061153d38eb19a2ab77451439054539f1cfb54ca5aad57aa66',
         unchanged:
           'the key in the store now names the version of evaluation, whose modules read what a slot may hold and how a write stores an absence, so nothing kept before is read. The row also holds the other modules that decide what is written. What is written did not change.',
+      },
+      {
+        version: '+loadable@7',
+        hash: '07132f6ca6ceb009665620128cc376b6604c9e7874521c847358630babff8156',
+        unchanged:
+          'The key holds the version of evaluation, which moves to 57 in the same commit, so no module written before it is served.',
       },
     ],
   },
@@ -2923,6 +2937,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '815d290cb8102dd0028ad7d5c5e70069b66ebf7799eab947c64ffbc3319975fe',
         unchanged:
           'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@30 metakit/lowered-structured@4 9',
+        hash: '3c65bf16567d0000aa9729aba13657744d4a21de53d660fc839a7e9f8d5471fe',
+        unchanged:
+          'No file of the JavaScript passes changed: a module they load is now one evaluation loads too, and is held by its key.',
       },
     ],
   },
@@ -3884,6 +3904,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '754f4aac9e26739ebb9942b0069075bcb976e58958da8ddbe594e2fa40ab33b8',
         unchanged:
           'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
+      },
+      {
+        version: '2,2 2 18',
+        hash: '96063846d7513965feab312a2ba93cb06f0a989d89a41aebde6ce1489c45bb07',
+        unchanged:
+          'A rule over a written row is put through `withValues`, which reads the term of a column as the rule reads the column (#963). 960 updates, over four kinds of column, eleven ways a rule reads it, four written values and both dialects, are the same text before and after.',
       },
     ],
   },
@@ -5208,6 +5234,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c6ebbb4d233a138fb2faa754159399b6365732c51f50a219dd5c7fa82551ce7a',
         unchanged:
           'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
+      },
+      {
+        version: '2',
+        hash: '884bdd576582edbe845dc7ff5923fceacb402add9b5e42ddfcb05ab4caf0f404',
+        unchanged:
+          '`build.ts` publishes `replaceReads` and `withValues`, and the pass calls neither.',
       },
     ],
   },

@@ -5,11 +5,11 @@
  *
  * Unknown means the client cannot prove coverage and must ask the server.
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
 import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { checkReaderOptions, wrap } from '@doeixd/metakit/build'
+import { checkReaderOptions, withValues, wrap } from '@doeixd/metakit/build'
 
 const readInputPath = (
   input: Readonly<Record<string, unknown>>,
@@ -25,34 +25,37 @@ const readInputPath = (
   return Option.some(cursor === undefined ? null : cursor)
 }
 
+/** `node` with what `input` gives in place of its reads; a value one cannot read leaves them all unbound, which may hold anything. */
+const bound = (node: Node.Node, input: Readonly<Record<string, unknown>>): Node.Node =>
+  Result.getOrElse(
+    withValues(node, ({ segments }) =>
+      segments[0] === 'input' && segments.length >= 2
+        ? Option.map(readInputPath(input, segments.slice(1)), value => Node.Lit({ value }))
+        : Option.none(),
+    ),
+    () => node,
+  )
+
 const rowToState = (
   node: Node.Node,
   inputNamespace: 'held' | 'asked',
   input?: Readonly<Record<string, unknown>>,
 ): Node.Node =>
-  Node.substitutePaths(node, segments => {
-    if (segments[0] === 'row') {
-      return Option.some(
-        Node.Path({ segments: ['state', ...segments.slice(1)], ast: Option.none() }),
-      )
+  Node.mapPaths(input === undefined ? node : bound(node, input), path => {
+    const [root, ...rest] = path.segments
+    if (root === 'row') {
+      return Node.Path({ segments: ['state', ...rest], ast: Option.none(), forms: path.forms })
     }
-    if (segments[0] === 'input' && segments.length >= 2) {
-      if (input !== undefined) {
-        const bound = readInputPath(input, segments.slice(1))
-        if (Option.isSome(bound)) {
-          return Option.some(Node.Lit({ value: bound.value as Node.Lit['value'] }))
-        }
-      }
+    if (root === 'input' && rest.length > 0) {
       // Keep unbound input parameters in distinct namespaces of the check's input
       // (input.held.x, input.asked.x) so they never alias each other when left unbound.
-      return Option.some(
-        Node.Path({
-          segments: ['input', inputNamespace, ...segments.slice(1)],
-          ast: Option.none(),
-        }),
-      )
+      return Node.Path({
+        segments: ['input', inputNamespace, ...rest],
+        ast: Option.none(),
+        ...Node.placedRead(Node.SLICE_FORMS, path),
+      })
     }
-    return Option.none()
+    return path
   })
 
 const unboundInput = Schema.Record(Schema.String, Schema.Unknown)

@@ -78,10 +78,8 @@ export default [
     edits: [
       {
         file: '../src/policyMake.ts',
-        find: `      if (field === undefined) {
-        if (activeWrites.length > 0) {`,
-        replace: `      if (field === undefined) {
-        if (false && activeWrites.length > 0) {`,
+        find: "path.segments[0] === 'next' && activeWrites.length > 0",
+        replace: "path.segments[0] === 'next' && activeWrites.length < 0",
       },
     ],
     tests,

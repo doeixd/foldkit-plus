@@ -3,7 +3,7 @@
  * decider, a part of a value shown kept by a step is kept for every value that
  * holds it. What a set of plans shares is in `changeStep.ts`.
  */
-import { Effect, Option } from 'effect'
+import { Effect, Option, Result } from 'effect'
 import { linearForm, sameForm } from './changeLinear.js'
 import { exact, integral } from './passes/shapeExact.js'
 import { keptByKeys } from './changeRows.js'
@@ -38,6 +38,7 @@ import type { Reads } from './footprint.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { EVERY, isLiteralPrefix } from './pathSegments.js'
+import { withValues } from './replaceReads.js'
 import * as Verdict from './verdict.js'
 
 /** A plan and the step that answered it. */
@@ -146,10 +147,10 @@ export const planPair = <R>(
         touching.map(write => [text(['state', ...write.target]), write.value.node] as const),
       )
       const before = Node.inSlice(node, ['state'])
-      const after = Node.substitutePaths(before, segments =>
-        Option.fromUndefinedOr(values.get(text(segments))),
+      const after = withValues(before, read =>
+        Option.fromUndefinedOr(values.get(text(read.segments))),
       )
-      return Option.some({ before, after, values })
+      return Option.map(Result.getSuccess(after), after => ({ before, after, values }))
     }
     const partsOf = (proofs: ReadonlyArray<readonly [Node.Node, Proof]>): Proof => ({
       by: Unchanged.Parts({

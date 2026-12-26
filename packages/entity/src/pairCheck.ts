@@ -64,14 +64,20 @@ const expr = (node: Node.Node) => Expr.fromNode(node)
  * (`after`) or `state.row.x` (a rule assumed to hold of the row before).
  */
 const underStates = (node: Node.Node, after: 'next' | 'state', before: boolean): Node.Node =>
-  Node.substitutePaths(node, segments => {
+  Node.mapPaths(node, path => {
+    const { segments } = path
     const [slice, key, ...rest] = segments
+    // Under a slice more, the read's own positions keep how they take their value.
+    const moved = (to: 'next' | 'state', field: string) =>
+      Node.Path({
+        segments: [to, 'row', field],
+        ast: Option.none(),
+        ...Node.placedRead(Node.SLICE_FORMS, path),
+      })
     const plain = key !== undefined && rest.length === 0 && !/^[@<#]/.test(key)
     if (!plain) throw new Unreadable(`it reads ${segments.join('.')}, another row than its own`)
-    if (slice === 'next')
-      return Option.some(Node.Path({ segments: [after, 'row', key], ast: Option.none() }))
-    if (slice === 'row' && before)
-      return Option.some(Node.Path({ segments: ['state', 'row', key], ast: Option.none() }))
+    if (slice === 'next') return moved(after, key)
+    if (slice === 'row' && before) return moved('state', key)
     throw new Unreadable(`it reads ${segments.join('.')}`)
   })
 

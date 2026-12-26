@@ -6,8 +6,7 @@ import { Option } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
-import { readLiteral } from './readLiteral.js'
-import { projectPath } from './schemaAt.js'
+import { type ReadReplacement, replaceReads } from './replaceReads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import {
@@ -51,50 +50,28 @@ const unprojectable = (
   of: ProjectedFrom,
 ): UnstatedGuard => new UnstatedGuard({ reason: Unstated.Projection({ subject, path, of }) })
 
-/** What `read` gives where its first `at` segments reach `value`, or a throw where the read refuses it. */
-const literalRead = (read: Node.PathNode, at: number, value: unknown): Node.Lit => {
-  const literal = readLiteral(read, at, value)
-  if (!Node.isRefusal(literal)) return literal
-  throw new Error(
-    `[metakit/fn] the value given is one "${Path.format(read.segments)}" cannot read: ${literal.message}`,
-  )
-}
-
-/** What `read`, whose first `at` segments name `subject`, gives where `arg` stands for `subject`. */
-export const readArg = (
+/** `arg` standing for `subject`, which the first `at` segments of `read` name. */
+export const argumentFor = (
   arg: Node.Node,
   read: Node.PathNode,
   at: number,
   subject: GuardSubject,
-): Node.Node => {
-  const rest = read.segments.slice(at)
-  const inside = (part: Node.Node) => readArg(part, read, at, subject)
-  const computed = (of: ProjectedFrom): Node.Node => {
-    if (rest.length === 0) return arg
-    throw unprojectable(subject, rest, of)
+): Option.Option<ReadReplacement> => {
+  const computed = {
+    part: (node: Node.Node, rest: ReadonlyArray<string>): never => {
+      const of = Node.$is('Opaque')(node)
+        ? ProjectedFrom.Opaque()
+        : Node.$is('Rows')(node)
+          ? ProjectedFrom.Fold()
+          : ProjectedFrom.Computed()
+      throw unprojectable(subject, rest, of)
+    },
+    refuse: (why: string): never => {
+      throw new Error(`[metakit/fn] the read of "${Path.format(read.segments)}" ${why}`)
+    },
   }
-  return Node.$match(arg, {
-    Path: path => (rest.length === 0 ? path : projectPath(path, rest)),
-    Lit: ({ value }) => literalRead(read, at, value),
-    If: ({ cond, then, otherwise }) =>
-      Node.If({ cond, then: inside(then), otherwise: inside(otherwise) }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on,
-        cases: cases.map(([v, branch]) => [v, inside(branch)] as const),
-        otherwise: Option.map(otherwise, inside),
-      }),
-    Call: () => computed(ProjectedFrom.Computed()),
-    Opaque: () => computed(ProjectedFrom.Opaque()),
-    Rows: () => computed(ProjectedFrom.Fold()),
-  })
+  return Option.some({ held: arg, at, computed })
 }
-
-/** `node` with each read of the environment `by` gives a term for replaced by that term. */
-const replaceReads = (
-  node: Node.Node,
-  by: (path: Node.PathNode) => Option.Option<Node.Node>,
-): Node.Node => Node.mapPaths(node, path => Option.getOrElse(by(path), () => path))
 
 const rowsChildren = (
   rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
@@ -191,7 +168,7 @@ export const substituteArgNodes = (
   return replaceReads(node, path => {
     const [head] = path.segments
     if (head === undefined || !argNodes.has(head)) return Option.none()
-    return Option.some(readArg(argNodes.get(head)!, path, 1, GuardSubject.Param({ name: head })))
+    return argumentFor(argNodes.get(head)!, path, 1, GuardSubject.Param({ name: head }))
   })
 }
 
@@ -211,7 +188,7 @@ export const substituteEnsuresCall = (
   return replaceReads(node, path => {
     const { segments } = path
     if (segments[0] === 'result') {
-      return Option.some(readArg(resultNode, path, 1, GuardSubject.Result()))
+      return argumentFor(resultNode, path, 1, GuardSubject.Result())
     }
     if (segments[0] === 'params') {
       const head = segments[1]
@@ -224,10 +201,15 @@ export const substituteEnsuresCall = (
           }
           entries.push([name, arg.value])
         }
-        return Option.some(literalRead(path, 1, Object.fromEntries(entries)))
+        return argumentFor(
+          Node.Lit({ value: Object.fromEntries(entries) }),
+          path,
+          1,
+          GuardSubject.Param({ name: 'params' }),
+        )
       }
       if (!argNodes.has(head)) return Option.none()
-      return Option.some(readArg(argNodes.get(head)!, path, 2, GuardSubject.Param({ name: head })))
+      return argumentFor(argNodes.get(head)!, path, 2, GuardSubject.Param({ name: head }))
     }
     return Option.none()
   })
@@ -254,7 +236,7 @@ export const substituteEnsuresParams = (
     }
     if (!argNodes.has(head)) return Option.none()
     const replacement = Node.inSlice(argNodes.get(head)!, ['params'])
-    return Option.some(readArg(replacement, path, 2, GuardSubject.Param({ name: head })))
+    return argumentFor(replacement, path, 2, GuardSubject.Param({ name: head }))
   })
 }
 

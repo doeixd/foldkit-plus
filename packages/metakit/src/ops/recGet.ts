@@ -89,3 +89,10 @@ export const get: {
     return expr
   },
 )
+
+/** The part of `node` that `rest` names, read off what it gives. */
+export const partOf = (node: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
+  rest.reduce<Node.Node>(
+    (part, name) => Node.Call({ op: getOp, args: [part, Node.Lit({ value: name })] }),
+    node,
+  )

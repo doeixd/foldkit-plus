@@ -1,7 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Eq, Expr, Node, Num, Transition, Verdict } from '@doeixd/metakit'
-import { wrap } from '@doeixd/metakit/build'
+import { withValues, wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { memoryLayer } from 'foldkit-successor/journal'
@@ -72,10 +72,18 @@ it('pins the actual composed equations over every supported untouched-row count'
       state: State,
       input: Schema.Undefined,
       apply: ({ state }) => {
-        const nextDone = Node.substitutePaths(terms.nextDone, path =>
+        const put = (
+          node: Node.Node,
+          values: (path: ReadonlyArray<string>) => Option.Option<Node.Node>,
+        ) =>
+          Result.getOrThrowWith(
+            withValues(node, ({ segments }) => values(segments)),
+            why => new Error(why),
+          )
+        const nextDone = put(terms.nextDone, path =>
           path[0] === 'state' && path[1] === 'done' ? Option.some(state.done.node) : Option.none(),
         )
-        const nextRemaining = Node.substitutePaths(terms.nextRemaining, path => {
+        const nextRemaining = put(terms.nextRemaining, path => {
           if (path[0] === 'input') return Option.some(nextDone)
           if (path[0] === 'state' && path[1] === 'remaining')
             return Option.some(state.remaining.node)

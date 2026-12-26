@@ -55,6 +55,15 @@ export const foldScopes = new WeakMap<Node, unknown>() // state: each scoped Row
  * Its memo is its own: two rewrites never share one.
  */
 export const rewriteReads = (
+  free: (path: PathNode) => PathNode,
+  opaque: (node: Opaque) => Node,
+): ((node: Node) => Node) => rewriteTerms(free, opaque)
+
+/**
+ * As `rewriteReads`, where a read may give way to a term that is no read. What the term
+ * gives has to be what the read gives, so `replaceReads` (`replaceReads.ts`) alone calls it.
+ */
+export const rewriteTerms = (
   free: (path: PathNode) => Node,
   opaque: (node: Opaque) => Node,
 ): ((node: Node) => Node) => {
@@ -197,14 +206,9 @@ const keepSlots = (env: unknown, sub: unknown): unknown => {
 }
 
 /**
- * Every read of the environment in `node` passed through `path`; a bound read is left as it is.
+ * Every read of the environment in `node` moved to the read `path` gives; a bound read is left as it is.
+ * A term that is no read takes a read's place through `replaceReads` alone.
  * `path` is asked once per `Path` node object, and a subterm `node` shares is shared in the result.
  */
-export const mapPaths = (node: Node, path: (node: PathNode) => Node): Node =>
+export const mapPaths = (node: Node, path: (node: PathNode) => PathNode): Node =>
   rewriteReads(path, o => o)(node)
-
-/** Substitute matching `Path` nodes using `replace`, asked once per `Path` node object; sharing is kept. */
-export const substitutePaths = (
-  node: Node,
-  replace: (segments: ReadonlyArray<string>) => Option.Option<Node>,
-): Node => mapPaths(node, path => Option.getOrElse(replace(path.segments), () => path))

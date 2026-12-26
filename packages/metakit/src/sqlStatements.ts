@@ -33,6 +33,7 @@ import { LowerUnsupportedError, within, type UnsupportedPart } from './passes/er
 import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
+import { withValues } from './replaceReads.js'
 import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import {
   astsAt,
@@ -1607,13 +1608,9 @@ const writtenScreenOver = (
     if (written.some(column => same(column.at, rule.at))) continue
     let reads = false
     let through: Option.Option<ReadonlyArray<string>> = Option.none()
-    const substituted = Node.mapPaths(rule.expr.node, path => {
-      const term = termAt(path.segments)
-      if (Option.isSome(term)) {
-        reads = true
-        return term.value
-      }
-      if (written.some(column => Path.meets(path.segments, column.at))) {
+    const overRow = Node.mapPaths(rule.expr.node, path => {
+      if (Option.isSome(termAt(path.segments))) reads = true
+      else if (written.some(column => Path.meets(path.segments, column.at))) {
         through = Option.some(path.segments)
       }
       return Node.Path({
@@ -1623,7 +1620,11 @@ const writtenScreenOver = (
       })
     })
     if (Option.isSome(through)) return declined(through.value, 'a rule that reads past it')
-    if (reads) conditions.push(withSchemaAst(substituted, schema.ast, prefix))
+    if (!reads) continue
+    const substituted = withValues(overRow, path => termAt(path.segments.slice(prefix.length)))
+    if (Result.isFailure(substituted))
+      return declined(rule.at, `a rule of it: ${substituted.failure}`)
+    conditions.push(withSchemaAst(substituted.success, schema.ast, prefix))
   }
   return Result.map(stated({ conditions, pieces }), lowered =>
     lowered.length === 0

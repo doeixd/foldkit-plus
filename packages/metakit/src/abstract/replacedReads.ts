@@ -59,10 +59,17 @@ const givesHeld = (
 
 /**
  * What a replaced place is known to hold: the Schema that declares it, or,
- * for a value no Schema declares, whether a read with no Schema gives back
- * the one it is shown.
+ * for a value no Schema declares, whether the one it is shown is of the
+ * logical domain (`givesLogical`), which a read with no Schema gives back.
  */
 export type Declared = SchemaAST.AST | ((value: Node.Node) => boolean)
+
+/** What the elements of a list are known to be: values of these Schemas, or of the logical domain. */
+type Elements = Places | 'logical'
+
+/** Whether `path` reads as one with no Schema does, and so gives back a value of the logical domain. */
+const undeclaredRead = ({ forms }: Node.PathNode): boolean =>
+  forms.positions.every(form => form === 'storage')
 
 /** How a read is met: as the one operand of `null.isNull`, or anywhere else. */
 export type Replace = (path: Node.PathNode, nullOnly: boolean) => Option.Option<Node.Node>
@@ -87,7 +94,7 @@ export const replaceReads = (
   const gives = (path: Node.PathNode, insideUnread: boolean, value: Node.Node): boolean =>
     typeof declared !== 'function'
       ? givesHeld(declared, path, at.length, insideUnread)
-      : path.forms.positions.every(form => form === 'storage') &&
+      : undeclaredRead(path) &&
         (path.forms.terminal === 'declared' || insideUnread || declared(value))
   const readOf = (path: Node.PathNode, op: string | undefined): Node.Node => {
     if (!under(path)) return path
@@ -130,16 +137,16 @@ export const replaceReads = (
           otherwise: Option.map(otherwise, visit),
         }),
       Rows: rows => {
+        const elementsOf = (path: Node.PathNode, value: Node.Node): Elements =>
+          typeof declared !== 'function'
+            ? listElementAsts(declaredPlaces(declared, path, at.length))
+            : declared(value)
+              ? 'logical'
+              : []
         const read = readsIn(Node.rowsSource(rows.over)).find(
           path =>
             under(path) &&
-            Option.isSome(by(path, false)) &&
-            !elementsHeld(
-              rows,
-              listElementAsts(
-                typeof declared === 'function' ? [] : declaredPlaces(declared, path, at.length),
-              ),
-            ),
+            Option.exists(by(path, false), value => !elementsHeld(rows, elementsOf(path, value))),
         )
         return read === undefined
           ? Node.mapRows(rows, visit, visit)
@@ -172,13 +179,17 @@ const readsIn = (node: Node.Node): ReadonlyArray<Node.PathNode> => {
 }
 
 /** Whether each read `rows` makes of its element, one of `elements`, gives the value held there. */
-const elementsHeld = (rows: Node.Rows, elements: Places): boolean => {
+const elementsHeld = (rows: Node.Rows, elements: Elements): boolean => {
   const heldIn = (node: Node.Node, op: string | undefined): boolean => {
     if (Node.$is('Path')(node)) {
       return (
         node.bound !== rows.binder ||
-        (elements.length > 0 &&
-          elements.every(ast => givesHeld(ast, node, 0, op !== undefined && INSIDE_UNREAD.has(op))))
+        (elements === 'logical'
+          ? undeclaredRead(node)
+          : elements.length > 0 &&
+            elements.every(ast =>
+              givesHeld(ast, node, 0, op !== undefined && INSIDE_UNREAD.has(op)),
+            ))
       )
     }
     const id =
@@ -194,7 +205,9 @@ const elementsHeld = (rows: Node.Rows, elements: Places): boolean => {
             path.bound !== rows.binder ||
             elementsHeld(
               node,
-              listElementAsts(elements.flatMap(ast => declaredPlaces(ast, path, 0))),
+              elements === 'logical'
+                ? elements
+                : listElementAsts(elements.flatMap(ast => declaredPlaces(ast, path, 0))),
             ),
         ))
     )

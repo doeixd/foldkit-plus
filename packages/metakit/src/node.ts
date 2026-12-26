@@ -141,7 +141,6 @@ export {
   placedRead,
   prefix,
   rewriteReads,
-  substitutePaths,
   type NodePrinter,
   type Note,
   type SliceAt,

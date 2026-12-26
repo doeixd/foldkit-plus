@@ -12,9 +12,9 @@ import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { nodeOf, wrap, type EnvOfEach } from './ops/core.js'
 import * as Rec from './ops/rec.js'
-import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
 import type { FoldScope } from './relationScope.js'
+import { replaceReads } from './replaceReads.js'
 import { frozenTerm } from './schemaFreeze.js'
 
 export interface PolicyEnv<Row, Principal> {
@@ -244,37 +244,22 @@ export const substituteNext = <Row, Rest, A>(
   const activeWrites = Object.entries(writes).filter(
     (entry): entry is [string, Expr.Expr<never, unknown>] => entry[1] !== undefined,
   )
-  const rewritten = Node.rewriteReads(
-    path => {
-      if (path.segments[0] !== 'next') return path
-      const field = path.segments[1]
-      if (field === undefined) {
-        if (activeWrites.length > 0) {
-          if (
-            Option.isSome(path.ast) &&
-            SchemaAST.isObjects(path.ast.value) &&
-            path.ast.value.indexSignatures.length === 0
-          ) {
-            const rowPath = Path.make(['row'], path.ast)
-            const changes = Object.fromEntries(activeWrites)
-            return Rec.with(rowPath as never, changes as never).node
-          }
-          throw new Error(
-            '[metakit/policy] Policy.substituteNext: cannot substitute writes into whole-record "next" read',
-          )
-        }
-      } else if (Object.hasOwn(writes, field)) {
-        const rep = (writes as Record<string, Expr.Expr<never, unknown> | undefined>)[field]
-        if (rep !== undefined) {
-          let acc = rep.node
-          for (const seg of path.segments.slice(2)) {
-            acc = Node.Call({ op: getOp, args: [acc, Node.Lit({ value: seg })] })
-          }
-          return acc
-        }
-      }
-      return rebindPath(path, 'next', 'row')
-    },
+  const written = (path: Node.PathNode): Option.Option<Expr.Expr<never, unknown>> => {
+    const [root, field] = path.segments
+    if (root !== 'next' || field === undefined || !Object.hasOwn(writes, field))
+      return Option.none()
+    return Option.fromUndefinedOr(
+      (writes as Record<string, Expr.Expr<never, unknown> | undefined>)[field],
+    )
+  }
+  const whole = (path: Node.PathNode): boolean =>
+    path.segments.length === 1 && path.segments[0] === 'next' && activeWrites.length > 0
+  // What no write gives is the row's own; a term written reads no `next`.
+  const unwritten = Node.rewriteReads(
+    path =>
+      path.segments[0] !== 'next' || whole(path) || Option.isSome(written(path))
+        ? path
+        : rebindPath(path, 'next', 'row'),
     o => {
       if (
         Option.isNone(o.reads) ||
@@ -288,7 +273,38 @@ export const substituteNext = <Row, Rest, A>(
       return o
     },
   )(expr.node)
-  return wrap(rewritten)
+  const wholeNext = (path: Node.PathNode): Node.Node => {
+    if (
+      Option.isNone(path.ast) ||
+      !SchemaAST.isObjects(path.ast.value) ||
+      path.ast.value.indexSignatures.length > 0
+    ) {
+      throw new Error(
+        '[metakit/policy] Policy.substituteNext: cannot substitute writes into whole-record "next" read',
+      )
+    }
+    const rowPath = Path.make(['row'], path.ast)
+    return Rec.with(rowPath as never, Object.fromEntries(activeWrites) as never).node
+  }
+  return wrap(
+    replaceReads(unwritten, path => {
+      const computed = {
+        refuse: (why: string): never => {
+          throw new Error(
+            `[metakit/policy] Policy.substituteNext: the read of "${Path.format(path.segments)}" ${why}`,
+          )
+        },
+      }
+      return whole(path)
+        ? Option.some({ held: wholeNext(path), at: 1, computed })
+        : Option.map(written(path), ({ node }) => ({
+            held: node,
+            at: 2,
+            computed,
+            written: true,
+          }))
+    }),
+  )
 }
 
 const collectScopes = (

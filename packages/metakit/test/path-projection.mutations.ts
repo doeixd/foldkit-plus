@@ -5,28 +5,38 @@ const change = (name: string, find: string, replace: string, file = '../src/sche
   tests,
 })
 export default [
-  change('a projection drops its receiving schema root', 'root: path.root,', ''),
-  change('a projection reads a row from the outer environment', 'bound: path.bound,', ''),
+  change(
+    'a projection drops its receiving schema root',
+    'root: path.root,',
+    '',
+    '../src/replaceReads.ts',
+  ),
+  change(
+    'a projection reads a row from the outer environment',
+    'bound: path.bound,',
+    '',
+    '../src/replaceReads.ts',
+  ),
   change(
     'a projection remembers only the final read form',
-    'forms.push(child.form)',
-    "forms.push(forms.length === path.segments.length + rest.length ? child.form : 'storage')",
+    'opensOnce(found.raw) ? found.form',
+    'opensOnce(found.raw) && forms.length === rest.length - 1 ? found.form',
   ),
   change(
     'projection erases a layout refusal',
-    "if (child.kind === 'unsupported')",
-    "if (child.kind === 'unsupported') return path; if (child.kind === 'unsupported')",
+    "if (child?.kind === 'unsupported')",
+    "if (child?.kind === 'unsupported') break; if (child?.kind === 'unsupported')",
   ),
   change(
     'substitution ignores the function body suffix',
-    'rest.length === 0 ? path : projectPath(path, rest)',
-    'path',
-    '../src/fnSubstitute.ts',
+    'Path: path => placed(path, read, at),',
+    'Path: path => path,',
+    '../src/replaceReads.ts',
   ),
   change(
     'composition ignores the migration suffix',
-    'Path: path => projectPath(path, rest),',
-    'Path: path => path,',
+    'at: 1,',
+    'at: path.segments.length,',
     '../src/migrationAst.ts',
   ),
 ]

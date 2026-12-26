@@ -60,11 +60,12 @@ describe('the read forms of a path node built by hand (#896)', () => {
     ])
   })
 
-  it('a read the checker or a prover replaces is replaced whole, its forms asked about', () => {
+  it('one module puts a term that is no read where a read was', () => {
     const by = [...loadSources()].flatMap(([file, text]) =>
-      /^(prove|abstract)\//.test(file) && text.includes('substitutePaths') ? [file] : [],
+      /\brewriteTerms\b/.test(text) ? [file] : [],
     )
-    expect(by).toEqual([])
+    // `mapPaths` and `rewriteReads` give a read for a read, by their types.
+    expect(by.sort()).toEqual(['nodePaths.ts', 'replaceReads.ts'])
   })
 
   it.each(ends)('readForms over %s is what Path.make writes', (_, schema) => {
