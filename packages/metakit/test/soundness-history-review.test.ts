@@ -109,7 +109,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(SecM, decoded, History.runner, { budget: BUDGET }),
       )
       expect(ver.run._tag).toBe('Agreed')
-      expect(Option.isSome(ver.verified)).toBe(true)
+      expect(Result.isSuccess(ver.verified)).toBe(true)
 
       const reencoded = await Effect.runPromise(History.encode(SecM, decoded))
       expect(JSON.parse(reencoded)).toEqual(wire)
@@ -281,7 +281,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, decoded, History.runner, { budget: BUDGET }),
       )
       expect(ver.run._tag).toBe('Agreed')
-      expect(Option.isSome(ver.verified)).toBe(true)
+      expect(Result.isSuccess(ver.verified)).toBe(true)
 
       // Plain Schema.Class accepted by History.schema and round-trips cleanly
       const ClassState = Schema.Struct({ pt: Point })
@@ -835,7 +835,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, absentDecoded, History.runner, { budget: BUDGET }),
       )
       expect(ver.run._tag).toBe('Partial')
-      expect(Option.isNone(ver.verified)).toBe(true)
+      expect(Result.isFailure(ver.verified)).toBe(true)
 
       // Post-predicate reading redacted state.secret is refused on encode, decode, AND tainted in verify
       const authoredPost = History.author(M, { n: 1, secret: Option.none() })
@@ -877,7 +877,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, authoredPost, History.runner, { budget: BUDGET }),
       )
       expect(verPost.run._tag).toBe('Partial')
-      expect(Option.isNone(verPost.verified)).toBe(true)
+      expect(Result.isFailure(verPost.verified)).toBe(true)
     })
   })
 
@@ -1321,9 +1321,9 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, exactDec, History.runner, { budget: BUDGET }),
       )
       expect(exactVer.run._tag).toBe('Agreed')
-      expect(Option.isSome(exactVer.verified)).toBe(true)
-      if (Option.isSome(exactVer.verified)) {
-        const vh = exactVer.verified.value.history
+      expect(Result.isSuccess(exactVer.verified)).toBe(true)
+      if (Result.isSuccess(exactVer.verified)) {
+        const vh = exactVer.verified.success.history
         expect(Object.isFrozen(vh)).toBe(true)
         expect(Object.isFrozen(vh.start)).toBe(true)
         expect(vh.start.pt).toBeInstanceOf(Coord)
@@ -1372,9 +1372,9 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, authDec, History.runner, { budget: BUDGET }),
       )
       expect(authVer.run._tag).toBe('Agreed')
-      expect(Option.isSome(authVer.verified)).toBe(true)
-      if (Option.isSome(authVer.verified)) {
-        const vh = authVer.verified.value.history
+      expect(Result.isSuccess(authVer.verified)).toBe(true)
+      if (Result.isSuccess(authVer.verified)) {
+        const vh = authVer.verified.success.history
         if (
           vh._tag === 'Authored' &&
           vh.entries[0]!.expect._tag === 'Admitted' &&
@@ -1411,7 +1411,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(CheckedM, badStart, History.runner, { budget: BUDGET }),
       )
       expect(badVer.run._tag).toBe('Failed')
-      expect(Option.isNone(badVer.verified)).toBe(true)
+      expect(Result.isFailure(badVer.verified)).toBe(true)
       // The state Schema refuses that start too, so the snapshot is asked by itself.
       expect(() => snapshotHistory(badStart, CheckedM)).toThrow()
     })
@@ -2049,10 +2049,10 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, decoded, History.runner, { budget: BUDGET }),
       )
       expect(ver.run._tag).toBe('Agreed')
-      expect(Option.isSome(ver.verified)).toBe(true)
-      if (Option.isNone(ver.verified)) return
+      expect(Result.isSuccess(ver.verified)).toBe(true)
+      if (Result.isFailure(ver.verified)) return
 
-      const cert = ver.verified.value
+      const cert = ver.verified.success
       const beforeHash = cert.hash
       const snap1 = cert.history
       expect(snap1.start.stamp instanceof Stamp).toBe(true)
@@ -2236,7 +2236,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(M, validEmpty, History.runner, { budget: BUDGET }),
       )
       expect(okVer.run._tag).toBe('Agreed')
-      expect(Option.isSome(okVer.verified)).toBe(true)
+      expect(Result.isSuccess(okVer.verified)).toBe(true)
 
       const malformedCases: ReadonlyArray<readonly [string, unknown]> = [
         ['authored invariants: {}', { ...validEmpty, invariants: {} }],
@@ -2323,7 +2323,7 @@ describe('History outside reader + security review fixes', () => {
           }),
         )
         expect(ver.run._tag, `${label} must fail verification`).toBe('Failed')
-        expect(Option.isNone(ver.verified), `${label} must never mint Verified`).toBe(true)
+        expect(Result.isFailure(ver.verified), `${label} must never mint Verified`).toBe(true)
       }
     })
 
@@ -2408,7 +2408,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(SingleM, mismatched, History.runner, { budget: BUDGET }),
       )
       expect(verMismatch.run._tag).toBe('Failed')
-      expect(Option.isNone(verMismatch.verified)).toBe(true)
+      expect(Result.isFailure(verMismatch.verified)).toBe(true)
       // The state Schema refuses these starts too, so the snapshot is asked by itself.
       expect(() => snapshotHistory(mismatched, SingleM)).toThrow(
         'keyed list does not match declared schema',
@@ -2448,7 +2448,7 @@ describe('History outside reader + security review fixes', () => {
         History.verify(SingleM, badRebuildHistory, History.runner, { budget: BUDGET }),
       )
       expect(verRefused.run._tag).toBe('Failed')
-      expect(Option.isNone(verRefused.verified)).toBe(true)
+      expect(Result.isFailure(verRefused.verified)).toBe(true)
       // A list keeps the rows it was made of, so a caller can still give two of them one key.
       const renamed = { aId: 'a2', item: new ItemA({ n: 2 }) }
       const changed = {
@@ -2475,10 +2475,10 @@ describe('History outside reader + security review fixes', () => {
           History.verify(UnionM, dec, History.runner, { budget: BUDGET }),
         )
         expect(ver.run._tag, `[${label}] should agree`).toBe('Agreed')
-        expect(Option.isSome(ver.verified), `[${label}] should mint Verified`).toBe(true)
-        if (Option.isSome(ver.verified)) {
+        expect(Result.isSuccess(ver.verified), `[${label}] should mint Verified`).toBe(true)
+        if (Result.isSuccess(ver.verified)) {
           const rows = (
-            ver.verified.value.history.start.rows as Keyed.Keyed<
+            ver.verified.success.history.start.rows as Keyed.Keyed<
               Schema.Schema.Type<typeof RowB>,
               'bId'
             >

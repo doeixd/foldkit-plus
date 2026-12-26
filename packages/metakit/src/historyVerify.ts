@@ -3,8 +3,6 @@ import { Effect, Match, Option, Result } from 'effect'
 import { ownHistoryRunner } from './historyRunnerInput.js'
 import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
-import { dispatched } from './loweredStep.js'
-import { isClientArm } from './machineTypes.js'
 import { evalNode } from './ops/eval.js'
 import { livePlanOf } from './transitionObservePlan.js'
 import { applyWrites } from './transitionObserveReplay.js'
@@ -25,10 +23,9 @@ import {
   type Runner,
   type SentCommand,
   type StateOf,
-  type TagOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import { heldTo, saidOutcome, sealed, writesOf } from './historyVerified.js'
+import { armsRun, heldTo, rawArm, saidOutcome, sealed, writesOf } from './historyVerified.js'
 import type {
   Difference,
   Reached,
@@ -77,7 +74,7 @@ export const verify = <M extends AnyMachine, R = never>(
     const notRun = (identity: VerificationIdentity, run: VerificationRun): Verification<M> => ({
       identity,
       run,
-      verified: Option.none(),
+      verified: Result.fail({ _tag: 'NotPassed' }),
     })
     let h: Decoded<M>
     try {
@@ -105,11 +102,7 @@ export const verify = <M extends AnyMachine, R = never>(
     } = yield* givenForeign
     const implementations = Option.getOrUndefined(table)
 
-    const usedArms: Array<TagOf<M>> = []
-    for (const entry of h.entries) {
-      if (entry.command._tag === 'Sent') usedArms.push(entry.command.arm as TagOf<M>)
-    }
-    const uniqueArms = [...new Set(usedArms)]
+    const uniqueArms = armsRun(machine, h)
 
     let identity: VerificationIdentity
     if (Option.isNone(meta.pins)) {
@@ -173,7 +166,7 @@ export const verify = <M extends AnyMachine, R = never>(
 
     const finishRun = (run: VerificationRun): Effect.Effect<Verification<M>, never> =>
       Effect.gen(function* () {
-        const base: Verification<M> = { identity, run, verified: Option.none() }
+        const base = notRun(identity, run)
         if (!passed(base)) return base
         const verified = yield* sealed(machine, h, uniqueArms, foreignIdentities, runner.target)
         return { identity, run, verified }
@@ -273,14 +266,9 @@ export const verify = <M extends AnyMachine, R = never>(
         }
         case 'Raw': {
           if (tainted.size > 0) {
-            const target = dispatched(
-              machine.transitions,
-              cmd.message,
-              cmd.supplied === undefined ? undefined : { supplied: cmd.supplied },
-              arm => h.mode !== 'client' || isClientArm(arm),
-            )
-            if (target.ok) {
-              const arm = target.arm as Transition<unknown, unknown, unknown, unknown>
+            const target = rawArm(machine, h.mode, cmd)
+            if (Option.isSome(target)) {
+              const arm = target.value
               if (armReadsTainted(arm, tainted)) {
                 passOver(i, 'tainted')
                 const wrong = taintSkippedEntry(arm)

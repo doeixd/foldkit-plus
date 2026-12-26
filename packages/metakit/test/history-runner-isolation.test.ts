@@ -41,7 +41,7 @@ it('compares a no-op against the recorded state even when the runner changes its
   })
   const report = Effect.runSync(History.verify(clock, history, runner))
   expect(report.run).toMatchObject({ _tag: 'Differs', entry: 0, fields: [{ _tag: 'State' }] })
-  expect(Option.isNone(report.verified)).toBe(true)
+  expect(Result.isFailure(report.verified)).toBe(true)
 })
 
 it('certifies the recorded command when a runner changes its Map before stepping', () => {
@@ -53,9 +53,9 @@ it('certifies the recorded command when a runner changes its Map before stepping
     } else throw new Error('missing input map')
   })
   const report = Effect.runSync(History.verify(clock, history, runner))
-  const certificate = Option.getOrThrow(report.verified)
+  const certificate = Result.getOrThrow(report.verified)
   const reference = Effect.runSync(History.verify(clock, history, History.runner))
-  expect(certificate.hash).toEqual(Option.getOrThrow(reference.verified).hash)
+  expect(certificate.hash).toEqual(Result.getOrThrow(reference.verified).hash)
   expect(certificate.history.entries[0]?.command).toMatchObject({
     input: { stamps: new Map([['a', 1]]) },
   })

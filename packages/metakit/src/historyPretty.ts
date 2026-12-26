@@ -286,6 +286,18 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
     ],
   })
 
+/** Why a run that passed gives no history to keep. */
+const unstoredLines = ({ verified }: Verification<AnyMachine>): ReadonlyArray<string> =>
+  Result.isSuccess(verified)
+    ? []
+    : Match.valueTags(verified.failure, {
+        NotPassed: () => [],
+        Unidentified: ({ operations }) => [
+          `  Not one to keep: ${operations.join(', ')} was given no identity.`,
+        ],
+        Unstorable: ({ refusal }) => [`  Not one to store: ${refusal.message}`],
+      })
+
 /**
  * A `Verification` as text. Its verdict is `History.passed`'s; the text says
  * which step differed and how, or why the run was not judged.
@@ -298,5 +310,6 @@ export const pretty = (verification: Verification<AnyMachine>): string => {
       : 'History.verify: the history did not pass.',
     ...identityLines(verification.identity),
     ...runLinesOf(verification.run, values),
+    ...unstoredLines(verification),
   ].join('\n')
 }

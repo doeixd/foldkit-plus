@@ -15,6 +15,7 @@ import * as Machine from '../src/machine.js'
 import * as Migration from '../src/migration.js'
 import * as Operation from '../src/operation.js'
 import * as Arr from '../src/ops/arr.js'
+import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
 import * as Rec from '../src/ops/rec.js'
 import * as Sets from '../src/ops/set.js'
@@ -712,9 +713,37 @@ describe('a runner', () => {
       expect(checked).toEqual({
         identity: { _tag: 'Pinned' },
         run: { _tag: 'OtherDefinitions', arms: ['Add'] },
-        verified: Option.none(),
+        verified: Result.fail({ _tag: 'NotPassed' }),
       })
     }
+  })
+
+  it('of another definition does not pass where a raw command reaches the arm', async () => {
+    const other: Runner = {
+      ...referenceRunner,
+      prepare: (_machine, arms, mode) =>
+        // cast: a stale runner is one whose machine is not the one it is asked about
+        referenceRunner.prepare(Doubling as never, arms, mode) as never,
+    }
+    // From 1, adding one and doubling both give 2.
+    const reaching = (message: unknown, expect: Parameters<typeof written.sendRaw>[1]) =>
+      written.sendRaw({ message }, expect).done()
+    const written = History.author(Counter, { count: 1 })
+    const admitted = reaching(
+      { _tag: 'Add', input: {} },
+      History.Expect.admitted(({ next }) => Eq.is(next.count, 2)),
+    )
+    const run = (history: typeof admitted, runner: Runner) =>
+      Effect.runPromise(
+        Effect.map(History.verify(Counter, history, runner, { budget }), answer => answer.run),
+      )
+    expect(await run(admitted, referenceRunner)).toMatchObject({ _tag: 'Agreed' })
+    expect(await run(admitted, other)).toEqual({ _tag: 'OtherDefinitions', arms: ['Add'] })
+    const unknown = reaching(
+      { _tag: 'Gone', input: {} },
+      History.Expect.refused({ _tag: 'UnknownMessage' }),
+    )
+    expect(await run(unknown, referenceRunner)).toMatchObject({ _tag: 'Agreed' })
   })
 
   it('cannot change the state its answer is compared with', async () => {

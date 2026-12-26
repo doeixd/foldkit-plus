@@ -256,3 +256,28 @@ describe('a number JSON has no text for', () => {
     expect(Effect.runSync(History.decode(Still, text, LIMITS)).start).toEqual(start)
   })
 })
+
+describe('a value written at a key', () => {
+  it.each([
+    ['first', [keyed('num_', Schema.Number), note]],
+    ['second', [note, keyed('num_', Schema.Number)]],
+  ] as const)(
+    'is written as the signature of that key declares it, which is written %s',
+    async (_, rest) => {
+      const State = Schema.Struct({ held: Schema.StructWithRest(Schema.Struct({}), rest) })
+      const Stay = Transition.make({ state: State, input: Schema.Struct({}), apply: () => [] })
+      const Still = Machine.make({ state: State, transitions: { Stay } })
+      const s = Journal.stream('numbers')
+      const state = await Effect.runPromise(
+        Effect.gen(function* () {
+          yield* Journal.open(s, Still, { held: { note_a: 'NaN' } })
+          yield* Journal.install(s, Still, Journal.authority('ops'), [
+            { kind: 'path', path: ['held', 'num_a'], value: 5 },
+          ])
+          return (yield* Journal.replay(s, { schema: State })).state
+        }).pipe(Effect.provide(Journal.memoryStore)),
+      )
+      expect(state).toEqual({ held: { note_a: 'NaN', num_a: 5 } })
+    },
+  )
+})

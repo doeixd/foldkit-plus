@@ -349,7 +349,7 @@ describe('the history codec gives back what it was given', () => {
       History.verify(BoundaryMachine, recDec, History.runner, { budget: BUDGET }),
     )
     expect(recVer.run._tag).toBe('Agreed')
-    expect(Option.isSome(recVer.verified)).toBe(true)
+    expect(Result.isSuccess(recVer.verified)).toBe(true)
 
     // 1b. Plain Schema.Class Authored round-trip + verify
     const ClassState = Schema.Struct({ pt: Point })
@@ -398,7 +398,7 @@ describe('the history codec gives back what it was given', () => {
       History.verify(BoundaryMachine, authoredDec, History.runner, { budget: BUDGET }),
     )
     expect(authoredVer.run._tag).toBe('Agreed')
-    expect(Option.isSome(authoredVer.verified)).toBe(true)
+    expect(Result.isSuccess(authoredVer.verified)).toBe(true)
 
     // 3. Generated round-trip
     const gen = await Effect.runPromise(
@@ -415,7 +415,7 @@ describe('the history codec gives back what it was given', () => {
       History.verify(BoundaryMachine, genDec, History.runner, { budget: BUDGET }),
     )
     expect(genVer.run._tag).toBe('Agreed')
-    expect(Option.isSome(genVer.verified)).toBe(true)
+    expect(Result.isSuccess(genVer.verified)).toBe(true)
 
     // 4. Witness round-trip
     const wit = await Effect.runPromise(
@@ -432,6 +432,6 @@ describe('the history codec gives back what it was given', () => {
       History.verify(BoundaryMachine, witDec, History.runner, { budget: BUDGET }),
     )
     expect(witVer.run._tag).toBe('Agreed')
-    expect(Option.isSome(witVer.verified)).toBe(true)
+    expect(Result.isSuccess(witVer.verified)).toBe(true)
   })
 })

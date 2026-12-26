@@ -165,7 +165,7 @@ describe('a history with no step, whose state Schema is all there is to tell it 
       foreign: [],
     })
     expect(History.passed(said)).toBe(false)
-    expect(Option.isNone(said.verified)).toBe(true)
+    expect(Result.isFailure(said.verified)).toBe(true)
     const text = History.pretty(said)
     expect(text).toContain(
       'the running state Schema has no hash, so nothing says whether it changed: it has a check with no representation identity at n',
@@ -225,7 +225,7 @@ it('issues a certificate for the identities and implementations it checked', asy
       service,
     ),
   )
-  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+  expect(Result.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
   expect({ reads, tables }).toEqual({ reads: 1, tables: 1 })
 })
 
@@ -252,7 +252,7 @@ it('a runner cannot rewrite the identities the certificate will name', async () 
     }),
   )
   expect(attempts).toEqual([false, false])
-  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+  expect(Result.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
 })
 
 it('captures identities when constructing the foreign layer', async () => {
@@ -264,7 +264,7 @@ it('captures identities when constructing the foreign layer', async () => {
   const said = await run(
     Effect.provide(History.verify(machine, history, History.runner, { budget }), layer),
   )
-  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+  expect(Result.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
 })
 
 it('an operation named on neither side does not pass, and is named', async () => {

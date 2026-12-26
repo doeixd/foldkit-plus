@@ -411,7 +411,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     if (ver.run._tag === 'Partial') {
       expect(ver.run.skipped.redacted).toBe(1)
     }
-    expect(Option.isNone(ver.verified)).toBe(true)
+    expect(Result.isFailure(ver.verified)).toBe(true)
   })
 
   it('Pass2-H3: findRedactedPlacesInStart taints redacted fields inside Array containers', () => {
@@ -444,7 +444,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     if (ver.run._tag === 'Partial') {
       expect(ver.run.skipped.tainted).toBe(1)
     }
-    expect(Option.isNone(ver.verified)).toBe(true)
+    expect(Result.isFailure(ver.verified)).toBe(true)
   })
 
   it('Pass2-H4: rejects 0-entry Witness and cross-arm Ensures spoofing in verify', () => {
@@ -478,7 +478,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const zeroVer = run(History.verify(M, zeroWitness, History.runner, { budget: BUDGET }))
     expect(zeroVer.run._tag).toBe('Differs')
-    expect(Option.isNone(zeroVer.verified)).toBe(true)
+    expect(Result.isFailure(zeroVer.verified)).toBe(true)
 
     // Cross-arm Ensures spoofing (claim Inc, entry SetNeg) must fail
     const crossWitness: History.Decoded<typeof M> = {
@@ -493,7 +493,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const crossVer = run(History.verify(M, crossWitness, History.runner, { budget: BUDGET }))
     expect(crossVer.run._tag).toBe('Differs')
-    expect(Option.isNone(crossVer.verified)).toBe(true)
+    expect(Result.isFailure(crossVer.verified)).toBe(true)
   })
 
   it('Pass2-H5: stripping pins.foreign is detected as Drifted when arm calls a foreign op', () => {
@@ -533,7 +533,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       ),
     )
     expect(ver.identity._tag).toBe('Drifted')
-    expect(Option.isNone(ver.verified)).toBe(true)
+    expect(Result.isFailure(ver.verified)).toBe(true)
   })
 
   it('Pass2-H6: branded History and Verified are frozen and verify is immune to getter TOCTOU', () => {
@@ -549,7 +549,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       .done()
 
     const goodVer = run(History.verify(Bank, goodAuthored, History.runner, { budget: BUDGET }))
-    const cert = Option.getOrThrow(goodVer.verified)
+    const cert = Result.getOrThrow(goodVer.verified)
     expect(Object.isFrozen(cert)).toBe(true)
 
     // Getter TOCTOU on h.entries must not mint a Verified whose hash differs from what was verified
@@ -567,8 +567,8 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const badHash = run(History.hash(Bank, badAuthored))
     const toctouVer = run(History.verify(Bank, toctou, History.runner, { budget: BUDGET }))
-    if (Option.isSome(toctouVer.verified)) {
-      expect(toctouVer.verified.value.hash).not.toBe(badHash)
+    if (Result.isSuccess(toctouVer.verified)) {
+      expect(toctouVer.verified.success.hash).not.toBe(badHash)
     }
   })
 
@@ -590,7 +590,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       .done()
     const rawVer = run(History.verify(SecM, rawTaint, History.runner, { budget: BUDGET }))
     expect(rawVer.run._tag).toBe('Partial')
-    expect(Option.isNone(rawVer.verified)).toBe(true)
+    expect(Result.isFailure(rawVer.verified)).toBe(true)
 
     // M2: outcome.emitted on an arm with no emits must be rejected on decode
     const NoEmit = Transition.make({
@@ -689,8 +689,8 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       ],
     }
     const syncVer = run(History.verify(Bank, nestedToctou, History.runner, { budget: BUDGET }))
-    if (Option.isSome(syncVer.verified)) {
-      expect(syncVer.verified.value.hash).not.toBe(evilHash)
+    if (Result.isSuccess(syncVer.verified)) {
+      expect(syncVer.verified.success.hash).not.toBe(evilHash)
     }
 
     // 2. Async mutation TOCTOU during fromHost verify
@@ -720,8 +720,8 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const asyncVer = await Effect.runPromise(
       History.verify(Bank, mutableDecoded, History.fromHost(asyncHost), { budget: BUDGET }),
     )
-    if (Option.isSome(asyncVer.verified)) {
-      expect(asyncVer.verified.value.hash).not.toBe(evilHash)
+    if (Result.isSuccess(asyncVer.verified)) {
+      expect(asyncVer.verified.success.hash).not.toBe(evilHash)
     }
   })
 
@@ -757,7 +757,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verOpt = run(History.verify(MOpt, decodedOpt, History.runner, { budget: BUDGET }))
     expect(verOpt.run._tag).toBe('Partial')
     if (verOpt.run._tag === 'Partial') expect(verOpt.run.skipped.redacted).toBe(1)
-    expect(Option.isNone(verOpt.verified)).toBe(true)
+    expect(Result.isFailure(verOpt.verified)).toBe(true)
 
     // ReadonlyMap(String, Option(Redacted(String)))
     const MapInput = Schema.Struct({
@@ -786,7 +786,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verMap = run(History.verify(MMap, decodedMap, History.runner, { budget: BUDGET }))
     expect(verMap.run._tag).toBe('Partial')
     if (verMap.run._tag === 'Partial') expect(verMap.run.skipped.redacted).toBe(1)
-    expect(Option.isNone(verMap.verified)).toBe(true)
+    expect(Result.isFailure(verMap.verified)).toBe(true)
   })
 
   it('Pass3-H3: fromHost refuses Raw command with getter returning live Redacted', () => {
@@ -932,8 +932,8 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const verA1 = run(History.verify(Bank, exprSpoof, History.runner, { budget: BUDGET }))
     expect(exprReads).toBe(1)
-    if (Option.isSome(verA1.verified)) {
-      expect(verA1.verified.value.hash).not.toBe(evilHash)
+    if (Result.isSuccess(verA1.verified)) {
+      expect(verA1.verified.success.hash).not.toBe(evilHash)
     }
 
     // A2: non-plain prototype (Object.create({})) on entry and nested input must not skip cloning/freezing
@@ -969,8 +969,8 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verA2 = run(History.verify(Bank, protoSpoof, History.runner, { budget: BUDGET }))
     expect(protoReads).toBe(1)
     expect(inputReads).toBe(1)
-    if (Option.isSome(verA2.verified)) {
-      expect(verA2.verified.value.hash).not.toBe(evilHash)
+    if (Result.isSuccess(verA2.verified)) {
+      expect(verA2.verified.success.hash).not.toBe(evilHash)
     }
 
     // A3: Date async mutation during fromHost must not alter the hashed snapshot
@@ -1015,9 +1015,9 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verA3 = await Effect.runPromise(
       History.verify(DateM, dateHist, History.fromHost(dateHost), { budget: BUDGET }),
     )
-    expect(Option.isSome(verA3.verified)).toBe(true)
-    if (Option.isSome(verA3.verified)) {
-      expect(verA3.verified.value.hash).not.toBe(evilDateHash)
+    expect(Result.isSuccess(verA3.verified)).toBe(true)
+    if (Result.isSuccess(verA3.verified)) {
+      expect(verA3.verified.success.hash).not.toBe(evilDateHash)
     }
 
     // A4: invariant.node getter TOCTOU must be defeated by snapshotting invariants
@@ -1045,9 +1045,9 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const verA4 = run(History.verify(Bank, invToctou, History.runner, { budget: BUDGET }))
     expect(invReads).toBe(1)
-    expect(Option.isSome(verA4.verified)).toBe(true)
-    if (Option.isSome(verA4.verified)) {
-      expect(verA4.verified.value.hash).not.toBe(evilInvHash)
+    expect(Result.isSuccess(verA4.verified)).toBe(true)
+    if (Result.isSuccess(verA4.verified)) {
+      expect(verA4.verified.success.hash).not.toBe(evilInvHash)
     }
   })
 
@@ -1075,7 +1075,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verNum = run(History.verify(SecM, decodedNum, History.runner, { budget: BUDGET }))
     expect(verNum.run._tag).toBe('Partial')
     if (verNum.run._tag === 'Partial') expect(verNum.run.skipped.tainted).toBe(1)
-    expect(Option.isNone(verNum.verified)).toBe(true)
+    expect(Result.isFailure(verNum.verified)).toBe(true)
 
     // B1a: non-plain prototype Raw message targeting arm 'CheckSec'
     const protoMsg = Object.assign(Object.create({}), { _tag: 'CheckSec', input: {} })
@@ -1095,7 +1095,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const verProto = run(History.verify(SecM, rawProto, History.runner, { budget: BUDGET }))
     expect(verProto.run._tag).toBe('Partial')
     if (verProto.run._tag === 'Partial') expect(verProto.run.skipped.tainted).toBe(1)
-    expect(Option.isNone(verProto.verified)).toBe(true)
+    expect(Result.isFailure(verProto.verified)).toBe(true)
   })
 
   it('Pass4-M1: verify catches mismatched Redacted inside Map and HeldList', () => {
@@ -1141,7 +1141,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const mapVer = run(History.verify(MapM, recMap, evilMapRunner, { budget: BUDGET }))
     expect(mapVer.run._tag).toBe('Differs')
-    expect(Option.isNone(mapVer.verified)).toBe(true)
+    expect(Result.isFailure(mapVer.verified)).toBe(true)
 
     // 2. Arr.keyed (HeldList) containing Option(Redacted(String))
     const RowSchema = Schema.Struct({
@@ -1193,7 +1193,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
     const keyedVer = run(History.verify(KeyedM, recKeyed, evilKeyedRunner, { budget: BUDGET }))
     expect(keyedVer.run._tag).toBe('Differs')
-    expect(Option.isNone(keyedVer.verified)).toBe(true)
+    expect(Result.isFailure(keyedVer.verified)).toBe(true)
   })
 
   it('Pass4-M2: refuses an excess metakit/Redacted marker on union variant omitting the field', () => {

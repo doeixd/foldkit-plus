@@ -201,6 +201,12 @@ export default [
     "compareHash(own, Option.orElse(prepared.get(name) ?? Option.none(), () => own)) === 'Changed'",
   ),
   each(
+    'the arm a raw command reaches is not asked about',
+    'historyVerified',
+    'const reached = rawArm(machine, history.mode, raw)',
+    'const reached = Option.none()',
+  ),
+  each(
     'a history is run by a runner of other definitions',
     'historyVerify',
     'others.length > 0',

@@ -1,4 +1,4 @@
-import { Effect, Option, Redacted, Schema } from 'effect'
+import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as History from '../src/history.js'
 import { valuePrinter } from '../src/historyPretty.js'
@@ -106,7 +106,7 @@ describe('History.pretty and toPass, toDiffer', () => {
         compared: 1,
         reached: { admitted: 1, refused: {} },
       },
-      verified: Option.none(),
+      verified: Result.fail({ _tag: 'NotPassed' }),
     }
     expect(() => expect(stateOnly).toPass()).toThrow('the runner compares state only')
   })
@@ -115,7 +115,7 @@ describe('History.pretty and toPass, toDiffer', () => {
     const exceeded: History.Verification<typeof Counter> = {
       identity: { _tag: 'Unpinned' },
       run: { _tag: 'Exceeded', budget: 'steps', entry: 10_000, limit: 10_000, defaulted: true },
-      verified: Option.none(),
+      verified: Result.fail({ _tag: 'NotPassed' }),
     }
     expect(() => expect(exceeded).toPass()).toThrow(
       'Exceeded: the default steps budget (10000) ran out at step 10001.',

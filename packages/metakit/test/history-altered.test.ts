@@ -359,7 +359,11 @@ describe('a runner that answers another value', () => {
     for (const next of [{ held: secret('SECOND') }, { by: new Map([['k', secret('SECOND')]]) }]) {
       const said = await verdict(next)
       expect(said).toMatchObject({ _tag: 'Differs', fields: [{ place: Object.keys(next) }] })
-      const whole = { identity: { _tag: 'Pinned' as const }, run: said, verified: Option.none() }
+      const whole = {
+        identity: { _tag: 'Pinned' as const },
+        run: said,
+        verified: Result.fail({ _tag: 'NotPassed' as const }),
+      }
       for (const shown of [JSON.stringify(said), History.pretty(whole)]) {
         expect(shown).toContain(Object.keys(next)[0])
         expect(shown).not.toMatch(/FIRST|SECOND|sha256/)
@@ -447,7 +451,7 @@ describe('an answer that cannot be looked into', () => {
         fields: [{ _tag: 'Emitted', index: 0 }],
       })
       expect(History.passed(honest)).toBe(false)
-      expect(honest.verified).toEqual(Option.none())
+      expect(honest.verified).toEqual(Result.fail({ _tag: 'NotPassed' }))
       expect(History.pretty(honest)).toContain('record (1) cannot be compared')
       // A difference in the same step is said before it.
       const other = answering(given => ({

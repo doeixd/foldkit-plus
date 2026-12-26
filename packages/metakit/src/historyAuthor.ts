@@ -208,6 +208,10 @@ const makeBuilder = <M extends MachineSignature, Mode extends HistoryMode>(
 /**
  * Start authoring a test history for `machine` (or a contract `MachineSignature`) from `start`.
  * Pass `{ mode: 'client' }` to restrict `.send(...)` to client-callable arms.
+ *
+ * Any machine can be tested this way with `History.verify`, one whose state holds a secret
+ * included. Where `History.schema(machine)` refuses the machine, its history can be run and
+ * printed and not stored: `History.encode` fails, and `verify` answers `Unstorable` with the reason.
  */
 export const author = <M extends MachineSignature, const Mode extends HistoryMode = 'host'>(
   machine: M,

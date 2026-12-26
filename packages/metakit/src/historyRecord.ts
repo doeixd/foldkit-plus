@@ -352,12 +352,12 @@ export const foreignNamesOf = (
     ),
   )
 
-/** Resolve all required foreign operation identities for `arms`, returning `None` if any is missing. */
+/** The identity of each foreign operation `arms` call, or those that were given none. */
 export const resolveRequiredForeign = (
   machine: AnyMachine,
   arms: ReadonlyArray<string>,
   foreignIdentities: Readonly<Record<string, Option.Option<string>>>,
-): Option.Option<Readonly<Record<string, string>>> => {
+): Result.Result<Readonly<Record<string, string>>, ReadonlyArray<string>> => {
   const required = new Set<string>()
   for (const tag of arms) {
     if (!Object.hasOwn(machine.transitions, tag)) continue
@@ -365,12 +365,13 @@ export const resolveRequiredForeign = (
     for (const name of foreignNamesOf(arm)) required.add(name)
   }
   const resolved: Record<string, string> = {}
+  const missing: Array<string> = []
   for (const opName of [...required].sort()) {
     const idOpt = Object.hasOwn(foreignIdentities, opName) ? foreignIdentities[opName] : undefined
-    if (idOpt === undefined || Option.isNone(idOpt)) return Option.none()
-    setOwnSafe(resolved, opName, idOpt.value)
+    if (idOpt === undefined || Option.isNone(idOpt)) missing.push(opName)
+    else setOwnSafe(resolved, opName, idOpt.value)
   }
-  return Option.some(resolved)
+  return missing.length > 0 ? Result.fail(missing) : Result.succeed(resolved)
 }
 
 /** Compute the `Pins` for a machine over the set of arm tags `usedArms`. */

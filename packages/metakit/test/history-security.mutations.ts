@@ -427,11 +427,10 @@ export default [
     edits: [
       {
         file: '../src/historyReplay.ts',
-        find: `  const out: Record<string, unknown> = {}
+        find: `  const out: Record<PropertyKey, unknown> = {}
   seen.set(value, out)`,
-        replace: `  const proto: unknown = Object.getPrototypeOf(value)
-  if (proto !== Object.prototype && proto !== null) return value
-  const out: Record<string, unknown> = {}
+        replace: `  if (proto !== Object.prototype && proto !== null) return value
+  const out: Record<PropertyKey, unknown> = {}
   seen.set(value, out)`,
       },
     ],
@@ -453,14 +452,9 @@ export default [
     edits: [
       {
         file: '../src/historyVerify.ts',
-        find: `            const target = dispatched(
-              machine.transitions,
-              cmd.message,
-              cmd.supplied === undefined ? undefined : { supplied: cmd.supplied },
-              arm => h.mode !== 'client' || isClientArm(arm),
-            )
-            if (target.ok) {
-              const arm = target.arm as Transition<unknown, unknown, unknown, unknown>`,
+        find: `            const target = rawArm(machine, h.mode, cmd)
+            if (Option.isSome(target)) {
+              const arm = target.value`,
         replace: `            const msg = cmd.message as Readonly<Record<string, unknown>> | null
             if (
               msg !== null &&

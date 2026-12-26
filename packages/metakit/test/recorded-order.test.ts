@@ -296,7 +296,7 @@ describe('what was recorded in the order it was built in', () => {
     expect(said.run).toMatchObject({ _tag: 'Agreed', compared: 1 })
     expect(History.passed(said)).toBe(true)
     // Its hash is of what is written now, not of the text it was read from (`fdaf5015…` when it was recorded).
-    expect(Option.getOrThrow(said.verified).hash).toBe(
+    expect(Result.getOrThrow(said.verified).hash).toBe(
       'sha256:40159247a2e617432754d0ad3176bbeefaa15380dacb04aecc8db60541387d11',
     )
     const again = await run(History.encode(holder, history))

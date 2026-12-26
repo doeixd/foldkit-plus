@@ -93,7 +93,7 @@ describe('History: transfer between two accounts', () => {
     }
     const report = run(History.verify(Bank, transfer, runner))
     expect(report.run).toEqual({ _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
-    expect(Option.isNone(report.verified)).toBe(true)
+    expect(Result.isFailure(report.verified)).toBe(true)
   })
 
   it('verifies an authored history on the reference and on a state-only runner', () => {
@@ -120,7 +120,7 @@ describe('History: transfer between two accounts', () => {
       expect(refRes.run.reached.refused['Guard']).toBe(1)
     }
     expect(History.passed(refRes)).toBe(true)
-    expect(Option.isSome(refRes.verified)).toBe(true)
+    expect(Result.isSuccess(refRes.verified)).toBe(true)
 
     const stateOnlyRunner: History.Runner = {
       ...History.runner,
@@ -130,7 +130,7 @@ describe('History: transfer between two accounts', () => {
     const soRes = run(History.verify(Bank, transfers, stateOnlyRunner, { budget: BUDGET }))
     expect(soRes.run._tag).toBe('Agreed')
     expect(History.passed(soRes)).toBe(false)
-    expect(Option.isNone(soRes.verified)).toBe(true)
+    expect(Result.isFailure(soRes.verified)).toBe(true)
   })
 
   it('records, replays, cuts, adopts, and detects drift when a guard changes', () => {
@@ -165,7 +165,7 @@ describe('History: transfer between two accounts', () => {
         Bank,
         { a: 5, b: 5 },
         {
-          previous: Option.some(run(History.hash(Bank, Option.getOrThrow(verified.verified)))),
+          previous: Option.some(run(History.hash(Bank, Result.getOrThrow(verified.verified)))),
         },
       ),
     )
@@ -530,7 +530,7 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
     )
     expect(withSvc.run._tag).toBe('Agreed')
     expect(History.passed(withSvc)).toBe(true)
-    expect(Option.isSome(withSvc.verified)).toBe(true)
+    expect(Result.isSuccess(withSvc.verified)).toBe(true)
 
     const badPred = History.author(Bank, { a: 10, b: 0 })
       .send(

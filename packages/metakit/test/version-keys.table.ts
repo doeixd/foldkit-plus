@@ -1897,6 +1897,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a name of a path's own is refused where a term is built, and `Path.at` builds the path the accessor builds: every term that was right is the same term, with the same answers",
       },
+      {
+        version: '+prove@30 1',
+        hash: 'bafb62f0f6e4704d2d6f131bd8d9a194bae6cd662bd2843cf8cbef1935a1befd',
+        unchanged:
+          'nothing here evaluates an expression or encodes one for the solver: a verification says why its history cannot be stored',
+      },
     ],
   },
   {

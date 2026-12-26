@@ -114,7 +114,7 @@ describe('a write whose secret has no content', () => {
         skipped: { rejected: 0, redacted: 1, tainted: 0 },
         passedOver: [{ entry: 0, because: 'withheld' }],
       })
-      expect(Option.isNone(live.verified)).toBe(true)
+      expect(Result.isFailure(live.verified)).toBe(true)
       expect(History.passed(live)).toBe(false)
       const text = await Effect.runPromise(History.encode(machine, history))
       const read = await Effect.runPromise(History.decode(machine, text, LIMITS))

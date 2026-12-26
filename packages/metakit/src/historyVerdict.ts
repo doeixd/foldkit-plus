@@ -1,8 +1,8 @@
 /** What `History.verify` answers: the identity, the run, and each place the two differ. */
-import type { Option } from 'effect'
-import type { Digest } from './hash.js'
+import type { Option, Result } from 'effect'
+import type { Digest, Unhashable } from './hash.js'
 import type { RunFailed } from './historyFault.js'
-import type { Verified } from './historyTypes.js'
+import type { HistoryEncodeError, HistorySchemaError, Verified } from './historyTypes.js'
 import type { ForeignFault } from './implementationTable.js'
 import type { WhyPattern, WhyWire } from './historyWire.js'
 
@@ -154,9 +154,23 @@ export type VerificationRun =
       readonly faults?: ReadonlyArray<ForeignFault>
     }
 
+/**
+ * Why a verification gives no `Verified` history. A run that passed can still
+ * have one: `History.author` and `History.verify` test any machine, and a
+ * history that `History.encode` refuses is `Unstorable`, for the reason it gives.
+ */
+export type Unverified =
+  | { readonly _tag: 'NotPassed' }
+  /** These foreign operations were given no identity, so nothing says which ones ran. */
+  | { readonly _tag: 'Unidentified'; readonly operations: ReadonlyArray<string> }
+  | {
+      readonly _tag: 'Unstorable'
+      readonly refusal: HistorySchemaError | HistoryEncodeError | Unhashable
+    }
+
 /** Result of `History.verify`. */
 export interface Verification<M> {
   readonly identity: VerificationIdentity
   readonly run: VerificationRun
-  readonly verified: Option.Option<Verified<M>>
+  readonly verified: Result.Result<Verified<M>, Unverified>
 }

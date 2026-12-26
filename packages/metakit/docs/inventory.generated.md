@@ -989,6 +989,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `TargetIdentity` | interface |
 | `TransitionsOf` | type |
 | `UnrecordableError` | class |
+| `Unverified` | type |
 | `UpcastRefused` | class |
 | `Verification` | interface |
 | `VerificationIdentity` | type |

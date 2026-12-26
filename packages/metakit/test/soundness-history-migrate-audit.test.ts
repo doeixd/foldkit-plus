@@ -193,7 +193,9 @@ describe('W12 item 80(d) audit — A2 (High) & B5 (Medium)', () => {
         Operation.implement(ForeignAdd, (a, b) => a + b),
       )
       const foreignIds = { 'audit.add@1': Option.some('impl-v1') }
-      expect(Option.isSome(resolveRequiredForeign(MF, ['Step', 'toString'], foreignIds))).toBe(true)
+      expect(Result.isSuccess(resolveRequiredForeign(MF, ['Step', 'toString'], foreignIds))).toBe(
+        true,
+      )
 
       const r0 = Result.getOrThrow(History.recording(MF, { n: 2 }))
       const s1 = Result.getOrThrow(

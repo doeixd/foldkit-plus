@@ -19,7 +19,7 @@ import { applyObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
 import { copyArrayOnce, makeSnapshotExpr } from './historyBudget.js'
-import { childElementAst, childFieldAst } from './historyEscape.js'
+import { childElementAst, childFieldAst, symbolKeysOf } from './historyEscape.js'
 import { encodeWriteWire } from './historyEntryEncode.js'
 import { placesIn } from './historySecretsWritten.js'
 import { decodeWriteWire, withoutSecret } from './historyValueCodec.js'
@@ -278,9 +278,9 @@ const deepFreezeClone = (
   const proto: unknown = Object.getPrototypeOf(value)
   const declared = cur !== undefined && SchemaAST.isObjects(cur)
   if (!declared && proto !== Object.prototype && proto !== null) return value
-  const out: Record<string, unknown> = {}
+  const out: Record<PropertyKey, unknown> = {}
   seen.set(value, out)
-  const rec = value as Readonly<Record<string, unknown>>
+  const rec = value as Readonly<Record<PropertyKey, unknown>>
   for (const k of Object.keys(rec)) {
     const childAst = cur !== undefined ? childFieldAst(cur, k) : undefined
     const cloned = deepFreezeClone(rec[k], seen, childAst)
@@ -294,6 +294,10 @@ const deepFreezeClone = (
     } else {
       out[k] = cloned
     }
+  }
+  // No text holds one, but a history that is only run does, and its step reads it.
+  for (const key of symbolKeysOf(value)) {
+    out[key] = deepFreezeClone(rec[key], seen, cur && childFieldAst(cur, key))
   }
   return Object.freeze(out)
 }

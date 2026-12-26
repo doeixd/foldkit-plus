@@ -413,8 +413,8 @@ describe('a history leaves the related rows of a state out', () => {
     for (const given of [rows, []]) {
       const told = await verified({ row: Relation.withRows({ id: 1 }, Lines, given) }, put)
       expect(told.text).toBe(plain.text)
-      expect(Option.getOrThrow(told.said.verified).hash).toBe(
-        Option.getOrThrow(plain.said.verified).hash,
+      expect(Result.getOrThrow(told.said.verified).hash).toBe(
+        Result.getOrThrow(plain.said.verified).hash,
       )
     }
   })

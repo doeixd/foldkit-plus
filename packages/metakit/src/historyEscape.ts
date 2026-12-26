@@ -67,7 +67,7 @@ export const mergeUnionMatches = (
 /** Step a state-path field segment through `ast` (unwraps `Option` transparently, never exposing wire `'value'`). */
 export const childFieldAst = (
   ast: SchemaAST.AST,
-  field: string,
+  field: string | symbol,
   seen = new Set<SchemaAST.AST>(),
 ): SchemaAST.AST | undefined => {
   if (seen.has(ast)) return undefined
@@ -157,8 +157,11 @@ export const setOwnSafe = (target: Record<string, unknown>, key: string, value: 
  * `Relation.withRows` gave a row are no part of it: a history leaves them out, and a
  * journal refuses them by name (`historyRelated.ts`).
  */
-export const hasSymbolKey = (value: object): boolean =>
-  Object.getOwnPropertySymbols(value).some(
+export const hasSymbolKey = (value: object): boolean => symbolKeysOf(value).length > 0
+
+/** The symbols `value` holds data under; the slot of a relation is ours, and no data. */
+export const symbolKeysOf = (value: object): ReadonlyArray<symbol> =>
+  Object.getOwnPropertySymbols(value).filter(
     key => !isRelationSlot(key) && Object.getOwnPropertyDescriptor(value, key)?.enumerable === true,
   )
 

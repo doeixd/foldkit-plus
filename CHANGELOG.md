@@ -90,6 +90,12 @@ version changed; `pnpm` skips versions already in the registry.
 
   Histories and journals written before are read as they were.
 
+- `@doeixd/metakit/history` (#886): `verified`, in what `History.verify` gives, is a `Result` and says why there is no `Verified` history. **It was a none for a run that passed and could not be stored, with no word of why.** Read `Result.isSuccess(answer.verified)` where you read `Option.isSome`. The failure is `NotPassed`, `Unidentified` with the operations that were given no identity, or `Unstorable` with the error `History.encode` gives.
+  - You can test any machine with `History.author` and `History.verify`, one that holds a live secret included. Where `History.schema` refuses the machine, its history can be run and printed, and not stored.
+  - `History.verify` keeps what a state holds under a symbol. It dropped it, so a step that needs it was refused.
+
+- `@doeixd/metakit/history`: `History.verify` also answers `OtherDefinitions` for an arm that only a raw command (`sendRaw`) reaches. A runner of another definition passed there, and so could a run whose operation was given no identity.
+
 - `@doeixd/metakit/history`, `/journal`: a run no longer agrees with an answer because the answer leaves out a secret's content. `History.verify` passed a runner that gave a secret without its content where the history holds that content, and `Journal.verify` passed one that gave a secret where the log says there is none, or none where the log says one was written. Both now answer `Differs`. Where the record itself leaves the content out, the entry is passed over as `withheld`, in a state and in what was emitted, so the run is `Partial`.
 
 - `@doeixd/metakit/history`, `/journal` (#931): a place whose Schema takes both `null` and `undefined` keeps them apart in the text. **A history gave one back as the other, and a journal refused to write it (`reads-back-differently`).** A bare `null` is read as it always was. The other one is written as `{ "_id": "metakit/Null" }` or `{ "_id": "metakit/Undefined" }`, so the text and the digest of a history that holds one change, and no other's do. An older MetaKit refuses a text with either envelope there.

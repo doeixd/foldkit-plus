@@ -75,6 +75,7 @@ export type {
   PassedOver,
   Reached,
   Skipped,
+  Unverified,
   Verification,
   VerificationIdentity,
   VerificationRun,
