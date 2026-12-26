@@ -38,6 +38,7 @@ import { dischargeWalkObligations } from '../../src/toolingVerifyWitness.js'
 const PROOF = 'a proof over the whole domain; what a solver leaves undecided is not `ok`'
 export const answersOfNoChecker: Readonly<Record<string, string>> = {
   'checkOf.ts': 'the `Tested` of a Schema check, not of a claim',
+  'historyStateClaim.ts': 'its `claimOf` names the claim a refusal breaks, never one that holds',
   'interpreterBackend.ts': 'whether a run succeeded',
   'keyedRegion.ts': 'whether a rule reads only the key: read whole, from its nodes',
   'machineEachInput.ts': 'the `Tested` of a placed input check, not of a claim',
