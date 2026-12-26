@@ -14,6 +14,7 @@ import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
 import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
+import type * as Stated from './stepWhy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { writeTakes } from './transitionPatch.js'
@@ -32,42 +33,13 @@ import { insideOptionProblem, missingParentProblem, variantProblem } from './wri
 import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
 import type { Authentic } from './made.js'
 
-/**
- * What made a place owe the check that failed there: the first listed write
- * that reaches it (`target` as the transition lists it), or, where no write
- * does, the selection of the Schema's place.
- */
-export type Origin = Data.TaggedEnum<{
-  Write: { readonly target: ReadonlyArray<string> }
-  Selection: { readonly place: ReadonlyArray<Segment> }
-}>
+/** What made a place owe the check that failed there. */
+export type Origin = Stated.Origin
 
 export const Origin = /* @__PURE__ */ Data.taggedEnum<Origin>()
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
-export type Why = Data.TaggedEnum<{
-  Input: {}
-  Supplied: {}
-  /** The state the step was given is not a value of a Schema the step keeps, at the stored place `at`: the caller's fault, never the transition's. */
-  State: { readonly at: ReadonlyArray<Segment> }
-  UnknownMessage: { readonly tag: string }
-  Guard: { readonly answer: false | null }
-  GuardRefused: { readonly refusal: Refusal }
-  Evaluation: { readonly refusal: Refusal }
-  Unwritable: { readonly target: ReadonlyArray<string>; readonly detail: string }
-  /** The next state is not a value of a Schema the step keeps, at the stored place `at`. */
-  Invalid: { readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
-  /** The value a stage checks holds, at `at`, `kind`: a value no copy can rebuild (a function, an `Error`, an instance of a class its Schema does not declare), which a state never holds. */
-  Unreadable: {
-    readonly stage: CheckingStage
-    readonly at: ReadonlyArray<Segment>
-    readonly kind: string
-  }
-  /** A check the stage runs could not finish synchronously; `at` is the place it ran at (the root for `Input` and `Supplied`). */
-  Unavailable: { readonly stage: CheckingStage; readonly at: ReadonlyArray<Segment> }
-  /** An observed step wrote a value at `at` an observed write cannot carry exactly (`Machine.stepObserved`). */
-  Unobservable: { readonly at: ReadonlyArray<Segment> }
-}>
+export type Why = Stated.WhyOf<Refusal>
 
 export const Why = Data.taggedEnum<Why>()
 

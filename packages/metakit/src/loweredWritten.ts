@@ -37,6 +37,7 @@ import {
   put,
   same,
 } from './platform.js'
+import { underRow } from './stepWhy.js'
 import type { PortableCheck } from './valueCheck.js'
 
 /** What a lowered step's checks of its next state give: the copy they checked, which is the state, or why it is refused. */
@@ -217,28 +218,6 @@ export const keptRow = (
 ): void => {
   const checked = written(owners, undefined, row, [], row, copying(), guide)
   if (!checked.ok) throw rowRefusal(checked.why, base, list, keyField, row)
-}
-
-/** `why`, a refusal of a row's own checks, named at `place` and after the write to `list`. */
-const underRow = (why: Why, place: ReadonlyArray<Segment>, list: ReadonlyArray<string>): Why => {
-  switch (why._tag) {
-    case 'Invalid':
-      return { _tag: 'Invalid', origin: { _tag: 'Write', target: list }, at: concat(place, why.at) }
-    case 'Unreadable':
-    case 'Unavailable':
-    case 'State':
-      return { ...why, at: concat(place, why.at) }
-    case 'Input':
-    case 'Supplied':
-    case 'UnknownMessage':
-    case 'Guard':
-    case 'GuardRefused':
-    case 'Evaluation':
-    case 'Unwritable':
-      return why
-    default:
-      return why satisfies never
-  }
 }
 
 /** Whether `value`, which `check` admits, is in decoded form under it: the half of the whole check `admits` does not make. */

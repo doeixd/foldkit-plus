@@ -634,6 +634,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the one walk to the logical domain takes a guide that says more; no reader gives it one, so no answer changes',
       },
+      {
+        version: '56',
+        hash: '259e9e6d6f60b4dd23a9ee77fe8127cbf441eb91a4601e6d009d541be785cf5b',
+        unchanged:
+          'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
+      },
     ],
   },
   {
@@ -2026,6 +2032,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
+      {
+        version: '+prove@31 1',
+        hash: 'b3c7f8aa0b4888c5e6f9a63364ae612f6cf142b1292d2df3676e93e16e1d7bfe',
+        unchanged:
+          'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
+      },
     ],
   },
   {
@@ -2887,6 +2899,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,11,2,8,2 metakit/lowered@30 metakit/lowered-structured@4 9',
         hash: '3fa62de06e3751e11036958543f05edd53185a5500104d6e391372b08358d963',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@30 metakit/lowered-structured@4 9',
+        hash: '815d290cb8102dd0028ad7d5c5e70069b66ebf7799eab947c64ffbc3319975fe',
+        unchanged:
+          'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
       },
     ],
   },

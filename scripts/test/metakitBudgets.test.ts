@@ -1463,6 +1463,7 @@ const loweredChecking = [
   'loweredRules',
   'loweredTable',
   'loweredWritten',
+  'stepWhy',
   'loweredWrittenCheck',
   'loweredWrittenTable',
   // The lowered screens share the plain-Option and portable-text checks.
@@ -1497,6 +1498,7 @@ const loadedChecking = [
   'loweredStoredPlace',
   'loweredTable',
   'loweredWritten',
+  'stepWhy',
   'loweredWrittenCheck',
   'loweredWrittenTable',
   'pathRemove',

@@ -41,10 +41,11 @@ import {
 } from './pathStore.js'
 import type { OrderedWrite, WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
+import { underRow } from './stepWhy.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import type * as Transition from './transitionShape.js'
-import { Origin, Refused, Why } from './transitionStep.js'
+import { Refused, Why } from './transitionStep.js'
 import { beforeOf } from './absenceWrite.js'
 import { fieldBefore } from './placeBefore.js'
 import { beforeWrite, holdWrite } from './writeHoldRun.js'
@@ -661,23 +662,6 @@ const changedRows = (
     row === before[index] ? [] : [[row, before[index]] as const],
   )
 }
-
-/** `why`, a refusal of a row's own checks, named at `place` under the arm's state and after its write to `target`. */
-const underRow = (why: Why, place: ReadonlyArray<Segment>, target: ReadonlyArray<string>): Why =>
-  Why.$match(why, {
-    Invalid: ({ at }) => Why.Invalid({ origin: Origin.Write({ target }), at: [...place, ...at] }),
-    State: ({ at }) => Why.State({ at: [...place, ...at] }),
-    Unreadable: ({ stage, at, kind }) => Why.Unreadable({ stage, at: [...place, ...at], kind }),
-    Unavailable: ({ stage, at }) => Why.Unavailable({ stage, at: [...place, ...at] }),
-    Input: () => why,
-    Supplied: () => why,
-    UnknownMessage: () => why,
-    Guard: () => why,
-    GuardRefused: () => why,
-    Evaluation: () => why,
-    Unwritable: () => why,
-    Unobservable: () => why,
-  })
 
 /**
  * `fold`, a `Machine.each` patch, that also keeps the child's own Schemas

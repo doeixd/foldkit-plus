@@ -37,7 +37,8 @@ import {
   setProto,
   type Marks,
 } from './platform.js'
-import type { CheckingStage } from './writeStepOrder.js'
+import type { Origin, WhyOf } from './stepWhy.js'
+import type { Segment } from './storedPath.js'
 
 let blockedBrand!: (value: unknown) => value is Blocked // state: the brand check, set once by the class's static block
 
@@ -61,41 +62,9 @@ export class Blocked {
 export const isBlocked = (value: unknown): value is Blocked => blockedBrand(value)
 
 /** The reason a lowered step could not run, as `Transition.step`'s `Refused` gives it, in plain data. */
-export type Why =
-  | { readonly _tag: 'Input' }
-  | { readonly _tag: 'Supplied' }
-  | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
-  | { readonly _tag: 'UnknownMessage'; readonly tag: string }
-  | { readonly _tag: 'Guard'; readonly answer: false | null }
-  | { readonly _tag: 'GuardRefused'; readonly refusal: Refusal }
-  | { readonly _tag: 'Evaluation'; readonly refusal: Refusal }
-  | {
-      readonly _tag: 'Unwritable'
-      readonly target: ReadonlyArray<string>
-      readonly detail: string
-    }
-  | { readonly _tag: 'Invalid'; readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
-  | {
-      readonly _tag: 'Unreadable'
-      readonly stage: CheckingStage
-      readonly at: ReadonlyArray<Segment>
-      readonly kind: string
-    }
-  | {
-      readonly _tag: 'Unavailable'
-      readonly stage: CheckingStage
-      readonly at: ReadonlyArray<Segment>
-    }
-/** A step into a stored value, as `Path.Segment` gives it, in plain data. */
-export type Segment =
-  | { readonly _tag: 'Field'; readonly name: string | symbol }
-  | { readonly _tag: 'Index'; readonly index: number }
-  | { readonly _tag: 'Key'; readonly key: unknown }
+export type Why = Exclude<WhyOf<Refusal>, { readonly _tag: 'Unobservable' }>
 
-/** What made a place owe a failed check, as `Transition.Origin` gives it, in plain data. */
-export type Origin =
-  | { readonly _tag: 'Write'; readonly target: ReadonlyArray<string> }
-  | { readonly _tag: 'Selection'; readonly place: ReadonlyArray<Segment> }
+export type { Origin, Segment }
 
 /**
  * What a lowered step gives: the next state, the records it emitted and the

@@ -55,6 +55,8 @@ export const loweredCopying = [
   'logicalWalk',
   'logicalGuide',
   'relationSlots',
+  // What each reason a step gives carries, and a row's reason named under its list, as the reference step has them (#898).
+  'stepWhy',
   // The one walk over own data, on which both copies build, and what an array's keys say, which it
   // and the conversion both ask.
   'copyWalk',
