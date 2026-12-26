@@ -9,6 +9,7 @@
  */
 import { Option } from 'effect'
 import { existsSync, readFileSync } from 'node:fs'
+import nodeModule from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -78,12 +79,39 @@ export const entryOf = (dir: string, subpath: string): Option.Option<string> => 
   return Option.map(target(exported), file => join(dir, file))
 }
 
-const nearestTsconfig = (from: string): Option.Option<string> => {
+const nearest = (from: string, name: string): Option.Option<string> => {
   for (let at = from; ; at = dirname(at)) {
-    const candidate = join(at, 'tsconfig.json')
+    const candidate = join(at, name)
     if (existsSync(candidate)) return Option.some(candidate)
     if (dirname(at) === at) return Option.none()
   }
+}
+
+/** Whether Node takes a `.ts` file in `dir` for an ES module by its package's `type`. */
+const isModulePackage = (dir: string): boolean =>
+  Option.exists(
+    nearest(dir, 'package.json'),
+    manifest => (JSON.parse(readFileSync(manifest, 'utf8')) as { type?: string }).type === 'module',
+  )
+
+const PROJECT_TS = /^file:(?!.*\/node_modules\/).*\.tsx?(?:\?|$)/
+
+/**
+ * Has a project's `.ts` files load as ES modules where its package.json does
+ * not say `"type": "module"`. `tsx` would load them as CommonJS, which
+ * `foldkit-entity` has no entry for. It must be called before `tsx` registers,
+ * which reads the format this gives. An older Node has no such hook, or a
+ * `tsx` that does not ask it: `notAModule` says what to do there.
+ */
+const asModules = (): (() => void) => {
+  if (nodeModule.registerHooks === undefined) return () => {}
+  const hooks = nodeModule.registerHooks({
+    resolve: (specifier, context, next) => {
+      const found = next(specifier, context)
+      return PROJECT_TS.test(found.url) ? { ...found, format: 'module' } : found
+    },
+  })
+  return () => hooks.deregister()
 }
 
 /**
@@ -99,7 +127,7 @@ const throughTsx = async (api: string, file: string): Promise<Scoped> => {
       readonly unregister: () => Promise<void>
     }
   }
-  const tsconfig = nearestTsconfig(dirname(file))
+  const tsconfig = nearest(dirname(file), 'tsconfig.json')
   const scope = register(
     Option.isSome(tsconfig)
       ? { namespace: 'foldkit-plus-laws', tsconfig: tsconfig.value }
@@ -119,6 +147,18 @@ export const tsxWithoutApi = (dir: string): string => {
   }
   return `The tsx installed at ${dir} (${version ?? 'unknown version'}) has no esm/api export, which this command loads the module through. Upgrade tsx to a 4.x release that has it (foldkit-plus is tested with ^4.23.15).`
 }
+
+/** The codes Node fails with where a file loaded as CommonJS asks for a package with no entry for it, or for a `.ts` file by `.js`. */
+const COMMONJS_FAILURES: ReadonlyArray<unknown> = [
+  'ERR_PACKAGE_PATH_NOT_EXPORTED',
+  'MODULE_NOT_FOUND',
+]
+
+/** What to add to a failure to load `file` that comes of its package not being one of ES modules, else nothing. */
+export const notAModule = (file: string, error: unknown): string =>
+  isRecord(error) && COMMONJS_FAILURES.includes(error['code']) && !isModulePackage(dirname(file))
+    ? `\nThe package.json nearest the module does not say "type": "module", so this version of Node (${process.version}) loads its .ts files as CommonJS, which Foldkit Plus has no build for. Add "type": "module" to it, or update to the latest release of Node 22 or 24.`
+    : ''
 
 /** Node's own TypeScript support: the module by its URL, `foldkit-entity` and its subpaths from the nearest `node_modules`. */
 const throughNode =
@@ -148,7 +188,7 @@ const printed = async (
   } catch (error) {
     return failed(
       throughTsx
-        ? `Could not load ${file}: ${messageOf(error)}`
+        ? `Could not load ${file}: ${messageOf(error)}${notAModule(file, error)}`
         : `Could not load ${file} with Node's own TypeScript support: ${messageOf(error)}\nInstall tsx in the project (it reads tsconfig paths and \`.js\` import specifiers for \`.ts\` files, which Node does not): npm install --save-dev tsx`,
     )
   }
@@ -210,6 +250,7 @@ export const lawsReport = async (spec: string, cwd: string): Promise<Printed> =>
   const tsx = installedFrom(dirname(file), 'tsx')
   const api = Option.flatMap(tsx, dir => entryOf(dir, './esm/api'))
   if (Option.isSome(tsx) && Option.isNone(api)) return failed(tsxWithoutApi(tsx.value))
+  const release = Option.isNone(api) || isModulePackage(dirname(file)) ? () => {} : asModules()
   const scoped = Option.isSome(api) ? Option.some(await throughTsx(api.value, file)) : Option.none()
   try {
     return await printed(
@@ -220,5 +261,6 @@ export const lawsReport = async (spec: string, cwd: string): Promise<Printed> =>
     )
   } finally {
     if (Option.isSome(scoped)) await scoped.value.close()
+    release()
   }
 }

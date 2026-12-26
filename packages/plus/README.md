@@ -175,7 +175,9 @@ It loads the module with the project's own `tsx` (found in the `node_modules`
 above the module), which reads the project's tsconfig `paths` and `.js`
 import specifiers for `.ts` files. With no `tsx` it uses Node's own
 TypeScript support, which needs neither of those; when that fails it says to
-install `tsx`. `foldkit-entity` is the project's copy in both cases, loaded
+install `tsx`. Your `.ts` files load as ES modules through `tsx`, also where
+`package.json` does not say `"type": "module"`; an older Node cannot do that, and the
+command then says to add the line. `foldkit-entity` is the project's copy in both cases, loaded
 beside the module so the entries it checks are the ones that module built.
 
 ## Testing a running application
