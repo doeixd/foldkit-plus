@@ -20,8 +20,8 @@ export default [
   one(
     "H-1: a structured key's text written by the live JSON",
     'keyRow.ts',
-    '    admits(value) ? keyText(value) : undefined',
-    '    admits(value) ? JSON.stringify(value) : undefined',
+    '  return admits(key) ? keyText(key) : undefined',
+    '  return admits(key) ? JSON.stringify(key) : undefined',
   ),
   one(
     "H-2: Text.schema's filter by the live includes",

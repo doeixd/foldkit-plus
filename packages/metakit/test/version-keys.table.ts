@@ -687,6 +687,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '58',
         hash: '6e76ad229e623469977ca56ffcd553c0d005242f9f9a2e58e56f4d76def7b083',
       },
+      {
+        version: '58',
+        hash: '89dbb5189d380090a930cfffdc058b157d52f4425f27332506c42049a1992b6d',
+        unchanged:
+          'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
+      },
     ],
   },
   {
@@ -2129,6 +2135,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Which refusal shows that a step does not begin where its contract says is read from the claims table, where `implements.ts` listed the same four. No encoding and no answer changes.',
       },
+      {
+        version: '+prove@33 1',
+        hash: '37f9886bda0779209dd94599b037369051a9eabec681034728d914e89dbcdeb6',
+        unchanged:
+          'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
+      },
     ],
   },
   {
@@ -3008,6 +3020,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3c65bf16567d0000aa9729aba13657744d4a21de53d660fc839a7e9f8d5471fe',
         unchanged:
           'No file of the JavaScript passes changed: a module they load is now one evaluation loads too, and is held by its key.',
+      },
+      {
+        version: '2,11,2,8,2 metakit/lowered@30 metakit/lowered-structured@4 9',
+        hash: 'fe9ce008ec767a5fe8af8c6db1a3a19113670d4593e89c5b7e44ba24c82f407b',
+        unchanged:
+          'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
       },
     ],
   },

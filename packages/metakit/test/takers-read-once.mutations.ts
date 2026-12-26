@@ -37,4 +37,16 @@ export default [
     '  return { arm, states',
     '  return { arm: command.arm, states',
   ),
+  once(
+    'a structured key: write the text of a second reading',
+    'keyRow.ts',
+    '  return admits(key) ? keyText(key) : undefined',
+    '  return admits(key) ? keyText(value) : undefined',
+  ),
+  once(
+    'a structured move: find the row by a second reading of the key',
+    'loweredStructured.ts',
+    '  const raw = ownKey(key)',
+    '  const raw = key',
+  ),
 ]

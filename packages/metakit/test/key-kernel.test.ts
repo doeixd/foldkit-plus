@@ -9,8 +9,10 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Arr } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import { keyedFromRows, rowKey as referenceRowKey } from '../src/keyedList.js'
 import { duplicateKey } from '../src/keyRow.js'
@@ -141,6 +143,31 @@ describe('a structured key: the compiled step writes the text Key.encode writes'
     ['a class instance', [new Point(1)]],
   ])('gives no text for %s, which no admitted key Schema gives', (_, value) => {
     expect(canonicalKey(value)).toBeUndefined()
+  })
+
+  it('gives no text for a key that holds itself', () => {
+    const list: Array<unknown> = ['a']
+    list.push(list)
+    const record: Record<string, unknown> = { a: 1 }
+    record['b'] = record
+    for (const key of [list, record]) expect(canonicalKey(key)).toBeUndefined()
+    const Rows = Arr.keyed(
+      Schema.Struct({ a: Text.wellFormed, b: Schema.Int }),
+      Key.by(each => [each.a, each.b]),
+    )
+    const held = Keyed.make(Rows, [{ a: 'a', b: 1 }])
+    // cast: what no caller with types can give
+    expect(Keyed.get(held, list as never)).toEqual(Option.none())
+    expect(Keyed.has(held, ['a', 1])).toBe(true)
+  })
+
+  it('writes the text of the reading it admitted, not of a later one', () => {
+    let reads = 0
+    const turning = new Proxy(['a', 1], {
+      get: (given, name) => (name === '0' && ++reads > 1 ? 'a\u0000' : Reflect.get(given, name)),
+    })
+    expect(canonicalKey(turning)).toBe('["a",1]')
+    expect(reads).toBe(1)
   })
 
   it('refuses two rows of one structured key by the kernel', () => {

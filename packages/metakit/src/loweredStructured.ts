@@ -1,6 +1,6 @@
 /** The printed step uses the key and operations of the table it was given. */
 import type { KeyedTable } from './keyedTable.js'
-import { selectorReader } from './keyRow.js'
+import { ownKey, selectorReader } from './keyRow.js'
 import { ABSENT, read, refusalOf } from './loweredBase.js'
 import { requireWhole, ill, pageEdit, Refusal } from './loweredRefusal.js'
 import { isTable, listAt, listRows, moveOrder, readerOf, termWrite } from './loweredTable.js'
@@ -69,9 +69,10 @@ export const rekeyed = (source: unknown, id: string, rows: unknown) =>
 export const move = (
   source: unknown,
   given: SelectorShape,
-  raw: unknown,
+  key: unknown,
   index: unknown,
 ): unknown => {
+  const raw = ownKey(key)
   if (raw !== null) {
     const badKey = setRefusal('arr.move', raw)
     if (badKey !== undefined) throw badKey
@@ -102,8 +103,8 @@ export const move = (
     throw ill('arr.move', 'an integer index', at)
   }
   if (input.reader !== undefined) {
-    const key = input.encode(raw)
-    if (key !== undefined) return input.reader.move(input.table, key, at)
+    const text = input.encode(raw)
+    if (text !== undefined) return input.reader.move(input.table, text, at)
   }
   const items = isTable(list) ? listRows(list)! : listOf(list)
   const select = selectorReader(shape, value => read(unwrapOption(value)))

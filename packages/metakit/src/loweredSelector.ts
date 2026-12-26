@@ -8,7 +8,7 @@ import {
   movedParts,
   tableOf,
 } from './keyedTable.js'
-import { keyText, sameSelector, selectorReader } from './keyRow.js'
+import { admittedText, sameSelector, selectorReader } from './keyRow.js'
 import { ill, isRefusal } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import type { SelectorShape as KeySelectorShape } from './keySelection.js'
@@ -40,8 +40,7 @@ export const isKeyData = (value: unknown): boolean => {
 }
 
 /** A structured key's text (`keyRow.keyText`, the reference's), or undefined for a value no admitted key Schema gives. */
-export const canonicalKey = (value: unknown): string | undefined =>
-  isKeyData(value) ? keyText(value) : undefined
+export const canonicalKey = (value: unknown): string | undefined => admittedText(value, isKeyData)
 
 /** Probe prior rows before holding their replacement. An invalid key has no predecessor. */
 export const probeKey = (shape: KeySelectorShape) => {

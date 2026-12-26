@@ -33,8 +33,8 @@ export default [
   edit(
     'the observed table writes a text for any object',
     'loweredSelector.ts',
-    '  isKeyData(value) ? keyText(value) : undefined',
-    '  keyText(value)',
+    'admittedText(value, isKeyData)',
+    'admittedText(value, () => true)',
   ),
   edit(
     'Machine.each words its duplicate refusal itself',
@@ -52,6 +52,12 @@ export default [
     'the kernel keeps two rows of one key',
     'keyRow.ts',
     '    if (found.has(key)) return duplicateKey(field, key)',
+    '',
+  ),
+  edit(
+    'the copy of a key follows one that holds itself for ever',
+    'keyRow.ts',
+    '  if (depth > DEEPEST) return undefined\n',
     '',
   ),
 ]

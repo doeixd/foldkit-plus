@@ -12,6 +12,7 @@
  */
 import {
   add,
+  append,
   asJson,
   asText,
   dataOf,
@@ -194,6 +195,45 @@ export const keyText = (value: unknown): string | undefined => {
   return `${out}}`
 }
 
+/** How deep a key may go: one that holds itself is no key, and its copy must end. */
+const DEEPEST = 64
+
+/**
+ * `value`, a key a caller gives, read once: its lists and its plain records
+ * made anew, so what is asked whether it is a key is what its text is
+ * written of. Any other object is no key, and is given back for its refusal.
+ */
+export const ownKey = (value: unknown, depth = 0): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  if (depth > DEEPEST) return undefined
+  if (isArray(value)) {
+    const out: Array<unknown> = []
+    const { length } = value
+    for (let at = 0; at < length; at++) append(out, ownKey(value[at], depth + 1))
+    return out
+  }
+  const proto: unknown = protoOf(value)
+  if (proto !== objectProto && proto !== null) return value
+  const names = ownNames(value)
+  const out: Record<string, unknown> = {}
+  for (let at = 0; at < names.length; at++)
+    put(
+      out,
+      names[at]!,
+      ownKey((value as Readonly<Record<string, unknown>>)[names[at]!], depth + 1),
+    )
+  return out
+}
+
+/** The text of a key `admits` takes, written of the reading it was asked of; undefined for any other. */
+export const admittedText = (
+  value: unknown,
+  admits: (key: unknown) => boolean,
+): string | undefined => {
+  const key = ownKey(value)
+  return admits(key) ? keyText(key) : undefined
+}
+
 /**
  * A structured key's step functions for `shape` over the row fields `names`:
  * `admits` asks the key's Schema whether it admits a key (Effect's encoder),
@@ -206,8 +246,7 @@ export const keyRowOf = (
   refuse: (key: unknown) => unknown,
 ): KeyRow => {
   const read = selectorReader(shape)
-  const encode = (value: unknown): string | undefined =>
-    admits(value) ? keyText(value) : undefined
+  const encode = (value: unknown): string | undefined => admittedText(value, admits)
   return {
     read,
     rowKey: row => {
