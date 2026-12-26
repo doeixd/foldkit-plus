@@ -524,6 +524,8 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
         if (term.op === 'and')
           return args.includes(false) ? false : args.includes(null) ? null : true
         if (term.op === 'or') return args.includes(true) ? true : args.includes(null) ? null : false
+        // As SQL answers it (`Eq.among`): nothing is in an empty list, null neither.
+        if (term.op === 'in' && right?.length === 0) return false
         if (left === null || right === null) return null
         switch (term.op) {
           case 'add':
