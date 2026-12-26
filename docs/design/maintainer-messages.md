@@ -1676,3 +1676,31 @@ how are the agents doing? there are many running? with many background tasks?
 So how is progress on W12 going?
 
 Use good judgment when determining the size of the pages and whether to adjust them
+
+## 2026-12-23 to 2026-12-26
+
+How long until this line of work will be completed are we close?
+
+what are the 7 steps?
+
+how can we speed up development?
+
+use good judgement to speed up development.
+
+can we just have a file queueing background work for a later agent to execute then record the results in its own file? so we can contniue programming? for now?
+
+step 1 is taking forever
+
+how could metakit better utilize concepts from abstract algebra? in a good way that will improve the project?
+
+ok improve the plan/design in those regards
+
+Can you be a coordinator and coordinate sub agents to do the tasks in parallel to move the project forward in different ways?
+
+The model that Codex uses has been known to cheat with a reward hack so just be on the lookout for that. Just FYI.
+
+Can you also have an agent do a double check and like some integration tests, maybe like a torture test of the SQL stuff, everything that interfaces with SQL. Yeah, just to double check there. That's an error prone spot, you know?
+
+How are we doing on the metakit plan?
+
+No branches. Don't worry about it. No one uses those packages. You free low risk space
