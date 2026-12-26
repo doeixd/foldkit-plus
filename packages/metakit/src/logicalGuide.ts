@@ -32,6 +32,21 @@ export interface GuideEntry {
   readonly elements?: ReadonlyArray<GuideRef>
   /** Every other element of a list, and each member of a set. */
   readonly each?: GuideRef
+  /**
+   * The rest is said by functions, so only where the guide was made
+   * (`placeGuide.ts`): no page is given one.
+   *
+   * What `owner` holds at `key`, in place of the fields above; undefined for a key it does not declare.
+   */
+  readonly child?: (owner: object, key: string) => GuideRef | undefined
+  /** The alternative a value is, or why it is none. */
+  readonly choose?: (value: object) => number | string | null
+  /** The record or list its converted parts make, or why they make none. */
+  readonly finish?: (made: object) => object | string
+  /** The Schema's node this reads: two entries of one node read alike, in whichever guide. */
+  readonly of?: object
+  /** Set where the place holds instances of a class, read as the record of its fields. */
+  readonly instance?: boolean
 }
 
 export type Guide = ReadonlyArray<GuideEntry>
@@ -78,6 +93,7 @@ export const childOf = (from: Guided, owner: object, key: string): Guided => {
   if (from.at === 'undecided') return from
   const entry = entryOf(from)
   if (entry === undefined) return at(from, null)
+  if (entry.child !== undefined) return at(from, entry.child(owner, key))
   if (isArray(owner)) {
     if (!matches(INDEX, key)) return at(from, null)
     const ref = entry.elements?.[+key]

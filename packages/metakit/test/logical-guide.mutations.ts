@@ -8,7 +8,7 @@ export default [
   edit(
     'a plain Some record is opened wherever a guide reaches',
     'logicalWalk',
-    'guide !== undefined && entryOf(guide)?.option !== undefined',
+    'asked?.option !== undefined',
     'guide !== undefined',
   ),
   edit(

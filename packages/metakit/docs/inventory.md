@@ -102,7 +102,10 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `pathRead.ts` | kernel |
 | `pathStore.ts` | kernel |
 | `placeEntails.ts` | kernel |
+| `placeGuide.ts` | kernel |
 | `placeIntersection.ts` | kernel |
+| `placeMake.ts` | kernel |
+| `placeReading.ts` | kernel |
 | `properties.ts` | kernel |
 | `readDeclared.ts` | kernel |
 | `readLiteral.ts` | kernel |

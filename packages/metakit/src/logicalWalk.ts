@@ -45,6 +45,8 @@ import { SAME_TEXT } from './termText.js'
 import { wellFormed } from './portable.js'
 import { isRelationSlot } from './relationSlots.js'
 
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+
 /** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
 const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
   descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
@@ -175,6 +177,7 @@ export const logicalReader = <R>(
     const what = list ? 'an array' : 'a record'
     const out: object = list ? [] : proto === null ? create(null) : {}
     const keys = layout?.keys ?? shape.ownKeys(value)
+    const entry = guide === undefined ? undefined : entryOf(guide)
     let changed = false
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
@@ -194,9 +197,17 @@ export const logicalReader = <R>(
       if (hasOwn(out, name)) {
         return unsupported(at, SAME_TEXT)
       }
+      const undeclared =
+        entry?.finish !== undefined &&
+        entry.child !== undefined &&
+        typeof key === 'string' &&
+        entry.child(value, key) === undefined
       const child =
-        guide !== undefined && typeof key === 'string' ? childOf(guide, value, key) : undefined
-      const next = read(descriptor.value, child)
+        guide !== undefined && typeof key === 'string' && !undeclared
+          ? childOf(guide, value, key)
+          : undefined
+      // A key the place does not declare is no part of the value: named for `finish`, and not read.
+      const next = undeclared ? null : read(descriptor.value, child)
       if (isRefusal(next)) return next
       if (name !== key || !same(next, descriptor.value)) changed = true
       put(out, name, next)
@@ -220,10 +231,17 @@ export const logicalReader = <R>(
     shape: OwnShape,
     guide: Guided | undefined,
   ): unknown => {
+    const asked = guide === undefined ? undefined : entryOf(guide)
+    if (guide !== undefined && asked?.choose !== undefined) {
+      const chosen = asked.choose(value)
+      return typeof chosen === 'string'
+        ? unsupported(at, chosen)
+        : objectOf(value, at, read, shape, { guide: guide.guide, at: chosen })
+    }
     // A plain Some record is data unless the page's guide says this place declares an Option.
     const plain = guide === undefined ? undefined : plainOption(value, shape)
     if (plain !== undefined && guide?.at === 'undecided') return unsupported(at, EITHER_OPTION)
-    const declared = guide !== undefined && entryOf(guide)?.option !== undefined
+    const declared = asked?.option !== undefined
     const option = effectOption(value, shape) ?? (declared ? plain : undefined)
     if (option !== undefined) {
       if (option.read === 'accessor') {
@@ -262,12 +280,19 @@ export const logicalReader = <R>(
       return hasOwnAccessor(value, shape) ? accessor(at) : value
     }
     // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).
-    if (isArray(value) ? proto === arrayProto : proto === objectProto || proto === null) {
+    if (
+      isArray(value)
+        ? proto === arrayProto
+        : proto === objectProto || proto === null || asked?.instance === true
+    ) {
       const variant =
         guide === undefined
           ? undefined
           : variantOf(guide, tag => heldBy(shape.descriptor(value, tag)))
-      return plainOf(variant, value, proto, at, read, shape)
+      const record = plainOf(variant, value, proto, at, read, shape)
+      if (asked?.finish === undefined || isRefusal(record) || !isObject(record)) return record
+      const made = asked.finish(record)
+      return typeof made === 'string' ? unsupported(at, made) : made
     }
     return unsupported(
       at,

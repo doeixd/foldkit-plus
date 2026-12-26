@@ -622,6 +622,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a predicate over terms that only SQL lowering asked is deleted from ops/integerTerm.ts; what an integer term is, and every answer of evaluation, stay as they were',
       },
+      {
+        version: '56',
+        hash: '8c02c62a84a942f0319fb999cde870fa79c74824fd9d96703664d3f33c7de624',
+        unchanged:
+          'the one walk to the logical domain takes a guide that says more; no reader gives it one, so no answer changes',
+      },
     ],
   },
   {

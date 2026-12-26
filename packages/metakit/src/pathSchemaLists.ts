@@ -83,3 +83,14 @@ export const setListOf = (ast: SchemaAST.AST): Option.Option<SetListInfo> => {
   const set = setInfoOf(ast)
   return set === undefined ? Option.none() : Option.some(set)
 }
+
+/** The type of position `index` of a list of `length`: those after a variable part are counted from its end. */
+export const positionOf = (
+  { elements, rest }: SchemaAST.Arrays,
+  length: number,
+  index: number,
+): Option.Option<SchemaAST.AST> => {
+  if (index < elements.length) return Option.some(elements[index]!)
+  const fromEnd = index - (length - (rest.length - 1))
+  return Option.fromUndefinedOr(rest[fromEnd >= 0 ? fromEnd + 1 : 0])
+}
