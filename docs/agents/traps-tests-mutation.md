@@ -4,6 +4,8 @@ Read before writing a mutation spec, running pnpm mutate, or judging a surviving
 
 - **A mutation killed for the wrong reason proves nothing; check which tests killed it and why (`--only`).**
   `Layer.buildWithScope(…, Scope.makeUnsafe())` in a file importing no `Scope` failed every test with a `ReferenceError` and read as a kill (add the import as a second edit of the same mutation). A test added between two runs was already failing, so the second run "killed" for free (confirm green first; `pnpm mutate` refuses a red baseline). A stack failing in `beforeAll` skips the tests, so the mutation reads "invalid", not killed: start the stack in a test of its own as well.
+- **A time limit is no kill.**
+  A test of 4 s on a limit of 5 s fails on a loaded machine whatever the mutation does. `pnpm mutate` runs such a mutation once more with one worker and a limit of 30 s, and says "timed out", which fails the run, where still nothing else failed. A mutation that makes the code never return says so: `endless: 'why'`. A runner of your own (a copy of the package under `.tsbuild`) must read the failure messages the same way.
 - **A loop that advances by its own side effect hangs a mutation run.**
   `dropUnmovedHead` walked `for (next = open.nextSibling; …; next = open.nextSibling) next.remove()`; deleting `next.remove()` spun forever past every test timeout (22 minutes of CPU). Collect what a loop visits first (`Array.from(root.childNodes)`), then act.
 - **Anchors rot: run `pnpm mutate:check` before committing, and format first.**

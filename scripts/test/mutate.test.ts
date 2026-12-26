@@ -2,7 +2,7 @@
 /**
  * `pnpm mutate` on a fixture: it refuses a spec it cannot apply before
  * running anything, refuses a red baseline, and sorts each mutation into
- * killed, survived, invalid or not applied, without touching the file.
+ * killed, survived, timed out, invalid or not applied, without touching the file.
  */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -285,6 +285,41 @@ test.concurrent('reaches a source a test reads from the disk, and edits it once'
   ])
   expect(output).toMatch(/adds one more: killed by the source read as text adds and 4 more/)
   expect(status).toBe(0)
+}, 300_000)
+
+/** The fixture's answer after `wait` milliseconds, past the five seconds Vitest gives a test. */
+const late = (name: string, wait: string, more: object = {}) => ({
+  name,
+  edits: [edit('WAIT = 1', `WAIT = ${wait}`, fixture('slow.ts'))],
+  tests: ['scripts/test/fixture/slow.test.ts'],
+  ...more,
+})
+
+test.concurrent('does not take a time limit for a kill: it runs again with a longer one', async () => {
+  const wrong = late('answers late, and no', '6_000')
+  const { status, output } = await mutate('late', [
+    late('answers late', '6_000'),
+    { ...wrong, edits: [...wrong.edits, edit("'yes'", "'no'", fixture('slow.ts'))] },
+  ])
+  expect(output).toMatch(/FAIL answers late: survived/)
+  expect(output).toMatch(/ok {3}answers late, and no: killed by answers yes/)
+  expect(status).toBe(1)
+}, 300_000)
+
+test.concurrent('fails a mutation only a time limit stops, unless it says the code never returns', async () => {
+  const { status, output } = await mutate('never', [
+    late('never answers', '60_000'),
+    late('never answers, as it says', '60_000', { endless: 'the answer does not come' }),
+  ])
+  expect(output).toMatch(/FAIL never answers: timed out/)
+  expect(output).toMatch(/ok {3}never answers, as it says: timed out as declared/)
+  expect(output).toMatch(/1 of 2 as expected/)
+  expect(status).toBe(1)
+}, 300_000)
+
+test.concurrent('reads the time limit of a hook as one', async () => {
+  const { output } = await mutate('hook', [late('never opens', '60_000')], { FIXTURE_HOOK: '1' })
+  expect(output).toMatch(/FAIL never opens: timed out/)
 }, 300_000)
 
 test.concurrent('sorts each mutation, and leaves the file as it was', async () => {

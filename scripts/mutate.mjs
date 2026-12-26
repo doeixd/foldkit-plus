@@ -3,7 +3,7 @@
  * mutation fail when it is applied. A spec is a module next to the tests
  * (`test/<area>.mutations.ts`) whose default export lists mutations:
  *
- *   { name, edits: [{ file, find, replace, all? }], tests: [paths], survives? }
+ *   { name, edits: [{ file, find, replace, all? }], tests: [paths], survives?, endless? }
  *
  * `file` is relative to the spec; `tests` are Vitest filters from the repo
  * root. Each `find` must occur exactly once in its file (every time with
@@ -12,13 +12,17 @@
  * first, and must pass. Each mutation is applied in memory by `mutation-plugin.mjs`, which
  * every test run loads, never to the file, so a crash leaves nothing mutated.
  *
- * A mutation is killed when a test fails with the same tests collected, or
- * when the run does not finish in ten times the clean run (at least two
- * minutes): Vitest cannot time out code that loops without yielding,
- * survived when every test passes, invalid when the run broke otherwise (a
- * module that no longer loads, a different collection), and not applied
- * when no module it edits was loaded. Anything but killed fails the run,
- * except a mutation that says why it survives (`survives: 'reason'`).
+ * A mutation is killed when a test fails with the same tests collected,
+ * survived when every test passes, timed out when nothing failed but a time
+ * limit, invalid when the run broke otherwise (a module that no longer loads,
+ * a different collection), and not applied when no module it edits was loaded.
+ * A time limit says as much of a loaded machine as of the mutation, so a run
+ * that failed by nothing else runs once more with one worker and a longer limit,
+ * and is judged by that. A run that does not finish in ten times the clean run
+ * (at least two minutes) is stopped, since Vitest cannot time out code that
+ * loops without yielding. Anything but killed fails the run, except a mutation
+ * that says why it survives (`survives: 'reason'`) or why the code it
+ * makes never returns (`endless: 'reason'`).
  * `--only <name>` runs one mutation; repeat the flag for several (one
  * Vitest start each, baselines shared; names contain commas, so no list). `--check` runs nothing: it checks every
  * spec's anchors, names and tests (or those of the specs named) and lists every
@@ -58,7 +62,7 @@ const load = async path => {
     return { mutations: [], problems: [`${path} exports no mutations`] }
   }
   const checked = mutations.map(mutation => {
-    const { name, edits, tests, survives } = mutation ?? {}
+    const { name, edits, tests, survives, endless } = mutation ?? {}
     const where = `${path}: ${typeof name === 'string' ? name : '(unnamed)'}`
     if (typeof name !== 'string' || name === '') problems.push(`${where}: a mutation needs a name`)
     if (
@@ -76,9 +80,13 @@ const load = async path => {
     if (survives !== undefined && (typeof survives !== 'string' || survives === '')) {
       problems.push(`${where}: say why it survives`)
     }
+    if (endless !== undefined && (typeof endless !== 'string' || endless === ''))
+      problems.push(`${where}: say why the code never returns`)
+    if (survives !== undefined && endless !== undefined)
+      problems.push(`${where}: it survives or it never returns, not both`)
     if (!Array.isArray(edits) || edits.length === 0) {
       problems.push(`${where}: no edits`)
-      return { name, edits: [], tests, survives }
+      return { name, edits: [], tests, survives, endless }
     }
     const applied = edits.flatMap(edit => {
       const { file, find, replace, all = false } = edit ?? {}
@@ -112,7 +120,7 @@ const load = async path => {
           problems.push(
             `${where}: the edited ${basename(target)} ${fault}, so its tests fail whatever they check`,
           )
-    return { name, edits: applied, tests, survives }
+    return { name, edits: applied, tests, survives, endless }
   })
   return { mutations: checked, problems }
 }
@@ -153,12 +161,17 @@ const projectsFor = tests => {
   return [...projects].flatMap(name => ['--project', name])
 }
 
+/** For a run whose only failures were time limits: none beside it, and six times Vitest's own limit for a test. */
+const PATIENT = ['--maxWorkers=1', '--testTimeout=30000', '--hookTimeout=30000']
+
+const isTimeLimit = message => /^(?:\w*Error: )?(?:Test|Hook) timed out in \d+ms/.test(message)
+
 /**
  * One Vitest run of `tests`, with the JSON report it wrote. Without the module
  * cache: Vitest 5 keeps transformed modules on disk, keyed without the edits,
  * so a run would reuse another's transform and never call the plugin.
  */
-const run = (tests, env, timeout) => {
+const run = (tests, env, timeout, flags = []) => {
   mkdirSync(work, { recursive: true })
   const report = join(work, 'report.json')
   rmSync(report, { force: true })
@@ -170,6 +183,7 @@ const run = (tests, env, timeout) => {
       'run',
       ...projectsFor(tests),
       ...tests,
+      ...flags,
       '--fsModuleCache=false',
       '--reporter=json',
       `--outputFile=${report}`,
@@ -185,11 +199,16 @@ const run = (tests, env, timeout) => {
     },
   )
   const json = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : undefined
-  const cases = json?.testResults.flatMap(suite => suite.assertionResults) ?? []
+  const suites = json?.testResults ?? []
+  const cases = suites.flatMap(suite => suite.assertionResults)
+  // A hook that fails is said of its file, and its tests as not run.
+  const messages = [
+    ...cases.flatMap(test => (test.status === 'failed' ? test.failureMessages : [])),
+    ...suites.flatMap(({ status, message }) => (status === 'failed' && message ? [message] : [])),
+  ]
   return {
-    // Vitest's own test timeout cannot interrupt a loop that never yields, so a
-    // mutation that makes the code under test loop forever is stopped here.
-    timedOut: result.error?.code === 'ETIMEDOUT',
+    stopped: result.error?.code === 'ETIMEDOUT',
+    byTimeOnly: messages.length > 0 && messages.every(isTimeLimit),
     duration: Date.now() - started,
     status: result.status,
     output: `${result.stdout}${result.stderr}`,
@@ -203,18 +222,20 @@ const sameSet = (a, b) => a.size === b.size && [...a].every(item => b.has(item))
 /** What a mutated run says of the mutation, against the run without it. */
 const outcomeOf = (edits, applied, result, baseline) => {
   if (applied.size < edits.length) return 'not applied'
-  // The code under test never returned: a test that waits for it can only fail.
-  if (result.timedOut) return 'killed'
+  if (result.stopped) return 'timed out'
   // A different collection is a module that broke, not a test that caught it.
   if (!sameSet(result.collected, baseline.collected)) return 'invalid'
+  if (result.byTimeOnly) return 'timed out'
   if (result.failed.length > 0) return 'killed'
   return result.status === 0 ? 'survived' : 'invalid'
 }
 
 /** Why the line says what it says: which test killed it, or why it may survive. */
-const reasonOf = ({ mutation, outcome, failed, timedOut }) => {
-  if (outcome === 'killed' && timedOut)
-    return 'by a timeout: the mutated code never returned, so the tests could not pass'
+const reasonOf = ({ mutation, outcome, failed }) => {
+  if (outcome === 'timed out')
+    return mutation.endless === undefined
+      ? 'and nothing else failed: say why the code never returns (`endless`), or test what it gives'
+      : `as declared: ${mutation.endless}`
   if (outcome === 'killed')
     return `by ${failed[0]}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}`
   if (outcome === 'survived' && mutation.survives !== undefined)
@@ -258,11 +279,13 @@ const mutations = everyMutation.filter(m => only.length === 0 || only.includes(m
 // A mutation killed by a test that was already red proves nothing.
 const baselines = new Map()
 for (const tests of new Set(mutations.map(m => JSON.stringify(m.tests)))) {
-  const baseline = run(JSON.parse(tests), {})
+  const once = run(JSON.parse(tests), {})
+  const flags = once.byTimeOnly ? PATIENT : []
+  const baseline = once.byTimeOnly ? run(JSON.parse(tests), {}, undefined, flags) : once
   if (baseline.status !== 0 || baseline.collected.size === 0) {
     fail(`the tests do not pass unmutated (${tests}):\n${baseline.output.slice(-2000)}`)
   }
-  baselines.set(tests, baseline)
+  baselines.set(tests, { ...baseline, flags })
 }
 
 const results = mutations.map(mutation => {
@@ -272,26 +295,32 @@ const results = mutations.map(mutation => {
   // Generous, so a loaded machine is not read as a hang: ten times the clean
   // run, and never under two minutes.
   const timeout = Math.max(120_000, baseline.duration * 10)
-  const result = run(
-    mutation.tests,
-    {
-      FOLDKIT_MUTATION: JSON.stringify(mutation.edits),
-      FOLDKIT_MUTATION_MARKER: marker,
-      NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${childHook}`.trim(),
-    },
-    timeout,
-  )
+  const env = {
+    FOLDKIT_MUTATION: JSON.stringify(mutation.edits),
+    FOLDKIT_MUTATION_MARKER: marker,
+    NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${childHook}`.trim(),
+  }
+  const once = run(mutation.tests, env, timeout, baseline.flags)
+  const result =
+    once.byTimeOnly && baseline.flags !== PATIENT
+      ? run(mutation.tests, env, timeout, PATIENT)
+      : once
   const applied = existsSync(marker)
     ? new Set(readFileSync(marker, 'utf8').split('\n').filter(Boolean))
     : new Set()
   const outcome = outcomeOf(mutation.edits, applied, result, baseline)
-  const expected = mutation.survives === undefined ? outcome === 'killed' : outcome === 'survived'
+  const declared =
+    mutation.survives !== undefined
+      ? 'survived'
+      : mutation.endless !== undefined
+        ? 'timed out'
+        : 'killed'
+  const expected = outcome === declared
   return {
     mutation,
     outcome,
     expected,
     failed: result.failed,
-    timedOut: result.timedOut,
     output: result.output,
   }
 })
