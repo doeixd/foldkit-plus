@@ -123,7 +123,9 @@ describe.each(Object.entries(ordered))(
     it('refuses a cursor that holds a value', async () => {
       const guess = 'k:' + JSON.stringify([7302, ''])
       const refused = await Effect.runPromise(Effect.flip(page(listed, ['cost'], guess)))
-      expect(refused.message).toBe('The query cursor is not one this server minted for this order')
+      expect(refused.message).toMatch(
+        /^The query cursor is not one this server minted for this order: send the cursor/,
+      )
     })
   },
 )

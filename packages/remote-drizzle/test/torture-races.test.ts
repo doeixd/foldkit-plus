@@ -10,8 +10,8 @@
  * seed. Most run on `support/liteD1.ts`, a few on Miniflare. On Postgres the
  * two run on connections of their own, at the server's mercy, in each of the two
  * ways the README gives to hold a link: a database that runs serializable, and
- * foreign keys at read committed. One of the two may fail there, with nothing
- * written. That runs where `FOLDKIT_LOCALE_PG` names a server, as CI does;
+ * foreign keys at read committed. Held by the keys, one of the two may fail with
+ * nothing written; the serializable writer runs the one that failed again. That runs where `FOLDKIT_LOCALE_PG` names a server, as CI does;
  * on PGlite, with one connection, the two meet only between their transactions.
  *
  * `SQL_TORTURE_SEED=<n|random> SQL_TORTURE_TIMES=<n>` runs other and more
@@ -32,7 +32,7 @@ import { Entity, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 import {
   Model,
@@ -152,6 +152,7 @@ const race = async (
       if (!pair.every(served.takes)) continue
       raced++
       const { both, layers, order } = sending(draw.next)
+      counts['sent'] = (counts['sent'] ?? 0) + pair.length
       const answers = await both(pair.map((sent, lane) => () => served.say(sent, layers[lane])))
       const left = await served.rows()
       const got = JSON.stringify([...answers.map(shortly), left])
@@ -256,9 +257,11 @@ describe('Postgres on one connection, where two writes meet only between their t
   it.each(holding)(
     'held by %s: two writes end as one order of them does',
     async holds => {
-      await racePostgres(
+      const db = drizzleLite({ client: pglite })
+      const begun = vi.spyOn(db, 'transaction')
+      const counts = await racePostgres(
         {
-          layer: databaseLayer(drizzleLite({ client: pglite })),
+          layer: databaseLayer(db),
           exec: async statements => {
             for (const each of statements) await pglite.exec(each)
           },
@@ -267,6 +270,9 @@ describe('Postgres on one connection, where two writes meet only between their t
         holds,
         DOMAINS / 6,
       )
+      // With none beside it a write is one transaction, so one more is a write run again.
+      expect(begun.mock.calls.length).toBeGreaterThan(0)
+      expect(begun.mock.calls.length).toBeLessThanOrEqual(counts['sent']!)
     },
     600_000,
   )
@@ -285,6 +291,7 @@ describe.skipIf(pg === undefined).each(holding)(
     it('two writes at once end as one order of them does', async () => {
       // The writer is told what holds a link, and does not ask: told wrongly, it leaves orphans.
       expect(await all('SHOW transaction_isolation')).toEqual([{ transaction_isolation: level }])
+      const begun = vi.spyOn(db, 'transaction')
       const counts = await racePostgres(
         {
           layer: databaseLayer(db),
@@ -296,8 +303,10 @@ describe.skipIf(pg === undefined).each(holding)(
         holds,
         DOMAINS,
       )
-      // Some pairs met: one of the two gave way.
-      expect(counts['one moved under the other, and wrote nothing'] ?? 0).toBeGreaterThan(0)
+      // Some pairs met: one of the two gave way, and a serializable writer ran it again.
+      const gaveWay = counts['one moved under the other, and wrote nothing'] ?? 0
+      const again = begun.mock.calls.length - counts['sent']!
+      expect(holds === 'serializable' ? again : gaveWay).toBeGreaterThan(0)
     }, 600_000)
   },
 )

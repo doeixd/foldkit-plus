@@ -1166,7 +1166,7 @@ export const query = <P = unknown, Input = unknown>(
           asks.ordersByDisclosed ||
           (ownOrder !== undefined && orderBy.some(({ key }) => !is(key, Column)))
         const unminted = RemoteServer.tell(
-          'The query cursor is not one this server minted for this order',
+          'The query cursor is not one this server minted for this order: send the cursor a page of it gave (`end.cursor`, or `start.cursor` to page back), not a row’s id',
         )
 
         if (shape.cursor !== undefined) {

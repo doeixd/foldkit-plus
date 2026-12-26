@@ -1013,8 +1013,9 @@ null, or a tagged date, bigint, or `Infinity`, `-Infinity` or `NaN`, which JSON
 would write as null) for each term of the order it pages. A page whose keys
 JSON cannot carry ends on a cursor naming its row's id (`k:{"id":...}`), and the
 next page reads that row's keys as they are then; one whose row is gone fails
-rather than restarting at page one. A bare id is refused: any text may be a
-row's id, that of another reader's cursor too. A relation's cursor is likewise
+rather than restarting at page one. Ask for the next page with the
+cursor the last one ended on, `after: page.end.cursor`. A bare id is refused:
+any text may be a row's id, that of another reader's cursor too. A relation's cursor is likewise
 the whole key of its last ref (`Comment:c1`), never the id alone.
 
 A key cursor carries those values to the client as they are stored. Ordering
@@ -2023,7 +2024,7 @@ The adapter tells a caller only about the request the caller itself sent, with
 | --- | --- |
 | a query window with `after` and `before`, or `first` and `last` | `A query window cannot combine after with before, or first with last` |
 | a query cursor whose row is gone, or hidden from the caller | `The query cursor no longer resolves to a row` |
-| a query cursor of another order, or one this server did not make | `The query cursor is not one this server minted for this order` |
+| a query cursor of another order, or one this server did not make | `The query cursor is not one this server minted for this order: send the cursor a page of it gave …` |
 | a relation window's cursor with more than one parent | `Relation "<field>" cursor needs a single parent` |
 | a relation window's cursor whose row is gone, hidden from the caller, or not in this parent's relation | `Relation "<field>" cursor no longer resolves` |
 | an operation id reused with a different mutation, keys, or input | `Operation "<id>" cannot be sent again with another mutation, keys or input…` |
