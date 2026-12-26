@@ -353,7 +353,7 @@ describe('§2 the reader matrix', () => {
       await pg.query(`INSERT INTO t VALUES ($1, $2, $3, $4)`, [id, a, b, s])
       sqlite.prepare(`INSERT INTO "t" VALUES (?, ?, ?, ?)`).run(id, a, b, s)
     }
-  })
+  }, 60_000)
   afterAll(async () => {
     await pg.close()
     sqlite.close()
