@@ -129,14 +129,21 @@ describe('A primitive operator', () => {
   })
 
   it('refuses text holding a NUL before the implementation sees it', () => {
-    const body = where(Expr.eq(joined(fields.code, `a${String.fromCharCode(0)}`), 'x'))
+    const nul = `a${String.fromCharCode(0)}`
     const seen: Array<string> = []
     const watched = Operators.implement(joined, (left, right) => {
-      seen.push(right)
+      seen.push(left)
       return `${left}${right}`
     })
-    expect(() => ids(body, Operators.memory(watched))).toThrow(
+    const operators = Operators.memory(watched)
+    // Stored, it is the operator's to refuse; written, it refuses the run.
+    const stored = [{ ...rows[0], code: nul }]
+    const body = where(Expr.eq(joined(fields.code, '!'), 'x'))
+    expect(() => evaluate(body, {}, stored, { operators })).toThrow(
       'acme.joined: text holding a NUL character',
+    )
+    expect(() => ids(where(Expr.eq(joined(fields.code, nul), 'x')), operators)).toThrow(
+      'a constant holds a NUL character',
     )
     expect(seen).toEqual([])
   })

@@ -138,11 +138,11 @@ const unsafeOperands = [
   ),
 ]
 
-const guardTests = ['packages/guard/test/step9Differential.test.ts']
+const refusalTests = ['packages/metakit-drizzle/test/sql-number-past-range.test.ts']
 
 const principals = [
   mutation(
-    guardTests,
+    refusalTests,
     'SQL binds a number past the safe range',
     '../src/sqlPieces.ts',
     'if (Math.abs(value) > Number.MAX_SAFE_INTEGER) {',
