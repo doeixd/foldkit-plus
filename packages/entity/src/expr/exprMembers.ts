@@ -15,7 +15,7 @@ export { contains } from './text.js'
 export { path, exists, is } from './relation.js'
 export { viewer, now } from '../context.js'
 export { show } from './show.js'
-export { givesUnportable } from './dependencies.js'
+export { givesUnportable, isUnportable } from './dependencies.js'
 
 /**
  * What these expressions need that an interpreter lacks, as `Query.unsupported`

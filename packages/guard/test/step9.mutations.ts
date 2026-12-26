@@ -27,9 +27,9 @@ export default [
   ),
   edit(
     'a principal’s infinite number is ordered',
-    condition,
-    '      ? !Number.isFinite(value)',
-    '      ? Number.isNaN(value)',
+    '../../entity/src/expr/dependencies.ts',
+    '? !Number.isFinite(value)',
+    '? Number.isNaN(value)',
   ),
   edit(
     'a refused or null rule holds',

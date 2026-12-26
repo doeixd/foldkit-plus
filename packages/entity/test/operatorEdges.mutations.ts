@@ -22,7 +22,12 @@ export default [
     "if (wanted !== 'other' && given !== 'other' && given !== 'null' && given !== wanted) {",
     "if (wanted !== 'other' && given !== 'other' && given !== 'null' && given !== wanted && given !== 'boolean' && wanted !== 'boolean') {",
   ),
-  edit('a constant holding a NUL is laid to each row', evaluate, 'givesUnportable(...read) ||', ''),
+  edit(
+    'a constant holding a NUL is laid to each row',
+    '../src/given.ts',
+    'if (givesUnportable(...walked))',
+    'if (false)',
+  ),
   edit(
     'one row is in order whatever its keys',
     '../src/rowOrder.ts',

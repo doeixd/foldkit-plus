@@ -37,9 +37,9 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '  checkTerms(terms, body.entity.name)\n  const read =',
+        find: '  checkTerms(terms, body.entity.name)\n  checkQuery(',
         replace:
-          "  checkTerms(terms, body.entity.name)\n  if (terms.some(term => Option.isSome(uncollatedText(term)))) throw new QueryEvaluateError('uncollated')\n  const read =",
+          "  checkTerms(terms, body.entity.name)\n  if (terms.some(term => Option.isSome(uncollatedText(term)))) throw new QueryEvaluateError('uncollated')\n  checkQuery(",
       },
       {
         file: evaluate,

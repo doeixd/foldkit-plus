@@ -22,7 +22,12 @@ import type { EntityIdentity } from './index.js'
 import { Node, Verdict } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
 import type { ExprContext } from './context.js'
-import { dependenciesOf, givesUnportable, type Operation } from './expr/dependencies.js'
+import {
+  dependenciesOf,
+  givesUnportable,
+  isUnportable,
+  type Operation,
+} from './expr/dependencies.js'
 import { exprOf, type AnyExpr, type Predicate } from './expr/operand.js'
 import type { OperatorDescriptor } from './expr/operator.js'
 import type { OrderTerm } from './expr/order.js'
@@ -253,11 +258,6 @@ export const judgeQuery = (
   options: Omit<JudgeOptions, 'input'> & { readonly serverOnly?: string | undefined } = {},
 ): Verdict.Verdict<never> => {
   checkGiven(body, body.where, input)
-  if (givenUnportable(body.where, dependencies(body).inputs, input)) {
-    throw new QueryEvaluateError(
-      `query "${body.entity.name}" was given text holding a NUL character, or NaN, which no two backends agree on`,
-    )
-  }
   // Every predicate is asked, as `evaluate` asks them: one may refuse its value.
   const verdicts = run(preparedOf(body, body.where), {
     row,
@@ -449,7 +449,6 @@ export const evaluateEach = (
   assertSupported(body, operators)
   const terms = orderFor(body, input)
   checkTerms(terms, body.entity.name)
-  const read = [...body.where, ...terms.map(term => term.expr)]
   checkQuery(body, terms, input)
   const scope = { input, operators, context }
   const keyed: Array<{ readonly row: Row; readonly keys: ReadonlyArray<unknown> }> = []
@@ -459,12 +458,7 @@ export const evaluateEach = (
       if (matches(body, row, input, { operators, context }))
         keyed.push({ row, keys: keysOf(row, terms, scope) })
     } catch (error) {
-      if (
-        !(error instanceof QueryEvaluateError) ||
-        error instanceof ContextMissingError ||
-        // An alternative of `Order.chosen` this input did not choose reads nothing.
-        givenUnportable(read, dependenciesOf(...read).inputs, input)
-      )
+      if (!(error instanceof QueryEvaluateError) || error instanceof ContextMissingError)
         throw error
       refused.push(row)
     }
@@ -481,24 +475,3 @@ export const evaluateEach = (
     refused,
   }
 }
-
-const NUL = String.fromCharCode(0)
-
-/**
- * Whether a constant of `read`, or a value of `input` that `inputs` name, is
- * one no two backends agree on (text holding a NUL, NaN), or a list holding
- * one: every row would refuse.
- */
-const givenUnportable = (
-  read: ReadonlyArray<AnyExpr | Predicate>,
-  inputs: ReadonlyArray<string>,
-  input: Row,
-): boolean =>
-  givesUnportable(...read) ||
-  inputs.some(key => {
-    const value = input[key]
-    const unportable = (each: unknown) =>
-      (typeof each === 'string' && each.includes(NUL)) ||
-      (typeof each === 'number' && Number.isNaN(each))
-    return Array.isArray(value) ? value.some(unportable) : unportable(value)
-  })

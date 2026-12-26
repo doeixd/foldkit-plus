@@ -665,6 +665,9 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-guard`, `foldkit-entity`: a rule that compares an integer field with a principal's number has the answer evaluation gives. **A guard now lets through rows it denied:** with a fraction beside an integer field (`rank >= 2.5`), or a number past ±(2^53 − 1), every row was denied by a single judge while a list read them. A sum past that range still holds for no row.
+  - An infinity given to a query, or written in one, is refused by `evaluate` and `Judge`, as NaN and text holding a NUL are. SQL already refused it. All three are refused before any row is read, so also over no rows.
+  - `Expr.isUnportable(value)` says whether a value is one of them.
 - `foldkit-remote-drizzle`: **a query's body reads a link as its reader does.** A `one` relation pointing at a row the target's `visible` hides reads `null`, but `Expr.isNull`, `Expr.isNotNull`, `Expr.eq` and `Expr.in` over it, in a body or inside an `Expr.exists`, asked the stored id, so a reader learned that the hidden row was there, and could test its id. Each now sees null. A link whose target has no `visible` compiles as before. An equality is also asked of the column, so an index on it still serves.
 - `foldkit-remote-drizzle`: **a page of a relation could lose rows after its first page.** Its cursor was placed by any parent that has the child, so in a relation ordered by its join table, a child of two parents took its place from the other one. It is now placed where the parent being read has it. A cursor naming a row of another parent, or one the relation's own `where` leaves out, "no longer resolves", as an unknown one does: before, it told a reader that some row it may not see points at that child.
 - `foldkit-remote-drizzle`: a delete that takes rows with it or clears links is judged once and lands whole.

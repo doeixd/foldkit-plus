@@ -36,8 +36,8 @@ export default [
   mutation(
     'Judge.query asks nothing',
     'evaluate.ts',
-    '  checkGiven(body, body.where, input)\n  if (givenUnportable(',
-    '  if (givenUnportable(',
+    '  checkGiven(body, body.where, input)\n  // Every predicate is asked',
+    '  // Every predicate is asked',
   ),
   mutation(
     'Judge.predicate asks nothing',

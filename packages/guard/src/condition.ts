@@ -14,6 +14,7 @@
  */
 import { Effect, Match, Option } from 'effect'
 import {
+  Expr,
   Held,
   Operators,
   Query,
@@ -27,7 +28,7 @@ import {
 } from 'foldkit-entity'
 import { envOf, foreignOf, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Bool, Node, Verdict } from '@doeixd/metakit'
-import { Facts, Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
+import { Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
   defaultDeny,
@@ -185,38 +186,10 @@ const nodeOf = (
 }
 
 /**
- * A value no two readers agree on: text holding a NUL, a number that is not
- * finite or is past ±(2^53−1) (exact in SQL, rounded in a double), or a list
- * holding one.
- */
-const unportable = (value: unknown): boolean =>
-  typeof value === 'string'
-    ? value.includes('\u0000')
-    : typeof value === 'number'
-      ? !Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER
-      : Array.isArray(value) && value.some(unportable)
-
-/**
- * `node` with each principal field it reads put in as a literal, and nothing
- * folded: partial evaluation stays off a page. Where SQL's folding would
- * drop the field (`isAdmin or rank >= level`, an admin asking) this refuses
- * what SQL would compile: memory is then the stricter reader.
- */
-const withInput = (node: Node.Node, input: Row): Node.Node =>
-  Node.substitutePaths(node, ([slice, key]) =>
-    slice === 'input' && key !== undefined && Object.hasOwn(input, key)
-      ? Option.some(Node.Lit({ value: input[key] }))
-      : Option.none(),
-  )
-
-/**
  * Whether a row guard of `condition` reads a principal's field holding a
- * value no two readers agree on. Metakit refuses NUL text and NaN and orders
- * ±Infinity; SQL refuses all three, and a guard kept for the statement is
- * never judged in memory. A fraction the guard compares with an integer
- * column is refused too, as SQL lowering refuses it (`Facts.fractionBesideInteger`)
- * over the guard with the principal's fields put in. Refused here, before any
- * guard, every reader denies.
+ * value no two readers agree on (`Expr.isUnportable`). SQL cannot compile a
+ * guard with it, and refuses the statement; memory never judges a guard kept
+ * for one. Asked here, before any guard, every reader denies.
  */
 const refusesInput = (condition: Condition, input: Row): boolean =>
   Match.valueTags(condition, {
@@ -224,10 +197,7 @@ const refusesInput = (condition: Condition, input: Row): boolean =>
     Never: () => false,
     Row: ({ guard }) =>
       Query.dependencies(guard.query).inputs.some(
-        key => Object.hasOwn(input, key) && unportable(input[key]),
-      ) ||
-      guard.query.where.some(predicate =>
-        Facts.fractionBesideInteger(withInput(predicate.node, input)),
+        key => Object.hasOwn(input, key) && Expr.isUnportable(input[key]),
       ),
     Inherit: () => false,
     And: ({ conditions }) => conditions.some(each => refusesInput(each, input)),

@@ -45,8 +45,8 @@ export default [
   edit(
     'evaluateEach refuses a missing context row by row',
     evaluate,
-    'error instanceof ContextMissingError ||',
-    'false ||',
+    'if (!(error instanceof QueryEvaluateError) || error instanceof ContextMissingError)',
+    'if (!(error instanceof QueryEvaluateError))',
   ),
   edit(
     'a predicate over the context is decided from the input alone',

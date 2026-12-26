@@ -37,9 +37,9 @@ export default [
     name: 'an input holding a NUL is set aside per row',
     edits: [
       {
-        file: '../src/evaluate.ts',
-        find: '        givenUnportable(read, dependenciesOf(...read).inputs, input)\n',
-        replace: '        false\n',
+        file: '../src/given.ts',
+        find: 'if (isUnportable(own(input, name)))',
+        replace: 'if (false)',
       },
     ],
     tests: ['packages/entity/test/evaluateEach.test.ts'],
@@ -48,9 +48,9 @@ export default [
     name: 'an input the body does not read is checked too',
     edits: [
       {
-        file: '../src/evaluate.ts',
-        find: 'dependenciesOf(...read).inputs, input)',
-        replace: 'Object.keys(input), input)',
+        file: '../src/given.ts',
+        find: 'if (isUnportable(own(input, name)))',
+        replace: 'if (isUnportable(Object.values(input)))',
       },
     ],
     tests: ['packages/entity/test/evaluateEach.test.ts'],
@@ -60,8 +60,8 @@ export default [
     edits: [
       {
         file: '../src/evaluate.ts',
-        find: 'dependenciesOf(...read).inputs, input)',
-        replace: 'Query.dependencies(body).inputs, input)',
+        find: '  checkTermsGiven(terms, input)',
+        replace: '  checkGiven(body.orderBy, body.orderBy, input)',
       },
     ],
     tests: ['packages/entity/test/evaluateEach.test.ts'],

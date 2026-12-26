@@ -6,9 +6,8 @@
  * (PGlite), and the page's hint (`Condition.judge`) wherever it decides. Each
  * guard is asked alone as a row's Read rule, and in the combinations a set
  * writes, of each asker over each row: nulls, text the case fold meets, an
- * integer sum, a principal whose id holds a NUL, one whose number is past
- * the safe range, and one whose fraction meets the integer rank (SQL lowering
- * refuses it, so every reader denies).
+ * integer sum, and principals whose id holds a NUL, or whose number is past the
+ * safe range, a fraction beside the integer rank, NaN or infinite.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -54,7 +53,7 @@ const { ownerId, title, rank, score } = Doc.fields
 const Principal = Schema.Struct({
   id: Schema.String,
   rank: Schema.Int,
-  level: Schema.Finite,
+  level: Schema.Number,
   names: Schema.Array(Schema.String),
 })
 type Principal = typeof Principal.Type
@@ -134,12 +133,18 @@ const askers: ReadonlyArray<{
     who: 'a NUL',
     principal: Option.some({ id: 'a\u0000', rank: 1, level: 1, names: ['a\u0000'] }),
   },
-  // Past the safe range: SQL compares it exactly, a double rounds it.
+  // Past the safe range.
   {
     who: 'cy, at level 2^60',
     principal: Option.some({ id: 'cy', rank: 0, level: 2 ** 60, names: [] }),
   },
-  // A fraction beside the integer rank: SQL lowering refuses it, so memory does.
+  { who: 'NaN', principal: Option.some({ id: 'cy', rank: 0, level: NaN, names: [] }) },
+  { who: 'infinite', principal: Option.some({ id: 'cy', rank: 0, level: Infinity, names: [] }) },
+  {
+    who: 'minus infinite',
+    principal: Option.some({ id: 'cy', rank: 0, level: -Infinity, names: [] }),
+  },
+  // Beside the integer rank.
   {
     who: 'ada, at level 2.5',
     principal: Option.some({ id: 'ada', rank: 3, level: 2.5, names: [] }),
@@ -258,23 +263,22 @@ describe('the page’s hint, wherever it decides, is the server’s judge in mem
       expect(decided).toEqual({ id: decided.id, allowed: allowed.has(decided.id) })
   })
 
-  it('a principal field past the safe range, or a fraction beside an integer column, denies every row', () => {
-    const asked = (name: string, who: string) =>
-      grid.find(each => each.name === name && each.who === who)!
-    for (const [name, who] of [
-      ['capped', 'cy, at level 2^60'],
-      ['lifted', 'cy, at level 2^60'],
-      ['leveled', 'ada, at level 2.5'],
-    ] as const) {
-      const { Ruled, principal } = asked(name, who)
-      expect(inMemory(Ruled, principal), `${name} by ${who}`).toEqual([])
-    }
-    // The same guards over a field within range read rows: the denial is the value's.
-    expect(inMemory(asked('leveled', 'ada').Ruled, asked('leveled', 'ada').principal)).not.toEqual(
-      [],
-    )
-    expect(inMemory(asked('lifted', 'bo').Ruled, asked('lifted', 'bo').principal)).not.toEqual([])
-    expect(inMemory(asked('capped', 'bo').Ruled, asked('capped', 'bo').principal)).not.toEqual([])
+  // What evaluation says, row by row: ranks 3, 7, 0, 2^52 and -4.
+  it.each([
+    ['capped', 'cy, at level 2^60', ['d1', 'd2', 'd3', 'd4', 'd5']],
+    ['leveled', 'cy, at level 2^60', []],
+    // The sum itself is past what a number holds exactly, so no row has one.
+    ['lifted', 'cy, at level 2^60', []],
+    ['leveled', 'ada, at level 2.5', ['d1', 'd2', 'd4']],
+    ['capped', 'ada, at level 2.5', ['d3', 'd5']],
+    ['lifted', 'ada, at level 2.5', ['d1', 'd2', 'd3', 'd4']],
+    // No database holds these, so every reader denies.
+    ['leveled', 'NaN', []],
+    ['capped', 'infinite', []],
+    ['leveled', 'minus infinite', []],
+  ])('$0, asked by $1, reads $2', (name, who, read) => {
+    const { Ruled, principal } = grid.find(each => each.name === name && each.who === who)!
+    expect(inMemory(Ruled, principal)).toEqual(read)
   })
 
   it('decides some of them, so the comparison is not empty', () => {

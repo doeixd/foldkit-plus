@@ -6,7 +6,7 @@
  * SQL, refuses it here instead, in the same words.
  */
 import { Option, Schema, type SchemaAST } from 'effect'
-import { inputForms, type Walked } from './expr/dependencies.js'
+import { givesUnportable, inputForms, isUnportable, type Walked } from './expr/dependencies.js'
 import { formOf } from './expr/kind.js'
 import type { OrderTerm } from './expr/order.js'
 import { QueryEvaluateError } from './queryErrors.js'
@@ -45,7 +45,16 @@ export const misgiven = (key: string, ast: SchemaAST.AST, value: unknown): Optio
 /** The inputs of a declaration, found once: `key` is it, frozen. */
 const formsByKey = new WeakMap<object, ReadonlyMap<string, ReadonlyArray<SchemaAST.AST>>>()
 
-/** Refuses a run of `walked` given an input it cannot read. Asked once per run, never per row. */
+const refuseUnportable = (what: string): never => {
+  throw new QueryEvaluateError(
+    `${what} holds a NUL character, NaN or an infinity, which no two backends agree on`,
+  )
+}
+
+/**
+ * Refuses a run of `walked` given an input it cannot read, or holding, given or
+ * written, a value no two backends agree on. Asked once per run, never per row.
+ */
 export const checkGiven = (
   key: object,
   walked: ReadonlyArray<Walked>,
@@ -53,10 +62,12 @@ export const checkGiven = (
 ): void => {
   let forms = formsByKey.get(key)
   if (forms === undefined) {
+    if (givesUnportable(...walked)) refuseUnportable('a constant')
     forms = inputForms(...walked)
     formsByKey.set(key, forms)
   }
   for (const [name, asts] of forms) {
+    if (isUnportable(own(input, name))) refuseUnportable(`input "${name}"`)
     for (const ast of asts) {
       const reason = misgiven(name, ast, own(input, name))
       if (Option.isSome(reason)) throw new QueryEvaluateError(reason.value)

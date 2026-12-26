@@ -346,6 +346,81 @@ export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies =
   }
 }
 
+/**
+ * A member a query's answer tells of, whether or not the query shows it: the
+ * order of the rows compares it, and which rows are there says how it answers
+ * the filter.
+ */
+export interface AskedMember {
+  /** The Entity whose member it is, by name. */
+  readonly entity: string
+  readonly key: string
+  readonly owner: { readonly name: string; readonly token: symbol }
+  readonly by: 'Filter' | 'Order'
+  /** Whether it lies on a row the query reaches (a path, an exists), not on one it lists. */
+  readonly reached: boolean
+  /** Whether a filter compares it with what the asker sends: asked often enough, it tells the value. */
+  readonly chosen: boolean
+}
+
+type Read = Pick<FieldDependency, 'key' | 'owner'>
+
+/**
+ * Each member read on the way to, and on, a row reached: every relation a
+ * path or an exists follows, the field a path ends at, an exists' pointing
+ * relation and its filter.
+ */
+const readsOf = (reached: Reach): ReadonlyArray<Read> =>
+  Match.valueTags(reached, {
+    Path: ({ via, field }) => [...via, field],
+    ViewerPath: ({ via, field }) => [...via, field],
+    Exists: ({ via, relation, where }) => [
+      ...via,
+      relation,
+      ...Option.match(where, {
+        onNone: () => [],
+        onSome: body => {
+          const read = dependenciesOf(body)
+          return [...read.fields, ...read.reaches.flatMap(readsOf)]
+        },
+      }),
+    ],
+  })
+
+/** The parts that must each hold: a chain of `and` is its operands. */
+const conjuncts = (node: Node.Node): ReadonlyArray<Node.Node> =>
+  Node.$is('Call')(node) && node.op === Bool.andOp ? node.args.flatMap(conjuncts) : [node]
+
+/**
+ * Every member the answer to a query with these filters and this order tells
+ * of. An id is left out: a row's own is what the answer lists. The one reading
+ * of it: a server's refusal, a policy's check at startup and a cache's.
+ */
+export const askedMembers = (
+  where: ReadonlyArray<Predicate>,
+  orderBy: ReadonlyArray<Ordering>,
+): ReadonlyArray<AskedMember> => {
+  const told = (walked: Walked, by: AskedMember['by']): ReadonlyArray<AskedMember> => {
+    const { fields, reaches, inputs } = dependenciesOf(walked)
+    const chosen = by === 'Filter' && inputs.length > 0
+    const asked =
+      (reached: boolean) =>
+      ({ key, owner }: Read) => ({
+        entity: owner.name,
+        key,
+        owner,
+        by,
+        reached,
+        chosen,
+      })
+    return [...fields.map(asked(false)), ...reaches.flatMap(readsOf).map(asked(true))]
+  }
+  return [
+    ...where.flatMap(each => conjuncts(each.node)).flatMap(node => told(exprOf(node), 'Filter')),
+    ...orderBy.flatMap(each => told(each, 'Order')),
+  ].filter(({ key }) => key !== 'id')
+}
+
 /** Every field, field after a write, and input these nodes read, as keys to compare. */
 export const readKeys = (nodes: ReadonlyArray<Node.Node>): ReadonlySet<string> => {
   const read = dependenciesOf(...nodes.map(node => exprOf(node)))
@@ -463,22 +538,28 @@ export const missingFrom = (
   read.filter(operator => Option.isNone(operator.definedAs) && !operators.has(operator)).map(name)
 
 /**
- * Whether a constant written in these expressions is one no two backends
- * agree on, text holding a NUL or NaN, or a list holding one: SQL refuses
- * such a parameter wherever it compiles, so a reader refuses the run, not one
- * row.
+ * Whether `value` is one no two backends agree on: text holding a NUL, a
+ * number that is not finite, or a list holding one. SQL refuses each wherever
+ * it compiles, so every reader refuses it, asked as one: a constant, an
+ * input, a field of a guard's principal.
+ */
+export const isUnportable = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? value.includes(String.fromCharCode(0))
+    : typeof value === 'number'
+      ? !Number.isFinite(value)
+      : Array.isArray(value) && value.some(isUnportable)
+
+/**
+ * Whether a constant written in these expressions is unportable
+ * (`isUnportable`): a reader then refuses the run, not one row.
  */
 export const givesUnportable = (...walked: ReadonlyArray<Walked>): boolean => {
   const seen = new Set<Node.Node>()
-  const nul = (value: unknown) =>
-    (typeof value === 'string' && value.includes(String.fromCharCode(0))) ||
-    (typeof value === 'number' && Number.isNaN(value))
   const visit = (node: Node.Node): boolean => {
     if (seen.has(node)) return false
     seen.add(node)
-    if (Node.$is('Lit')(node)) {
-      return Array.isArray(node.value) ? node.value.some(nul) : nul(node.value)
-    }
+    if (Node.$is('Lit')(node)) return isUnportable(node.value)
     return childrenOf(node).some(visit)
   }
   return walked.some(each => nodesOf(each).some(visit))
