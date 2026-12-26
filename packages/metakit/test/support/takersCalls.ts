@@ -13,7 +13,8 @@ import { Id } from '../../src/domain.js'
 import * as Fn from '../../src/fn.js'
 import * as Graph from '../../src/graph.js'
 import * as History from '../../src/history.js'
-import { Arr, Bool, Eq, Expr, Num, Opt, Path, Rec, Transition } from '../../src/index.js'
+import { Segment } from '../../src/storedPath.js'
+import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Rec, Transition } from '../../src/index.js'
 import * as Journal from '../../src/journal.js'
 import * as Visible from '../../src/journalVisible.js'
 import * as Key from '../../src/key.js'
@@ -234,6 +235,38 @@ export const calls: Readonly<Record<string, Call>> = {
     return [one.result, one.recording.entries]
   },
   '/history#recording': lie => History.recording(machine, lie(state())),
+  '/journal#install': lie =>
+    inJournal(
+      Journal.install(
+        stream,
+        machine,
+        Journal.authority('takers'),
+        lie([{ kind: 'path', path: ['row'], value: row() }]),
+      ),
+    ),
+  '/kept#deltasFromObserved': lie =>
+    Kept.deltasFromObserved(
+      ['rows'],
+      Keyed.make(Rows, rows()),
+      Keyed.make(Rows, [{ id: 'a', n: 5 }]),
+      lie([
+        { kind: 'keyed-remove', path: ['rows'], key: { field: 'id', value: 'b' } },
+        {
+          kind: 'keyed-field',
+          path: ['rows'],
+          key: { field: 'id', value: 'a' },
+          field: 'n',
+          value: 5,
+        },
+      ]),
+    ),
+  '/#Node.Lit': lie => Node.Lit(lie({ value: row() })),
+  '/#Path.formatPlace': lie =>
+    Path.formatPlace(lie([Segment.Field({ name: 'a' }), Segment.Index({ index: 1 })])),
+  '/history#segmentsToWire': lie =>
+    History.segmentsToWire(lie([Segment.Field({ name: 'a' }), Segment.Index({ index: 1 })])),
+  '/history#stopWirePlaceAtRedacted': lie =>
+    History.stopWirePlaceAtRedacted(State.ast, lie([{ _tag: 'Field', name: 'row' }])),
   '/journal#append': lie =>
     inJournal(Journal.append(stream, machine, lie({ _tag: 'Set', input: input() }))),
   '/journal#appendRaw': lie =>

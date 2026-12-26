@@ -27,9 +27,14 @@ export interface Taker {
   readonly calls: ReadonlyArray<ReadonlyArray<Param>>
 }
 
-export const valueTakers = (): ReadonlyArray<Taker> => {
-  const program = publishedProgram()
-  const checker = program.getTypeChecker()
+/** Whether a member is declared in `src`. */
+export const inSrc = (symbol: ts.Symbol): boolean =>
+  symbol.declarations?.some(at =>
+    at.getSourceFile().fileName.replace(/\\/g, '/').startsWith(srcDirectory),
+  ) === true
+
+/** What the parameters of a signature are, as `checker` types them. */
+export const paramsReader = (checker: ts.TypeChecker) => {
   const { TypeFlags } = ts
   type Kind = Pick<Param, 'kind' | 'type'>
   const text = (type: ts.Type, at: ts.Node): string =>
@@ -54,7 +59,8 @@ export const valueTakers = (): ReadonlyArray<Taker> => {
     }
     if (type.flags & (TypeFlags.IndexedAccess | TypeFlags.Conditional)) return value(text(type, at))
     const alias = type.aliasSymbol?.name
-    if (alias === 'PartialEnv' || alias === 'NoInfer') return value(alias)
+    if (alias !== undefined && ['PartialEnv', 'PartialDispatch', 'NoInfer'].includes(alias))
+      return value(alias)
     if (
       type.flags &
       (TypeFlags.StringLike |
@@ -87,8 +93,11 @@ export const valueTakers = (): ReadonlyArray<Taker> => {
   const isData = (type: ts.Type, at: ts.Node, depth = 0): boolean => {
     const members = checker.getPropertiesOfType(type)
     if (depth > 2 || members.length === 0 || type.getCallSignatures().length > 0) return false
+    const inPlace = depth === 0 && type.aliasSymbol === undefined && type.symbol?.name === '__type'
     const kinds = members.map(each => {
-      const held = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(each, at))
+      const own = checker.getTypeOfSymbolAtLocation(each, at)
+      // `unknown` without null is `{}`, no value: a node of ours holds such parts. In a type written in place it is the caller's.
+      const held = inPlace && own.flags & TypeFlags.Unknown ? own : checker.getNonNullableType(own)
       const { kind } = kindOf(held, at, DEEPEST)
       return kind === 'ours' && isData(held, at, depth + 1) ? 'value' : kind
     })
@@ -97,6 +106,23 @@ export const valueTakers = (): ReadonlyArray<Taker> => {
     )
   }
 
+  return (signature: ts.Signature, declared: ts.Node): ReadonlyArray<Param> =>
+    signature.parameters.map((parameter): Param => {
+      const at = parameter.valueDeclaration
+      const own = at !== undefined && ts.isParameter(at) ? at : undefined
+      return {
+        name: parameter.name,
+        ...kindOf(checker.getTypeOfSymbolAtLocation(parameter, declared), declared),
+        optional: own?.questionToken !== undefined || own?.initializer !== undefined,
+        rest: own?.dotDotDotToken !== undefined,
+      }
+    })
+}
+
+export const valueTakers = (): ReadonlyArray<Taker> => {
+  const program = publishedProgram()
+  const checker = program.getTypeChecker()
+  const paramsOf = paramsReader(checker)
   const met = new Set<ts.Symbol>()
   const takers: Array<Taker> = []
   const visit = (named: ts.Symbol, entry: string, path: ReadonlyArray<string>): void => {
@@ -121,24 +147,8 @@ export const valueTakers = (): ReadonlyArray<Taker> => {
       ts.isObjectLiteralExpression(ts.skipPartiallyEmittedExpressions(declared.initializer))
     )
       for (const each of checker.getPropertiesOfType(type))
-        if (
-          each.declarations?.some(at =>
-            at.getSourceFile().fileName.replace(/\\/g, '/').startsWith(srcDirectory),
-          ) === true
-        )
-          visit(each, entry, [...path, each.name])
-    const calls = signatures.map(signature =>
-      signature.parameters.map((parameter): Param => {
-        const at = parameter.valueDeclaration
-        const own = at !== undefined && ts.isParameter(at) ? at : undefined
-        return {
-          name: parameter.name,
-          ...kindOf(checker.getTypeOfSymbolAtLocation(parameter, declared), declared),
-          optional: own?.questionToken !== undefined || own?.initializer !== undefined,
-          rest: own?.dotDotDotToken !== undefined,
-        }
-      }),
-    )
+        if (inSrc(each)) visit(each, entry, [...path, each.name])
+    const calls = signatures.map(signature => paramsOf(signature, declared))
     if (calls.some(call => call.some(each => each.kind === 'value')))
       takers.push({ name: `${entry}#${path.join('.')}`, entry, path, calls })
   }

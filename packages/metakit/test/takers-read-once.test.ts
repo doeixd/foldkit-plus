@@ -7,12 +7,13 @@
  * The functions are the ones the checker finds a caller's value in the
  * parameters of (`valueTakers`), so a new export is asked with no edit here.
  * One no call reads a value of is in `UNREACHED` with why, compared exactly: a
- * new export no call reaches fails, and the list may only shrink. A method of a value a
- * function gives back (`intent(...).can`) is no export and is not asked.
+ * new export no call reaches fails, and the list may only shrink. The functions a
+ * function gives back (`intent(...).can`) are asked by `methods-read-once.test.ts`.
  */
-import { tried, type Call, type Tried } from './support/lyingValue.js'
+import { tried } from './support/lyingValue.js'
 import { describe, expect, it } from 'vitest'
 import { calls, drawn, loaded } from './support/takersCalls.js'
+import { readOnceFindings } from './support/readOnce.js'
 import { UNREACHED } from './support/takersUnreached.js'
 import { valueTakers } from './support/valueTakers.js'
 
@@ -34,71 +35,38 @@ const READS_TWICE: Readonly<Record<string, string>> = {
   '/lowered#equals': 'as `among`',
   '/lowered#is': 'as `among`',
   '/lowered#isIn': 'as `among`',
+  '/history#segmentsToWire': 'given a place a step of MetaKit’s wrote, whose list is its own',
+  '/history#stopWirePlaceAtRedacted': 'given the place `segmentsToWire` wrote',
 }
 
 const takers = valueTakers()
 
-const summed = async (tries: ReadonlyArray<Call>): Promise<Tried> => {
-  let read = false
-  let unread = false
-  let twice: string | undefined
-  for (const call of tries) {
-    const one = await tried(call)
-    read ||= one.read
-    unread ||= one.unread
-    twice ??= one.twice
-  }
-  return { read, unread, twice }
-}
-
 describe('a published function that takes a value', () => {
   it('says of one that answers otherwise what it says of one that holds still', async () => {
-    const unreached: Array<string> = []
-    const answered = new Set<string>()
-    const twice: Record<string, string> = {}
-    for (const taker of takers) {
+    const tries = async (name: string) => {
+      const taker = takers.find(each => each.name === name)
+      if (taker === undefined) return []
       const run = await loaded(taker)
-      const own = calls[taker.name]
-      const found = await summed([
+      const own = calls[name]
+      return [
         ...(own === undefined ? [] : [own]),
         ...taker.calls.flatMap(params => drawn(run, params)),
-      ])
-      if (!found.read) unreached.push(taker.name)
-      if (found.unread) answered.add(taker.name)
-      if (found.twice !== undefined) twice[taker.name] = found.twice
+      ]
     }
-    expect([
-      ...Object.entries(twice)
-        .filter(([name]) => !Object.hasOwn(READS_TWICE, name))
-        .map(
-          ([name, places]) =>
-            `${name} answers by a second reading. Take the value once where it enters; only where the second reading decides nothing, add a row to READS_TWICE in test/takers-read-once.test.ts that says why. Read twice: ${places}`,
-        ),
-      ...Object.keys(READS_TWICE)
-        .filter(name => !Object.hasOwn(twice, name))
-        .map(
-          name =>
-            `${name} is not seen to read twice: delete its row of READS_TWICE in test/takers-read-once.test.ts`,
-        ),
-      ...unreached
-        .filter(name => !Object.hasOwn(UNREACHED, name))
-        .map(
-          name =>
-            `${name} takes a value and no call reads one and answers. Add a call to \`calls\` in test/support/takersCalls.ts, "'${name}': lie => …"; where it takes no data of a caller's, add the line "'${name}': '<why>'," to test/support/takersUnreached.ts, which says what each why means`,
-        ),
-      ...Object.keys(UNREACHED)
-        .filter(name => !unreached.includes(name))
-        .map(
-          name =>
-            `${name} is reached, or is no published taker of a value: delete its line of test/support/takersUnreached.ts`,
-        ),
-      ...Object.entries(UNREACHED)
-        .filter(([name, why]) => why === 'tells' && !answered.has(name))
-        .map(
-          ([name]) =>
-            `${name} is said to answer and read nothing of its value, and no call shows it: add one to \`calls\` in test/support/takersCalls.ts, or say another why in test/support/takersUnreached.ts`,
-        ),
-    ]).toEqual([])
+    const files = {
+      test: 'test/takers-read-once.test.ts',
+      calls: 'test/support/takersCalls.ts',
+      unreached: 'test/support/takersUnreached.ts',
+    }
+    expect(
+      await readOnceFindings({
+        names: takers.map(each => each.name),
+        tries,
+        readsTwice: READS_TWICE,
+        unreached: UNREACHED,
+        files,
+      }),
+    ).toEqual([])
   }, 180_000)
 
   it('is what each call here is of', () => {
