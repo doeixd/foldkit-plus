@@ -89,10 +89,13 @@ export const publishedTakers = ({
   const isNamed = (symbol: ts.Symbol | undefined): boolean =>
     symbol !== undefined && types.includes(symbol.name) && symbol.declarations?.some(inSrc) === true
 
-  /** Whether `type` is one of them or holds one. */
-  const holds = (type: ts.Type, seen: Set<ts.Type>, depth: number): boolean => {
-    if (seen.has(type) || depth > DEEPEST) return false
-    seen.add(type)
+  /**
+   * Whether `type` is one of them or holds one. `seen` has how far in each type
+   * was met: one met again nearer is followed again, since more of it is within reach.
+   */
+  const holds = (type: ts.Type, seen: Map<ts.Type, number>, depth: number): boolean => {
+    if ((seen.get(type) ?? Infinity) <= depth || depth > DEEPEST) return false
+    seen.set(type, depth)
     const within = (other: ts.Type | undefined, further = 1): boolean =>
       other !== undefined && holds(other, seen, depth + further)
     if (isNamed(type.aliasSymbol) || isNamed(type.getSymbol()) || admits(type)) return true
@@ -128,9 +131,10 @@ export const publishedTakers = ({
     type.getCallSignatures().some(call =>
       call.getParameters().some(each => {
         const given = checker.getTypeOfSymbolAtLocation(each, at)
-        return [given, ...given.getCallSignatures().map(loader => loader.getReturnType())].some(
-          one => holds(one, new Set(), 0),
-        )
+        // A parameter typed `F & Checked<F>` takes an `F`.
+        const parts = given.isIntersection() ? given.types : []
+        const loaded = given.getCallSignatures().map(loader => loader.getReturnType())
+        return [given, ...parts, ...loaded].some(one => holds(one, new Map(), 0))
       }),
     )
 

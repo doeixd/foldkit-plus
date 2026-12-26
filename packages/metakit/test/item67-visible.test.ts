@@ -1,8 +1,8 @@
 /**
  * W12 item 67 phase 0, Visible's derived values: the reproductions of the
  * issues where a derived value disagrees with fresh evaluation of its
- * expression over the visible state (phase 6). Each still disagrees and is
- * held by `stillDisagrees` or `stillBroken`.
+ * expression over the visible state (phase 6). One that still disagrees is held
+ * by `stillDisagrees` or `stillBroken`; one that is repaired asserts the law.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -91,11 +91,7 @@ describe("W12 item 67: Visible's derived values are fresh evaluation maintained"
     )
     expect(v.state.n).toBe(2)
     input.n = 7
-    stillBroken(
-      810,
-      'replay on rebase gives the accepted intent',
-      Visible.rebase(v, base, 1).state.n === 2,
-    )
+    expect(Visible.rebase(v, base, 1).state.n).toBe(2)
   })
 
   it('#811: a supplied plan made for another expression is not reused for this one', () => {
