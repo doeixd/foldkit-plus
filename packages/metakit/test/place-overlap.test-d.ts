@@ -30,6 +30,27 @@ it('a key no field names may be undefined', () => {
   void $.other?.node
 })
 
+it('a key of a pattern has the value of its own signature, and may be undefined', () => {
+  const Pattern = Schema.Record(Schema.TemplateLiteral(['x-', Schema.String]), Schema.Literal(5))
+  const Only = Schema.StructWithRest(Schema.Struct({ id: Schema.Int }), [Pattern])
+  const Beside = Schema.StructWithRest(Schema.Struct({ id: Schema.Int }), [
+    Pattern,
+    Schema.Record(Schema.String, Schema.Unknown),
+  ])
+  const only = Path.forSchema(Only)
+  const beside = Path.forSchema(Beside)
+  const [alone, both] = [only['x-a'], beside['x-a']] as const
+  expectTypeOf<undefined>().toExtend<typeof alone>()
+  expectTypeOf<undefined>().toExtend<typeof both>()
+  expectTypeOf(alone!).toExtend<Path.Path<typeof Only.Type, 5>>()
+  expectTypeOf(both!).toExtend<Path.Path<typeof Beside.Type, 5>>()
+  expectTypeOf(Path.at(only, 'x-a')).toExtend<Path.Path<typeof Only.Type, 5>>()
+  expectTypeOf(Path.at(beside, 'x-a')).toExtend<Path.Path<typeof Beside.Type, 5>>()
+  expectTypeOf(beside.id).toExtend<Path.Path<typeof Beside.Type, number>>()
+  // @ts-expect-error neither a field nor a key of the pattern
+  void only.other
+})
+
 it('a write takes the field`s own values', () => {
   Transition.make({
     state: State,

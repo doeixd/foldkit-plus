@@ -509,6 +509,12 @@ describe('a column of another shape', () => {
     ]).toEqual(Array.from({ length: 8 }, () => 'c'))
   })
 
+  const SESSIONS = [
+    "SET DateStyle = 'ISO, MDY'; SET TimeZone = 'UTC'",
+    "SET DateStyle = 'SQL, DMY'; SET TimeZone = 'America/New_York'",
+    "SET DateStyle = 'German'; SET TimeZone = 'Asia/Kathmandu'; SET IntervalStyle = 'iso_8601'",
+  ]
+
   it('reads a date and a time as one text in every session, the one a driver gives in ISO', async () => {
     const texts = {
       d: Schema.String,
@@ -539,11 +545,7 @@ describe('a column of another shape', () => {
     await client.exec("SET DateStyle = 'ISO, MDY'")
     const rows = await read()
     const names = ['d', 'at', 'clock', 'zoned'] as const
-    for (const session of [
-      "SET DateStyle = 'ISO, MDY'; SET TimeZone = 'UTC'",
-      "SET DateStyle = 'SQL, DMY'; SET TimeZone = 'America/New_York'",
-      "SET DateStyle = 'German'; SET TimeZone = 'Asia/Kathmandu'; SET IntervalStyle = 'iso_8601'",
-    ]) {
+    for (const session of SESSIONS) {
       await client.exec(session)
       for (const name of names) {
         const given = Result.getOrThrow(Drizzle.toValue(held[name], table))
@@ -563,6 +565,58 @@ describe('a column of another shape', () => {
     }
     // What the test is worth: a driver does give another text in the last session.
     expect((await read())[0]?.d).not.toBe(rows[0]?.d)
+    await client.close()
+  }, 60_000)
+
+  it('asks a list of dates or times as evaluation does in every session, or refuses it', async () => {
+    const list = Schema.Array(Schema.String)
+    const Lists = Schema.Struct({
+      d: list,
+      at: list,
+      instant: list,
+      span: list,
+      clock: list,
+      zoned: list,
+    })
+    const held = Path.forEnv({ row: Lists }).row
+    const table = pg.pgTable('dates', {
+      d: pg.date('d', { mode: 'string' }).array().notNull(),
+      at: pg.timestamp('at', { mode: 'string' }).array().notNull(),
+      instant: pg.timestamp('instant', { mode: 'string', withTimezone: true }).array().notNull(),
+      span: pg.interval('span').array().notNull(),
+      clock: pg.time('clock').array().notNull(),
+      zoned: pg.time('zoned', { withTimezone: true }).array().notNull(),
+    })
+    const client = await PGlite.create()
+    await client.exec(
+      `CREATE TABLE "dates" ("d" date[], "at" timestamp[], "instant" timestamptz[], "span" interval[], "clock" time[], "zoned" timetz[]);
+       INSERT INTO "dates" VALUES ('{2026-02-01}', '{2026-02-01 10:00}', '{2026-02-01 10:00+00}', '{1 day}', '{10:00}', '{10:00+02}')`,
+    )
+    const db = drizzlePg({ client })
+    await client.exec("SET DateStyle = 'ISO, MDY'; SET TimeZone = 'UTC'")
+    const [row] = await db.select().from(table)
+    const names = ['d', 'at', 'instant', 'span', 'clock', 'zoned'] as const
+    for (const session of SESSIONS) {
+      await client.exec(session)
+      const answered: Array<string> = []
+      for (const name of names) {
+        const [literal = ''] = row![name]
+        for (const term of [
+          Arr.has(held[name], literal),
+          Eq.equals(Arr.at(held[name], 0), literal),
+        ]) {
+          const lowered = Drizzle.toValue(term, table)
+          if (Result.isFailure(lowered)) {
+            expect(lowered.failure.message).toContain(`the column "${name}" is`)
+            continue
+          }
+          answered.push(name)
+          const [given] = await db.select({ given: lowered.success }).from(table)
+          expect({ [name]: given?.given }).toEqual({ [name]: true })
+        }
+      }
+      expect(answered).toEqual(['clock', 'clock', 'zoned', 'zoned'])
+    }
     await client.close()
   }, 60_000)
 
