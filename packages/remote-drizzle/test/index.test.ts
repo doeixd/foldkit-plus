@@ -71,12 +71,12 @@ describe('RemoteDrizzle', () => {
     expect(ProjectBinding.relations.owner.entity.name).toBe('User')
   })
 
-  it('batches ids into one IN and prunes the column list', () => {
+  it('binds the ids as one parameter and prunes the column list', () => {
     const dialect = new PgDialect()
     const predicate = dialect.sqlToQuery(whereIds(UserBinding, ['a', 'b']))
 
-    expect(predicate.sql).toContain('"users"."id" in')
-    expect(predicate.params).toEqual(['a', 'b'])
+    expect(predicate.sql).toBe('"users"."id" = any($1)')
+    expect(predicate.params).toEqual(['{"a","b"}'])
     expect(Object.keys(selectColumns(UserBinding, ['id', 'name']))).toEqual(['id', 'name'])
   })
 

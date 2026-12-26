@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: '                  inArray(side.parent, parentKeys),\n                  ...shown,',
-        replace: '                  inArray(side.parent, parentKeys),',
+        find: '                  among(side.parent, parentKeys),\n                  ...shown,',
+        replace: '                  among(side.parent, parentKeys),',
       },
     ],
     tests,

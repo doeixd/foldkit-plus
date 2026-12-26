@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: '                  inArray(side.parent, parentKeys),\n                  ...shown,\n',
+        find: '                  among(side.parent, parentKeys),\n                  ...shown,\n',
         replace: '                  ...shown,\n',
       },
     ],

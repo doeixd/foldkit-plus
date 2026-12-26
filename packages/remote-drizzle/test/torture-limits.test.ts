@@ -92,12 +92,7 @@ describe('SQLite', () => {
 })
 
 describe('D1', () => {
-  it.each(sizes)('%i ids, %j', async (size, fields) => {
-    expect(await read(await overD1(), size, fields)).toBe(size)
-  })
-
-  // Open fault W8, reported to the owner of packages/remote-drizzle: "too many SQL variables".
-  it.fails.each(wide)('%i ids, %j', async (size, fields) => {
+  it.each([...sizes, ...wide])('%i ids, %j', async (size, fields) => {
     expect(await read(await overD1(), size, fields)).toBe(size)
   })
 })

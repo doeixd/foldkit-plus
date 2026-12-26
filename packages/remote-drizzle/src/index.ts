@@ -18,7 +18,6 @@ import {
   or,
   getTableName,
   gte,
-  inArray,
   entityKind,
   is,
   isNull,
@@ -87,6 +86,7 @@ import {
   type WriteWhen,
 } from 'foldkit-remote-server'
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
+import { among } from './among.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
 import { isPostgresColumn, postgresOperations } from './dialect.js'
@@ -262,7 +262,7 @@ const childSide = (
 
 /** A whole id batch as one `IN (...)` — the normalized-store advantage. */
 export const whereIds = (binding: AnyEntityBinding, ids: ReadonlyArray<string>): SQL =>
-  inArray(idColumn(binding), ids)
+  among(idColumn(binding), ids)
 
 export interface SourceQuery {
   readonly columns: Record<string, AnyColumn>
@@ -689,7 +689,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       database,
                       relation.entity.table,
                       { id: idColumn(relation.entity) },
-                      { where: and(inArray(idColumn(relation.entity), held), targetVisible) },
+                      { where: and(among(idColumn(relation.entity), held), targetVisible) },
                     )).map(target => String(target.id)),
                   )
             for (const row of rows) {
@@ -747,7 +747,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.join === undefined
                 ? sql`${side.table}`
                 : sql`${side.table} inner join ${side.join.table} on ${side.join.on}`
-            const each = sql`(select ${side.parentKey} as p from ${binding.table} where ${inArray(side.parentKey, [...parents])}) as foldkit_parents`
+            const each = sql`(select ${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`
             const own = withFilters(sql`${side.parent} = foldkit_parents.p`, ...filters)
             const first = sql`select ${targetId} from ${joined} where ${own} order by ${sql.join([...order], sql`, `)} limit ${keep}`
             const kept = sql`(select foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${side.parent} = foldkit_parents.p and ${targetId} in (${first}))`
@@ -780,7 +780,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               const cursorRows = yield* selectRows(database, side.table, cursorSelection(order), {
                 where: and(
                   eq(targetId, cursorId(shape.cursor)),
-                  inArray(side.parent, parentKeys),
+                  among(side.parent, parentKeys),
                   ...shown,
                 ),
                 innerJoin: side.join,
@@ -908,7 +908,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 { witness, parent: side.parent },
                 {
                   where: withFilters(
-                    inArray(side.parent, parentKeys),
+                    among(side.parent, parentKeys),
                     eq(viewing.column, reader.value),
                     countPolicy,
                   ),
@@ -933,7 +933,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.table,
               { count, parent: side.parent },
               {
-                where: withFilters(inArray(side.parent, parentKeys), computed.where, countPolicy),
+                where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),
                 innerJoin: side.join,
                 groupBy: [side.parent],
               },
