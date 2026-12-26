@@ -2123,6 +2123,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No encoding moves: a kept proof is keyed by evaluation 58 too, and what the prover asks of the reads of a term (readsOfTerm) is answered as it was, by functions the judge now shares.',
       },
+      {
+        version: '+prove@33 1',
+        hash: 'f0c1e428e29a2beba3f561da96f05f396fc863deb23f9a74165d851a542f1be7',
+        unchanged:
+          'Which refusal shows that a step does not begin where its contract says is read from the claims table, where `implements.ts` listed the same four. No encoding and no answer changes.',
+      },
     ],
   },
   {
@@ -4025,6 +4031,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2 2 23',
         hash: '8e253f6822fb6600785793268594020e51aa15ced1e236944c2cd0d59577fdd3',
+      },
+      {
+        version: '2,2 2 23',
+        hash: '06503b934e2d0739f89fb6e2bea0a0b5e05ed8bee4d233e89a1ddae077e0c226',
+        unchanged:
+          'The claims table gains the refusals that stop a refinement, which only the prover asks for. No answer of the checker changes.',
       },
     ],
   },

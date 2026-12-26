@@ -4,7 +4,8 @@
  * writes. So `n + 1`, once written, is an integer kept exactly, while `k + 1`
  * no write takes may be past what a number keeps, and refuse.
  */
-import { Expr, Num, Ord, Transition } from '@doeixd/metakit'
+import { Arr, Expr, Num, Ord, Transition } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
@@ -77,4 +78,93 @@ it.each(Object.entries(steps))('%s', async (_, [verdict, transition]) => {
       expect(Expr.eval(promised, env), `${n}, ${by}`).toBe(true)
     }
   expect(kept).toBeGreaterThan(5)
+})
+
+// A write is evaluated whole whatever the state, but what it writes to each row, or under a branch, is
+// evaluated only where a row or the condition takes it. Each promise here holds wherever that inner value
+// was evaluated, and is broken by the state beside it, where the step goes through and it was not.
+const Rows = Arr.keyed(Schema.Struct({ id: Int, n: Int }), row => row.id)
+const Listed = Schema.Struct({ k: Int, rows: Rows.check(Schema.isMaxLength(2)) })
+type ListedConfig = Parameters<typeof Transition.make<typeof Listed, typeof Input>>[0]
+const listed = (given: Required<Pick<ListedConfig, 'apply' | 'ensures'>>) =>
+  Transition.make({ state: Listed, input: Input, ...given })
+const eachRow: ListedConfig['apply'] = ({ state }) => [
+  Transition.patchWhere(
+    state.rows,
+    () => true,
+    row => ({ n: Num.add(row.n, 1) }),
+  ),
+]
+const eachRowByK: ListedConfig['apply'] = ({ state }) => [
+  Transition.patchWhere(
+    state.rows,
+    () => true,
+    () => ({ n: Num.add(state.k, 1) }),
+  ),
+]
+const rowAtK: ListedConfig['apply'] = ({ state, input }) => [
+  Transition.patch(state.rows, input.by, () => ({ n: Num.add(state.k, 1) })),
+]
+const none = { k: most, rows: Keyed.make(Rows, []) }
+
+/** That `transition` goes through on `state` and breaks its promise there, and is not proved. */
+const notProved =
+  <S extends { readonly k: number }>(
+    held: Schema.Codec<S, unknown>,
+    transition: Transition.Transition<S, typeof Input.Type, never>,
+    state: NoInfer<S>,
+  ) =>
+  async () => {
+    const input = { by: 1 }
+    const next = Result.getOrThrow(Transition.step(transition, state, input)).state
+    const promised = Option.getOrThrow(transition.ensures)
+    expect(Expr.eval(promised, { state, input, supplied: {}, next })).toBe(false)
+    const proof = await Effect.runPromise(Prove.transition(held, transition))
+    expect(proof._tag).not.toBe('True')
+  }
+
+const unevaluated = {
+  'rows are left, by a patch of every row': notProved(
+    Listed,
+    listed({ apply: eachRow, ensures: ({ next }) => Ord.gt(Arr.count(next.rows), 0) }),
+    none,
+  ),
+  'a row is over the least, by a patch of every row': notProved(
+    Listed,
+    listed({
+      apply: eachRow,
+      ensures: ({ next }) => Arr.any(next.rows, row => Ord.gt(row.n, -most)),
+    }),
+    none,
+  ),
+  'k is under the most, by a patch of every row': notProved(
+    Listed,
+    listed({ apply: eachRowByK, ensures: ({ state }) => Ord.lt(state.k, most) }),
+    none,
+  ),
+  'k is under the most, by a patch of the row at a key': notProved(
+    Listed,
+    listed({ apply: rowAtK, ensures: ({ state }) => Ord.lt(state.k, most) }),
+    { k: most, rows: Keyed.make(Rows, [{ id: 0, n: 0 }]) },
+  ),
+  'n is under the most, by a sum one arm writes': notProved(
+    State,
+    step({
+      apply: ({ state, input }) => [
+        Transition.set(
+          state.n,
+          Expr.when(Ord.gt(input.by, 1), { then: Num.add(state.n, 1), else: 0 }),
+        ),
+      ],
+      ensures: ({ state }) => Ord.lt(state.n, most),
+    }),
+    { n: most, m: null, k: 0 },
+  ),
+}
+
+it.each(Object.entries(unevaluated))('not proved: %s', (_, claim) => claim())
+
+it('proves what a sum written outright shows of the state before it', async () => {
+  const under = step({ apply: grown, ensures: ({ state }) => Ord.lt(state.n, most) })
+  expect((await Effect.runPromise(Prove.transition(State, under)))._tag).toBe('True')
 })

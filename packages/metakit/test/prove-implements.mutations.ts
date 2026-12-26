@@ -63,9 +63,9 @@ export default [
     name: 'guard replay accepts GuardRefused failures',
     edits: [
       {
-        file: implementsFile,
-        find: 'GuardRefused: () => true,',
-        replace: 'GuardRefused: () => false,',
+        file: '../src/refusalClaims.ts',
+        find: 'GuardRefused: true,',
+        replace: 'GuardRefused: false,',
       },
     ],
     tests,

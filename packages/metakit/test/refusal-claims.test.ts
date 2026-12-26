@@ -81,13 +81,14 @@ describe('which refusals break a claim', () => {
     )
   })
 
-  it('a check that could not decide breaks neither claim', () => {
+  it('a check that could not decide breaks no claim', () => {
     for (const why of [
       Why.Unavailable({ stage: 'Written', at: [] }),
       Why.Unreadable({ stage: 'Written', at: [], kind: 'a function' }),
     ]) {
       expect(breaksClaim('TransitionKeepsSchema', why)).toBe(false)
       expect(breaksClaim('MigrationNeverRefuses', why)).toBe(false)
+      expect(breaksClaim('RefinementBegins', why)).toBe(false)
     }
   })
 })

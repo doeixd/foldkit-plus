@@ -1122,7 +1122,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
           ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
           : []),
       ]
-      // A step that goes through has evaluated each value it writes: `n + 1` it wrote is a safe integer.
+      // A step that goes through has evaluated each write's value, whole: `n + 1` it wrote is a safe integer.
+      // What a patch writes to a row, or one arm gives, may not have been evaluated, and is not assumed.
       const evaluated = writes.flatMap(({ value }) =>
         !Node.$is('Path')(value) && Option.isSome(kindOf(value)) ? [scalarDefined(value)] : [],
       )

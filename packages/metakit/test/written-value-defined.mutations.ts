@@ -16,4 +16,14 @@ export default [
     '? [scalarDefined(value)]',
     '? [call(notOp, call(isNullOp, value))]',
   ),
+  change(
+    'what one arm writes is taken to be evaluated whichever arm is taken',
+    'return ask([...reachAll, ...evaluated], goals, elapsed)',
+    "const inArms = writes.flatMap(({ value }) => (Node.$is('If')(value) ? [scalarDefined(value.then)] : []))\n      return ask([...reachAll, ...evaluated, ...inArms], goals, elapsed)",
+  ),
+  change(
+    'what a patch writes to a row is taken to be evaluated where it takes no row',
+    'return ask([...reachAll, ...evaluated], goals, elapsed)',
+    "const inRows = writes.flatMap(({ value }) => (Node.$is('Rows')(value) ? value.set.map(([, each]) => scalarDefined(each)) : []))\n      return ask([...reachAll, ...evaluated, ...inRows], goals, elapsed)",
+  ),
 ]

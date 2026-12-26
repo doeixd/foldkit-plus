@@ -10,7 +10,7 @@
  *    `transition.ensures`, using `withProofView` views over `I_c`/`P_c`).
  * 4. Emit contract compatibility (`verifyEmits`).
  */
-import { Effect, Match, Option, Result, type Schema } from 'effect'
+import { Effect, Option, Result, type Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { checkImplies } from '../abstract/readers.js'
 import * as Node from '../node.js'
@@ -18,6 +18,7 @@ import { andOp } from '../ops/bool.js'
 import { wrap } from '../ops/core.js'
 import * as Front from '../passes/front.js'
 import type { ProveOptions } from '../prove.js'
+import { breaksClaim } from '../refusalClaims.js'
 import { rebuilt } from '../schemaRebuild.js'
 import { areSame } from '../schemaSame.js'
 import * as Transition from '../transition.js'
@@ -89,17 +90,6 @@ const prefixWitness = (
 ): Readonly<Record<string, unknown>> =>
   Object.fromEntries(
     Object.entries(witness).map(([k, v]) => [k === '' ? prefix : `${prefix}.${k}`, v] as const),
-  )
-
-const isGuardOrInputRefusal = (why: Transition.Refused['why']): boolean =>
-  Match.value(why).pipe(
-    Match.tags({
-      Guard: () => true,
-      GuardRefused: () => true,
-      Input: () => true,
-      Supplied: () => true,
-    }),
-    Match.orElse(() => false),
   )
 
 /**
@@ -286,7 +276,7 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
             input,
             supplied,
           )
-          return Result.isFailure(stepped) && isGuardOrInputRefusal(stepped.failure.why)
+          return Result.isFailure(stepped) && breaksClaim('RefinementBegins', stepped.failure.why)
         },
         guardTier3.success.spentMs,
       )

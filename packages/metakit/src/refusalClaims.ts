@@ -41,6 +41,21 @@ const broken = {
     Unavailable: false,
     Unobservable: false,
   },
+  /** A step begins wherever the contract it refines says it does: its input, supplied values and guard admit all the contract's do. */
+  RefinementBegins: {
+    Input: true,
+    Supplied: true,
+    State: false,
+    UnknownMessage: false,
+    Guard: true,
+    GuardRefused: true,
+    Evaluation: false,
+    Unwritable: false,
+    Invalid: false,
+    Unreadable: false,
+    Unavailable: false,
+    Unobservable: false,
+  },
 } as const satisfies Readonly<Record<string, Readonly<Record<Reason, boolean>>>>
 
 /** A claim made of a step or a migration, which some of its refusals break. */

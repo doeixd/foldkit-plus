@@ -12,15 +12,15 @@ export default [
     edits: [
       {
         file: table,
-        find: '    Invalid: true,\n    Unreadable: false,\n    Unavailable: false,\n    Unobservable: false,\n  },\n  /**',
+        find: '    Invalid: true,\n    Unreadable: false,\n    Unavailable: false,\n    Unobservable: false,\n  },\n  /** A migration',
         replace:
-          '    Invalid: false,\n    Unreadable: false,\n    Unavailable: false,\n    Unobservable: false,\n  },\n  /**',
+          '    Invalid: false,\n    Unreadable: false,\n    Unavailable: false,\n    Unobservable: false,\n  },\n  /** A migration',
       },
     ],
     tests,
   },
   {
-    name: 'a check that could not finish breaks both claims',
+    name: 'a check that could not finish breaks every claim',
     edits: [
       {
         file: table,
