@@ -93,7 +93,7 @@ A write is gathered. A start state, an input and a decoded value do not go throu
 
 - **The check of `Sets.of` refuses a `Set` that holds two equal members.** It is not a set by the meaning the Schema declares. `Schema.is`, the step's own state check and the page's printed check then agree.
 - **Decoding gathers.** `[{ "id": 1 }, { "id": 1 }]` decodes to one member, as `[1, 1]` does today.
-- **`Maps.of(Key, Value)` declares a Map,** as `Sets.of` declares a set, with the same check and decoding. A state that holds `Schema.ReadonlyMap` is refused with "use Maps.of". We cannot add the check to Effect's declaration, and checking only in the step would make it disagree with `Schema.is`.
+- **`Maps.of(Key, Value)` declares a Map,** as `Sets.of` declares a set, with the same check and decoding. A state Schema that holds `Schema.ReadonlyMap`, at any depth, is refused with "use Maps.of" where `Transition.make` or `Machine.make` is given it, as `Schema.ReadonlySet` is today. No step has to run for you to learn of it. We cannot add the check to Effect's declaration, and checking only in the step would make it disagree with `Schema.is`.
 
 After this, a value that passes the Schema has each member once, and every reader in the table above is right without a change of its own. None of them is taught to compare members.
 
@@ -116,13 +116,29 @@ Sorting structs of three fields took 0.1 ms for 10, 1.3 ms for 100 and 20 ms for
 ## What it breaks
 
 - `state.c.size` and iteration change for sets of objects that held equal members. A start state or an input with two is refused, where it was taken.
-- A history that recorded such a state no longer replays to it. The history format's version moves with the meaning, and an old one is refused by name.
-- `Schema.ReadonlyMap` in a state becomes an error that names `Maps.of`.
+- A history or a journal that recorded such a state no longer replays to it. See "A log that recorded two equal members".
+- `Schema.ReadonlyMap` in a state Schema becomes an error at the definition, which names `Maps.of`.
 - A `Map` value's undeclared keys are dropped, a `null` in one is stored as its absence, and two equal keys with different values are refused.
 - The plan's wire form changes (`Set` becomes `Gathered`), so the artifact's version moves.
 - The version of evaluation moves only if the answer of a step is counted in it; `version-keys` decides that when it is built.
 
 It is one commit, since the writer, the check, the decoder and the wire must change together (rule 48). It touches about fifteen modules and adds one public name, `Maps.of`.
+
+### A log that recorded two equal members
+
+There is no migration of the recorded entries, and there is a way on for the state. The two are different things:
+
+- **An entry is not converted.** It says what a step wrote then, and hashes are taken of its text: a journal's segment holds a digest of the one before it. A converted entry would claim a write that never happened.
+- **A state is read.** Decoding gathers, so the last state of the log is read with each member once. It means what it meant to every operator, since those counted equal members once already.
+
+So for you, the owner of such a log:
+
+1. **Nothing changes if no recorded value holds two equal members,** or a Map whose stored form moves. Each recorded value is asked "are you what `gather` makes of you?", entry by entry, as F asks it of old emitted records. A log that passes verifies as before.
+2. **A journal goes on with `Journal.checkpoint`.** It reads the last state and begins a new segment from it. The old segments keep their bytes and their digests. Verifying one of the affected entries is refused by name, with the entry and the place, and the words say to verify it with the version that wrote it. The new segments verify.
+3. **A history has no segments, so you start a new one** from its last state. The old one stays a true record for the version that wrote it.
+4. **Two equal Map keys with different values have no one state to go on from.** The read is refused, and names both. You choose the value: read the log with the version that wrote it, and install the state you mean.
+
+Today `Journal.checkpoint` reads the last state through the machine's Schema (`readHead`, read in the source, not run on such a log). The test must run it: a journal written before the change, checkpointed after it, and its new segment verified.
 
 ## The test
 
