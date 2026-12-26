@@ -364,12 +364,13 @@ describe('RemoteServer.memory', () => {
       hasNext: true,
       hasPrevious: true,
     })
+    // A bare id is no cursor: it may be the text of another ref.
     expect(await page({ first: 1, after: 'c1' })).toEqual({
-      refs: ['Comment:c2'],
-      hasNext: true,
-      hasPrevious: true,
+      refs: [],
+      hasNext: false,
+      hasPrevious: false,
     })
-    expect(await page({ first: 1, after: 'c2' })).toEqual({
+    expect(await page({ first: 1, after: 'Comment:c2' })).toEqual({
       refs: ['Comment:c3'],
       hasNext: false,
       hasPrevious: true,
@@ -379,7 +380,7 @@ describe('RemoteServer.memory', () => {
       hasNext: false,
       hasPrevious: true,
     })
-    expect(await page({ last: 1, before: 'c3' })).toEqual({
+    expect(await page({ last: 1, before: 'Comment:c3' })).toEqual({
       refs: ['Comment:c2'],
       hasNext: true,
       hasPrevious: true,

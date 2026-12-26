@@ -533,10 +533,10 @@ const withFilters = (base: SQL, ...filters: ReadonlyArray<SQL | undefined>): SQL
   return conditions.length === 1 ? base : and(...conditions)!
 }
 
-/** A relation cursor is the last ref's key (`"Entity:id"`); the row key is the id. */
-const cursorId = (cursor: string): string => {
-  const parts = Entity.refParts(cursor)
-  return parts.id === '' ? cursor : parts.id
+/** The id a relation cursor names: it is the key of the page's last ref (`"Entity:id"`), and nothing else is one. */
+const cursorId = (entity: string, cursor: string): Option.Option<string> => {
+  const { id } = Entity.refParts(cursor)
+  return Entity.refKey({ entity, id }) === cursor ? Option.some(id) : Option.none()
 }
 
 const REVISION_ALIAS = '\u0000revision'
@@ -801,16 +801,17 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
             let keyset: SQL | undefined
             if (shape.cursor !== undefined) {
+              const at = cursorId(relation.entity.name, shape.cursor)
+              if (Option.isNone(at))
+                return yield* RemoteServer.tell(
+                  `Relation "${field}" cursor is not the key of a "${relation.entity.name}" ref`,
+                )
               // Only a row the page could show places it, by where this parent has it: one hidden
               // by the target's Read rule or the relation's policy, or of another parent, answers
               // as an unknown one does, so a cursor tells neither that it exists nor where it
               // sorts, nor what else points at it. A policy may read a through table.
               const cursorRows = yield* selectRows(database, side.table, cursorSelection(order), {
-                where: and(
-                  eq(targetId, cursorId(shape.cursor)),
-                  among(side.parent, parentKeys),
-                  ...shown,
-                ),
+                where: and(eq(targetId, at.value), among(side.parent, parentKeys), ...shown),
                 innerJoin: side.join,
                 limit: 1,
               })
@@ -1181,23 +1182,16 @@ export const query = <P = unknown, Input = unknown>(
               rows => Option.map(Option.fromUndefinedOr(rows[0]), row => keysOf(orderBy, row)),
             )
           const gone = RemoteServer.tell('The query cursor no longer resolves to a row')
-          // A keyed cursor says where its page ended. One from before keys is an id,
-          // whose row is read for its keys as it is now; such an id may begin as a
-          // keyed cursor does, so a row holding the whole cursor as its id is that row.
-          const read = readCursor(cursor, orderBy.length)
-          const legacy = CursorRead.$is('Id')(read) ? Option.none() : yield* keysAt(cursor)
-          const values: ReadonlyArray<unknown> = Option.isSome(legacy)
-            ? legacy.value
-            : yield* CursorRead.$match(read, {
-                // Values where none was minted are a guess at what the order hides.
-                Keys: ({ values }) => (byId ? Effect.fail(unminted) : Effect.succeed(values)),
-                Id: ({ id: cursorId }) =>
-                  Effect.flatMap(
-                    keysAt(cursorId),
-                    Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
-                  ),
-                Invalid: () => Effect.fail(unminted),
-              })
+          const values = yield* CursorRead.$match(readCursor(cursor, orderBy.length), {
+            // Values where none was minted are a guess at what the order hides.
+            Keys: ({ values }) => (byId ? Effect.fail(unminted) : Effect.succeed(values)),
+            Id: ({ id: cursorId }) =>
+              Effect.flatMap(
+                keysAt(cursorId),
+                Option.match({ onNone: () => Effect.fail(gone), onSome: Effect.succeed }),
+              ),
+            Invalid: () => Effect.fail(unminted),
+          })
           const predicate = keysetWhere(orderBy, values, shape.traversal)
           where =
             where === undefined

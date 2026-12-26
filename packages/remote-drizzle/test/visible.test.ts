@@ -18,6 +18,7 @@ import { Derived, Entity, Relation } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, source, type AnyEntityBinding } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 postgres()
 
@@ -211,9 +212,11 @@ describe('a binding’s visible rows', () => {
     }
     expect(await run('visitor', { first: 5 })).toEqual(['p1', 'p3'])
     expect(await run('author', { first: 5 })).toEqual(['p1', 'p2', 'p3'])
-    expect(await run('visitor', { first: 1, after: 'p1' })).toEqual(['p3'])
+    expect(await run('visitor', { first: 1, after: idCursor('p1') })).toEqual(['p3'])
     // A cursor a visitor could not have been given does not resolve for them.
-    await expect(run('visitor', { first: 1, after: 'p2' })).rejects.toThrow()
+    await expect(run('visitor', { first: 1, after: idCursor('p2') })).rejects.toThrow(
+      'no longer resolves',
+    )
   })
 })
 

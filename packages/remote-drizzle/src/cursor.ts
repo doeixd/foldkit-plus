@@ -316,12 +316,12 @@ export const keyCursor = (values: ReadonlyArray<unknown>): Option.Option<string>
 
 /**
  * A cursor naming the row a page ended on by its id, for an order whose key
- * values JSON cannot carry: keyed as `keyCursor`'s are, so an id beginning as
- * a keyed cursor does (`k:…`) is never read as key values.
+ * values JSON cannot carry: it says it is an id, so an id that is the text of
+ * another cursor is never read as that cursor.
  */
 export const idCursor = (id: string): string => KEYED + JSON.stringify({ id })
 
-/** What a cursor says: where its page ended, an id from before keys, or nothing this server minted. */
+/** What a cursor says: where its page ended, the row it ended on, or nothing this server minted. */
 export type CursorRead = Data.TaggedEnum<{
   Keys: { readonly values: ReadonlyArray<unknown> }
   Id: { readonly id: string }
@@ -332,13 +332,12 @@ export const CursorRead = Data.taggedEnum<CursorRead>()
 /**
  * What a cursor says: the key values a keyed one holds, checked against the
  * order it pages (a client sends it, so nothing is trusted that is not one of
- * these values), the id an `idCursor` names, or the id of a cursor from before
- * keys. A cursor from before keys is a bare id, which may itself begin `k:`:
- * one that does is read here as keyed (or refused), so a source asks first
- * whether a row has the whole cursor as its id.
+ * these values), or the id an `idCursor` names. A cursor says which it is, so
+ * it reads one way whatever ids the table holds: a bare id is neither, and is
+ * refused, since any text may be a row's id.
  */
 export const readCursor = (cursor: string, terms: number): CursorRead => {
-  if (!cursor.startsWith(KEYED)) return CursorRead.Id({ id: cursor })
+  if (!cursor.startsWith(KEYED)) return CursorRead.Invalid()
   let parsed: unknown
   try {
     parsed = JSON.parse(cursor.slice(KEYED.length))

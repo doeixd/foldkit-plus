@@ -420,7 +420,7 @@ describe('RemoteDrizzle execution', () => {
           ids: ['p1'],
           fields: ['id', 'comments'],
           principal: null,
-          windows: { comments: { first: 1, after: 'c0' } },
+          windows: { comments: { first: 1, after: 'Comment:c0' } },
         })
         .pipe(Effect.provideService(DrizzleDatabase, database)),
     )
@@ -452,7 +452,7 @@ describe('RemoteDrizzle execution', () => {
             ids: ['p1', 'p2'],
             fields: ['id', 'comments'],
             principal: null,
-            windows: { comments: { first: 1, after: 'c0' } },
+            windows: { comments: { first: 1, after: 'Comment:c0' } },
           })
           .pipe(Effect.provideService(DrizzleDatabase, database)),
       ),

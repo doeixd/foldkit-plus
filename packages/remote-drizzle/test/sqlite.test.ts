@@ -18,6 +18,7 @@ import {
   type AnyEntityBinding,
   sortTerms,
 } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -293,7 +294,9 @@ describe('RemoteDrizzle against in-process SQLite', () => {
         )
 
       expect((await run({ first: 2 })).edges.map(edge => edge.id)).toEqual(['p1', 'p2'])
-      expect((await run({ first: 2, after: 'p2' })).edges.map(edge => edge.id)).toEqual(['p3'])
+      expect((await run({ first: 2, after: idCursor('p2') })).edges.map(edge => edge.id)).toEqual([
+        'p3',
+      ])
       expect((await run({ last: 2 })).edges.map(edge => edge.id)).toEqual(['p2', 'p3'])
     } finally {
       sqlite.close()
@@ -332,7 +335,7 @@ describe('a query ordered by its input', () => {
     const { sqlite, database } = setup()
     try {
       expect(await ids(database, 'name-desc', { first: 2 })).toEqual(['p3', 'p2'])
-      expect(await ids(database, 'name-desc', { first: 2, after: 'p2' })).toEqual(['p1'])
+      expect(await ids(database, 'name-desc', { first: 2, after: idCursor('p2') })).toEqual(['p1'])
       // An order that names nothing is the id's.
       expect(await ids(database, 'id', { first: 3 })).toEqual(['p1', 'p2', 'p3'])
     } finally {
@@ -345,8 +348,8 @@ describe('a query ordered by its input', () => {
     try {
       sqlite.exec(`update projects set created_at = '2020-01-01'`)
       const first = await ids(database, 'created', { first: 1 })
-      const second = await ids(database, 'created', { first: 1, after: first[0]! })
-      const third = await ids(database, 'created', { first: 1, after: second[0]! })
+      const second = await ids(database, 'created', { first: 1, after: idCursor(first[0]!) })
+      const third = await ids(database, 'created', { first: 1, after: idCursor(second[0]!) })
       expect(new Set([...first, ...second, ...third])).toEqual(new Set(['p1', 'p2', 'p3']))
       expect([first, second, third]).toEqual([['p1'], ['p2'], ['p3']])
     } finally {
@@ -391,6 +394,23 @@ describe('review: windowed relation boundaries', () => {
         windows: { comments: { last: 1, before: 'Comment:c1' } },
       })
       expect(backward[0]!.values.comments).toEqual({ refs: [], hasNext: true, hasPrevious: false })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('a cursor is the key of a ref of the relation, not an id or another entity’s ref', async () => {
+    const { sqlite, database } = setup()
+    try {
+      for (const after of ['c1', 'Tag:c1', 'Comment']) {
+        const page = read(ProjectBinding, database, {
+          ids: ['p1'],
+          fields: ['comments'],
+          principal: null,
+          windows: { comments: { first: 1, after } },
+        })
+        await expect(page, after).rejects.toThrow('cursor is not the key of a "Comment" ref')
+      }
     } finally {
       sqlite.close()
     }

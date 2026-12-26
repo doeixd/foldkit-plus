@@ -1010,12 +1010,12 @@ values, so "load more" carries on after the last row read was deleted, stopped
 matching, or moved, from where the page ended. A cursor is client input, and
 is refused unless it holds exactly one key value (text, a number, a boolean,
 null, or a tagged date, bigint, or `Infinity`, `-Infinity` or `NaN`, which JSON
-would write as null) for each term of the order it pages. A cursor
-from before keys is a row id, still read by re-reading that row's keys; one
-whose row is gone fails rather than restarting at page one. Such an id may
-itself begin `k:`, so a cursor that reads as keyed is first looked up as an
-id, and a row holding it is the row it names. A page whose keys JSON cannot
-carry ends on a cursor naming its row's id (`k:{"id":...}`), never a bare id.
+would write as null) for each term of the order it pages. A page whose keys
+JSON cannot carry ends on a cursor naming its row's id (`k:{"id":...}`), and the
+next page reads that row's keys as they are then; one whose row is gone fails
+rather than restarting at page one. A bare id is refused: any text may be a
+row's id, that of another reader's cursor too. A relation's cursor is likewise
+the whole key of its last ref (`Comment:c1`), never the id alone.
 
 A key cursor carries those values to the client as they are stored. Ordering
 already tells a reader how rows compare by a field; the cursor tells them the

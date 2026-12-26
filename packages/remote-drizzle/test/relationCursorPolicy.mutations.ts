@@ -11,9 +11,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'among(side.parent, parentKeys),\n                  ...shown,',
-        replace:
-          'among(side.parent, parentKeys),\n                  relation.where,\n                  targetVisible,',
+        find: 'among(side.parent, parentKeys), ...shown)',
+        replace: 'among(side.parent, parentKeys), relation.where, targetVisible)',
       },
     ],
     tests,
@@ -23,8 +22,8 @@ export default [
     edits: [
       {
         file: source,
-        find: '                  among(side.parent, parentKeys),\n                  ...shown,',
-        replace: '                  ...shown,',
+        find: 'among(side.parent, parentKeys), ...shown)',
+        replace: '...shown)',
       },
     ],
     tests,
@@ -34,8 +33,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'among(side.parent, parentKeys),\n                  ...shown,',
-        replace: 'among(side.parent, parentKeys),\n                  policyWhere,',
+        find: 'among(side.parent, parentKeys), ...shown)',
+        replace: 'among(side.parent, parentKeys), policyWhere)',
       },
     ],
     tests,
@@ -45,8 +44,8 @@ export default [
     edits: [
       {
         file: source,
-        find: '...shown,\n                ),\n                innerJoin: side.join,',
-        replace: '...shown,\n                ),',
+        find: '...shown),\n                innerJoin: side.join,',
+        replace: '...shown),',
       },
     ],
     tests,

@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: '                  among(side.parent, parentKeys),\n                  ...shown,',
-        replace: '                  among(side.parent, parentKeys),',
+        find: 'among(side.parent, parentKeys), ...shown)',
+        replace: 'among(side.parent, parentKeys))',
       },
     ],
     tests,

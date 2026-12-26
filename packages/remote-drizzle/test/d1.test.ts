@@ -29,6 +29,7 @@ import {
   type AnyEntityBinding,
   writer,
 } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -190,7 +191,9 @@ describe('RemoteDrizzle over D1', () => {
           .pipe(Effect.provide(databaseLayer(database()))),
       )
     expect((await run({ first: 2 })).edges.map(edge => edge.id)).toEqual(['p1', 'p2'])
-    expect((await run({ first: 2, after: 'p2' })).edges.map(edge => edge.id)).toEqual(['p3'])
+    expect((await run({ first: 2, after: idCursor('p2') })).edges.map(edge => edge.id)).toEqual([
+      'p3',
+    ])
     expect((await run({ last: 2 })).edges.map(edge => edge.id)).toEqual(['p2', 'p3'])
   }, 30_000)
 

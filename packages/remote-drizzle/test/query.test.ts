@@ -11,6 +11,7 @@ import {
   type DrizzleDatabaseService,
   type DrizzleStatement,
 } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 postgres()
 
@@ -137,10 +138,10 @@ describe('RemoteDrizzle.query', () => {
       ],
     ])
 
-    const page = await run(database, { first: 2, after: 'p2' })
+    const page = await run(database, { first: 2, after: idCursor('p2') })
 
     expect(page.edges.map(edge => edge.id)).toEqual(['p3', 'p4'])
-    expect(page.start).toEqual({ _tag: 'Cursor', cursor: 'p2' })
+    expect(page.start).toEqual({ _tag: 'Cursor', cursor: idCursor('p2') })
     expect(page.end).toEqual({ _tag: 'Terminal' })
     expect(calls).toHaveLength(2)
     expect(Object.keys(calls[0]!.selection)).toEqual(['key0', 'key1'])
@@ -198,7 +199,7 @@ describe('RemoteDrizzle.query', () => {
   it('fails when a requested cursor row no longer exists', async () => {
     const { database } = fakeDatabase([[]])
 
-    const result = await runResult(database, { first: 2, after: 'gone' })
+    const result = await runResult(database, { first: 2, after: idCursor('gone') })
 
     expect(result._tag).toBe('Failure')
     if (result._tag === 'Failure')

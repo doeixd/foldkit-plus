@@ -2158,21 +2158,14 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
   }
 
   // A relation page is the refs in a window of the stored list. Its cursor is a
-  // ref key, or a bare id, as a real server accepts either.
+  // ref's key and no bare id, which could be the text of another ref's key.
   const valueFor = (value: unknown, window: QueryWindow | undefined): unknown => {
     if (window === undefined || !Array.isArray(value)) return value
     // A ref listed twice would make a cursor ambiguous, and paging cycle.
     const refs = [...new Set(value as ReadonlyArray<string>)]
-    const idOf = (ref: string) => ref.slice(ref.indexOf(':') + 1)
-    const named = (cursor: string | undefined) =>
-      cursor === undefined ? undefined : cursor.includes(':') ? idOf(cursor) : cursor
     let page: ReturnType<typeof pageOf<string>>
     try {
-      page = pageOf(
-        refs,
-        { ...window, after: named(window.after), before: named(window.before) },
-        idOf,
-      )
+      page = pageOf(refs, window, ref => ref)
     } catch {
       // A cursor that names nothing in the list answers this one field with an
       // empty page. Failing would fail the whole batch it rode in, every other
