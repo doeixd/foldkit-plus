@@ -57,13 +57,16 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
 ): { readonly [K in Es[number]['name']]: Visible } => {
   const sqlOperators = options.operators ?? DrizzleOperators.kernel
   const byName = new Map(entities.map(entity => [entity.name, entity] as const))
-  const inherits = new Map<string, ReadonlyArray<string>>()
+  const inherits = new Map<
+    string,
+    ReadonlyArray<{ readonly target: string; readonly relation: string }>
+  >()
   const bodies = new Map<
     string,
     ReadonlyArray<{ readonly name: string; readonly body: AnyQuery }>
   >()
   for (const entity of entities) {
-    const targets: Array<string> = []
+    const targets: Array<{ readonly target: string; readonly relation: string }> = []
     const rules: Array<{ readonly name: string; readonly body: AnyQuery }> = []
     for (const rule of flattenRules(readRules(entity))) {
       Match.valueTags(rule, {
@@ -91,7 +94,7 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
           if (readRules(guarded).length === 0) {
             fail(`${entity.name} inherits ${target}'s Read, but ${target} has no Read rule`)
           }
-          targets.push(target)
+          targets.push({ target, relation })
         },
       })
     }
@@ -101,11 +104,23 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
   // A loop of inherited Reads would be a subquery that never ends.
   const closure = (name: string, path: ReadonlyArray<string>): ReadonlyArray<string> => {
     if (path.includes(name)) fail(`inherited Reads loop: ${[...path, name].join(' → ')}`)
-    return [name, ...(inherits.get(name) ?? []).flatMap(next => closure(next, [...path, name]))]
+    return [
+      name,
+      ...(inherits.get(name) ?? []).flatMap(({ target }) => closure(target, [...path, name])),
+    ]
   }
   const reaches = new Map(
     entities.map(entity => [entity.name, [...new Set(closure(entity.name, []))]]),
   )
+
+  /** Where the link an inherited Read follows is stored. */
+  const inheritedOn = (name: string, binding: AnyEntityBinding, relation: string) => {
+    const storage = binding.relations[relation]
+    if (storage === undefined || storage.kind !== 'one') {
+      return fail(`${name}.${relation} is inherited, so it must be stored as a foreign key here`)
+    }
+    return storage
+  }
 
   const compile = (
     name: string,
@@ -139,12 +154,7 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
         // `Condition.or` folds away a part that admits every row, so each part here is SQL.
         Or: ({ conditions: parts }) => or(...parts.map(of)),
         Inherit: ({ relation }) => {
-          const storage = binding.relations[relation]
-          if (storage === undefined || storage.kind !== 'one') {
-            return fail(
-              `${name}.${relation} is inherited, so it must be stored as a foreign key here`,
-            )
-          }
+          const storage = inheritedOn(name, binding, relation)
           const target = storage.entity
           const where = compile(target.name, target, conditions, input) ?? sql`1 = 1`
           return sql`${storage.field} in (select ${idColumn(target)} from ${target.table} where ${where})`
@@ -180,11 +190,20 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
           }),
       )
     }
-  /** The rule, and the bodies it compiles: an inherited Read's with it, over the Entity that is of. */
+  /** The bodies `compile` compiles over `binding`, each over the binding it does: an inherited Read's over its Entity's. */
+  const rulesOver = (
+    name: string,
+    binding: AnyEntityBinding,
+  ): ReturnType<NonNullable<Visible['rules']>> => [
+    ...bodies.get(name)!.map(rule => ({ ...rule, over: binding })),
+    ...inherits
+      .get(name)!
+      .flatMap(({ target, relation }) =>
+        rulesOver(target, inheritedOn(name, binding, relation).entity),
+      ),
+  ]
   const checked = (name: string): Visible =>
-    Object.assign(visible(name), {
-      rules: reaches.get(name)!.flatMap(each => bodies.get(each) ?? []),
-    })
+    Object.assign(visible(name), { rules: (self: AnyEntityBinding) => rulesOver(name, self) })
   return Object.fromEntries(
     entities.map(entity => [entity.name, rowRules.add(checked(entity.name), policy, [entity])]),
   ) as {

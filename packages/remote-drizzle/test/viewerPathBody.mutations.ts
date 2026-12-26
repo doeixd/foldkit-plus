@@ -17,21 +17,16 @@ export default [
     edits: [
       {
         file: '../src/target.ts',
-        find: "const where = visibleRows(target, owner, eq(columnFor(start, 'id', query), id), query)",
-        replace: "const where = eq(columnFor(start, 'id', query), id)",
+        find: 'opened(target, start, visibleIn(target, owner, query))',
+        replace: 'opened(target, start, Option.none())',
       },
     ],
     tests,
   },
   edit(
     'the path starts at the judged row',
-    '    at = reachedTable(target, reached.viewer.identity, query)\n    meet(at, reached.viewer.identity)\n',
-    '',
-  ),
-  edit(
-    "a path from the viewer may not meet the judged row's table",
-    '    ViewerPath: () => [],\n    Path: () => [target.table],',
-    '    ViewerPath: () => [target.table],\n    Path: () => [target.table],',
+    'ViewerPath: ({ viewer }) => reachedTable(target, viewer.identity, query),',
+    'ViewerPath: () => target,',
   ),
   edit(
     "the viewer's table's visibility is not resolved",

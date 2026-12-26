@@ -905,10 +905,12 @@ is not there: a path to it reads null, and an exists does not find it. A body
 never reads past what its reader may see, here either.
 
 Checked at registration: each relation on the way is stored on its owner's
-own table (`{ field }`), each Entity is bound beside this one, and no table is
-met twice along one path (that needs SQL aliases, which this compiler does not
-write yet), so a row cannot be asked about its own parent. Two Entities bound to
-one table name are one table here. A guard's rules are held to the same: a Read
+own table (`{ field }`), and each Entity is bound beside this one. A path may come
+back to a table it has been through, as a folder's to its parent folder does:
+each table opened on the way has a name of its own in the SQL (`foldkit_1`,
+`foldkit_2`), so `entity` and `bind` refuse a table of yours that has such a name.
+SQL you write by hand in `visible` gets no such names: where it opens its own
+table again, give that an alias. A guard's rules are held to the same: a Read
 rule where `source` or `query` is made over its binding, and an Update or Delete
 rule where `GuardServer.writer` is. An invariant and a write's `when` take no path
 yet, and are refused one where they are registered.

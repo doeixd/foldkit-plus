@@ -170,10 +170,10 @@ attached rules on every request.
   changing what such a rule reads of its own row is refused, and `may` leaves
   the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
   a member, relation, named interaction or `always`, judged over one row.
-- A path or an exists that comes back to a table it has been through (a folder
-  by its parent folder) is refused where `source`, `query` or
-  `GuardServer.writer` is made, naming the rule: remote-drizzle writes no
-  aliases yet. Tables are told apart by their SQL name.
+- A path or an exists may come back to a table it has been through (a folder by
+  its parent folder). A rule through a relation not stored on its owner's own
+  table, or over an Entity not bound beside it, is refused where `source`,
+  `query` or `GuardServer.writer` is made, naming the rule.
 - Such an Update or Delete rule (and one of a row a delete takes or unlinks)
   decides from a row a concurrent write can change, so it needs a store that
   runs the writers under one parent one at a time. `RemoteServer.write` refuses

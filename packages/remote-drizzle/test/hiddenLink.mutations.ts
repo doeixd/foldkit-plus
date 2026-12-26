@@ -30,8 +30,8 @@ export default [
   edit(
     'a link into its own table is asked of the row around it',
     '../src/target.ts',
-    'sameTable(to.table, target.table)',
-    'to.table !== to.table',
+    'const { at, rows } = opened(target, to, Option.some(rule))',
+    'const at = to\n      const rows = sql`(select * from ${to.table} where ${rule}) as linked`',
   ),
   edit(
     'an equality of a link is asked of no column an index serves',

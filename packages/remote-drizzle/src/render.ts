@@ -36,7 +36,7 @@ import {
   columnFor,
   dialectOf,
   linkOf,
-  onward,
+  opened,
   operatorsOf,
   reachedTable,
   readAs,
@@ -331,12 +331,11 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
     target,
     from,
     anchor => {
-      const pointing = onward(anchor, reachedTable(anchor, relation.owner, query))
-      const own = sql`${linkOf(pointing, relation, query)} = ${columnFor(anchor, 'id', query)}`
-      const matches = Option.match(visibleIn(anchor, relation.owner, query), {
-        onNone: () => own,
-        onSome: rule => sql`${own} and (${rule})`,
-      })
+      const { at: pointing, rows } = opened(
+        anchor,
+        reachedTable(anchor, relation.owner, query),
+        visibleIn(anchor, relation.owner, query),
+      )
       const body = (part: Option.Option<Sql>) =>
         Option.map(part, each => render(pieces(each), frame, pointing))
       return unwrap(
@@ -344,8 +343,8 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
           piece.fold,
           {
             dialect: dialectOf(target),
-            from: sql`${pointing.table}`,
-            matches,
+            from: rows,
+            matches: sql`${linkOf(pointing, relation, query)} = ${columnFor(anchor, 'id', query)}`,
             where: body(piece.where),
             value: body(piece.value),
           },

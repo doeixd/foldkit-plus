@@ -1,22 +1,12 @@
 /**
- * A rule that meets one table twice, let through in turn:
+ * A rule that follows an Entity back to its own table, read wrongly, and a rule
+ * that cannot be compiled, let through:
  * `pnpm mutate packages/guard/test/selfLink.mutations.ts`.
  */
 const drizzle = '../../remote-drizzle/src'
 const tests = ['packages/guard/test/selfLink.test.ts']
 
 export default [
-  {
-    name: 'a condition compiles without asking what it reaches',
-    edits: [
-      {
-        file: `${drizzle}/compile.ts`,
-        find: '  checkReaches(node, target, query)\n',
-        replace: '',
-      },
-    ],
-    tests,
-  },
   {
     name: 'a source is made of a rule it cannot compile',
     edits: [
@@ -40,61 +30,6 @@ export default [
     tests,
   },
   {
-    name: 'a table is told by the object that declares it',
-    edits: [
-      {
-        file: `${drizzle}/compile.ts`,
-        find: 'met.some(each => sameTable(each, table.table))',
-        replace: 'met.includes(table.table)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a link into its own table is told by the object that declares it',
-    edits: [
-      {
-        file: `${drizzle}/target.ts`,
-        find: 'sameTable(to.table, target.table)',
-        replace: 'to.table === target.table',
-      },
-    ],
-    tests: ['packages/remote-drizzle/test/hiddenLink.test.ts'],
-  },
-  {
-    name: "SQLite's names differ by case",
-    edits: [
-      {
-        file: `${drizzle}/target.ts`,
-        find: ': [getTableName(one).toLowerCase(), getTableName(other).toLowerCase()]',
-        replace: ': [getTableName(one), getTableName(other)]',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a rule is asked over the table it was given beside',
-    edits: [
-      {
-        file: `${drizzle}/index.ts`,
-        find: 'checkRule(body, rowsOf(binding, body), name)',
-        replace: 'checkRule(body, binding, name)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'an inherited Read is not among the rules a source is made of',
-    edits: [
-      {
-        file: '../src/drizzleMembers.ts',
-        find: 'reaches.get(name)!.flatMap(each => bodies.get(each) ?? [])',
-        replace: 'bodies.get(name) ?? []',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a writer is given a rule it cannot hold',
     edits: [
       {
@@ -112,6 +47,72 @@ export default [
         file: '../src/serverMembers.ts',
         find: "    ...judging.map(of => ({ of, interaction: 'Delete' as const })),\n",
         replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every table opened has one name',
+    edits: [
+      {
+        file: `${drizzle}/target.ts`,
+        find: '(from.depth ?? 0) + 1',
+        replace: '1',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a column of a table opened keeps its own name',
+    edits: [
+      {
+        file: `${drizzle}/target.ts`,
+        find: 'column => aliasedTableColumn(column, name)',
+        replace: 'column => column',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a link of a table opened keeps its own name',
+    edits: [
+      {
+        file: `${drizzle}/target.ts`,
+        find: 'field: aliasedTableColumn(relation.field, name)',
+        replace: 'field: relation.field',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a child is asked its rule over the rows of its parent',
+    edits: [
+      {
+        file: `${drizzle}/index.ts`,
+        find: 'body.entity.name === binding.name',
+        replace: 'body.entity.name !== undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an inherited Read is asked over the rows that inherit it',
+    edits: [
+      {
+        file: '../src/drizzleMembers.ts',
+        find: 'rulesOver(target, inheritedOn(name, binding, relation).entity)',
+        replace: 'rulesOver(target, binding)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an inherited Read is not among the rules a source is made of',
+    edits: [
+      {
+        file: '../src/drizzleMembers.ts',
+        find: '      .flatMap(({ target, relation }) =>',
+        replace: '      .slice(0, 0)\n      .flatMap(({ target, relation }) =>',
       },
     ],
     tests,

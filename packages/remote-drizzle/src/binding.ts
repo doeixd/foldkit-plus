@@ -12,7 +12,13 @@
  */
 import { createSelectSchema } from 'drizzle-orm/effect-schema'
 import type { BuildSchema } from 'drizzle-orm/effect-schema'
-import { getTableColumns, type AnyColumn, type SQL, type Table as DrizzleTable } from 'drizzle-orm'
+import {
+  getTableColumns,
+  getTableName,
+  type AnyColumn,
+  type SQL,
+  type Table as DrizzleTable,
+} from 'drizzle-orm'
 import { Entity, type EntityDescriptor, type EntityRef } from 'foldkit-remote'
 import { Effect, type Option, Schema } from 'effect'
 import type { AnyQuery, AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
@@ -234,11 +240,16 @@ export interface Visible {
     self: AnyEntityBinding,
   ): SQL | undefined | Effect.Effect<SQL | undefined, RemoteServerError>
   /**
-   * The bodies the rule compiles once it knows who asks, each by the name it is
-   * refused by. `source` and `query` ask whether each compiles over the binding,
+   * The bodies the rule compiles over `self` once it knows who asks, each by the
+   * name it is refused by and with the binding whose rows it is asked of (`self`, or
+   * the one an inherited Read is of). `source` and `query` ask whether each compiles,
    * so one that does not is refused where a server starts, not by a request.
    */
-  readonly rules?: ReadonlyArray<{ readonly name: string; readonly body: AnyQuery }>
+  readonly rules?: (self: AnyEntityBinding) => ReadonlyArray<{
+    readonly name: string
+    readonly body: AnyQuery
+    readonly over: AnyEntityBinding
+  }>
 }
 
 /**
@@ -318,6 +329,14 @@ export const manyToMany = <Target extends AnyEntityBinding>(
   }
 }
 
+/** Refuses a table named as this package names one it opens in a subquery (`opened`), which would hide it there. */
+export const checkTableName = (table: DrizzleTable): void => {
+  if (/^foldkit_\d+$/i.test(getTableName(table)))
+    throw new Error(
+      `[foldkit-remote-drizzle] a table may not be named "${getTableName(table)}": the SQL written here names its own tables foldkit_1, foldkit_2 and on; rename yours in the database and where it is declared`,
+    )
+}
+
 export const entity = <
   const Name extends string,
   Table extends DrizzleTable,
@@ -342,6 +361,7 @@ export const entity = <
   F & RelationFields<Relations> & ComputedFields<Computed>,
   Relations
 > => {
+  checkTableName(table)
   // Field names arrive from the client, so the lookup maps have no prototype:
   // a plain object would resolve `__proto__`/`constructor` to inherited members
   // and misread them as a column or relation.

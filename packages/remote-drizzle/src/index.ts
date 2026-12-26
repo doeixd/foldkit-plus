@@ -111,6 +111,7 @@ import {
   requireOperators,
   supported,
 } from './compile.js'
+import { reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
 import {
   cursorSelection,
@@ -168,23 +169,9 @@ export { queryPlans, type PlanVerdict, type QueryPlan } from './plans.js'
 export * from './window.js'
 export * from './poll.js'
 
-/**
- * An own-property lookup. Request field names are client-supplied and relation
- * names are developer-supplied, so an inherited member like `toString` must not
- * satisfy the lookup.
- */
 /** Refuses a binding whose rule of who may see a row has a body it cannot compile. */
 const checkVisible = (binding: AnyEntityBinding): void =>
-  binding.visible?.rules?.forEach(rule =>
-    checkRule(rule.body, rowsOf(binding, rule.body), rule.name),
-  )
-
-/** The binding a rule's rows are of: this one's, or one bound beside it (an inherited Read, a child's Delete). */
-const rowsOf = (binding: AnyEntityBinding, body: AnyQuery): AnyEntityBinding =>
-  Option.getOrElse(
-    Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(body.entity.identity)),
-    () => binding,
-  )
+  binding.visible?.rules?.(binding).forEach(({ name, body, over }) => checkRule(body, over, name))
 
 /** The binding's visibility rule for a principal, whichever form it answers in. */
 const visibleFor = (
@@ -236,6 +223,11 @@ const reachedVisibility = (
     }
   })
 
+/**
+ * An own-property lookup. Request field names are client-supplied and relation
+ * names are developer-supplied, so an inherited member like `toString` must not
+ * satisfy the lookup.
+ */
 const pick = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined
 
@@ -3089,7 +3081,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     assignments: true,
     requires: true,
     refusesRule: ({ name, body }) =>
-      compileProblems(() => checkRule(body, rowsOf(binding, body), name)),
+      compileProblems(() =>
+        checkRule(
+          body,
+          // Its own rows, or those of an Entity bound beside it that a delete takes or clears.
+          body.entity.name === binding.name
+            ? binding
+            : reachedTable(binding, body.entity.identity, name),
+          name,
+        ),
+      ),
     revision: revisionField,
     store: storeOf(binding.table, options.isolation === 'serializable', parentLock !== undefined),
     // `when`, `requires`, invariants and the postcondition are clauses of the UPDATE or

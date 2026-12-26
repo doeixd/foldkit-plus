@@ -28,6 +28,7 @@ import type {
   RelationBinding,
   Visible,
 } from './binding.js'
+import { checkTableName } from './binding.js'
 import type { OrderTerm } from './cursor.js'
 
 /**
@@ -390,6 +391,7 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
   const keyOf = (target: Domain.AnyEntity, owner: string, relation: string): string =>
     Object.keys(entities).find(key => target.identity.token === entities[key]!.identity.token) ??
     fail(`relation "${relation}" on entity "${owner}" targets an Entity that is not being bound`)
+  for (const stored of Object.values(tables)) if (stored !== undefined) checkTableName(stored.table)
   // Read on use, as a relation's target is: a path may reach a binding made after its own.
   const reach = (owner: Domain.EntityIdentity<string>): Option.Option<AnyEntityBinding> =>
     Option.flatMap(

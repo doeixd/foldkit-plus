@@ -3,16 +3,8 @@
  * between tables: a column per field, the rows a relation reaches, and what
  * its reader may see of them.
  */
-import {
-  eq,
-  getTableName,
-  getTableSchema,
-  sql,
-  type AnyColumn,
-  type SQL,
-  type Table,
-} from 'drizzle-orm'
-import { Option } from 'effect'
+import { aliasedTableColumn, eq, sql, type AnyColumn, type SQL, type Table } from 'drizzle-orm'
+import { Option, Record as Records } from 'effect'
 import type { EntityIdentity, ExprContext, OneRelation } from 'foldkit-entity'
 import type { RelationBinding } from './binding.js'
 import { isPostgresTable } from './dialect.js'
@@ -36,7 +28,9 @@ export type StoredRelation =
  */
 export interface CompileTarget {
   readonly table: Table
-  readonly columns: Record<string, AnyColumn>
+  readonly columns: Readonly<Record<string, AnyColumn>>
+  /** How many subqueries it lies in, which names its table (`opened`): none for the row judged. */
+  readonly depth?: number | undefined
   /**
    * Each field as the row a write would leave holds it, where a rule over a
    * change reads one (`Next`): a moved or computed field is its expression, and
@@ -125,13 +119,59 @@ export const visibleIn = (target: CompileTarget, owner: EntityIdentity<string>, 
       ),
   )(owner)
 
-/** A reached binding, compiled for the request its query was: the same reader and context. */
-export const onward = (from: CompileTarget, next: CompileTarget): CompileTarget => ({
-  ...next,
-  visibleOf: from.visibleOf,
-  linkVisible: from.linkVisible,
-  context: from.context,
-})
+/** The columns of `to` as those of a table named `name`, kept: a request compiles the bindings a server made. */
+const named = (to: CompileTarget, name: string): Pick<CompileTarget, 'columns' | 'relations'> => {
+  const known = renamed.get(to) ?? new Map<string, Pick<CompileTarget, 'columns' | 'relations'>>()
+  renamed.set(to, known)
+  const before = known.get(name)
+  if (before !== undefined) return before
+  const made = {
+    columns: Records.map(to.columns, column => aliasedTableColumn(column, name)),
+    relations: Records.map(to.relations ?? {}, relation =>
+      relation.kind === 'one'
+        ? { ...relation, field: aliasedTableColumn(relation.field, name) }
+        : relation,
+    ),
+  }
+  known.set(name, made)
+  return made
+}
+const renamed = new WeakMap<
+  CompileTarget,
+  Map<string, Pick<CompileTarget, 'columns' | 'relations'>>
+>()
+
+/**
+ * The rows of `to` that hold `rule`, as a subquery inside `from`'s reads them: what
+ * its `from` names, and `to` by that name, for the same reader and context.
+ *
+ * Each table opened has a name of its own, by how deep it lies, so a column of the
+ * row around it is never read as its own, whichever tables they are: a folder and
+ * its parent folder are two rows of one table. `rule` is written over the table's
+ * own name, so it is asked inside, where that is all the name can mean.
+ */
+export const opened = (
+  from: CompileTarget,
+  to: CompileTarget,
+  rule: Option.Option<SQL>,
+): { readonly at: CompileTarget; readonly rows: SQL } => {
+  const depth = (from.depth ?? 0) + 1
+  const name = `foldkit_${depth}`
+  return {
+    at: {
+      ...to,
+      ...named(to, name),
+      depth,
+      visibleOf: from.visibleOf,
+      linkVisible: from.linkVisible,
+      context: from.context,
+    },
+    rows: Option.match(rule, {
+      onNone: () => sql`${to.table} as ${sql.identifier(name)}`,
+      onSome: held => sql`(select * from ${to.table} where ${held}) as ${sql.identifier(name)}`,
+    }),
+  }
+}
 
 /**
  * The column a field is stored in, or a `one` relation read as an operand
@@ -172,48 +212,17 @@ export const readAs = (target: CompileTarget, key: string, query: string): AnyCo
   return Option.match(target.linkVisible(to), {
     onNone: () => column,
     onSome: rule => {
-      const id = columnFor(to, 'id', query)
-      // A link into its own table has no way to name the row around the subquery, so it asks none of it.
-      const seen = sameTable(to.table, target.table)
-        ? sql`${column} in (select ${id} from ${to.table} where ${rule})`
-        : sql`exists (select 1 from ${to.table} where ${id} = ${column} and (${rule}))`
-      return sql`(case when ${seen} then ${column} end)`
+      const { at, rows } = opened(target, to, Option.some(rule))
+      return sql`(case when exists (select 1 from ${rows} where ${columnFor(at, 'id', query)} = ${column}) then ${column} end)`
     },
   })
 }
 
 /**
- * Whether SQL calls two tables by one name, so a column written of the one, inside
- * a subquery over the other, is the other's. It is the name that decides, not the
- * object Drizzle made: one table may be declared twice. SQLite folds the case of
- * a name; a table with no schema may be in any.
- */
-export const sameTable = (one: Table, other: Table): boolean => {
-  const [name, beside] = isPostgresTable(one)
-    ? [getTableName(one), getTableName(other)]
-    : [getTableName(one).toLowerCase(), getTableName(other).toLowerCase()]
-  const [schema, another] = [getTableSchema(one), getTableSchema(other)]
-  return name === beside && (schema === undefined || another === undefined || schema === another)
-}
-
-/** The rows of `next` the reader may see, with `at`: the condition that selects the row a link reaches. */
-const visibleRows = (
-  from: CompileTarget,
-  owner: EntityIdentity<string>,
-  at: SQL,
-  query: string,
-): SQL =>
-  Option.match(visibleIn(from, owner, query), {
-    onNone: () => at,
-    onSome: rule => sql`${at} and (${rule})`,
-  })
-
-/**
  * What `read` makes of the row `via` reaches from `from`: a scalar subquery
  * per relation, each under its table's visibility, so a null link or a row
  * the reader may not see reads null, as `Judge` reads a path that reaches no
- * row. Each subquery reads only the row around it, so no alias is needed
- * while no table repeats along the way (`checkReaches` refuses one that does).
+ * row.
  */
 export const atRow = (
   from: CompileTarget,
@@ -226,8 +235,8 @@ export const atRow = (
   const link = linkOf(from, first, query)
   const owner = first.target().identity
   const next = reachedTable(from, owner, query)
-  const where = visibleRows(from, owner, eq(columnFor(next, 'id', query), link), query)
-  return sql`(select ${atRow(onward(from, next), rest, read, query)} from ${next.table} where ${where})`
+  const { at, rows } = opened(from, next, visibleIn(from, owner, query))
+  return sql`(select ${atRow(at, rest, read, query)} from ${rows} where ${eq(columnFor(at, 'id', query), link)})`
 }
 
 /**
@@ -245,7 +254,7 @@ export const viewerAt = (
   query: string,
 ): SQL => {
   const start = reachedTable(target, owner, query)
-  const where = visibleRows(target, owner, eq(columnFor(start, 'id', query), id), query)
-  const inside = atRow(onward(target, start), via, read, query)
-  return sql`(select ${inside} from ${start.table} where ${where})`
+  const { at, rows } = opened(target, start, visibleIn(target, owner, query))
+  const inside = atRow(at, via, read, query)
+  return sql`(select ${inside} from ${rows} where ${eq(columnFor(at, 'id', query), id)})`
 }

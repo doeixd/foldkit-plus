@@ -774,8 +774,8 @@ Expr.path(Feed.Post.relations.author,
   row's own fields and the input only. At most four relations; no ordering by
   a path.
 - `foldkit-remote-drizzle` compiles both to subqueries under each reached
-  table's `visible`, for Entities bound together with `bind`. A path meeting a
-  table twice, or a relation not stored on its owner's table, is refused at
+  table's `visible`, for Entities bound together with `bind`. A path may meet a
+  table twice; a relation not stored on its owner's table is refused at
   registration. Query bodies and a guard's Read, Update and Delete rules take
   paths ([guard.md](guard.md)); invariants, `when` and computed assignments
   do not yet (an invariant reads its own row's `one` relations as ids).

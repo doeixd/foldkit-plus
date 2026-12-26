@@ -57,7 +57,6 @@ import {
   operatorsOf,
   readAs,
   reachedTable,
-  sameTable,
   type CompileTarget,
 } from './target.js'
 
@@ -86,7 +85,6 @@ const predicate = (
   entity: AnyEntity | undefined,
   inline: boolean,
 ): SQL => {
-  checkReaches(node, target, query)
   const reading = readingFor(node)
   const residual = decided(node.node, reading, target, input, query)
   if (Node.$is('Lit')(residual)) return constant(residual.value, query)
@@ -293,43 +291,26 @@ export const membersRead = (body: AnyQuery): ReadonlyArray<FieldDependency> => {
 }
 
 /**
- * Refuses a path or an exists this binding cannot compile: a relation not stored on its owner's own table, an Entity
- * not bound beside this one, a field with no column, or a table met twice,
- * which would need SQL aliases this compiler does not write.
+ * Refuses a path or an exists this binding cannot compile: a relation not
+ * stored on its owner's own table, an Entity not bound beside this one, or a
+ * field with no column.
  */
 const checkReach = (reached: Reach, target: CompileTarget, query: string): void => {
-  // A path from the viewer reads no column of the judged row, so its table may meet it.
-  const met: Array<CompileTarget['table']> = Match.valueTags(reached, {
-    ViewerPath: () => [],
-    Path: () => [target.table],
-    Exists: () => [target.table],
+  let at = Match.valueTags(reached, {
+    Path: () => target,
+    ViewerPath: ({ viewer }) => reachedTable(target, viewer.identity, query),
+    Exists: () => target,
   })
-  const meet = (table: CompileTarget, owner: EntityIdentity<string>): void => {
-    if (met.some(each => sameTable(each, table.table))) {
-      throw new QueryCompileError(
-        `query "${query}" reaches ${owner.name}'s table twice in ${Expr.show(reached.expr)}, which this compiler cannot alias yet`,
-      )
-    }
-    met.push(table.table)
-  }
-  let at = target
-  if (reached._tag === 'ViewerPath') {
-    at = reachedTable(target, reached.viewer.identity, query)
-    meet(at, reached.viewer.identity)
-  }
   for (const relation of reached.via) {
-    const owner = relation.target().identity
-    const next = reachedTable(at, owner, query)
+    const next = reachedTable(at, relation.target().identity, query)
     linkOf(at, relation, query)
     at = next
-    meet(at, owner)
   }
   if (reached._tag !== 'Exists') {
     columnFor(at, reached.field.key, query)
     return
   }
   const pointing = reachedTable(at, reached.relation.owner, query)
-  meet(pointing, reached.relation.owner)
   linkOf(pointing, reached.relation, query)
   columnFor(at, 'id', query)
   Option.map(reached.where, where => {
@@ -337,24 +318,14 @@ const checkReach = (reached: Reach, target: CompileTarget, query: string): void 
   })
 }
 
-/** What has been asked already, by the `bind` it was asked of: a request compiles what a server registered. */
-const reachesAsked = new WeakMap<NonNullable<CompileTarget['reach']>, WeakSet<object>>()
-
 /**
- * Refuses what `read` reaches where this binding cannot compile it. Everything
- * compiled asks it here, so no caller can leave it out; a query, a rule of who may
- * see a row and a rule of who may write one ask it where they are given too, so
- * that a server that starts is one whose rules compile.
+ * Refuses what `read` reaches where this binding cannot compile it, as compiling
+ * it would. A query, a rule of who may see a row and a rule of who may write one
+ * ask it where they are given, so that a server that starts is one whose rules
+ * compile.
  */
 const checkReaches = (read: AnyExpr | Ordering, target: CompileTarget, query: string): void => {
-  const asked =
-    target.reach === undefined
-      ? undefined
-      : (reachesAsked.get(target.reach) ?? new WeakSet<object>())
-  if (asked?.has(read)) return
   for (const reached of dependenciesOf(read).reaches) checkReach(reached, target, query)
-  if (asked === undefined || target.reach === undefined) return
-  reachesAsked.set(target.reach, asked.add(read))
 }
 
 /** `checkReaches` of a rule's body: what a source, a query and a writer ask of the rules they are given. */
@@ -487,7 +458,6 @@ export const compileCall = (call: AnyExpr, target: CompileTarget, query: string)
   if (!callsAnOperator(call)) {
     throw new QueryCompileError(`${query}: only a call of an operator compiles alone`)
   }
-  checkReaches(call, target, query)
   const reading = readingFor(call)
   const node = bindNode(call.node, envFor(call.node, reading, target, {}, query))
   return toSql(node, frameOf(reading, target, undefined, query, true))
@@ -525,7 +495,6 @@ export const compileOrderBy = (
             `query "${query}" orders by something that is neither a field nor a call`,
           )
         }
-        checkReaches(term.expr, target, query)
         // The term made sure a call orders: a number, or text under binary or asciiFold.
         const reading = keyReading(term, query)
         // The key is the call folded under the term's collation; the node alone would order unfolded.
