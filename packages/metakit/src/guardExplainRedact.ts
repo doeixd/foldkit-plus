@@ -6,18 +6,13 @@ import * as Node from './node.js'
 import { readerAst } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import type { Place } from './place.js'
+import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 
 const marker = (): { readonly _tag: 'Redacted' } => ({ _tag: 'Redacted' })
 
 export type EnvAstRoots = Readonly<Record<string, Option.Option<SchemaAST.AST>>>
 
-const representationId = (ast: SchemaAST.AST): unknown => {
-  const representation: unknown = ast.annotations?.['representation']
-  return typeof representation === 'object' && representation !== null && 'id' in representation
-    ? representation.id
-    : undefined
-}
-
+/** What a value at `ast` is walked by: under a Suspend, a class instance by its fields, a keyed list or a set by its list. */
 const unwrapAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaAST.AST => {
   let current = ast
   while (SchemaAST.isSuspend(current)) {
@@ -25,11 +20,12 @@ const unwrapAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): SchemaA
     seen.add(current)
     current = current.thunk()
   }
-  return SchemaAST.isDeclaration(current) ? readerAst(current) : current
+  return Option.getOrElse(classFields(current), () =>
+    SchemaAST.isDeclaration(current) ? readerAst(current) : current,
+  )
 }
 
-const isRedactedDecl = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isDeclaration(ast) && representationId(ast) === 'effect/schema/Redacted'
+const isRedactedDecl = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 
 const matchTaggedUnionMember = (
   value: unknown,
@@ -120,6 +116,7 @@ const union = (types: ReadonlyArray<SchemaAST.AST>): Option.Option<SchemaAST.AST
   return Option.some(types.length === 1 ? first : new SchemaAST.Union(types))
 }
 
+/** What `select` finds in `ast`: in a union's members, and in what an Option holds where it is no answer itself, since a term holds the value alone. */
 const memberAst = (
   ast: SchemaAST.AST,
   select: (member: SchemaAST.AST) => Option.Option<SchemaAST.AST>,
@@ -131,8 +128,19 @@ const memberAst = (
   if (SchemaAST.isUnion(current)) {
     return union(current.types.flatMap(member => Option.toArray(memberAst(member, select, seen))))
   }
-  return select(current)
+  return Option.orElse(select(current), () =>
+    Option.flatMap(optionInner(current), inner => memberAst(inner, select, seen)),
+  )
 }
+
+/** A declaration that may hold a secret and that nothing here opens: a `HashMap`, a `Chunk`. */
+const unopened = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
+  SchemaAST.isDeclaration(ast) &&
+  Option.isNone(optionInner(ast)) &&
+  Option.isNone(mapOf(ast)) &&
+  holdsRedacted(ast)
+    ? Option.some(ast)
+    : Option.none()
 
 const propertyAst = (
   ast: SchemaAST.AST,
@@ -204,6 +212,7 @@ export const scrubValue = (
       const next = scrubValue(value.value, inner, seen)
       return Object.is(next, value.value) ? value : Option.some(next)
     }
+    if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return marker()
     if (isHeldList(value)) {
       const rows = value.toArray()
       const elem = Option.flatMap(ast, a => elementAst(a))
@@ -237,17 +246,12 @@ export const scrubValue = (
       return changed ? new Set(items) : value
     }
     if (value instanceof Map) {
-      const entryAst = (index: number) =>
+      const entryAst = (part: 'key' | 'value') =>
         Option.flatMap(ast, schema =>
-          memberAst(schema, member =>
-            SchemaAST.isDeclaration(member) &&
-            representationId(member) === 'effect/schema/ReadonlyMap'
-              ? Option.fromUndefinedOr(member.typeParameters[index])
-              : Option.none(),
-          ),
+          memberAst(schema, member => Option.map(mapOf(member), form => form[part])),
         )
-      const keyAst = entryAst(0)
-      const valAst = entryAst(1)
+      const keyAst = entryAst('key')
+      const valAst = entryAst('value')
       let changed = false
       const entries = new Map<unknown, unknown>()
       for (const [key, item] of value) {

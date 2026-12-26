@@ -9,9 +9,10 @@
  *
  * `pnpm mutate packages/metakit/test/explain-redaction.mutations.ts`.
  */
-import { Option, Redacted, Schema } from 'effect'
+import { Chunk, HashMap, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Opt, Str, Transition, Verdict } from '@doeixd/metakit'
+import { scrubValue } from '../src/guardExplainRedact.js'
 import { randomOf, type Random } from './support/generateTransitions.js'
 import { holdsText } from './support/text.js'
 
@@ -259,5 +260,79 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
       Unknown: () => Option.none<Node.Refusal>(),
     })
     expect(Option.map(witness, refusal => refusal.detail)).toEqual(Option.some('no case names "x"'))
+  })
+})
+
+const Secret = Schema.Redacted(Schema.String)
+const Login = Schema.Struct({ pin: Secret })
+class Card extends Schema.Class<Card>('Card')({ name: Schema.String, pin: Secret }) {}
+const Cards = Arr.keyed(Schema.Struct({ id: Schema.Int, pin: Secret }), row => row.id)
+const raw = { name: 'shown', pin: SENTINEL }
+
+describe('a value is shown by the Schema of its place, whichever form it is in', () => {
+  // As stored, and as a term holds it: with no Option around it and no class (row 296).
+  it.each<readonly [string, Schema.Top, unknown]>([
+    ['an Option of a secret', Schema.Option(Secret), SENTINEL],
+    ['an Option of a record', Schema.Option(Login), raw],
+    ['a stored Option of a record', Schema.Option(Login), Option.some(raw)],
+    ['an Option of a list', Schema.Option(Schema.Array(Login)), [raw]],
+    ['an Option of a keyed list', Schema.Option(Cards), [{ id: 1, pin: SENTINEL }]],
+    [
+      'an Option of a union',
+      Schema.Option(Schema.Union([Schema.TaggedStruct('A', { pin: Secret }), Schema.Null])),
+      { _tag: 'A', pin: SENTINEL },
+    ],
+    [
+      'an Option of a map',
+      Schema.Option(Schema.ReadonlyMap(Schema.String, Secret)),
+      new Map([['a', SENTINEL]]),
+    ],
+    [
+      "a map's key",
+      Schema.Option(Schema.ReadonlyMap(Secret, Schema.Int)),
+      new Map([[SENTINEL, 1]]),
+    ],
+    ['a class', Card, raw],
+    ['an Option of a class', Schema.Option(Card), raw],
+    ['a hash map', Schema.HashMap(Schema.String, Secret), HashMap.make(['a', SENTINEL])],
+    ['a chunk', Schema.Option(Schema.Chunk(Secret)), Chunk.make(SENTINEL)],
+    ['a result', Schema.Result(Secret, Schema.Int), Result.succeed(SENTINEL)],
+  ])('%s', (_, schema, value) => {
+    expect(holdsText(value, SENTINEL)).toBe(true)
+    expect(holdsText(scrubValue(value, Option.some(schema.ast)), SENTINEL)).toBe(false)
+  })
+
+  it('withholds the field of a class that is a secret, and shows the others', () => {
+    expect(scrubValue(raw, Option.some(Card.ast))).toEqual({
+      name: 'shown',
+      pin: { _tag: 'Redacted' },
+    })
+  })
+
+  it('leaves what holds no secret as it is', () => {
+    const map = HashMap.make(['a', 'shown'])
+    const schema = Schema.HashMap(Schema.String, Schema.String)
+    expect(scrubValue(map, Option.some(schema.ast))).toBe(map)
+  })
+
+  it('explains a guard over a class and over a map in an Option without their secrets', () => {
+    const Held = Schema.Struct({
+      card: Card,
+      pins: Schema.Option(Schema.ReadonlyMap(Schema.String, Secret)),
+    })
+    const step = Transition.make({
+      state: Held,
+      input: Schema.Struct({}),
+      when: ({ state }) => Bool.or(Eq.is(state.card, null), Eq.is(state.pins, null)),
+      apply: () => [],
+    })
+    const explained = Transition.explain(step, {
+      state: {
+        card: Object.assign(Object.create(Card.prototype), raw),
+        pins: Option.some(new Map([['a', SENTINEL]])),
+      },
+      input: {},
+    })
+    expect(holdsText(explained, SENTINEL)).toBe(false)
   })
 })

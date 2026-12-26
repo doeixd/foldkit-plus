@@ -70,4 +70,22 @@ export default [
     '(SchemaAST.isUnion(ast) && each(ast.types))',
     'false',
   ),
+  edit(
+    'a class instance is not read by its fields',
+    '../src/guardExplainRedact.ts',
+    'Option.getOrElse(classFields(current), () =>',
+    'Option.getOrElse(Option.none<SchemaAST.AST>(), () =>',
+  ),
+  edit(
+    'a value a term holds is not read through the Option of its place',
+    '../src/guardExplainRedact.ts',
+    'Option.flatMap(optionInner(current), inner => memberAst(inner, select, seen)),',
+    'Option.none(),',
+  ),
+  edit(
+    'a declaration nothing opens is shown',
+    '../src/guardExplainRedact.ts',
+    'if (Option.isSome(Option.flatMap(ast, schema => memberAst(schema, unopened)))) return marker()',
+    '',
+  ),
 ]

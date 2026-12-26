@@ -1931,6 +1931,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
       },
+      {
+        version: '+prove@30 1',
+        hash: '6221cc98e67a5782d51be2ff17340e2d91f56f941e59082220bf498b0e837fbe',
+        unchanged:
+          'only what an explanation shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
     ],
   },
   {
@@ -3701,6 +3707,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
       },
+      {
+        version: '2,2 2 16',
+        hash: '89df878aada7bc4942a8e28d23f12d889e97c0ab54286ebcdc5e1f25c94c28a9',
+        unchanged:
+          'only what an explanation shows of a value holding a secret changed, and nothing this key stamps reads it',
+      },
     ],
   },
   {
@@ -5000,6 +5012,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '43142c4dc0224e3d0352928b636a30a5f09350df01797836c2389407d1167a71',
         unchanged:
           'The path read moved whole from `ops/eval.ts` to a leaf, `pathRead.ts`, so that a definition reads a value it is given as evaluation does (#963); each read gives what it gave.',
+      },
+      {
+        version: '2',
+        hash: '2e9c86d14535c4b7fd7fc1a4152c18b841f4bec92c408d770c87f60871e53c62',
+        unchanged:
+          'only what an explanation shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
     ],
   },
