@@ -3567,6 +3567,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes import `structsOf` from `abstract/readers.ts`, which reads the members of a Schema. The change is in which reads the checker takes for the value held, which no pass asks.',
       },
+      {
+        version: '2,2 2 14',
+        hash: '2e3d8e55e42011288a732d2e511d71710d8d1dd411ef82672ffba9ecd9c7d281',
+      },
     ],
   },
   {

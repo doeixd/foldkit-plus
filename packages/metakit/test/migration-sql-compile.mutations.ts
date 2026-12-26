@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/sqlMigration.ts',
-        find: '  for (const col of columns) {\n    if (!col.nullable) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)\n  }',
-        replace: '  for (const col of columns) {\n    void col\n  }',
+        find: "if (!Node.$is('Lit')(col.expr)) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)",
+        replace: "if (!Node.$is('Lit')(col.expr)) void col",
       },
     ],
     tests,

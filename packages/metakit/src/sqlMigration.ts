@@ -31,11 +31,21 @@ import {
   collectStructColumns,
   extractColumnNode,
   fromNonNullChecks,
+  structsGiven,
   substituteToRule,
   type LoweredColumn,
   type TargetColumn,
 } from './sqlMigrationPrep.js'
-import { holdsSymbol, joined, q, Sql, sqlBool, sqlIsTrue, unsupportedError } from './sqlPieces.js'
+import {
+  holdsSymbol,
+  isBareNull,
+  joined,
+  q,
+  Sql,
+  sqlBool,
+  sqlIsTrue,
+  unsupportedError,
+} from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { rowsOfSchema } from './sqlPresence.js'
 import { quoteIdentFor } from './sqlRender.js'
@@ -184,7 +194,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
     withSchemaAst(runFront(front, node), fromRebuilt.ast, ['from'])
 
   const targetColumns: Array<TargetColumn> = []
-  const collected = collectStructColumns(toRebuilt.ast, [], targetColumns, context)
+  const structs: Array<ReadonlyArray<string>> = []
+  const collected = collectStructColumns(toRebuilt.ast, [], targetColumns, context, structs)
   if (Result.isFailure(collected)) return Result.fail(collected.failure)
 
   const preparedWhen = prepareNode(migration.when.node)
@@ -235,7 +246,20 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   const toOmitted: Array<Expr.UnreadCheck> = []
 
   for (const col of columns) {
-    if (!col.nullable) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)
+    if (col.nullable) continue
+    // Postgres cannot give a type to a parameter that only IS NOT NULL reads, and a literal's answer is known.
+    if (!Node.$is('Lit')(col.expr)) toFitParts.push(q`((${col.sql}) IS NOT NULL)`)
+    else if (isBareNull(col.sql)) toFitParts.push(sqlBool(dialect, false))
+  }
+  const given = structsGiven(preparedTransform, structs, columns)
+  if (Result.isFailure(given)) {
+    return Result.fail(unsupportedError(`${context}: ${given.failure}`))
+  }
+  for (const each of given.success) {
+    const annotated = withSchemaAst(each, fromRebuilt.ast, ['from'])
+    const lowered = lowerPredicate(annotated, { ...lowerOpts, check: true }, `${context} structs`)
+    if (Result.isFailure(lowered)) return Result.fail(lowered.failure)
+    toFitParts.push(sqlIsTrue(dialect, lowered.success))
   }
 
   const { rules: toRules, unread: toUnread } = Expr.rulesOfExact(toRebuilt)

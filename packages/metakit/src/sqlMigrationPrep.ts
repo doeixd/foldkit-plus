@@ -9,6 +9,7 @@ import { recordFields } from './ops/rec.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isRedactedBranch } from './redactedFlow.js'
+import { givesRecord } from './sqlHeldRecord.js'
 import type { Sql } from './sqlLowering.js'
 import { columnPiece, q, unsupportedError } from './sqlPieces.js'
 
@@ -39,7 +40,10 @@ export const collectStructColumns = (
   prefix: ReadonlyArray<string>,
   out: Array<TargetColumn>,
   context: string,
+  /** The place of each struct entered, none of which may be null. */
+  structs: Array<ReadonlyArray<string>> = [],
 ): Result.Result<void, LowerUnsupportedError> => {
+  structs.push(prefix)
   const ast = unwrapType(rawAst)
   if (!SchemaAST.isObjects(ast) || ast.indexSignatures.length > 0) {
     return Result.fail(
@@ -66,7 +70,7 @@ export const collectStructColumns = (
     const nullable = mayHold(prop.type).noValue
     const propType = unwrapType(prop.type)
     if (!nullable && SchemaAST.isObjects(propType) && propType.indexSignatures.length === 0) {
-      const nested = collectStructColumns(propType, at, out, context)
+      const nested = collectStructColumns(propType, at, out, context, structs)
       if (Result.isFailure(nested)) return nested
     } else {
       out.push({ target: at, ast: prop.type, nullable })
@@ -141,6 +145,33 @@ export const extractColumnNode = (
     Rows: () => Result.fail('cannot lower Rows expression as a whole record in SQL migration'),
     Opaque: () => Result.fail('cannot lower an opaque expression to SQL'),
   })
+}
+
+/**
+ * The conditions under which `transform` gives a record at each of `structs`.
+ * A struct with a column that is never null needs none: that column says it is
+ * there. Of the others the row cannot tell a null from a record of nulls.
+ */
+export const structsGiven = (
+  transform: Node.Node,
+  structs: ReadonlyArray<ReadonlyArray<string>>,
+  columns: ReadonlyArray<TargetColumn>,
+): Result.Result<ReadonlyArray<Node.Node>, string> => {
+  const conditions: Array<Node.Node> = []
+  for (const at of structs) {
+    if (columns.some(col => !col.nullable && Path.isPrefix(at, col.target))) continue
+    const given = Option.flatMap(
+      Result.getSuccess(extractColumnNode(transform, at, false)),
+      givesRecord,
+    )
+    if (Option.isNone(given)) {
+      return Result.fail(
+        `whether the transform gives a record at "${Path.format(at)}", whose columns may all be null`,
+      )
+    }
+    if (!(Node.$is('Lit')(given.value) && given.value.value === true)) conditions.push(given.value)
+  }
+  return Result.succeed(conditions)
 }
 
 /** Verify `node` constructs no record fields outside `allowed`. */

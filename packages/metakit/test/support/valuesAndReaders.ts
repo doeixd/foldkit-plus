@@ -680,6 +680,7 @@ export const roles = {
   'sqlLowering.ts': 'reader',
   'sqlMigration.ts': 'reader',
   'sqlMigrationPrep.ts': 'reader',
+  'sqlHeldRecord.ts': 'reader',
   'sqlMulScaled.ts': 'reader',
   'sqlOperandKinds.ts': 'reader',
   'sqlOperators.ts': 'reader',

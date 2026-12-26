@@ -24,6 +24,7 @@ import { mayBeNaN, mayHoldNul } from './passes/shape.js'
 import { numberShape } from './passes/shapeSchema.js'
 import { admits, Check, portableCheck, Rule, type PortableCheck } from './valueCheck.js'
 import { recordFields } from './ops/rec.js'
+import { heldRecord } from './sqlHeldRecord.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
@@ -1266,20 +1267,6 @@ const columnCheck = (
     : Option.none()
 }
 
-/** Whether a whole record write's term holds a record on every row (`some`), none (`none`), or either (`unknown`). */
-const heldRecord = (term: Node.Node): HeldRecord =>
-  Node.$match(term, {
-    Lit: ({ value }): HeldRecord => (value === null || value === undefined ? 'none' : 'some'),
-    Call: ({ op }): HeldRecord => (op.id === 'rec.make' ? 'some' : 'unknown'),
-    Path: (): HeldRecord => 'unknown',
-    If: (): HeldRecord => 'unknown',
-    Match: (): HeldRecord => 'unknown',
-    Opaque: (): HeldRecord => 'unknown',
-    Rows: (): HeldRecord => 'unknown',
-  })
-
-type HeldRecord = 'some' | 'none' | 'unknown'
-
 /** What the state a write leaves owes its Schema: conditions held true, and SQL stated apart, true where it holds. */
 interface Owed {
   readonly conditions: ReadonlyArray<Node.Node>
@@ -1441,23 +1428,25 @@ const writtenScreenOver = (
    * column, and nothing where the variant has no such field (the record holds
    * none there, which its check ignores); a null owes nothing where the place
    * takes one; a condition owes what the record it chooses does, and a null
-   * condition writes no record (`ifArm`).
+   * condition writes no record (`ifArm`). A record nested in it owes the same
+   * of its own place: its columns alone cannot tell a null from a record of nulls.
    */
   const recordOwes = (
     record: Node.Node,
+    place: Option.Option<SchemaAST.AST>,
     at: ReadonlyArray<string>,
     columns: ReadonlyArray<WrittenColumn>,
     chosen = false,
   ): Result.Result<Owed, LowerUnsupportedError> => {
-    const onNull = Option.map(singleAstAt(root, at), each => nullWriteOf(each))
+    const onNull = Option.map(place, each => nullWriteOf(each))
     if (Option.contains(onNull, 'unknown')) {
       return declined(at, 'whether a record takes a null, which its own check does not say')
     }
     const refusesNull = Option.contains(onNull, 'refused')
     if (Node.$is('If')(record)) {
       const arms = Result.all([
-        recordOwes(record.then, at, columns, true),
-        recordOwes(record.otherwise, at, columns, true),
+        recordOwes(record.then, place, at, columns, true),
+        recordOwes(record.otherwise, place, at, columns, true),
       ])
       if (Result.isFailure(arms)) return Result.fail(arms.failure)
       const [then, otherwise] = arms.success
@@ -1489,18 +1478,32 @@ const writtenScreenOver = (
       case 'some':
         break
     }
-    const member = Option.flatMap(singleAstAt(root, at), place => recordMember(place, record))
+    const member = Option.flatMap(place, each => recordMember(each, record))
     if (Option.isNone(member)) return declined(at, 'which variant the record written whole holds')
     const owed: Array<Owed> = []
+    const nested = new Set<string>()
     for (const column of columns) {
       const rel = column.at.slice(at.length)
-      if (!member.value.propertySignatures.some(field => field.name === rel[0])) continue
+      const name = rel[0]!
+      const field = member.value.propertySignatures.find(each => each.name === name)
+      if (field === undefined || nested.has(name)) continue
       if (rel.length > 1 && !reachedThrough(member.value, rel)) {
         return declined(column.at, 'the check of a column of a record nested in one written whole')
       }
-      const part = columnOf(record, rel, at)
+      const part = columnOf(record, [name], at)
       if (Result.isFailure(part)) return declined(column.at, 'a field of the record written whole')
-      const each = owes(member.value, rel, column, withSchemaAst(part.success, schema.ast, prefix))
+      if (rel.length > 1) nested.add(name)
+      const under = [...at, name]
+      const each =
+        rel.length > 1
+          ? recordOwes(
+              part.success,
+              Option.some(field.type),
+              under,
+              columns.filter(other => Path.isPrefix(under, other.at)),
+              chosen,
+            )
+          : owes(member.value, rel, column, withSchemaAst(part.success, schema.ast, prefix))
       if (Result.isFailure(each)) return each
       owed.push(each.success)
     }
@@ -1532,7 +1535,7 @@ const writtenScreenOver = (
     records.set(key, record)
   }
   for (const { at, term, columns } of records.values()) {
-    const each = recordOwes(term, at, columns)
+    const each = recordOwes(term, singleAstAt(root, at), at, columns)
     if (Result.isFailure(each)) return Result.fail(each.failure)
     conditions.push(...each.success.conditions)
     pieces.push(...each.success.pieces)
