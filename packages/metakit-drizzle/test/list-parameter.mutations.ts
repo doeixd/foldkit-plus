@@ -45,6 +45,18 @@ export default [
     'if (false)',
   ),
   mutation(
+    'a limit that is no count is refused only where a parameter is bound',
+    '../../metakit/src/sqlRenderer.ts',
+    'if (Option.isSome(noCount)) return Result.fail(noCount.value)',
+    '',
+  ),
+  mutation(
+    'a limit given as a text is shown',
+    binding,
+    "typeof limit === 'number' ? limit : `a ${typeof limit}`",
+    'limit',
+  ),
+  mutation(
     'the caller’s limit is not read',
     binding,
     'stated ?? PARAMETER_LIMIT[dialect]',

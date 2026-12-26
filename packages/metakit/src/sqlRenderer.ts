@@ -251,6 +251,8 @@ export const rendering = <Table, Key, Ref, Out>(
     Result.flatMap(validName(schema, `${role} schema`), () => validName(name, `${role} name`))
   const validRoot = validTable(root, 'table')
   const foreign = options.foreign ?? lowerings()
+  // Asked before anything is bound, so a limit that is no count is refused whatever the statement binds.
+  const noCount = parameterRefusal(dialect, 0, options.parameterLimit)
   let params = 0
   const counted = (): Option.Option<LowerUnsupportedError> =>
     parameterRefusal(dialect, ++params, options.parameterLimit)
@@ -281,6 +283,7 @@ export const rendering = <Table, Key, Ref, Out>(
     scopes: ReadonlyArray<Scope> = [],
   ): Result.Result<Out, LowerUnsupportedError> => {
     if (Result.isFailure(validRoot)) return Result.fail(validRoot.failure)
+    if (Option.isSome(noCount)) return Result.fail(noCount.value)
     if (scopes.length === 0) {
       const nested = nestingRefusal(dialect, sql)
       if (Option.isSome(nested)) return Result.fail(nested.value)

@@ -30,7 +30,9 @@ export const parameterRefusal = (
   const limit = stated ?? PARAMETER_LIMIT[dialect]
   if (!Number.isSafeInteger(limit) || limit < 0) {
     return Option.some(
-      unsupportedError(`parameterLimit is ${limit}, which is no count of parameters`),
+      unsupportedError(
+        `parameterLimit is ${typeof limit === 'number' ? limit : `a ${typeof limit}`}, which is no count of parameters`,
+      ),
     )
   }
   return count > limit

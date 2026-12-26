@@ -9,10 +9,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import * as pg from 'drizzle-orm/pg-core'
 import * as lite from 'drizzle-orm/sqlite-core'
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Aggregates from '@doeixd/metakit/aggregates'
+import * as AggregatesSql from '@doeixd/metakit/aggregates/sql'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Migration from '@doeixd/metakit/migration'
+import * as Rec from '@doeixd/metakit/rec'
 import * as Sql from '@doeixd/metakit/sql'
+import * as Stored from '@doeixd/metakit/sql/stored'
 import * as Drizzle from '../src/index.js'
 import { drizzleQuery } from './support/drizzleQuery.js'
 
@@ -198,10 +204,86 @@ describe.each([
     expect(Result.getOrThrow(Result.flip(door(length - 1))).message).toContain(
       `${dialect} binds at most ${length - 1} parameters in one statement, and this one binds more`,
     )
-    for (const none of [NaN, -1, 1.5, Infinity])
-      expect(Result.getOrThrow(Result.flip(door(none))).message).toContain(
-        `parameterLimit is ${none}, which is no count of parameters`,
+    expect(Result.isFailure(door(0))).toBe(true)
+  })
+
+  const Counts = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+  const counts = Path.forSchema(Schema.Struct({ row: Counts })).row
+  const unbound = Ord.gt(counts.a, counts.b)
+  const copy = Transition.make({
+    state: Counts,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.a, state.b)],
+  })
+  const same = Migration.make({
+    from: Counts,
+    to: Counts,
+    transform: ({ from }) => Rec.make(Counts, { a: from.b, b: from.a }),
+  })
+  const drizzled = {
+    postgres: () => pg.pgTable('t', { a: pg.integer('a'), b: pg.integer('b') }),
+    sqlite: () => lite.sqliteTable('t', { a: lite.integer('a'), b: lite.integer('b') }),
+  }[dialect]
+  type Bound = (parameterLimit?: number) => Result.Result<unknown, { readonly message: string }>
+  /** Functions that take a `parameterLimit`, over a statement that binds nothing or little; the others share their renderer. */
+  const bounded: Readonly<Record<string, Bound>> = {
+    'Sql.toWhere': parameterLimit => Sql.toWhere(unbound, { dialect, parameterLimit }),
+    'Sql.toValue': parameterLimit => Sql.toValue(unbound, { dialect, parameterLimit }),
+    'Sql.toUpdate': parameterLimit => Sql.toUpdate('t', copy, {}, { dialect, parameterLimit }),
+    'Sql.migrationPreflight': parameterLimit =>
+      Sql.migrationPreflight('t', same, { dialect, parameterLimit }),
+    'Sql.migrationUpdate': parameterLimit =>
+      Sql.migrationUpdate('t', same, { dialect, parameterLimit }),
+    'Sql.migrationSelect': parameterLimit =>
+      Sql.migrationSelect('t', same, { dialect, parameterLimit }),
+    'Aggregates.toSql': parameterLimit =>
+      AggregatesSql.toSql(
+        Aggregates.any(Counts, each => Ord.gt(each.a, each.b)),
+        { dialect, parameterLimit },
+      ),
+    'Stored.toWhere': parameterLimit =>
+      Effect.runSync(
+        Stored.toWhere(unbound, { dialect, parameterLimit }).pipe(
+          Effect.provide(Artifact.EvidenceStore.layerMemory),
+          Effect.result,
+        ),
+      ),
+    'Stored.toUpdate': parameterLimit =>
+      Effect.runSync(
+        Stored.toUpdate('t', copy, {}, { dialect, parameterLimit }).pipe(
+          Effect.provide(Artifact.EvidenceStore.layerMemory),
+          Effect.result,
+        ),
+      ),
+    'Drizzle.toWhere': parameterLimit =>
+      Drizzle.toWhere(unbound, drizzled(), { dialect, parameterLimit }),
+    'Drizzle.toUpdate': parameterLimit =>
+      Drizzle.toUpdate(copy, {}, drizzled(), { dialect, parameterLimit }),
+  }
+  it.each(Object.entries(bounded))(
+    '%s refuses a limit that is no count, whatever the statement binds',
+    (_, door) => {
+      expect(
+        Result.match(door(), { onFailure: ({ message }) => message, onSuccess: () => 'taken' }),
+      ).toBe('taken')
+      const said = [NaN, -1, 1.5, Infinity, -Infinity, 2 ** 53, JSON.parse('"7"')].map(limit =>
+        Result.match(door(limit), {
+          onFailure: ({ message }) => message,
+          onSuccess: () => 'taken',
+        }),
       )
+      expect(said).toEqual(
+        ['NaN', '-1', '1.5', 'Infinity', '-Infinity', '9007199254740992', 'a string'].map(shown =>
+          expect.stringContaining(`parameterLimit is ${shown}, which is no count of parameters`),
+        ),
+      )
+    },
+  )
+
+  it('takes a limit of 0 for a statement that binds nothing', () => {
+    expect(Sql.toWhere(unbound, { dialect, parameterLimit: 0 })).toEqual(
+      Sql.toWhere(unbound, { dialect }),
+    )
   })
 })
 

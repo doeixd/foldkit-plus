@@ -354,7 +354,13 @@ const OPTIONAL_NUMBERS: Record<string, ReadonlyArray<string>> = {
   ],
   // No run, and no declined call, is ever enough for what was claimed.
   'fails the report': ['hostLaw.ts maxDeclined', 'storeCheck.ts runs'],
-  'bounds nothing: a seed, a position, a revision, a layout': [
+  // The most parameters a database binds: no database binds without end, so `Infinity` is
+  // refused too. `list-parameter.test.ts` of metakit-drizzle gives every door each bad value.
+  'refused by name in the Result of the statement': [
+    'sqlBinding.ts parameterLimit',
+    'sqlText.ts parameterLimit',
+  ],
+  'bounds nothing: a seed, a position, a revision, a layout, a fact of a column type': [
     'compileNode.ts arity',
     'conformance.ts seed',
     'conformanceLowerings.ts seed',
@@ -374,6 +380,7 @@ const OPTIONAL_NUMBERS: Record<string, ReadonlyArray<string>> = {
     'operationChecks.ts seed',
     'pairs.ts seed',
     'prove/solve.ts spentMs',
+    'sqlColumns.ts exactTo',
     'syntaxDual.ts self',
     'temporalExploreTypes.ts seed',
     'temporalWalk.ts seed',

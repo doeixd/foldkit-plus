@@ -3991,6 +3991,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 22',
         hash: 'a1137717a0d1b2528a013320de550a5888ea26394e72e2088e726f4be1a4f340',
       },
+      {
+        version: '2,2 2 22',
+        hash: 'f1f60f284e48b5d9d34bf4627866caa1b9605ec6785ea5234a8072134e594d3e',
+        unchanged:
+          'the renderer refuses a parameterLimit that is no count before it writes, where it did so at the first parameter: the SQL of every statement is as it was, and a stored one is kept without its limit',
+      },
     ],
   },
   {
