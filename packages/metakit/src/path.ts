@@ -277,17 +277,17 @@ export const child = <Env, A>(
 
 /** Compose `Outer -> Mid` with a relative path `Mid -> Inner`. For a bound inner read use `Expr.lift`. */
 export function compose<Outer, Mid, Inner>(
-  outer: StatePath<Outer, Mid>,
+  outer: StatePath<Outer, ReadOf<Mid>>,
   inner: Path<Mid, Inner>,
 ): StatePath<Outer, Inner>
 export function compose<Outer, Mid, Inner>(
-  outer: Path<Outer, Mid>,
+  outer: Path<Outer, ReadOf<Mid>>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner>
 export function compose<Outer, Mid, Inner>(
-  outer: Path<Outer, Mid>,
+  outer: Path<Outer, ReadOf<Mid>>,
   inner: Path<Mid, Inner>,
-): Path<Outer, Mid> | Path<Outer, Inner> {
+): Path<Outer, ReadOf<Mid>> | Path<Outer, Inner> {
   const from = pathNode(outer)
   const along = pathNode(inner)
   if (along.bound !== undefined)
@@ -480,6 +480,13 @@ type Listed<A> =
     : A extends ReadonlySet<infer E>
       ? ReadonlyArray<E>
       : A
+
+/**
+ * What a path may give for a term over `Child`, a stored type, to be placed there: `Child` as a
+ * path reads it, or `Child` itself where the path was typed by hand (`Path.make<State, Child>`).
+ * The term says what `Child` is; the path is held to it.
+ */
+export type ReadOf<Child> = Read<NoInfer<Child>> | NoInfer<Child>
 
 /**
  * Recursive typed accessor for `A`: plain object properties become nested

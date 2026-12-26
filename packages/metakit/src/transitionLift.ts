@@ -11,7 +11,7 @@ import { rewriteReads } from './nodePaths.js'
 import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
-import type { Path as PathType } from './path.js'
+import type { Path as PathType, ReadOf } from './path.js'
 import { READ_PLAN, takeRead } from './readPlanTaken.js'
 import { rootOf } from './pathRoot.js'
 import { liftTransitionParts } from './transitionPreserve.js'
@@ -184,7 +184,7 @@ const unboundRoot = (target: ReadonlyArray<string>, owners: Keeps['owners']): bo
  * a field it cannot tell may hold null.
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
-  path: PathType<Outer, Inner | null | undefined>,
+  path: PathType<Outer, ReadOf<Inner> | null | undefined>,
   child: Transition<Inner, Input, Emit, Supplied, InputServices>,
   options?: {
     /**

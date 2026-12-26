@@ -103,6 +103,15 @@ type EachResult<
     ? EachPlace<L, RowOfTarget<L>, KeyOfTarget<L>, Transitions>
     : never
 
+/** Nothing more to ask of a child whose state reads as the row of `L` does; else the child `L` takes. */
+type OverRow<Row, L extends EachTarget, Transitions extends Readonly<Record<string, unknown>>> = [
+  Path.Read<Row>,
+] extends [RowOfTarget<L>]
+  ? unknown
+  : [Row] extends [RowOfTarget<L>]
+    ? unknown
+    : Machine<RowOfTarget<L>, Transitions>
+
 /**
  * Whether `ast` is a plain scalar with no transformation. A check's `run` is
  * synchronous and takes no context, so only an `encoding` (a transformation's
@@ -330,9 +339,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
  * Schema still returns `EachPlace` (a valid `Member`) and a failed call over a
  * Path still returns `EachLifted`, reporting one error on the bad argument.
  */
-export function each<L extends EachTarget, Transitions extends Readonly<Record<string, unknown>>>(
+export function each<
+  L extends EachTarget,
+  Row,
+  Transitions extends Readonly<Record<string, unknown>>,
+>(
   list: L & KeyedList<KeyOfTarget<L>>,
-  child: Machine<RowOfTarget<L>, Transitions>,
+  child: Machine<Row, Transitions> & OverRow<Row, L, Transitions>,
 ): EachResult<L, Transitions>
 export function each(
   list: EachTarget,

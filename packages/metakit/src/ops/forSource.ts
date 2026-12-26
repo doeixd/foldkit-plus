@@ -261,7 +261,10 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   for (const prop of structAst.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     const childAst = Option.some(prop.type)
-    const childPath = Path.compose(path, Path.field(prop.name, childAst))
+    const childPath = Path.compose(
+      path,
+      Path.field<Readonly<Record<string, unknown>>, string>(prop.name, childAst),
+    )
     entries.push(
       Object.freeze({
         name: prop.name,

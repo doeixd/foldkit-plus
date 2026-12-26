@@ -640,6 +640,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
       },
+      {
+        version: '56',
+        hash: '19df8bcafd36714da7b54e077060fe4e4634aa3b328cc5de55922c151eee41cd',
+        unchanged:
+          'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
+      },
     ],
   },
   {
@@ -2037,6 +2043,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b3c7f8aa0b4888c5e6f9a63364ae612f6cf142b1292d2df3676e93e16e1d7bfe',
         unchanged:
           'the reasons a step refuses for are written once, in stepWhy.ts: each is given where it was, with what it carried',
+      },
+      {
+        version: '+prove@31 1',
+        hash: '98d0ed2cb61a1b9de2449b87f939bb10c848d236ae6c111f0e3af1e73da04a5b',
+        unchanged:
+          'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
       },
     ],
   },
@@ -3861,6 +3873,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 18',
         hash: '8e8bc521b0019ac1be402affa37ae8058c9f4263b3867b644816cec66c1dcadc',
       },
+      {
+        version: '2,2 2 18',
+        hash: '754f4aac9e26739ebb9942b0069075bcb976e58958da8ddbe594e2fa40ab33b8',
+        unchanged:
+          'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
+      },
     ],
   },
   {
@@ -5179,6 +5197,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
+      {
+        version: '2',
+        hash: 'c6ebbb4d233a138fb2faa754159399b6365732c51f50a219dd5c7fa82551ce7a',
+        unchanged:
+          'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
+      },
     ],
   },
   {
@@ -6234,6 +6258,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f885b280351048fb930d474ec2ec61d2be30d03120115106ac6745fdc7602908',
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the claims of an operation and what a map gives the operator after it. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of a819e33ea and by this one are the same.',
+      },
+      {
+        version: '2',
+        hash: 'aad7d20f885a3cff33fc9976b07f4a6041994d7b8f4bc474cff5dbb88b60cef1',
+        unchanged:
+          'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
       },
     ],
   },

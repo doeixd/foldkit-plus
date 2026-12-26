@@ -114,7 +114,7 @@ export interface ListRelation<out To, out From, in EL> {
   readonly [RelationTypeId]: RelationVariance<To, From>
   readonly _tag: 'ListRelation'
   readonly relation: Relation<To, From>
-  readonly list: Expr<EL, ReadonlyArray<From> | null>
+  readonly list: Expr<EL, ReadonlyArray<Path.Read<From>> | null>
 }
 
 /** A slot/table-backed `Relation`, a model-held `ListRelation` from `Relation.over`, or a `ScopedRelation`. */
@@ -310,7 +310,7 @@ export const inverse = <To, From>(
 /** Bind `relation` to a model-held list of `From` rows (`RowsOver.List`). */
 export const over = <To, From, EL>(
   relation: Relation<To, From>,
-  list: ExprInput<EL, ReadonlyArray<From> | null>,
+  list: ExprInput<EL, ReadonlyArray<Path.ReadOf<From>> | null>,
 ): ListRelation<To, From, EL> => {
   assertTyped(relation, 'Relation.over')
   return {
@@ -449,7 +449,7 @@ const foldOverRelated = <To, From>(
 
 const related = <To, From, EL>(
   fold: Node.Fold,
-  of: ExprInput<never, object | null>,
+  of: ExprInput<never, unknown>,
   source: RelationSource<To, From, EL>,
   parts: FoldParts<From>,
 ): Node.Node => {
@@ -467,7 +467,7 @@ const related = <To, From, EL>(
 
 type Test<From, ER> = (each: Each<From>) => ExprInput<ER, boolean | null>
 
-type Quantified = <EO, O extends To | null, To extends object, From, ER, EL = unknown>(
+type Quantified = <EO, O extends Path.Read<To> | null, To extends object, From, ER, EL = unknown>(
   of: ExprInput<EO, O>,
   relation: RelationSource<To, From, EL>,
   test: Test<From, ER>,
@@ -484,7 +484,14 @@ export const any: Quantified = quantified(anyFold)
 export const every: Quantified = quantified(everyFold)
 
 /** Count of related rows, or those passing `test`. */
-export const count = <EO, O extends To | null, To extends object, From, ER = unknown, EL = unknown>(
+export const count = <
+  EO,
+  O extends Path.Read<To> | null,
+  To extends object,
+  From,
+  ER = unknown,
+  EL = unknown,
+>(
   of: ExprInput<EO, O>,
   relation: RelationSource<To, From, EL>,
   test?: Test<From, ER>,
@@ -492,7 +499,7 @@ export const count = <EO, O extends To | null, To extends object, From, ER = unk
 
 type Numeric<Result> = <
   EO,
-  O extends To | null,
+  O extends Path.Read<To> | null,
   To extends object,
   From,
   EV,
@@ -523,7 +530,7 @@ export type DistinctValue = string | number | boolean
 /** Value at unique matching related row: null on 0, refuses `'ambiguous'` on >1. */
 export const the = <
   EO,
-  O extends To | null,
+  O extends Path.Read<To> | null,
   To extends object,
   From,
   EV,
@@ -540,7 +547,7 @@ export const the = <
 /** Count of distinct non-null values over matching related rows: 0 over none. */
 export const countDistinct = <
   EO,
-  O extends To | null,
+  O extends Path.Read<To> | null,
   To extends object,
   From,
   EV,
@@ -558,7 +565,7 @@ export const countDistinct = <
 /** Fold `value` over matching related rows using a commutative-monoid `op`. */
 export const reduce = <
   EO,
-  O extends To | null,
+  O extends Path.Read<To> | null,
   To extends object,
   From,
   Op extends CommutativeMonoid,

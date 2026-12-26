@@ -28,6 +28,7 @@ import { EMPTY_FOREIGN } from './implementationTable.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
 import { dataOf, freeze } from './platform.js'
+import type * as Path from './path.js'
 import { nodeOf, isPath } from './term.js'
 import { rawAstOf } from './pathRoot.js'
 import type { Input } from './keptMakeFolds.js'
@@ -147,31 +148,39 @@ export function parts(spec: Top): Top {
 }
 
 /**
+ * Nothing more to ask of a stage that reads `In` where the one before it yields `Row`: the two
+ * read alike. Else the stage that place takes.
+ */
+type Follows<Row, In, Out> = [Path.Read<Row>] extends [Path.Read<In>]
+  ? unknown
+  : CollectionOp<Row, Out>
+
+/**
  * Compose kept collection operators over the rows of the list `source` declares
  * into a `CollectionPipeline`. Each operator's rows are read from the one before
  * it, so an operator over other rows is an error on that operator.
  */
-export function pipe<S extends SourceList, B>(
+export function pipe<S extends SourceList, A1, B>(
   source: S,
-  op1: CollectionOp<RowOf<S>, B>,
+  op1: CollectionOp<A1, B> & Follows<RowOf<S>, A1, B>,
 ): CollectionPipeline<RowOf<S>, ReadonlyArray<B>>
-export function pipe<S extends SourceList, B, C>(
+export function pipe<S extends SourceList, A1, B, A2, C>(
   source: S,
-  op1: CollectionOp<RowOf<S>, B>,
-  op2: CollectionOp<NoInfer<B>, C>,
+  op1: CollectionOp<A1, B> & Follows<RowOf<S>, A1, B>,
+  op2: CollectionOp<A2, C> & Follows<NoInfer<B>, A2, C>,
 ): CollectionPipeline<RowOf<S>, ReadonlyArray<C>>
-export function pipe<S extends SourceList, B, C, D>(
+export function pipe<S extends SourceList, A1, B, A2, C, A3, D>(
   source: S,
-  op1: CollectionOp<RowOf<S>, B>,
-  op2: CollectionOp<NoInfer<B>, C>,
-  op3: CollectionOp<NoInfer<C>, D>,
+  op1: CollectionOp<A1, B> & Follows<RowOf<S>, A1, B>,
+  op2: CollectionOp<A2, C> & Follows<NoInfer<B>, A2, C>,
+  op3: CollectionOp<A3, D> & Follows<NoInfer<C>, A3, D>,
 ): CollectionPipeline<RowOf<S>, ReadonlyArray<D>>
-export function pipe<S extends SourceList, B, C, D, E>(
+export function pipe<S extends SourceList, A1, B, A2, C, A3, D, A4, E>(
   source: S,
-  op1: CollectionOp<RowOf<S>, B>,
-  op2: CollectionOp<NoInfer<B>, C>,
-  op3: CollectionOp<NoInfer<C>, D>,
-  op4: CollectionOp<NoInfer<D>, E>,
+  op1: CollectionOp<A1, B> & Follows<RowOf<S>, A1, B>,
+  op2: CollectionOp<A2, C> & Follows<NoInfer<B>, A2, C>,
+  op3: CollectionOp<A3, D> & Follows<NoInfer<C>, A3, D>,
+  op4: CollectionOp<A4, E> & Follows<NoInfer<D>, A4, E>,
 ): CollectionPipeline<RowOf<S>, ReadonlyArray<E>>
 export function pipe(
   source: SourceList,
@@ -203,10 +212,15 @@ export const chainOf = <In, Out>(pipeline: KeptPipeline<In, Out>): Chain<Out> =>
   }),
 })
 
+/** Nothing more to ask of a fold over rows that read as the pipeline's do; else a fold over the pipeline's. */
+type FoldsRows<F extends FoldSpecTop, Mid> = [Path.Read<Mid>] extends [Path.Read<InOf<F>>]
+  ? unknown
+  : FoldOver<Mid>
+
 /** Attach a terminal `FoldSpec` to a `CollectionPipeline`. */
-export const pipeFold = <In, Mid, F extends FoldOver<Mid>>(
+export const pipeFold = <In, Mid, F extends FoldSpecTop>(
   pipeline: CollectionPipeline<In, ReadonlyArray<Mid>>,
-  fold: F,
+  fold: F & FoldsRows<F, NoInfer<Mid>>,
 ): FoldPipeline<In, OutOf<F>> => ({
   [KeptTypeId]: keptRecord,
   _tag: 'FoldPipeline',

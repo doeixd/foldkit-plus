@@ -953,14 +953,28 @@ export interface Lifted<Outer, Transitions extends Readonly<Record<string, unkno
 }
 
 /**
+ * Nothing more to ask of a child whose state reads as the place does, one of the two perhaps
+ * saying more than the other; else the child that place takes.
+ */
+type AtPlace<Child, Place, Transitions extends Readonly<Record<string, unknown>>> = [
+  Place,
+] extends [Path.ReadOf<Child> | null | undefined]
+  ? unknown
+  : [Child] extends [Place]
+    ? unknown
+    : [Path.Read<Child>] extends [Place]
+      ? unknown
+      : Machine<Place, Transitions>
+
+/**
  * Lift every transition of a child `machine` along `path`, as `Transition.lift`
  * does one: each reads and writes under `path`, and is refused where the
  * state holds no child there, so `path` may lead to a nullable or optional
  * field. Give the result to `Machine.compose`.
  */
-export const lift = <Outer, Child, Transitions extends Readonly<Record<string, unknown>>>(
-  path: Path.Path<Outer, Child | null | undefined>,
-  machine: Machine<Child, Transitions>,
+export const lift = <Outer, Place, Child, Transitions extends Readonly<Record<string, unknown>>>(
+  path: Path.Path<Outer, Place>,
+  machine: Machine<Child, Transitions> & AtPlace<Child, Place, Transitions>,
 ): Lifted<Outer, Transitions> => {
   assertLiftablePath(path)
   ownMachine('Machine.lift', machine)
@@ -979,7 +993,7 @@ export const lift = <Outer, Child, Transitions extends Readonly<Record<string, u
           placed(
             liftTransition(
               path,
-              transition as Transition.Transition<Child, unknown, unknown, unknown>,
+              transition as Transition.Transition<Place, unknown, unknown, unknown>,
             ),
             { ...placement, tag },
           ),

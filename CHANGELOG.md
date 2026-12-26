@@ -20,6 +20,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit`: **a part that holds an `Option` or a list kept by key can be placed under the path its own Schema gives.** `Transition.lift`, `Machine.lift`, `Machine.each`, `Expr.lift`, `Path.compose`, `Kept.pipe`, `Kept.pipeFold`, `Relation.over` with its folds, `Transition.replace` and a migration's `transform` compared the type the part stores with the type the path reads, so you had to write the path's type by hand.
+  - They now compare with `Path.ReadOf<Child>`, a new type: `Child` as a path reads it, or as it is stored.
+  - `Rec.make` gives the record as a path reads it. A type you wrote for its result as the stored record may need to change where a field may be missing or holds an `Option`.
+  - Nothing changes at run time.
+
 - `foldkit-remote-server`, `foldkit-remote-drizzle`: **a relation's list is held to what orders it, as a query is.** A list in the order of `cost` tells whose cost is lower though no row shows it.
   - An entity source says what orders its relations in `asks` (`RemoteServer.relationAsks`); a Drizzle `source` reads it from the binding's `orderBy`, a link table's columns included.
   - `RemoteServer.make` throws where a relation is ordered by a member no source serves. A common one is a creation time you order by and serve nowhere: serve it, or pass `source(Db.Post, { discloses: [comments.createdAt] })`.

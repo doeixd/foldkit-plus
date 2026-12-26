@@ -108,15 +108,9 @@ export default [
     edits: [
       {
         file: '../src/machineMake.ts',
-        find: `export const lift = <Outer, Child, Transitions extends Readonly<Record<string, unknown>>>(
-  path: Path.Path<Outer, Child | null | undefined>,
-  machine: Machine<Child, Transitions>,
-): Lifted<Outer, Transitions> => {
-  assertLiftablePath(path)`,
-        replace: `export const lift = <Outer, Child, Transitions extends Readonly<Record<string, unknown>>>(
-  path: Path.Path<Outer, Child | null | undefined>,
-  machine: Machine<Child, Transitions>,
-): Lifted<Outer, Transitions> => {`,
+        find: `  assertLiftablePath(path)
+  ownMachine('Machine.lift', machine)`,
+        replace: `  ownMachine('Machine.lift', machine)`,
       },
     ],
     tests,

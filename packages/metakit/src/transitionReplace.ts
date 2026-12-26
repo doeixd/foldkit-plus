@@ -31,6 +31,11 @@ export type ReplaceFields<Env, M, Disc extends PropertyKey = never> = {
   readonly [K in keyof M as K extends Disc ? never : K]: ExprInput<Env, NoInfer<Path.Read<M[K]>>>
 }
 
+/** Nothing more to ask of a member that reads as what the target holds does; else what the target holds. */
+type Replaces<M, V> = [Path.Read<M>] extends [Path.Read<NonNullable<V>>]
+  ? unknown
+  : { readonly Type: NonNullable<V> }
+
 const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
   SchemaAST.isLiteral(ast) && !SchemaAST.isOptional(ast) ? Option.some(ast.literal) : Option.none()
 
@@ -44,9 +49,9 @@ const literalOf = (ast: SchemaAST.AST): Option.Option<unknown> =>
  * `target`'s Schema, where a field the member requires is not given, or
  * where one it does not declare is.
  */
-export const replace = <State, Input, V, M extends NonNullable<V>, Supplied = NoSupplied>(
+export const replace = <State, Input, V, M, Supplied = NoSupplied>(
   target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
-  member: Schema.Top & { readonly Type: M },
+  member: Schema.Top & { readonly Type: M } & Replaces<M, V>,
   fields: ReplaceFields<TransitionEnv<State, Input, Supplied>, M, DiscriminantKey<NonNullable<V>>>,
 ): WriteEquation<State, Input, V, Supplied> => {
   const at = targetOf(target, 'replace')

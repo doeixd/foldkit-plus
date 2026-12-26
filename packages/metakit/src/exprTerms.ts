@@ -223,7 +223,7 @@ export const inEnv = <Shape extends Readonly<Record<string, Schema.Top>>, A>(
 
 /** Lift an `Expr<Inner, A>` along `Path<Outer, Inner>` into `Expr<Outer, A>`. */
 export const lift = <Outer, Inner, A>(
-  path: PathType<Outer, Inner>,
+  path: PathType<Outer, Path.ReadOf<Inner>>,
   expr: ExprType<Inner, A>,
 ): ExprType<Outer, A> => {
   const child = nodeOf(expr)

@@ -2126,6 +2126,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PathAccessor` | type |
 | `PathTypeId` | const |
 | `Read` | type |
+| `ReadOf` | type |
 | `SET_ANNOTATION_KEY` | const |
 | `SchemaOf` | type |
 | `Segment` | const, type |

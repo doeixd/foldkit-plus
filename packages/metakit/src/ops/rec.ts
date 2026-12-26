@@ -242,7 +242,7 @@ export const make = <
 >(
   schema: S,
   fields: F & ExactKeys<F, MakeFields<S['Type']>>,
-): Expr<EnvOfEach<F[keyof F]>, S['Type']> => {
+): Expr<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>> => {
   const ast = schema.ast
   if (!SchemaAST.isObjects(ast)) {
     throw new Error('[metakit] Rec.make: expected a Schema.Struct')
@@ -272,7 +272,7 @@ export const make = <
     throw new Error(`[metakit] Rec.make: "${extra}" is not a field of this struct`)
   }
   const node = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
-  return wrapOver<EnvOfEach<F[keyof F]>, S['Type']>(
+  return wrapOver<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>>(
     node,
     Object.values(given),
     asStructSchema(schema, ast),

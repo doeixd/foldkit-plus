@@ -166,7 +166,7 @@ export const make = <
   ) => ExprInput<MigrationEnv<F['Type'], Path.EnvOf<Sup>>, boolean | null>
   readonly transform: (
     env: MigrationPaths<F['Type'], Path.EnvOf<Sup>>,
-  ) => ExprInput<MigrationEnv<F['Type'], Path.EnvOf<Sup>>, T['Type']>
+  ) => ExprInput<MigrationEnv<F['Type'], Path.EnvOf<Sup>>, Path.ReadOf<T['Type']>>
   readonly ensures?: (
     env: MigrationPostPaths<F['Type'], T['Type'], Path.EnvOf<Sup>>,
   ) => ExprInput<MigrationPostEnv<F['Type'], T['Type'], Path.EnvOf<Sup>>, boolean | null>
