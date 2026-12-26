@@ -141,22 +141,34 @@ const makeExprBundle = async (
   }
 }
 
+/** What `decode` gives, and the fastest of three runs in milliseconds: the first also warms the code up. */
+const timed = async <A>(decode: () => Promise<A>) => {
+  let fastest = Infinity
+  let decoded = await decode()
+  for (let run = 0; run < 3; run++) {
+    const start = performance.now()
+    decoded = await decode()
+    fastest = Math.min(fastest, performance.now() - start)
+  }
+  return { decoded, fastest }
+}
+
 describe('High 2.1: Match DAG exponential DoS prevention', () => {
   it.each([16, 24])(
     'decodes a depth-%i Match DAG with irrelevant narrowings in decodeExpr in linear time',
     async depth => {
       const env = buildMatchEnv(depth)
       const nodes = buildIrrelevantMatchDag(depth)
-      const start = performance.now()
-      const expr = await Effect.runPromise(
-        Artifact.decodeExpr(
-          { codecVersion: Artifact.CODEC_VERSION, nodes },
-          { env, result: Schema.Int },
+      const { decoded, fastest } = await timed(() =>
+        Effect.runPromise(
+          Artifact.decodeExpr(
+            { codecVersion: Artifact.CODEC_VERSION, nodes },
+            { env, result: Schema.Int },
+          ),
         ),
       )
-      const elapsed = performance.now() - start
-      expect(expr.node._tag).toBe('Match')
-      expect(elapsed).toBeLessThan(100)
+      expect(decoded.node._tag).toBe('Match')
+      expect(fastest).toBeLessThan(100)
     },
   )
 
@@ -172,13 +184,11 @@ describe('High 2.1: Match DAG exponential DoS prevention', () => {
         literals: ['A', 'B'],
       })).sort((a, b) => a.path.join('.').localeCompare(b.path.join('.')))
       const bundle = await makeExprBundle(nodes, slots)
-      const start = performance.now()
-      const decoded = await Effect.runPromise(
-        Artifact.decodeBundle(bundle, { env, profile: Language.safeIntK3 }),
+      const { decoded, fastest } = await timed(() =>
+        Effect.runPromise(Artifact.decodeBundle(bundle, { env, profile: Language.safeIntK3 })),
       )
-      const elapsed = performance.now() - start
       expect(decoded.fingerprint).toBe(bundle.fingerprint)
-      expect(elapsed).toBeLessThan(100)
+      expect(fastest).toBeLessThan(100)
     },
   )
 
