@@ -114,10 +114,10 @@ A read that opens what it copies proves nothing of the copy: a checker or a prov
 
 A reader given part of a value (`Expr.judge`, `Expr.residualize`, `can`) takes a hole in a list as a position not known yet, as it takes a key left out, and leaves what reads it open. Every reader that has the whole value refuses the hole (`test/partial-open-places.test.ts`).
 
-A key you leave out is one you did not tell the reader about, also where its Schema lets the key be missing. So a state you hold whole can get `Unknown` where evaluation answers. To say that the key holds nothing, write it as `null`:
+A key you leave out is one you did not tell the reader about, also where its Schema lets the key be missing. So a state you hold whole can get `Unknown` where evaluation answers. The judge takes a `null` there as a key that holds nothing, but TypeScript lets you write one only where the field's Schema allows it:
 
 ```ts
-const State = Schema.Struct({ n: Schema.Int, spare: Schema.optionalKey(Schema.Int) })
+const State = Schema.Struct({ n: Schema.Int, spare: Schema.optionalKey(Schema.NullOr(Schema.Int)) })
 const rule = Eq.is(Path.forSchema(State).spare, null)
 
 Expr.eval(rule, { n: 1 }) // true: the state is whole, and spare holds nothing
@@ -125,7 +125,7 @@ Expr.judge(rule, { n: 1 }) // Unknown, missing environment: spare
 Expr.judge(rule, { n: 1, spare: null }) // True
 ```
 
-There is no way yet to say that a whole state was given ([#965](https://github.com/doeixd/foldkit-plus/issues/965)). A button whose guard reads such a key shows as not known to be allowed until you write the `null`. (`test/small-agreement-logical-readers.test.ts` holds the two answers of the judge.)
+For a field declared `Schema.optionalKey(Schema.Int)` the state's type refuses that `null`, and there is no way yet to say that a whole state was given ([#965](https://github.com/doeixd/foldkit-plus/issues/965)). Until there is, a guard that reads such a key while it is missing stays not known to hold. `Expr.eval` answers over a state you hold whole. (`test/small-agreement-logical-readers.test.ts` holds the two answers of the judge.)
 
 ### What an answer tells you, and what it rests on
 
