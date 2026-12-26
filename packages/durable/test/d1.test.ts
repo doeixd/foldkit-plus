@@ -6,6 +6,7 @@
  * production D1 rejects, so anything the journal still emits fails loudly
  * here instead of passing against a permissive double.
  */
+import { readFileSync } from 'node:fs'
 import * as D1Client from '@effect/sql-d1/D1Client'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -122,6 +123,23 @@ const interceptOnce = (
     apply: (target, _thisArg, args) => call(target, args as ReadonlyArray<unknown>),
   }) as SqlClient.SqlClient
 }
+
+/** `real`, whose every batch (a commit's write) waits for `inject`. */
+const beforeBatch = (
+  real: SqlClient.SqlClient,
+  inject: () => Promise<unknown>,
+): SqlClient.SqlClient =>
+  new Proxy(real, {
+    get: (target, name) => {
+      const held: unknown = Reflect.get(target, name)
+      return name === 'batch' && typeof held === 'function'
+        ? (statements: unknown) =>
+            Effect.flatMap(Effect.tryPromise(inject), () =>
+              Reflect.apply(held, target, [statements]),
+            )
+        : held
+    },
+  })
 
 /** Opens append and load journals over one instrumented client. */
 const openInstrumentedPair = async (
@@ -422,12 +440,11 @@ describe('durable over D1', () => {
     const instrumented = Layer.effect(
       SqlClient.SqlClient,
       Effect.map(SqlClient.SqlClient, real =>
-        interceptOnce(
-          real,
-          'INSERT INTO operations',
-          () => armed,
-          () => Effect.runPromise(other.append(key, note(2), 'grace')),
-        ),
+        beforeBatch(real, () => {
+          if (!armed) return Promise.resolve()
+          armed = false
+          return Effect.runPromise(other.append(key, note(2), 'grace'))
+        }),
       ),
     ).pipe(Layer.provide(D1Client.layer({ db })))
     const journal = await open('test/NotesD1JudgeA', instrumented)
@@ -438,6 +455,113 @@ describe('durable over D1', () => {
     const { snapshot, cursor: at } = await Effect.runPromise(journal.load(key))
     expect(snapshot).toEqual([note(1), note(2)])
     expect(at).toBe(cursor(2))
+  }, 30_000)
+
+  /** A journal each of whose commits waits for `inject` before it is written, and what `validate` was shown. */
+  const openWaiting = async (inject: () => Promise<unknown>) => {
+    const judgedOver: Array<ReadonlyArray<string>> = []
+    const Defined = Journal.define<Note, ReadonlyArray<Note>, string>('test/NotesD1Waiting')
+    const live = Defined.layer({
+      operation: Note,
+      snapshot: Schema.Array(Note),
+      empty: () => [],
+      reduce: (state, value) => [...state, value],
+      opId: value => opId(value.opId),
+      actorId: principal => actorId(principal),
+      validate: ({ snapshot }) => {
+        judgedOver.push(snapshot.map(({ title }) => title))
+      },
+      d1: true,
+    }).pipe(
+      Layer.provide(
+        Layer.effect(
+          SqlClient.SqlClient,
+          Effect.map(SqlClient.SqlClient, real => beforeBatch(real, inject)),
+        ),
+      ),
+      Layer.provide(D1Client.layer({ db })),
+    )
+    return {
+      journal: await Effect.runPromise(Defined.tag.pipe(Effect.provide(live))),
+      judgedOver,
+    }
+  }
+
+  it('judges an append again, over the new history, where a reset landed first', async () => {
+    const other = await openJournal()
+    await Effect.runPromise(other.append(key, note(1, 'erased'), 'ada'))
+    let resets = 1
+    const { journal, judgedOver } = await openWaiting(() =>
+      resets-- > 0 ? Effect.runPromise(other.reset(key)) : Promise.resolve(),
+    )
+    await Effect.runPromise(journal.append(key, note(2), 'ada'))
+    expect(judgedOver).toEqual([['erased'], []])
+    // Nothing of the old history is in the new one: neither its state nor its count.
+    const { snapshot, cursor: at } = await Effect.runPromise(journal.load(key))
+    expect(snapshot).toEqual([note(2)])
+    expect(at).toBe(cursor(1))
+  }, 30_000)
+
+  it('stops, and says so, where another writer always lands first', async () => {
+    const other = await openJournal()
+    let turns = 0
+    const { journal } = await openWaiting(async () => {
+      turns++
+      await Effect.runPromise(other.append(key, note(100 + turns), 'grace'))
+    })
+    const refused = await Effect.runPromise(Effect.flip(journal.append(key, note(1), 'ada')))
+    expect(refused).toMatchObject({
+      _tag: 'JournalError',
+      message: 'Could not append the operation',
+    })
+    expect(turns).toBe(65)
+    const { snapshot } = await Effect.runPromise(other.load(key))
+    expect(snapshot).toHaveLength(turns)
+  }, 60_000)
+
+  it('is found by the query the changelog gives, where an append once outlived a reset', async () => {
+    const changelog = readFileSync(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8')
+    const query =
+      'SELECT key FROM operations GROUP BY key HAVING COUNT(*) < MAX(sequence) UNION SELECT key FROM documents AS d WHERE cursor > 0 AND NOT EXISTS (SELECT 1 FROM operations AS o WHERE o.key = d.key)'
+    expect(changelog).toContain(query)
+    const found = async () => (await db.prepare(query).all<{ key: string }>()).results
+    const journal = await openJournal()
+    const sound = documentId('sound')
+    for (const each of [key, sound]) {
+      await Effect.runPromise(journal.append(each, note(1, 'erased'), 'ada'))
+      await Effect.runPromise(journal.append(each, note(2), 'ada'))
+      await Effect.runPromise(journal.compact(each, sequence(1)))
+    }
+    expect(await found()).toEqual([])
+    // What the versions before wrote: the append's own statements, after the reset's.
+    const insert = () =>
+      db.prepare(
+        `INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id)
+         VALUES ('d', 'n:3', 3, 'ada', '{"opId":"n:3","title":"note 3"}', 'hash', NULL)`,
+      )
+    const upsert = () =>
+      db.prepare(
+        `INSERT INTO documents (key, cursor, snapshot, snapshot_cursor)
+         VALUES ('d', 3, '[{"opId":"n:1","title":"erased"}]', 3)`,
+      )
+    await Effect.runPromise(journal.reset(key))
+    await db.batch([insert(), upsert()])
+    expect(await found()).toEqual([{ key: 'd' }])
+    await Effect.runPromise(journal.reset(key))
+    // Or the reset took the operation and the document came after it.
+    await upsert().run()
+    expect(await found()).toEqual([{ key: 'd' }])
+    const lowered =
+      'SELECT DISTINCT o.key FROM operations AS o JOIN documents AS d ON d.key = o.key WHERE o.input IS NULL AND o.sequence > d.compact_before'
+    expect(changelog).toContain(lowered)
+    await db.prepare("UPDATE documents SET compact_before = 0 WHERE key = 'sound'").run()
+    expect((await db.prepare(lowered).all()).results).toEqual([{ key: 'sound' }])
+    await Effect.runPromise(journal.compact(sound, sequence(2)))
+    expect((await db.prepare(lowered).all()).results).toEqual([])
+    // Reset again, it is sound, and holds nothing of what it held.
+    await Effect.runPromise(journal.reset(key))
+    expect(await found()).toEqual([])
+    expect((await Effect.runPromise(journal.load(key))).snapshot).toEqual([])
   }, 30_000)
 
   it('refuses d1 over a file: it is for a D1 SqlClient through core', async () => {

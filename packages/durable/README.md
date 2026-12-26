@@ -223,7 +223,7 @@ const capped: Pick<JournalOptions<Operation, Snapshot, Principal>, 'judge'> = {
 
 **Ids.** A document key, operation id, actor id, effect key or cursor name can be any text without a NUL character. `ActorId.make('alice\0x')` throws: Node 22's SQLite driver reads that id back as `alice`, and one actor would be taken for the other. Take an actor's id from your sign-in, not from the client, and refuse a sign-in whose id has one.
 
-**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
+**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. An operation your rules refuse binds nothing. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
 
 ## Reading history
 
@@ -244,7 +244,7 @@ const history = Effect.gen(function* () {
 
 **Compaction and checkpoints.** `compact(key, through)` removes committed payloads up to `through`, advancing `floor(key)`. Reading from below `floor` fails with `CompactedCursorError`, signaling the server to send a `load` checkpoint instead. Identity rows remain so old retries are still recognized.
 
-**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records.
+**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records. Bindings stay because the operations everyone has read name their replicas: freed, a replica id could be taken by any of those readers before its owner reconnects.
 
 **Change notification.** `journal.subscribe` is a sliding `Stream` of document keys changed by commits—use it as a wake-up signal and catch up with `read`. Slow subscribers drop intermediate notifications without slowing or failing commits.
 
@@ -424,6 +424,7 @@ How D1 mode behaves:
 
 - Schema versions live in a `durable_meta` table instead of `PRAGMA user_version` using idempotent migrations.
 - Concurrent appends retry on uniqueness conflicts, re-reading the cursor and re-running `validate`, `authorize`, `reduce`, and `judge` over the latest committed snapshot so appends stay gap-free.
+- A commit is one D1 batch: the operation, its replica's binding and the document land together or not at all. `reset` and `compact` are one batch each. An append that was being judged while a `reset` landed is judged again, over the new history.
 - `appendAll` commits each operation sequentially rather than in a single multi-statement transaction.
 - Snapshot reads replay only up to their target cursor and reject inconsistent mid-compaction reads.
 - `vacuum` succeeds as a no-op since D1 manages compaction and storage automatically.

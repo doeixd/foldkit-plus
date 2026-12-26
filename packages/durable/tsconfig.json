@@ -77,13 +77,18 @@
       "@doeixd/metakit/vite": ["../metakit/src/vite.ts"],
       "@doeixd/metakit/vitest": ["../metakit/src/vitest.ts"],
       "foldkit-durable": ["./src/index.ts"],
-      "foldkit-durable/core": ["./src/core.ts"]
+      "foldkit-durable/core": ["./src/core.ts"],
+      "foldkit-remote-drizzle": ["../remote-drizzle/src/index.ts"],
+      "foldkit-remote-drizzle/pg": ["../remote-drizzle/src/pg.ts"]
     }
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "bench/**/*.ts", "tsdown.config.ts"],
   "references": [
     {
       "path": "../metakit/tsconfig.build.json"
+    },
+    {
+      "path": "../remote-drizzle/tsconfig.json"
     }
   ]
 }

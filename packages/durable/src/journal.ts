@@ -16,7 +16,7 @@ import {
   type Scope,
 } from 'effect'
 import { SqlClient } from 'effect/sql'
-import type { SqlError } from 'effect/sql/SqlError'
+import { isSqlError, type SqlError } from 'effect/sql/SqlError'
 import { resolveCodec, type Codec, type CodecInput } from './codec.js'
 import {
   actorId as toActorId,
@@ -1240,6 +1240,25 @@ const makeShape = <
     readonly payloadHash: string
   }
 
+  /**
+   * Breaks a constraint, and so the batch it is in, where a `reset` ended `epoch`
+   * after the state was read: what was decided over that history is not written
+   * into the next. Inside a transaction it never does.
+   */
+  const stillIn = (key: DocumentId, epoch: string) =>
+    sql`INSERT INTO epochs (key, epoch) SELECT ${key}, NULL WHERE NOT EXISTS (SELECT 1 FROM epochs WHERE key = ${key} AND epoch = ${epoch})`
+
+  /** On D1, runs `unit` again where another writer landed first: it reads, and decides, afresh. */
+  const retryingConflicts = <A, E extends { readonly _tag: string }>(
+    unit: Effect.Effect<A, E | SqlError>,
+  ) =>
+    Effect.retry(unit, {
+      while: error => isSqlError(error) && isConstraintViolation(error),
+      times: MAX_COMMIT_RETRIES,
+      // Spaced and jittered, so the losers of one round do not all meet again.
+      schedule: Schedule.jittered(Schedule.spaced('5 millis')),
+    })
+
   interface AppendOutcome {
     readonly result: AppendResult<Operation>
     readonly changed: boolean
@@ -1350,7 +1369,9 @@ const makeShape = <
           changed: false,
         }
       }
+      // Read here, written with the operation: a refused one must leave nothing behind.
       let replica: string | null = null
+      let binds = false
       if (options.replicaId !== undefined) {
         replica = yield* Effect.try({
           try: () => options.replicaId!(operation),
@@ -1359,9 +1380,8 @@ const makeShape = <
         const bound = yield* sql<{
           readonly actor_id: string
         }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${key} AND replica_id = ${replica}`
-        if (bound.length === 0)
-          yield* sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`
-        else if (String(bound[0]!.actor_id) !== actorId)
+        binds = bound.length === 0
+        if (!binds && String(bound[0]!.actor_id) !== actorId)
           return yield* Effect.fail(
             new OperationRejectedError({
               opId,
@@ -1372,14 +1392,6 @@ const makeShape = <
       // A stored state that no longer loads is the server's failure, not this operation's:
       // it stays a `JournalError`, which a caller retries rather than rejecting the edit.
       const state = yield* materialize(key, working)
-      let epoch = state.epoch
-      if (epoch === null) {
-        yield* sql`INSERT OR IGNORE INTO epochs (key, epoch) VALUES (${key}, ${globalThis.crypto.randomUUID()})`
-        const rows = yield* sql<{
-          readonly epoch: string
-        }>`SELECT epoch FROM epochs WHERE key = ${key}`
-        epoch = rows[0]!.epoch
-      }
       const { snapshot, cursor, snapshotCursor } = state
       const validation = yield* Effect.try({
         try: () => options.validate?.({ key, principal, operation, snapshot, cursor }),
@@ -1453,16 +1465,39 @@ const makeShape = <
           try: () => JSON.stringify(snapshotCodec.encode(value)),
           catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
         })
-      yield* sql`INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id) VALUES (${key}, ${opId}, ${sequence}, ${actorId}, ${input}, ${payloadHash}, ${replica})`
       const writes = sequence - snapshotCursor >= snapshotEvery
-      if (writes) {
-        const encodedSnapshot = yield* encodeSnapshot(reduced)
-        yield* sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${encodedSnapshot}, ${sequence}) ON CONFLICT(key) DO UPDATE SET cursor = excluded.cursor, snapshot = excluded.snapshot, snapshot_cursor = excluded.snapshot_cursor`
-      } else if (cursor === 0) {
-        // A first commit that does not write its snapshot starts the row from the empty one.
-        const encodedEmpty = yield* encodeSnapshot(snapshot)
-        yield* sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${encodedEmpty}, 0)`
-      } else yield* sql`UPDATE documents SET cursor = ${sequence} WHERE key = ${key}`
+      // Encoded before anything is written: a snapshot that will not encode refuses the operation.
+      // A first commit that does not write its snapshot starts the row from the empty one.
+      const stored = writes
+        ? { snapshot: yield* encodeSnapshot(reduced), at: Number(sequence) }
+        : cursor === 0
+          ? { snapshot: yield* encodeSnapshot(snapshot), at: 0 }
+          : undefined
+      // A document's epoch may have been asked for before its first commit.
+      const known =
+        state.epoch ??
+        (yield* sql<{
+          readonly epoch: string
+        }>`SELECT epoch FROM epochs WHERE key = ${key}`)[0]?.epoch
+      const epoch = known ?? globalThis.crypto.randomUUID()
+      // Every rule has passed: from here nothing refuses, and what is written lands
+      // together, in the append's transaction or, on D1, as the one batch it runs whole.
+      // Another actor who bound the replica meanwhile fails the insert, and so all of it;
+      // the retry reads that binding and refuses.
+      yield* sql.batch([
+        known === undefined
+          ? sql`INSERT INTO epochs (key, epoch) VALUES (${key}, ${epoch})`
+          : stillIn(key, epoch),
+        ...(binds
+          ? [
+              sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`,
+            ]
+          : []),
+        sql`INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id) VALUES (${key}, ${opId}, ${sequence}, ${actorId}, ${input}, ${payloadHash}, ${replica})`,
+        stored === undefined
+          ? sql`UPDATE documents SET cursor = ${sequence} WHERE key = ${key}`
+          : sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${stored.snapshot}, ${stored.at}) ON CONFLICT(key) DO UPDATE SET cursor = excluded.cursor, snapshot = excluded.snapshot, snapshot_cursor = excluded.snapshot_cursor`,
+      ])
       working.set(key, {
         snapshot: reduced,
         cursor: toCursor(sequence),
@@ -1535,24 +1570,30 @@ const makeShape = <
     InvalidOperationError | OperationRejectedError | IdentityConflictError | SqlError | JournalError
   > => {
     const unit = commitOnce(key, prepared, principal).pipe(Effect.map(settleCommit))
-    // On D1 a crash between INSERT INTO operations and UPDATE documents can leave
-    // documents.cursor behind MAX(operations.sequence); heal it before retrying.
+    // Before a commit was one batch, a crash on D1 between its statements could leave
+    // documents.cursor behind MAX(operations.sequence); heal such a database before retrying.
     const healCursor =
       sql`UPDATE documents SET cursor = (SELECT COALESCE(MAX(sequence), 0) FROM operations WHERE key = ${key}) WHERE key = ${key} AND cursor < (SELECT COALESCE(MAX(sequence), 0) FROM operations WHERE key = ${key})`.pipe(
         Effect.asVoid,
         Effect.ignore,
       )
+    // The operation's own commit, sent twice at once, may land between the read that
+    // looked for it and the read of the state it is judged over: a refusal over a state
+    // that already holds it is answered as the retry it is.
+    const orCommitted = <E extends OperationRejectedError | InvalidOperationError>(refused: E) =>
+      sql`SELECT 1 AS found FROM operations WHERE key = ${key} AND op_id = ${prepared.opId}`.pipe(
+        Effect.flatMap(found => (found.length > 0 ? unit : Effect.fail(refused))),
+      )
     return d1
       ? unit.pipe(
+          Effect.catchTags({
+            OperationRejectedError: orCommitted,
+            InvalidOperationError: orCommitted,
+          }),
           Effect.tapErrorTag('SqlError', error =>
             isConstraintViolation(error) ? healCursor : Effect.void,
           ),
-          Effect.retry({
-            while: error => error._tag === 'SqlError' && isConstraintViolation(error),
-            times: MAX_COMMIT_RETRIES,
-            // Spaced and jittered, so the losers of one round do not all meet again.
-            schedule: Schedule.jittered(Schedule.spaced('5 millis')),
-          }),
+          retryingConflicts,
         )
       : sql.withTransaction(unit)
   }
@@ -1640,19 +1681,32 @@ const makeShape = <
           // The stored snapshot must hold everything compacted away, so a lagging one
           // is written at the cursor first.
           const state = yield* materialize(key)
-          if (state.snapshotCursor < through) {
-            const encoded = yield* Effect.try({
-              try: () => JSON.stringify(snapshotCodec.encode(state.snapshot)),
-              catch: cause => journalError('Could not compact', cause),
-            })
-            yield* sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${state.cursor} WHERE key = ${key}`
-            remember(key, { ...state, snapshotCursor: state.cursor })
-          }
-          yield* sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`
-          yield* sql`UPDATE documents SET compact_before = ${through} WHERE key = ${key}`
+          const lags = state.snapshotCursor < through
+          const encoded = lags
+            ? yield* Effect.try({
+                try: () => JSON.stringify(snapshotCodec.encode(state.snapshot)),
+                catch: cause => journalError('Could not compact', cause),
+              })
+            : undefined
+          // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
+          // over payloads it removed.
+          yield* sql.batch([
+            ...(state.epoch === null ? [] : [stillIn(key, state.epoch)]),
+            ...(encoded === undefined
+              ? []
+              : [
+                  sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${state.cursor} WHERE key = ${key} AND snapshot_cursor < ${state.cursor}`,
+                ]),
+            sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`,
+            sql`UPDATE documents SET compact_before = MAX(compact_before, ${through}) WHERE key = ${key}`,
+          ])
+          if (lags) remember(key, { ...state, snapshotCursor: state.cursor })
         }),
       )
-    }).pipe(Effect.catchTag('SqlError', asJournalError('Could not compact')))
+    }).pipe(
+      unit => (d1 ? retryingConflicts(unit) : unit),
+      Effect.catchTag('SqlError', asJournalError('Could not compact')),
+    )
     yield* Metric.update(journalMetrics.compactions, 1)
     yield* Effect.logDebug('journal compact', { key, through })
   })
@@ -1735,11 +1789,11 @@ const makeShape = <
     yield* atomically(
       sql,
       d1,
-      Effect.gen(function* () {
-        yield* sql`DELETE FROM operations WHERE key = ${key}`
-        yield* sql`DELETE FROM documents WHERE key = ${key}`
-        yield* sql`DELETE FROM epochs WHERE key = ${key}`
-      }),
+      sql.batch([
+        sql`DELETE FROM operations WHERE key = ${key}`,
+        sql`DELETE FROM documents WHERE key = ${key}`,
+        sql`DELETE FROM epochs WHERE key = ${key}`,
+      ]),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not reset the document')))
     current.delete(key)
   })
