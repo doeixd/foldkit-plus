@@ -114,6 +114,19 @@ A read that opens what it copies proves nothing of the copy: a checker or a prov
 
 A reader given part of a value (`Expr.judge`, `Expr.residualize`, `can`) takes a hole in a list as a position not known yet, as it takes a key left out, and leaves what reads it open. Every reader that has the whole value refuses the hole (`test/partial-open-places.test.ts`).
 
+A key you leave out is one you did not tell the reader about, also where its Schema lets the key be missing. So a state you hold whole can get `Unknown` where evaluation answers. To say that the key holds nothing, write it as `null`:
+
+```ts
+const State = Schema.Struct({ n: Schema.Int, spare: Schema.optionalKey(Schema.Int) })
+const rule = Eq.is(Path.forSchema(State).spare, null)
+
+Expr.eval(rule, { n: 1 }) // true: the state is whole, and spare holds nothing
+Expr.judge(rule, { n: 1 }) // Unknown, missing environment: spare
+Expr.judge(rule, { n: 1, spare: null }) // True
+```
+
+There is no way yet to say that a whole state was given ([#965](https://github.com/doeixd/foldkit-plus/issues/965)). A button whose guard reads such a key shows as not known to be allowed until you write the `null`. (`test/small-agreement-logical-readers.test.ts` holds the two answers of the judge.)
+
 ### What an answer tells you, and what it rests on
 
 An answer is only as good as the way it was reached. MetaKit reaches answers in five ways, and they do not carry the same weight.
