@@ -9,7 +9,11 @@
  * (`visit()`), and Postgres reports them in `explain analyze` of each
  * statement the read ran. Below a few thousand rows Postgres may choose a
  * sequential scan, which is cheap there and visits more; SQLite needs no more
- * than hundreds.
+ * than hundreds. A read that lost its limit runs for minutes at Postgres's
+ * sizes, inside the database, where no time limit of the test reaches, so
+ * Postgres is first asked on a few hundred rows with sequential scans off: that
+ * one says only that the index bounds the read, and the two sizes compared,
+ * planned as Postgres likes, say that it takes the index by itself.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
@@ -155,11 +159,14 @@ interface Backend {
   readonly name: string
   /** How many children `p1` holds in the two reads compared. */
   readonly sizes: readonly [number, number]
+  /** Fewer children than `sizes`, read first and with sequential scans off. */
+  readonly probe?: number
   /** The read's outcome, `p1` holding `many` children and `p2` two, and the child rows visited. */
   readonly read: (
     field: Field,
     asked: Asked,
     many: number,
+    indexOnly?: boolean,
   ) => Promise<{ outcome: unknown; visited: number }>
 }
 
@@ -200,7 +207,8 @@ const backends: ReadonlyArray<Backend> = [
   {
     name: 'PGlite',
     sizes: [5000, 20000],
-    read: async (field, asked, many) => {
+    probe: 500,
+    read: async (field, asked, many, indexOnly = false) => {
       await pglite.exec(`
         drop table if exists projects, comments, tags, project_tags;
         create table projects (id text primary key);
@@ -218,6 +226,7 @@ const backends: ReadonlyArray<Backend> = [
         insert into project_tags select p, format('%s-t%s', p, lpad(n::text, 6, '0')) from children;
         drop table children;
         analyze;
+        set enable_seqscan = ${indexOnly ? 'off' : 'on'};
       `)
       const statements: Array<{ query: string; params: Array<unknown> }> = []
       const logger = {
@@ -242,6 +251,12 @@ const backends: ReadonlyArray<Backend> = [
 describe.each(backends)('a collection relation read on $name', backend => {
   /** The child rows visited for a parent holding the fewer children, and for one holding the more. */
   const visits = async (field: Field, asked: Asked, check: (outcome: unknown) => void) => {
+    // Work that grows with the children is seen on few rows, before the read it would make slow.
+    if (backend.probe !== undefined) {
+      const probed = await backend.read(field, asked, backend.probe, true)
+      check(probed.outcome)
+      expect(probed.visited).toBeLessThan(100)
+    }
     const fewer = await backend.read(field, asked, backend.sizes[0])
     check(fewer.outcome)
     // Work that grows with the children is seen here, before the read it would make slow.
