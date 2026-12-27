@@ -129,7 +129,10 @@ export const visibleIn = (target: CompileTarget, owner: EntityIdentity<string>, 
   )(owner)
 
 /** The columns of `to` as those of a table named `name`, kept: a request compiles the bindings a server made. */
-const named = (to: CompileTarget, name: string): Pick<CompileTarget, 'columns' | 'relations'> => {
+export const named = (
+  to: CompileTarget,
+  name: string,
+): Pick<CompileTarget, 'columns' | 'relations'> => {
   const known = renamed.get(to) ?? new Map<string, Pick<CompileTarget, 'columns' | 'relations'>>()
   renamed.set(to, known)
   const before = known.get(name)

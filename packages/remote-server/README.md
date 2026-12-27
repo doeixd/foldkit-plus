@@ -162,7 +162,7 @@ without `judges` where the server is made.
 
 If your store keeps two members as one value (the field `authorId` and the
 relation `author`, in one column), say so with `sharedMembers`, a list of names
-for each such value:
+for each such value (two lists with a name in common count as one):
 
 ```ts
 const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]

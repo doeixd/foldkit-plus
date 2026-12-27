@@ -391,6 +391,18 @@ describe.each(backends)('A cleared link, on %s', (_, open) => {
     expect(await docs(backend)).toEqual(['d1:f1', 'd2:f1', 'd3:f1', 'd4:f3', 'd5:f3', 'd9:null'])
   })
 
+  it('refuses a requirement for a link it does not clear', async () => {
+    const backend = await open()
+    const { requires } = ownerOnly('ada')
+    const kept = Option.toArray(requires.before).map(each => ({
+      relation: 'owner',
+      requires: each,
+    }))
+    const answer = await deleting(backend, 'f2', { clearing: [{ ...ownerOnly('ada'), kept }] })
+    expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'RemoteServerError' } })
+    await unchanged(backend)
+  })
+
   it('refuses a requirement for an Entity it clears nothing of', async () => {
     const backend = await open()
     const answer = await deleting(backend, 'f1', {

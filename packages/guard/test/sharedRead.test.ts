@@ -8,7 +8,9 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Fiber, Option, Schema, Stream } from 'effect'
 import { Entity, Expr, Order, Relation, Write } from 'foldkit-entity'
+import { defineMessageUnion } from 'foldkit/message'
 import { Mutation, Query, REMOTE_PROTOCOL_VERSION, Remote } from 'foldkit-remote'
+import { Maintained } from 'foldkit-remote/maintained'
 import {
   bind,
   databaseLayer,
@@ -18,6 +20,9 @@ import {
   type DrizzleDatabase,
 } from 'foldkit-remote-drizzle'
 import { RemoteServer, StoredRow, type EntitySource } from 'foldkit-remote-server'
+import { Surface } from 'foldkit-surface'
+import { Eq } from '@doeixd/metakit'
+import * as Aggregates from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
@@ -263,6 +268,50 @@ describe('a column with two names, of which one has a Read rule', () => {
     expect(JSON.stringify(told)).not.toContain('c1')
   })
 
+  it('is in no aggregate over the other name', async () => {
+    const Model = Schema.Struct({ remote: Remote.Model })
+    const App = Surface.application({ Model, Message: defineMessageUnion({ ...Remote.messages }) })
+    const Data = Remote.make({ model: App.model.remote, entities: [Doc], queries: [ByTitle] })
+    const Selected = Entity.select(Doc, { title: true, label: true })
+    const list = Data.query(ByTitle, {}, { select: Selected, first: 5 })
+    const Row = Schema.Struct({ title: Schema.String, label: Schema.String })
+    const ofLabels = Aggregates.count(Row, $ => Eq.equals($.label, 'c1'))
+    const counted = (who: Who) =>
+      Effect.gen(function* () {
+        const handlers = RemoteServer.handlers(served, who)
+        const page = yield* handlers.FoldkitRemoteQuery({
+          query: 'ByTitle',
+          input: {},
+          window: { first: 5 },
+        })
+        const requests = [{ entity: 'Doc', id: 'd1', fields: ['title', 'label'] }]
+        const result = yield* handlers.FoldkitRemoteRead({
+          version: REMOTE_PROTOCOL_VERSION,
+          requests,
+        })
+        const listed = Data.reduce(
+          { remote: Remote.initial },
+          {
+            _tag: 'ConnectionMerged',
+            connection: list.ref.identity,
+            page: {
+              ...page,
+              edges: page.edges.map(({ id }) => ({
+                key: `Doc:${id}`,
+                ref: { entity: 'Doc', id },
+              })),
+            },
+            now: 0,
+          },
+        )
+        const model = Data.reduce(listed, { _tag: 'ReadReceived', requests, result, now: 1 })
+        return Maintained.value(Data, model, list, ofLabels)
+      })
+    expect(await run(counted(boss))).toMatchObject({ success: { value: 1, complete: true } })
+    // Nothing is counted, and it is not said that nothing is there to count.
+    expect(await run(counted(ann))).toMatchObject({ success: { value: 0, complete: false } })
+  })
+
   it('is held back by an `authorize` that lets out one name', async () => {
     const open = RemoteServer.make<Who, DrizzleDatabase>({
       entities: [
@@ -317,6 +366,17 @@ describe('GuardServer.validate, of a column with two names', () => {
       "write Title's writer keeps no two members as one value, and Doc's Source code and label, owner and ownerId, place and placeId",
     )
     expect(validating({ mutations: [RemoteServer.write(Title, guarded)] })).not.toThrow()
+    const inOtherWords = GuardServer.writer(Doc, Policy, {
+      ...writer<Who>(Db.Doc),
+      sharedMembers: () => [
+        ['title'],
+        ['label', 'code'],
+        ['code', 'label'],
+        ['place', 'placeId'],
+        ['owner', 'ownerId'],
+      ],
+    })
+    expect(validating({ mutations: [RemoteServer.write(Title, inOtherWords)] })).not.toThrow()
   })
 })
 
@@ -344,6 +404,34 @@ describe('a Source written by hand', () => {
         ({ entities }) => entities.map(({ values }) => values),
       ),
     )
+
+  it('says so in lists that have a name in common, and each name is held to every rule', async () => {
+    const chained = [
+      ['title', 'label'],
+      ['label', 'code'],
+    ]
+    expect(await label({ sharedMembers: chained })).toEqual([{}])
+    const chainedWriter = GuardServer.writer(Doc, Policy, {
+      ...writer<Who>(Db.Doc),
+      sharedMembers: () => chained,
+    })
+    const titled = (who: Who) =>
+      run(
+        RemoteServer.handlers(
+          RemoteServer.make<Who, DrizzleDatabase>({
+            entities: [guardedSource],
+            mutations: [RemoteServer.write(Title, chainedWriter)],
+          }),
+          who,
+        ).FoldkitRemoteMutate({
+          requestId: 'r1',
+          mutation: 'Title',
+          input: { id: 'd1', title: 'B' },
+        }),
+      )
+    expect(await titled(ann)).toMatchObject({ failure: { _tag: 'Forbidden' } })
+    expect(await titled(boss)).toMatchObject({ _tag: 'Success' })
+  })
 
   it('says which of its members are one value, and is taken to keep each apart where it does not', async () => {
     expect(await label({ sharedMembers: [['code', 'label']] })).toEqual([{ title: 'A' }])

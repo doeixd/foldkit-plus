@@ -41,7 +41,7 @@ export default [
   edit(
     'a cleared row is not held to its rule',
     index,
-    '...Arr.getSomes(held.map(({ before }) => before)),',
+    '...held.flatMap(({ before }) => before),',
     '',
   ),
   edit(

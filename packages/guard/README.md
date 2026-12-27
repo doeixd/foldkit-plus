@@ -459,7 +459,9 @@ RemoteServer.write(EditTodo, GuardServer.writer(Todo, Policy, writer(Db.Todo)))
   relations, pass `{ children: [Like] }` to `GuardServer.writer`. Cascades check
   every child's `Delete` rule and `setNull` each child's `Update` and `Unlink`
   rules in the same transaction or batch, refusing the whole delete on any
-  failure without leaking child IDs. A relation that says `authorizedBy:
+  failure without leaking child IDs. A delete that clears two links of one child
+  is held to the rules an update clearing both is: a rule that lets `authorId`
+  change only while `editorId` is set refuses it. A relation that says `authorizedBy:
   'parent'` asks its child nothing: leave that child out of `children`.
 
 ### A revision closes the gap between the check and the write
@@ -593,7 +595,7 @@ It throws with a descriptive list if any of the following hold:
   rule or `GuardServer.filter` built for that `Policy`, or a query uses a
   Source or undeclared Entity without them.
 - An Entity's writer and its Source say differently which members are one value
-  (`sharedMembers`).
+  (`sharedMembers`), or a writer does of the children whose links its deletes clear.
 - A query body filters or orders by a `Read`-guarded member (or reached member),
   preventing existence or value oracles across shared query definitions. Move
   secret values to a separate row-guarded Entity when filtering is needed, or

@@ -121,7 +121,7 @@ import {
 } from './compile.js'
 import { reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
-import { givenOf } from './target.js'
+import { givenOf, named } from './target.js'
 import { sentValue, taken } from './termRead.js'
 import {
   cursorSelection,
@@ -2856,11 +2856,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   /**
    * What a write requires of its row (a guard's rule that reads another row),
    * as SQL over the row's table: each body compiled as a Read rule is, over
-   * the rows it reaches as they are, since it is the server's decision.
+   * the rows it reaches as they are, since it is the server's decision. `named`
+   * is what a statement calls the row's columns where not by the table's name.
    */
   const requiredOf = (
     requires: WriteRequirement | undefined,
     over: AnyEntityBinding = binding,
+    named: Partial<Pick<CompileTarget, 'columns' | 'relations'>> = {},
   ): Effect.Effect<ReadonlyArray<SQL>, RemoteServerError> => {
     if (requires === undefined) return Effect.succeed([])
     const compile = RowRequirement.$match({
@@ -2868,7 +2870,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         and(
           ...compileWhere(
             query,
-            { ...over, context, visibleOf: () => Option.none() },
+            { ...over, ...named, context, visibleOf: () => Option.none() },
             input,
             `${over.name}'s write rule`,
           ),
@@ -2939,9 +2941,29 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     )
 
   /**
+   * The rows whose link through `edge` a delete of `id` clears, as it would leave them
+   * with that one link kept: a table in a `from`, whose `others` are none where they
+   * point at `id`, and its columns and links by the name it has there.
+   */
+  const clearedRows = (edge: PointerEdge, others: ReadonlyArray<PointerEdge>, id: string) => {
+    const { owner } = edge
+    const name = 'foldkit_cleared'
+    const cleared = new Set(others.map(({ column }) => column))
+    const read = Object.values<AnyColumn>(getTableColumns(owner.table)).map(
+      column =>
+        sql`${cleared.has(column) ? sql`case when ${column} = ${id} then null else ${column} end` : column} as ${sql.identifier(column.name)}`,
+    )
+    return {
+      left: sql`(select ${sql.join(read, sql`, `)} from ${owner.table} where ${clearedBy([edge], id)}) as ${sql.identifier(name)}`,
+      at: named(owner, name),
+    }
+  }
+
+  /**
    * Of each Entity's rows whose link a delete would clear under their own rule
    * (`authorizedBy: 'child'`): those that do not hold its requirement before the
-   * delete, as a select of their ids, and what they must hold after it. A rule
+   * delete, or with one link kept of all it clears, as selects of their ids, and
+   * what they must hold after it. A rule
    * unknown for a row refuses it, as a cascade's does. A requirement for an Entity
    * the delete clears no such link of is refused.
    */
@@ -2950,12 +2972,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     clearing: ReadonlyArray<ClearRequirement>,
   ): Effect.Effect<
     ReadonlyArray<{
-      readonly before: Option.Option<CascadeRefusal>
+      readonly before: ReadonlyArray<CascadeRefusal>
       readonly after: Option.Option<Unlinking>
     }>,
     RemoteServerError
   > =>
-    Effect.forEach(clearing, ({ entity, requires }) =>
+    Effect.forEach(clearing, ({ entity, requires, kept = [] }) =>
       Effect.gen(function* () {
         const edges = clears.filter(
           edge => edge.entity === entity && DomainEntity.heldToItsOwn(edge),
@@ -2973,14 +2995,44 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
         const asIs = yield* ruleOf(requires.before)
         const asLeft = yield* ruleOf(requires.after)
+        const keeping = yield* Effect.forEach(kept, ({ relation, requires }) =>
+          Effect.gen(function* () {
+            const edge = edges.find(each => each.relation === relation)
+            if (edge === undefined)
+              return yield* new RemoteServerError({
+                message: `${binding.name}'s writer was asked to hold ${entity}'s rows to a rule of their link "${relation}", but a delete of ${binding.name} clears no such link under it`,
+              })
+            const others = clears.filter(
+              ({ owner, column }) => owner === step && column !== edge.column,
+            )
+            // With no other link cleared it is the row as it is, judged as `before`.
+            if (others.length === 0) return []
+            const { left, at } = clearedRows(edge, others, id)
+            const rule = and(...(yield* requiredOf(requires, step, at)))
+            return [
+              {
+                entity,
+                step,
+                reason: requires.reason,
+                refused: sql`select ${at.columns['id']!} from ${left} where (${rule ?? sql`true`}) is not true`,
+                would,
+              },
+            ]
+          }),
+        )
         return {
-          before: Option.map(requires.before, ({ reason }) => ({
-            entity,
-            step,
-            reason,
-            refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${asIs}) is not true`,
-            would,
-          })),
+          before: [
+            ...Option.toArray(
+              Option.map(requires.before, ({ reason }) => ({
+                entity,
+                step,
+                reason,
+                refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${asIs}) is not true`,
+                would,
+              })),
+            ),
+            ...keeping.flat(),
+          ],
           after: Option.map(requires.after, ({ reason }) => ({
             step,
             edges,
@@ -3983,7 +4035,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const held = yield* heldClears(id, clearing)
         const refusing = [
           ...(yield* cascadeRefusals(plan, id, cascading)),
-          ...Arr.getSomes(held.map(({ before }) => before)),
+          ...held.flatMap(({ before }) => before),
         ]
         const unlinking = Arr.getSomes(held.map(({ after }) => after))
         // One statement unless the delete takes rows with it or clears links to it.

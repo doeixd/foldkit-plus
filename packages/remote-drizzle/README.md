@@ -1403,7 +1403,8 @@ writer answers the cleared rows the principal could see before the clear
 (their `visible` may read the link) as `DeleteOutcome.Deleted({ cleared })`, and `RemoteServer.write` reads them
 again for the answer, so a page holding one sees its link gone. `delete`
 takes `clearing`, each Entity's rules for unlinking such a row as a
-`ClearRequirement`, what it must hold before the clear and what after: Guard's `GuardServer.writer` hands over the row's
+`ClearRequirement`, what it must hold before the clear, what after, and what with one link `kept`
+where the delete clears several of that row: Guard's `GuardServer.writer` hands over the row's
 `Update` rule and the relation's `Unlink` rule, given the Entity in
 `children`, and the writer refuses the whole delete as `Forbidden` where a
 row it would clear does not hold them (unknown counts as not), or no longer does

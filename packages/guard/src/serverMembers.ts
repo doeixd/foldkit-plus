@@ -91,11 +91,14 @@ const noMembers = (record: EntityRecord) => record
 const nothingRead = StoredRow.read({}, [])
 
 /** What `shared` says is one value, in the same words however it is said. */
-const oneValue = (shared: SharedMembers): string =>
-  Arr.sort(
-    shared.map(names => Arr.sort(names, Order.String).join(' and ')),
-    Order.String,
-  ).join(', ') || 'no two members'
+const oneValue = (shared: SharedMembers): string => {
+  const names = memberNames(shared)
+  const each = shared
+    .flat()
+    .filter(name => names.others(name).length > 0)
+    .map(name => Arr.sort(names.all([name]), Order.String).join(' and '))
+  return Arr.sort(new Set(each), Order.String).join(', ') || 'no two members'
+}
 
 /** Whether `member`'s value has a Read rule, under this or another of its names. */
 const valueRuled = (attachment: Attachment, names: MemberNames, member: string): boolean =>
@@ -134,8 +137,11 @@ const holdsOf =
 
 /** Each guarded writer's `revision`, or none: one a change can fall between check and write of. */
 const pins = new WeakMap<object, Option.Option<string>>()
-/** The members each guarded writer keeps as one value. */
-const oneValues = new WeakMap<object, SharedMembers>()
+/**
+ * The members each guarded writer keeps as one value: of the Entity it writes, and of
+ * each whose links its delete clears under their own rules.
+ */
+const oneValues = new WeakMap<object, ReadonlyMap<string, SharedMembers>>()
 
 /** A ref key's two halves, `Entity:id`; `none` for anything else. */
 const refOf = (value: unknown): Option.Option<{ readonly entity: string; readonly id: string }> => {
@@ -1068,11 +1074,22 @@ export const writer = <E extends AnyEntity, User, R, RW>(
             reason: Option.firstSomeOf(each.map(({ reason }) => reason)),
           })
     }
-    // As of an update: unlinking is judged of the row as it is, its Update rule of both. So
-    // is a field's rule, which is of the row left with its own change undone.
+    // As of an update: unlinking is judged of the row as it is, its Update rule of both. A
+    // field's is of the row as it is, and of the row left with its own change undone.
+    const kept = members.flatMap(rule =>
+      ofChild
+        .all([rule.member])
+        .filter(name => relations.includes(name))
+        .flatMap(relation =>
+          Option.toArray(
+            Option.map(all([asked(rule, rule.member)]), requires => ({ relation, requires })),
+          ),
+        ),
+    )
     return {
       entity: child.name,
       requires: { before: all([row, ...unlinks.flatMap(Option.toArray)]), after: all([row]) },
+      ...(kept.length === 0 ? {} : { kept }),
     } satisfies ClearRequirement
   })
   const deleteAttempt = Effect.fnUntraced(function* (context: DeleteContext) {
@@ -1206,7 +1223,15 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     delete: context => signInFirst(context.principal, guarded.delete(context)),
   }
   pins.set(asked, Option.fromUndefinedOr(revision))
-  oneValues.set(asked, shared)
+  oneValues.set(
+    asked,
+    new Map([
+      ...clearJudging.map(
+        ({ child }) => [child.name, writer.sharedMembers?.(child.name) ?? []] as const,
+      ),
+      [entity.name, shared],
+    ]),
+  )
   return writeRules.add(asked, policy, [entity])
 }
 
@@ -1536,22 +1561,23 @@ export const validate = <User, R>(
               : undefined
           const pinnedField = pin !== undefined && Option.isSome(pin) ? pin.value : undefined
           const revField = writerRev ?? pinnedField
-          // Where one says less than the other, the rules of a name it leaves out go unasked.
-          const reads = config.server.entities.get(name)
-          const [read, written] = [
-            oneValue(reads?.sharedMembers ?? []),
-            oneValue(
-              (typeof writer === 'object' && writer !== null ? oneValues.get(writer) : undefined) ??
-                [],
-            ),
-          ]
-          return [
-            ...open,
-            ...(reads === undefined || read === written
+          // Where one says less than the other, the rules of a name it leaves out go unasked,
+          // of the row written and of each whose link a delete clears.
+          const keeps =
+            typeof writer === 'object' && writer !== null ? oneValues.get(writer) : undefined
+          const apart = [...(keeps ?? new Map([[name, []]]))].flatMap(([of, shared]) => {
+            const reads = config.server.entities.get(of)
+            if (reads === undefined || (of !== name && interaction !== 'Delete')) return []
+            const [read, written] = [oneValue(reads.sharedMembers ?? []), oneValue(shared)]
+            return read === written
               ? []
               : [
-                  `write ${mutation}'s writer keeps ${written} as one value, and ${name}'s Source ${read}; say the same of both (sharedMembers)`,
-                ]),
+                  `write ${mutation}'s writer keeps ${written} as one value${of === name ? '' : ` of ${of}`}, and ${of}'s Source ${read}; say the same of both (sharedMembers)`,
+                ]
+          })
+          return [
+            ...open,
+            ...apart,
             ...when.map(
               member =>
                 `write ${mutation}'s precondition reads ${name}'s ${member}, which has a Read rule`,

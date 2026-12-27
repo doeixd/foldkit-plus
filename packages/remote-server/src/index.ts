@@ -616,6 +616,17 @@ export interface CascadeRequirement {
 export interface ClearRequirement {
   readonly entity: string
   readonly requires: UpdateRequirement
+  /**
+   * What the row must hold with every link of its the delete clears cleared but
+   * that of `relation`: the rule of a field stored with the link, which an
+   * update asks of the row it leaves with that field as it was. It is asked over
+   * the rows as they are when the delete is judged. Where the delete clears no
+   * other link of the row, that is the row as it is, which `requires.before`
+   * already asks.
+   */
+  readonly kept?:
+    | ReadonlyArray<{ readonly relation: string; readonly requires: WriteRequirement }>
+    | undefined
 }
 
 /** A row a delete removed with the row it was asked to delete (`onDelete: 'cascade'`). */

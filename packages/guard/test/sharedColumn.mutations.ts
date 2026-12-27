@@ -14,11 +14,15 @@ const edit = (
 ) => ({
   name,
   edits: [{ file, find, replace }],
-  tests: tests.map(test => `packages/guard/test/${test}.test.ts`),
+  tests: tests.map(test =>
+    test.startsWith('packages/') ? test : `packages/guard/test/${test}.test.ts`,
+  ),
 })
 const writes = ['sharedColumn']
 const reads = ['sharedRead']
 const drawn = ['torture-shared']
+const cleared = ['clearedLinks']
+const unit = ['packages/remote-server/test/sharedMembers.test.ts']
 
 export default [
   edit(
@@ -101,9 +105,58 @@ export default [
   edit(
     'a writer may say less than the Source of what is one value',
     guard,
-    'reads === undefined || read === written',
-    'reads !== undefined || read === written',
+    'return read === written',
+    'return true',
     reads,
+  ),
+  edit(
+    'a writer that says the same in other words is refused',
+    guard,
+    '.filter(name => names.others(name).length > 0)',
+    '',
+    reads,
+  ),
+  edit(
+    'a writer may say less of the rows whose links it clears',
+    guard,
+    "reads === undefined || (of !== name && interaction !== 'Delete')",
+    'reads === undefined || of !== name',
+    cleared,
+  ),
+  edit(
+    'two lists with a name in common are two values',
+    server,
+    'names.flatMap(name => [name, ...(known.get(name) ?? [])])',
+    'names',
+    [...reads, ...unit],
+  ),
+  edit(
+    'a field’s rule is not asked of the row a delete leaves',
+    guard,
+    '...(kept.length === 0 ? {} : { kept }),',
+    '',
+    cleared,
+  ),
+  edit(
+    'a link kept is judged beside the others as they were',
+    drizzle,
+    'cleared.has(column) ? ',
+    'false ? ',
+    cleared,
+  ),
+  edit(
+    'a link is judged cleared where it points at another row',
+    drizzle,
+    'sql`case when ${column} = ${id} then null else ${column} end`',
+    'sql`null`',
+    cleared,
+  ),
+  edit(
+    'a link kept is judged beside only those cleared by leave of their own row',
+    drizzle,
+    '({ owner, column }) => owner === step && column !== edge.column,',
+    '({ owner, column, authorizedBy }) => owner === step && column !== edge.column && Option.contains(authorizedBy, "child"),',
+    cleared,
   ),
   edit(
     '`authorize` holds back a name and not its value',
@@ -115,9 +168,17 @@ export default [
   edit(
     'a number is kept as text under a field’s name',
     server,
-    "typeof value === 'string' && !stored(value) ? Number(value) : value",
-    'value',
-    drawn,
+    '? number\n              : value',
+    '? value\n              : value',
+    [...drawn, ...unit],
+  ),
+  edit('text no number is held as is one', server, 'String(number) === value &&', '', unit),
+  edit(
+    'a number its field refuses is one',
+    server,
+    'String(number) === value &&\n              stored(number)',
+    'String(number) === value',
+    unit,
   ),
   edit(
     'the writer does not say what is one value',

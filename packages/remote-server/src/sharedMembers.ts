@@ -5,7 +5,8 @@ import { Schema } from 'effect'
  * each such value: `[['authorId', 'author'], ['code', 'label']]`, where a table
  * has one column for the field `authorId` and the relation `author`, and one for
  * two fields. Whoever writes or reads a value does so under every name it has,
- * whichever they used, so the rules of each name are asked.
+ * whichever they used, so the rules of each name are asked. Two lists with a name in
+ * common are one value.
  */
 export type SharedMembers = ReadonlyArray<ReadonlyArray<string>>
 
@@ -23,8 +24,11 @@ export interface MemberNames {
 /** The names `shared` gives each value: every member apart where it is not given. */
 export const memberNames = (shared: SharedMembers = []): MemberNames => {
   const known = new Map<string, ReadonlySet<string>>()
-  for (const names of shared)
-    for (const name of names) known.set(name, new Set([...(known.get(name) ?? []), ...names]))
+  for (const names of shared) {
+    // To be one value is an equivalence: a name in two lists makes them one.
+    const joined = new Set(names.flatMap(name => [name, ...(known.get(name) ?? [])]))
+    for (const name of joined) known.set(name, joined)
+  }
   const others = (member: string) => [...(known.get(member) ?? [])].filter(name => name !== member)
   return {
     others,
@@ -90,9 +94,17 @@ export const underEachName = (
         member,
         {
           read: (value: unknown) => value,
-          // A link's id is text, where a field of its column may hold a number.
-          write: (value: unknown) =>
-            typeof value === 'string' && !stored(value) ? Number(value) : value,
+          // A link's id is text, where a field of its column may hold the number it writes.
+          write: (value: unknown) => {
+            const number = Number(value)
+            return typeof value === 'string' &&
+              !stored(value) &&
+              Number.isFinite(number) &&
+              String(number) === value &&
+              stored(number)
+              ? number
+              : value
+          },
         },
       ] as const
     }),
