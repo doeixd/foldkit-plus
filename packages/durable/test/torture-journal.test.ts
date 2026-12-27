@@ -698,20 +698,36 @@ describe('a journal answers as its model does', () => {
   const reset: Step = { _tag: 'reset', at: 1, key: 'k' }
   const reading = (after: number): Step => ({ _tag: 'read', at: 0, key: 'k', after, limit: 9 })
   const again = appends(1, 'ada', op('z', 's', 2))
-  it.each<readonly [name: string, asked: Step, between: ReadonlyArray<Step>]>([
-    ['an append and a reset', mine, [reset]],
-    ['an append and a compaction', mine, [compaction(1, 3)]],
-    ['an append and itself, sent again', mine, [{ ...mine, at: 1 }]],
-    ['an append and another from its replica', mine, [appends(1, 'Ada', op('n', 'R', 1))]],
-    ['a load and a reset', { _tag: 'load', at: 0, key: 'k' }, [reset]],
-    ['a load and a compaction', { _tag: 'load', at: 0, key: 'k' }, [compaction(1, 3)]],
-    ['a load and an append', { _tag: 'load', at: 0, key: 'k' }, [again]],
-    ['a read and a reset', reading(2), [reset]],
-    ['a read and a compaction', reading(1), [compaction(1, 2)]],
-    ['a compaction and a reset with an append after it', compaction(0, 3), [reset, again]],
+  /** A step, what another journal does before one of its round trips, and what the document held before both. */
+  type Met = readonly [
+    name: string,
+    asked: Step,
+    between: ReadonlyArray<Step>,
+    before: ReadonlyArray<Step>,
+  ]
+  const loading: Step = { _tag: 'load', at: 0, key: 'k' }
+  it.each<Met>([
+    ['an append and a reset', mine, [reset], three],
+    ['an append and a compaction', mine, [compaction(1, 3)], three],
+    ['an append and itself, sent again', mine, [{ ...mine, at: 1 }], three],
+    ['an append and another from its replica', mine, [appends(1, 'Ada', op('n', 'R', 1))], three],
+    // The reset takes the epoch and the operations and keeps whose the replica is, so where the
+    // document had no epoch to be read, the binding is all that is left to refuse the append.
+    [
+      'a first append and another from its replica, then a reset',
+      mine,
+      [appends(1, 'Ada', op('n', 'R', 1)), reset],
+      [],
+    ],
+    ['a load and a reset', loading, [reset], three],
+    ['a load and a compaction', loading, [compaction(1, 3)], three],
+    ['a load and an append', loading, [again], three],
+    ['a read and a reset', reading(2), [reset], three],
+    ['a read and a compaction', reading(1), [compaction(1, 2)], three],
+    ['a compaction and a reset with an append after it', compaction(0, 3), [reset, again], three],
   ])(
     'node:sqlite as D1: %s, met before each round trip, end as one order does',
-    async (name, first, between) => {
+    async (name, first, between, before) => {
       const last: ReadonlyArray<Step> = [
         { _tag: 'load', at: 1, key: 'k' },
         { _tag: 'load', at: 0, key: 'k' },
@@ -724,7 +740,7 @@ describe('a journal answers as its model does', () => {
           : answer
       const inOrder = (steps: ReadonlyArray<Step>) => {
         const model: Model = new Map()
-        for (const step of three) expected(model, step, D1)
+        for (const step of before) expected(model, step, D1)
         const said = new Map(steps.map(step => [step, expected(model, step, D1)]))
         return JSON.stringify([
           one(said.get(first)),
@@ -738,7 +754,7 @@ describe('a journal answers as its model does', () => {
       let met = true
       for (let trip = 0; met; trip++) {
         const prefix = `${name} ${trip}/`
-        for (const step of three) await asked(asD1.journals[step.at]!, step, prefix)
+        for (const step of before) await asked(asD1.journals[step.at]!, step, prefix)
         met = false
         let trips = 0
         gates[0] = async run => {
