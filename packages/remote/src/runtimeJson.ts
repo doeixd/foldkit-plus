@@ -8,15 +8,7 @@
  * as what it was; plain data passes through unchanged. What is read comes from outside, so a tag
  * that says nothing readable is a refusal of the Schema, never a throw or a guess.
  */
-import {
-  Effect,
-  Option,
-  Result,
-  Schema,
-  SchemaIssue,
-  SchemaParser,
-  SchemaTransformation,
-} from 'effect'
+import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { isEffectOption, isEffectRedacted } from '@doeixd/metakit/build'
 import { put } from './record.js'
@@ -167,16 +159,48 @@ const walked = <A>(walk: () => A): Effect.Effect<A, SchemaIssue.Issue> => {
   }
 }
 
+const isJson = Schema.is(Schema.Json)
+
+/**
+ * `value` as `JSON.stringify` writes it where it holds `undefined`: a key without its value is left
+ * out, and an item of a list is null. Nothing else is changed; what is not JSON is refused.
+ */
+const withoutUndefined = (value: unknown, path: Path): Frozen => {
+  if (value === null || typeof value !== 'object')
+    return isJson(value) ? value : refuse('a value JSON does not write', path)
+  const each = (held: unknown, key: string) => withoutUndefined(held, deeper(path, key))
+  if (Array.isArray(value))
+    return value.map((item, index) => (item === undefined ? null : each(item, String(index))))
+  if (!isPlain(value)) return refuse('an instance', path)
+  const record: Record<string, Frozen> = {}
+  for (const [key, held] of Object.entries(value))
+    if (held !== undefined) put(record, key, each(held, key))
+  return record
+}
+
+/** JSON as code holds it before it is text: a key may be there as `undefined`, which text leaves out. */
+const SentJson = Schema.declare(
+  (value: unknown): value is Frozen =>
+    isJson(value) || Result.isSuccess(Result.try(() => withoutUndefined(value, []))),
+  {
+    expected: 'JSON value',
+    toCodecJson: () => undefined,
+    representation: { id: 'effect/schema/Json', payload: null },
+  },
+)
+
 /**
  * What Remote carries and only a descriptor's codec can read (a mutation's input, its answer, its
- * refusal): the JSON that codec wrote, `unknown` in code until the codec reads it back.
+ * refusal): the JSON that codec wrote, `unknown` in code until the codec reads it back. A client or
+ * a server in the same page may hand it on as it is, so a key left as `undefined` is taken.
  */
-export const carriedJson = Schema.Json.pipe(
+export const carriedJson = SentJson.pipe(
   Schema.decodeTo(
     Schema.Unknown,
     SchemaTransformation.transformEffect<unknown, Frozen>({
       decode: Effect.succeed,
-      encode: SchemaParser.decodeUnknownEffect(Schema.Json),
+      encode: value =>
+        isJson(value) ? Effect.succeed(value) : walked(() => withoutUndefined(value, [])),
     }),
   ),
 )

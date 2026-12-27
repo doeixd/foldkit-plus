@@ -22,6 +22,18 @@ const crossings: ReadonlyArray<
   ['a bigint', Schema.BigInt, 3n],
   ['a key left as undefined', Schema.Struct(Patch), { id: 'a', note: undefined }, { id: 'a' }],
   ['a key set to null', Schema.Struct(Patch), { id: 'a', note: null }],
+  [
+    'an optional text left as undefined',
+    Schema.Struct({ a: Schema.optional(Schema.String) }),
+    { a: undefined },
+    {},
+  ],
+  ['an optional key left out', Schema.Struct({ a: Schema.optionalKey(Schema.String) }), {}],
+  [
+    'undefined where a key must be',
+    Schema.Struct({ a: Schema.UndefinedOr(Schema.String) }),
+    { a: undefined },
+  ],
   ['an Option', Schema.Option(Schema.Date), Option.some(at)],
   ['a class', Money, new Money({ cents: 3n })],
   ['a map', Schema.ReadonlyMap(Schema.String, Schema.Date), new Map([['a', at]])],

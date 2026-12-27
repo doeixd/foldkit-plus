@@ -90,10 +90,57 @@ describe('a Message kept as text', () => {
     expect(JSON.stringify(Schema.encodeSync(form)(read))).toBe(text)
   })
 
+  const holding = (output: unknown) => ({
+    _tag: 'MutationSucceeded',
+    requestId: 'r1',
+    entities: [],
+    output,
+    now: 1,
+  })
   it('refuses an answer that is not JSON, which no codec wrote', () => {
     const encode = Schema.encodeUnknownResult(form)
-    const message = { _tag: 'MutationSucceeded', requestId: 'r1', entities: [], now: 1 }
-    expect(encode({ ...message, output: { at } })._tag).toBe('Failure')
-    expect(encode({ ...message, output: { at: 0 } })._tag).toBe('Success')
+    const cycle: Record<string, unknown> = {}
+    cycle['of'] = [cycle, cycle]
+    expect(encode(holding({ at: 0 }))._tag).toBe('Success')
+    for (const output of [{ at }, { a: undefined, at }, { a: undefined, n: NaN }, cycle])
+      expect(encode(holding(output))._tag).toBe('Failure')
+  })
+})
+
+describe('a value a client of its own carries, with a key left as undefined', () => {
+  // A codec of a mutation's leaves such a key out; what was made with none, JSON.stringify did.
+  const value = { a: undefined, list: [undefined, { b: undefined, c: 1 }], d: null }
+  const kept = { list: [null, { c: 1 }], d: null }
+
+  it.each([
+    ["a mutation's input", wire.MutationRequest, { requestId: 'r', mutation: 'M' }, 'input'],
+    ["a query's input", wire.QueryRequest, { query: 'Q', window: {} }, 'input'],
+    ['a refusal', remoteData.remoteErrorSchema, { _tag: 'E', message: 'no' }, 'refusal'],
+    ['a payload', json.RemoteJsonRequest, { operation: 'mutate' }, 'payload'],
+    ['an answer', json.RemoteJsonAnswer, {}, 'result'],
+  ] as const)('%s is sent without it, and taken with it', (_name, schema, rest, key) => {
+    const codec = Schema.make<Schema.Codec<unknown, unknown>>(schema.ast)
+    expect(Schema.encodeUnknownSync(codec)({ ...rest, [key]: value })).toStrictEqual({
+      ...rest,
+      [key]: kept,
+    })
+    // A server in the same page answers with the value itself, never as text.
+    expect(Schema.decodeUnknownSync(codec)({ ...rest, [key]: value })).toMatchObject({
+      [key]: value,
+    })
+  })
+
+  it("a row's undefined is kept, as what it is", () => {
+    const codec = wire.NormalizedEntity
+    const row = { entity: 'Todo', id: 't1', values: { title: undefined } }
+    const text = JSON.stringify(Schema.encodeSync(codec)(row))
+    expect(Schema.decodeUnknownSync(codec)(JSON.parse(text))).toStrictEqual(row)
+  })
+
+  it('refuses text nested past the stack rather than throwing', () => {
+    const deep = JSON.parse('['.repeat(50_000) + ']'.repeat(50_000))
+    const read = Schema.decodeUnknownResult(json.RemoteJsonRequest)
+    expect(() => read({ operation: 'read', payload: deep })).not.toThrow()
+    expect(() => read({ operation: 'read', payload: { deep, a: undefined } })).not.toThrow()
   })
 })

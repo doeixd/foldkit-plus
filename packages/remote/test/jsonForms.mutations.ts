@@ -25,7 +25,7 @@ export default [
   one(
     'what is carried may be anything',
     'runtimeJson.ts',
-    'export const carriedJson = Schema.Json.pipe(',
+    'export const carriedJson = SentJson.pipe(',
     'export const carriedJson = Schema.Unknown.pipe(',
   ),
   one(
@@ -40,6 +40,18 @@ export default [
     'wire.ts',
     'refusal: Schema.optional(carriedJson)',
     'refusal: Schema.optional(Schema.Unknown)',
+  ),
+  one(
+    'a key left as undefined is refused as it arrives',
+    'runtimeJson.ts',
+    'export const carriedJson = SentJson.pipe(',
+    'export const carriedJson = Schema.Json.pipe(',
+  ),
+  one(
+    'a key left as undefined is sent as it is',
+    'runtimeJson.ts',
+    'if (held !== undefined) put(record',
+    'put(record',
   ),
   one(
     'a walk has no JSON to draw',
