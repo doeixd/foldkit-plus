@@ -32,6 +32,7 @@ import {
   type ReplicaError,
 } from './errors.js'
 import { historyOf, migrations, type Migrations } from './migrations.js'
+import { writtenForm } from './written.js'
 import type { Storage } from './indexedDb.js'
 import {
   DocumentId,
@@ -560,11 +561,17 @@ export interface JournalContract<Operation, Shared> {
  */
 export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
   definition: SyncDefinition<Message, Shared, MessageEncoded, SharedEncoded>,
+): Sync<Message, Shared> =>
+  // `durable` is a predicate, so which variants it takes cannot be read: all are judged.
+  defineWritten(definition, Option.none())
+
+/** `defineSync` for a caller that knows the tags of the variants that are written. */
+export const defineWritten = <Message, Shared, MessageEncoded, SharedEncoded>(
+  definition: SyncDefinition<Message, Shared, MessageEncoded, SharedEncoded>,
+  written: Option.Option<ReadonlySet<string>>,
 ): Sync<Message, Shared> => {
   const documentId = definition.documentId
   const ofSync = `of sync "${String(documentId)}"`
-  // Refused here by the document's name; a history refuses its versions by number.
-  if (definition.migrations === undefined) jsonForm(`The Message ${ofSync}`, definition.message)
   const messages = definition.migrations ?? migrations(definition.message)
   assertStorable(`the Message of sync "${String(documentId)}"`, messages.current)
   assertStorable(`the shared state of sync "${String(documentId)}"`, definition.shared)
@@ -572,7 +579,21 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
   const current = history.version
   // What is stored and sent is text, so both are encoded as JSON reads them
   // back: a Set as it stands is `{}`, and its log could not be read (#1016).
-  const Message = jsonForm(`The Message ${ofSync}`, messages.current)
+  const formOf = (version: number, schema: Schema.Codec<unknown, unknown, never, never>) =>
+    writtenForm(
+      version === current
+        ? `The Message ${ofSync}`
+        : `Version ${version} of the Message history ${ofSync}`,
+      schema,
+      written,
+    )
+  const Message = formOf(
+    current,
+    messages.current as unknown as Schema.Codec<unknown, unknown, never, never>,
+  ) as unknown as typeof messages.current
+  // Judged here, every version of it, so a Schema with no JSON form is refused
+  // where the document is defined.
+  const stored = history.stored(formOf)
   const SharedForm = jsonForm(`The shared state ${ofSync}`, definition.shared)
   const decodeMessage = Schema.decodeUnknownSync(Message, { onExcessProperty: 'error' })
   const encodeMessage = Schema.encodeSync(Message)
@@ -678,7 +699,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
     if (version === current) decoded = decodeMessage(operation.message)
     else
       try {
-        decoded = decodeMessage(history.upcast(version, operation.message))
+        decoded = decodeMessage(stored.upcast(version, operation.message))
       } catch (cause) {
         throw new UnreadableMessageError({
           opId: operation.opId,
@@ -772,7 +793,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
     return {
       ...envelope,
       ...(version === 1 ? {} : { messageVersion: version }),
-      message: history.normalize(version, written.message),
+      message: stored.normalize(version, written.message),
     }
   }
 

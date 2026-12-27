@@ -41,8 +41,10 @@ the mount applies it in the intent's own transition, before any later Message.
 
 The durable Message and the shared state are stored and sent as JSON, read back
 by their own Schemas (`Set`, `Map`, `Date`, bytes and `bigint` included). A
-Schema with no JSON form, such as `Schema.Unknown`, is refused where the
-document is defined; use `Schema.Json` for a value of any shape.
+durable or server-only variant with no JSON form, such as one holding
+`Schema.Unknown`, is refused by name where the document is defined; use
+`Schema.Json` for a value of any shape. A local-only variant needs none
+(`Sync.define` cannot tell which are local, so there all of them do).
 
 ## Minimal contract
 

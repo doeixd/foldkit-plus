@@ -20,10 +20,34 @@ export default [
     'const encodeShared = Schema.encodeSync(definition.shared)',
   ),
   one(
-    'a Message with no JSON form is not refused by the document’s name',
-    '../src/sync.ts',
-    'if (definition.migrations === undefined) jsonForm(',
-    'if (false) jsonForm(',
+    'a variant that is never written is judged too',
+    '../src/written.ts',
+    'if (unwritten) return member',
+    'if (unwritten && false) return member',
+  ),
+  one(
+    'a written variant with no JSON form is let be',
+    '../src/written.ts',
+    'if (unwritten) return member',
+    'return member',
+  ),
+  one(
+    'every variant is taken for written',
+    '../src/make.ts',
+    'Option.some(new Set([...durableTags, ...serverTags])),',
+    'Option.none(),',
+  ),
+  one(
+    'a server-only variant is taken for unwritten',
+    '../src/make.ts',
+    'Option.some(new Set([...durableTags, ...serverTags])),',
+    'Option.some(new Set(durableTags)),',
+  ),
+  one(
+    'an old version is not judged where the document is defined',
+    '../src/migrations.ts',
+    'const readers = steps.map(({ schema }, at) => readerOf(schema, formOf(at + 1, schema)))',
+    'const readers = steps.map(({ schema }, at) => readerOf(schema, at + 1 < steps.length ? schema : formOf(at + 1, schema)))',
   ),
   one(
     'an upcast hands `up` the stored form',

@@ -24,7 +24,7 @@ import { messageTag, tagOf } from './messageTags.js'
 import type { Migrations } from './migrations.js'
 import { fitWords } from './refusal.js'
 import {
-  defineSync,
+  defineWritten,
   type CommitStamp,
   type DeclaredLaw,
   type JournalContract,
@@ -645,39 +645,42 @@ const build = <
       | Record<string, (message: Message, commit: CommitStamp) => Message>
       | undefined
     const { laws, judge } = lawsOf(options.laws ?? {})
-    const sync = defineSync<Message, Shared, unknown, unknown>({
-      documentId: options.documentId,
-      ...(migrations === undefined
-        ? { message: app.Message as unknown as Schema.Codec<Message, unknown> }
-        : { migrations }),
-      shared: sharedCodec,
-      empty: shared.get(app.initial),
-      ...(options.laws === undefined ? {} : { judge }),
-      durable: message => Option.exists(tagOf(message), tag => durableTags.has(tag)),
-      serverOnly: message => Option.exists(tagOf(message), tag => serverTags.has(tag)),
-      replay,
-      // `durable` has already rejected anything outside the declared subset.
-      coalesce: options.coalesce as
-        | ((last: Message, next: Message) => Message | undefined)
-        | undefined,
-      ...(stamps === undefined
-        ? {}
-        : {
-            stamp: (message: Message, commit: CommitStamp): Message =>
-              Option.match(
-                Option.flatMapNullishOr(tagOf(message), tag => stamps[tag]),
-                {
-                  onNone: () => message,
-                  onSome: rule => {
-                    const stamped = rule(message, commit)
-                    if (!Equal.equals(tagOf(stamped), tagOf(message)))
-                      throw new Error('A stamp must return the variant it was given')
-                    return stamped
+    const sync = defineWritten<Message, Shared, unknown, unknown>(
+      {
+        documentId: options.documentId,
+        ...(migrations === undefined
+          ? { message: app.Message as unknown as Schema.Codec<Message, unknown> }
+          : { migrations }),
+        shared: sharedCodec,
+        empty: shared.get(app.initial),
+        ...(options.laws === undefined ? {} : { judge }),
+        durable: message => Option.exists(tagOf(message), tag => durableTags.has(tag)),
+        serverOnly: message => Option.exists(tagOf(message), tag => serverTags.has(tag)),
+        replay,
+        // `durable` has already rejected anything outside the declared subset.
+        coalesce: options.coalesce as
+          | ((last: Message, next: Message) => Message | undefined)
+          | undefined,
+        ...(stamps === undefined
+          ? {}
+          : {
+              stamp: (message: Message, commit: CommitStamp): Message =>
+                Option.match(
+                  Option.flatMapNullishOr(tagOf(message), tag => stamps[tag]),
+                  {
+                    onNone: () => message,
+                    onSome: rule => {
+                      const stamped = rule(message, commit)
+                      if (!Equal.equals(tagOf(stamped), tagOf(message)))
+                        throw new Error('A stamp must return the variant it was given')
+                      return stamped
+                    },
                   },
-                },
-              ),
-          }),
-    })
+                ),
+            }),
+      },
+      Option.some(new Set([...durableTags, ...serverTags])),
+    )
 
     const rules = options.authorize as
       | Record<string, (request: AuthorizeRequest<Principal, Message, Shared>) => AuthorizeDecision>

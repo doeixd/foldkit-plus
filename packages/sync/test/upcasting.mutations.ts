@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: 'decoded = decodeMessage(history.upcast(version, operation.message))',
+        find: 'decoded = decodeMessage(stored.upcast(version, operation.message))',
         replace: 'decoded = decodeMessage(operation.message)',
       },
     ],
@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: '      message: history.normalize(version, written.message),',
+        find: '      message: stored.normalize(version, written.message),',
         replace: '      message: encodeMessage(messageOf(written)),',
       },
     ],

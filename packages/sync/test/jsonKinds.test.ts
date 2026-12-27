@@ -114,10 +114,9 @@ describe('a synced value kept as text', () => {
     expect(String(row?.['input'])).toContain('"message":{"_tag":"Noted","value":{"n":1}}')
   })
 
-  it('refuses a Schema JSON cannot write where the document is defined', () => {
-    expect(() => keeping(Schema.Unknown)).toThrow('The Message of sync "kept" has no JSON form')
-    expect(() => Sync.migrations(Schema.Struct({ value: Schema.Unknown }))).toThrow(
-      'Version 1 of a Message history has no JSON form',
+  it('refuses a written variant JSON cannot write, by its name', () => {
+    expect(() => keeping(Schema.Unknown)).toThrow(
+      'The Message of sync "kept", variant "Kept", has no JSON form',
     )
   })
 
@@ -186,5 +185,77 @@ describe('a log with an entry that cannot be read', () => {
     expect(error.message).toMatch(/Could not read the log: entry 1 \(operation "server\//)
     expect(error.message).not.toContain('sekrit')
     expect(String(error.cause)).toContain('sekrit-4411')
+  })
+})
+
+describe('a variant that is never written', () => {
+  const Message = defineMessageUnion({
+    Kept: { value: Schema.String },
+    Failed: { error: Schema.Unknown },
+    Picked: { file: Schema.instanceOf(Blob) },
+  })
+  const Model = Schema.Struct({ kept: Schema.Array(Schema.String), note: Schema.String })
+  const App = Surface.application({
+    Model,
+    Message,
+    initial: { kept: [], note: '' },
+    update: (model: typeof Model.Type, message: typeof Message.Type) => ({
+      model: message._tag === 'Kept' ? { ...model, kept: [...model.kept, message.value] } : model,
+    }),
+  })
+  const shared = Projection.pick(App.model.kept)
+
+  it.each([
+    ['one Schema', {}],
+    ['a history', { migrations: Sync.migrations(Message) }],
+  ])('needs no JSON form, with %s', async (_, history) => {
+    const document = Sync.forApplication(App).make({
+      documentId: documentId('kept'),
+      shared,
+      durable: MessageSet.make(App, [Message.Kept]),
+      ...history,
+    })
+    const replica = await run(document.openReplica(memoryStorage(), { replicaId: replicaId('a') }))
+    await run(replica.submit(Message.Kept({ value: 'x' })))
+    expect(await run(replica.shared)).toEqual({ kept: ['x'] })
+    // @ts-expect-error the types refuse it too
+    const local = replica.submit(Message.Failed({ error: 1 }))
+    expect(await run(Effect.flip(local))).toMatchObject({
+      message: 'Message is local-only',
+    })
+  })
+
+  it('is refused by its name once durable or server-only', () => {
+    const named = 'variant "Failed", has no JSON form: "error": it may hold anything'
+    const id = documentId('kept')
+    expect(() =>
+      Sync.forApplication(App).make({
+        documentId: id,
+        shared,
+        durable: MessageSet.make(App, [Message.Kept, Message.Failed]),
+      }),
+    ).toThrow(named)
+    expect(() =>
+      Sync.forApplication(App).make({
+        documentId: id,
+        shared,
+        durable: MessageSet.make(App, [Message.Kept]),
+        serverOnly: MessageSet.make(App, [Message.Failed]),
+      }),
+    ).toThrow(named)
+  })
+
+  it('refuses a stored version JSON cannot write, by its number', () => {
+    const V1 = Schema.Struct({ _tag: Schema.Literal('Kept'), value: Schema.Unknown })
+    expect(() =>
+      Sync.forApplication(App).make({
+        documentId: documentId('kept'),
+        shared,
+        durable: MessageSet.make(App, [Message.Kept]),
+        migrations: Sync.migrations(V1).next(Message, old =>
+          Message.Kept({ value: String(old.value) }),
+        ),
+      }),
+    ).toThrow('Version 1 of the Message history of sync "kept" has no JSON form')
   })
 })
