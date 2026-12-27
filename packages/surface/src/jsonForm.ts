@@ -235,6 +235,35 @@ const omittingOnce = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 /**
+ * What `value` holds that `JSON.stringify` would write as something else, or
+ * not at all, if it holds any: for a value about to be made text whose Schema
+ * was not given a JSON form. A key holding `undefined` is left out, as JSON
+ * reads it.
+ */
+export const lostInJson = (value: unknown): Option.Option<string> => {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return Option.none()
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? Option.none() : Option.some(String(value))
+  if (typeof value !== 'object') return Option.some(`a ${typeof value}`)
+  if (!Array.isArray(value)) {
+    const tag = Object.prototype.toString.call(value).slice(8, -1)
+    if (tag !== 'Object') return Option.some(`a ${tag}`)
+    if (typeof (value as { readonly toJSON?: unknown }).toJSON === 'function')
+      return Option.some('an object with its own toJSON')
+  }
+  // By index, so a hole in a list is met: JSON writes one as `null`.
+  const held = Array.isArray(value)
+    ? Array.from(value)
+    : Object.values(value).filter(each => each !== undefined)
+  for (const each of held) {
+    const lost = lostInJson(each)
+    if (Option.isSome(lost)) return lost
+  }
+  return Option.none()
+}
+
+/**
  * `schema` encoded as JSON: the same decoded type, over its own encoding.
  * `where` names the declaration in the error thrown when JSON cannot carry it.
  * One whose encoding is JSON already is given back as it is.

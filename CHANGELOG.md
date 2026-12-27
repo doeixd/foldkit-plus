@@ -852,6 +852,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-ssr`: **a binding whose Message JSON would not keep is refused at render** (#1016). One encoding to a `Set` reached the browser as `{}` and was dropped there; the render now fails with `UnencodableBinding`, naming the element. Give the field `Schema.toCodecJson(schema)`. `foldkit-surface/json-form` gains `lostInJson`.
 - `foldkit-durable`: **`runEffect` fails on a result it cannot record, instead of answering another one later** (#1016). A `Set` was recorded as `{}`, and a replay answered `{}`. The run and every later call on the key now fail with `EffectFailedError`; the effect is not run again (`clearEffect` to allow it). This includes a `Date`, which came back as a string.
 - `foldkit-durable`: **an operation or snapshot JSON would not keep is refused before it is written** (#1016). A `Set` or `Map` was stored as `{}`, and the log could not be read back. A codec that encodes to a `Date`, `bigint`, `NaN` or an object with its own `toJSON` is refused too: encode as JSON, as `Schema.toCodecJson(schema)` does, which the append then takes as its input.
 - `foldkit-mirror`: **a mirrored field is written as the JSON its Schema reads back** (#1016). A `Set`, `Map` or `HashSet` was written to the URL or store as `{}` and dropped on the next read, and a `Date` or `bigint` did not come back. A field whose Schema has no JSON form (`Schema.Unknown`) is now refused where the mirror is made.

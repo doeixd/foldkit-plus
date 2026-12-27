@@ -48,6 +48,7 @@ import type {
   SurfaceFamily,
   SurfaceSource,
 } from 'foldkit-surface'
+import { lostInJson } from 'foldkit-surface/json-form'
 import { covers, minimizePaths } from '@doeixd/metakit/graph/match'
 import { withContext, type Binding, type Region, type UnnamedHandler } from './context.js'
 import { cachedPageDiffers, handlerUnnamed, pageFailed, reportingTo } from './diagnostics.js'
@@ -785,6 +786,13 @@ const encodeBindings = <Model, Fields extends Schema.Struct.Fields>(
     if (Result.isFailure(message)) {
       return Result.fail(
         `the ${binding.event} binding on ${binding.element} does not encode as a Message: ${message.failure.message}`,
+      )
+    }
+    // The page holds it as text: a Set would arrive in the browser as `{}`.
+    const lost = lostInJson(message.success)
+    if (Option.isSome(lost)) {
+      return Result.fail(
+        `the ${binding.event} binding on ${binding.element} encodes to ${lost.value}, which JSON does not keep: encode the Message as JSON, as Schema.toCodecJson(schema) does`,
       )
     }
     out.push({
