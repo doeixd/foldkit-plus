@@ -9,7 +9,15 @@
  * `--dependents` adds the projects that reference either, however far, and
  * `--since <ref>` counts what differs from that ref as changed too. The last
  * line says how many projects were checked. Any other flag, and `--since`
- * beside a named project, is refused with exit 2. Each project is checked alone against its
+ * beside a named project, is refused with exit 2.
+ *
+ * `pnpm typecheck:fast <project...> --files <path...>` checks the named
+ * projects as ever and reports, and exits by, only the errors in those files
+ * (and those of no file), saying how many others it hid, so a commit can be
+ * gated while other sessions' errors stand in the project. A path none of the
+ * projects reads exits 2: it would pass unchecked.
+ *
+ * Each project is checked alone against its
  * references' source: a temporary `tsconfig.fast.<pid>.json` beside the project's
  * (git-ignored, removed after) extends it with `references: []`, so tsrs
  * follows the `paths` maps to source and never reads a `.tsbuild` (through
@@ -26,7 +34,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root, withDependents } from './changed-projects.mjs'
 import { readFlags, takeArguments } from './flags.mjs'
@@ -172,12 +180,51 @@ export const closurePaths = (project, base = root) => {
   return paths
 }
 
+/**
+ * What a run says of `files` alone: the errors in them and the stale entries of
+ * them. An error that names no file is the project's own, and stays.
+ *
+ * @param {ReturnType<typeof readRun>} run
+ * @param {ReadonlySet<string>} files
+ */
+export const narrowTo = ({ status, known, fresh, stale }, files) => {
+  const kept = fresh.filter(line => {
+    const [, file] = /^(.+?)\(\d+,\d+\): error TS/.exec(line) ?? []
+    return file === undefined || files.has(file)
+  })
+  const mine = stale.filter(entry => files.has(entry.file))
+  return {
+    status: status === 2 ? 2 : kept.length + mine.length > 0 ? 1 : 0,
+    known,
+    fresh: kept,
+    stale: mine,
+    hidden: fresh.length - kept.length,
+  }
+}
+
+/** A path as tsrs writes it in an error: from the repository's root, with `/`. */
+const fromRoot = path => relative(root, resolve(root, path)).replaceAll('\\', '/')
+
+/** Each error of `lines` with the indented lines under it. */
+const withDetail = (output, lines) => {
+  const all = output.split(/\r?\n/)
+  return lines.map(line => {
+    let end = all.indexOf(line) + 1
+    while (/^\s/.test(all[end] ?? '')) end++
+    return all.slice(all.indexOf(line), end).join('\n')
+  })
+}
+
 /** What the arguments ask for (`projectsToCheck`'s input), or the `problem` with them. */
 export const readArguments = args => {
-  const { problem, flags, names: named } = readFlags(args, {
-    dependents: 'switch',
-    since: 'value',
-  })
+  // Every argument after `--files` is a path, so it comes last.
+  const at = args.indexOf('--files')
+  const {
+    problem,
+    flags,
+    names: named,
+  } = readFlags(at === -1 ? args : args.slice(0, at), { dependents: 'switch', since: 'value' })
+  const files = at === -1 ? undefined : args.slice(at + 1)
   if (problem !== undefined) return { problem }
   const { dependents = false, since } = flags
   if (since !== undefined && named.length > 0)
@@ -185,7 +232,12 @@ export const readArguments = args => {
       problem:
         '--since widens what changed, and a named project is checked whatever changed: pass one or the other',
     }
-  return { named, since, dependents }
+  if (files === undefined) return { named, since, dependents }
+  if (files.length === 0 || files.some(file => file === '' || file.startsWith('-')))
+    return { problem: '--files comes last, and every argument after it is a path' }
+  if (named.length === 0)
+    return { problem: '--files reports on named projects: name them before it' }
+  return { named, since, dependents, files: files.map(fromRoot) }
 }
 
 /**
@@ -200,7 +252,7 @@ export const projectsToCheck = ({ named, since, dependents = false }, graph) => 
 }
 
 /** Checks one project; its errors, and its exit status. */
-export const check = project => {
+export const check = (project, { listFiles = false } = {}) => {
   // One name per run: two sessions checking one project at once each removed the other's config.
   const name = `tsconfig.fast.${process.pid}.json`
   const config = join(root, project, name)
@@ -221,7 +273,7 @@ export const check = project => {
       references: [],
     }),
   )
-  const command = `npx -y tsrs@${VERSION} -p ${project}/${name} --noEmit`
+  const command = `npx -y tsrs@${VERSION} -p ${project}/${name} --noEmit${listFiles ? ' --listFiles' : ''}`
   const started = Date.now()
   const result = (() => {
     try {
@@ -244,27 +296,42 @@ export const check = project => {
 }
 
 /** Runs every project in turn and prints each; the worst status. */
-export const checkAll = projects => {
+export const checkAll = (projects, files) => {
   console.log(`typecheck:fast: a look with tsrs ${VERSION}, not the verdict; \`tsc -b\` decides.`)
   let worst = 0
   let letThrough = 0
+  let hidden = 0
+  const unread = new Set(files)
   for (const project of projects) {
     if (!existsSync(join(root, project, 'tsconfig.json'))) {
       console.error(`typecheck:fast: ${project} has no tsconfig.json`)
       return 2
     }
-    const { status: exit, seconds, output } = check(project)
-    const { status, known, fresh, stale } = readRun({ project, status: exit, output })
+    const { status: exit, seconds, output } = check(project, { listFiles: files !== undefined })
+    const run = readRun({ project, status: exit, output })
+    if (files !== undefined)
+      for (const line of output.split(/\r?\n/)) if (isAbsolute(line)) unread.delete(fromRoot(line))
+    const {
+      status,
+      known,
+      fresh,
+      stale,
+      hidden: others = 0,
+    } = files === undefined ? run : narrowTo(run, new Set(files))
+    hidden += others
     const said = [
       `${seconds.toFixed(1)}s`,
       ...(fresh.length > 0 ? [`${fresh.length} errors`] : []),
       ...(known.length > 0 ? [`${known.length} known to pass tsc`] : []),
     ]
     console.log(`${status === 0 ? 'ok  ' : 'FAIL'} ${project} (${said.join(', ')})`)
-    if (exit !== 0) console.log(output)
+    // With `--files` the whole output is what was asked to be left out.
+    if (files === undefined ? exit !== 0 : status === 2) console.log(output)
+    else if (files !== undefined) for (const error of withDetail(output, fresh)) console.log(error)
     if (status === 2)
       console.log(`${project}: tsrs exited ${exit} and named no error: it did not run`)
     for (const line of fresh) console.log(`error to fix: ${line}`)
+    if (others > 0) console.log(`${project}: ${others} errors in files not named, hidden`)
     for (const { file, code, says } of stale)
       console.log(
         `${file} no longer gives ${code} "${says}" as often as KNOWN says: remove it or lower its count in scripts/typecheck-fast.mjs`,
@@ -275,14 +342,21 @@ export const checkAll = projects => {
   console.log(
     `typecheck:fast: ${projects.length} ${projects.length === 1 ? 'project' : 'projects'} checked, ${letThrough} known errors let through (KNOWN and namesArrow, scripts/typecheck-fast.mjs)`,
   )
+  if (files !== undefined)
+    console.log(`typecheck:fast: ${files.length} named files judged, ${hidden} errors hidden`)
+  if (unread.size > 0) {
+    console.error(`typecheck:fast: no named project reads ${[...unread].join(', ')}`)
+    return 2
+  }
   return worst
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const projects = projectsToCheck(takeArguments('typecheck:fast', readArguments))
+  const asked = takeArguments('typecheck:fast', readArguments)
+  const projects = projectsToCheck(asked)
   if (projects.length === 0) {
     console.log('typecheck:fast: no changed project to check')
     process.exit(0)
   }
-  process.exit(checkAll(projects))
+  process.exit(checkAll(projects, asked.files))
 }

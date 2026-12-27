@@ -6,6 +6,27 @@ const tests = ['scripts/test/typecheckFast.test.ts']
 
 export default [
   {
+    name: 'every file’s errors are reported under --files',
+    edits: [{ file, find: 'return file === undefined || files.has(file)', replace: 'return true' }],
+    tests,
+  },
+  {
+    name: 'an error of no file is hidden',
+    edits: [
+      {
+        file,
+        find: 'return file === undefined || files.has(file)',
+        replace: 'return files.has(file)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a file no project reads passes',
+    edits: [{ file, find: 'if (unread.size > 0) {', replace: 'if (false) {' }],
+    tests,
+  },
+  {
     name: 'what no declaration can say is let by',
     edits: [
       {

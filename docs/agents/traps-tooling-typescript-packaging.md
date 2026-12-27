@@ -31,6 +31,8 @@ Read before changing a tsconfig, a package export, how a workspace package resol
   Adding the source condition to Vite's defaults brought in `module`, which loaded `@opentelemetry/api`'s extensionless ESM build, and `browser`, which gave `ws` its stub. `vitest.shared.ts` starts from Vitest's server defaults.
 - **`new URL` keeps Windows backslashes and eats the drive.**
   Parsing a `path.join`ed path as a URL yields `\Users\…` (`C:/…` parses as scheme `c:`), while the browser reads `/C:/…` from `import.meta.url`: a build id compared both ways never matched on Windows and hydration refused every page (fine on Linux). Normalize separators and read a drive path as a `file:` URL before comparing (`examples/foldkit/ssg/src/entry.server.ts:buildIdOf`).
+- **Gate your commit on your own files with `pnpm typecheck:fast <project> --files <paths>`, not by grepping.**
+  In a shared tree the project also reports other sessions’ half-written files. It reports and exits by the named files’ errors alone, says how many it hid, and exits 2 for a path no named project reads (#879). `--files` comes last.
 - **Run a file of an example with `pnpm example <file>`, not `tsx` or plain `node`.**
   Those load a workspace package from its last build in `dist`, or not at all on a fresh checkout. `pnpm example` runs the file with the packages resolved to source, as the tests resolve them (`pnpm -s example examples/metakit/src/tictactoe2x2/dump.ts > tree.json`); a probe or a dump needs no test to hold it (#878).
 - **`import.meta.env` is undefined under tsx.**

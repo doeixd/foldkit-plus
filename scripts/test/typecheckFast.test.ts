@@ -11,6 +11,7 @@ import { expect, test } from 'vitest'
 import {
   closurePaths,
   namesArrow,
+  narrowTo,
   projectsToCheck,
   readArguments,
   readRun,
@@ -60,6 +61,52 @@ test('an export no declaration can say exits 1, as it does under tsc', () => {
     rmSync(project, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('--files judges the named files alone, and says how many errors it hid', () => {
+  const ignored = join(import.meta.dirname, '.tsbuild')
+  mkdirSync(ignored, { recursive: true })
+  const project = mkdtempSync(join(ignored, 'typed-files-'))
+  const config = {
+    extends: join(root, 'tsconfig.base.json'),
+    compilerOptions: { noEmit: true, types: [] },
+    include: ['*.ts'],
+  }
+  writeFileSync(join(project, 'tsconfig.json'), JSON.stringify(config))
+  writeFileSync(join(project, 'theirs.ts'), "export const theirs: number = 'no'\n")
+  writeFileSync(join(project, 'mine.ts'), 'export const mine: number = 1\n')
+  const at = relative(root, project)
+  try {
+    const clean = fast(at, '--files', join(at, 'mine.ts'))
+    expect(clean.output).not.toContain('TS2322')
+    expect(clean.output).toMatch(/1 errors hidden/)
+    expect(clean.status).toBe(0)
+    const bad = fast(at, '--files', join(at, 'mine.ts'), join(at, 'theirs.ts'))
+    expect(bad.output).toMatch(/theirs\.ts\(1,14\): error TS2322/)
+    expect(bad.status).toBe(1)
+    const unread = fast(at, '--files', join(at, 'gone.ts'))
+    expect(unread.output).toMatch(/no named project reads .*gone\.ts/)
+    expect(unread.status).toBe(2)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+}, 180_000)
+
+test('--files keeps an error that names no file, and takes paths alone', () => {
+  const run = {
+    status: 1,
+    known: [],
+    fresh: ['error TS5023: Unknown compiler option.', 'a.ts(1,1): error TS2322: no'],
+    stale: [],
+  }
+  expect(narrowTo(run, new Set(['b.ts']))).toMatchObject({ status: 1, hidden: 1 })
+  expect(narrowTo({ ...run, status: 2 }, new Set(['b.ts'])).status).toBe(2)
+  for (const args of [
+    ['p', '--files'],
+    ['p', '--files', 'a.ts', '--dependents'],
+    ['--files', 'a.ts'],
+  ])
+    expect(readArguments(args).problem).toMatch(/--files/)
+})
 
 // base <- middle <- top. None holds an error: the gate checks a changed file's own project.
 const chain = 'scripts/test/fixture/typed-chain'
