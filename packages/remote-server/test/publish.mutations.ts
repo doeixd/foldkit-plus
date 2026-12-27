@@ -117,8 +117,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '// Deleted, or no longer there to this principal: either way, gone.',
-        replace: 'continue',
+        find: "emit(subscriber, { _tag: 'EntityDeleted', entity: ref.entity, id: ref.id })\n            : Effect.void,",
+        replace: 'Effect.void\n            : Effect.void,',
       },
     ],
     tests,

@@ -138,11 +138,22 @@ async function* framesOf(reader: ReadableStreamDefaultReader<Uint8Array>) {
   }
 }
 
-/** Reads the next frame that is not a heartbeat comment. */
-const readFrame = async (reader: ReadableStreamDefaultReader<Uint8Array>) => {
-  for await (const frame of framesOf(reader)) return frame
+/** Reads the next frame that is not a heartbeat comment, once `skipped` are past. */
+const readFrame = async (reader: ReadableStreamDefaultReader<Uint8Array>, skipped = 0) => {
+  let past = 0
+  for await (const frame of framesOf(reader)) if ((past += 1) > skipped) return frame
   throw new Error('the stream ended before a frame arrived')
 }
+
+/** The frame a stream over Item `a` opens with: the row as it is there to its reader. */
+const opening = `data: ${JSON.stringify({
+  _tag: 'EntityPatched',
+  cursor: 1,
+  entity: 'Item',
+  id: 'a',
+  values: { name: 'Anchor' },
+  changed: ['name'],
+})}`
 
 /** Reads the next frame whatever it is, heartbeat comment included. */
 const readRawFrame = async (reader: ReadableStreamDefaultReader<Uint8Array>) => {
@@ -174,11 +185,12 @@ describe('serveFetch live', () => {
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 1))
     expect((await rename('Anchor II')).status).toBe(200)
     const reader = response.body!.getReader()
-    const frame = await readFrame(reader)
+    // The stream opens with the row; the change comes after it.
+    const frame = await readFrame(reader, 1)
     expect(frame.startsWith('data: ')).toBe(true)
     expect(JSON.parse(frame.slice('data: '.length))).toEqual({
       _tag: 'EntityPatched',
-      cursor: 1,
+      cursor: 2,
       entity: 'Item',
       id: 'a',
       values: { name: 'Anchor II' },
@@ -194,7 +206,7 @@ describe('serveFetch live', () => {
     const guestResponse = await openLive(false)
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 2))
     await rename('Anchor III')
-    const adminFrame = await readFrame(adminResponse.body!.getReader())
+    const adminFrame = await readFrame(adminResponse.body!.getReader(), 1)
     expect(JSON.parse(adminFrame.slice('data: '.length)).values).toEqual({ name: 'Anchor III' })
     // The hub already fanned the change out: had the guest been owed a frame,
     // it would be queued by now, so a short wait settles the negative.
@@ -286,7 +298,7 @@ describe('serveFetch live', () => {
               queries: [],
               after: 0,
             })
-            .pipe(Stream.take(1), Stream.runCollect),
+            .pipe(Stream.take(2), Stream.runCollect),
         ),
         Effect.provide(Remote.clientLayer(client)),
       ),
@@ -297,16 +309,24 @@ describe('serveFetch live', () => {
       {
         _tag: 'EntityPatched',
         ref: { entity: 'Item', id: 'a' },
-        values: { name: 'Anchor IV' },
+        values: { name: 'Anchor' },
         changed: ['name'],
         cursor: 1,
+      },
+      {
+        _tag: 'EntityPatched',
+        ref: { entity: 'Item', id: 'a' },
+        values: { name: 'Anchor IV' },
+        changed: ['name'],
+        cursor: 2,
       },
     ])
   })
 
   it('pings an idle stream so proxies and workers keep it', async () => {
     const { hub, openLive } = fixture('50 millis')
-    const response = await openLive(true)
+    // A guest may not read the name, so its stream opens with no row.
+    const response = await openLive(false)
     expect(response.status).toBe(200)
     const reader = response.body!.getReader()
     // Nothing changes: every frame is a heartbeat, which is the point.
@@ -412,11 +432,12 @@ describe('serveFetch live, asking who it serves again', () => {
     const { sessions, hub, open } = revalidating()
     const response = await open()
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 1))
+    const reading = readAllFrames(response.body!.getReader())
     change(sessions)
-    // The stream has ended before it is read: one served on would be read for good.
+    // It ends, or this times out: one served on would be read for good.
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 0))
-    const frames = await readAllFrames(response.body!.getReader())
-    expect(frames).toEqual([`event: error\ndata: ${JSON.stringify(data)}`])
+    const frames = await reading
+    expect(frames).toEqual([opening, `event: error\ndata: ${JSON.stringify(data)}`])
   })
 
   it('ends a stream revoked with no reason as Unauthenticated, with nothing of the message', async () => {
@@ -428,6 +449,7 @@ describe('serveFetch live, asking who it serves again', () => {
     sessions.delete('s1')
     const frames = await readAllFrames(response.body!.getReader())
     expect(frames).toEqual([
+      opening,
       `event: error\ndata: ${JSON.stringify({ message: 'Unauthenticated', unauthenticated: {} })}`,
     ])
   })
@@ -441,7 +463,7 @@ describe('serveFetch live, asking who it serves again', () => {
     rows.set('a', { id: 'a', name: 'Anchor II' })
     await Effect.runPromise(hub.changed({ entity: 'Item', id: 'a' }, ['name']))
     const reader = response.body!.getReader()
-    expect(JSON.parse((await readFrame(reader)).slice('data: '.length))).toMatchObject({
+    expect(JSON.parse((await readFrame(reader, 1)).slice('data: '.length))).toMatchObject({
       _tag: 'EntityPatched',
       values: { name: 'Anchor II' },
     })
@@ -547,8 +569,9 @@ describe("serveFetch, the request's layer", () => {
     )
     const response = await post(liveBody)
     const frames = await readAllFrames(response.body!.getReader())
-    expect(frames).toHaveLength(1)
-    const [event, data] = frames[0]!.split('\n')
+    expect(frames).toHaveLength(2)
+    expect(frames[0]).toBe(opening)
+    const [event, data] = frames[1]!.split('\n')
     expect(event).toBe('event: error')
     expect(JSON.parse(data!.slice('data: '.length))).toEqual({
       message: 'Internal error',

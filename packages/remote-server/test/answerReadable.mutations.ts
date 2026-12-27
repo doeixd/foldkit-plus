@@ -182,12 +182,8 @@ export default [
     edits: [
       {
         file: index,
-        find: `allowedFields(
-            source,
-            subscriber.principal,
-            selects.filter(field => given(field) && !selected.windows.has(field)),
-          )`,
-        replace: 'selects.filter(field => given(field) && !selected.windows.has(field))',
+        find: 'const sent = allowed.filter(',
+        replace: 'const sent = fields.filter(',
       },
     ],
     tests: ['packages/remote-server/test/liveHub.test.ts'],

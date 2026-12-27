@@ -770,14 +770,33 @@ The hub remembers each subscriber's requirements and principal. `changed`:
 1. intersects the changed fields with what each subscriber selected;
 2. re-reads only that intersection through the Entity Source;
 3. applies that subscriber's authorization again;
-4. emits the resulting patch with a continuing cursor, or a deletion where
-   the re-read no longer finds the row: deleted, or moved out of that
-   subscriber's sight.
+4. sends the fields whose values differ from what that subscriber was last sent,
+   with a continuing cursor, or a deletion where the re-read no longer finds
+   the row: deleted, or moved out of that subscriber's sight.
+
+A subscriber whose own answer is as it was is sent nothing, and so cannot tell that
+something it may not see changed. If you call `hub.changed` and no value changed,
+nothing is sent.
+
+Each stream opens with the rows it asked for, as its own rules show them, and a
+deletion for each one that is not there to it. A page reads its rows before it
+subscribes, and a write between the two would otherwise never reach it. A row that
+is hidden and one that never was are told alike. Three costs follow:
+
+- One read for each Entity a stream names as it opens, and one more for each
+  different page of a relation. Streams that open together do not share it. If it
+  fails the stream fails, and the client opens it again.
+- The hub keeps the values it last sent each subscriber until its stream ends:
+  about what the subscriber's rows weigh in memory.
+- A page opens its stream again whenever the set of rows it reads live changes, and
+  is then sent all of them. A page that follows 50 rows and adds one is sent 51, in
+  one read for each Entity. Where a page adds rows as you scroll, read
+  live only the few that must be, such as the open one.
 
 `deleted` asks each subscriber again too, for every field it selects: a row
 deleted for one writer may only be hidden from them, so a subscriber that
 still reads it is sent what it now sees, and only one it is gone for a
-deletion. One subscriber's failed read does not keep the others from theirs;
+deletion, once. One subscriber's failed read does not keep the others from theirs;
 the call fails once they are sent.
 
 Subscribers that selected none of the changed fields do no work, and
@@ -823,9 +842,6 @@ What that costs, and what it leaves out:
   delete once. With no hub nothing is read.
 - Any update of a note re-reads its project's count and list for whoever watches
   them, since a filter, an order or a rule may read any field of the note.
-- A subscriber may be sent a value it already has: that of a count under a rule
-  that hides the note which came. It can then tell that something it may not see
-  changed there. It is not told what.
 - The links an update moves away from are read just before it. If two writes move
   one note at the same moment, the project it was in between them may be missed
   until something else reads it again.

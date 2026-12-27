@@ -25,6 +25,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server`: **a `liveHub` sends a subscriber its rows as its stream opens, and after that only what differs from what it was last sent.** This fixes three faults.
+  - A row that changed after a page read it and before the page subscribed was never sent, so the page showed the old one until something wrote it again. The stream now opens with each row, or with its deletion.
+  - A subscriber could tell that something it may not see had changed. A count whose hidden row came or went was sent again with the same value, and a hidden row asked for by its id was reported deleted each time it changed, where an id that never was got nothing. Now an unchanged answer sends nothing, and a hidden row looks like one that never was.
+  - Two changes close together could reach a subscriber in the wrong order and leave it with the older value.
+  - **What you may have to change:** `hub.changed` on a row whose values are the same sends nothing, so a test that calls it without a write hears nothing. The first event of a stream is the row as it is, not the first change. `LiveHub.subscribe` now needs the services its Sources read with (`R`), and fails where its first read does.
+  - Each stream costs one more read per Entity as it opens, and the hub keeps the values it last sent until the stream ends.
 - `foldkit-remote`: a live deletion no longer takes away a row your page just wrote. The stream may have read the row before the write made it, so until it has sent some of the write's answer back, the row stays and is read again, as a field is that a late patch contradicts.
 - `foldkit-remote-server`, `foldkit-remote-drizzle`, `foldkit-guard`: **a `liveHub` hears of the counts and lists a write changes on other rows (#1005).** Someone moves a note to another project, and whoever watches either project live is sent its new `Derived.count`, `Derived.exists`, supplied members and lists, each read under their own rules. Before, they kept the old ones until something else read them.
   - It covers a declared write (`RemoteServer.write`): an insert, a delete with what it takes along or clears, and an update, on the row each link pointed at before and after. You can drop the `hub.changed` calls you made for it. A handler's own mutation still needs them.

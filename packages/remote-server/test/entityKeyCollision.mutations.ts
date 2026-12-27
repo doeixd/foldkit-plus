@@ -15,8 +15,8 @@ const site = (name: string, find: string, replace: string) => ({
 export default [
   site(
     'a live refresh finds its subscribers by the raw key',
-    'const key = entityKey(ref.entity, ref.id)\n        const source = sources.get(ref.entity)',
-    'const key = `${ref.entity}:${ref.id}`\n        const source = sources.get(ref.entity)',
+    'const key = entityKey(ref.entity, ref.id)\n        const read = {',
+    'const key = `${ref.entity}:${ref.id}`\n        const read = {',
   ),
   site(
     'a subscription selects rows by the raw key',

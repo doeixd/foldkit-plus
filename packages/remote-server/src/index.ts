@@ -12,6 +12,7 @@ import {
   Data,
   Duration,
   Effect,
+  Equal,
   Layer,
   Match,
   Option,
@@ -1650,10 +1651,13 @@ interface LiveRef {
  * The server-side "these fields changed" signal. A hub tracks each live
  * subscriber's requirements (entity, id, fields) and principal; `changed`
  * re-reads the changed fields a subscriber selects through the entity's own
- * source, under that subscriber's principal, and streams the patch to it.
- * Subscribers that select none of the changed fields do no work. Cursors
- * continue from the cursor each subscriber resumed at, so the client's
- * duplicate and gap handling is unchanged.
+ * source, under that subscriber's principal, and streams what differs from what
+ * the subscriber was sent before. It is sent every row it asked for once, as it
+ * subscribes, since a row may have changed after the page read it. So one whose own
+ * answer is as it was is sent nothing, and cannot tell that something it may not see
+ * changed. Subscribers that select none of the changed fields do no work. Cursors
+ * continue from the cursor each subscriber resumed at, so the client's duplicate and
+ * gap handling is unchanged.
  */
 export interface LiveHub<P, R = never> {
   /**
@@ -1674,7 +1678,9 @@ export interface LiveHub<P, R = never> {
   readonly deleted: (ref: LiveRef) => Effect.Effect<void, RemoteServerError, R>
   /**
    * Registers a subscriber for the stream's lifetime; `handlers` calls this,
-   * with requirements it has admitted (see `LiveSource.subscribe`).
+   * with requirements it has admitted (see `LiveSource.subscribe`). It is sent each
+   * row it asked for as its own rules show it, or a deletion of one not there to it,
+   * and then what differs from that. A first read that fails fails the stream.
    */
   readonly subscribe: (context: {
     readonly requirements: ReadonlyArray<Requirement>
@@ -1682,7 +1688,7 @@ export interface LiveHub<P, R = never> {
     readonly principal: P
     /** As `EntitySourceContext.viewer`, for the re-reads it makes. */
     readonly viewer?: Option.Option<EntityRef> | undefined
-  }) => Stream.Stream<LiveChangeValue, RemoteServerError>
+  }) => Stream.Stream<LiveChangeValue, RemoteServerError, R>
   /** How many subscribers are registered now. */
   readonly size: Effect.Effect<number>
 }
@@ -1701,12 +1707,28 @@ interface ReadGroup<P> {
   readonly entries: Array<{ readonly subscriber: Subscriber<P>; readonly fields: string[] }>
 }
 
+/**
+ * What a subscriber was last sent of one row, and which read said so. Reads are
+ * numbered as they start. A read follows each change, so the one that started last has
+ * seen every change: what an earlier one answers after it is out of date, and dropped.
+ */
+interface HeldRow {
+  /** The read that last found the row not there to the subscriber; 0 before any. */
+  goneAt: number
+  /** Whether it was last told of the row as there, or as gone; none before either. */
+  there: Option.Option<boolean>
+  /** Each value by the name it is sent under. */
+  readonly values: Map<string, { readonly value: unknown; readonly at: number }>
+}
+
 interface Subscriber<P> {
   /** Per entity:id, the fields (and their windows) this subscriber selects. */
   readonly selected: ReadonlyMap<string, Selected>
   readonly principal: P
   readonly viewer: Option.Option<EntityRef> | undefined
   readonly queue: Queue.Queue<LiveChangeValue>
+  /** What it was last sent of each row, by `entity:id`; freed with the subscriber. */
+  readonly held: Map<string, HeldRow>
   cursor: number
 }
 
@@ -1718,6 +1740,102 @@ const viewerKeyOf = (viewer: Option.Option<EntityRef> | undefined): string =>
         onNone: () => 'visitor',
         onSome: ref => `as ${entityKey(ref.entity, ref.id)}`,
       })
+
+/** One read of a subscriber's: the fields it takes, their windows, and the alias each is sent under. */
+interface Wanted {
+  readonly windows: Readonly<Record<string, QueryWindow>>
+  readonly renames: Readonly<Record<string, string>>
+  readonly fields: string[]
+}
+
+/**
+ * The reads `fields` of a row take for a subscriber that selected `selected` of it. The
+ * `fields` are ones it may read: with none of them left there is no read, so a row whose
+ * fields it may not read is not told apart from a gone one.
+ */
+const wantedOf = (
+  selected: Selected,
+  fields: ReadonlyArray<string>,
+  /** Those sent as they were written, which only a page of them still reads. */
+  sent: ReadonlySet<string> = new Set(),
+): ReadonlyArray<Wanted> => {
+  const own = fields.filter(field => selected.fields.has(field) && !sent.has(field))
+  return [
+    ...(own.length === 0
+      ? []
+      : [
+          {
+            windows: Object.fromEntries(
+              own.flatMap(field => {
+                const window = selected.windows.get(field)
+                return window === undefined ? [] : [[field, window] as const]
+              }),
+            ),
+            renames: {},
+            fields: own,
+          },
+        ]),
+    // A page read under an alias changes when the relation it reads does, and
+    // is re-read on its own, with its window, so the whole list can be too.
+    ...[...selected.fields].flatMap(alias => {
+      const window = selected.windows.get(alias)
+      const field = aliasedField(alias)
+      return field === alias || window === undefined || !fields.includes(field)
+        ? []
+        : [{ windows: { [field]: window }, renames: { [field]: alias }, fields: [field] }]
+    }),
+  ]
+}
+const readKey = ({ windows, renames }: Wanted): string =>
+  `${stableStringify(windows)}\u0000${stableStringify(renames)}`
+
+/** What `record` answers of `wanted`, by the names it is sent under. */
+const sentUnder = (
+  record: EntityRecord,
+  wanted: ReadonlyArray<string>,
+  renames: Readonly<Record<string, string>>,
+): Record<string, unknown> => {
+  const values: Record<string, unknown> = Object.create(null)
+  for (const field of wanted) {
+    if (Object.hasOwn(record.values, field)) values[renamed(renames, field)] = record.values[field]
+  }
+  return values
+}
+
+const heldRow = (held: Map<string, HeldRow>, key: string): HeldRow => {
+  const row = held.get(key) ?? { goneAt: 0, there: Option.none(), values: new Map() }
+  held.set(key, row)
+  return row
+}
+
+/** Those of the `values` read `at` that `row` does not hold, which it holds from now on. */
+const unheld = (
+  row: HeldRow,
+  values: Readonly<Record<string, unknown>>,
+  at: number,
+): Record<string, unknown> => {
+  const differing: Record<string, unknown> = Object.create(null)
+  if (at <= row.goneAt) return differing
+  row.there = Option.some(true)
+  for (const [field, value] of Object.entries(values)) {
+    const before = row.values.get(field)
+    if (before !== undefined && before.at > at) continue
+    // By what it holds: a read makes a new list of refs, or a date, every time.
+    if (before === undefined || !Equal.equals(before.value, value)) differing[field] = value
+    row.values.set(field, { value, at })
+  }
+  return differing
+}
+
+/** Whether a read `at` that found the row not there is news to its subscriber. */
+const goes = (row: HeldRow, at: number): boolean => {
+  if (at <= row.goneAt || [...row.values.values()].some(held => held.at > at)) return false
+  row.goneAt = at
+  row.values.clear()
+  const news = !Option.contains(row.there, false)
+  row.there = Option.some(false)
+  return news
+}
 
 const liveHub = <P, R>(
   entities: ReadonlyArray<EntitySource<P, R>>,
@@ -1737,6 +1855,7 @@ const liveHub = <P, R>(
     const keyOf = options.key ?? ((principal: P): unknown => principal)
     const sources = new Map(entities.map(source => [source.entity, source]))
     const subscribers = new Set<Subscriber<P>>()
+    let reads = 0
     const emit = (subscriber: Subscriber<P>, change: Uncursored<LiveChangeValue>) => {
       subscriber.cursor += 1
       return Queue.offer(subscriber.queue, {
@@ -1745,11 +1864,41 @@ const liveHub = <P, R>(
       } as LiveChangeValue)
     }
 
+    /** Sends a subscriber what a read `at` found of a row, where that is news to it. */
+    const tell = (
+      subscriber: Subscriber<P>,
+      { ref, at }: { readonly ref: LiveRef; readonly at: number },
+      found: Option.Option<Pick<EntityRecord, 'values' | 'revision'>>,
+    ) => {
+      const row = heldRow(subscriber.held, entityKey(ref.entity, ref.id))
+      return Option.match(found, {
+        // Deleted, or no longer there to this principal: either way, gone.
+        onNone: () =>
+          goes(row, at)
+            ? emit(subscriber, { _tag: 'EntityDeleted', entity: ref.entity, id: ref.id })
+            : Effect.void,
+        onSome: ({ values: read, revision }) => {
+          const values = unheld(row, read, at)
+          const changed = Object.keys(values)
+          return changed.length === 0
+            ? Effect.void
+            : emit(subscriber, {
+                _tag: 'EntityPatched',
+                entity: ref.entity,
+                id: ref.id,
+                values,
+                changed,
+                ...(revision === undefined ? {} : { revision }),
+              })
+        },
+      })
+    }
+
     /**
      * Re-reads row `ref` for each subscriber that selects it, of `which` of
-     * its fields (none: every field it selects), and sends what it now sees:
-     * a patch, or, where the row is no longer there to it, a deletion. One
-     * group's failed read fails the call after the others are sent.
+     * its fields (none: every field it selects), and sends what it now sees that
+     * it did not: a patch, or, where the row is no longer there to it, a deletion.
+     * One group's failed read fails the call after the others are sent.
      */
     const refresh = (
       ref: LiveRef,
@@ -1758,6 +1907,7 @@ const liveHub = <P, R>(
     ): Effect.Effect<void, RemoteServerError, R> =>
       Effect.gen(function* () {
         const key = entityKey(ref.entity, ref.id)
+        const read = { ref, at: (reads += 1) }
         const source = sources.get(ref.entity)
         if (source === undefined) {
           // Nothing to ask: a deletion reaches every subscriber as it is.
@@ -1796,58 +1946,28 @@ const liveHub = <P, R>(
           }
           groups.set(principalKey, sharing)
           const { byWindows } = sharing
-          const join = (
-            windows: Readonly<Record<string, QueryWindow>>,
-            renames: Readonly<Record<string, string>>,
-            wanted: string[],
-          ): void => {
-            const groupKey = `${stableStringify(windows)}\u0000${stableStringify(renames)}\u0000${viewerKey}`
-            const group = byWindows.get(groupKey) ?? { windows, renames, entries: [] }
-            byWindows.set(groupKey, group)
-            group.entries.push({ subscriber, fields: wanted })
-          }
-          const selects = fields.filter(field => selected.fields.has(field))
+          const allowed = allowedFields(source, subscriber.principal, fields)
           // A paged field is read with its subscriber's window, so it is never sent as written.
-          const sent = allowedFields(
-            source,
-            subscriber.principal,
-            selects.filter(field => given(field) && !selected.windows.has(field)),
+          const sent = allowed.filter(
+            field => selected.fields.has(field) && given(field) && !selected.windows.has(field),
           )
           if (sent.length > 0) {
-            const patch: Record<string, unknown> = Object.create(null)
-            for (const field of sent) patch[field] = values![field]
-            yield* emit(subscriber, {
-              _tag: 'EntityPatched',
-              entity: ref.entity,
-              id: ref.id,
-              values: patch,
-              changed: sent,
-            })
-          }
-          const sentSet = new Set(sent)
-          const wanted = selects.filter(field => !sentSet.has(field))
-          if (wanted.length > 0)
-            join(
-              Object.fromEntries(
-                wanted.flatMap(field => {
-                  const window = selected.windows.get(field)
-                  return window === undefined ? [] : [[field, window] as const]
-                }),
-              ),
-              {},
-              wanted,
+            yield* tell(
+              subscriber,
+              read,
+              Option.some({
+                values: Object.fromEntries(sent.map(field => [field, values![field]])),
+              }),
             )
-          // A page read under an alias changes when the relation it reads does, and
-          // is re-read on its own, with its window, so the whole list can be too.
-          for (const alias of selected.fields) {
-            const window = selected.windows.get(alias)
-            const field = aliasedField(alias)
-            if (field === alias || window === undefined || !fields.includes(field)) continue
-            join({ [field]: window }, { [field]: alias }, [field])
+          }
+          for (const wanted of wantedOf(selected, allowed, new Set(sent))) {
+            const groupKey = `${readKey(wanted)}\u0000${viewerKey}`
+            const group = byWindows.get(groupKey) ?? { ...wanted, entries: [] }
+            byWindows.set(groupKey, group)
+            group.entries.push({ subscriber, fields: wanted.fields })
           }
         }
-        const gone = new Set<Subscriber<P>>()
-        const read = (
+        const answer = (
           principal: P,
           { windows, renames, entries: group }: ReadGroup<P>,
         ): Effect.Effect<void, RemoteServerError, R> =>
@@ -1863,37 +1983,24 @@ const liveHub = <P, R>(
               windows,
             })
             if (Option.isNone(records)) return
-            const record = records.value.find(candidate => candidate.id === ref.id)
+            const record = Option.fromUndefinedOr(
+              records.value.find(candidate => candidate.id === ref.id),
+            )
             for (const { subscriber, fields: wanted } of group) {
-              if (gone.has(subscriber)) continue
-              if (record === undefined) {
-                // Deleted, or no longer there to this principal: either way, gone.
-                gone.add(subscriber)
-                yield* emit(subscriber, { _tag: 'EntityDeleted', entity: ref.entity, id: ref.id })
-                continue
-              }
-              const values: Record<string, unknown> = Object.create(null)
-              for (const field of wanted) {
-                if (Object.hasOwn(record.values, field)) {
-                  values[renamed(renames, field)] = record.values[field]
-                }
-              }
-              const changed = Object.keys(values)
-              if (changed.length === 0) continue
-              yield* emit(subscriber, {
-                _tag: 'EntityPatched',
-                entity: ref.entity,
-                id: ref.id,
-                values,
-                changed,
-                ...(record.revision === undefined ? {} : { revision: record.revision }),
-              })
+              yield* tell(
+                subscriber,
+                read,
+                Option.map(record, record => ({
+                  ...record,
+                  values: sentUnder(record, wanted, renames),
+                })),
+              )
             }
           })
         const failures: Array<RemoteServerError> = []
         for (const { principal, byWindows } of groups.values()) {
           for (const group of byWindows.values()) {
-            yield* read(principal, group).pipe(
+            yield* answer(principal, group).pipe(
               Effect.catch(error => Effect.sync(() => void failures.push(error))),
             )
           }
@@ -1901,13 +2008,68 @@ const liveHub = <P, R>(
         if (failures.length > 0) return yield* Effect.fail(failures[0]!)
       })
 
+    /**
+     * Sends `subscriber` each row it selected as it is there to it. The page read them
+     * before the stream opened, and nothing else tells it of a change between the two.
+     * Every row is sent, or its deletion, so what is sent says nothing of what changed.
+     */
+    const open = (subscriber: Subscriber<P>, rows: ReadonlyMap<string, LiveRef>) =>
+      Effect.gen(function* () {
+        const at = (reads += 1)
+        const groups = new Map<
+          string,
+          {
+            readonly wanted: Wanted
+            readonly source: EntitySource<P, R>
+            readonly rows: Map<string, string[]>
+          }
+        >()
+        for (const [key, ref] of rows) {
+          const source = sources.get(ref.entity)
+          const selected = subscriber.selected.get(key)
+          if (source === undefined || selected === undefined) continue
+          const fields = [...new Set([...selected.fields].map(aliasedField))]
+          const allowed = allowedFields(source, subscriber.principal, fields)
+          for (const wanted of wantedOf(selected, allowed)) {
+            const groupKey = `${ref.entity}\u0000${readKey(wanted)}`
+            const group = groups.get(groupKey) ?? { wanted, source, rows: new Map() }
+            groups.set(groupKey, group)
+            group.rows.set(ref.id, wanted.fields)
+          }
+        }
+        for (const { wanted, source, rows } of groups.values()) {
+          const { windows, renames } = wanted
+          const records = yield* readAs(source, {
+            ids: [...rows.keys()],
+            fields: [...new Set([...rows.values()].flat())],
+            principal: subscriber.principal,
+            viewer: subscriber.viewer,
+            windows,
+          })
+          if (Option.isNone(records)) continue
+          const found = new Map(records.value.map(record => [record.id, record]))
+          for (const [id, fields] of rows) {
+            yield* tell(
+              subscriber,
+              { ref: { entity: source.entity, id }, at },
+              Option.map(Option.fromUndefinedOr(found.get(id)), record => ({
+                ...record,
+                values: sentUnder(record, fields, renames),
+              })),
+            )
+          }
+        }
+      })
+
     return {
       subscribe: ({ requirements, after, principal, viewer }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const selected = new Map<string, Selected>()
+            const rows = new Map<string, LiveRef>()
             for (const requirement of requirements) {
               const key = entityKey(requirement.entity, requirement.id)
+              rows.set(key, { entity: requirement.entity, id: requirement.id })
               const entry = selected.get(key) ?? { fields: new Set<string>(), windows: new Map() }
               for (const field of requirement.fields) entry.fields.add(field)
               for (const [field, window] of Object.entries(requirement.windows ?? {})) {
@@ -1920,11 +2082,16 @@ const liveHub = <P, R>(
               principal,
               viewer,
               queue: yield* Queue.unbounded<LiveChangeValue>(),
+              held: new Map(),
               cursor: after,
             }
-            subscribers.add(subscriber)
-            return Stream.fromQueue(subscriber.queue).pipe(
-              Stream.ensuring(Effect.sync(() => void subscribers.delete(subscriber))),
+            // Registered before its rows are read: a change meanwhile is sent, and not missed.
+            yield* Effect.acquireRelease(
+              Effect.sync(() => void subscribers.add(subscriber)),
+              () => Effect.sync(() => void subscribers.delete(subscriber)),
+            )
+            return Stream.fromEffectDrain(open(subscriber, rows)).pipe(
+              Stream.concat(Stream.fromQueue(subscriber.queue)),
             )
           }),
         ),

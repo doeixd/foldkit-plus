@@ -150,7 +150,7 @@ const ROWS = `
   delete from notes; delete from tags; delete from taggings;
   insert into users values ('ann'), ('boss');
   insert into folders values ('f1');
-  insert into projects values ('p1'), ('p2'), ('p3');
+  insert into projects values ('p1'), ('p2'), ('p3'), ('p4');
   insert into notes values ('n1', 'p1', 'f1', 'boss'), ('n2', 'p2', null, 'boss'),
     ('n3', 'p3', null, 'boss'), ('n4', null, null, 'boss');
   insert into tags values ('t1'), ('t2');
@@ -317,8 +317,8 @@ const writes = {
   'a delete': { mutation: 'DropNote', input: { id: 'n1' }, moved: ['p1'], reaches: false },
   'a link set': {
     mutation: 'MoveNote',
-    input: { id: 'n4', project: 'p1' },
-    moved: ['p1'],
+    input: { id: 'n4', project: 'p4' },
+    moved: ['p4'],
     reaches: false,
   },
   'a link taken away': {
@@ -360,33 +360,41 @@ interface Row {
   readonly entity: string
   readonly id: string
 }
+/** Waits until a stream over `rows` rows has opened: it is sent each, or its deletion, once. */
+const opened = (sent: () => number, rows: number) =>
+  Effect.gen(function* () {
+    for (let i = 0; i < 1000 && sent() < rows; i++) yield* Effect.sleep('1 millis')
+    expect(sent()).toBe(rows)
+  })
 /** What `boss` was sent live of `fields` of each row while `ann` wrote, what each then reads, and what the writer was answered. */
 const heard = async (
   { server, store }: ReturnType<typeof serving>,
   rows: ReadonlyArray<Row>,
   fields: ReadonlyArray<string>,
   written: { readonly mutation: string; readonly input: unknown },
+  { subscriber = 'boss', by = 'ann' }: { readonly subscriber?: string; readonly by?: string } = {},
 ) => {
   const database = await stores[store].fresh(() => {})
   return Effect.runPromise(
     Effect.gen(function* () {
       const hub = yield* RemoteServer.liveHub([...server.entities.values()])
       const as = (id: string) => RemoteServer.handlers(server, Option.some({ id }), { live: hub })
-      const live = as('boss').FoldkitRemoteLive
+      const live = as(subscriber).FoldkitRemoteLive
       const events: Array<Stream.Success<ReturnType<typeof live>>> = []
       const requirements = rows.map(row => ({ ...row, fields: [...fields] }))
       yield* live({ version: REMOTE_PROTOCOL_VERSION, requirements, after: 0 }).pipe(
         Stream.runForEach(event => Effect.sync(() => void events.push(event))),
         Effect.forkChild,
       )
-      for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-      const answer = yield* as('ann').FoldkitRemoteMutate({
+      yield* opened(() => events.length, rows.length)
+      events.length = 0
+      const answer = yield* as(by).FoldkitRemoteMutate({
         requestId: 'r',
         mutation: written.mutation,
         input: written.input,
       })
       for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-      const read = yield* as('boss').FoldkitRemoteRead({
+      const read = yield* as(subscriber).FoldkitRemoteRead({
         version: REMOTE_PROTOCOL_VERSION,
         requests: requirements,
       })
@@ -400,7 +408,7 @@ describe('a live subscriber of what a link moves', () => {
     'on $store hears of $reader after $write $note',
     async ({ store, note, write, reader }) => {
       const field = readers[reader]
-      const rows = ['p1', 'p2', 'p3'].map(id => ({ entity: 'Project', id }))
+      const rows = ['p1', 'p2', 'p3', 'p4'].map(id => ({ entity: 'Project', id }))
       const { events, answer, now } = await heard(
         serving(store, notes[note]),
         rows,
@@ -517,7 +525,8 @@ describe('a subscriber is told of what it can be', () => {
             ),
             Effect.forkChild,
           )
-        for (let i = 0; i < 5; i++) yield* Effect.yieldNow
+        yield* opened(() => ids.length, 2)
+        ids.length = 0
         const answer = yield* as('ann')
           .FoldkitRemoteMutate({
             requestId: 'r',
@@ -581,6 +590,53 @@ describe('a subscriber is told of what it can be', () => {
       ],
       ...GuardServer.memory(Policy, [Note, Project]),
     })
-    expect(await moving(server)).toEqual({ ids: ['p1', 'p2'], answered: 'Success', reported: [] })
+    // A memory backend's count is the row's own value, which no link moves: it is the hub's
+    // being told that is held here.
+    const told: Array<string> = []
+    await moving(server, hub => ({
+      ...hub,
+      changed: (ref, fields, values) =>
+        Effect.andThen(
+          Effect.sync(() => void told.push(...fields.map(field => `${ref.id} ${field}`))),
+          hub.changed(ref, fields, values),
+        ),
+    }))
+    expect(told).toEqual(expect.arrayContaining(['p1 noteCount', 'p2 noteCount']))
+  })
+})
+
+describe('a subscriber who may not see what changed is sent nothing', () => {
+  const project = (field: string) => [[{ entity: 'Project', id: 'p1' }], [field]] as const
+  it.each(
+    databases.flatMap(store =>
+      Object.values(readers).flatMap(field =>
+        (['an insert', 'a delete', 'a link moved between'] as const).flatMap(write =>
+          (['of a hidden link', 'of hidden rows'] as const).map(note => ({
+            store,
+            field,
+            write,
+            note,
+          })),
+        ),
+      ),
+    ),
+  )('on $store: $field after $write $note', async ({ store, field, write, note }) => {
+    const [rows, fields] = project(field)
+    const { events } = await heard(serving(store, notes[note]), rows, fields, writes[write], {
+      subscriber: 'ann',
+      by: 'boss',
+    })
+    expect(events).toEqual([])
+  })
+
+  it.each(databases)('on %s: of a row hidden from them, asked for by its id', async store => {
+    const { events } = await heard(
+      serving(store, notes['of hidden rows']),
+      [{ entity: 'Note', id: 'n1' }],
+      ['id'],
+      writes['a delete'],
+      { subscriber: 'ann', by: 'boss' },
+    )
+    expect(events).toEqual([])
   })
 })

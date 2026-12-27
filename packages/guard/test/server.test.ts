@@ -244,12 +244,12 @@ describe('a guarded domain in memory', () => {
   })
 
   it('re-reads a live change under each subscriber’s own principal', async () => {
-    const server = RemoteServer.memory({
+    const { server, write } = RemoteServer.memory({
       domain: Data,
       rows,
       principal: Option.none<User>(),
       ...GuardServer.memory(Policy, [Todo, Project, Node]),
-    }).server
+    })
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()])
@@ -257,13 +257,16 @@ describe('a guarded domain in memory', () => {
           Effect.forkChild(
             Effect.gen(function* () {
               const client = yield* RpcTest.makeClient(RemoteRpc)
-              return yield* client
-                .FoldkitRemoteLive({
-                  version: REMOTE_PROTOCOL_VERSION,
-                  requirements: [{ entity: 'Todo', id: 't2', fields: ['email'] }],
-                  after: 0,
-                })
-                .pipe(Stream.take(1), Stream.runCollect)
+              return yield* (
+                client
+                  .FoldkitRemoteLive({
+                    version: REMOTE_PROTOCOL_VERSION,
+                    requirements: [{ entity: 'Todo', id: 't2', fields: ['email', 'title'] }],
+                    after: 0,
+                  })
+                  // After the row its stream opens with.
+                  .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect)
+              )
             }).pipe(
               Effect.scoped,
               Effect.provide(
@@ -274,21 +277,22 @@ describe('a guarded domain in memory', () => {
         const asAda = yield* subscribe(Option.some(ada))
         const asRoot = yield* subscribe(Option.some(root))
         for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email'])
+        write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
+        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return [...(yield* Fiber.join(asAda)), ...(yield* Fiber.join(asRoot))]
       }),
     )
-    // One change, two readers: ada through the project sees it redacted, an admin as it is.
+    // One change, two readers: ada, who reads the email redacted, is not told that it changed.
     expect(events).toMatchObject([
-      { _tag: 'EntityPatched', id: 't2', values: { email: 'hidden' } },
-      { _tag: 'EntityPatched', id: 't2', values: { email: 'g@x' } },
+      { _tag: 'EntityPatched', id: 't2', values: { title: 'Renamed' }, changed: ['title'] },
+      { _tag: 'EntityPatched', id: 't2', values: { email: 'g@y', title: 'Renamed' } },
     ])
   })
 
   it('answers each request as the principal provided to it, sharing a re-read by key', async () => {
     const guarded = GuardServer.memory(Policy, [Todo, Project, Node])
     const decided: Array<Option.Option<User>> = []
-    const server = RemoteServer.memory({
+    const { server, write } = RemoteServer.memory({
       domain: Data,
       rows,
       principal: Option.none<User>(),
@@ -297,7 +301,7 @@ describe('a guarded domain in memory', () => {
         decided.push(principal)
         return guarded.readable(principal, row)
       },
-    }).server
+    })
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()], {
@@ -310,11 +314,12 @@ describe('a guarded domain in memory', () => {
             answering
               .FoldkitRemoteLive({
                 version: REMOTE_PROTOCOL_VERSION,
-                requirements: [{ entity: 'Todo', id: 't2', fields: ['email'] }],
+                requirements: [{ entity: 'Todo', id: 't2', fields: ['email', 'title'] }],
                 after: 0,
               })
               .pipe(
                 Stream.provideService(G.Principal, principal),
+                Stream.drop(1),
                 Stream.take(1),
                 Stream.runCollect,
               ),
@@ -327,14 +332,15 @@ describe('a guarded domain in memory', () => {
         ]
         for (let i = 0; i < 5; i++) yield* Effect.yieldNow
         decided.length = 0
-        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email'])
+        write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
+        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return yield* Effect.forEach(fibers, Fiber.join)
       }),
     )
     expect(events.map(each => [...each])).toMatchObject([
-      [{ values: { email: 'hidden' } }],
-      [{ values: { email: 'hidden' } }],
-      [{ values: { email: 'g@x' } }],
+      [{ values: { title: 'Renamed' }, changed: ['title'] }],
+      [{ values: { title: 'Renamed' }, changed: ['title'] }],
+      [{ values: { email: 'g@y', title: 'Renamed' } }],
     ])
     expect(decided.map(principal => Option.getOrThrow(principal).id)).toEqual(['ada', 'root'])
   })

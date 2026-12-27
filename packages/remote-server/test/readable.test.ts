@@ -235,6 +235,12 @@ describe('EntitySource.filter', () => {
   })
 
   it('decides a live patch as it decides a read', async () => {
+    const { server, write } = RemoteServer.memory({
+      domain,
+      rows,
+      principal: 'ada',
+      filter: redacting,
+    })
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()])
@@ -244,21 +250,29 @@ describe('EntitySource.filter', () => {
             return yield* client
               .FoldkitRemoteLive({
                 version: REMOTE_PROTOCOL_VERSION,
-                requirements: [{ entity: 'Note', id: 'n2', fields: ['body'] }],
+                requirements: ['n2', 'n1'].map(id => ({ entity: 'Note', id, fields: ['body'] })),
                 after: 0,
               })
-              .pipe(Stream.take(1), Stream.runCollect)
+              .pipe(Stream.take(3), Stream.runCollect)
           }).pipe(
             Effect.scoped,
             Effect.provide(RemoteRpc.toLayer(RemoteServer.handlers(server, 'ada', { live: hub }))),
           ),
         )
         for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-        yield* hub.changed({ entity: 'Note', id: 'n2' }, ['body'])
+        for (const id of ['n2', 'n1']) {
+          write('Note', id, { body: 'another' })
+          yield* hub.changed({ entity: 'Note', id }, ['body'])
+        }
         return [...(yield* Fiber.join(fiber))]
       }),
     )
-    expect(events).toMatchObject([{ _tag: 'EntityPatched', id: 'n2', values: { body: '…' } }])
+    // Both as the stream opens; then nothing of the one that reads the same as before.
+    expect(events).toMatchObject([
+      { _tag: 'EntityPatched', id: 'n2', values: { body: '…' } },
+      { _tag: 'EntityPatched', id: 'n1', values: { body: 'x' } },
+      { _tag: 'EntityPatched', id: 'n1', values: { body: 'another' } },
+    ])
   })
 
   it('settles a member the plan drops, as one the source did not return', async () => {

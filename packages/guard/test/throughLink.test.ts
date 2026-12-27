@@ -696,6 +696,7 @@ describe('what is sent of a list after a change', () => {
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()])
+        // Each stream opens with the project as it is; what comes after is the change.
         const subscribe = (who: string) =>
           RemoteServer.handlers(server, Option.some({ id: who }), { live: hub })
             .FoldkitRemoteLive({
@@ -703,18 +704,20 @@ describe('what is sent of a list after a change', () => {
               requirements: [{ entity: 'Project', id: 'p1', fields }],
               after: 0,
             })
-            .pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
-        const fibers = [yield* subscribe('ann'), yield* subscribe('boss')]
+            .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect, Effect.forkChild)
+        const mine = yield* subscribe('ann')
+        const others = yield* subscribe('boss')
         for (let i = 0; i < 5; i++) yield* Effect.yieldNow
         database.exec("insert into notes values ('n0', 1, 'p1', 'ann')")
         yield* hub.changed({ entity: 'Project', id: 'p1' }, fields)
-        return yield* Effect.forEach(fibers, Fiber.join)
+        const heard = [...(yield* Fiber.join(mine))]
+        // Its author's own note says nothing to another, and neither does that it came.
+        expect(others.pollUnsafe()).toBeUndefined()
+        yield* Fiber.interrupt(others)
+        return heard
       }).pipe(Effect.provide(databaseLayer(drizzle({ client: database })))),
     )
-    expect(events.map(each => [...each])).toMatchObject([
-      [{ id: 'p1', values: own }],
-      [{ id: 'p1', values: { notes: [], noteCount: 0, myNote: null } }],
-    ])
+    expect(events).toMatchObject([{ id: 'p1', values: own }])
   })
 
   it('is the writer’s own, in the answer of a write', async () => {

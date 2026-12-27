@@ -163,7 +163,18 @@ describe.each(rules)('a relation ordered by a member %s hides from who reads it'
   })
 
   it('is asked of no live source, at any depth, and patched by no hub', async () => {
-    const { read, source } = makers()
+    const { read, source: still } = makers()
+    // The name is another at every read, so the hub has news after the row it opens with.
+    const source: EntitySource<string> = {
+      ...still,
+      read: context =>
+        Effect.map(still.read(context), records =>
+          records.map(record => ({
+            ...record,
+            values: { ...record.values, name: `Ada ${read.length}` },
+          })),
+        ),
+    }
     const subscribed: Array<RelationRequirement> = []
     const server = RemoteServer.make<string>({
       entities: [source, parts(rule)],
@@ -193,13 +204,17 @@ describe.each(rules)('a relation ordered by a member %s hides from who reads it'
             ],
             after: 0,
           })
-          .pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
-        while ((yield* hub.size) === 0) yield* Effect.yieldNow
+          .pipe(Stream.take(2), Stream.runCollect, Effect.forkChild)
+        const before = read.length
+        while (read.length === before) yield* Effect.yieldNow
         yield* hub.changed({ entity: 'Maker', id: 'm1' }, ['name', 'parts'])
         return [...(yield* Fiber.join(stream))]
       })
-    expect(await Effect.runPromise(told('guest'))).toMatchObject([{ values: { name: 'Ada' } }])
-    expect(read.map(({ fields }) => fields)).toEqual([['name']])
+    expect(await Effect.runPromise(told('guest'))).toMatchObject([
+      { values: { name: 'Ada 1' }, changed: ['name'] },
+      { values: { name: 'Ada 2' }, changed: ['name'] },
+    ])
+    expect(read.map(({ fields }) => fields)).toEqual([['name'], ['name']])
     expect(subscribed).toEqual([
       {
         entity: 'Maker',
