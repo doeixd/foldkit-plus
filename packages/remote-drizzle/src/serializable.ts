@@ -5,11 +5,11 @@
  * option is an instruction and not a claim about how the database is set.
  */
 import { sql, type SQL } from 'drizzle-orm'
-import { Effect, Exit, Option } from 'effect'
+import { Clock, Effect, Exit, Option, Schedule } from 'effect'
 import { Diagnostics } from 'foldkit-remote'
 import { RemoteServerError } from 'foldkit-remote-server'
 import { DrizzleDatabase, type DrizzleDatabaseService } from './database.js'
-import { statementFailed } from './diagnostics.js'
+import { statementFailed, writeUndone } from './diagnostics.js'
 import { hasNoTransactions, isPostgresTransaction } from './dialect.js'
 
 interface PostgresDatabase {
@@ -27,10 +27,12 @@ interface PostgresTransaction {
 }
 
 /**
- * How many times a write is run again when Postgres rolls it back because
- * another ran beside it. One of those it raced has committed each time.
+ * The pauses before a write Postgres rolled back for another beside it is run again: eight, from
+ * 4 ms to 512, about a second in all. Run again at once it can meet the same one: a transaction
+ * that is committing already rolls others back while its row is not seen yet, and a rerun takes
+ * under 2 ms. Drawn, so two that undid each other do not meet again in step.
  */
-const RETRIES = 8
+const PAUSES = Schedule.exponential('4 millis').pipe(Schedule.jittered, Schedule.upTo({ times: 8 }))
 
 /**
  * Postgres's codes for a transaction rolled back for what ran beside it: a serialization failure, a
@@ -138,29 +140,38 @@ const nothingElse: AlsoUndone = () => Effect.succeed(false)
 /**
  * `write`, run again whole each time Postgres undid it for another write. Only for a write that
  * begins its own transaction or is one statement, and asks nothing once it has landed: then one
- * that failed so left nothing, and running it again cannot write twice.
+ * that failed so left nothing, and running it again cannot write twice. It pauses between runs,
+ * outside any transaction, so no connection is held meanwhile.
  */
 const untilUndisturbed = <A, E, R>(
   write: Effect.Effect<A, E, R>,
   alsoUndone: AlsoUndone,
 ): Effect.Effect<A, E, R | DrizzleDatabase> =>
   Effect.gen(function* () {
-    for (let attempt = 0; ; attempt++) {
-      // Told only of the attempt that is answered: one run again failed nothing.
+    const began = yield* Clock.currentTimeMillis
+    let attempts = 0
+    const attempting = Effect.gen(function* () {
+      attempts++
       const held = Diagnostics.collect()
       const done = yield* Effect.exit(
         write.pipe(Effect.provideService(Diagnostics.Reporter, held.report)),
       )
       const failed = Exit.findErrorOption(done)
-      if (
-        attempt < RETRIES &&
+      const attempt = { done, reported: held.reported }
+      const undone =
         Option.isSome(failed) &&
         (isSerializationFailure(failed.value) || (yield* alsoUndone(failed.value)))
-      )
-        continue
-      for (const said of held.reported) yield* Diagnostics.report(said)
-      return yield* done
-    }
+      return yield* undone ? Effect.fail(attempt) : Effect.succeed(attempt)
+    })
+    const { done, reported } = yield* Effect.retryOrElse(attempting, PAUSES, ({ done, reported }) =>
+      Effect.map(Clock.currentTimeMillis, now => ({
+        done,
+        reported: [...reported, writeUndone(attempts, now - began)],
+      })),
+    )
+    // Told only of the attempt that is answered: one run again failed nothing.
+    for (const said of reported) yield* Diagnostics.report(said)
+    return yield* done
   })
 
 /** `write` at the database's own level: once in a transaction you opened, else run again where another undid it. */

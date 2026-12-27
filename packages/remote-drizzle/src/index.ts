@@ -156,7 +156,12 @@ import {
 export * from './bind.js'
 export { among } from './among.js'
 export { checkConstraints, entityChecks, type EntityCheckOptions } from './checks.js'
-export type { RemoteDrizzleDiagnostic, ServerOnlyRules, StatementFailed } from './diagnostics.js'
+export type {
+  RemoteDrizzleDiagnostic,
+  ServerOnlyRules,
+  StatementFailed,
+  WriteUndone,
+} from './diagnostics.js'
 export * from './compile.js'
 export * from './binding.js'
 export * from './columns.js'

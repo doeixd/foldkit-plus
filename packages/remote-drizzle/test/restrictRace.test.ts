@@ -21,6 +21,7 @@ import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { sleepingBy } from './support/sleepingBy.js'
 
 postgres()
 
@@ -83,7 +84,7 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
       await database.$client.end()
     })
 
-    it('never leaves a note pointing at a topic that is gone', async () => {
+    const serving = () => {
       const Db = bind(
         { Topic, Note },
         {
@@ -105,12 +106,16 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
         'ada',
       )
       let requests = 0
-      const send = (mutation: string, input: unknown) =>
-        Effect.runPromise(
-          handlers
-            .FoldkitRemoteMutate({ requestId: `race${++requests}`, mutation, input })
-            .pipe(Effect.result, Effect.provide(databaseLayer(database))),
-        )
+      return (mutation: string, input: unknown, pausing = true) => {
+        const sent = handlers
+          .FoldkitRemoteMutate({ requestId: `race${++requests}`, mutation, input })
+          .pipe(Effect.result, Effect.provide(databaseLayer(database)))
+        return Effect.runPromise(pausing ? sent : sleepingBy(() => Effect.void)(sent))
+      }
+    }
+
+    it('never leaves a note pointing at a topic that is gone', async () => {
+      const send = serving()
       for (let round = 0; round < ROUNDS; round++) {
         await database.execute(sql`insert into restrict_race_topics values (${`r${round}`})`)
         const answers = await Promise.all([
@@ -127,6 +132,45 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
         expect(JSON.stringify(answers), `round ${round}`).not.toContain('Internal error')
       }
     }, 120_000)
+
+    // Committing, the note's transaction undoes a delete of its topic, and is not seen until its
+    // log is written: `commit_delay` makes that 100 ms where the log is flushed. The same delete
+    // with no pauses is refused every time in that while, so the pauses are what answers it.
+    it.skipIf(keyed)(
+      'outlasts one that is committing',
+      async () => {
+        const send = serving()
+        const neighbour = await database.$client.connect()
+        try {
+          await database.execute(sql`insert into restrict_race_topics values ('held')`)
+          for (const flushing of ['fsync', 'synchronous_commit'])
+            expect((await neighbour.query(`show ${flushing}`)).rows).toEqual([{ [flushing]: 'on' }])
+          await neighbour.query('set commit_delay = 100000; set commit_siblings = 0')
+          await neighbour.query('begin isolation level serializable')
+          await neighbour.query("select id from restrict_race_topics where id = 'held'")
+          await neighbour.query("insert into restrict_race_notes values ('h', 'held')")
+          const { rows: own } = await neighbour.query('select pg_backend_pid() as pid')
+          let committed = false
+          const committing = neighbour.query('commit').then(() => (committed = true))
+          const active = sql`select 1 from pg_stat_activity
+          where pid = ${own[0].pid} and state = 'active' and query = 'commit'`
+          while (!committed && (await database.execute(active)).rows.length === 0);
+          expect(committed, 'the neighbour is still committing').toBe(false)
+          const atOnce = await send('DeleteTopic', { id: 'held' }, false)
+          expect(JSON.stringify(atOnce)).toContain('Internal error')
+          expect(committed, 'the neighbour outlasts nine runs at once').toBe(false)
+          const answer = await send('DeleteTopic', { id: 'held' })
+          await committing
+          expect(answer).toMatchObject({ _tag: 'Failure', failure: { refusal: {} } })
+          expect(await rows("select id from restrict_race_topics where id = 'held'")).toHaveLength(
+            1,
+          )
+        } finally {
+          neighbour.release(true)
+        }
+      },
+      30_000,
+    )
   })
 
 racing(

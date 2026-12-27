@@ -338,7 +338,7 @@ Diagnostic tags by package:
 | --- | --- |
 | `foldkit-remote` | `WriteUnheard`, `LiveRefused`, `OutboxUnreadable`, `OutboxUnsaved`, `PredictionMismatch` |
 | `foldkit-remote-server` | `ServerDefect`, `AnswerUnread`, `AnswerUnsent`, `PublishFailed`, `ClockSkewed` |
-| `foldkit-remote-drizzle` | `StatementFailed`, `ServerOnlyRules` |
+| `foldkit-remote-drizzle` | `StatementFailed`, `WriteUndone`, `ServerOnlyRules` |
 | `foldkit-guard` | `ComputeRefused`, `UnpinnedWrites` |
 | `foldkit-sync` | `ExchangeFailed`, `ExchangeDefect`, `HistoryRebuilt`, `HostDefect`, `ListenerFailed` |
 | `foldkit-mirror` | `StoreUnread`, `StoreUnwritten`, `StoreMalformed` |

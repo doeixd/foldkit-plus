@@ -1462,10 +1462,13 @@ of them, and nothing of it is stored: to end a deadlock (SQLSTATE `40P01`), or
 because a row was linked to the one a delete removes just after the delete looked
 for such rows (`23503`, or `23001` where the key says `on delete restrict`, from a
 foreign key that holds a relation you declared `onDelete`). The writer runs that write again, up to eight times, and answers what
-is true then: a cascade takes the new row too, a restricted delete says
+is true then (it pauses before each run, 4 ms at first and twice as long each time, and holds no
+connection while it waits): a cascade takes the new row too, a restricted delete says
 `Referenced`, and a link to a row deleted meanwhile says `Invalid`. An increment is
 added once and a ledger records the write once, since the undone run left neither. If
-the eighth is undone too, it fails as a database error and is reported.
+the eighth is undone too, about a second after the first by the pauses alone, nothing is
+stored: the write fails as a database error, and a `WriteUndone` [diagnostic](#diagnostics)
+says how often it ran and for how long.
 
 Inside a transaction you opened (`databaseLayer(tx)`) the write runs once and fails as a
 database error, because Postgres has undone everything in your transaction: run
@@ -2142,13 +2145,14 @@ not a failure and travels as its own value.
 
 ## Diagnostics
 
-Two events that the adapter recovers from or logs without forwarding internals
+Three events that the adapter recovers from or logs without forwarding internals
 to the caller are emitted through `foldkit-surface`'s `Diagnostics` channel
 (re-exported by `foldkit-remote`), defaulting to Effect's log:
 
 | `_tag` | `level` | When |
 | --- | --- | --- |
 | `StatementFailed` | `error` | `runStatement` failed on a read, query, or write |
+| `WriteUndone` | `error` | `writer` gave a write up: Postgres undid every run of it for another write (`attempts`, `millis`) |
 | `ServerOnlyRules` | `warning` | First write through `writer` on a binding with server-only rules |
 
 `StatementFailed` carries the driver's `error` and SQL while the Source fails

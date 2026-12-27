@@ -12,12 +12,13 @@ import { sql } from 'drizzle-orm'
 import { integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { drizzle as drizzleProxy } from 'drizzle-orm/pg-proxy'
 import { drizzle } from 'drizzle-orm/pglite'
-import { Effect, Result, Schema } from 'effect'
+import { Duration, Effect, Fiber, Result, Schema } from 'effect'
 import { Entity, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { beforeEach, expect, it } from 'vitest'
 import { bind, databaseLayer, isSerializationFailure, writer } from '../src/index.js'
+import { sleepingBy } from './support/sleepingBy.js'
 
 postgres()
 
@@ -139,6 +140,70 @@ it('gives up on a write that is always raced, stores nothing, and reports it', a
     each._tag === 'StatementFailed' && 'error' in each ? [each.error] : [],
   )
   expect(failed.map(isSerializationFailure)).toEqual([true])
+  const [given] = reported.filter(each => each._tag === 'WriteUndone')
+  expect(given).toMatchObject({ attempts: 9, millis: expect.any(Number) })
+  // The pauses are most of it: at least four fifths of 1020 ms.
+  expect(given).toHaveProperty(
+    'millis',
+    expect.toSatisfy((millis: number) => millis >= 816),
+  )
+  expect((await client.query('select id from notes')).rows).toEqual([])
+})
+
+/** `Add` on a clock whose sleeps are `sleep`. */
+const addOnClock = (sleep: (pause: Duration.Duration) => Effect.Effect<void>) => {
+  const { report, reported } = Diagnostics.collect()
+  const write = whole
+    .FoldkitRemoteMutate({ requestId: 'c', mutation: 'Add', input: { id: 'a', n: 1 } })
+    .pipe(
+      Effect.result,
+      Effect.provide(databaseLayer(database)),
+      Effect.provideService(Diagnostics.Reporter, report),
+      sleepingBy(sleep),
+    )
+  return { write, reported }
+}
+
+it('pauses longer before each run, about a second in all, and holds no connection meanwhile', async () => {
+  await race(100, '40001')
+  const pauses: Array<number> = []
+  const freed: Array<boolean> = []
+  const { write } = addOnClock(pause =>
+    Effect.promise(async () => {
+      pauses.push(Duration.toMillis(pause))
+      // PGlite has one connection: a write that still holds it answers no one else.
+      const free = client.query('select 1').then(() => true)
+      const late = new Promise<boolean>(resolve => setTimeout(resolve, 200, false))
+      freed.push(await Promise.race([free, late]))
+    }),
+  )
+  expect(Result.isFailure(await Effect.runPromise(write))).toBe(true)
+  expect(await attempts()).toBe(9)
+  expect(freed).toEqual(Array(8).fill(true))
+  expect(pauses).toHaveLength(8)
+  pauses.forEach((pause, n) => {
+    expect(pause).toBeGreaterThanOrEqual(4 * 2 ** n * 0.8)
+    expect(pause).toBeLessThanOrEqual(4 * 2 ** n * 1.2)
+  })
+  // Drawn: not each the plain double of the one before.
+  expect(pauses).not.toEqual(pauses.map((_, n) => 4 * 2 ** n))
+})
+
+it('is interrupted while it pauses, and runs no more', async () => {
+  await race(100, '40001')
+  let paused = () => {}
+  const pausing = new Promise<void>(resolve => (paused = resolve))
+  const { write, reported } = addOnClock(() =>
+    Effect.andThen(
+      Effect.sync(() => paused()),
+      Effect.never,
+    ),
+  )
+  const fiber = Effect.runFork(write)
+  await pausing
+  await Effect.runPromise(Fiber.interrupt(fiber))
+  expect(await attempts()).toBe(1)
+  expect(reported).toEqual([])
   expect((await client.query('select id from notes')).rows).toEqual([])
 })
 

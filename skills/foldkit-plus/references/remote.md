@@ -1542,7 +1542,7 @@ Every writer says how its database runs concurrent writes (`EntityWriter.store`,
 read-committed over Postgres, `writer(binding, { isolation: 'serializable' })` runs each write
 in a serializable transaction of its own, or in the one you opened, refusing a lower level. At either
 level a write Postgres undid for another one (`40001`, a deadlock, or a delete whose row was linked to
-meanwhile through a relation declared `onDelete`) runs again, up to 8 times; in a transaction you opened
+meanwhile through a relation declared `onDelete`) runs again, up to 8 times over about a second; in a transaction you opened
 it runs once (`isSerializationFailure(error)` says when to run yours again), and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says

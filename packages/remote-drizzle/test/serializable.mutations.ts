@@ -22,8 +22,25 @@ export default [
       '../src/index.ts',
     ),
   ),
-  edit('a race is told as a failure', 'attempt < RETRIES &&', 'false &&'),
-  edit('a race is run again for ever', 'attempt < RETRIES &&', 'attempt < 50 &&'),
+  edit('a race is told as a failure', 'yield* undone ?', 'yield* undone && false ?'),
+  edit(
+    'a race is run again far longer',
+    'Schedule.upTo({ times: 8 })',
+    'Schedule.upTo({ times: 12 })',
+  ),
+  edit(
+    'a race is run again at once',
+    "Schedule.exponential('4 millis').pipe(Schedule.jittered, ",
+    'Schedule.forever.pipe(',
+  ),
+  edit('its pauses do not grow', "Schedule.exponential('4 millis')", "Schedule.spaced('4 millis')"),
+  edit('a write given up does not say how often it ran', 'writeUndone(attempts,', 'writeUndone(1,'),
+  edit('its pauses are not drawn', 'Schedule.jittered, ', ''),
+  edit(
+    'it pauses inside its transaction',
+    "transacting(database, write, { isolationLevel: 'serializable' })",
+    "transacting(database, Effect.onError(write, () => Effect.sleep('4 millis')), { isolationLevel: 'serializable' })",
+  ),
   edit('a deadlock is no race', "['40001', '40P01']", "['40001']"),
   edit(
     'any failure is a race',
@@ -37,7 +54,7 @@ export default [
   ),
   edit(
     'the last attempt is not reported',
-    'for (const said of held.reported) yield* Diagnostics.report(said)',
+    'for (const said of reported) yield* Diagnostics.report(said)',
     '',
   ),
   edit('a lower level is written at', "level === 'serializable'", 'true'),

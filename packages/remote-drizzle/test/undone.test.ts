@@ -235,7 +235,10 @@ describe('Postgres, a trigger undoing the write', () => {
 
     it('undone each time fails the server in the end, told once', async () => {
       await undo(100, '40P01')
-      expect(await send(database, mutation)).toMatchObject(incident)
+      expect(await send(database, mutation)).toMatchObject({
+        ...incident,
+        reported: ['StatementFailed', 'WriteUndone', 'ServerDefect'],
+      })
       expect(await runs()).toEqual(ran(9))
     })
 
