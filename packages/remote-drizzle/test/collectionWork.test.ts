@@ -10,10 +10,9 @@
  * statement the read ran. Below a few thousand rows Postgres may choose a
  * sequential scan, which is cheap there and visits more; SQLite needs no more
  * than hundreds. A read that lost its limit runs for minutes at Postgres's
- * sizes, inside the database, where no time limit of the test reaches, so
- * Postgres is first asked on a few hundred rows with sequential scans off: that
- * one says only that the index bounds the read, and the two sizes compared,
- * planned as Postgres likes, say that it takes the index by itself.
+ * sizes, inside the database, where no time limit of the test reaches, so a
+ * statement over the children that asks for more than a few is refused before
+ * Postgres runs it.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
@@ -147,6 +146,14 @@ const visitedIn = (node: PlanNode): number =>
     ? (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) * node['Actual Loops']
     : 0) + (node.Plans ?? []).reduce((sum, child) => sum + visitedIn(child), 0)
 
+/** Throws, before `query` runs, when it reads children and asks for no small number of them. */
+const bounded = (query: string, params: ReadonlyArray<unknown>) => {
+  if (!/"(comments|project_tags)"/.test(query)) return
+  const limit = /\blimit \$(\d+)/.exec(query)
+  const asked = limit === null ? 'all' : Number(params[Number(limit[1]) - 1])
+  if (asked === 'all' || asked > 100) throw new Error(`unbounded read: asks for ${asked} children`)
+}
+
 let pglite: PGlite
 beforeAll(async () => {
   pglite = await PGlite.create()
@@ -159,14 +166,11 @@ interface Backend {
   readonly name: string
   /** How many children `p1` holds in the two reads compared. */
   readonly sizes: readonly [number, number]
-  /** Fewer children than `sizes`, read first and with sequential scans off. */
-  readonly probe?: number
   /** The read's outcome, `p1` holding `many` children and `p2` two, and the child rows visited. */
   readonly read: (
     field: Field,
     asked: Asked,
     many: number,
-    indexOnly?: boolean,
   ) => Promise<{ outcome: unknown; visited: number }>
 }
 
@@ -207,8 +211,7 @@ const backends: ReadonlyArray<Backend> = [
   {
     name: 'PGlite',
     sizes: [5000, 20000],
-    probe: 500,
-    read: async (field, asked, many, indexOnly = false) => {
+    read: async (field, asked, many) => {
       await pglite.exec(`
         drop table if exists projects, comments, tags, project_tags;
         create table projects (id text primary key);
@@ -226,12 +229,13 @@ const backends: ReadonlyArray<Backend> = [
         insert into project_tags select p, format('%s-t%s', p, lpad(n::text, 6, '0')) from children;
         drop table children;
         analyze;
-        set enable_seqscan = ${indexOnly ? 'off' : 'on'};
       `)
       const statements: Array<{ query: string; params: Array<unknown> }> = []
       const logger = {
-        logQuery: (query: string, params: Array<unknown>) =>
-          void statements.push({ query, params }),
+        logQuery: (query: string, params: Array<unknown>) => {
+          bounded(query, params)
+          statements.push({ query, params })
+        },
       }
       const layer = databaseLayer(drizzlePg({ client: pglite, logger }))
       const outcome = await ask(pgProject, layer, field, asked)
@@ -251,12 +255,6 @@ const backends: ReadonlyArray<Backend> = [
 describe.each(backends)('a collection relation read on $name', backend => {
   /** The child rows visited for a parent holding the fewer children, and for one holding the more. */
   const visits = async (field: Field, asked: Asked, check: (outcome: unknown) => void) => {
-    // Work that grows with the children is seen on few rows, before the read it would make slow.
-    if (backend.probe !== undefined) {
-      const probed = await backend.read(field, asked, backend.probe, true)
-      check(probed.outcome)
-      expect(probed.visited).toBeLessThan(100)
-    }
     const fewer = await backend.read(field, asked, backend.sizes[0])
     check(fewer.outcome)
     // Work that grows with the children is seen here, before the read it would make slow.
