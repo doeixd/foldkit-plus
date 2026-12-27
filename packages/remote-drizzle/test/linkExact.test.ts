@@ -631,7 +631,7 @@ it('no other module compares a link with an id', () => {
     'index.ts: eq(book.table.target, Entity.refKey({ entity: binding.name, id })),',
     'index.ts: sql`(select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)}) = ${ids.length} and (select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)} and ${amongRows(idColumn(edge.owner), ids)}) = ${ids.length}`',
     'index.ts: where: sql`(${side.parent}, ${letters(side.parent)}, ${targetId}, ${letters(targetId)}) in ${kept}`,',
-    'index.ts: where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),',
+    'index.ts: where: withFilters(among(side.parent, parentKeys), computed.where, ...shown),',
     'index.ts: { where: and(among(idColumn(relation.entity), held), targetVisible) },',
     'keyForm.ts: was === null ? sql`${storedText(column)} is null` : sql`${storedText(column)} = ${was}`',
     'parentLock.ts: .where(among(idColumn, sorted))',
