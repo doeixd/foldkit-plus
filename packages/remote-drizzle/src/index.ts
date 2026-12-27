@@ -106,7 +106,7 @@ import {
   compileWhere,
   assignmentProblem,
   assignedSql,
-  stillReads,
+  isSentAs,
   isCopy,
   movedSql,
   operatorProblems,
@@ -131,7 +131,7 @@ import {
   CursorRead,
   type OrderTerm,
 } from './cursor.js'
-import { canHoldId } from './keyForm.js'
+import { canHoldId, storedText } from './keyForm.js'
 import {
   DrizzleDatabase,
   drizzleWrites,
@@ -562,6 +562,8 @@ const cursorId = (entity: string, cursor: string): Option.Option<string> => {
 }
 
 const REVISION_ALIAS = '\u0000revision'
+/** Before a field's key: what its column stores, beside the value read of it. */
+const STORED_ALIAS = '\u0000stored '
 
 /**
  * A `RemoteServer.entity` source backed by the `DrizzleDatabase` service. It
@@ -2804,21 +2806,27 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       }
       const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]
       const answered = returning(binding, pins)
-      const read = answeredOf(
-        yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
-          where: eq(idColumn(binding), id),
-        }),
-        answered,
+      const stored: Array<readonly [alias: string, text: SQL]> = []
+      for (const key of pins) {
+        const column = binding.columns[key]
+        if (column === undefined) return yield* missing(`column for "${key}" to read`)
+        stored.push([`${STORED_ALIAS}${key}`, storedText(column)])
+      }
+      const rows = yield* selectRows(
+        yield* DrizzleDatabase,
+        binding.table,
+        { ...answered.columns, ...Object.fromEntries(stored) },
+        { where: eq(idColumn(binding), id) },
       )
+      const read = answeredOf(rows, answered)
       if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
       const after = yield* afterOf(read.value, deciding)
       const refused = DomainEntity.refusedFields(of.entity, fieldsIn(after, inMemory))
       if (refused.length > 0) holds.push(sql`false`)
       else
-        for (const key of pins) {
-          const column = binding.columns[key]
-          if (column === undefined) return yield* missing(`column for "${key}" to read`)
-          holds.push(stillReads(binding, key, read.value[key]))
+        for (const [alias, text] of stored) {
+          const was = rows[0]?.[alias]
+          holds.push(was === null ? sql`${text} is null` : sql`${text} = ${was}`)
         }
       return { holds, pins, read }
     })
@@ -2852,7 +2860,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       if (column === undefined || keyOf(field) === undefined) {
         return yield* missing(`column for its revision "${field}"`)
       }
-      return and(eq(idColumn(binding), id), eq(column, revision), ...holding)
+      return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)
     })
 
   /**

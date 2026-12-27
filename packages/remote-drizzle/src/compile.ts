@@ -27,7 +27,7 @@ import {
   lowerAsciiName,
   type AnyEntity,
   type FieldDependency,
-  type Collation,
+  Collation,
   type EntityIdentity,
   type Reach,
 } from 'foldkit-entity'
@@ -50,7 +50,7 @@ import { bindNode, decided, envFor, readingFor } from './lowering.js'
 import { children, ownFieldKey } from './nodes.js'
 import { frameOf, toSql } from './render.js'
 import { orderRefused, orderedAs, bareTest, storing, taken, TermRead } from './termRead.js'
-import { collatedText } from './cursor.js'
+import { collatedColumn, collatedText } from './cursor.js'
 import {
   QueryCompileError,
   columnFor,
@@ -364,18 +364,24 @@ const checkTerm = (target: CompileTarget, key: string, what: string): void =>
   })
 
 /**
- * That `key` holds what was read of it as `value`. Asked as it was read: a column
- * holding more than that (a `timestamp`'s microseconds) is never equal to it.
+ * That `key` holds what is sent as `value`, a value a client gives back: every moment of a
+ * timestamp sent as that millisecond, and text by code point, whatever the column's collation.
  */
-export const stillReads = (target: CompileTarget, key: string, value: unknown): SQL => {
-  const column = columnFor(target, key, 'a value read')
+export const isSentAs = (target: CompileTarget, key: string, value: unknown): SQL => {
+  const column = columnFor(target, key, 'a value expected')
   if (value === null) return sql`${column} is null`
   const read = termOf(target, key, column)
-  return Option.getOrElse(bareTest(column, '=', value), () =>
-    TermRead.$is('Sent')(read)
-      ? sql`${read.of(column)} = ${value}`
-      : eq(column, taken(column, value)),
-  )
+  return Option.getOrElse(bareTest(column, '=', value), () => {
+    const sent = TermRead.$is('Sent')(read) ? read.of(column) : column
+    const text =
+      typeof value === 'string'
+        ? collatedColumn(column, Collation.binary, sent)
+        : Option.none<{ readonly key: SQL }>()
+    return Option.match(text, {
+      onNone: () => (sent === column ? eq(column, taken(column, value)) : sql`${sent} = ${value}`),
+      onSome: ({ key: held }) => sql`${held} = ${value}`,
+    })
+  })
 }
 
 /** The keys of its own row a term under `node` reads the values of: whether one is null is not of its value. */

@@ -41,7 +41,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
+        find: 'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)',
         replace: 'return and(eq(idColumn(binding), id), ...holding)',
       },
     ],

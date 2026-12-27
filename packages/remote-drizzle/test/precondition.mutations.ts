@@ -26,8 +26,8 @@ export default [
   edit(
     'an update with expect leaves the precondition out of its WHERE',
     drizzle,
-    'return and(eq(idColumn(binding), id), eq(column, revision), ...holding)',
-    'return and(eq(idColumn(binding), id), eq(column, revision))',
+    'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)',
+    'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision))',
   ),
   edit(
     'an update’s miss is not read back when only the precondition could explain it',

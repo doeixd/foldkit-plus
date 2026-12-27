@@ -222,6 +222,18 @@ const sqliteForm = (column: AnyColumn): Option.Option<KeyForm> => {
     : Option.none()
 }
 
+/**
+ * What a column stores, whole, as text compared by code point: what tells whether a row still
+ * holds what was read of it. A driver's value may be of two that are stored (a `json` spaced
+ * another way, a bigint past what a number holds) and a column's own `=` may find two equal (a
+ * letter's case under NOCASE), or be none (`json`). Null where a Postgres column is null.
+ */
+export const storedText = (column: AnyColumn): SQL =>
+  isPostgresColumn(column)
+    ? sql`(cast(${column} as text) collate "C")`
+    : // `quote` writes a real to its last digit and tells it from text, but ends text at a NUL.
+      sql`(case when typeof(${column}) = 'text' then 't' || ${column} else quote(${column}) end)`
+
 /** The form of a column's key, or none for a type this package knows nothing of, which is carried as it is read. */
 export const keyForm = (column: AnyColumn): Option.Option<KeyForm> =>
   Option.map(isPostgresColumn(column) ? postgresForm(column) : sqliteForm(column), form =>

@@ -558,7 +558,7 @@ describe.each(['UTC', 'Asia/Kolkata'])('Postgres in %s', zone => {
   const client = new PGlite()
   beforeAll(async () => {
     await client.exec(`set timezone = '${zone}'; create type mood as enum ('worst', 'best');
-       create collation folded (provider = icu, locale = 'und-u-ks-level2', deterministic = false)`)
+       create collation folded (provider = icu, locale = '@colStrength=secondary', deterministic = false)`)
   }, 60_000)
   afterAll(() => client.close())
   describe.each(onPostgres)('$column under $kind', each =>
