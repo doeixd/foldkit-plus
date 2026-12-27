@@ -6,6 +6,38 @@ const tests = ['scripts/test/typecheckFast.test.ts']
 
 export default [
   {
+    name: 'what no declaration can say is let by',
+    edits: [
+      {
+        file,
+        find: 'emitDeclarationOnly: false,',
+        replace: 'emitDeclarationOnly: false,\n        declaration: false,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an export typed by any name of another project is let by',
+    edits: [
+      {
+        file,
+        find: "new RegExp(`^export const ${name} = (?:async )?[(<]`, 'm')",
+        replace: "new RegExp('')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an export typed by an arrow function of its own project is let by',
+    edits: [{ file, find: "[^']*node_modules\\/[^']+", replace: "[^']+" }],
+    tests,
+  },
+  {
+    name: 'an export typed by an arrow function of another project fails the run',
+    edits: [{ file, find: 'if (namesArrow(line)) {', replace: 'if (false) {' }],
+    tests,
+  },
+  {
     name: 'a ref beside a named project is dropped',
     edits: [{ file, find: 'if (since !== undefined && named.length > 0)', replace: 'if (false)' }],
     tests,

@@ -16,7 +16,9 @@
  * a reference it did, and checked dependents against stale types, #877). A
  * project maps what it references itself; compiled from source, those import
  * what they reference in turn, so the config maps the whole closure.
- * Nothing is emitted.
+ * Nothing is emitted, but `declaration` stays as the project has it: what no
+ * declaration can say (an export whose inferred type cannot be named, TS2883)
+ * is an error of `tsc -b`, and tsrs gives it only where it is on.
  *
  * tsrs is run from a pinned version through npx, not installed: it should
  * become a devDependency at the next lockfile change, and `VERSION` then goes
@@ -88,10 +90,34 @@ const KNOWN = [
 ]
 
 /**
- * What one run says: `known`, the listed errors it printed; `fresh`, the
- * others; `stale`, the entries of `project` it no longer gives as often as
- * they say; and `status`, 0 with nothing fresh or stale, 1 with either, 2
- * where it failed without naming an error, so did not run.
+ * Whether `line` is TS2883 over an arrow function another project exports
+ * (`export const close = (…) => …`). Here that project is read as source, and
+ * tsrs asks for the function's name. `tsc -b` reads its declarations, where the
+ * function's type is written out, and accepts the export (CI run 52098517906).
+ * The name of a type, or anything of the project's own, `tsc` asks for too.
+ *
+ * @param {string} line
+ * @param {string} [base]
+ */
+export const namesArrow = (line, base = root) => {
+  const [, file, name, from] =
+    /^(.+)\(\d+,\d+\): error TS2883: .* without a reference to '(\w+)' from '([^']*node_modules\/[^']+)'/.exec(
+      line,
+    ) ?? []
+  if (file === undefined) return false
+  const source = join(base, dirname(file), `${from.replace(/\.js$/, '')}.ts`)
+  return (
+    existsSync(source) &&
+    new RegExp(`^export const ${name} = (?:async )?[(<]`, 'm').test(readFileSync(source, 'utf8'))
+  )
+}
+
+/**
+ * What one run says: `known`, the listed errors it printed and those
+ * `namesArrow` answers for; `fresh`, the others; `stale`, the entries of
+ * `project` it no longer gives as often as they say; and `status`, 0 with
+ * nothing fresh or stale, 1 with either, 2 where it failed without naming an
+ * error, so did not run.
  *
  * @param {{ project: string, status: number, output: string }} run
  * @param {ReadonlyArray<Known>} [list]
@@ -103,6 +129,10 @@ export const readRun = ({ project, status, output }, list = KNOWN) => {
   const known = []
   const fresh = []
   for (const line of errors) {
+    if (namesArrow(line)) {
+      known.push(line)
+      continue
+    }
     const [, file, code, says] = /^(.+)\(\d+,\d+\): error (TS\d+): (.*)$/.exec(line) ?? []
     const entry = list.find(
       each => each.file === file && each.code === code && says.startsWith(each.says),
@@ -184,7 +214,6 @@ export const check = project => {
         composite: false,
         noEmit: true,
         emitDeclarationOnly: false,
-        declaration: false,
         declarationMap: false,
         rootDir: relative(join(root, project), root).replaceAll('\\', '/') || '.',
         paths: closurePaths(project),
@@ -244,7 +273,7 @@ export const checkAll = projects => {
     worst = Math.max(worst, status)
   }
   console.log(
-    `typecheck:fast: ${projects.length} ${projects.length === 1 ? 'project' : 'projects'} checked, ${letThrough} known errors let through (KNOWN, scripts/typecheck-fast.mjs)`,
+    `typecheck:fast: ${projects.length} ${projects.length === 1 ? 'project' : 'projects'} checked, ${letThrough} known errors let through (KNOWN and namesArrow, scripts/typecheck-fast.mjs)`,
   )
   return worst
 }

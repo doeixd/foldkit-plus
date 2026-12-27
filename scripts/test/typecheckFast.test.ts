@@ -6,9 +6,15 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { closurePaths, projectsToCheck, readArguments, readRun } from '../typecheck-fast.mjs'
+import {
+  closurePaths,
+  namesArrow,
+  projectsToCheck,
+  readArguments,
+  readRun,
+} from '../typecheck-fast.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const fast = (...projects: string[]) => {
@@ -29,6 +35,30 @@ test('a type error exits 1 and is printed', () => {
   const { status, output } = fast('scripts/test/fixture/typed-bad')
   expect(output).toMatch(/typed-bad\/a\.ts\(1,14\): error TS2322/)
   expect(status).toBe(1)
+}, 120_000)
+
+test('an export no declaration can say exits 1, as it does under tsc', () => {
+  // In an ignored folder, not a fixture: the commit gate checks each project a commit adds.
+  const ignored = join(import.meta.dirname, '.tsbuild')
+  mkdirSync(ignored, { recursive: true })
+  const project = mkdtempSync(join(ignored, 'typed-undeclared-'))
+  const config = {
+    extends: join(root, 'tsconfig.base.json'),
+    compilerOptions: { noEmit: true, types: [] },
+    include: ['*.ts'],
+  }
+  writeFileSync(join(project, 'tsconfig.json'), JSON.stringify(config))
+  writeFileSync(
+    join(project, 'a.ts'),
+    'export const Counter = class {\n  private count = 0\n  next = () => ++this.count\n}\n',
+  )
+  try {
+    const { status, output } = fast(relative(root, project))
+    expect(output).toMatch(/a\.ts\(1,14\): error TS4094/)
+    expect(status).toBe(1)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
 }, 120_000)
 
 // base <- middle <- top. None holds an error: the gate checks a changed file's own project.
@@ -166,6 +196,40 @@ test('an entry its own project gives less often than its count fails, and not fo
 test('a failed run that names no error could not run', () => {
   expect(read(['npm error network'])).toEqual({ status: 2, known: [], fresh: [], stale: [] })
   expect(read([], 'packages/b')).toMatchObject({ status: 2 })
+})
+
+test('an export typed by an arrow function of another project is let through, and by a type is not', () => {
+  const base = mkdtempSync(join(tmpdir(), 'names-arrow-'))
+  mkdirSync(join(base, 'app/node_modules/ui/src'), { recursive: true })
+  writeFileSync(
+    join(base, 'app/node_modules/ui/src/dialog.ts'),
+    'export const close = (at: number) => at\nexport const opened = { at: 1 }\nexport interface Return {}\n',
+  )
+  mkdirSync(join(base, 'app/src'))
+  writeFileSync(join(base, 'app/src/own.ts'), 'export const close = (at: number) => at\n')
+  const unnamed = (name: string, from = 'dialog', code = 'TS2883') =>
+    `app/src/a.ts(3,14): error ${code}: The inferred type of 'all' cannot be named without a reference to '${name}' from '../node_modules/ui/src/${from}'. This is likely not portable.`
+  try {
+    expect(namesArrow(unnamed('close'), base)).toBe(true)
+    expect(namesArrow(unnamed('close', 'dialog.js'), base)).toBe(true)
+    expect(namesArrow(unnamed('opened'), base)).toBe(false)
+    expect(namesArrow(unnamed('Return'), base)).toBe(false)
+    expect(namesArrow(unnamed('close', 'gone'), base)).toBe(false)
+    expect(namesArrow(unnamed('close', 'dialog', 'TS4023'), base)).toBe(false)
+    const own = unnamed('close').replace('../node_modules/ui/src/dialog', './own')
+    expect(namesArrow(own, base)).toBe(false)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('a run counts what an arrow function names among the errors let through', () => {
+  const said = `examples/cms/src/views/shell.ts(1,14): error TS2883: The inferred type of 'stateIs' cannot be named without a reference to 'stateIs' from '../../node_modules/foldkit-cms/src/views.js'. This is likely not portable.`
+  expect(readRun({ project: 'examples/cms', status: 2, output: said }, [])).toMatchObject({
+    status: 0,
+    known: [said],
+    fresh: [],
+  })
 })
 
 test('a folder with no tsconfig exits 2 without running anything', () => {
