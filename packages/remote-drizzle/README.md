@@ -1367,7 +1367,8 @@ does not declare `setNull`, since the store would clear links no client
 foresaw. One that refuses the delete (`restrict`, `no action`, or no
 `onDelete`, the default) is let through on a relation that declares nothing:
 the delete then fails as a database error, not `Referenced`, so declare
-`onDelete: 'restrict'` to have it answered.
+`onDelete: 'restrict'` to have it answered, also where the link is written while
+the delete runs.
 
 **A link through such a relation points at a row.** An insert or update
 that sets a link through a relation declared `onDelete` writes it only while
@@ -1409,6 +1410,23 @@ the writer looks up its column. In a transaction you opened, a write that sets
 such a link runs in a savepoint, so your transaction goes on. Any other
 constraint, one over several columns included, fails as a database error.
 
+**Two writes that get in each other's way are both answered.** Postgres undoes one
+of them, and nothing of it is stored: to end a deadlock (SQLSTATE `40P01`), or
+because a row was linked to the one a delete removes just after the delete looked
+for such rows (`23503`, from a foreign key that holds a relation you declared
+`onDelete`). The writer runs that write again, up to eight times, and answers what
+is true then: a cascade takes the new row too, a restricted delete says
+`Referenced`, and a link to a row deleted meanwhile says `Invalid`. An increment is
+added once and a ledger records the write once, since the undone run left neither. If
+the eighth is undone too, it fails as a database error and is reported.
+
+Inside a transaction you opened (`databaseLayer(tx)`) the write runs once and fails as a
+database error, because Postgres has undone everything in your transaction: run
+the whole of yours again. `isSerializationFailure(error)` says whether an error, or
+its cause, is a deadlock or a serialization failure. If you set a `lock_timeout`, a
+write that reaches it fails and is not run again, so it waits no longer than you
+allowed.
+
 `writer(binding, { isolation: 'serializable' })` runs each write in a
 serializable transaction it opens itself, whatever level your database is set
 to. Its driver must have transactions: `neon-http`, `xata-http` and `pg-proxy`
@@ -1416,9 +1434,9 @@ have none, and a write through one fails, saying so. On Neon use
 `drizzle-orm/neon-serverless`, or leave the option out and declare the foreign
 key. Postgres rolls
 such a transaction back when another ran beside it in a way no order explains
-(SQLSTATE `40001`), or to end a deadlock; nothing is stored, and the writer
-runs the write again, up to eight times, before it fails as a database error.
-Only the writer's own statements run again, with your binding's `visible` and a
+(SQLSTATE `40001`); nothing is stored, and the writer runs the write again as it
+does after a deadlock.
+At either level only the writer's own statements run again, with your binding's `visible` and a
 parent lock's `onWrite`, never the handler or anything else you run around the
 write. What Postgres does not roll back happens each time: a sequence moves on,
 and a trigger that calls out of the database calls again.

@@ -16,10 +16,14 @@ import { DrizzleDatabase, type DrizzleDatabaseService } from './database.js'
 import { isPostgresTransaction, postgresOperations } from './dialect.js'
 import { databaseFailed, transacting } from './serializable.js'
 
-/** A link a write sets, the table it leads to, and how the write is refused where its row is gone. */
-export interface SetLink<Refusal> {
+/** A link's column, and the table it leads to. */
+interface Link {
   readonly column: AnyColumn
   readonly target: Table
+}
+
+/** A link a write sets, and how the write is refused where the row it leads to is gone. */
+export interface SetLink<Refusal> extends Link {
   readonly refusal: Refusal
 }
 
@@ -68,7 +72,7 @@ const holds = (
   database: DrizzleDatabaseService,
   failed: Constraint,
   table: Table,
-  { column, target }: SetLink<unknown>,
+  { column, target }: Link,
 ): Effect.Effect<boolean> =>
   Effect.tryPromise(() =>
     Promise.resolve(
@@ -116,3 +120,20 @@ export const refusingGone = <A, E, R, Refusal>(
     for (const said of held.reported) yield* Diagnostics.report(said)
     return yield* done
   })
+
+/**
+ * Whether `error` is a delete refused by the foreign key of one of `pointers`: declared links to
+ * what it removes. The delete found none in its way, so the row pointing there was linked since,
+ * and the delete run again finds it.
+ */
+export const linkedSince =
+  (pointers: ReadonlyArray<Link & { readonly table: Table }>) =>
+  (error: unknown): Effect.Effect<boolean, never, DrizzleDatabase> =>
+    Effect.gen(function* () {
+      const failed = failedForeignKey(error)
+      if (Option.isNone(failed)) return false
+      const database = yield* DrizzleDatabase
+      for (const pointer of pointers)
+        if (yield* holds(database, failed.value, pointer.table, pointer)) return true
+      return false
+    })

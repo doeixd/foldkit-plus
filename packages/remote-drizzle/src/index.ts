@@ -88,8 +88,8 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
-import { refusingGone } from './linkGone.js'
-import { databaseFailed, serializably } from './serializable.js'
+import { linkedSince, refusingGone } from './linkGone.js'
+import { databaseFailed, serializably, undisturbed } from './serializable.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
 import { hasNoTransactions, isPostgresColumn, postgresOperations } from './dialect.js'
@@ -2200,6 +2200,20 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     (binding.cascades ?? []).length === 0 ? Option.none() : Option.some(cascadePlan(binding))
 
   const clears = binding.clears ?? []
+  /** Each declared link to a row a delete removes: the one named, or one that goes with it. */
+  const pointers = [
+    binding,
+    ...Option.match(plan, {
+      onNone: () => [],
+      onSome: ({ steps }) => steps.map(step => step.binding),
+    }),
+  ].flatMap(({ table: target, cascades = [], restricts = [], clears = [] }) =>
+    [...cascades, ...restricts, ...clears].map(({ owner, column }) => ({
+      table: owner.table,
+      column,
+      target,
+    })),
+  )
   // Each Entity whose links a delete clears and that holds invariants, with each such relation of its.
   const judgedClears = Object.values(Arr.groupBy(clears, edge => edge.entity)).filter(
     ([{ owner }]) => owner.invariants.length > 0,
@@ -3942,13 +3956,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ),
         }),
   }
-  if (options.isolation === undefined || is(binding.table, SQLiteTable)) return made
-  const whole = serializably(binding.name)
+  // SQLite runs one write at a time: none is undone for another.
+  if (is(binding.table, SQLiteTable)) return made
+  const whole = options.isolation === undefined ? undisturbed : serializably(binding.name)
   return {
     ...made,
     update: asked => whole(made.update(asked)),
     insert: asked => whole(made.insert(asked)),
-    delete: asked => whole(made.delete(asked)),
+    delete: asked => whole(made.delete(asked), linkedSince(pointers)),
   }
 }
 

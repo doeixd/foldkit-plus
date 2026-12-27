@@ -5,8 +5,8 @@
  * topic that is gone. At read committed the table's foreign key holds the
  * link (the writer declares it `constraint`); with no foreign key the writer
  * runs serializable over a server left at its default, where the link's insert reads the topic the delete
- * removes, so one of them fails. Either way a write may fail as a database
- * error rather than a refusal, and no orphan is left. It needs a server with
+ * removes, so Postgres undoes one of them. Either way the write undone runs again and is
+ * answered, none as a failure of the server, and no orphan is left. It needs a server with
  * many connections, which PGlite (one) cannot be, and runs when
  * `FOLDKIT_LOCALE_PG` names one, as CI does. SQLite and D1 race in
  * `restrict.test.ts`.
@@ -113,7 +113,7 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
         )
       for (let round = 0; round < ROUNDS; round++) {
         await database.execute(sql`insert into restrict_race_topics values (${`r${round}`})`)
-        await Promise.all([
+        const answers = await Promise.all([
           send('AddNote', { id: `r${round}a`, topic: `r${round}` }),
           send('DeleteTopic', { id: `r${round}` }),
           send('AddNote', { id: `r${round}b`, topic: `r${round}` }),
@@ -124,6 +124,7 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
           ),
           `round ${round}`,
         ).toEqual([])
+        expect(JSON.stringify(answers), `round ${round}`).not.toContain('Internal error')
       }
     }, 120_000)
   })

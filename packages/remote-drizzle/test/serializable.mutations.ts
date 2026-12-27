@@ -11,14 +11,14 @@ const edit = (name: string, find: string, replace: string, file = '../src/serial
 export default [
   edit(
     'its transaction is opened at the database’s level',
-    "{ isolationLevel: 'serializable' },\n        ),",
-    '{} as never,\n        ),',
+    "transacting(database, write, { isolationLevel: 'serializable' })",
+    'transacting(database, write, {} as never)',
   ),
   ...['update', 'insert', 'delete'].map(method =>
     edit(
       `its ${method} runs outside one`,
-      `whole(made.${method}(asked))`,
-      `made.${method}(asked)`,
+      `whole(made.${method}(asked)`,
+      `(each => each)(made.${method}(asked)`,
       '../src/index.ts',
     ),
   ),

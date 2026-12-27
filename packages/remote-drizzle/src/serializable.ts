@@ -1,7 +1,8 @@
 /**
- * A write run as one serializable Postgres transaction: the level is asked for
- * where the transaction is opened, so `writer`'s `isolation: 'serializable'`
- * is an instruction and not a claim about how the database is set.
+ * A write on Postgres beside others: run again where Postgres undid it for one
+ * of them, and, for `writer`'s `isolation: 'serializable'`, as one serializable
+ * transaction. That level is asked for where the transaction is opened, so the
+ * option is an instruction and not a claim about how the database is set.
  */
 import { sql, type SQL } from 'drizzle-orm'
 import { Effect, Exit, Option } from 'effect'
@@ -31,7 +32,11 @@ interface PostgresTransaction {
  */
 const RETRIES = 8
 
-/** Postgres's codes for a transaction rolled back for what ran beside it: a serialization failure, a deadlock. */
+/**
+ * Postgres's codes for a transaction rolled back for what ran beside it: a serialization failure, a
+ * deadlock. Not `55P03`: only a `lock_timeout` of yours gives a writer that, and waiting again
+ * would outlast it.
+ */
 const RACED = new Set(['40001', '40P01'])
 
 /**
@@ -49,9 +54,6 @@ export const isSerializationFailure = (error: unknown): boolean => {
   }
   return false
 }
-
-const raced = <A, E>(exit: Exit.Exit<A, E>): boolean =>
-  Option.exists(Exit.findErrorOption(exit), isSerializationFailure)
 
 /** Each open transaction's level, asked of the server once. */
 const levels = new WeakMap<object, Promise<string>>()
@@ -126,45 +128,71 @@ export const transacting = <A, E, R>(
     })
   })
 
-/** `write` in a serializable transaction of its own, run again where another raced it. */
-const opened = <A, E, R>(
-  database: DrizzleDatabaseService,
+/**
+ * Whether `error`, which is no serialization failure, is Postgres undoing a write for another
+ * one all the same. Asked of the database once the write is undone.
+ */
+type AlsoUndone = (error: unknown) => Effect.Effect<boolean, never, DrizzleDatabase>
+const nothingElse: AlsoUndone = () => Effect.succeed(false)
+
+/**
+ * `write`, run again whole each time Postgres undid it for another write. Only for a write that
+ * begins its own transaction or is one statement, and asks nothing once it has landed: then one
+ * that failed so left nothing, and running it again cannot write twice.
+ */
+const untilUndisturbed = <A, E, R>(
   write: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | RemoteServerError, R> =>
+  alsoUndone: AlsoUndone,
+): Effect.Effect<A, E, R | DrizzleDatabase> =>
   Effect.gen(function* () {
     for (let attempt = 0; ; attempt++) {
       // Told only of the attempt that is answered: one run again failed nothing.
       const held = Diagnostics.collect()
-      const committed = yield* Effect.exit(
-        transacting(
-          database,
-          write.pipe(Effect.provideService(Diagnostics.Reporter, held.report)),
-          { isolationLevel: 'serializable' },
-        ),
+      const done = yield* Effect.exit(
+        write.pipe(Effect.provideService(Diagnostics.Reporter, held.report)),
       )
-      const again =
+      const failed = Exit.findErrorOption(done)
+      if (
         attempt < RETRIES &&
-        (raced(committed) || (Exit.isSuccess(committed) && raced(committed.value)))
-      if (again) continue
+        Option.isSome(failed) &&
+        (isSerializationFailure(failed.value) || (yield* alsoUndone(failed.value)))
+      )
+        continue
       for (const said of held.reported) yield* Diagnostics.report(said)
-      const done = yield* committed.pipe(Effect.catch(databaseFailed))
       return yield* done
     }
   })
+
+/** `write` at the database's own level: once in a transaction you opened, else run again where another undid it. */
+export const undisturbed = <A, E, R>(
+  write: Effect.Effect<A, E, R>,
+  alsoUndone: AlsoUndone = nothingElse,
+): Effect.Effect<A, E, R | DrizzleDatabase> =>
+  Effect.flatMap(DrizzleDatabase, database =>
+    isPostgresTransaction(database) ? write : untilUndisturbed(write, alsoUndone),
+  )
 
 /** `write`, of the writer of `name`, as one serializable transaction: the one open, or its own. */
 export const serializably =
   (name: string) =>
   <A, E, R>(
     write: Effect.Effect<A, E, R>,
+    alsoUndone: AlsoUndone = nothingElse,
   ): Effect.Effect<A, E | RemoteServerError, R | DrizzleDatabase> =>
-    Effect.flatMap(DrizzleDatabase, (database): Effect.Effect<A, E | RemoteServerError, R> => {
-      if (isPostgresTransaction(database)) return within(name, database, write)
-      if (hasNoTransactions(database))
-        return Effect.fail(
-          new RemoteServerError({
-            message: `[foldkit-remote-drizzle] ${name}'s writer is { isolation: 'serializable' }, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless), or leave the option out and declare the foreign key that holds the relation`,
-          }),
+    Effect.flatMap(
+      DrizzleDatabase,
+      (database): Effect.Effect<A, E | RemoteServerError, R | DrizzleDatabase> => {
+        if (isPostgresTransaction(database)) return within(name, database, write)
+        if (hasNoTransactions(database))
+          return Effect.fail(
+            new RemoteServerError({
+              message: `[foldkit-remote-drizzle] ${name}'s writer is { isolation: 'serializable' }, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless), or leave the option out and declare the foreign key that holds the relation`,
+            }),
+          )
+        const opened = transacting(database, write, { isolationLevel: 'serializable' }).pipe(
+          Effect.catch(databaseFailed),
+          Effect.flatten,
         )
-      return opened(database, write)
-    })
+        return untilUndisturbed(opened, alsoUndone)
+      },
+    )
