@@ -126,6 +126,7 @@ import {
   RemoteRpc,
   RemoteUnreachable,
 } from './wire.js'
+import { ReportedDefect, type InternalFailure } from './serverDefect.js'
 import { coalescedLayer, type ClientOptions } from './coalesce.js'
 import {
   Requirement,
@@ -766,6 +767,16 @@ export const http = httpClient
 
 export { rpcProtocolHttp }
 
+/** A failure the server reported while encoding its answer, as the call's own error; any other defect stays one. */
+const reportedAs =
+  <F>(fail: (said: InternalFailure) => F) =>
+  <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, E | F, R> =>
+    Effect.catchDefect(call, (defect): Effect.Effect<never, F> =>
+      defect instanceof ReportedDefect
+        ? Effect.fail(fail({ message: defect.message, incident: defect.incident }))
+        : Effect.die(defect),
+    )
+
 /**
  * Adapts an Effect RPC client for `RemoteRpc` to `RemoteClient`, so an
  * application provides the transport's RPC layer instead of writing the
@@ -797,6 +808,7 @@ export const clientLayer = <R = never>(
                 'RpcClientError',
                 rpcFailure((_status, message) => new RemoteReadError({ message })),
               ),
+              reportedAs(said => new RemoteReadError(said)),
               Effect.provideContext(context),
             ),
           query: request =>
@@ -805,6 +817,7 @@ export const clientLayer = <R = never>(
                 'RpcClientError',
                 rpcFailure((_status, message) => new RemoteQueryError({ message })),
               ),
+              reportedAs(said => new RemoteQueryError(said)),
               Effect.provideContext(context),
             ),
           mutate: request =>
@@ -817,6 +830,7 @@ export const clientLayer = <R = never>(
                     : new RemoteMutationError({ message }),
                 ),
               ),
+              reportedAs(said => new RemoteMutationError(said)),
               Effect.provideContext(context),
             ),
           live: ({ requirements, queries, after, floors, revisions }) =>
@@ -832,6 +846,11 @@ export const clientLayer = <R = never>(
               .pipe(
                 Stream.catchTag(['RpcClientError', 'Unreachable'], error =>
                   Stream.fail(new RemoteLiveError({ message: error.message })),
+                ),
+                Stream.catchCause(cause =>
+                  Stream.fromEffect(
+                    reportedAs(said => new RemoteLiveError(said))(Effect.failCause(cause)),
+                  ),
                 ),
                 Stream.map(liveEventOf),
                 Stream.provideContext(context),

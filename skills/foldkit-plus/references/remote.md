@@ -1271,6 +1271,8 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 // log); serveFetch({ diagnostics: (diagnostic, request) => ... }) takes the request too. A
 // committed write whose answer read or live publish failed reports AnswerUnread / PublishFailed,
 // and one whose output or row does not encode is answered without it and reports AnswerUnsent.
+// A read, query or live change that does not encode answers 'Internal error' and an incident where it
+// is sent, over RPC too. In process (Remote.clientLayer(handlers)) nothing is encoded or checked.
 // Outside a handler (a scheduled job, an adapter's own transport): yield* RemoteServer.report(
 // 'publish due', cause) reports a ServerDefect the same way and answers only
 // { message: 'Internal error', incident }.

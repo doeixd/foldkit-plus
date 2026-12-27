@@ -4,8 +4,8 @@
  */
 const tests = ['packages/remote-server/test/internalFailure.test.ts']
 const index = '../src/index.ts'
-const diagnostics = '../src/diagnostics.ts'
 const remote = '../../remote/src'
+const diagnostics = `${remote}/serverDefect.ts`
 const reported =
   'return Effect.as(Diagnostics.report(defect), { message: INTERNAL_ERROR, incident })'
 
@@ -131,9 +131,8 @@ export default [
     edits: [
       {
         file: index,
-        find: 'answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),\n          Cause.hasDies,',
-        replace:
-          'answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),\n          () => false,',
+        find: 'Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), Cause.hasDies,',
+        replace: 'Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), () => false,',
       },
     ],
     tests,
@@ -143,9 +142,8 @@ export default [
     edits: [
       {
         file: index,
-        find: 'answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),\n          Cause.hasDies,',
-        replace:
-          'answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),\n          () => false,',
+        find: 'Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), Cause.hasDies,',
+        replace: 'Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), () => false,',
       },
     ],
     tests,

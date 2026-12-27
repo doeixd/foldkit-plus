@@ -78,7 +78,7 @@ import {
   type ConnectionChangeSchema,
   type ConnectionSpec,
   type ConnectionIdentity,
-  LiveChange,
+  type LiveChange,
   type LiveRequirement,
   type MutationDescriptor,
   type NormalizedPatch,
@@ -134,21 +134,21 @@ import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
 export type { Asked, Disclosed, QueryAsks } from './asks.js'
 
-/** An answer as the wire holds it. One no wire can hold is a bug on this side, and not the caller's request. */
-const asJson =
-  <A>(Answer: Schema.Codec<A, unknown>) =>
-  (answer: A): Effect.Effect<unknown> =>
-    Effect.orDie(Schema.encodeEffect(Answer)(answer))
-
 /**
- * `answer`, once it is known to encode. A transport that finds it does not says so
- * in its own way (Effect RPC sends the reason to the client, as a defect), so it is
- * found here, where a defect is reported and answered as any failure on this side.
+ * An answer as the wire holds it. One no wire can hold is a bug on this side, and not
+ * the caller's request, so it fails as `during` does. Over Effect RPC the group's
+ * `defect` Schema does the same.
  */
-const crossing =
-  <A>(Answer: Schema.Codec<A, unknown>) =>
-  (answer: A): Effect.Effect<A> =>
-    Effect.as(asJson(Answer)(answer), answer)
+const asJson =
+  <A, F>(
+    Answer: Schema.Codec<A, unknown>,
+    during: (answer: A) => string,
+    fail: (said: Said) => F,
+  ) =>
+  (answer: A): Effect.Effect<unknown, F> =>
+    Effect.catchCause(Schema.encodeEffect(Answer)(answer), cause =>
+      failingAs(during(answer), fail).internal(cause),
+    )
 
 /** What a call `RemoteServer.answer` makes can fail with, before the answer says so. */
 type AnswerError =
@@ -4308,17 +4308,40 @@ export const RemoteServer = {
       read: (payload: unknown) =>
         Schema.decodeUnknownEffect(ReadBatch)(payload).pipe(
           Effect.flatMap(handlers.FoldkitRemoteRead),
-          Effect.flatMap(asJson(ReadBatchResult)),
+          Effect.flatMap(
+            asJson(
+              ReadBatchResult,
+              answer =>
+                `read ${[...new Set(answer.entities.map(({ entity }) => entity))].join(', ')}`,
+              said => new RemoteReadError(said),
+            ),
+          ),
         ),
       query: (payload: unknown) =>
         Schema.decodeUnknownEffect(QueryRequest)(payload).pipe(
-          Effect.flatMap(handlers.FoldkitRemoteQuery),
-          Effect.flatMap(asJson(QueryResult)),
+          Effect.flatMap(request =>
+            Effect.flatMap(
+              handlers.FoldkitRemoteQuery(request),
+              asJson(
+                QueryResult,
+                () => `query ${request.query}`,
+                said => new RemoteQueryError(said),
+              ),
+            ),
+          ),
         ),
       mutate: (payload: unknown) =>
         Schema.decodeUnknownEffect(MutationRequest)(payload).pipe(
-          Effect.flatMap(handlers.FoldkitRemoteMutate),
-          Effect.flatMap(asJson(MutationResult)),
+          Effect.flatMap(request =>
+            Effect.flatMap(
+              handlers.FoldkitRemoteMutate(request),
+              asJson(
+                MutationResult,
+                () => `mutate ${request.mutation}`,
+                said => new RemoteMutationError(said),
+              ),
+            ),
+          ),
         ),
     }
     return Schema.decodeUnknownEffect(RemoteJsonRequest)(body).pipe(
@@ -4658,7 +4681,6 @@ export const RemoteServer = {
             )
           }),
         ).pipe(
-          Stream.mapEffect(crossing(LiveChange)),
           Stream.catchCauseIf(Cause.hasDies, cause => Stream.fromEffect(failed.internal(cause))),
         )
       },
@@ -4666,31 +4688,25 @@ export const RemoteServer = {
     // A defect would otherwise reach the transport, and an RPC transport sends it.
     return {
       FoldkitRemoteRead: payload =>
-        Effect.catchCauseIf(
-          Effect.flatMap(answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),
-          Cause.hasDies,
-          cause =>
-            failingAs(
-              `read ${servedOf(
-                server.entities,
-                payload.requests.map(request => request.entity),
-              )}`,
-              said => new RemoteReadError(said),
-            ).internal(cause),
+        Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), Cause.hasDies, cause =>
+          failingAs(
+            `read ${servedOf(
+              server.entities,
+              payload.requests.map(request => request.entity),
+            )}`,
+            said => new RemoteReadError(said),
+          ).internal(cause),
         ),
       FoldkitRemoteMutate: payload =>
         Effect.catchCauseIf(answering.FoldkitRemoteMutate(payload), Cause.hasDies, cause =>
           mutationFailing(payload.mutation).internal(cause),
         ),
       FoldkitRemoteQuery: payload =>
-        Effect.catchCauseIf(
-          Effect.flatMap(answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),
-          Cause.hasDies,
-          cause =>
-            failingAs(
-              `query ${servedOf(server.queries, [payload.query])}`,
-              said => new RemoteQueryError(said),
-            ).internal(cause),
+        Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), Cause.hasDies, cause =>
+          failingAs(
+            `query ${servedOf(server.queries, [payload.query])}`,
+            said => new RemoteQueryError(said),
+          ).internal(cause),
         ),
       FoldkitRemoteLive: answering.FoldkitRemoteLive,
     }

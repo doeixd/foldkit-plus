@@ -177,7 +177,47 @@ describe.each(transports)('a row no wire holds, over %s', (_name, over) => {
   it('fails its query the same', () => failing(query))
 })
 
+/** `row`, and how often its `data` has been read: once for each encoding of it. */
+const counted = () => {
+  const reads = { count: 0 }
+  const data = {
+    get read() {
+      reads.count += 1
+      return true
+    },
+  }
+  return { values: { ...row, data }, reads }
+}
+
+describe.each(transports)('what is sent over %s', (_name, over) => {
+  it.each([
+    ['a read', read],
+    ['a query', Effect.flatMap(RemoteClient, client => client.query(list))],
+  ])('is encoded once, for %s', async (_ask, ask) => {
+    const { values, reads } = counted()
+    const { answer } = await over(
+      serverOf(values),
+      Effect.asVoid<unknown, unknown, RemoteClient>(ask),
+    )
+    expect(answer).toEqual(Result.void)
+    expect(reads.count).toBe(1)
+  })
+})
+
 describe.each(liveTransports)('a live change over %s', (_name, over) => {
+  it('is encoded once', async () => {
+    const { values, reads } = counted()
+    await over(
+      serverOf(values),
+      Effect.flatMap(RemoteClient, client =>
+        client
+          .live({ requirements: requests, queries: [], after: 0 })
+          .pipe(Stream.take(1), Stream.runCollect),
+      ),
+    )
+    expect(reads.count).toBe(1)
+  })
+
   it('carries the row', async () => {
     const { answer } = await over(
       serverOf(),

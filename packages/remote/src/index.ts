@@ -190,6 +190,7 @@ export {
 } from './selection.js'
 export * from './store.js'
 export * from './wire.js'
+export { internalFailure, type InternalFailure, type ServerDefect } from './serverDefect.js'
 export type {
   EntityLike,
   EntitySelection,

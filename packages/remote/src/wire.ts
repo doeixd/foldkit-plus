@@ -7,6 +7,7 @@ import { Schema } from 'effect'
 import { Rpc, RpcGroup } from 'effect/rpc'
 import type { RelationRequirement, Requirement } from './requirement.js'
 import { rowValues } from './runtimeJson.js'
+import { serverDefect } from './serverDefect.js'
 
 /**
  * The read/live protocol version. A batch names the version it speaks and the
@@ -509,9 +510,12 @@ export const LiveChange = Schema.Union([
 ])
 
 // JSON and RPC share the wire Schemas. Without the RPC group these descriptors can be dropped.
+// `defect` answers for an answer that does not encode. What a handler dies of never gets
+// this far: Effect sends it by its own Schema, so `RemoteServer.handlers` lets none out.
 export const Read = /* @__PURE__ */ Rpc.make('FoldkitRemoteRead', {
   payload: ReadBatch,
   success: ReadBatchResult,
+  defect: /* @__PURE__ */ serverDefect('read'),
   error: /* @__PURE__ */ Schema.Union([
     RemoteReadError,
     RemoteProtocolError,
@@ -522,6 +526,7 @@ export const Read = /* @__PURE__ */ Rpc.make('FoldkitRemoteRead', {
 export const Mutate = /* @__PURE__ */ Rpc.make('FoldkitRemoteMutate', {
   payload: MutationRequest,
   success: MutationResult,
+  defect: /* @__PURE__ */ serverDefect('mutate'),
   error: /* @__PURE__ */ Schema.Union([
     RemoteMutationError,
     RemoteForbidden,
@@ -533,6 +538,7 @@ export const Mutate = /* @__PURE__ */ Rpc.make('FoldkitRemoteMutate', {
 export const Live = /* @__PURE__ */ Rpc.make('FoldkitRemoteLive', {
   payload: LiveRequirement,
   success: LiveChange,
+  defect: /* @__PURE__ */ serverDefect('live'),
   error: /* @__PURE__ */ Schema.Union([
     RemoteLiveError,
     RemoteLiveRefused,
@@ -550,6 +556,7 @@ export class RemoteQueryError extends Schema.TaggedError<RemoteQueryError>()('Re
 export const QueryRpc = /* @__PURE__ */ Rpc.make('FoldkitRemoteQuery', {
   payload: QueryRequest,
   success: QueryResult,
+  defect: /* @__PURE__ */ serverDefect('query'),
   error: /* @__PURE__ */ Schema.Union([RemoteQueryError, RemoteUnauthenticated]),
 })
 

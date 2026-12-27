@@ -43,8 +43,8 @@ export default [
   one(
     'JSON over HTTP is sent as it is held',
     server,
-    'Effect.orDie(Schema.encodeEffect(Answer)(answer))',
-    'Effect.succeed(answer)',
+    'Effect.catchCause(Schema.encodeEffect(Answer)(answer), cause =>',
+    'Effect.catchCause(Effect.succeed(answer), cause =>',
   ),
   one(
     'JSON over HTTP is taken as it comes',
@@ -66,9 +66,33 @@ export default [
     ['packages/remote-server/test/edgeCache.test.ts'],
   ),
   one(
-    'an answer that does not encode is left to its transport',
+    'Effect RPC says why a read does not encode',
+    wire,
+    "  defect: /* @__PURE__ */ serverDefect('read'),\n",
+    '',
+  ),
+  one(
+    'Effect RPC says why a query does not encode',
+    wire,
+    "  defect: /* @__PURE__ */ serverDefect('query'),\n",
+    '',
+  ),
+  one(
+    'Effect RPC says why a live change does not encode',
+    wire,
+    "  defect: /* @__PURE__ */ serverDefect('live'),\n",
+    '',
+  ),
+  one(
+    'a reported failure stays a defect of the client',
+    '../../remote/src/remote.ts',
+    'defect instanceof ReportedDefect',
+    'false',
+  ),
+  one(
+    'a read is encoded in its handler too',
     server,
-    '    Effect.as(asJson(Answer)(answer), answer)',
-    '    Effect.succeed(answer)',
+    'Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), Cause.hasDies,',
+    'Effect.catchCauseIf(Effect.tap(answering.FoldkitRemoteRead(payload), answer => Effect.orDie(Schema.encodeEffect(ReadBatchResult)(answer))), Cause.hasDies,',
   ),
 ]

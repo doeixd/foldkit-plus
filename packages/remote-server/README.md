@@ -1756,7 +1756,9 @@ channel, re-exported by `foldkit-remote`), which by default is Effect's log:
 
 `ServerDefect` carries the `cause`, the `incident` returned to the caller, and
 `during` (`read Note`, `query Notes`, `mutate SaveNote`, `live Note`, or
-`request`). `ClockSkewed` carries `sent`, `own`, and `bound`.
+`request`). Effect RPC and an event stream encode an answer after the handler has
+given it. If it does not encode there, `during` is the operation alone (`read`,
+`query`, `live`) and the cause names the field. `ClockSkewed` carries `sent`, `own`, and `bound`.
 
 Provide another reporter as any service: `Layer.succeed(Diagnostics.Reporter,
 report)` in the layer the handlers run in. `serveFetch` takes one with the
