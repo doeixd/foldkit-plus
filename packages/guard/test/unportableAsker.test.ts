@@ -11,12 +11,13 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Logger, Option, Result, Schema, type Layer } from 'effect'
+import { Effect, Logger, Option, Result, Schema, Stream, type Layer } from 'effect'
 import {
   Entity,
   Expr,
   Order,
   Query,
+  Relation,
   Write,
   evaluate,
   type InputExpr,
@@ -27,6 +28,7 @@ import { Mutation, Query as Remote, REMOTE_PROTOCOL_VERSION } from 'foldkit-remo
 import {
   bind,
   databaseLayer,
+  pollLive,
   query,
   source,
   writer,
@@ -130,15 +132,62 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => client.close())
 
-const SCHEMA = `drop table if exists docs; create table docs (id text primary key, n integer not null); insert into docs values ('d0', 0), ('d1', 1)`
+const SCHEMA = `drop table if exists docs; create table docs (id text primary key, n integer not null); insert into docs values ('d0', 0), ('d1', 1);
+  drop table if exists notes; create table notes (id text primary key, doc text not null, said text not null); insert into notes values ('k0', 'd0', 'a'), ('k1', 'd1', 'a')`
+const said = "update notes set said = said || '.'"
+/** Changes what is said on every note of the database opened last. */
+let say: () => unknown = () => undefined
 const opened = async (dialect: Dialect): Promise<Layer.Layer<DrizzleDatabase>> => {
   if (dialect === 'Postgres') {
     await client.exec(SCHEMA)
+    say = () => client.exec(said)
     return databaseLayer(drizzlePg({ client }))
   }
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(SCHEMA)
+  say = () => sqlite.exec(said)
   return databaseLayer(drizzle({ client: sqlite }))
+}
+
+/** Notes of a doc: one shown by a rule over the doc its link reaches, one by the doc's own rule. */
+const Linked = Entity.relate(
+  {
+    Doc,
+    Path: Entity.define('Path', Schema.Struct({ id, said: Schema.String })),
+    Heir: Entity.define('Heir', Schema.Struct({ id, said: Schema.String })),
+  },
+  { Path: { doc: Relation.one(Doc) }, Heir: { doc: Relation.one(Doc) } },
+)
+const N = Guards.declare(
+  'Notes',
+  Asker,
+  guard => ({
+    'level > 3': guard.row(Linked.Doc, p => Expr.gt(p.level, 3)),
+    'its doc is numbered and level > 3': guard.row(Linked.Path, p =>
+      Expr.and(Expr.gte(Expr.path(Linked.Path.relations.doc, n), 0), Expr.gt(p.level, 3)),
+    ),
+  }),
+  { key: user => user.id, unguarded: 'allow' },
+)
+const NotePolicy = GuardPolicy.implement(N, {})
+const Notes = {
+  Doc: Linked.Doc.pipe(Guards.attach(N, { row: { Read: [N['level > 3']] } })),
+  Path: Linked.Path.pipe(
+    Guards.attach(N, { row: { Read: [N['its doc is numbered and level > 3']] } }),
+  ),
+  Heir: Linked.Heir.pipe(Guards.attach(N, { row: { Read: [Guards.inherit('doc')] } })),
+}
+const notes = {
+  SQLite: sqliteTable('notes', {
+    id: text('id').primaryKey(),
+    doc: text('doc').notNull(),
+    said: text('said').notNull(),
+  }),
+  Postgres: pgTable('notes', {
+    id: pgText('id').primaryKey(),
+    doc: pgText('doc').notNull(),
+    said: pgText('said').notNull(),
+  }),
 }
 
 /** What an answer that is refused, or a list without the rows, comes to: nothing shown. */
@@ -227,6 +276,79 @@ describe.each(['SQLite', 'Postgres'] as const)('on %s', dialect => {
     }
     expect(answered).toEqual(meant)
   })
+
+  it.each(askers)(
+    '%s is told alike by a link path, an inherited rule and a live read',
+    async (_, asker, faulty) => {
+      const principal = Option.some(asker)
+      const refused = faulty.includes('level')
+      const told = refused ? [] : ['k0', 'k1']
+      const visible = GuardDrizzle.visible(NotePolicy, [Notes.Doc, Notes.Path, Notes.Heir])
+      const Db = bind(Notes, {
+        Doc: { table: tables[dialect], visible: visible.Doc },
+        Path: {
+          table: notes[dialect],
+          relations: { doc: { field: notes[dialect].doc } },
+          visible: visible.Path,
+        },
+        Heir: {
+          table: notes[dialect],
+          relations: { doc: { field: notes[dialect].doc } },
+          visible: visible.Heir,
+        },
+      })
+      const server = RemoteServer.make<Option.Option<Asker>, DrizzleDatabase>({
+        entities: [source(Db.Path), source(Db.Heir)],
+        mutations: [],
+        live: [pollLive(source(Db.Path), { every: 1 }), pollLive(source(Db.Heir), { every: 1 })],
+      })
+      const handlers = RemoteServer.handlers(server, principal)
+      const ids = ['k0', 'k1']
+      const from = async (entity: 'Path' | 'Heir') => {
+        const layer = await opened(dialect)
+        const read = handlers
+          .FoldkitRemoteRead({
+            version: REMOTE_PROTOCOL_VERSION,
+            requests: ids.map(id => ({ entity, id, fields: ['said'] })),
+          })
+          .pipe(Effect.map(batch => batch.entities.map(each => each.id)))
+        const live = Effect.gen(function* () {
+          const heard: Array<unknown> = []
+          yield* handlers
+            .FoldkitRemoteLive({
+              version: REMOTE_PROTOCOL_VERSION,
+              requirements: ids.map(id => ({ entity, id, fields: ['said'] })),
+              after: 0,
+            })
+            .pipe(
+              Stream.runForEach(event => Effect.sync(() => heard.push(event))),
+              Effect.ignore,
+              Effect.forkScoped,
+            )
+          const told = () => ids.filter(id => JSON.stringify(heard).includes(id))
+          // Changed until it is heard: the first poll only learns what the rows hold. What is refused is given ten.
+          for (let turn = 0; turn < (refused ? 10 : 400) && told().length < ids.length; turn++) {
+            yield* Effect.promise(async () => say())
+            yield* Effect.sleep('25 millis')
+          }
+          return told()
+        }).pipe(Effect.scoped)
+        const shown = <E>(asked: Effect.Effect<ReadonlyArray<string>, E, DrizzleDatabase>) =>
+          Effect.runPromise(
+            asked.pipe(
+              Effect.match({ onSuccess: shown => shown, onFailure: () => nothing }),
+              Effect.provide(layer),
+              Effect.provide(quiet),
+            ),
+          )
+        return [await shown(read), await shown(live)]
+      }
+      expect({ path: await from('Path'), heir: await from('Heir') }).toEqual({
+        path: [told, told],
+        heir: [told, told],
+      })
+    },
+  )
 
   /** A query whose filter, or whose order, reads one input: run here and sent as JSON, given `fine` and then `given`. */
   const asksOf = async <A extends number | string>(
