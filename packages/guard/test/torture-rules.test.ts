@@ -2088,14 +2088,13 @@ describe.each(Stores)('%s', (dialect, open) => {
       expect(await cleared(three, 7)).toEqual(stays)
       expect(await cleared((Page: Any) => Expr.not(linked(Page)), 3)).toEqual(stays)
     })
-    // Decided with #982, for the commit after its repair: the rule holds after the clear too.
-    it.fails('stays where the rule asks for the link (#982)', async () => {
+    it('stays where the rule asks for the link', async () => {
       expect(await cleared(linked, 3)).toEqual(stays)
     })
-    it.fails('stays where the rule reads the folder that goes (#982)', async () => {
+    it('stays where the rule reads the folder that goes', async () => {
       expect(await cleared(ofFolder, 3)).toEqual(stays)
     })
-    it.fails('lands by the folder’s own rule where the link says `authorizedBy: parent` (#982)', async () => {
+    it('lands by the folder’s own rule where the link says `authorizedBy: parent`', async () => {
       expect(await cleared(ofFolder, 3, { authorizedBy: 'parent' })).toEqual(clears)
     })
   })

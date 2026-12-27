@@ -102,11 +102,11 @@ describe('A restriction (#467)', () => {
     expect(Entity.restricting(Feed.Post)).toEqual([])
   })
 
-  it('refuses authorizedBy, which only says who lets a cascade take a row', () => {
+  it('refuses authorizedBy where a delete changes no row, so there is nothing to let', () => {
     expect(() =>
       // @ts-expect-error the type refuses it too
       Relation.one(UserFields, { onDelete: 'restrict', authorizedBy: 'parent' }),
-    ).toThrow(/needs onDelete: 'cascade'/)
+    ).toThrow(/needs onDelete: 'cascade' or 'setNull'/)
   })
 })
 
@@ -118,9 +118,27 @@ describe('A cleared link (#467)', () => {
     { Doc: { folder: Relation.one(Folder, { optional: true, onDelete: 'setNull' }) } },
   )
 
+  it('is let go by the row it is on, or by the row it points at where it says so', () => {
+    const Shelf = Entity.define('Shelf', Schema.Struct({ id: Schema.String }))
+    const Lent = Entity.relate(
+      { Shelf, Box: Entity.define('Box', Schema.Struct({ id: Schema.String })) },
+      {
+        Box: {
+          shelf: Relation.one(Shelf, {
+            optional: true,
+            onDelete: 'setNull',
+            authorizedBy: 'parent',
+          }),
+        },
+      },
+    )
+    expect(Entity.heldToItsOwn(Files.Doc.relations.folder)).toBe(true)
+    expect(Entity.heldToItsOwn(Lent.Box.relations.shelf)).toBe(false)
+  })
+
   it('is read from the Entity deleted, and is neither a cascade nor a restriction', () => {
     expect(Files.Doc.relations.folder.onDelete).toEqual(Option.some('setNull'))
-    expect(Files.Doc.relations.folder.authorizedBy).toEqual(Option.none())
+    expect(Files.Doc.relations.folder.authorizedBy).toEqual(Option.some('child'))
     expect(
       Entity.clearing(Folder).map(({ relation, owner }) => [owner.name, relation.key]),
     ).toEqual([['Doc', 'folder']])

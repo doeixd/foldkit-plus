@@ -58,7 +58,7 @@ const pgTables = {
 type Tables = typeof sqliteTables | typeof pgTables
 
 /** Folders and their docs; a doc's owner alone may unlink it, by its row's rule or its link's. */
-const domainOf = (by: 'row' | 'link') => {
+const domainOf = (by: 'row' | 'link' | 'filed', authorizedBy: 'child' | 'parent' = 'child') => {
   const FolderFields = Entity.define(
     'Folder',
     Schema.Struct({ id: Schema.String, ownerId: Schema.String }),
@@ -68,7 +68,11 @@ const domainOf = (by: 'row' | 'link') => {
       Folder: FolderFields,
       Doc: Entity.define('Doc', Schema.Struct({ id: Schema.String, ownerId: Schema.String })),
     },
-    { Doc: { folder: Relation.one(FolderFields, { optional: true, onDelete: 'setNull' }) } },
+    {
+      Doc: {
+        folder: Relation.one(FolderFields, { optional: true, onDelete: 'setNull', authorizedBy }),
+      },
+    },
   )
   const G = Guards.declare(
     'Files',
@@ -76,6 +80,7 @@ const domainOf = (by: 'row' | 'link') => {
     guard => ({
       ownsFolder: guard.row(Related.Folder, p => Expr.eq(Related.Folder.fields.ownerId, p.id)),
       ownsDoc: guard.row(Related.Doc, p => Expr.eq(Related.Doc.fields.ownerId, p.id)),
+      filed: guard.row(Related.Doc, () => Expr.isNotNull(Related.Doc.relations.folder)),
     }),
     { key: user => user.id, unguarded: 'allow' },
   )
@@ -84,9 +89,11 @@ const domainOf = (by: 'row' | 'link') => {
   const Doc = Related.Doc.pipe(
     Guards.attach(
       G,
-      by === 'row'
-        ? { row: { Update: ownerOnly } }
-        : { relations: { folder: { Unlink: ownerOnly } } },
+      {
+        row: { row: { Update: ownerOnly } },
+        link: { relations: { folder: { Unlink: ownerOnly } } },
+        filed: { row: { Update: [G.filed] } },
+      }[by],
     ),
     // `may` tells the page what each doc's rules allow, so it can refuse a delete where it is made.
     Guards.may,
@@ -112,6 +119,10 @@ const domainOf = (by: 'row' | 'link') => {
 }
 const ByRow = domainOf('row')
 const ByLink = domainOf('link')
+/** A doc may be changed while it is filed, and stays so. */
+const Filed = domainOf('filed')
+/** Whoever may delete a folder may unfile its docs, whatever their own rules say: a writer is given no Doc to judge. */
+const Lent = domainOf('row', 'parent')
 
 // Ada's f1 holds Bo's d2 beside her own d1; her f2 only her own d3.
 const SCHEMA = [
@@ -180,7 +191,7 @@ const sent = (backend: Backend, domain: typeof ByRow, id: string) => {
       RemoteServer.write(
         domain.DeleteFolder,
         GuardServer.writer(domain.Folder, domain.Policy, writer(Db.Folder, backend.writing), {
-          children: [domain.Doc],
+          children: domain === Lent ? [] : [domain.Doc],
         }),
       ),
     ],
@@ -213,6 +224,25 @@ describe.each(backends)('A guarded delete that clears links, on %s', (_, open) =
     },
   )
 
+  it('is refused whole by a rule only the doc it leaves breaks', async () => {
+    const backend = await open()
+    expect(await sent(backend, Filed, 'f2')).toMatchObject({
+      _tag: 'Failure',
+      failure: {
+        _tag: 'Forbidden',
+        message: 'It would clear the link of a Doc you may not change',
+      },
+    })
+    expect(await backend.rows('select id from folders order by id')).toEqual(['f1', 'f2'])
+    expect(await docs(backend)).toEqual(['d1:f1', 'd2:f1', 'd3:f2'])
+  })
+
+  it("clears another's link where the folder's own rule lets it go", async () => {
+    const backend = await open()
+    expect(await sent(backend, Lent, 'f1')).toMatchObject({ _tag: 'Success' })
+    expect(await docs(backend)).toEqual(['d1:null', 'd2:null', 'd3:f2'])
+  })
+
   it('clears the links its asker may change, with the folder', async () => {
     const backend = await open()
     expect(await sent(backend, ByRow, 'f2')).toMatchObject({ _tag: 'Success' })
@@ -225,8 +255,10 @@ describe('A guarded writer that would clear links', () => {
   it('is refused without the guarded Entity of the rows it clears', () => {
     const Db = ByRow.bindOn(sqliteTables)
     expect(() => GuardServer.writer(ByRow.Folder, ByRow.Policy, writer(Db.Folder))).toThrow(
-      /clears Doc\.folder under Doc's own Update rules; give Doc's guarded Entity as children/,
+      /clears Doc\.folder under Doc's own Update rules; give Doc's guarded Entity as children: \[Doc\], or let whoever may delete the Folder clear it \(authorizedBy: 'parent'/,
     )
+    const Lending = Lent.bindOn(sqliteTables)
+    expect(() => GuardServer.writer(Lent.Folder, Lent.Policy, writer(Lending.Folder))).not.toThrow()
   })
 
   it('is refused over a writer that does not clear', () => {
@@ -241,26 +273,28 @@ describe('A guarded writer that would clear links', () => {
 describe('The page over a guarded delete that clears links', () => {
   const Model = Schema.Struct({ remote: Remote.Model })
   const App = Surface.application({ Model, Message: defineMessageUnion({ ...Remote.messages }) })
-  const Data = Remote.make({
-    model: App.model.remote,
-    entities: [ByRow.Folder, ByRow.Doc],
-    mutations: [ByRow.DeleteFolder],
-  })
-  const clientOn = () => {
+  const remoteOf = (domain: typeof ByRow) =>
+    Remote.make({
+      model: App.model.remote,
+      entities: [domain.Folder, domain.Doc],
+      mutations: [domain.DeleteFolder],
+    })
+  const Data = remoteOf(ByRow)
+  const clientOn = (domain: typeof ByRow) => {
     const sqlite = new DatabaseSync(':memory:')
     for (const statement of SCHEMA) sqlite.exec(statement)
-    const Db = ByRow.bindOn(sqliteTables)
+    const Db = domain.bindOn(sqliteTables)
     const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
       // The filter supplies each row's `may`, which the page refuses a delete by.
       entities: [
-        source(Db.Folder, { filter: GuardServer.filter(ByRow.Folder, ByRow.Policy) }),
-        source(Db.Doc, { filter: GuardServer.filter(ByRow.Doc, ByRow.Policy) }),
+        source(Db.Folder, { filter: GuardServer.filter(domain.Folder, domain.Policy) }),
+        source(Db.Doc, { filter: GuardServer.filter(domain.Doc, domain.Policy) }),
       ],
       mutations: [
         RemoteServer.write(
-          ByRow.DeleteFolder,
-          GuardServer.writer(ByRow.Folder, ByRow.Policy, writer(Db.Folder), {
-            children: [ByRow.Doc],
+          domain.DeleteFolder,
+          GuardServer.writer(domain.Folder, domain.Policy, writer(Db.Folder), {
+            children: domain === Lent ? [] : [domain.Doc],
           }),
         ),
       ],
@@ -269,18 +303,18 @@ describe('The page over a guarded delete that clears links', () => {
       Layer.provide(databaseLayer(drizzle({ client: sqlite }))),
     )
   }
-  const lawOver = (id: string) =>
+  const lawOver = (id: string, domain: typeof ByRow = ByRow) =>
     Effect.runPromise(
-      Law.check(Data, {
+      Law.check(remoteOf(domain), {
         model: { remote: Remote.initial },
         holds: [
-          { entity: ByRow.Folder, ids: ['f1', 'f2'] },
-          { entity: ByRow.Doc, ids: ['d1', 'd2', 'd3'] },
+          { entity: domain.Folder, ids: ['f1', 'f2'] },
+          { entity: domain.Doc, ids: ['d1', 'd2', 'd3'] },
         ],
-        mutation: ByRow.DeleteFolder,
+        mutation: domain.DeleteFolder,
         input: { id },
         now: 1,
-      }).pipe(Effect.provide(clientOn())),
+      }).pipe(Effect.provide(clientOn(domain))),
     )
 
   it("refuses, holding Bo's doc and what it allows, as the server refuses it", async () => {
@@ -293,6 +327,12 @@ describe('The page over a guarded delete that clears links', () => {
     const report = await lawOver('f2')
     expect(report.disagreed).toEqual([])
     expect(report.agreed).toEqual(expect.arrayContaining(['Folder:f2', 'Doc:d3']))
+  })
+
+  it("clears Bo's doc too where the folder's own rule lets it go", async () => {
+    const report = await lawOver('f1', Lent)
+    expect(report.disagreed).toEqual([])
+    expect(report.agreed).toEqual(expect.arrayContaining(['Folder:f1', 'Doc:d1', 'Doc:d2']))
   })
 
   it("refuses where it is made, in the server's words", async () => {

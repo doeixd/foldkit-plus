@@ -595,6 +595,18 @@ export interface CascadeRequirement {
   readonly requires: WriteRequirement
 }
 
+/**
+ * What each row of `entity` whose link a delete clears must hold (#467), as an
+ * update that unlinks it must: `before` over the rows as they are when the
+ * delete is judged, `after` over those it leaves. A writer with `clears`
+ * refuses the whole delete as `Forbidden` when any such row does not, and
+ * changes nothing. Only links whose `authorizedBy` is `child` are held to it.
+ */
+export interface ClearRequirement {
+  readonly entity: string
+  readonly requires: UpdateRequirement
+}
+
 /** A row a delete removed with the row it was asked to delete (`onDelete: 'cascade'`). */
 export interface CascadedRow {
   readonly entity: string
@@ -767,7 +779,8 @@ export interface EntityWriter<P, R = never> {
    * of every row pointing at it through a relation declared `onDelete:
    * 'setNull'` (`Entity.clearing`), answers the rows the principal may see as
    * `cleared`, and holds them to the `clearing` requirements it is given,
-   * refusing the whole delete where one fails. `RemoteServer.write` refuses a
+   * before the clear and over the rows the delete leaves, refusing the whole
+   * delete, with nothing changed, where one fails. `RemoteServer.write` refuses a
    * delete of an Entity something clears through a writer without it.
    */
   readonly clears?: true
@@ -935,9 +948,10 @@ export interface EntityWriter<P, R = never> {
     readonly cascading?: ReadonlyArray<CascadeRequirement> | undefined
     /**
      * What each row whose link the delete clears must hold, by Entity: its
-     * `Update` rules over the link. Only a writer with `clears` is given them.
+     * `Update` rules over the link, before the delete and after it. Only a writer
+     * with `clears` is given them.
      */
-    readonly clearing?: ReadonlyArray<CascadeRequirement> | undefined
+    readonly clearing?: ReadonlyArray<ClearRequirement> | undefined
     readonly principal: P
   }) => Effect.Effect<
     DeleteOutcome,

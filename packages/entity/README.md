@@ -241,16 +241,19 @@ is deleted.
   row stays and points nowhere when the row it points at is deleted: a doc
   whose folder went. Only a link that may point nowhere can say it, and the
   types refuse it without `optional: true`. `Entity.clearing(Folder)` lists
-  those relations; clearing a link is an update of the row, so each is held
-  to its own `Update` rules, as unlinking it in an update would be.
-- Who may let a cascade take a row is said beside it. By default each row it
-  takes is held to its own `Delete` rule, for whoever deletes the row it
-  points at: a delete that would take a row they may not delete is refused
-  whole (Guard judges it, the writer holds it). `Relation.one(Post, {
+  those relations.
+- Who may let a delete change another row is said beside it. By default the
+  other row's own rules decide, for whoever deletes: a row a cascade takes is
+  held to its `Delete` rule, and a row whose link is cleared to its `Update`
+  rule, since clearing a link is an update of it. A delete that would change a
+  row they may not is refused whole (Guard judges it, the writer holds it). `Relation.one(Post, {
   onDelete: 'cascade', authorizedBy: 'parent' })` says whoever may delete the
   post may take these rows with it, whoever wrote them: a post's author
-  removing everyone's likes of it. `authorizedBy` is said only beside
-  `onDelete: 'cascade'`, and reads back as the relation's `authorizedBy`.
+  removing everyone's likes of it. `{ optional: true, onDelete: 'setNull',
+  authorizedBy: 'parent' }` says the same of a link: whoever may delete the
+  folder may leave its docs in none. `authorizedBy` is said only beside
+  `cascade` and `setNull`, and reads back as the relation's `authorizedBy`.
+  `Entity.heldToItsOwn(relation)` is whether the row's own rules decide.
 - A cascade may not reach an Entity whose rows are themselves pointed at
   through a `setNull` or `restrict` relation: `RemoteServer.write` refuses
   such a delete where the server is defined.

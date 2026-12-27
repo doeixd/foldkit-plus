@@ -217,6 +217,8 @@ export interface PointerEdge {
   readonly relation: string
   readonly owner: AnyEntityBinding
   readonly column: AnyColumn
+  /** Whose rule lets a delete clear the link: the row's own, or the row's it points at. None where it restricts. */
+  readonly authorizedBy: Option.Option<AuthorizedBy>
 }
 
 /** One relation a delete cascades through: the pointing binding, and the column its link is on. */

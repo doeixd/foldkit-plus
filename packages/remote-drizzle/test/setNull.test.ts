@@ -16,20 +16,30 @@ import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Layer, Option, Schema } from 'effect'
-import { Collation, Entity, Expr, Order, Query as Body, Relation, Write } from 'foldkit-entity'
+import {
+  Collation,
+  Entity,
+  Expr,
+  Order,
+  Query as Body,
+  Relation,
+  Write,
+  type AnyQuery,
+} from 'foldkit-entity'
 import { defineMessageUnion } from 'foldkit/message'
 import { Mutation, Query, Remote } from 'foldkit-remote'
 import { Law } from 'foldkit-remote/testing'
 import { Surface } from 'foldkit-surface'
-import { RemoteServer, RowRequirement, type CascadeRequirement } from 'foldkit-remote-server'
+import { RemoteServer, RowRequirement, type ClearRequirement } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, source, writer, type DrizzleDatabase } from '../src/index.js'
+import { liteD1 } from './support/liteD1.js'
 
 postgres()
 
 /** The domain, made afresh for each use: an invariant added to one's Doc is every one of its Docs'. */
-const files = () => {
+const files = (authorizedBy: 'child' | 'parent' = 'child') => {
   const UserFields = Entity.define('User', Schema.Struct({ id: Schema.String }))
   const FolderFields = Entity.define('Folder', Schema.Struct({ id: Schema.String }))
   const DocFields = Entity.define('Doc', Schema.Struct({ id: Schema.String }))
@@ -37,7 +47,7 @@ const files = () => {
     { User: UserFields, Folder: FolderFields, Doc: DocFields },
     {
       Doc: {
-        folder: Relation.one(FolderFields, { optional: true, onDelete: 'setNull' }),
+        folder: Relation.one(FolderFields, { optional: true, onDelete: 'setNull', authorizedBy }),
         owner: Relation.one(UserFields, { optional: true }),
       },
     },
@@ -53,6 +63,8 @@ const filed = Entity.invariant<typeof Doc>(
   { message: "Bo's docs stay in a folder" },
 )
 const Filed = files()
+/** Whoever may delete a folder may unfile its docs. */
+const Lent = files('parent')
 Filed.Doc.pipe(filed)
 
 const sqliteTables = {
@@ -107,6 +119,7 @@ interface Backend {
   readonly Db: ReturnType<typeof bindOn>
   readonly Own: ReturnType<typeof bindOn>
   readonly Filed: ReturnType<typeof bindOn>
+  readonly Lent: ReturnType<typeof bindOn>
 }
 
 let pglite: PGlite
@@ -142,6 +155,7 @@ const backends: ReadonlyArray<readonly [string, () => Promise<Backend>]> = [
         Db: bindOn(sqliteTables),
         Own: bindOn(sqliteTables, true),
         Filed: bindOn(sqliteTables, false, Filed),
+        Lent: bindOn(sqliteTables, false, Lent),
       }
     },
   ],
@@ -157,6 +171,7 @@ const backends: ReadonlyArray<readonly [string, () => Promise<Backend>]> = [
         Db: bindOn(pgTables),
         Own: bindOn(pgTables, true),
         Filed: bindOn(pgTables, false, Filed),
+        Lent: bindOn(pgTables, false, Lent),
       }
     },
   ],
@@ -176,22 +191,33 @@ const backends: ReadonlyArray<readonly [string, () => Promise<Backend>]> = [
         Db: bindOn(sqliteTables),
         Own: bindOn(sqliteTables, true),
         Filed: bindOn(sqliteTables, false, Filed),
+        Lent: bindOn(sqliteTables, false, Lent),
       }
     },
   ],
 ]
 
-/** A Doc's Update rule as a guard hands it to the writer: only its owner's. */
-const ownerOnly = (viewer: string, reason?: string): CascadeRequirement => ({
-  entity: 'Doc',
-  requires: {
+const Docs = Body.from(Doc)
+const Owned = Docs.pipe(Body.where(Expr.eq(Doc.relations.owner, Expr.viewer(User))))
+const InAFolder = Docs.pipe(Body.where(Expr.isNotNull(Doc.relations.folder)))
+const holding = (query: AnyQuery, viewer: string, reason?: string) =>
+  Option.some({
     holds: RowRequirement.Body({
-      query: Body.from(Doc).pipe(Body.where(Expr.eq(Doc.relations.owner, Expr.viewer(User)))),
+      query,
       input: {},
       context: { viewer: Option.some({ entity: 'User', id: viewer }), now: Option.none() },
     }),
     reason: Option.fromUndefinedOr(reason),
-  },
+  })
+/** A Doc's rule as a guard hands it to the writer, asked before the clear: only its owner's. */
+const ownerOnly = (viewer: string, reason?: string): ClearRequirement => ({
+  entity: 'Doc',
+  requires: { before: holding(Owned, viewer, reason), after: Option.none() },
+})
+/** What each doc the clear leaves must hold. */
+const leaving = (query: AnyQuery, reason?: string): ClearRequirement => ({
+  entity: 'Doc',
+  requires: { before: Option.none(), after: holding(query, 'ada', reason) },
 })
 
 describe.each(backends)('A cleared link, on %s', (_, open) => {
@@ -199,7 +225,7 @@ describe.each(backends)('A cleared link, on %s', (_, open) => {
     backend: Backend,
     id: string,
     options: {
-      readonly clearing?: ReadonlyArray<CascadeRequirement>
+      readonly clearing?: ReadonlyArray<ClearRequirement>
       readonly principal?: string
       readonly Db?: Backend['Db']
     } = {},
@@ -290,6 +316,52 @@ describe.each(backends)('A cleared link, on %s', (_, open) => {
     expect(await docs(backend)).toEqual(['d1:f1', 'd2:f1', 'd3:f1', 'd4:f3', 'd5:f3', 'd9:null'])
   })
 
+  it('is undone and refused where a doc it leaves does not hold its rule', async () => {
+    const backend = await open()
+    // d9 is Ada's and filed: it is unfiled only by this delete.
+    const answer = await deleting(backend, 'f2', {
+      clearing: [leaving(InAFolder, 'A doc stays in a folder.')],
+    })
+    expect(answer).toMatchObject({
+      _tag: 'Failure',
+      failure: {
+        _tag: 'Forbidden',
+        message: 'It would clear the link of a Doc you may not change: A doc stays in a folder.',
+      },
+    })
+    await unchanged(backend)
+  })
+
+  it('asks a rule of the doc as it was only where it is asked before', async () => {
+    const backend = await open()
+    const answer = await deleting(backend, 'f2', {
+      clearing: [
+        {
+          entity: 'Doc',
+          requires: { before: holding(InAFolder, 'ada'), after: holding(Owned, 'ada') },
+        },
+      ],
+    })
+    expect(answer).toMatchObject({ _tag: 'Success', success: { _tag: 'Deleted' } })
+    expect(await docs(backend)).toEqual(['d1:f1', 'd2:f1', 'd3:f1', 'd4:f3', 'd5:f3', 'd9:null'])
+  })
+
+  it('counts a rule unknown for a doc it leaves as refused', async () => {
+    const backend = await open()
+    const answer = await deleting(backend, 'f3', { clearing: [leaving(Owned)] })
+    expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
+    await unchanged(backend)
+  })
+
+  it('asks no rule of a doc whose link its folder lets go', async () => {
+    const backend = await open()
+    // A guard asks none of such a link; one handed over all the same is a mistake, told as one.
+    const asked = await deleting(backend, 'f1', { Db: backend.Lent, clearing: [ownerOnly('ada')] })
+    expect(asked).toMatchObject({ _tag: 'Failure', failure: { _tag: 'RemoteServerError' } })
+    await unchanged(backend)
+    expect(await deleting(backend, 'f1', { Db: backend.Lent })).toMatchObject({ _tag: 'Success' })
+  })
+
   it('is refused as referenced where a clear would break a doc invariant', async () => {
     const backend = await open()
     // f1 holds Bo's d2, which may not be left unfiled.
@@ -326,6 +398,61 @@ describe.each(backends)('A cleared link, on %s', (_, open) => {
     })
     expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'RemoteServerError' } })
     await unchanged(backend)
+  })
+})
+
+describe('A doc linked or unlinked on D1 while the delete is judged', () => {
+  /** A delete of Ada's f2, with `meanwhile` run between its read and each batch. */
+  const raced = async (meanwhile: (sqlite: DatabaseSync, attempt: number) => void) => {
+    const sqlite = new DatabaseSync(':memory:')
+    for (const statement of SCHEMA) sqlite.exec(statement)
+    const d1 = liteD1(sqlite)
+    let attempts = 0
+    const database = drizzleD1({
+      ...d1,
+      batch: async (statements: ReadonlyArray<object>) => {
+        meanwhile(sqlite, ++attempts)
+        return d1.batch(statements)
+      },
+    })
+    const answer = await Effect.runPromise(
+      writer(bindOn(sqliteTables).Folder)
+        .delete({
+          id: 'f2',
+          expect: Option.none(),
+          when: Option.none(),
+          clearing: [leaving(Owned)],
+          principal: 'ada',
+        })
+        .pipe(Effect.result, Effect.provide(databaseLayer(database))),
+    )
+    const folders = joined(sqlite.prepare("select id from folders where id = 'f2'").all())
+    return { answer, folders, attempts }
+  }
+
+  it('holds a doc linked meanwhile to its rule', async () => {
+    const { answer, folders, attempts } = await raced((sqlite, attempt) => {
+      if (attempt === 1) sqlite.exec("insert into docs values ('d10', 'f2', 'bo')")
+    })
+    expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
+    expect(folders).toEqual(['f2'])
+    expect(attempts).toBe(2)
+  })
+
+  it('names no doc unlinked meanwhile, nor asks its rule', async () => {
+    const { answer, folders } = await raced(sqlite =>
+      sqlite.exec("update docs set folder_id = null, owner_id = 'bo' where id = 'd9'"),
+    )
+    expect(answer).toMatchObject({ _tag: 'Success', success: { _tag: 'Deleted', cleared: [] } })
+    expect(folders).toEqual([])
+  })
+
+  it('changes nothing where the docs never keep still', async () => {
+    const { answer, folders } = await raced((sqlite, attempt) =>
+      sqlite.exec(`insert into docs values ('n${attempt}', 'f2', 'ada')`),
+    )
+    expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'RemoteServerError' } })
+    expect(folders).toEqual(['f2'])
   })
 })
 

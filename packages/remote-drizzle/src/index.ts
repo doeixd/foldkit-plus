@@ -73,6 +73,7 @@ import {
   exprContext,
   type CascadedRow,
   type CascadeRequirement,
+  type ClearRequirement,
   type EntityRecord,
   type EntityWriter,
   type LiveHub,
@@ -1464,18 +1465,45 @@ interface CascadeRefusal {
   readonly would: string
 }
 
+/** What fails a D1 batch with `mark` in its message, where it is evaluated. */
+const failsAs = (mark: string) => sql`json_extract('{}', ${sql.raw(`'${mark}'`)})`
 /**
  * What a D1 batch fails with to be undone: it runs its statements to the end
  * unless one fails, so a delete that missed evaluates a JSON path SQLite
  * refuses, whose error holds the path.
  */
 const MISSED = 'foldkit_remote_delete_missed'
-const undone = sql`json_extract('{}', ${sql.raw(`'${MISSED}'`)})`
+const undone = failsAs(MISSED)
 /** As `MISSED`, of an update that left a row not holding what it must after. */
 const UNHELD = 'foldkit_remote_update_unheld'
-const undoneAfter = sql`json_extract('{}', ${sql.raw(`'${UNHELD}'`)})`
+const undoneAfter = failsAs(UNHELD)
 /** Thrown in a transaction to undo such an update: known by identity, so no message is taken for it. */
 const unheld = Symbol('update.unheld')
+
+/** As `MISSED`, of a delete whose rows to unlink are others than those read before it. */
+const MOVED = 'foldkit_remote_clear_moved'
+/** As `UNHELD`, of the rows of one Entity a delete unlinked: the last mark ends the number. */
+const unlinkedAs = (at: number) => `foldkit_remote_clear_unheld_${at}_`
+
+/**
+ * What the rows of one Entity must hold once a delete has cleared their links
+ * through `edges`, and how the delete is refused where one does not.
+ */
+interface Unlinking {
+  readonly step: AnyEntityBinding
+  readonly edges: ReadonlyArray<PointerEdge>
+  readonly holds: SQL
+  readonly refusal: RemoteForbidden
+}
+
+/** A delete refused for the rows it would change, named by their Entity alone. */
+const wouldRefuse = (would: string, reason: Option.Option<string>): RemoteForbidden =>
+  RemoteServer.forbid(
+    Option.match(reason, {
+      onNone: () => `It would ${would}`,
+      onSome: said => `It would ${would}: ${said}`,
+    }),
+  )
 
 /** What an update's row must hold once written, and how a write that left one not holding it is refused. */
 interface Leaving {
@@ -2256,13 +2284,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
    * each link cleared, the rest removed, leaves first, and the row itself. A
    * delete that missed is undone whole. So is one whose statements report
    * other rows than those read before it was judged (one linked meanwhile, or
-   * one a trigger kept): what is answered as gone or cleared is what went.
+   * one a trigger kept): what is answered as gone or cleared is what went. Last,
+   * each row unlinked is held to `unlinking` over the rows the delete left, and one
+   * that does not hold it undoes the delete, answered by its refusal.
    */
   const withCascade = (
     plan: Option.Option<CascadePlan>,
     id: string,
     where: SQL | undefined,
     refusing: ReadonlyArray<CascadeRefusal>,
+    unlinking: ReadonlyArray<Unlinking>,
     principal: P,
   ): Effect.Effect<
     {
@@ -2270,7 +2301,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       readonly cascaded: ReadonlyArray<CascadedRow>
       readonly cleared: ReadonlyArray<EntityRef>
     },
-    RemoteServerError,
+    RemoteServerError | RemoteForbidden,
     DrizzleDatabase
   > =>
     Effect.gen(function* () {
@@ -2288,10 +2319,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         (visible === undefined ? sql`1` : sql`case when ${visible} then 1 else 0 end`).as('seen')
       const rootWhere = and(where, ...refusing.map(({ refused }) => sql`not exists (${refused})`))
       // One row, whether the delete lands. On D1 a miss fails the batch, which undoes it.
-      const judging = (db: CascadeTx, holds: SQL) =>
+      const judging = (db: CascadeTx, holds: SQL, fails = undone) =>
         db
           .select({
-            holds: sql`case when ${holds} then 1 else ${isD1(database) ? undone : sql`0`} end`.as(
+            holds: sql`case when ${holds} then 1 else ${isD1(database) ? fails : sql`0`} end`.as(
               'holds',
             ),
           })
@@ -2346,11 +2377,32 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       ]
       const failed = 'Database write failed'
       const judgedAt = seen.length + clearing.length
+      type Rows = ReadonlyArray<Record<string, unknown>>
+      /** The ids of the rows `unlinking` is asked of, of those read for each edge that clears. */
+      const unlinkedBy = ({ edges }: Unlinking, read: ReadonlyArray<Rows>) => [
+        ...new Set(
+          clearing.flatMap(({ edge }, at) =>
+            edges.includes(edge) ? (read[at] ?? []).map(row => row['id']) : [],
+          ),
+        ),
+      ]
+      /** Whether each row of `ids` holds what it must now that its link is cleared. */
+      const unlinked = (
+        db: CascadeTx,
+        { step, holds }: Unlinking,
+        ids: ReadonlyArray<unknown>,
+        at = 0,
+      ) =>
+        judging(
+          db,
+          sql`not exists (select 1 from ${step.table} where ${among(idColumn(step), ids)} and (${holds}) is not true)`,
+          failsAs(unlinkedAs(at)),
+        )
       /**
        * A D1 batch, each write followed by a statement that fails it where a row it was to
        * change is still as it was: once the batch has run it cannot be undone.
        */
-      const batched = (db: CascadeTx) => {
+      const batched = (db: CascadeTx, read: ReadonlyArray<Rows>) => {
         const left = [
           ...clearing.map(({ edge }) => [edge.owner, clearedBy([edge], id)] as const),
           ...steps.map(
@@ -2358,20 +2410,40 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ),
           [binding, eq(idColumn(binding), id)] as const,
         ]
-        return statements(db).flatMap((statement, at) => {
-          const write = left[at - judgedAt - 1]
-          if (write === undefined) return [{ statement, answers: true }]
-          const [{ table }, still] = write
-          return [
-            { statement, answers: true },
-            {
-              statement: judging(db, sql`not exists (select 1 from ${table} where ${still})`),
-              answers: false,
-            },
-          ]
-        })
+        const asked = (statement: unknown) => ({ statement, answers: false })
+        const counted = ({ edge }: (typeof clearing)[number], ids: ReadonlyArray<unknown>) =>
+          sql`(select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)}) = ${ids.length} and (select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)} and ${among(idColumn(edge.owner), ids)}) = ${ids.length}`
+        return [
+          // Nothing tells a row unlinked in this batch from one that pointed nowhere, so they
+          // are named by a read before it, which must still be all of them.
+          ...clearing.flatMap((each, at) =>
+            unlinking.some(({ edges }) => edges.includes(each.edge))
+              ? [
+                  asked(
+                    judging(
+                      db,
+                      counted(
+                        each,
+                        (read[at] ?? []).map(row => row['id']),
+                      ),
+                      failsAs(MOVED),
+                    ),
+                  ),
+                ]
+              : [],
+          ),
+          ...statements(db).flatMap((statement, at) => {
+            const write = left[at - judgedAt - 1]
+            if (write === undefined) return [{ statement, answers: true }]
+            const [{ table }, still] = write
+            return [
+              { statement, answers: true },
+              asked(judging(db, sql`not exists (select 1 from ${table} where ${still})`)),
+            ]
+          }),
+          ...unlinking.map((each, at) => asked(unlinked(db, each, unlinkedBy(each, read), at))),
+        ]
       }
-      type Rows = ReadonlyArray<Record<string, unknown>>
       const holds = (rows: Rows | undefined) => Number(rows?.[0]?.['holds']) === 1
       /** Each write's rows, beside those read of it before it was judged. */
       const written = (results: ReadonlyArray<Rows>) => {
@@ -2400,17 +2472,46 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               Array.isArray(result.rows)
             ? result.rows.length
             : 0
-      const results: ReadonlyArray<Rows> | undefined = isD1(database)
-        ? yield* runStatement(() => {
-            const asked = batched(database)
+      /** The one of `unlinking` a delete was undone for: thrown in its transaction as itself. */
+      const unheldBy = (error: unknown) => unlinking.find(each => each === error)
+      /** One batch, over the rows `read` before it: `moved` where those to unlink are others by now. */
+      const inBatch = Effect.fnUntraced(function* () {
+        for (let attempt = 0; attempt <= RETRIES; attempt++) {
+          const read: Array<Rows> = []
+          if (unlinking.length > 0)
+            for (const { edge } of clearing)
+              read.push(
+                yield* runStatement(
+                  () =>
+                    database
+                      .select({ id: idColumn(edge.owner) })
+                      .from(edge.owner.table)
+                      .where(clearedBy([edge], id)),
+                  failed,
+                ),
+              )
+          const done = yield* runStatement(() => {
+            const asked = batched(database, read)
             return Promise.resolve(database.batch(asked.map(each => each.statement))).then(
-              results => results.filter((_, at) => asked[at]!.answers),
+              (results): ReadonlyArray<Rows> | Unlinking | 'moved' | undefined =>
+                results.filter((_, at) => asked[at]!.answers),
               error => {
                 if (isMissed(error)) return undefined
+                if (failedOn(MOVED, error)) return 'moved' as const
+                const unheld = unlinking.find((_, at) => failedOn(unlinkedAs(at), error))
+                if (unheld !== undefined) return unheld
                 throw error
               },
             )
           }, failed)
+          if (done !== 'moved') return done
+        }
+        return yield* new RemoteServerError({
+          message: `${binding.name} ${id}: the rows pointing at it kept changing while its delete was judged`,
+        })
+      })
+      const results: ReadonlyArray<Rows> | Unlinking | undefined = isD1(database)
+        ? yield* inBatch()
         : database.resultKind === 'sync'
           ? // A synchronous driver's transaction commits as its body returns: no await in it.
             // Throw `rolledBack` where the delete missed, which undoes what it wrote.
@@ -2425,10 +2526,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                         return rows
                       })
                       if (!landed(done)) throw rolledBack
+                      for (const each of unlinking)
+                        if (!holds(unlinked(tx, each, unlinkedBy(each, written(done).shown)).all()))
+                          throw each
                       return done
                     })
                   } catch (error) {
-                    if (error === rolledBack) return undefined
+                    const unheld = unheldBy(error)
+                    if (error === rolledBack || unheld !== undefined) return unheld
                     throw error
                   }
                 }),
@@ -2485,15 +2590,20 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                     }
                     // Under READ COMMITTED a row linked since the rows were read is one nothing judged.
                     if (!landed(done)) throw rolledBack
+                    for (const each of unlinking)
+                      if (!holds(await unlinked(tx, each, unlinkedBy(each, written(done).shown))))
+                        throw each
                     return done
                   })
                   .catch(error => {
-                    if (error === rolledBack) return undefined
+                    const unheld = unheldBy(error)
+                    if (error === rolledBack || unheld !== undefined) return unheld
                     throw error
                   }),
               failed,
             )
       if (results === undefined) return { deleted: false, cascaded: [], cleared: [] }
+      if ('refusal' in results) return yield* results.refusal
       // Held by each statement of D1's batch, which is committed by now: no refusal, a fault of ours.
       if (!landed(results))
         return yield* new RemoteServerError({
@@ -2817,30 +2927,54 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     )
 
   /**
-   * Each Entity's rows whose link a delete would clear that do not hold its
-   * requirement (their `Update` rules over the link), as a select of their
-   * ids; a rule unknown for a row refuses it, as a cascade's does. A
-   * requirement for an Entity the delete clears nothing of is refused.
+   * Of each Entity's rows whose link a delete would clear under their own rule
+   * (`authorizedBy: 'child'`): those that do not hold its requirement before the
+   * delete, as a select of their ids, and what they must hold after it. A rule
+   * unknown for a row refuses it, as a cascade's does. A requirement for an Entity
+   * the delete clears no such link of is refused.
    */
-  const clearRefusals = (
+  const heldClears = (
     id: string,
-    clearing: ReadonlyArray<CascadeRequirement>,
-  ): Effect.Effect<ReadonlyArray<CascadeRefusal>, RemoteServerError> =>
+    clearing: ReadonlyArray<ClearRequirement>,
+  ): Effect.Effect<
+    ReadonlyArray<{
+      readonly before: Option.Option<CascadeRefusal>
+      readonly after: Option.Option<Unlinking>
+    }>,
+    RemoteServerError
+  > =>
     Effect.forEach(clearing, ({ entity, requires }) =>
       Effect.gen(function* () {
-        const edges = clears.filter(edge => edge.entity === entity)
+        const edges = clears.filter(
+          edge => edge.entity === entity && DomainEntity.heldToItsOwn(edge),
+        )
         if (!Arr.isReadonlyArrayNonEmpty(edges))
           return yield* new RemoteServerError({
-            message: `${binding.name}'s writer was asked to hold ${entity}'s rows to their Update rules, but a delete of ${binding.name} clears no link of theirs`,
+            message: `${binding.name}'s writer was asked to hold ${entity}'s rows to their Update rules, but a delete of ${binding.name} clears no link of theirs under them`,
           })
         const step = edges[0].owner
-        const rule = and(...(yield* requiredOf(requires, step))) ?? sql`true`
+        const would = `clear the link of a ${entity} you may not change`
+        const ruleOf = (half: Option.Option<WriteRequirement>) =>
+          Effect.map(
+            requiredOf(Option.getOrUndefined(half), step),
+            rule => and(...rule) ?? sql`true`,
+          )
+        const asIs = yield* ruleOf(requires.before)
+        const asLeft = yield* ruleOf(requires.after)
         return {
-          entity,
-          step,
-          reason: requires.reason,
-          refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${rule}) is not true`,
-          would: `clear the link of a ${entity} you may not change`,
+          before: Option.map(requires.before, ({ reason }) => ({
+            entity,
+            step,
+            reason,
+            refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${asIs}) is not true`,
+            would,
+          })),
+          after: Option.map(requires.after, ({ reason }) => ({
+            step,
+            edges,
+            holds: asLeft,
+            refusal: wouldRefuse(would, reason),
+          })),
         }
       }),
     )
@@ -3816,10 +3950,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ...restricted.map(({ exists }) => sql`not ${exists}`),
           ...breaking.map(({ refused }) => sql`not exists (${refused})`),
         )
+        const held = yield* heldClears(id, clearing)
         const refusing = [
           ...(yield* cascadeRefusals(plan, id, cascading)),
-          ...(yield* clearRefusals(id, clearing)),
+          ...Arr.getSomes(held.map(({ before }) => before)),
         ]
+        const unlinking = Arr.getSomes(held.map(({ after }) => after))
         // One statement unless the delete takes rows with it or clears links to it.
         const removal =
           Option.isNone(plan) && clears.length === 0
@@ -3853,7 +3989,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   )
                   return { deleted: rows.length > 0, cascaded: [], cleared: [] }
                 })
-            : yield* withCascade(plan, id, where, refusing, principal)
+            : yield* withCascade(plan, id, where, refusing, unlinking, principal)
         if (removal.deleted)
           return DeleteOutcome.Deleted({ cascaded: removal.cascaded, cleared: removal.cleared })
         // The delete missed: gone is gone (a retry of this delete, or another's), once the
@@ -3887,13 +4023,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             { id: idColumn(step) },
             { where: sql`${idColumn(step)} in (${refused})` },
           )
-          if (found.length > 0)
-            return yield* RemoteServer.forbid(
-              Option.match(reason, {
-                onNone: () => `It would ${would}`,
-                onSome: said => `It would ${would}: ${said}`,
-              }),
-            )
+          if (found.length > 0) return yield* wouldRefuse(would, reason)
         }
         if (Option.isSome(expect) && !sameStored(row['revision'], expect.value.revision))
           return DeleteOutcome.Moved()

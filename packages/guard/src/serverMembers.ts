@@ -45,6 +45,7 @@ import {
   type ServerDefinition,
   type StoreRequirement,
   type CascadeRequirement,
+  type ClearRequirement,
   type UpdateRequirement,
   type WriteRequirement,
   type WriteWhen,
@@ -503,7 +504,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
   const unused = (options.children ?? []).filter(child => !used.has(child.identity.token))
   if (unused.length > 0)
     throw new Error(
-      `[foldkit-guard] GuardServer.writer: a delete of ${entity.name} takes no ${unused.map(child => child.name).join(', ')} rows under their own Delete rule, and clears no link of theirs, so children has nothing to judge them by`,
+      `[foldkit-guard] GuardServer.writer: a delete of ${entity.name} takes no ${unused.map(child => child.name).join(', ')} rows under their own Delete rule, and clears no link of theirs under their own Update rules, so children has nothing to judge them by`,
     )
   /**
    * The row rule over `values` as far as one row decides it: refused where it
@@ -959,15 +960,23 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     const unlinks = yield* Effect.forEach(relations, relation =>
       policy.linkable(child, principal, relation, 'Unlink'),
     )
-    const rules = [row, ...unlinks.flatMap(Option.toArray)]
-    const each = rules.map(rule => required(rule.condition, rule.deny, principal))
+    const all = (rules: ReadonlyArray<typeof row>): Option.Option<WriteRequirement> => {
+      // A rule that lets anybody asks nothing of the row, and so no statement.
+      const each = rules
+        .filter(rule => !Option.contains(Condition.decided(rule.condition), true))
+        .map(rule => required(rule.condition, rule.deny, principal))
+      return each.length === 0
+        ? Option.none()
+        : Option.some({
+            holds: RowRequirement.All({ of: each.map(({ holds }) => holds) }),
+            reason: Option.firstSomeOf(each.map(({ reason }) => reason)),
+          })
+    }
+    // As of an update: unlinking is judged of the row as it is, its Update rule of both.
     return {
       entity: child.name,
-      requires: {
-        holds: RowRequirement.All({ of: each.map(({ holds }) => holds) }),
-        reason: Option.firstSomeOf(each.map(({ reason }) => reason)),
-      },
-    } satisfies CascadeRequirement
+      requires: { before: all([row, ...unlinks.flatMap(Option.toArray)]), after: all([row]) },
+    } satisfies ClearRequirement
   })
   const deleteAttempt = Effect.fnUntraced(function* (context: DeleteContext) {
     const row = yield* policy.writable(entity, context.principal, 'Delete')
@@ -1649,7 +1658,7 @@ const cascadeJudges = (
   for (let next = queue.shift(); next !== undefined; next = queue.shift())
     for (const { relation, owner } of Entity.cascading(next)) {
       const token = owner.identity.token
-      const own = Option.getOrElse(relation.authorizedBy, () => 'child' as const) === 'child'
+      const own = Entity.heldToItsOwn(relation)
       if (own && !judged.has(token)) {
         const guarded = given.get(token)
         if (guarded === undefined)
@@ -1680,11 +1689,13 @@ const clearJudges = (
   given.set(root.identity.token, root)
   const judged = new Map<symbol, { child: AnyEntity; relations: Array<string> }>()
   for (const { relation, owner } of Entity.clearing(root)) {
+    // Its parent's Delete rule lets the link go.
+    if (!Entity.heldToItsOwn(relation)) continue
     const token = owner.identity.token
     const guarded = given.get(token)
     if (guarded === undefined)
       throw new Error(
-        `[foldkit-guard] GuardServer.writer: a delete of ${root.name} clears ${owner.name}.${relation.key} under ${owner.name}'s own Update rules; give ${owner.name}'s guarded Entity as children: [${owner.name}]`,
+        `[foldkit-guard] GuardServer.writer: a delete of ${root.name} clears ${owner.name}.${relation.key} under ${owner.name}'s own Update rules; give ${owner.name}'s guarded Entity as children: [${owner.name}], or let whoever may delete the ${root.name} clear it (authorizedBy: 'parent' beside its onDelete)`,
       )
     const known = judged.get(token) ?? { child: guarded, relations: [] }
     known.relations.push(relation.key)

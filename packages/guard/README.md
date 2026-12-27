@@ -434,9 +434,10 @@ RemoteServer.write(EditTodo, GuardServer.writer(Todo, Policy, writer(Db.Todo)))
   the writer's visibility in `deleted`.
 - **Cascades and link clearing:** for `onDelete: 'cascade'` and `onDelete: 'setNull'`
   relations, pass `{ children: [Like] }` to `GuardServer.writer`. Cascades check
-  every child's `Delete` rule (unless `authorizedBy: 'parent'`) and `setNull`
-  checks each child's `Update` and `Unlink` rules in the same statement/batch,
-  refusing the whole delete on any failure without leaking child IDs.
+  every child's `Delete` rule and `setNull` each child's `Update` and `Unlink`
+  rules in the same transaction or batch, refusing the whole delete on any
+  failure without leaking child IDs. A relation that says `authorizedBy:
+  'parent'` asks its child nothing: leave that child out of `children`.
 
 ### A revision closes the gap between the check and the write
 
@@ -534,8 +535,11 @@ at startup).
 - A new link to a row that is not there is answered `Forbidden` too, as one to
   a row out of reach is. A broken invariant, an unmet `when` and a taken value
   are told first, since the update then wrote nothing to judge.
-- A delete that clears a child's link (`onDelete: 'setNull'`) asks the child's
-  `Update` rule before the clear only, not after it.
+- A delete that clears a child's link (`onDelete: 'setNull'`) is an update of the
+  child, so the child's `Update` rule holds before the clear and after it. A rule
+  that asks something of the parent ("may edit the folder this doc is in")
+  refuses the clear: the doc is in no folder afterwards. Where whoever may delete
+  the folder should decide, say `authorizedBy: 'parent'` beside the `onDelete`.
 - Your database must run the writers of the rows under one parent one at a time.
   SQLite and D1 do. On Postgres pass `{ isolation: 'serializable' }` to `writer`:
   without it `RemoteServer.write` refuses the write where you register it. If

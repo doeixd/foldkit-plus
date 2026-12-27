@@ -445,7 +445,8 @@ export { EntityMembers as Entity }
 
 /**
  * How a `one` relation is declared: whether it may point nowhere, and what a
- * delete of its target does. `authorizedBy` is said only beside `onDelete`.
+ * delete of its target does. `authorizedBy` is said only of a row the delete
+ * changes: beside `cascade` and `setNull`.
  */
 export type OneOptions<Optional extends boolean> = {
   readonly optional?: Optional
@@ -466,7 +467,8 @@ export type OneOptions<Optional extends boolean> = {
       /** `setNull`: this row stays and points nowhere; only a link that may point nowhere can. */
       readonly onDelete: 'setNull'
       readonly optional: true
-      readonly authorizedBy?: undefined
+      /** Whose rule lets a delete clear this link: this row's own `Update` (`child`), or the parent's `Delete`. */
+      readonly authorizedBy?: AuthorizedBy
     }
 )
 

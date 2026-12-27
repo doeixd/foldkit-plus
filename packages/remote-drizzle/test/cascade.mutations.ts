@@ -196,7 +196,7 @@ export default [
   edit(
     "the guard judges rows taken under their parent's rule",
     '../../guard/src/serverMembers.ts',
-    "const own = Option.getOrElse(relation.authorizedBy, () => 'child' as const) === 'child'",
+    'const own = Entity.heldToItsOwn(relation)',
     'const own = true',
     guardTests,
   ),
@@ -210,14 +210,14 @@ export default [
   edit(
     'the page does not judge the rows a delete takes',
     '../../remote/src/mutation.ts',
-    '.filter(row => row.judged)',
-    '.filter(() => false)',
+    'cascadedBy(entity, id, store)\n              .filter(row => row.judged)',
+    'cascadedBy(entity, id, store)\n              .filter(() => false)',
     guardTests,
   ),
   edit(
     "the page judges rows taken under their parent's rule",
     '../../remote/src/mutation.ts',
-    "const judged = Option.getOrElse(relation.authorizedBy, () => 'child') === 'child'",
+    'const judged = DomainEntity.heldToItsOwn(relation)',
     'const judged = true',
     guardTests,
   ),

@@ -473,13 +473,19 @@ export const predictionOfWrite = (
 /**
  * Each row the store holds whose link a delete of `entity`'s row `id` clears
  * (`Entity.clearing`), with the relation it clears. A row the store does not
- * hold is the server's to clear, and its answer reads it again.
+ * hold is the server's to clear, and its answer reads it again. `judged`: the
+ * link is cleared under the row's own `Update` rule (`authorizedBy: 'child'`).
  */
 const clearedBy = (
   entity: AnyEntity,
   id: string,
   store: EntityStore,
-): ReadonlyArray<{ readonly owner: AnyEntity; readonly id: string; readonly relation: string }> => {
+): ReadonlyArray<{
+  readonly owner: AnyEntity
+  readonly id: string
+  readonly relation: string
+  readonly judged: boolean
+}> => {
   const at = entityKey(entity.name, id)
   return DomainEntity.clearing(entity).flatMap(({ relation, owner }) =>
     Object.entries(store).flatMap(([held, entry]) =>
@@ -487,7 +493,14 @@ const clearedBy = (
       !held.startsWith(entityKeyPrefix(owner.name)) ||
       entry.values[relation.key] !== at
         ? []
-        : [{ owner, id: refParts(held).id, relation: relation.key }],
+        : [
+            {
+              owner,
+              id: refParts(held).id,
+              relation: relation.key,
+              judged: DomainEntity.heldToItsOwn(relation),
+            },
+          ],
     ),
   )
 }
@@ -535,7 +548,7 @@ const cascadedBy = (
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     const at = entityKey(next.entity.name, next.id)
     for (const { relation, owner } of DomainEntity.cascading(next.entity)) {
-      const judged = Option.getOrElse(relation.authorizedBy, () => 'child') === 'child'
+      const judged = DomainEntity.heldToItsOwn(relation)
       for (const held of rowsPointing(owner.name, relation.key, at)) {
         const known = removed.get(held)
         // Reached again: judged where any relation reaching it judges it, as the server does.
@@ -739,30 +752,32 @@ export const forbiddenByWrite = (
         // A held row whose link it clears, refused that unlink by its own rules (#467).
         const clearing = () =>
           Option.firstSomeOf(
-            clearedBy(entity, id, store).map(row =>
-              Option.map(
-                forbiddenOf(
-                  row.owner,
-                  row.id,
-                  {
-                    kind: 'Update',
-                    members: [],
-                    relations: [{ relation: row.relation, interaction: 'Unlink' }],
-                  },
-                  store,
-                ),
-                ({ reason }) => ({
-                  reason: Option.some(
-                    Option.match(reason, {
-                      onNone: () =>
-                        `It would clear the link of a ${row.owner.name} you may not change`,
-                      onSome: said =>
-                        `It would clear the link of a ${row.owner.name} you may not change: ${said}`,
-                    }),
+            clearedBy(entity, id, store)
+              .filter(row => row.judged)
+              .map(row =>
+                Option.map(
+                  forbiddenOf(
+                    row.owner,
+                    row.id,
+                    {
+                      kind: 'Update',
+                      members: [],
+                      relations: [{ relation: row.relation, interaction: 'Unlink' }],
+                    },
+                    store,
                   ),
-                }),
+                  ({ reason }) => ({
+                    reason: Option.some(
+                      Option.match(reason, {
+                        onNone: () =>
+                          `It would clear the link of a ${row.owner.name} you may not change`,
+                        onSome: said =>
+                          `It would clear the link of a ${row.owner.name} you may not change: ${said}`,
+                      }),
+                    ),
+                  }),
+                ),
               ),
-            ),
           )
         return Option.orElse(forbiddenOf(entity, id, deleting, store), () =>
           Option.firstSomeOf(

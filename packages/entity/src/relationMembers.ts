@@ -43,16 +43,17 @@ export function one(
     throw new Error(
       `[foldkit-entity] Relation.one(${target.name}): authorizedBy is 'child' or 'parent'; ${String(authorizedBy)} is not one`,
     )
-  if (authorizedBy !== undefined && onDelete !== 'cascade')
+  const changes = onDelete === 'cascade' || onDelete === 'setNull'
+  if (authorizedBy !== undefined && !changes)
     throw new Error(
-      `[foldkit-entity] Relation.one(${target.name}): authorizedBy says who lets a cascade take the row, so it needs onDelete: 'cascade'`,
+      `[foldkit-entity] Relation.one(${target.name}): authorizedBy says who lets a delete take the row or clear its link, so it needs onDelete: 'cascade' or 'setNull'`,
     )
   return {
     target,
     cardinality: 'one',
     optional: options?.optional ?? false,
     onDelete: Option.fromUndefinedOr(onDelete),
-    authorizedBy: onDelete === 'cascade' ? Option.some(authorizedBy ?? 'child') : Option.none(),
+    authorizedBy: changes ? Option.some(authorizedBy ?? 'child') : Option.none(),
   }
 }
 

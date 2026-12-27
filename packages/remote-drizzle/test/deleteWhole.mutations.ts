@@ -23,12 +23,7 @@ export default [
     '.where(eq(idColumn(binding), id))\n          .returning({ id: idColumn(binding) }),\n      ]',
     '.where(rootWhere)\n          .returning({ id: idColumn(binding) }),\n      ]',
   ),
-  edit(
-    'a D1 batch that missed runs on',
-    server,
-    '${isD1(database) ? undone : sql`0`}',
-    '${sql`0`}',
-  ),
+  edit('a D1 batch that missed runs on', server, '${isD1(database) ? fails : sql`0`}', '${sql`0`}'),
   edit(
     'the row named has its own link cleared',
     server,

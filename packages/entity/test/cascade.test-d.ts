@@ -16,13 +16,20 @@ expectTypeOf(
   Relation.one(UserFields, { onDelete: 'cascade', authorizedBy: 'parent' }),
 ).toEqualTypeOf<RelationSpec<typeof UserFields, 'one', false>>()
 
-// @ts-expect-error authorizedBy says who lets a cascade take the row: there is none to authorize
+expectTypeOf(
+  Relation.one(UserFields, { optional: true, onDelete: 'setNull', authorizedBy: 'parent' }),
+).toEqualTypeOf<RelationSpec<typeof UserFields, 'one', true>>()
+
+// @ts-expect-error a restricted delete changes no row, so there is nobody to let it
+Relation.one(UserFields, { onDelete: 'restrict', authorizedBy: 'parent' })
+
+// @ts-expect-error authorizedBy says who lets a delete change the row: this one changes none
 Relation.one(UserFields, { authorizedBy: 'parent' })
 
 // @ts-expect-error the parent or the child, no one else
 Relation.one(UserFields, { onDelete: 'cascade', authorizedBy: 'anyone' })
 
-// @ts-expect-error setNull and restrict are not declared yet (#348)
+// @ts-expect-error a link that is cleared is optional
 Relation.one(UserFields, { onDelete: 'setNull' })
 
 // @ts-expect-error a many is a view of the links from the other side, and declares nothing

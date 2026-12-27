@@ -558,6 +558,14 @@ export const relate = <const Es extends Entities, const Rs extends RelationMap<E
   return Object.freeze(related) as never
 }
 
+/**
+ * Whether a row a delete takes or unlinks through `relation` is held to its own
+ * rule, for whoever deletes (`authorizedBy: 'child'`, the default); otherwise
+ * whoever may delete the row it points at may.
+ */
+export const heldToItsOwn = (relation: Pick<OneRelation, 'authorizedBy'>): boolean =>
+  !Option.contains(relation.authorizedBy, 'parent')
+
 /** A `one` relation a delete acts through (it cascades, restricts or clears), and the Entity that owns it. */
 export interface Cascade {
   readonly relation: OneRelation

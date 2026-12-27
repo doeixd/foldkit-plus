@@ -23,6 +23,10 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **a delete that clears a link (`onDelete: 'setNull'`) holds each row it unlinks to that row's `Update` rule after the clear too (#982).** The rule was asked before the clear only. So a delete could leave a doc in no folder where the doc's own rule asks for one. Such a delete is now undone whole and answered `Forbidden`.
+  - A rule that asks something of the parent, as "may edit the folder this doc is in" does, now refuses every such delete. Where whoever may delete the folder should decide, declare `Relation.one(Folder, { optional: true, onDelete: 'setNull', authorizedBy: 'parent' })` and leave the doc out of `children`. `foldkit-entity` takes `authorizedBy` there now, and the page foresees the same.
+  - A `setNull` relation's `authorizedBy` reads back as `Option.some('child')`, where it was none. `Entity.heldToItsOwn(relation)` says whether the row's own rules decide.
+  - **A writer of your own** that says `clears` is given `ClearRequirement`s, whose `requires` is `{ before, after }` as an update's is.
 - `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **an `Update` rule that reads another row is judged over the rows as the update leaves them, and an update that fails it is undone (#982).** It was judged a second time over the rows as they were. So a rule that came back to the row written, by a link to itself, a circle of parents or the rows under it, let an update leave a row its own rule refuses. Upgrade if an `Update` rule of yours uses `Expr.path` or `Expr.exists` back to its own Entity.
   - A write that changes what such a rule reads of its own row was always refused. It lands now where the rule holds before and after: a note moves to another team its writer may edit.
   - A new link to a row that is not there is `Forbidden` under such a rule, as a link to one out of reach is, where it was `Invalid`.

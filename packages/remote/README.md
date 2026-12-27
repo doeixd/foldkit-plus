@@ -2067,7 +2067,8 @@ server refuses it as `Refusal.referenced`, and the row comes back. A row the
 store holds whose link the delete clears (`{ optional: true, onDelete:
 'setNull' }`) is shown pointing nowhere, and leaves the lists filtered on
 it; a held row whose `may` refuses that unlink refuses the delete where it is
-made, in the server's words.
+made, in the server's words, unless the relation says whoever may delete the
+folder decides (`authorizedBy: 'parent'`).
 
 <!-- docs-check standalone
 import { Schema } from 'effect'

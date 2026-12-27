@@ -113,6 +113,8 @@ Guard blocks those side channels. `GuardServer.validate` refuses queries that fi
 
 When deleting a parent row cascades to child rows, `GuardServer.writer` checks every child row against its own `Delete` rule in the same SQL statement before removing anything. If even one child fails, the whole delete returns `Forbidden` naming only the child Entity, never a row ID. Pass guarded children in `{ children: [...] }`, or declare `authorizedBy: 'parent'` on a relation when parent permission is enough.
 
+A delete that clears a link instead (`onDelete: 'setNull'`) is judged as an update of each child it unlinks. The child's `Update` rule must hold before the delete and after it, when the child points nowhere, and `authorizedBy: 'parent'` lifts that too.
+
 ### Guessing when client data is incomplete
 
 A browser holds only the rows it has fetched and never runs `guard.principal()` functions. Treating unknown permission as "no" locks buttons the user can click; treating it as "yes" misleads the UI.

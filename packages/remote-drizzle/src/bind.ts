@@ -573,8 +573,7 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
         fail(
           `${relation.owner.name}.${relation.key} cascades into ${name} on delete, so it must be stored on ${relation.owner.name}'s own table ({ field })`,
         )
-      // Some wherever it cascades; were it not, the child's own rule, the stricter.
-      const authorizedBy: AuthorizedBy = Option.getOrElse(relation.authorizedBy, () => 'child')
+      const authorizedBy: AuthorizedBy = Domain.Entity.heldToItsOwn(relation) ? 'child' : 'parent'
       return Object.defineProperty(
         { relation: `${relation.owner.name}.${relation.key}`, column, authorizedBy },
         'owner',
@@ -597,7 +596,12 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
             `${relation.owner.name}.${relation.key} ${does} ${name}, so it must be stored on ${relation.owner.name}'s own table ({ field })`,
           )
         return Object.defineProperty(
-          { entity: relation.owner.name, relation: relation.key, column },
+          {
+            entity: relation.owner.name,
+            relation: relation.key,
+            column,
+            authorizedBy: relation.authorizedBy,
+          },
           'owner',
           { get: () => bindings[pointingKey], enumerable: true },
         ) as PointerEdge

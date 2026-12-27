@@ -176,7 +176,9 @@ attached rules on every request.
   is undone and `Forbidden`, so a move to another parent lands where the rule
   holds under both, and a new link to a row that is not there is `Forbidden`
   too. That needs a driver with transactions (not `neon-http`). A clear
-  (`onDelete: 'setNull'`) is judged before only. `may` leaves the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
+  (`onDelete: 'setNull'`) is judged as such an update of the row it unlinks: the
+  whole delete is undone where a row it leaves fails its rule. So a rule that reads
+  the link refuses the clear, unless the relation says `authorizedBy: 'parent'`. `may` leaves the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
   a member, relation, named interaction or `always`, judged over one row.
 - A path or an exists may come back to a table it has been through (a folder by
   its parent folder). A rule through a relation not stored on its owner's own
@@ -269,8 +271,8 @@ attached rules on every request.
   you may not delete"), naming the Entity, never the row. Give each child's
   guarded Entity: `GuardServer.writer(Post, Policy, writer(Db.Post), {
   children: [Like] })` (one missing, or one nothing judges, is refused where
-  it is made); a relation declared `authorizedBy: 'parent'` takes its rows
-  unjudged. A held `may` refusing a taken row's `Delete` refuses the delete
+  it is made); a relation declared `authorizedBy: 'parent'` takes its rows, or
+  clears their links, unjudged, and its Entity is left out of `children`. A held `may` refusing a taken row's `Delete` refuses the delete
   on the page too.
 - Who owns a new row is the Entity's to say, not the writer's:
   `Entity.sets({ ownerId: Expr.viewer(UserRow), createdAt: Expr.now }, { on: 'create' })`, and
