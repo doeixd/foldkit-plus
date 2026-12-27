@@ -629,7 +629,9 @@ const Model = (plan: Plan, world: World, asker: Asker) => {
         return rule
       case 'row':
         // A visitor has no fields, so passes no rule that reads one.
-        return Option.isNone(asker) && inputsOf(rule.body).length > 0 ? false : rule
+        if (Option.isNone(asker) && inputsOf(rule.body).length > 0) return false
+        // Nor does anybody one their own fields decide against, whatever the row: it is read of none.
+        return refusedAlone(rule.body) ? false : rule
     }
   }
   const leftOf = (entity: Name, surface: 'read' | 'write' | 'remove' | 'text'): Left => {
@@ -672,15 +674,19 @@ const Model = (plan: Plan, world: World, asker: Asker) => {
   /** A guard asking each row of a list something no row decides: refused where there is a row to ask it of. */
   const pastSafe = (left: Extract<Left, { readonly k: 'row' }>) =>
     within(left.body).some(each => each.k === 'exists' && each.where.flatMap(within).some(sumsPast))
-  /** Whether a rule reads a value of the asker's that no database takes: then that rule is not asked, and does not hold. */
-  const unasked = (left: Extract<Left, { readonly k: 'row' }>) =>
-    inputsOf(left.body).some(at => unportable(Option.getOrThrow(asker)[at]))
+  /**
+   * Whether the asker's own fields leave a rule without an answer for every row: it reads one no
+   * database takes, or adds two past the safe range anywhere but of each row of a list.
+   */
+  const refusedAlone = (body: Term) =>
+    inputsOf(body).some(at => unportable(Option.getOrThrow(asker)[at])) ||
+    ownTerms(body).some(sumsPast)
   /** Whether a rule still to be asked has no answer on any row: a statement that asks it may be refused. */
   const refuses = (entity: Name, left: Left): boolean =>
     typeof left === 'boolean'
       ? false
       : left.k === 'row'
-        ? !unasked(left) && pastSafe(left)
+        ? pastSafe(left)
         : left.k === 'inherit'
           ? refusesRead(targetOf(entity, left.link))
           : left.parts.some(part => refuses(entity, part))
@@ -691,7 +697,6 @@ const Model = (plan: Plan, world: World, asker: Asker) => {
     if (typeof left === 'boolean') return left
     switch (left.k) {
       case 'row':
-        if (unasked(left)) return false
         try {
           return value(entity, row, left.body) === true
         } catch (error) {

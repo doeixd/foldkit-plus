@@ -41,6 +41,7 @@ import {
 } from './attach.js'
 import * as ConditionMembers from './conditionMembers.js'
 import type { PrincipalGuard, RowGuard } from './index.js'
+import { surelyRefused } from './surelyRefused.js'
 import type { StoredRow } from 'foldkit-remote-server'
 
 export type Condition =
@@ -212,22 +213,6 @@ const noRow: HeldRow = {
   field: key => Held.unheld(key),
   follow: ({ key }) => Held.unheld(key),
   pointing: ({ key }) => ({ rows: [], missing: Option.some(key) }),
-}
-
-/**
- * The refusal `node` comes to whatever is not known of it: no operation absorbs
- * an operand's refusal, `and`, `or` and `isNull` included, so one that only
- * operations stand over is the whole's. One asked of each row of a list may never
- * be reached, and is left to the reader that has the rows.
- */
-const surelyRefused = (node: Node.Node): Option.Option<Node.Refusal> => {
-  // Not by recursion: a long conjunction can exceed the call stack.
-  const pending = [node]
-  for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
-    if (Node.$is('Lit')(each) && Node.isRefusal(each.value)) return Option.some(each.value)
-    if (Node.$is('Call')(each)) pending.push(...each.args)
-  }
-  return Option.none()
 }
 
 /** Why `rule` is refused for every row, from the principal alone: a sum of two fields of theirs too large to add, say. */

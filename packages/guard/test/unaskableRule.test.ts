@@ -357,3 +357,82 @@ describe('a sum over the principal alone that is too large to add', () => {
     },
   )
 })
+
+describe('what the page is told where the asker’s own fields decide', () => {
+  const { title } = E.Doc.fields
+  const H = Guards.declare(
+    'Hidden',
+    Asker,
+    guard => ({
+      nobody: guard.row(E.Folder, () => Expr.eq(E.Folder.fields.id, 'none')),
+      // Reads the link: its answer alone would tell a link to a hidden folder from none.
+      loose: guard.row(E.Doc, p =>
+        Expr.and(Expr.isNull(E.Doc.relations.folder), Expr.gt(p.level, 3), Expr.eq(p.word, 'x')),
+      ),
+      titled: guard.row(E.Doc, () => Expr.eq(title, 'a')),
+    }),
+    { key: user => user.id, unguarded: 'allow' },
+  )
+  const Hides = GuardPolicy.implement(H, {})
+  const Folders = E.Folder.pipe(Guards.attach(H, { row: { Read: [H.nobody] } }))
+
+  /** What each doc's reader is told: d1's folder is hidden from them, d2 has none. */
+  const told = async (Update: ReadonlyArray<typeof H.loose | typeof H.titled>, asker: Asker) => {
+    const Doc = E.Doc.pipe(Guards.attach(H, { row: { Update } }), Guards.may)
+    const visible = GuardDrizzle.visible(Hides, [Folders, Doc])
+    const Db = bind(
+      { Folder: Folders, Doc, Page: E.Page },
+      {
+        Folder: { table: tables.Folder, visible: visible.Folder },
+        Doc: {
+          table: tables.Doc,
+          visible: visible.Doc,
+          relations: { folder: { field: tables.Doc.folder } },
+          derived: { may: { supplied: true } },
+        },
+        Page: { table: tables.Page, relations: { folder: { field: tables.Page.folder } } },
+      },
+    )
+    const server = RemoteServer.make<Option.Option<Asker>, DrizzleDatabase>({
+      entities: [source(Db.Doc, { filter: GuardServer.filter(Doc, Hides) })],
+      mutations: [],
+    })
+    const sqlite = new DatabaseSync(':memory:')
+    sqlite.exec(SCHEMA)
+    const { entities } = await Effect.runPromise(
+      RemoteServer.handlers(server, Option.some(asker))
+        .FoldkitRemoteRead({
+          version: REMOTE_PROTOCOL_VERSION,
+          requests: ['d1', 'd2'].map(each => ({
+            entity: 'Doc',
+            id: each,
+            fields: ['folder', 'may'],
+          })),
+        })
+        .pipe(
+          Effect.provide(databaseLayer(drizzle({ client: sqlite }))),
+          Effect.provide(Logger.layer([])),
+        ),
+    )
+    return entities.map(({ values }) => ({
+      folder: values['folder'],
+      update: Schema.decodeUnknownSync(Schema.Struct({ row: Lets }))(values['may']).row['Update'],
+    }))
+  }
+  const both = (update: boolean | undefined) => [
+    { folder: null, update },
+    { folder: null, update },
+  ]
+
+  it('is the same of a hidden folder and of none', async () => {
+    const rich = { ...plain, level: Infinity }
+    const nul = { ...plain, word: `x${String.fromCharCode(0)}` }
+    // Asked, the rule would tell them apart, so nothing is said.
+    expect(await told([H.loose], plain)).toEqual(both(undefined))
+    // Not asked, it says no of every doc, which tells of none (the walk's seed 54305581, round 281).
+    expect(await told([H.loose], rich)).toEqual(both(false))
+    // And a rule beside it says what it says (round 286).
+    expect(await told([H.loose, H.titled], nul)).toEqual(both(true))
+    expect(await told([H.loose, H.titled], plain)).toEqual(both(undefined))
+  })
+})

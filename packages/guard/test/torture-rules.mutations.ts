@@ -138,8 +138,9 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: 'if (unasked(left)) return false',
-        replace: 'if (unasked(left) || pastSafe(left)) return false',
+        find: 'return refusedAlone(rule.body) ? false : rule',
+        replace:
+          'return refusedAlone(rule.body) || within(rule.body).some(sumsPast) ? false : rule',
       },
     ],
     tests,
