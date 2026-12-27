@@ -22,7 +22,7 @@ export default [
   ),
   edit(
     'the other names of a column are not looked at',
-    'const into = [field.key, ...(writer.storedWith?.(field.key) ?? [])]',
+    'const into = stored.all([field.key])',
     'const into = [field.key]',
   ),
   edit('a member computed from itself needs a word', '.filter(key => !into.includes(key))', ''),

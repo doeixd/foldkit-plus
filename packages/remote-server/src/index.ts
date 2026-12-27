@@ -121,6 +121,7 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
+import { authorizedFields, memberNames, type SharedMembers } from './sharedMembers.js'
 import { StoredRow } from './storedRow.js'
 import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
@@ -322,12 +323,22 @@ export interface EntitySource<P, R = never> {
   /**
    * Decides, per record, what a principal sees of the fields `authorize`
    * allowed: run once per read, before `read`. A member it drops from a
-   * record is settled unread, as one the source did not return.
+   * record is settled unread, as one the source did not return. It is given the
+   * source's `sharedMembers`: one that holds `code` back must hold back every
+   * other name of its value, asked for or not.
    */
   readonly filter?: (
     principal: P,
     fields: readonly string[],
+    shared: SharedMembers,
   ) => Effect.Effect<ReadPlan, RemoteServerError, R>
+  /**
+   * The members this source reads as one value: a field and the relation whose
+   * column it is, or two fields of one column. A rule about who reads one name is
+   * then asked of each. A source written by hand must say its own: left out, every
+   * member is taken for a value apart, and one hidden as `code` is sent as `label`.
+   */
+  readonly sharedMembers?: SharedMembers | undefined
   /**
    * The rule that decides which rows this source returns, as it was given one
    * (a Drizzle binding's `visible`, `RemoteServer.memory`'s `readable`). The
@@ -394,7 +405,7 @@ const shownFields = <P, R>(
   const allowed = allowedFields(source, principal, fields)
   return source.filter === undefined || allowed.length === 0
     ? Effect.succeed(allowed)
-    : Effect.map(source.filter(principal, allowed), ({ hides }) => {
+    : Effect.map(source.filter(principal, allowed, source.sharedMembers ?? []), ({ hides }) => {
         const hidden = new Set(hides)
         return allowed.filter(field => !hidden.has(field))
       })
@@ -499,7 +510,7 @@ const readFiltered = <P, R>(
 ): Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R> =>
   (source.filter === undefined
     ? read({ fields })
-    : Effect.flatMap(source.filter(principal, fields), plan =>
+    : Effect.flatMap(source.filter(principal, fields, source.sharedMembers ?? []), plan =>
         Effect.map(read({ fields: plan.fields, judged: plan.judged }), records =>
           records.map(plan.apply),
         ),
@@ -725,11 +736,14 @@ export interface EntityWriter<P, R = never> {
    */
   readonly commutes?: (assignment: WriteAssignment) => boolean
   /**
-   * The other members stored where `member` is (a link's column kept as a
-   * field too), so a value written to it is read under each of their names.
-   * Left out by a writer that stores every member apart.
+   * The members of `entity` its store keeps as one value (a link's column kept
+   * as a field too): of the Entity written, and of each whose links its deletes
+   * clear. Writing one writes them all, so a guard asks the rules of every name.
+   * A writer that leaves this out stores every member apart: one written by hand
+   * over a column with two names must say so, or the rules of the name a write
+   * does not use are not asked.
    */
-  readonly storedWith?: (member: string) => ReadonlyArray<string>
+  readonly sharedMembers?: ((entity: string) => SharedMembers) | undefined
   /**
    * Whether `update` and `insert` record each write they land under its
    * `operation`, in the transaction that writes, and answer a retry of it from
@@ -1007,8 +1021,8 @@ const servedFields = <P, R>(
 
 /**
  * The requested fields, in request order, that the source declares and the
- * principal may read. Never a field the client did not request, even if a
- * permissive `authorize` returns more.
+ * principal may read, under every name its value has. Never a field the client did
+ * not request, even if a permissive `authorize` returns more.
  */
 const allowedFields = <P, R>(
   source: EntitySource<P, R>,
@@ -1016,11 +1030,7 @@ const allowedFields = <P, R>(
   requested: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
   const declared = servedFields(source, requested)
-  if (declared.length === 0) return []
-  const permitted = new Set(
-    source.authorize === undefined ? declared : source.authorize(principal, declared),
-  )
-  return declared.filter(field => permitted.has(field))
+  return declared.length === 0 ? [] : authorizedFields(source, principal, declared)
 }
 
 /** The windows of the fields being read; only a field being read carries its window. */
@@ -2867,6 +2877,8 @@ export const RemoteServer = {
       readonly filter?: EntitySource<P, R>['filter']
       /** See `EntitySource.shared`: each must be a member the source serves. */
       readonly shared?: ReadonlyArray<string> | undefined
+      /** See `EntitySource.sharedMembers`: each value `read` gives under more than one name. */
+      readonly sharedMembers?: SharedMembers | undefined
       /** See `EntitySource.judges`: `read` answers the row as stored where it is asked to judge. */
       readonly judges?: true | undefined
       /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
@@ -2891,6 +2903,7 @@ export const RemoteServer = {
       ...(options.authorize === undefined ? {} : { authorize: options.authorize }),
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
+      ...(options.sharedMembers === undefined ? {} : { sharedMembers: options.sharedMembers }),
       ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
@@ -3277,8 +3290,9 @@ export const RemoteServer = {
         `[foldkit-remote-server] write "${mutation.name}" has a precondition, but its writer for ${writer.entity} does not check one (preconditions)`,
       )
     }
+    const stored = memberNames(writer.sharedMembers?.(writer.entity))
     const flows: ReadonlyArray<ComputedFlow> = Write.computedFrom(write).map(({ field, from }) => {
-      const into = [field.key, ...(writer.storedWith?.(field.key) ?? [])]
+      const into = stored.all([field.key])
       return {
         field: field.key,
         into,
@@ -3513,39 +3527,56 @@ export const RemoteServer = {
          * name, its message or its path tells of the values it judged. What the
          * words rest on must be known: a rule this write is not judged by, one that
          * reads another row, or neither a rule nor a path, says nothing of it.
+         * Where they rest only on another name of a value given, one not shown to the
+         * client, it is told which member it gave, and not that name.
          */
         const toldOf = (
           refused: RemoteInvalid,
           given: Readonly<Record<string, unknown>>,
         ): Effect.Effect<MutationRefused, RemoteServerError> => {
-          const own = new Set(
-            Object.keys(given).flatMap(key => [key, ...(writer.storedWith?.(key) ?? [])]),
-          )
+          const own = new Set(Object.keys(given))
           const unset = (keys: ReadonlyArray<string>) => keys.filter(key => !own.has(key))
-          const restsOn = Option.match(refused.rule, {
+          const givenAs = ({
+            before,
+            after,
+          }: Record<'before' | 'after', ReadonlyArray<string>>): ReadonlyArray<string> => {
+            if (before.length > 0) return []
+            const names = after.map(key => stored.others(key).filter(name => own.has(name)))
+            return names.every(found => found.length > 0) ? [...new Set(names.flat())] : []
+          }
+          type Rests = Option.Option<Record<'before' | 'after', ReadonlyArray<string>>>
+          const restsOn: Rests = Option.match(refused.rule, {
             onNone: () =>
               refused.path.length === 0
-                ? Option.none<ReadonlyArray<string>>()
-                : Option.some(unset(refused.path)),
+                ? Option.none()
+                : Option.some({ before: [], after: unset(refused.path) }),
             onSome: rule => {
               const broken = judged.filter(held => held.id === rule)
               return broken.length === 0 || broken.some(held => beyond.has(held))
-                ? Option.none<ReadonlyArray<string>>()
-                : Option.some(
-                    broken.flatMap(({ before, after, path }) => [
-                      ...before,
-                      ...unset([...after, ...path, ...refused.path]),
+                ? Option.none()
+                : Option.some({
+                    before: broken.flatMap(({ before }) => before),
+                    after: unset([
+                      ...broken.flatMap(({ after, path }) => [...after, ...path]),
+                      ...refused.path,
                     ]),
-                  )
+                  })
             },
           })
           return Effect.map(
-            Option.match(restsOn, { onNone: () => Effect.succeed(false), onSome: showsAll }),
+            Option.match(restsOn, {
+              onNone: () => Effect.succeed(false),
+              onSome: ({ before, after }) => showsAll([...before, ...after]),
+            }),
             may =>
               refusedAs(
                 may
                   ? refused
-                  : { rule: Option.none(), message: 'The row would be invalid', path: [] },
+                  : {
+                      rule: Option.none(),
+                      message: 'The row would be invalid',
+                      path: Option.match(restsOn, { onNone: () => [], onSome: givenAs }),
+                    },
               ),
           )
         }
@@ -4582,6 +4613,14 @@ export type { StoreCapabilities }
 /** What a writer's own rules need of its store (`EntityWriter.needs`); `@doeixd/metakit/store`'s `Requirement`. */
 export type { StoreRequirement }
 export { bodyLimit } from './body.js'
+export {
+  authorizedFields,
+  memberNames,
+  underEachName,
+  type MemberHolds,
+  type MemberNames,
+  type SharedMembers,
+} from './sharedMembers.js'
 export { StoredRow } from './storedRow.js'
 
 /**

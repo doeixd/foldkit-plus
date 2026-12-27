@@ -194,7 +194,7 @@ export default [
   edit(
     'a computed member needs no Update rule',
     guard,
-    '          ...Object.keys(context.assignments),\n',
+    '    ...Object.keys(assignments),\n',
     '',
     guardTests,
   ),

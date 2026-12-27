@@ -108,7 +108,12 @@ export const Todo = TodoFields.pipe(
   a hidden row is `null`. A Source or writer of your own says `judges: true` and
   answers `stored: StoredRow.read(row, judged)` from the same query, or it is
   refused where the server is made.
-  `Decision` is `boolean | { allowed: false; reason }`. `G.inputOf(user)` is
+- Two members stored in one column (`authorId` and the relation `author`, or two
+  fields) are one value: a read or a write by either name is held to the rules of
+  both. `bind` reads which from the table; a Source or writer of your own says
+  `sharedMembers`, or the rules of the name not used are not asked. `may` answers
+  each name by its own rules.
+- `Decision` is `boolean | { allowed: false; reason }`. `G.inputOf(user)` is
   the principal's fields as query inputs, encoded.
 
 ## Attaching

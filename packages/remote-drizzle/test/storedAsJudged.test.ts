@@ -245,13 +245,13 @@ describe('a field and its link, one given as nothing', () => {
       expect(stored()).toEqual([null, null])
     },
   )
-  it('is refused at the field, where the field does not', async () => {
+  it('is refused where the field does not, at the link given: the field is not served', async () => {
     const { send, owners: stored } = serving(
       Schema.NullOr(Schema.String).check(Schema.makeFilter(value => value !== null)),
       true,
     )
-    expect(await send('Set', { id: 'p1', owner: null })).toMatchObject(invalid('ownerId'))
-    expect(await send('Make', { id: 'p2', owner: null })).toMatchObject(invalid('ownerId'))
+    expect(await send('Set', { id: 'p1', owner: null })).toMatchObject(invalid('owner'))
+    expect(await send('Make', { id: 'p2', owner: null })).toMatchObject(invalid('owner'))
     expect(stored()).toEqual(['o1'])
   })
   // A link the input leaves out points at nothing (`Write.bind`): the other value for the column.

@@ -439,7 +439,7 @@ const clockAt = (at: number): Clock.Clock => ({
   sleep: () => Effect.void,
 })
 
-const refusal = ({ field }: Case) => ({
+const refusal = (field: string) => ({
   _tag: 'Failure',
   failure: { refusal: { _tag: 'Invalid', path: [field] } },
 })
@@ -508,7 +508,12 @@ const suite = (dialect: string, store: () => Store) =>
         if (each.field === 'id' && made === 'entity, the field left out') return
         const { answer, rows } = await run(each, made, ruleOf(each, by))
         expect(answer).toMatchObject(
-          made === 'entity, the field left out' && !given.has(each) ? untold : refusal(each),
+          made !== 'entity, the field left out'
+            ? refusal(each.field)
+            : given.has(each)
+              ? // A link's column, whose field the server does not serve: named as it was given.
+                refusal(ways.links.includes(each) ? 'owner' : each.field)
+              : untold,
         )
         expect(rows).toEqual([each.row ?? start])
       })
@@ -589,7 +594,7 @@ describe('in the memory writer', () => {
       'is refused at the field: a rule judged in %s',
       async by => {
         const { answer, rows } = await run(each, ruleOf(each, by))
-        expect(answer).toMatchObject(refusal(each))
+        expect(answer).toMatchObject(refusal(each.field))
         expect(rows).toEqual([each.row ?? start])
       },
     )

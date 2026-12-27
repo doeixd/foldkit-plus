@@ -3,8 +3,9 @@
  * `one` relation may be one column, and whichever name writes it writes both.
  */
 import type { AnyColumn } from 'drizzle-orm'
-import { Match } from 'effect'
+import { Match, Schema } from 'effect'
 import type { AnyWrite } from 'foldkit-entity'
+import type { MemberHolds, SharedMembers } from 'foldkit-remote-server'
 import type { AnyEntityBinding } from './binding.js'
 
 /** Each member stored in a column of the table: a field, and a `one` relation by its foreign key. */
@@ -21,6 +22,35 @@ export const storedMembers = ({
     relation.kind === 'one' ? [{ name, column: relation.field, link: true }] : [],
   ),
 ]
+
+/**
+ * The names of each column that has more than one: a field and the `one`
+ * relation it is the foreign key of, or two fields. The one answer to which
+ * members a stored value is, for a write's rules, a read's and a guard's.
+ */
+export const sharedMembersOf = (
+  binding: Pick<AnyEntityBinding, 'columns' | 'relations'>,
+): SharedMembers => {
+  const named = new Map<AnyColumn, Array<string>>()
+  for (const { name, column } of storedMembers(binding))
+    named.set(column, [...(named.get(column) ?? []), name])
+  return [...named.values()].filter(names => names.length > 1)
+}
+
+/**
+ * What `member` of `binding` holds: the id of its target's row, or its field's value. A
+ * column whose field the binding leaves out has no Schema: it is known as a number or not.
+ */
+export const holdsOf =
+  (binding: Pick<AnyEntityBinding, 'columns' | 'fields' | 'relations'>) =>
+  (member: string): MemberHolds => {
+    const relation = Object.hasOwn(binding.relations, member)
+      ? binding.relations[member]
+      : undefined
+    if (relation !== undefined) return { target: relation.entity.name }
+    const isNumber = String(binding.columns[member]?.dataType).startsWith('number')
+    return { field: binding.fields[member] ?? (isNumber ? Schema.Number : Schema.Unknown) }
+  }
 
 /** The members `write` writes from its input, by name. */
 export const writtenMembers = (write: AnyWrite): ReadonlyArray<string> => [

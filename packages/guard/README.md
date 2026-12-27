@@ -270,6 +270,27 @@ page knows only the guards it has loaded. If you hide the linked rows with a
 `visible` of your own and no guard, the page takes the link for empty; the
 server still refuses the write.
 
+### Two members stored in one column
+
+A table often gives one column two names: the field `authorId` and the relation
+`author`, or two fields. That column holds one value, so a rule on either name
+holds for both:
+
+- **Reading:** a value held back under one name is left out under the other too.
+  A `redact` value stands in for the member you gave it to, and any other name is
+  left out. A list ordered or filtered by either name, and a write whose
+  `when` reads it, count as reading it.
+- **Writing:** a write that sets `authorId` is asked the `Link` and `Unlink` rules
+  of `author`, and one that points `author` is asked the `Update` or `Create` rule
+  of `authorId`. Each rule must allow it. This also covers a value that is added to
+  or computed, a row's `id`, and a link that a delete clears.
+- **Refusals:** where the rule that refused belongs to a name the write did not
+  use, and its writer may not read it, they get no `Guards.explain` text.
+
+You declare nothing for this with `foldkit-remote-drizzle`: `bind` reads it from
+your table. A Source or a writer you write yourself
+[says it](../remote-server/README.md#a-source-that-reads-one-value-under-two-names).
+
 ## Serving reads
 
 `foldkit-guard/server` connects your rules to `foldkit-remote-server` while
@@ -571,6 +592,8 @@ It throws with a descriptive list if any of the following hold:
 - A guarded Entity's Source lacks the `GuardDrizzle.visible`/`GuardServer.memory`
   rule or `GuardServer.filter` built for that `Policy`, or a query uses a
   Source or undeclared Entity without them.
+- An Entity's writer and its Source say differently which members are one value
+  (`sharedMembers`).
 - A query body filters or orders by a `Read`-guarded member (or reached member),
   preventing existence or value oracles across shared query definitions. Move
   secret values to a separate row-guarded Entity when filtering is needed, or
@@ -641,7 +664,9 @@ May.canLink(row.may, Todo, 'project', 'Link')
 
 - `may` covers `Update`, `Delete`, custom interactions, member `Update` rules,
   and relation `Link`/`Unlink` rules over the loaded row (members/relations
-  without rules inherit `Update`).
+  without rules inherit `Update`). Each entry is of that name's own rules: where
+  two members are stored in one column, `may` can say yes to `authorId` while the
+  server refuses the write by a rule of `author`. Read the entries of both names.
 - A rule that reads a field hidden or redacted for the reader leaves its `may`
   entry out. The server evaluates the rule when it receives a write.
 - `May.reason(row.may, 'Delete')` returns `Option<string>` from `Guards.explain`.

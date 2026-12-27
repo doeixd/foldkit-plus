@@ -42,7 +42,7 @@ export default [
       {
         file: '../src/serverMembers.ts',
         find: `    const requires = yield* rowRule(rules.row, before, principal)
-    yield* require([...rules.members, ...relations], before, principal)
+    yield* require([...rules.members, ...linking(pointed, was, set)], before, principal)
     // What the writer will store`,
         replace: `    // What the writer will store`,
       },
@@ -50,7 +50,7 @@ export default [
         file: '../src/serverMembers.ts',
         find: `    const leaving = yield* rowRule(rules.row, after, principal)`,
         replace: `    const requires = yield* rowRule(rules.row, before, principal)
-    yield* require([...rules.members, ...relations], before, principal)
+    yield* require([...rules.members, ...linking(pointed, was, set)], before, principal)
     const leaving = yield* rowRule(rules.row, after, principal)`,
       },
     ],
@@ -107,7 +107,7 @@ export default [
     edits: [
       {
         file: '../src/serverMembers.ts',
-        find: '({ rule, key }) => require([rule], after.withFrom(before, key), principal),',
+        find: '({ rule, key }) => require([rule], without(key), principal),',
         replace: '({ rule }) => require([rule], after, principal),',
       },
     ],

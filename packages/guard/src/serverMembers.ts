@@ -5,7 +5,7 @@
  * applies them. A subpath, so the shared declaration the browser imports never
  * brings the server along.
  */
-import { Effect, Match, Option, Schema, SchemaAST, identity } from 'effect'
+import { Array as Arr, Effect, Match, Option, Order, Schema, SchemaAST, identity } from 'effect'
 import {
   Entity,
   Expr,
@@ -33,10 +33,16 @@ import {
   RemoteServerError,
   RowRequirement,
   StoredRow,
+  authorizedFields,
+  memberNames,
+  underEachName,
   type Asked,
   type EntityRecord,
   type EntitySource,
   type EntityWriter,
+  type MemberHolds,
+  type MemberNames,
+  type SharedMembers,
   type MutationOutcome,
   type MutationRefused,
   type MutationSource,
@@ -84,16 +90,52 @@ const noMembers = (record: EntityRecord) => record
 /** A row nothing was read of: every rule that reads a row refuses it. */
 const nothingRead = StoredRow.read({}, [])
 
-/** The members of `fields` that have a Read rule, once each. */
+/** What `shared` says is one value, in the same words however it is said. */
+const oneValue = (shared: SharedMembers): string =>
+  Arr.sort(
+    shared.map(names => Arr.sort(names, Order.String).join(' and ')),
+    Order.String,
+  ).join(', ') || 'no two members'
+
+/** Whether `member`'s value has a Read rule, under this or another of its names. */
+const valueRuled = (attachment: Attachment, names: MemberNames, member: string): boolean =>
+  names.all([member]).some(name => readRuled(attachment, name))
+
+/**
+ * A rule of `of`'s member, as a write that names `written` is refused by it: without
+ * its `explain` where the member is another name of a value written, and one its
+ * writer may not read.
+ */
+const askedThrough =
+  (of: AnyEntity, names: MemberNames, written: ReadonlySet<string>) =>
+  <Rule extends { readonly deny: Deny }>(rule: Rule, member: string): Rule =>
+    !written.has(member) && Option.exists(enforced(of), ruled => valueRuled(ruled, names, member))
+      ? unexplained(rule)
+      : rule
+
+/** The members of `fields` whose value has a Read rule, once each. */
 const hiddenOf = (
   attachment: Attachment,
+  names: MemberNames,
   fields: ReadonlyArray<{ readonly key: string }>,
 ): ReadonlyArray<string> => [
-  ...new Set(fields.map(field => field.key).filter(key => readRuled(attachment, key))),
+  ...new Set(fields.map(field => field.key).filter(key => valueRuled(attachment, names, key))),
 ]
+
+/** What `member` of `entity` holds: the id of its target's row, or its field's value. */
+const holdsOf =
+  (entity: AnyEntity) =>
+  (member: string): MemberHolds => {
+    if (Object.hasOwn(entity.relations, member))
+      return { target: entity.relations[member]!.target().name }
+    if (Object.hasOwn(entity.fields, member)) return { field: entity.fields[member]!.schema }
+    throw new Error(`[foldkit-guard] ${entity.name} has no member "${member}" to share a value`)
+  }
 
 /** Each guarded writer's `revision`, or none: one a change can fall between check and write of. */
 const pins = new WeakMap<object, Option.Option<string>>()
+/** The members each guarded writer keeps as one value. */
+const oneValues = new WeakMap<object, SharedMembers>()
 
 /** A ref key's two halves, `Entity:id`; `none` for anything else. */
 const refOf = (value: unknown): Option.Option<{ readonly entity: string; readonly id: string }> => {
@@ -163,7 +205,9 @@ export const me = <User, R>(
  * rule is decided per record, omitted or redacted where the rule refuses.
  * A rule is judged over the row as its store holds it (`EntityRecord.stored`),
  * which `read` answers beside what it shows: a Source that says nothing of it
- * (`EntitySource.judges`) shows no member that has a rule.
+ * (`EntitySource.judges`) shows no member that has a rule. A value its Source gives
+ * under two names (`EntitySource.sharedMembers`) is held to the rules of both: where
+ * one refuses, the other name is left out too.
  *
  * ```ts
  * RemoteServer.entity(Todo, { read, filter: GuardServer.filter(Todo, Policy) })
@@ -175,7 +219,9 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
     Effect.fn('guard.readPlan', { attributes: { entity: entity.name } })(function* (
       principal: Option.Option<User>,
       fields: readonly string[],
+      shared: SharedMembers = [],
     ): Effect.fn.Return<ReadPlan, never, R> {
+      const names = memberNames(shared)
       const may = asksMay(entity, fields)
         ? Option.some(yield* mayOf(entity, policy, principal))
         : Option.none<MayPlan>()
@@ -186,12 +232,16 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
       })
       // The members `may` is judged by too, asked or not: an answer resting on one its
       // reader may not see is left out.
-      const members = yield* policy.readMembers(entity, principal, [
-        ...new Set([
-          ...requested,
-          ...Option.match(may, { onNone: () => [], onSome: plan => plan.judged }),
-        ]),
-      ])
+      const members = yield* policy.readMembers(
+        entity,
+        principal,
+        names.all(
+          new Set([
+            ...requested,
+            ...Option.match(may, { onNone: () => [], onSome: plan => plan.judged }),
+          ]),
+        ),
+      )
       if (members.length === 0 && Option.isNone(may)) return { fields, apply: noMembers, hides: [] }
       const input = policy.inputOf(principal)
       const decided = members.map(member => ({
@@ -223,26 +273,29 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
         apply: record => {
           const stored = record.stored ?? nothingRead
           const values: Record<string, unknown> = { ...record.values }
-          const hidden = new Set<string>()
-          for (const { member, condition, redacted } of decided) {
+          const refusing = decided.filter(
             // Member rules carry no inherited Read: only a row's Read may inherit.
-            if (Condition.holds(condition, stored, input, () => false, policy.operators)) continue
-            hidden.add(member)
-            Option.match(redacted, {
-              onNone: () => {
-                delete values[member]
-              },
-              onSome: value => {
-                if (Object.hasOwn(values, member)) values[member] = value
-              },
-            })
+            ({ condition }) =>
+              !Condition.holds(condition, stored, input, () => false, policy.operators),
+          )
+          const hidden = new Set(names.all(refusing.map(({ member }) => member)))
+          // A redaction stands in for the member it is declared of, and for no other name.
+          const instead = new Map(
+            refusing.flatMap(({ member, redacted }) =>
+              Option.toArray(Option.map(redacted, value => [member, value] as const)),
+            ),
+          )
+          for (const member of hidden) {
+            if (!Object.hasOwn(values, member)) continue
+            if (instead.has(member)) values[member] = instead.get(member)
+            else delete values[member]
           }
           Option.map(may, ({ answer }) => {
             values.may = answer(stored, hidden)
           })
           return { ...record, values }
         },
-        hides: members.map(({ member }) => member),
+        hides: names.all(members.map(({ member }) => member)),
       }
     }),
     policy,
@@ -552,37 +605,72 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       onNone: () => Effect.void,
       onSome: rule => Effect.fail(refused(saying(rule, row))),
     })
+  const attachment = enforced(entity)
   type Links = Readonly<
     Record<string, Option.Option<{ readonly entity: string; readonly id: string }>>
   >
-  /** Each relation `links` points: its rules for unlinking and for linking a row. */
-  const linkRules = (principal: Option.Option<User>, links: Links) =>
-    Effect.forEach(Object.entries(links), ([relation, target]) =>
-      Effect.map(
-        Effect.all([
-          policy.linkable(entity, principal, relation, 'Unlink'),
-          policy.linkable(entity, principal, relation, 'Link'),
-        ]),
-        ([unlink, link]) => ({ relation, now: linkKey(target), unlink, link }),
-      ),
-    )
+  const linkKeys = (links: Links) =>
+    Object.fromEntries(Object.entries(links).map(([relation, link]) => [relation, linkKey(link)]))
+  // A value stored once has every rule of each of its names, whichever a write uses.
+  const shared = writer.sharedMembers?.(entity.name) ?? []
+  const named = memberNames(shared)
+  const throughout = underEachName(shared, holdsOf(entity), 'key')
   /**
-   * The rules a change from what each relation was linked to, to what it now
-   * points at, must meet; none `before` is a create, which unlinks nothing.
+   * The rules of all a write to the members `written` changes: of each field, and
+   * of each relation, for unlinking and for linking a row.
+   */
+  const changing = (
+    principal: Option.Option<User>,
+    written: ReadonlySet<string>,
+    interaction: 'Create' | 'Update',
+  ) => {
+    const names = named.all(written)
+    const asked = askedThrough(entity, named, written)
+    return Effect.all({
+      members: Effect.map(
+        policy.writeMembers(
+          entity,
+          principal,
+          names.filter(name => !Object.hasOwn(entity.relations, name)),
+          interaction,
+        ),
+        rules => rules.map(rule => asked(rule, rule.member)),
+      ),
+      relating: Effect.forEach(
+        names.filter(name => Object.hasOwn(entity.relations, name)),
+        relation =>
+          Effect.map(
+            Effect.all([
+              policy.linkable(entity, principal, relation, 'Unlink'),
+              policy.linkable(entity, principal, relation, 'Link'),
+            ]),
+            ([unlink, link]) => ({
+              relation,
+              unlink: Option.map(unlink, rule => asked(rule, relation)),
+              link: Option.map(link, rule => asked(rule, relation)),
+            }),
+          ),
+      ),
+    })
+  }
+  /**
+   * The rules a change from what each relation was linked to, to what it points
+   * at `after`, must meet; none `before` is a create, which unlinks nothing.
    * `before` is the row as stored, so a link to a row hidden from its writer
    * is unlinked by the rules as any other is.
    */
   const linking = (
     rules: ReadonlyArray<{
       readonly relation: string
-      readonly now: string | null
       readonly unlink: Option.Option<RowRule>
       readonly link: Option.Option<RowRule>
     }>,
     before: Option.Option<StoredRow>,
+    after: StoredRow,
   ): ReadonlyArray<RowRule> =>
-    rules.flatMap(({ relation, now, unlink, link }) =>
-      Option.match(before, {
+    rules.flatMap(({ relation, unlink, link }) => {
+      const now = after.get(relation) ?? null
+      return Option.match(before, {
         onNone: () => (now === null ? [] : Option.toArray(link)),
         onSome: row => {
           const was = row.get(relation) ?? null
@@ -597,8 +685,8 @@ export const writer = <E extends AnyEntity, User, R, RW>(
             ...(now === null ? [] : Option.toArray(link)),
           ]
         },
-      }),
-    )
+      })
+    })
   const ruleOf = (
     rules: ReadonlyArray<{
       readonly unlink: Option.Option<RowRule>
@@ -682,14 +770,13 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       )
     return loop(3)
   }
-  const attachment = enforced(entity)
   const hiddenByBody = new WeakMap<AnyQuery, ReadonlyArray<string>>()
   // An invariant reading a member a Read rule hides is still enforced, but named to no
   // one: which one failed, and where, would say what that member holds. So is a write's
   // postcondition reading one, which only the write carrying it names.
   const readsRuled = (held: Invariant): boolean =>
     Option.exists(attachment, ruled =>
-      [...held.before, ...held.after].some(key => readRuled(ruled, key)),
+      [...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),
     )
   const unnamed = new Set(
     Entity.invariants(entity)
@@ -727,17 +814,17 @@ export const writer = <E extends AnyEntity, User, R, RW>(
           onSome: ({ body }) => {
             const known = hiddenByBody.get(body)
             if (known !== undefined) return known
-            const hidden = hiddenOf(ruled, Query.dependencies(body).predicate)
+            const hidden = hiddenOf(ruled, named, Query.dependencies(body).predicate)
             hiddenByBody.set(body, hidden)
             return hidden
           },
         })
         const expected = Option.match(expect, {
           onNone: () => [],
-          onSome: ({ field }) => (readRuled(ruled, field) ? [field] : []),
+          onSome: ({ field }) => (valueRuled(ruled, named, field) ? [field] : []),
         })
         const computed = Write.boundReads({ increments: {}, assignments }).filter(field =>
-          readRuled(ruled, field),
+          valueRuled(ruled, named, field),
         )
         const hidden = [...new Set([...read, ...expected, ...computed])]
         return hidden.length === 0
@@ -784,11 +871,13 @@ export const writer = <E extends AnyEntity, User, R, RW>(
   type UpdateContext = Parameters<EntityWriter<Option.Option<User>, RW>['update']>[0]
   type InsertContext = Parameters<EntityWriter<Option.Option<User>, RW>['insert']>[0]
   type DeleteContext = Parameters<EntityWriter<Option.Option<User>, RW>['delete']>[0]
-  interface UpdateRules {
+  interface UpdateRules extends Effect.Success<ReturnType<typeof changing>> {
     readonly row: RowRule
-    readonly members: ReadonlyArray<MemberRead>
-    readonly relating: Effect.Success<ReturnType<typeof linkRules>>
   }
+  const movedBy = ({ increments, assignments }: UpdateContext) => [
+    ...Object.keys(increments),
+    ...Object.keys(assignments),
+  ]
   /** Refused before any rule, for what the write declares rather than what the row holds. */
   const admitUpdate = (context: UpdateContext): Effect.Effect<void, RemoteServerError> =>
     Effect.andThen(discloses(context.expect, context.when, context.assignments), () =>
@@ -804,22 +893,16 @@ export const writer = <E extends AnyEntity, User, R, RW>(
         : Effect.void,
     )
   /** The rules an update must meet: the row's, each member it sets, each relation it points. */
-  const updateRules = (context: UpdateContext) =>
+  const updateRules = (context: UpdateContext): Effect.Effect<UpdateRules, never, R> =>
     Effect.gen(function* () {
       const row = yield* policy.writable(entity, context.principal, 'Update')
       // A field moved or computed is set as surely as a written one: its Update rule holds.
-      const members = yield* policy.writeMembers(
-        entity,
-        context.principal,
-        [
-          ...Object.keys(context.values),
-          ...Object.keys(context.increments),
-          ...Object.keys(context.assignments),
-        ],
-        'Update',
-      )
-      const relating = yield* linkRules(context.principal, context.links)
-      return { row, members, relating } satisfies UpdateRules
+      const written = new Set([
+        ...Object.keys(context.values),
+        ...movedBy(context),
+        ...Object.keys(context.links),
+      ])
+      return { row, ...(yield* changing(context.principal, written, 'Update')) }
     })
   /**
    * The row, with every member the rules and the version read, and those the
@@ -830,7 +913,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       context,
       [rules.row, ...rules.members, ...ruleOf(rules.relating)],
       [
-        ...Object.keys(context.links),
+        ...rules.relating.map(({ relation }) => relation),
         ...versionFields(context.expect),
         ...Write.boundReads(context),
       ],
@@ -876,21 +959,28 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     rules: UpdateRules,
     before: StoredRow,
   ) {
-    const { principal, links } = context
+    const { principal } = context
     const was = Option.some(before)
-    const relations = linking(rules.relating, was)
+    const set = StoredRow.of(throughout({ ...context.values, ...linkKeys(context.links) }))
+    // Where a link moved by an increment or a computation leads is known once it is worked out.
+    const pointed = rules.relating.filter(({ relation }) => set.has(relation))
+    const moving = rules.relating.filter(({ relation }) => !set.has(relation))
     // The rules over the row as stored refuse first: a writer they refuse learns
     // nothing of what its input would compute. What the row alone cannot decide
     // of its own rule is the statement's to judge, over the row it writes.
     const requires = yield* rowRule(rules.row, before, principal)
-    yield* require([...rules.members, ...relations], before, principal)
+    yield* require([...rules.members, ...linking(pointed, was, set)], before, principal)
     // What the writer will store, over the row read, which the pin keeps as the row
     // written: `Write.apply`'s, as the writer works it out.
-    const after = (yield* leaves(before, context)).with(
-      Object.fromEntries(
-        Object.entries(links).map(([relation, link]) => [relation, linkKey(link)]),
-      ),
+    const left = yield* leaves(before, context)
+    const after = left.with(
+      throughout({
+        ...Object.fromEntries(movedBy(context).map(field => [field, left.get(field)])),
+        ...context.values,
+        ...linkKeys(context.links),
+      }),
     )
+    yield* require(linking(moving, was, after), before, principal)
     // Over the row it leaves, what one row cannot decide is the writer's too, to judge
     // once it has written: the rule may come back to this row by another, and must find
     // it as the write left it.
@@ -900,20 +990,20 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     // alone, one write could set together what each change alone may not; over the
     // whole row after, "only while a draft" would refuse leaving the draft. An unlink is
     // of the row before, which the row after no longer points from.
+    const without = (member: string) =>
+      named.all([member]).reduce((row, name) => row.withFrom(before, name), after)
     const undone = [
       ...rules.members.map(rule => ({ rule, key: rule.member })),
       ...rules.relating.flatMap(rule =>
-        linking([{ ...rule, unlink: Option.none() }], was).map(link => ({
+        linking([{ ...rule, unlink: Option.none() }], was, after).map(link => ({
           rule: link,
           key: rule.relation,
         })),
       ),
     ]
-    yield* Effect.forEach(
-      undone,
-      ({ rule, key }) => require([rule], after.withFrom(before, key), principal),
-      { discard: true },
-    )
+    yield* Effect.forEach(undone, ({ rule, key }) => require([rule], without(key), principal), {
+      discard: true,
+    })
     return { before: requires, after: leaving } satisfies UpdateRequirement
   })
   const updateAttempt = Effect.fnUntraced(function* (context: UpdateContext) {
@@ -931,16 +1021,10 @@ export const writer = <E extends AnyEntity, User, R, RW>(
   const insertAttempt = Effect.fnUntraced(function* (context: InsertContext) {
     const { principal, values, links } = context
     const row = yield* policy.writable(entity, principal, 'Create')
-    const members = yield* policy.writeMembers(entity, principal, Object.keys(values), 'Create')
-    const relations = linking(yield* linkRules(principal, links), Option.none())
-    const proposed = StoredRow.of({
-      ...values,
-      id: context.id,
-      ...Object.fromEntries(
-        Object.entries(links).map(([relation, link]) => [relation, linkKey(link)]),
-      ),
-    })
-    const rules = [row, ...members, ...relations]
+    const given = { ...values, id: context.id, ...linkKeys(links) }
+    const { members, relating } = yield* changing(principal, new Set(Object.keys(given)), 'Create')
+    const proposed = StoredRow.of(throughout(given))
+    const rules = [row, ...members, ...linking(relating, Option.none(), proposed)]
     const ruled = rules.flatMap(({ condition }) => Condition.members(condition))
     const unset = new Set(ruled.filter(field => !proposed.has(field)))
     yield* require(rules.map(rule => ({
@@ -954,9 +1038,24 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     { child, relations }: (typeof clearJudging)[number],
   ) {
     const row = yield* policy.writable(child, principal, 'Update')
-    const unlinks = yield* Effect.forEach(relations, relation =>
-      policy.linkable(child, principal, relation, 'Unlink'),
+    // A link cleared is written, under each name its column has.
+    const ofChild = memberNames(writer.sharedMembers?.(child.name))
+    const names = ofChild.all(relations)
+    const asked = askedThrough(child, ofChild, new Set(relations))
+    const linked = (name: string) => Object.hasOwn(child.relations, name)
+    const links = yield* Effect.forEach(names.filter(linked), relation =>
+      Effect.map(
+        policy.linkable(child, principal, relation, 'Unlink'),
+        Option.map(rule => asked(rule, relation)),
+      ),
     )
+    const members = yield* policy.writeMembers(
+      child,
+      principal,
+      names.filter(name => !linked(name)),
+      'Update',
+    )
+    const unlinks = [...links, ...members.map(rule => Option.some(asked(rule, rule.member)))]
     const all = (rules: ReadonlyArray<typeof row>): Option.Option<WriteRequirement> => {
       // A rule that lets anybody asks nothing of the row, and so no statement.
       const each = rules
@@ -969,7 +1068,8 @@ export const writer = <E extends AnyEntity, User, R, RW>(
             reason: Option.firstSomeOf(each.map(({ reason }) => reason)),
           })
     }
-    // As of an update: unlinking is judged of the row as it is, its Update rule of both.
+    // As of an update: unlinking is judged of the row as it is, its Update rule of both. So
+    // is a field's rule, which is of the row left with its own change undone.
     return {
       entity: child.name,
       requires: { before: all([row, ...unlinks.flatMap(Option.toArray)]), after: all([row]) },
@@ -1035,7 +1135,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     ...(writer.checksTargets === true ? { checksTargets: true } : {}),
     ...(writer.foreignKey === undefined ? {} : { foreignKey: writer.foreignKey }),
     // Which members share a column is its store's to say too.
-    ...(writer.storedWith === undefined ? {} : { storedWith: writer.storedWith }),
+    ...(writer.sharedMembers === undefined ? {} : { sharedMembers: writer.sharedMembers }),
     // What its store guarantees of concurrent writes is the writer's to say.
     store: writer.store,
     // So is where it judges the rules a write declares, which the guard hands on.
@@ -1075,7 +1175,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     read: ({ id, fields, principal }) =>
       Effect.map(
         seenRow(
-          { filter: memberRead },
+          { filter: memberRead, sharedMembers: shared },
           asked => read({ id, ...asked, principal }),
           principal,
           fields,
@@ -1106,6 +1206,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     delete: context => signInFirst(context.principal, guarded.delete(context)),
   }
   pins.set(asked, Option.fromUndefinedOr(revision))
+  oneValues.set(asked, shared)
   return writeRules.add(asked, policy, [entity])
 }
 
@@ -1298,11 +1399,13 @@ export const validate = <User, R>(
   },
 ): void => {
   const byName = new Map(config.entities.map(entity => [entity.name, entity]))
+  /** The names each value of `entity` has, as its Source says. */
+  const namesOf = (entity: string) => memberNames(config.server.entities.get(entity)?.sharedMembers)
   /** Whether a reached member has a Read rule; one of an Entity not validated has none checked. */
   const hidesFromReach = ({ entity, key }: Asked) =>
     Option.exists(
       Option.flatMap(Option.fromUndefinedOr(byName.get(entity)), enforced),
-      attachment => readRuled(attachment, key),
+      attachment => valueRuled(attachment, namesOf(entity), key),
     )
   /** Whether who may read the rows of `entity` depends on who is asking. */
   const rowsRuled = (entity: AnyEntity | undefined) =>
@@ -1318,6 +1421,7 @@ export const validate = <User, R>(
       onNone: () => [],
       onSome: attachment => {
         const name = entity.name
+        const names = namesOf(name)
         if (attachment.set !== policy.set) {
           return [`${name} carries the guards of ${attachment.set}, not ${policy.set}`]
         }
@@ -1362,6 +1466,7 @@ export const validate = <User, R>(
             const own = (by: Asked['by']) =>
               hiddenOf(
                 attachment,
+                names,
                 asked.filter(each => !each.reached && each.by === by),
               )
             const reached = asked.filter(each => each.reached && hidesFromReach(each))
@@ -1415,10 +1520,10 @@ export const validate = <User, R>(
           // Unmet or written, Conflict or not, answers for a member its writer may not read.
           const when = Option.match(write.when, {
             onNone: () => [],
-            onSome: body => hiddenOf(attachment, Query.dependencies(body).predicate),
+            onSome: body => hiddenOf(attachment, names, Query.dependencies(body).predicate),
           })
           const computed = write.assignments.flatMap(assignment =>
-            hiddenOf(attachment, dependenciesOf(assignment.expr).fields).map(
+            hiddenOf(attachment, names, dependenciesOf(assignment.expr).fields).map(
               member =>
                 `write ${mutation} computes ${name}'s ${assignment.field.key} from its ${member}, which has a Read rule`,
             ),
@@ -1431,17 +1536,33 @@ export const validate = <User, R>(
               : undefined
           const pinnedField = pin !== undefined && Option.isSome(pin) ? pin.value : undefined
           const revField = writerRev ?? pinnedField
+          // Where one says less than the other, the rules of a name it leaves out go unasked.
+          const reads = config.server.entities.get(name)
+          const [read, written] = [
+            oneValue(reads?.sharedMembers ?? []),
+            oneValue(
+              (typeof writer === 'object' && writer !== null ? oneValues.get(writer) : undefined) ??
+                [],
+            ),
+          ]
           return [
             ...open,
+            ...(reads === undefined || read === written
+              ? []
+              : [
+                  `write ${mutation}'s writer keeps ${written} as one value, and ${name}'s Source ${read}; say the same of both (sharedMembers)`,
+                ]),
             ...when.map(
               member =>
                 `write ${mutation}'s precondition reads ${name}'s ${member}, which has a Read rule`,
             ),
             ...computed,
-            ...(expected !== undefined && readRuled(attachment, expected)
+            ...(expected !== undefined && valueRuled(attachment, names, expected)
               ? [`write ${mutation} expects ${name}'s ${expected}, which has a Read rule`]
               : []),
-            ...(revField !== undefined && revField !== expected && readRuled(attachment, revField)
+            ...(revField !== undefined &&
+            revField !== expected &&
+            valueRuled(attachment, names, revField)
               ? [`write ${mutation} carries ${name}'s revision ${revField}, which has a Read rule`]
               : []),
             ...(expected !== undefined &&
@@ -1467,7 +1588,7 @@ export const validate = <User, R>(
             ? [`${name}'s Source shares may, which is answered for each reader`]
             : []),
           ...shared.flatMap(member => {
-            const own = readRuled(attachment, member)
+            const own = valueRuled(attachment, names, member)
               ? [`${name}'s Source shares ${member}, which has a Read rule`]
               : []
             if (!Object.hasOwn(entity.relations, member)) return own
@@ -1762,16 +1883,16 @@ type Asking = Pick<ReadPlan, 'fields' | 'judged'>
  * answer shows its writer. None when the row is not there to them.
  */
 const seenRow = /* @__PURE__ */ Effect.fnUntraced(function* <P, R, RS>(
-  see: Pick<EntitySource<P, RS>, 'authorize' | 'filter'>,
+  see: Pick<EntitySource<P, RS>, 'authorize' | 'filter' | 'sharedMembers'>,
   read: (asked: Asking) => Effect.Effect<Option.Option<EntityRecord>, RemoteServerError, R>,
   principal: P,
   fields: ReadonlyArray<string>,
 ): Effect.fn.Return<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R | RS> {
-  const allowed = see.authorize === undefined ? fields : see.authorize(principal, [...fields])
+  const allowed = authorizedFields(see, principal, fields)
   const plan: ReadPlan =
     see.filter === undefined
       ? { fields: allowed, apply: noMembers, hides: [] }
-      : yield* see.filter(principal, allowed)
+      : yield* see.filter(principal, allowed, see.sharedMembers ?? [])
   // The id too: a row asked for nothing else is still there or not.
   const row = yield* read({
     fields: [...new Set(['id', ...plan.fields])],

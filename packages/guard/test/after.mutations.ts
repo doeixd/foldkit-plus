@@ -7,7 +7,7 @@ const tests = ['packages/guard/test/after.test.ts']
 const syncTests = ['packages/guard/test/sync.test.ts']
 const file = '../src/serverMembers.ts'
 const sync = '../src/syncMembers.ts'
-const undone = '({ rule, key }) => require([rule], after.withFrom(before, key), principal),'
+const undone = '({ rule, key }) => require([rule], without(key), principal),'
 
 export default [
   {
@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file,
-        find: 'linking([{ ...rule, unlink: Option.none() }], was)',
-        replace: 'linking([rule], was)',
+        find: 'linking([{ ...rule, unlink: Option.none() }], was, after)',
+        replace: 'linking([rule], was, after)',
       },
     ],
     tests,

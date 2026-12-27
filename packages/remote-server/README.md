@@ -158,6 +158,38 @@ const JudgedProjectSource = RemoteServer.entity<Principal>(Project, {
 `GuardServer.validate` and `GuardServer.writer` refuse a Source or a writer
 without `judges` where the server is made.
 
+### A Source that reads one value under two names
+
+If your store keeps two members as one value (the field `authorId` and the
+relation `author`, in one column), say so with `sharedMembers`, a list of names
+for each such value:
+
+```ts
+const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]
+const TaskSource = RemoteServer.entity<Principal>(
+  { name: 'Task' },
+  {
+    sharedMembers: [['authorId', 'author']],
+    authorize: (principal, fields) =>
+      principal.isAdmin ? fields : fields.filter(field => field !== 'author'),
+    read: ({ ids }) =>
+      Effect.succeed(
+        tasks.filter(({ id }) => ids.includes(id)).map(task => ({ id: task.id, values: task })),
+      ),
+  },
+)
+```
+
+A reader refused `author` is then not sent `authorId` either. The same list
+reaches `filter`, as its third argument, and `GuardServer.filter` reads it there.
+**If you leave it out, each member is taken for a value of its own**, and the value
+you hold back under one name is sent under the other.
+
+A writer of your own says the same as a function of an Entity's name,
+`sharedMembers: entity => …`, for the Entity it writes and for each whose links its
+deletes clear. `source` and `writer` of `foldkit-remote-drizzle` read both from your
+table.
+
 Keep your Source queries tight by projecting only `fields` in your database or
 API call: the handler strips extra keys on return, and projecting at the data
 boundary avoids wasted work.
@@ -448,7 +480,9 @@ through the whole path; what this package does with each part of a write:
   caller's own input or is one the Entity's source shows them on every row
   (`fields`, `authorize`, and not in the `hides` of its `filter`). Otherwise
   the caller hears `The row would be invalid`, with no rule and an empty path,
-  so an Entity whose source serves few fields names few rules. The same goes
+  so an Entity whose source serves few fields names few rules. Where the rule
+  reads another name of a value they gave (`sharedMembers`), the path holds the
+  name they gave. The same goes
   for a rule that reads another row, an id the write is not judged by, and a
   message sent with neither rule nor path: name the fields it rests on as the
   path, or your words are not sent.

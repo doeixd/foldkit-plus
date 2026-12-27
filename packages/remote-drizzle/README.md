@@ -1546,7 +1546,10 @@ already where the writer is made. A handler's writes, and raw SQL, are not
 judged by the writer.
 
 A link and a field stored in one column (`author` beside `authorId`) are one
-value: whichever the write names, the rules of both are judged. A write that
+value, and so are two fields: whichever a read or a write names, the rules of both
+are judged, the invariants here and
+[the rules of `foldkit-guard`](../guard/README.md#two-members-stored-in-one-column).
+A write that
 gives them two values is refused, naming the field (a link the input leaves out
 points at nothing, which is a value), and one that moves or
 computes either beside the other is refused where it is served.

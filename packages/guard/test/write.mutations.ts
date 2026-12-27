@@ -88,8 +88,8 @@ export default [
     edits: [
       {
         file,
-        find: "'Unlink'),\n          policy.linkable(entity, principal, relation, 'Link'),",
-        replace: "'Link'),\n          policy.linkable(entity, principal, relation, 'Link'),",
+        find: "policy.linkable(entity, principal, relation, 'Unlink'),",
+        replace: "policy.linkable(entity, principal, relation, 'Link'),",
       },
     ],
     tests,
@@ -322,7 +322,7 @@ export default [
   },
   {
     name: 'a declared write answers what its writer may not read',
-    edits: [{ file, find: '{ filter: memberRead },', replace: '{},' }],
+    edits: [{ file, find: '{ filter: memberRead, sharedMembers: shared },', replace: '{},' }],
     tests,
   },
   {
@@ -362,7 +362,7 @@ export default [
     edits: [
       {
         file,
-        find: 'onSome: body => hiddenOf(attachment, Query.dependencies(body).predicate),',
+        find: 'onSome: body => hiddenOf(attachment, names, Query.dependencies(body).predicate),',
         replace: 'onSome: () => [],',
       },
     ],
@@ -373,7 +373,7 @@ export default [
     edits: [
       {
         file,
-        find: '...(expected !== undefined && readRuled(attachment, expected)',
+        find: '...(expected !== undefined && valueRuled(attachment, names, expected)',
         replace: '...(false',
       },
     ],
@@ -384,7 +384,7 @@ export default [
     edits: [
       {
         file,
-        find: 'const hidden = hiddenOf(ruled, Query.dependencies(body).predicate)',
+        find: 'const hidden = hiddenOf(ruled, named, Query.dependencies(body).predicate)',
         replace: 'const hidden: ReadonlyArray<string> = []',
       },
     ],
@@ -395,7 +395,7 @@ export default [
     edits: [
       {
         file,
-        find: 'onSome: ({ field }) => (readRuled(ruled, field) ? [field] : []),',
+        find: 'onSome: ({ field }) => (valueRuled(ruled, named, field) ? [field] : []),',
         replace: 'onSome: () => [],',
       },
     ],

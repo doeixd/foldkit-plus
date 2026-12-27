@@ -323,6 +323,44 @@ describe('An invalid row', () => {
     })
   })
 
+  it('names the member given, where a rule reads another name of its value', async () => {
+    const Held = Entity.define('Stock', StockFields.schema).pipe(
+      Entity.invariant('atMostTwo', ({ after }) => Expr.lte(after.reserved, 2), { message: 'x' }),
+      Entity.invariant(
+        'neverMore',
+        ({ before, after }) => Expr.lte(after.reserved, before.reserved),
+        { message: 'x' },
+      ),
+    )
+    const Hold = Mutation.write(
+      'SetQuantity',
+      Write.update(
+        Entity.input(Held, Schema.Struct({ id: Schema.String, quantity: Schema.Number })),
+        { id: 'id' },
+      ),
+    )
+    const told = (rule: string, hides: ReadonlyArray<string>) =>
+      send(
+        {
+          ...refusing(RemoteServer.invalid('x', Option.some(rule), ['reserved'])),
+          sharedMembers: () => [['quantity', 'reserved']],
+        },
+        [serving({ authorize: (_, fields) => fields.filter(field => !hides.includes(field)) })],
+        Hold,
+      )
+    const unnamed = { rule: null, message: 'The row would be invalid' }
+    expect(await told('atMostTwo', ['reserved'])).toMatchObject({
+      failure: { refusal: { ...unnamed, path: ['quantity'] } },
+    })
+    // The value it held before was not given.
+    expect(await told('neverMore', ['reserved'])).toMatchObject({
+      failure: { refusal: { ...unnamed, path: [] } },
+    })
+    expect(await told('atMostTwo', [])).toMatchObject({
+      failure: { refusal: { rule: 'atMostTwo', path: ['reserved'] } },
+    })
+  })
+
   it('is refused where it is served, over a writer that does not judge invariants', () => {
     const { invariants: _, ...blind } = refusing(RemoteServer.invalid('x'))
     expect(() => RemoteServer.write(SetQuantity, blind)).toThrow(

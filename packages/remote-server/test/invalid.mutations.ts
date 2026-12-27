@@ -21,14 +21,26 @@ export default [
   edit(
     'the row before is taken for the caller’s own',
     server,
-    '...before,\n                      ...unset([',
-    '...unset(before),\n                      ...unset([',
+    'before: broken.flatMap(({ before }) => before),',
+    'before: unset(broken.flatMap(({ before }) => before)),',
   ),
   edit(
     'a value given in the input is not the caller’s own',
     server,
     'keys.filter(key => !own.has(key))',
     'keys',
+  ),
+  edit(
+    'a member given is not named where the rule reads another name of its value',
+    server,
+    'onSome: givenAs }',
+    'onSome: () => [] }',
+  ),
+  edit(
+    'a member given is named for the value it held before',
+    server,
+    'if (before.length > 0) return []',
+    '',
   ),
   edit(
     'a rule over another row is told by its own members',
@@ -39,8 +51,8 @@ export default [
   edit(
     'a path outside any rule is told',
     server,
-    ': Option.some(unset(refused.path)),',
-    ': Option.some([]),',
+    ': Option.some({ before: [], after: unset(refused.path) }),',
+    ': Option.some({ before: [], after: [] }),',
   ),
   edit(
     'a rule the write is not judged by is told',
@@ -57,8 +69,8 @@ export default [
   edit(
     'the path beside a rule is told unasked',
     server,
-    '...unset([...after, ...path, ...refused.path]),',
-    '...unset([...after, ...path]),',
+    '                      ...refused.path,\n',
+    '',
   ),
   edit(
     'any invalid refusal matches every invariant',

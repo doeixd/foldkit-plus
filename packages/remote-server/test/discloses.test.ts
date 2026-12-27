@@ -158,7 +158,7 @@ describe('a write computing a served member from one the server does not serve',
     const { store, writer } = stored()
     const sharing = {
       ...writer,
-      storedWith: (member: string) => (member === 'note' ? ['label'] : []),
+      sharedMembers: () => [['note', 'label']],
     }
     const entities = [serving(store, open)]
     expect(() =>

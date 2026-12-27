@@ -36,8 +36,8 @@ export default [
   edit(
     'a value is judged only under the name that wrote it',
     drizzle,
-    'members.filter(other => other.name !== name && other.column === column),',
-    '[],',
+    'const shared = sharedMembersOf(binding)',
+    'const shared: ReturnType<typeof sharedMembersOf> = []',
     written,
   ),
   edit(
@@ -57,7 +57,7 @@ export default [
   edit(
     'an amount or a computation is judged only under the name that wrote it',
     drizzle,
-    'for (const { name } of sharing.get(field) ?? []) moved[name] = value',
+    'for (const name of storedNames.others(field)) moved[name] = value',
     'void value',
     shared,
   ),

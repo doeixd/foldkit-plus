@@ -19,12 +19,12 @@ export default [
   ),
   edit(
     'an invariant over a hidden member is named',
-    '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+    '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
     'false,',
   ),
   edit(
     'every invariant is unnamed',
-    '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+    '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
     'true,',
   ),
   edit(

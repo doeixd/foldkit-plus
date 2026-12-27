@@ -67,6 +67,8 @@ import {
   RemoteServer,
   RemoteServerError,
   StoredRow,
+  memberNames,
+  underEachName,
   writtenEntity,
   type RemoteInvalid,
   RowRequirement,
@@ -96,7 +98,7 @@ import { checkConstraints, storedRule } from './checks.js'
 import { hasNoTransactions, isPostgresColumn, postgresOperations } from './dialect.js'
 import { serverOnlyRules, statementFailed } from './diagnostics.js'
 import { idColumn, projectsAny, contextOverwrites } from './columns.js'
-import { columnClashes, storedMembers } from './members.js'
+import { columnClashes, holdsOf, sharedMembersOf, storedMembers } from './members.js'
 import {
   checkFields,
   checkRule,
@@ -678,6 +680,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   return {
     entity: binding.name,
     judges: true,
+    sharedMembers: sharedMembersOf(binding),
     fields: new Set(Object.keys(binding.fields)),
     ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),
@@ -1900,7 +1903,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ? asColumn(binding.columns[field]!, computation.value)
           : sql`(${assignedSql(field, computation, target, named(field))})`
       for (const [field, value] of Object.entries(moved))
-        for (const { name } of sharing.get(field) ?? []) moved[name] = value
+        for (const name of storedNames.others(field)) moved[name] = value
       return moved
     })
 
@@ -1993,32 +1996,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     )
   /** Each member stored in the column another is stored in (`authorId` beside `author`), by name. */
   const members = storedMembers(binding)
-  const sharing = new Map(
-    members.map(({ name, column }) => [
-      name,
-      members.filter(other => other.name !== name && other.column === column),
-    ]),
-  )
+  const shared = sharedMembersOf(binding)
+  const storedNames = memberNames(shared)
   /**
-   * `written` with each value also under every other member stored in its
+   * What is written, with each value also under every other member stored in its
    * column, since writing one writes them all: a rule reads whichever it names.
-   * A link reads as text where a field may read its column as a number.
    */
-  const throughout = (
-    written: Readonly<Record<string, unknown>>,
-  ): Readonly<Record<string, unknown>> => {
-    const read: Record<string, unknown> = {}
-    for (const [name, value] of Object.entries(written)) {
-      read[name] = value
-      for (const { name: other, column, link } of sharing.get(name) ?? []) {
-        const isNumber = String(column.dataType).startsWith('number')
-        if (link && typeof value === 'number') read[other] = String(value)
-        else if (!link && isNumber && typeof value === 'string') read[other] = Number(value)
-        else read[other] = value
-      }
-    }
-    return read
-  }
+  const throughout = underEachName(shared, holdsOf(binding), 'id')
   /**
    * All an update changes in its row, each field once: what it asked for, with
    * its revision moved on by one as an amount beside the others (a write that
@@ -2072,8 +2056,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     if (inexact !== undefined)
       return refused(inexact.name, 'names an id its number column would not hold as given')
     const asked = { ...values, ...ids }
-    const read = throughout(asked)
-    const torn = Object.entries(asked).find(([name, value]) => !StoredRow.same(read[name], value))
+    const torn = Object.entries(asked).find(([name, value]) =>
+      storedNames
+        .others(name)
+        .some(
+          other =>
+            Object.hasOwn(asked, other) &&
+            !StoredRow.same(throughout({ [other]: asked[other] })[name], value),
+        ),
+    )
     return torn === undefined
       ? Effect.void
       : refused(torn[0], 'is stored in the column of another member the write gives another value')
@@ -2794,9 +2785,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       // Only what decides those fields is read and held: another writer moving the rest, the
       // revision among it, does not make this one judge again.
       const decides = (field: string) =>
-        [field, ...(sharing.get(field) ?? []).map(({ name }) => name)].some(name =>
-          inMemory.includes(name),
-        )
+        storedNames.all([field]).some(name => inMemory.includes(name))
       const only = <A>(record: Readonly<Record<string, A>>): Readonly<Record<string, A>> =>
         Object.fromEntries(Object.entries(record).filter(([field]) => decides(field)))
       const deciding: Bound = {
@@ -3464,7 +3453,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     judgesInStatement: true,
     operators: binding.operators.memory,
     commutes,
-    storedWith: member => (sharing.get(member) ?? []).map(({ name }) => name),
+    sharedMembers: entity => {
+      const of =
+        entity === binding.name ? binding : clears.find(edge => edge.entity === entity)?.owner
+      return of === undefined ? [] : sharedMembersOf(of)
+    },
     // The very list each update and insert is judged by (`judging`), so it cannot name one they skip.
     invariants: entity => ruledBy(entity).invariants,
     postconditions: true,

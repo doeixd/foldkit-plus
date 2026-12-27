@@ -122,7 +122,7 @@ export default [
     ...edit(
       'an invariant over a hidden member is named',
       '../../guard/src/serverMembers.ts',
-      '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+      '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
       'false,',
     ),
     tests: ['packages/guard/test/invariant.test.ts'],

@@ -301,7 +301,11 @@ export default [
   {
     name: 'a shared field with a Read rule of its own is allowed',
     edits: [
-      { file, find: 'const own = readRuled(attachment, member)', replace: 'const own = false' },
+      {
+        file,
+        find: 'const own = valueRuled(attachment, names, member)',
+        replace: 'const own = false',
+      },
     ],
     tests,
   },
@@ -450,7 +454,7 @@ export default [
   },
   {
     name: 'every member a body reads is refused',
-    edits: [{ file, find: '.filter(key => readRuled(attachment, key))', replace: '' }],
+    edits: [{ file, find: '.filter(key => valueRuled(attachment, names, key))', replace: '' }],
     tests,
   },
   {
