@@ -4,12 +4,15 @@
  * read, by a link the reader may read. A generated table holds every reader that
  * follows a link from the row it points at (a list, its pages, the one row of a
  * one-to-one, a count, an exists, a list through a table between) to that one
- * answer, worked out over the rows as plain values, on SQL and in memory.
+ * answer, worked out over the rows as plain values, on SQLite, Postgres and in memory.
  * `pnpm mutate packages/guard/test/throughLink.mutations.ts`.
  */
 import { DatabaseSync } from 'node:sqlite'
+import { PGlite } from '@electric-sql/pglite'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
+import { boolean, pgTable, text as pgText, unique as pgUnique } from 'drizzle-orm/pg-core'
+import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 import { Effect, Fiber, Layer, Option, Schema, Stream } from 'effect'
 import { Derived, Entity, Expr, Order, Query, Relation, Write } from 'foldkit-entity'
@@ -29,12 +32,16 @@ import {
   type DrizzleDatabase,
   type OrderTerm,
 } from 'foldkit-remote-drizzle'
+import { postgres } from 'foldkit-remote-drizzle/pg'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
+
+postgres()
 
 const User = Schema.Struct({ id: Schema.String })
 type Who = Option.Option<typeof User.Type>
@@ -100,57 +107,101 @@ const rows = [
 ] as const
 type Row = (typeof rows)[number]
 
-const users = sqliteTable('users', { id: text('id').primaryKey() })
-const projects = sqliteTable('projects', {
-  id: text('id').primaryKey(),
-  open: integer('open', { mode: 'boolean' }).notNull(),
-})
-const notes = sqliteTable('notes', {
-  id: text('id').primaryKey(),
-  open: integer('open', { mode: 'boolean' }).notNull(),
-  project: text('project'),
-  author: text('author'),
-})
-const tags = sqliteTable('tags', {
-  id: text('id').primaryKey(),
-  open: integer('open', { mode: 'boolean' }).notNull(),
-})
-// One row for each note, with its values: what holds of a note holds of the tag of its number.
-const taggings = sqliteTable(
-  'taggings',
-  {
+// One tagging for each note, with its values: what holds of a note holds of the tag of its number.
+const lite = {
+  users: sqliteTable('users', { id: text('id').primaryKey() }),
+  projects: sqliteTable('projects', {
+    id: text('id').primaryKey(),
+    open: integer('open', { mode: 'boolean' }).notNull(),
+  }),
+  notes: sqliteTable('notes', {
     id: text('id').primaryKey(),
     open: integer('open', { mode: 'boolean' }).notNull(),
     project: text('project'),
-    tag: text('tag'),
     author: text('author'),
-  },
-  table => [unique().on(table.project, table.tag)],
-)
+  }),
+  tags: sqliteTable('tags', {
+    id: text('id').primaryKey(),
+    open: integer('open', { mode: 'boolean' }).notNull(),
+  }),
+  taggings: sqliteTable(
+    'taggings',
+    {
+      id: text('id').primaryKey(),
+      open: integer('open', { mode: 'boolean' }).notNull(),
+      project: text('project'),
+      tag: text('tag'),
+      author: text('author'),
+    },
+    table => [unique().on(table.project, table.tag)],
+  ),
+}
+const pg = {
+  users: pgTable('users', { id: pgText('id').primaryKey() }),
+  projects: pgTable('projects', { id: pgText('id').primaryKey(), open: boolean('open').notNull() }),
+  notes: pgTable('notes', {
+    id: pgText('id').primaryKey(),
+    open: boolean('open').notNull(),
+    project: pgText('project'),
+    author: pgText('author'),
+  }),
+  tags: pgTable('tags', { id: pgText('id').primaryKey(), open: boolean('open').notNull() }),
+  taggings: pgTable(
+    'taggings',
+    {
+      id: pgText('id').primaryKey(),
+      open: boolean('open').notNull(),
+      project: pgText('project'),
+      tag: pgText('tag'),
+      author: pgText('author'),
+    },
+    table => [pgUnique().on(table.project, table.tag)],
+  ),
+}
+type Tables = typeof lite | typeof pg
 const quoted = (value: string | null) => (value === null ? 'null' : `'${value}'`)
+const SEED = [
+  `create table users (id text primary key);
+  create table projects (id text primary key, open boolean not null);
+  create table notes (id text primary key, open boolean not null, project text, author text);
+  create index notes_project on notes (project);
+  create table tags (id text primary key, open boolean not null);
+  create table taggings (id text primary key, open boolean not null, project text, tag text, author text);
+  create index taggings_project on taggings (project);
+  insert into users values ('ann'), ('bob'), ('boss');
+  insert into projects values ('p1', true), ('p2', false);
+  insert into taggings values ('t9', true, 'p1', null, 'ann');`,
+  ...rows.map(
+    ({ id, open, project, author }) => `
+  insert into notes values ('${id}', ${open}, ${quoted(project)}, ${quoted(author)});
+  insert into tags values ('${id}', ${open});
+  insert into taggings values ('${id}', ${open}, ${quoted(project)}, '${id}', ${quoted(author)});`,
+  ),
+].join('')
 const open = () => {
   const client = new DatabaseSync(':memory:')
-  client.exec(`
-    create table users (id text primary key);
-    create table projects (id text primary key, open integer not null);
-    create table notes (id text primary key, open integer not null, project text, author text);
-    create index notes_project on notes (project);
-    create table tags (id text primary key, open integer not null);
-    create table taggings (id text primary key, open integer not null, project text, tag text, author text);
-    create index taggings_project on taggings (project);
-    insert into users values ('ann'), ('bob'), ('boss');
-    insert into projects values ('p1', 1), ('p2', 0);
-    insert into taggings values ('t9', 1, 'p1', null, 'ann');`)
-  for (const { id, open, project, author } of rows) {
-    client.exec(`
-      insert into notes values ('${id}', ${Number(open)}, ${quoted(project)}, ${quoted(author)});
-      insert into tags values ('${id}', ${Number(open)});
-      insert into taggings values ('${id}', ${Number(open)}, ${quoted(project)}, '${id}', ${quoted(author)});`)
-  }
+  client.exec(SEED)
   return client
 }
 const client = open()
-afterAll(() => client.close())
+const pglite = startPglite(PGlite)
+beforeAll(() => pglite.exec(SEED))
+afterAll(() => {
+  client.close()
+  return pglite.close()
+})
+
+/** The rows in a database: its tables, and the layer that reads it. */
+interface Store {
+  readonly tables: Tables
+  readonly database: Layer.Layer<DrizzleDatabase>
+}
+const SQLite: Store = { tables: lite, database: databaseLayer(drizzle({ client })) }
+const Postgres: Store = { tables: pg, database: databaseLayer(drizzlePg({ client: pglite })) }
+const stores = [
+  ['SQLite', SQLite],
+  ['Postgres', Postgres],
+] as const
 
 type Rule = 'none' | 'own' | 'boss' | 'open'
 const holds: Readonly<Record<Rule, (row: Row, who: string) => boolean>> = {
@@ -204,13 +255,16 @@ interface Serving {
   readonly discloses?: SourceOptions['discloses']
 }
 
-const serving = ({
-  Note = PlainNote,
-  Tagging = PlainTagging,
-  Project = PlainProject,
-  notes: listed = {},
-  discloses,
-}: Serving) => {
+const serving = (
+  { users, projects, notes, tags, taggings }: Tables,
+  {
+    Note = PlainNote,
+    Tagging = PlainTagging,
+    Project = PlainProject,
+    notes: listed = {},
+    discloses,
+  }: Serving,
+) => {
   const visible = GuardDrizzle.visible(Policy, [Note, Tagging, Project])
   const Db = bind(
     { User: E.User, Project, Note, Tag: E.Tag, Tagging },
@@ -271,10 +325,12 @@ const serving = ({
 const as = (server: ReturnType<ReturnType<typeof serving>['make']>, who: string) =>
   RemoteServer.handlers(server, Option.some({ id: who }))
 
-const drizzled = (rules: Rules): Handlers => {
-  const server = serving(guardedBy(rules)).make()
-  return who => as(server, who)
-}
+const drizzled =
+  ({ tables }: Store) =>
+  (rules: Rules): Handlers => {
+    const server = serving(tables, guardedBy(rules)).make()
+    return who => as(server, who)
+  }
 
 /** The same rows held in memory, with the lists and counts of all of them written in. */
 const held = (rules: Rules): Handlers => {
@@ -313,10 +369,15 @@ const held = (rules: Rules): Handlers => {
   })
   return who => RemoteServer.handlers(server, Option.some({ id: who }))
 }
-const servers = { SQL: drizzled, memory: held }
+const servers = {
+  SQLite: [drizzled(SQLite), SQLite.database],
+  Postgres: [drizzled(Postgres), Postgres.database],
+  // It reads no database: its handlers have the type of those that do.
+  memory: [held, SQLite.database],
+} as const
 
 const rulesOf = ['none', 'own', 'boss', 'open'] as const
-const cases = (['SQL', 'memory'] as const).flatMap(server =>
+const cases = (['SQLite', 'Postgres', 'memory'] as const).flatMap(server =>
   rulesOf.flatMap(row =>
     rulesOf.flatMap(link =>
       (['none', 'own', 'open'] as const).flatMap(other =>
@@ -329,10 +390,7 @@ const cases = (['SQL', 'memory'] as const).flatMap(server =>
 type Window = Readonly<{ first?: number; last?: number; after?: string; before?: string }>
 /** What `handlers` answer of `field` of the project p1. */
 const reading =
-  (
-    handlers: RemoteRpcClient<DrizzleDatabase>,
-    database: Layer.Layer<DrizzleDatabase> = databaseLayer(drizzle({ client })),
-  ) =>
+  (handlers: RemoteRpcClient<DrizzleDatabase>, database: Layer.Layer<DrizzleDatabase>) =>
   (field: string, window?: Window) =>
     Effect.runPromise(
       handlers
@@ -358,7 +416,8 @@ describe('the rows seen through a link', () => {
   it.each(cases)(
     'in $server, row rule $row, link rule $link, other link $other, read by $who',
     async ({ server, who, ...rules }) => {
-      const read = reading(servers[server](rules)(who))
+      const [handlers, database] = servers[server]
+      const read = reading(handlers(rules)(who), database)
       const seen = rows.filter(
         row => row.project === 'p1' && holds[rules.row](row, who) && holds[rules.link](row, who),
       )
@@ -416,13 +475,13 @@ const byProject = (rule: typeof G.boss | typeof G.ownNote) =>
     }),
   )
 
-describe('a row between', () => {
+describe.each(stores)('a row between, on %s', (_, { tables, database }) => {
   it('is held to a rule of its own that goes on to another row', async () => {
-    const { make } = serving({
+    const { make } = serving(tables, {
       Tagging: E.Tagging.pipe(Guards.attach(G, { row: { Read: [G.tagOpen] } })),
     })
     // n2's tag is not open, and t9 joins no tag.
-    expect(await reading(as(make(), 'ann'))('tags')).toEqual(
+    expect(await reading(as(make(), 'ann'), database)('tags')).toEqual(
       ['n1', 'n3', 'n4', 'n5', 'n8'].map(id => `Tag:${id}`),
     )
   })
@@ -431,93 +490,102 @@ describe('a row between', () => {
     const Tagging = E.Tagging.pipe(Guards.attach(G, { row: { Read: [G.boss] } }))
     const { project, tag } = E.Tagging.relations
     const tagsWith = (discloses: SourceOptions['discloses']) =>
-      reading(as(serving({ Tagging, discloses }).make(), 'ann'))('tags')
+      reading(as(serving(tables, { Tagging, discloses }).make(), 'ann'), database)('tags')
     expect(await tagsWith([project])).toEqual([])
     expect(await tagsWith([tag])).toEqual([])
     expect(await tagsWith([project, tag])).toHaveLength(6)
-    expect(await tagsWith([taggings.project, taggings.tag])).toHaveLength(6)
+    expect(await tagsWith([tables.taggings.project, tables.taggings.tag])).toHaveLength(6)
   })
 })
 
-describe('a link found by a member its reader may not read', () => {
-  it('is told where the source discloses it, of the rows the reader may read', async () => {
-    const Note = E.Note.pipe(
-      Guards.attach(G, {
-        row: { Read: [G.openNote] },
-        relations: { project: { Read: [G.boss] } },
-      }),
-    )
-    const read = (discloses?: SourceOptions['discloses']) =>
-      reading(as(serving({ Note, discloses }).make(), 'ann'))('notes')
-    expect(await read()).toEqual([])
-    const told = ['n1', 'n3', 'n4', 'n5', 'n8'].map(id => `Note:${id}`)
-    expect(await read([E.Note.relations.project])).toEqual(told)
-    expect(await read([notes.project])).toEqual(told)
-  })
-
-  it('refuses a source that discloses what no list of it is found or ordered by', () => {
-    expect(() => serving({ discloses: [E.Note.fields.open] }).make()).toThrow(
-      'discloses Note.open, which no relation of it is ordered by or found by',
-    )
-  })
-
-  it('is no longer told by a Read entry of the list itself', async () => {
-    const Project = Counted.pipe(
-      Guards.attach(G, {
-        row: { Read: [Guards.anyone] },
-        members: { noteCount: { Read: [Guards.anyone] } },
-        relations: { notes: { Read: [Guards.anyone] } },
-      }),
-    )
-    const read = reading(as(serving({ Note: byProject(G.boss), Project }).make(), 'ann'))
-    expect([await read('notes'), await read('noteCount')]).toEqual([[], 0])
-  })
-
-  it('is held to the rule of what the list is filtered by', async () => {
-    const Note = E.Note.pipe(
-      Guards.attach(G, {
-        row: { Read: [Guards.anyone] },
-        members: { open: { Read: [G.ownNote] } },
-      }),
-    )
-    const listed = { where: eq(notes.open, true) }
-    const read = (discloses?: SourceOptions['discloses']) => {
-      const answer = reading(as(serving({ Note, notes: listed, discloses }).make(), 'ann'))
-      return Promise.all([answer('notes'), answer('noteCount')])
-    }
-    const own = ['Note:n3', 'Note:n4']
-    // The count is of every note, whatever the list is filtered by.
-    expect(await read()).toEqual([own, 6])
-    const [all] = await read([E.Note.fields.open])
-    expect(all).toHaveLength(5)
-  })
-
-  it('is refused by name where its filter reads a row the list does not hold', async () => {
-    const Project = Counted.pipe(
-      Guards.attach(G, {
-        row: { Read: [Guards.anyone] },
-        members: { open: { Read: [G.boss] } },
-      }),
-    )
-    const listed = {
-      where: sql`exists (select 1 from ${tags} where ${eq(tags.id, notes.id)} and ${projects.open} = 1)`,
-    }
-    const answers = (who: string) =>
-      Effect.runPromise(
-        Effect.flip(
-          serving({ Project, notes: listed })
-            .make()
-            .entities.get('Project')!
-            .read({ ids: ['p1'], fields: ['notes'], principal: Option.some({ id: who }) }),
-        ).pipe(Effect.provide(databaseLayer(drizzle({ client })))),
+describe.each(stores)(
+  'a link found by a member its reader may not read, on %s',
+  (_, { tables, database }) => {
+    it('is told where the source discloses it, of the rows the reader may read', async () => {
+      const Note = E.Note.pipe(
+        Guards.attach(G, {
+          row: { Read: [G.openNote] },
+          relations: { project: { Read: [G.boss] } },
+        }),
       )
-    expect((await answers('ann')).message).toContain(
-      'Project\'s notes is filtered by what "projects" holds, and Project\'s Read rules cannot be asked of it there',
-    )
-  })
-})
+      const read = (discloses?: SourceOptions['discloses']) =>
+        reading(as(serving(tables, { Note, discloses }).make(), 'ann'), database)('notes')
+      expect(await read()).toEqual([])
+      const told = ['n1', 'n3', 'n4', 'n5', 'n8'].map(id => `Note:${id}`)
+      expect(await read([E.Note.relations.project])).toEqual(told)
+      expect(await read([tables.notes.project])).toEqual(told)
+    })
 
-describe('a query that follows a link', () => {
+    it('refuses a source that discloses what no list of it is found or ordered by', () => {
+      expect(() => serving(tables, { discloses: [E.Note.fields.open] }).make()).toThrow(
+        'discloses Note.open, which no relation of it is ordered by or found by',
+      )
+    })
+
+    it('is no longer told by a Read entry of the list itself', async () => {
+      const Project = Counted.pipe(
+        Guards.attach(G, {
+          row: { Read: [Guards.anyone] },
+          members: { noteCount: { Read: [Guards.anyone] } },
+          relations: { notes: { Read: [Guards.anyone] } },
+        }),
+      )
+      const read = reading(
+        as(serving(tables, { Note: byProject(G.boss), Project }).make(), 'ann'),
+        database,
+      )
+      expect([await read('notes'), await read('noteCount')]).toEqual([[], 0])
+    })
+
+    it('is held to the rule of what the list is filtered by', async () => {
+      const Note = E.Note.pipe(
+        Guards.attach(G, {
+          row: { Read: [Guards.anyone] },
+          members: { open: { Read: [G.ownNote] } },
+        }),
+      )
+      const listed = { where: eq(tables.notes.open, true) }
+      const read = (discloses?: SourceOptions['discloses']) => {
+        const answer = reading(
+          as(serving(tables, { Note, notes: listed, discloses }).make(), 'ann'),
+          database,
+        )
+        return Promise.all([answer('notes'), answer('noteCount')])
+      }
+      const own = ['Note:n3', 'Note:n4']
+      // The count is of every note, whatever the list is filtered by.
+      expect(await read()).toEqual([own, 6])
+      const [all] = await read([E.Note.fields.open])
+      expect(all).toHaveLength(5)
+    })
+
+    it('is refused by name where its filter reads a row the list does not hold', async () => {
+      const Project = Counted.pipe(
+        Guards.attach(G, {
+          row: { Read: [Guards.anyone] },
+          members: { open: { Read: [G.boss] } },
+        }),
+      )
+      const listed = {
+        where: sql`exists (select 1 from ${tables.tags} where ${eq(tables.tags.id, tables.notes.id)} and ${eq(tables.projects.open, true)})`,
+      }
+      const answers = (who: string) =>
+        Effect.runPromise(
+          Effect.flip(
+            serving(tables, { Project, notes: listed })
+              .make()
+              .entities.get('Project')!
+              .read({ ids: ['p1'], fields: ['notes'], principal: Option.some({ id: who }) }),
+          ).pipe(Effect.provide(database)),
+        )
+      expect((await answers('ann')).message).toContain(
+        'Project\'s notes is filtered by what "projects" holds, and Project\'s Read rules cannot be asked of it there',
+      )
+    })
+  },
+)
+
+describe.each(stores)('a query that follows a link, on %s', (_, { tables, database }) => {
   const run = (Note: typeof PlainNote, who: string, asked: 'having' | 'lacking' | 'inOpen') => {
     const bodies = {
       having: Listed.define('Having', {}, () =>
@@ -539,7 +607,7 @@ describe('a query that follows a link', () => {
         ),
       ),
     }
-    const { Db, make } = serving({ Note })
+    const { Db, make } = serving(tables, { Note })
     const { project } = E.Note.relations
     const answer = (discloses: ReadonlyArray<typeof project>) =>
       Effect.runPromise(
@@ -562,7 +630,7 @@ describe('a query that follows a link', () => {
           })
           .pipe(
             Effect.map(page => page.edges.map(({ id }) => id)),
-            Effect.provide(databaseLayer(drizzle({ client }))),
+            Effect.provide(database),
           ),
       )
     return Promise.all([answer([]), answer([project])])
@@ -582,11 +650,17 @@ describe('a query that follows a link', () => {
   })
 })
 
-it('a rule that follows a hidden link is the server’s to judge, not its reader’s', async () => {
-  const Project = Counted.pipe(Guards.attach(G, { row: { Read: [G.hasNotes] } }))
-  const read = reading(as(serving({ Note: byProject(G.boss), Project }).make(), 'ann'))
-  expect([await read('id'), await read('noteCount')]).toEqual(['p1', 0])
-})
+it.each(stores)(
+  'a rule that follows a hidden link is the server’s to judge, not its reader’s, on %s',
+  async (_, { tables, database }) => {
+    const Project = Counted.pipe(Guards.attach(G, { row: { Read: [G.hasNotes] } }))
+    const read = reading(
+      as(serving(tables, { Note: byProject(G.boss), Project }).make(), 'ann'),
+      database,
+    )
+    expect([await read('id'), await read('noteCount')]).toEqual(['p1', 0])
+  },
+)
 
 describe('what is sent of a list after a change', () => {
   const fields = ['notes', 'noteCount', 'myNote']
@@ -617,7 +691,7 @@ describe('what is sent of a list after a change', () => {
   const added = { id: 'n0', open: true, project: 'p1', author: 'ann' }
 
   it('is each subscriber’s own, live', async () => {
-    const server = serving({ Note: byProject(G.ownNote) }).make()
+    const server = serving(lite, { Note: byProject(G.ownNote) }).make()
     const database = open()
     const events = await Effect.runPromise(
       Effect.gen(function* () {
@@ -650,7 +724,7 @@ describe('what is sent of a list after a change', () => {
         relations: { project: { Read: [G.ownNote] } },
       }),
     )
-    const { Db, make } = serving({ Note })
+    const { Db, make } = serving(lite, { Note })
     const server = make({
       mutations: [RemoteServer.write(Add, GuardServer.writer(Note, Policy, writer(Db.Note)))],
     })
@@ -674,7 +748,7 @@ describe('what the rules cost', () => {
     const statements: Array<string> = []
     const logger = { logQuery: (statement: string) => void statements.push(statement) }
     const read = reading(
-      as(serving(given).make(), 'ann'),
+      as(serving(lite, given).make(), 'ann'),
       databaseLayer(drizzle({ client, logger })),
     )
     for (const field of ['notes', 'noteCount', 'tags']) await read(field)
