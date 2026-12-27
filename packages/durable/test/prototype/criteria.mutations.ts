@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../../src/journal.ts',
-        find: "Effect.tap(value => record(key, 'succeeded', value, undefined)),",
-        replace: "Effect.tap(value => record(key, 'pending', value, undefined)),",
+        find: "onNone: () => record(key, 'succeeded', value, undefined),",
+        replace: "onNone: () => record(key, 'pending', value, undefined),",
       },
     ],
     tests,

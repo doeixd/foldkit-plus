@@ -264,6 +264,8 @@ The journal's **effect ledger** records a stable intent identity and its outcome
 | `pending` or `failed` | The provider's outcome is unknown | Retry only with provider idempotency; else resolve manually |
 | `succeeded` | The result is known | `runEffect` reuses it without contacting the provider |
 
+The result is recorded as JSON. One that JSON would keep as another value (a `Set`, `Map`, `Date` or `bigint`) fails the run with `EffectFailedError`: the effect has run, so it is recorded as `succeeded` and not run again, and every later call on the key fails the same way until `clearEffect`. Return a JSON value.
+
 Derive each effect key from the document, operation id, and semantic action before calling the provider, and pass that same key as the provider's idempotency key:
 
 <!-- docs-check

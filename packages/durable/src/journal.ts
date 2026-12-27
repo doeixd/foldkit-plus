@@ -575,6 +575,19 @@ const asJson = (value: unknown, path = ''): unknown => {
   return value
 }
 
+/** Why a result of `runEffect` cannot be recorded as it is, where it cannot. */
+const lostResult = (value: unknown): Option.Option<string> => {
+  if (value === undefined) return Option.none()
+  try {
+    JSON.stringify(asJson(value))
+    return Option.none()
+  } catch (cause) {
+    return Option.some(
+      `The effect ran and is not run again, but its result cannot be recorded. ${describe(cause)}`,
+    )
+  }
+}
+
 /** A refusal for what JSON does not keep says which; any other says only that it is invalid. */
 const notEncoded = (cause: unknown): InvalidOperationError =>
   new InvalidOperationError({
@@ -1932,6 +1945,9 @@ const makeShape = <
         const recorded = yield* effect(key)
         if (Option.isSome(recorded) && recorded.value.status === 'succeeded') {
           yield* Metric.update(journalMetrics.effectRunsCoalesced, 1)
+          // It ran, and its result could not be kept: no other value answers for it.
+          if (recorded.value.error !== undefined)
+            return yield* Effect.fail(new EffectFailedError({ key, message: recorded.value.error }))
           return recorded.value.result as Result
         }
         if (
@@ -1950,8 +1966,22 @@ const makeShape = <
         yield* Metric.update(journalMetrics.effectRuns, 1)
         yield* record(key, 'pending', undefined, undefined)
         return yield* run.pipe(
-          Effect.tap(value => record(key, 'succeeded', value, undefined)),
+          Effect.map(value => ({ value, lost: lostResult(value) })),
+          // A result that cannot be kept is recorded as a success, with why:
+          // the effect ran, so no retry may run it again.
+          Effect.tap(({ value, lost }) =>
+            Option.match(lost, {
+              onNone: () => record(key, 'succeeded', value, undefined),
+              onSome: why => record(key, 'succeeded', undefined, why),
+            }),
+          ),
           Effect.tapError(error => record(key, 'failed', undefined, describe(error))),
+          Effect.flatMap(({ value, lost }) =>
+            Option.match(lost, {
+              onNone: () => Effect.succeed(value),
+              onSome: message => Effect.fail(new EffectFailedError({ key, message })),
+            }),
+          ),
         )
       }).pipe(
         Effect.onExit(exit =>

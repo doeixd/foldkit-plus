@@ -34,4 +34,30 @@ export default [
     'value.forEach((each, at) => asJson(each, `${path}[${at}]`))',
   ),
   one('a key holding undefined is refused', 'if (held !== undefined) asJson(', 'asJson('),
+  ...[
+    {
+      name: 'an unkept result is recorded as it is',
+      find: "onSome: why => record(key, 'succeeded', undefined, why),",
+      replace: "onSome: () => record(key, 'succeeded', value, undefined),",
+    },
+    {
+      name: 'an unkept result is retried',
+      find: "onSome: why => record(key, 'succeeded', undefined, why),",
+      replace: "onSome: why => record(key, 'failed', undefined, why),",
+    },
+    {
+      name: 'a replay answers for a lost result',
+      find: 'if (recorded.value.error !== undefined)',
+      replace: 'if (false)',
+    },
+    {
+      name: 'the first run answers the lost result',
+      find: 'onSome: message => Effect.fail(new EffectFailedError({ key, message })),',
+      replace: 'onSome: () => Effect.succeed(value),',
+    },
+  ].map(({ name, find, replace }) => ({
+    name,
+    edits: [{ file: '../src/journal.ts', find, replace }],
+    tests: ['packages/durable/test/effectResult.test.ts'],
+  })),
 ]
