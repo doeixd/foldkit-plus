@@ -6,7 +6,7 @@
 import { Schema } from 'effect'
 import { Rpc, RpcGroup } from 'effect/rpc'
 import type { RelationRequirement, Requirement } from './requirement.js'
-import { rowValues } from './runtimeJson.js'
+import { carriedJson, rowValues } from './runtimeJson.js'
 import { serverDefect } from './serverDefect.js'
 
 /**
@@ -34,7 +34,7 @@ export class RemoteMutationError extends Schema.TaggedError<RemoteMutationError>
   {
     message: Schema.String,
     /** The mutation's own `Refusal`, encoded, when the server refused it as one. */
-    refusal: Schema.optional(Schema.Unknown),
+    refusal: Schema.optional(carriedJson),
     incident,
   },
 ) {}
@@ -287,7 +287,7 @@ export const AnswerRead = Schema.Struct({
 
 export const QueryRequest = Schema.Struct({
   query: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   window: WindowSchema,
   /**
    * What to read of each item, as the relation slice a read asks the server
@@ -361,7 +361,7 @@ export const MutationRequest = Schema.Struct({
   /** The operation's identity across clients: what a server keys a record of the write by. */
   operation: Schema.optional(OperationId),
   mutation: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   /** For a mutation that is a `Write`: the input keys to write, when not all of them. */
   keys: Schema.optional(Schema.Array(Schema.String)),
   /**

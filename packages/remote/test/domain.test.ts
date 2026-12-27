@@ -95,7 +95,8 @@ describe('Remote.make binds a domain', () => {
   })
 
   it('Remote.Model is entity-independent, so it embeds before the domain is bound', () => {
-    expect(Schema.decodeUnknownSync(Remote.Model)(Remote.initial)).toEqual(Remote.initial)
+    const encoded = Schema.encodeSync(Remote.Model)(Remote.initial)
+    expect(Schema.decodeUnknownSync(Remote.Model)(encoded)).toEqual(Remote.initial)
     expect(Data.Model).not.toBe(Remote.Model)
     expect(Data.initial).toBe(Remote.initial)
   })

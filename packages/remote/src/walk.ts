@@ -6,7 +6,7 @@
  * nothing the example does can produce (a checkpoint, a hydrated snapshot, a
  * row written by SQL), so a walk begins from a list of named starts.
  */
-import { Exit, Match, Option, Schema, SchemaAST } from 'effect'
+import { Exit, Match, Option, Predicate, Schema, SchemaAST } from 'effect'
 import { Evidence } from 'foldkit-metadata'
 
 /** A Model a walk begins from, by name, so a failure says which. */
@@ -209,7 +209,12 @@ export const run = async <Model, Message>(
 const numbers = [0, 1, -1, 2 ** 31, 0.5]
 const strings = ['', 'a', `a${String.fromCodePoint(0x1f600)}b`]
 const anything: ReadonlyArray<unknown> = [null, 0, '', {}, []]
-const isAnything = (ast: SchemaAST.AST) => SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)
+const isJson = (ast: SchemaAST.AST) => {
+  const said = SchemaAST.isDeclaration(ast) ? ast.annotations?.['representation'] : undefined
+  return Predicate.hasProperty(said, 'id') && said.id === 'effect/schema/Json'
+}
+const isAnything = (ast: SchemaAST.AST) =>
+  SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast) || isJson(ast)
 const redraws = 50
 
 const describePath = (path: ReadonlyArray<string>) => (path.length === 0 ? '(root)' : path.join(''))
@@ -276,9 +281,9 @@ const build = (
  * Schema so its checks refuse what they should. A refused value is drawn
  * again, up to a bound. The same `seed` gives the same starts.
  *
- * `Unknown` and `Any` draw from a few values of any JSON kind. A kind with no generator (a Declaration such as `Option`, a recursive
- * Schema, a template literal) throws here, naming the kind and its path: a
- * start list that silently skipped it would test a smaller space than it
+ * `Unknown`, `Any` and `Json` draw from a few values of any JSON kind. A kind with no generator
+ * (a Declaration such as `Option`, a recursive Schema, a template literal) throws here, naming the
+ * kind and its path: a start list that silently skipped it would test a smaller space than it
  * claims. Give such a Schema's states by hand.
  */
 export const states = <A, I>(

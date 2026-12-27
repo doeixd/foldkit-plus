@@ -159,7 +159,7 @@ export default [
     edits: [
       {
         file: '../src/model.ts',
-        find: '    output: Schema.optional(Schema.Unknown),\n    read:',
+        find: '    output: Schema.optional(carriedJson),\n    read:',
         replace: '    read:',
       },
     ],

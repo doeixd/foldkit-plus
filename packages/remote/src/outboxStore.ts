@@ -23,7 +23,7 @@ import {
   type OutboxState,
   type ReadEntry,
 } from './queue.js'
-import { rowValues, runtimeJson } from './runtimeJson.js'
+import { carriedJson, rowValues, runtimeJson } from './runtimeJson.js'
 import { QueryRequest, RelationRequest } from './wire.js'
 
 /**
@@ -199,7 +199,7 @@ export const StoredWrite = Schema.Struct({
   /** Its operation id, which is also its request id. */
   operation: Schema.String,
   mutation: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   keys: Schema.optionalKey(Schema.Array(Schema.String)),
   now: Schema.optionalKey(Schema.Number),
   /** The layer it shows until it settles. */

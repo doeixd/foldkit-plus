@@ -7,6 +7,7 @@
  */
 import { Effect, Option, Schema, Stream } from 'effect'
 import { AskedAs, type RemoteJsonClient } from './client.js'
+import { carriedJson } from './runtimeJson.js'
 import {
   MutationResult,
   QueryResult,
@@ -23,16 +24,16 @@ import {
 /** A request: which of Remote's calls, and its payload as the RPC protocol encodes it. */
 export const RemoteJsonRequest = Schema.Struct({
   operation: Schema.Literals(['read', 'query', 'mutate']),
-  payload: Schema.Unknown,
+  payload: carriedJson,
 })
 export type RemoteJsonRequest = typeof RemoteJsonRequest.Type
 
 /** An answer: the call's result, or why there is none. */
 export const RemoteJsonAnswer = Schema.Union([
-  Schema.Struct({ result: Schema.Unknown }),
+  Schema.Struct({ result: carriedJson }),
   Schema.Struct({
     error: Schema.String,
-    refusal: Schema.optional(Schema.Unknown),
+    refusal: Schema.optional(carriedJson),
     /** Who is asking was refused, with the application's reason when it gave one. */
     forbidden: Schema.optional(Schema.Struct({ reason: Schema.optional(Schema.String) })),
     /** Who is asking could not be told, with the reason when one was given; a 401. */

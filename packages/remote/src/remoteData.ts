@@ -6,6 +6,7 @@
 import { Option, Schema } from 'effect'
 import { defineTaggedUnion } from 'foldkit/schema'
 import * as RemoteDataMembers from './remoteDataMembers.js'
+import { carriedJson } from './runtimeJson.js'
 import type { RemoteUnreachable } from './wire.js'
 
 export interface RemoteError {
@@ -59,7 +60,7 @@ export type RemoteData<A> =
 export const remoteErrorSchema = Schema.Struct({
   _tag: Schema.String,
   message: Schema.String,
-  refusal: Schema.optional(Schema.Unknown),
+  refusal: Schema.optional(carriedJson),
   reason: Schema.optional(Schema.String),
   incident: Schema.optional(Schema.String),
 })

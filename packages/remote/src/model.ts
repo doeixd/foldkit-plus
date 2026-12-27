@@ -78,7 +78,7 @@ import {
   type MergePolicy,
 } from './store.js'
 import { windowKey } from './plan.js'
-import { runtimeJson } from './runtimeJson.js'
+import { carriedJson, runtimeJson } from './runtimeJson.js'
 import { isRefPage, targetsOf, type RefPageValue } from './relation.js'
 import {
   budgeted,
@@ -872,7 +872,7 @@ export const remoteMessageCases = {
   },
   Navigated: { kind: Schema.Literals(['history', 'push']) },
   Hydrated: {
-    connections: Schema.optional(Schema.Unknown),
+    connections: Schema.optional(runtimeSchema),
     receivedAt: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
     from: Schema.optional(Schema.String),
     entities: runtimeSchema,
@@ -880,17 +880,17 @@ export const remoteMessageCases = {
   },
   MutationStarted: {
     requestId: Schema.String,
-    optimistic: Schema.optional(Schema.Array(Schema.Unknown)),
+    optimistic: Schema.optional(Schema.Array(runtimeSchema)),
     viewer: Schema.optional(Schema.Struct({ entity: Schema.String, id: Schema.String })),
     write: Schema.optional(
       Schema.Struct({
         mutation: Schema.String,
-        input: Schema.Unknown,
+        input: runtimeSchema,
         keys: Schema.optional(Schema.Array(Schema.String)),
         now: Schema.optional(Schema.Number),
         durable: Schema.optional(
           Schema.Struct({
-            input: Schema.Unknown,
+            input: runtimeSchema,
             shown: Schema.Array(RelationRequest),
             lists: Schema.optional(Schema.Array(QueryRequest)),
           }),
@@ -903,7 +903,7 @@ export const remoteMessageCases = {
     key: Schema.String,
     scope: Schema.String,
     session: Schema.optional(Schema.String),
-    entries: Schema.Array(Schema.Unknown),
+    entries: Schema.Array(runtimeSchema),
     done: Schema.Array(Schema.String),
     unsaved: Schema.optional(Schema.String),
     owner: Schema.optional(MadeAs),
@@ -918,11 +918,11 @@ export const remoteMessageCases = {
   MutationSucceeded: {
     requestId: Schema.String,
     entities: Schema.Array(NormalizedEntity),
-    connections: Schema.optional(Schema.Array(Schema.Unknown)),
+    connections: Schema.optional(Schema.Array(runtimeSchema)),
     deleted: Schema.optional(
       Schema.Array(Schema.Struct({ entity: Schema.String, id: Schema.String })),
     ),
-    output: Schema.optional(Schema.Unknown),
+    output: Schema.optional(carriedJson),
     read: Schema.optional(AnswerRead),
     lists: Schema.optional(Schema.Array(AnswerList)),
     now: Schema.Number,
@@ -931,13 +931,13 @@ export const remoteMessageCases = {
     after: Schema.optional(ReadAfter),
   },
   MutationFailed: { requestId: Schema.String, error: remoteErrorSchema, operation: Schema.String },
-  OverlayShown: { id: Schema.String, optimistic: Schema.Array(Schema.Unknown) },
+  OverlayShown: { id: Schema.String, optimistic: Schema.Array(runtimeSchema) },
   OverlayLifted: { id: Schema.String },
   WindowGrown: { window: Schema.String, size: Schema.Number },
   LiveReceived: {
     stream: Schema.String,
-    event: Schema.Unknown,
-    policy: Schema.optional(Schema.Unknown),
+    event: runtimeSchema,
+    policy: Schema.optional(runtimeSchema),
     now: Schema.Number,
     generation: Schema.optional(Schema.Number),
     token: Schema.optional(Schema.String),
@@ -945,7 +945,7 @@ export const remoteMessageCases = {
   GapCleared: { stream: Schema.String },
   ConnectionMerged: {
     connection: Schema.String,
-    page: Schema.Unknown,
+    page: runtimeSchema,
     refreshes: Schema.optional(Schema.Boolean),
     select: Schema.optional(RelationRequest),
     entities: Schema.optional(Schema.Array(NormalizedEntity)),

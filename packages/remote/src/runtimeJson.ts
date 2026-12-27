@@ -8,7 +8,15 @@
  * as what it was; plain data passes through unchanged. What is read comes from outside, so a tag
  * that says nothing readable is a refusal of the Schema, never a throw or a guess.
  */
-import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from 'effect'
+import {
+  Effect,
+  Option,
+  Result,
+  Schema,
+  SchemaIssue,
+  SchemaParser,
+  SchemaTransformation,
+} from 'effect'
 import { Base64 } from 'effect/encoding'
 import { isEffectOption, isEffectRedacted } from '@doeixd/metakit/build'
 import { put } from './record.js'
@@ -91,9 +99,7 @@ const freeze = (value: unknown, path: Path): Frozen => {
 }
 
 /**
- * Reads tagged JSON back. A value that is not JSON (a runtime Model handed to the schema as it is,
- * as embedding code and tests do) passes through as it came: only plain objects and arrays are
- * walked, and a Set, an Option or a class instance is left alone.
+ * Reads tagged JSON back. What it is given is JSON: the Schemas that read through it say so.
  */
 const revive = (value: unknown, path: Path): unknown => {
   const at = (key: string) => deeper(path, key)
@@ -162,16 +168,28 @@ const walked = <A>(walk: () => A): Effect.Effect<A, SchemaIssue.Issue> => {
 }
 
 /**
- * A runtime value as the Model schema carries it: `unknown` in code, and tagged JSON once encoded.
- * Decoding also takes the runtime value itself, which it returns as it is.
+ * What Remote carries and only a descriptor's codec can read (a mutation's input, its answer, its
+ * refusal): the JSON that codec wrote, `unknown` in code until the codec reads it back.
  */
-export const runtimeJson = Schema.Unknown.pipe(
+export const carriedJson = Schema.Json.pipe(
   Schema.decodeTo(
     Schema.Unknown,
-    SchemaTransformation.transformEffect({
-      decode: (stored: unknown) => walked(() => revive(stored, [])),
-      encode: (value: unknown): Effect.Effect<unknown, SchemaIssue.Issue> =>
-        walked(() => freeze(value, [])),
+    SchemaTransformation.transformEffect<unknown, Frozen>({
+      decode: Effect.succeed,
+      encode: SchemaParser.decodeUnknownEffect(Schema.Json),
+    }),
+  ),
+)
+
+/**
+ * A runtime value as the Model schema carries it: `unknown` in code, and tagged JSON once encoded.
+ */
+export const runtimeJson = Schema.Json.pipe(
+  Schema.decodeTo(
+    Schema.Unknown,
+    SchemaTransformation.transformEffect<unknown, Frozen>({
+      decode: stored => walked(() => revive(stored, [])),
+      encode: value => walked(() => freeze(value, [])),
     }),
   ),
 )
@@ -179,18 +197,19 @@ export const runtimeJson = Schema.Unknown.pipe(
 const Values = Schema.Record(Schema.String, Schema.Unknown)
 type Values = typeof Values.Type
 
-const eachOf = (values: Values, form: (value: unknown, path: Path) => unknown): Values => {
-  const out: Record<string, unknown> = {}
+const eachOf = <A>(values: Values, form: (value: unknown, path: Path) => A): Record<string, A> => {
+  const out: Record<string, A> = {}
   for (const [field, value] of Object.entries(values)) put(out, field, form(value, [field]))
   return out
 }
 
 /** A row's values by field, each as its field's Schema encodes it; JSON wherever the row crosses. */
-export const rowValues = Values.pipe(
+export const rowValues = Schema.JsonObject.pipe(
   Schema.decodeTo(
     Values,
     SchemaTransformation.transformEffect({
-      decode: (stored: Values) => walked(() => eachOf(stored, revive)),
+      decode: (stored): Effect.Effect<Values, SchemaIssue.Issue> =>
+        walked(() => eachOf(stored, revive)),
       encode: (values: Values) => walked(() => eachOf(values, freeze)),
     }),
   ),
