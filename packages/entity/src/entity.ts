@@ -594,8 +594,8 @@ export const cascading = (entity: AnyEntity): ReadonlyArray<Cascade> =>
 
 /**
  * The `one` relations, of any Entity, declared `onDelete: 'restrict'` that
- * point at `entity`: a delete of one of its rows is refused while a row points
- * at it through one (#467).
+ * point at `entity`: a delete of one of its rows is refused while another row
+ * points at it through one (#467).
  */
 export const restricting = (entity: AnyEntity): ReadonlyArray<Cascade> =>
   pointing.restrict.get(entity.identity) ?? []

@@ -233,7 +233,9 @@ is deleted.
   them, and `remote-drizzle`'s writer removes them where it deletes, on a store
   without foreign keys too.
 - `Relation.one(Topic, { onDelete: 'restrict' })` says the row it points at
-  cannot be deleted while it points there: a topic with notes under it.
+  cannot be deleted while it points there: a topic with notes under it. A row
+  that points at itself is no reason to keep it: it can be deleted once no other
+  row points at it.
   `Entity.restricting(Topic)` lists those relations; `remote-drizzle`'s
   writer finds such a delete and `RemoteServer.write` refuses it as
   `Refusal.referenced` (`foldkit-remote`), naming the relation and none of

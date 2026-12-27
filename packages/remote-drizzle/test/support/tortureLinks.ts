@@ -219,7 +219,12 @@ export const Model = ({ edges, held }: Plan) => {
           )
         const why = [
           ...(met ? [] : ['unmet']),
-          ...(pointing(rows, sent.on, sent.id, 'restrict').length > 0 ? ['referenced'] : []),
+          // The row named goes, and its own link with it.
+          ...(pointing(rows, sent.on, sent.id, 'restrict').some(
+            ({ edge, row }) => edge.from !== sent.on || row.id !== sent.id,
+          )
+            ? ['referenced']
+            : []),
           ...(cleared.some(({ edge, row }) => !holds(edge.from, after(edge.from, row)))
             ? ['referenced']
             : []),

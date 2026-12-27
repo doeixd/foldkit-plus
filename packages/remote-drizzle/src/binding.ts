@@ -193,8 +193,8 @@ export interface EntityBinding<
   readonly cascades?: ReadonlyArray<CascadeEdge> | undefined
   /**
    * The relations of Entities bound beside this one that refuse a delete of a
-   * row they point at (`Relation.one(…, { onDelete: 'restrict' })`). `bind`
-   * sets it; a binding made with `entity` restricts nothing.
+   * row they point at (`Relation.one(…, { onDelete: 'restrict' })`), but for a
+   * row's link to itself. `bind` sets it; a binding made with `entity` restricts nothing.
    */
   readonly restricts?: ReadonlyArray<PointerEdge> | undefined
   /**

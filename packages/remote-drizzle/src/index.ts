@@ -2277,7 +2277,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * For each relation that restricts deleting a row of this Entity (#467):
-   * whether a row points at `id` through it. The delete's own statement holds
+   * whether another row points at `id` through it. The delete's own statement holds
    * `not exists` of each, so a row pointed at is never removed, and no check
    * runs apart from the delete. On Postgres a link committed while the
    * delete runs is not seen (#521): only a foreign key holds against it.
@@ -2285,7 +2285,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   const pointedAt = (id: string) =>
     (binding.restricts ?? []).map(edge => ({
       edge,
-      exists: sql`exists (select 1 from ${edge.owner.table} where ${pointsAt(edge.column, id)})`,
+      exists: sql`exists (select 1 from ${edge.owner.table} where ${and(
+        pointsAt(edge.column, id),
+        // The row named goes, and its own link with it.
+        ...(edge.owner === binding ? [sql`not ${isRow(idColumn(binding), id)}`] : []),
+      )})`,
     }))
 
   /**

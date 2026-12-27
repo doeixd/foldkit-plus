@@ -1414,8 +1414,8 @@ writer removes its own rows, so the foreign key must agree).
 
 **A delete refuses a row the domain says must stay.** A row pointed at
 through a relation declared `Relation.one(Topic, { onDelete: 'restrict' })`
-is not deleted: the delete statement itself holds `not exists` of a row
-pointing there, so no check runs apart from the delete (but see below for
+is not deleted: the delete statement itself holds `not exists` of another row
+pointing there (a row's link to itself goes with it, and refuses nothing), so no check runs apart from the delete (but see below for
 Postgres). A miss then reads whether such a row is there, and answers
 `DeleteOutcome.Referenced`, which `RemoteServer.write` sends as
 `Refusal.referenced` (its `entity` and `relation`), a 409. It names the relation and

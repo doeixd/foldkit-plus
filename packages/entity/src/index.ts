@@ -51,7 +51,7 @@ export type Cardinality = 'one' | 'many'
  * What happens to a row when the row its `one` relation points at is deleted
  * (`Relation.one(Post, { onDelete: 'cascade' })`): `cascade`, it is deleted
  * with it, by the server in the write that deletes, and foreseen by a client;
- * `restrict`, the delete is refused while any row points there (#467), naming
+ * `restrict`, the delete is refused while any other row points there (#467), naming
  * the relation and none of the rows; `setNull`, an optional link is cleared,
  * an update of the row held to its own `Update` rules.
  */
@@ -459,7 +459,7 @@ export type OneOptions<Optional extends boolean> = {
       readonly authorizedBy?: AuthorizedBy
     }
   | {
-      /** `restrict`: the row it points at cannot be deleted while this row points there. */
+      /** `restrict`: the row it points at, if another, cannot be deleted while this row points there. */
       readonly onDelete: 'restrict'
       readonly authorizedBy?: undefined
     }

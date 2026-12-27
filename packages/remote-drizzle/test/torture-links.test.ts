@@ -165,6 +165,39 @@ const small: ReadonlyArray<{
   },
 ]
 
+/** What a delete of `x0` leaves under `restrict`; nothing said where the row stays. */
+const restricted: ReadonlyArray<{
+  readonly title: string
+  readonly plan?: Plan
+  readonly rows: Rows
+  readonly left?: Rows
+}> = [
+  {
+    title: 'a row that points at itself alone goes, and its link with it',
+    rows: { ...none, Aa: [row('x0', 'x0'), row('x1', null)] },
+    left: { ...none, Aa: [row('x1', null)] },
+  },
+  {
+    title: 'a row that points at itself stays while another points at it',
+    rows: { ...none, Aa: [row('x0', 'x0'), row('x1', 'x0')] },
+  },
+  {
+    title: 'of two rows that point at each other, neither goes',
+    rows: { ...none, Aa: [row('x0', 'x1'), row('x1', 'x0')] },
+  },
+  {
+    title: 'a row stays for one that the same delete would take by another link',
+    plan: {
+      edges: [
+        { from: 'Bb', link: 'l0', to: 'Aa', policy: 'cascade', optional: true },
+        { from: 'Bb', link: 'l1', to: 'Aa', policy: 'restrict', optional: true },
+      ],
+      held: [],
+    },
+    rows: { ...none, Aa: [row('x0', null)], Bb: [{ ...row('x1', 'x0'), l1: 'x0' }] },
+  },
+]
+
 /** One write sent alone, and the rows after it. */
 const sendOne = async (served: Awaited<ReturnType<typeof serve>>, sent: Sent): Promise<Reply> => ({
   said: await served.say(sent),
@@ -172,11 +205,12 @@ const sendOne = async (served: Awaited<ReturnType<typeof serve>>, sent: Sent): P
 })
 
 describe.each(stores)('%s', (name, open) => {
-  it('a row that restricts itself stays', async () => {
-    const plan = selfLink('restrict')
-    const rows = { ...none, Aa: [row('x0', 'x0')] }
+  // Said by hand: the model below is held to these too.
+  it.each(restricted)('restrict: $title', async ({ plan = selfLink('restrict'), rows, left }) => {
     const served = await serve(await open(), plan, rows)
     const reply = await sendOne(served, remove('x0'))
+    expect(reply.left).toEqual(flat(left ?? rows))
+    expect(reply.said).toMatch(left === undefined ? /^refused/ : /^done Aa:x0$/)
     expect(agrees(Model(plan)(rows, remove('x0')), rows, reply), reply.said).toBe(true)
   })
 

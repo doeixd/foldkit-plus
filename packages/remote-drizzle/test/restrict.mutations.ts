@@ -3,6 +3,8 @@
  * `pnpm mutate packages/remote-drizzle/test/restrict.mutations.ts`.
  */
 const tests = ['packages/remote-drizzle/test/restrict.test.ts']
+/** Rows that point at themselves and at each other. */
+const selfTests = ['packages/remote-drizzle/test/torture-links.test.ts']
 const index = '../src/index.ts'
 const bind = '../src/bind.ts'
 const server = '../../remote-server/src/index.ts'
@@ -27,6 +29,28 @@ export default [
     '...restricted.map(({ exists }) => sql`not ${exists}`)',
     '...[]',
   ),
+  {
+    name: 'a row’s own link restricts its delete',
+    edits: [
+      {
+        file: index,
+        find: 'edge.owner === binding ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+        replace: 'false ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+      },
+    ],
+    tests: selfTests,
+  },
+  {
+    name: 'no row of the Entity itself restricts its delete',
+    edits: [
+      {
+        file: index,
+        find: 'edge.owner === binding ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+        replace: 'edge.owner === binding ? [sql`1 = 0`] : []',
+      },
+    ],
+    tests: selfTests,
+  },
   edit(
     'a pointed-at miss reads as moved',
     index,

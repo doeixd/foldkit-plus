@@ -667,7 +667,7 @@ export interface CascadedRow {
  * cleared (`onDelete: 'setNull'`), which stay. `unseen` holds those of both that the
  * principal may not see: a live hub is told of them, and the answer never is. `Absent`: no row, so nothing to delete (a
  * retry's case). `Moved`: the row is there at another revision, and stays.
- * `Referenced`: rows still point at it through `relation` (`Like.post`),
+ * `Referenced`: other rows still point at it through `relation` (`Like.post`),
  * declared `onDelete: 'restrict'`, so it stays; which rows is not said.
  */
 export type DeleteOutcome = Data.TaggedEnum<{
@@ -830,9 +830,10 @@ export interface EntityWriter<P, R = never> {
    */
   readonly cascades?: true
   /**
-   * Whether `delete` refuses, in the statement that deletes, a row that rows
-   * point at through a relation declared `onDelete: 'restrict'`
-   * (`Entity.restricting`), answering `Referenced`. `RemoteServer.write`
+   * Whether `delete` refuses, in the statement that deletes, a row that other
+   * rows point at through a relation declared `onDelete: 'restrict'`
+   * (`Entity.restricting`), answering `Referenced`. The row's own link to
+   * itself goes with it, and refuses nothing. `RemoteServer.write`
    * refuses a delete of an Entity something restricts through a writer
    * without it.
    */
