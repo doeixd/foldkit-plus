@@ -7,7 +7,7 @@
 import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
 import { ASKER, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Node } from '@doeixd/metakit'
+import { Eq, Node, Opt } from '@doeixd/metakit'
 import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
@@ -92,16 +92,22 @@ const refusalIn = (node: Node.Node): Node.Refusal | undefined => {
   return undefined
 }
 
-/** A strict call with a null argument is null, as SQL gives it: what `eq.among` of a null list needs to lower. */
-const nullIn = (node: Node.Node): Node.Node => {
-  if (!Node.$is('Call')(node)) return node
-  const isNull = (arg: Node.Node | undefined): boolean =>
-    arg !== undefined && Node.$is('Lit')(arg) && arg.value === null
-  // `eq.among` answers its own nulls, but a list the request left out is null.
-  return (node.op.nulls === 'strict' && node.args.some(isNull)) ||
-    (node.op.id === 'eq.among' && isNull(node.args[1]))
-    ? Node.Lit({ value: null })
-    : node
+/**
+ * A membership in a list the request left out, as a term SQL can write: null,
+ * unless its needle is refused, which a field alone never is. Any other call
+ * with a null argument is left as it is: metakit folds it where no argument may
+ * be refused, and its SQL asks for the refusal where one may, since a refusal
+ * decides before a null (#992).
+ */
+const absentList = (node: Node.Node): Node.Node => {
+  if (!Node.$is('Call')(node) || node.op.id !== 'eq.among') return node
+  const [needle, list] = node.args
+  if (needle === undefined || !Node.$is('Lit')(list) || list.value !== null) return node
+  if (Node.$is('Path')(needle)) return list
+  return Node.Call({
+    op: Eq.equalsOp,
+    args: [Node.Call({ op: Opt.isNullOp, args: [needle] }), list],
+  })
 }
 
 /**
@@ -140,5 +146,5 @@ export const decided = (
   )
   const refused = refusalIn(residual)
   if (refused !== undefined) throw new QueryCompileError(`query "${query}": ${refused.message}`)
-  return rewrite(residual, nullIn)
+  return rewrite(residual, absentList)
 }

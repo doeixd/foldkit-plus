@@ -15,17 +15,6 @@ const rewrites = '../src/rewrites.ts'
 
 export default [
   {
-    name: 'a strict operator with a null operand is sent to the database',
-    edits: [
-      {
-        file: lowering,
-        find: "node.op.nulls === 'strict' && node.args.some(isNull)",
-        replace: 'false && node.args.some(isNull)',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'an input the request did not give is not null',
     edits: [
       {

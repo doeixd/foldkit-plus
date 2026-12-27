@@ -794,6 +794,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-drizzle`, `foldkit-guard`: **a rule no longer shows a row it is refused for (#992).** A comparison or a sum with an input that was null counted as null, even beside a sum past the safe integer range, which refuses the row. Under `Expr.isNull` that let the row through: in a list, a read and a write. It is refused now, as it is in memory.
 - `foldkit-remote-drizzle`: on Postgres, `writer` runs a write again, up to eight times, where Postgres undid it for another write beside it (#988). It was told as a failure of the server, with nothing stored. That is a deadlock, or a delete that met a row linked since it looked, through a relation declared `onDelete`. The answer is what is true then: a cascade takes the new row, a restricted delete says `Referenced`, and a link to a deleted row says `Invalid`. An increment is added once, and a ledger records once. In a transaction you opened the write still runs once: run yours again.
 - `foldkit-remote-drizzle`: a link to a row deleted while the write runs is refused as `Invalid` with the relation's key, on Postgres with a foreign key, instead of failing as "Internal error".
 - `foldkit-remote-drizzle`, `foldkit-remote-server`: a new row may point at itself through a relation declared `onDelete`, as the root of a tree does. The insert was refused as a link to a row that is not there.

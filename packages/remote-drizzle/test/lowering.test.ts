@@ -150,12 +150,12 @@ describe('an operand the request settles', () => {
   })
 
   it('is null where an input of arithmetic is null, or was not given, as SQL gives it', () => {
-    const plus = Expr.gt(Expr.add(Lane.fields.weight, Expr.input('a', Schema.Number)), 0)
+    const plus = Expr.gt(Expr.add(Lane.fields.count, Expr.input('a', Schema.Int)), 0)
     expect(lite(compile(plus, sqliteLanes, { a: null })).sql).toBe('null')
     expect(lite(compile(plus, sqliteLanes, {})).sql).toBe('null')
     // Two nulls, which Postgres would add as text of no known type.
     const sum = Expr.add(Expr.input('a', Schema.Number), Expr.input('b', Schema.Number))
-    const above = Expr.gt(Lane.fields.weight, sum)
+    const above = Expr.gt(Lane.fields.count, sum)
     for (const target of [sqliteLanes, pgLanes])
       expect(compile(above, target, { a: null, b: null })).toEqual(compile(plus, target, {}))
   })
