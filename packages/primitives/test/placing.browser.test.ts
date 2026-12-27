@@ -207,10 +207,12 @@ it('flips a trigger placed past the bottom even when the fit ran first', async (
 it('flips above its trigger where no ancestor is positioned', async () => {
   pinViewport()
   rule(`.fk-loose { position: absolute; width: 120px; height: 80px; top: var(${placedTop}, 0px); }`)
-  document.body.style.height = '40px'
+  // A body margin puts the body's box somewhere other than where `bottom` is
+  // measured from, so reading the body as the offset parent would show.
+  document.body.style.margin = '50px 0 0'
   const trigger = document.createElement('button')
   trigger.id = 'placing-loose'
-  trigger.style.cssText = `display: block; margin-top: ${window.innerHeight - 30}px; width: 40px; height: 20px;`
+  trigger.style.cssText = `display: block; margin-top: ${window.innerHeight - 80}px; width: 40px; height: 20px;`
   const popup = document.createElement('div')
   popup.className = 'fk-loose'
   document.body.append(trigger, popup)
@@ -233,7 +235,6 @@ it('flips above its trigger where no ancestor is positioned', async () => {
       0,
     )
   } finally {
-    document.body.style.height = ''
     await Effect.runPromise(Fiber.interrupt(fiber))
   }
 })
@@ -403,6 +404,10 @@ it('comes to rest where neither side fits', async () => {
   await scrollAnchorTo(host, 200)
   const stop = await running(popup)
   try {
+    // Moved, so the side is judged again: the other one is no better.
+    await scrollAnchorTo(host, 150)
+    expect(side(popup)).toBe('below')
+
     const measured = vi.spyOn(popup, 'getBoundingClientRect')
     window.dispatchEvent(new Event('scroll'))
     await frames()
@@ -427,6 +432,23 @@ it('listens to nothing once it is gone', async () => {
   await frames()
   expect(measured).not.toHaveBeenCalled()
   expect(side(popup)).toBe('below')
+})
+
+it('fits a placement written after the panel was already fitted', async () => {
+  const { popup } = layout()
+  const stop = await running(popup)
+  const width = document.documentElement.clientWidth
+  // Nothing scrolls or changes size: only the placement can say the box moved.
+  const stopPlaced = await running(
+    popup,
+    PlaceAtPoint({ x: width - 40, y: 90 }).f(popup, liveViewStateChanges),
+  )
+  try {
+    expect(popup.getBoundingClientRect().right).toBeCloseTo(width - 8, 0)
+  } finally {
+    await stopPlaced()
+    await stop()
+  }
 })
 
 it('leaves a panel on a point there as the page scrolls', async () => {
