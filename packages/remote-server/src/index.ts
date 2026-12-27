@@ -3500,6 +3500,12 @@ export const RemoteServer = {
     const encodeInput = Schema.encodeUnknownEffect(
       write.input.schema as unknown as Schema.Codec<unknown, Readonly<Record<string, unknown>>>,
     )
+    // The text a ledger keeps of a request is the input's JSON, by the codec the
+    // declaration made for it. The Schema as it stands may encode to what JSON
+    // does not write (a Set is `{}`), and two inputs would be one request (#1017).
+    const encodeRequest = Schema.encodeUnknownEffect(
+      mutation.Input as unknown as Schema.Codec<unknown, unknown>,
+    )
     // A row's derived members can change only with the rows pointing at it, so a
     // write that wrote names each row its row points at, before and after, whose
     // derived members the link can change: the answer reads what the client shows
@@ -3829,7 +3835,7 @@ export const RemoteServer = {
           )
         }
         // What a ledger tells a retry from another use of its operation id by.
-        const request = encodeInput(given).pipe(
+        const request = encodeRequest(given).pipe(
           Effect.map(encoded => JSON.stringify([mutation.name, keys ?? null, encoded])),
           Effect.mapError(
             () => new RemoteServerError({ message: `${mutation.name}'s input did not encode` }),
