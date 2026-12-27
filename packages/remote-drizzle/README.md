@@ -1507,6 +1507,25 @@ fails if yours runs at a lower level, naming both: open it with
 `{ isolationLevel: 'serializable' }`. There running it again is yours to do;
 `isSerializationFailure(error)` says whether an error, or its cause, asks for it.
 
+**At Postgres's default level an update locks the rows its rule read.** A guard's
+`Update` rule may read other rows: a folder's owner, say, for a note in it. The
+writer locks those rows (`select … for share`) until the update commits, the ones
+the rule read before the write and the ones it reads after. Someone who would
+change or delete one waits. Two updates under one folder do not wait for each other.
+
+- The database user needs the right to update those tables, as Postgres asks of
+  `for share`. Without it the update fails as a database error.
+- A lock holds a row that is there. A rule that holds because a row is missing
+  (`Expr.not(Expr.exists(…))`, or `Expr.isNull` of another row's field) is not
+  locked for, since someone may add the row meanwhile. Neither is one that gives
+  another row's field to an operator of yours.
+- A delete's rule is judged in the statement that deletes, and locks nothing more.
+- A writer with `isolation: 'serializable'` or a `parentLock` takes none of these
+  locks.
+
+`RemoteServer.write` still asks for `isolation: 'serializable'` or a `parentLock`
+under any rule that reads another row: these locks serve a writer you call yourself.
+
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's
 `GuardServer.writer` hands them over), and judges it before anything is

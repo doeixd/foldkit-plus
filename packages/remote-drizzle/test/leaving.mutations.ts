@@ -17,14 +17,11 @@ export default [
   ),
   edit(
     'a synchronous driver keeps what fails',
-    'if (Option.exists(judged, statement => statement.all().length === 0)) throw unheld',
+    `if (Option.exists(left, asked => held(database, asked).all().length === 0))
+                    throw unheld`,
     '',
   ),
-  edit(
-    'an asynchronous driver keeps what fails',
-    'if (Option.isSome(judged) && (await judged.value).length === 0) throw unheld',
-    '',
-  ),
+  edit('an asynchronous driver keeps what fails', 'if (!holds) throw unheld', ''),
   edit(
     'D1 keeps what fails, without a ledger',
     '...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),',

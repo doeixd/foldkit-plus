@@ -90,11 +90,17 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
+import { holdingOf, holdsLocked, type Holding } from './heldRows.js'
 import { linkedSince, refusingGone } from './linkGone.js'
 import { databaseFailed, serializably, undisturbed } from './serializable.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
-import { hasNoTransactions, isPostgresColumn, postgresOperations } from './dialect.js'
+import {
+  hasNoTransactions,
+  isPostgresColumn,
+  isPostgresTable,
+  postgresOperations,
+} from './dialect.js'
 import { serverOnlyRules, statementFailed } from './diagnostics.js'
 import { idColumn, projectsAny, contextOverwrites } from './columns.js'
 import { columnClashes, holdsOf, sharedMembersOf, storedMembers } from './members.js'
@@ -1562,6 +1568,8 @@ interface Leaving {
   readonly id: string
   readonly holds: SQL
   readonly refusal: RemoteForbidden
+  /** Where Postgres is to hold the rows it is decided by until the write commits. */
+  readonly holding: Option.Option<Holding>
 }
 /**
  * Whether SQLite refused `failsAs(mark)`, by the sentence it says of that alone: an error may
@@ -3255,28 +3263,32 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     },
   ): Effect.Effect<A, RemoteServerError | RemoteForbidden> =>
     Effect.flatMap(ObservedStatements, observe => {
-      const held = (tx: LedgerTx) =>
-        Option.map(leaving, asked => {
-          const statement = leaves(tx, asked)
-          if (Option.isSome(observe)) observe.value(statement)
-          return statement
-        })
+      const held = (tx: LedgerTx, asked: Leaving) => {
+        const statement = leaves(tx, asked)
+        if (Option.isSome(observe)) observe.value(statement)
+        return statement
+      }
       return Effect.tryPromise({
         try: async () =>
           database.resultKind === 'sync'
             ? insideSavepoint(database, () =>
                 body.sync(database, () => {
                   const rows = (update(database) as SyncStatement).all()
-                  const judged = rows.length === 0 ? Option.none() : held(database)
-                  if (Option.exists(judged, statement => statement.all().length === 0)) throw unheld
+                  const left = Option.filter(leaving, () => rows.length > 0)
+                  if (Option.exists(left, asked => held(database, asked).all().length === 0))
+                    throw unheld
                   return rows
                 }),
               )
             : await database.transaction(tx =>
                 body.async(tx, async () => {
                   const rows = await (update(tx) as PromiseLike<Rows>)
-                  const judged = rows.length === 0 ? Option.none() : held(tx)
-                  if (Option.isSome(judged) && (await judged.value).length === 0) throw unheld
+                  if (rows.length === 0 || Option.isNone(leaving)) return rows
+                  const { id, holding } = leaving.value
+                  const holds = Option.isSome(holding)
+                    ? await holdsLocked(tx, binding, isRow(idColumn(binding), id), holding.value)
+                    : (await held(tx, leaving.value)).length > 0
+                  if (!holds) throw unheld
                   return rows
                 }),
               ),
@@ -3289,6 +3301,33 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         ),
       )
     })
+
+  /**
+   * What to lock so that `requires`, compiled to `required`, holds until the write commits. Only on
+   * Postgres below serializable: SQLite writes one at a time, and a parent lock is the
+   * application's own order of its writers. None for a rule that reads no other row, or that
+   * locks cannot hold (`restsOnMissing`): it is asked once, as its statement finds the rows.
+   */
+  const lockable = (
+    requires: WriteRequirement | undefined,
+    required: ReadonlyArray<SQL>,
+  ): Effect.Effect<Option.Option<Holding>, RemoteServerError> =>
+    requires === undefined ||
+    !isPostgresTable(binding.table) ||
+    options.isolation === 'serializable' ||
+    parentLock !== undefined
+      ? Effect.succeed(Option.none())
+      : compileFor(() =>
+          Option.filter(
+            holdingOf(
+              requires.holds,
+              and(...required) ?? sql`true`,
+              binding,
+              `${binding.name}'s write rule`,
+            ),
+            ({ reads }) => reads.length > 0,
+          ),
+        )
 
   /** An update and what it must leave, as one step: undone, and refused, where it leaves another row. */
   const inOneStep = (
@@ -3723,11 +3762,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const newId = idKey === undefined ? undefined : set[idKey]
         // Where the row is once written: the write may give it another id.
         const leftAt = newId === undefined ? id : String(newId)
+        const leftLocked = yield* lockable(asLeft, leftHolding)
         const leaving = Option.map(Option.fromUndefinedOr(asLeft), ({ reason }): Leaving => ({
           id: leftAt,
           holds: and(...leftHolding) ?? sql`true`,
           refusal: RemoteServer.forbid(Option.getOrUndefined(reason)),
+          holding: leftLocked,
         }))
+        // What the rule read of the row as it was is held too, or one other write could take away
+        // the right to the row and grant the right to what this one leaves, between the two.
+        const asIsLocked = Option.isSome(leaving)
+          ? yield* lockable(asIs, required)
+          : Option.none<Holding>()
         // A row a revision on could be another's increment or computation: only the
         // write itself says it landed, since neither repeats without effect.
         const incrementing = Object.keys(increments).length + Object.keys(assignments).length > 0
@@ -3757,9 +3803,22 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             .set(set)
             .where(where)
             .returning(answered.columns)
+        const holdingFirst = Option.match(asIsLocked, {
+          onNone: () => runUpdate,
+          onSome: held => async (tx: unknown) => {
+            const itself = isRow(idColumn(binding), id)
+            await (tx as LedgerTx).execute(
+              sql`select 1 from ${binding.table} where ${itself} for update`,
+            )
+            // Not held, it writes nothing, and is told as an update its rule kept from the row.
+            return (await holdsLocked(tx, binding, itself, held))
+              ? await (runUpdate(tx) as PromiseLike<Rows>)
+              : []
+          },
+        })
         const updating =
           parentLock === undefined
-            ? runUpdate
+            ? holdingFirst
             : async (tx: unknown) => {
                 const allParentIds = sortParentIds([
                   ...(await existingParentIds(tx, id)),

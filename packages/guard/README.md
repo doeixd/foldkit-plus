@@ -568,8 +568,10 @@ at startup).
 - Your database must run the writers of the rows under one parent one at a time.
   SQLite and D1 do. On Postgres pass `{ isolation: 'serializable' }` to `writer`:
   without it `RemoteServer.write` refuses the write where you register it. If
-  you call such a writer yourself at Postgres's default level, a change to
-  another row that commits while the update runs is not seen by its rule.
+  you call such a writer yourself at Postgres's default level, an update locks
+  the rows its rule read, so nobody changes one before the update commits. A rule
+  that holds because a row is missing ("no open hold on this folder") is not
+  protected: nothing stops another write from adding that row meanwhile.
 - An update under such a rule needs a driver with transactions. `neon-http`,
   `xata-http` and `pg-proxy` have none, and it fails there, saying so, with
   nothing written.
