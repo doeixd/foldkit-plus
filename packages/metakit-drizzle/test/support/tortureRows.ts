@@ -47,8 +47,20 @@ export const Given = Schema.Struct({
   t: Schema.String,
   b: Schema.Boolean,
   none: Schema.NullOr(Schema.Int),
+  // What `binder` puts a term's own literals in: slots of the Schemas a stored statement binds.
+  i0: Schema.Int,
+  i1: Schema.Int,
+  i2: Schema.Int,
+  t0: Schema.String,
+  t1: Schema.String,
+  t2: Schema.String,
+  b0: Schema.Boolean,
+  b1: Schema.Boolean,
 })
 export type Given = typeof Given.Type
+const unbound = { i0: 0, i1: 0, i2: 0, t0: '', t1: '', t2: '', b0: false, b1: false }
+/** Parameters a stored statement is first kept under, so the ones asked for are bound into a statement read back. */
+export const givenBefore: Given = { n: 3, t: 'before', b: true, none: null, ...unbound }
 export type Env = { readonly row: Row; readonly given: Given }
 export type Term = Expr.Expr<Env, unknown>
 
@@ -585,7 +597,7 @@ const rootsOf = (table: Table_) => {
 export const placeTerm = (table: Table_, path: ReadonlyArray<string>): Term =>
   under(rootsOf(table).row, path)
 
-const noGiven: Given = { n: 0, t: '', b: false, none: null }
+const noGiven: Given = { n: 0, t: '', b: false, none: null, ...unbound }
 
 /** What evaluation reads at `path` of `row`: a set as the list of its elements, an absence as null. */
 export const readPlace = (table: Table_, path: ReadonlyArray<string>, row: Row): unknown =>
@@ -1071,6 +1083,7 @@ export const termsOver = (
       t: word(),
       b: pick([true, false]),
       none: null,
+      ...unbound,
     }),
   }
 }
@@ -1103,6 +1116,52 @@ export const smaller = (spec: Spec): ReadonlyArray<Spec> => {
     ),
   ]
 }
+
+const slots = {
+  num: ['i0', 'i1', 'i2'],
+  text: ['t0', 't1', 't2'],
+  bool: ['b0', 'b1'],
+} as const
+
+/**
+ * Puts the literals of the terms given to `bind` in slots of their own, while
+ * there are free ones, and what `given` holds as a number with them: a stored
+ * statement binds no fraction, no number not said to be whole and no null.
+ * `given()` is what holds the values.
+ */
+export const binder = (given: Given) => {
+  const values: { -readonly [slot in keyof Given]: Given[slot] } = { ...given }
+  const taken = { num: 0, text: 0, bool: 0 }
+  const slotOf = (kind: Kind, value: unknown): Option.Option<keyof Given> => {
+    if (kind !== 'num' && kind !== 'text' && kind !== 'bool') return Option.none()
+    if (kind === 'num' && !Number.isSafeInteger(value)) return Option.none()
+    const slot = slots[kind][taken[kind]]
+    if (slot === undefined) return Option.none()
+    taken[kind]++
+    Object.assign(values, { [slot]: value })
+    return Option.some(slot)
+  }
+  const bind = (spec: Spec): Spec => {
+    switch (spec.k) {
+      case 'place':
+        return spec
+      case 'op':
+        return { ...spec, args: spec.args.map(bind) }
+      case 'lit':
+      case 'given': {
+        const value = spec.k === 'lit' ? spec.value : given[spec.slot]
+        return Option.match(slotOf(spec.kind, value), {
+          onNone: () => spec,
+          onSome: (slot): Spec => ({ k: 'given', kind: spec.kind, slot }),
+        })
+      }
+    }
+  }
+  return { bind, given: (): Given => values }
+}
+
+/** Whether `spec` reads what is given beside the row. */
+export const readsGiven = (spec: Spec): boolean => partsOf(spec).some(({ k }) => k === 'given')
 
 /** The places and operations a term holds, to count what was drawn. */
 export const partsOf = (spec: Spec): ReadonlyArray<Spec> =>

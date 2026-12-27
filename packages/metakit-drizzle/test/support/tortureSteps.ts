@@ -136,6 +136,28 @@ export const drawStep = (table: Table_, draw: Draw, terms: Terms): Step => {
   }
 }
 
+/** The terms a written value holds. */
+export const termsOf = (value: Written): ReadonlyArray<Spec> =>
+  value.k === 'term'
+    ? [value.spec]
+    : value.k === 'struct'
+      ? value.fields.flatMap(([, each]) => termsOf(each))
+      : []
+
+/** `step` with each of its terms as `bind` makes it. */
+export const boundStep = (bind: (spec: Spec) => Spec, step: Step): Step => {
+  const written = (value: Written): Written =>
+    value.k === 'term'
+      ? { k: 'term', spec: bind(value.spec) }
+      : value.k === 'struct'
+        ? { ...value, fields: value.fields.map(([name, each]) => [name, written(each)] as const) }
+        : value
+  return {
+    when: Option.map(step.when, bind),
+    writes: step.writes.map(write => ({ ...write, value: written(write.value) })),
+  }
+}
+
 const smallerWritten = (value: Written): ReadonlyArray<Written> =>
   value.k === 'term'
     ? smaller(value.spec).map(spec => ({ k: 'term', spec }))

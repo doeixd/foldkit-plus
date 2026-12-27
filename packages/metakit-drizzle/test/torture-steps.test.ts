@@ -13,7 +13,7 @@
  * draws. Broken in turn:
  * `pnpm mutate packages/metakit-drizzle/test/torture-steps.mutations.ts`.
  */
-import { Cause, Effect, Exit, Result, Schema } from 'effect'
+import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
@@ -33,7 +33,10 @@ import {
   drizzleTable,
   insertInto,
   open,
+  binder,
   formsOf,
+  givenBefore,
+  readsGiven,
   reasonOf,
   reportCounts,
   tally,
@@ -49,7 +52,9 @@ import {
   type Table_,
 } from './support/tortureRows.js'
 import {
+  boundStep,
   drawStep,
+  termsOf,
   heldBy,
   readColumns,
   shownStep,
@@ -63,6 +68,7 @@ const SEED = seedOf(20261225)
 const TABLES = times(24)
 const ROWS = 12
 const STEPS = 30
+const BOUND = { any: 20, stated: 50 }
 
 const doors = ['Sql.toUpdate', 'Drizzle.toUpdate', 'stored toUpdate'] as const
 type Door = (typeof doors)[number]
@@ -71,8 +77,6 @@ type Said =
   | { readonly _tag: 'sql'; readonly text: string; readonly params: ReadonlyArray<unknown> }
   | { readonly _tag: 'refused'; readonly message: string }
   | { readonly _tag: 'threw'; readonly message: string }
-
-const before: Given = { n: 3, t: 'before', b: true, none: null }
 
 const ask = async (
   door: Door,
@@ -111,7 +115,7 @@ const ask = async (
       case 'stored toUpdate': {
         const lower = (under: Given) => SqlStored.toUpdate(name, transition, under, { dialect })
         const kept = await Effect.runPromiseExit(
-          Effect.result(lower(before)).pipe(
+          Effect.result(lower(givenBefore)).pipe(
             Effect.andThen(Effect.result(lower(input))),
             Effect.provide(Artifact.EvidenceStore.layerMemory),
           ),
@@ -210,8 +214,12 @@ describe.each(dialects)('%s', dialect => {
             states,
             mix === 'any' ? undefined : declinedOperations,
           )
-          const step = drawStep(table, draw, terms)
-          const input = terms.given()
+          const drawn = drawStep(table, draw, terms)
+          const beside = terms.given()
+          // Half of the steps take their own literals as parameters: only a stored statement binds one.
+          const bound = binder(beside)
+          const step = at % 2 === 0 ? drawn : boundStep(bound.bind, drawn)
+          const input = at % 2 === 0 ? beside : bound.given()
           const transition = made(table, step)
           if (transition === undefined || step.writes.length === 0) {
             unbuilt++
@@ -234,6 +242,11 @@ describe.each(dialects)('%s', dialect => {
             }
             ran++
             lowered.add(door)
+            if (door === 'stored toUpdate') {
+              if (Option.exists(step.when, readsGiven)) lowered.add('a guard of a parameter')
+              if (step.writes.some(({ value }) => termsOf(value).some(readsGiven)))
+                lowered.add('a write of a parameter')
+            }
             let wrong = -1
             let raised = ''
             if (asked._tag === 'sql') {
@@ -320,6 +333,10 @@ describe.each(dialects)('%s', dialect => {
       expect(changed).toBeGreaterThan(100)
       expect(refused).toBeGreaterThan(100)
       for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(20)
+      // Counted as they ran: a statement refused by name holds no parameter to a database.
+      for (const kind of ['a guard of a parameter', 'a write of a parameter']) {
+        expect(lowered.of(kind), kind).toBeGreaterThan(BOUND[mix])
+      }
     },
     600_000,
   )

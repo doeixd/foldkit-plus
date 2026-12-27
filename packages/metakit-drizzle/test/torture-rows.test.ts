@@ -54,7 +54,10 @@ import {
   partsOf,
   readPlace,
   refinedBy,
+  binder,
   formsOf,
+  givenBefore,
+  readsGiven,
   reasonOf,
   reportCounts,
   tally,
@@ -77,6 +80,7 @@ const SEED = seedOf(20261225)
 const TABLES = times(60)
 const ROWS = 24
 const TERMS = 14
+const BOUND = 50
 
 type Fragment = { readonly text: string; readonly params: ReadonlyArray<unknown> }
 type Said =
@@ -105,9 +109,6 @@ const said = (lower: () => Result.Result<Fragment, { readonly message: string }>
     return { _tag: 'threw', message: String(error) }
   }
 }
-
-/** Parameters a stored statement is first kept under, so the ones asked for are bound into a statement read back. */
-const before: Given = { n: 3, t: 'before', b: true, none: null }
 
 const ask = async (
   door: Door,
@@ -140,7 +141,7 @@ const ask = async (
           ? SqlStored.toWhere(predicate, { dialect, env: { given: under } })
           : SqlStored.toValue(expr, { dialect, env: { given: under } })
       const kept = await Effect.runPromiseExit(
-        Effect.result(lower(before)).pipe(
+        Effect.result(lower(givenBefore)).pipe(
           Effect.andThen(Effect.result(lower(given))),
           Effect.provide(Artifact.EvidenceStore.layerMemory),
         ),
@@ -334,8 +335,12 @@ describe.each(dialects)('%s', dialect => {
       for (const [, field] of table.fields) drew.add(field.label.split(/[({ ]/)[0]!)
       for (let t = 0; t < TERMS; t++) {
         const kind = draw.pick(['bool', 'bool', 'num', 'text'] as const)
-        const spec = terms.term(kind, draw.pick([1, 1, 2, 2, 3, 4]))
-        const given = terms.given()
+        const drawn = terms.term(kind, draw.pick([1, 1, 2, 2, 3, 4]))
+        const beside = terms.given()
+        // Half of the terms take their own literals as parameters: only a stored statement binds one.
+        const bound = binder(beside)
+        const spec = t % 2 === 0 ? drawn : bound.bind(drawn)
+        const given = t % 2 === 0 ? beside : bound.given()
         // A builder refuses some terms itself: a tuple read past its end.
         if (!built(table, spec)) {
           unbuilt++
@@ -367,6 +372,7 @@ describe.each(dialects)('%s', dialect => {
             continue
           }
           lowered.add(door)
+          if (door.startsWith('stored') && readsGiven(spec)) lowered.add(`${door} of a parameter`)
           const got = await db.run(
             isWhere(door)
               ? `SELECT "${ROW}" FROM "t" WHERE ${answer.text}`
@@ -473,6 +479,10 @@ describe.each(dialects)('%s', dialect => {
     expect(rowsRefused).toBeGreaterThan(0)
     expect(checks).toBeGreaterThan(5)
     for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(50)
+    // Counted as they ran: a statement refused by name holds no parameter to a database.
+    for (const door of ['stored toWhere', 'stored toValue']) {
+      expect(lowered.of(`${door} of a parameter`), door).toBeGreaterThan(BOUND)
+    }
     for (const form of [
       'key left out',
       'null',

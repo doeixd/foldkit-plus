@@ -36,6 +36,7 @@ import {
   drawRow,
   drawStatedTable,
   drizzleTable,
+  givenBefore,
   insertInto,
   open,
   operations,
@@ -399,7 +400,7 @@ describe.each(dialects)('%s', dialect => {
     'a chain of %s is answered or refused by name at any depth',
     async (name, leaf) => {
       const table = drawStatedTable(seeded(SEED + 64), dialect)
-      const given: Given = { n: 0, t: '', b: false, none: null }
+      const given: Given = { ...givenBefore, n: 0, t: '', b: false }
       const slot: Spec = {
         k: 'given',
         kind: leaf.kind,
