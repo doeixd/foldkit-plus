@@ -264,14 +264,14 @@ describe.each(cases)('$name', ({ type, as, exec, texts, layer, db }) => {
   })
 })
 
-/** A null test of a column is `nullAsSent`'s; these ask of something else, or not yet. */
+/** A null test of a column is `nullAsSent`'s; these ask it, or ask of something else. */
 const elsewhere = [
   // A value a client gives back, of a column its own equality tells: never a JSON one.
   'compile.ts: if (value === null) return sql`${column} is null`',
-  // Where a page goes on, in the column's own order: a JSON null is not yet placed among the nulls.
-  'cursor.ts: if (value === null) return isNull(term.key)',
-  'cursor.ts: if (value === null) return forward === last ? sql`false` : isNotNull(key)',
-  'cursor.ts: return forward === last && nullable ? or(beyond, isNull(key))! : beyond',
+  // Where a page goes on: `readOf` is a JSON column as `nullAsSent` reads it.
+  'cursor.ts: if (value === null) return isNull(readOf(term))',
+  'cursor.ts: if (value === null) return forward === last ? sql`false` : isNotNull(readOf(term))',
+  'cursor.ts: return forward === last && mayBeNull(term) ? or(beyond, isNull(readOf(term)))! : beyond',
   // A computed value, of a field that may not be null.
   'index.ts: holds.push(sql`${left} is not null`)',
   // The text a column stores, which JSON's null has.

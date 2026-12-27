@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: '../src/cursor.ts',
-        find: 'return forward === last && nullable ? or(beyond, isNull(key))! : beyond',
+        find: 'return forward === last && mayBeNull(term) ? or(beyond, isNull(readOf(term)))! : beyond',
         replace: 'return beyond',
       },
     ],

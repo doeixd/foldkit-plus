@@ -40,8 +40,8 @@ export default [
   edit(
     'a column that holds no null is asked for them',
     cursor,
-    'const nullable = !(is(key, Column) && key.notNull)',
-    'const nullable = true',
+    'return forward === last && mayBeNull(term)',
+    'return forward === last',
   ),
   edit('a number is ordered twice', cursor, "columnKind(term.key) !== 'Value'", 'true', 'cursor'),
   edit(

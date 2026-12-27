@@ -39,6 +39,7 @@ import { Collation } from 'foldkit-entity'
 import { columnKind } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
 import { keyForm, Stored, type KeyForm } from './keyForm.js'
+import { nullAsSent } from './nullAsSent.js'
 
 export interface OrderTerm {
   /**
@@ -155,9 +156,17 @@ export const collatedText = (
     }),
   )
 
+/** What a term orders by: a JSON column's own null is among the nulls, as the reader of the row is given it. */
+const readOf = ({ key }: OrderTerm): AnyColumn | SQL =>
+  is(key, Column) ? nullAsSent(key, key) : key
+
+/** Whether a term may find no value: a column declared not null has none, unless it holds JSON. */
+const mayBeNull = ({ key }: OrderTerm): boolean =>
+  !(is(key, Column) && key.notNull && columnKind(key) !== 'Json')
+
 /** A term's column under its collation, as `collatedColumn` makes it; an expression as it is. */
 const collated = (term: OrderTerm) => {
-  if (is(term.key, Column)) return collatedColumn(term.key, term.collation)
+  if (is(term.key, Column)) return collatedColumn(term.key, term.collation, readOf(term))
   if (term.collation !== undefined) {
     throw new Error(
       '[foldkit-remote-drizzle] an expression order term says its collation in its own SQL, not beside it',
@@ -193,17 +202,22 @@ const comparable = (term: OrderTerm, value: unknown): unknown =>
     () => value,
   )
 
-/** `operator` over a key and a value: a column's value bound by its codec, an expression's as it is. */
-const keyed = (operator: typeof eq, key: AnyColumn | SQL, value: unknown): SQL =>
-  // The arms are one call to two overloads, which a union of the two does not reach.
-  is(key, Column) ? operator(key, value) : operator(key, value)
+/** `operator` over a term's key and a value: a column's value bound by its codec, an expression's as it is. */
+const keyed = (operator: typeof eq, term: OrderTerm, value: unknown): SQL => {
+  const { key } = term
+  if (!is(key, Column)) return operator(key, value)
+  const read = readOf(term)
+  return is(read, Column)
+    ? operator(read, value)
+    : operator(read, isSQLWrapper(value) ? value : sql.param(value, key))
+}
 
 /** Equality under the term's collation, a null cursor value as `IS NULL`, not `= NULL`. */
 const cursorEquality = (term: PlacedTerm, value: unknown): SQL => {
-  if (value === null) return isNull(term.key)
+  if (value === null) return isNull(readOf(term))
   const held = comparable(term, value)
   const equal = Option.match(collated(term), {
-    onNone: () => keyed(eq, term.key, held),
+    onNone: () => keyed(eq, term, held),
     onSome: ({ key, value: folded }) => eq(key, folded(held)),
   })
   return Option.match(lettersOf(term), {
@@ -220,16 +234,15 @@ const cursorEquality = (term: PlacedTerm, value: unknown): SQL => {
  * them all the same, Postgres reads every row before the cursor.
  */
 const cursorCompare = (term: PlacedTerm, value: unknown, traversal: Traversal): SQL => {
-  const { key } = term
   const forward = traversal === 'forward'
   const last = nullsLast(term)
   // After the cursor, forward; before it, backward.
-  if (value === null) return forward === last ? sql`false` : isNotNull(key)
+  if (value === null) return forward === last ? sql`false` : isNotNull(readOf(term))
   const after = (term.direction === 'asc') === forward
   const held = comparable(term, value)
   const compared = (operator: typeof eq) =>
     Option.match(collated(term), {
-      onNone: () => keyed(operator, key, held),
+      onNone: () => keyed(operator, term, held),
       onSome: ({ key, value: folded }) => operator(key, folded(held)),
     })
   const [past, from] = after ? [gt, gte] : [lt, lte]
@@ -239,8 +252,7 @@ const cursorCompare = (term: PlacedTerm, value: unknown, traversal: Traversal): 
     onSome: ({ key, value: letters }) =>
       and(compared(from), or(compared(past), past(key, letters(held))))!,
   })
-  const nullable = !(is(key, Column) && key.notNull)
-  return forward === last && nullable ? or(beyond, isNull(key))! : beyond
+  return forward === last && mayBeNull(term) ? or(beyond, isNull(readOf(term)))! : beyond
 }
 
 /**
@@ -287,14 +299,13 @@ export const orderByTerms = (
     const ascending = (term.direction === 'asc') === forward
     const last = nullsLast(term) === forward
     const key = Option.match(collated(term), {
-      onNone: () => sql`${term.key}`,
+      onNone: () => sql`${readOf(term)}`,
       onSome: ({ key }) => key,
     })
     const direction = ascending ? sql`asc` : sql`desc`
-    const placed =
-      is(term.key, Column) && term.key.notNull
-        ? sql`${key} ${direction}`
-        : sql`${key} ${direction} ${last ? sql`nulls last` : sql`nulls first`}`
+    const placed = mayBeNull(term)
+      ? sql`${key} ${direction} ${last ? sql`nulls last` : sql`nulls first`}`
+      : sql`${key} ${direction}`
     return [placed, ...Option.toArray(lettersOf(term)).map(({ key }) => sql`${key} ${direction}`)]
   })
 

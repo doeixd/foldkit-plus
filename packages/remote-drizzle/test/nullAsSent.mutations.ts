@@ -35,19 +35,19 @@ export default [
   ),
   edit(
     'SQLite’s JSON null is known only unspaced',
-    'termRead',
+    'nullAsSent',
     'trim(cast(${read} as text), char(9, 10, 13, 32))',
     'cast(${read} as text)',
   ),
   edit(
     'SQLite’s blob is compared as bytes',
-    'termRead',
+    'nullAsSent',
     'trim(cast(${read} as text), char(9, 10, 13, 32))',
     '${read}',
   ),
   edit(
     'the text "null" is taken for nothing',
-    'termRead',
+    'nullAsSent',
     "char(9, 10, 13, 32)) <> 'null'",
     `char(9, 10, 13, 32)) not in ('null', '"null"')`,
   ),

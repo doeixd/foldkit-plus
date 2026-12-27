@@ -15,6 +15,7 @@ import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Data, Option, Schema } from 'effect'
 import { columnKind } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
+import { nullAsSent } from './nullAsSent.js'
 
 export interface KeyForm {
   /** What is selected for the key, where the column itself would lose some of it. */
@@ -126,7 +127,7 @@ export class Stored extends Data.TaggedClass('Stored')<{ readonly value: unknown
 const pastDecoder = (column: AnyColumn, form: KeyForm): KeyForm =>
   /Custom|Json/.test(column.columnType)
     ? {
-        select: Option.orElseSome(form.select, () => sql`${column}`),
+        select: Option.orElseSome(form.select, () => sql`${nullAsSent(column, column)}`),
         carried: read => (read === null ? null : new Stored({ value: form.carried(read) })),
         bind: value => (value instanceof Stored ? form.bind(value.value) : Option.none()),
       }

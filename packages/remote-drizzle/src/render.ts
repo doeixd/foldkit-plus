@@ -43,7 +43,8 @@ import {
 } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
 import { pointsAt } from './pointsAt.js'
-import { bareTest, nullAsSent, TermRead, comparesItself } from './termRead.js'
+import { nullAsSent } from './nullAsSent.js'
+import { bareTest, TermRead, comparesItself } from './termRead.js'
 import {
   QueryCompileError,
   atRow,
