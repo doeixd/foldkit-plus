@@ -50,10 +50,11 @@ const descriptorFor = (
   body: ConformanceCase['body'],
   input: Readonly<Record<string, unknown>>,
 ) => ({
-  ...Query.make('Case', {
-    Input: Object.fromEntries(Object.keys(input).map(key => [key, Schema.Unknown])),
-    Result: Query.connection(Subject),
-  }),
+  ...Query.make('Case', { Input: {}, Result: Query.connection(Subject) }),
+  // The suite's inputs are encoded already, some as values no declaration takes.
+  StoredInput: Schema.Struct(
+    Object.fromEntries(Object.keys(input).map(key => [key, Schema.Unknown])),
+  ),
   body,
 })
 
@@ -117,6 +118,24 @@ describe('What it will not judge', () => {
 
     expect(judged.matched).toEqual([key('a')])
     expect(judged.skipped).toEqual([key('b')])
+  })
+
+  it.each([
+    ['a date', Schema.Date, new Date(9), new Date(10)],
+    ['a bigint', Schema.BigInt, 9n, 10n],
+  ] as const)('compares %s a field holds with one it is given', (_name, schema, given, other) => {
+    // The wire writes both as text; a store holds them as the field encodes them.
+    const Held = DomainEntity.define('Held', Schema.Struct({ id: Schema.String, at: schema }))
+    const At = Query.define('At', { at: schema }, ({ input }) =>
+      Query.from(Held).pipe(
+        Query.where(Expr.eq(Held.fields.at, input.at)),
+        Query.orderBy(Order.asc(Held.fields.id)),
+      ),
+    )
+    let store = writeEntity(emptyStore, entityKey('Held', 'a'), { at: given })
+    store = writeEntity(store, entityKey('Held', 'b'), { at: other })
+
+    expect(matching(store, At, { at: given } as never).matched).toEqual([entityKey('Held', 'a')])
   })
 
   it('never needs `id` fetched, because the key is the id', () => {

@@ -1146,7 +1146,7 @@ const storedWrite = (operation: string, mutation: string, input: unknown) => ({
   optimistic: [],
   shown: [],
   revision: 0,
-  state: { _tag: 'Waiting' },
+  state: { _tag: 'Waiting' as const },
 })
 
 describe('a stored write this version cannot read', () => {
@@ -1204,7 +1204,7 @@ describe('the store between tabs', () => {
       ...a,
       revision: 1,
       state: { _tag: 'Failed', error: { _tag: 'X', message: 'no' } },
-    }
+    } as const
     expect(mergeStored(storedChange([a], []), storedChange([b], []))).toEqual({
       entries: [a, b],
       done: [],

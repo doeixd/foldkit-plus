@@ -8,6 +8,9 @@
 import { Effect, Option, Schema, Stream } from 'effect'
 import { AskedAs, type RemoteJsonClient } from './client.js'
 import {
+  MutationResult,
+  QueryResult,
+  ReadBatchResult,
   RemoteForbidden,
   RemoteMutationError,
   RemotePrincipalChanged,
@@ -69,6 +72,7 @@ const unreached = (message: string) => new RemoteUnreachable({ message })
 const call = <A, E>(
   send: RemoteJsonSend,
   operation: RemoteJsonRequest['operation'],
+  Answer: Schema.Codec<A, unknown>,
   payload: unknown,
   fail: (answer: ErrorAnswer) => E,
 ): Effect.Effect<A, E | RemoteUnreachable> =>
@@ -87,11 +91,14 @@ const call = <A, E>(
         ),
       ),
     ),
-    Effect.flatMap(answer =>
+    Effect.flatMap((answer): Effect.Effect<A, E | RemoteUnreachable> =>
       'error' in answer
         ? Effect.fail(fail(answer))
-        : // The answer is to the request this call sent, so its result is this call's.
-          Effect.succeed(answer.result as A),
+        : Schema.decodeUnknownEffect(Answer)(answer.result).pipe(
+            Effect.mapError(() =>
+              unreached('The server answered with something that is not an answer to this call'),
+            ),
+          ),
     ),
   )
 
@@ -117,6 +124,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'read',
+      ReadBatchResult,
       payload,
       failure(({ error, incident }) => new RemoteReadError({ message: error, incident })),
     ),
@@ -124,6 +132,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'query',
+      QueryResult,
       payload,
       failure(({ error, incident }) => new RemoteQueryError({ message: error, incident })),
     ),
@@ -131,6 +140,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'mutate',
+      MutationResult,
       payload,
       failure(({ error, refusal, forbidden, principalChanged, incident }) => {
         if (principalChanged !== undefined) return new RemotePrincipalChanged({ message: error })

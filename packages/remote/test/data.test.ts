@@ -15,7 +15,10 @@ describe('sameData', () => {
     ['the same count of other keys', { a: undefined }, { b: undefined }, false],
     ['an array and an object', [1], { 0: 1 }, false],
     ['null and an object', null, {}, false],
-    ['equal dates, which are not plain data', new Date(0), new Date(0), false],
+    ['equal dates', new Date(0), new Date(0), true],
+    ['dates apart', new Date(0), new Date(1), false],
+    ['equal bytes', new Uint8Array([1]), new Uint8Array([1]), true],
+    ['a date and an object', new Date(0), {}, false],
   ])('%s', (_name, left, right, same) => {
     expect(sameData(left, right)).toBe(same)
   })

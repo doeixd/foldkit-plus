@@ -89,18 +89,6 @@ export default [
     tests,
   },
   {
-    name: 'an output that does not encode is answered in fixed words, unreported',
-    edits: [
-      {
-        file: index,
-        find: "Effect.catchTag('SchemaError', error => failed.internal(Cause.fail(error))),",
-        replace:
-          "Effect.catchTag('SchemaError', () => Effect.fail(new RemoteMutationError({ message: 'Invalid mutation output' }))),",
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a memory read drops what threw from its failure',
     edits: [
       {
@@ -143,8 +131,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), Cause.hasDies,',
-        replace: 'Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), () => false,',
+        find: 'answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),\n          Cause.hasDies,',
+        replace:
+          'answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),\n          () => false,',
       },
     ],
     tests,
@@ -154,8 +143,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), Cause.hasDies,',
-        replace: 'Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), () => false,',
+        find: 'answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),\n          Cause.hasDies,',
+        replace:
+          'answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),\n          () => false,',
       },
     ],
     tests,

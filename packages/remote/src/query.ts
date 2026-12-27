@@ -16,6 +16,8 @@ import { cachePolicy, type CacheOptions, type CachePolicy } from './edgeCache.js
 import { Installs, type Install } from './capability.js'
 import type { Cursor } from './connection.js'
 import { queryIdentity } from './queryIdentity.js'
+import { jsonForm } from './jsonForm.js'
+import type { StoredInput } from './storedInput.js'
 import { schemaOf, type SchemaOrFields, type TypeOf } from './schema.js'
 
 export type LiveInsertion = 'visible' | 'boundary' | 'invalidate' | 'ignore'
@@ -42,7 +44,7 @@ export interface QueryRef<Name extends string, Input> {
   readonly query: Name
   readonly input: Input
   /** The input codec, so a `QueryRef` can encode itself without its descriptor. */
-  readonly Input: Schema.Codec<Input>
+  readonly Input: Schema.Codec<Input, Schema.Json>
   readonly window: QueryWindow
   /** Connection identity: descriptor + canonical input, excluding the window. */
   readonly identity: string
@@ -50,7 +52,13 @@ export interface QueryRef<Name extends string, Input> {
 
 export interface QueryDescriptor<Name extends string, Input, Result> {
   readonly name: Name
-  readonly Input: Schema.Codec<Input>
+  /** Encodes to JSON: what the wire and a connection's identity hold. */
+  readonly Input: Schema.Codec<Input, Schema.Json>
+  /**
+   * The same input as rows are stored, which is what a body compares: a `Date`
+   * beside a field that stores one, where `Input` writes its text.
+   */
+  readonly StoredInput: Schema.Codec<Input, StoredInput>
   readonly Result: Result
   readonly ref: (input: Input) => QueryRef<Name, Input>
   /**
@@ -171,12 +179,17 @@ const queryMembers = {
       readonly cache?: CacheOptions | undefined
     },
   ): QueryDescriptor<Name, TypeOf<Input>, ResultOf<Result>> => {
-    const Input = schemaOf(config.Input)
+    const StoredInput = schemaOf(config.Input) as unknown as Schema.Codec<
+      TypeOf<Input>,
+      StoredInput
+    >
+    const Input = jsonForm(`Query "${name}" Input`, StoredInput)
     const encode = Schema.encodeSync(Input)
     return {
       name,
       ...(config.cache === undefined ? {} : { cache: cachePolicy(config.cache) }),
       Input,
+      StoredInput,
       Result: (isEntityName(config.Result)
         ? queryMembers.connection(config.Result)
         : config.Result) as ResultOf<Result>,

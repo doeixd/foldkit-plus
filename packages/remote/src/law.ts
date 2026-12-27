@@ -284,7 +284,7 @@ export const check = /* @__PURE__ */ Effect.fn('Law.check')(function* <AppModel>
           ref.identity,
           {
             descriptor,
-            encoded: Schema.encodeSync(ref.Input)(ref.input) as Readonly<Record<string, unknown>>,
+            encoded: Schema.encodeSync(descriptor.StoredInput)(ref.input),
             filtered,
           },
         ] as const,
@@ -298,8 +298,7 @@ export const check = /* @__PURE__ */ Effect.fn('Law.check')(function* <AppModel>
   )
   for (const ref of predicted.size === 0 ? [] : lists) {
     const connection = remote.connections[ref.identity]
-    const descriptor = Data.definition.registry.queries.get(ref.query)
-    const encoded = Schema.encodeSync(ref.Input)(ref.input) as Readonly<Record<string, unknown>>
+    const listed = listedQueries.get(ref.identity)
     // A row the client could not judge is left where it was, or out: the server places it.
     // So is one the list shows whose verdict an exists the store cannot complete decides.
     const shownKeys = Data.visibleItems(remote, ref.identity).map(edge =>
@@ -307,8 +306,8 @@ export const check = /* @__PURE__ */ Effect.fn('Law.check')(function* <AppModel>
     )
     const judged = [...predicted.keys(), ...shownKeys].every(
       key =>
-        descriptor === undefined ||
-        belongsEncoded(shown, descriptor, encoded, key, {
+        listed === undefined ||
+        belongsEncoded(shown, listed.descriptor, listed.encoded, key, {
           operators: tableOf(Data.operators),
           context: listContext,
           whole,

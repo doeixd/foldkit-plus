@@ -100,7 +100,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '...Option.match(read, { onNone: () => ({}), onSome: value => ({ read: value }) }),',
+        find: '...Option.match(readBack, { onNone: () => ({}), onSome: value => ({ read: value }) }),',
         replace: '',
       },
     ],

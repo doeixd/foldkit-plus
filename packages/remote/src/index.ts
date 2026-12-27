@@ -148,6 +148,7 @@ export {
 export * from './plan.js'
 export { RemotePolicy } from './policy.js'
 export * from './query.js'
+export type { StoredInput } from './storedInput.js'
 export {
   IDENTITY_SEPARATOR,
   QueryInputNotEncodable,

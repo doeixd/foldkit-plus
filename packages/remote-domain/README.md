@@ -152,7 +152,7 @@ After a command commits, `mutate` reads the View at the command's receipt:
 | Middleware error | `RemoteUnauthenticated` or `RemoteForbidden` (via `denied`) |
 | Transport failure or dropped response | `RemoteUnreachable`; Remote retries with the same operation id |
 
-A committed write is never reported as failed, and an older View row never overwrites it. Remote stores active floors in its Model (surviving persistence restores) and surfaces waiting rows under `Data.inspect(model).floors` with reason `ReadAfter`.
+A committed write is never reported as failed, and an older View row never overwrites it. If its reply or a row it returned does not encode by its Schema, the answer leaves that part out and an `AnswerUnsent` is reported. Remote stores active floors in its Model (surviving persistence restores) and surfaces waiting rows under `Data.inspect(model).floors` with reason `ReadAfter`.
 
 ### Idempotency and derived command ids
 

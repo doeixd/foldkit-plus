@@ -8,8 +8,8 @@ export default [
     edits: [
       {
         file: '../../src/adapter/layer.ts',
-        find: 'import { type Context, Duration, Effect,',
-        replace: "import { Tracer } from 'effect'\nimport { type Context, Duration, Effect,",
+        find: 'import {\n  Cause,\n',
+        replace: "import { Tracer } from 'effect'\nimport {\n  Cause,\n",
       },
       {
         file: '../../src/adapter/layer.ts',

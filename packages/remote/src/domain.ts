@@ -107,7 +107,8 @@ import { Selection, relationOf, type Page } from './selection.js'
 import { recent, type Recent } from './recent.js'
 import { INITIAL, LOADING, NOT_FOUND, failedWith, readRow } from './rowRead.js'
 import { entityKey, isTombstone, missingFields, readField, type EntityStore } from './store.js'
-import { targetsOf } from './relation.js'
+import { assertRowForm } from './jsonForm.js'
+import { relationShape, targetsOf } from './relation.js'
 import {
   QueryRequest,
   QueryResult,
@@ -987,12 +988,13 @@ export const readContract = <Name extends string, Input, Value, Entity extends s
 export const placeableReadContract = <Name extends string, Input>(
   capabilities: Capabilities,
   contract: ReadContract<Name, Input>,
-  body: Domain.AnyQuery | undefined,
+  query: QueryDescriptor<string, any, unknown> | undefined,
   operators: Option.Option<MemoryOperators>,
 ): ReadContract<Name, Input> => {
-  if (body === undefined || Option.isNone(capabilities.bodies)) return contract
+  if (query?.body === undefined || Option.isNone(capabilities.bodies)) return contract
+  const { body } = query
   const { requirement, ref } = contract
-  const encoded = Schema.encodeSync(ref.Input)(ref.input) as Readonly<Record<string, unknown>>
+  const encoded = Schema.encodeSync(query.StoredInput)(ref.input)
   const missing = capabilities.bodies.value
     .placedFields(body, encoded, operators)
     .filter(field => !requirement.select.fields.includes(field))
@@ -1425,6 +1427,10 @@ export const withDefinition =
     readonly mutations?: Mutations
   }): RemoteDefinition<Entities, Queries, Mutations> & Extensions => {
     const entities = config.entities.map(descriptorOf)
+    for (const { name, fields } of entities)
+      for (const [key, schema] of Object.entries<Schema.Constraint>(fields))
+        if (relationShape(schema) === undefined)
+          assertRowForm(`Entity "${name}" field "${key}"`, schema)
     return {
       entities: entities as unknown as Entities,
       queries: (config.queries ?? []) as unknown as Queries,

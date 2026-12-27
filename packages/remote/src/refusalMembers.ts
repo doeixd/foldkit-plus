@@ -10,6 +10,7 @@ export {
   isReferenced,
   isTaken,
   isUnmet,
+  refusalOfWrite as ofWrite,
   referenced,
   taken,
   unmet,

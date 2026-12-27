@@ -23,6 +23,17 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote`, `foldkit-remote-server`, `foldkit-remote-domain`: **what crosses the wire has one JSON form, whatever carries it (#974).** A mutation with `Output: Schema.Void` or a `Date` in its `Output` ran, committed, and was then answered as failed over Effect RPC, so a client sent it again; over `Remote.http` the same `Date` arrived as text. The form is now made where a mutation or a query is declared.
+  - `Schema.Date`, `Schema.BigInt`, `Schema.Void`, an `Option`, a class, a Map or a Set work as an `Input`, an `Output`, a `Refusal` or a query's `Input`, in a server's record of the write and in the outbox too.
+  - `Schema.Unknown` in one of them is refused where it is declared: write `Schema.Json`. So is a required key that may be `undefined` or `null`. An optional key that holds `undefined` is left out; it could arrive as `null`.
+  - An answer that does not encode is no longer the write's failure. The client is told the write applied, without that part, and the server reports the new diagnostic `AnswerUnsent`.
+  - A read, a query or a live change that holds a value no wire carries is answered `Internal error` with an incident, whatever the transport. Over Effect RPC the client was sent the reason, with the name of the field and what kind of value it held, as a defect that no failure handler sees.
+  - A row's `Date`, bigint, bytes, `NaN`, `Option`, Map or Set arrives as what it was, in a read, a query, a mutation's answer, a live change, a resumed page, a saved cache and a stored write. **On the wire it is `{ "~remote": "date", "v": … }`**, where a `Date` was ISO text and a bigint failed. If you read the endpoint with something other than Remote's client, read that form. A row of text, numbers, booleans and JSON is written as before.
+  - An answer whose result is not one is `Unreachable` over `Remote.http`, where it was taken as it came.
+  - `Remote.make` refuses an Entity with a field that stores another class's instance, such as `Schema.URL`: use `Schema.URLFromString`. A `Schema.Redacted` field is let be, to be written; a read of it fails, where it answered the text `<redacted>`.
+  - A `Date` answered again with the same time no longer counts as a change.
+  - A saved cache from an earlier version is discarded, and an answer kept in the edge cache by one is not served.
+  - `QueryDescriptor` has `StoredInput`, a query's input as rows are stored, which its body compares. `Refusal.ofWrite(write)` gives the Schema a declared write is refused with.
 - `foldkit-cms`, `foldkit-cms-drizzle`: **every operation names the version of the entry its author was shown**, and the server makes it of that version or refuses it with a `Conflict`. Before, a publish put out whatever draft was there, also one somebody had saved since, and a save that met a publish could be deleted with the draft it published. Each entry has a `version`, a random text every operation writes anew.
   - Your tables need four columns, and lose one: see [Adding the version to tables you have](packages/cms-drizzle/README.md#adding-the-version-to-tables-you-have).
   - Every one of `Cms.Operations` takes `version` (`SaveDraft` had `basedOn`; `null` is a first save) and answers the one it left, which `Data.output` reads. `Cms.editor` does both for you.

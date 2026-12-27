@@ -30,6 +30,7 @@ import { RedactedNotStorableError, redactedValues } from './redacted.js'
 import { own } from './record.js'
 import { reachable, type RetentionRoots } from './retain.js'
 import type { RemoteMessage, RemoteModel } from './model.js'
+import { decodeRowValues, encodeRowValues } from './runtimeJson.js'
 import { ReadAfterToken } from './wire.js'
 import {
   emptyStore,
@@ -41,7 +42,7 @@ import {
 } from './store.js'
 
 /** Bump when the serialized shape changes; a mismatch discards the cache. */
-export const REMOTE_CACHE_VERSION = 7
+export const REMOTE_CACHE_VERSION = 8
 
 /** How long a saved read lasts when nothing says otherwise: one day. */
 const ONE_DAY = 86_400_000
@@ -286,7 +287,7 @@ const expiryOf = (expires: Readonly<Record<string, number>>, key: string): numbe
 }
 
 const serializeEntry = (entry: EntityEntry, expiresAt: number | null): SerializedEntry => ({
-  values: entry.values,
+  values: encodeRowValues(entry.values),
   present: sorted(entry.present),
   stale: sorted(entry.stale),
   unavailable: sorted(entry.unavailable),
@@ -348,9 +349,6 @@ const isToken = Schema.is(ReadAfterToken)
 const parseEntry = (value: unknown): EntityEntry => {
   if (value === null || typeof value !== 'object') throw new Error('entry is not an object')
   const entry = value as Record<string, unknown>
-  if (entry.values === null || typeof entry.values !== 'object' || Array.isArray(entry.values)) {
-    throw new Error('entry.values is not a record')
-  }
   if (!isStringArray(entry.present)) throw new Error('entry.present is not a string array')
   if (!isStringArray(entry.stale)) throw new Error('entry.stale is not a string array')
   if (!isStringArray(entry.unavailable)) throw new Error('entry.unavailable is not a string array')
@@ -363,7 +361,7 @@ const parseEntry = (value: unknown): EntityEntry => {
   if (entry.floor !== undefined && !isToken(entry.floor))
     throw new Error('entry.floor is not a token')
   return {
-    values: entry.values as Readonly<Record<string, unknown>>,
+    values: decodeRowValues(entry.values),
     present: new Set(entry.present),
     stale: new Set(entry.stale),
     unavailable: new Set(entry.unavailable),
@@ -551,10 +549,10 @@ export function dehydrate(
 export function dehydrate(snapshot: Snapshot, options?: ClockedOptions): string | undefined
 export function dehydrate(snapshot: Snapshot, options: ClockedOptions = {}): string | undefined {
   const live = options.now === undefined ? snapshot : unexpired(snapshot, options.now)
-  const serialized = serializeStore(live, options.scope)
-  const secrets = redactedValues(serialized)
+  // Asked of the rows as they are held: the error then names every field, not the first one written.
+  const secrets = redactedValues({ entities: live.entities, connections: live.connections })
   if (secrets.length > 0) throw new RedactedNotStorableError('the cache snapshot', secrets)
-  const text = stableStringify(serialized)
+  const text = stableStringify(serializeStore(live, options.scope))
   if (options.maxBytes === undefined || !exceeds(text, options.maxBytes)) return text
   if (live.recency.length === 0) return undefined
   const fit = stableStringify(

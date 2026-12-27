@@ -27,12 +27,13 @@ import type { RemoteModel } from './model.js'
 import { own, put } from './record.js'
 import { targetsOf } from './relation.js'
 import { RemoteConnections, RemoteRequirements, type RelationRequirement } from './requirement.js'
+import { rowValues } from './runtimeJson.js'
 import { entityKey, readField, type EntityEntry } from './store.js'
 import { storePaths } from './storePath.js'
 import { ReadAfterToken } from './wire.js'
 
 const CapturedEntry = Schema.Struct({
-  values: Schema.Record(Schema.String, Schema.Unknown),
+  values: rowValues,
   present: Schema.Array(Schema.String),
   stale: Schema.Array(Schema.String),
   unavailable: Schema.Array(Schema.String),

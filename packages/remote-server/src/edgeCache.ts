@@ -168,8 +168,13 @@ const hex = (bytes: ArrayBuffer): string =>
  */
 export const cacheKey = (url: string, kind: string, text: string): Effect.Effect<string> =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(
-    Effect.map(digest => `${new URL(url).origin}/__foldkit/cache/${kind}/${hex(digest)}`),
+    Effect.map(
+      digest => `${new URL(url).origin}/__foldkit/cache/${kind}/${ANSWER_FORM}/${hex(digest)}`,
+    ),
   )
+
+/** The form answers are kept in: moved when it changes, so none kept in the form before is served. */
+const ANSWER_FORM = 2
 
 /** The most rows a private read names: a batch can ask for hundreds. */
 const NAMED_ROWS = 3

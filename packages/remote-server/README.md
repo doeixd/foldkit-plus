@@ -1676,6 +1676,7 @@ channel, re-exported by `foldkit-remote`), which by default is Effect's log:
 | --- | --- | --- |
 | `ServerDefect` | `error` | Unclassified Source failure, thrown error, broken layer, or handler defect |
 | `AnswerUnread` | `warning` | Mutation committed, but reading its answer failed; client re-reads |
+| `AnswerUnsent` | `error` | Mutation committed, but its output is not its `Output`, or a row it answered holds a value no wire carries (an invalid `Date`); the client is told it applied, without that part |
 | `PublishFailed` | `error` | Mutation committed, but its live publish failed; subscribers miss it |
 | `ClockSkewed` | `warning` | Client write timestamp exceeded `clockSkew`; server used its own clock |
 

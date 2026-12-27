@@ -138,12 +138,7 @@ export const matching = <Name extends string, Input>(
   input: Input,
   options: MatchingOptions = {},
 ): Judged =>
-  matchingEncoded(
-    store,
-    descriptor,
-    Schema.encodeSync(descriptor.Input)(input) as Readonly<Record<string, unknown>>,
-    options,
-  )
+  matchingEncoded(store, descriptor, Schema.encodeSync(descriptor.StoredInput)(input), options)
 
 /**
  * As `matching`, for the callers in this module that already hold the input

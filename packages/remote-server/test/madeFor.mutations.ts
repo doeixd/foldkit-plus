@@ -51,8 +51,8 @@ export default [
   edit(
     'a write says no one it was for',
     server,
-    '...(answered.length === 0 ? {} : { lists: answered }),\n          ...answeredFor(server, caller),',
-    '...(answered.length === 0 ? {} : { lists: answered }),',
+    '...(pages.length === 0 ? {} : { lists: pages }),\n          ...answeredFor(server, caller),',
+    '...(pages.length === 0 ? {} : { lists: pages }),',
   ),
   edit(
     'a visitor is said as someone',

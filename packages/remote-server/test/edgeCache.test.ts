@@ -375,6 +375,30 @@ describe('the visitor', () => {
   })
 })
 
+it('keeps no answer under the name one was kept under before rows crossed as tagged JSON', async () => {
+  const { price } = world()
+  const kept: Array<string> = []
+  const memory = CacheStore.memory()
+  const store: CacheStore = {
+    ...memory,
+    put: (key, value, options) => {
+      kept.push(key)
+      return memory.put(key, value, options)
+    },
+  }
+  const serve = serveFetch({
+    server: RemoteServer.make({ entities: [price] }),
+    resolvePrincipal: () => Effect.succeed(visitor),
+    layer: () => Layer.empty,
+    cache: { store, visitor },
+  })
+  await serve(
+    new Request('https://shop.test/remote', { method: 'POST', body: JSON.stringify(read(['a'])) }),
+    undefined,
+  )
+  expect(kept).toEqual([expect.stringMatching(/\/__foldkit\/cache\/remote\/2\/[0-9a-f]{64}$/)])
+})
+
 describe('checkCache', () => {
   const asks = (user?: string) => () =>
     new Request('https://shop.test/remote', {

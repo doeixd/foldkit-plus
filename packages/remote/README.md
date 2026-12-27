@@ -2683,6 +2683,26 @@ the very `Refusal.invalid` the server would send, so `Data.refusal`,
 over a field the client lacks is undecided and refuses nothing: the server
 judges it. Passing `optimistic` yourself skips the check.
 
+### What an input or an output may hold
+
+A mutation's `Input`, `Output` and `Refusal`, and a query's `Input`, cross
+the wire as JSON, whatever carries them. Your code sees the values: a
+`Schema.Date` input is a `Date` in the browser and in the handler, and text
+between them. `Schema.BigInt`, `Schema.Void`, an `Option`, a `Schema.Class`, a
+Map and a Set cross too. A key that may be left out and holds `undefined` is
+left out, so "leave this field" does not arrive as `null`, "clear it".
+
+A Schema that JSON cannot carry is refused where you declare the mutation or
+the query, with the key it is under. The usual one is `Schema.Unknown`: write
+`Schema.Json`, or the Schema of what it holds. Another is a key that may be
+`undefined` or `null` and must be present, since JSON writes both alike: use
+`Schema.optionalKey`.
+
+An answer that is not the `Output` it was declared with fails no write. The
+write was made, so the server says it applied and leaves the output out:
+`Data.output` reads none, and the server reports an
+[`AnswerUnsent`](../remote-server/README.md#diagnostics).
+
 ### What an answer carries
 
 When the answer comes, the request's layer comes off, so the answer must hold
@@ -3424,6 +3444,9 @@ and refetch; Sync recovery must preserve unsent client intent.**
 
 ## Persistence and hydration
 
+A snapshot saved by an earlier version of Remote, which wrote rows in another
+form, is discarded, and the rows are fetched again.
+
 A snapshot is the entity cache and the lists named to survive. The rows go; a
 connection goes only if named, and keeps its edges and its age alone — never a
 cursor, which may name server state that is gone. Each row and list carries
@@ -3725,6 +3748,27 @@ This also works with `httpWithLive` from `foldkit-remote/live`. The client
 supplies the transport, so a JSON-only bundle can omit the Effect RPC group.
 Use `Remote.make` when callers use the bound `Data.rpc`, or `Remote.define`
 when they need an unbound definition with `.rpc`.
+
+**What a row may hold.** A row crosses with each field as its Schema stores it.
+Text, numbers, booleans and JSON are written as they are. What JSON cannot hold
+is written as an object with the key `~remote` and read back as it was:
+
+| A field stores | On the wire |
+| --- | --- |
+| a `Date` (`Schema.Date`) | `{ "~remote": "date", "v": 1767323045678 }`, in milliseconds |
+| a bigint | `{ "~remote": "bigint", "v": "9007199254740993" }` |
+| a `Uint8Array` | `{ "~remote": "bytes", "v": "AP8=" }`, in base64 |
+| `NaN` or an infinity | `{ "~remote": "number", "v": "NaN" }` |
+
+An `Option`, a Map, a Set and an `undefined` have a kind each. JSON of your own
+that has the key `~remote` is wrapped as `{ "~remote": "object", "v": … }` and
+arrives as you stored it. Only a reader that is not Remote's client needs to know this.
+An answer with a tag that cannot be read is no answer: the call fails.
+
+`Remote.make` refuses an Entity whose field stores an instance of another class
+(a `URL`), and names the field: give it a Schema that encodes to text, as
+`Schema.URLFromString` does. A `Schema.Redacted` field may be written, and is never
+sent back: a read that asks for it fails.
 
 **Who is asking.** A 401 fails every call kind, a read, a query, a mutation or
 a live stream, with `_tag: 'Unauthenticated'` (and `reason` when the server

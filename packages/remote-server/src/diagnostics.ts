@@ -1,7 +1,7 @@
 /**
  * What a Remote server answers past without telling the caller why: a failure
- * on its side it answered "Internal error", a committed mutation whose answer's
- * read or live publish failed, and a client's time it would not take. Each is
+ * on its side it answered "Internal error", a committed mutation whose answer,
+ * its read or its live publish failed, and a client's time it would not take. Each is
  * reported through `Diagnostics.report`, so a host's log (a Worker's
  * `wrangler tail`) shows it by default.
  */
@@ -33,6 +33,17 @@ export interface AnswerUnread extends Diagnostic {
   readonly mutation: string
   /** Why the read failed. */
   readonly reason: string
+}
+
+/**
+ * A mutation that committed and answered with a value that is not its
+ * `Output`: the client is told that it applied, and nothing of the answer.
+ */
+export interface AnswerUnsent extends Diagnostic {
+  readonly _tag: 'AnswerUnsent'
+  readonly mutation: string
+  /** What its `Output` says of the value, which it may quote. */
+  readonly cause: Cause.Cause<unknown>
 }
 
 /** A mutation that committed, whose live publish failed: live subscribers do not hear it. */
@@ -74,6 +85,7 @@ export interface CachedReadDiffers extends Diagnostic {
 export type RemoteServerDiagnostic =
   | ServerDefect
   | AnswerUnread
+  | AnswerUnsent
   | PublishFailed
   | ClockSkewed
   | CachedReadDiffers
@@ -125,6 +137,15 @@ export const answerUnread = (mutation: string, reason: string): AnswerUnread => 
   message: `${mutation} committed, but reading its answer failed (${reason}): the client reads what it lacks again.`,
   mutation,
   reason,
+})
+
+export const answerUnsent = (mutation: string, cause: Cause.Cause<unknown>): AnswerUnsent => ({
+  _tag: 'AnswerUnsent',
+  source,
+  level: 'error',
+  message: `${mutation} committed, but part of what it answered cannot be sent (an output its Output does not take, or a row's value the wire cannot hold), so the client is told of it without that part\n${Cause.pretty(cause)}`,
+  mutation,
+  cause,
 })
 
 export const publishFailed = (mutation: string, cause: Cause.Cause<unknown>): PublishFailed => ({

@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: index,
-        find: 'entities: sent.map(patch => ({',
-        replace: 'entities: outcome.entities.map(patch => ({',
+        find: 'yield* Effect.forEach(sent, patch =>',
+        replace: 'yield* Effect.forEach(outcome.entities, patch =>',
       },
     ],
     tests,

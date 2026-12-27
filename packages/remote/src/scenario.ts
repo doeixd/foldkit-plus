@@ -121,12 +121,17 @@ export const expectedDecision = ({ expect }: { readonly expect: WriteExpectation
     Refused: ({ refusal }): Decision => ({ _tag: 'Refused', refusal: refusalName(refusal) }),
   })
 
+/**
+ * A write's input as rows are stored, which its scenario's rows are compared
+ * with; `mutation.Input` writes the JSON the wire carries.
+ */
+const storedCodec = (mutation: AnyMutation & WriteEntry) =>
+  mutation.write.input.schema as unknown as Schema.Codec<unknown, Row>
+
 /** The id of the row the write is aimed at, read from its encoded input. */
 export const target = ({ when: [mutation, input] }: WriteScenario<unknown>): string => {
   const key = mutation.write.id.key
-  const encoded = Schema.encodeUnknownSync(mutation.Input)(input) as Readonly<
-    Record<string, unknown>
-  >
+  const encoded = Schema.encodeUnknownSync(storedCodec(mutation))(input)
   return String(encoded[key])
 }
 
@@ -220,9 +225,6 @@ export interface RemoteRunnerOptions<AppModel, Principal> {
   ) => Layer.Layer<RemoteClient, unknown>
 }
 
-const encodedInput = (scenario: WriteScenario<unknown>) =>
-  Schema.encodeUnknownSync(scenario.when[0].Input)(scenario.when[1])
-
 /**
  * Runs a scenario through `Law.check`, so the client's prediction and the
  * server's answer are compared in the same run, and through the server alone
@@ -272,7 +274,7 @@ export const remote = <AppModel, Principal>(
           requestId: scenario.operation,
           operation: scenario.operation,
           mutation: mutation.name,
-          input: encodedInput(scenario),
+          input: Schema.encodeUnknownSync(mutation.Input)(input),
           now: scenario.now,
         }),
       )
@@ -337,7 +339,7 @@ const agreesOn = (row: Row, partial: Row): boolean =>
  */
 const checkAgainst = (scenario: WriteScenario<unknown>, report: LawsReport): void => {
   const [mutation] = scenario.when
-  const encoded = encodedInput(scenario) as Row
+  const encoded = Schema.encodeUnknownSync(storedCodec(mutation))(scenario.when[1])
   const row = seeded(scenario)
   const pairs = report.pairs.filter(pair => pair.write === mutation.name)
   const fail = (what: string): never => {
@@ -483,7 +485,7 @@ export const fromReport = <Principal>(
     given: [start],
     principal: options.principal,
     now: options.now,
-    when: [mutation, Schema.decodeUnknownSync(mutation.Input)(input)],
+    when: [mutation, Schema.decodeUnknownSync(storedCodec(mutation))(input)],
     operation: `${mutation.name}:${++count}`,
     expect,
   })
@@ -509,7 +511,7 @@ export const fromReport = <Principal>(
             const draws = Walk.states(mutation.Input, { count: 20, seed: 1 })
             for (const draw of draws) {
               const encoded = {
-                ...(Schema.encodeUnknownSync(mutation.Input)(draw.start()) as Row),
+                ...Schema.encodeUnknownSync(storedCodec(mutation))(draw.start()),
                 [mutation.write.id.key]: start.row['id'],
               }
               const after = { ...start.row, ...setOver(mutation.write, encoded) }

@@ -30,10 +30,4 @@ export default [
     'Option.orElse(read(value), () => held(value))',
     'read(value)',
   ),
-  one(
-    'the server reads a draft as anything but JSON',
-    '../src/index.ts',
-    'Schema.toCodecJson(handler.Input)',
-    'handler.Input',
-  ),
 ]

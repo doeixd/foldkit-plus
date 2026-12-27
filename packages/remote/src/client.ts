@@ -368,6 +368,11 @@ export const mutateRemote = Effect.fnUntraced(function* <Name extends string, In
   options: SendOptions = {},
 ) {
   const answer = yield* sendMutation(mutation, input, requestId, options)
+  if (answer.output === undefined) {
+    return yield* new RemoteMutationError({
+      message: `${mutation.name} was applied, and the server could not send what it answered`,
+    })
+  }
   const output = yield* Schema.decodeUnknownEffect(mutation.Output)(answer.output).pipe(
     Effect.catchTag('SchemaError', error =>
       Effect.fail(

@@ -34,6 +34,7 @@ import {
   moveLock,
   storeLock,
   storedChange,
+  encodeWrite,
   StoredWrite,
   emptyStoredOutbox,
   withLock,
@@ -453,7 +454,10 @@ export const outbox = <AppModel>(
   } = { outbox: undefined, head: Option.none() }
   const headTextOf = (outbox: RemoteModel['outbox']): Option.Option<string> => {
     if (lastHead.outbox !== outbox) {
-      lastHead = { outbox, head: Option.map(headOf(outbox), write => JSON.stringify(write)) }
+      lastHead = {
+        outbox,
+        head: Option.map(headOf(outbox), write => JSON.stringify(encodeWrite(write))),
+      }
     }
     return lastHead.head
   }

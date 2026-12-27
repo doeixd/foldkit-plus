@@ -22,19 +22,21 @@ import {
 } from 'foldkit-entity'
 import { Installs, type Install } from './capability.js'
 import { installWrites } from './writes.js'
+import { jsonForm } from './jsonForm.js'
 import { schemaOf, type SchemaOrFields, type TypeOf } from './schema.js'
 
 /** A mutation an application declares: its name and input/output codecs. */
 export interface MutationDescriptor<Name extends string, Input, Output, Refused = unknown> {
   readonly name: Name
-  readonly Input: Schema.Codec<Input>
-  readonly Output: Schema.Codec<Output>
+  /** Encodes to JSON: what the wire, an outbox and a server's record of the write hold. */
+  readonly Input: Schema.Codec<Input, Schema.Json>
+  readonly Output: Schema.Codec<Output, Schema.Json>
   /**
    * What the server may refuse the mutation with, as a value a client can
    * match on rather than a message to parse: `Schema.Never` when it declares
    * none.
    */
-  readonly Refusal: Schema.Codec<Refused, unknown>
+  readonly Refusal: Schema.Codec<Refused, Schema.Json>
   /**
    * What the mutation writes, when it was declared as a `Write`: the optimistic
    * patch a client shows, and what a server can run without a handler.
@@ -86,8 +88,12 @@ export const referenced = Schema.TaggedStruct('Referenced', {
 const conflictOrInvalid = Schema.Union([conflict, invalid])
 const conflictUnmetOrInvalid = Schema.Union([conflict, unmet, invalid])
 const takenOrInvalid = Schema.Union([taken, invalid])
-/** What the constructors typed a write by: its kind, and whether it holds a `when`. */
-const refusalOfWrite = (write: AnyWrite) => {
+/**
+ * `Refusal.ofWrite`: what a server may refuse a declared write with, by its kind
+ * and whether it holds a `when`: a union of tagged structs whose members can be read; the mutation's own `Refusal` is its
+ * JSON form.
+ */
+export const refusalOfWrite = (write: AnyWrite) => {
   const moved = () => (Option.isSome(write.when) ? conflictUnmetOrInvalid : conflictOrInvalid)
   return Match.value(write).pipe(
     Match.tagsExhaustive({
@@ -386,9 +392,15 @@ export const ofWrite = <
   write: W & Write<any, Fields>,
 ): WriteMutation<Name, Fields, W> => ({
   name,
-  Input: write.input.schema as unknown as Schema.Codec<Schema.Struct.Type<Fields>>,
-  Output: Schema.Struct({}),
-  Refusal: refusalOfWrite(write) as unknown as Schema.Codec<RefusalOfWrite<W>, unknown>,
+  Input: jsonForm(
+    `Mutation "${name}" Input`,
+    write.input.schema as unknown as Schema.Codec<Schema.Struct.Type<Fields>>,
+  ),
+  Output: jsonForm(`Mutation "${name}" Output`, Schema.Struct({})),
+  Refusal: jsonForm(
+    `Mutation "${name}" Refusal`,
+    refusalOfWrite(write) as unknown as Schema.Codec<RefusalOfWrite<W>, unknown>,
+  ),
   write,
   [Installs]: installWrites,
 })
@@ -488,9 +500,9 @@ export const makeMutation = <
   },
 ): MutationDescriptor<Name, TypeOf<Input>, TypeOf<Output>, Refused> => ({
   name,
-  Input: schemaOf(config.Input),
-  Output: schemaOf(config.Output),
-  Refusal: config.Refusal ?? Schema.Never,
+  Input: jsonForm(`Mutation "${name}" Input`, schemaOf(config.Input)),
+  Output: jsonForm(`Mutation "${name}" Output`, schemaOf(config.Output)),
+  Refusal: jsonForm<Refused>(`Mutation "${name}" Refusal`, config.Refusal ?? Schema.Never),
   [Installs]: installWrites,
 })
 

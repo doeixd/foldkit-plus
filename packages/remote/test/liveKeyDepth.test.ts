@@ -14,7 +14,7 @@ import { liveQuery, liveStatus } from '../src/live.js'
 import { liveStreamKey } from '../src/liveState.js'
 
 const Item = Entity.define('Item', Schema.Struct({ id: Schema.String, name: Schema.String }))
-const All = Query.define('All', { deep: Schema.Unknown }, () =>
+const All = Query.define('All', { deep: Schema.Json }, () =>
   Query.from(Item).pipe(Query.orderBy(Order.asc(Item.fields.id))),
 )
 const Row = Entity.select(Item, { name: true })
@@ -24,8 +24,8 @@ const App = Surface.application({ Model, Message: defineMessageUnion({ ...Remote
 const Data = Remote.make({ model: App.model.remote, entities: [Item], queries: [All] })
 const initial: Model = { remote: Remote.initial }
 
-const nested = (levels: number): unknown => {
-  let value: unknown = 'leaf'
+const nested = (levels: number): Schema.Json => {
+  let value: Schema.Json = 'leaf'
   for (let level = 0; level < levels; level++) value = [value]
   return value
 }

@@ -102,8 +102,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.isSome(bound) && Option.isNone(confirmation) ? tokenOf',
-        replace: 'false ? tokenOf',
+        find: 'Option.isSome(bound) && (Option.isNone(confirmation) || unread)',
+        replace: 'false',
       },
     ],
     tests,
@@ -113,8 +113,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.isSome(bound) && Option.isNone(confirmation) ? tokenOf',
-        replace: 'Option.isSome(bound) ? tokenOf',
+        find: 'Option.isSome(bound) && (Option.isNone(confirmation) || unread)',
+        replace: 'Option.isSome(bound)',
       },
     ],
     tests,
@@ -233,6 +233,33 @@ export default [
         find: '                          onSome: () =>\n                            snapshotAt(binding, requirement.id, receipt).pipe(',
         replace:
           '                          onSome: () =>\n                            Effect.succeedSome(snapshot).pipe(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a command whose answer does not encode is told as failed',
+    edits: [
+      {
+        file,
+        find: 'onFailure: cause =>\n      Effect.as(',
+        replace: 'onFailure: cause =>\n      Effect.andThen(Effect.die(cause), Effect.as(',
+      },
+      {
+        file,
+        find: '        Option.none(),\n      ),\n  })',
+        replace: '        Option.none(),\n      )),\n  })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a row left out of the answer is not read again',
+    edits: [
+      {
+        file,
+        find: '(Option.isNone(confirmation) || unread)',
+        replace: 'Option.isNone(confirmation)',
       },
     ],
     tests,

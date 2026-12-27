@@ -754,6 +754,12 @@ named or on `False`). Judged as the Model's viewer, so compose `authorize` with 
 check, and `available` (asked at discovery, before `authorize`) shows any caller the viewer's answer;
 plain functions, so Remote needs no agent package.
 
+`Input`, `Output`, `Refusal` and a query's `Input` cross as JSON by one codec made at the declaration, so `Schema.Date`,
+`Schema.BigInt`, `Schema.Void`, `Option`, classes, Maps and Sets work; an optional key holding `undefined` is left out.
+`Schema.Unknown` there throws at the declaration (use `Schema.Json`), as does a required key that may be `undefined` or
+`null`. A row's `Date`, bigint, bytes or `NaN` crosses as `{ "~remote": kind, v }`, which Remote's client reads back;
+an Entity field that stores a class instance (`Schema.URL`) is refused by `Remote.make` (use `Schema.URLFromString`).
+
 **Refusals.** `Mutation.make(name, { Input, Output, Refusal })` declares what
 the server may refuse with (`Refusal.field(key, reason)`, `Refusal.conflict`,
 or any codec); a `Mutation.write` whose write has a `when` may also be refused
@@ -1260,7 +1266,8 @@ const inProcess = Remote.clientLayer(handlers)            // tests/SSR/worker
 // RemoteServerError not made with RemoteServer.tell, a throw, a defect) answers 'Internal error'
 // and an incident, and its cause is reported as a ServerDefect diagnostic (Diagnostics.Reporter, by default the
 // log); serveFetch({ diagnostics: (diagnostic, request) => ... }) takes the request too. A
-// committed write whose answer read or live publish failed reports AnswerUnread / PublishFailed.
+// committed write whose answer read or live publish failed reports AnswerUnread / PublishFailed,
+// and one whose output or row does not encode is answered without it and reports AnswerUnsent.
 // Outside a handler (a scheduled job, an adapter's own transport): yield* RemoteServer.report(
 // 'publish due', cause) reports a ServerDefect the same way and answers only
 // { message: 'Internal error', incident }.

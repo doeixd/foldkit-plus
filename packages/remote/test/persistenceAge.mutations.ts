@@ -244,13 +244,11 @@ export default [
     edits: [
       {
         file,
-        find: 'export const REMOTE_CACHE_VERSION = 7',
-        replace: 'export const REMOTE_CACHE_VERSION = 6',
+        find: 'export const REMOTE_CACHE_VERSION = 8',
+        replace: 'export const REMOTE_CACHE_VERSION = 7',
       },
     ],
-    // A version 6 snapshot carries no `oldestAt`, which the parser refuses
-    // too: the bump and the shape each refuse it, so neither alone is missed.
-    survives: 'the new shape refuses an old snapshot on its own',
-    tests,
+    // Only the version tells a version 7 snapshot: its rows have the same shape and hold no tag.
+    tests: ['packages/remote/test/rowValues.test.ts'],
   },
 ]

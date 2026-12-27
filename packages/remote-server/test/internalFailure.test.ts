@@ -54,10 +54,6 @@ const ToldWrite = Mutation.make('ToldWrite', {
   Output: {},
 })
 const ForbiddenWrite = write('ForbiddenWrite')
-const BadOutput = Mutation.make('BadOutput', {
-  Input: {},
-  Output: { text: Schema.String.check(Schema.isMaxLength(3)) },
-})
 const Refused = Mutation.make('Refused', { Input: {}, Output: {}, Refusal: Refusal.conflict })
 const Misrefused = Mutation.make('Misrefused', {
   Input: {},
@@ -116,9 +112,6 @@ const custom: ServerDefinition<unknown> = RemoteServer.make({
     RemoteServer.mutation(ToldWrite, () => Effect.fail(RemoteServer.tell(told))),
     RemoteServer.mutation(ForbiddenWrite, () =>
       Effect.fail(RemoteServer.forbid('Only an editor may')),
-    ),
-    RemoteServer.mutation(BadOutput, () =>
-      Effect.succeed({ output: { text: 'SECRET-CANARY-output' } }),
     ),
     RemoteServer.mutation(Refused, () =>
       Effect.fail(RemoteServer.refuse(Refused, { _tag: 'Conflict' }, 'Someone changed it first')),
@@ -397,14 +390,6 @@ const internal: ReadonlyArray<{
     ask: mutateOf('ThrowerWrite'),
     during: 'mutate ThrowerWrite',
     canary: 'SECRET-CANARY-write-throw',
-  },
-  {
-    name: 'a mutation whose output its Schema refuses',
-    server: custom,
-    ask: mutateOf('BadOutput'),
-    during: 'mutate BadOutput',
-    // A Schema's error names the check, not the value it refused.
-    canary: 'a length of at most 3',
   },
   {
     name: 'a mutation refused with another mutation’s refusal',

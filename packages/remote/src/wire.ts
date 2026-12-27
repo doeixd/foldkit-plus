@@ -6,6 +6,7 @@
 import { Schema } from 'effect'
 import { Rpc, RpcGroup } from 'effect/rpc'
 import type { RelationRequirement, Requirement } from './requirement.js'
+import { rowValues } from './runtimeJson.js'
 
 /**
  * The read/live protocol version. A batch names the version it speaks and the
@@ -235,7 +236,8 @@ export const ReadBatch = Schema.Struct({
 export const NormalizedEntity = Schema.Struct({
   entity: Schema.String,
   id: Schema.String,
-  values: Schema.Record(Schema.String, Schema.Unknown),
+  /** By field, as its Schema encodes it: a `Date` or a bigint too, which the wire writes as tagged JSON. */
+  values: rowValues,
   /** The row's revision, when the server keeps one: a lower one never overwrites a higher. */
   revision: Schema.optional(Revision),
 })
@@ -411,7 +413,12 @@ export const ConnectionChangeSchema = Schema.Union([
 ])
 
 export const MutationResult = Schema.Struct({
-  output: Schema.Unknown,
+  /**
+   * What the mutation answered, as its `Output` encodes it. Absent when the
+   * write was made and its answer could not be encoded: the mutation applied,
+   * and the server reported why (`AnswerUnsent`).
+   */
+  output: Schema.optionalKey(Schema.Json),
   entities: Schema.Array(NormalizedEntity),
   /** Connection changes the mutation made, applied alongside its entity patches. */
   connections: Schema.optional(Schema.Array(ConnectionChangeSchema)),
@@ -470,7 +477,7 @@ export const LiveChange = Schema.Union([
     cursor: Schema.Number,
     entity: Schema.String,
     id: Schema.String,
-    values: Schema.Record(Schema.String, Schema.Unknown),
+    values: rowValues,
     changed: Schema.Array(Schema.String),
     /** The row's revision after the change, when the server keeps one. */
     revision: Schema.optional(Revision),

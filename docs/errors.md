@@ -257,6 +257,7 @@ RenameForm.Message.Refused({ key: 'title', error: 'That title is taken', value: 
 | Drizzle query or write statement fails | `Internal error` + incident ID | `StatementFailed` + `ServerDefect` |
 | Layer or principal resolver breaks | `500` `Internal error` + incident ID | `ServerDefect` |
 | Write commits; answer read fails | Write succeeds; rows re-fetched | `AnswerUnread` |
+| Write commits; its output or a row does not encode | Write succeeds; the answer leaves that part out | `AnswerUnsent` |
 | Write commits; live publish fails | Write succeeds; live skips notice | `PublishFailed` |
 
 Read the incident ID on the client with `RemoteData.incident(error)` to correlate user reports with server logs. Pass `diagnostics: (diagnostic, request) => Effect` to `serveFetch` to capture every diagnostic for a request, including broken layers. See [Diagnostics](../packages/remote-server/README.md#diagnostics) and [Hardening](../packages/remote-server/README.md#hardening).
@@ -336,7 +337,7 @@ Diagnostic tags by package:
 | Package | Diagnostic `_tag` values |
 | --- | --- |
 | `foldkit-remote` | `WriteUnheard`, `LiveRefused`, `OutboxUnreadable`, `OutboxUnsaved`, `PredictionMismatch` |
-| `foldkit-remote-server` | `ServerDefect`, `AnswerUnread`, `PublishFailed`, `ClockSkewed` |
+| `foldkit-remote-server` | `ServerDefect`, `AnswerUnread`, `AnswerUnsent`, `PublishFailed`, `ClockSkewed` |
 | `foldkit-remote-drizzle` | `StatementFailed`, `ServerOnlyRules` |
 | `foldkit-guard` | `ComputeRefused`, `UnpinnedWrites` |
 | `foldkit-sync` | `ExchangeFailed`, `ExchangeDefect`, `HistoryRebuilt`, `HostDefect`, `ListenerFailed` |

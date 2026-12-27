@@ -106,6 +106,7 @@ import {
   stableStringify,
 } from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef } from './query.js'
+import { storedInput } from './storedInput.js'
 import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
 import { heldForHistory, type RetentionRoots } from './retain.js'
 import { combinePersist, marked, persistOf, withPersist, type Persist } from './persist.js'
@@ -1383,7 +1384,7 @@ const bindDomain = <
     })
   }
 
-  /** The registered query a connection identity names, and its encoded input. */
+  /** The registered query a connection identity names, and its input as its body compares it. */
   const queryOf = (
     identity: string,
   ): Option.Option<Pick<HeldConnection, 'descriptor' | 'encoded' | 'filtered'>> => {
@@ -1393,10 +1394,11 @@ const bindDomain = <
     if (descriptor === undefined) return Option.none()
     const parsed = parseCanonical(identity.slice(separator + 1))
     if (Option.isNone(parsed)) return Option.none()
-    const encoded = parsed.value as Record<string, unknown>
+    const encoded = storedInput(descriptor, parsed.value)
+    if (Option.isNone(encoded)) return Option.none()
     const over = descriptor.body?.entity.name
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
-    return Option.some({ descriptor, encoded, filtered })
+    return Option.some({ descriptor, encoded: encoded.value, filtered })
   }
   const lists: Lists = {
     queryOf,
@@ -1763,7 +1765,7 @@ const bindDomain = <
     const contract = placeableReadContract(
       capabilities,
       readContract(query.ref(input), select, window),
-      query.body,
+      query,
       operators,
     )
     const { ref, relation } = contract

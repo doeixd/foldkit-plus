@@ -23,6 +23,7 @@ import {
   type OutboxState,
   type ReadEntry,
 } from './queue.js'
+import { rowValues, runtimeJson } from './runtimeJson.js'
 import { QueryRequest, RelationRequest } from './wire.js'
 
 /**
@@ -43,7 +44,7 @@ const QueuedStateSchema = Schema.Union([
 
 const ComputationSchema: Schema.Codec<Computation> = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('Field'), key: Schema.String }),
-  Schema.Struct({ _tag: Schema.Literal('Value'), value: Schema.Unknown }),
+  Schema.Struct({ _tag: Schema.Literal('Value'), value: runtimeJson }),
   Schema.Struct({
     _tag: Schema.Literal('Call'),
     operator: Schema.String,
@@ -170,7 +171,7 @@ const OptimisticSchema: Schema.Codec<OptimisticOperation> = Schema.Union([
   Schema.Struct({
     entity: Schema.String,
     id: Schema.String,
-    values: Schema.Record(Schema.String, Schema.Unknown),
+    values: rowValues,
     adds: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
     computes: Schema.optionalKey(Schema.Record(Schema.String, ComputationSchema)),
     creates: Schema.optionalKey(Ref),
@@ -219,6 +220,8 @@ export const StoredWrite = Schema.Struct({
   state: QueuedStateSchema,
 })
 export type StoredWrite = typeof StoredWrite.Type
+/** A write as the store's text holds it: its layer's rows as JSON. */
+export const encodeWrite = Schema.encodeSync(StoredWrite)
 
 /** What makes a stored entry an operation at all: one without these is dropped. */
 const OperationKey = Schema.Struct({ operation: Schema.String, revision: Schema.Number })
@@ -252,11 +255,15 @@ export interface StoredOutbox {
 
 export const emptyStoredOutbox: StoredOutbox = { entries: [], done: [], owner: Option.none() }
 
-/** A change to a stored queue: these entries and settled operations, and no word on whom. */
+/** A change to a stored queue: these writes and settled operations, and no word on whom. */
 export const storedChange = (
-  entries: ReadonlyArray<unknown>,
+  writes: ReadonlyArray<StoredWrite>,
   done: ReadonlyArray<string>,
-): StoredOutbox => ({ entries, done, owner: Option.none() })
+): StoredOutbox => ({
+  entries: writes.map(write => encodeWrite(write)),
+  done,
+  owner: Option.none(),
+})
 
 const fromRecord = (record: typeof StoredOutboxSchema.Type): StoredOutbox => ({
   entries: record.entries,
@@ -355,7 +362,7 @@ export const answeredIn = (outbox: StoredOutbox, operation: string): boolean =>
 /** The queue as the store keeps it. */
 export const storedOf = (outbox: OutboxState): StoredOutbox => ({
   entries: outbox.queue.map(
-    Queued.$match({ Readable: ({ write }) => write, Unreadable: ({ raw }) => raw }),
+    Queued.$match({ Readable: ({ write }) => encodeWrite(write), Unreadable: ({ raw }) => raw }),
   ),
   done: outbox.done,
   owner: outbox.owner,

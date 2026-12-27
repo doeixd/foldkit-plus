@@ -309,7 +309,7 @@ export default [
     edits: [
       {
         file: '../../../packages/remote-server/src/index.ts',
-        find: '...Option.match(read, { onNone: () => ({}), onSome: value => ({ read: value }) }),',
+        find: '...Option.match(readBack, { onNone: () => ({}), onSome: value => ({ read: value }) }),',
         replace: '',
       },
     ],

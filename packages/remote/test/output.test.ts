@@ -80,8 +80,11 @@ type Send = 'ok' | 'lost' | 'refused'
  * A server that keeps a receipt of each operation it makes: sent again, the
  * operation is answered from it. A `lost` answer is of a write that was made.
  */
-const server = (answer: (made: number) => unknown, ...script: ReadonlyArray<Send>) => {
-  const receipts = new Map<string | undefined, unknown>()
+const server = (
+  answer: (made: number) => Schema.Json | undefined,
+  ...script: ReadonlyArray<Send>
+) => {
+  const receipts = new Map<string | undefined, Schema.Json | undefined>()
   let sends = 0
   const client: RemoteClient['Service'] = {
     read: () => Effect.die('no reads'),
@@ -98,7 +101,8 @@ const server = (answer: (made: number) => unknown, ...script: ReadonlyArray<Send
         if (!receipts.has(request.operation))
           receipts.set(request.operation, answer(receipts.size + 1))
         if (outcome === 'lost') return yield* new RemoteUnreachable({ message: 'offline' })
-        return { output: receipts.get(request.operation), entities: [] }
+        const output = receipts.get(request.operation)
+        return { ...(output === undefined ? {} : { output }), entities: [] }
       }),
   }
   return { client, receipts, layer: Layer.succeed(RemoteClient, client) }
@@ -212,7 +216,7 @@ describe('Data.output', () => {
 })
 
 describe('an answer its Output does not read', () => {
-  const applied = async (mutation: typeof Save | typeof Mint, output: unknown) => {
+  const applied = async (mutation: typeof Save | typeof Mint, output: Schema.Json | undefined) => {
     const started = Data.mutate(initial, mutation, { page: 'a' })
     return {
       requestId: started.requestId,

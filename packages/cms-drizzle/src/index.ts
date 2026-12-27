@@ -1014,9 +1014,9 @@ export const CmsServer = {
           creating || typeof draft?.values !== 'object' || draft.values === null
             ? draft?.values
             : { ...draft.values, id: entry.targetId }
-        const decoded = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(handler.Input))(
-          value,
-        ).pipe(Effect.mapError(error => RemoteServer.tell(notReady(error))))
+        const decoded = yield* Schema.decodeUnknownEffect(handler.Input)(value).pipe(
+          Effect.mapError(error => RemoteServer.tell(notReady(error))),
+        )
         return { draft, creating, handler, decoded }
       })
 

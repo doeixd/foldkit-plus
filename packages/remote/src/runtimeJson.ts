@@ -1,18 +1,39 @@
 /**
- * The runtime fields of a Remote Model (the entity store, the ledgers) as JSON, and back.
+ * Values JSON cannot hold, as JSON, and back: the runtime fields of a Remote Model (the entity
+ * store, the ledgers) and the values of a row wherever one crosses (the wire, a saved cache, a
+ * resumed page, a stored write).
  *
- * They hold values JSON cannot (a `Set` in every entity entry, `undefined`, `NaN`), so a
- * Model encoded as JSON, as Foldkit does to keep it across a dev reload and for devtools,
- * failed with "Expected JSON value" at the first entity. Each such value is written as a
- * tagged object and read back as what it was; plain data passes through unchanged.
+ * A row holds what its fields' Schemas encode to, which may be a `Date` or a `bigint`, and a Model
+ * holds a `Set` in every entity entry. Each such value is written as a tagged object and read back
+ * as what it was; plain data passes through unchanged. What is read comes from outside, so a tag
+ * that says nothing readable is a refusal of the Schema, never a throw or a guess.
  */
-import { Option, Schema, SchemaTransformation } from 'effect'
-import { isEffectOption } from '@doeixd/metakit/build'
+import { Effect, Option, Result, Schema, SchemaIssue, SchemaTransformation } from 'effect'
+import { Base64 } from 'effect/encoding'
+import { isEffectOption, isEffectRedacted } from '@doeixd/metakit/build'
+import { put } from './record.js'
 
 /** The key a tagged value carries. An object that has it as its own key is wrapped too. */
 const TAG = '~remote'
 
+/** What nests deeper is refused: walking it would run out of stack. */
+const MAX_DEPTH = 512
+
+/** Longer than any database's integer; reading a longer one takes time that grows with its square. */
+const MAX_DIGITS = 4096
+
 type Frozen = Schema.Json
+type Path = ReadonlyArray<string>
+
+/** Why a value does not cross. Thrown inside a walk, and an issue of the Schema outside it. */
+class Uncrossable extends Error {}
+
+const refuse = (what: string, path: Path, why = ''): never => {
+  throw new Uncrossable(`${what} at ${path.length === 0 ? 'the top' : path.join('.')}${why}`)
+}
+
+const deeper = (path: Path, key: string): Path =>
+  path.length >= MAX_DEPTH ? refuse('a value nested too deeply', path.slice(0, 3)) : [...path, key]
 
 const tagged = (kind: string, value?: Frozen): Frozen =>
   value === undefined ? { [TAG]: kind } : { [TAG]: kind, v: value }
@@ -22,14 +43,25 @@ const isPlain = (value: object): boolean => {
   return prototype === Object.prototype || prototype === null
 }
 
-const freeze = (value: unknown, path: ReadonlyArray<string>): Frozen => {
-  const at = (key: string) => [...path, key]
+const freeze = (value: unknown, path: Path): Frozen => {
+  const at = (key: string) => deeper(path, key)
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value
   if (typeof value === 'number')
     return Number.isFinite(value) ? value : tagged('number', String(value))
   if (value === undefined) return tagged('undefined')
-  if (typeof value === 'bigint') return tagged('bigint', String(value))
-  if (value instanceof Date) return tagged('date', value.getTime())
+  if (typeof value === 'bigint') {
+    const digits = String(value)
+    return digits.length > MAX_DIGITS
+      ? refuse('a bigint too long to send', path)
+      : tagged('bigint', digits)
+  }
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime())
+      ? refuse('an invalid Date', path)
+      : tagged('date', value.getTime())
+  // A view writes its own bytes, not the buffer's it looks into.
+  if (value instanceof Uint8Array) return tagged('bytes', Base64.encode(value))
+  if (isEffectRedacted(value)) return refuse('a secret (Schema.Redacted)', path)
   if (isEffectOption(value))
     return Option.isSome(value) ? tagged('some', freeze(value.value, at('value'))) : tagged('none')
   if (value instanceof Set)
@@ -48,11 +80,13 @@ const freeze = (value: unknown, path: ReadonlyArray<string>): Frozen => {
   if (Array.isArray(value)) return value.map((each, index) => freeze(each, at(String(index))))
   if (typeof value === 'object' && isPlain(value)) {
     const record: Record<string, Frozen> = {}
-    for (const [key, each] of Object.entries(value)) record[key] = freeze(each, at(key))
+    for (const [key, each] of Object.entries(value)) put(record, key, freeze(each, at(key)))
     return Object.hasOwn(record, TAG) ? tagged('object', record) : record
   }
-  throw new TypeError(
-    `a Remote Model holds a ${typeof value === 'object' ? 'non-plain object' : typeof value} at ${path.join('.')}, which has no JSON form`,
+  return refuse(
+    `a ${typeof value === 'object' ? 'non-plain object' : typeof value}`,
+    path,
+    ', which has no JSON form',
   )
 }
 
@@ -61,42 +95,69 @@ const freeze = (value: unknown, path: ReadonlyArray<string>): Frozen => {
  * as embedding code and tests do) passes through as it came: only plain objects and arrays are
  * walked, and a Set, an Option or a class instance is left alone.
  */
-const revive = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(revive)
+const revive = (value: unknown, path: Path): unknown => {
+  const at = (key: string) => deeper(path, key)
+  if (Array.isArray(value)) return value.map((each, index) => revive(each, at(String(index))))
   if (value === null || typeof value !== 'object' || !isPlain(value)) return value
-  const record = value as Record<string, unknown>
-  const kind = record[TAG]
-  if (kind === undefined)
-    return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, revive(v)]))
-  const inner = record['v']
+  const entries = (record: object): Record<string, unknown> => {
+    const read: Record<string, unknown> = {}
+    for (const [key, each] of Object.entries(record)) put(read, key, revive(each, at(key)))
+    return read
+  }
+  if (!Object.hasOwn(value, TAG)) return entries(value)
+  const { [TAG]: kind, v: inner } = value as { readonly [TAG]: unknown; readonly v?: unknown }
+  const list = (): ReadonlyArray<unknown> =>
+    Array.isArray(inner) ? inner : refuse('a malformed list', path)
   switch (kind) {
     case 'undefined':
       return undefined
     case 'number':
-      return Number(inner)
+      return inner === 'NaN' || inner === 'Infinity' || inner === '-Infinity'
+        ? Number(inner)
+        : refuse('a malformed number', path)
     case 'bigint':
-      return BigInt(inner as string)
-    case 'date':
-      return new Date(inner as number)
+      return typeof inner === 'string' && inner.length <= MAX_DIGITS && /^-?\d+$/.test(inner)
+        ? BigInt(inner)
+        : refuse('a malformed bigint', path)
+    case 'date': {
+      const date = typeof inner === 'number' ? new Date(inner) : undefined
+      return date === undefined || Number.isNaN(date.getTime())
+        ? refuse('a malformed Date', path)
+        : date
+    }
+    case 'bytes':
+      return typeof inner === 'string'
+        ? Result.getOrElse(Base64.decode(inner), () => refuse('malformed bytes', path))
+        : refuse('malformed bytes', path)
     case 'some':
-      return Option.some(revive(inner))
+      return Option.some(revive(inner, at('value')))
     case 'none':
       return Option.none()
     case 'set':
-      return new Set((inner as ReadonlyArray<unknown>).map(revive))
+      return new Set(list().map((each, index) => revive(each, at(String(index)))))
     case 'map':
       return new Map(
-        (inner as ReadonlyArray<readonly [unknown, unknown]>).map(([k, v]) => [
-          revive(k),
-          revive(v),
-        ]),
+        list().map((pair, index): readonly [unknown, unknown] =>
+          Array.isArray(pair) && pair.length === 2
+            ? [revive(pair[0], at(`${index}.key`)), revive(pair[1], at(`${index}.value`))]
+            : refuse('a malformed entry', at(String(index))),
+        ),
       )
     case 'object':
-      return Object.fromEntries(
-        Object.entries(inner as Record<string, unknown>).map(([k, v]) => [k, revive(v)]),
-      )
+      return typeof inner === 'object' && inner !== null && isPlain(inner)
+        ? entries(inner)
+        : refuse('a malformed object', path)
     default:
-      throw new TypeError(`a Remote Model was written with an unknown value kind "${String(kind)}"`)
+      return refuse('a value of an unknown kind', path)
+  }
+}
+
+const walked = <A>(walk: () => A): Effect.Effect<A, SchemaIssue.Issue> => {
+  try {
+    return Effect.succeed(walk())
+  } catch (error) {
+    if (!(error instanceof Uncrossable)) throw error
+    return Effect.fail(new SchemaIssue.InvalidValue({ message: error.message }))
   }
 }
 
@@ -107,9 +168,33 @@ const revive = (value: unknown): unknown => {
 export const runtimeJson = Schema.Unknown.pipe(
   Schema.decodeTo(
     Schema.Unknown,
-    SchemaTransformation.transform({
-      decode: (stored: unknown) => revive(stored),
-      encode: (value: unknown): unknown => freeze(value, []),
+    SchemaTransformation.transformEffect({
+      decode: (stored: unknown) => walked(() => revive(stored, [])),
+      encode: (value: unknown): Effect.Effect<unknown, SchemaIssue.Issue> =>
+        walked(() => freeze(value, [])),
     }),
   ),
 )
+
+const Values = Schema.Record(Schema.String, Schema.Unknown)
+type Values = typeof Values.Type
+
+const eachOf = (values: Values, form: (value: unknown, path: Path) => unknown): Values => {
+  const out: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries(values)) put(out, field, form(value, [field]))
+  return out
+}
+
+/** A row's values by field, each as its field's Schema encodes it; JSON wherever the row crosses. */
+export const rowValues = Values.pipe(
+  Schema.decodeTo(
+    Values,
+    SchemaTransformation.transformEffect({
+      decode: (stored: Values) => walked(() => eachOf(stored, revive)),
+      encode: (values: Values) => walked(() => eachOf(values, freeze)),
+    }),
+  ),
+)
+
+export const encodeRowValues = Schema.encodeUnknownSync(rowValues)
+export const decodeRowValues = Schema.decodeUnknownSync(rowValues)

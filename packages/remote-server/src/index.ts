@@ -78,7 +78,7 @@ import {
   type ConnectionChangeSchema,
   type ConnectionSpec,
   type ConnectionIdentity,
-  type LiveChange,
+  LiveChange,
   type LiveRequirement,
   type MutationDescriptor,
   type NormalizedPatch,
@@ -88,10 +88,15 @@ import {
   type RemoteDescriptor,
   Requirement,
   type RemoteRpcClient,
+  AnswerList,
+  AnswerRead,
   MutationRequest,
+  MutationResult,
+  NormalizedEntity,
   QueryRequest,
   QueryResult,
   ReadBatch,
+  ReadBatchResult,
   RemoteJsonAnswer,
   RemoteJsonRequest,
   RELATION_ALIAS,
@@ -100,6 +105,7 @@ import {
 } from 'foldkit-remote'
 import {
   answerUnread,
+  answerUnsent,
   clockSkewed,
   internalFailure,
   publishFailed,
@@ -119,6 +125,22 @@ import { StoredRow } from './storedRow.js'
 import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
 export type { Asked, Disclosed, QueryAsks } from './asks.js'
+
+/** An answer as the wire holds it. One no wire can hold is a bug on this side, and not the caller's request. */
+const asJson =
+  <A>(Answer: Schema.Codec<A, unknown>) =>
+  (answer: A): Effect.Effect<unknown> =>
+    Effect.orDie(Schema.encodeEffect(Answer)(answer))
+
+/**
+ * `answer`, once it is known to encode. A transport that finds it does not says so
+ * in its own way (Effect RPC sends the reason to the client, as a defect), so it is
+ * found here, where a defect is reported and answered as any failure on this side.
+ */
+const crossing =
+  <A>(Answer: Schema.Codec<A, unknown>) =>
+  (answer: A): Effect.Effect<A> =>
+    Effect.as(asJson(Answer)(answer), answer)
 
 /** What a call `RemoteServer.answer` makes can fail with, before the answer says so. */
 type AnswerError =
@@ -1048,9 +1070,9 @@ export interface MutationSource<P, R = never> {
      */
     readonly undisclosed: ReadonlyArray<ComputedFlow>
   }
-  readonly Input: Schema.Codec<unknown>
-  readonly Output: Schema.Codec<unknown>
-  readonly Refusal: Schema.Codec<unknown, unknown>
+  readonly Input: Schema.Codec<unknown, Schema.Json>
+  readonly Output: Schema.Codec<unknown, Schema.Json>
+  readonly Refusal: Schema.Codec<unknown, Schema.Json>
   readonly run: (context: {
     readonly input: unknown
     readonly principal: P
@@ -1131,7 +1153,7 @@ export interface QuerySource<P, R = never> {
   readonly query: string
   /** The entity whose rows it lists: a list read live selects rows of no other. */
   readonly entity: string
-  readonly Input: Schema.Codec<unknown>
+  readonly Input: Schema.Codec<unknown, Schema.Json>
   readonly run: (context: {
     readonly input: unknown
     readonly window: QueryWindow
@@ -2379,9 +2401,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                 try: () => {
                   const body = query.body!
                   const context = exprContext(body, viewer, now)
-                  const encoded = Schema.encodeSync(query.Input)(input) as Readonly<
-                    Record<string, unknown>
-                  >
+                  const encoded = Schema.encodeSync(query.StoredInput)(input)
                   const entity = body.entity.name
                   // The rows keep a link as its ref key; the body reads the id it points at.
                   const rows = (store.rows(entity) as ReadonlyArray<Row>)
@@ -2764,7 +2784,7 @@ const admitLists = <P, R>(
  * declare, is this side's bug: reported with the value, and answered without it.
  */
 const refusalError = (
-  Refusal: Schema.Codec<unknown, unknown>,
+  Refusal: Schema.Codec<unknown, Schema.Json>,
   mutation: string,
   refused: MutationRefused,
 ): Effect.Effect<never, RemoteMutationError> =>
@@ -4136,16 +4156,19 @@ export const RemoteServer = {
   > => {
     const asked = {
       read: (payload: unknown) =>
-        Effect.flatMap(Schema.decodeUnknownEffect(ReadBatch)(payload), handlers.FoldkitRemoteRead),
+        Schema.decodeUnknownEffect(ReadBatch)(payload).pipe(
+          Effect.flatMap(handlers.FoldkitRemoteRead),
+          Effect.flatMap(asJson(ReadBatchResult)),
+        ),
       query: (payload: unknown) =>
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(QueryRequest)(payload),
-          handlers.FoldkitRemoteQuery,
+        Schema.decodeUnknownEffect(QueryRequest)(payload).pipe(
+          Effect.flatMap(handlers.FoldkitRemoteQuery),
+          Effect.flatMap(asJson(QueryResult)),
         ),
       mutate: (payload: unknown) =>
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(MutationRequest)(payload),
-          handlers.FoldkitRemoteMutate,
+        Schema.decodeUnknownEffect(MutationRequest)(payload).pipe(
+          Effect.flatMap(handlers.FoldkitRemoteMutate),
+          Effect.flatMap(asJson(MutationResult)),
         ),
     }
     return Schema.decodeUnknownEffect(RemoteJsonRequest)(body).pipe(
@@ -4274,9 +4297,13 @@ export const RemoteServer = {
             ),
           )
 
-        // An output its own Schema refuses is this side's bug, and its error quotes the value.
+        // The write has committed: an output its own Schema refuses is this side's bug, and
+        // told as a failure it would have the client send the write again.
         const output = yield* Schema.encodeUnknownEffect(source.Output)(outcome.output).pipe(
-          Effect.catchTag('SchemaError', error => failed.internal(Cause.fail(error))),
+          Effect.map(Option.some),
+          Effect.catchCause(cause =>
+            Effect.as(Diagnostics.report(answerUnsent(payload.mutation, cause)), Option.none()),
+          ),
         )
 
         // The handler's values are the answer, but only of what the caller may read of
@@ -4339,19 +4366,42 @@ export const RemoteServer = {
           )
         }
 
-        return {
-          output,
+        // As with the output: what the wire cannot hold is left out and reported.
+        const sendable = <A>(Part: Schema.Codec<A, unknown>, part: A) =>
+          Schema.encodeEffect(Part)(part).pipe(
+            Effect.as(Option.some(part)),
+            Effect.catchCause(cause =>
+              Effect.as(
+                Diagnostics.report(answerUnsent(payload.mutation, cause)),
+                Option.none<A>(),
+              ),
+            ),
+          )
+        const rows = yield* Effect.forEach(sent, patch =>
           // `sent` holds only rows the caller may read; a row's revision is no field, and goes with it.
-          entities: sent.map(patch => ({
-            entity: patch.entity,
-            id: patch.id,
-            values: patch.values,
-            ...(patch.revision === undefined ? {} : { revision: patch.revision }),
-          })),
+          Effect.map(
+            sendable(NormalizedEntity, {
+              entity: patch.entity,
+              id: patch.id,
+              values: patch.values,
+              ...(patch.revision === undefined ? {} : { revision: patch.revision }),
+            }),
+            // Named with nothing, the row is one the client knows the write reached.
+            Option.getOrElse(() => ({ entity: patch.entity, id: patch.id, values: {} })),
+          ),
+        )
+        const readBack = Option.isNone(read) ? read : yield* sendable(AnswerRead, read.value)
+        const pages = (yield* Effect.forEach(answered, list => sendable(AnswerList, list))).flatMap(
+          Option.toArray,
+        )
+
+        return {
+          ...Option.match(output, { onNone: () => ({}), onSome: value => ({ output: value }) }),
+          entities: rows,
           connections: outcome.connections,
           deleted: outcome.deleted.map(gone => ({ entity: gone.entity, id: gone.id })),
-          ...Option.match(read, { onNone: () => ({}), onSome: value => ({ read: value }) }),
-          ...(answered.length === 0 ? {} : { lists: answered }),
+          ...Option.match(readBack, { onNone: () => ({}), onSome: value => ({ read: value }) }),
+          ...(pages.length === 0 ? {} : { lists: pages }),
           ...answeredFor(server, caller),
         }
       }),
@@ -4458,6 +4508,7 @@ export const RemoteServer = {
             )
           }),
         ).pipe(
+          Stream.mapEffect(crossing(LiveChange)),
           Stream.catchCauseIf(Cause.hasDies, cause => Stream.fromEffect(failed.internal(cause))),
         )
       },
@@ -4465,25 +4516,31 @@ export const RemoteServer = {
     // A defect would otherwise reach the transport, and an RPC transport sends it.
     return {
       FoldkitRemoteRead: payload =>
-        Effect.catchCauseIf(answering.FoldkitRemoteRead(payload), Cause.hasDies, cause =>
-          failingAs(
-            `read ${servedOf(
-              server.entities,
-              payload.requests.map(request => request.entity),
-            )}`,
-            said => new RemoteReadError(said),
-          ).internal(cause),
+        Effect.catchCauseIf(
+          Effect.flatMap(answering.FoldkitRemoteRead(payload), crossing(ReadBatchResult)),
+          Cause.hasDies,
+          cause =>
+            failingAs(
+              `read ${servedOf(
+                server.entities,
+                payload.requests.map(request => request.entity),
+              )}`,
+              said => new RemoteReadError(said),
+            ).internal(cause),
         ),
       FoldkitRemoteMutate: payload =>
         Effect.catchCauseIf(answering.FoldkitRemoteMutate(payload), Cause.hasDies, cause =>
           mutationFailing(payload.mutation).internal(cause),
         ),
       FoldkitRemoteQuery: payload =>
-        Effect.catchCauseIf(answering.FoldkitRemoteQuery(payload), Cause.hasDies, cause =>
-          failingAs(
-            `query ${servedOf(server.queries, [payload.query])}`,
-            said => new RemoteQueryError(said),
-          ).internal(cause),
+        Effect.catchCauseIf(
+          Effect.flatMap(answering.FoldkitRemoteQuery(payload), crossing(QueryResult)),
+          Cause.hasDies,
+          cause =>
+            failingAs(
+              `query ${servedOf(server.queries, [payload.query])}`,
+              said => new RemoteQueryError(said),
+            ).internal(cause),
         ),
       FoldkitRemoteLive: answering.FoldkitRemoteLive,
     }
@@ -4533,6 +4590,7 @@ export const checkAggregateRule = (
 }
 export type {
   AnswerUnread,
+  AnswerUnsent,
   CachedReadDiffers,
   ClockSkewed,
   InternalFailure,

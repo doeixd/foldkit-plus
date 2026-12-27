@@ -166,7 +166,7 @@ describe('queryIdentity & coalesceQueries security', () => {
   describe('H4: queryOf and parsedQueryRequest handle queryIdentity bare tokens without crashing', () => {
     const Item = Entity.define('Item', Schema.Struct({ id: Schema.String, name: Schema.String }))
     const ByToken = Query.make('ByToken', {
-      Input: Schema.Unknown,
+      Input: Schema.Json,
       Result: Item,
     })
     const Model = Schema.Struct({ remote: Remote.Model })
@@ -194,10 +194,11 @@ describe('queryIdentity & coalesceQueries security', () => {
     it.each(bareTokenInputs)(
       'Remote queryOf handles %s without throwing SyntaxError',
       (_label, input) => {
-        const ref = ByToken.ref(input)
+        // No declared query encodes to these; a cache saved before may hold one.
+        const identity = queryIdentity('ByToken', input)
         const merged: RemoteMessage = {
           _tag: 'ConnectionMerged',
-          connection: ref.identity,
+          connection: identity,
           page: {
             edges: [{ key: 'i1', ref: { entity: 'Item', id: 'i1' } }],
             start: { _tag: 'Terminal' },
@@ -207,9 +208,9 @@ describe('queryIdentity & coalesceQueries security', () => {
         }
         const model = Data.reduce({ remote: Remote.initial }, merged)
         const select = Entity.select(Item, { name: true })
-        const read = Data.query(ByToken, input, { select, first: 10 })
+        const read = Data.query(ByToken, {}, { select, first: 10 })
         expect(() => why(Data, model, read)).not.toThrow()
-        expect(innerOf(Data).why(model).listOf(ref.identity).query).toBe('ByToken')
+        expect(innerOf(Data).why(model).listOf(identity).query).toBe('ByToken')
       },
     )
 

@@ -78,8 +78,9 @@ export default [
     edits: [
       {
         file: '../../packages/remote/src/runtimeJson.ts',
-        find: "import { isEffectOption } from '@doeixd/metakit/build'",
-        replace: "import { isEffectOption, isPlainObject } from '@doeixd/metakit/build'",
+        find: "import { isEffectOption, isEffectRedacted } from '@doeixd/metakit/build'",
+        replace:
+          "import { isEffectOption, isEffectRedacted, isPlainObject } from '@doeixd/metakit/build'",
       },
       {
         file: '../../packages/remote/src/runtimeJson.ts',
