@@ -1,9 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Node, Path } from '@doeixd/metakit'
+import { Eq, Node, Path, Transition } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
 import { coreOps, evalNode, wrap } from '@doeixd/metakit/build'
 import * as Sql from '@doeixd/metakit/sql'
+import * as SqlStored from '@doeixd/metakit/sql/stored'
 import { isAlwaysInteger } from '../src/ops/integerTerm.js'
 
 /**
@@ -126,5 +128,49 @@ describe('postgres', () => {
 
   it.fails('and is held exactly by the operation around it', async () => {
     expect((await ask(second)).wrong).toEqual([])
+  }, 60_000)
+
+  // The same fault where it writes: a stored statement keeps the null that `Sql.toUpdate` folds away.
+  const negated = -row.x
+  const after = async (step: ReturnType<typeof writing>) => {
+    const { sql } = await Effect.runPromise(
+      SqlStored.toUpdate('r', step, {}, { dialect: 'postgres' }).pipe(
+        Effect.provide(Artifact.EvidenceStore.layerMemory),
+      ),
+    )
+    return db.transaction(async tx => {
+      await tx.query(sql.text, [...sql.params])
+      const { rows } = await tx.query<{ readonly n: string | null }>('SELECT "n"::text FROM "r"')
+      await tx.rollback()
+      return rows[0]!.n
+    })
+  }
+  const nullable = (x: Node.Node) =>
+    wrap<unknown, number>(call('num.neg', call('null.coalesce', call('num.add', lit(null), x), x)))
+  const writing = (place: 'write' | 'guard') =>
+    Transition.make({
+      state: Row,
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        place === 'guard'
+          ? Eq.is(nullable(state.x.node), negated)
+          : wrap<unknown, boolean>(lit(true)),
+      apply: ({ state }) => [
+        Transition.set(state.n, place === 'write' ? nullable(state.x.node) : 1),
+      ],
+    })
+
+  // It writes 9007199254740990.
+  it.fails('a stored update writes what the step does', async () => {
+    const step = writing('write')
+    expect(Transition.step(step, row, {})).toMatchObject(Result.succeed({ state: { n: negated } }))
+    expect(await after(step)).toBe(String(negated))
+  }, 60_000)
+
+  // It leaves the row alone.
+  it.fails('a stored update takes the row its guard holds of', async () => {
+    const step = writing('guard')
+    expect(Transition.step(step, row, {})).toMatchObject(Result.succeed({ state: { n: 1 } }))
+    expect(await after(step)).toBe('1')
   }, 60_000)
 })
