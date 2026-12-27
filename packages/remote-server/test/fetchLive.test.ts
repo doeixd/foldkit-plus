@@ -310,8 +310,13 @@ describe('serveFetch live', () => {
     expect(response.status).toBe(200)
     const reader = response.body!.getReader()
     // Nothing changes: every frame is a heartbeat, which is the point.
-    expect(await readRawFrame(reader)).toBe(': ping')
-    expect(await readRawFrame(reader)).toBe(': ping')
+    const frames: Array<string> = []
+    const reading = (async () => {
+      while (frames.length < 2) frames.push(await readRawFrame(reader))
+    })()
+    // Fails by name where no ping comes, which the read alone would wait for.
+    await Promise.race([reading, waitFor(() => frames.length === 2)])
+    expect(frames).toEqual([': ping', ': ping'])
     await reader.cancel()
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 0))
   })
@@ -408,9 +413,10 @@ describe('serveFetch live, asking who it serves again', () => {
     const response = await open()
     await waitFor(() => Effect.runPromise(hub.size).then(size => size === 1))
     change(sessions)
+    // The stream has ended before it is read: one served on would be read for good.
+    await waitFor(() => Effect.runPromise(hub.size).then(size => size === 0))
     const frames = await readAllFrames(response.body!.getReader())
     expect(frames).toEqual([`event: error\ndata: ${JSON.stringify(data)}`])
-    await waitFor(() => Effect.runPromise(hub.size).then(size => size === 0))
   })
 
   it('ends a stream revoked with no reason as Unauthenticated, with nothing of the message', async () => {

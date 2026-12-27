@@ -229,6 +229,8 @@ describe('coalesceReads', () => {
           const fiber = yield* Effect.forkChild(read(batch(req('u1', ['name']))))
           yield* until(() => raw.gates.length === 1)
           yield* Fiber.interrupt(fiber)
+          // The cancel is set, so the turn below is one it could fire in.
+          yield* until(() => vi.getTimerCount() === 1)
           // A read entry restarting on new requirements may span a timer turn.
           vi.advanceTimersByTime(1)
           let answered = false
@@ -671,6 +673,7 @@ describe('a deadline per client and per call (#353)', () => {
         yield* TestClock.adjust('19 seconds')
         expect(fiber.pollUnsafe()).toBeUndefined()
         yield* TestClock.adjust('1 second')
+        yield* until(() => fiber.pollUnsafe() !== undefined)
         return yield* Fiber.join(fiber)
       }).pipe(
         Effect.provide(Remote.coalesced(never, { timeout: '20 seconds' })),
@@ -693,6 +696,8 @@ describe('a deadline per client and per call (#353)', () => {
         )
         yield* Effect.yieldNow
         yield* TestClock.adjust('1 second')
+        // Past the client's own, so a call that kept that one answers with it and is not waited for.
+        yield* TestClock.adjust('1 minute')
         return yield* Fiber.join(fiber)
       }).pipe(
         Effect.provide(Remote.coalesced(never, { timeout: '20 seconds' })),
@@ -713,6 +718,7 @@ describe('a deadline per client and per call (#353)', () => {
         )
         yield* until(() => raw.gates.length === 1)
         yield* TestClock.adjust('1 second')
+        yield* until(() => hasty.pollUnsafe() !== undefined)
         expect(Exit.isFailure(yield* Fiber.await(hasty))).toBe(true)
         yield* Deferred.succeed(raw.gates[0]!, undefined)
         expect(Exit.isSuccess(yield* Fiber.await(patient))).toBe(true)

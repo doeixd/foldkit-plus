@@ -961,6 +961,12 @@ SSR, a worker, or a single service — it can become a `RemoteClient` with:
 const clientLayer = Remote.clientLayer(handlers)
 ```
 
+Called this way, a read or a query gives you the values your Source gave. Nothing is
+encoded, so nothing checks that the wire could hold them: whatever sends an answer
+checks that. If a Source returns a value that cannot be sent (an invalid `Date`, a
+`Redacted`), an in-process test passes and the same read over HTTP answers `Internal
+error`. Test over the transport you serve to find it.
+
 Across a process boundary, use:
 
 ```ts

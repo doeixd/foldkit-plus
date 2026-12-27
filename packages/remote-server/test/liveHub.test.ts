@@ -69,6 +69,19 @@ const settle = Effect.gen(function* () {
   for (let i = 0; i < 5; i++) yield* Effect.yieldNow
 })
 
+/**
+ * What a subscriber took, once a change was made. The hub hands an event on before
+ * `changed`, `deleted` or a mutation returns, so one not there after some scheduler
+ * turns never comes: said here, where a join would wait for good.
+ */
+const heard = <A, E>(subscriber: Fiber.Fiber<A, E>) =>
+  Effect.gen(function* () {
+    for (let turn = 0; turn < 100 && subscriber.pollUnsafe() === undefined; turn++)
+      yield* Effect.yieldNow
+    expect(subscriber.pollUnsafe(), 'the subscriber still waits for an event').toBeDefined()
+    return yield* Fiber.join(subscriber)
+  })
+
 describe('RemoteServer.liveHub', () => {
   it('re-reads the changed fields a subscriber selects and streams them from its cursor', async () => {
     reads.length = 0
@@ -80,7 +93,7 @@ describe('RemoteServer.liveHub', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events).toEqual([
@@ -109,7 +122,7 @@ describe('RemoteServer.liveHub', () => {
         yield* hub.changed({ entity: 'User', id: 'u2' }, ['name'])
         expect(reads).toEqual([])
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events.map(event => event._tag)).toEqual(['EntityPatched'])
@@ -128,7 +141,7 @@ describe('RemoteServer.liveHub', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['email', 'name'])
-        return { member: [...(yield* Fiber.join(member))], admin: [...(yield* Fiber.join(admin))] }
+        return { member: [...(yield* heard(member))], admin: [...(yield* heard(admin))] }
       }),
     )
     expect(events.member[0]).toMatchObject({ values: { name: 'ada' }, changed: ['name'] })
@@ -168,7 +181,7 @@ describe('RemoteServer.liveHub', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email'])
-        const [first, second] = [[...(yield* Fiber.join(a))][0], [...(yield* Fiber.join(b))][0]]
+        const [first, second] = [[...(yield* heard(a))][0], [...(yield* heard(b))][0]]
         expect(first).toMatchObject({ values: { name: 'ada' } })
         expect(second).toMatchObject({ values: { email: 'ada@x' } })
       }),
@@ -190,7 +203,7 @@ describe('RemoteServer.liveHub', () => {
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
         delete rows.u1
         yield* hub.deleted({ entity: 'User', id: 'u1' })
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     ).finally(() => {
       rows.u1 = kept
@@ -211,7 +224,7 @@ describe('RemoteServer.liveHub', () => {
         yield* settle
         const during = yield* hub.size
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        yield* Fiber.join(fiber)
+        yield* heard(fiber)
         yield* settle
         return { during, after: yield* hub.size }
       }),
@@ -268,7 +281,7 @@ describe('RemoteServer.liveHub guards', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'gone' }, ['name'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events).toEqual([{ _tag: 'EntityDeleted', cursor: 1, entity: 'User', id: 'gone' }])
@@ -292,7 +305,7 @@ describe('RemoteServer.liveHub guards', () => {
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
         yield* hub.deleted({ entity: 'User', id: 'u1' })
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events.map(event => event._tag)).toEqual(['EntityDeleted'])
@@ -332,7 +345,7 @@ describe('RemoteServer.liveHub guards', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email', 'secret'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events).toEqual([
@@ -408,7 +421,7 @@ describe('RemoteServer.liveHub guards', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        for (const fiber of fibers) yield* Fiber.join(fiber)
+        for (const fiber of fibers) yield* heard(fiber)
         return seen
       }),
     )
@@ -485,7 +498,7 @@ describe('RemoteServer.liveHub windows', () => {
         )
         yield* settle
         yield* hub.changed({ entity: 'Post', id: 'p1' }, ['comments', 'title'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(windowed).toEqual([{ comments: { first: 2 } }])
@@ -517,7 +530,7 @@ describe('RemoteServer.liveHub windows', () => {
         ]
         yield* settle
         yield* hub.changed({ entity: 'Post', id: 'p1' }, ['comments'])
-        for (const fiber of fibers) yield* Fiber.join(fiber)
+        for (const fiber of fibers) yield* heard(fiber)
       }),
     )
     expect(windowed).toEqual([{ comments: { first: 2 } }, { comments: { first: 5 } }, undefined])
@@ -595,7 +608,7 @@ describe('A mutation’s outcome reaches live subscribers', () => {
             client.FoldkitRemoteMutate(request),
           ),
         ).pipe(Effect.provide(layer), Effect.result)
-        const events = count === 0 ? [] : [...(yield* Fiber.join(fiber))]
+        const events = count === 0 ? [] : [...(yield* heard(fiber))]
         if (count === 0) yield* Fiber.interrupt(fiber)
         return { answered, events, reported: collected.reported }
       }).pipe(Effect.provideService(Diagnostics.Reporter, collected.report)),
@@ -894,7 +907,7 @@ describe('The live hub asks each subscriber again', () => {
         )
         yield* settle
         yield* hub.deleted({ entity: 'Note', id: 'n1' })
-        return yield* Effect.forEach(fibers, Fiber.join)
+        return yield* Effect.forEach(fibers, heard)
       }),
     )
     expect(ada).toMatchObject({ _tag: 'EntityPatched', values: { body: 'Hidden now' } })
@@ -912,7 +925,7 @@ describe('The live hub asks each subscriber again', () => {
         yield* settle
         const failed = yield* Effect.result(hub.changed({ entity: 'Note', id: 'n1' }, ['body']))
         yield* Fiber.interrupt(broken)
-        return { failed, ada: yield* Fiber.join(ada) }
+        return { failed, ada: yield* heard(ada) }
       }),
     )
     expect(failed._tag).toBe('Failure')

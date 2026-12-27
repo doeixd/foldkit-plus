@@ -336,6 +336,22 @@ describe('GuardServer.writer', () => {
     expect(own.entities[0]?.values).toEqual({ id: 't4', claimedBy: 'ed' })
   })
 
+  it('reads a row back as its reader may see it, and no more than was asked', async () => {
+    const { layer } = open()
+    const read = (principal: Option.Option<User>, id: string, fields: ReadonlyArray<string>) =>
+      Effect.runPromise(
+        Effect.provide(guarded.read?.({ id, fields, principal }) ?? Effect.die('no read'), layer),
+      )
+    expect(await read(ada, 't1', ['title', 'claimedBy'])).toEqual(
+      Option.some({ id: 't1', values: { title: 'Own' } }),
+    )
+    // Whether ed may read it is decided by the row's ownerId, which nobody asked for.
+    expect(await read(ed, 't4', ['claimedBy'])).toEqual(
+      Option.some({ id: 't4', values: { claimedBy: null } }),
+    )
+    expect(await read(ada, 't2', ['title'])).toEqual(Option.none())
+  })
+
   it('refuses a link its relation’s rule refuses, and allows it to whom it allows', async () => {
     const { mutate, row } = open()
     expect(await mutate(ada, 'MoveTodo', { id: 't1', projectId: 'p1' })).toMatchObject({
@@ -863,6 +879,82 @@ describe('GuardServer.mutation', () => {
         () => Effect.succeed({ output: {} }),
       ),
     ).toThrow("ArchiveTodo's Source does not apply User's Read rules")
+  })
+})
+
+describe('a create that leaves unset a field its rule reads', () => {
+  const MemoFields = Entity.define(
+    'Memo',
+    Schema.Struct({ id: Schema.String, authorId: Schema.String, body: Schema.String }),
+  )
+  // One guard, true of an admin whoever wrote the memo.
+  const M = Guards.declare(
+    'Memos',
+    User,
+    guard => ({
+      ownOrAdmin: guard.row(MemoFields, asks =>
+        Expr.or(Expr.eq(MemoFields.fields.authorId, asks.id), Expr.eq(asks.role, 'admin')),
+      ),
+    }),
+    { key: user => user.id, unguarded: 'allow' },
+  )
+  const Memo = MemoFields.pipe(
+    Guards.attach(M, { row: { Read: [M.ownOrAdmin], Create: [M.ownOrAdmin] } }),
+  )
+  const MemoPolicy = GuardPolicy.implement(M, {})
+  const Memos = bind(
+    { Memo },
+    { Memo: { table: notes, visible: GuardDrizzle.visible(MemoPolicy, [Memo]).Memo } },
+  )
+  const Signed = Mutation.write(
+    'Signed',
+    Write.insert(
+      Entity.input(
+        Memo,
+        Schema.Struct({ id: Schema.String, authorId: Schema.String, body: Schema.String }),
+      ),
+      { id: 'id' },
+    ),
+  )
+  const Unsigned = Mutation.write(
+    'Unsigned',
+    Write.insert(Entity.input(Memo, Schema.Struct({ id: Schema.String, body: Schema.String })), {
+      id: 'id',
+    }),
+  )
+  const ByHand = Mutation.make('ByHand', { Input: {}, Output: {} })
+  let ran = 0
+  const memos = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
+    entities: [source(Memos.Memo)],
+    mutations: [
+      ...[Signed, Unsigned].map(mutation =>
+        RemoteServer.write(mutation, GuardServer.writer(Memo, MemoPolicy, writer(Memos.Memo))),
+      ),
+      GuardServer.mutation(
+        ByHand,
+        { entity: Memo, policy: MemoPolicy, interaction: 'Create', source: source(Memos.Memo) },
+        () => Effect.sync(() => ((ran += 1), { output: {} })),
+      ),
+    ],
+  })
+  const send = (mutation: string, input: unknown) =>
+    Effect.runPromise(
+      RemoteServer.handlers(memos, root)
+        .FoldkitRemoteMutate({ requestId: 'r', mutation, input })
+        .pipe(Effect.result, Effect.provide(open().layer)),
+    )
+  const forbidden = { _tag: 'Failure', failure: { _tag: 'Forbidden' } }
+
+  it('is refused though the rule holds whatever the field is', async () => {
+    expect(await send('Signed', { id: 'm1', authorId: 'ada', body: 'b' })).toMatchObject({
+      _tag: 'Success',
+    })
+    expect(await send('Unsigned', { id: 'm2', body: 'b' })).toMatchObject(forbidden)
+  })
+
+  it('is refused to a handler, which says nothing of the row it will make', async () => {
+    expect(await send('ByHand', {})).toMatchObject(forbidden)
+    expect(ran).toBe(0)
   })
 })
 
