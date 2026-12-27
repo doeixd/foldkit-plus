@@ -63,8 +63,8 @@ describe('the language trace', () => {
       '  SQLite ran: select "id", "headline" from "posts" where instr(lower("posts"."headline"), ?) > 0 order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["comp",101]',
       '  SQLite ran: select "id", "headline" from "posts" where (NOT ("posts"."editor_id" COLLATE BINARY = ?)) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a2",101]',
       '  SQLite ran: select "id", "headline" from "posts" where (("posts"."editor_id" IS NULL) OR (NOT ("posts"."editor_id" COLLATE BINARY = ?))) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a2",101]',
-      '  SQLite ran: select "id", "headline" from "posts" where instr(lower((select "foldkit_1"."name" from "authors" as "foldkit_1" where "foldkit_1"."id" = "posts"."author_id")), ?) > 0 order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["ada",101]',
-      '  SQLite ran: select "id", "headline" from "posts" where (EXISTS (SELECT 1 FROM "comments" as "foldkit_1" WHERE "foldkit_1"."post_id" = "posts"."id" AND (("foldkit_1"."author_id" COLLATE BINARY = ?)) IS 1)) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a1",101]',
+      '  SQLite ran: select "id", "headline" from "posts" where instr(lower((select "foldkit_1"."name" from "authors" as "foldkit_1" where ("foldkit_1"."id" = "posts"."author_id" and "foldkit_1"."id" collate binary = "posts"."author_id"))), ?) > 0 order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["ada",101]',
+      '  SQLite ran: select "id", "headline" from "posts" where (EXISTS (SELECT 1 FROM "comments" as "foldkit_1" WHERE ("foldkit_1"."post_id" = "posts"."id" and "foldkit_1"."post_id" collate binary = "posts"."id") AND (("foldkit_1"."author_id" COLLATE BINARY = ?)) IS 1)) order by "posts"."headline" collate binary asc, "posts"."id" collate binary asc limit ? ["a1",101]',
     ])
   })
 })

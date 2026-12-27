@@ -55,10 +55,12 @@ select parents.p, child from parents, <child table>
                             order by … limit keep)
 ```
 
-Both databases take this form. A Postgres `cross join lateral` was the
-first version; a mutation replacing it with the correlated `in` survived
-(PGlite visits as few rows either way), so it was deleted. SQLite has no
-lateral join; its planner runs the correlated `in` once per
+SQLite takes this form. Postgres took it too until a link was compared exactly
+as well as by its column's own `=` (#999): it weighed the second comparison as
+leaving one row, and visited every child for each child. It now reads each
+parent's children by a lateral join, `from parents, lateral (select child …
+order by … limit keep)`, which leaves it no order of joins to choose. SQLite has
+no lateral join; its planner runs the correlated `in` once per
 parent and looks the children up by id, which `EXPLAIN QUERY PLAN` shows as
 `CORRELATED LIST SUBQUERY` over `SEARCH … USING INDEX (parent=?)`. With an
 index on the parent column followed by the order, each parent's walk stops
