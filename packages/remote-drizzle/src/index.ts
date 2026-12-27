@@ -137,14 +137,13 @@ import {
   operatorProblems,
   QueryCompileError,
   type CompileTarget,
-  reachedEntities,
   requireOperators,
   supported,
 } from './compile.js'
 import { columnFor, reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
 import { givenOf, named } from './target.js'
-import { admitted, answeredThrough, reachedRules, seenThrough } from './through.js'
+import { admitted, answeredThrough, entitiesTold, reachedRules, seenThrough } from './through.js'
 import { checkVisible, visibleFor } from './visible.js'
 import { sentValue, taken } from './termRead.js'
 import {
@@ -227,7 +226,7 @@ const reachedVisibility = (
 ): Effect.Effect<Required<Pick<CompileTarget, 'visibleOf' | 'linkVisible'>>, RemoteServerError> =>
   Effect.gen(function* () {
     const seen = new Map<symbol, Option.Option<SQL>>()
-    for (const owner of reachedEntities(body)) {
+    for (const owner of Query.reached(body)) {
       // An Entity not bound beside this one has no rule to read: compiling refuses it.
       const reached = Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(owner))
       if (Option.isSome(reached)) {
@@ -728,6 +727,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     judges: true,
     sharedMembers: sharedMembersOf(binding),
     ...(through.size === 0 ? {} : { through }),
+    tellsOf: entitiesTold(binding, Object.keys(options?.policies ?? {})),
     fields: new Set(Object.keys(binding.fields)),
     ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),

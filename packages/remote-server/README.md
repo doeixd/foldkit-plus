@@ -1652,13 +1652,31 @@ export const fetch = serveFetch({
 
 Whether a read is public is the server's to prove, from the Sources it
 passes through: a read or query is public only when no Source on its way
-(its Entity's, each relation's it reaches, a query's own and its `select`'s)
+(its Entity's, each relation's it reaches, that of the rows a ref, a list or a
+count tells of, a query's own and its `select`'s)
 has an `authorize`, a `filter`, a `visible` rule or a member answered per
 viewer (`Derived.exists`), and each declares a freshness. Those rules are
 functions of the principal the server cannot read, so a Source with one is
 private even where its rule happens to read only the row: a guarded Entity
 (`foldkit-guard`), a Drizzle binding with `visible`, a `memory` backend with
 `readable`. Nothing is cached that the server could not prove.
+
+So a public `Shop` with a count of its offers is private once `Offer` has a rule:
+the count is of the offers its reader may see. `RemoteServer.entity` and a Drizzle
+`source` say which Entities each member tells of, in `tellsOf`.
+
+What a Source does not say is not kept either. You say it yourself for:
+
+- a member made with `Derived.make`, in `through`: `{ member, from: [] }` where it
+  is answered from the row alone;
+- a `Query.make`, which has no body to read it from:
+  `RemoteServer.query(Cheap, run, { tellsOf: [] })`, or the Entities whose rows
+  `run` reads besides the ones it lists;
+- a list or a count under one of a Drizzle source's `policies`: nothing can say it,
+  since a policy is given who asks.
+
+Every Entity named must be served by the same server, or its rule is not known. A
+query whose body reads `Expr.viewer` is never kept.
 
 A public read is answered as `visitor`, whoever asks: one answer, right for
 everyone, and never someone's own, even from a Source whose `read` looks at
@@ -1726,8 +1744,8 @@ export const checked = checkCache(
 )
 ```
 
-`Cheap` is a Query a server registers with `RemoteServer.query`; its answer
-is kept for 30 seconds, the shorter of its own and `Price`'s.
+`Cheap` is a Query a server registers with `RemoteServer.query` and `tellsOf: []`; its
+answer is kept for 30 seconds, the shorter of its own and `Price`'s.
 
 ## When the server fails
 

@@ -28,11 +28,17 @@ export default [
     'ViewerPath: ({ viewer }) => reachedTable(target, viewer.identity, query),',
     'ViewerPath: () => target,',
   ),
-  edit(
-    "the viewer's table's visibility is not resolved",
-    'ViewerPath: ({ viewer }) => [viewer.identity, ...through],',
-    'ViewerPath: () => through,',
-  ),
+  {
+    name: "the viewer's table's visibility is not resolved",
+    edits: [
+      {
+        file: '../../entity/src/expr/query.ts',
+        find: 'ViewerPath: ({ viewer }) => [viewer.identity, ...through],',
+        replace: 'ViewerPath: () => through,',
+      },
+    ],
+    tests,
+  },
   {
     name: 'the path follows none of its relations from the viewer',
     edits: [

@@ -7,7 +7,7 @@
  */
 import { Effect, Layer, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Entity } from 'foldkit-entity'
+import { Derived, Entity, Expr, Order, Relation, type EntityMember } from 'foldkit-entity'
 import {
   CachedRead,
   CacheStore,
@@ -70,15 +70,18 @@ const world = () => {
         )
       }),
   })
-  const query = RemoteServer.query(Cheap, () =>
-    Effect.sync(() => {
-      counts.query += 1
-      return {
-        edges: [...rows.keys()].map(id => ({ entity: 'Price', id, key: id })),
-        start: terminal,
-        end: terminal,
-      }
-    }),
+  const query = RemoteServer.query(
+    Cheap,
+    () =>
+      Effect.sync(() => {
+        counts.query += 1
+        return {
+          edges: [...rows.keys()].map(id => ({ entity: 'Price', id, key: id })),
+          start: terminal,
+          end: terminal,
+        }
+      }),
+    { tellsOf: [] },
   )
   const setPrice = RemoteServer.mutation(SetPrice, ({ input }) =>
     Effect.sync(() => {
@@ -209,6 +212,222 @@ describe('a public read', () => {
     expect((await post(read(['a']))).status).toBe(500)
     expect((await post(read(['a']))).status).toBe(200)
     expect(calls).toBe(2)
+  })
+})
+
+/** A shop in a town, with an offer: each may be hidden from a visitor by a rule. */
+describe('an answer decided by a rule of another Entity', () => {
+  const publicly = Entity.annotate(EdgeCache.of({ maxAge: '60 seconds' }))
+  const Plain = {
+    Town: Entity.define('Town', Schema.Struct({ id: Schema.String })),
+    Shop: Entity.define('Shop', Schema.Struct({ id: Schema.String })),
+    Offer: Entity.define('Offer', Schema.Struct({ id: Schema.String })),
+  }
+  const Related = Entity.relate(Plain, {
+    Shop: { town: Relation.one(Plain.Town), offers: Relation.many(Plain.Offer) },
+    Offer: { shop: Relation.one(Plain.Shop) },
+  })
+  const Town = Related.Town.pipe(publicly)
+  const Offer = Related.Offer.pipe(publicly)
+  const Shop = Related.Shop.pipe(
+    Entity.derived({
+      offerCount: Derived.count(Related.Offer.relations.shop),
+      note: Derived.make(Schema.String),
+    }),
+    publicly,
+  )
+  const cache = { maxAge: '30 seconds' } as const
+  const Offering = Query.define(
+    'Offering',
+    {},
+    () =>
+      Query.from(Shop).pipe(
+        Query.where(Expr.exists(Offer.relations.shop)),
+        Query.orderBy(Order.asc(Shop.fields.id)),
+      ),
+    { cache },
+  )
+  const Shops = Query.make('Shops', { Input: {}, Result: Shop, cache })
+  type Name = keyof typeof Plain
+
+  /** The server where the rows of `ruled` are hidden from a visitor. */
+  const serving = (
+    ruled: ReadonlyArray<Name>,
+    { said = true, unserved }: { readonly said?: boolean; readonly unserved?: Name } = {},
+  ) => {
+    const sees = (who: Who, name: Name) => !ruled.includes(name) || Option.isSome(who)
+    const source = (
+      entity: typeof Town | typeof Shop | typeof Offer,
+      id: string,
+      values: (who: Who) => Readonly<Record<string, unknown>>,
+      through: ReadonlyArray<{ readonly member: EntityMember; readonly from: [] }> = [],
+    ): EntitySource<Who> => ({
+      ...RemoteServer.entity<Who>(entity, {
+        through,
+        read: ({ principal }) =>
+          Effect.succeed(
+            sees(principal, entity.name) ? [{ id, values: { id, ...values(principal) } }] : [],
+          ),
+      }),
+      ...(ruled.includes(entity.name) ? { visible: 'signed in' } : {}),
+    })
+    const page = (shown: boolean) => ({
+      edges: shown ? [{ entity: 'Shop', id: 's', key: 's' }] : [],
+      start: terminal,
+      end: terminal,
+    })
+    return RemoteServer.make<Who>({
+      entities: [
+        source(Town, 't', () => ({})),
+        source(
+          Shop,
+          's',
+          who => ({
+            town: sees(who, 'Town') ? 'Town:t' : null,
+            offers: sees(who, 'Offer') ? ['Offer:o'] : [],
+            offerCount: sees(who, 'Offer') ? 1 : 0,
+            note: 'open',
+          }),
+          said ? [{ member: Shop.derived.note, from: [] }] : [],
+        ),
+        source(Offer, 'o', who => ({ shop: sees(who, 'Shop') ? 'Shop:s' : null })),
+      ].filter(({ entity }) => entity !== unserved),
+      queries: [
+        // Disclosed, so its `asks` names no offer: only `tellsOf` says one decides the list.
+        RemoteServer.query<Who, never, {}>(
+          Offering,
+          ({ principal }) => Effect.succeed(page(sees(principal, 'Offer'))),
+          { discloses: [Offer.relations.shop] },
+        ),
+        RemoteServer.query<Who, never, {}>(
+          Shops,
+          () => Effect.succeed(page(true)),
+          said ? { tellsOf: [] } : {},
+        ),
+      ],
+    })
+  }
+
+  const rows = (entity: Name, id: string, asked: object) => ({
+    operation: 'read',
+    payload: { version: REMOTE_PROTOCOL_VERSION, requests: [{ entity, id, ...asked }] },
+  })
+  const listing = (query: string, select?: object) => ({
+    operation: 'query',
+    payload: {
+      query,
+      input: {},
+      window: { first: 10 },
+      ...(select === undefined ? {} : { select }),
+    },
+  })
+  const town = { entity: 'Town', fields: ['id'] }
+  const cells: ReadonlyArray<readonly [string, object, Name]> = [
+    ['a list', rows('Shop', 's', { fields: ['offers'] }), 'Offer'],
+    ['a count', rows('Shop', 's', { fields: ['offerCount'] }), 'Offer'],
+    ['a ref', rows('Shop', 's', { fields: ['town'] }), 'Town'],
+    ['a ref of a hidden row to an open one', rows('Shop', 's', { fields: ['town'] }), 'Shop'],
+    ['a ref the other way', rows('Offer', 'o', { fields: ['shop'] }), 'Shop'],
+    [
+      'a ref two steps away',
+      rows('Offer', 'o', {
+        fields: ['shop'],
+        relations: { shop: { entity: 'Shop', fields: ['town'] } },
+      }),
+      'Town',
+    ],
+    [
+      'a row two steps away',
+      rows('Offer', 'o', {
+        fields: ['shop'],
+        relations: { shop: { entity: 'Shop', fields: ['town'], relations: { town } } },
+      }),
+      'Town',
+    ],
+    ['a query that asks whether one exists', listing('Offering'), 'Offer'],
+    ['a ref a query selects', listing('Shops', { entity: 'Shop', fields: ['town'] }), 'Town'],
+  ]
+  /** What each of `users` is answered, in turn, but for whom it says it was for. */
+  const answers = async (
+    server: ServerDefinition<Who>,
+    asked: object,
+    users: ReadonlyArray<string | undefined>,
+    cache: boolean,
+  ) => {
+    const { post, store } = served(server, cache)
+    const given: Array<string> = []
+    for (const user of users) {
+      const answer = await post(asked, user)
+      expect(answer.status).toBe(200)
+      given.push(
+        JSON.stringify(await answer.json(), (key, value) =>
+          key === 'principal' ? undefined : value,
+        ),
+      )
+    }
+    return { given, kept: store.size() }
+  }
+
+  const orders = [
+    ['signed out, then in', [undefined, 'u1']],
+    ['signed in, then out', ['u1', undefined]],
+  ] as const
+  describe.each(orders)('asked %s', (_, users) => {
+    it.each(cells)('%s is each reader’s own', async (_name, asked, hidden) => {
+      const own = await answers(serving([hidden]), asked, users, false)
+      expect(own.given[0]).not.toBe(own.given[1])
+      expect(await answers(serving([hidden]), asked, users, true)).toEqual({
+        given: own.given,
+        kept: 0,
+      })
+    })
+
+    it.each(cells)('%s is kept with no rule', async (_name, asked) => {
+      const { given, kept } = await answers(serving([]), asked, users, true)
+      expect(given[0]).toBe(given[1])
+      expect(kept).toBe(1)
+    })
+  })
+
+  it('is kept where the rule is of rows it does not tell of', async () => {
+    const asked = rows('Shop', 's', { fields: ['id', 'town'] })
+    expect((await answers(serving(['Offer']), asked, ['u1'], true)).kept).toBe(1)
+  })
+
+  it.each([
+    ['a member supplied by its source', rows('Shop', 's', { fields: ['note'] })],
+    ['a query with no body', listing('Shops')],
+  ])('%s is kept only where the source says what it reads', async (_, asked) => {
+    expect((await answers(serving([]), asked, ['u1'], true)).kept).toBe(1)
+    expect((await answers(serving([], { said: false }), asked, ['u1'], true)).kept).toBe(0)
+  })
+
+  it('is not kept where the other Entity is not served, so its rule is not known', async () => {
+    const asked = rows('Shop', 's', { fields: ['town'] })
+    const { kept } = await answers(serving([], { unserved: 'Town' }), asked, ['u1'], true)
+    expect(kept).toBe(0)
+  })
+
+  it('is not kept of a query whose body reads the viewer', async () => {
+    const Mine = Query.define(
+      'Mine',
+      {},
+      () =>
+        Query.from(Shop).pipe(
+          Query.where(Expr.eq(Shop.relations.town, Expr.viewer(Town))),
+          Query.orderBy(Order.asc(Shop.fields.id)),
+        ),
+      { cache },
+    )
+    const mine = RemoteServer.query<Who, never, {}>(Mine, () =>
+      Effect.succeed({ edges: [], start: terminal, end: terminal }),
+    )
+    const server = RemoteServer.make({
+      entities: [...serving([]).entities.values()],
+      queries: [mine],
+      viewer: (who: Who) => Option.map(who, id => ({ entity: 'Town', id })),
+    })
+    expect((await answers(server, listing('Mine'), ['u1'], true)).kept).toBe(0)
   })
 })
 

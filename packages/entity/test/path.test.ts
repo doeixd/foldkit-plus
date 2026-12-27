@@ -23,6 +23,18 @@ const reachOf = (expr: ExprOf<unknown>) => {
   return reaches[0]!
 }
 
+describe('Query.reached', () => {
+  it('names each Entity a path crosses and an exists asks of, once', () => {
+    const pinned = Expr.path(Member.relations.team, Expr.exists(Pin.relations.team))
+    const body = Query.from(Badge).pipe(
+      Query.where(Expr.path(Badge.relations.member, pinned)),
+      Query.orderBy(Order.asc(Badge.fields.id)),
+    )
+    expect(Query.reached(body).map(({ name }) => name)).toEqual(['Member', 'Team', 'Pin'])
+    expect(Query.reached(Query.from(Badge))).toEqual([])
+  })
+})
+
 describe('Expr.path', () => {
   it('flattens a path of paths into one, its relations in order', () => {
     const path = Expr.path(

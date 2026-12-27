@@ -36,6 +36,75 @@ export default [
     tests,
   },
   edit(
+    'a rule on the rows a member tells of is ignored',
+    policy,
+    'told => !anyRuled(server, told)',
+    '() => true',
+  ),
+  edit(
+    'an Entity with no source here is taken for public',
+    policy,
+    'source === undefined || readerRuled(source)\n',
+    'source !== undefined && readerRuled(source)\n',
+  ),
+  edit(
+    "a rule on the rows a query's body reaches is ignored",
+    policy,
+    '[...source.tellsOf, ...asked]',
+    'asked',
+  ),
+  edit(
+    'a query that says nothing of what it reads is kept',
+    policy,
+    ' || source.tellsOf === undefined',
+    '',
+  ),
+  edit(
+    'a supplied member is taken to tell of its own row',
+    server,
+    'Supplied: () => Option.none(),\n        Count',
+    'Supplied: () => Option.some([]),\n        Count',
+  ),
+  edit(
+    'a query that reads the viewer is taken for public',
+    server,
+    'said === undefined : readsViewer(body)',
+    'said === undefined : false',
+  ),
+  {
+    name: 'a Drizzle list under a policy is taken for known',
+    edits: [
+      {
+        file: '../../remote-drizzle/src/through.ts',
+        find: 'if (policies.includes(asked)) return []',
+        replace: '',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/edgeTold.test.ts'],
+  },
+  {
+    name: 'a table no Entity is known of is taken for one',
+    edits: [
+      {
+        file: '../../remote-drizzle/src/through.ts',
+        find: '() => table === target.table',
+        replace: '() => true',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/edgeTold.test.ts'],
+  },
+  {
+    name: 'a Drizzle source does not say whose rows a ref tells of',
+    edits: [
+      {
+        file: '../../remote-drizzle/src/through.ts',
+        find: '[[member, [relation.entity.name]] as const]',
+        replace: '[[member, []] as const]',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/edgeTold.test.ts'],
+  },
+  edit(
     'a relation is not followed',
     policy,
     '(policy, relation) => both(policy, slicePolicy(server, relation)),',

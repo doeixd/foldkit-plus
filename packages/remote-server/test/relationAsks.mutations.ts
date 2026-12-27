@@ -39,7 +39,7 @@ export default [
   edit('a write hands one back', 'filter(key => !hidden.has(key))', 'filter(() => true)'),
   edit(
     'an answer that withheld one is kept for everyone',
-    'askedRuled(server, ordered) ? Option.none() : ',
+    '...(source?.asks?.get(field) ?? []).map(({ entity }) => entity),',
     '',
     '../src/edgeCache.ts',
   ),

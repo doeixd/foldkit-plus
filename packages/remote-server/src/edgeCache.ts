@@ -29,7 +29,6 @@ import {
   type RelationRequirement,
   type RemoteRpcClient,
 } from 'foldkit-remote'
-import type { Asked } from './asks.js'
 import type { EntitySource, ServerDefinition } from './index.js'
 
 type Batch = Schema.Schema.Type<typeof ReadBatch>
@@ -46,26 +45,52 @@ const readerRuled = <P, R>(source: EntitySource<P, R>): boolean =>
 const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
   source === undefined || readerRuled(source) ? Option.none() : Option.fromUndefinedOr(source.cache)
 
-/** Whether what `asked` tells of is ruled by who asks, so an answer of it, or none, is theirs. */
-const askedRuled = <P, R>(server: ServerDefinition<P, R>, asked: ReadonlyArray<Asked>): boolean =>
-  asked.some(({ entity }) =>
-    Option.exists(Option.fromUndefinedOr(server.entities.get(entity)), readerRuled),
-  )
+/**
+ * Whether the rows of any of `entities` are read by a rule about who asks, so an answer that
+ * tells of them is the asker's. One with no source here may have a rule nobody can see.
+ */
+const anyRuled = <P, R>(server: ServerDefinition<P, R>, entities: ReadonlyArray<string>): boolean =>
+  entities.some(entity => {
+    const source = server.entities.get(entity)
+    return source === undefined || readerRuled(source)
+  })
 
 /** Two policies' shorter, none when either is none. */
 const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
   Option.flatMap(a, left => Option.map(b, right => shorterPolicy(left, right)))
 
-/** A slice's policy: its entity's, and every relation's it reaches. */
+/** The other Entities whose rows `fields` of `source` tell of: none where one is not known. */
+const toldOf = <P, R>(
+  source: EntitySource<P, R> | undefined,
+  fields: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<string>> =>
+  Option.map(
+    Option.all(
+      fields
+        .map(aliasedField)
+        .map(field =>
+          Option.map(Option.fromUndefinedOr(source?.tellsOf?.get(field)), told => [
+            ...told,
+            ...(source?.asks?.get(field) ?? []).map(({ entity }) => entity),
+          ]),
+        ),
+    ),
+    told => told.flat(),
+  )
+
+/**
+ * A slice's policy: its entity's, and every relation's it reaches. A ref, a list or a count it
+ * names tells of the other Entity's rows, whether or not it selects any of them.
+ */
 const slicePolicy = <P, R>(
   server: ServerDefinition<P, R>,
   slice: RelationRequirement,
 ): Option.Option<CachePolicy> => {
   const source = server.entities.get(slice.entity)
-  const ordered = slice.fields.flatMap(field => source?.asks?.get(aliasedField(field)) ?? [])
+  const isPublic = Option.exists(toldOf(source, slice.fields), told => !anyRuled(server, told))
   return Object.values(slice.relations ?? {}).reduce(
     (policy, relation) => both(policy, slicePolicy(server, relation)),
-    askedRuled(server, ordered) ? Option.none() : sourcePolicy(source),
+    isPublic ? sourcePolicy(source) : Option.none(),
   )
 }
 
@@ -84,13 +109,15 @@ export const queryPolicy = <P, R>(
   request: QueryAsked,
 ): Option.Option<CachePolicy> => {
   const source = server.queries.get(request.query)
-  if (source === undefined || source.visible !== undefined) return Option.none()
+  if (source === undefined || source.visible !== undefined || source.tellsOf === undefined)
+    return Option.none()
   const own = both(
     Option.fromUndefinedOr(source.cache),
     sourcePolicy(server.entities.get(source.entity)),
   )
   // Whether they may ask it, and what a row it reaches says, can turn on who asks.
-  if (askedRuled(server, source.asks?.members ?? [])) return Option.none()
+  const asked = (source.asks?.members ?? []).map(({ entity }) => entity)
+  if (anyRuled(server, [...source.tellsOf, ...asked])) return Option.none()
   return request.select === undefined ? own : both(own, slicePolicy(server, request.select))
 }
 

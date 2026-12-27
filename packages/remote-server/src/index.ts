@@ -363,6 +363,15 @@ export interface EntitySource<P, R = never> {
    */
   readonly through?: ReadonlyMap<string, ReadonlyArray<MemberRef>> | undefined
   /**
+   * The Entities whose rows a member of this one tells of, by member: the target of a
+   * relation, what a derived member counts or looks for, and none (`[]`) for a value of
+   * the row itself. Where one of them is read under a rule about who asks, so is the
+   * member. `serveFetch` keeps no answer holding such a member, nor one holding a member
+   * that is not here, of which nothing is known. `RemoteServer.entity` reads them from the
+   * Entity and from `through`, which is how a member made with `Derived.make` gets one.
+   */
+  readonly tellsOf?: ReadonlyMap<string, ReadonlyArray<string>> | undefined
+  /**
    * The rule that decides which rows this source returns, as it was given one
    * (a Drizzle binding's `visible`, `RemoteServer.memory`'s `readable`). The
    * server never runs it: it is here so a check at startup, such as
@@ -1286,6 +1295,12 @@ export interface QuerySource<P, R = never> {
    * no body) is not checked.
    */
   readonly asks?: QueryAsks<P> | undefined
+  /**
+   * The Entities whose rows decide the answer besides the one it lists: those its filters
+   * and its order reach, disclosed or not. `serveFetch` keeps no answer where one of them
+   * is read under a rule about who asks, nor where this is not said.
+   */
+  readonly tellsOf?: ReadonlyArray<string> | undefined
   /** How long an answer stays fresh, from the Query's declaration. See `EntitySource.cache`. */
   readonly cache?: CachePolicy | undefined
 }
@@ -1371,6 +1386,10 @@ const writeTime = (
     }),
   )
 
+/** Whether what `body` lists turns on who asks (`Expr.viewer`). */
+const readsViewer = (body: AnyQuery): boolean =>
+  Query.dependencies(body).operations.includes('viewer')
+
 /**
  * What a body's `Expr.viewer` and `Expr.now` read on this server: the viewer
  * the request was given, and the server's clock. A body that reads the viewer
@@ -1382,7 +1401,7 @@ export const exprContext = (
   viewer: Option.Option<EntityRef> | undefined,
   now: number,
 ): ExprContext => {
-  if (viewer === undefined && Query.dependencies(body).operations.includes('viewer')) {
+  if (viewer === undefined && readsViewer(body)) {
     throw new Error(
       `[foldkit-remote-server] a query of ${body.entity.name} reads Expr.viewer, but was run outside a server, which gives the viewer`,
     )
@@ -2278,7 +2297,52 @@ const groupByEntity = (requests: ReadonlyArray<Requirement>): EntityGroup[] => {
 interface EntityName {
   readonly name: string
   readonly fields?: Readonly<Record<string, unknown>> | undefined
-  readonly members?: Readonly<Record<string, unknown>> | undefined
+  readonly members?: Readonly<Record<string, EntityMember>> | undefined
+}
+
+/** The Entities a declared member tells of: not known of a supplied one. */
+const toldBy = (member: EntityMember): Option.Option<ReadonlyArray<string>> =>
+  Match.valueTags(member, {
+    Field: ({ schema }) => {
+      const link = relationShape(schema)
+      return Option.some(link === undefined ? [] : [link.entity])
+    },
+    Relation: ({ target }) => Option.some([target().name]),
+    Derived: ({ derives }) =>
+      Derivation.$match(derives, {
+        Supplied: () => Option.none(),
+        Count: ({ relation }) => Option.some([relation.owner.name]),
+        Exists: ({ relation }) => Option.some([relation.owner.name]),
+      }),
+  })
+
+/** `EntitySource.tellsOf` of a source of `entity`, which answers some members `through` others. */
+const tellsOf = (
+  { members = {} }: Pick<EntityName, 'members'>,
+  through: ReadonlyMap<string, ReadonlyArray<MemberRef>> = new Map(),
+): ReadonlyMap<string, ReadonlyArray<string>> =>
+  new Map(
+    Object.entries(members).flatMap(([key, member]) => {
+      const said = Option.map(Option.fromUndefinedOr(through.get(key)), from =>
+        from.map(({ entity }) => entity),
+      )
+      const told = [...Option.toArray(toldBy(member)), ...Option.toArray(said)]
+      return told.length === 0 ? [] : [[key, [...new Set(told.flat())]] as const]
+    }),
+  )
+
+/**
+ * The Entities a query reads besides the one it lists (`QuerySource.tellsOf`): what its body
+ * reaches and what `said` adds. None known with neither, nor of a body that reads the viewer,
+ * whose answer is each reader's own.
+ */
+const entitiesRead = (
+  body: AnyQuery | undefined,
+  said: ReadonlyArray<{ readonly name: string }> | undefined,
+): Option.Option<ReadonlyArray<string>> => {
+  if (body === undefined ? said === undefined : readsViewer(body)) return Option.none()
+  const reached = body === undefined ? [] : Query.reached(body)
+  return Option.some([...new Set([...reached, ...(said ?? [])].map(({ name }) => name))])
 }
 
 /** One entity's rows in their wire shape: a relation is its ref key, `'User:u1'`. */
@@ -2785,6 +2849,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
           ),
       },
     ),
+    tellsOf: tellsOf(config.domain.registry.declared.get(name) ?? {}),
   }))
 
   const given = new Set((config.queries ?? []).map(source => source.query))
@@ -3322,6 +3387,7 @@ export const RemoteServer = {
             ),
           }),
       ...(options.through === undefined ? {} : { through }),
+      tellsOf: tellsOf(entity, through),
       ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
@@ -4380,7 +4446,9 @@ export const RemoteServer = {
    * a request by someone who may not read one is `Forbidden`, since the order
    * of the rows, or which are there, would tell them of it. `discloses` names
    * the members that is meant for (`{ discloses: [Part.fields.cost] }`); `run`
-   * then keeps their values out of its cursors.
+   * then keeps their values out of its cursors. `tellsOf` names the other Entities whose
+   * rows a `run` with no body reads (`[]` for none), without which `serveFetch` keeps no
+   * answer of it; a body says its own, and one that reads the viewer is never kept.
    */
   query: <P = unknown, R = never, Input = unknown>(
     query: QueryDescriptor<string, Input, ConnectionSpec>,
@@ -4392,13 +4460,20 @@ export const RemoteServer = {
       readonly viewer?: Option.Option<EntityRef> | undefined
       readonly select?: RelationRequirement | undefined
     }) => Effect.Effect<QueryPage, RemoteServerError, R>,
-    options: { readonly discloses?: ReadonlyArray<Discloses> } = {},
+    options: {
+      readonly discloses?: ReadonlyArray<Discloses>
+      readonly tellsOf?: ReadonlyArray<{ readonly name: string }>
+    } = {},
   ): QuerySource<P, R> => ({
     query: query.name,
     entity: query.Result.entity,
     ...(query.body === undefined && options.discloses === undefined
       ? {}
       : { asks: queryAsks<P>(query, options) }),
+    ...Option.match(entitiesRead(query.body, options.tellsOf), {
+      onNone: () => ({}),
+      onSome: tellsOf => ({ tellsOf }),
+    }),
     Input: query.Input,
     ...(query.cache === undefined ? {} : { cache: query.cache }),
     run: context =>

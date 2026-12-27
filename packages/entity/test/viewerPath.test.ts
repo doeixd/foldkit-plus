@@ -214,6 +214,7 @@ describe('a path from the viewer', () => {
         Node.key(orgOfViewer.node),
       ])
       expect(Expr.show(orgOfViewer)).toBe('viewer Member.team.orgId')
+      expect(Query.reached(InOrg).map(({ name }) => name)).toEqual(['Member', 'Team'])
     })
 
     it('is no order', () => {

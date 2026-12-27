@@ -2163,6 +2163,7 @@ server on different deploys see which side is behind.
 | `Query.orderFor(query, input)` | Resolve fixed ordering terms ending on `id` |
 | `Query.placement(query, input, options)` | Check if a query orders identically on the client |
 | `Query.dependencies` / `unsupported` / `show` | Inspect read fields, missing ops, and readable text |
+| `Query.reached` | The other Entities whose rows the query reads, by its paths and exists |
 | `Expr.eq` / `isNull` / `isNotNull` / `in` | Equality, null checks, and list membership predicates |
 | `Expr.lt` / `lte` / `gt` / `gte` | Ordering comparisons (`binary` or `asciiFold` for text) |
 | `Expr.contains` / `Text.startsWith` | Case-insensitive substring and collation-aware prefix match |

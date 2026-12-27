@@ -16,7 +16,6 @@ import { Array as Arr, Effect, Match, Option } from 'effect'
 import { askedMembers, Query, type AnyQuery } from 'foldkit-entity'
 import { RemoteServerError, type Discloses, type MemberRef } from 'foldkit-remote-server'
 import type { AnyEntityBinding, RelationBinding, Visible } from './binding.js'
-import { reachedEntities } from './compile.js'
 import { storedMembers } from './members.js'
 import { columnsIn } from './orderAsks.js'
 import { checkVisible, visibleFor } from './visible.js'
@@ -82,6 +81,48 @@ export const answeredThrough = (
     ]),
   )
 
+/**
+ * The Entities whose rows each member of `binding` tells of, by member
+ * (`EntitySource.tellsOf`): none for a column of the row, a ref's target, and for a member
+ * answered from other rows theirs and those of each table it finds or orders them by. Left
+ * out, so that nobody takes it for known: a member under one of `policies`, which is asked
+ * who reads, and one that reads a table this binding was not told the Entities of.
+ */
+export const entitiesTold = (
+  binding: AnyEntityBinding,
+  policies: ReadonlyArray<string>,
+): ReadonlyMap<string, ReadonlyArray<string>> => {
+  const boundTo = (
+    table: AnyEntityBinding['table'],
+    target: AnyEntityBinding,
+  ): Option.Option<ReadonlyArray<string>> =>
+    binding.boundTo === undefined
+      ? Option.liftPredicate([target.name], () => table === target.table)
+      : Option.some(binding.boundTo(table).map(({ name }) => name))
+  return new Map<string, ReadonlyArray<string>>([
+    ...storedMembers(binding).map(({ name }) => [name, []] as const),
+    ...Object.entries(binding.relations).flatMap(([member, relation]) =>
+      relation.kind === 'one' ? [[member, [relation.entity.name]] as const] : [],
+    ),
+    ...followed(binding).flatMap(({ member, relation, columns }) => {
+      const asked = binding.computed[member]?.relation ?? member
+      if (policies.includes(asked)) return []
+      const read = [...columns, ...(relation.orderBy ?? []).flatMap(({ key }) => columnsIn(key))]
+      return Option.match(
+        Option.all(
+          Arr.dedupe(read.map(getColumnTable))
+            .filter(table => table !== binding.table)
+            .map(table => boundTo(table, relation.entity)),
+        ),
+        {
+          onNone: () => [],
+          onSome: names => [[member, Arr.dedupe([relation.entity.name, ...names.flat()])] as const],
+        },
+      )
+    }),
+  ])
+}
+
 /** The members of `binding` stored in `column`. */
 const membersOf = (binding: AnyEntityBinding, column: AnyColumn): ReadonlyArray<string> =>
   storedMembers(binding)
@@ -128,7 +169,7 @@ export const reachedRules = (
     )
   const reached = askedMembers(body.where, body.orderBy).filter(each => each.reached)
   const rules = new Map(
-    reachedEntities(body).map(owner => [
+    Query.reached(body).map(owner => [
       owner.token,
       Option.match(
         Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(owner)),

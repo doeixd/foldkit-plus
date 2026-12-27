@@ -261,7 +261,12 @@ describe.each(rules)('a relation ordered by a member %s hides from who reads it'
 
   it('is not kept for everyone', () => {
     const cache = { maxAge: Duration.minutes(1) }
-    const { source } = makers({ cache })
+    // It says its list tells of no other row, so what orders it is all that makes it private.
+    const tellsOf = new Map([
+      ['name', []],
+      ['parts', []],
+    ])
+    const { source } = makers({ cache, tellsOf })
     const kept = (fields: ReadonlyArray<string>, of: Partial<EntitySource<string>>) =>
       readPolicy(RemoteServer.make({ entities: [source, parts({ cache, ...of })] }), {
         version: REMOTE_PROTOCOL_VERSION,

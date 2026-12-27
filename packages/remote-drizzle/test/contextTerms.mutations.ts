@@ -26,7 +26,7 @@ export default [
   edit(
     'a run outside a server reads a visitor',
     server,
-    "if (viewer === undefined && Query.dependencies(body).operations.includes('viewer')) {",
+    'if (viewer === undefined && readsViewer(body)) {',
     'if (false) {',
   ),
   edit(

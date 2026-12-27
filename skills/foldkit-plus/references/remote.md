@@ -272,9 +272,14 @@ A transport failure becomes the call's Remote error, not a defect.
   `Entity.annotate(EdgeCache.of({ maxAge: '60 seconds' }))`, a Query
   `Query.make(name, { Input, Result, cache: { maxAge } })` (or `Query.define`'s
   options). A read or query is public only when no Source on its way (its
-  Entity's, each relation's, a query's own and its `select`'s) has
+  Entity's, each relation's, that of the rows a ref, a list or a count tells
+  of, a query's own and its `select`'s) has
   `authorize`, `filter`, `visible` (guards, Drizzle `visible`, `memory`'s
-  `readable`) or a `perViewer` member, and each declares a freshness. It is
+  `readable`) or a `perViewer` member, and each declares a freshness. What a
+  Source does not say is not kept: name what a `Derived.make` member reads in
+  `through`, and what a bodiless `Query.make` reads in
+  `RemoteServer.query(q, run, { tellsOf: [] })`. A body reading `Expr.viewer` is
+  never kept. A public read is
   answered as `visitor` (refused if the server's `viewer` names a row for
   it), without `principal`, kept by its body's SHA-256 for the shortest
   `maxAge`, `cache-control: public, max-age=…`. A write answered there purges

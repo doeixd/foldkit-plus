@@ -307,24 +307,6 @@ export const supported: ReadonlyArray<Operation> = [
 export const bodyOperations: ReadonlyArray<Operation> = [...supported, 'path', 'exists']
 
 /**
- * Every Entity a body's paths and exists reach, once each: the tables whose
- * `visible` a request resolves for its reader before compiling (`visibleOf`).
- */
-export const reachedEntities = (body: AnyQuery): ReadonlyArray<EntityIdentity<string>> => {
-  const owners = new Map<symbol, EntityIdentity<string>>()
-  for (const reached of Query.dependencies(body).reaches) {
-    const through = reached.via.map(relation => relation.target().identity)
-    const met = Match.valueTags(reached, {
-      ViewerPath: ({ viewer }) => [viewer.identity, ...through],
-      Path: () => through,
-      Exists: ({ relation }) => [...through, relation.owner],
-    })
-    for (const owner of met) owners.set(owner.token, owner)
-  }
-  return [...owners.values()]
-}
-
-/**
  * Every member a body reads as a value, of the rows it lists and of those its
  * exists ask of: a link among them is read as its reader may see it, so a
  * request resolves the `visible` of the table it points into (`linkVisible`).

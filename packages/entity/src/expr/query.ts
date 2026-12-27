@@ -9,7 +9,7 @@
  */
 import { Match, Option, Pipeable } from 'effect'
 import { nodeOf } from '@doeixd/metakit/build'
-import type { AnyEntity } from '../index.js'
+import type { AnyEntity, EntityIdentity } from '../index.js'
 import { asMade, enroll, isMade } from '../made.js'
 import type { Refinement } from '../refine.js'
 import { own } from '../record.js'
@@ -343,6 +343,24 @@ export const dependencies = (self: AnyQuery): QueryDependencies => {
     predicate: dependenciesOf(...where).fields,
     order: dependenciesOf(...orderBy).fields,
   }
+}
+
+/**
+ * Every Entity whose rows the body reads besides those it lists, once each: what its paths
+ * and exists reach, and the viewer's own. Who may read them decides the answer too.
+ */
+export const reached = (self: AnyQuery): ReadonlyArray<EntityIdentity<string>> => {
+  const owners = new Map<symbol, EntityIdentity<string>>()
+  for (const reach of dependencies(self).reaches) {
+    const through = reach.via.map(relation => relation.target().identity)
+    const met = Match.valueTags(reach, {
+      ViewerPath: ({ viewer }) => [viewer.identity, ...through],
+      Path: () => through,
+      Exists: ({ relation }) => [...through, relation.owner],
+    })
+    for (const owner of met) owners.set(owner.token, owner)
+  }
+  return [...owners.values()]
 }
 
 /**
