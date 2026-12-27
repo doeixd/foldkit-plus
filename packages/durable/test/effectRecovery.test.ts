@@ -11,14 +11,16 @@ import { document, effectKey, journalOptions, operation } from './fixtures/recov
 
 const worker = fileURLToPath(new URL('./fixtures/effectRecoveryWorker.ts', import.meta.url))
 
+// A child is a fresh Node that loads tsx, Effect and the journal's source: about 2 s of module
+// loading on an idle machine and many times that on a full one. The limit only ends a hung child.
+const childLimit = 60_000
+
 const runWorker = (journal: string, provider: string, phase: string, policy: string) =>
   new Promise<{ code: number | string; output: string; stderr: string }>((resolve, reject) => {
     execFile(
       process.execPath,
       ['--import', 'tsx', worker, journal, provider, phase, policy],
-      {
-        timeout: 15_000,
-      },
+      { timeout: childLimit },
       (error, stdout, stderr) => {
         if (error?.killed || error?.signal) return reject(error)
         resolve({ code: error?.code ?? 0, output: stdout, stderr })
@@ -88,7 +90,8 @@ describe('effect recovery after process termination', () => {
     },
   ])(
     '$phase with $policy provider',
-    { timeout: 45_000 },
+    // Three children in turn, so that a hung one is reported by its own limit first.
+    { timeout: 3 * childLimit + 20_000 },
     async ({ phase, policy, status, before, attempts, deliveries }) => {
       const directory = await mkdtemp(join(tmpdir(), 'foldkit-effect-recovery-'))
       const file = join(directory, 'journal.sqlite')
