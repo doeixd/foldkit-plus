@@ -3844,8 +3844,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               onSome: ({ body }) => Query.dependencies(body).predicate.map(field => field.key),
             }),
             ...judged.flatMap(held => [...held.before, ...held.after]),
-            ...Write.boundReads(change),
-            // Every field, since its stored Schema judges the whole row the write leaves.
+            // Every field, since its stored Schema judges the whole row the write leaves. What
+            // an amount or an assignment is worked out from is among them.
             ...Object.keys(of.stored),
           ]),
         ])

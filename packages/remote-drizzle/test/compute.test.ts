@@ -84,11 +84,7 @@ const part = () =>
     }),
   )
 const Part = part()
-/**
- * The same with the computed value second, beside a stored field. Its own
- * Entity: an invariant reading `name` would make every miss of `Part` read it,
- * hiding whether a miss reads what its computation reads.
- */
+/** The same with the computed value second, beside a stored field. */
 const Ordered = part().pipe(
   Entity.invariant('afterName', ({ after }) => Expr.lte(after.name, after.label), {
     message: 'Labels sort after the name',
@@ -168,8 +164,8 @@ const labelled = (label: Schema.Codec<string, string>) =>
   )
 type Labelled = ReturnType<typeof labelled>
 /**
- * It bound from its table alone, its `name` left out of `fields`: no
- * stored Schema judges `name`, so only the computation makes a writer read it.
+ * It bound from its table alone, its `name` left out of `fields`: the binding was
+ * given no Schema for it, and the writer reads it by the Entity's own.
  */
 const unnamed = ({ fields: { id, label, score, revision } }: Labelled) => ({
   fields: { id: id.schema, label: label.schema, score: score.schema, revision: revision.schema },

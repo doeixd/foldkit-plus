@@ -43,13 +43,6 @@ export default [
     drizzleTests,
   ),
   edit(
-    'a miss is read without what it computes from',
-    writerFile,
-    '...Write.boundReads(change),',
-    '',
-    drizzleTests,
-  ),
-  edit(
     'a rule judged in memory is judged without what the write computes from',
     writerFile,
     'const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]',
