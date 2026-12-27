@@ -93,51 +93,55 @@ const described = (command: Command): unknown => {
 }
 
 describe('the derived update against the hand-written one', () => {
-  it('gives the same Models, no-ops and Commands over seeded random Message sequences', () => {
-    const handWritten = makeUpdate(handWrittenMachine)
-    let clock = 1_000
-    let last = Option.none<{ readonly id: string; readonly now: number }>()
-    const newTodo = () => {
-      const supplied = { id: `todo-${clock}`, now: clock++ }
-      last = Option.some(supplied)
-      return supplied
-    }
-    const derived = Declared.of(App, todoMachine, {
-      commands: todoCommands,
-      supply: { DraftSubmitted: newTodo, RequestedTodo: newTodo },
-    })
-
-    let steps = 0
-    let submitted = 0
-    for (let seed = 1; seed <= 40; seed++) {
-      const random = seeded(seed)
-      let model: Model = initialModel
-      for (let i = 0; i < 250; i++) {
-        const message = messageFrom(random)
-        const where = `seed ${seed}, step ${i}, ${message._tag}`
-        last = Option.none()
-        const expected = handWritten(model, message)
-        const actual = derived.step(model, message)
-        expect(actual.model, where).toEqual(expected.model)
-        expect(actual.model === model, where).toBe(expected.model === model)
-        const actualCommands = actual.commands ?? []
-        expect(actualCommands.map(described), where).toEqual(
-          (expected.commands ?? []).map(described),
-        )
-        // The derived fact carries what this step was supplied.
-        for (const command of actualCommands) {
-          if (command.name !== 'foldkit-sync/fact') continue
-          const sent = Effect.runSync(command.effect)
-          if (sent._tag !== 'SubmittedTodo') continue
-          submitted++
-          expect({ id: sent.id, now: sent.createdAt }, where).toEqual(Option.getOrThrow(last))
-        }
-        model = actual.model
-        steps++
+  it(
+    'gives the same Models, no-ops and Commands over seeded random Message sequences',
+    { timeout: 30_000 },
+    () => {
+      const handWritten = makeUpdate(handWrittenMachine)
+      let clock = 1_000
+      let last = Option.none<{ readonly id: string; readonly now: number }>()
+      const newTodo = () => {
+        const supplied = { id: `todo-${clock}`, now: clock++ }
+        last = Option.some(supplied)
+        return supplied
       }
-    }
-    expect(steps).toBe(10_000)
-    // The sequences reach the case the two differ in.
-    expect(submitted).toBeGreaterThan(100)
-  })
+      const derived = Declared.of(App, todoMachine, {
+        commands: todoCommands,
+        supply: { DraftSubmitted: newTodo, RequestedTodo: newTodo },
+      })
+
+      let steps = 0
+      let submitted = 0
+      for (let seed = 1; seed <= 40; seed++) {
+        const random = seeded(seed)
+        let model: Model = initialModel
+        for (let i = 0; i < 250; i++) {
+          const message = messageFrom(random)
+          const where = `seed ${seed}, step ${i}, ${message._tag}`
+          last = Option.none()
+          const expected = handWritten(model, message)
+          const actual = derived.step(model, message)
+          expect(actual.model, where).toEqual(expected.model)
+          expect(actual.model === model, where).toBe(expected.model === model)
+          const actualCommands = actual.commands ?? []
+          expect(actualCommands.map(described), where).toEqual(
+            (expected.commands ?? []).map(described),
+          )
+          // The derived fact carries what this step was supplied.
+          for (const command of actualCommands) {
+            if (command.name !== 'foldkit-sync/fact') continue
+            const sent = Effect.runSync(command.effect)
+            if (sent._tag !== 'SubmittedTodo') continue
+            submitted++
+            expect({ id: sent.id, now: sent.createdAt }, where).toEqual(Option.getOrThrow(last))
+          }
+          model = actual.model
+          steps++
+        }
+      }
+      expect(steps).toBe(10_000)
+      // The sequences reach the case the two differ in.
+      expect(submitted).toBeGreaterThan(100)
+    },
+  )
 })

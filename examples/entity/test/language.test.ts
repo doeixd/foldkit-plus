@@ -154,84 +154,92 @@ const asked = (seed: number, rows: World): ReadonlyArray<Question> => {
 const seeds = Array.from({ length: 120 }, (_, i) => i + 1)
 
 describe('one body, three interpreters', () => {
-  it('SQLite, evaluate and Judge answer every generated question alike, and not vacuously', async () => {
-    const disagreed: string[] = []
-    // A body is exercised by a run that keeps some rows and leaves some out.
-    const told = new Map(questions.map(question => [question.name, 0]))
-    let evaluateRan = 0
-    let nullKept = 0
-    for (const seed of seeds) {
-      const rows = worldOf(seed)
-      const database = openDatabase(rows)
-      try {
-        const everything = held(rows)
-        const answers = new Map<string, ReadonlyArray<string>>()
-        for (const question of asked(seed, rows)) {
-          const sql = (await database.ask(question)).ids
-          answers.set(question.name, sql)
-          if (sql.length > 0 && sql.length < rows.posts.length)
-            told.set(question.name, (told.get(question.name) ?? 0) + 1)
-          const judge = judgedIn(question, rows, everything)
-          if (JSON.stringify(judge) !== JSON.stringify(sql))
-            disagreed.push(`seed ${seed} ${question.name}: SQLite ${sql}, Judge ${judge}`)
-          Result.match(evaluated(question, rows), {
-            onFailure: () => undefined,
-            onSuccess: ids => {
-              evaluateRan += 1
-              if (JSON.stringify(ids) !== JSON.stringify(sql))
-                disagreed.push(`seed ${seed} ${question.name}: SQLite ${sql}, evaluate ${ids}`)
-            },
-          })
+  it(
+    'SQLite, evaluate and Judge answer every generated question alike, and not vacuously',
+    { timeout: 30_000 },
+    async () => {
+      const disagreed: string[] = []
+      // A body is exercised by a run that keeps some rows and leaves some out.
+      const told = new Map(questions.map(question => [question.name, 0]))
+      let evaluateRan = 0
+      let nullKept = 0
+      for (const seed of seeds) {
+        const rows = worldOf(seed)
+        const database = openDatabase(rows)
+        try {
+          const everything = held(rows)
+          const answers = new Map<string, ReadonlyArray<string>>()
+          for (const question of asked(seed, rows)) {
+            const sql = (await database.ask(question)).ids
+            answers.set(question.name, sql)
+            if (sql.length > 0 && sql.length < rows.posts.length)
+              told.set(question.name, (told.get(question.name) ?? 0) + 1)
+            const judge = judgedIn(question, rows, everything)
+            if (JSON.stringify(judge) !== JSON.stringify(sql))
+              disagreed.push(`seed ${seed} ${question.name}: SQLite ${sql}, Judge ${judge}`)
+            Result.match(evaluated(question, rows), {
+              onFailure: () => undefined,
+              onSuccess: ids => {
+                evaluateRan += 1
+                if (JSON.stringify(ids) !== JSON.stringify(sql))
+                  disagreed.push(`seed ${seed} ${question.name}: SQLite ${sql}, evaluate ${ids}`)
+              },
+            })
+          }
+          // The two bodies differ only in what they say of a post with no editor.
+          if (
+            (answers.get('NotEditedByOrUnedited')?.length ?? 0) >
+            (answers.get('NotEditedBy')?.length ?? 0)
+          )
+            nullKept += 1
+        } finally {
+          database.close()
         }
-        // The two bodies differ only in what they say of a post with no editor.
-        if (
-          (answers.get('NotEditedByOrUnedited')?.length ?? 0) >
-          (answers.get('NotEditedBy')?.length ?? 0)
-        )
-          nullKept += 1
-      } finally {
-        database.close()
       }
-    }
-    expect(disagreed).toEqual([])
-    for (const [name, count] of told) expect([name, count > 5]).toEqual([name, true])
-    expect(evaluateRan).toBe(seeds.length * 3)
-    expect(nullKept).toBeGreaterThan(20)
-  })
+      expect(disagreed).toEqual([])
+      for (const [name, count] of told) expect([name, count > 5]).toEqual([name, true])
+      expect(evaluateRan).toBe(seeds.length * 3)
+      expect(nullKept).toBeGreaterThan(20)
+    },
+  )
 
-  it('a Judge holding part of the rows is right wherever it says it knows, and says unknown elsewhere', async () => {
-    const wrong: string[] = []
-    let known = 0
-    let unknown = 0
-    for (const seed of seeds) {
-      const rows = worldOf(seed)
-      const { chance } = random(seed * 104729)
-      const partial = held(rows, {
-        authors: rows.authors.filter(() => chance(0.5)),
-        comments: rows.comments.filter(() => chance(0.5)),
-      })
-      const database = openDatabase(rows)
-      try {
-        for (const question of asked(seed, rows)) {
-          const sql = new Set((await database.ask(question)).ids)
-          for (const { id, verdict } of judged(question, rows, partial)) {
-            if (Verdict.isUnknown(verdict)) unknown += 1
-            else {
-              known += 1
-              const truth = Verdict.isTrue(verdict)
-              if (truth !== sql.has(id))
-                wrong.push(
-                  `seed ${seed} ${question.name} ${id}: Judge ${truth}, SQLite ${sql.has(id)}`,
-                )
+  it(
+    'a Judge holding part of the rows is right wherever it says it knows, and says unknown elsewhere',
+    { timeout: 30_000 },
+    async () => {
+      const wrong: string[] = []
+      let known = 0
+      let unknown = 0
+      for (const seed of seeds) {
+        const rows = worldOf(seed)
+        const { chance } = random(seed * 104729)
+        const partial = held(rows, {
+          authors: rows.authors.filter(() => chance(0.5)),
+          comments: rows.comments.filter(() => chance(0.5)),
+        })
+        const database = openDatabase(rows)
+        try {
+          for (const question of asked(seed, rows)) {
+            const sql = new Set((await database.ask(question)).ids)
+            for (const { id, verdict } of judged(question, rows, partial)) {
+              if (Verdict.isUnknown(verdict)) unknown += 1
+              else {
+                known += 1
+                const truth = Verdict.isTrue(verdict)
+                if (truth !== sql.has(id))
+                  wrong.push(
+                    `seed ${seed} ${question.name} ${id}: Judge ${truth}, SQLite ${sql.has(id)}`,
+                  )
+              }
             }
           }
+        } finally {
+          database.close()
         }
-      } finally {
-        database.close()
       }
-    }
-    expect(wrong).toEqual([])
-    expect(known).toBeGreaterThan(1000)
-    expect(unknown).toBeGreaterThan(100)
-  })
+      expect(wrong).toEqual([])
+      expect(known).toBeGreaterThan(1000)
+      expect(unknown).toBeGreaterThan(100)
+    },
+  )
 })

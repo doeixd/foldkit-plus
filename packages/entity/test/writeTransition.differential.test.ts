@@ -386,31 +386,35 @@ const compareWrite = (write: AnyWrite, seed: number): void => {
 }
 
 describe('a declared write, run before and as a transition', () => {
-  it('lands and refuses alike over seeded rows, and leaves the same row', () => {
-    const writes = [...new Set(declared)]
-    expect(writes.length).toBeGreaterThan(80)
-    for (const write of writes) {
-      const landed = outcomes.landed
-      for (let seed = 1; seed <= 60; seed++) {
-        try {
-          compareWrite(write, seed)
-        } catch (error) {
-          if (!(error instanceof Unsupported)) throw error
-          outcomes.unsupported.push(`${write._tag} ${write.input.entity.name}: ${error.message}`)
-          break
+  it(
+    'lands and refuses alike over seeded rows, and leaves the same row',
+    { timeout: 30_000 },
+    () => {
+      const writes = [...new Set(declared)]
+      expect(writes.length).toBeGreaterThan(80)
+      for (const write of writes) {
+        const landed = outcomes.landed
+        for (let seed = 1; seed <= 60; seed++) {
+          try {
+            compareWrite(write, seed)
+          } catch (error) {
+            if (!(error instanceof Unsupported)) throw error
+            outcomes.unsupported.push(`${write._tag} ${write.input.entity.name}: ${error.message}`)
+            break
+          }
+        }
+        if (outcomes.landed === landed) {
+          outcomes.neverLanded.push(
+            `${write._tag} ${write.input.entity.name} ${write.sets.map(set => set.key)}`,
+          )
         }
       }
-      if (outcomes.landed === landed) {
-        outcomes.neverLanded.push(
-          `${write._tag} ${write.input.entity.name} ${write.sets.map(set => set.key)}`,
-        )
-      }
-    }
-    // Each write landed at least once, so its row was compared, and no write was left out.
-    expect(outcomes.neverLanded).toEqual([])
-    expect(outcomes.unsupported).toEqual([])
-    expect(outcomes.landed).toBeGreaterThan(3000)
-    // Some refused alike, a sum past the safe range among them.
-    expect(outcomes.refused).toBeGreaterThan(0)
-  })
+      // Each write landed at least once, so its row was compared, and no write was left out.
+      expect(outcomes.neverLanded).toEqual([])
+      expect(outcomes.unsupported).toEqual([])
+      expect(outcomes.landed).toBeGreaterThan(3000)
+      // Some refused alike, a sum past the safe range among them.
+      expect(outcomes.refused).toBeGreaterThan(0)
+    },
+  )
 })

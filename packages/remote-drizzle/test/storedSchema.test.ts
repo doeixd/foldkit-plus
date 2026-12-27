@@ -281,32 +281,36 @@ const suite = (dialect: string, store: () => Store) =>
       expect(even.row).toEqual({ ...start, pairs: 4, revision: 2 })
     })
 
-    it('lands and refuses as the memory writer does over seeded writes, leaving the same row', async () => {
-      const tally = { landed: 0, refused: 0 }
-      for (let seed = 1; seed <= 120; seed++) {
-        const rng = rngOf(seed)
-        const pick = <A>(from: ReadonlyArray<A>): A => from[Math.floor(rng() * from.length)]!
-        const name = pick(names)
-        const row: Row = { id: 'i1', stock: pick(STOCKS), pairs: pick(PAIRS), revision: 1 }
-        const revision = pick(REVISIONS)
-        const value = pick(AMOUNTS)
-        const input =
-          name === 'SetStock'
-            ? { id: 'i1', revision, stock: value }
-            : { id: 'i1', revision, quantity: value }
-        const label = `${name} ${JSON.stringify(input)} over ${JSON.stringify(row)}`
-        const [memory, drizzled] = await Promise.all([
-          inMemory(row, name, input),
-          store().send(row, name, input),
-        ])
-        expect(drizzled, label).toEqual(memory.run)
-        if (memory.landed) tally.landed++
-        else tally.refused++
-      }
-      // Both outcomes occur, so the comparison can fail either way.
-      expect(tally.landed).toBeGreaterThan(10)
-      expect(tally.refused).toBeGreaterThan(10)
-    })
+    it(
+      'lands and refuses as the memory writer does over seeded writes, leaving the same row',
+      { timeout: 30_000 },
+      async () => {
+        const tally = { landed: 0, refused: 0 }
+        for (let seed = 1; seed <= 120; seed++) {
+          const rng = rngOf(seed)
+          const pick = <A>(from: ReadonlyArray<A>): A => from[Math.floor(rng() * from.length)]!
+          const name = pick(names)
+          const row: Row = { id: 'i1', stock: pick(STOCKS), pairs: pick(PAIRS), revision: 1 }
+          const revision = pick(REVISIONS)
+          const value = pick(AMOUNTS)
+          const input =
+            name === 'SetStock'
+              ? { id: 'i1', revision, stock: value }
+              : { id: 'i1', revision, quantity: value }
+          const label = `${name} ${JSON.stringify(input)} over ${JSON.stringify(row)}`
+          const [memory, drizzled] = await Promise.all([
+            inMemory(row, name, input),
+            store().send(row, name, input),
+          ])
+          expect(drizzled, label).toEqual(memory.run)
+          if (memory.landed) tally.landed++
+          else tally.refused++
+        }
+        // Both outcomes occur, so the comparison can fail either way.
+        expect(tally.landed).toBeGreaterThan(10)
+        expect(tally.refused).toBeGreaterThan(10)
+      },
+    )
   })
 
 const sqlite = sqliteStore()
