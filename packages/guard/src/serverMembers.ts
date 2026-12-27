@@ -5,7 +5,7 @@
  * applies them. A subpath, so the shared declaration the browser imports never
  * brings the server along.
  */
-import { Effect, Equal, Match, Option, Schema, SchemaAST, identity } from 'effect'
+import { Effect, Match, Option, Schema, SchemaAST, identity } from 'effect'
 import {
   Entity,
   Expr,
@@ -83,9 +83,6 @@ const noMembers = (record: EntityRecord) => record
 
 /** A row nothing was read of: every rule that reads a row refuses it. */
 const nothingRead = StoredRow.read({}, [])
-
-/** Two stored values: equal by value, so a database handing an object back with its keys reordered (Postgres jsonb) has not changed it. */
-const sameStored = (left: unknown, right: unknown): boolean => Equal.equals(left, right)
 
 /** The members of `fields` that have a Read rule, once each. */
 const hiddenOf = (
@@ -643,7 +640,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
   ]
   /** Whether the row read is not at the revision the input expects. */
   const moved = (expect: Expect, before: StoredRow) =>
-    Option.exists(expect, ({ field, revision }) => !sameStored(before.get(field), revision))
+    Option.exists(expect, ({ field, revision }) => !StoredRow.same(before.get(field), revision))
   /** The write held to the row its rules were decided over, where there is a revision. */
   const pin = (expect: Expect, before: StoredRow): Expect =>
     revision === undefined

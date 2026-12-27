@@ -1511,7 +1511,8 @@ nothing: without a guard there is no rule.
 lost is sent again with the same revision, and the guard misses. The writer
 then reads the row: one revision past the expected one and holding exactly
 these values means this write landed, and the row answers; anything else is a
-conflict. A field the write stamps from its clock (`Entity.sets` with
+conflict. A record is compared by value, so one that Postgres `jsonb` hands back
+with its keys in another order is the one you wrote. A field the write stamps from its clock (`Entity.sets` with
 `Expr.now`) is left out of that comparison, since each attempt stamps it anew.
 A guarded delete that finds no row succeeds. (Two clients writing identical
 values from one revision are not told apart, which leaves the row as both

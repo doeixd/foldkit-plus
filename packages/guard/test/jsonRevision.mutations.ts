@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/serverMembers.ts',
-        find: 'Equal.equals(left, right)',
-        replace: 'JSON.stringify(left) === JSON.stringify(right)',
+        find: 'StoredRow.same(before.get(field), revision)',
+        replace: '(JSON.stringify(before.get(field)) === JSON.stringify(revision))',
       },
     ],
     tests,
@@ -22,7 +22,7 @@ export default [
     edits: [
       {
         file: '../src/serverMembers.ts',
-        find: 'Equal.equals(left, right)',
+        find: 'StoredRow.same(before.get(field), revision)',
         replace: 'true',
       },
     ],

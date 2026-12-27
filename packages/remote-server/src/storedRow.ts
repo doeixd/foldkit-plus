@@ -1,3 +1,22 @@
+import { Equal } from 'effect'
+
+type Values = Readonly<Record<string, unknown>>
+
+const isRecord = (value: object): value is Values => {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/** `value` without the keys its records hold as `undefined`, which no store keeps. */
+const kept = (value: unknown): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  if (Array.isArray(value)) return value.map(kept)
+  if (!isRecord(value)) return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, held]) => (held === undefined ? [] : [[key, kept(held)]])),
+  )
+}
+
 /**
  * A row as its store holds it, apart from what a reader is shown of it. An
  * access rule is judged over this and nothing else: what a reader is shown is
@@ -8,8 +27,6 @@
  * type checker and when it runs; and one that ends up in an answer, a log or
  * an error is printed and sent as nothing.
  */
-type Values = Readonly<Record<string, unknown>>
-
 export class StoredRow {
   readonly #values: ReadonlyMap<string, unknown>
   readonly #unsure: ReadonlySet<string>
@@ -61,6 +78,18 @@ export class StoredRow {
       ),
       unsure,
     )
+  }
+
+  /**
+   * Whether a store that was given `left` and hands back `right` holds what it
+   * was given: how a writer asks if a row is at the revision expected, or holds
+   * already what a write sets. By value, not by the text either is written as: a
+   * database gives a record's keys back in an order of its own (Postgres
+   * `jsonb`), and leaves out one that was `undefined`. A list in another order is
+   * another list.
+   */
+  static same(left: unknown, right: unknown): boolean {
+    return Equal.equals(kept(left), kept(right))
   }
 
   /** `values` and no more, each of them known: what a create proposes, or a row given whole. */

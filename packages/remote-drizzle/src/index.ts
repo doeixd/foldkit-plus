@@ -1284,10 +1284,6 @@ export const query = <P = unknown, Input = unknown>(
   return declared
 }
 
-/** Two values as a store holds them, which are JSON: equal when they encode the same. */
-const sameStored = (left: unknown, right: unknown): boolean =>
-  JSON.stringify(left) === JSON.stringify(right)
-
 /**
  * Where a declared `Write` lands in this table, for `RemoteServer.write`: one
  * `update ... returning` of the row by id, setting each field's column to its
@@ -2075,7 +2071,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return refused(inexact.name, 'names an id its number column would not hold as given')
     const asked = { ...values, ...ids }
     const read = throughout(asked)
-    const torn = Object.entries(asked).find(([name, value]) => !sameStored(read[name], value))
+    const torn = Object.entries(asked).find(([name, value]) => !StoredRow.same(read[name], value))
     return torn === undefined
       ? Effect.void
       : refused(torn[0], 'is stored in the column of another member the write gives another value')
@@ -3069,10 +3065,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     links: Readonly<Record<string, Option.Option<EntityRef>>>,
   ): boolean =>
     Object.entries(values).every(
-      ([key, value]) => of.clocked.has(key) || sameStored(row[key], value),
+      ([key, value]) => of.clocked.has(key) || StoredRow.same(row[key], value),
     ) &&
     Object.entries(links).every(([key, link]) =>
-      sameStored(
+      StoredRow.same(
         row[key],
         Option.match(link, { onNone: () => null, onSome: ref => Entity.refKey(ref) }),
       ),
@@ -3778,7 +3774,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const now = Option.some(
           Object.fromEntries(Object.entries(row).filter(([key]) => answers.has(key))),
         )
-        if (Option.isSome(expect) && !sameStored(row[expect.value.field], expect.value.revision)) {
+        if (
+          Option.isSome(expect) &&
+          !StoredRow.same(row[expect.value.field], expect.value.revision)
+        ) {
           // One revision past the expected one and holding these values, this
           // write landed already and its answer was lost: a retry answers the
           // row rather than conflicting with itself. A ledger consulted for it
@@ -4046,7 +4045,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
           if (found.length > 0) return yield* wouldRefuse(would, reason)
         }
-        if (Option.isSome(expect) && !sameStored(row['revision'], expect.value.revision))
+        if (Option.isSome(expect) && !StoredRow.same(row['revision'], expect.value.revision))
           return DeleteOutcome.Moved()
         // Named by the relation alone: which rows point here is not the asker's to read.
         for (const { edge, exists } of restricted) {

@@ -77,8 +77,8 @@ export default [
   ),
   edit(
     'an update ignores the revision it expects',
-    'if (Option.isSome(expect) && !sameStored(row[expect.value.field], expect.value.revision)) {',
-    'if (false) {',
+    '!StoredRow.same(row[expect.value.field], expect.value.revision)\n        ) {',
+    'false\n        ) {',
   ),
   edit('a delete ignores the revision it expects', 'return DeleteOutcome.Moved()', '{}'),
   edit('an update ignores its when', 'if (!(yield* holds(row, when))) {', 'if (false) {'),

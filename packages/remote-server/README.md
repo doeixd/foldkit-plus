@@ -150,7 +150,10 @@ const JudgedProjectSource = RemoteServer.entity<Principal>(Project, {
 - Name in its third argument each link you show as `null` where the linked rows
   may be hidden from the reader, whether or not a link is stored. A refusal then
   does not say which it was.
-- A writer of your own does the same in its `read`.
+- A writer of your own does the same in its `read`. To ask whether a row holds a
+  value the write was given (the revision expected, or what a write sent again
+  sets), it calls `StoredRow.same(held, given)`: a database may hand a record back
+  with its keys in another order, so the two JSON texts can differ.
 
 `GuardServer.validate` and `GuardServer.writer` refuse a Source or a writer
 without `judges` where the server is made.

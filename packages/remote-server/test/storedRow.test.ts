@@ -53,6 +53,39 @@ describe('StoredRow', () => {
     expect([row.unsure('owner'), row.unsure('team')]).toEqual([true, false])
   })
 
+  const spelled: unknown = JSON.parse('{"z":1.0,"a":{"y":1e2,"x":-0},"l":[{"n":1,"m":2}]}')
+  it.each<[string, unknown, unknown, boolean]>([
+    [
+      'a record in another key order',
+      { a: 1, b: { c: 2, d: 3 } },
+      { b: { d: 3, c: 2 }, a: 1 },
+      true,
+    ],
+    [
+      'a number spelled otherwise',
+      spelled,
+      { l: [{ m: 2, n: 1 }], a: { x: 0, y: 100 }, z: 1 },
+      true,
+    ],
+    ['a key left out and one held as undefined', { a: 1, b: undefined }, { a: 1 }, true],
+    ['the same in a list', [{ a: 1, b: undefined }], [{ a: 1 }], true],
+    ['a key left out and one held as null', { a: 1, b: null }, { a: 1 }, false],
+    ['a list in another order', [1, 2], [2, 1], false],
+    ['a longer list', [1, 2], [1, 2, 2], false],
+    ['another number', { a: { b: 1 } }, { a: { b: 2 } }, false],
+    ['a number and its text', 1, '1', false],
+    ['none and null', undefined, null, false],
+    ['a list and a record of its places', ['a'], { 0: 'a' }, false],
+    ['a key named __proto__ and none', JSON.parse('{"__proto__":{"a":1}}'), {}, false],
+    ['the same time', new Date(5), new Date(5), true],
+    ['another time', new Date(5), new Date(6), false],
+    ['another Map', new Map([['a', 1]]), new Map([['a', 2]]), false],
+    ['other bytes', new Uint8Array([1]), new Uint8Array([2]), false],
+    ['two bigints that differ', { a: 1n }, { a: 2n }, false],
+  ])('compares what a store holds with what it was given: %s', (_, left, right, same) => {
+    expect([StoredRow.same(left, right), StoredRow.same(right, left)]).toEqual([same, same])
+  })
+
   it('is sent, copied and printed as nothing', () => {
     const row = StoredRow.of({ secret: 'kept' })
     expect(JSON.stringify({ row })).toBe('{"row":{}}')

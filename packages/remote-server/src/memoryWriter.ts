@@ -59,10 +59,6 @@ const writeOperations: ReadonlyArray<Operation> = supported.filter(
   operation => operation !== 'viewer' && operation !== 'now',
 )
 
-/** Two values as a store holds them, which are JSON: equal when they encode the same. */
-const sameStored = (left: unknown, right: unknown): boolean =>
-  JSON.stringify(left) === JSON.stringify(right)
-
 /** `keys` of `row` it holds as its own: never `Object`'s of the same name. */
 const picked = (
   row: Readonly<Record<string, unknown>>,
@@ -301,7 +297,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     Object.entries(written).every(
       ([key, value]) =>
         (Object.hasOwn(of.sets, key) && of.sets[key]?.value.term === 'now') ||
-        sameStored(row[key], value),
+        StoredRow.same(row[key], value),
     )
 
   const unmet = (id: string) =>
@@ -386,7 +382,10 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // A row a revision on could be another's increment or computation: only the
         // write itself says it landed, since neither repeats without effect.
         const incrementing = Object.keys(increments).length + Object.keys(assignments).length > 0
-        if (Option.isSome(expect) && !sameStored(row[expect.value.field], expect.value.revision)) {
+        if (
+          Option.isSome(expect) &&
+          !StoredRow.same(row[expect.value.field], expect.value.revision)
+        ) {
           // One revision past the expected one and holding these values, this
           // write landed already and its answer was lost: a retry answers the
           // row rather than conflicting with itself.
@@ -473,7 +472,10 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         const found = stored(id)
         if (Option.isNone(found)) return DeleteOutcome.Absent()
         const row = found.value
-        if (Option.isSome(expect) && !sameStored(row[expect.value.field], expect.value.revision))
+        if (
+          Option.isSome(expect) &&
+          !StoredRow.same(row[expect.value.field], expect.value.revision)
+        )
           return DeleteOutcome.Moved()
         if (!(yield* holds(row, when))) return yield* unmet(id)
         store.remove(entity.name, id)

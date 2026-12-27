@@ -1363,7 +1363,8 @@ const ProjectsByOwner = Query.make('ProjectsByOwner', { Input: { ownerId: Schema
 // An insert of a taken id is refused as Refusal.taken (the writer fails with
 // RemoteServer.taken()), alike whatever the row holds; only a writer's ledger
 // answers a retry of it, by operation, with its row; a delete of a row already gone succeeds;
-// a guarded write retried after it landed answers its row (EntityWriter.delete answers a
+// a guarded write retried after it landed answers its row (a writer of your own compares what the row
+// holds by `StoredRow.same(held, given)`, never as JSON text: jsonb reorders keys; its delete answers a
 // DeleteOutcome: Deleted({ cascaded }), Absent or Moved; a writer that removes what a
 // delete takes with it says `cascades: true`, and holds those rows to the `cascading`
 // rules a guard hands it, refusing the whole delete). A binding with `visible` reads the answer back
