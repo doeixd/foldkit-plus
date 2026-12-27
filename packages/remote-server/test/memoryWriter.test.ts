@@ -490,10 +490,45 @@ describe('a memory writer over a relation declared onDelete', () => {
     expect(await send('Shelve', { id: 'b2', shelf: 'f1' })).toMatchObject({ _tag: 'Success' })
     const gone = refused({ _tag: 'Invalid', path: ['shelf'] })
     expect(await send('Shelve', { id: 'b3', shelf: 'f9' })).toMatchObject(gone)
+    expect(await send('Shelve', { id: 'b3', shelf: 'b3' })).toMatchObject(gone)
     expect(await send('Move', { id: 'b1', shelf: 'f9' })).toMatchObject(gone)
     // A taken id is answered as taken, whatever its link points at.
     expect(await send('Shelve', { id: 'b1', shelf: 'f9' })).toMatchObject(
       refused({ _tag: 'Taken' }),
     )
+  })
+
+  it('writes a first row that points at itself, and no other row at one not there', async () => {
+    const FolderFields = Entity.define('Folder', Schema.Struct({ id: Schema.String }))
+    const { Folder } = Entity.relate(
+      { Folder: FolderFields },
+      { Folder: { parent: Relation.one(FolderFields, { onDelete: 'restrict' }) } },
+    )
+    const Add = Mutation.write(
+      'Add',
+      Write.insert(
+        Entity.input(Folder, Schema.Struct({ id: Schema.String, parent: Schema.String }), {
+          parent: Relation.input(Folder.relations.parent),
+        }),
+        { id: 'id' },
+      ),
+    )
+    const backend = RemoteServer.memory({
+      domain: Remote.define({ entities: [Folder], mutations: [Add] }),
+      rows: { Folder: [] },
+      mutations: (store: MemoryStore) => [
+        RemoteServer.write(Add, RemoteServer.memoryWriter(store, Folder)),
+      ],
+    })
+    const handlers = RemoteServer.handlers(backend.server, undefined)
+    const add = (id: string, parent: string) =>
+      Effect.runPromise(
+        handlers
+          .FoldkitRemoteMutate({ requestId: 'r1', mutation: 'Add', input: { id, parent } })
+          .pipe(Effect.result),
+      )
+    expect(await add('a', 'root')).toMatchObject(refused({ _tag: 'Invalid', path: ['parent'] }))
+    expect(await add('root', 'root')).toMatchObject({ _tag: 'Success' })
+    expect(await add('a', 'root')).toMatchObject({ _tag: 'Success' })
   })
 })

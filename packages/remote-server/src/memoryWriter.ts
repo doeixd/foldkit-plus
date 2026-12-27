@@ -107,7 +107,7 @@ const linkIds = (
  * a rule that needs one of those. A write's postcondition (`ensures`) is
  * judged beside the invariants, and refused the same way. A link through a
  * relation declared `onDelete` is written only while the row it points at is
- * in the store, and refused as `Invalid` otherwise.
+ * in the store, or is the row written itself, and refused as `Invalid` otherwise.
  *
  * ```ts
  * RemoteServer.memory({
@@ -176,7 +176,10 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
       Match.orElse(() => []),
     ),
   )
-  /** Refuses the first link of `links` to a row that is not there, named by the relation alone. */
+  /**
+   * Refuses the first link of `links` to a row that is not there, named by the relation alone.
+   * Row `id` itself is there once written, so its link to itself is not refused.
+   */
   const refuseGone = (
     id: string,
     links: Readonly<Record<string, Option.Option<EntityRef>>>,
@@ -186,6 +189,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
       return (
         link !== undefined &&
         Option.isSome(link) &&
+        !(target === entity.name && link.value.id === id) &&
         !store.rows(target).some(row => String(row['id']) === link.value.id)
       )
     })

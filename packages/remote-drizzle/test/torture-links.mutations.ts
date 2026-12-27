@@ -8,6 +8,17 @@ const tests = ['packages/remote-drizzle/test/torture-links.test.ts']
 
 export default [
   {
+    name: 'a new row is not there for its own link',
+    edits: [
+      {
+        file: '../src/index.ts',
+        find: '      if (link.value.id === id && idColumn(target) === idColumn(binding)) return []\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a cascade into its own Entity stops at the first rows',
     edits: [
       {

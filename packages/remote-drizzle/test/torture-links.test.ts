@@ -23,6 +23,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { databaseLayer } from '../src/index.js'
 import {
   Model,
@@ -144,6 +145,12 @@ const small: ReadonlyArray<{
     rows: { ...none, Aa: [row('x0', 'x0'), row('x1', 'x0')] },
     sent: remove('x0'),
   },
+  ...(['restrict', 'cascade', 'setNull'] as const).map(policy => ({
+    title: `a first row that points at itself, ${policy}`,
+    plan: selfLink(policy),
+    rows: none,
+    sent: { does: 'insert', on: 'Aa', row: row('x0', 'x0') } as const,
+  })),
   {
     title: 'two rows that cascade into each other',
     plan: selfLink('cascade'),
@@ -192,7 +199,23 @@ describe.each(stores)('%s', (name, open) => {
     const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1)
     const found: Array<string> = []
     const store = await open()
-    for (let at = 0; at < domains; at++) {
+    const walk = walkUntil(domains, () =>
+      Object.fromEntries(
+        (name === 'D1'
+          ? []
+          : ([
+              ['delete: 1 gone, 0 cleared', 20],
+              ['delete: 2 gone, 0 cleared', 3],
+              ['delete: 3 gone, 0 cleared', 3],
+              ['delete: 1 gone, 1 cleared', 3],
+              ['delete: 1 gone, 2 cleared', 3],
+              ['delete: referenced', 5],
+              ['failed midway: delete of 3', 1],
+            ] as const)
+        ).map(([key, least]) => [key, [counts[key] ?? 0, least]]),
+      ),
+    )
+    for (const at of walk) {
       const plan = drawPlan(draw)
       const step = Model(plan)
       let rows = none
@@ -265,21 +288,9 @@ describe.each(stores)('%s', (name, open) => {
     const file = process.env['SQL_TORTURE_REPORT']
     if (file !== undefined)
       appendFileSync(file, `${JSON.stringify({ file: 'links', name, seed: SEED, counts })}\n`)
-    if (name !== 'D1') {
-      for (const [key, least] of [
-        ['delete: 1 gone, 0 cleared', 20],
-        ['delete: 2 gone, 0 cleared', 3],
-        ['delete: 3 gone, 0 cleared', 3],
-        ['delete: 1 gone, 1 cleared', 3],
-        ['delete: 1 gone, 2 cleared', 3],
-        ['delete: referenced', 5],
-        ['failed midway: delete of 3', 1],
-      ] as const) {
-        expect(counts[key] ?? 0, key).toBeGreaterThanOrEqual(least)
-      }
-    }
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`,
     ).toBe('')
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })

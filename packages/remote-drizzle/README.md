@@ -1373,7 +1373,8 @@ the delete then fails as a database error, not `Referenced`, so declare
 that sets a link through a relation declared `onDelete` writes it only while
 the row it points at is there, in the statement that writes
 (`checksTargets`), and otherwise answers `Invalid` with the relation's key
-as the path. A taken id is still answered as taken.
+as the path. A taken id is still answered as taken. A new row may point at
+itself, as the root of a tree does: it is there once it is written.
 
 **On Postgres, keep the foreign key.** A cascade, a restriction, a clear or
 a link the writer holds alone sees what had committed when its statement

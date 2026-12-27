@@ -45,6 +45,16 @@ export default [
     '[]',
   ),
   edit(
+    'a new row is not there for its own link',
+    '        !(target === entity.name && link.value.id === id) &&\n',
+    '',
+  ),
+  edit(
+    'a link to the id of the row written passes in another Entity',
+    '!(target === entity.name && link.value.id === id)',
+    '!(link.value.id === id)',
+  ),
+  edit(
     'an update writes a link whatever row it points at',
     '        yield* refuseGone(id, links)\n        const row = found.value',
     '        const row = found.value',

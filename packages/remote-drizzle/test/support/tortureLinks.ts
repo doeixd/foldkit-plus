@@ -127,7 +127,7 @@ export const Model = ({ edges, held }: Plan) => {
       .flatMap(edge =>
         rows[edge.from].filter(row => row[edge.link] === id).map(row => ({ edge, row })),
       )
-  /** Whether each link of `row` that declares what a delete does points at a row, itself not yet there. */
+  /** Whether each link of `row` that declares what a delete does points at a row; itself is there once written. */
   const gone = (rows: Rows, on: Name, row: Row, of: ReadonlyArray<Link>) =>
     edges.some(edge => {
       const to = row[edge.link]
@@ -136,6 +136,7 @@ export const Model = ({ edges, held }: Plan) => {
         of.includes(edge.link) &&
         edge.policy !== 'none' &&
         to !== null &&
+        !(edge.to === on && to === row.id) &&
         !there(rows, edge.to, to)
       )
     })
@@ -445,6 +446,7 @@ export const drawRow = (
   const at = (link: Link): string | null => {
     const edge = plan.edges.find(each => each.from === on && each.link === link)
     if (edge === undefined || (edge.optional && next() < 0.15)) return null
+    if (edge.to === on && next() < 0.1) return id
     const known = rows[edge.to].map(row => row.id)
     return known.length > 0 && next() < 0.93 ? pick(known) : edge.optional ? null : pick(ids)
   }

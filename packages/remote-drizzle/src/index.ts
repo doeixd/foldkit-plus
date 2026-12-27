@@ -2015,15 +2015,17 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * For each link a write sets through a relation declared `onDelete`, to a
-   * row: whether that row is there. The statement that writes holds each, so
-   * a link never points at a row that is gone (`EntityWriter.checksTargets`).
+   * other row: whether that row is there. The statement that writes holds each, so
+   * a link never points at a row that is gone (`EntityWriter.checksTargets`). Row
+   * `id` itself is there once written, so its link to itself asks nothing.
    */
-  const targetsOf = (links: Readonly<Record<string, Option.Option<EntityRef>>>) =>
+  const targetsOf = (id: string, links: Readonly<Record<string, Option.Option<EntityRef>>>) =>
     (binding.guards ?? []).flatMap(key => {
       const relation = binding.relations[key]
       const link = Object.hasOwn(links, key) ? links[key] : undefined
       if (relation?.kind !== 'one' || link === undefined || Option.isNone(link)) return []
       const target = relation.entity
+      if (link.value.id === id && idColumn(target) === idColumn(binding)) return []
       const at = eq(idColumn(target), link.value.id)
       return [{ key, target, at, exists: sql`exists (select 1 from ${target.table} where ${at})` }]
     })
@@ -3248,7 +3250,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const judged = judging(of, ensures)
         const change = landing(asked)
         const required = yield* requiredOf(requires)
-        const targets = targetsOf(links)
+        const targets = targetsOf(id, links)
         // SQL cannot state what evaluation refuses of the input alone (a sum of two inputs past the
         // safe range): nothing is written, and the row still answers first, gone or moved or unmet.
         const stated = yield* Effect.result(
@@ -3512,7 +3514,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         if (idKey === undefined) return yield* missing('id column to insert')
         const set = { ...(yield* setOf(values, links)), [idKey]: id }
         const answered = returning(binding, [...Object.keys(values), ...Object.keys(links)])
-        const targets = targetsOf(links)
+        const targets = targetsOf(id, links)
         const statement = (database: unknown) => {
           const into = (database as DrizzleWrites).insert(binding.table)
           return (
