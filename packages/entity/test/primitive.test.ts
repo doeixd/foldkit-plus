@@ -78,6 +78,12 @@ describe('A primitive operator', () => {
     expect(Query.unsupported(body, ['eq'], Operators.memory(joinedLive))).toEqual([])
   })
 
+  it('runs through the table given over one row too', () => {
+    const [held] = where(Expr.eq(joined(fields.code, '!'), 'AB-1!')).where
+    const table = Operators.memory(joinedLive)
+    expect(rows.map(row => truthOver(held!, row, {}, {}, table))).toEqual([true, false, false])
+  })
+
   it('is refused by the class a judge reads as undecided, naming the operator', () => {
     const body = where(Expr.eq(joined(fields.code, '!'), 'x'))
     expect(() => truthOver(body.where[0]!, rows[0]!, {}, {}, Operators.memory())).toThrow(

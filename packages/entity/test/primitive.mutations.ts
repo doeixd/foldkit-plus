@@ -85,6 +85,12 @@ export default [
     '{ row: flatRow(row), next: flatRow(next), input, operators }',
     '{ row: flatRow(row), next: flatRow(next), input, operators: kernelOperators }',
   ),
+  edit(
+    'a change is judged with the kernel whatever the table',
+    evaluate,
+    'next: flatRow(change.after),\n      input: {},\n      operators,',
+    'next: flatRow(change.after),\n      input: {},\n      operators: kernelOperators,',
+  ),
 
   // ---- tables
   edit(

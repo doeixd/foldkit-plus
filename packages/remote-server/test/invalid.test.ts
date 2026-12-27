@@ -290,7 +290,9 @@ describe('An invalid row', () => {
     const closed = refusing(
       RemoteServer.invalid('The shelf is closed', Option.some('shelfOpen'), ['quantity']),
     )
-    expect(await send(closed, [serving()], Move)).toMatchObject({
+    // The link the rule leaves by is shown as well: only the other row is not known to be.
+    const whole = serving({ fields: new Set(Object.keys(OnOpenShelf.members)) })
+    expect(await send(closed, [whole], Move)).toMatchObject({
       failure: { refusal: { rule: null, message: 'The row would be invalid', path: [] } },
     })
   })

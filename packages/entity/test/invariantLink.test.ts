@@ -138,56 +138,64 @@ describe('An invariant over one relations', () => {
 })
 
 describe('an invariant that reads another row', () => {
-  const TeamFields = Entity.define(
-    'Team',
-    Schema.Struct({ id: Schema.String, active: Schema.Boolean }),
-  )
-  const BoardFields = Entity.define(
-    'Board',
-    Schema.Struct({ id: Schema.String, status: Schema.String }),
-  )
-  const CardFields = Entity.define(
-    'Card',
-    Schema.Struct({ id: Schema.String, done: Schema.Boolean }),
-  )
-  const Of = Entity.relate(
-    {
-      Team: TeamFields,
-      Board: BoardFields,
-      Card: CardFields,
-    },
-    {
-      Board: { team: Relation.one(TeamFields) },
-      Card: { board: Relation.one(BoardFields), parent: Relation.one(CardFields) },
-    },
-  )
-  const { board, parent } = Of.Card.relations
-  const Card = Of.Card.pipe(
-    Entity.invariant('openBoard', () => Expr.eq(Expr.path(board, Of.Board.fields.status), 'open'), {
-      message: 'That board takes no cards',
-    }),
-    Entity.invariant(
-      'activeTeam',
-      ({ after }) =>
-        Expr.or(
-          Expr.eq(after.done, true),
-          Expr.eq(
-            Expr.path(board, Expr.path(Of.Board.relations.team, Of.Team.fields.active)),
-            true,
+  // Declared in each test: a declaration that is refused then fails them, and not the loading of this file.
+  const ruled = () => {
+    const TeamFields = Entity.define(
+      'Team',
+      Schema.Struct({ id: Schema.String, active: Schema.Boolean }),
+    )
+    const BoardFields = Entity.define(
+      'Board',
+      Schema.Struct({ id: Schema.String, status: Schema.String }),
+    )
+    const CardFields = Entity.define(
+      'Card',
+      Schema.Struct({ id: Schema.String, done: Schema.Boolean }),
+    )
+    const Of = Entity.relate(
+      {
+        Team: TeamFields,
+        Board: BoardFields,
+        Card: CardFields,
+      },
+      {
+        Board: { team: Relation.one(TeamFields) },
+        Card: { board: Relation.one(BoardFields), parent: Relation.one(CardFields) },
+      },
+    )
+    const { board, parent } = Of.Card.relations
+    const Card = Of.Card.pipe(
+      Entity.invariant(
+        'openBoard',
+        () => Expr.eq(Expr.path(board, Of.Board.fields.status), 'open'),
+        {
+          message: 'That board takes no cards',
+        },
+      ),
+      Entity.invariant(
+        'activeTeam',
+        ({ after }) =>
+          Expr.or(
+            Expr.eq(after.done, true),
+            Expr.eq(
+              Expr.path(board, Expr.path(Of.Board.relations.team, Of.Team.fields.active)),
+              true,
+            ),
           ),
-        ),
-      { message: 'That team is not active' },
-    ),
-    Entity.invariant(
-      'childrenDone',
-      () => Expr.not(Expr.exists(parent, Expr.eq(Of.Card.fields.done, false))),
-      { message: 'A card under it is open' },
-    ),
-  )
+        { message: 'That team is not active' },
+      ),
+      Entity.invariant(
+        'childrenDone',
+        () => Expr.not(Expr.exists(parent, Expr.eq(Of.Card.fields.done, false))),
+        { message: 'A card under it is open' },
+      ),
+    )
+    return Entity.invariants(Card)
+  }
 
   it('says what it reads of its own row, and what of others', () => {
     expect(
-      Entity.invariants(Card).map(({ id, before, after, elsewhere }) => ({
+      ruled().map(({ id, before, after, elsewhere }) => ({
         id,
         before,
         after,
@@ -207,7 +215,7 @@ describe('an invariant that reads another row', () => {
 
   it('is undecided of one row, unless that row settles it', () => {
     const judged = (done: boolean) => {
-      const [, activeTeam] = Entity.invariants(Card)
+      const [, activeTeam] = ruled()
       return Entity.judgeAgainst([activeTeam!], { after: { id: 'c', done, board: 'b' } })
     }
     expect(judged(true)).toEqual({ _tag: 'Valid' })
