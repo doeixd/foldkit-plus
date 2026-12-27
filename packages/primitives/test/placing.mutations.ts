@@ -248,4 +248,37 @@ export default [
     ],
     tests: ['packages/primitives/test/placing.browser.test.ts'],
   },
+  {
+    name: 'a panel under a trigger flips above its offset parent',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'hungUnder.set(element, { id: triggerId, gap })\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a panel above keeps its bottom as its parent grows',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'const bottom = above ? aboveOf(element) : element.style.bottom',
+        replace: 'const bottom = element.style.bottom',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a static body is taken to hold the panel',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: "getComputedStyle(parent).position === 'static'",
+        replace: 'false',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
 ]

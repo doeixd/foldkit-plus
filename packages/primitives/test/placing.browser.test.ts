@@ -192,10 +192,48 @@ it('flips a trigger placed past the bottom even when the fit ran first', async (
   )
   try {
     await settled(popup)
-    expect(popup.style.bottom).toBe('calc(100% + 4px)')
     expect(popup.style.top).toBe('auto')
     expect(popup.getAttribute(placedSide)).toBe(placedAbove)
+    // Above the trigger, not above the parent, which here is far over it.
+    const over = () => trigger.getBoundingClientRect().top - popup.getBoundingClientRect().bottom
+    expect(over()).toBeCloseTo(4, 0)
+    host.style.height = '60px'
+    await vi.waitFor(() => expect(over()).toBeCloseTo(4, 0))
   } finally {
+    await Effect.runPromise(Fiber.interrupt(fiber))
+  }
+})
+
+it('flips above its trigger where no ancestor is positioned', async () => {
+  pinViewport()
+  rule(`.fk-loose { position: absolute; width: 120px; height: 80px; top: var(${placedTop}, 0px); }`)
+  document.body.style.height = '40px'
+  const trigger = document.createElement('button')
+  trigger.id = 'placing-loose'
+  trigger.style.cssText = `display: block; margin-top: ${window.innerHeight - 30}px; width: 40px; height: 20px;`
+  const popup = document.createElement('div')
+  popup.className = 'fk-loose'
+  document.body.append(trigger, popup)
+  const fiber = Effect.runFork(
+    Stream.runDrain(
+      Stream.mergeAll(
+        [
+          KeepWithin().f(popup, liveViewStateChanges),
+          PlaceAt({ triggerId: 'placing-loose', gap: 4 }).f(popup, liveViewStateChanges),
+        ],
+        { concurrency: 'unbounded' },
+      ),
+    ),
+  )
+  try {
+    await settled(popup)
+    expect(popup.getAttribute(placedSide)).toBe(placedAbove)
+    expect(trigger.getBoundingClientRect().top - popup.getBoundingClientRect().bottom).toBeCloseTo(
+      4,
+      0,
+    )
+  } finally {
+    document.body.style.height = ''
     await Effect.runPromise(Fiber.interrupt(fiber))
   }
 })

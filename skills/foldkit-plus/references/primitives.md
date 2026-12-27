@@ -438,7 +438,7 @@ const recovers = FocusRecovery.behavior(RowView)({
   pointer reaches the popup. Listen on a wrap that contains both, or overlap the border boxes.
   The two mounts start together, so the fit may run before the write; the write measures again.
   A point that would hang past the bottom shifts up (`Placing.shiftIntoViewport`) instead of
-  flipping above its offset parent. A trigger still flips, and `keepWithin` sets
+  flipping. A panel under a trigger still flips, to stand above the trigger, and `keepWithin` sets
   `data-fk-placed="above"` (`Placing.placedSide`, `Placing.placedAbove`) so a hover bridge can
   overlap that side. `Anchor.behavior` portals and tracks a moving anchor; this stays where it is drawn.
 - **A parent's own decisions are helpers, never the child's Messages:** `Selection`'s

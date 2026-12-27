@@ -158,6 +158,27 @@ const standing = (rect: DOMRect): string =>
     window.innerHeight,
   ].join()
 
+/** The trigger a panel hangs under, for the placement that stands it above. */
+const hungUnder = new WeakMap<HTMLElement, { readonly id: string; readonly gap: number }>()
+
+/** The `bottom` that stands a panel above: above its trigger, or above its
+ *  offset parent where no trigger is known. */
+const aboveOf = (element: HTMLElement): string => {
+  const hung = hungUnder.get(element)
+  const trigger = hung === undefined ? null : document.getElementById(hung.id)
+  const parent = element.offsetParent
+  if (hung === undefined || trigger === null || !(parent instanceof HTMLElement))
+    return 'calc(100% + 4px)'
+  const { top } = trigger.getBoundingClientRect()
+  // With no positioned ancestor `bottom` is from the first screen, not the body.
+  const under =
+    parent === document.body && getComputedStyle(parent).position === 'static'
+      ? document.documentElement.clientHeight - (top + window.scrollY)
+      : parent.clientHeight - (top - originOf(element).top)
+  // Whole pixels, so that what is read back is what was written.
+  return `${Math.round(under + hung.gap)}px`
+}
+
 const fitWithin = (element: HTMLElement): void => {
   // A previous fit may have flipped. Clear it before reading, or the next
   // decision would describe the flipped box.
@@ -170,7 +191,7 @@ const fitWithin = (element: HTMLElement): void => {
   if (placed.dx !== 0) element.style.translate = `${placed.dx}px 0`
   if (placed.flip) {
     element.style.top = 'auto'
-    element.style.bottom = 'calc(100% + 4px)'
+    element.style.bottom = aboveOf(element)
     element.setAttribute(placedSide, placedAbove)
   }
   judged.set(element, standing(element.getBoundingClientRect()))
@@ -179,7 +200,7 @@ const fitWithin = (element: HTMLElement): void => {
 /** Whether the panel now stands above where it was placed below, or back below. */
 const stand = (element: HTMLElement, above: boolean): void => {
   element.style.top = above ? 'auto' : ''
-  element.style.bottom = above ? 'calc(100% + 4px)' : ''
+  element.style.bottom = above ? aboveOf(element) : ''
   if (above) element.setAttribute(placedSide, placedAbove)
   else element.removeAttribute(placedSide)
 }
@@ -350,6 +371,7 @@ export const PlaceAt = Mount.defineStream('PlaceAt', {
           if (!(element instanceof HTMLElement)) return undefined
           const trigger = document.getElementById(triggerId)
           if (!(trigger instanceof HTMLElement)) return undefined
+          hungUnder.set(element, { id: triggerId, gap })
           let placed = under(element, trigger, gap)
           writePlaced(element, placed, false)
           return whileStanding([trigger, element.parentElement, document.body], () => {
@@ -358,8 +380,12 @@ export const PlaceAt = Mount.defineStream('PlaceAt', {
             const now = document.getElementById(triggerId)
             if (!(now instanceof HTMLElement) || now.getClientRects().length === 0) return
             const next = under(element, now, gap)
-            if (next.left === placed.left && next.top === placed.top) return
+            const above = element.getAttribute(placedSide) === placedAbove
+            const bottom = above ? aboveOf(element) : element.style.bottom
+            const moved = next.left !== placed.left || next.top !== placed.top
+            if (!moved && bottom === element.style.bottom) return
             placed = next
+            element.style.bottom = bottom
             applyPlaced(element, placed)
             notifyPlaced(element, false)
           })
@@ -368,6 +394,7 @@ export const PlaceAt = Mount.defineStream('PlaceAt', {
           Effect.sync(() => {
             stop?.()
             if (!(element instanceof HTMLElement)) return
+            hungUnder.delete(element)
             clearPlaced(element)
           }),
       ),
