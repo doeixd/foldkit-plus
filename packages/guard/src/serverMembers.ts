@@ -45,6 +45,7 @@ import {
   type ServerDefinition,
   type StoreRequirement,
   type CascadeRequirement,
+  type UpdateRequirement,
   type WriteRequirement,
   type WriteWhen,
 } from 'foldkit-remote-server'
@@ -432,20 +433,23 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       ...new Set([...reachingRules(attachment, 'Update'), ...reachingRules(attachment, 'Delete')]),
     ],
   })
-  if (reaching.length > 0 && writer.requires !== true) {
+  if (reaching.length > 0 && writer.requires !== 'before-and-after') {
     throw new Error(
-      `[foldkit-guard] GuardServer.writer: ${entity.name}'s ${reaching.join(', ')} reads another row, which only a writer judging rules in its statement can hold it to (foldkit-remote-drizzle's writer); this writer does not`,
+      `[foldkit-guard] GuardServer.writer: ${entity.name}'s ${reaching.join(', ')} reads another row, which only a writer judging rules where it writes, before and after, can hold it to (foldkit-remote-drizzle's writer); this writer does not`,
     )
   }
   ;(options.children ?? []).forEach(enforced)
   const judging = cascadeJudges(entity, options.children ?? [])
-  if (judging.length > 0 && (writer.requires !== true || writer.cascades !== true)) {
+  if (judging.length > 0 && (writer.requires !== 'before-and-after' || writer.cascades !== true)) {
     throw new Error(
       `[foldkit-guard] GuardServer.writer: a delete of ${entity.name} takes ${judging.map(child => child.name).join(', ')} rows under their own Delete rule, which only a writer judging rules in its statement and removing what cascades can hold it to (foldkit-remote-drizzle's writer); this writer does not`,
     )
   }
   const clearJudging = clearJudges(entity, options.children ?? [])
-  if (clearJudging.length > 0 && (writer.requires !== true || writer.clears !== true)) {
+  if (
+    clearJudging.length > 0 &&
+    (writer.requires !== 'before-and-after' || writer.clears !== true)
+  ) {
     throw new Error(
       `[foldkit-guard] GuardServer.writer: a delete of ${entity.name} clears links of ${clearJudging.map(({ child }) => child.name).join(', ')} rows under their own Update rules, which only a writer judging rules in its statement and clearing links can hold it to (foldkit-remote-drizzle's writer); this writer does not`,
     )
@@ -831,8 +835,6 @@ export const writer = <E extends AnyEntity, User, R, RW>(
         ...Object.keys(context.links),
         ...versionFields(context.expect),
         ...Write.boundReads(context),
-        // What its rule reads of the row by a path is compared with the row it leaves.
-        ...Condition.reachedFrom(rules.row.condition, { entity: entity.name, id: context.id }),
       ],
     )
   /**
@@ -891,19 +893,10 @@ export const writer = <E extends AnyEntity, User, R, RW>(
         Object.entries(links).map(([relation, link]) => [relation, linkKey(link)]),
       ),
     )
-    // Over the row it leaves, a rule reading another row is the statement's too,
-    // which judges the stored row: so a write may not change what such a rule
-    // reads of its own row, the one difference between the two.
+    // Over the row it leaves, what one row cannot decide is the writer's too, to judge
+    // once it has written: the rule may come back to this row by another, and must find
+    // it as the write left it.
     const leaving = yield* rowRule(rules.row, after, principal)
-    if (Option.isSome(leaving)) {
-      const read = Condition.reachedFrom(
-        Condition.residual(rules.row.condition, after, policy.inputOf(principal), policy.operators),
-        { entity: entity.name, id: context.id },
-      )
-      if (read.some(key => !before.has(key) || !sameStored(before.get(key), after.get(key)))) {
-        return yield* Effect.fail(refused(saying(rules.row, before)))
-      }
-    }
     // Each member's rule and each link's also over the row it leaves with that one
     // change undone: may it change, given all else the write does. Over the row before
     // alone, one write could set together what each change alone may not; over the
@@ -923,18 +916,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       ({ rule, key }) => require([rule], after.withFrom(before, key), principal),
       { discard: true },
     )
-    return Option.match(requires, {
-      onNone: () => leaving,
-      onSome: req =>
-        Option.match(leaving, {
-          onNone: () => Option.some(req),
-          onSome: left =>
-            Option.some({
-              holds: RowRequirement.All({ of: [req.holds, left.holds] }),
-              reason: Option.orElse(req.reason, () => left.reason),
-            }),
-        }),
-    })
+    return { before: requires, after: leaving } satisfies UpdateRequirement
   })
   const updateAttempt = Effect.fnUntraced(function* (context: UpdateContext) {
     const rules = yield* updateRules(context)
@@ -945,10 +927,7 @@ export const writer = <E extends AnyEntity, User, R, RW>(
     return yield* writer.update({
       ...context,
       expect: pin(context.expect, current.value),
-      ...Option.match(requires, {
-        onNone: () => ({}),
-        onSome: held => ({ requires: held }),
-      }),
+      ...(Option.isNone(requires.before) && Option.isNone(requires.after) ? {} : { requires }),
     })
   })
   const insertAttempt = Effect.fnUntraced(function* (context: InsertContext) {

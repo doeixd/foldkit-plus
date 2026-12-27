@@ -203,7 +203,7 @@ export default [
   edit(
     'a guarded writer judges through a writer that cannot',
     '../../guard/src/serverMembers.ts',
-    'if (judging.length > 0 && (writer.requires !== true || writer.cascades !== true)) {',
+    "if (judging.length > 0 && (writer.requires !== 'before-and-after' || writer.cascades !== true)) {",
     'if (false) {',
     guardTests,
   ),

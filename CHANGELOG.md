@@ -23,6 +23,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **an `Update` rule that reads another row is judged over the rows as the update leaves them, and an update that fails it is undone (#982).** It was judged a second time over the rows as they were. So a rule that came back to the row written, by a link to itself, a circle of parents or the rows under it, let an update leave a row its own rule refuses. Upgrade if an `Update` rule of yours uses `Expr.path` or `Expr.exists` back to its own Entity.
+  - A write that changes what such a rule reads of its own row was always refused. It lands now where the rule holds before and after: a note moves to another team its writer may edit.
+  - A new link to a row that is not there is `Forbidden` under such a rule, as a link to one out of reach is, where it was `Invalid`.
+  - Such an update runs in a transaction, or a batch on D1. Through `neon-http`, `xata-http` or `pg-proxy`, which have none, it fails with nothing written: use `drizzle-orm/neon-serverless`.
+  - **A writer of your own** that holds rows to `requires` is given `{ before, after }` for an update, each an `Option`, and says `requires: 'before-and-after'` where it said `true`. `GuardServer.writer` refuses one that still says `true`, where the server is made.
+  - `Condition.reachedFrom` is removed.
 - `foldkit-remote`, `foldkit-remote-server`, `foldkit-remote-domain`: **what crosses the wire has one JSON form, whatever carries it (#974).** A mutation with `Output: Schema.Void` or a `Date` in its `Output` ran, committed, and was then answered as failed over Effect RPC, so a client sent it again; over `Remote.http` the same `Date` arrived as text. The form is now made where a mutation or a query is declared.
   - `Schema.Date`, `Schema.BigInt`, `Schema.Void`, an `Option`, a class, a Map or a Set work as an `Input`, an `Output`, a `Refusal` or a query's `Input`, in a server's record of the write and in the outbox too.
   - `Schema.Unknown` in one of them is refused where it is declared: write `Schema.Json`. So is a required key that may be `undefined` or `null`. An optional key that holds `undefined` is left out; it could arrive as `null`.

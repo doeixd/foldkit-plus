@@ -701,22 +701,6 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
     writes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'write'), row),
     refusesWrite: (entity: Name) => refuses(entity, leftOf(entity, 'write')),
     showsText: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'text'), row),
-    /**
-     * Whether a rule still to be asked reads past the row, and reads `at` of the row: a field of
-     * it, or the link it leaves the row by.
-     */
-    reachesFrom: (entity: Name, at: string): boolean =>
-      asks(
-        leftOf(entity, 'write'),
-        body =>
-          reaches(body) &&
-          within(body).some(
-            each =>
-              ((each.k === 'row' || each.k === 'exists') && each.via[0] === at) ||
-              (each.k === 'row' && each.via.length === 0 && each.at === at) ||
-              ((each.k === 'mine' || each.k === 'linked') && each.link === at),
-          ),
-      ),
     /** Whether a rule still to be asked of a write reads past the row. */
     reachesOut: (entity: Name): boolean => asks(leftOf(entity, 'write'), reaches),
     /** Whether a rule still to be asked of a write reads what is not shown: `t`, or one of `links`. */
@@ -887,7 +871,7 @@ const shapePlan = (body: Term): Plan => {
 /**
  * Writes sent one after another, each with whether it lands, written out by hand from what the
  * README promises of an update: its rule holds over the rows before it and over the rows it
- * leaves. `fails` marks those answered otherwise until #982 is repaired.
+ * leaves.
  */
 interface Written {
   readonly title: string
@@ -897,7 +881,6 @@ interface Written {
   /** Each doc: its id, its `m` and its parent. */
   readonly docs: ReadonlyArray<readonly [id: string, m: number | null, parent: string | null]>
   readonly writes: ReadonlyArray<readonly [write: Write, lands: boolean]>
-  readonly fails?: true
 }
 const writtenOut: ReadonlyArray<Written> = (() => {
   const row = (at: string, ...via: ReadonlyArray<string>): Term => ({ k: 'row', via, at })
@@ -921,14 +904,12 @@ const writtenOut: ReadonlyArray<Written> = (() => {
     to,
   })
   const none = op('isNull', row('m', 'parent'))
-  const fails = true
   return [
     {
       title: 'its own parent, it may not leave what the rule asks of the parent',
       rule: three('parent'),
       docs: [['a', 3, 'a']],
       writes: [[m('a', 7), false]],
-      fails,
     },
     {
       title: 'its own parent, it may change what the rule does not read',
@@ -947,14 +928,12 @@ const writtenOut: ReadonlyArray<Written> = (() => {
       rule: op('not', three('parent')),
       docs: [['a', 7, 'a']],
       writes: [[m('a', 3), false]],
-      fails,
     },
     {
       title: 'its own parent, under `isNull`',
       rule: none,
       docs: [['a', null, 'a']],
       writes: [[m('a', 3), false]],
-      fails,
     },
     {
       title: 'the parent of its parent, in a circle of two',
@@ -964,21 +943,18 @@ const writtenOut: ReadonlyArray<Written> = (() => {
         ['b', 7, 'a'],
       ],
       writes: [[m('a', 7), false]],
-      fails,
     },
     {
       title: 'a doc with none under it may not be put under itself',
       rule: op('not', child()),
       docs: [['a', 3, null]],
       writes: [[under('a', 'a'), false]],
-      fails,
     },
     {
       title: 'the only doc under itself, it may not leave what the rule asks of one under it',
       rule: child(three()),
       docs: [['a', 3, 'a']],
       writes: [[m('a', 7), false]],
-      fails,
     },
     {
       title: 'moved to a parent the rule takes too',
@@ -989,7 +965,6 @@ const writtenOut: ReadonlyArray<Written> = (() => {
         ['c', 3, null],
       ],
       writes: [[under('a', 'c'), true]],
-      fails,
     },
     {
       title: 'moved to a parent the rule refuses, to one that is gone, and to none',
@@ -1028,7 +1003,6 @@ const writtenOut: ReadonlyArray<Written> = (() => {
         ['b', 3, null],
       ],
       writes: [[under('a', 'a'), true]],
-      fails,
     },
     {
       title: 'moved under itself, where the rule refuses it',
@@ -1414,8 +1388,7 @@ const worldAfter = (world: World, write: Write): World => ({
 })
 /**
  * Whether the rules let `asker` make `write`: they may see the row, its rule holds of it over the
- * rows as they are, and, where a row is left, over the rows as the write leaves them. `stale`
- * reads the second over the rows as they were but for the row judged, as #982 does.
+ * rows as they are, and, where a row is left, over the rows as the write leaves them.
  */
 const letsWrite = (
   plan: Plan,
@@ -1423,14 +1396,13 @@ const letsWrite = (
   asker: Asker,
   reader: Reader,
   write: Write,
-  stale = false,
 ): boolean => {
   const before = Model(plan, world, asker, reader)
   const row = before.find(write.of, write.id)
   if (row === undefined || !before.reads(write.of, row) || !before.writes(write.of, row))
     return false
   if (write.k === 'delete') return true
-  const after = stale ? before : Model(plan, worldAfter(world, write), asker, reader)
+  const after = Model(plan, worldAfter(world, write), asker, reader)
   return after.writes(write.of, leftBy(write, row))
 }
 
@@ -1778,10 +1750,7 @@ describe.each(Stores)('%s', (dialect, open) => {
         if (landed) {
           tally(`${write.k} landed`)
           if (!letsWrite(plan, world, asker, 'sql', write)) {
-            // The rule comes back to the row written, and is judged over what it held (#982): the
-            // cases written out say so, each as a test that fails until it is repaired.
-            if (letsWrite(plan, world, asker, 'sql', write, true)) tally('landed for #982')
-            else wrong.push(`${shown(write)} by ${who} landed, and the rules refuse it`)
+            wrong.push(`${shown(write)} by ${who} landed, and the rules refuse it`)
           }
         } else if (moves && row !== undefined) {
           tally(`${write.k} refused`)
@@ -1789,11 +1758,7 @@ describe.each(Stores)('%s', (dialect, open) => {
             letsWrite(plan, world, asker, 'memory', write) &&
             !(refusable && told === 'RemoteServerError')
           ) {
-            // A rule reading another row and what is written is judged over the rows as stored, so
-            // the write is refused whatever it would come to (#982).
-            if (write.k !== 'delete' && model.reachesFrom(write.of, write.at))
-              tally('refused unjudged for #982')
-            else wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
+            wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
           }
         }
         if (
@@ -1886,9 +1851,8 @@ describe.each(Stores)('%s', (dialect, open) => {
     }
     return { declared, Db }
   }
-  for (const { title, writes, fails, ...rest } of writtenOut) {
-    const test = fails ? it.fails : it // #982: guard's, repaired by REMOTE
-    test(`a write written out: ${title}`, async () => {
+  for (const { title, writes, ...rest } of writtenOut) {
+    it(`a write written out: ${title}`, async () => {
       const { declared, Db } = await serving(writtenPlan(rest), writtenWorld(rest))
       const said: Array<string> = []
       for (const [write] of writes)
@@ -2143,9 +2107,6 @@ describe.each(Stores)('%s', (dialect, open) => {
         wrong.push(`round ${round}: ${found.join('\n  ')}\n  ${shown(plan)}\n  ${shown(world)}`)
     }
     expect(wrong.slice(0, 5), `${wrong.length} of ${ROUNDS} rounds, seed ${SEED}`).toEqual([])
-    // What this file lets pass while #982 is open. Its repair leaves none, and takes these out.
-    for (const allowed of ['landed', 'refused unjudged'])
-      expect(counts[`${allowed} for #982`] ?? 0, allowed).toBeGreaterThan(0)
   }, 600_000)
 })
 

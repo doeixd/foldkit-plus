@@ -478,10 +478,13 @@ through the whole path; what this package does with each part of a write:
   `expect` over a field you do not serve still tells its caller one bit, by
   accepting or refusing. No `discloses` is asked for it, and the refusal says
   nothing more. Leave such a field out of a `when` if even that is too much.
-- **A rule over another row.** A writer that holds an update's or a delete's
-  row to a `requires` (`RowRequirement`: bodies over the row, all or any of
-  them) in its own statement refuses a row that fails it with `Forbidden`:
-  `foldkit-guard` hands it a rule that reads another row that way.
+- **A rule over another row.** A writer may hold a row to a `requires` and
+  refuse one that fails it with `Forbidden`: `foldkit-guard` hands it a rule
+  that reads another row that way. A delete's is judged in the statement that
+  deletes. An update's has two halves, each an `Option`. `before` is judged in
+  the statement that writes. `after` is judged over every row as the update left
+  it, in the same transaction, and an update that fails it is undone. One that
+  wrote no row is not asked for `after`; one with nothing to set is asked for both.
 - **Creates and deletes.** An update of no row fails, and a delete of a row
   already gone succeeds, so its retry is safe. An insert of an id already
   taken is refused as `Refusal.taken` (the writer fails `insert` with
@@ -505,7 +508,7 @@ wrongly:
 | `increments: true` | adds `increments` in the write statement | a write with an increment |
 | `assignments: true` | computes `assignments` in the write statement | a write with a computed assignment |
 | `ledger: true` (with `recorded`) | records each update and insert under its `operation` | an increment or computed write without `expect` |
-| `requires: true` | holds the row to `requires` | `GuardServer.writer` over cross-row rules |
+| `requires: 'before-and-after'` | holds the row to `requires`, an update's before and after it writes | `GuardServer.writer` over cross-row rules |
 | `refuses(write)` | names store limits (such as fractional ints in Drizzle) | every write, checked before execution |
 | `judges: true` (with `read`) | answers the row as stored to a rule, as a [Source does](#a-source-a-guard-can-judge-by) | `GuardServer.writer` |
 

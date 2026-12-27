@@ -9,7 +9,6 @@ export {
   members,
   never,
   or,
-  reachedFrom,
   residual,
   unsetting,
 } from './condition.js'

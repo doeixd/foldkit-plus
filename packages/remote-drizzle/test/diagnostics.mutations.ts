@@ -22,9 +22,9 @@ export default [
     name: 'a failed ledgered write is not reported',
     edits: [
       {
-        file: index,
-        find: "Diagnostics.report(statementFailed('Database write failed', error)),",
-        replace: 'Effect.void,',
+        file: '../src/serializable.ts',
+        find: "Diagnostics.report(statementFailed('Database write failed', cause)).pipe(",
+        replace: 'Effect.void.pipe(',
       },
     ],
     tests,

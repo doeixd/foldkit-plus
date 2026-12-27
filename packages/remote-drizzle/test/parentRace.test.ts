@@ -107,7 +107,7 @@ const race = async (
       id: 't1',
       request: `activate ${round}`,
       values: { active: true },
-      requires: projectOpen,
+      requires: { before: Option.some(projectOpen), after: Option.none() },
     })
     const close = projectsWriter.update({
       ...update,
@@ -115,7 +115,7 @@ const race = async (
       id: 'p1',
       request: `close ${round}`,
       values: { open: false },
-      requires: noActiveTask,
+      requires: { before: Option.some(noActiveTask), after: Option.none() },
     })
     const answers = await Promise.all(
       [activate, close].map(write =>

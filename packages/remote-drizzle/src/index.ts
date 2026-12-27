@@ -61,7 +61,7 @@ import {
 } from '@doeixd/metakit/build'
 import { foreignOf, foreignOpOf, readingOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
-import { Diagnostics, Entity } from 'foldkit-remote'
+import { Diagnostics, Entity, type RemoteForbidden } from 'foldkit-remote'
 import {
   DeleteOutcome,
   RemoteServer,
@@ -88,10 +88,10 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
-import { serializably } from './serializable.js'
+import { databaseFailed, serializably } from './serializable.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
-import { isPostgresColumn, postgresOperations } from './dialect.js'
+import { hasNoTransactions, isPostgresColumn, postgresOperations } from './dialect.js'
 import { serverOnlyRules, statementFailed } from './diagnostics.js'
 import { idColumn, projectsAny, contextOverwrites } from './columns.js'
 import { columnClashes, storedMembers } from './members.js'
@@ -1384,9 +1384,11 @@ interface SyncStatement {
   run(): unknown
 }
 
+type Rows = ReadonlyArray<Record<string, unknown>>
+
 /** A ledger transaction's builders, typed only as far as the ledger uses them. */
 interface LedgerTx {
-  select(columns: Record<string, AnyColumn | SQL>): {
+  select(columns: Record<string, AnyColumn | SQL | SQL.Aliased>): {
     from(source: Table | SQL): PromiseLike<ReadonlyArray<Record<string, unknown>>> & {
       where(
         condition: SQL | undefined,
@@ -1468,8 +1470,22 @@ interface CascadeRefusal {
  */
 const MISSED = 'foldkit_remote_delete_missed'
 const undone = sql`json_extract('{}', ${sql.raw(`'${MISSED}'`)})`
-const isMissed = (error: unknown): boolean =>
-  error instanceof Error && (error.message.includes(MISSED) || isMissed(error.cause))
+/** As `MISSED`, of an update that left a row not holding what it must after. */
+const UNHELD = 'foldkit_remote_update_unheld'
+const undoneAfter = sql`json_extract('{}', ${sql.raw(`'${UNHELD}'`)})`
+/** Thrown in a transaction to undo such an update: known by identity, so no message is taken for it. */
+const unheld = Symbol('update.unheld')
+
+/** What an update's row must hold once written, and how a write that left one not holding it is refused. */
+interface Leaving {
+  /** The row's id once written. */
+  readonly id: string
+  readonly holds: SQL
+  readonly refusal: RemoteForbidden
+}
+const failedOn = (marker: string, error: unknown): boolean =>
+  error instanceof Error && (error.message.includes(marker) || failedOn(marker, error.cause))
+const isMissed = (error: unknown): boolean => failedOn(MISSED, error)
 
 /** Whether the database is D1's, which refuses the `BEGIN` its Drizzle `transaction` sends. */
 const isD1 = (database: unknown): boolean =>
@@ -1482,6 +1498,31 @@ const answerText = (answer: unknown): string =>
   JSON.stringify(answer, (_, value: unknown) =>
     typeof value === 'bigint' ? value.toString() : value,
   )
+
+const STEP = sql.raw('foldkit_remote_step')
+
+/**
+ * `body` on a synchronous SQLite driver as one step, undone where it throws. A savepoint
+ * made by hand and not Drizzle's `transaction`, which begins one: this is a transaction where
+ * none is open, and a part of the one a handler has begun itself, whose other writes stay.
+ */
+const insideSavepoint = <A>(database: Pick<LedgerDatabase, 'run'>, body: () => A): A => {
+  database.run(sql`savepoint ${STEP}`)
+  try {
+    const done = body()
+    database.run(sql`release ${STEP}`)
+    return done
+  } catch (error) {
+    try {
+      database.run(sql`rollback to ${STEP}`)
+      database.run(sql`release ${STEP}`)
+    } catch {
+      // SQLite has undone the whole transaction itself (a full disk, `RAISE(ROLLBACK)`):
+      // no savepoint is left, and what is told is why.
+    }
+    throw error
+  }
+}
 
 /** What one update did inside its ledger's transaction. */
 type Ledgered =
@@ -2886,6 +2927,115 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       `Operation "${operation}" cannot be sent again with another mutation, keys or input: a retry sends the same ones`,
     )
 
+  /** The row an update left, where it holds what it must: no row, and the update is undone. */
+  const leaves = (database: LedgerTx, { id, holds }: Leaving) =>
+    database
+      .select({ id: idColumn(binding) })
+      .from(binding.table)
+      .where(and(eq(idColumn(binding), id), holds))
+
+  /**
+   * The same in a D1 batch, right behind the update: fails the batch, which undoes it, where
+   * the update wrote the row (`changes()`, which a select leaves as it was) and left it not holding.
+   */
+  const leavesOrFails = (database: LedgerDatabase, { id, holds }: Leaving) =>
+    database
+      .select({
+        holds: sql`case when changes() = 0 or exists (select 1 from ${binding.table} where ${and(
+          eq(idColumn(binding), id),
+          holds,
+        )}) then 1 else ${undoneAfter} end`.as('holds'),
+      })
+      .from(sql`(select 1) as asked`)
+
+  /**
+   * `body` as one step, in a transaction of its own or a savepoint of the one open, given the
+   * update to run: it throws `unheld` where the update left a row not holding `leaving`, which
+   * undoes all of it. On a synchronous driver the update and its check run in one callback that
+   * awaits nothing, and on an asynchronous one (libsql, Postgres) Drizzle's transaction awaits them.
+   */
+  const transacted = <A>(
+    database: LedgerDatabase,
+    update: (database: unknown) => unknown,
+    leaving: Option.Option<Leaving>,
+    body: {
+      readonly sync: (tx: LedgerTx, write: () => Rows) => A
+      readonly async: (tx: LedgerTx, write: () => Promise<Rows>) => Promise<A>
+    },
+  ): Effect.Effect<A, RemoteServerError | RemoteForbidden> =>
+    Effect.flatMap(ObservedStatements, observe => {
+      const held = (tx: LedgerTx) =>
+        Option.map(leaving, asked => {
+          const statement = leaves(tx, asked)
+          if (Option.isSome(observe)) observe.value(statement)
+          return statement
+        })
+      return Effect.tryPromise({
+        try: async () =>
+          database.resultKind === 'sync'
+            ? insideSavepoint(database, () =>
+                body.sync(database, () => {
+                  const rows = (update(database) as SyncStatement).all()
+                  const judged = rows.length === 0 ? Option.none() : held(database)
+                  if (Option.exists(judged, statement => statement.all().length === 0)) throw unheld
+                  return rows
+                }),
+              )
+            : await database.transaction(tx =>
+                body.async(tx, async () => {
+                  const rows = await (update(tx) as PromiseLike<Rows>)
+                  const judged = rows.length === 0 ? Option.none() : held(tx)
+                  if (Option.isSome(judged) && (await judged.value).length === 0) throw unheld
+                  return rows
+                }),
+              ),
+        catch: error => error,
+      }).pipe(
+        Effect.catch((error): Effect.Effect<never, RemoteServerError | RemoteForbidden> =>
+          error === unheld && Option.isSome(leaving)
+            ? Effect.fail(leaving.value.refusal)
+            : databaseFailed(error),
+        ),
+      )
+    })
+
+  /** An update and what it must leave, as one step: undone, and refused, where it leaves another row. */
+  const inOneStep = (
+    update: (database: unknown) => unknown,
+    leaving: Option.Option<Leaving>,
+  ): Effect.Effect<Rows, RemoteServerError | RemoteForbidden, DrizzleDatabase> =>
+    Effect.gen(function* () {
+      const database = (yield* DrizzleDatabase) as unknown as LedgerDatabase
+      if (!isD1(database)) {
+        if (hasNoTransactions(database) || typeof database.transaction !== 'function') {
+          return yield* new RemoteServerError({
+            message: `[foldkit-remote-drizzle] an update of ${binding.name} is judged after it is written, and undone where its rule refuses the row it left, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless)`,
+          })
+        }
+        return yield* transacted(database, update, leaving, {
+          sync: (_, write) => write(),
+          async: (_, write) => write(),
+        })
+      }
+      const done = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            Promise.resolve(
+              database.batch([
+                update(database),
+                ...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),
+              ]),
+            ),
+          catch: error => error,
+        }),
+      )
+      if (Result.isSuccess(done)) return done.success[0] as Rows
+      if (Option.isSome(leaving) && failedOn(UNHELD, done.failure)) {
+        return yield* leaving.value.refusal
+      }
+      return yield* databaseFailed(done.failure)
+    })
+
   /**
    * One update in a transaction with its ledger: the recorded answer when the
    * operation already landed, else the update, recorded when it writes a row.
@@ -2901,7 +3051,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     id: string,
     update: (database: unknown) => unknown,
     answered: Returning,
-  ): Effect.Effect<Ledgered, RemoteServerError, DrizzleDatabase> =>
+    leaving: Option.Option<Leaving>,
+  ): Effect.Effect<Ledgered, RemoteServerError | RemoteForbidden, DrizzleDatabase> =>
     Effect.gen(function* () {
       const digest = yield* digestOf(request)
       const now = yield* Clock.currentTimeMillis
@@ -2963,6 +3114,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 database.batch([
                   database.delete(table).where(expired),
                   update(database),
+                  ...Option.toArray(leaving).map(held => leavesOrFails(database, held)),
                   database.run(recording),
                 ]),
               ),
@@ -2976,11 +3128,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const after = yield* lookup
         if (Option.isSome(after)) return after.value
         if (Result.isFailure(written)) {
-          yield* Diagnostics.report(statementFailed('Database write failed', written.failure))
-          return yield* new RemoteServerError({
-            message: 'Database write failed',
-            cause: written.failure,
-          })
+          if (Option.isSome(leaving) && failedOn(UNHELD, written.failure)) {
+            return yield* leaving.value.refusal
+          }
+          return yield* databaseFailed(written.failure)
         }
         return { _tag: 'Written', rows: [] } satisfies Ledgered
       })
@@ -2989,62 +3140,42 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           message: `${binding.name}'s ledger needs a database with transactions`,
         })
       }
-      // A synchronous driver's transaction commits when its body returns, so the body awaits
-      // nothing; an asynchronous one's (libsql, Postgres) is awaited.
       const done = isD1(database)
         ? yield* batched
-        : database.resultKind === 'sync'
-          ? yield* Effect.try({
-              try: () =>
-                database.transaction(tx =>
-                  Option.getOrElse(
-                    recordedOf(tx.select(asked).from(book.table).where(key).all()),
-                    (): Ledgered => {
-                      const rows = (update(tx) as SyncStatement).all()
-                      Option.map(answerOf(rows), answer => {
-                        tx.delete(book.table).where(expired).run()
-                        tx.insert(book.table).values(record(answer)).run()
-                      })
-                      return { _tag: 'Written', rows }
-                    },
-                  ),
-                ),
-              catch: error => error,
-            }).pipe(
-              Effect.tapError(error =>
-                Diagnostics.report(statementFailed('Database write failed', error)),
+        : yield* transacted<Ledgered | { readonly _tag: 'Reused' }>(database, update, leaving, {
+            sync: (tx, write) =>
+              Option.getOrElse(
+                recordedOf(tx.select(asked).from(book.table).where(key).all()),
+                (): Ledgered => {
+                  const rows = write()
+                  Option.map(answerOf(rows), answer => {
+                    tx.delete(book.table).where(expired).run()
+                    tx.insert(book.table).values(record(answer)).run()
+                  })
+                  return { _tag: 'Written', rows }
+                },
               ),
-              // Not told: `RemoteServer` answers "Internal error" and keeps the cause for its report.
-              Effect.mapError(
-                cause => new RemoteServerError({ message: 'Database write failed', cause }),
-              ),
-            )
-          : yield* runStatement(
-              () =>
-                database.transaction(async tx => {
-                  // Under READ COMMITTED a retry racing its original would find no record
-                  // either, write too, and fail on the record's key: so the second waits
-                  // here until the first commits, and then finds its record. Two keys that
-                  // hash alike only share a lock.
-                  if (!is(book.table, SQLiteTable)) {
-                    await tx.execute(
-                      sql`select pg_advisory_xact_lock(hashtextextended(${`${scope}:${operation}:${target}`}, 0))`,
-                    )
-                  }
-                  const found = recordedOf(await tx.select(asked).from(book.table).where(key))
-                  if (Option.isSome(found)) return found.value
-                  const rows = await (update(tx) as PromiseLike<
-                    ReadonlyArray<Record<string, unknown>>
-                  >)
-                  const answer = answerOf(rows)
-                  if (Option.isSome(answer)) {
-                    await tx.delete(book.table).where(expired)
-                    await tx.insert(book.table).values(record(answer.value))
-                  }
-                  return { _tag: 'Written', rows } satisfies Ledgered
-                }),
-              'Database write failed',
-            )
+            async: async (tx, write) => {
+              // Under READ COMMITTED a retry racing its original would find no record
+              // either, write too, and fail on the record's key: so the second waits
+              // here until the first commits, and then finds its record. Two keys that
+              // hash alike only share a lock.
+              if (!is(book.table, SQLiteTable)) {
+                await tx.execute(
+                  sql`select pg_advisory_xact_lock(hashtextextended(${`${scope}:${operation}:${target}`}, 0))`,
+                )
+              }
+              const found = recordedOf(await tx.select(asked).from(book.table).where(key))
+              if (Option.isSome(found)) return found.value
+              const rows = await write()
+              const answer = answerOf(rows)
+              if (Option.isSome(answer)) {
+                await tx.delete(book.table).where(expired)
+                await tx.insert(book.table).values(record(answer.value))
+              }
+              return { _tag: 'Written', rows } satisfies Ledgered
+            },
+          })
       return yield* Match.valueTags(done, {
         Reused: () => reused(operation),
         Recorded: recorded => Effect.succeed(recorded),
@@ -3109,7 +3240,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     preconditions: true,
     increments: true,
     assignments: true,
-    requires: true,
+    requires: 'before-and-after',
     refusesRule: ({ name, body }) =>
       compileProblems(() =>
         checkRule(
@@ -3249,7 +3380,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         yield* refuseUnheld(id, asked)
         const judged = judging(of, ensures)
         const change = landing(asked)
-        const required = yield* requiredOf(requires)
+        const halves = Option.fromUndefinedOr(requires)
+        const asIs = Option.getOrUndefined(Option.flatMap(halves, half => half.before))
+        const asLeft = Option.getOrUndefined(Option.flatMap(halves, half => half.after))
+        const required = yield* requiredOf(asIs)
+        const leftHolding = yield* requiredOf(asLeft)
         const targets = targetsOf(id, links)
         // SQL cannot state what evaluation refuses of the input alone (a sum of two inputs past the
         // safe range): nothing is written, and the row still answers first, gone or moved or unmet.
@@ -3285,6 +3420,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ...(yield* setOf(change.values, links)),
           ...movedSet,
         }
+        const idKey = keys.get(idColumn(binding))
+        const newId = idKey === undefined ? undefined : set[idKey]
+        const leaving = Option.map(Option.fromUndefinedOr(asLeft), ({ reason }): Leaving => ({
+          id: typeof newId === 'string' ? newId : id,
+          holds: and(...leftHolding) ?? sql`true`,
+          refusal: RemoteServer.forbid(Option.getOrUndefined(reason)),
+        }))
         // A row a revision on could be another's increment or computation: only the
         // write itself says it landed, since neither repeats without effect.
         const incrementing = Object.keys(increments).length + Object.keys(assignments).length > 0
@@ -3309,45 +3451,46 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             message: `${binding.name} ${id}: an increment or computation with no revision is written only under a ledgered operation`,
           })
         }
-        let rows: ReadonlyArray<Record<string, unknown>>
+        const runUpdate = (tx: unknown) =>
+          (tx as DrizzleWrites)
+            .update(binding.table)
+            .set(set)
+            .where(where)
+            .returning(answered.columns)
+        const updating =
+          parentLock === undefined
+            ? runUpdate
+            : async (tx: unknown) => {
+                const allParentIds = sortParentIds([
+                  ...(await existingParentIds(tx, id)),
+                  ...parentIdsFrom(values, links),
+                ])
+                const lockedIds = await lockParents(
+                  tx,
+                  parentLock.table,
+                  parentLock.id,
+                  allParentIds,
+                )
+                const updated = await (runUpdate(tx) as PromiseLike<Rows>)
+                if (updated.length > 0 && parentLock.onWrite !== undefined) {
+                  await parentLock.onWrite({
+                    parentIds: lockedIds,
+                    tx: tx as ParentLockTransaction,
+                  })
+                }
+                return updated
+              }
+        let rows: Rows
         if (Option.isSome(book)) {
-          const runUpdate = (tx: unknown) =>
-            (tx as DrizzleWrites)
-              .update(binding.table)
-              .set(set)
-              .where(where)
-              .returning(answered.columns)
           const done = yield* inLedger(
             book.value.ledger,
             book.value.ledger.scope(principal),
             book.value.op,
             request,
             id,
-            parentLock === undefined
-              ? runUpdate
-              : async tx => {
-                  const allParentIds = sortParentIds([
-                    ...(await existingParentIds(tx, id)),
-                    ...parentIdsFrom(values, links),
-                  ])
-                  const lockedIds = await lockParents(
-                    tx,
-                    parentLock.table,
-                    parentLock.id,
-                    allParentIds,
-                  )
-                  const updated = (await (runUpdate(tx) as PromiseLike<
-                    ReadonlyArray<Record<string, unknown>>
-                  >)) as ReadonlyArray<Record<string, unknown>>
-                  if (updated.length > 0 && parentLock.onWrite !== undefined) {
-                    await parentLock.onWrite({
-                      parentIds: lockedIds,
-                      tx: tx as ParentLockTransaction,
-                    })
-                  }
-                  return updated
-                },
+            updating,
             answered,
+            leaving,
           )
           // Landed already: not written again.
           if (done._tag === 'Recorded')
@@ -3355,27 +3498,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           rows = done.rows
         } else if (Object.keys(set).length === 0) {
           // Nothing to set: the row as it is, if it is there.
+          // What it must hold once written is what it holds now.
           rows = yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
-            where,
+            where: and(where, ...leftHolding),
           })
-        } else if (parentLock !== undefined) {
-          const incomingIds = parentIdsFrom(values, links)
-          rows = yield* withParentLock(parentLock.table, parentLock.id, [], async tx => {
-            const allParentIds = sortParentIds([
-              ...(await existingParentIds(tx, id)),
-              ...incomingIds,
-            ])
-            const lockedIds = await lockParents(tx, parentLock.table, parentLock.id, allParentIds)
-            const updated = (await tx
-              .update(binding.table)
-              .set(set)
-              .where(where)
-              .returning(answered.columns)) as ReadonlyArray<Record<string, unknown>>
-            if (updated.length > 0 && parentLock.onWrite !== undefined) {
-              await parentLock.onWrite({ parentIds: lockedIds, tx })
-            }
-            return updated
-          })
+        } else if (parentLock !== undefined || Option.isSome(leaving)) {
+          rows = yield* inOneStep(updating, leaving)
         } else {
           rows = yield* runStatement(
             () => writes.update(binding.table).set(set).where(where).returning(answered.columns),
@@ -3417,8 +3545,19 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const whole = answeredOf(current, explained)
         if (Option.isNone(whole)) return whole
         // Who may write it is refused first, as a guard refuses before all else.
-        yield* refusedBy(id, requires, required)
-        yield* refuseGone(id, targets)
+        yield* refusedBy(id, asIs, required)
+        if (Object.keys(set).length === 0) {
+          yield* refusedBy(id, asLeft, leftHolding)
+        }
+        // A rule over the row it leaves refuses a target not there as it does one out of reach:
+        // telling the two apart would say which ids exist.
+        yield* Option.match(leaving, {
+          onNone: () => refuseGone(id, targets),
+          onSome: ({ refusal }) =>
+            Effect.mapError(refuseGone(id, targets), error =>
+              error instanceof RemoteServerError ? error : refusal,
+            ),
+        })
         const row = whole.value
         // The same row with only what this write answers with: a patch keeps every column read.
         const answers = new Set(['id', ...answeredFields])
@@ -3558,6 +3697,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   return rows
                 },
             answered,
+            Option.none(),
           )
           if (done._tag === 'Recorded') return yield* answerOfRecord(id, answered, done.answer)
           inserted = done.rows

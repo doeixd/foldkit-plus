@@ -171,9 +171,12 @@ attached rules on every request.
 - A row's `Read`, `Update` and `Delete` rules may reach other rows (`Expr.path`,
   `Expr.exists`, a path from the viewer); SQL reads them as stored. Update and
   Delete rules are judged in the write's statement (remote-drizzle's `writer`,
-  whose `requires` the guard fills; another writer throws when guarded), a write
-  changing what such a rule reads of its own row is refused, and `may` leaves
-  the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
+  whose `requires` the guard fills; another writer throws when guarded). An
+  Update rule is judged again over the rows the write left: one that fails then
+  is undone and `Forbidden`, so a move to another parent lands where the rule
+  holds under both, and a new link to a row that is not there is `Forbidden`
+  too. That needs a driver with transactions (not `neon-http`). A clear
+  (`onDelete: 'setNull'`) is judged before only. `may` leaves the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
   a member, relation, named interaction or `always`, judged over one row.
 - A path or an exists may come back to a table it has been through (a folder by
   its parent folder). A rule through a relation not stored on its owner's own

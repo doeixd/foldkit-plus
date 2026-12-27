@@ -1518,7 +1518,9 @@ on, through `bind` or `entity(...)` (set fields read as their new values, an inc
 `column + amount`, the revision as moved on) are in the
 same `WHERE`, so all of them hold of the row the statement changes, and so does a
 guard's rule that reads another row, which `GuardServer.writer` hands it as `requires`
-(`requires: true` on the writer: an update's and a delete's `RowRequirement`). Each field of the
+(`requires: 'before-and-after'` on the writer: a delete's `WriteRequirement`, and an update's
+`UpdateRequirement`, `{ before, after }`, each an `Option`). `after` is judged once the row is
+written, in the same transaction or D1 batch, and an update that fails it is undone. Each field of the
 row it leaves, written or not, is held to its Schema on the Entity the write is declared on, in
 that `WHERE` as the field's CHECK states it, whichever name writes its column (a link or a field); a rule SQL cannot state is judged in memory over the row read just before, the
 statement written only while the row still holds what was read (`RemoteServer.memoryWriter`
@@ -1533,7 +1535,8 @@ race (`40001`), or in the one you opened, refusing a lower level (`isSerializati
 says when to run yours again), and `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says
-`judgesInStatement: true`: every rule it is handed is a clause of the statement that writes. A
+`judgesInStatement: true`: every rule it is handed is judged in the statement that writes, or in the
+one transaction or batch it is in. A
 writer you write by hand names its own store, and a wrapping writer passes its inner writer's on,
 with its own rules' needs (`EntityWriter.needs`, which a guard fills). `RemoteServer.write`
 throws, where the write is registered, for a writer that names no store, and for a precondition,

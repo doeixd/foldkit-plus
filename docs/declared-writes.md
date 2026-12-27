@@ -158,7 +158,7 @@ const guarded = GuardServer.writer(Product, Policy, writer(Db.Product), { revisi
 
 The `visible` clause filters rows by read permissions before guards evaluate. If the row changes between the guard check and the SQL update, `GuardServer.writer` re-evaluates up to three times before failing with `"changed while it was written"`. `GuardServer.validate` reports unpinned guarded writes as `UnpinnedWrites`.
 
-Guard rules that cross to another row (such as team membership) are forwarded to the writer as `requires` clauses inside the SQL `WHERE` so they evaluate atomically on commit; see [Rules that read another row](../packages/guard/README.md#rules-that-read-another-row).
+Guard rules that cross to another row (such as team membership) are forwarded to the writer as `requires`. It judges them inside the SQL `WHERE`, and an `Update` rule again over the rows the update left, which it undoes where the rule fails; see [Rules that read another row](../packages/guard/README.md#rules-that-read-another-row).
 
 Refusals evaluate in strict security order so callers learn nothing about rows they cannot access:
 

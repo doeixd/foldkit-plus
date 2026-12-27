@@ -517,16 +517,33 @@ GuardServer.mutation(
 `Read`, `Update`, and `Delete` row guards can traverse relations (`Expr.path`,
 `Expr.exists`, or viewer paths). `Read` rules compile into SQL subqueries, while
 `Update` and `Delete` rules pass remaining cross-row conditions to
-`remote-drizzle`'s `writer` via `requires` (`update … where … and <rule>`) so
-they evaluate atomically at write time on SQLite and Postgres (Postgres apps
-call `postgres()` from `foldkit-remote-drizzle/pg` at startup).
+`remote-drizzle`'s `writer` via `requires`. It judges them in the statement
+that writes (`update … where … and <rule>`), and an update's once more over the
+rows it left (Postgres apps call `postgres()` from `foldkit-remote-drizzle/pg`
+at startup).
 
 - A rule may come back to its own Entity, as a folder's rule about its parent
   folder does. A rule that SQL cannot follow (through a relation stored on another
   table, or to an Entity not bound beside this one) throws where `source`, `query`
   or `GuardServer.writer` is made, and names the rule.
-- Cross-row `Update`/`Delete` rules read the stored row, blocking writes that
-  would move a row out of reach (such as moving a note to another team).
+- An `Update` rule holds before the write and after it. Moving a note to
+  another team lands where the rule holds under both teams. An update that leaves
+  a row its rule refuses is undone and answered `Forbidden`, with nothing that
+  says which half refused it. That covers a rule that comes back to the row
+  written: a folder that is its own parent, or one asked about the folders in it.
+- A new link to a row that is not there is answered `Forbidden` too, as one to
+  a row out of reach is. A broken invariant, an unmet `when` and a taken value
+  are told first, since the update then wrote nothing to judge.
+- A delete that clears a child's link (`onDelete: 'setNull'`) asks the child's
+  `Update` rule before the clear only, not after it.
+- Your database must run the writers of the rows under one parent one at a time.
+  SQLite and D1 do. On Postgres pass `{ isolation: 'serializable' }` to `writer`:
+  without it `RemoteServer.write` refuses the write where you register it. If
+  you call such a writer yourself at Postgres's default level, a change to
+  another row that commits while the update runs is not seen by its rule.
+- An update under such a rule needs a driver with transactions. `neon-http`,
+  `xata-http` and `pg-proxy` have none, and it fails there, saying so, with
+  nothing written.
 - `may` leaves cross-row interactions undecided (`May.answer` returns an `Unknown` `Verdict`).
   Keep forms editable and hide controls with `May.refused` rather than
   `!May.can`, letting the server render the final decision.

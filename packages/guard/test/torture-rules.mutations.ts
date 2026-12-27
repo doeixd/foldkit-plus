@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: 'const after = stale ? before :',
-        replace: 'const after = stale || !stale ? before :',
+        find: 'const after = Model(plan, worldAfter(world, write), asker, reader)',
+        replace: 'const after = before',
       },
     ],
     tests,

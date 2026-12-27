@@ -4,8 +4,8 @@
  * (operations-phase7-DESIGN §12): a row's Update and Delete rule may read
  * another row, and the drizzle writer holds the row to it in the UPDATE or
  * DELETE that writes it, so the rule reads that other row as the statement
- * runs. A write that would change what such a rule reads of its own row is
- * refused; `may` leaves such an interaction unanswered. On SQLite and Postgres.
+ * runs. An Update rule is judged again over the rows the write left, and one
+ * that fails then is undone; `may` leaves such an interaction unanswered. On SQLite and Postgres.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -280,14 +280,14 @@ describe('a write rule over a path, over a writer that cannot judge it', () => {
   it('is refused when the guarded writer is made', () => {
     const { requires: _, ...blind } = writer(sqliteTables.Note)
     expect(() => GuardServer.writer(Note, Policy, blind)).toThrow(
-      'inOrg reads another row, which only a writer judging rules in its statement can hold it to',
+      'inOrg reads another row, which only a writer judging rules where it writes, before and after, can hold it to',
     )
   })
 
   it('refuses RemoteServer.memoryWriter, which judges no rule in a statement', () => {
     const store = { rows: () => [], write: () => undefined, remove: () => undefined }
     expect(() => GuardServer.writer(Note, Policy, RemoteServer.memoryWriter(store, Note))).toThrow(
-      'inOrg reads another row, which only a writer judging rules in its statement can hold it to',
+      'inOrg reads another row, which only a writer judging rules where it writes, before and after, can hold it to',
     )
   })
 })
@@ -578,18 +578,6 @@ describe.each(['SQLite', 'Postgres'])('a write rule over a path from the viewer,
     )
   const outcome = (result: Result.Result<unknown, { readonly _tag: string }>) =>
     Result.match(result, { onSuccess: () => 'applied', onFailure: error => error._tag })
-
-  it("names what the rule reads of the viewer's own row, and nothing of another's", () => {
-    const { condition } = Effect.runSync(MemberPolicy.writable(Member, as('ada'), 'Update'))
-    expect(
-      [
-        { entity: 'Member', id: 'ada' },
-        { entity: 'Member', id: 'bo' },
-        // Another Entity's row of the same id is not the viewer.
-        { entity: 'Team', id: 'ada' },
-      ].map(written => Condition.reachedFrom(condition, written)),
-    ).toEqual([['team', 'role'], [], []])
-  })
 
   it('lets a lead change themselves where the change keeps what the rule reads', async () => {
     expect(outcome(await mutate('ada', 'Rename', { id: 'ada', name: 'Ada L.' }))).toBe('applied')

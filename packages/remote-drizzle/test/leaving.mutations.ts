@@ -1,0 +1,68 @@
+/**
+ * What an update must leave, each step of judging it broken in turn:
+ * `pnpm mutate packages/remote-drizzle/test/leaving.mutations.ts`.
+ */
+const tests = ['packages/remote-drizzle/test/leaving.test.ts']
+const edit = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/index.ts', find, replace }],
+  tests,
+})
+
+export default [
+  edit(
+    'a synchronous driver keeps what fails',
+    'if (Option.exists(judged, statement => statement.all().length === 0)) throw unheld',
+    '',
+  ),
+  edit(
+    'an asynchronous driver keeps what fails',
+    'if (Option.isSome(judged) && (await judged.value).length === 0) throw unheld',
+    '',
+  ),
+  edit(
+    'D1 keeps what fails, without a ledger',
+    '...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),',
+    '',
+  ),
+  edit(
+    'D1 keeps what fails, with one',
+    '...Option.toArray(leaving).map(held => leavesOrFails(database, held)),',
+    '',
+  ),
+  edit(
+    'D1 judges the row before it is written',
+    `                update(database),
+                ...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),`,
+    `                ...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),
+                update(database),`,
+  ),
+  edit('D1 judges a row no update wrote', 'case when changes() = 0 or exists', 'case when exists'),
+  edit('a synchronous driver undoes nothing', 'database.run(sql`rollback to ${STEP}`)', ''),
+  edit(
+    'a savepoint is left open',
+    '    const done = body()\n    database.run(sql`release ${STEP}`)',
+    '    const done = body()',
+  ),
+  edit('the row is looked for at its old id', "id: typeof newId === 'string' ? newId : id,", 'id,'),
+  edit(
+    'an update of nothing is not held to what it leaves',
+    'where: and(where, ...leftHolding),',
+    'where,',
+  ),
+  edit(
+    'an update of nothing its rule refused is told as a miss',
+    'yield* refusedBy(id, asLeft, leftHolding)',
+    '',
+  ),
+  edit(
+    'a target not there is told apart from one out of reach',
+    'error instanceof RemoteServerError ? error : refusal',
+    'error',
+  ),
+  edit(
+    'a driver without transactions is asked for one',
+    "if (hasNoTransactions(database) || typeof database.transaction !== 'function') {",
+    'if (false) {',
+  ),
+]

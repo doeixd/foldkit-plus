@@ -179,12 +179,12 @@ export default [
     },
     {
       name: 'D1 writes the row and its record apart',
-      find: 'database.batch([',
-      replace: 'Promise.all([',
+      find: 'database.batch([\n                  database.delete(table)',
+      replace: 'Promise.all([\n                  database.delete(table)',
     },
     {
       name: 'D1 prunes after it records',
-      find: 'database.delete(table).where(expired),\n                  update(database),\n                  database.run(recording),',
+      find: 'database.delete(table).where(expired),\n                  update(database),\n                  ...Option.toArray(leaving).map(held => leavesOrFails(database, held)),\n                  database.run(recording),',
       replace:
         'update(database),\n                  database.run(recording),\n                  database.delete(table).where(expired),',
     },

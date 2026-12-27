@@ -572,6 +572,18 @@ export interface WriteRequirement {
 }
 
 /**
+ * What an update requires, each half where it has one: `before` of the row and
+ * all it reaches as they are when the statement writes, `after` of the same rows
+ * once it has written, whatever way the requirement comes back to the row
+ * written. A write whose row does not hold `after` is undone whole and
+ * answered as one refused `before` is.
+ */
+export interface UpdateRequirement {
+  readonly before: Option.Option<WriteRequirement>
+  readonly after: Option.Option<WriteRequirement>
+}
+
+/**
  * What each row of `entity` a cascading delete would take must hold (#348):
  * that Entity's `Delete` rule for the person deleting. A writer with
  * `cascades` refuses the whole delete as `Forbidden` when any such row does
@@ -636,12 +648,13 @@ export const writtenEntity = (
 export interface EntityWriter<P, R = never> {
   readonly entity: string
   /**
-   * Whether `update` and `delete` hold the row to their `requires` in the
-   * statement that writes it, and refuse one that does not with
-   * `Forbidden`. A guard hands such a writer the rules it cannot judge over
-   * one row, and refuses to wrap a writer without it.
+   * Whether `update` and `delete` hold the row to their `requires`, and refuse
+   * one that does not with `Forbidden`: what is required before in the statement
+   * that writes, and what is required after an update by judging the rows it
+   * left and undoing it where they do not hold it. A guard hands such a writer
+   * the rules it cannot judge over one row, and refuses to wrap a writer without it.
    */
-  readonly requires?: true
+  readonly requires?: 'before-and-after'
   /**
    * Why this writer could not hold a row to a rule it would be handed in
    * `requires`, each a sentence; none where it can. Asked where a server is made,
@@ -856,8 +869,8 @@ export interface EntityWriter<P, R = never> {
     readonly links: Readonly<Record<string, Option.Option<EntityRef>>>
     readonly expect: Option.Option<{ readonly field: string; readonly revision: unknown }>
     readonly when: Option.Option<WriteWhen>
-    /** What the row must hold, judged where it is written; only a writer with `requires` is given one. */
-    readonly requires?: WriteRequirement | undefined
+    /** What must hold before and after the write; only a writer with `requires` is given one. */
+    readonly requires?: UpdateRequirement | undefined
     /**
      * The write's postcondition, judged over the row it leaves as an
      * invariant is; only a writer with `postconditions` is given one.

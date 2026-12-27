@@ -1375,6 +1375,18 @@ the row it points at is there, in the statement that writes
 (`checksTargets`), and otherwise answers `Invalid` with the relation's key
 as the path. A taken id is still answered as taken. A new row may point at
 itself, as the root of a tree does: it is there once it is written.
+Where a guard's `Update` rule
+reads another row and the link moves, the answer is the rule's `Forbidden`:
+telling the two apart would say which ids exist.
+
+**An update is undone where it leaves a row its rule refuses.** A guard's
+`Update` rule that reads another row is judged in the statement that writes, and
+again over the rows as they are after it. Both run in one transaction, in a
+savepoint of the one you opened, or on D1 in one batch; a synchronous SQLite
+driver runs both with nothing awaited between them. With a ledger, an undone
+update leaves no record. `neon-http`, `xata-http` and `pg-proxy` have no
+transactions, so such an update fails there with nothing written: on Neon use
+`drizzle-orm/neon-serverless`.
 
 **On Postgres, keep the foreign key.** A cascade, a restriction, a clear or
 a link the writer holds alone sees what had committed when its statement

@@ -68,7 +68,8 @@ const levelOf = (tx: DrizzleDatabaseService): Promise<string> => {
   return asked
 }
 
-const databaseFailed = (cause: unknown) =>
+/** A statement the database refused: reported, and answered as the server's error. */
+export const databaseFailed = (cause: unknown) =>
   Diagnostics.report(statementFailed('Database write failed', cause)).pipe(
     Effect.andThen(new RemoteServerError({ message: 'Database write failed', cause })),
   )
