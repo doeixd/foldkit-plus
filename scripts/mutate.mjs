@@ -15,7 +15,9 @@
  * A mutation is killed when a test fails with the same tests collected,
  * survived when every test passes, timed out when nothing failed but a time
  * limit, invalid when the run broke otherwise (a module that no longer loads,
- * a different collection), and not applied when no module it edits was loaded.
+ * a different collection), not applied when no module it edits was loaded, and
+ * cut off when the run was ended from outside before it could report, which
+ * says nothing of the mutation.
  * A time limit says as much of a loaded machine as of the mutation, so a run
  * that failed by nothing else runs once more with one worker and a longer limit,
  * and is judged by that. A run that does not finish in ten times the clean run
@@ -206,6 +208,8 @@ const run = (tests, env, timeout, flags = []) => {
   return {
     faults,
     stopped: result.error?.code === 'ETIMEDOUT',
+    // Vitest writes its report last, whatever failed.
+    unreported: json === undefined,
     byTimeOnly: messages.length > 0 && messages.every(isTimeLimit),
     duration: Date.now() - started,
     status: result.status,
@@ -219,6 +223,7 @@ const sameSet = (a, b) => a.size === b.size && [...a].every(item => b.has(item))
 
 /** What a mutated run says of the mutation, against the run without it. */
 const outcomeOf = (edits, applied, result, baseline) => {
+  if (result.unreported && !result.stopped) return 'cut off'
   if (applied.size < edits.length) return 'not applied'
   if (result.stopped) return 'timed out'
   // A different collection is a module that broke, not a test that caught it.
@@ -285,7 +290,9 @@ for (const tests of new Set(mutations.map(m => JSON.stringify(m.tests)))) {
   const flags = once.byTimeOnly ? PATIENT : []
   const baseline = once.byTimeOnly ? run(JSON.parse(tests), {}, undefined, flags) : once
   if (baseline.status !== 0 || baseline.collected.size === 0) {
-    const counts = `no test failed; ${baseline.collected.size} collected, exit ${baseline.status}`
+    const counts = baseline.unreported
+      ? `the run was cut off before it could report, exit ${baseline.status}`
+      : `no test failed; ${baseline.collected.size} collected, exit ${baseline.status}`
     fail(`the tests do not pass unmutated (${tests}):\n${saidOf(baseline, counts, 4000)}`)
   }
   baselines.set(tests, { ...baseline, flags })
@@ -334,9 +341,9 @@ for (const result of results) {
   console.log(`${mark} ${result.mutation.name}: ${result.outcome} ${reasonOf(result)}`.trimEnd())
 }
 const unexpected = results.filter(result => !result.expected)
-for (const result of unexpected.filter(r => r.outcome === 'invalid')) {
+for (const result of unexpected.filter(r => ['invalid', 'cut off'].includes(r.outcome))) {
   const said = saidOf(result, 'no test failed, and the run broke', 1500)
-  console.log(`\n${result.mutation.name} (invalid):\n${said}`)
+  console.log(`\n${result.mutation.name} (${result.outcome}):\n${said}`)
 }
 console.log(`\n${results.length - unexpected.length} of ${results.length} as expected`)
 rmSync(work, { recursive: true, force: true })

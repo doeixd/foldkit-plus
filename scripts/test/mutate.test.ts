@@ -2,7 +2,7 @@
 /**
  * `pnpm mutate` on a fixture: it refuses a spec it cannot apply before
  * running anything, refuses a red baseline, and sorts each mutation into
- * killed, survived, timed out, invalid or not applied, without touching the file.
+ * killed, survived, timed out, invalid, not applied or cut off, without touching the file.
  */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -273,6 +273,19 @@ test.concurrent.each([
   },
   120_000,
 )
+
+test.concurrent('says that a run was ended before it reported, and judges nothing by it', async () => {
+  const flip = [{ name: 'flip', edits: [edit('a + b', 'a - b')], tests }]
+  const [mutated, always] = await Promise.all([
+    mutate('cut-mutated', flip, { FIXTURE_CUT: 'mutated' }),
+    mutate('cut-always', flip, { FIXTURE_CUT: 'always' }),
+  ])
+  expect(mutated.output).toMatch(/FAIL flip: cut off/)
+  expect(mutated.output).not.toMatch(/not applied/)
+  expect(mutated.status).toBe(1)
+  expect(always.output).toMatch(/do not pass unmutated .*\n.*cut off before it could report/)
+  expect(always.status).toBe(2)
+}, 120_000)
 
 test.concurrent('applies an edit of a test file, as of any module the run loads', async () => {
   const file = fixture('sum.test.ts')

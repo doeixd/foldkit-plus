@@ -1,10 +1,32 @@
 /**
- * What `pnpm mutate` makes of a time limit, broken in turn:
+ * What `pnpm mutate` makes of a time limit and of a run cut off, broken in turn:
  * `pnpm mutate scripts/test/mutate.mutations.ts`
  */
 const tests = ['scripts/test/mutate.test.ts']
 
 export default [
+  {
+    name: 'a run ended from outside is one that applied nothing',
+    edits: [
+      {
+        file: '../mutate.mjs',
+        find: "  if (result.unreported && !result.stopped) return 'cut off'\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an unmutated run ended from outside is one that collected nothing',
+    edits: [
+      {
+        file: '../mutate.mjs',
+        find: 'const counts = baseline.unreported',
+        replace: 'const counts = false',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a test stopped by its time limit is a kill',
     edits: [
