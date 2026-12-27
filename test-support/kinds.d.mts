@@ -7,3 +7,10 @@ export declare const kinds: ReadonlyArray<{
   readonly one: () => unknown
   readonly other: () => unknown
 }>
+
+/** Values at the edge of what `JSON.stringify` writes as given, and whether it does. */
+export declare const edges: ReadonlyArray<{
+  readonly name: string
+  readonly value: () => unknown
+  readonly kept: boolean
+}>

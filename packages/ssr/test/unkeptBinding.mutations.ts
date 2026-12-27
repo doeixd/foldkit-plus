@@ -8,7 +8,7 @@ export default [
   },
   {
     name: 'an object of its own tag is taken',
-    find: "if (tag !== 'Object') return",
+    find: "if (tag !== (Array.isArray(value) ? 'Array' : 'Object')) return",
     replace: 'if (false) return',
     file: '../../surface/src/jsonForm.ts',
   },

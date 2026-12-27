@@ -549,9 +549,8 @@ const unkept = (value: unknown): string | undefined => {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
   if (typeof value === 'number') return Number.isFinite(value) ? undefined : String(value)
   if (typeof value !== 'object') return `a ${typeof value}`
-  if (Array.isArray(value)) return undefined
   const tag = Object.prototype.toString.call(value).slice(8, -1)
-  if (tag !== 'Object') return `a ${tag}`
+  if (tag !== (Array.isArray(value) ? 'Array' : 'Object')) return `a ${tag}`
   return typeof (value as { readonly toJSON?: unknown }).toJSON === 'function'
     ? `a ${value.constructor?.name ?? 'value'} with its own toJSON`
     : undefined
@@ -562,16 +561,19 @@ const unkept = (value: unknown): string | undefined => {
  * as another one: a `Set` is `{}`, and the log could not be read back (#1016).
  * A key holding `undefined` is left out, as JSON reads it.
  */
-const asJson = (value: unknown, path = ''): unknown => {
-  const what = unkept(value)
+const asJson = (value: unknown, path = '', within = new Set<unknown>()): unknown => {
+  const what = within.has(value) ? 'a value that holds itself' : unkept(value)
   if (what !== undefined) throw new NotJsonError(what, path)
+  within.add(value)
   if (Array.isArray(value)) {
     // By index, so a hole is met: JSON writes one as `null`.
-    for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`)
+    for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`, within)
   } else if (value !== null && typeof value === 'object') {
     for (const [key, held] of Object.entries(value))
-      if (held !== undefined) asJson(held, path === '' ? key : `${path}.${key}`)
+      if (held !== undefined) asJson(held, path === '' ? key : `${path}.${key}`, within)
   }
+  // Only what holds this one counts: the same object twice side by side is not a cycle.
+  within.delete(value)
   return value
 }
 

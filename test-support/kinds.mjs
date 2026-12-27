@@ -66,3 +66,63 @@ export const kinds = [
     () => ({ k: new Set(['y']) }),
   ),
 ]
+
+const cycle = () => {
+  const held = { in: [] }
+  held.in.push(held)
+  return held
+}
+
+const twice = () => {
+  const one = { a: 1 }
+  return { first: one, second: [one, one] }
+}
+
+const edge = (name, value, kept) => ({ name, value, kept })
+
+/**
+ * Values at the edge of what `JSON.stringify` writes as it was given, and
+ * whether it does: every check of an encoded value answers alike. `-0` is kept
+ * (it is written `0`, which equals it); a key holding `undefined` reads as no key.
+ */
+export const edges = [
+  edge('-0', () => -0, true),
+  edge('NaN', () => Number.NaN, false),
+  edge('a hole in a list', () => Array(1), false),
+  edge('undefined in a list', () => [undefined], false),
+  edge('a key holding undefined', () => ({ a: undefined }), true),
+  edge('an object with no prototype', () => Object.assign(Object.create(null), { a: 1 }), true),
+  edge(
+    'a Set under no prototype',
+    () => Object.assign(Object.create(null), { a: new Set() }),
+    false,
+  ),
+  edge(
+    'a getter',
+    () => ({
+      get a() {
+        return 1
+      },
+    }),
+    true,
+  ),
+  edge(
+    'a getter giving a Set',
+    () => ({
+      get a() {
+        return new Set()
+      },
+    }),
+    false,
+  ),
+  edge('a key named __proto__', () => JSON.parse('{"__proto__":{"a":1}}'), true),
+  edge(
+    'a Set under a key named __proto__',
+    () => Object.defineProperty({}, '__proto__', { value: new Set(), enumerable: true }),
+    false,
+  ),
+  edge('a list with its own toJSON', () => Object.assign([1], { toJSON: () => 2 }), false),
+  edge('a boxed number', () => Object(1), false),
+  edge('one object held twice', twice, true),
+  edge('a value that holds itself', cycle, false),
+]

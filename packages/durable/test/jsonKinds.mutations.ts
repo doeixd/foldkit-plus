@@ -17,7 +17,11 @@ export default [
     'try: () => JSON.stringify(asJson(snapshotCodec.encode(value))),',
     'try: () => JSON.stringify(snapshotCodec.encode(value)),',
   ),
-  one('an object of its own tag is taken', "if (tag !== 'Object') return `a ${tag}`", 'void tag'),
+  one(
+    'an object of its own tag is taken',
+    "if (tag !== (Array.isArray(value) ? 'Array' : 'Object')) return `a ${tag}`",
+    'void tag',
+  ),
   one(
     'an object with its own toJSON is taken',
     "return typeof (value as { readonly toJSON?: unknown }).toJSON === 'function'",
@@ -30,7 +34,7 @@ export default [
   ),
   one(
     'a hole is skipped',
-    'for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`)',
+    'for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`, within)',
     'value.forEach((each, at) => asJson(each, `${path}[${at}]`))',
   ),
   one('a key holding undefined is refused', 'if (held !== undefined) asJson(', 'asJson('),

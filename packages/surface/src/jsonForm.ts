@@ -240,26 +240,30 @@ const omittingOnce = (ast: SchemaAST.AST): SchemaAST.AST => {
  * was not given a JSON form. A key holding `undefined` is left out, as JSON
  * reads it.
  */
-export const lostInJson = (value: unknown): Option.Option<string> => {
+export const lostInJson = (value: unknown): Option.Option<string> => lostWithin(value, new Set())
+
+const lostWithin = (value: unknown, within: Set<unknown>): Option.Option<string> => {
   if (value === null || typeof value === 'string' || typeof value === 'boolean')
     return Option.none()
   if (typeof value === 'number')
     return Number.isFinite(value) ? Option.none() : Option.some(String(value))
   if (typeof value !== 'object') return Option.some(`a ${typeof value}`)
-  if (!Array.isArray(value)) {
-    const tag = Object.prototype.toString.call(value).slice(8, -1)
-    if (tag !== 'Object') return Option.some(`a ${tag}`)
-    if (typeof (value as { readonly toJSON?: unknown }).toJSON === 'function')
-      return Option.some('an object with its own toJSON')
-  }
+  if (within.has(value)) return Option.some('a value that holds itself')
+  const tag = Object.prototype.toString.call(value).slice(8, -1)
+  if (tag !== (Array.isArray(value) ? 'Array' : 'Object')) return Option.some(`a ${tag}`)
+  if (typeof (value as { readonly toJSON?: unknown }).toJSON === 'function')
+    return Option.some('an object with its own toJSON')
   // By index, so a hole in a list is met: JSON writes one as `null`.
   const held = Array.isArray(value)
     ? Array.from(value)
     : Object.values(value).filter(each => each !== undefined)
+  within.add(value)
   for (const each of held) {
-    const lost = lostInJson(each)
+    const lost = lostWithin(each, within)
     if (Option.isSome(lost)) return lost
   }
+  // Only what holds this one counts: the same object twice side by side is not a cycle.
+  within.delete(value)
   return Option.none()
 }
 
