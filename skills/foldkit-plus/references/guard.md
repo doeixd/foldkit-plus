@@ -335,8 +335,8 @@ attached rules on every request.
   Read rule (`Project.notes` or `noteCount`, from a hidden `Note.project`) that
   has no Read entry of its own: give it a rule, or `Read: [Guards.anyone]` where
   telling it is meant. A hand-written Source names what each list is found by with
-  `through: { notes: [{ entity: 'Note', key: 'project' }] }`, and is refused while
-  it says nothing of a list a Read rule may bear on (`[]` for none);
+  `through: [{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
+  is refused while it says nothing of a list a Read rule may bear on (`from: []` for none);
 - a field a Source declares `shared` when a Read rule (rows', `always`, its
   own, a relation target's) could tell its readers apart, and a Source sharing
   `may`;

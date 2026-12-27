@@ -161,23 +161,43 @@ without `judges` where the server is made.
 ### A Source that reads one value under two names
 
 If your store keeps two members as one value (the field `authorId` and the
-relation `author`, in one column), say so with `sharedMembers`, a list of names
-for each such value (two lists with a name in common count as one):
+relation `author`, in one column), say so with `sharedMembers`. Give a list of the
+members for each such value, taken from the Entity, so that a misspelt one does not
+compile. Two lists with a member in common count as one:
 
-```ts
-const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]
-const TaskSource = RemoteServer.entity<Principal>(
-  { name: 'Task' },
-  {
-    sharedMembers: [['authorId', 'author']],
-    authorize: (principal, fields) =>
-      principal.isAdmin ? fields : fields.filter(field => field !== 'author'),
-    read: ({ ids }) =>
-      Effect.succeed(
-        tasks.filter(({ id }) => ids.includes(id)).map(task => ({ id: task.id, values: task })),
-      ),
-  },
+```ts standalone
+import { Effect, Schema } from 'effect'
+import { Entity, Relation } from 'foldkit-entity'
+import { RemoteServer } from 'foldkit-remote-server'
+
+const PlainUser = Entity.define('User', Schema.Struct({ id: Schema.String }))
+const PlainTask = Entity.define(
+  'Task',
+  Schema.Struct({ id: Schema.String, authorId: Schema.String }),
 )
+const { User, Task } = Entity.relate(
+  { User: PlainUser, Task: PlainTask },
+  { User: { tasks: Relation.many(PlainTask) }, Task: { author: Relation.one(PlainUser) } },
+)
+
+type Principal = { readonly isAdmin: boolean }
+const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]
+
+const TaskSource = RemoteServer.entity<Principal>(Task, {
+  sharedMembers: [[Task.fields.authorId, Task.relations.author]],
+  authorize: (principal, fields) =>
+    principal.isAdmin ? fields : fields.filter(field => field !== 'author'),
+  read: ({ ids }) =>
+    Effect.succeed(
+      tasks.filter(({ id }) => ids.includes(id)).map(task => ({ id: task.id, values: task })),
+    ),
+})
+
+// The list `tasks` is found by each task's `author`: see `through` below.
+const UserSource = RemoteServer.entity<Principal>(User, {
+  through: [{ member: User.relations.tasks, from: [Task.relations.author] }],
+  read: ({ ids }) => Effect.succeed(ids.map(id => ({ id, values: { id, tasks: ['Task:t1'] } }))),
+})
 ```
 
 A reader refused `author` is then not sent `authorId` either. The same list
@@ -185,32 +205,21 @@ reaches `filter`, as its third argument, and `GuardServer.filter` reads it there
 **If you leave it out, each member is taken for a value of its own**, and the value
 you hold back under one name is sent under the other.
 
-A writer of your own says the same as a function of an Entity's name,
-`sharedMembers: entity => …`, for the Entity it writes and for each whose links its
-deletes clear. `source` and `writer` of `foldkit-remote-drizzle` read both from your
-table.
+A writer of your own says the same for the Entity it writes and for each whose links
+its deletes clear:
+`sharedMembers: RemoteServer.sharedMembers([[Task.fields.authorId, Task.relations.author]])`.
+`source` and `writer` of `foldkit-remote-drizzle` read both from your table.
 
-A value can also be told by a member of another Entity: a project's list `notes`
-tells what each note's link `project` holds. That is a second fact and not a
-second name, so it has its own option, `through`, which says what each list is
-found by:
-
-```ts
-const ListingProjectSource = RemoteServer.entity<Principal>(
-  { name: 'Project' },
-  {
-    through: { notes: [{ entity: 'Note', key: 'project' }] },
-    read: ({ ids }) =>
-      Effect.succeed(ids.map(id => ({ id, values: { id, notes: ['Note:n1'] } }))),
-  },
-)
-```
+A value can also be told by a member of another Entity: a user's list `tasks` tells
+what each task's link `author` holds. That is a second fact and not a second name,
+so it has its own option, `through`: what each list is answered `from`, as in
+`UserSource` above.
 
 The server answers the same with or without `through`. `GuardServer.validate` reads
-it: if you hide `Note.project`, it asks you to decide who may read `notes`.
+it: if you hide `Task.author`, it asks you to decide who may read `User.tasks`.
 **If you leave a list out of `through`, `validate` refuses it** when a `Read` rule
-on the listed Entity, or on one that joins the two, may be what it tells. Give an
-empty array for a list that tells nothing hidden. A `Derived.count` or
+on the listed Entity, or on one that joins the two, may be what it tells. Give
+`from: []` for a list that tells nothing hidden. A `Derived.count` or
 `Derived.exists` needs no entry, since its Entity names the link. `validate`
 cannot tell what a `Derived.make` member of your own Source reads, so name that
 in `through` yourself.
@@ -730,7 +739,9 @@ reads through `readAs` and sets `reads`.
 A hub fans **what changed** out to live subscribers. Give it to the handlers,
 and every mutation's answer is published to it: each patch as a change of the
 fields it carries, each deletion as a deletion. A mutation Source names nothing
-twice.
+twice. A `Derived.count` or `Derived.exists` on another row is not published: after a
+write that adds, removes or moves a counted row, call `hub.changed` with the row
+that holds the count, or its live subscribers keep the old one.
 
 ```ts
 // Building a hub is an Effect.

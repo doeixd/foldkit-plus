@@ -364,6 +364,10 @@ describe('A writer with a ledger', () => {
       expect(first).toMatchObject({
         success: { entities: [{ entity, id: next }], deleted: [{ entity, id: old }] },
       })
+      // Another row takes the id the first one left: the retry is not answered with it.
+      sqlite.exec(
+        "insert or replace into slots values (1); insert or replace into details values ('i1', 'other')",
+      )
       expect(await mutate(server, mutation, input, 'op-i')).toEqual(first)
     },
   )

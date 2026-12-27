@@ -1237,7 +1237,7 @@ declare const loadProjects: (req: { ids: ReadonlyArray<string>; fields: Readonly
 const ProjectSource = RemoteServer.entity<Principal>(Project, {
   authorize: (principal, fields) => fields.filter(f => f !== 'owner' || principal.isAdmin), // may only remove
   // Two members your store keeps as one value: held back under one name is held back under both.
-  sharedMembers: [['ownerId', 'owner']],
+  // sharedMembers: [[Task.fields.ownerId, Task.relations.owner]]
   read: ({ ids, fields }) => loadProjects({ ids, fields }), // only declared + authorized fields arrive
 })
 const RenameSource = RemoteServer.mutation(RenameProject, ({ input }) =>

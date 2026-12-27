@@ -40,8 +40,8 @@ export default [
   edit(
     'what a Source says it answers from is not read',
     server,
-    '[...(source.through ?? [])]',
-    '[]',
+    '[...(source.through ?? [])].flatMap(([member',
+    'new Array<readonly [string, ReadonlyArray<MemberRef>]>().flatMap(([member',
   ),
   edit(
     'a list whose Source says nothing passes in silence',
@@ -54,6 +54,12 @@ export default [
     'a join table is not asked about',
     server,
     '[of, listed].every(end => targets.some(target => Entity.same(target, end)))',
+    'false',
+  ),
+  edit(
+    'a Source may say it answers from what does not exist',
+    server,
+    'known !== undefined && !Object.hasOwn(known.members, key)',
     'false',
   ),
   edit(

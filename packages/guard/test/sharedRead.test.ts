@@ -377,12 +377,20 @@ describe('GuardServer.validate, of a column with two names', () => {
       ],
     })
     expect(validating({ mutations: [RemoteServer.write(Title, inOtherWords)] })).not.toThrow()
+    expect(() =>
+      GuardServer.writer(Doc, Policy, {
+        ...writer<Who>(Db.Doc),
+        sharedMembers: () => [['code', 'lable']],
+      }),
+    ).toThrow('Doc has no member "lable" to share a value')
   })
 })
 
 describe('a Source written by hand', () => {
   const row = { id: 'd1', title: 'A', code: 'hidden', label: 'hidden' }
-  const byHand = (options: Pick<EntitySource<Who>, 'sharedMembers'>) =>
+  type Shared = Pick<Parameters<typeof RemoteServer.entity<Who>>[1], 'sharedMembers'>
+  const { title, code, label: labelled } = Doc.fields
+  const byHand = (options: Shared) =>
     RemoteServer.make<Who>({
       entities: [
         RemoteServer.entity<Who>(Doc, {
@@ -394,7 +402,7 @@ describe('a Source written by hand', () => {
         }),
       ],
     })
-  const label = (options: Pick<EntitySource<Who>, 'sharedMembers'>) =>
+  const label = (options: Shared) =>
     Effect.runPromise(
       Effect.map(
         RemoteServer.handlers(byHand(options), ann).FoldkitRemoteRead({
@@ -407,13 +415,13 @@ describe('a Source written by hand', () => {
 
   it('says so in lists that have a name in common, and each name is held to every rule', async () => {
     const chained = [
-      ['title', 'label'],
-      ['label', 'code'],
+      [title, labelled],
+      [labelled, code],
     ]
     expect(await label({ sharedMembers: chained })).toEqual([{}])
     const chainedWriter = GuardServer.writer(Doc, Policy, {
       ...writer<Who>(Db.Doc),
-      sharedMembers: () => chained,
+      sharedMembers: RemoteServer.sharedMembers(chained),
     })
     const titled = (who: Who) =>
       run(
@@ -434,7 +442,7 @@ describe('a Source written by hand', () => {
   })
 
   it('says which of its members are one value, and is taken to keep each apart where it does not', async () => {
-    expect(await label({ sharedMembers: [['code', 'label']] })).toEqual([{ title: 'A' }])
+    expect(await label({ sharedMembers: [[code, labelled]] })).toEqual([{ title: 'A' }])
     expect(await label({})).toEqual([{ title: 'A', label: 'hidden' }])
   })
 })

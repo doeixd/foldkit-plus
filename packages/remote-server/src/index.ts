@@ -121,7 +121,14 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
-import { authorizedFields, memberNames, type SharedMembers } from './sharedMembers.js'
+import {
+  authorizedFields,
+  memberKey,
+  memberNames,
+  sharedMembers,
+  type SharedMemberRefs,
+  type SharedMembers,
+} from './sharedMembers.js'
 import { StoredRow } from './storedRow.js'
 import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
 
@@ -304,7 +311,7 @@ export interface EntitySourceContext<P> {
   readonly viewer?: Option.Option<EntityRef> | undefined
 }
 
-/** A member of an Entity, by both names. */
+/** A member of an Entity, by both names: what a check reads of one that `through` names. */
 export interface MemberRef {
   readonly entity: string
   readonly key: string
@@ -2893,6 +2900,12 @@ export const RemoteServer = {
   ): ConnectionChange => connectionChange(connection, ref, 'remove'),
 
   /**
+   * `sharedMembers` for a writer of your own, from the members themselves:
+   * `RemoteServer.sharedMembers([[Task.fields.authorId, Task.relations.author]])`.
+   */
+  sharedMembers,
+
+  /**
    * An entity source. Given the Entity, every member it declares (fields,
    * relations, derived members) may be requested; given anything with a
    * `name` and `fields`, those fields. A request for anything else never
@@ -2906,10 +2919,22 @@ export const RemoteServer = {
       readonly filter?: EntitySource<P, R>['filter']
       /** See `EntitySource.shared`: each must be a member the source serves. */
       readonly shared?: ReadonlyArray<string> | undefined
-      /** See `EntitySource.sharedMembers`: each value `read` gives under more than one name. */
-      readonly sharedMembers?: SharedMembers | undefined
-      /** See `EntitySource.through`: the members of other Entities each member is answered from. */
-      readonly through?: Readonly<Record<string, ReadonlyArray<MemberRef>>> | undefined
+      /**
+       * Each value `read` gives under more than one name, by the members themselves:
+       * `[[Task.fields.authorId, Task.relations.author]]`. See `EntitySource.sharedMembers`.
+       */
+      readonly sharedMembers?: SharedMemberRefs | undefined
+      /**
+       * What each `member` is answered `from`, members of other Entities:
+       * `[{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
+       * `from: []` for none. See `EntitySource.through`.
+       */
+      readonly through?:
+        | ReadonlyArray<{
+            readonly member: EntityMember
+            readonly from: ReadonlyArray<EntityMember>
+          }>
+        | undefined
       /** See `EntitySource.judges`: `read` answers the row as stored where it is asked to judge. */
       readonly judges?: true | undefined
       /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
@@ -2934,10 +2959,32 @@ export const RemoteServer = {
       ...(options.authorize === undefined ? {} : { authorize: options.authorize }),
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
-      ...(options.sharedMembers === undefined ? {} : { sharedMembers: options.sharedMembers }),
+      ...(options.sharedMembers === undefined
+        ? {}
+        : {
+            sharedMembers: options.sharedMembers.map(list =>
+              list.map(member => memberKey(member, entity.name, declared, 'sharedMembers')),
+            ),
+          }),
       ...(options.through === undefined
         ? {}
-        : { through: new Map(Object.entries(options.through)) }),
+        : {
+            through: new Map(
+              options.through.map(({ member, from }) => {
+                const key = memberKey(member, entity.name, declared, 'through')
+                return [
+                  key,
+                  from.map((each: EntityMember | undefined) => {
+                    if (each === undefined)
+                      throw new Error(
+                        `[foldkit-remote-server] ${entity.name}'s through says ${key} is answered from a member that does not exist`,
+                      )
+                    return { entity: each.owner.name, key: each.key }
+                  }),
+                ]
+              }),
+            ),
+          }),
       ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
@@ -4664,6 +4711,7 @@ export {
   type MemberHolds,
   type MemberNames,
   type SharedMembers,
+  type SharedMemberRefs,
 } from './sharedMembers.js'
 export { StoredRow } from './storedRow.js'
 

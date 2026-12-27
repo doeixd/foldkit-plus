@@ -65,6 +65,7 @@ const Counted = E.Project.pipe(
     coded: Derived.make(Schema.Number),
   }),
 )
+type Through = Parameters<typeof RemoteServer.entity<Who>>[1]['through']
 const everyRow = { row: { Read: [Guards.anyone] } }
 
 const users = sqliteTable('users', { id: text('id').primaryKey() })
@@ -217,9 +218,10 @@ describe('GuardServer.validate, of what a hidden link is told by', () => {
 
   it('asks of a Source written by hand what it says, and what its Entity declares', () => {
     const Note = E.Note.pipe(Guards.attach(G, { ...everyRow, relations: { project: hidden } }))
+    const { notes } = E.Project.relations
     const byHand = (
       options: Pick<EntitySource<Who>, 'fields'> & {
-        readonly through?: Readonly<Record<string, ReadonlyArray<{ entity: string; key: string }>>>
+        readonly through?: Through
       },
     ) => {
       const { fields, ...rest } = options
@@ -240,7 +242,9 @@ describe('GuardServer.validate, of what a hidden link is told by', () => {
     expect(silent).toThrow("Project's notes may tell what a Read rule hides")
     // No Entity with a Read rule holds a Tag, or joins one to a Project.
     expect(silent).not.toThrow("Project's tags")
-    expect(byHand({ fields: new Set(['id', 'notes']), through: { notes: [] } })).not.toThrow()
+    expect(
+      byHand({ fields: new Set(['id', 'notes']), through: [{ member: notes, from: [] }] }),
+    ).not.toThrow()
     expect(named(silent).sort()).toEqual([
       "myNote from Note's project",
       "noteCount from Note's project",
@@ -249,16 +253,36 @@ describe('GuardServer.validate, of what a hidden link is told by', () => {
       named(
         byHand({
           fields: new Set(['id', 'notes']),
-          through: { notes: [{ entity: 'Note', key: 'project' }] },
+          through: [{ member: notes, from: [E.Note.relations.project] }],
         }),
       ),
     ).toEqual(["notes from Note's project"])
     expect(byHand({ fields: new Set(['id']) })).not.toThrow()
   })
 
+  it('names a member no Entity has, in a Source that is an object of its own', () => {
+    const naming = (member: string, key: string) => () =>
+      GuardServer.validate(Policy, {
+        entities: [PlainNote],
+        domain: Remote.define({ entities: [Counted, PlainNote] }),
+        server: RemoteServer.make<Who>({
+          entities: [
+            {
+              ...RemoteServer.entity<Who>(Counted, { read: () => Effect.succeed([]) }),
+              through: new Map([[member, [{ entity: 'Note', key }]]]),
+            },
+          ],
+        }),
+      })
+    expect(naming('notes', 'proejct')).toThrow(
+      "Project's `through` names Note's proejct, which Note does not declare",
+    )
+    expect(naming('noets', 'project')).toThrow("names Project's noets, which Project does not")
+  })
+
   it('asks of a list a hidden link of the table between joins, where its Source says nothing', () => {
     const Tagging = E.Tagging.pipe(Guards.attach(G, { ...everyRow, relations: { tag: hidden } }))
-    const serving = (through?: Readonly<Record<string, ReadonlyArray<never>>>) => () =>
+    const serving = (through?: Through) => () =>
       GuardServer.validate(Policy, {
         entities: [Tagging],
         domain: Remote.define({ entities: [Counted, Tagging] }),
@@ -269,7 +293,7 @@ describe('GuardServer.validate, of what a hidden link is told by', () => {
         }),
       })
     expect(serving()).toThrow("Project's tags may tell what a Read rule hides")
-    expect(serving({ tags: [] })).not.toThrow()
+    expect(serving([{ member: E.Project.relations.tags, from: [] }])).not.toThrow()
   })
 })
 

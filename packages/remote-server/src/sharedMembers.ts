@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import type { EntityMember } from 'foldkit-entity'
 
 /**
  * The members of one Entity its store keeps as one value, a list of names for
@@ -9,6 +10,45 @@ import { Schema } from 'effect'
  * common are one value.
  */
 export type SharedMembers = ReadonlyArray<ReadonlyArray<string>>
+
+/** `SharedMembers` as you write them: the members themselves, `[[Task.fields.authorId, Task.relations.author]]`. */
+export type SharedMemberRefs = ReadonlyArray<ReadonlyArray<EntityMember>>
+
+const problem = (message: string) => new Error(`[foldkit-remote-server] ${message}`)
+
+/**
+ * The key of `member`, held to being one of `of`, whose members are `declared` where
+ * they are known. The compiler refuses a misspelt reference; this refuses it, and a
+ * member of another Entity, to code that is not compiled.
+ */
+export const memberKey = (
+  member: EntityMember | undefined,
+  of: string,
+  declared: Readonly<Record<string, unknown>> | undefined,
+  option: string,
+): string => {
+  if (member === undefined) throw problem(`${of}'s ${option} names a member that does not exist`)
+  const { owner, key } = member
+  if (owner.name !== of)
+    throw problem(`${of}'s ${option} names ${owner.name}'s ${key}, not a member of ${of}`)
+  if (declared !== undefined && !Object.hasOwn(declared, key))
+    throw problem(`${of}'s ${option} names ${key}, which ${of} does not declare`)
+  return key
+}
+
+/**
+ * What an `EntityWriter` of your own gives as `sharedMembers`: for the Entity it writes and
+ * each whose links its deletes clear, the members kept as one value.
+ */
+export const sharedMembers = (lists: SharedMemberRefs): ((entity: string) => SharedMembers) => {
+  const named = lists.flatMap(list => {
+    const [first] = list
+    if (first === undefined) return []
+    const of = first.owner.name
+    return [{ of, names: list.map(member => memberKey(member, of, undefined, 'sharedMembers')) }]
+  })
+  return entity => named.filter(({ of }) => of === entity).map(({ names }) => names)
+}
 
 /** What a member holds: a link, the id of a `target` row, or a field's value. */
 export type MemberHolds = { readonly target: string } | { readonly field: Schema.Top }

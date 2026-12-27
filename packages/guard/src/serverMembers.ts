@@ -1505,6 +1505,22 @@ export const validate = <User, R>(
       }),
     ),
   ]
+  const unknownThrough = [
+    ...new Set(
+      [...config.server.entities].flatMap(([of, source]) =>
+        [...(source.through ?? [])]
+          .flatMap(([key, from]) => [{ entity: of, key }, ...from])
+          .filter(({ entity, key }) => {
+            const known = byName.get(entity) ?? config.domain.registry.declared.get(entity)
+            return known !== undefined && !Object.hasOwn(known.members, key)
+          })
+          .map(
+            ({ entity, key }) =>
+              `${of}'s \`through\` names ${entity}'s ${key}, which ${entity} does not declare`,
+          ),
+      ),
+    ),
+  ]
   // One fact under two names: who hides `Note.project` is told that `Project.notes` says it.
   const toldBy = new Map<string, Set<string>>()
   /** Whether the server serves `member` with nobody having said who may read it. */
@@ -1546,6 +1562,7 @@ export const validate = <User, R>(
       .map(({ key, target }) => ({ told: `${entity.name}'s ${key}`, listed: target().name })),
   )
   const throughProblems = [
+    ...unknownThrough,
     ...[...toldBy].map(
       ([told, from]) =>
         `${told} tells what a Read rule hides (it is answered from ${[...from].join(' and ')}) and no Read entry says who may read it; give it a Read rule, or Read: [Guards.anyone] where everybody may, or leave it out of the Source`,
