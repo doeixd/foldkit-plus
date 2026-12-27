@@ -259,7 +259,8 @@ describe('Postgres, the target deleted within the statement', () => {
       const server = servingOver('postgres', ledgered)
       const answer = await send(server, store.layer, 'Add', { id: 'n2', shelf: 's2', topic: 't2' })
       expect(said(answer)).toMatchObject(incident)
-      expect(told.reported).not.toEqual([])
+      // The writer's own report, beside the server's.
+      expect(told.reported).toContainEqual(expect.objectContaining({ _tag: 'StatementFailed' }))
       expect(await left(store)).toEqual(asBefore)
     })
   })
