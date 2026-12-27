@@ -2927,7 +2927,7 @@ export const RemoteServer = {
       /**
        * What each `member` is answered `from`, members of other Entities:
        * `[{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
-       * `from: []` for none. See `EntitySource.through`.
+       * `from: []` for none. One entry for each member. See `EntitySource.through`.
        */
       readonly through?:
         | ReadonlyArray<{
@@ -2952,6 +2952,24 @@ export const RemoteServer = {
         `[foldkit-remote-server] ${entity.name}'s shared fields name no member: ${unserved.join(', ')}`,
       )
     }
+    const through = new Map<string, ReadonlyArray<MemberRef>>()
+    for (const { member, from } of options.through ?? []) {
+      const key = memberKey(member, entity.name, declared, 'through')
+      if (through.has(key))
+        throw new Error(
+          `[foldkit-remote-server] ${entity.name}'s through names ${key} twice: give all it is answered from in one entry`,
+        )
+      through.set(
+        key,
+        from.map((each: EntityMember | undefined) => {
+          if (each === undefined)
+            throw new Error(
+              `[foldkit-remote-server] ${entity.name}'s through says ${key} is answered from a member that does not exist`,
+            )
+          return { entity: each.owner.name, key: each.key }
+        }),
+      )
+    }
     return {
       entity: entity.name,
       ...(fields === undefined ? {} : { fields }),
@@ -2966,25 +2984,7 @@ export const RemoteServer = {
               list.map(member => memberKey(member, entity.name, declared, 'sharedMembers')),
             ),
           }),
-      ...(options.through === undefined
-        ? {}
-        : {
-            through: new Map(
-              options.through.map(({ member, from }) => {
-                const key = memberKey(member, entity.name, declared, 'through')
-                return [
-                  key,
-                  from.map((each: EntityMember | undefined) => {
-                    if (each === undefined)
-                      throw new Error(
-                        `[foldkit-remote-server] ${entity.name}'s through says ${key} is answered from a member that does not exist`,
-                      )
-                    return { entity: each.owner.name, key: each.key }
-                  }),
-                ]
-              }),
-            ),
-          }),
+      ...(options.through === undefined ? {} : { through }),
       ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),

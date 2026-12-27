@@ -19,6 +19,7 @@ export default [
     'declared !== undefined && !Object.hasOwn(declared, key)',
     'false',
   ),
+  edit('a second entry replaces the first', server, 'if (through.has(key))', 'if (false)'),
   edit(
     'each Entity is given the lists of all',
     names,

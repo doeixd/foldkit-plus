@@ -61,6 +61,19 @@ describe('a Source of your own', () => {
     expect(() => RemoteServer.entity(Task, { read, sharedMembers: [['authorId']] })).toThrow()
   })
 
+  it('refuses to say twice what one member is answered from', () => {
+    const { tasks } = User.relations
+    expect(() =>
+      RemoteServer.entity(User, {
+        read,
+        through: [
+          { member: tasks, from: [author] },
+          { member: tasks, from: [] },
+        ],
+      }),
+    ).toThrow("User's through names tasks twice: give all it is answered from in one entry")
+  })
+
   it('refuses a member of another Entity as its own', () => {
     expect(() => RemoteServer.entity(User, { read, sharedMembers: [[author]] })).toThrow(
       "User's sharedMembers names Task's author, not a member of User",

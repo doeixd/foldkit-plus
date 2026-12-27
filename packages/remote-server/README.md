@@ -165,22 +165,20 @@ relation `author`, in one column), say so with `sharedMembers`. Give a list of t
 members for each such value, taken from the Entity, so that a misspelt one does not
 compile. Two lists with a member in common count as one:
 
-```ts standalone
-import { Effect, Schema } from 'effect'
-import { Entity, Relation } from 'foldkit-entity'
-import { RemoteServer } from 'foldkit-remote-server'
+```ts
+// `Entity` on this page is `foldkit-remote`'s, so this one takes another name.
+import { Entity as Entities, Relation } from 'foldkit-entity'
 
-const PlainUser = Entity.define('User', Schema.Struct({ id: Schema.String }))
-const PlainTask = Entity.define(
+const PlainUser = Entities.define('User', Schema.Struct({ id: Schema.String }))
+const PlainTask = Entities.define(
   'Task',
   Schema.Struct({ id: Schema.String, authorId: Schema.String }),
 )
-const { User, Task } = Entity.relate(
+const { User, Task } = Entities.relate(
   { User: PlainUser, Task: PlainTask },
   { User: { tasks: Relation.many(PlainTask) }, Task: { author: Relation.one(PlainUser) } },
 )
 
-type Principal = { readonly isAdmin: boolean }
 const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]
 
 const TaskSource = RemoteServer.entity<Principal>(Task, {
