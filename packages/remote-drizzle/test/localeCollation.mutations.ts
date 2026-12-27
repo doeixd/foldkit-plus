@@ -2,8 +2,8 @@
  * The collation each Postgres comparison and order names, dropped in turn so
  * the database's own decides: `FOLDKIT_LOCALE_PG=… pnpm mutate
  * packages/remote-drizzle/test/localeCollation.mutations.ts` (conformance.test.ts
- * says how to start such a database). Every one survives on PGlite alone, whose
- * database collates by `C` already; that is why they need a locale.
+ * says how to start such a database). PGlite's own database collates by `C`, so
+ * without one only `localeColumn.test.ts`, whose column names a locale, sees them.
  * expr-operations-DESIGN §15, question 11.
  */
 export default [
@@ -19,6 +19,7 @@ export default [
     tests: [
       'packages/remote-drizzle/test/conformance.test.ts',
       'packages/remote-drizzle/test/orderCall.test.ts',
+      'packages/remote-drizzle/test/localeColumn.test.ts',
     ],
   },
   {
@@ -33,6 +34,7 @@ export default [
     tests: [
       'packages/remote-drizzle/test/conformance.test.ts',
       'packages/remote-drizzle/test/orderCall.test.ts',
+      'packages/remote-drizzle/test/localeColumn.test.ts',
     ],
   },
   {
@@ -47,6 +49,7 @@ export default [
     tests: [
       'packages/remote-drizzle/test/conformance.test.ts',
       'packages/remote-drizzle/test/orderCall.test.ts',
+      'packages/remote-drizzle/test/localeColumn.test.ts',
     ],
   },
   {
@@ -61,6 +64,7 @@ export default [
     tests: [
       'packages/remote-drizzle/test/conformance.test.ts',
       'packages/remote-drizzle/test/orderCall.test.ts',
+      'packages/remote-drizzle/test/localeColumn.test.ts',
     ],
   },
 ]

@@ -239,6 +239,10 @@ describe('Condition.unsetting', () => {
         unclaimed: guard.row(TodoFields, () => Expr.isNull(TodoFields.fields.notes)),
         mentions: guard.row(TodoFields, () => Expr.contains(TodoFields.fields.notes, 'x')),
         owned: guard.row(TodoFields, p => Expr.eq(TodoFields.fields.ownerId, p.id)),
+        // Decided by the owner alone, whatever the notes: only that the create leaves them unset refuses it.
+        ownedOrBare: guard.row(TodoFields, p =>
+          Expr.or(Expr.eq(TodoFields.fields.ownerId, p.id), Expr.isNull(TodoFields.fields.notes)),
+        ),
       }),
       { key: user => user.id, unguarded: 'allow' },
     )
@@ -253,7 +257,7 @@ describe('Condition.unsetting', () => {
         () => true,
         Operators.kernel,
       )
-    for (const guard of [D.claimed, D.unclaimed, D.mentions]) {
+    for (const guard of [D.claimed, D.unclaimed, D.mentions, D.ownedOrBare]) {
       expect(holds({ _tag: 'Row', guard, context: asked })).toBe(false)
     }
     // A guard over set fields still decides; a disjunction keeps it.

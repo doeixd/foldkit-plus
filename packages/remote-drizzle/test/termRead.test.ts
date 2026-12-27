@@ -9,18 +9,20 @@
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
+import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import * as pg from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import * as lite from 'drizzle-orm/sqlite-core'
 import { Effect, Schema, type Layer } from 'effect'
-import { Collation, Entity, Expr, Order, Relation, Write } from 'foldkit-entity'
+import { Collation, Entity, Expr, Operators, Order, Relation, Write } from 'foldkit-entity'
 import { Mutation, Query } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   bind,
   databaseLayer,
+  DrizzleOperators,
   query,
   queryPlans,
   source,
@@ -179,6 +181,14 @@ const Posts = Post.pipe(
 )
 const Fan = Entity.define('Fan', Schema.Struct({ id: Schema.String, user: Schema.String }))
 const Related = Entity.relate({ Post: Posts, Fan }, { Fan: { post: Relation.one(Posts) } })
+/** Text the database works out: the text it is given. */
+const said = Expr.operator('test.said', { input: [Schema.String], output: Schema.String })
+const operators = {
+  memory: Operators.memory(Operators.implement(said, text => text)),
+  sql: DrizzleOperators.make(
+    DrizzleOperators.implement(said, ({ args: [text] }) => sql`(${text} || '')`),
+  ),
+}
 const uuid = (n: number) => `a0eebc99-9c0b-4ef8-bb6d-${String(n).padStart(12, '0')}`
 const mood = pg.pgEnum('mood', ['worst', 'best'])
 const pgPosts = pg.pgTable('posts', {
@@ -214,10 +224,14 @@ const count = 40
 
 const stores = {
   Postgres: {
-    Db: bind(Related, {
-      Post: { table: pgPosts },
-      Fan: { table: pgFans, relations: { post: { field: pgFans.post } } },
-    }),
+    Db: bind(
+      Related,
+      {
+        Post: { table: pgPosts },
+        Fan: { table: pgFans, relations: { post: { field: pgFans.post } } },
+      },
+      { operators },
+    ),
     open: async () => {
       const client = new PGlite()
       await client.exec(`set timezone = 'Asia/Kolkata'; create type mood as enum ('worst', 'best');
@@ -238,10 +252,14 @@ const stores = {
     },
   },
   SQLite: {
-    Db: bind(Related, {
-      Post: { table: litePosts },
-      Fan: { table: liteFans, relations: { post: { field: liteFans.post } } },
-    }),
+    Db: bind(
+      Related,
+      {
+        Post: { table: litePosts },
+        Fan: { table: liteFans, relations: { post: { field: liteFans.post } } },
+      },
+      { operators },
+    ),
     open: async () => {
       const client = new DatabaseSync(':memory:')
       client.exec(`create table posts (id text primary key not null, owner text not null, mood text not null, at integer not null, until integer not null, revision integer not null);
@@ -358,10 +376,18 @@ describe.each(Object.entries(stores))('on %s', (name, { Db, open }) => {
         },
       ),
     )
+    // Text the statement works out, which the column stores as the time it says.
+    const Stamp = Mutation.write(
+      'Stamp',
+      Write.update(
+        Entity.input(Related.Post, Schema.Struct({ id: Schema.String, revision: Schema.Int })),
+        { id: 'id', expect: 'revision', compute: { until: ({ row }) => said(row.at) } },
+      ),
+    )
     const handlers = RemoteServer.handlers(
       RemoteServer.make<string, DrizzleDatabase>({
         entities: [],
-        mutations: [Move, Close].map(each => RemoteServer.write(each, writer(Db.Post))),
+        mutations: [Move, Close, Stamp].map(each => RemoteServer.write(each, writer(Db.Post))),
       }),
       'ada',
     )
@@ -383,6 +409,9 @@ describe.each(Object.entries(stores))('on %s', (name, { Db, open }) => {
     expect(await opened.held(one)).toEqual([moment(10).getTime(), moment(10).getTime()])
     expect(await send('Close', { id: two, revision: 1 })).toBe('Success')
     expect(await opened.held(two)).toEqual([moment(2).getTime(), moment(2).getTime()])
+    const three = uuid(3)
+    expect(await send('Stamp', { id: three, revision: 1 })).toBe('Success')
+    expect(await opened.held(three)).toEqual([moment(3).getTime(), moment(3).getTime()])
   })
 })
 
