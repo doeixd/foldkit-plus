@@ -19,7 +19,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { beforeEach, expect, it } from 'vitest'
 import { bind, databaseLayer, isSerializationFailure, writer } from '../src/index.js'
 import { sleepingBy } from './support/sleepingBy.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

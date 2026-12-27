@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Condition, Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

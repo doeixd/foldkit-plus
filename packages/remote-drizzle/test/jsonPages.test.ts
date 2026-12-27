@@ -18,7 +18,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { databaseLayer, entity, query } from '../src/index.js'
 import { postgres } from '../src/pg.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

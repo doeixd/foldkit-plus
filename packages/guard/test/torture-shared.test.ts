@@ -27,7 +27,7 @@ import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
-import { pgliteOnDemand } from '../../../test-support/pglite.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
 
 const postgresOnDemand = pgliteOnDemand(PGlite)
 

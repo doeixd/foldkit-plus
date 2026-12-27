@@ -36,7 +36,7 @@ import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

@@ -23,7 +23,7 @@ import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { databaseLayer, entity, query, queryPlans, type OrderTerm } from '../src/index.js'
 import { postgres } from '../src/pg.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

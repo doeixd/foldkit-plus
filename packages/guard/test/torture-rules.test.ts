@@ -59,7 +59,7 @@ import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { liteD1 } from '../../remote-drizzle/test/support/liteD1.js'
-import { pgliteOnDemand } from '../../../test-support/pglite.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
 
 const postgresOnDemand = pgliteOnDemand(PGlite)
 

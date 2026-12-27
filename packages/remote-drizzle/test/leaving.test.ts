@@ -27,7 +27,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer } from '../src/index.js'
 import { postgres } from '../src/pg.js'
 import { liteD1 } from './support/liteD1.js'
-import { pgliteOnDemand } from '../../../test-support/pglite.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
 
 const postgresOnDemand = pgliteOnDemand(PGlite)
 

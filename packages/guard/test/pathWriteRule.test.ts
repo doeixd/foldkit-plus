@@ -28,7 +28,7 @@ import { Condition } from '../src/condition.js'
 
 postgres()
 import { GuardServer } from '../src/server.js'
-import { pgliteOnDemand } from '../../../test-support/pglite.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
 
 const postgresOnDemand = pgliteOnDemand(PGlite)
 

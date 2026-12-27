@@ -27,7 +27,7 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

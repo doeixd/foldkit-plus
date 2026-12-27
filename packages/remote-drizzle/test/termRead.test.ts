@@ -30,7 +30,7 @@ import {
   type AnyEntityBinding,
   type DrizzleDatabase,
 } from '../src/index.js'
-import { pgliteOnDemand } from '../../../test-support/pglite.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
 
 const postgresOnDemand = pgliteOnDemand(PGlite)
 

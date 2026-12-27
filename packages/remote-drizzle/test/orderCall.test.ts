@@ -27,7 +27,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { compileOrderBy } from '../src/compile.js'
 import { DrizzleOperators, databaseLayer, entity, orderByTerms, query } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

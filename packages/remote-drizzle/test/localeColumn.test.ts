@@ -13,7 +13,7 @@ import { Schema } from 'effect'
 import { Collation, Entity, Expr, Operators } from 'foldkit-entity'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { compilePredicates, DrizzleOperators, entity } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

@@ -17,7 +17,7 @@ import { Expr, Operators, Text } from 'foldkit-entity'
 import { Node } from '@doeixd/metakit'
 import { afterAll, describe, expect, it } from 'vitest'
 import { DrizzleOperators, compileCall, entity, type CompileTarget } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

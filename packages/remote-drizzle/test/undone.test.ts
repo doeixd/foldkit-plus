@@ -27,7 +27,7 @@ import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer, type DeleteOutcome } from 'foldkit-remote-server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 

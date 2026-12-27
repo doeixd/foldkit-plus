@@ -17,7 +17,7 @@ import { Entity, Expr, Operators, Order, Query as Relational } from 'foldkit-ent
 import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DrizzleOperators, databaseLayer, entity, query } from '../src/index.js'
-import { startPglite } from '../../../test-support/pglite.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 
