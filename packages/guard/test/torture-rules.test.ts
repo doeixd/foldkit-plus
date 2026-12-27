@@ -1837,10 +1837,11 @@ describe.each(Stores)('%s', (dialect, open) => {
         const row = model.find(write.of, write.id)
         const exit = await send(declared, Db, store, asker, write)
         const told = tagOf(exit)
-        // The row is read with its links, each under the rule of the row it leads to.
-        const refusable = [write.of, ...linksOf[write.of].map(([, to]) => to)].some(
-          model.refusesRead,
-        )
+        // The row is read with its links, each under the rule of the row it leads to, and written
+        // under its own.
+        const refusable =
+          model.refusesWrite(write.of) ||
+          [write.of, ...linksOf[write.of].map(([, to]) => to)].some(model.refusesRead)
         const stored = (await store.rows(write.of)).find(each => each.id === write.id)
         const was =
           write.k === 'delete' || row === undefined
@@ -1867,10 +1868,7 @@ describe.each(Stores)('%s', (dialect, open) => {
             wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
           }
         }
-        if (
-          told.startsWith('fault') ||
-          (told === 'RemoteServerError' && !refusable && !model.refusesWrite(write.of))
-        ) {
+        if (told.startsWith('fault') || (told === 'RemoteServerError' && !refusable)) {
           wrong.push(`${shown(write)} by ${who} failed: ${told}`)
         }
         if (landed && row !== undefined) {
@@ -2193,6 +2191,54 @@ describe.each(Stores)('%s', (dialect, open) => {
   })
   it('shows each asker, and lets them change, what the rules say', () => walk(false), 600_000)
   it('and where a rule follows an Entity back to itself', () => walk(true), 600_000)
+  describe('a write whose rule asks each note of a sum past the safe range (seed 267150169)', () => {
+    const past: Term = {
+      k: 'op',
+      op: 'not',
+      args: [
+        {
+          k: 'exists',
+          via: [],
+          from: 'Note',
+          link: 'doc',
+          where: [
+            {
+              k: 'op',
+              op: 'gt',
+              args: [
+                {
+                  k: 'op',
+                  op: 'sub',
+                  args: [
+                    { k: 'asker', at: 'level' },
+                    { k: 'asker', at: 'n' },
+                  ],
+                },
+                { k: 'row', via: [], at: 'm' },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const plan = writtenPlan({ rule: past })
+    const world = writtenWorld({ docs: [['a', 3, null]] })
+    const asker: Asker = Option.map(writtenAsker, who => ({
+      ...who,
+      n: Number.MAX_SAFE_INTEGER,
+      level: -1,
+    }))
+    const write: Write = { k: 'update', of: 'Doc', id: 'a', at: 'm', to: 7 }
+    it('may be refused with its statement, though its doc has no note to ask', async () => {
+      expect(await wrongIn(plan, world, [asker], [write])).toEqual([])
+    })
+    // MetaKit's SQL lowering and `decided` of foldkit-remote-drizzle write no constant evaluation
+    // refuses, wherever it stands. Evaluation asks it of no row here.
+    it.fails('lands, as evaluation has it, where the doc has no note', async () => {
+      const { declared, Db } = await serving(plan, world)
+      expect(tagOf(await send(declared, Db, store, asker, write))).toBe('done')
+    })
+  })
   it('and where a doc’s rule may come back to the doc written', async () => {
     const wrong: Array<string> = []
     for (let round = 0; round < ROUNDS; round++) {

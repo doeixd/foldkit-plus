@@ -168,4 +168,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the judge forgets that a write’s own rule may refuse its statement (seed 267150169)',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: '          model.refusesWrite(write.of) ||\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
 ]
