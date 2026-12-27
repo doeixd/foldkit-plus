@@ -25,7 +25,7 @@ export default [
   edit(
     'a constant holding a NUL is laid to each row',
     '../src/given.ts',
-    'if (givesUnportable(...walked))',
+    'if (reads.unportable)',
     'if (false)',
   ),
   edit(

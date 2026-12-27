@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/given.ts',
-        find: 'if (isUnportable(own(input, name)))',
+        find: 'if (isUnportable(value))',
         replace: 'if (false)',
       },
     ],
@@ -49,7 +49,7 @@ export default [
     edits: [
       {
         file: '../src/given.ts',
-        find: 'if (isUnportable(own(input, name)))',
+        find: 'if (isUnportable(value))',
         replace: 'if (isUnportable(Object.values(input)))',
       },
     ],

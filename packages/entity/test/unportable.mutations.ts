@@ -4,7 +4,7 @@
  * test fails for every one.
  */
 const unportable = ['packages/entity/test/unportable.test.ts']
-const sql = ['packages/remote-drizzle/test/conformance.test.ts']
+const sql = ['packages/remote-drizzle/test/operators.test.ts']
 
 export default [
   {
@@ -23,14 +23,14 @@ export default [
     edits: [
       {
         file: '../src/given.ts',
-        find: 'if (isUnportable(own(input, name)))',
+        find: 'if (isUnportable(value))',
         replace: 'if (false)',
       },
     ],
     tests: unportable,
   },
   {
-    name: 'SQL binds a NaN parameter',
+    name: 'SQL writes a NaN of a computed member',
     edits: [
       {
         file: '../../metakit/src/sqlPieces.ts',

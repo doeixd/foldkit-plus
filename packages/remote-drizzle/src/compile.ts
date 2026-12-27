@@ -86,7 +86,7 @@ const predicate = (
   inline: boolean,
 ): SQL => {
   const reading = readingFor(node)
-  const residual = decided(node.node, reading, target, input, query)
+  const residual = decided(node, reading, target, input, query)
   if (Node.$is('Lit')(residual)) return constant(residual.value, query)
   const written = (node: Node.Node, at: CompileTarget): SQL =>
     toSql(node, frameOf(reading, at, entity, query, false, `query "${query}"`, inline))
@@ -459,7 +459,7 @@ export const compileCall = (call: AnyExpr, target: CompileTarget, query: string)
     throw new QueryCompileError(`${query}: only a call of an operator compiles alone`)
   }
   const reading = readingFor(call)
-  const node = bindNode(call.node, envFor(call.node, reading, target, {}, query))
+  const node = bindNode(call.node, envFor(call, call.node, reading, target, {}, query))
   return toSql(node, frameOf(reading, target, undefined, query, true))
 }
 
@@ -499,7 +499,10 @@ export const compileOrderBy = (
         const reading = keyReading(term, query)
         // The key is the call folded under the term's collation; the node alone would order unfolded.
         const key = reading.keys[0]!
-        const bound = bindNode(key, envFor(key, reading, target, input, query))
+        const bound = bindNode(
+          key,
+          envFor(term.expr, key, reading, target, input, `query "${query}"`),
+        )
         const ordered = toSql(bound, frameOf(reading, target, body.entity, query))
         // Binary is a database's default only when it is not in a locale.
         const binary = Option.exists(term.collation, each => each._tag === 'Binary')

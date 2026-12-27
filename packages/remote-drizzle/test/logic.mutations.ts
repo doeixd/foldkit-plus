@@ -19,7 +19,7 @@ export default [
     edits: [
       {
         file: lowering,
-        find: '    envFor(node, reading, target, input, query),\n    readsStored',
+        find: '    envFor(expr, node, reading, target, input, `query "${query}"`),\n    readsStored',
         replace: '    {},\n    readsStored',
       },
     ],

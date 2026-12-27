@@ -6,7 +6,7 @@
  */
 import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
-import { ASKER, foreignOf, misgiven, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { ASKER, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Node } from '@doeixd/metakit'
 import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
@@ -39,26 +39,27 @@ const readEnv = (env: unknown, segments: ReadonlyArray<string>): Option.Option<u
 }
 
 /**
- * What the request knows of what `node` reads: each input it reads (null where
- * none was given, as SQL binds it; one it cannot read is refused, as every
- * reader refuses it), the time, and who asks. Their fields, and
- * what a column holds, stay unknown: they are read from the database.
+ * What the request knows of what `node`, all or a part of what `expr` is read
+ * as, reads: each input (null where none was given, as SQL binds it), the time,
+ * and who asks. Their fields, and what a column holds, stay unknown: they are
+ * read from the database. What `expr` cannot be run with is refused here for `named`, as
+ * every reader refuses it: a part decided from this has no value left to refuse.
  */
 export const envFor = (
+  expr: AnyExpr,
   node: Node.Node,
   reading: Pick<Reading, 'viewers'>,
   target: CompileTarget,
   input: Readonly<Record<string, unknown>>,
-  query: string,
+  named: string,
 ): Readonly<Record<string, unknown>> => {
+  const problem = givenProblem(expr, [expr], input)
+  if (Option.isSome(problem)) throw new QueryCompileError(`${named}: ${problem.value}`)
   const given: Record<string, unknown> = {}
   for (const each of walk(node)) {
     if (Node.$is('Path')(each) && each.segments[0] === 'input' && each.segments.length === 2) {
       const key = each.segments[1]!
-      const value = Object.hasOwn(input, key) ? input[key] : null
-      const refused = Option.flatMap(each.ast, ast => misgiven(key, ast, value))
-      if (Option.isSome(refused)) throw new QueryCompileError(`query "${query}": ${refused.value}`)
-      given[key] = value
+      given[key] = Object.hasOwn(input, key) ? input[key] : null
     }
   }
   const env: Record<string, unknown> = { input: given }
@@ -119,21 +120,22 @@ const readsStored = (node: Node.Node): boolean =>
   )
 
 /**
- * `node` over this request as SQL's own reader sees it: what reads no column
+ * `expr` over this request as SQL's own reader sees it: what reads no column
  * decided, a refusal reported where the evaluator would refuse. A primitive
  * operator is run in memory only where the whole of `node` reads no column,
  * so one that reads a column is left to the SQL its table writes.
  */
 export const decided = (
-  node: Node.Node,
+  expr: AnyExpr,
   reading: Reading,
   target: CompileTarget,
   input: Readonly<Record<string, unknown>>,
   query: string,
 ): Node.Node => {
+  const { node } = expr
   const residual = residualizeNode(
     node,
-    envFor(node, reading, target, input, query),
+    envFor(expr, node, reading, target, input, `query "${query}"`),
     readsStored(node) ? EMPTY_FOREIGN : foreignOf(reading, operatorsOf(target).memory),
   )
   const refused = refusalIn(residual)

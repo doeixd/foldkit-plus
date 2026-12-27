@@ -68,7 +68,7 @@ export default [
   mutation(
     'SQL binds an input it cannot read',
     '../../remote-drizzle/src/lowering.ts',
-    'if (Option.isSome(refused)) throw',
+    'if (Option.isSome(problem)) throw',
     'if (false) throw',
     ['packages/remote-drizzle/test/compile.test.ts'],
   ),

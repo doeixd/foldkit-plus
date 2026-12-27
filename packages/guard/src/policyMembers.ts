@@ -169,20 +169,55 @@ export const implement = <
       contextOf(principal),
     )
   }
+  /**
+   * `rules`, decided for `principal`, with a warning in the server's log for each whose guards
+   * cannot read the principal's fields: every reader denies it (`Condition.inputProblem`), and
+   * who asks is told only that.
+   */
+  const told = <A>(
+    rules: Effect.Effect<A, never, R>,
+    principal: Option.Option<User>,
+    conditions: (rules: A) => ReadonlyArray<Condition>,
+  ): Effect.Effect<A, never, R> =>
+    Effect.tap(rules, decided =>
+      Effect.forEach(
+        conditions(decided).flatMap(condition =>
+          Option.toArray(Condition.inputProblem(condition, policy.inputOf(principal))),
+        ),
+        problem => Effect.logWarning(`[foldkit-guard] ${name}: ${problem}`),
+        { discard: true },
+      ),
+    )
+  const conditionOf = ({ condition }: { readonly condition: Condition }) => condition
   const policy: Policy<User, R> = {
     set: name,
     operators,
     decide,
     readable: (entity, principal) =>
-      Effect.map(decidingFor(entity, principal, 'Read').row(entity), ({ condition }) => condition),
+      Effect.map(
+        told(decidingFor(entity, principal, 'Read').row(entity), principal, rule => [
+          rule.condition,
+        ]),
+        conditionOf,
+      ),
     readMembers: (entity, principal, members) =>
-      decidingFor(entity, principal, 'Read').members(entity, members),
+      told(decidingFor(entity, principal, 'Read').members(entity, members), principal, rules =>
+        rules.map(conditionOf),
+      ),
     writable: (entity, principal, interaction) =>
-      decidingFor(entity, principal, interaction).row(entity),
+      told(decidingFor(entity, principal, interaction).row(entity), principal, rule => [
+        rule.condition,
+      ]),
     writeMembers: (entity, principal, members, interaction) =>
-      decidingFor(entity, principal, interaction).members(entity, members),
+      told(decidingFor(entity, principal, interaction).members(entity, members), principal, rules =>
+        rules.map(conditionOf),
+      ),
     linkable: (entity, principal, relation, interaction) =>
-      decidingFor(entity, principal, interaction).relation(entity, relation),
+      told(
+        decidingFor(entity, principal, interaction).relation(entity, relation),
+        principal,
+        rule => Option.toArray(rule).map(conditionOf),
+      ),
     inputOf: principal =>
       Option.match(principal, { onNone: () => ({}), onSome: user => inputOf(user) }),
     viewer: viewerOf,

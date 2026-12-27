@@ -858,6 +858,13 @@ Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators
 
 ## Limits
 
+- **What sign-in puts in the principal decides this:** a principal with
+  `Infinity`, `NaN` or text holding a NUL character (a name a user typed can
+  carry one) in a field is refused everything whose rule reads that field, and
+  your server's log names the field. Declare its fields with a Schema that
+  refuses such a value (`Schema.Finite`, `Schema.Int`, a pattern on text) and
+  decode what sign-in gives you with it; use `null` for "no limit", and test
+  for it in the rule.
 - **`may` reflects the last read row:** live patches to guarded fields require
   a refetch to refresh `may`.
 - **Custom handlers check their own fields:** `GuardServer.mutation` checks the

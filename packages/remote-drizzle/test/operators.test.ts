@@ -219,7 +219,7 @@ describe('A primitive operator in SQL', () => {
         { s: `a${String.fromCharCode(0)}` },
         'Nul',
       ),
-    ).toThrow('text literal holds a NUL character')
+    ).toThrow('query "Nul": input "s" holds a NUL character, NaN or an infinity')
   })
 
   // `evaluate` refuses NaN once a call over it is compared; SQLite binds it as null (#296).
@@ -234,7 +234,7 @@ describe('A primitive operator in SQL', () => {
         { n: Number.NaN },
         'Ranked',
       ),
-    ).toThrow(/query "Ranked": \[sql\/metakit\.sql\.lower@\d+\] non-finite number literal: NaN/)
+    ).toThrow('query "Ranked": input "n" holds a NUL character, NaN or an infinity')
     expect(() =>
       computationSql(
         Computation.Call({

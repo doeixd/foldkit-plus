@@ -14,7 +14,6 @@
  */
 import { Effect, Match, Option } from 'effect'
 import {
-  Expr,
   Held,
   Operators,
   Query,
@@ -27,7 +26,7 @@ import {
   type HeldRows,
   type MemoryOperators,
 } from 'foldkit-entity'
-import { envOf, foreignOf, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { envOf, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Bool, Node, Verdict } from '@doeixd/metakit'
 import { Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
 import {
@@ -196,23 +195,29 @@ const nodeOf = (
 }
 
 /**
- * Whether a row guard of `condition` reads a principal's field holding a
- * value no two readers agree on (`Expr.isUnportable`). SQL cannot compile a
- * guard with it, and refuses the statement; memory never judges a guard kept
- * for one. Asked here, before any guard, every reader denies.
+ * Why the principal's fields cannot be read by a row guard of `condition`, for
+ * the developer: one holds a value no two readers agree on (`Expr.isUnportable`).
+ * It is what SQL asks before it compiles a guard (`givenProblem`), and then
+ * refuses the statement; asked here before any guard is judged, every reader
+ * denies. A field no guard of it reads is not asked about.
  */
-const refusesInput = (condition: Condition, input: Row): boolean =>
+export const inputProblem = (condition: Condition, input: Row): Option.Option<string> =>
   Match.valueTags(condition, {
-    Always: () => false,
-    Never: () => false,
+    Always: () => Option.none(),
+    Never: () => Option.none(),
     Row: ({ guard }) =>
-      Query.dependencies(guard.query).inputs.some(
-        key => Object.hasOwn(input, key) && Expr.isUnportable(input[key]),
+      Option.map(
+        givenProblem(guard.query, guard.query.where, input),
+        problem => `${guard.entity.name}'s ${guard.name} is refused: ${problem}`,
       ),
-    Inherit: () => false,
-    And: ({ conditions }) => conditions.some(each => refusesInput(each, input)),
-    Or: ({ conditions }) => conditions.some(each => refusesInput(each, input)),
+    Inherit: () => Option.none(),
+    And: ({ conditions }) => Option.firstSomeOf(conditions.map(each => inputProblem(each, input))),
+    Or: ({ conditions }) => Option.firstSomeOf(conditions.map(each => inputProblem(each, input))),
   })
+
+/** Whether `condition` is refused for what a principal's field holds, whatever its other parts say. */
+const refusesInput = (condition: Condition, input: Row): boolean =>
+  Option.isSome(inputProblem(condition, input))
 
 /** A part a client cannot judge: a rule over who asks, or an inherited Read. */
 // Pure, so a page that imports this module for `readingOfGuard` alone drops it, and the judge with it.
@@ -238,7 +243,7 @@ export { ConditionMembers as Condition }
  * whole condition, as a database refuses a whole statement: what a write
  * supplies can deny it, never end the request. So does a part it cannot
  * judge over one row (a path to another row), and a principal's field a
- * guard reads that no reader agrees on (`refusesInput`). A guard a decided
+ * guard reads that no reader agrees on (`inputProblem`). A guard a decided
  * principal guard made moot (`[isAdmin, isOwner]` for an admin) is not in
  * the condition, so it is not read.
  */
@@ -270,7 +275,7 @@ export const holds = (
  * it. A guard the row alone makes metakit refuse, or cannot judge, refuses
  * the whole condition (`Never`): no part kept for the statement can make a
  * refused one hold. So does a principal's field any guard reads, kept ones
- * among them, that no reader agrees on (`refusesInput`), which the
+ * among them, that no reader agrees on (`inputProblem`), which the
  * statement could not be compiled with.
  */
 export const residual = (

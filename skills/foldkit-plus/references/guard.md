@@ -234,7 +234,9 @@ attached rules on every request.
   is true only where metakit judges the whole condition true: a guard that is
   refused (text holding a NUL, NaN, a sum past the safe integer range), that
   one row cannot judge, or that reads a principal's field holding a NUL or a
-  non-finite number refuses it, whatever the other guards say.
+  non-finite number refuses it, whatever the other guards say. A list, a read
+  and a write in SQL refuse it too, and the server's log names the field: for
+  "no limit" use null, never `Infinity`.
   `Condition.residual(condition, values, input, operators)` decides it as far
   as one row can, keeping the row guards that read another row (what a
   writer's `requires` then judges); `Condition.decided` reads `Always`/`Never`

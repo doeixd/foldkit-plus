@@ -4,6 +4,7 @@ export {
   and,
   decided,
   holds,
+  inputProblem,
   judge,
   members,
   never,
