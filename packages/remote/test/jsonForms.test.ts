@@ -58,7 +58,8 @@ describe('the JSON form of what Remote exports', () => {
 })
 
 describe('a Message kept as text', () => {
-  const form = formOf(model.remoteMessageSchema)
+  // Made in each test: a Message with no form then fails them, and not the loading of this file.
+  const form = () => formOf(model.remoteMessageSchema)
   const at = new Date(0)
   const values = { title: 'Milk', at, much: 3n, tags: new Set(['a']), next: Option.some(at) }
   const kept = [
@@ -76,8 +77,8 @@ describe('a Message kept as text', () => {
   it.each(kept.map(message => [message._tag, message] as const))(
     '%s is read back with the values of its rows',
     (_tag, message) => {
-      const text = JSON.stringify(Schema.encodeSync(form)(message))
-      expect(Schema.decodeUnknownSync(form)(JSON.parse(text))).toStrictEqual(message)
+      const text = JSON.stringify(Schema.encodeSync(form())(message))
+      expect(Schema.decodeUnknownSync(form())(JSON.parse(text))).toStrictEqual(message)
     },
   )
 
@@ -85,9 +86,9 @@ describe('a Message kept as text', () => {
     const text =
       '{"_tag":"MutationSucceeded","requestId":"r1","entities":[{"entity":"Todo","id":"t1",' +
       '"values":{"title":"Milk","at":{"~remote":"date","v":0}}}],"output":{"made":"t1"},"now":1}'
-    const read = Schema.decodeUnknownSync(form)(JSON.parse(text))
+    const read = Schema.decodeUnknownSync(form())(JSON.parse(text))
     expect(read).toMatchObject({ entities: [{ values: { title: 'Milk', at } }] })
-    expect(JSON.stringify(Schema.encodeSync(form)(read))).toBe(text)
+    expect(JSON.stringify(Schema.encodeSync(form())(read))).toBe(text)
   })
 
   const holding = (output: unknown) => ({
@@ -98,7 +99,7 @@ describe('a Message kept as text', () => {
     now: 1,
   })
   it('refuses an answer that is not JSON, which no codec wrote', () => {
-    const encode = Schema.encodeUnknownResult(form)
+    const encode = Schema.encodeUnknownResult(form())
     const cycle: Record<string, unknown> = {}
     cycle['of'] = [cycle, cycle]
     expect(encode(holding({ at: 0 }))._tag).toBe('Success')
