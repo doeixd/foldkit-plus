@@ -90,8 +90,8 @@ export default [
   edit(
     'the guard judges the row as it was, not with the sum',
     '../../entity/src/write.ts',
-    'valueOf(movedBy(rowField(field), Node.Lit({ value: amount })))',
-    'valueOf(movedBy(rowField(field), Node.Lit({ value: 0 })))',
+    'valueOf(field, movedBy(rowField(field), Node.Lit({ value: amount })))',
+    'valueOf(field, movedBy(rowField(field), Node.Lit({ value: 0 })))',
   ),
   edit(
     'a guarded writer hides its writer’s increments',

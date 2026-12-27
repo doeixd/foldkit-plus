@@ -13,6 +13,28 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'a sum out of range is the database writer’s own error',
+    edits: [
+      {
+        file: '../src/index.ts',
+        find: 'if (error instanceof OutOfRangeError)',
+        replace: 'if (false)',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/stated.test.ts'],
+  },
+  {
+    name: 'any refusal of the evaluator is told as a sum out of range',
+    edits: [
+      {
+        file: '../../entity/src/queryErrors.ts',
+        find: "refusal.reason === 'unsafe-integer'",
+        replace: 'true',
+      },
+    ],
+    tests: ['packages/guard/test/compute.test.ts'],
+  },
   edit(
     'an increment is a sum of its own',
     server,

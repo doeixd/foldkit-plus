@@ -108,7 +108,7 @@ export default [
     write,
     applyTests,
     'a refused value is written as null',
-    'if (Node.isRefusal(value)) throw refusedBy(value)',
+    'if (Node.isRefusal(value)) throw refusedFor(field, value)',
     'if (Node.isRefusal(value)) return null',
   ),
   edit(

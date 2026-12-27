@@ -38,6 +38,7 @@ import {
   Expr,
   idOfRef,
   Query,
+  OutOfRangeError,
   QueryEvaluateError,
   Write,
   dependenciesOf,
@@ -2753,28 +2754,37 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * The row an update leaves over `row` (`proposedOf`), each link as the id an
-   * invariant reads. A value the evaluator refuses (a sum past the safe range)
-   * is the writer's error, as the memory writer's is.
+   * invariant reads. A sum out of range is refused by its field, and any other value
+   * the evaluator refuses is the writer's error, as the memory writer has them.
    */
   const afterOf = (
+    id: string,
     row: Readonly<Record<string, unknown>>,
     bound: Bound,
-  ): Effect.Effect<Readonly<Record<string, unknown>>, RemoteServerError> =>
-    Effect.suspend(() => {
-      const { increments, assignments } = bound
-      try {
-        const after = proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })
-        const moved = [...Object.keys(increments), ...Object.keys(assignments)]
-        return Effect.succeed({ ...after, ...throughout(fieldsIn(after, moved)) })
-      } catch (error) {
-        if (!(error instanceof QueryEvaluateError)) throw error
-        return Effect.fail(
-          new RemoteServerError({
-            message: `${binding.name}: the write was refused while working out its row`,
-          }),
-        )
-      }
-    })
+  ): Effect.Effect<Readonly<Record<string, unknown>>, RemoteServerError | RemoteInvalid> =>
+    Effect.suspend(
+      (): Effect.Effect<Readonly<Record<string, unknown>>, RemoteServerError | RemoteInvalid> => {
+        const { increments, assignments } = bound
+        try {
+          const after = proposedOf(judgedRow(row), {
+            values: setIn(bound),
+            increments,
+            assignments,
+          })
+          const moved = [...Object.keys(increments), ...Object.keys(assignments)]
+          return Effect.succeed({ ...after, ...throughout(fieldsIn(after, moved)) })
+        } catch (error) {
+          if (error instanceof OutOfRangeError)
+            return Effect.fail(RemoteServer.unstorable(binding.name, id, error.field))
+          if (!(error instanceof QueryEvaluateError)) throw error
+          return Effect.fail(
+            new RemoteServerError({
+              message: `${binding.name}: the write was refused while working out its row`,
+            }),
+          )
+        }
+      },
+    )
 
   /**
    * Refused for who asks when a field of the row the update leaves, written or
@@ -2789,13 +2799,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     const [field] = DomainEntity.refusedFields(of.entity, fieldsIn(after, Object.keys(of.stored)))
     return field === undefined
       ? Effect.void
-      : Effect.fail(
-          RemoteServer.invalid(
-            `${binding.name} ${id}: ${field} would hold a value its field does not accept`,
-            Option.none(),
-            [field],
-          ),
-        )
+      : Effect.fail(RemoteServer.unstorable(binding.name, id, field))
   }
 
   /**
@@ -2815,7 +2819,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     id: string,
     request: Bound,
     moved: Readonly<Record<string, SQL>>,
-  ): Effect.Effect<Storable, RemoteServerError, DrizzleDatabase> =>
+  ): Effect.Effect<Storable, RemoteServerError | RemoteInvalid, DrizzleDatabase> =>
     Effect.gen(function* () {
       const holds: Array<SQL> = []
       const set = setIn(request)
@@ -2871,7 +2875,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       )
       const read = answeredOf(rows, answered)
       if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
-      const after = yield* afterOf(read.value, deciding)
+      const after = yield* afterOf(id, read.value, deciding)
       const refused = DomainEntity.refusedFields(of.entity, fieldsIn(after, inMemory))
       if (refused.length > 0) holds.push(sql`false`)
       else
@@ -4002,7 +4006,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // Holding its precondition, it missed by the row it would leave.
         if (holdsWhen) {
           // A retry's row stays as it is: its revision moved on when it landed.
-          const after = yield* afterOf(row, retried ? asked : change)
+          const after = yield* afterOf(id, row, retried ? asked : change)
           yield* refuseUnstorable(of, id, after)
           const before = judgedRow(row)
           const broken = brokenIn(judged, retried ? { after } : { before, after })

@@ -517,7 +517,9 @@ through the whole path; what this package does with each part of a write:
   name they gave. The same goes
   for a rule that reads another row, an id the write is not judged by, and a
   message sent with neither rule nor path: name the fields it rests on as the
-  path, or your words are not sent.
+  path, or your words are not sent. A field the write would leave holding what it
+  does not accept, a sum past ±(2^53 − 1) included, is refused with
+  `RemoteServer.unstorable(entity, id, field)`, as our writers do.
 - **The Entity the write is declared on** is handed over as `entity`, and says
   what each field accepts and which invariants hold. Judge by it, not by a
   descriptor the writer was made with: a value moved, computed or stamped is

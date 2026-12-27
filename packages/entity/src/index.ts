@@ -573,6 +573,7 @@ export {
   ContextMissingError,
   Judge,
   OperatorMissingError,
+  OutOfRangeError,
   QueryEvaluateError,
   RowsMissingError,
   applyOperator,

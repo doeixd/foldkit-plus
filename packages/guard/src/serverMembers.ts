@@ -21,6 +21,7 @@ import {
   Entity,
   Expr,
   Query,
+  OutOfRangeError,
   QueryEvaluateError,
   Write,
   askedMembers,
@@ -1007,8 +1008,11 @@ export const writer = <E extends AnyEntity, User, R, RW>(
    * So is a field it cannot
    * work out at all: judging its old value would let a rule over it pass.
    */
-  const leaves = (before: StoredRow, context: UpdateContext) =>
-    Effect.suspend(() => {
+  const leaves = (
+    before: StoredRow,
+    context: UpdateContext,
+  ): Effect.Effect<StoredRow, RemoteServerError | RemoteInvalid> =>
+    Effect.suspend((): Effect.Effect<StoredRow, RemoteServerError | RemoteInvalid> => {
       const unworkable = Effect.fail(
         new RemoteServerError({
           message: `${entity.name}'s write could not be worked out to judge its rules`,
@@ -1023,6 +1027,8 @@ export const writer = <E extends AnyEntity, User, R, RW>(
         })
         return unknown.length === 0 ? Effect.succeed(left) : unworkable
       } catch (error) {
+        if (error instanceof OutOfRangeError)
+          return Effect.fail(RemoteServer.unstorable(entity.name, context.id, error.field))
         if (!(error instanceof QueryEvaluateError)) throw error
         return Diagnostics.report(computeRefused(entity.name, error)).pipe(
           Effect.andThen(unworkable),

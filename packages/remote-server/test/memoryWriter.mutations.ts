@@ -18,6 +18,17 @@ const schemaTests = ['packages/remote-server/test/memoryWriterSchema.test.ts']
 
 export default [
   {
+    name: 'a sum out of range is the memory writer’s own error',
+    edits: [
+      {
+        file: '../src/memoryWriter.ts',
+        find: 'error.cause instanceof OutOfRangeError',
+        replace: 'false',
+      },
+    ],
+    tests: ['packages/remote-server/test/memoryWriter.test.ts'],
+  },
+  {
     name: 'a revision that cannot move on ends a retry the row answers',
     edits: [
       {

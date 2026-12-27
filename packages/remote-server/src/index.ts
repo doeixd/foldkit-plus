@@ -121,6 +121,7 @@ import {
 } from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
+import { unstorable } from './unstorable.js'
 import {
   authorizedFields,
   memberKey,
@@ -3222,6 +3223,13 @@ export const RemoteServer = {
     rule: Option.Option<string> = Option.none(),
     path: ReadonlyArray<string> = [],
   ): RemoteInvalid => new RemoteInvalid({ message, rule, path }),
+
+  /**
+   * The `invalid` a writer answers a write with that would leave `field` of row
+   * `id` holding what the field does not accept, a sum out of range
+   * (`OutOfRangeError`) included: one answer for every writer.
+   */
+  unstorable,
 
   /**
    * A refusal of who is asking: fail a Source with it

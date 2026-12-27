@@ -1367,7 +1367,8 @@ else not holding the precondition (unmet). A row that already holds every value
 the write sets is the retry of one that landed, and answers as written. An
 increment adds the amount to the column in the same statement, by the sum
 `Expr.add` makes: one past the safe integer range (±(2^53 − 1)) writes nothing
-and is the server's error, as it is in memory. The sum is in the answer. Over a
+and is refused as invalid, by the field, as it is in memory. So is any
+update of a row at the last revision there is, 2^53 − 1. The sum is in the answer. Over a
 column that holds integers (SQLite `integer`; Postgres `integer`, `smallint`,
 `bigint` read as a number) its amount must be `Schema.Int`, whatever the field
 is declared as: Postgres refuses a fraction there and SQLite would store it, so

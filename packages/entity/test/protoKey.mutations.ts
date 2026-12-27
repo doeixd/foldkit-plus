@@ -55,8 +55,8 @@ export default [
   edit(
     'a computed field is assigned to the row after',
     write,
-    'onSome: node => put(after, field, valueOf(node)),',
-    'onSome: node => void (after[field] = valueOf(node)),',
+    'onSome: node => put(after, field, valueOf(field, node)),',
+    'onSome: node => void (after[field] = valueOf(field, node)),',
   ),
   edit(
     'a context value is assigned',

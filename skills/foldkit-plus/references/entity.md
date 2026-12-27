@@ -366,7 +366,8 @@ const Restock = Write.update(
   for each implementation (`Conformance.laws`/`lawsBy`, `withEvidence`).
   `Write.apply(row, bound, { operators })` is the row a write leaves (a null under an amount stays null),
   which guards judge, writers explain misses by, and clients predict; it computes with metakit and throws
-  a `QueryEvaluateError` for a value metakit refuses (a sum past the safe integer range), never writing it.
+  a `QueryEvaluateError` for a value metakit refuses, never writing it: an `OutOfRangeError` naming its `field`
+  for a sum past the safe integer range, which writers refuse as `Invalid`.
   `Computation.Call` carries no collation: text a collation compares arrives as a call of `text.lowerAscii`.
 - **`transitionOf(write)` (`foldkit-entity/transition`)** is a declared write as a metakit `Transition` over
   `{ present, row }`: a set, link or context value is `set`, an increment `add` (a decrement adds the amount

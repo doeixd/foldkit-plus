@@ -38,8 +38,8 @@ export default [
   edit(
     'a miss is explained without what it computes',
     writerFile,
-    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments })',
-    'proposedOf(judgedRow(row), { values: setIn(bound), increments, assignments: {} })',
+    '            increments,\n            assignments,\n          })',
+    '            increments,\n            assignments: {},\n          })',
     drizzleTests,
   ),
   edit(

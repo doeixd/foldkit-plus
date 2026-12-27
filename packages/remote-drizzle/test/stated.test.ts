@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import {
+  bigint as pgBigint,
   doublePrecision,
   integer as pgInteger,
   numeric as pgNumeric,
@@ -116,6 +117,13 @@ const double = Mutation.write(
 const weigh = Mutation.write(
   'Weigh',
   Write.update(Entity.input(Ruled, Schema.Struct({ ...keyed, weight: Schema.Finite })), {
+    id: 'id',
+    expect: 'revision',
+  }),
+)
+const reweigh = Mutation.write(
+  'Reweigh',
+  Write.update(Entity.input(Item, Schema.Struct({ ...keyed, weight: Schema.Finite })), {
     id: 'id',
     expect: 'revision',
   }),
@@ -254,23 +262,38 @@ interface Case {
 }
 const cases: ReadonlyArray<Case> = [
   {
+    says: 'a write to the last revision there is',
+    mutation: reweigh,
+    held: { revision: MAX - 1 },
+    input: { weight: 2, revision: MAX - 1 },
+    answers: 'Success',
+    leaves: { weight: 2, revision: MAX },
+  },
+  {
+    says: 'a write past the last revision there is',
+    mutation: reweigh,
+    held: { revision: MAX },
+    input: { weight: 2, revision: MAX },
+    answers: 'Invalid',
+  },
+  {
     says: 'an increment past the safe range',
     mutation: add,
     input: { by: 1e300 },
-    answers: 'Internal',
+    answers: 'Invalid',
   },
   {
     says: 'a decrement past the safe range',
     mutation: take,
     input: { by: 1e300 },
-    answers: 'Internal',
+    answers: 'Invalid',
   },
   {
     says: 'an increment of a value already past it',
     mutation: add,
     held: { weight: 1e300 },
     input: { by: 1 },
-    answers: 'Internal',
+    answers: 'Invalid',
   },
   {
     says: 'an increment by a fraction',
@@ -283,7 +306,7 @@ const cases: ReadonlyArray<Case> = [
     says: 'a computed sum past the range, of a field that may be null',
     mutation: computeSpare,
     input: { by: MAX },
-    answers: 'Internal',
+    answers: 'Invalid',
   },
   {
     says: 'a computed sum of a null',
@@ -303,7 +326,7 @@ const cases: ReadonlyArray<Case> = [
     says: 'the same over the row',
     mutation: double,
     input: { by: MAX },
-    answers: 'Internal',
+    answers: 'Invalid',
   },
   {
     says: 'a fraction set where a rule compares it with an integer',
@@ -479,7 +502,7 @@ const pg = pgTable('items', {
   price: pgNumeric('price', { mode: 'number' }).notNull(),
   stage: stage('stage'),
   note: pgText('note'),
-  revision: pgInteger('revision').notNull(),
+  revision: pgBigint('revision', { mode: 'number' }).notNull(),
 })
 const fields = ['id', 'qty', 'spare', 'weight', 'price', 'stage', 'note', 'revision'] as const
 
@@ -562,7 +585,7 @@ beforeAll(async () => {
   await pglite.exec(`create type "Stage Of" as enum ('draft', 'live');
     create table items (id text primary key, qty integer not null, spare double precision,
       weight double precision not null, price numeric not null, stage "Stage Of", note text,
-      revision integer not null)`)
+      revision bigint not null)`)
 }, 60_000)
 afterAll(() => pglite.close())
 

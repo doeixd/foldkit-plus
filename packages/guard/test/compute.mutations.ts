@@ -4,6 +4,17 @@
  */
 export default [
   {
+    name: 'a sum out of range is the guard’s own error',
+    edits: [
+      {
+        file: '../src/serverMembers.ts',
+        find: 'if (error instanceof OutOfRangeError)',
+        replace: 'if (false)',
+      },
+    ],
+    tests: ['packages/guard/test/compute.test.ts'],
+  },
+  {
     name: 'a policy that cannot compute an assignment is let through',
     edits: [
       {

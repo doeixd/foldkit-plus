@@ -525,7 +525,17 @@ const repaired: ReadonlyArray<{
   readonly id: string
   readonly program: Program
   readonly moves?: true
+  readonly ledger?: true
 }> = [
+  {
+    id: 'a write to a row at the last revision there is, judged as new under a ledger',
+    moves: true,
+    ledger: true,
+    program: atRevision(
+      Number.MAX_SAFE_INTEGER,
+      oneWrite({ sets: ['flag'], expect: false }, { flag: false }),
+    ),
+  },
   {
     id: 'an increment of a real past ±(2^53−1) is refused',
     program: oneWrite({ increments: ['weight'] }, { by_weight: 1e300 }),
@@ -825,8 +835,8 @@ describe.each(databases)('%s', (dialect, open) => {
     expect(walk.short()).toEqual([])
   }, 600_000)
 
-  it.each(repaired)('$id', async ({ program, moves = false }) => {
-    expect(await parting(program, { moves, ledger: false }, open, false)).toBeUndefined()
+  it.each(repaired)('$id', async ({ program, moves = false, ledger = false }) => {
+    expect(await parting(program, { moves, ledger }, open, false)).toBeUndefined()
   })
 })
 

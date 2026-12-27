@@ -347,6 +347,23 @@ describe('A guarded write that sets, moves and computes', () => {
     expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
   })
 
+  it('refuses a sum past the safe integer range as invalid, and names no field the reader is not shown on every row', async () => {
+    const { retag, row, reported } = open()
+    const by = Number.MAX_SAFE_INTEGER
+    expect(await retag({ id: 't1', revision: 1, title: 'New', prefix: 'o', by })).toMatchObject({
+      _tag: 'Failure',
+      failure: {
+        refusal: {
+          _tag: 'Invalid',
+          message: 'The row would be invalid',
+          path: [],
+        },
+      },
+    })
+    expect(reported).toEqual([])
+    expect(row()).toEqual({ title: 'Old', label: 'plain', stock: 2, revision: 1 })
+  })
+
   it('refuses a sum its rule forbids beside a computed value it allows', async () => {
     const { retag, row } = open()
     expect(await retag({ id: 't1', revision: 1, title: 'New', prefix: 'o', by: -3 })).toMatchObject(

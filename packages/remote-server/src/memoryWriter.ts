@@ -10,6 +10,7 @@ import {
   Expr,
   Operators,
   Query,
+  OutOfRangeError,
   QueryEvaluateError,
   Write,
   evaluate,
@@ -24,6 +25,7 @@ import {
 } from 'foldkit-entity'
 import { entityKey, refParts } from 'foldkit-remote'
 import { StoredRow } from './storedRow.js'
+import { unstorable } from './unstorable.js'
 import {
   DeleteOutcome,
   RemoteInvalid,
@@ -207,15 +209,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     declared: AnyEntity,
   ): Effect.Effect<void, RemoteInvalid> => {
     const [field] = Entity.refusedFields(declared, row)
-    return field === undefined
-      ? Effect.void
-      : Effect.fail(
-          new RemoteInvalid({
-            message: `${entity.name} ${id}: ${field} would hold a value its field does not accept`,
-            rule: Option.none(),
-            path: [field],
-          }),
-        )
+    return field === undefined ? Effect.void : Effect.fail(unstorable(entity.name, id, field))
   }
 
   /** What `run` evaluates; a value the evaluator refuses is the writer's error, said by `message`. */
@@ -410,8 +404,8 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         }
         const before = judged(row)
         // Amounts and computations read the row before the write, as a statement's do.
-        // A value the evaluator refuses (a sum past the safe range) is the writer's error,
-        // as an operator's own is; its message is not sent, since an operator may say anything.
+        // A sum out of range is refused by its field; any other value the evaluator refuses is the
+        // writer's error, whose message is not sent, since an operator may say anything.
         // The revision moves on by an amount too, so every rule reads it as it will be stored.
         const on = [
           ...Option.match(expect, { onNone: () => [], onSome: ({ field }) => [field] }),
@@ -426,6 +420,12 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           const applied = yield* evaluated(
             `${entity.name} ${id}: the write was refused while working out its row`,
             () => Write.apply(before, change, { operators }),
+          ).pipe(
+            Effect.mapError(error =>
+              error.cause instanceof OutOfRangeError
+                ? unstorable(entity.name, id, error.cause.field)
+                : error,
+            ),
           )
           if (applied.unknown.length > 0) {
             return yield* new RemoteServerError({

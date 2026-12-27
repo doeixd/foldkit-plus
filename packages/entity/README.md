@@ -1304,7 +1304,9 @@ amount added to a value that is no number, or an operator the table lacks),
 which keeps what the row holds. A value the evaluator refuses (a sum past the
 safe integer range, text holding a NUL character) is a failure, never a write:
 `Write.apply` throws a `QueryEvaluateError` carrying the refusal, which a
-prediction treats as unknown and a writer answers as its own error.
+prediction treats as unknown and a writer answers as its own error. For a sum past
+the range it is an `OutOfRangeError`, whose `field` says which one: a writer
+refuses that write as invalid, by the field.
 
 ### A write as a metakit transition: `foldkit-entity/transition`
 

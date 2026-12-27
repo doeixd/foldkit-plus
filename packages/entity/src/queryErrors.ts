@@ -27,6 +27,24 @@ export class QueryEvaluateError extends Error {
 export const refusedBy = (refusal: Node.Refusal): QueryEvaluateError =>
   new QueryEvaluateError(`evaluation refused: ${refusal.message}`, Option.some(refusal))
 
+/**
+ * A write works `field` out by a number no store holds exactly, past
+ * ±(2^53 − 1). The row and what it was asked cause it, so a
+ * writer refuses the write by that field, where another refusal is its own error.
+ */
+export class OutOfRangeError extends QueryEvaluateError {
+  readonly field: string
+  constructor(field: string, refusal: Node.Refusal) {
+    super(`evaluation refused: ${refusal.message}`, Option.some(refusal))
+    this.name = 'OutOfRangeError'
+    this.field = field
+  }
+}
+
+/** The failure of a write whose `field` metakit's evaluator refused to work out. */
+export const refusedFor = (field: string, refusal: Node.Refusal): QueryEvaluateError =>
+  refusal.reason === 'unsafe-integer' ? new OutOfRangeError(field, refusal) : refusedBy(refusal)
+
 /** An operator by its id, and its version when that is not the first. */
 const operatorName = (operator: OperatorDescriptor): string =>
   operator.version === 1 ? operator.id : `${operator.id}@${operator.version}`

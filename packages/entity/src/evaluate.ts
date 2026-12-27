@@ -54,6 +54,7 @@ export type { Pins } from './pins.js'
 export {
   ContextMissingError,
   OperatorMissingError,
+  OutOfRangeError,
   QueryEvaluateError,
   RowsMissingError,
 } from './queryErrors.js'

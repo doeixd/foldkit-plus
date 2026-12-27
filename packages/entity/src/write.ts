@@ -49,7 +49,7 @@ import {
   type AnyQuery,
 } from './expr/query.js'
 import { foreignOf, readingOf } from './reading.js'
-import { OperatorMissingError, refusedBy } from './queryErrors.js'
+import { OperatorMissingError, refusedFor } from './queryErrors.js'
 import type { BeforeRow, Invariant } from './invariant.js'
 import {
   contextValue,
@@ -1477,7 +1477,8 @@ export const boundReads = (
  *
  * A value the evaluator refuses (a sum past the safe integer range, text
  * holding a NUL) is a failure, never a write: it throws a
- * `QueryEvaluateError` carrying the `Refusal`, as `evaluate` does.
+ * `QueryEvaluateError` carrying the `Refusal`, as `evaluate` does, and for a
+ * number out of range an `OutOfRangeError`, which names the field.
  */
 export const apply = (
   row: Readonly<Record<string, unknown>>,
@@ -1489,21 +1490,21 @@ export const apply = (
 } => {
   const after: Record<string, unknown> = { ...row, ...bound.values }
   const unknown: Array<string> = []
-  const valueOf = (node: Node.Node): unknown => {
+  const valueOf = (field: string, node: Node.Node): unknown => {
     const value = evalNode(node, { row }, foreignOf(readingOf([exprOf(node)]), options.operators))
-    if (Node.isRefusal(value)) throw refusedBy(value)
+    if (Node.isRefusal(value)) throw refusedFor(field, value)
     return value
   }
   for (const [field, amount] of Object.entries(bound.increments)) {
     const held = Object.hasOwn(row, field) ? row[field] : undefined
     if (held === null || typeof held === 'number') {
-      put(after, field, valueOf(movedBy(rowField(field), Node.Lit({ value: amount }))))
+      put(after, field, valueOf(field, movedBy(rowField(field), Node.Lit({ value: amount }))))
     } else unknown.push(field)
   }
   for (const [field, computation] of Object.entries(bound.assignments)) {
     Option.match(nodeOf(computation, row, options.operators), {
       onNone: () => unknown.push(field),
-      onSome: node => put(after, field, valueOf(node)),
+      onSome: node => put(after, field, valueOf(field, node)),
     })
   }
   return { row: after, unknown }
