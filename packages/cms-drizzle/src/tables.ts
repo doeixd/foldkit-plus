@@ -10,8 +10,9 @@ import type { Change } from 'foldkit-cms'
 
 /**
  * - `cms_entries`: a piece of content from first keystroke to archive. It exists
- *   before its content row does. `version` is one more with every operation done
- *   to it or its draft, and the last three columns say what the latest was.
+ *   before its content row does. `version` is a new random text with every
+ *   operation done to it or its draft, and the last three columns say what the
+ *   latest was.
  * - `cms_drafts`: an entry's one working copy; its id is the entry's.
  * - `cms_revisions`: published values, append-only.
  */
