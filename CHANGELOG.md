@@ -25,6 +25,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote`: a live deletion no longer takes away a row your page just wrote. The stream may have read the row before the write made it, so until it has sent some of the write's answer back, the row stays and is read again, as a field is that a late patch contradicts.
 - `foldkit-remote-server`, `foldkit-remote-drizzle`, `foldkit-guard`: **a `liveHub` hears of the counts and lists a write changes on other rows (#1005).** Someone moves a note to another project, and whoever watches either project live is sent its new `Derived.count`, `Derived.exists`, supplied members and lists, each read under their own rules. Before, they kept the old ones until something else read them.
   - It covers a declared write (`RemoteServer.write`): an insert, a delete with what it takes along or clears, and an update, on the row each link pointed at before and after. You can drop the `hub.changed` calls you made for it. A handler's own mutation still needs them.
   - With a hub an insert and a delete run one more read, an update two. With none, nothing changes.

@@ -3295,9 +3295,15 @@ for `Ada` leaves `Grace` on screen while reading the field again (`Refreshing`),
 until the stream echoes `Grace` (or a read asked after the answer returns) and
 the wait ends.
 
+The same holds of a deletion. You add a task, and a stream over it opened just
+before the server had it, so it says the task is not there; that word can arrive
+after the answer. The task stays on screen and is read again, and the read says
+whether it is there. A deletion from a stream that has sent the answer back is
+taken at once.
+
 The wait is per stream and per row (`RemoteModel.echoes`), and covers only
 the fields the answer wrote: other fields of the same patch apply. A later
-answer to the row, a live delete and `forget` end it too. `Data.confirmed`
+answer to the row, a deletion that is taken and `forget` end it too. `Data.confirmed`
 keeps the answer as well, since the patch never reaches the store. A domain
 that reads nothing live waits for nothing.
 
