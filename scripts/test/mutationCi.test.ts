@@ -123,6 +123,16 @@ describe('dealing', () => {
     )
   })
 
+  test('a spec of a torture file is weighed by what its walk takes, not by its count', () => {
+    const torture = spec('torture', 12, 'x.ts', 'p/test/torture-rows.test.ts')
+    const plan = deal([torture, spec('many', 40)], { shards: 2, budget: 10_000, chunk: 10_000 })
+    expect(plan.shards.map(shard => shard.jobs.map(job => job.spec))).toEqual([
+      ['torture'],
+      ['many'],
+    ])
+    expect(plan.shards[0]!.load).toBeGreaterThan(2 * plan.shards[1]!.load)
+  })
+
   test('what does not fit is left out by name, and the earlier specs are kept', () => {
     const plan = deal([spec('first', 9), spec('big', 100), spec('small', 1)], {
       shards: 1,

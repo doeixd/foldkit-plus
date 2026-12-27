@@ -40,11 +40,14 @@ const posix = path => path.split(sep).join('/')
 
 /** Seconds one Vitest start of these tests is taken to need on a runner. */
 export const secondsOf = tests =>
-  tests.some(test => test.endsWith('.e2e.ts'))
-    ? 60
-    : tests.some(test => test.includes('.browser.'))
-      ? 30
-      : 12
+  // A torture file draws its whole walk again in each run.
+  tests.some(test => /(?:^|\/)torture-[^/]*\.test\.ts$/.test(test))
+    ? 120
+    : tests.some(test => test.endsWith('.e2e.ts'))
+      ? 60
+      : tests.some(test => test.includes('.browser.'))
+        ? 30
+        : 12
 
 /** One start per mutation, and one unmutated per distinct list of tests. */
 export const costOf = mutations =>
