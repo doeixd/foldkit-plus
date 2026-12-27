@@ -280,18 +280,31 @@ RemoteServer.make({
   `slug` role gets a `bySlug` query, and its form gets a check that the slug is free. The check is advice; the unique index
   is the rule, and a publish that loses the race fails with the slug named, in
   the form, as any mutation error arrives.
-- **Conflicts.** `SaveDraft` carries the `updatedAt` it was based on; a newer one
-  on the server is a `Conflict`, not an overwrite. `Publish` carries the revision
-  it was based on, so publishing over someone else's publish is refused. Both
-  arrive as mutation errors and the editor's status says `Conflict`; the author's
-  text is still in the form.
+- **Conflicts.** An entry has one `version`, a random text which every operation
+  writes anew and every operation names: the version its author was shown. (A count
+  would begin again for an entry saved anew under a discarded id, and one number
+  would name two states. Nothing orders by it.) The editor takes its next one from
+  the operation's own answer, never from the store, which may hold somebody's later one. The first write of each is an
+  update of the entry where that version still stands, which holds the row for the
+  rest of the transaction; none updated is a `Conflict` that says what changed, who
+  did it and when. The editor's status says `Conflict`; the author's text is still
+  in the form.
+  *It was two checks before: a save named the draft's `updatedAt` and a publish the
+  entry's `revision`, and the other seven operations named nothing. So a publish
+  put out a draft somebody had saved since, under the publisher's name; a save
+  beside a publish could be deleted with the draft it was published from; and an
+  archive beside a publish could both be made.*
+- **`Cms.rules` is the lifecycle.** One table says of each transition which states
+  offer it, the draft it needs and what it writes. `offers`, the server's refusals
+  and the words of a conflict read it, so what is not offered is refused too.
 
 ### Tables
 
 ```text
-cms_entries    id, type, target_id?, label, created_by, created_at, archived_at?
+cms_entries    id, type, target_id?, label, created_by, created_at, archived_at?,
+               revision?, version, last_change, changed_by?, changed_at
 cms_drafts     entry_id (pk), values, model, form, updated_at, updated_by,
-               base_revision?, scheduled_for?, schedule_error?
+               scheduled_for?, scheduled_by?, schedule_error?
 cms_revisions  entry_id, n, values, published_at, published_by
 ```
 

@@ -166,13 +166,13 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
     create table pages (id text primary key, title text not null);
     insert into posts values ('p1', 'Live', '2026-01-01'), ('p2', 'Hidden', null);
     insert into cms_entries values
-      ('e1', 'posts', 'p1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1),
-      ('e2', 'posts', 'p2', 'Hidden', 'ada', '2026-01-02T00:00:00.000Z', null, null),
-      ('e3', 'posts', null, 'Unwritten', 'ada', '2026-01-03T00:00:00.000Z', null, null),
-      ('e4', 'posts', 'p1', 'Put away', 'ada', '2026-01-04T00:00:00.000Z', '2026-02-01T00:00:00.000Z', null);
+      ('e1', 'posts', 'p1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('e2', 'posts', 'p2', 'Hidden', 'ada', '2026-01-02T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('e3', 'posts', null, 'Unwritten', 'ada', '2026-01-03T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('e4', 'posts', 'p1', 'Put away', 'ada', '2026-01-04T00:00:00.000Z', '2026-02-01T00:00:00.000Z', null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z');
     insert into cms_drafts values
-      ('e1', '{"title":"Live, revised"}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, '2026-03-02T00:00:00.000Z', 'ada', 'slug taken'),
-      ('e3', '{"title":"Unwritten"}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null);
+      ('e1', '{"title":"Live, revised"}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', '2026-03-02T00:00:00.000Z', 'ada', 'slug taken'),
+      ('e3', '{"title":"Unwritten"}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null);
     insert into cms_revisions values ('e1:1', 'e1', 1, '{"title":"Live"}', '2026-01-01T00:00:00.000Z', 'ada');
   `)
   let clock = new Date('2026-06-01T00:00:00.000Z')
@@ -208,6 +208,15 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
     drizzle({ client: sqlite, logger: { logQuery: (_, params) => bound.push(params.length) } }),
   )
   const collected = Diagnostics.collect()
+  /** An operation as somebody asks it who was just shown the entry, unless it names a version. */
+  const shown = (input: object) => ({
+    version: versionOf((input as { entry: string }).entry),
+    ...input,
+  })
+  const versionOf = (entry: string) => {
+    const held = sqlite.prepare('select version from cms_entries where id = ?').get(entry)
+    return held === undefined ? null : String(held['version'])
+  }
   const as = (principal: Principal) => {
     const handlers = RemoteServer.handlers(server, principal)
     const run = <A, E>(effect: Effect.Effect<A, E, never>) =>
@@ -236,10 +245,10 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
             })
             .pipe(Effect.provide(layer)),
         ).then(page => page.edges.map(edge => edge.id)),
-      mutate: (mutation: string, input: unknown) =>
+      mutate: (mutation: string, input: object) =>
         run(
           handlers
-            .FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input })
+            .FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input: shown(input) })
             .pipe(Effect.provide(layer)),
         ),
     }
@@ -263,11 +272,11 @@ const open = (options: Pick<CmsServerConfig<typeof Author.Type>, 'transitions'> 
     },
     as,
     /** One mutation as ada, as the encoded answer a JSON transport sends. */
-    answered: (mutation: string, input: unknown) =>
+    answered: (mutation: string, input: object) =>
       Effect.runPromise(
         RemoteServer.answer(RemoteServer.handlers(server, ada), {
           operation: 'mutate',
-          payload: { requestId: `r${++requests}`, mutation, input },
+          payload: { requestId: `r${++requests}`, mutation, input: shown(input) },
         }).pipe(
           Effect.provide(layer),
           Effect.provideService(Diagnostics.Reporter, collected.report),
@@ -293,7 +302,6 @@ const save = (over: object) => ({
   values: { title: 'New post' },
   model: { fields: {} },
   form: 'postsForm@1',
-  basedOn: null,
   ...over,
 })
 
@@ -431,10 +439,11 @@ describe('an entry’s state, derived with the server’s clock', () => {
         with recursive n(i) as (select 0 union all select i + 1 from n where i < 299)
           insert into posts select 'q' || i, 'Post ' || i, iif(i % 2, '2026-01-01', null) from n;
         insert into cms_entries
-          select replace(id, 'q', 'f'), 'posts', id, title, 'ada', '2026-01-01T00:00:00.000Z', null, null
+          select replace(id, 'q', 'f'), 'posts', id, title, 'ada', '2026-01-01T00:00:00.000Z', null, null,
+            1, 'save', 'ada', '2026-01-01T00:00:00.000Z'
           from posts where id like 'q%';
         insert into cms_drafts
-          select id, '{}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null
+          select id, '{}', null, 'postsForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null
           from cms_entries where id like 'f%';
       `)
       const read = async (size: number) => {
@@ -476,7 +485,7 @@ describe('saving a draft', () => {
     const { as, sqlite, count } = open()
     try {
       const result = await as(ada).mutate('CmsSaveDraft', save({}))
-      expect(result.output).toEqual({ entry: 'n1', updatedAt: '2026-06-01T00:00:00.000Z' })
+      expect(result.output).toEqual({ entry: 'n1', version: expect.any(String) })
       expect(result.entities.map(patch => `${patch.entity}:${patch.id}`)).toEqual([
         'CmsEntry:n1',
         'CmsDraft:n1',
@@ -484,7 +493,6 @@ describe('saving a draft', () => {
       expect(result.entities[1]?.values).toMatchObject({
         values: { title: 'New post' },
         updatedBy: 'ada',
-        baseRevision: null,
       })
       expect([count('cms_entries'), count('cms_drafts')]).toEqual([5, 3])
       expect(await as(ada).list({ type: 'posts', search: 'New' })).toEqual(['n1'])
@@ -493,45 +501,49 @@ describe('saving a draft', () => {
     }
   })
 
-  it('saves over the draft it was made from, and refuses one made from an older draft', async () => {
-    const { as, sqlite, tick } = open()
+  it('saves over the entry it was made from, and refuses one made from an older one', async () => {
+    const { as, sqlite } = open()
     try {
-      const first = await as(ada).mutate('CmsSaveDraft', save({}))
-      const { entry, updatedAt } = first.output as { entry: string; updatedAt: string }
-      tick('2026-06-01T00:00:05.000Z')
-      const second = await as(ada).mutate(
+      const first = (await as(ada).mutate('CmsSaveDraft', save({}))).output as { version: string }
+      const second = await as(bea).mutate(
         'CmsSaveDraft',
-        save({ entry, basedOn: updatedAt, label: 'Renamed', values: { title: 'Renamed' } }),
+        save({ ...first, label: 'Renamed', values: { title: 'Renamed' } }),
       )
-      expect((second.output as { updatedAt: string }).updatedAt).toBe('2026-06-01T00:00:05.000Z')
-      expect(second.entities[0]?.values).toMatchObject({ label: 'Renamed' })
+      const { version } = second.output as { version: string }
+      expect(version).not.toBe(first.version)
+      expect(second.entities[0]?.values).toMatchObject({ label: 'Renamed', version })
 
       // Someone still holding the first save: their write would silently undo the second.
-      await expect(
-        as(ada).mutate('CmsSaveDraft', save({ entry, basedOn: updatedAt })),
-      ).rejects.toMatchObject({
-        message: 'This draft was saved by someone else since',
-        refusal: { _tag: 'Conflict' },
+      await expect(as(ada).mutate('CmsSaveDraft', save(first))).rejects.toMatchObject({
+        refusal: { _tag: 'Conflict', change: 'save', by: 'bea', at: '2026-06-01T00:00:00.000Z' },
+      })
+      // Nor is a first save of something new made over an entry that is there.
+      await expect(as(ada).mutate('CmsSaveDraft', save({ version: null }))).rejects.toMatchObject({
+        refusal: { _tag: 'Conflict', change: 'save', by: 'bea' },
       })
     } finally {
       sqlite.close()
     }
   })
 
-  it('tells two saves in one instant apart, so the next one can', async () => {
-    const { as, sqlite } = open()
-    try {
-      const first = (await as(ada).mutate('CmsSaveDraft', save({}))).output as {
-        entry: string
-        updatedAt: string
-      }
-      const second = (
-        await as(ada).mutate('CmsSaveDraft', save({ entry: first.entry, basedOn: first.updatedAt }))
-      ).output as { updatedAt: string }
-      expect(second.updatedAt > first.updatedAt).toBe(true)
-    } finally {
-      sqlite.close()
-    }
+  it('refuses what was asked of an entry discarded since, though its id was saved anew', async () => {
+    const { as, count } = open()
+    const old = (await as(ada).mutate('CmsSaveDraft', save({}))).output as { version: string }
+    const gone = await as(bea).mutate('CmsDiscardDraft', { entry: 'n1' })
+    expect(gone.output).toEqual({ version: null })
+    await as(bea).mutate('CmsSaveDraft', save({ version: null, values: { title: 'Anew' } }))
+    // As many operations made it as had made the one that is gone, and it is another entry.
+    for (const [mutation, input] of [
+      ['CmsSaveDraft', save(old)],
+      ['CmsDiscardDraft', { entry: 'n1', ...old }],
+      ['CmsPublish', { entry: 'n1', ...old }],
+      ['CmsSchedule', { entry: 'n1', ...old, at: '2026-07-01T09:00:00.000Z' }],
+      ['CmsArchive', { entry: 'n1', ...old }],
+    ] as const)
+      await expect(as(ada).mutate(mutation, input), mutation).rejects.toMatchObject({
+        refusal: { _tag: 'Conflict', change: 'save', by: 'bea' },
+      })
+    expect(count(`cms_drafts where id = 'n1' and "values" = '{"title":"Anew"}'`)).toBe(1)
   })
 
   it.each([
@@ -542,11 +554,11 @@ describe('saving a draft', () => {
     ],
     [
       'a save made from a draft that is gone, and makes no entry for it',
-      save({ entry: 'nope', basedOn: '2026-01-01T00:00:00.000Z' }),
-      'This draft was discarded',
+      save({ entry: 'nope', version: '1' }),
+      'This entry was discarded since',
     ],
     ['an entry of another type', save({ entry: 'e1', type: 'pages' }), 'This entry is of "posts"'],
-    ['an archived entry', save({ entry: 'e4' }), 'An archived entry takes no draft'],
+    ['an archived entry', save({ entry: 'e4' }), 'This entry cannot be saved as it stands'],
   ])('refuses %s', async (_, input, message) => {
     const { as, sqlite, count } = open()
     try {
@@ -560,9 +572,9 @@ describe('saving a draft', () => {
   it('asks the application who may, once the entry is known', async () => {
     const { as, sqlite } = open()
     try {
-      await expect(
-        as(ian).mutate('CmsSaveDraft', save({ entry: 'e3', basedOn: '2026-03-01T00:00:00.000Z' })),
-      ).rejects.toThrow('This author may not save this entry')
+      await expect(as(ian).mutate('CmsSaveDraft', save({ entry: 'e3' }))).rejects.toThrow(
+        'This author may not save this entry',
+      )
     } finally {
       sqlite.close()
     }
@@ -602,10 +614,15 @@ describe('publishing', () => {
   it('runs the application’s own mutation with the draft, and leaves a revision and no draft', async () => {
     const { as, rows, count } = open()
     ranAs.length = 0
-    const result = await as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })
-    expect(result.output).toEqual({ entry: 'e1', targetId: 'p1', revision: 2 })
-    // Named by the publish, not the client's request: scheduled publishing has none.
-    expect(ranAs).toEqual(['publish:e1:1'])
+    const result = await as(ada).mutate('CmsPublish', { entry: 'e1' })
+    expect(result.output).toEqual({
+      entry: 'e1',
+      targetId: 'p1',
+      revision: 2,
+      version: expect.any(String),
+    })
+    // Named by the version published, not the client's request: scheduled publishing has none.
+    expect(ranAs).toEqual(['publish:1'])
     expect(rows(`select title from posts where id = 'p1'`)).toEqual([{ title: 'Live, revised' }])
     // The row as the handler left it goes to the client, though the handler returned no patch.
     expect(
@@ -634,10 +651,15 @@ describe('publishing', () => {
     const { as, rows } = open()
     expect(await as(visitor).list({ type: 'posts' })).toEqual([])
     ranAs.length = 0
-    const result = await as(ada).mutate('CmsPublish', { entry: 'e3', basedOn: null })
-    expect(ranAs).toEqual(['publish:e3:new'])
+    const result = await as(ada).mutate('CmsPublish', { entry: 'e3' })
+    expect(ranAs).toEqual(['publish:1'])
     const { targetId } = result.output as { targetId: string }
-    expect(result.output).toEqual({ entry: 'e3', targetId, revision: 1 })
+    expect(result.output).toEqual({
+      entry: 'e3',
+      targetId,
+      revision: 1,
+      version: expect.any(String),
+    })
     expect(rows(`select target_id from cms_entries where id = 'e3'`)).toEqual([
       { target_id: targetId },
     ])
@@ -651,7 +673,7 @@ describe('publishing', () => {
 
   it('keeps the date something was first published on', async () => {
     const { as, rows } = open()
-    await as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })
+    await as(ada).mutate('CmsPublish', { entry: 'e1' })
     expect(rows(`select published_at from posts where id = 'p1'`)).toEqual([
       { published_at: '2026-01-01' },
     ])
@@ -663,7 +685,7 @@ describe('publishing', () => {
     const { entry } = saved.output as { entry: string }
     const before = count('posts')
     // The type's own handler failed in words it told no one: the author reads none of them.
-    await expect(as(ada).mutate('CmsPublish', { entry, basedOn: null })).rejects.toMatchObject({
+    await expect(as(ada).mutate('CmsPublish', { entry })).rejects.toMatchObject({
       message: 'Internal error',
       incident: expect.stringMatching(/^[0-9a-f]{16}$/),
     })
@@ -681,17 +703,17 @@ describe('publishing', () => {
     ])
     expect(count(`cms_drafts where id = '${entry}'`)).toBe(1)
     // The connection is left usable: the next publish is its own transaction.
-    await as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })
+    await as(ada).mutate('CmsPublish', { entry: 'e1' })
   })
 
-  it('refuses a publish made from an older revision than the latest', async () => {
+  it('refuses a publish of what somebody has changed since, and says what they did', async () => {
     const { as, count } = open()
-    await expect(
-      as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: null }),
-    ).rejects.toMatchObject({
-      message: 'This entry was published by someone else since',
-      refusal: { _tag: 'Conflict' },
-    })
+    await as(bea).mutate('CmsSaveDraft', save({ entry: 'e1', values: { title: 'By Bea' } }))
+    await expect(as(ada).mutate('CmsPublish', { entry: 'e1', version: '1' })).rejects.toMatchObject(
+      {
+        refusal: { _tag: 'Conflict', change: 'save', by: 'bea', at: '2026-06-01T00:00:00.000Z' },
+      },
+    )
     expect(count(`cms_revisions where entry_id = 'e1'`)).toBe(1)
     expect(count(`cms_drafts where id = 'e1'`)).toBe(1)
   })
@@ -701,7 +723,7 @@ describe('publishing', () => {
     const saved = await as(ada).mutate('CmsSaveDraft', save({ values: { title: 7 } }))
     const { entry } = saved.output as { entry: string }
     // The field by its name, and nothing of what the Schema said of its value.
-    await expect(as(ada).mutate('CmsPublish', { entry, basedOn: null })).rejects.toMatchObject({
+    await expect(as(ada).mutate('CmsPublish', { entry })).rejects.toMatchObject({
       message: 'This draft is not ready to publish: check title',
     })
     expect(count(`cms_drafts where id = '${entry}'`)).toBe(1)
@@ -709,19 +731,17 @@ describe('publishing', () => {
 
   it('refuses an entry with nothing to publish, a visitor, and an author who may not', async () => {
     const { as, count } = open()
-    await expect(as(ada).mutate('CmsPublish', { entry: 'e2', basedOn: null })).rejects.toThrow(
+    await expect(as(ada).mutate('CmsPublish', { entry: 'e2' })).rejects.toThrow(
       'cannot be published',
     )
-    await expect(as(visitor).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })).rejects.toThrow(
+    await expect(as(visitor).mutate('CmsPublish', { entry: 'e1' })).rejects.toThrow(
       'Only an author',
     )
-    await expect(as(ian).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })).rejects.toThrow(
-      'may not publish',
-    )
+    await expect(as(ian).mutate('CmsPublish', { entry: 'e1' })).rejects.toThrow('may not publish')
     // A visitor is not told which entries there are.
     for (const mutation of ['CmsPublish', 'CmsUnpublish', 'CmsDiscardDraft'])
       await expect(
-        as(visitor).mutate(mutation, { entry: 'nothing', basedOn: null }),
+        as(visitor).mutate(mutation, { entry: 'nothing', version: '1' }),
       ).rejects.toThrow('Only an author')
     expect(count(`cms_revisions where entry_id = 'e1'`)).toBe(1)
   })
@@ -742,9 +762,7 @@ describe('who may make a transition', () => {
   it('is an author its guards let, refused to another, and said with the entry', async () => {
     const { as } = open({ transitions: { publish: [G.isSenior] } })
     await as(bea).mutate('CmsSaveDraft', save({ entry: 'n1' }))
-    await expect(
-      as(bea).mutate('CmsPublish', { entry: 'n1', basedOn: null }),
-    ).rejects.toMatchObject({
+    await expect(as(bea).mutate('CmsPublish', { entry: 'n1' })).rejects.toMatchObject({
       _tag: 'Forbidden',
       message: 'This author may not publish this entry',
     })
@@ -755,7 +773,7 @@ describe('who may make a transition', () => {
       )
     expect(await may(bea)).not.toContain('publish')
     expect(await may(ada)).toContain('publish')
-    await as(ada).mutate('CmsPublish', { entry: 'n1', basedOn: null })
+    await as(ada).mutate('CmsPublish', { entry: 'n1' })
   })
 
   it('asks who is an author as what they are doing: a reviewer reads, and changes nothing', async () => {
@@ -807,7 +825,7 @@ describe('unpublishing', () => {
     expect(await as(visitor).read('Post', ['p1'], ['title'])).toEqual({})
     expect(rows(`select title from posts where id = 'p1'`)).toEqual([{ title: 'Live' }])
 
-    await as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })
+    await as(ada).mutate('CmsPublish', { entry: 'e1' })
     expect(rows(`select published_at from posts where id = 'p1'`)).toEqual([
       { published_at: '2026-06-01T00:00:00.000Z' },
     ])
@@ -893,14 +911,22 @@ describe('scheduling', () => {
 
   it('does not promise for later what could not be published now', async () => {
     const { as, rows } = open()
-    await as(ada).mutate(
-      'CmsSaveDraft',
-      save({ entry: 'e3', values: { title: 7 }, basedOn: '2026-03-01T00:00:00.000Z' }),
-    )
+    await as(ada).mutate('CmsSaveDraft', save({ entry: 'e3', values: { title: 7 } }))
     await expect(as(ada).mutate('CmsSchedule', { entry: 'e3', at: soon })).rejects.toThrow(
       'not ready to publish',
     )
     await expect(as(ada).mutate('CmsSchedule', { entry: 'e3', at: 'whenever' })).rejects.toThrow()
+    expect(rows(`select scheduled_for from cms_drafts where id = 'e3'`)).toEqual([
+      { scheduled_for: null },
+    ])
+  })
+
+  it('refuses a time whose text does not sort as times do', async () => {
+    const { as, rows } = open()
+    for (const at of ['+010000-01-01T00:00:00.000Z', '-000001-01-01T00:00:00.000Z'])
+      await expect(as(ada).mutate('CmsSchedule', { entry: 'e3', at })).rejects.toThrow(
+        'is not a time to publish at',
+      )
     expect(rows(`select scheduled_for from cms_drafts where id = 'e3'`)).toEqual([
       { scheduled_for: null },
     ])
@@ -983,11 +1009,25 @@ describe('what comes due', () => {
     expect(await due('2026-07-02T00:01:00.000Z')).toEqual([])
 
     // The author fixes it: the draft changed, so its time comes again.
-    const [{ updated_at: basedOn }] = rows(`select updated_at from cms_drafts where id = 'e9'`) as [
-      { updated_at: string },
-    ]
-    await as(ada).mutate('CmsSaveDraft', save({ entry: 'e9', values: { title: 'Works' }, basedOn }))
+    await as(ada).mutate('CmsSaveDraft', save({ entry: 'e9', values: { title: 'Works' } }))
     expect(await due('2026-07-02T00:02:00.000Z')).toEqual([{ entry: 'e9', error: null }])
+  })
+
+  it('is a change of the entry where it failed: what was asked of it before is refused', async () => {
+    const { as, rows, due, tick } = open()
+    await as(ada).mutate('CmsSaveDraft', save({ entry: 'e9', values: { title: 'Fails' } }))
+    await as(ada).mutate('CmsSchedule', { entry: 'e9', at: soon })
+    const [{ version }] = rows(`select version from cms_entries where id = 'e9'`) as [
+      { version: string },
+    ]
+    tick('2026-07-02T00:00:00.000Z')
+    await due('2026-07-02T00:00:00.000Z')
+    await expect(as(bea).mutate('CmsUnschedule', { entry: 'e9', version })).rejects.toMatchObject({
+      refusal: { _tag: 'Conflict', change: 'miss', by: null },
+    })
+    expect(rows(`select scheduled_for from cms_drafts where id = 'e9'`)).toEqual([
+      { scheduled_for: soon },
+    ])
   })
 
   it('one failure does not stop the rest', async () => {
@@ -1087,7 +1127,7 @@ describe('a statement the database refuses', () => {
 
   it('sends what the CMS wrote for the author as it is, with no incident', async () => {
     const { answered, reported } = open()
-    const answer = await answered('CmsDiscardDraft', { entry: 'nope' })
+    const answer = await answered('CmsDiscardDraft', { entry: 'nope', version: '1' })
     expect(answer.status).toBe(500)
     expect(answer.body).toStrictEqual({ error: 'There is no such entry' })
     expect(reported).toEqual([])
@@ -1104,7 +1144,7 @@ describe('archiving', () => {
     expect(await as(ada).list({ type: 'posts', archived: true })).toContain('e1')
     expect(await as(ada).list({ type: 'posts' })).not.toContain('e1')
     // Put away, nothing else applies.
-    await expect(as(ada).mutate('CmsPublish', { entry: 'e1', basedOn: 1 })).rejects.toThrow(
+    await expect(as(ada).mutate('CmsPublish', { entry: 'e1' })).rejects.toThrow(
       'cannot be published',
     )
 
@@ -1146,7 +1186,7 @@ describe('restoring', () => {
     await as(ada).mutate('CmsRestore', { entry: 'e1', revision: 1 })
     expect(
       rows(
-        `select "values", model, form, scheduled_for, schedule_error, base_revision from cms_drafts where id = 'e1'`,
+        `select "values", model, form, scheduled_for, schedule_error from cms_drafts where id = 'e1'`,
       ),
     ).toEqual([
       {
@@ -1155,7 +1195,6 @@ describe('restoring', () => {
         form: 'restored@1',
         scheduled_for: null,
         schedule_error: null,
-        base_revision: 1,
       },
     ])
   })
@@ -1190,17 +1229,12 @@ describe('a scheduled draft is published as whoever scheduled it', () => {
   it('so one who may not schedule may not change, replace or remove what was promised', async () => {
     const { as, rows } = open()
     // Before the promise, the draft is the writer's to change.
-    const saved = await as(wren).mutate(
-      'CmsSaveDraft',
-      save({ entry: 'e3', values: { title: 'By Wren' }, basedOn: '2026-03-01T00:00:00.000Z' }),
-    )
-    const { updatedAt } = saved.output as { updatedAt: string }
+    await as(wren).mutate('CmsSaveDraft', save({ entry: 'e3', values: { title: 'By Wren' } }))
     await as(ada).mutate('CmsSchedule', { entry: 'e3', at: soon })
 
     const swapped = save({
       entry: 'e3',
       values: { title: 'Not what Ada read' },
-      basedOn: updatedAt,
     })
     await expect(as(wren).mutate('CmsSaveDraft', swapped)).rejects.toThrow(
       'This draft is scheduled',
@@ -1229,12 +1263,9 @@ describe('one connection, two requests', () => {
     const { as, rows } = open()
     await as(ada).mutate('CmsSaveDraft', save({ entry: 'e9', values: { title: 'Fails slowly' } }))
     const [publish, saved] = await Promise.allSettled([
-      as(ada).mutate('CmsPublish', { entry: 'e9', basedOn: null }),
+      as(ada).mutate('CmsPublish', { entry: 'e9' }),
       new Promise(resolve => setTimeout(resolve, 5)).then(() =>
-        as(ada).mutate(
-          'CmsSaveDraft',
-          save({ entry: 'e3', values: { title: 'Kept' }, basedOn: '2026-03-01T00:00:00.000Z' }),
-        ),
+        as(ada).mutate('CmsSaveDraft', save({ entry: 'e3', values: { title: 'Kept' } })),
       ),
     ])
     expect(publish.status).toBe('rejected')
@@ -1265,9 +1296,9 @@ describe('one connection, two requests', () => {
       Effect.runPromise(
         handlersOf.FoldkitRemoteMutate({ requestId, mutation, input }).pipe(Effect.provide(layer)),
       )
-    await mutate('CmsSaveDraft', save({ entry: 'e8' }), 'c1')
+    const { output } = await mutate('CmsSaveDraft', save({ entry: 'e8', version: null }), 'c1')
     expect(transactions).toBe(1)
-    await mutate('CmsPublish', { entry: 'e8', basedOn: null }, 'c2')
+    await mutate('CmsPublish', output, 'c2')
     expect(transactions).toBe(2)
   })
 })

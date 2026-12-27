@@ -70,7 +70,7 @@ export const statusLine: Readonly<Record<EditorStatus, string>> = {
   Editing: 'Unsaved changes…',
   Saving: 'Saving…',
   Saved: 'Draft saved.',
-  Conflict: 'Someone else saved this since you opened it. Your text is still here.',
+  Conflict: 'This was changed since you opened it. Your text is still here.',
   SaveFailed: 'Not saved',
   Publishing: 'Publishing…',
   Published: 'Published.',

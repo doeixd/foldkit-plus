@@ -99,7 +99,7 @@ export default [
     edits: [
       {
         file,
-        find: "input.basedOn === null\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
+        find: "input.version === null\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
         replace: "true\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
       },
     ],
@@ -110,7 +110,7 @@ export default [
     edits: [
       {
         file,
-        find: "input.basedOn === null\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
+        find: "input.version === null\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
         replace: "false\n          ? RemoteServer.tell('This draft cannot be saved as this entry')",
       },
     ],

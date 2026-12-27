@@ -286,9 +286,13 @@ const editor = (model: Model, slots: Slots, h: HtmlBuilder<Message>): Html => {
         ...(status === 'Conflict'
           ? [
               h.section(slots.card.attrs(), [
-                h.h2(slots.cardTitle.attrs(), ['Saved elsewhere']),
+                h.h2(slots.cardTitle.attrs(), ['Changed elsewhere']),
                 h.p(slots.muted.attrs(), [
-                  'Someone saved this post since you opened it. Keep your version, or take theirs.',
+                  // The server's sentence: what was done, and by whom.
+                  ...Option.toArray(
+                    Option.map(PostEditor.error(model), ({ message }) => `${message}. `),
+                  ),
+                  'Keep your version, or take theirs.',
                 ]),
                 h.div(slots.toolbar.attrs(), [
                   action('overwrite', 'Keep mine', ask(Editor.Message.OverwriteAsked())),

@@ -22,6 +22,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-cms`, `foldkit-cms-drizzle`: **every operation names the version of the entry its author was shown**, and the server makes it of that version or refuses it with a `Conflict`. Before, a publish put out whatever draft was there, also one somebody had saved since, and a save that met a publish could be deleted with the draft it published. Each entry has a `version`, a random text every operation writes anew.
+  - Your tables need four columns, and lose one: see [Adding the version to tables you have](packages/cms-drizzle/README.md#adding-the-version-to-tables-you-have).
+  - Every one of `Cms.Operations` takes `version` (`SaveDraft` had `basedOn`; `null` is a first save) and answers the one it left, which `Data.output` reads. `Cms.editor` does both for you.
+  - A conflict says what changed: `Cms.refusal.conflict({ change, by, at })`, and `PostEditor.conflict(model)`.
+  - `Cms.rules` says of each transition which states offer it and what it writes. An operation the state does not offer is refused, such as a discard of an archived entry's draft.
+  - A draft's `baseRevision` is gone: nothing read it. A schedule or an import outside the years 0 to 9999 is refused.
 - `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **a rule is judged over the row as it is stored.** It was judged over what the asker is shown, where a link to a row they may not see is `null`. So a rule such as "anybody may edit a doc nobody owns" (`Expr.isNull(Doc.relations.owner)`) let somebody edit a doc whose owner was hidden from them. Upgrade if a rule of yours reads a link to an Entity whose rows may be hidden. `source` and `writer` of `foldkit-remote-drizzle`, and `RemoteServer.memory`, need no change.
   - A Source or a writer you wrote yourself answers the stored row beside the shown one, and says `judges: true`: see [A Source a guard can judge by](packages/remote-server/README.md#a-source-a-guard-can-judge-by). One that does not is refused by `GuardServer.validate` or `GuardServer.writer` where the server is made.
   - The `row` you give to ask a guard yourself is a `StoredRow` (`StoredRow.of(values)` for one you hold whole).

@@ -53,11 +53,112 @@ export const Transitions = Schema.Literals([
   'schedule',
   'unschedule',
   'unpublish',
+  'restore',
   'archive',
   'unarchive',
-  'restore',
 ])
 export type Transition = typeof Transitions.Type
+
+/** One transition: where it is offered, and what it changes. */
+export interface TransitionRule {
+  /** The states that offer it. */
+  readonly from: ReadonlyArray<StateTag>
+  /**
+   * The draft it is about, which a state alone does not say (an unpublished entry
+   * may or may not have one): any, one promised for later, or one that is not.
+   * `null` where it is offered with a draft or without.
+   */
+  readonly draft: 'any' | 'promised' | 'unpromised' | null
+  /** It is hiding the row and no more, so a type with no `published` role is not offered it. */
+  readonly hides: boolean
+  /**
+   * What it may write: the entry's own facts, its draft, the content row, a new
+   * revision. Each also gives the entry a new `version`, whatever else it does.
+   */
+  readonly changes: ReadonlyArray<'entry' | 'draft' | 'row' | 'revisions'>
+  /** What the entry then is, in a sentence: `This entry was published by ada since`. */
+  readonly done: string
+}
+
+const live = ['New', 'Published', 'Changed', 'Unpublished'] as const
+
+/**
+ * Every transition, said once: `offers`, the server's operations and the words of
+ * a conflict read this and nothing else.
+ */
+export const rules: { readonly [T in Transition]: TransitionRule } = {
+  save: { from: live, draft: null, hides: false, changes: ['entry', 'draft'], done: 'saved' },
+  discard: {
+    from: live,
+    draft: 'any',
+    hides: false,
+    changes: ['entry', 'draft'],
+    done: 'discarded',
+  },
+  publish: {
+    from: live,
+    draft: 'any',
+    hides: false,
+    changes: ['entry', 'draft', 'row', 'revisions'],
+    done: 'published',
+  },
+  schedule: {
+    from: live,
+    draft: 'unpromised',
+    hides: false,
+    changes: ['draft'],
+    done: 'scheduled',
+  },
+  unschedule: {
+    from: live,
+    draft: 'promised',
+    hides: false,
+    changes: ['draft'],
+    done: 'unscheduled',
+  },
+  unpublish: {
+    from: ['Published', 'Changed'],
+    draft: null,
+    hides: true,
+    changes: ['row'],
+    done: 'unpublished',
+  },
+  archive: { from: live, draft: null, hides: false, changes: ['entry', 'row'], done: 'archived' },
+  unarchive: {
+    from: ['Archived'],
+    draft: null,
+    hides: false,
+    changes: ['entry'],
+    done: 'unarchived',
+  },
+  restore: {
+    from: ['Published', 'Changed', 'Unpublished'],
+    draft: null,
+    hides: false,
+    changes: ['draft'],
+    done: 'restored',
+  },
+}
+
+/**
+ * What last changed an entry: a transition, or `miss`, a scheduled publish that
+ * failed when its time came and left its reason on the draft.
+ */
+const Changes = Schema.Literals([...Transitions.literals, 'miss'])
+export type Change = typeof Changes.Type
+
+/**
+ * The refusal of an operation asked of an entry that has changed since what its
+ * author was shown: what the last change was, who made it and when. Both are
+ * `null` where that is not known, as of an entry that is gone. It is a
+ * `Refusal.conflict` with those facts, so `Refusal.isConflict` knows it.
+ */
+export const Conflict = Schema.TaggedStruct('Conflict', {
+  change: Changes,
+  by: Schema.NullOr(Schema.String),
+  at: Schema.NullOr(Schema.String),
+})
+export type Conflict = typeof Conflict.Type
 
 const scheduleOf = (draft: Facts['draft'], now: Date): Schedule | null =>
   draft === null || draft.scheduledFor === null
@@ -79,26 +180,22 @@ export const state = (facts: Facts, now: Date): State => {
 }
 
 /**
- * The transitions a state offers, before anyone asks who is asking. `facts` says
- * whether there is a draft, which a state alone does not: an unpublished entry
- * may or may not have one. `unpublishes` is whether the content type declared a
- * `published` role: without one a row cannot be hidden, so it is not offered.
+ * The transitions an entry offers, before anyone asks who is asking, by `rules`.
+ * `unpublishes` is whether the content type declared a `published` role: without
+ * one a row cannot be hidden.
  */
 export const offers = (
   facts: Facts,
   now: Date,
   capabilities: { readonly unpublishes: boolean },
 ): ReadonlyArray<Transition> => {
-  const current = state(facts, now)
-  if (current._tag === 'Archived') return ['unarchive']
-  const drafted = facts.draft !== null
-  return [
-    'save',
-    ...(drafted ? (['discard', 'publish'] as const) : []),
-    ...(drafted && current.schedule === null ? (['schedule'] as const) : []),
-    ...(current.schedule !== null ? (['unschedule'] as const) : []),
-    ...(facts.row === 'visible' && capabilities.unpublishes ? (['unpublish'] as const) : []),
-    ...(facts.row !== 'none' ? (['restore'] as const) : []),
-    'archive',
-  ]
+  const { _tag } = state(facts, now)
+  const drafts: ReadonlyArray<TransitionRule['draft']> =
+    facts.draft === null
+      ? [null]
+      : [null, 'any', facts.draft.scheduledFor === null ? 'unpromised' : 'promised']
+  return Transitions.literals.filter(transition => {
+    const { from, draft, hides } = rules[transition]
+    return from.includes(_tag) && drafts.includes(draft) && (!hides || capabilities.unpublishes)
+  })
 }

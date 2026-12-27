@@ -37,7 +37,13 @@ export default [
   },
   {
     name: 'a conflict is not its own status',
-    edits: [{ file: editor, find: 'if (conflicted) return', replace: 'if (false) return' }],
+    edits: [
+      {
+        file: editor,
+        find: 'if (Option.isSome(conflict(root))) return',
+        replace: 'if (false) return',
+      },
+    ],
     tests,
   },
 ]

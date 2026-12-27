@@ -16,7 +16,7 @@ export default [
   ].map(([name, find, of]) => ({
     name: `${name} are asked for with a parameter each`,
     edits: [
-      { file, find: 'import { and, eq,', replace: 'import { inArray, and, eq,' },
+      { file, find: '  and,\n  eq,', replace: '  and,\n  inArray,\n  eq,' },
       { file, find, replace: `.where(inArray(${of}))` },
     ],
     tests,
@@ -108,9 +108,7 @@ export default [
   },
   {
     name: 'an archive of a row on show is not checked as an unpublish',
-    edits: [
-      { file, find: "if (onShow) yield* asking(principal, 'unpublish', entry)", replace: '' },
-    ],
+    edits: [{ file, find: "yield* asking(principal, 'unpublish', entry)", replace: '{}' }],
     tests,
   },
   {
@@ -118,8 +116,8 @@ export default [
     edits: [
       {
         file,
-        find: "if (onShow) yield* asking(principal, 'unpublish', entry)",
-        replace: "yield* asking(principal, 'unpublish', entry)",
+        find: "if (served.type.roles.published !== undefined && facts.row === 'visible')",
+        replace: 'if (true)',
       },
     ],
     tests,
