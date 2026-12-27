@@ -13,10 +13,12 @@ import { sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Expr, type Predicate } from 'foldkit-entity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { grandM, heldFolders, openHold, parentM, type Answer } from './support/heldFolders.js'
+import { Folder, heldFolders, openHold, type Answer } from './support/heldFolders.js'
 
 const pg = process.env.FOLDKIT_LOCALE_PG
 const store = heldFolders('held_race')
+const parentM = Expr.path(Folder.relations.parent, Folder.fields.m)
+const grandM = Expr.path(Folder.relations.parent, parentM)
 const parentIs3 = Expr.eq(parentM, 3)
 
 type Sent = string | { readonly text: string }

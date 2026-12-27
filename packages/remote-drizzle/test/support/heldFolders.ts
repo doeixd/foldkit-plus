@@ -1,7 +1,7 @@
 /** Folders under a parent, with holds on them, and an update of one held to a rule before and after it. */
 import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
 import { Effect, Logger, Option, Result, Schema } from 'effect'
-import { Entity, Expr, Query, Relation, type Predicate } from 'foldkit-entity'
+import { Entity, Expr, Query, Relation, type AnyQuery, type Predicate } from 'foldkit-entity'
 import { RowRequirement } from 'foldkit-remote-server'
 import { bind, databaseLayer, writer } from '../../src/index.js'
 import { postgres } from '../../src/pg.js'
@@ -21,10 +21,11 @@ export const { Folder, Hold } = Entity.relate(
   },
 )
 
-export const parentM = Expr.path(Folder.relations.parent, Folder.fields.m)
-export const grandM = Expr.path(Folder.relations.parent, parentM)
-export const openHold = Expr.exists(Hold.relations.folder, Expr.eq(Hold.fields.open, true))
-export const ruleOf = (...rules: ReadonlyArray<Predicate>) =>
+export const openHold: Predicate = Expr.exists(
+  Hold.relations.folder,
+  Expr.eq(Hold.fields.open, true),
+)
+export const ruleOf = (...rules: ReadonlyArray<Predicate>): AnyQuery =>
   rules.reduce((query, rule) => query.pipe(Query.where(rule)), Query.from(Folder))
 
 /** What a write is answered: that it landed, that no row was written, or the tag of its refusal. */

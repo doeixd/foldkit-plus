@@ -11,7 +11,10 @@ import { Option } from 'effect'
 import { Expr, type Predicate } from 'foldkit-entity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { restsOnMissing } from '../src/heldRows.js'
-import { Folder, grandM, heldFolders, openHold, parentM, ruleOf } from './support/heldFolders.js'
+import { Folder, heldFolders, openHold, ruleOf } from './support/heldFolders.js'
+
+const parentM = Expr.path(Folder.relations.parent, Folder.fields.m)
+const grandM = Expr.path(Folder.relations.parent, parentM)
 
 const noHold = 'it can hold because no Hold points at a row by "folder"'
 const nullField = 'it can hold because a field of another row is null, as it is of no row'
