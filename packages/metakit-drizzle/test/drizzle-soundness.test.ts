@@ -110,7 +110,8 @@ describe('Drizzle soundness regressions', () => {
       { id: 'r1', a: stepped.success.state.a, proto_col: stepped.success.state['__proto__'] },
     ])
     await pglite.close()
-  })
+    // Starting Postgres in WebAssembly is part of the test, and took over five seconds on CI.
+  }, 60_000)
 
   it('H1: toUpdate binds __proto__ column value cleanly on SQLite', () => {
     const initial = { id: 'r1', a: 1, ['__proto__']: 'old' }
