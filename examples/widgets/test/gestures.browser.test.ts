@@ -12,11 +12,18 @@ const boxOf = (name: string, role: 'button' | 'menu' = 'button') => {
   return node.getBoundingClientRect()
 }
 
+let attempt = 0
+
 test('hover, keys, and a reopened menu behave on the page', async () => {
+  // A retry starts on a page of its own. The entry module runs once for each
+  // address, so without a new one the retry would go on over the first try's page,
+  // with its scroll and whatever it had left open.
+  document.getElementById('showcase')?.remove()
+  window.scrollTo(0, 0)
   const showcase = document.createElement('main')
   showcase.id = 'showcase'
   document.body.append(showcase)
-  await import('../src/entry.js')
+  await import(/* @vite-ignore */ `../src/entry.ts?attempt=${attempt++}`)
 
   const resources = page.getByRole('button', { name: 'Resources' })
   await vi.waitFor(() => expect(resources.query()).not.toBeNull(), { timeout: 10_000 })
