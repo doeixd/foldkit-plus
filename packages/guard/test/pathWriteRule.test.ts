@@ -92,7 +92,7 @@ const create = [
   'create table notes (id text primary key, org_id text not null, title text not null, author_id text not null)',
   "insert into teams values ('t1', 'acme'), ('t2', 'globex')",
   "insert into members values ('ada', 't1'), ('bo', null)",
-  "insert into notes values ('n1', 'acme', 'Plans', 'ada'), ('n2', 'globex', 'Notes', 'bo')",
+  "insert into notes values ('n1', 'acme', 'Plans', 'ada'), ('n2', 'globex', 'Notes', 'bo'), ('n3', 'globex', 'Theirs', 'ada')",
 ]
 
 const sqliteTables = (() => {
@@ -181,6 +181,8 @@ const dialects = [
       return {
         layer: databaseLayer(drizzle({ client })),
         run: (statement: string) => void client.exec(statement),
+        orgOf: async (id: string) =>
+          client.prepare('select org_id from notes where id = ?').get(id)?.['org_id'],
         close: async () => client.close(),
       }
     },
@@ -197,6 +199,9 @@ const dialects = [
       return {
         layer: databaseLayer(db),
         run: (statement: string) => db.execute(sql.raw(statement)).then(() => undefined),
+        orgOf: async (id: string) =>
+          (await client.query<{ org_id: string }>('select org_id from notes where id = $1', [id]))
+            .rows[0]?.org_id,
         close: () => client.close(),
       }
     },
@@ -257,6 +262,15 @@ describe.each(dialects)('a write rule over a path, on $name', ({ Db, open }) => 
     expect(failure(await mutate(as('ada'), 'Move', { id: 'n1', orgId: 'globex' }))).toMatchObject({
       _tag: 'Forbidden',
     })
+  })
+
+  it('refuses to bring in a row it does not take, though it would take what the write leaves', async () => {
+    // ada wrote n3 and reads it, and it is another organisation's.
+    expect(failure(await mutate(as('ada'), 'Move', { id: 'n3', orgId: 'acme' }))).toMatchObject({
+      _tag: 'Forbidden',
+      reason: 'Only its organisation may change it.',
+    })
+    expect(await database.orgOf('n3')).toBe('globex')
   })
 
   it('does not answer may for an interaction one row cannot decide', async () => {
@@ -401,6 +415,13 @@ describe('a write rule over a path ending in an exists', () => {
   it("lets a seated member change it, and refuses one of another team's", async () => {
     expect(outcome(await mutate('Rename', { id: 'd1', title: 'Plans, kept' }))).toBe('applied')
     expect(outcome(await mutate('Rename', { id: 'd2', title: 'Mine now' }))).toBe('Forbidden')
+  })
+
+  it("refuses moving another team's to a team the writer has a seat on", async () => {
+    expect(outcome(await mutate('Rehome', { id: 'd2', teamId: 'red' }))).toBe('Forbidden')
+    expect(client.prepare("select team_id from docs where id = 'd2'").get()).toEqual({
+      team_id: 'blue',
+    })
   })
 
   it('refuses moving it to a team the writer has no seat on', async () => {

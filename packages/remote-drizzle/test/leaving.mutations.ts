@@ -11,6 +11,11 @@ const edit = (name: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'an update takes a row its rule refuses, where what it leaves is right',
+    '                ...required,\n                ...targets.map(({ exists }) => exists),',
+    '                ...targets.map(({ exists }) => exists),',
+  ),
+  edit(
     'a synchronous driver keeps what fails',
     'if (Option.exists(judged, statement => statement.all().length === 0)) throw unheld',
     '',

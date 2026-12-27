@@ -128,9 +128,21 @@ const parentIs3 = holding(
     Body.where(Expr.eq(Expr.path(Folder.relations.parent, Folder.fields.m), 3)),
   ),
 )
+/** By two links: the parent of the row's parent. */
+const grandIs3 = holding(
+  Body.from(Folder).pipe(
+    Body.where(
+      Expr.eq(
+        Expr.path(Folder.relations.parent, Expr.path(Folder.relations.parent, Folder.fields.m)),
+        3,
+      ),
+    ),
+  ),
+)
 const ownIs3 = holding(Body.from(Folder).pipe(Body.where(Expr.eq(Folder.fields.m, 3))))
 /** The rule before the write and after it, as a guard asks for both. */
-const both: UpdateRequirement = { before: parentIs3, after: parentIs3 }
+const bothOf = (half: typeof parentIs3): UpdateRequirement => ({ before: half, after: half })
+const both = bothOf(parentIs3)
 const onlyAfter: UpdateRequirement = { before: Option.none(), after: parentIs3 }
 
 type Rows = ReadonlyArray<unknown>
@@ -262,6 +274,29 @@ const send = async (store: Store, asked: Asked, database: unknown = store.databa
 }
 const refused = ['Forbidden', 'not under it']
 
+/** The store's database, which runs `meanwhile` as the first step that writes is about to begin. */
+const first = (store: Store, meanwhile: string) => {
+  let came = false
+  const database = new Proxy(store.database as Any, {
+    get: (target, key) => {
+      const member = Reflect.get(target, key, target)
+      if (typeof member !== 'function') return member
+      // What begins such a step: a savepoint by hand, a transaction, a D1 batch.
+      if (key !== 'run' && key !== 'transaction' && key !== 'batch') return member.bind(target)
+      return (...given: ReadonlyArray<unknown>) => {
+        if (came) return member.apply(target, given)
+        came = true
+        const done = store.exec(meanwhile)
+        // A synchronous driver's has run by now, and what it answers is not a promise.
+        return key === 'run'
+          ? member.apply(target, given)
+          : done.then(() => member.apply(target, given))
+      }
+    },
+  })
+  return { database, came: () => came }
+}
+
 describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
   let store: Store
   beforeAll(async () => {
@@ -277,7 +312,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
     store.exec(
       `delete from folders; delete from ledger;
        insert into folders (id, m, said, parent) values ('own', 3, '', 'own'), ('three', 3, '', null), ('nine', 9, '', null),
-         ('kid', 3, '', 'three'), ('stray', 3, '', 'nine')`,
+         ('kid', 3, '', 'three'), ('stray', 3, '', 'nine'), ('deep', 9, '', 'stray')`,
     ),
   )
   const folder = async (id: string) =>
@@ -358,6 +393,18 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
         { m: 3, parent: 'nine' },
       ],
       [
+        'a row the rule refuses before by two links',
+        { id: 'deep', parent: 'kid', requires: bothOf(grandIs3) },
+        refused,
+        { m: 9, parent: 'stray' },
+      ],
+      [
+        'a row refused before for its own value, which the write makes right',
+        { id: 'nine', values: { m: 3 }, requires: bothOf(ownIs3) },
+        refused,
+        { m: 9, parent: null },
+      ],
+      [
         'the same, asked only of what it leaves',
         { id: 'stray', parent: 'three', requires: onlyAfter },
         'landed',
@@ -390,6 +437,32 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
       ).toEqual(refused)
       expect(await folder('stray2')).toBeUndefined()
     })
+  })
+
+  // Each row is within the rule when the write is asked for, out of it by the time it is
+  // written, and would be within it again as the write leaves it.
+  it.each<readonly [string, string, unknown]>([
+    [
+      'its link moved',
+      "update folders set parent = 'nine' where id = 'kid'",
+      { m: 3, parent: 'nine' },
+    ],
+    [
+      'the row it is judged by changed',
+      "update folders set m = 9 where id = 'three'",
+      { m: 3, parent: 'three' },
+    ],
+  ])('judges the row as it is when it is written: %s', async (_, meanwhile, left) => {
+    for (const operation of [undefined, 'op']) {
+      await store.exec(`update folders set parent = 'three' where id = 'kid'`)
+      await store.exec(`update folders set m = 3 where id = 'three'`)
+      const { database, came } = first(store, meanwhile)
+      const asked = { id: 'kid', parent: 'own', ...(operation === undefined ? {} : { operation }) }
+      expect(await send(store, asked, database)).toEqual(refused)
+      expect(came()).toBe(true)
+      expect(await folder('kid')).toEqual(left)
+      expect(await records()).toBe(0)
+    }
   })
 
   it('answers a retry from its record, whatever the rows are by then', async () => {
