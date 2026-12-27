@@ -1,5 +1,5 @@
 /**
- * The mutations CI runs for a push (the `mutations` job of ci.yml).
+ * The mutations CI runs for a push (the workflow `mutations.yml`).
  *
  *   tsx scripts/mutation-ci.mjs plan [--base <rev>] [--head <rev>]
  *   tsx scripts/mutation-ci.mjs run <shard>
@@ -8,17 +8,28 @@
  * file it edits, or a test it names), and those a `Mutate: <spec path>` line of
  * a commit message asks for, and deals them over shards. It writes the plan to
  * `mutation-plan.json`. `run` runs one shard of that file with `pnpm mutate`,
- * goes on past a failing spec, and says of each how it went.
+ * goes on past a failing spec, says of each how it went, and writes those that
+ * passed to `mutation-passed-<shard>.json`.
  *
  * Without `--base` the range starts at the newest earlier commit of the branch
- * whose mutations ended: a newer push cancels the run of an older one, so
- * `event.before` alone would leave the specs of a cancelled run unrun.
+ * whose mutations ended: a run waiting its turn is dropped for a newer one, so
+ * `event.before` alone would leave its specs unrun. A spec the run there planned
+ * and did not pass (red, out of time, or left out of the shards) is owed: it is
+ * planned again, until a run passes it.
  *
  * The environment `plan` reads: `HEAD_SHA`, `BEFORE_SHA`, `BASE_SHA` (a pull
  * request's base), `BRANCH`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GH_TOKEN`.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readFlags, takeArguments } from './flags.mjs'
@@ -82,10 +93,16 @@ export const readSpec = async (path, from = root) => {
   }
 }
 
-const REASONS = ['asked for', 'the spec changed', 'an edited file changed', 'a named test changed']
+const REASONS = [
+  'asked for',
+  'the spec changed',
+  'an edited file changed',
+  'a named test changed',
+  'owed by an earlier run',
+]
 
-/** The specs `changed` or `asked` reach, the most directly reached first. */
-export const reached = (specs, changed, asked = []) => {
+/** The specs `changed`, `asked` or `owed` reach, the most directly reached first. */
+export const reached = (specs, changed, asked = [], owed = []) => {
   const touched = new Set(changed)
   // A test may be named as a Vitest filter that is a folder.
   const under = test => touched.has(test) || changed.some(file => file.startsWith(`${test}/`))
@@ -99,7 +116,9 @@ export const reached = (specs, changed, asked = []) => {
             ? 2
             : spec.mutations.some(({ tests }) => tests.some(under))
               ? 3
-              : undefined
+              : owed.includes(spec.path)
+                ? 4
+                : undefined
       return rank === undefined ? [] : [{ ...spec, rank, why: REASONS[rank] }]
     })
     .sort(
@@ -186,7 +205,19 @@ export const ended = jobs => {
   return shards.length > 0 && shards.every(job => concluded(step(job, RUN_STEP)))
 }
 
-/** The head of the newest earlier run, behind `head`, whose mutations ended. */
+/**
+ * The specs still owed by a run, from the records it kept: its plan's count of
+ * jobs for each spec, and the specs its shards passed, one for each job.
+ */
+export const owedIn = records => {
+  const jobs = records.flatMap(record => Object.entries(record.specs ?? {}))
+  const passed = records.flatMap(record => record.passed ?? [])
+  return jobs
+    .filter(([spec, count]) => passed.filter(each => each === spec).length < count)
+    .map(([spec]) => spec)
+}
+
+/** The newest earlier run, behind `head`, whose mutations ended. */
 export const lastEnded = ({ runs, head, runId, ancestor, jobs }) =>
   [...runs]
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
@@ -196,7 +227,7 @@ export const lastEnded = ({ runs, head, runId, ancestor, jobs }) =>
         run.head_sha !== head &&
         ancestor(run.head_sha) &&
         ended(jobs(run.id)),
-    )?.head_sha
+    )
 
 const git = (args, from = root) => {
   const result = spawnSync('git', args, {
@@ -220,34 +251,73 @@ const api = (path, query) => {
   return JSON.parse(result.stdout)
 }
 
-/** The base of the range and how it was chosen. A failed read of the API falls back, and says so. */
+/** The runs of a workflow on `branch`; none where GitHub does not know the workflow yet. */
+const runsOf = (repo, workflow, branch) => {
+  try {
+    return api(`${repo}/workflows/${workflow}/runs`, { branch, per_page: 100 }).workflow_runs
+  } catch (error) {
+    if (error.message.includes('HTTP 404')) return []
+    throw error
+  }
+}
+
+/**
+ * The base of the range, how it was chosen, and the run it came from. A failed
+ * read of the API throws: a run planned on a guess would count as ended, and what
+ * the earlier one owes would be forgotten.
+ */
 const baseOfEvent = head => {
   const { BEFORE_SHA, BASE_SHA, BRANCH, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
   const commit = rev => !!rev && gitSays(['cat-file', '-e', `${rev}^{commit}`])
-  let failed = ''
   if (BRANCH && GITHUB_REPOSITORY) {
-    try {
-      const repo = `repos/${GITHUB_REPOSITORY}/actions`
-      const { workflow_runs: runs } = api(`${repo}/workflows/ci.yml/runs`, {
-        branch: BRANCH,
-        per_page: 100,
-      })
-      const sha = lastEnded({
+    const repo = `repos/${GITHUB_REPOSITORY}/actions`
+    // ci.yml held these jobs, and answers until a run of mutations.yml has ended.
+    for (const workflow of ['mutations.yml', 'ci.yml']) {
+      const runs = runsOf(repo, workflow, BRANCH)
+      const run = lastEnded({
         runs,
         head,
         runId: GITHUB_RUN_ID,
         ancestor: rev => commit(rev) && gitSays(['merge-base', '--is-ancestor', rev, head]),
         jobs: id => api(`${repo}/runs/${id}/jobs`, { per_page: 100 }).jobs,
       })
-      if (sha) return { base: sha, how: 'the last commit of this branch whose mutations ended' }
-    } catch (error) {
-      console.error(error.message)
-      failed = ' (the earlier runs could not be read)'
+      if (run)
+        return {
+          base: run.head_sha,
+          run: run.id,
+          how: 'the last commit of this branch whose mutations ended',
+        }
     }
   }
-  if (commit(BEFORE_SHA)) return { base: BEFORE_SHA, how: `the commit before this push${failed}` }
-  if (commit(BASE_SHA)) return { base: BASE_SHA, how: `the pull request's base${failed}` }
-  return { base: `${head}~1`, how: `the head's parent${failed}` }
+  if (commit(BEFORE_SHA)) return { base: BEFORE_SHA, how: `the commit before this push` }
+  if (commit(BASE_SHA)) return { base: BASE_SHA, how: `the pull request's base` }
+  return { base: `${head}~1`, how: `the head's parent` }
+}
+
+/**
+ * What run `id` still owes, from its artifacts. It throws where they are there and
+ * cannot be read, which fails the plan: a run planned without them would forget.
+ */
+const owedBy = id => {
+  const repo = process.env['GITHUB_REPOSITORY']
+  const { artifacts } = api(`repos/${repo}/actions/runs/${id}/artifacts`, { per_page: 100 })
+  if (!artifacts.some(each => each.name === 'mutation-plan' && !each.expired)) return []
+  const dir = mkdtempSync(join(tmpdir(), 'mutation-records-'))
+  try {
+    const result = spawnSync(
+      'gh',
+      ['run', 'download', String(id), '--repo', repo, '--pattern', 'mutation-*', '--dir', dir],
+      { encoding: 'utf8' },
+    )
+    if (result.status !== 0) throw new Error(`gh run download ${id} failed:\n${result.stderr}`)
+    return owedIn(
+      readdirSync(dir, { recursive: true })
+        .filter(file => file.endsWith('.json'))
+        .map(file => JSON.parse(readFileSync(join(dir, file), 'utf8'))),
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 const summary = text => {
@@ -261,21 +331,25 @@ const named = job =>
   `\`${job.spec}\`${job.only ? ` (part: ${job.count} mutations)` : ''}, ${job.why}`
 
 /** The plan of the range from `base` to `head`, read from the tree as checked out. */
-export const planOf = async ({ base, head }, from = root) => {
+export const planOf = async ({ base, head, owed = [] }, from = root) => {
   const paths = everySpec(from)
   const changed = git(['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], from)
     .split('\0')
     .filter(Boolean)
   const { asked, refused } = askedIn(git(['log', '--format=%B', `${base}..${head}`], from), paths)
   const specs = await Promise.all(paths.map(path => readSpec(path, from)))
-  const found = reached(specs, changed, asked)
-  return { found, refused, ...deal(found) }
+  const found = reached(specs, changed, asked, owed)
+  const { shards, left } = deal(found)
+  // How many jobs each spec is, run or left: it is owed until that many have passed.
+  const jobs = Object.fromEntries(found.map(spec => [spec.path, jobsOf(spec).length]))
+  return { found, refused, shards, left, record: { specs: jobs } }
 }
 
 const plan = async flags => {
   const head = flags.head ?? process.env['HEAD_SHA'] ?? 'HEAD'
-  const { base, how } = flags.base ? { base: flags.base, how: 'as asked' } : baseOfEvent(head)
-  const { found, refused, shards, left } = await planOf({ base, head })
+  const { base, how, run } = flags.base ? { base: flags.base, how: 'as asked' } : baseOfEvent(head)
+  const owed = run === undefined ? [] : owedBy(run)
+  const { found, refused, shards, left, record } = await planOf({ base, head, owed })
 
   summary(`### Mutations: ${found.length} specs reached by \`${base}...${head}\``)
   summary(`The base is ${how}.`)
@@ -284,12 +358,15 @@ const plan = async flags => {
     for (const job of shard.jobs) summary(`- ${named(job)}, ${minutes(job.cost)}`)
   })
   if (left.length > 0) {
-    summary(`\n**Not run: ${left.length} did not fit.** Ask with a \`Mutate: <path>\` line.`)
+    summary(`\n**Not run: ${left.length} did not fit.** The next run owes them.`)
     for (const job of left) summary(`- ${named(job)}, ${job.count} mutations`)
   }
   if (refused > 0) summary(`\n${refused} \`Mutate:\` lines name no spec and were ignored.`)
 
-  writeFileSync(join(root, PLAN), JSON.stringify(shards.map(shard => shard.jobs)))
+  writeFileSync(
+    join(root, PLAN),
+    JSON.stringify({ ...record, shards: shards.map(shard => shard.jobs) }),
+  )
   const matrix = shards.map((shard, at) => ({
     shard: at + 1,
     of: shards.length,
@@ -355,9 +432,13 @@ const startMutate = (job, timeout) => {
 }
 
 const run = shard => {
-  const jobs = JSON.parse(readFileSync(join(root, PLAN), 'utf8'))[shard - 1]
+  const jobs = JSON.parse(readFileSync(join(root, PLAN), 'utf8')).shards[shard - 1]
   if (jobs === undefined) throw new Error(`the plan has no shard ${shard}`)
   const results = runJobs(jobs, startMutate)
+  writeFileSync(
+    join(root, `mutation-passed-${shard}.json`),
+    JSON.stringify({ passed: results.filter(result => result.ok).map(result => result.job.spec) }),
+  )
   summary(`### Mutations, shard ${shard}`)
   for (const { job, ok, say } of results)
     summary(`- ${ok ? 'ok' : '**FAIL**'} ${named(job)}: ${say}`)

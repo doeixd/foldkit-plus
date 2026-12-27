@@ -25,6 +25,33 @@ export default [
     tests,
   },
   {
+    name: 'a spec owed by an earlier run is forgotten',
+    edits: [{ file: script, find: 'owed.includes(spec.path)', replace: 'false' }],
+    tests,
+  },
+  {
+    name: 'a spec is owed no longer once one job of it passed',
+    edits: [
+      {
+        file: script,
+        find: 'passed.filter(each => each === spec).length < count',
+        replace: '!passed.includes(spec)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a newer push cancels a run',
+    edits: [
+      {
+        file: '../../.github/workflows/mutations.yml',
+        find: 'cancel-in-progress: false',
+        replace: 'cancel-in-progress: true',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a cancelled shard counts as ended',
     edits: [
       {

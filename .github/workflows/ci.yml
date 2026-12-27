@@ -109,7 +109,7 @@ jobs:
       - run: pnpm writes:check
 
       # Every mutation spec still finds the code it edits: a spec that rots runs
-      # nothing. The `mutations` job runs only those a push reaches.
+      # nothing. `mutations.yml` runs those a push reaches.
       - run: pnpm mutate:check
 
       # TLA+ models, TLAPS unbounded proofs, and designated mutants (row 299, W12 item 81).
@@ -392,98 +392,6 @@ jobs:
           printf 'Seed %s. To repeat:\n\n```bash\n%s\n```\n' "$seed" "$again" >> "$GITHUB_STEP_SUMMARY"
           SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 timeout 10m pnpm exec vitest run --project unit $files
         env:
-          FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
-
-  # Which mutation specs this push reaches, dealt over shards (scripts/mutation-ci.mjs).
-  # The range starts where the branch's mutations last ended, since a newer push
-  # cancels an older run. A `Mutate: <spec path>` line of a commit message asks
-  # for a spec. These two jobs report only, as `sql-torture` does.
-  mutation-plan:
-    name: mutation plan
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      shards: ${{ steps.plan.outputs.shards }}
-    steps:
-      # The head itself, not a pull request's merge commit: the range ends there.
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup-workspace
-
-      - id: plan
-        run: pnpm exec tsx scripts/mutation-ci.mjs plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-
-      # A later run reads this step's name to know these commits need no mutation.
-      - name: Nothing to run
-        if: steps.plan.outputs.shards == '[]'
-        run: echo 'no spec reached'
-
-      - if: steps.plan.outputs.shards != '[]'
-        uses: actions/upload-artifact@v7
-        with:
-          name: mutation-plan
-          path: mutation-plan.json
-          retention-days: 1
-          if-no-files-found: error
-
-  mutations:
-    needs: mutation-plan
-    if: needs.mutation-plan.outputs.shards && needs.mutation-plan.outputs.shards != '[]'
-    name: mutations (${{ matrix.shard }}/${{ matrix.of }})
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    # The script stops itself first and names what it did not run.
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.mutation-plan.outputs.shards) }}
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: ci
-          POSTGRES_INITDB_ARGS: --locale=en_US.UTF-8
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup-workspace
-
-      - if: matrix.browser
-        uses: ./.github/actions/setup-playwright
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: mutation-plan
-
-      # A later run reads this step's name to know these mutations ended.
-      - name: Run the specs
-        run: pnpm exec tsx scripts/mutation-ci.mjs run "$SHARD"
-        env:
-          SHARD: ${{ matrix.shard }}
           FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
 
   # The examples with a server, end to end: each test starts the server and

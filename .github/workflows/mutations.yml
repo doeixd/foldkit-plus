@@ -1,0 +1,118 @@
+name: Mutations
+
+# The mutation specs a push reaches, dealt over at most six shards
+# (scripts/mutation-ci.mjs). A workflow of its own so that no newer push cancels
+# a run: it ends, and of those waiting only the newest follows, its range starting
+# where the branch's mutations last ended. A `Mutate: <spec path>` line of a commit
+# message asks for a spec; one that did not pass is asked for again. These jobs
+# report only, as `sql-torture` in ci.yml does.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: mutations-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mutation-plan:
+    name: mutation plan
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      # The head itself, not a pull request's merge commit: the range ends there.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-workspace
+
+      - id: plan
+        run: pnpm exec tsx scripts/mutation-ci.mjs plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+
+      # A later run reads this step's name to know these commits need no mutation.
+      - name: Nothing to run
+        if: steps.plan.outputs.shards == '[]'
+        run: echo 'no spec reached'
+
+      - if: steps.plan.outputs.shards != '[]'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-plan
+          path: mutation-plan.json
+          # A later run reads it to know what this one still owes.
+          retention-days: 30
+          if-no-files-found: error
+
+  mutations:
+    needs: mutation-plan
+    if: needs.mutation-plan.outputs.shards && needs.mutation-plan.outputs.shards != '[]'
+    name: mutations (${{ matrix.shard }}/${{ matrix.of }})
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    # The script stops itself first and names what it did not run.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.mutation-plan.outputs.shards) }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_INITDB_ARGS: --locale=en_US.UTF-8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-workspace
+
+      - if: matrix.browser
+        uses: ./.github/actions/setup-playwright
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: mutation-plan
+
+      # A later run reads this step's name to know these mutations ended.
+      - name: Run the specs
+        run: pnpm exec tsx scripts/mutation-ci.mjs run "$SHARD"
+        env:
+          SHARD: ${{ matrix.shard }}
+          FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
+
+      # What passed: a later run asks again for every spec of the plan not named here.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-passed-${{ matrix.shard }}
+          path: mutation-passed-${{ matrix.shard }}.json
+          retention-days: 30
+          if-no-files-found: ignore

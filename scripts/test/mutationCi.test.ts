@@ -8,11 +8,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
+import { root as repository } from '../changed-projects.mjs'
+import { mutatedText } from '../mutation-plugin.mjs'
 import {
   askedIn,
   deal,
   ended,
   lastEnded,
+  owedIn,
   planOf,
   reached,
   runJobs,
@@ -80,6 +83,18 @@ describe('a range of commits', () => {
       ['byTest', 'a named test changed'],
     ])
     expect(plan.refused).toBe(1)
+    expect(Object.values(plan.record.specs)).toEqual([1, 1, 1, 1])
+
+    // Owed from an earlier run: planned again though nothing reaches it, after what changed.
+    const owed = await planOf(
+      { base, head, owed: ['p/test/untouched.mutations.mjs', 'p/test/gone.mutations.mjs'] },
+      root,
+    )
+    expect(owed.found.map(found => [found.path.slice(7, -14), found.why]).at(-1)).toEqual([
+      'untouched',
+      'owed by an earlier run',
+    ])
+    expect(owed.found).toHaveLength(5)
   })
 })
 
@@ -144,6 +159,29 @@ describe('dealing', () => {
   })
 })
 
+test('a spec is owed until every job of it has passed', () => {
+  const records = [
+    { specs: { green: 1, red: 1, split: 2, halved: 2, left: 1 } },
+    { passed: ['green', 'split'] },
+    { passed: ['split', 'halved'] },
+  ]
+  expect(owedIn(records)).toEqual(['red', 'halved', 'left'])
+})
+
+test('the workflow names its jobs and steps as `ended` reads them, and no push cancels it', () => {
+  const workflow = mutatedText(join(repository, '.github/workflows/mutations.yml'))
+  const ran = (name: string, step: string) => ({
+    name,
+    steps: [{ name: step, conclusion: 'success' }],
+  })
+  const named = (pattern: RegExp) => pattern.exec(workflow)![1]!
+  const plan = named(/^    name: (mutation plan.*)$/m)
+  const shard = named(/^    name: (mutations.*)$/m).replace(/\$\{\{[^}]*\}\}/g, '1')
+  expect(ended([ran(plan, named(/^      - name: (Nothing.*)$/m))])).toBe(true)
+  expect(ended([ran(shard, named(/^      - name: (Run.*)$/m))])).toBe(true)
+  expect(workflow).toMatch(/^  cancel-in-progress: false$/m)
+})
+
 describe('the start of the range', () => {
   const step = (name: string, conclusion: string) => ({ name, conclusion })
   const shard = (conclusion: string) => ({
@@ -185,7 +223,7 @@ describe('the start of the range', () => {
         runId: 6,
         ancestor: sha => sha !== 'gone',
         jobs: id => jobs[id] ?? [],
-      }),
+      })?.head_sha,
     ).toBe('b')
   })
 })

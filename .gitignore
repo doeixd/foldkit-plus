@@ -13,6 +13,7 @@ PLAN.md
 .tsbuild-declarations/
 # scripts/mutation-ci.mjs plan.
 mutation-plan.json
+mutation-passed-*.json
 # scripts/cached.mjs: the passes of the repo-wide checks.
 .cache/
 # Vite's Pages output. The worker script it copies lives in pages/static.

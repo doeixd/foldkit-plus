@@ -17,6 +17,7 @@ Find which stage a task belongs to and read that stage's plan. Do not add public
 - Workspace: pnpm, `packages/*` and `examples/*`.
 - Build: `tsdown`. Tests: `vitest`. Types: `tsc -b`. Format: `oxfmt` (`examples/site`'s API extractor keeps `prettier` as a library).
 - CI (`.github/workflows/ci.yml`) runs lint, typecheck, the unit and browser tests in shards, the production builds, e2e, the performance budgets, `demo`, `pack` and the scaffolds on every PR and on pushes to `main`. Before pushing, run what your change can break (see "A brief that does not make its agent wait"), not the whole list; `pnpm e2e` starts servers and a browser, so run a file of it when a change reaches an example with a server.
+- Mutation specs have a workflow of their own (`.github/workflows/mutations.yml`): a push runs the specs it reaches, no newer push cancels the run, and a spec that did not pass is run again by the next one. It reports only; read it with `gh run list --workflow mutations.yml`.
 - `PLAN.md` is git-ignored and tracks in-progress work.
 
 ## Commit cadence
