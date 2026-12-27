@@ -22,7 +22,7 @@ import {
 } from 'foldkit-entity'
 import { Installs, type Install } from './capability.js'
 import { installWrites } from './writes.js'
-import { jsonForm } from './jsonForm.js'
+import { jsonForm } from 'foldkit-surface/json-form'
 import { schemaOf, type SchemaOrFields, type TypeOf } from './schema.js'
 
 /** A mutation an application declares: its name and input/output codecs. */

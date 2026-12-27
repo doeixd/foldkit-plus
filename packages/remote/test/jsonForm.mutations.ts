@@ -2,7 +2,7 @@
  * The JSON form of a declaration's codecs, broken in turn:
  * `pnpm mutate packages/remote/test/jsonForm.mutations.ts`.
  */
-const file = '../src/jsonForm.ts'
+const file = '../../surface/src/jsonForm.ts'
 const form = ['packages/remote/test/jsonForm.test.ts']
 
 const one = (name: string, find: string, replace: string, at = file, tests = form) => ({

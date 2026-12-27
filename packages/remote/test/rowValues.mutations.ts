@@ -3,7 +3,7 @@
  * `pnpm mutate packages/remote/test/rowValues.mutations.ts`.
  */
 const file = '../src/runtimeJson.ts'
-const jsonForm = '../src/jsonForm.ts'
+const jsonForm = '../../surface/src/jsonForm.ts'
 const rowValues = ['packages/remote/test/rowValues.test.ts']
 const kept = [...rowValues, 'packages/remote/test/outboxJson.test.ts']
 

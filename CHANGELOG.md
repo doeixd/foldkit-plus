@@ -833,6 +833,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-sync`: **a Message and the shared state are stored as the JSON their Schemas read back** (#1016). A `ReadonlySet`, `ReadonlyMap` or other value JSON does not write was committed as `{}`, after which the log could not be read. A Schema with no JSON form (`Schema.Unknown`, a class with no `toCodecJson`) is now refused where the document or `Sync.migrations` is defined. A document whose Schemas are JSON already stores the same bytes; for one that was not, a log written before stays unreadable and a replica stored before is refused.
+- `foldkit-durable`: **a log that cannot be read names the entry and the reason**, not only "Could not read the log" (#1016).
 - `foldkit-remote-server`: **a ledger tells a retry by its input's JSON** (#1017). It kept the text of the input as its Schema encodes it, which for a `ReadonlySet` or a `ReadonlyMap` is `{}`, so another value under one operation id was answered as a retry of the first and not written. An input that is JSON already is digested as before; one holding such a field, sent again across the upgrade, is refused until the record expires.
 - `foldkit-remote-drizzle`: **on Postgres, two texts of one `numeric`, `interval` or `money` are two ids to a write and a link, as they are to a page and in memory** (#999). A write to `1.0` changed the row you hold as `1`, a write to `5` the `money` row `$5.00`, and a delete of `1` took the rows linked to `1.0`. If you send such an id in another form than you were given, the row is now not found. A `numeric` read as a number is as it was.
 - `foldkit-remote-drizzle`: a row whose id is an `interval` can be updated and deleted. Every such write answered that there is no such row.

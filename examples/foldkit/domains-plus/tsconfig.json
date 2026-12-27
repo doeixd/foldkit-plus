@@ -335,6 +335,7 @@
       "foldkit-plus/ssr/vite": ["../../../packages/plus/src/ssr/vite.ts"],
       "foldkit-plus/surface": ["../../../packages/plus/src/surface.ts"],
       "foldkit-plus/surface/declared": ["../../../packages/plus/src/surface/declared.ts"],
+      "foldkit-plus/surface/json-form": ["../../../packages/plus/src/surface/json-form.ts"],
       "foldkit-plus/surface/writes": ["../../../packages/plus/src/surface/writes.ts"],
       "foldkit-plus/sync": ["../../../packages/plus/src/sync.ts"],
       "foldkit-plus/sync/do": ["../../../packages/plus/src/sync/do.ts"],
@@ -376,6 +377,7 @@
       "foldkit-ssr/vite": ["../../../packages/ssr/src/vite.ts"],
       "foldkit-surface": ["../../../packages/surface/src/index.ts"],
       "foldkit-surface/declared": ["../../../packages/surface/src/declared.ts"],
+      "foldkit-surface/json-form": ["../../../packages/surface/src/jsonForm.ts"],
       "foldkit-surface/writes": ["../../../packages/surface/src/writes.ts"]
     }
   },

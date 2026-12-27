@@ -578,6 +578,10 @@ const retriesFailed = (
 const journalError = (message: string, cause: unknown): JournalError =>
   new JournalError({ message, cause })
 
+/** Which entry of a log will not be read, and what its codec says of it. */
+const unreadEntry = (sequence: unknown, opId: unknown, cause: unknown): string =>
+  `Could not read the log: entry ${Number(sequence)} (operation ${JSON.stringify(String(opId))}): ${cause instanceof Error ? cause.message : String(cause)}`
+
 /** Fails for a name or key read back as another where it holds a NUL (`holdsNul`). */
 const refuseNul = (what: string, text: string): Effect.Effect<void, JournalError> =>
   holdsNul(text)
@@ -1222,16 +1226,17 @@ const makeShape = <
         return page
       }),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not read the log')))
-    return yield* Effect.try({
-      try: () =>
-        rows.map(row => ({
+    return yield* Effect.forEach(rows, row =>
+      Effect.try({
+        try: () => ({
           operation: operationCodec.decode(JSON.parse(String(row.input))),
           opId: toOpId(String(row.op_id)),
           sequence: toSequence(Number(row.sequence)),
           actorId: toActorId(String(row.actor_id)),
-        })),
-      catch: cause => journalError('Could not read the log', cause),
-    })
+        }),
+        catch: cause => journalError(unreadEntry(row.sequence, row.op_id, cause), cause),
+      }),
+    )
   })
 
   /** An operation as stored: canonical JSON, so equal operations are equal text. */

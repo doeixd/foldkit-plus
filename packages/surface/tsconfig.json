@@ -84,6 +84,7 @@
       "foldkit-metadata": ["../metadata/src/index.ts"],
       "foldkit-surface": ["./src/index.ts"],
       "foldkit-surface/declared": ["./src/declared.ts"],
+      "foldkit-surface/json-form": ["./src/jsonForm.ts"],
       "foldkit-surface/writes": ["./src/writes.ts"]
     }
   },

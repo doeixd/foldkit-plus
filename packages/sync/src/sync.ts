@@ -44,6 +44,7 @@ import {
 } from './ids.js'
 import { Transport, TransportError } from './transport.js'
 import { Diagnostics } from 'foldkit-surface'
+import { jsonForm } from 'foldkit-surface/json-form'
 import { exchangeFailed, historyRebuilt, unknownRefusal } from './diagnostics.js'
 import { fitWords, SyncRefusal } from './refusal.js'
 import { assertStorable } from './redacted.js'
@@ -542,15 +543,22 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
   definition: SyncDefinition<Message, Shared, MessageEncoded, SharedEncoded>,
 ): Sync<Message, Shared> => {
   const documentId = definition.documentId
+  const ofSync = `of sync "${String(documentId)}"`
+  // Refused here by the document's name; a history refuses its versions by number.
+  if (definition.migrations === undefined) jsonForm(`The Message ${ofSync}`, definition.message)
   const messages = definition.migrations ?? migrations(definition.message)
   assertStorable(`the Message of sync "${String(documentId)}"`, messages.current)
   assertStorable(`the shared state of sync "${String(documentId)}"`, definition.shared)
   const history = historyOf(messages as Migrations<unknown, unknown>)
   const current = history.version
-  const decodeMessage = Schema.decodeUnknownSync(messages.current, { onExcessProperty: 'error' })
-  const encodeMessage = Schema.encodeSync(messages.current)
-  const decodeShared = Schema.decodeUnknownSync(definition.shared, { onExcessProperty: 'error' })
-  const encodeShared = Schema.encodeSync(definition.shared)
+  // What is stored and sent is text, so both are encoded as JSON reads them
+  // back: a Set as it stands is `{}`, and its log could not be read (#1016).
+  const Message = jsonForm(`The Message ${ofSync}`, messages.current)
+  const SharedForm = jsonForm(`The shared state ${ofSync}`, definition.shared)
+  const decodeMessage = Schema.decodeUnknownSync(Message, { onExcessProperty: 'error' })
+  const encodeMessage = Schema.encodeSync(Message)
+  const decodeShared = Schema.decodeUnknownSync(SharedForm, { onExcessProperty: 'error' })
+  const encodeShared = Schema.encodeSync(SharedForm)
 
   const ReplicaStateSchema = Schema.Struct({
     protocolVersion: Schema.Literal(PROTOCOL_VERSION),
@@ -560,13 +568,13 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
     revision: Schema.Number,
     nextLocalSequence: LocalSequence,
     cursor: Sequence,
-    committed: definition.shared,
+    committed: SharedForm,
     committedIds: Schema.Array(Schema.String),
     pending: Schema.Array(WrittenOperationSchema),
     refused: Schema.optionalKey(Schema.Array(WrittenOperationSchema)),
     epoch: Schema.optionalKey(Schema.NonEmptyString),
   })
-  const CheckpointSchema = Schema.Struct({ cursor: Sequence, model: definition.shared })
+  const CheckpointSchema = Schema.Struct({ cursor: Sequence, model: SharedForm })
   const ExchangeSchema = Schema.Struct({
     operations: Schema.Array(Schema.Unknown),
     rejected: Schema.Array(OpId),
@@ -1440,7 +1448,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
     serverOnly,
     codec: {
       messageVersion: current,
-      message: messages.current as Schema.Codec<Message, unknown, never, never>,
+      message: Message as Schema.Codec<Message, unknown, never, never>,
       normalizeOperation,
       operationFrom,
       writtenFrom,

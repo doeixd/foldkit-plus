@@ -107,7 +107,7 @@ import { Selection, relationOf, type Page } from './selection.js'
 import { recent, type Recent } from './recent.js'
 import { INITIAL, LOADING, NOT_FOUND, failedWith, readRow } from './rowRead.js'
 import { entityKey, isTombstone, missingFields, readField, type EntityStore } from './store.js'
-import { assertRowForm } from './jsonForm.js'
+import { assertRowForm } from 'foldkit-surface/json-form'
 import { relationShape, targetsOf } from './relation.js'
 import {
   QueryRequest,

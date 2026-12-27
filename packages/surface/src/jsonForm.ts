@@ -1,7 +1,9 @@
 /**
- * The JSON form of a mutation's or a query's codecs. What `Input` and `Output`
- * encode to crosses the wire, a server's receipt and the outbox, so it is
- * settled once, where the declaration is made, and every reader uses that codec.
+ * The JSON form of a declared Schema. What a mutation's or a query's codecs, or
+ * a synced document's Message and shared state, encode to is kept and sent as
+ * text, so the form is settled once, where the declaration is made, and every
+ * reader uses that codec. The Schema as it stands may encode to what JSON does
+ * not write (a Set is `{}`).
  */
 import { Option, Schema, SchemaAST, SchemaGetter, SchemaTransformation } from 'effect'
 
@@ -9,7 +11,7 @@ import { Option, Schema, SchemaAST, SchemaGetter, SchemaTransformation } from 'e
 export class NoJsonFormError extends Error {
   readonly _tag = 'NoJsonFormError'
   constructor(where: string, faults: ReadonlyArray<string>) {
-    super(`[foldkit-remote] ${where} has no JSON form: ${faults.join('; ')}.`)
+    super(`[foldkit] ${where} has no JSON form: ${faults.join('; ')}.`)
     this.name = 'NoJsonFormError'
   }
 }

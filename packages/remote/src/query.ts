@@ -16,7 +16,7 @@ import { cachePolicy, type CacheOptions, type CachePolicy } from './edgeCache.js
 import { Installs, type Install } from './capability.js'
 import type { Cursor } from './connection.js'
 import { queryIdentity } from './queryIdentity.js'
-import { jsonForm } from './jsonForm.js'
+import { jsonForm } from 'foldkit-surface/json-form'
 import type { StoredInput } from './storedInput.js'
 import { schemaOf, type SchemaOrFields, type TypeOf } from './schema.js'
 

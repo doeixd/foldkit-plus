@@ -123,6 +123,7 @@
       "foldkit-remote/why": ["../remote/src/why.ts"],
       "foldkit-surface": ["../surface/src/index.ts"],
       "foldkit-surface/declared": ["../surface/src/declared.ts"],
+      "foldkit-surface/json-form": ["../surface/src/jsonForm.ts"],
       "foldkit-surface/writes": ["../surface/src/writes.ts"]
     }
   },

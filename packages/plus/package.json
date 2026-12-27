@@ -1053,6 +1053,11 @@
       "types": "./dist/surface/writes.d.mts",
       "import": "./dist/surface/writes.mjs"
     },
+    "./surface/json-form": {
+      "foldkit-plus:source": "./src/surface/json-form.ts",
+      "types": "./dist/surface/json-form.d.mts",
+      "import": "./dist/surface/json-form.mjs"
+    },
     "./surface/declared": {
       "foldkit-plus:source": "./src/surface/declared.ts",
       "types": "./dist/surface/declared.d.mts",

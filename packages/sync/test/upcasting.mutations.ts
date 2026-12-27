@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: migrations,
-        find: '        value = steps[at]!.up!(steps[at - 1]!.normalize(value))',
-        replace: '        value = steps[at]!.up!(value)',
+        find: 'steps[at]!.up!(from.own(from.normalize(value)))',
+        replace: 'steps[at]!.up!(from.own(value))',
       },
     ],
     tests,
@@ -240,8 +240,8 @@ export default [
     edits: [
       {
         file: migrations,
-        find: '        value = steps[at]!.up!(steps[at - 1]!.normalize(value))',
-        replace: '        value = steps[at]!.up!((steps[at - 1]!.normalize(value), value))',
+        find: 'steps[at]!.up!(from.own(from.normalize(value)))',
+        replace: 'steps[at]!.up!(from.own((from.normalize(value), value)))',
       },
     ],
     tests,

@@ -1,6 +1,6 @@
 import { Exit, HashMap, Option, Redacted, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { jsonForm } from '../src/jsonForm.js'
+import { jsonForm } from 'foldkit-surface/json-form'
 
 class Money extends Schema.Class<Money>('Money')({ cents: Schema.BigInt, at: Schema.Date }) {}
 

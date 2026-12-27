@@ -5,6 +5,7 @@
  * of its meaning sees it upcast to the current version.
  */
 import { Schema } from 'effect'
+import { jsonForm } from 'foldkit-surface/json-form'
 
 /**
  * The Message history a document's operations may be stored in. Version 1 is
@@ -32,6 +33,10 @@ export interface Migrations<Type, Encoded> {
 interface Step {
   /** Checks an encoded Message of this version strictly, and returns it normalized. */
   readonly normalize: (encoded: unknown) => unknown
+  /** The version's own encoding of a stored one, which `up` is written between. */
+  readonly own: (stored: unknown) => unknown
+  /** The stored form of the version's own encoding. Throws when it refuses it. */
+  readonly stored: (own: unknown) => unknown
   /** From the version before, encoded, to this one, encoded. Absent for version 1. */
   readonly up: ((previous: unknown) => unknown) | undefined
 }
@@ -47,11 +52,26 @@ export interface History {
 
 const histories = new WeakMap<object, History>()
 
-const stepOf = (schema: Schema.Codec<unknown, unknown, never, never>): Step['normalize'] => {
-  const decode = Schema.decodeUnknownSync(schema, { onExcessProperty: 'error' })
-  const encode = Schema.encodeSync(schema)
-  return encoded => encode(decode(encoded))
+/** A version is stored as JSON, which is its own encoding unless JSON cannot write that. */
+const stepOf = (
+  version: number,
+  schema: Schema.Codec<unknown, unknown, never, never>,
+): Omit<Step, 'up'> => {
+  const form = jsonForm(`Version ${version} of a Message history`, schema)
+  const decode = Schema.decodeUnknownSync(form, { onExcessProperty: 'error' })
+  const encode = Schema.encodeSync(form)
+  const normalize = (stored: unknown) => encode(decode(stored))
+  if ((form as unknown) === schema) return { normalize, own: same, stored: same }
+  const decodeOwn = Schema.decodeUnknownSync(schema, { onExcessProperty: 'error' })
+  const encodeOwn = Schema.encodeSync(schema)
+  return {
+    normalize,
+    own: stored => encodeOwn(decode(stored)),
+    stored: own => encode(decodeOwn(own)),
+  }
 }
+
+const same = (value: unknown) => value
 
 const chain = <Type, Encoded>(
   schemas: ReadonlyArray<Schema.Codec<unknown, unknown, never, never>>,
@@ -64,8 +84,10 @@ const chain = <Type, Encoded>(
       // Each step is given its version's value checked and normalized, the
       // form the payload is compared by, so what is hashed and what is read
       // cannot differ under one operation id.
-      for (let at = version; at < steps.length; at++)
-        value = steps[at]!.up!(steps[at - 1]!.normalize(value))
+      for (let at = version; at < steps.length; at++) {
+        const from = steps[at - 1]!
+        value = steps[at]!.stored(steps[at]!.up!(from.own(from.normalize(value))))
+      }
       return value
     },
     normalize: (version, encoded) => steps[version - 1]!.normalize(encoded),
@@ -79,7 +101,7 @@ const chain = <Type, Encoded>(
         [
           ...steps,
           {
-            normalize: stepOf(schema as Schema.Codec<unknown, unknown, never, never>),
+            ...stepOf(steps.length + 1, schema as Schema.Codec<unknown, unknown, never, never>),
             up: up as (previous: unknown) => unknown,
           },
         ],
@@ -96,7 +118,7 @@ const chain = <Type, Encoded>(
  */
 export const migrations = <T, E>(first: Schema.Codec<T, E, never, never>): Migrations<T, E> => {
   const schema = first as Schema.Codec<unknown, unknown, never, never>
-  return chain([schema], [{ normalize: stepOf(schema), up: undefined }])
+  return chain([schema], [{ ...stepOf(1, schema), up: undefined }])
 }
 
 /** The history behind a `Migrations`; one made by hand has none, and is refused. */

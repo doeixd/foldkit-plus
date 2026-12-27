@@ -37,6 +37,11 @@
       "types": "./dist/writes.d.ts",
       "import": "./dist/writes.js"
     },
+    "./json-form": {
+      "foldkit-plus:source": "./src/jsonForm.ts",
+      "types": "./dist/jsonForm.d.ts",
+      "import": "./dist/jsonForm.js"
+    },
     "./declared": {
       "foldkit-plus:source": "./src/declared.ts",
       "types": "./dist/declared.d.ts",

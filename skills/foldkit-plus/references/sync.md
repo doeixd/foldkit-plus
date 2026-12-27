@@ -39,6 +39,11 @@ to `onPersistenceFailure` as a `ReplayError` naming the fields it reads
 needs only the Model (an id from a local counter), return `Sync.fact(message)`:
 the mount applies it in the intent's own transition, before any later Message.
 
+The durable Message and the shared state are stored and sent as JSON, read back
+by their own Schemas (`Set`, `Map`, `Date`, bytes and `bigint` included). A
+Schema with no JSON form, such as `Schema.Unknown`, is refused where the
+document is defined; use `Schema.Json` for a value of any shape.
+
 ## Minimal contract
 
 ```ts

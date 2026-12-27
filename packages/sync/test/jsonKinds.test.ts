@@ -1,0 +1,179 @@
+/**
+ * A synced Message and shared state are kept as text. Whatever the Schema holds,
+ * what is read back is what was said, the same value under one key is a retry
+ * and another is refused (#1016).
+ */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { Effect, Exit, Schema, Scope } from 'effect'
+import { defineMessageUnion } from 'foldkit/message'
+import { ActorId, Cursor, DocumentId as JournalDocumentId, Journal, OpId } from 'foldkit-durable'
+import { MessageSet, Projection, Surface } from 'foldkit-surface'
+import { afterEach, describe, expect, it } from 'vitest'
+import { kinds } from '../../../test-support/kinds.mjs'
+import { Sync, documentId, replicaId, type Operation } from '../src/index.js'
+import { journalExchange, serverJournal } from '../src/journal.js'
+import { memoryStorage } from './memoryStorage.js'
+
+const scopes: Array<Scope.Closeable> = []
+const folders: Array<string> = []
+afterEach(() => {
+  for (const scope of scopes.splice(0)) Effect.runSync(Scope.close(scope, Exit.void))
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+})
+
+const file = (): string => {
+  const folder = mkdtempSync(join(tmpdir(), 'json-kinds-'))
+  folders.push(folder)
+  return join(folder, 'log.sqlite')
+}
+
+const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
+const key = JournalDocumentId.make('kept')
+
+/** A document that keeps every value it is told. */
+const keeping = (schema: Schema.Codec<unknown, unknown>) => {
+  const Model = Schema.Struct({ kept: Schema.Array(schema) })
+  const Message = defineMessageUnion({ Kept: { value: schema }, Noted: { value: schema } })
+  const App = Surface.application({
+    Model,
+    Message,
+    initial: { kept: [] },
+    update: (model: typeof Model.Type, message: typeof Message.Type) => ({
+      model: { kept: [...model.kept, message.value] },
+    }),
+  })
+  // `Noted` is the server's, so `appendAsServer` takes it.
+  const document = Sync.forApplication(App).make({
+    documentId: documentId('kept'),
+    shared: Projection.pick(App.model.kept),
+    durable: MessageSet.make(App, [Message.Kept]),
+    serverOnly: MessageSet.make(App, [Message.Noted]),
+  })
+  const open = (at: string) => {
+    const scope = Effect.runSync(Scope.make())
+    scopes.push(scope)
+    return Effect.runSync(
+      Journal.make<Operation, { readonly kept: ReadonlyArray<unknown> }, string>({
+        ...document.journalContract(),
+        file: at,
+        opId: operation => OpId.make(operation.opId),
+        actorId: principal => ActorId.make(principal),
+      }).pipe(Effect.provideService(Scope.Scope, scope)),
+    )
+  }
+  return { Message, document, open }
+}
+
+describe('a synced value kept as text', () => {
+  it.each(kinds)('$name is read back, retried and refused', async ({ schema, one, other }) => {
+    const { Message, document, open } = keeping(schema)
+    const at = file()
+    const journal = open(at)
+    const server = await run(serverJournal({ sync: document, journal, server: 'server' }))
+    const append = (value: unknown) =>
+      server.appendAsServer(Message.Noted({ value }), { key: 'once' })
+    expect(await run(append(one()))).toMatchObject({ _tag: 'Committed' })
+    expect(await run(append(one()))).toMatchObject({ committed: { sequence: 1 } })
+    expect(await run(Effect.flip(append(other())))).toMatchObject({
+      _tag: 'SyncServerKeyReusedError',
+    })
+
+    // Read from the file's rows by a journal that has cached nothing.
+    const reopened = open(at)
+    expect((await run(reopened.load(key))).snapshot.kept).toStrictEqual([one()])
+
+    // And through a replica: sent, committed, and received by another.
+    const exchange = Sync.transport.fromPromise(
+      journalExchange({ sync: document, journal: reopened, principal: 'ada' }),
+    )
+    const storage = memoryStorage()
+    const first = await run(document.openReplica(storage, { replicaId: replicaId('a') }))
+    await run(first.submit(Message.Kept({ value: other() })))
+    await run(Effect.provide(first.synchronize, exchange))
+    expect(await run(first.pending)).toEqual([])
+    const second = await run(document.openReplica(memoryStorage(), { replicaId: replicaId('b') }))
+    await run(Effect.provide(second.synchronize, exchange))
+    expect(await run(second.committed)).toEqual({ kept: [one(), other()] })
+    // The stored replica is text too.
+    const again = await run(document.openReplica(storage, { replicaId: replicaId('a') }))
+    expect(await run(again.committed)).toEqual({ kept: [one(), other()] })
+    expect((await run(reopened.read(key, Cursor.make(0)))).length).toBe(2)
+  })
+
+  it('writes an input that is JSON already as it did', async () => {
+    const { Message, document, open } = keeping(Schema.Struct({ n: Schema.Number }))
+    const at = file()
+    const server = await run(serverJournal({ sync: document, journal: open(at), server: 'server' }))
+    await run(server.appendAsServer(Message.Noted({ value: { n: 1 } }), { key: 'once' }))
+    const database = new DatabaseSync(at)
+    const row = database.prepare('select input from operations').get()
+    database.close()
+    expect(String(row?.['input'])).toContain('"message":{"_tag":"Noted","value":{"n":1}}')
+  })
+
+  it('refuses a Schema JSON cannot write where the document is defined', () => {
+    expect(() => keeping(Schema.Unknown)).toThrow('The Message of sync "kept" has no JSON form')
+    expect(() => Sync.migrations(Schema.Struct({ value: Schema.Unknown }))).toThrow(
+      'Version 1 of a Message history has no JSON form',
+    )
+  })
+
+  it('upcasts a version that JSON does not write as it stands', async () => {
+    const V1 = Schema.Struct({
+      _tag: Schema.Literal('Kept'),
+      value: Schema.ReadonlySet(Schema.String),
+    })
+    const Model = Schema.Struct({ kept: Schema.Array(Schema.String) })
+    const Kept = defineMessageUnion({ Kept: { value: Schema.Array(Schema.String) } })
+    const history = Sync.migrations(V1).next(Kept, old => {
+      expect(old.value).toBeInstanceOf(Set)
+      return Kept.Kept({ value: [...old.value] })
+    })
+    const App = Surface.application({
+      Model,
+      Message: Kept,
+      initial: { kept: [] },
+      update: (model: typeof Model.Type, message: typeof Kept.Type) => ({
+        model: { kept: [...model.kept, ...message.value] },
+      }),
+    })
+    const document = Sync.forApplication(App).make({
+      documentId: documentId('kept'),
+      shared: Projection.pick(App.model.kept),
+      durable: MessageSet.make(App, [Kept.Kept]),
+      migrations: history,
+    })
+    const read = document.codec.normalizeOperation({
+      protocolVersion: 1,
+      schemaVersion: 1,
+      documentId: 'kept',
+      replicaId: 'a',
+      localSequence: 1,
+      opId: 'a:1',
+      baseCursor: 0,
+      message: { _tag: 'Kept', value: ['x'] },
+    })
+    expect(read.message).toStrictEqual({ _tag: 'Kept', value: ['x'] })
+  })
+})
+
+describe('a log with an entry that cannot be read', () => {
+  it('names the entry and the reason', async () => {
+    const { Message, document, open } = keeping(Schema.ReadonlySet(Schema.String))
+    const at = file()
+    const journal = open(at)
+    const server = await run(serverJournal({ sync: document, journal, server: 'server' }))
+    await run(server.appendAsServer(Message.Noted({ value: new Set(['x']) }), { key: 'once' }))
+    // What a build before #1016 wrote.
+    const database = new DatabaseSync(at)
+    database.exec(`update operations set input = json_set(input, '$.message.value', json('{}'))`)
+    database.close()
+    const exchange = journalExchange({ sync: document, journal: open(at), principal: 'ada' })
+    await expect(exchange.exchange(0 as never, [])).rejects.toMatchObject({
+      message: expect.stringMatching(/Could not read the log: entry 1 \(operation "server\//),
+    })
+  })
+})
