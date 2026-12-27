@@ -45,17 +45,16 @@ describe('a row value over JSON', () => {
   })
 
   // What the codec writes, held as data by a JSON column.
-  const written = [...held.map(([, value]) => value), { '~remote': 'data' }].map(
-    value => encodeRowValues({ value })['value'],
+  // Named by what was written, never by what the codec made of it: a changed codec would
+  // then collect other tests, which reads as a broken module rather than a failed one.
+  const written = [...held, ['a tag of no kind', { '~remote': 'data' }] as const].map(
+    ([name, value]) => [name, encodeRowValues({ value })['value']] as const,
   )
-  it.each(written.map(each => [JSON.stringify(each), each]))(
-    'data that reads as the tag %s stays data',
-    (_name, data) => {
-      const row = { data, list: [data], deep: { in: { it: [[data]] } }, '~remote': data }
-      expect(overJson(row)).toStrictEqual(row)
-      expect(overJson(encodeRowValues(row))).toStrictEqual(encodeRowValues(row))
-    },
-  )
+  it.each(written)('data that reads as what %s is written as stays data', (_name, data) => {
+    const row = { data, list: [data], deep: { in: { it: [[data]] } }, '~remote': data }
+    expect(overJson(row)).toStrictEqual(row)
+    expect(overJson(encodeRowValues(row))).toStrictEqual(encodeRowValues(row))
+  })
 
   it('data that reads as a tag stays data in a saved Model', () => {
     const codec = Schema.toCodecJson(Model)

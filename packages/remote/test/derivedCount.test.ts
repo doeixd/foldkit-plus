@@ -111,6 +111,10 @@ describe('a Derived.count while a write is pending', () => {
   it('invents no row it does not hold the count of', () => {
     const { model } = Data.mutate(held, LikePost, { id: 'l9', postId: 'p3' })
     expect(Data.storeOf(model)['Post:p3']).toBeUndefined()
+    // Nor claims to: a pending move of it would be shown as pending and asked for in the answer.
+    const moved = model.remote.optimistic.layers.flatMap(layer => layer.patches.map(({ id }) => id))
+    expect(moved).toContain('l9')
+    expect(moved).not.toContain('p3')
   })
 
   // The read may already count the pending like: it shows as read, never past the server's count.

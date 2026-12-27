@@ -110,6 +110,19 @@ export default [
     'unread.length > 0',
     'false',
   ),
+  {
+    name: 'docs-check: with no block to compile it starts the compiler all the same',
+    // The compiler's path goes too: started here, `tsc -b` would build the repository.
+    edits: [
+      {
+        file: '../docs-check.mjs',
+        find: 'projects.length === 0 ? nothing',
+        replace: 'false ? nothing',
+      },
+      { file: '../docs-check.mjs', find: "'bin', 'tsc'", replace: "'bin', 'no-tsc'" },
+    ],
+    tests,
+  },
   edit(
     'evidence: a root with no source passes',
     'evidence-check.mjs',

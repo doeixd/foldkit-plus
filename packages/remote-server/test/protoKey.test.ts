@@ -57,85 +57,91 @@ describe.each(['__proto__', 'constructor', 'toString'])('a list named %s', name 
 })
 
 describe.each(['label', '__proto__', 'constructor', 'toString'])(
-  'a field named %s, withheld from the asker',
+  'a field named %s, which a write cannot see',
   name => {
-    it('refuses a write that sets a member through the viewer from it', async () => {
-      const TeamFields = Entity.define(
-        'Team',
-        Schema.Struct({ id: Schema.String, ...one(name, Schema.String) }),
-      )
-      const MemberFields = Entity.define('Member', Schema.Struct({ id: Schema.String }))
-      const NoteFields = Entity.define(
-        'Note',
-        Schema.Struct({ id: Schema.String, mark: Schema.optional(Schema.String) }),
-      )
-      const {
-        Team,
-        Member,
-        Note: Unset,
-      } = Entity.relate(
-        { Team: TeamFields, Member: MemberFields, Note: NoteFields },
-        { Member: { team: Relation.one(TeamFields) } },
-      )
-      const named = Object.entries(Team.fields).find(([key]) => key === name)?.[1]
-      if (named === undefined) throw new Error(`Team has no field ${name}`)
-      const Note = Unset.pipe(
-        Entity.sets(
-          {
-            mark: Expr.path(Expr.viewer(Member), Expr.path(Member.relations.team, named)),
-          },
-          { on: 'create' },
-        ),
-      )
-      const AddNote = Mutation.write(
-        'AddNote',
-        Write.insert(Entity.input(Note, Schema.Struct({ id: Schema.String })), { id: 'id' }),
-      )
-      const written: Array<Readonly<Record<string, unknown>>> = []
-      const rows: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-        Member: { team: 'Team:t1' },
-        Team: one(name, 'secret'),
-      }
-      const sourceOf = (entity: 'Member' | 'Team'): EntitySource<string> => ({
-        entity,
-        // The asker may read no field of a team but its id.
-        authorize: (_, fields) => (entity === 'Team' ? fields.filter(f => f === 'id') : fields),
-        read: ({ ids, fields }) =>
-          Effect.succeed(
-            ids.map(id => ({
-              id,
-              values: Object.fromEntries(
-                fields.flatMap(field =>
-                  Object.hasOwn(rows[entity]!, field) ? [[field, rows[entity]![field]]] : [],
-                ),
-              ),
-            })),
-          ),
-      })
-      const server = RemoteServer.make<string>({
-        entities: [sourceOf('Member'), sourceOf('Team')],
-        mutations: [
-          RemoteServer.write(AddNote, {
-            entity: 'Note',
-            store: { name: 'test double', isolation: 'serializable', parentRowLock: false },
-            insert: ({ id, values }) => {
-              written.push(values)
-              return Effect.succeed({ id, ...values })
+    // Withheld, the read answers no row at all; not given, it answers a row without the member.
+    it.each(['withheld from the asker', 'its source does not give'])(
+      'refuses a write that sets a member through the viewer from one %s',
+      async how => {
+        const withholds = how === 'withheld from the asker'
+        const TeamFields = Entity.define(
+          'Team',
+          Schema.Struct({ id: Schema.String, ...one(name, Schema.String) }),
+        )
+        const MemberFields = Entity.define('Member', Schema.Struct({ id: Schema.String }))
+        const NoteFields = Entity.define(
+          'Note',
+          Schema.Struct({ id: Schema.String, mark: Schema.optional(Schema.String) }),
+        )
+        const {
+          Team,
+          Member,
+          Note: Unset,
+        } = Entity.relate(
+          { Team: TeamFields, Member: MemberFields, Note: NoteFields },
+          { Member: { team: Relation.one(TeamFields) } },
+        )
+        const named = Object.entries(Team.fields).find(([key]) => key === name)?.[1]
+        if (named === undefined) throw new Error(`Team has no field ${name}`)
+        const Note = Unset.pipe(
+          Entity.sets(
+            {
+              mark: Expr.path(Expr.viewer(Member), Expr.path(Member.relations.team, named)),
             },
-            update: () => Effect.die('no updates'),
-            delete: () => Effect.die('no deletes'),
-          }),
-        ],
-        viewer: principal => Option.some(Remote.ref(Member, principal)),
-      })
-      const outcome = await Effect.runPromise(
-        RemoteServer.handlers(server, 'ada')
-          .FoldkitRemoteMutate({ requestId: 'r', mutation: 'AddNote', input: { id: 'n1' } })
-          .pipe(Effect.result),
-      )
-      // As any withheld member: the path reaches no value, so the write is refused.
-      expect(outcome).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
-      expect(written).toEqual([])
-    })
+            { on: 'create' },
+          ),
+        )
+        const AddNote = Mutation.write(
+          'AddNote',
+          Write.insert(Entity.input(Note, Schema.Struct({ id: Schema.String })), { id: 'id' }),
+        )
+        const written: Array<Readonly<Record<string, unknown>>> = []
+        const rows: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+          Member: { team: 'Team:t1' },
+          Team: withholds ? one(name, 'secret') : {},
+        }
+        const sourceOf = (entity: 'Member' | 'Team'): EntitySource<string> => ({
+          entity,
+          // The asker may read no field of a team but its id.
+          authorize: (_, fields) =>
+            withholds && entity === 'Team' ? fields.filter(f => f === 'id') : fields,
+          read: ({ ids, fields }) =>
+            Effect.succeed(
+              ids.map(id => ({
+                id,
+                values: Object.fromEntries(
+                  fields.flatMap(field =>
+                    Object.hasOwn(rows[entity]!, field) ? [[field, rows[entity]![field]]] : [],
+                  ),
+                ),
+              })),
+            ),
+        })
+        const server = RemoteServer.make<string>({
+          entities: [sourceOf('Member'), sourceOf('Team')],
+          mutations: [
+            RemoteServer.write(AddNote, {
+              entity: 'Note',
+              store: { name: 'test double', isolation: 'serializable', parentRowLock: false },
+              insert: ({ id, values }) => {
+                written.push(values)
+                return Effect.succeed({ id, ...values })
+              },
+              update: () => Effect.die('no updates'),
+              delete: () => Effect.die('no deletes'),
+            }),
+          ],
+          viewer: principal => Option.some(Remote.ref(Member, principal)),
+        })
+        const outcome = await Effect.runPromise(
+          RemoteServer.handlers(server, 'ada')
+            .FoldkitRemoteMutate({ requestId: 'r', mutation: 'AddNote', input: { id: 'n1' } })
+            .pipe(Effect.result),
+        )
+        // As any withheld member: the path reaches no value, so the write is refused.
+        expect(outcome).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
+        expect(written).toEqual([])
+      },
+    )
   },
 )

@@ -301,17 +301,21 @@ for (const [name, members] of projects)
   )
 
 const started = Date.now()
-const tsc = spawnSync(
-  process.execPath,
-  [
-    join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
-    '-b',
-    ...projects.map(([name]) => join(check, name)),
-    '--pretty',
-    'false',
-  ],
-  { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
-)
+// Named no project, `tsc -b` builds the whole repository.
+const nothing = { status: 0, stdout: '', stderr: '' }
+const built = () =>
+  spawnSync(
+    process.execPath,
+    [
+      join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
+      '-b',
+      ...projects.map(([name]) => join(check, name)),
+      '--pretty',
+      'false',
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
+  )
+const tsc = projects.length === 0 ? nothing : built()
 const seconds = ((Date.now() - started) / 1000).toFixed(1)
 rmSync(check, { recursive: true, force: true })
 

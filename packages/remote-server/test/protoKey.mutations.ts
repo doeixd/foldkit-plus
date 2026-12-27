@@ -19,7 +19,16 @@ export default [
   },
   {
     name: 'a write reads a withheld member through the prototype',
+    // The row it reads is copied onto an object with no prototype, and the path asks for an own
+    // key too: either alone holds, so the fault needs both gone.
     edits: [
+      {
+        file: '../src/index.ts',
+        find: `const values: Record<string, unknown> = Object.create(null)
+          for (const field of allowed) {`,
+        replace: `const values: Record<string, unknown> = {}
+          for (const field of allowed) {`,
+      },
       {
         file: '../src/index.ts',
         find: 'onSome: values => (Object.hasOwn(values, key) ? values[key] : undefined),',

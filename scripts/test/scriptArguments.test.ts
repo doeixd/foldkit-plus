@@ -69,6 +69,16 @@ test.each([
   60_000,
 )
 
+test('a document with no TypeScript starts no compiler', () => {
+  const { status, stdout } = spawnSync(
+    'node',
+    [join('scripts', 'docs-check.mjs'), 'docs/README.md'],
+    { cwd: root, encoding: 'utf8', timeout: 30_000 },
+  )
+  expect(stdout).toContain('0 blocks in 1 documents')
+  expect(status).toBe(0)
+}, 60_000)
+
 test.each([
   [[], { paths: [] }],
   [['--staged', '--message', 'fix: a'], { staged: true, message: 'fix: a', paths: [] }],
