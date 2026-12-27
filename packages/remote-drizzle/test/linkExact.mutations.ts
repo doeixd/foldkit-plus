@@ -12,8 +12,8 @@ export default [
   edit(
     'a type unknown here is taken for one that keeps letters apart',
     'columnKind',
-    "value.test(type) ? 'Value' : 'Unknown'",
-    "'Value'",
+    " value.test(type) ? 'Value' : 'Unknown'",
+    " 'Value'",
   ),
   edit(
     'a type unknown here is collated and not read as text',
@@ -22,10 +22,29 @@ export default [
     "kind === 'Enum' ? sql",
   ),
   edit(
-    'an id is compared as sent, where its type writes it another way',
+    'an id a customType decodes is compared as sent',
     'cursor',
-    'sql`cast(cast(${encoded(value)} as ${sql.raw(column.getSQLType())}) as text)`',
-    'encoded(value)',
+    'decodes(column)\n      ?',
+    'false\n      ?',
+  ),
+  edit(
+    'an id is compared as its type would write it',
+    'cursor',
+    'decodes(column)\n      ?',
+    'true\n      ?',
+  ),
+  edit('two texts of one numeric are one id', 'columnKind', ": 'Spelled'", ": 'Value'"),
+  edit(
+    'a numeric read as a number has an id for each of its texts',
+    'columnKind',
+    'return decodes(column) || /^(?:number|bigint)/.test(String(column.dataType))',
+    'return false',
+  ),
+  edit(
+    'an interval is taken for an integer by its name',
+    'pointsAt',
+    '!/^int\\d/.test(size)',
+    "!size.startsWith('int')",
   ),
   edit(
     'an id is compared as sent, where its column encodes it',

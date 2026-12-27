@@ -33,10 +33,11 @@ import {
   sql,
   type AnyColumn,
   type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm'
 import { Data, Match, Option } from 'effect'
 import { Collation } from 'foldkit-entity'
-import { columnKind } from './columnKind.js'
+import { columnKind, decodes } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
 import { keyForm, Stored, type KeyForm } from './keyForm.js'
 import { nullAsSent } from './nullAsSent.js'
@@ -82,12 +83,38 @@ const lettersOf = (
   term: PlacedTerm,
 ): Option.Option<{ readonly key: SQL; readonly value: (value: unknown) => unknown }> =>
   term.apart === true && is(term.key, Column) && columnKind(term.key) !== 'Value'
-    ? collatedColumn(term.key, Collation.binary)
+    ? byLetter(term.key)
     : Option.none()
 
 /** Whether a term puts rows without a value after every row with one, in its own direction. */
 const nullsLast = (term: OrderTerm): boolean =>
   (term.nulls ?? (term.direction === 'asc' ? 'last' : 'first')) === 'last'
+
+/** A value as `column` stores it; SQL is as it is. */
+const encodedBy =
+  (column: AnyColumn) =>
+  (value: unknown): SQLWrapper =>
+    isSQLWrapper(value) ? value : sql.param(value, column)
+
+/**
+ * A value as the text `column` holds of it. What was sent is that text ("5" is no `money`, which holds
+ * "$5.00"), unless a `fromDriver` made something else of it: then it is what the type writes of it.
+ */
+const textOf =
+  (column: AnyColumn) =>
+  (value: unknown): SQL =>
+    decodes(column)
+      ? sql`cast(cast(${encodedBy(column)(value)} as ${sql.raw(column.getSQLType())}) as text)`
+      : sql`cast(${encodedBy(column)(value)} as text)`
+
+/**
+ * A column's values letter for letter, as the client and memory tell ids apart, and an id made
+ * comparable to them; none where the column's own `=` does so. `read` is what is read of the column.
+ */
+export const byLetter = (column: AnyColumn, read: AnyColumn | SQL = column) =>
+  columnKind(column) === 'Spelled'
+    ? Option.some({ key: sql`cast(${read} as text) collate "C"`, value: textOf(column) })
+    : collatedColumn(column, Collation.binary, read)
 
 /**
  * The column under the term's collation, and a cursor value made comparable to
@@ -95,9 +122,7 @@ const nullsLast = (term: OrderTerm): boolean =>
  * (no collation, or `binary` on a Postgres column that keeps every two texts
  * apart, a `uuid` say, which takes no collation and orders by bytes already).
  * Folding ASCII on Postgres lowers both sides; every other collation is said on
- * the column alone, which SQL applies to the comparison. A value beside a type
- * this package does not know is read through the type first, which may write it
- * another way (`money` writes "5" as "$5.00").
+ * the column alone, which SQL applies to the comparison.
  */
 export const collatedColumn = (
   column: AnyColumn,
@@ -108,13 +133,9 @@ export const collatedColumn = (
   if (collation === undefined) return Option.none()
   const postgres = isPostgresColumn(column)
   const kind = columnKind(column)
-  const collates = !postgres || (kind !== 'Value' && kind !== 'Json')
+  const collates = !postgres || (kind !== 'Value' && kind !== 'Spelled' && kind !== 'Json')
   const text = kind === 'Enum' || kind === 'Unknown' ? sql`cast(${read} as text)` : sql`${read}`
-  const encoded = (value: unknown) => (isSQLWrapper(value) ? value : sql.param(value, column))
-  const plain = (value: unknown) =>
-    kind === 'Unknown'
-      ? sql`cast(cast(${encoded(value)} as ${sql.raw(column.getSQLType())}) as text)`
-      : encoded(value)
+  const plain = kind === 'Unknown' ? textOf(column) : encodedBy(column)
   return Match.value(collation).pipe(
     Match.tagsExhaustive({
       Binary: () =>

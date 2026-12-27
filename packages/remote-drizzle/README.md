@@ -1047,6 +1047,13 @@ query(PostsSearch, {
   another `customType`) is told apart by its text, `cast(id as text) collate "C"`,
   as `collate "C"` alone changes nothing for `citext`. The column's index still
   serves it. A body's order or rule that reads a `citext` column is refused.
+- An id is the text you are sent, on a page, in memory and in a write alike. So where
+  Postgres finds two texts equal, they are two ids: `1` and `1.0` of a `numeric`, a day
+  and 24 hours of an `interval`, and `5` is no id of a `money` row that holds `$5.00`.
+  Read as a number (`mode: 'number'`, or a `customType` with a `fromDriver`), a
+  `numeric` `1` and `1.0` are one id, as you are sent `1` for both. A primary key on such
+  a column keeps the two from standing in one table, but not a link from holding the
+  other text: such a link points at no row.
 - A body term's collation is compiled with it, in the `ORDER BY` and the
   keyset alike: `binary` as `COLLATE BINARY` (SQLite) or `COLLATE "C"`
   (Postgres; a `uuid` or a number takes none and keeps its own order),

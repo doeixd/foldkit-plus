@@ -99,7 +99,7 @@ export default [
   edit(
     'a bigint column takes any spelling of a link’s id',
     '../src/pointsAt.ts',
-    "!size.startsWith('int') || ",
+    '!/^int\\d/.test(size) || ',
     'true || ',
     stored,
   ),

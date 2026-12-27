@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: "kind !== 'Value' && kind !== 'Json'",
-        replace: "kind !== 'Value' && kind !== 'Json' && kind !== 'Enum'",
+        find: "kind !== 'Value' && kind !== 'Spelled' && kind !== 'Json'",
+        replace: "kind !== 'Value' && kind !== 'Spelled' && kind !== 'Json' && kind !== 'Enum'",
       },
     ],
     tests,

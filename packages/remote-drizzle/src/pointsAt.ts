@@ -6,13 +6,10 @@
  */
 import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Option } from 'effect'
-import { Collation } from 'foldkit-entity'
 import { among } from './among.js'
-import { collatedColumn } from './cursor.js'
+import { byLetter } from './cursor.js'
 import { isPostgresColumn } from './dialect.js'
 import { canonicalUuid } from './termRead.js'
-
-const byLetter = (column: AnyColumn, read?: SQL) => collatedColumn(column, Collation.binary, read)
 
 /** What `column` holds, compared and grouped by code point: itself where it has no collation. */
 export const letters = (column: AnyColumn): SQL =>
@@ -69,7 +66,7 @@ export const exactId = (column: AnyColumn, id: string): boolean => {
   if (column.columnType === 'PgUUID') return canonicalUuid.test(id)
   const [kind = '', size = ''] = String(column.dataType).split(' ')
   if (kind === 'number') return Number.isFinite(Number(id)) && String(Number(id)) === id
-  return !size.startsWith('int') || /^(?:0|-?[1-9]\d*)$/.test(id)
+  return !/^int\d/.test(size) || /^(?:0|-?[1-9]\d*)$/.test(id)
 }
 
 /**

@@ -19,6 +19,8 @@ import {
   bigint as pgBigint,
   customType,
   inet,
+  interval as pgInterval,
+  numeric as pgNumeric,
   integer as pgInteger,
   pgTable,
   primaryKey as pgPrimaryKey,
@@ -659,6 +661,22 @@ describe('a row asked for by another spelling of its id is not there', () => {
     ],
     ['another case in citext', 'citext', citext('id').primaryKey(), 'a', 'A'],
     ['a uuid in capitals', 'uuid', pgUuid('id').primaryKey(), uuid, uuid.toUpperCase()],
+    ['another scale', 'numeric', pgNumeric('id').primaryKey(), '1', '1.0'],
+    [
+      'no scale',
+      'numeric(6, 2)',
+      pgNumeric('id', { precision: 6, scale: 2 }).primaryKey(),
+      '1.00',
+      '1',
+    ],
+    ['a day in hours', 'interval', pgInterval('id').primaryKey(), '1 day', '24:00:00'],
+    [
+      'an amount without its sign',
+      'money',
+      customType<{ data: string }>({ dataType: () => 'money' })('id').primaryKey(),
+      '$5.00',
+      '5',
+    ],
     ['another number', 'bigint', pgBigint('id', { mode: 'string' }).primaryKey(), '5', '05'],
   ] as const)('on Postgres: %s', async (_, type, id, held, as) => {
     await spelled(
@@ -739,6 +757,97 @@ describe('a row whose id its column writes another way is found by the id it is 
         .from(table)
         .where(amongRows(table.id, [sent])),
     ).toEqual([{ id: sent }])
+  })
+})
+
+describe('numbers and spans of one value, written two ways', () => {
+  const Parent = Entity.define('Parent', only)
+  const Child = Entity.define('Child', only)
+  const Family = Entity.relate(
+    { Parent, Child },
+    {
+      Parent: { children: Relation.many(Child) },
+      Child: { parent: Relation.one(Parent, { onDelete: 'cascade' }) },
+    },
+  )
+  const Solo = Entity.define('Solo', only)
+  const Solos = Query.make('Solos', { Input: {}, Result: Query.connection(Solo) })
+  const amount = customType<{ data: number; driverData: string }>({
+    dataType: () => 'numeric',
+    fromDriver: Number,
+  })
+  const family = (column: (name: string) => ReturnType<typeof pgNumeric>) => {
+    const parents = pgTable('parents', { id: column('id').primaryKey() })
+    const children = pgTable('children', {
+      id: column('id').primaryKey(),
+      of: column('of').notNull(),
+    })
+    return bind(Family, {
+      Parent: { table: parents, relations: { children: { foreignKey: children.of } } },
+      Child: { table: children, relations: { parent: { field: children.of } } },
+    })
+  }
+  const spans = pgTable('children', { id: pgInterval('id').primaryKey() })
+  const cursorOf = (at: { readonly _tag: string; readonly cursor?: string }) =>
+    Option.getOrThrow(Option.fromUndefinedOr(at.cursor))
+  const make = (type: string, one: string, other: string) =>
+    client.exec(`
+      drop table if exists parents, children;
+      create table parents (id ${type} not null);
+      create table children (id ${type} not null, "of" ${type});
+      insert into parents values ('${one}'), ('${other}');
+      insert into children values ('${one}', '${one}'), ('${other}', '${other}');`)
+
+  it('are two ids, each with its own children, and one goes without the other', async () => {
+    await make('numeric', '1', '1.0')
+    const Db = family(name => pgNumeric(name))
+    const layer = databaseLayer(drizzlePg({ client }))
+    const records = await Effect.runPromise(
+      source<string>(Db.Parent)
+        .read({ ids: ['1', '1.0'], fields: ['children'], principal: 'u' })
+        .pipe(Effect.provide(layer)),
+    )
+    expect(Object.fromEntries(records.map(({ id, values }) => [id, values]))).toMatchObject({
+      '1': { children: ['Child:1'] },
+      '1.0': { children: ['Child:1.0'] },
+    })
+    await Effect.runPromise(
+      writer(Db.Parent)
+        .delete({ id: '1', expect: Option.none(), when: Option.none(), principal: undefined })
+        .pipe(Effect.provide(layer)),
+    )
+    expect((await client.query('select id::text, "of"::text from children')).rows).toEqual([
+      { id: '1.0', of: '1.0' },
+    ])
+  })
+  it.each([
+    ['numeric', '1', '1.0', pgTable('children', { id: pgNumeric('id').primaryKey() })],
+    ['interval', '1 day', '24:00:00', spans],
+  ] as const)('are each in one page, as %s', async (type, one, other, table) => {
+    await make(type, one, other)
+    const Db = bind({ Solo }, { Solo: { table } })
+    const list = query(Solos, { entity: Db.Solo, orderBy: () => [] })
+    const page = (window: { first: number; after?: string } | { last: number; before?: string }) =>
+      Effect.runPromise(
+        list
+          .run({ input: {}, window, principal: null })
+          .pipe(Effect.provide(databaseLayer(drizzlePg({ client })))),
+      )
+    const first = await page({ first: 1 })
+    const second = await page({ first: 1, after: cursorOf(first.end) })
+    const ids = [...first.edges, ...second.edges].map(edge => edge.id)
+    expect([...ids].sort()).toEqual([one, other])
+    const last = await page({ last: 1 })
+    const before = await page({ last: 1, before: cursorOf(last.start) })
+    expect([...before.edges, ...last.edges].map(edge => edge.id)).toEqual(ids)
+  })
+  it('are one id where the column is read as a number', async () => {
+    await make('numeric', '1.0', '2')
+    const at = pgTable('children', { id: amount('id').primaryKey() })
+    const db = drizzlePg({ client })
+    expect(await db.select().from(at).where(pointsAt(at.id, '1'))).toEqual([{ id: 1 }])
+    const read = pgTable('children', { id: pgNumeric('id', { mode: 'number' }).primaryKey() })
+    expect(await db.select().from(read).where(pointsAt(read.id, '1'))).toEqual([{ id: 1 }])
   })
 })
 
