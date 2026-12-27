@@ -1219,9 +1219,11 @@ cannot say for itself:
   boolean is cast (`cast($1 as integer)` while the value fits one, so a function
   taking one resolves, and `bigint` past 32 bits, which `Schema.Int` admits;
   `double precision`; `boolean`): Postgres reads an
-  untyped parameter as text, and refuses `$1 + $2`. SQLite takes no cast, since
-  its `cast(? as integer)` would drop a fraction silently, and binds a boolean
-  as 1 or 0, as it stores one.
+  untyped parameter as text, and refuses `$1 + $2`. On SQLite an integer is cast
+  where the operator takes integers alone (`cast(? as integer)`), since a driver
+  binds every number as a real one: `7 / 2` is then 3, as it is of two integer
+  columns and on Postgres. A number that may hold a fraction is not cast there,
+  and a boolean is bound as 1 or 0, as SQLite stores one.
 - A call whose result is text, compared with a value, is compared under the
   call's collation.
 - Text holding NUL given to an operator is refused, as SQL text cannot hold it

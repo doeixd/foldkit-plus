@@ -146,7 +146,7 @@ const amongSql = (piece: Extract<SqlPiece, { readonly _tag: 'Among' }>, frame: F
 const castFor = (schema: Schema.Top, value: unknown): Option.Option<SQL> => {
   const present = SchemaShape.present(Schema.toEncoded(schema).ast)
   if (present.length > 0 && present.every(isNumeric)) {
-    if (!present.every(holdsIntegers)) return Option.some(sql.raw('double precision'))
+    if (!takesIntegers(schema)) return Option.some(sql.raw('double precision'))
     const fits = typeof value !== 'number' || (value >= -(2 ** 31) && value < 2 ** 31)
     return Option.some(fits ? sql.raw('integer') : sql.raw('bigint'))
   }
@@ -163,9 +163,21 @@ const isNumeric = (ast: SchemaAST.AST): boolean =>
 const holdsIntegers = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isLiteral(ast) ? Number.isInteger(ast.literal) : SchemaShape.holdsIntegers(ast)
 
-/** A value an operator takes, as a parameter: cast by the input it fills on Postgres, as it binds on SQLite. */
+/** Whether an operator's input admits integers alone. */
+const takesIntegers = (schema: Schema.Top): boolean => {
+  const present = SchemaShape.present(Schema.toEncoded(schema).ast)
+  return present.length > 0 && present.every(holdsIntegers)
+}
+
+/**
+ * A value an operator takes, as a parameter: cast by the input it fills. SQLite's
+ * drivers bind every number as REAL, so an integer is cast to one there too, where
+ * the input takes nothing else: `7 / 2` is 3 of two integer columns, and of two values.
+ */
 const parameterSql = (value: unknown, schema: Schema.Top | undefined, frame: Frame): SQL => {
-  if (dialectOf(frame.target) === 'sqlite' || schema === undefined) return valueSql(value, frame)
+  if (schema === undefined) return valueSql(value, frame)
+  if (dialectOf(frame.target) === 'sqlite')
+    return valueSql(value, frame, takesIntegers(schema) ? 'operand' : undefined)
   return Option.match(castFor(schema, value), {
     onNone: () => sql`${value}`,
     onSome: type => sql`cast(${value} as ${type})`,

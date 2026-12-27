@@ -3,22 +3,23 @@
  * Postgres (metakit #709, items 8 and 12): SQLite's drivers bind every number as
  * REAL, so a literal divisor near 2^53 made `Num.div` fractional and a literal
  * factor made `Decimal.mul` answer 1e-16. This package renders metakit's Value
- * pieces itself, so it writes the cast the piece asks for.
+ * pieces itself, so it writes the cast the piece asks for. metakit's own division casts its
+ * operands besides; the SQL of an application's operator has the literal as it is given.
  * `pnpm mutate packages/remote-drizzle/test/literal-cast-709.mutations.ts`.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import type { SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
 import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Schema } from 'effect'
-import { Entity, Expr } from 'foldkit-entity'
+import { Entity, Expr, Operators } from 'foldkit-entity'
 import { Num, Ord } from '@doeixd/metakit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { compilePredicates, entity } from '../src/index.js'
+import { compilePredicates, DrizzleOperators, entity } from '../src/index.js'
 
 postgres()
 
@@ -43,7 +44,36 @@ const kept = (all: ReadonlyArray<{ id: string; n: number }>, keep: (n: number) =
 
 const n = Expr.field(Cell.fields.n)
 
+/** Whole parts, by the database's own division: whole for two integers, and not for a REAL. */
+const quotient = Expr.operator('test.quotient', {
+  input: [Schema.Int, Schema.Int],
+  output: Schema.Int,
+})
+/** Half of a number that may hold a fraction, which an integer's cast would drop. */
+const half = Expr.operator('test.half', { input: [Schema.Finite], output: Schema.Finite })
+const sqlOperators = DrizzleOperators.make(
+  DrizzleOperators.implement(half, ({ args: [value] }) => sql`(${value} / 2)`),
+  DrizzleOperators.implement(quotient, ({ args: [left, right] }) => sql`(${left} / ${right})`),
+)
+const operators = {
+  sql: sqlOperators,
+  memory: Operators.memory(
+    Operators.implement(quotient, (left, right) => Math.trunc(left / right)),
+    Operators.implement(half, value => value / 2),
+  ),
+}
+
 const cases = [
+  [
+    'an application’s operator given a literal',
+    Ord.gt(quotient(n, 2), 3),
+    (value: number) => Math.trunc(value / 2) > 3,
+  ],
+  [
+    'an application’s operator given a whole number where it takes a fraction',
+    Ord.lt(n, half(15)),
+    (value: number) => value < 7.5,
+  ],
   [
     'a floor division by a literal near 2^53 (#709 item 8)',
     Ord.gt(Num.div(n, MAX, { rounding: 'floor' }), 0),
@@ -82,7 +112,7 @@ describe.each(cases)('%s', (_, predicate, keep) => {
   it('keeps the rows the reference keeps, on SQLite', async () => {
     const where: SQL = compilePredicates(
       [predicate],
-      entity('Cell', liteTable),
+      { ...entity('Cell', liteTable), operators },
       {},
       'Probe',
       Cell,
@@ -97,7 +127,7 @@ describe.each(cases)('%s', (_, predicate, keep) => {
   it('keeps the rows the reference keeps, on Postgres', async () => {
     const where: SQL = compilePredicates(
       [predicate],
-      entity('Cell', pgCells),
+      { ...entity('Cell', pgCells), operators },
       {},
       'Probe',
       Cell,

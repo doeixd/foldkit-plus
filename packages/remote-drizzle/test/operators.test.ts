@@ -116,10 +116,10 @@ describe('A primitive operator in SQL', () => {
     expect(renderedPg(onPg!).sql).toBe(
       `"items"."rank" = ${pgFinite('(cast($1 as integer) + cast($2 as integer))')}`,
     )
-    // SQLite takes no cast: its `cast(? as integer)` would truncate a fraction silently.
+    // A driver of SQLite binds a number as REAL, and `Schema.Int` admits no fraction to drop.
     const [onLite] = compilePredicates(ranked.where, onSqlite, { a: 1, b: 2 }, 'Ranked')
     expect(renderedSqlite(onLite!).sql).toBe(
-      '"items"."rank" = NULLIF(NULLIF((? + ?), 9e999), -9e999)',
+      '"items"."rank" = NULLIF(NULLIF((cast(? as integer) + cast(? as integer)), 9e999), -9e999)',
     )
   })
 

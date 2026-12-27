@@ -46,22 +46,11 @@ export default [
     tests,
   },
   {
-    name: 'SQLite casts its parameters too',
-    edits: [
-      {
-        file: render,
-        find: "if (dialectOf(frame.target) === 'sqlite' || schema === undefined)",
-        replace: 'if (schema === undefined)',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'every number is cast as a real number',
     edits: [
       {
         file: render,
-        find: "if (!present.every(holdsIntegers)) return Option.some(sql.raw('double precision'))",
+        find: "if (!takesIntegers(schema)) return Option.some(sql.raw('double precision'))",
         replace: "return Option.some(sql.raw('double precision'))",
       },
     ],

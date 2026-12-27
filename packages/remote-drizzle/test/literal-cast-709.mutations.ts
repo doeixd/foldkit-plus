@@ -22,6 +22,20 @@ export default [
     tests,
   },
   {
+    name: 'an operator’s integer is bound as REAL on SQLite',
+    edits: [
+      { file: render, find: "takesIntegers(schema) ? 'operand' : undefined", replace: 'undefined' },
+    ],
+    tests,
+  },
+  {
+    name: 'an operator’s number that may hold a fraction is cast to an integer on SQLite',
+    edits: [
+      { file: render, find: "takesIntegers(schema) ? 'operand' : undefined", replace: "'operand'" },
+    ],
+    tests,
+  },
+  {
     name: 'a literal past int4 is typed by its column on Postgres',
     edits: [
       {
