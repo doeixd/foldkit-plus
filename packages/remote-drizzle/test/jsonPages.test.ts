@@ -18,6 +18,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { databaseLayer, entity, query } from '../src/index.js'
 import { postgres } from '../src/pg.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -42,9 +43,8 @@ const stored = {
 const nothing = ['a', 'b', 'd', 'f']
 const quoted = (value: string | null) => (value === null ? 'null' : `'${value}'`)
 
-const client = new PGlite()
+const client = startPglite(PGlite)
 const lone = new DatabaseSync(':memory:')
-beforeAll(() => client.waitReady, 60_000)
 afterAll(async () => {
   await client.close()
   lone.close()

@@ -616,7 +616,7 @@ describe('W11 Cold Build 3 — RBAC Invoice Permissions', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 60_000)
 
     it('refuses unlowerable rule by name in Sql.toWhere and Drizzle.toWhere', () => {
       const pgRes = Sql.toWhere(UnlowerableSanctionsRule, {

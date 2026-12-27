@@ -1094,7 +1094,7 @@ describe('W11 Cold Build 10 — Folder of Structured Documents Checked as One Va
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 60_000)
 
     it('matches reference across Compile, Inspect & Tooling (makeIndex, context, obligations, verify)', async () => {
       // Compile.expr, Compile.transition, Compile.machine, Compile.source

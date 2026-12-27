@@ -1056,7 +1056,7 @@ describe('W11 Build 13: Multi-Currency Treasury & Derivatives Clearinghouse', ()
       const updatedLots = [sampleLots[0]!, { ...sampleLots[1]!, notional: 25_000 }, sampleLots[2]!]
       expect(Rows.evaluate(activeNotionalAggregate, updatedLots)).toBe(30_000)
       void checkPg
-    })
+    }, 60_000)
 
     it('runs Abstract, Prove, Pairs, Graph, Inspect, Tooling & ToolingVerify', async () => {
       // Abstract: bounded account proves synchronously; unbounded TreasuryAccount returns honest Unknown

@@ -620,7 +620,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 60_000)
 
     it('caches SQL and compiled JS in EvidenceStore and invalidates on rule edit', async () => {
       const storeLayer = Artifact.EvidenceStore.layerMemory

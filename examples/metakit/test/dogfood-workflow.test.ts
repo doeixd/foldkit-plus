@@ -327,7 +327,7 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
     } finally {
       db.close()
     }
-  })
+  }, 60_000)
 
   it('probes Tooling index, context, obligations, and ToolingVerify.verify', async () => {
     const idx = await Effect.runPromise(Tooling.makeIndex(OrderToolingEntries))

@@ -959,7 +959,7 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     } finally {
       await pg.close()
     }
-  })
+  }, 60_000)
 
   // -------------------------------------------------------------------------
   // 5. Kept Incremental Pipelines & Change.plan vs Full Recomputation

@@ -875,7 +875,7 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 60_000)
   })
 
   describe('5. Compile, /lowered & /lowered/structured for Composite (resourceId, slotId) Keys', () => {

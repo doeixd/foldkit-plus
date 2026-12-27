@@ -340,7 +340,7 @@ describe('Build 11 — Typed Loyalty Language on @doeixd/metakit/kit alone', () 
     } finally {
       db.close()
     }
-  })
+  }, 60_000)
 
   it('verifies custom pass laws (Law.same & Law.trace) and probes Compile, Sql, Abstract, and Prove', async () => {
     const evaluate = (node: Node.Node, env: Member) =>

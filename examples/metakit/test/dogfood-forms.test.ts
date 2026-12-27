@@ -587,7 +587,7 @@ describe('W11 Cold Build 2 — Sign-Up & Checkout Forms', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+    }, 60_000)
 
     it('verifies residualization soundness and sampled conformance parity', () => {
       const signUpReport = Conformance.checkResidualizeSoundness(

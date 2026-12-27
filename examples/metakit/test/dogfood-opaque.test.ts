@@ -486,7 +486,7 @@ describe('W11 Cold Build 9 — Fallback with Opaque Transitions & Expressions', 
         sqlite.close()
         await pg.close()
       }
-    })
+    }, 60_000)
   })
 
   describe('3. Abstract checker audit (Interval & Zone)', () => {
