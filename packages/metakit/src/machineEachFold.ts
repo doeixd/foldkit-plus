@@ -15,7 +15,7 @@
  * a decoded name would read as the kernel fold.
  */
 import { freeze, map } from './platform.js'
-import { runRowField } from './runRowField.js'
+import { runRowField } from './readRowField.js'
 import { fieldTakes } from './listEdit.js'
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'

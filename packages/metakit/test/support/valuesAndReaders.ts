@@ -141,7 +141,6 @@ export const roles = {
   'compileOptionFields.ts': 'reader',
   'compileRowField.ts': 'reader',
   'readRowField.ts': 'value',
-  'runRowField.ts': 'value',
   'ifArm.ts': 'shared',
   'compileRows.ts': 'reader',
   'compileScope.ts': 'reader',
@@ -577,6 +576,7 @@ export const roles = {
   'ops/reduceProperties.ts': 'reader',
   'ops/residualize.ts': 'reader',
   'ops/rewritePolicy.ts': 'reader',
+  'ops/rowResult.ts': 'value',
   // As `ops/partialRows.ts`.
   'ops/rows.ts': 'value',
   'ops/valueKey.ts': 'value',

@@ -6,7 +6,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'project an untouched value in the synthesized patch',
-    'runRowField',
+    'readRowField',
     'Option.getOrNull(readAt(path.segments, element))',
     'run(path, env)',
   ),

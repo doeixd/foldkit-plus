@@ -16,7 +16,7 @@ import { type CallFrame } from '../foreignFrame.js'
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
-import { at, kernelFold } from '../foldMade.js'
+import { kernelFold } from '../foldMade.js'
 import { putField } from '../putField.js'
 import {
   foldList,
@@ -45,6 +45,7 @@ import {
   ambiguous,
   type Answers,
   answersBy,
+  at,
   canonicalDistinctKey,
   type Combine,
   Elements,

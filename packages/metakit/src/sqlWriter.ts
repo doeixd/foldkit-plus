@@ -10,13 +10,14 @@
  * wrong, and nothing here can tell.
  */
 import { Option, Result, type Schema } from 'effect'
+// Loading columns before the front keeps the published writer within its Brotli budget.
+import { columnRead, type SqlColumnType, type SqlElementType } from './sqlColumns.js'
 import type * as Expr from './expr.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import type * as Path from './path.js'
-import { columnRead, type SqlColumnType, type SqlElementType } from './sqlColumns.js'
 import { pipelinesOf, type SharedOptions, type SqlForm } from './sqlPipeline.js'
 import { unsupported, unsupportedError, type SqlDialect } from './sqlPieces.js'
 import { rowsOfSchema } from './sqlPresence.js'

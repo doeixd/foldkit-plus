@@ -31,7 +31,7 @@ import {
 import { type Copying, isStop, reading } from '../copyWalk.js'
 import { append, map } from '../platform.js'
 import { listCall } from '../listEdit.js'
-import { at } from '../foldMade.js'
+import { at } from './rows.js'
 import { isList, readFields } from '../loweredTable.js'
 import type { Position } from '../readWhole.js'
 import { type AsGuides, enteredAs } from './enteredAs.js'

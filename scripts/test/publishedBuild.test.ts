@@ -620,7 +620,7 @@ test.each([
     // which are a module of their own since a value no longer carries its runner (W12 item 41 b).
     // The row evaluator reads each patch through the same field plan as a child transition.
     const aggregateReaders =
-      /\/metakit\/(src|dist)\/(aggregatesRun|machineEachRow|readRowField|runRowField)\.(js|ts)$/
+      /\/metakit\/(src|dist)\/(aggregatesRun|machineEachRow|readRowField)\.(js|ts)$/
     const forbidden = (module: PageModule) =>
       (metakitKeptOffAPage(module, file === 'maintained/index') &&
         !(file !== 'index' && aggregateReaders.test(module.id))) ||

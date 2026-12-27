@@ -709,6 +709,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The refusal location helper moved from ops/rows to foldMade so eval can name a fold without loading it. Every caller still reports rows. followed by the same fold id.',
       },
+      {
+        version: '60',
+        hash: '3cbc094184a1387edd364a72fb1ed78b4fa6980ec51bcd15c6f09af9cd885ff7',
+        unchanged:
+          'Elements and the refusal location moved intact to ops/rowResult. The row field evaluator now lives beside its traversal. Both moves preserve calls and results.',
+      },
     ],
   },
   {

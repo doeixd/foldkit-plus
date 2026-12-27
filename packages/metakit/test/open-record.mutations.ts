@@ -3,7 +3,7 @@ export default [
   {
     name: 'reconstruct a record from its explicit fields alone',
     edits: [
-      { file: '../src/runRowField.ts', find: 'isRecord(held) ? { ...held } : {}', replace: '{}' },
+      { file: '../src/readRowField.ts', find: 'isRecord(held) ? { ...held } : {}', replace: '{}' },
     ],
     tests,
   },

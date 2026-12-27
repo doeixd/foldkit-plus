@@ -5,24 +5,18 @@
  * call, so the two cannot part.
  */
 import type { CallFrame } from '../foreignFrame.js'
-import { runRowField } from '../runRowField.js'
+import { runRowField } from '../readRowField.js'
 import { isPart } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
-import { Data, Option } from 'effect'
+import { Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { isRecord, openedInTerm, rowsOf } from '../pathStore.js'
-import { at, misplacedRows, readRelated } from '../foldMade.js'
+import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
+import { Elements, at } from './rowResult.js'
 
-/** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
-export type Elements = Data.TaggedEnum<{
-  Held: { readonly elements: ReadonlyArray<unknown>; readonly whole: boolean }
-  Value: { readonly value: unknown }
-  Absent: {}
-}>
-
-export const Elements = /* @__PURE__ */ Data.taggedEnum<Elements>()
+export { Elements, at }
 
 /** `the`'s refusal where more than one element passes. */
 export const ambiguous = (rows: Node.Rows): Node.Refusal =>
