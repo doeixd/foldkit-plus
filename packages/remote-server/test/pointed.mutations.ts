@@ -11,9 +11,7 @@ const tests = [
 export default [
   {
     name: 'every row a link reaches is named',
-    edits: [
-      { file, find: 'return changes ? [relation.key] : []', replace: 'return [relation.key]' },
-    ],
+    edits: [{ file, find: '(derived.length === 0 ? [] : [key])', replace: '[key]' }],
     tests,
   },
   {

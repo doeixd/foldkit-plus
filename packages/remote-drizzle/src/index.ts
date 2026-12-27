@@ -1540,6 +1540,12 @@ const failsAs = (mark: string) => sql`json_extract('{}', ${sql.raw(`'${mark}'`)}
  */
 const MISSED = 'foldkit_remote_delete_missed'
 const undone = failsAs(MISSED)
+/** A delete that took no row along and cleared no link. */
+const goneAlone = DeleteOutcome.Deleted({
+  cascaded: [],
+  cleared: [],
+  unseen: { cascaded: [], cleared: [] },
+})
 /** As `MISSED`, of an update that left a row not holding what it must after. */
 const UNHELD = 'foldkit_remote_update_unheld'
 const undoneAfter = failsAs(UNHELD)
@@ -2349,11 +2355,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     unlinking: ReadonlyArray<Unlinking>,
     principal: P,
   ): Effect.Effect<
-    {
-      readonly deleted: boolean
-      readonly cascaded: ReadonlyArray<CascadedRow>
-      readonly cleared: ReadonlyArray<EntityRef>
-    },
+    Option.Option<DeleteOutcome>,
     RemoteServerError | RemoteForbidden,
     DrizzleDatabase
   > =>
@@ -2655,7 +2657,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   }),
               failed,
             )
-      if (results === undefined) return { deleted: false, cascaded: [], cleared: [] }
+      if (results === undefined) return Option.none()
       if ('refusal' in results) return yield* results.refusal
       // Held by each statement of D1's batch, which is committed by now: no refusal, a fault of ours.
       if (!landed(results))
@@ -2663,34 +2665,44 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           message: `a delete of ${binding.name} reported other rows than it was to change`,
         })
       const { taken, shown, cleared: reported } = written(results)
-      const cascaded = seen.flatMap(({ step }, at) =>
-        (taken[at] ?? [])
-          .filter(row => Number(row['seen']) === 1)
-          .map((row): CascadedRow => ({
-            entity: step.binding.name,
-            id: String(row['id']),
-            links: Object.fromEntries(
-              links(step).map(([key, relation]) => [
-                key,
-                Option.map(Option.fromNullishOr(row[key]), target => ({
-                  entity: relation.entity.name,
-                  id: String(target),
-                })),
-              ]),
-            ),
-          })),
-      )
-      // What was cleared, as far as the principal saw it before.
-      const cleared = clearing.flatMap(({ edge }, at): ReadonlyArray<EntityRef> => {
-        const visible = new Set(
-          (shown[at] ?? []).filter(row => Number(row['seen']) === 1).map(row => String(row['id'])),
+      const cascadedOf = (visible: boolean) =>
+        seen.flatMap(({ step }, at) =>
+          (taken[at] ?? [])
+            .filter(row => (Number(row['seen']) === 1) === visible)
+            .map((row): CascadedRow => ({
+              entity: step.binding.name,
+              id: String(row['id']),
+              links: Object.fromEntries(
+                links(step).map(([key, relation]) => [
+                  key,
+                  Option.map(Option.fromNullishOr(row[key]), target => ({
+                    entity: relation.entity.name,
+                    id: String(target),
+                  })),
+                ]),
+              ),
+            })),
         )
-        return (reported[at] ?? [])
-          .map(row => String(row['id']))
-          .filter(cleared => visible.has(cleared))
-          .map(cleared => ({ entity: edge.entity, id: cleared }))
-      })
-      return { deleted: true, cascaded, cleared }
+      // What was cleared, by whether the principal saw it before.
+      const clearedOf = (visible: boolean) =>
+        clearing.flatMap(({ edge }, at): ReadonlyArray<EntityRef> => {
+          const known = new Set(
+            (shown[at] ?? [])
+              .filter(row => Number(row['seen']) === 1)
+              .map(row => String(row['id'])),
+          )
+          return (reported[at] ?? [])
+            .map(row => String(row['id']))
+            .filter(cleared => known.has(cleared) === visible)
+            .map(cleared => ({ entity: edge.entity, id: cleared }))
+        })
+      return Option.some(
+        DeleteOutcome.Deleted({
+          cascaded: cascadedOf(true),
+          cleared: clearedOf(true),
+          unseen: { cascaded: cascadedOf(false), cleared: clearedOf(false) },
+        }),
+      )
     })
 
   /** The first of the invariants broken, as the refusal a writer answers it with. */
@@ -4181,7 +4193,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   if (rows.length > 0 && parentLock.onWrite !== undefined) {
                     await parentLock.onWrite({ parentIds: lockedIds, tx })
                   }
-                  return { deleted: rows.length > 0, cascaded: [], cleared: [] }
+                  return rows.length > 0 ? Option.some(goneAlone) : Option.none()
                 })
               : yield* Effect.gen(function* () {
                   const writes = yield* drizzleWrites
@@ -4193,11 +4205,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                         .returning({ id: idColumn(binding) }),
                     'Database write failed',
                   )
-                  return { deleted: rows.length > 0, cascaded: [], cleared: [] }
+                  return rows.length > 0 ? Option.some(goneAlone) : Option.none()
                 })
             : yield* withCascade(plan, id, where, refusing, unlinking, principal)
-        if (removal.deleted)
-          return DeleteOutcome.Deleted({ cascaded: removal.cascaded, cleared: removal.cleared })
+        if (Option.isSome(removal)) return removal.value
         // The delete missed: gone is gone (a retry of this delete, or another's), once the
         // row is read to be;
         // still there, it moved past the revision this delete expected, or else

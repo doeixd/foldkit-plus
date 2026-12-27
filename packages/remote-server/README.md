@@ -588,8 +588,9 @@ in `deleted`, so the client takes it out of every list rather than placing
 it where the server would not list it. A writer may refuse with
 `RemoteServer.forbid`, as `foldkit-guard`'s `GuardServer.writer` does. Its
 `linked` answers a row's links as stored, whatever a reader may see of the
-rows they point at, and is asked only of a writer with no `read`, to name the
-rows its write moves. No access rule may stand on it: a rule is judged over what
+rows they point at. A [`liveHub`](#let-a-livehub-re-read-changed-fields) is told by it which
+rows a write moved, and of a writer with no `read` it also names the rows the
+answer reads back. No access rule may stand on it: a rule is judged over what
 `read` answers in `stored`. `foldkit-remote-drizzle`'s `writer` has both.
 
 ### What an answer carries
@@ -647,8 +648,9 @@ page shows of its post, the new `likeCount` included, and not its user,
 whose members no like changes. A member declared after `Entity.relate` counts:
 the Entity has one set of members, whichever descriptor declared them. A row's derived
 members change only with the rows pointing at it, so no app names them. These rows are read, never sent as patches of their own: one the
-asker may not see is not answered at all. Live subscribers hear the outcome's
-own patches, not the read, which is one asker's view.
+asker may not see is not answered at all. Live subscribers are not sent this read,
+which is one asker's view: each reads the same members again
+[for itself](#counts-and-lists-on-other-rows).
 
 ## Live data
 
@@ -737,9 +739,7 @@ reads through `readAs` and sets `reads`.
 A hub fans **what changed** out to live subscribers. Give it to the handlers,
 and every mutation's answer is published to it: each patch as a change of the
 fields it carries, each deletion as a deletion. A mutation Source names nothing
-twice. A `Derived.count` or `Derived.exists` on another row is not published: after a
-write that adds, removes or moves a counted row, call `hub.changed` with the row
-that holds the count, or its live subscribers keep the old one.
+twice.
 
 ```ts
 // Building a hub is an Effect.
@@ -795,6 +795,40 @@ const keyed = Effect.gen(function* () {
   })
 })
 ```
+
+#### Counts and lists on other rows
+
+Moving a note to another project changes two rows nobody wrote: each project's
+`noteCount`, and its list of notes. After a declared write (`RemoteServer.write`)
+the hub is told of both. For each `one` link of the row written, it takes the row
+the link pointed at before the write and the one it points at after, and re-reads
+there, for each subscriber that selected them:
+
+- each `Derived.count` and `Derived.exists` over that link;
+- each supplied member (`Derived.make`), which may read anything;
+- each list, or one row of a one-to-one, that the target's Source says it finds
+  by the link (`through`). `foldkit-remote-drizzle`'s `source` says so by itself, for a
+  list through a table between as well; a Source you write by hand says its own.
+
+The same holds of the rows a delete takes along, and of those whose link it clears. The
+links are read as stored, since a write may move a row its writer cannot see
+the link of. The writer's answer says nothing of that, and each subscriber is sent
+only what its own rules let it read.
+
+What that costs, and what it leaves out:
+
+- With a hub, an insert reads the row's links once more, an update twice, a
+  delete once. With no hub nothing is read.
+- Any update of a note re-reads its project's count and list for whoever watches
+  them, since a filter, an order or a rule may read any field of the note.
+- A subscriber may be sent a value it already has: that of a count under a rule
+  that hides the note which came. It can then tell that something it may not see
+  changed there. It is not told what.
+- The links an update moves away from are read just before it. If two writes move
+  one note at the same moment, the project it was in between them may be missed
+  until something else reads it again.
+- A handler's mutation (`RemoteServer.mutation`) names only what it answers, and a
+  rule that reads a further row is not followed: call `hub.changed` there.
 
 #### Fields every principal reads alike
 

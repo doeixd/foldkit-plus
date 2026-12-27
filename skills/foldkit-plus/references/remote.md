@@ -1311,7 +1311,7 @@ registered query already run as the subscriber with the page's window); such a S
 what a read would by reading through `RemoteServer.readAs(entitySource, context)`, and
 `RemoteServer.allowedFields(entitySource, principal, fields)` says which fields that is;
 `const hub = yield* RemoteServer.liveHub(entitySources)` then `handlers(Server, principal, { live: hub })`
-and every mutation's answered patches and deletions are then published to the hub by the handlers (a Source's `shared: ['name']`, fields every principal reads alike, lets a declared write's value of one go out with no re-read per principal); call `yield* hub.changed(Project.ref(id), ['name'])` / `yield* hub.deleted(ref)` only for writes that are not mutations (each re-reads per subscriber: a row the read no longer finds is sent as deleted, one still there as a patch) — and only from a process that can wake the subscriber's fiber (not another Worker request). Connection changes
+and every mutation's answered patches and deletions are then published to the hub by the handlers (a Source's `shared: ['name']`, fields every principal reads alike, lets a declared write's value of one go out with no re-read per principal), and after a declared write each count, exists, supplied member and list on the rows its links pointed at before and after (a hand-written Source names its lists' links in `through`); call `yield* hub.changed(Project.ref(id), ['name'])` / `yield* hub.deleted(ref)` only for writes that are not mutations, and for counts and lists on other rows after a handler's own mutation (each re-reads per subscriber: a row the read no longer finds is sent as deleted, one still there as a patch) — and only from a process that can wake the subscriber's fiber (not another Worker request). Connection changes
 from mutations via `RemoteServer.prepend/append/remove`. `handlers` options:
 `maxIdsPerEntity` (default 1000), `maxDepth` (default 8). The handler admits a live
 subscription once, before any live Source (`pollLive`, `RemoteServer.live`) or the
@@ -1372,7 +1372,7 @@ const ProjectsByOwner = Query.make('ProjectsByOwner', { Input: { ownerId: Schema
 // answers a retry of it, by operation, with its row; a delete of a row already gone succeeds;
 // a guarded write retried after it landed answers its row (a writer of your own compares what the row
 // holds by `StoredRow.same(held, given)`, never as JSON text: jsonb reorders keys; its delete answers a
-// DeleteOutcome: Deleted({ cascaded }), Absent or Moved; a writer that removes what a
+// DeleteOutcome: Deleted({ cascaded, cleared, unseen }), Absent, Moved or Referenced; `unseen` holds the rows its principal may not see; a writer that removes what a
 // delete takes with it says `cascades: true`, and holds those rows to the `cascading`
 // rules a guard hands it, refusing the whole delete). A binding with `visible` reads the answer back
 // through it (EntityWriter.read): a row the write hid from its writer answers in `deleted`.

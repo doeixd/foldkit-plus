@@ -1259,6 +1259,8 @@ export const writer = <E extends AnyEntity, User, R, RW>(
         : []),
     ],
     ...(writer.recorded === undefined ? {} : { recorded: writer.recorded }),
+    // A row's links as stored are for a live hub, whose subscribers each read under their own rules.
+    ...(writer.linked === undefined ? {} : { linked: writer.linked }),
     read: ({ id, fields, principal }) =>
       Effect.map(
         seenRow(

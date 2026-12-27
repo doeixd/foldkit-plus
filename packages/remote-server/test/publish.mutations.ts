@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: server,
-        find: 'Effect.andThen(Effect.forEach(outcome.deleted, gone => hub.deleted(gone))),',
+        find: '...[...deleted.values()].map(gone => hub.deleted(gone)),',
         replace: '',
       },
     ],
@@ -27,9 +27,9 @@ export default [
     edits: [
       {
         file: server,
-        find: 'Effect.catchCause(cause => Diagnostics.report(publishFailed(payload.mutation, cause))),',
+        find: '              Effect.catchCause(publishing, cause =>\n                Diagnostics.report(publishFailed(payload.mutation, cause)),\n              ),',
         replace:
-          'Effect.tapCause(cause => Diagnostics.report(publishFailed(payload.mutation, cause))),',
+          '              Effect.tapCause(publishing, cause =>\n                Diagnostics.report(publishFailed(payload.mutation, cause)),\n              ),',
       },
     ],
     tests,
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: server,
-        find: 'Effect.catchCause(cause => Diagnostics.report(publishFailed(payload.mutation, cause))),',
-        replace: 'Effect.catchCause(() => Effect.void),',
+        find: '              Effect.catchCause(publishing, cause =>\n                Diagnostics.report(publishFailed(payload.mutation, cause)),\n              ),',
+        replace: '              Effect.catchCause(publishing, () => Effect.void),',
       },
     ],
     tests,

@@ -360,6 +360,8 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         })),
       ),
     judges: true,
+    linked: ({ id, relations }) =>
+      Effect.succeed(Option.map(stored(id), row => picked(row, relations))),
     update: ({ entity: of, id, values, increments, assignments, links, expect, when, ensures }) =>
       Effect.gen(function* () {
         const declared = yield* writtenEntity({ entity: of, id }, entity.name)
@@ -491,7 +493,11 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           return DeleteOutcome.Moved()
         if (!(yield* holds(row, when))) return yield* unmet(id)
         store.remove(entity.name, id)
-        return DeleteOutcome.Deleted({ cascaded: [], cleared: [] })
+        return DeleteOutcome.Deleted({
+          cascaded: [],
+          cleared: [],
+          unseen: { cascaded: [], cleared: [] },
+        })
       }),
   }
 }

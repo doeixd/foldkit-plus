@@ -1400,9 +1400,10 @@ each other in a circle, or at themselves, each go once and are named once. A
 delete is answered as done only where the store reports removing the rows it read:
 if a row was linked meanwhile, or a trigger kept one, it is undone and refused. It holds on a store without foreign keys (sql.js, a
 connection without `pragma foreign_keys = on`). The writer answers what it
-removed that the principal may see (`visible`) as `DeleteOutcome.Deleted({
-cascaded })`, which `RemoteServer.write` names as deleted, re-reading what each
-pointed at; the client predicted the same over the rows it holds. Every
+removed that the principal may see (`visible`) as the `cascaded` of
+`DeleteOutcome.Deleted`, which `RemoteServer.write` names as deleted, re-reading what
+each pointed at. What it removed that they may not see is in `unseen`, which a live hub is told
+of and no answer carries. The client predicted the same over the rows it holds. Every
 Entity a cascade reaches is bound beside it (`bind`), with its relation stored
 on its own table (`{ field }`); a cascade that comes back through another
 Entity is refused where the writer is made. `bind` refuses a table whose

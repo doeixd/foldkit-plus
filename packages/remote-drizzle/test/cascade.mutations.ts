@@ -59,14 +59,14 @@ export default [
   edit(
     'every row removed is named, seen or not',
     '../src/index.ts',
-    ".filter(row => Number(row['seen']) === 1)\n          .map((row): CascadedRow",
-    '.filter(() => true)\n          .map((row): CascadedRow',
+    ".filter(row => (Number(row['seen']) === 1) === visible)",
+    '.filter(() => true)',
   ),
   edit(
     'no row removed is named',
     '../src/index.ts',
-    ".filter(row => Number(row['seen']) === 1)\n          .map((row): CascadedRow",
-    '.filter(() => false)\n          .map((row): CascadedRow',
+    ".filter(row => (Number(row['seen']) === 1) === visible)",
+    '.filter(() => false)',
   ),
   edit(
     "D1 reads a batch's column named 1 first",

@@ -25,6 +25,12 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-server`, `foldkit-remote-drizzle`, `foldkit-guard`: **a `liveHub` hears of the counts and lists a write changes on other rows (#1005).** Someone moves a note to another project, and whoever watches either project live is sent its new `Derived.count`, `Derived.exists`, supplied members and lists, each read under their own rules. Before, they kept the old ones until something else read them.
+  - It covers a declared write (`RemoteServer.write`): an insert, a delete with what it takes along or clears, and an update, on the row each link pointed at before and after. You can drop the `hub.changed` calls you made for it. A handler's own mutation still needs them.
+  - With a hub an insert and a delete run one more read, an update two. With none, nothing changes.
+  - One subscriber's failed publish no longer keeps the changes after it from being sent.
+  - **If you wrote an `EntityWriter`:** `DeleteOutcome.Deleted` now requires `unseen: { cascaded, cleared }`, the rows it removed or cleared that the principal may not see. A hub is told of them and the answer is not. Give `linked` too if your `read` applies a rule, or a link the writer may not read is moved without a word to subscribers.
+  - A Source written by hand names in `through` the links its lists are found by. Until now only `GuardServer.validate` read it.
 - `foldkit-guard`, `foldkit-remote-drizzle`, `foldkit-remote-server`: **a list, a page, a one-to-one's other side, a count and a `Derived.exists` hold only the rows whose link the reader may read (#1004).** They were held to the Read rule of each row, and not to the rule of the link the rows are found by. **This is a leak in every version before this one.** Your server had it in either of two cases.
   - You give a link a Read rule (`Note.project`) and serve a list or a count found by it (`Project.notes`, `Project.noteCount`). A reader the rule refuses could still learn which of the notes they may see belong to a project, by id, or how many. So it was too where you gave the list `Read: [Guards.anyone]`.
   - You serve a list through a table between (`Project.tags` through `Tagging`), and that table's Entity has a Read rule for its rows or its links. A reader was sent the tags joined by rows they may not see. `GuardServer.validate` did not say so for a rule of the rows.
