@@ -577,9 +577,7 @@ export default [
   },
   {
     name: 'the names a helper beside the spec holds are not read',
-    edits: [
-      { file: specFiles, find: "return [text, ...beside].join('\\n')", replace: 'return text' },
-    ],
+    edits: [{ file: specFiles, find: '[spec, ...besideOf(spec)]', replace: '[spec]' }],
     tests,
   },
   {

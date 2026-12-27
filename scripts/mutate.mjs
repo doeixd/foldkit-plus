@@ -37,7 +37,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFlags, takeArguments } from './flags.mjs'
 import { brokenBy } from './mutation-names.mjs'
-import { namesAny, textOf } from './spec-files.mjs'
+import { everySpec, namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 // One directory per run, so two runs at once do not read each other's reports.
@@ -123,24 +123,6 @@ const load = async path => {
     return { name, edits: applied, tests, survives, endless }
   })
   return { mutations: checked, problems }
-}
-
-/**
- * Every spec in the repository: those git tracks and those it has not been
- * told of yet. Tracked files alone left a spec unchecked until its first
- * commit, which is when its anchors are newest and least read.
- */
-const everySpec = () => {
-  const listed = spawnSync(
-    'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '*.mutations.ts', '*.mutations.mjs'],
-    { cwd: root, encoding: 'utf8' },
-  )
-  if (listed.status !== 0) fail(`git ls-files failed:\n${listed.stderr}`)
-  // A tracked spec deleted and not yet committed is listed still.
-  return [...new Set(listed.stdout.split('\n').filter(Boolean))].filter(path =>
-    existsSync(resolve(root, path)),
-  )
 }
 
 // A URL, so a space in the path does not split the option.
@@ -254,7 +236,7 @@ if (checkOnly && only.length > 0)
 // `--check`: every anchor and test of every spec (or of those named), and no
 // test run, so a spec whose code moved under it says so before anyone needs it.
 if (checkOnly) {
-  const specs = named.length === 0 ? everySpec() : named
+  const specs = named.length === 0 ? everySpec(root) : named
   const loaded = await Promise.all(specs.map(load))
   const problems = loaded.flatMap(spec => spec.problems)
   for (const problem of problems) console.error(`pnpm mutate: ${problem}`)

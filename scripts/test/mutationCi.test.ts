@@ -1,0 +1,212 @@
+// @vitest-environment node
+/**
+ * The mutations CI runs for a push: which specs a range reaches, how they are
+ * dealt over the shards, and from which commit the range starts.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, test } from 'vitest'
+import {
+  askedIn,
+  deal,
+  ended,
+  lastEnded,
+  planOf,
+  reached,
+  runJobs,
+  verdictOf,
+} from '../mutation-ci.mjs'
+
+const spec = (path: string, count = 1, edit = `${path}.src.ts`, test = `${path}.test.ts`) => ({
+  path,
+  helpers: [] as string[],
+  why: 'the spec changed',
+  mutations: Array.from({ length: count }, (_, at) => ({
+    name: `${path} ${at}`,
+    edits: [edit],
+    tests: [test],
+  })),
+})
+
+const dealt = (plan: ReturnType<typeof deal>) =>
+  plan.shards.flatMap(shard => shard.jobs.map(job => job.spec)).sort()
+
+describe('a range of commits', () => {
+  const root = mkdtempSync(join(tmpdir(), 'foldkit-mutation-ci-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+    }).trim()
+  const put = (path: string, text: string) => writeFileSync(join(root, path), text)
+  const commit = (message: string) => {
+    git('add', '.')
+    git('commit', '-q', '-m', message)
+    return git('rev-parse', 'HEAD')
+  }
+  const mutations = (name: string, edit: string, check: string) =>
+    put(
+      `p/test/${name}.mutations.mjs`,
+      `export default [{ name: '${name}', edits: [{ file: '../src/${edit}', find: 'a', replace: 'b' }], tests: ['p/test/${check}'] }]\n`,
+    )
+
+  test('reaches a spec by itself, by a file it edits, by a test it names, and by a message', async () => {
+    mkdirSync(join(root, 'p/src'), { recursive: true })
+    mkdirSync(join(root, 'p/test'), { recursive: true })
+    git('init', '-q')
+    for (const name of ['edited', 'kept', 'other']) put(`p/src/${name}.ts`, 'a\n')
+    for (const name of ['named', 'kept']) put(`p/test/${name}.test.ts`, 'a\n')
+    mutations('byEdit', 'edited.ts', 'kept.test.ts')
+    mutations('byTest', 'kept.ts', 'named.test.ts')
+    mutations('bySelf', 'kept.ts', 'kept.test.ts')
+    mutations('byAsking', 'kept.ts', 'kept.test.ts')
+    mutations('untouched', 'other.ts', 'kept.test.ts')
+    const base = commit('first')
+    put('p/src/edited.ts', 'aa\n')
+    put('p/test/named.test.ts', 'aa\n')
+    put('p/test/bySelf.mutations.mjs', `// changed\nexport default []\n`)
+    const head = commit(
+      'second\n\nMutate: p/test/byAsking.mutations.mjs\nMutate: $(touch pwned).mutations.ts',
+    )
+
+    const plan = await planOf({ base, head }, root)
+    expect(plan.found.map(found => [found.path.slice(7, -14), found.why])).toEqual([
+      ['byAsking', 'asked for'],
+      ['bySelf', 'the spec changed'],
+      ['byEdit', 'an edited file changed'],
+      ['byTest', 'a named test changed'],
+    ])
+    expect(plan.refused).toBe(1)
+  })
+})
+
+test('a helper beside a spec and a test folder it names reach it', () => {
+  const helped = { ...spec('a'), helpers: ['shared.ts'] }
+  const folder = spec('b', 1, 'x.ts', 'p/test/walks')
+  expect(reached([helped, folder], ['shared.ts', 'p/test/walks/one.test.ts'])).toMatchObject([
+    { path: 'a', rank: 1 },
+    { path: 'b', rank: 3 },
+  ])
+})
+
+test('a message asks only for a spec of the list', () => {
+  const list = ['p/test/a.mutations.ts']
+  const message = 'x\n\nMutate: p/test/a.mutations.ts\r\nMutate: ../etc; rm -rf /\n  Mutate: no'
+  expect(askedIn(message, list)).toEqual({ asked: list, refused: 1 })
+})
+
+describe('dealing', () => {
+  const sized = [spec('a', 30), spec('b', 20), spec('c', 10), spec('d', 5), spec('e', 1)]
+
+  test('every spec goes to one shard, the biggest first to the least loaded', () => {
+    const plan = deal(sized, { shards: 2, budget: 10_000, chunk: 10_000 })
+    expect(dealt(plan)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(plan.left).toEqual([])
+    expect(plan.shards.map(shard => shard.jobs.map(job => job.spec))).toEqual([
+      ['a', 'd'],
+      ['b', 'c', 'e'],
+    ])
+  })
+
+  test('a spec too long for one job is split, and each mutation is named once', () => {
+    const plan = deal([spec('long', 25)], { shards: 6, budget: 10_000, chunk: 132 })
+    const jobs = plan.shards.flatMap(shard => shard.jobs)
+    expect(jobs.length).toBeGreaterThan(1)
+    expect(Math.max(...jobs.map(job => job.cost))).toBeLessThanOrEqual(132)
+    expect(jobs.flatMap(job => job.only ?? []).sort()).toEqual(
+      spec('long', 25)
+        .mutations.map(mutation => mutation.name)
+        .sort(),
+    )
+  })
+
+  test('what does not fit is left out by name, and the earlier specs are kept', () => {
+    const plan = deal([spec('first', 9), spec('big', 100), spec('small', 1)], {
+      shards: 1,
+      budget: 200,
+      chunk: 10_000,
+    })
+    expect(dealt(plan)).toEqual(['first', 'small'])
+    expect(plan.left.map(job => job.spec)).toEqual(['big'])
+  })
+})
+
+describe('the start of the range', () => {
+  const step = (name: string, conclusion: string) => ({ name, conclusion })
+  const shard = (conclusion: string) => ({
+    name: 'mutations (1/2)',
+    steps: [step('Run the specs', conclusion)],
+  })
+  const nothing = (conclusion: string) => ({
+    name: 'mutation plan',
+    steps: [step('Nothing to run', conclusion)],
+  })
+
+  test.each([
+    ['green shards', [shard('success'), shard('success')], true],
+    ['a red shard', [shard('success'), shard('failure')], true],
+    ['nothing planned', [nothing('success')], true],
+    ['a cancelled shard', [shard('success'), shard('cancelled')], false],
+    ['a shard not begun', [shard('skipped')], false],
+    ['a plan with work and no shard', [nothing('skipped')], false],
+    ['no mutation job', [{ name: 'lint' }], false],
+  ])('%s: %#', (_, jobs, is) => expect(ended(jobs)).toBe(is))
+
+  test('is the newest earlier run behind the head whose mutations ended', () => {
+    const run = (id: number, head_sha: string) => ({
+      id,
+      head_sha,
+      created_at: `2026-01-0${id}T00:00:00Z`,
+    })
+    const jobs: Record<number, ReturnType<typeof shard>[]> = {
+      1: [shard('success')],
+      2: [shard('failure')],
+      3: [shard('cancelled')],
+      4: [shard('success')],
+      5: [shard('success')],
+    }
+    expect(
+      lastEnded({
+        runs: [run(1, 'a'), run(2, 'b'), run(3, 'c'), run(4, 'gone'), run(5, 'head')],
+        head: 'head',
+        runId: 6,
+        ancestor: sha => sha !== 'gone',
+        jobs: id => jobs[id] ?? [],
+      }),
+    ).toBe('b')
+  })
+})
+
+describe('running a shard', () => {
+  const job = (name: string) => ({ spec: name })
+
+  test('goes on past a failing spec and names the mutations', () => {
+    const output = 'ok   fine: killed\nFAIL weak: survived \n\n1 of 2 as expected\n'
+    const results = runJobs([job('a'), job('b')], ({ spec }) =>
+      spec === 'a' ? { status: 1, output } : { status: 0, output: '' },
+    )
+    expect(results.map(({ ok, say }) => [ok, say])).toEqual([
+      [false, 'weak: survived'],
+      [true, 'as expected'],
+    ])
+    expect(
+      verdictOf({ status: 2, output: 'pnpm mutate: the tests do not pass unmutated' }).say,
+    ).toBe('pnpm mutate: the tests do not pass unmutated')
+  })
+
+  test('names what it had no time for', () => {
+    let clock = 0
+    const results = runJobs(
+      [job('a'), job('b')],
+      () => {
+        clock += 11_000
+        return { status: 0, output: '' }
+      },
+      { deadline: 10, now: () => clock },
+    )
+    expect(results[1]).toMatchObject({ ok: false, say: 'not run: the shard was out of time' })
+  })
+})
