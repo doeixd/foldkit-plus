@@ -17,11 +17,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import * as D1Client from '@effect/sql-d1/D1Client'
+import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient'
 import { Effect, Exit, Layer, Result, Schema, Scope } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Journal } from '../src/core.js'
+import { makeJournalOn } from '../src/journal.js'
 import {
   actorId,
   cursor,
@@ -605,6 +608,70 @@ describe('a journal answers as its model does', () => {
     const counted = await walked(sqlite, 30 * TIMES)
     expect(every.filter(what => !counted.has(what))).toEqual([])
   }, 600_000)
+
+  // Seed 210790547: a retry can reuse every cache key of a rolled-back prefix.
+  it.each([0, 1])(
+    'SQLite journal %i judges a reused batch prefix from its new contents',
+    async at => {
+      const journal = sqlite.journals[at]!
+      const key = documentId(`rollback/${at}`)
+      const first = { id: 'a', replica: 'r', by: 3, text: 'discarded' }
+      const next = { id: 'b', replica: 'r', by: 0, text: 'second' }
+      // Both snapshot schedules write at sequence three.
+      await Effect.runPromise(
+        sqlite.journals[1]!.appendAll(
+          key,
+          ['x', 'y'].map(id => ({ id, replica: 'seed', by: 2, text: id })),
+          'ada',
+        ),
+      )
+      const refused = await Effect.runPromise(
+        Effect.result(journal.appendAll(key, [first, next], 'ada')),
+      )
+      expect(refused).toMatchObject({ _tag: 'Failure', failure: { _tag: 'InvalidOperationError' } })
+      await Effect.runPromise(
+        sqlite.journals[1 - at]!.append(key, { ...first, by: -2, text: 'kept' }, 'guest'),
+      )
+      expect(await Effect.runPromise(journal.load(key))).toEqual({
+        cursor: 3,
+        snapshot: { total: 2, texts: ['x', 'y', 'kept'] },
+      })
+    },
+  )
+
+  it('SQLite discards every journal’s cached state when the outer transaction rolls back', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const journal = makeJournalOn<Op, Held, string, Op, Held>(optionsWith(3))
+        const writer = yield* journal
+        const reader = yield* journal
+        const compactor = yield* journal
+        const retry = yield* journal
+        const key = documentId('savepoint')
+        yield* writer.epoch(key)
+        const first = { id: 'a', replica: 'r', by: 3, text: 'discarded' }
+        const rolledBack = yield* Effect.result(
+          sql.withTransaction(
+            Effect.gen(function* () {
+              yield* writer.append(key, first, 'ada')
+              yield* reader.load(key)
+              yield* compactor.compact(key, sequence(1))
+              return yield* Effect.fail('abort')
+            }),
+          ),
+        )
+        expect(rolledBack).toEqual(Result.fail('abort'))
+        yield* retry.append(key, { ...first, by: -2, text: 'kept' }, 'ada')
+        const expected = { cursor: 1, snapshot: { total: -2, texts: ['kept'] } }
+        // Match the snapshot cursor each journal saw before the rollback.
+        expect(yield* writer.load(key)).toEqual(expected)
+        expect(yield* reader.load(key)).toEqual(expected)
+        yield* retry.compact(key, sequence(1))
+        expect(yield* compactor.load(key)).toEqual(expected)
+      }).pipe(Effect.scoped, Effect.provide(SqliteClient.layer({ filename: ':memory:' }))),
+    )
+  })
 
   it('node:sqlite as D1', async () => {
     const counted = await walked(asD1, 30 * TIMES)

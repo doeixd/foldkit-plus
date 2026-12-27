@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../../src/journal.ts',
-        find: '      : sql.withTransaction(unit)\n  }',
-        replace: '      : unit\n  }',
+        find: 'atomically(sql, d1, run(working))',
+        replace: 'run(working)',
       },
     ],
     tests,

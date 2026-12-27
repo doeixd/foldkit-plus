@@ -1122,11 +1122,15 @@ const makeShape = <
    * reuses the same cursor and operation id.
    */
   const current = new Map<string, Current>()
-  const remember = (key: string, state: Current): void => {
-    current.delete(key)
-    current.set(key, state)
-    if (current.size > CACHED_DOCUMENTS) current.delete(current.keys().next().value!)
-  }
+  // A caller's transaction may still roll back our savepoint.
+  const remember = (key: string, state: Current) =>
+    sql.afterCommit(
+      Effect.sync(() => {
+        current.delete(key)
+        current.set(key, state)
+        if (current.size > CACHED_DOCUMENTS) current.delete(current.keys().next().value!)
+      }),
+    )
 
   /**
    * What says the state of `key`, for a caller to ask in one `together` with whatever else it
@@ -1163,7 +1167,6 @@ const makeShape = <
    * an operation the stored snapshot has not folded in.
    */
   const stateOf = (
-    key: DocumentId,
     cached: Current | undefined,
     [epochs, documents, snapshots, since]: StateRows,
   ): Effect.Effect<Current, JournalError> => {
@@ -1180,21 +1183,17 @@ const makeShape = <
     const stored = snapshots[0]
     if (stored === undefined && cached !== undefined) return Effect.succeed(cached)
     return Effect.try({
-      try: () => {
-        const found: Current = {
-          snapshot: since.reduce(
-            (state, operation) =>
-              options.reduce(state, operationCodec.decode(JSON.parse(String(operation.input)))),
-            snapshotCodec.decode(JSON.parse(String(stored!.snapshot))),
-          ),
-          cursor: toCursor(Number(document.cursor)),
-          snapshotCursor: Number(document.snapshot_cursor),
-          last: document.last === null ? null : String(document.last),
-          epoch,
-        }
-        remember(key, found)
-        return found
-      },
+      try: (): Current => ({
+        snapshot: since.reduce(
+          (state, operation) =>
+            options.reduce(state, operationCodec.decode(JSON.parse(String(operation.input)))),
+          snapshotCodec.decode(JSON.parse(String(stored!.snapshot))),
+        ),
+        cursor: toCursor(Number(document.cursor)),
+        snapshotCursor: Number(document.snapshot_cursor),
+        last: document.last === null ? null : String(document.last),
+        epoch,
+      }),
       catch: cause => journalError('Could not load the snapshot', cause),
     })
   }
@@ -1207,10 +1206,13 @@ const makeShape = <
       Effect.suspend(() => {
         const cached = current.get(key)
         return Effect.flatMap(together(sql, stateStatements(key, cached)), rows =>
-          stateOf(key, cached, rows),
+          stateOf(cached, rows),
         )
       }),
-    ).pipe(Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')))
+    ).pipe(
+      Effect.tap(state => (state.cursor > 0 ? remember(key, state) : Effect.void)),
+      Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')),
+    )
 
   const load: Shape['load'] = Effect.fn('Journal.load')(function* (key: DocumentId) {
     yield* Effect.annotateCurrentSpan({ key })
@@ -1416,7 +1418,7 @@ const makeShape = <
     key: DocumentId,
     prepared: PreparedOperation,
     principal: Principal,
-    working: Map<string, Current>,
+    working: { state?: Current },
   ) =>
     Effect.gen(function* () {
       const { operation, opId, actorId, encoded, payloadHash } = prepared
@@ -1430,7 +1432,7 @@ const makeShape = <
         catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
       })
       const replica = Result.getOrElse(named, () => null)
-      const pending = working.get(key)
+      const pending = working.state
       const cached = pending ?? current.get(key)
       // All the decision reads, as one: whatever is answered, refusals too, is the answer
       // over what the document held at one moment.
@@ -1499,7 +1501,7 @@ const makeShape = <
         )
       // A stored state that no longer loads is the server's failure, not this operation's:
       // it stays a `JournalError`, which a caller retries rather than rejecting the edit.
-      const state = pending ?? (yield* stateOf(key, cached, rows))
+      const state = pending ?? (yield* stateOf(cached, rows))
       const { snapshot, cursor, snapshotCursor } = state
       const validation = yield* Effect.try({
         try: () => options.validate?.({ key, principal, operation, snapshot, cursor }),
@@ -1608,13 +1610,13 @@ const makeShape = <
           ? sql`UPDATE documents SET cursor = ${sequence} WHERE key = ${key}`
           : sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${stored.snapshot}, ${stored.at}) ON CONFLICT(key) DO UPDATE SET cursor = excluded.cursor, snapshot = excluded.snapshot, snapshot_cursor = excluded.snapshot_cursor`,
       ])
-      working.set(key, {
+      working.state = {
         snapshot: reduced,
         cursor: toCursor(sequence),
         snapshotCursor: writes ? sequence : snapshotCursor,
         last: opId,
         epoch,
-      })
+      }
       return {
         result: {
           _tag: 'Committed' as const,
@@ -1624,45 +1626,20 @@ const makeShape = <
       }
     })
 
-  /**
-   * One prepared operation committed, with the state it committed for the
-   * cache once the commit stands. Fresh per attempt: a retried commit
-   * re-reads everything rather than reusing what a conflict invalidated.
-   */
-  const commitOnce = (
+  // A rolled-back prefix can be retried with the same epoch, cursors and last id
+  // but different contents. Only the transaction that wrote it may reuse it.
+  const committing = <A>(
     key: DocumentId,
-    prepared: PreparedOperation,
-    principal: Principal,
-  ): Effect.Effect<
-    { readonly outcome: AppendOutcome; readonly working: Map<string, Current> },
-    AppendError | SqlError
-  > =>
-    Effect.gen(function* () {
-      const working = new Map<string, Current>()
-      const outcome = yield* commitPrepared(key, prepared, principal, working)
-      return { outcome, working }
+    run: (working: { state?: Current }) => Effect.Effect<A, AppendError | SqlError>,
+  ) =>
+    Effect.suspend(() => {
+      const working: { state?: Current } = {}
+      return atomically(sql, d1, run(working)).pipe(
+        Effect.tap(() =>
+          working.state === undefined ? Effect.void : remember(key, working.state),
+        ),
+      )
     })
-
-  /** Remembers what a stood commit decided, for the cache. Runs after the commit. */
-  const settleCommit = (committed: {
-    readonly outcome: AppendOutcome
-    readonly working: Map<string, Current>
-  }): AppendOutcome => {
-    for (const [document, state] of committed.working) remember(document, state)
-    return committed.outcome
-  }
-
-  /** Remembers what a stood batch decided, for the cache. Runs after the commit. */
-  const settleBatch = (
-    committed: ReadonlyArray<{
-      readonly outcome: AppendOutcome
-      readonly working: Map<string, Current>
-    }>,
-  ): ReadonlyArray<AppendOutcome> => {
-    for (const { working } of committed)
-      for (const [document, state] of working) remember(document, state)
-    return committed.map(entry => entry.outcome)
-  }
 
   /**
    * Commits durably: one transaction everywhere, whole-commit retries on D1.
@@ -1676,7 +1653,7 @@ const makeShape = <
     prepared: PreparedOperation,
     principal: Principal,
   ): Effect.Effect<AppendOutcome, AppendError | SqlError> => {
-    const unit = commitOnce(key, prepared, principal).pipe(Effect.map(settleCommit))
+    const unit = committing(key, working => commitPrepared(key, prepared, principal, working))
     // Before a commit was one batch, a crash on D1 between its statements could leave
     // documents.cursor behind MAX(operations.sequence); heal such a database before retrying.
     const healCursor =
@@ -1691,22 +1668,24 @@ const makeShape = <
           ),
           retryingConflicts,
         )
-      : sql.withTransaction(unit)
+      : unit
   }
 
   // Publish and observe only after the transaction committed, so a subscriber
   // never sees a change that could still roll back.
   const announce = (key: DocumentId, outcome: AppendOutcome): Effect.Effect<void> => {
     if (!outcome.changed || outcome.result._tag !== 'Committed') return Effect.void
-    return Effect.all([
-      Metric.update(journalMetrics.appends, 1),
-      Effect.logDebug('journal append', {
-        key,
-        opId: outcome.result.committed.opId,
-        sequence: outcome.result.committed.sequence,
-      }),
-      PubSub.publish(changes, key),
-    ]).pipe(Effect.asVoid)
+    return sql.afterCommit(
+      Effect.all([
+        Metric.update(journalMetrics.appends, 1),
+        Effect.logDebug('journal append', {
+          key,
+          opId: outcome.result.committed.opId,
+          sequence: outcome.result.committed.sequence,
+        }),
+        PubSub.publish(changes, key),
+      ]).pipe(Effect.asVoid),
+    )
   }
 
   const append: Shape['append'] = Effect.fn('Journal.append')(function* (
@@ -1737,13 +1716,11 @@ const makeShape = <
         ? Effect.forEach(prepared, entry => commitDurably(key, entry, principal), {
             concurrency: 1,
           })
-        : sql
-            .withTransaction(
-              Effect.forEach(prepared, entry => commitOnce(key, entry, principal), {
-                concurrency: 1,
-              }),
-            )
-            .pipe(Effect.map(settleBatch))
+        : committing(key, working =>
+            Effect.forEach(prepared, entry => commitPrepared(key, entry, principal, working), {
+              concurrency: 1,
+            }),
+          )
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not append the operations')))
     yield* Effect.forEach(outcomes, outcome => announce(key, outcome), { discard: true })
     return outcomes.map(outcome => outcome.result)
@@ -1754,7 +1731,7 @@ const makeShape = <
     through: Sequence,
   ) {
     yield* Effect.annotateCurrentSpan({ key, through })
-    yield* atomically(
+    const compacted = yield* atomically(
       sql,
       d1,
       Effect.gen(function* () {
@@ -1776,7 +1753,7 @@ const makeShape = <
         // is written at the cursor first.
         const lagging =
           Number(documents[0]?.snapshot_cursor ?? 0) < through
-            ? yield* stateOf(key, cached, rows)
+            ? yield* stateOf(cached, rows)
             : undefined
         const encoded =
           lagging === undefined
@@ -1797,14 +1774,22 @@ const makeShape = <
           sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`,
           sql`UPDATE documents SET compact_before = MAX(compact_before, ${through}) WHERE key = ${key}`,
         ])
-        if (lagging !== undefined) remember(key, { ...lagging, snapshotCursor: cursor })
+        if (lagging !== undefined) return { ...lagging, snapshotCursor: cursor }
       }),
     ).pipe(
       unit => (d1 ? retryingConflicts(unit) : unit),
       Effect.catchTag('SqlError', asJournalError('Could not compact')),
     )
-    yield* Metric.update(journalMetrics.compactions, 1)
-    yield* Effect.logDebug('journal compact', { key, through })
+    if (compacted !== undefined) yield* remember(key, compacted)
+    yield* sql.afterCommit(
+      Effect.all(
+        [
+          Metric.update(journalMetrics.compactions, 1),
+          Effect.logDebug('journal compact', { key, through }),
+        ],
+        { discard: true },
+      ),
+    )
   })
 
   const vacuum: Shape['vacuum'] = Effect.fn('Journal.vacuum')(function* () {
@@ -1891,7 +1876,11 @@ const makeShape = <
         sql`DELETE FROM epochs WHERE key = ${key}`,
       ]),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not reset the document')))
-    current.delete(key)
+    yield* sql.afterCommit(
+      Effect.sync(() => {
+        current.delete(key)
+      }),
+    )
   })
 
   const record = (

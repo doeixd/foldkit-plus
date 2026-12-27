@@ -44,8 +44,8 @@ export default [
   ),
   edit(
     'an append over SQLite runs outside a transaction',
-    '      : sql.withTransaction(unit)\n  }',
-    '      : unit\n  }',
+    'atomically(sql, d1, run(working))',
+    'run(working)',
     race,
   ),
 ]

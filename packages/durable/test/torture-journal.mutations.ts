@@ -29,8 +29,18 @@ export default [
   ),
   edit(
     'a batch is not one transaction',
-    'Effect.forEach(prepared, entry => commitOnce(key, entry, principal), {',
-    'Effect.forEach(prepared, entry => sql`COMMIT`.pipe(Effect.andThen(sql`BEGIN`), Effect.andThen(commitOnce(key, entry, principal))), {',
+    'Effect.forEach(prepared, entry => commitPrepared(key, entry, principal, working), {',
+    'Effect.forEach(prepared, entry => sql`COMMIT`.pipe(Effect.andThen(sql`BEGIN`), Effect.andThen(commitPrepared(key, entry, principal, working))), {',
+  ),
+  edit(
+    'a rolled-back prefix is visible to a later transaction',
+    'const pending = working.state',
+    'const pending = working.state; if (pending !== undefined) current.set(key, pending)',
+  ),
+  edit(
+    'cache entries escape a savepoint before the outer commit',
+    'const remember = (key: string, state: Current) =>\n    sql.afterCommit(',
+    'const remember = (key: string, state: Current) =>\n    Effect.asVoid(',
   ),
   edit(
     'a commit that lost its race on D1 is not tried again',
