@@ -4,7 +4,7 @@
  * keeps its first half, and on D1 a commit
  * whose statements are sent one by one, one that lost its race and is not tried
  * again, a replica bound before the rules have passed or over
- * another actor's binding, an operation refused over its own commit, one judged
+ * another actor's binding, a decision read in several round trips, one judged
  * before a reset and written after it, and a floor taken back by a lower
  * compaction.
  * `pnpm mutate packages/durable/test/torture-journal.mutations.ts`.
@@ -24,8 +24,8 @@ export default [
   ),
   edit(
     'a remembered state is known by its cursors alone',
-    'cached.last === last &&\n        cached.epoch === epoch',
-    'true',
+    ' AND (SELECT op_id FROM operations WHERE key = d.key AND sequence = d.cursor) IS ${cached.last} AND (SELECT epoch FROM epochs WHERE key = d.key) IS ${cached.epoch})`',
+    ')`',
   ),
   edit(
     'a batch is not one transaction',
@@ -39,8 +39,8 @@ export default [
   ),
   edit(
     'a replica is bound before the rules have passed',
-    'binds = bound.length === 0\n',
-    'binds = bound.length === 0\n        if (binds) yield* sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`\n        binds = false\n',
+    'const binds = replica !== null && bound.length === 0\n',
+    'const binds = false\n      if (replica !== null && bound.length === 0) yield* sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`\n',
   ),
   edit(
     'a binding another actor made meanwhile is passed over',
@@ -49,18 +49,23 @@ export default [
   ),
   edit(
     'the statements of a commit on D1 are sent one by one',
-    '    ? Effect.asVoid(sql.batch(statements))',
-    '    ? Effect.forEach(statements, statement => statement, { discard: true })',
+    '(isD1Client(sql) ? sql.batch(statements) : Effect.all(statements))',
+    '(statements.some(each => !each.compile()[0].startsWith("SELECT")) ? Effect.all(statements) : isD1Client(sql) ? sql.batch(statements) : Effect.all(statements))',
   ),
   edit(
-    'an operation is refused over its own commit',
-    'found.length > 0 ? unit : Effect.fail(refused)',
-    'found.length < 0 ? unit : Effect.fail(refused)',
+    'what a decision reads on D1 is asked one by one',
+    '(isD1Client(sql) ? sql.batch(statements) : Effect.all(statements))',
+    '(isD1Client(sql) && statements.some(each => !each.compile()[0].startsWith("SELECT")) ? sql.batch(statements) : Effect.all(statements))',
+  ),
+  edit(
+    'a replay names an epoch read apart from its snapshot',
+    '          epoch: state.epoch,\n          cursor: state.cursor,',
+    '          epoch: yield* epoch(key),\n          cursor: state.cursor,',
   ),
   edit(
     'an append judged before a reset is written after it',
-    '          : stillIn(key, epoch),',
-    '          : sql`SELECT 1`,',
+    ': stillIn(key, epoch),',
+    ': sql`SELECT 1`,',
   ),
   edit(
     'a lower compaction takes the floor back',

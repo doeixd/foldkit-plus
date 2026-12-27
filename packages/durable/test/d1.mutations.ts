@@ -40,21 +40,8 @@ export default [
     tests,
   },
   {
-    name: 'reads never re-check the floor',
-    edits: [
-      {
-        file,
-        find: `        if (d1) {
-          const reread = yield* sql<{`,
-        replace: `        if (false) {
-          const reread = yield* sql<{`,
-      },
-    ],
-    tests,
-  },
-  {
     name: 'the snapshot replays past the cursor',
-    edits: [{ file, find: 'AND sequence <= ${cursor}', replace: 'AND sequence <= 999999' }],
+    edits: [{ file, find: 'AND o.sequence <= d.cursor', replace: '' }],
     tests,
   },
   {

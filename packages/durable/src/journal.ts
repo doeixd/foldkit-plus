@@ -877,6 +877,11 @@ const atomically = <A, E, R>(
 /** How `@effect/sql-d1` marks its client, in every version since 4.0.0. */
 const D1_CLIENT = '~@effect/sql-d1/D1Client'
 
+/** The rows each of `Statements` answers. */
+type Answers<Statements extends ReadonlyArray<Statement<any>>> = {
+  readonly [At in keyof Statements]: Effect.Success<Statements[At]>
+}
+
 /**
  * D1's client, whose `batch` D1 runs whole. Another client's may run its
  * statements one by one, where a refusal between two would leave the first: it
@@ -886,18 +891,24 @@ const isD1Client = (
   sql: SqlClient.SqlClient,
 ): sql is SqlClient.SqlClient & {
   readonly batch: (
-    statements: ReadonlyArray<Statement<unknown>>,
-  ) => Effect.Effect<unknown, SqlError>
+    statements: ReadonlyArray<Statement<any>>,
+  ) => Effect.Effect<ReadonlyArray<unknown>, SqlError>
 } => D1_CLIENT in sql
 
-/** Runs `statements` as one: D1's batch, or one by one in the transaction the caller is in (`atomically`). */
-const together = (
+/**
+ * Runs `statements` as one: D1's batch, or one by one in the transaction the
+ * caller is in (`atomically`). What is read so is what was stored at one
+ * moment, so a decision reads all it asks in one call.
+ */
+const together = <const Statements extends ReadonlyArray<Statement<any>>>(
   sql: SqlClient.SqlClient,
-  statements: ReadonlyArray<Statement<unknown>>,
-): Effect.Effect<void, SqlError> =>
-  isD1Client(sql)
-    ? Effect.asVoid(sql.batch(statements))
-    : Effect.forEach(statements, statement => statement, { discard: true })
+  statements: Statements,
+): Effect.Effect<Answers<Statements>, SqlError> =>
+  // cast: both answer each statement's rows in the statements' order, which neither's type says of a tuple not yet known.
+  (isD1Client(sql) ? sql.batch(statements) : Effect.all(statements)) as Effect.Effect<
+    Answers<Statements>,
+    SqlError
+  >
 
 /**
  * Serializable: every append, and every unit that reads and writes, runs in
@@ -1011,7 +1022,7 @@ const makeShape = <
 
   /**
    * A document's state at its cursor, the sequence its stored snapshot was written at, and
-   * the operation committed at the cursor.
+   * the operation committed at the cursor. The epoch may be one asked for before the first commit.
    */
   interface Current {
     readonly snapshot: Snapshot
@@ -1034,102 +1045,92 @@ const makeShape = <
   }
 
   /**
-   * The document's state at its cursor: from `working` (commits of the transaction in
-   * progress), the cache, or the stored snapshot with the operations since replayed.
-   * Compaction never removes an operation the stored snapshot has not folded in.
+   * What says the state of `key`, for a caller to ask in one `together` with whatever else it
+   * decides by: read in several round trips on D1, a reset or a compaction between two of them
+   * would give a state that never was. The snapshot and the operations since are answered only
+   * where `cached` is not that state.
    */
-  const materialize = (key: DocumentId, working?: ReadonlyMap<string, Current>) =>
-    Effect.gen(function* () {
-      const pending = working?.get(key)
-      if (pending !== undefined) return pending
-      const rows = yield* sql<{
+  const stateStatements = (key: DocumentId, cached: Current | undefined) => {
+    const isCached =
+      cached === undefined
+        ? sql.literal('0')
+        : sql`(d.cursor = ${cached.cursor} AND d.snapshot_cursor = ${cached.snapshotCursor} AND (SELECT op_id FROM operations WHERE key = d.key AND sequence = d.cursor) IS ${cached.last} AND (SELECT epoch FROM epochs WHERE key = d.key) IS ${cached.epoch})`
+    return [
+      sql<{ readonly epoch: string }>`SELECT epoch FROM epochs WHERE key = ${key}`,
+      sql<{
         readonly cursor: number
         readonly snapshot_cursor: number
+        readonly compact_before: number
         readonly last: string | null
-        readonly epoch: string | null
-      }>`SELECT d.cursor, d.snapshot_cursor, o.op_id AS last, e.epoch FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor LEFT JOIN epochs e ON e.key = d.key WHERE d.key = ${key}`
-      const row = rows[0]
-      if (row === undefined)
-        return {
-          snapshot: options.empty(),
-          cursor: toCursor(0),
-          snapshotCursor: 0,
-          last: null,
-          epoch: null,
-        }
-      let cursor = toCursor(Number(row.cursor))
-      let snapshotCursor = Number(row.snapshot_cursor)
-      let last = row.last === null ? null : String(row.last)
-      let epoch = row.epoch === null ? null : String(row.epoch)
-      const cached = current.get(key)
-      if (
-        cached !== undefined &&
-        cached.cursor === cursor &&
-        cached.snapshotCursor === snapshotCursor &&
-        cached.last === last &&
-        cached.epoch === epoch
-      )
-        return cached
-      // Guard the snapshot read against a concurrent compaction advancing snapshot_cursor
-      // between the two round trips (e.g. on D1); if it moved, re-read all fields in one SELECT.
-      const stored = yield* sql<{
+      }>`SELECT d.cursor, d.snapshot_cursor, d.compact_before, o.op_id AS last FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor WHERE d.key = ${key}`,
+      sql<{
         readonly snapshot: string
-      }>`SELECT snapshot FROM documents WHERE key = ${key} AND snapshot_cursor = ${snapshotCursor}`
-      let rawSnapshot: string
-      if (stored[0] !== undefined) {
-        rawSnapshot = String(stored[0].snapshot)
-      } else {
-        const fresh = yield* sql<{
-          readonly cursor: number
-          readonly snapshot_cursor: number
-          readonly snapshot: string
-          readonly last: string | null
-          readonly epoch: string | null
-        }>`SELECT d.cursor, d.snapshot_cursor, d.snapshot, o.op_id AS last, e.epoch FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor LEFT JOIN epochs e ON e.key = d.key WHERE d.key = ${key}`
-        const latest = fresh[0]
-        if (latest === undefined)
-          return {
-            snapshot: options.empty(),
-            cursor: toCursor(0),
-            snapshotCursor: 0,
-            last: null,
-            epoch: null,
-          }
-        cursor = toCursor(Number(latest.cursor))
-        snapshotCursor = Number(latest.snapshot_cursor)
-        last = latest.last === null ? null : String(latest.last)
-        epoch = latest.epoch === null ? null : String(latest.epoch)
-        rawSnapshot = String(latest.snapshot)
-      }
-      const since =
-        // Bounded above by the cursor read with the snapshot: without a
-        // transaction a concurrent commit could otherwise land between the
-        // two reads and be replayed twice, once here and once on the next
-        // materialize.
-        snapshotCursor < cursor
-          ? yield* sql<{
-              readonly input: string
-            }>`SELECT input FROM operations WHERE key = ${key} AND sequence > ${snapshotCursor} AND sequence <= ${cursor} ORDER BY sequence`
-          : []
-      const snapshot = yield* Effect.try({
-        try: () =>
-          since.reduce(
+      }>`SELECT d.snapshot FROM documents d WHERE d.key = ${key} AND NOT ${isCached}`,
+      sql<{
+        readonly input: string
+      }>`SELECT o.input FROM documents d JOIN operations o ON o.key = d.key AND o.sequence > d.snapshot_cursor AND o.sequence <= d.cursor WHERE d.key = ${key} AND NOT ${isCached} ORDER BY o.sequence`,
+    ] as const
+  }
+  type StateRows = Answers<ReturnType<typeof stateStatements>>
+
+  /**
+   * The document's state at its cursor, of what `stateStatements` answered: the remembered
+   * one, or the stored snapshot with the operations since replayed. Compaction never removes
+   * an operation the stored snapshot has not folded in.
+   */
+  const stateOf = (
+    key: DocumentId,
+    cached: Current | undefined,
+    [epochs, documents, snapshots, since]: StateRows,
+  ): Effect.Effect<Current, JournalError> => {
+    const epoch = epochs[0] === undefined ? null : String(epochs[0].epoch)
+    const document = documents[0]
+    if (document === undefined)
+      return Effect.succeed({
+        snapshot: options.empty(),
+        cursor: toCursor(0),
+        snapshotCursor: 0,
+        last: null,
+        epoch,
+      })
+    const stored = snapshots[0]
+    if (stored === undefined && cached !== undefined) return Effect.succeed(cached)
+    return Effect.try({
+      try: () => {
+        const found: Current = {
+          snapshot: since.reduce(
             (state, operation) =>
               options.reduce(state, operationCodec.decode(JSON.parse(String(operation.input)))),
-            snapshotCodec.decode(JSON.parse(rawSnapshot)),
+            snapshotCodec.decode(JSON.parse(String(stored!.snapshot))),
           ),
-        catch: cause => journalError('Could not load the snapshot', cause),
-      })
-      const found = { snapshot, cursor, snapshotCursor, last, epoch }
-      remember(key, found)
-      return found
+          cursor: toCursor(Number(document.cursor)),
+          snapshotCursor: Number(document.snapshot_cursor),
+          last: document.last === null ? null : String(document.last),
+          epoch,
+        }
+        remember(key, found)
+        return found
+      },
+      catch: cause => journalError('Could not load the snapshot', cause),
     })
+  }
+
+  /** The document's state, with the epoch it is of. */
+  const stateNow = (key: DocumentId) =>
+    atomically(
+      sql,
+      d1,
+      Effect.suspend(() => {
+        const cached = current.get(key)
+        return Effect.flatMap(together(sql, stateStatements(key, cached)), rows =>
+          stateOf(key, cached, rows),
+        )
+      }),
+    ).pipe(Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')))
 
   const load: Shape['load'] = Effect.fn('Journal.load')(function* (key: DocumentId) {
     yield* Effect.annotateCurrentSpan({ key })
-    const { snapshot, cursor } = yield* atomically(sql, d1, materialize(key)).pipe(
-      Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')),
-    )
+    const { snapshot, cursor } = yield* stateNow(key)
     return { snapshot, cursor }
   })
 
@@ -1183,18 +1184,20 @@ const makeShape = <
     if (limit !== -1 && (!Number.isSafeInteger(limit) || limit < 1))
       return yield* Effect.die(new Error('Journal.read: limit must be a positive integer'))
     yield* Effect.annotateCurrentSpan({ key, after })
-    // One transaction, so a compaction cannot land between the floor check and the read
-    // and leave a tail that starts late. Without one (D1), the floor is
-    // checked again after the page: a compaction that landed between is
-    // refused rather than returned as a silently short tail.
+    // As one, so neither a compaction nor a reset lands between the floor check and the
+    // read and leaves a tail that starts late. Below the floor no page is asked.
     const rows = yield* atomically(
       sql,
       d1,
       Effect.gen(function* () {
-        const documents = yield* sql<{
-          readonly cursor: number
-          readonly compact_before: number
-        }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`
+        const from = Number.isSafeInteger(after) ? after : 0
+        const [documents, page] = yield* together(sql, [
+          sql<{
+            readonly cursor: number
+            readonly compact_before: number
+          }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`,
+          sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM operations WHERE key = ${key} AND sequence > ${from} AND input IS NOT NULL AND ${from} >= (SELECT compact_before FROM documents WHERE key = ${key}) ORDER BY sequence LIMIT ${limit}`,
+        ])
         const cursor = toCursor(documents[0]?.cursor ?? 0)
         if (!Number.isSafeInteger(after) || after < 0 || after > cursor)
           return yield* Effect.fail(
@@ -1216,23 +1219,6 @@ const makeShape = <
               message: `Cursor ${after} is below the compaction floor ${floor}`,
             }),
           )
-        const page =
-          yield* sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM operations WHERE key = ${key} AND sequence > ${after} AND input IS NOT NULL ORDER BY sequence LIMIT ${limit}`
-        if (d1) {
-          const reread = yield* sql<{
-            readonly compact_before: number
-          }>`SELECT compact_before FROM documents WHERE key = ${key}`
-          const floorAgain = toSequence(reread[0]?.compact_before ?? 0)
-          if (after < floorAgain)
-            return yield* Effect.fail(
-              new CompactedCursorError({
-                after,
-                floor: floorAgain,
-                cursor,
-                message: `Cursor ${after} is below the compaction floor ${floorAgain}`,
-              }),
-            )
-        }
         return page
       }),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not read the log')))
@@ -1354,8 +1340,22 @@ const makeShape = <
           opId,
           message: `Operation "${opId}" was reused with different data or actor`,
         })
-      const prior =
-        yield* sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`
+      const named = Result.try({
+        try: () => options.replicaId?.(operation) ?? null,
+        catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+      })
+      const replica = Result.getOrElse(named, () => null)
+      const pending = working.get(key)
+      const cached = pending ?? current.get(key)
+      // All the decision reads, as one: whatever is answered, refusals too, is the answer
+      // over what the document held at one moment.
+      const [prior, bound, ...rows] = yield* together(sql, [
+        sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`,
+        sql<{
+          readonly actor_id: string
+        }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${key} AND replica_id = ${replica}`,
+        ...stateStatements(key, cached),
+      ])
       if (prior.length > 0) {
         const row = prior[0]!
         const sequence = toSequence(Number(row.sequence))
@@ -1402,29 +1402,19 @@ const makeShape = <
           changed: false,
         }
       }
-      // Read here, written with the operation: a refused one must leave nothing behind.
-      let replica: string | null = null
-      let binds = false
-      if (options.replicaId !== undefined) {
-        replica = yield* Effect.try({
-          try: () => options.replicaId!(operation),
-          catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
-        })
-        const bound = yield* sql<{
-          readonly actor_id: string
-        }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${key} AND replica_id = ${replica}`
-        binds = bound.length === 0
-        if (!binds && String(bound[0]!.actor_id) !== actorId)
-          return yield* Effect.fail(
-            new OperationRejectedError({
-              opId,
-              message: `Operation "${opId}" names a replica another actor holds`,
-            }),
-          )
-      }
+      if (Result.isFailure(named)) return yield* Effect.fail(named.failure)
+      // Written with the operation: a refused one must leave nothing behind.
+      const binds = replica !== null && bound.length === 0
+      if (bound.length > 0 && String(bound[0]!.actor_id) !== actorId)
+        return yield* Effect.fail(
+          new OperationRejectedError({
+            opId,
+            message: `Operation "${opId}" names a replica another actor holds`,
+          }),
+        )
       // A stored state that no longer loads is the server's failure, not this operation's:
       // it stays a `JournalError`, which a caller retries rather than rejecting the edit.
-      const state = yield* materialize(key, working)
+      const state = pending ?? (yield* stateOf(key, cached, rows))
       const { snapshot, cursor, snapshotCursor } = state
       const validation = yield* Effect.try({
         try: () => options.validate?.({ key, principal, operation, snapshot, cursor }),
@@ -1506,19 +1496,13 @@ const makeShape = <
         : cursor === 0
           ? { snapshot: yield* encodeSnapshot(snapshot), at: 0 }
           : undefined
-      // A document's epoch may have been asked for before its first commit.
-      const known =
-        state.epoch ??
-        (yield* sql<{
-          readonly epoch: string
-        }>`SELECT epoch FROM epochs WHERE key = ${key}`)[0]?.epoch
-      const epoch = known ?? globalThis.crypto.randomUUID()
+      const epoch = state.epoch ?? globalThis.crypto.randomUUID()
       // Every rule has passed: from here nothing refuses, and what is written lands
       // together, in the append's transaction or, on D1, as the one batch it runs whole.
       // Another actor who bound the replica meanwhile fails the insert, and so all of it;
       // the retry reads that binding and refuses.
       yield* together(sql, [
-        known === undefined
+        state.epoch === null
           ? sql`INSERT INTO epochs (key, epoch) VALUES (${key}, ${epoch})`
           : stillIn(key, epoch),
         ...(binds
@@ -1610,19 +1594,8 @@ const makeShape = <
         Effect.asVoid,
         Effect.ignore,
       )
-    // The operation's own commit, sent twice at once, may land between the read that
-    // looked for it and the read of the state it is judged over: a refusal over a state
-    // that already holds it is answered as the retry it is.
-    const orCommitted = <E extends OperationRejectedError | InvalidOperationError>(refused: E) =>
-      sql`SELECT 1 AS found FROM operations WHERE key = ${key} AND op_id = ${prepared.opId}`.pipe(
-        Effect.flatMap(found => (found.length > 0 ? unit : Effect.fail(refused))),
-      )
     return d1
       ? unit.pipe(
-          Effect.catchTags({
-            OperationRejectedError: orCommitted,
-            InvalidOperationError: orCommitted,
-          }),
           Effect.tapErrorTag('SqlError', error =>
             isConstraintViolation(error) ? healCursor : Effect.void,
           ),
@@ -1691,52 +1664,52 @@ const makeShape = <
     through: Sequence,
   ) {
     yield* Effect.annotateCurrentSpan({ key, through })
-    yield* Effect.gen(function* () {
-      const documents = yield* sql<{
-        readonly cursor: number
-        readonly compact_before: number
-      }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`
-      const cursor = toCursor(documents[0]?.cursor ?? 0)
-      const compactBefore = toSequence(documents[0]?.compact_before ?? 0)
-      if (!Number.isSafeInteger(through) || through < compactBefore || through > cursor)
-        return yield* Effect.fail(
-          new InvalidCompactionError({
-            through,
-            cursor,
-            floor: compactBefore,
-            message: `Cannot compact "${key}" through ${through}`,
-          }),
-        )
-      yield* atomically(
-        sql,
-        d1,
-        Effect.gen(function* () {
-          // The stored snapshot must hold everything compacted away, so a lagging one
-          // is written at the cursor first.
-          const state = yield* materialize(key)
-          const lags = state.snapshotCursor < through
-          const encoded = lags
-            ? yield* Effect.try({
-                try: () => JSON.stringify(snapshotCodec.encode(state.snapshot)),
+    yield* atomically(
+      sql,
+      d1,
+      Effect.gen(function* () {
+        const cached = current.get(key)
+        const rows = yield* together(sql, stateStatements(key, cached))
+        const [epochs, documents] = rows
+        const cursor = toCursor(documents[0]?.cursor ?? 0)
+        const compactBefore = toSequence(documents[0]?.compact_before ?? 0)
+        if (!Number.isSafeInteger(through) || through < compactBefore || through > cursor)
+          return yield* Effect.fail(
+            new InvalidCompactionError({
+              through,
+              cursor,
+              floor: compactBefore,
+              message: `Cannot compact "${key}" through ${through}`,
+            }),
+          )
+        // The stored snapshot must hold everything compacted away, so a lagging one
+        // is written at the cursor first.
+        const lagging =
+          Number(documents[0]?.snapshot_cursor ?? 0) < through
+            ? yield* stateOf(key, cached, rows)
+            : undefined
+        const encoded =
+          lagging === undefined
+            ? undefined
+            : yield* Effect.try({
+                try: () => JSON.stringify(snapshotCodec.encode(lagging.snapshot)),
                 catch: cause => journalError('Could not compact', cause),
               })
-            : undefined
-          // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
-          // over payloads it removed.
-          yield* together(sql, [
-            ...(state.epoch === null ? [] : [stillIn(key, state.epoch)]),
-            ...(encoded === undefined
-              ? []
-              : [
-                  sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${state.cursor} WHERE key = ${key} AND snapshot_cursor < ${state.cursor}`,
-                ]),
-            sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`,
-            sql`UPDATE documents SET compact_before = MAX(compact_before, ${through}) WHERE key = ${key}`,
-          ])
-          if (lags) remember(key, { ...state, snapshotCursor: state.cursor })
-        }),
-      )
-    }).pipe(
+        // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
+        // over payloads it removed.
+        yield* together(sql, [
+          ...epochs.map(({ epoch }) => stillIn(key, String(epoch))),
+          ...(encoded === undefined
+            ? []
+            : [
+                sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${cursor} WHERE key = ${key} AND snapshot_cursor < ${cursor}`,
+              ]),
+          sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`,
+          sql`UPDATE documents SET compact_before = MAX(compact_before, ${through}) WHERE key = ${key}`,
+        ])
+        if (lagging !== undefined) remember(key, { ...lagging, snapshotCursor: cursor })
+      }),
+    ).pipe(
       unit => (d1 ? retryingConflicts(unit) : unit),
       Effect.catchTag('SqlError', asJournalError('Could not compact')),
     )
@@ -2099,28 +2072,17 @@ const makeShape = <
       reason: 'epoch-changed' | 'compacted' | 'cursor-ahead',
     ): Effect.Effect<ReplayResult<Operation, Snapshot>, JournalError> =>
       Effect.gen(function* () {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const beforeEpoch = yield* epoch(key)
-          const loaded = yield* load(key)
-          const afterEpoch = yield* epoch(key)
-          if (beforeEpoch === afterEpoch) {
-            return {
-              _tag: 'Snapshot',
-              epoch: afterEpoch,
-              cursor: loaded.cursor,
-              snapshot: loaded.snapshot,
-              reason,
-            } satisfies ReplayResult<Operation, Snapshot>
-          }
-        }
-        const finalEpoch = yield* epoch(key)
-        const loaded = yield* load(key)
+        // Asked first, which gives a document without an epoch one.
+        yield* epoch(key)
+        const state = yield* stateNow(key)
+        // None only where a reset landed between the two.
+        if (state.epoch === null) return yield* loadSnapshot(reason)
         return {
           _tag: 'Snapshot',
-          epoch: finalEpoch,
-          cursor: loaded.cursor,
-          snapshot: loaded.snapshot,
-          reason: 'epoch-changed',
+          epoch: state.epoch,
+          cursor: state.cursor,
+          snapshot: state.snapshot,
+          reason,
         } satisfies ReplayResult<Operation, Snapshot>
       })
 

@@ -11,6 +11,7 @@ import * as D1Client from '@effect/sql-d1/D1Client'
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
+import type { Statement } from 'effect/sql/Statement'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Journal } from '../src/core.js'
@@ -86,46 +87,7 @@ const openJournal = async (options?: {
 const key = documentId('d')
 const note = (n: number, title = `note ${n}`): Note => ({ opId: `n:${n}`, title })
 
-/**
- * Runs `inject` once, just before the first statement whose text contains
- * `match` while `armed` holds, then delegates everything to the wrapped
- * client: a deterministic concurrent writer landing inside one journal call.
- * Arming matters because the same statement can run earlier for another
- * reason (an append's materialize reads what a load's rereads). The casts
- * are confined here, as a Proxy cannot carry the service's precise type.
- */
-const interceptOnce = (
-  real: SqlClient.SqlClient,
-  match: string,
-  armed: () => boolean,
-  inject: () => Promise<unknown>,
-): SqlClient.SqlClient => {
-  let fired = false
-  const call = (target: object, args: ReadonlyArray<unknown>): unknown => {
-    if (!fired && armed() && String(args[0]).includes(match)) {
-      fired = true
-      return Effect.flatMap(
-        Effect.tryPromise(() => inject()),
-        () =>
-          Reflect.apply(
-            target as (...call: ReadonlyArray<unknown>) => Effect.Effect<unknown>,
-            real,
-            args,
-          ),
-      )
-    }
-    return Reflect.apply(
-      target as (...call: ReadonlyArray<unknown>) => Effect.Effect<unknown>,
-      real,
-      args,
-    )
-  }
-  return new Proxy(real, {
-    apply: (target, _thisArg, args) => call(target, args as ReadonlyArray<unknown>),
-  }) as SqlClient.SqlClient
-}
-
-/** `real`, whose every batch (a commit's write) waits for `inject`. */
+/** `real`, whose every batch that writes (a commit's, not what it was decided by) waits for `inject`. */
 const beforeBatch = (
   real: SqlClient.SqlClient,
   inject: () => Promise<unknown>,
@@ -134,51 +96,16 @@ const beforeBatch = (
     get: (target, name) => {
       const held: unknown = Reflect.get(target, name)
       return name === 'batch' && typeof held === 'function'
-        ? (statements: unknown) =>
-            Effect.flatMap(Effect.tryPromise(inject), () =>
-              Reflect.apply(held, target, [statements]),
+        ? (statements: ReadonlyArray<Statement<unknown>>) =>
+            Effect.flatMap(
+              statements.every(each => each.compile()[0].startsWith('SELECT'))
+                ? Effect.void
+                : Effect.tryPromise(inject),
+              () => Reflect.apply(held, target, [statements]),
             )
         : held
     },
   })
-
-/** Opens append and load journals over one instrumented client. */
-const openInstrumentedPair = async (
-  match: string,
-  armed: () => boolean,
-  inject: () => Promise<unknown>,
-  snapshotEvery = 1,
-): Promise<{
-  readonly appendJournal: JournalShape<Note, ReadonlyArray<Note>, string>
-  readonly loadJournal: JournalShape<Note, ReadonlyArray<Note>, string>
-}> => {
-  const Notes = (name: string) => Journal.define<Note, ReadonlyArray<Note>, string>(name)
-  const instrumented = Layer.effect(
-    SqlClient.SqlClient,
-    Effect.map(SqlClient.SqlClient, real => interceptOnce(real, match, armed, inject)),
-  ).pipe(Layer.provide(D1Client.layer({ db })))
-  const open = (name: string) => {
-    const Defined = Notes(name)
-    const live = Defined.layer({
-      operation: Note,
-      snapshot: Schema.Array(Note),
-      empty: () => [],
-      reduce: (state, value) => [...state, value],
-      opId: value => opId(value.opId),
-      actorId: principal => actorId(principal),
-      snapshotEvery,
-      d1: true,
-    }).pipe(Layer.provide(instrumented))
-    return Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* Defined.tag
-      }).pipe(Effect.provide(live)),
-    )
-  }
-  // The load journal opens cold: its first load reads the database rather
-  // than the append journal's remembered state.
-  return { appendJournal: await open('test/NotesD1A'), loadJournal: await open('test/NotesD1B') }
-}
 
 describe('durable over D1', () => {
   it('migrates a fresh database and versions it in durable_meta', async () => {
@@ -354,62 +281,25 @@ describe('durable over D1', () => {
     expect(at).toBe(cursor(1))
   }, 30_000)
 
-  it('refuses a tail a compaction cut short mid-read', async () => {
-    const { appendJournal: journal } = await openInstrumentedPair(
-      ', sequence, input FROM operations WHERE key',
-      () => true,
-      () =>
-        db.batch([
-          db.prepare("UPDATE operations SET input = NULL WHERE key = 'd'"),
-          db.prepare("UPDATE documents SET compact_before = 2 WHERE key = 'd'"),
-        ]),
-    )
+  it('loads what the cursor names where a crash of an older version left an operation past it', async () => {
+    const journal = await openJournal()
     await Effect.runPromise(journal.append(key, note(1), 'ada'))
-    await Effect.runPromise(journal.append(key, note(2), 'ada'))
-    await Effect.runPromise(journal.append(key, note(3), 'ada'))
-    // The floor was 0 when checked; the injected compaction moved it to 2
-    // before the page ran. Without the re-check this returns [] as success.
-    const compacted = await Effect.runPromise(Effect.flip(journal.read(key, cursor(0))))
-    expect(compacted).toMatchObject({ _tag: 'CompactedCursorError', floor: 2 })
-    expect(await Effect.runPromise(journal.floor(key))).toBe(2)
-  }, 30_000)
-
-  it('loads the snapshot its cursor names when a commit lands mid-load', async () => {
-    let armed = false
-    // The operations page, not the cursor read: the injection must land
-    // after the cursor is read, or the read itself sees the injected state.
-    // The load journal opens cold so the load rereads rather than reusing
-    // what the append remembered, and the snapshot lags (snapshotEvery 2)
-    // so there is a page to read at all.
-    const { appendJournal, loadJournal } = await openInstrumentedPair(
-      'SELECT input FROM operations WHERE key',
-      () => armed,
-      () =>
-        db.batch([
-          db.prepare(
-            `INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id)
-             VALUES ('d', 'n:99', 2, 'ada', '{"opId":"n:99","title":"injected"}', 'hash', NULL)`,
-          ),
-          db.prepare("UPDATE documents SET cursor = 2 WHERE key = 'd'"),
-        ]),
-      2,
-    )
-    await Effect.runPromise(appendJournal.append(key, note(1), 'ada'))
-    armed = true
-    // The cursor and snapshot were read; the injected commit moved the
-    // cursor before the operations were read. The snapshot holds the prefix
-    // its cursor names, not the commit that landed between. Without the
-    // bound it replays the injected operation a load too early.
-    const { snapshot, cursor: at } = await Effect.runPromise(loadJournal.load(key))
+    await db
+      .prepare(
+        `INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id)
+         VALUES ('d', 'n:99', 2, 'ada', '{"opId":"n:99","title":"past it"}', 'hash', NULL)`,
+      )
+      .run()
+    const reopened = await openJournal()
+    const { snapshot, cursor: at } = await Effect.runPromise(reopened.load(key))
     expect(snapshot).toEqual([note(1)])
     expect(at).toBe(cursor(1))
-    // The injected commit really landed: the snapshot excludes it by cursor.
-    const ops = await db
-      .prepare("SELECT op_id, sequence FROM operations WHERE key = 'd' ORDER BY sequence")
-      .all()
-    expect(ops.results).toEqual([
-      { op_id: 'n:1', sequence: 1 },
-      { op_id: 'n:99', sequence: 2 },
+    // The next append takes the place after it, over a document that holds both.
+    await Effect.runPromise(reopened.append(key, note(2), 'ada'))
+    expect((await Effect.runPromise(reopened.load(key))).snapshot).toEqual([
+      note(1),
+      note(99, 'past it'),
+      note(2),
     ])
   }, 30_000)
 

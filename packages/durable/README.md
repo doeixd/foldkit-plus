@@ -426,7 +426,7 @@ How D1 mode behaves:
 - Concurrent appends retry on uniqueness conflicts, re-reading the cursor and re-running `validate`, `authorize`, `reduce`, and `judge` over the latest committed snapshot so appends stay gap-free.
 - A commit is one D1 batch: the operation, its replica's binding and the document land together or not at all. `reset` and `compact` are one batch each. An append that was being judged while a `reset` landed is judged again, over the new history.
 - `appendAll` commits each operation sequentially rather than in a single multi-statement transaction.
-- Snapshot reads replay only up to their target cursor and reject inconsistent mid-compaction reads.
+- What `append`, `load`, `read` and `compact` decide by is read in one D1 batch, so a `reset` or a `compact` landing beside them never shows half of itself: an answer, a refusal among them, is over what the document held at one moment.
 - `vacuum` succeeds as a no-op since D1 manages compaction and storage automatically.
 - Route appends through a single Durable Object writer for exact read-your-commit consistency.
 - `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `@doeixd/metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).

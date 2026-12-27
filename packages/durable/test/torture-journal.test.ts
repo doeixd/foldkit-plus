@@ -561,9 +561,12 @@ describe('a journal answers as its model does', () => {
       return {
         prepare: (text: string) => db.prepare(text),
         batch: async (each: ReadonlyArray<object>) => {
+          const changes = () => lite.prepare('SELECT total_changes() AS n').get()!['n']
+          const before = changes()
           try {
             const answers = await db.batch(each)
-            trips.push({ lane: at, kind: 'landed' })
+            // A batch may only read: the journal asks all a decision reads in one.
+            trips.push({ lane: at, kind: changes() === before ? 'read' : 'landed' })
             return answers
           } catch (error) {
             trips.push({ lane: at, kind: 'conflict' })
@@ -669,6 +672,117 @@ describe('a journal answers as its model does', () => {
     },
   )
 
+  // The first is the walk's own find (seed 129777165): the snapshot stored is one operation behind,
+  // so a reset between the read of it and of the operations since left a total of 1, which a guest
+  // may not add to, where the document held 2 and then nothing.
+  const op = (id: string, replica: string, by: number, text = ''): Op => ({ id, replica, by, text })
+  const appends = (at: number, principal: string, sent: Op): Step => ({
+    _tag: 'append',
+    at,
+    key: 'k',
+    op: sent,
+    principal,
+  })
+  const three: ReadonlyArray<Step> = [
+    appends(1, 'ada', op('before 0', 's', 2, 'null')),
+    appends(0, 'ada', op('before 1', 'r', -1, 'null')),
+    appends(1, 'ada', op('before 2', 'r', 1)),
+  ]
+  const mine = appends(0, 'guest', op('m', 'R', 4, 'null'))
+  const compaction = (at: number, through: number): Step => ({
+    _tag: 'compact',
+    at,
+    key: 'k',
+    through,
+  })
+  const reset: Step = { _tag: 'reset', at: 1, key: 'k' }
+  const reading = (after: number): Step => ({ _tag: 'read', at: 0, key: 'k', after, limit: 9 })
+  const again = appends(1, 'ada', op('z', 's', 2))
+  it.each<readonly [name: string, asked: Step, between: ReadonlyArray<Step>]>([
+    ['an append and a reset', mine, [reset]],
+    ['an append and a compaction', mine, [compaction(1, 3)]],
+    ['an append and itself, sent again', mine, [{ ...mine, at: 1 }]],
+    ['an append and another from its replica', mine, [appends(1, 'Ada', op('n', 'R', 1))]],
+    ['a load and a reset', { _tag: 'load', at: 0, key: 'k' }, [reset]],
+    ['a load and a compaction', { _tag: 'load', at: 0, key: 'k' }, [compaction(1, 3)]],
+    ['a load and an append', { _tag: 'load', at: 0, key: 'k' }, [again]],
+    ['a read and a reset', reading(2), [reset]],
+    ['a read and a compaction', reading(1), [compaction(1, 2)]],
+    ['a compaction and a reset with an append after it', compaction(0, 3), [reset, again]],
+  ])(
+    'node:sqlite as D1: %s, met before each round trip, end as one order does',
+    async (name, first, between) => {
+      const last: ReadonlyArray<Step> = [
+        { _tag: 'load', at: 1, key: 'k' },
+        { _tag: 'load', at: 0, key: 'k' },
+        { _tag: 'read', at: 0, key: 'k', after: 0, limit: undefined },
+      ]
+      // A load is asked with the floor and the last sequence after it: what the one call answers is compared.
+      const one = (answer: unknown) =>
+        first._tag === 'load' && typeof answer === 'object'
+          ? { ...answer, floor: 0, last: 0 }
+          : answer
+      const inOrder = (steps: ReadonlyArray<Step>) => {
+        const model: Model = new Map()
+        for (const step of three) expected(model, step, D1)
+        const said = new Map(steps.map(step => [step, expected(model, step, D1)]))
+        return JSON.stringify([
+          one(said.get(first)),
+          ...last.map(step => expected(model, step, D1)),
+        ])
+      }
+      const orders = between.flatMap((_, at) => [
+        inOrder([...between.slice(0, at), first, ...between.slice(at)]),
+      ])
+      orders.push(inOrder([...between, first]))
+      let met = true
+      for (let trip = 0; met; trip++) {
+        const prefix = `${name} ${trip}/`
+        for (const step of three) await asked(asD1.journals[step.at]!, step, prefix)
+        met = false
+        let trips = 0
+        gates[0] = async run => {
+          if (trips++ === trip) {
+            met = true
+            for (const step of between) await asked(asD1.journals[1]!, step, prefix)
+          }
+          return run()
+        }
+        const said = await asked(asD1.journals[0]!, first, prefix)
+        gates[0] = open_
+        if (!met) for (const step of between) await asked(asD1.journals[1]!, step, prefix)
+        const read: Array<unknown> = [one(said)]
+        for (const step of last) read.push(await asked(asD1.journals[step.at]!, step, prefix))
+        expect(orders, `before round trip ${trip}`).toContain(JSON.stringify(read))
+        expect(trip).toBeLessThan(20)
+      }
+    },
+  )
+
+  it('node:sqlite as D1: a replay met by a reset before each round trip gives the snapshot of the epoch it names', async () => {
+    const key = documentId('replayed/k')
+    const [one, other] = asD1.journals
+    const textOf = new Map<string, string>()
+    const begin = async (text: string) => {
+      await Effect.runPromise(other!.reset(key))
+      await Effect.runPromise(other!.append(key, op(text, 'r', 1, text), 'ada'))
+      textOf.set(await Effect.runPromise(other!.epoch(key)), text)
+    }
+    await begin('first')
+    let histories = 0
+    gates[0] = async run => {
+      if (histories < 60) await begin(`history ${histories++}`)
+      return run()
+    }
+    const answer = await Effect.runPromise(one!.replay(key, { after: cursor(0), epoch: 'gone' }))
+    gates[0] = open_
+    expect(histories).toBeGreaterThan(1)
+    expect(answer).toMatchObject({
+      _tag: 'Snapshot',
+      snapshot: { texts: [textOf.get(answer.epoch)] },
+    })
+  })
+
   /** Two steps at once on `store`, against both orders of them. */
   const raced = async (
     store: Store,
@@ -741,17 +855,12 @@ describe('a journal answers as its model does', () => {
       const inOrder = (order: ReadonlyArray<number>) => {
         const model: Model = new Map()
         for (const step of before) expected(model, step, D1)
-        const said: Array<unknown> = ['JournalError', 'JournalError']
+        const said: Array<unknown> = []
         for (const lane of order) said[lane] = expected(model, steps[lane]!, D1)
         const bound = [...documentOf(model, 'k').bound].sort(([a], [b]) => (a < b ? -1 : 1))
         return JSON.stringify([said, bound, ...last.map(step => expected(model, step, D1))])
       }
-      // An append whose read of the state a compaction cut short fails, and writes nothing (README).
-      const orders = [
-        inOrder([0, 1]),
-        inOrder([1, 0]),
-        ...(steps[1]!._tag === 'compact' ? [inOrder([1])] : []),
-      ]
+      const orders = [inOrder([0, 1]), inOrder([1, 0])]
       for (const step of before) await asked(store.journals[step.at]!, step, prefix)
       trips.length = 0
       const said = await together(
