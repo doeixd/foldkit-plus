@@ -36,8 +36,8 @@ export default [
   edit(
     'a rule held in memory lets a refused row land',
     drizzle,
-    '      if (refused.length > 0) holds.push(sql`false`)\n      else\n',
-    '      if (refused.length > 0) {\n      } else\n',
+    'if (refused.length > 0) holds.push(sql`false`)\n      else',
+    'if (refused.length > 0) {\n      } else',
   ),
   edit(
     'a miss is never explained by a field’s Schema',

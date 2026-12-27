@@ -191,37 +191,36 @@ describe('a write whose rule reads other rows', () => {
         id: 'id',
       }),
     )
-    // A memory writer does not run a path, so this is one that says it judges the invariant:
-    // what is under test is the store, and no write is sent.
-    const Plain = Entity.define('Card', card)
-    const registering = (store: StoreCapabilities) =>
+    const registering = (
+      store: StoreCapabilities,
+      also: Pick<EntityWriter<undefined, never>, 'mayLapse'> = {},
+    ) =>
       RemoteServer.memory({
         domain: Remote.define({ entities: [Related.Board, Card], mutations: [Rename] }),
         rows: { Project: [], Card: [] },
         mutations: (rows: MemoryStore) => [
-          RemoteServer.write(Rename, {
-            ...RemoteServer.memoryWriter(rows, Plain),
-            invariants: Entity.invariants,
-            store,
-          }),
+          RemoteServer.write(Rename, { ...RemoteServer.memoryWriter(rows, Card), store, ...also }),
         ],
       })
     expect(() => registering(stores.readCommitted)).toThrow(
       '"Rename invariant "boardOpen"" needs parent-serialized',
     )
     expect(() => registering(stores.serializable)).not.toThrow()
-    // A writer that cannot judge it is refused first, on every store: no other store would help.
-    for (const store of [stores.readCommitted, stores.serializable]) {
-      expect(() =>
-        RemoteServer.memory({
-          domain: Remote.define({ entities: [Related.Board, Card], mutations: [Rename] }),
-          rows: { Project: [], Card: [] },
-          mutations: (rows: MemoryStore) => [
-            RemoteServer.write(Rename, { ...RemoteServer.memoryWriter(rows, Plain), store }),
-          ],
-        }),
-      ).toThrow("Card's invariants need path, which this writer does not run")
-    }
+    // A writer that holds what the rule read until it commits needs nothing of its store, and one
+    // that says why it cannot is refused in those words.
+    const [held] = Entity.invariants(Card)
+    const asked: Array<unknown> = []
+    const mayLapse =
+      (why: ReadonlyArray<string>): NonNullable<EntityWriter<undefined, never>['mayLapse']> =>
+      (rule, write) => {
+        asked.push([rule, write])
+        return why
+      }
+    expect(() => registering(stores.readCommitted, { mayLapse: mayLapse([]) })).not.toThrow()
+    expect(asked).toEqual([[held!.body, 'update']])
+    expect(() =>
+      registering(stores.readCommitted, { mayLapse: mayLapse(['a card may be added']) }),
+    ).toThrow('run one at a time), judged from a read before the write: a card may be added')
   })
 })
 
@@ -321,19 +320,19 @@ describe('an insert with a cross-row invariant', () => {
       { id: 'id' },
     ),
   )
-  const Plain = Entity.define('Item', fields)
   const insertDomain = Remote.define({ entities: [Related.Board, Guarded], mutations: [AddItem] })
   const registerInsert = (store: StoreCapabilities, judgesInStatement: boolean) =>
     RemoteServer.memory({
       domain: insertDomain,
       rows: { Project: [], Item: [] },
       mutations: (rows: MemoryStore) => {
-        const { refuses: _, ...base } = RemoteServer.memoryWriter<undefined>(rows, Plain)
+        const { judgesInStatement: _, ...base } = RemoteServer.memoryWriter<undefined>(
+          rows,
+          Guarded,
+        )
         return [
           RemoteServer.write(AddItem, {
             ...base,
-            // It says it judges the invariant, which a memory writer cannot: the store is under test.
-            invariants: Entity.invariants,
             store,
             ...(judgesInStatement ? { judgesInStatement: true } : {}),
           }),
@@ -341,8 +340,9 @@ describe('an insert with a cross-row invariant', () => {
       },
     })
 
-  it('is always judged read-first, so a statement-isolated store refuses it even when the writer declares judgesInStatement', () => {
-    expect(() => registerInsert(stores.statement, true)).toThrow(
+  it('is held by a store of one statement only through a writer that judges it in that', () => {
+    expect(() => registerInsert(stores.statement, true)).not.toThrow()
+    expect(() => registerInsert(stores.statement, false)).toThrow(
       '"AddItem invariant "boardOpen"" needs parent-serialized (writers of the rows under one parent run one at a time), judged from a read before the write: it reads other rows',
     )
     expect(() => registerInsert(stores.serializable, true)).not.toThrow()

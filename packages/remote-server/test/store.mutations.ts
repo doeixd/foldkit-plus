@@ -19,12 +19,12 @@ export default [
   ),
   edit(
     'a data rule is taken as judged in the statement whatever its writer says',
-    "!kind.inserts && writer.judgesInStatement === true ? 'in-statement' : 'read-first'",
+    "writer.judgesInStatement === true ? 'in-statement' : 'read-first'",
     "'in-statement'",
   ),
   edit(
     'a data rule is taken as read first through a writer that judges it in its statement',
-    "!kind.inserts && writer.judgesInStatement === true ? 'in-statement' : 'read-first'",
+    "writer.judgesInStatement === true ? 'in-statement' : 'read-first'",
     "'read-first'",
   ),
   edit(
@@ -44,17 +44,17 @@ export default [
   ),
   edit(
     'a precondition reading other rows asks nothing',
-    "onSome: when => (Query.dependencies(when).reaches.length > 0 ? ['precondition'] : []),",
-    'onSome: () => [],',
+    "[{ rule: 'precondition', lapses: readsOthers }]",
+    '[]',
   ),
   edit(
     'a precondition reading its own row asks for a serialized parent',
-    "onSome: when => (Query.dependencies(when).reaches.length > 0 ? ['precondition'] : []),",
-    "onSome: () => ['precondition'],",
+    'Query.dependencies(when).reaches.length > 0\n            ?',
+    'true\n            ?',
   ),
   edit(
     'an invariant reading other rows asks nothing',
-    '      ...judged\n        .filter(held => dependenciesOf(held.predicate).reaches.length > 0)',
+    '      ...judged\n        .filter(held => beyond.has(held))',
     '      ...judged\n        .filter(() => false)',
   ),
   edit(

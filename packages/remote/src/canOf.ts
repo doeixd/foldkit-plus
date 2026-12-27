@@ -92,9 +92,9 @@ export const canOf = (
     const refusal = Match.valueTags(judged.value, {
       Invalid: ({ failures }) => Option.fromUndefinedOr(failures[0]),
       Valid: () => Option.none(),
-      Undecided: ({ fields, operators: unrun }) => {
+      Undecided: ({ fields, operators: unrun, elsewhere }) => {
         reasons.push(
-          `the invariants of ${entity.name} need ${[...fields, ...unrun].join(', ')}, which the client lacks`,
+          `the invariants of ${entity.name} need ${[...fields, ...unrun, ...elsewhere].join(', ')}, which the client lacks`,
         )
         return Option.none()
       },

@@ -367,6 +367,7 @@ describe('An invariant calling an operator the table does not run', () => {
       _tag: 'Undecided',
       fields: [],
       operators: ['acme.joined'],
+      elsewhere: [],
     })
   })
 

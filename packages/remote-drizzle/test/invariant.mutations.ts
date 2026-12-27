@@ -19,7 +19,7 @@ export default [
   edit(
     'the statement does not judge the row',
     drizzle,
-    'yield* holdingInvariants(judged,',
+    'yield* holdingInvariants(ownRules,',
     'yield* holdingInvariants([],',
   ),
   edit(
@@ -50,8 +50,8 @@ export default [
   edit(
     'a miss judges no transition',
     drizzle,
-    'brokenIn(judged, retried ? { after } : { before, after })',
-    'brokenIn(judged, { after })',
+    'brokenIn(ownRules, retried ? { after } : { before, after })',
+    'brokenIn(ownRules, { after })',
   ),
   {
     // The stored Schema's fields are the invariants' too: either list alone reads them.
@@ -75,8 +75,8 @@ export default [
   edit(
     'an invariant the database cannot run is found at the first write',
     drizzle,
-    '    compilePredicates([held.predicate], binding, {}, invariantName(held))\n',
-    '    void held\n',
+    'else compilePredicates([held.predicate], binding, {}, named)',
+    '',
   ),
   edit(
     'a binding keeps no invariant',
@@ -132,8 +132,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'brokenIn(judged, retried ? { after } : { before, after })',
-        replace: 'brokenIn(judged, { before, after })',
+        find: 'brokenIn(ownRules, retried ? { after } : { before, after })',
+        replace: 'brokenIn(ownRules, { before, after })',
       },
     ],
     tests: ['packages/remote-drizzle/test/transition.test.ts'],

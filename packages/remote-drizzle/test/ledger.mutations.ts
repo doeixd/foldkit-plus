@@ -213,7 +213,7 @@ export default [
     },
     {
       name: 'D1 prunes after it records',
-      find: 'database.delete(table).where(expired),\n                  update(database),\n                  ...Option.toArray(leaving).map(held => leavesOrFails(database, held)),\n                  database.run(recording),',
+      find: 'database.delete(table).where(expired),\n                  update(database),\n                  ...leaving.map((asked, at) => leavesOrFails(database, asked, at)),\n                  database.run(recording),',
       replace:
         'update(database),\n                  database.run(recording),\n                  database.delete(table).where(expired),',
     },

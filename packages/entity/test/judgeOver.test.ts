@@ -58,6 +58,7 @@ describe('Entity.judgeInput over a row', () => {
       _tag: 'Undecided',
       fields: ['approvedBy'],
       operators: [],
+      elsewhere: [],
     })
     const judged = Entity.judgeInput(EditInput, { id: 'q1', discountPct: 20 }, { over: draft })
     expect(judged).toMatchObject({
@@ -89,6 +90,7 @@ describe('Entity.judgeInput over a row', () => {
       _tag: 'Undecided',
       fields: ['approvedBy'],
       operators: [],
+      elsewhere: [],
     })
   })
 })

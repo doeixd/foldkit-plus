@@ -49,6 +49,13 @@ export interface CompileTarget {
    */
   readonly next?: Readonly<Record<string, AnyColumn | SQL>>
   /**
+   * Each of the row's own fields as it was before the write that left the row
+   * so, where a rule over that change is asked of the row it left: every own
+   * field the rule reads, since a column here is the row after. A path and an
+   * exists start at the row after, and a table they open has none of this.
+   */
+  readonly before?: Readonly<Record<string, AnyColumn | SQL>>
+  /**
    * How primitive operators are run: in SQL, and in memory for a predicate
    * decided from the input alone. Both kernels when not given.
    */
@@ -221,6 +228,14 @@ export const columnFor = (target: CompileTarget, key: string, query: string): An
  * shows its reader, null where it points at a row `linkVisible` hides.
  */
 export const readAs = (target: CompileTarget, key: string, query: string): AnyColumn | SQL => {
+  const { before } = target
+  if (before !== undefined) {
+    if (!Object.hasOwn(before, key))
+      throw new QueryCompileError(
+        `query "${query}" reads "${key}" of the row before the write, which was not read`,
+      )
+    return before[key]!
+  }
   const column = columnFor(target, key, query)
   const link = Object.hasOwn(target.columns, key) ? undefined : target.relations?.[key]
   if (target.linkVisible === undefined || link?.kind !== 'one') return column

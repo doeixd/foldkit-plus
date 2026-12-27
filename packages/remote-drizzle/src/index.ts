@@ -30,7 +30,17 @@ import {
 } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { type SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { Array as Arr, Clock, Effect, Equal, Match, Option, Result, Schema } from 'effect'
+import {
+  Array as Arr,
+  Clock,
+  Effect,
+  Equal,
+  Match,
+  Option,
+  Record as Records,
+  Result,
+  Schema,
+} from 'effect'
 import {
   type AnyEntity,
   Computation,
@@ -91,7 +101,14 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
-import { holdingOf, holdsLocked, placesOf, restsOnMissing, type Holding } from './heldRows.js'
+import {
+  holdingOf,
+  holdingRule,
+  holdsLocked,
+  placesOf,
+  restsOnMissing,
+  type Holding,
+} from './heldRows.js'
 import { linkedSince, refusingGone } from './linkGone.js'
 import { databaseFailed, serializably, undisturbed } from './serializable.js'
 import { columnProblem } from './bind.js'
@@ -124,7 +141,7 @@ import {
   requireOperators,
   supported,
 } from './compile.js'
-import { reachedTable } from './target.js'
+import { columnFor, reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
 import { givenOf, named } from './target.js'
 import { admitted, answeredThrough, reachedRules, seenThrough } from './through.js'
@@ -1547,15 +1564,12 @@ const goneAlone = DeleteOutcome.Deleted({
   cleared: [],
   unseen: { cascaded: [], cleared: [] },
 })
-/** As `MISSED`, of an update that left a row not holding what it must after. */
-const UNHELD = 'foldkit_remote_update_unheld'
-const undoneAfter = failsAs(UNHELD)
-/** Thrown in a transaction to undo such an update: known by identity, so no message is taken for it. */
-const unheld = Symbol('update.unheld')
+/** As `MISSED`, of a write that left a row not holding what it must after, by the rule's place. */
+const unheldAs = (at: number) => `foldkit_remote_write_unheld_${at}`
 
 /** As `MISSED`, of a delete whose rows to unlink are others than those read before it. */
 const MOVED = 'foldkit_remote_clear_moved'
-/** As `UNHELD`, of the rows of one Entity a delete unlinked. */
+/** As `unheldAs`, of the rows of one Entity a delete unlinked. */
 const unlinkedAs = (at: number) => `foldkit_remote_clear_unheld_${at}`
 
 /**
@@ -1565,8 +1579,10 @@ const unlinkedAs = (at: number) => `foldkit_remote_clear_unheld_${at}`
 interface Unlinking {
   readonly step: AnyEntityBinding
   readonly edges: ReadonlyArray<PointerEdge>
-  readonly holds: SQL
-  readonly refusal: RemoteForbidden
+  /** The rule over the row left, given the ids of the rows each link was cleared of. */
+  readonly holds: (cleared: (edge: PointerEdge) => ReadonlyArray<unknown>) => SQL
+  /** What the delete is answered with where a row does not hold it. */
+  readonly refusal: Effect.Effect<Option.Option<DeleteOutcome>, RemoteForbidden>
 }
 
 /** A delete refused for the rows it would change, named by their Entity alone. */
@@ -1578,12 +1594,16 @@ const wouldRefuse = (would: string, reason: Option.Option<string>): RemoteForbid
     }),
   )
 
-/** What an update's row must hold once written, and how a write that left one not holding it is refused. */
+/**
+ * A rule asked of the row a write leaves, over every row as the write leaves them, and how a write
+ * that left one not holding it is refused: a guard's (`requires.after`), or an invariant that reads
+ * another row.
+ */
 interface Leaving {
   /** The row's id once written. */
   readonly id: string
   readonly holds: SQL
-  readonly refusal: RemoteForbidden
+  readonly refusal: RemoteForbidden | RemoteInvalid
   /** Where Postgres is to hold the rows it is decided by until the write commits. */
   readonly holding: Option.Option<Holding>
 }
@@ -1682,6 +1702,14 @@ const serverOnlyReport = (binding: AnyEntityBinding): Effect.Effect<void> => {
 /** Whether a column holds integers: Drizzle names it `number int32`, `number int53`, `number uint16`… */
 const holdsIntegers = (column: AnyColumn | undefined): boolean =>
   column !== undefined && /^number u?int\d+$/.test(column.dataType)
+
+/** Whether an invariant is asked of the rows a write leaves, rather than of the one row it writes. */
+const readsElsewhere = (held: Invariant): boolean => held.elsewhere.length > 0
+/** Invariants by what they are judged over: the row itself, or others beside it. */
+const byRow = (judged: ReadonlyArray<Invariant>) => ({
+  own: judged.filter(held => !readsElsewhere(held)),
+  elsewhere: judged.filter(readsElsewhere),
+})
 
 /**
  * What a write's precondition and its Entity's invariants may use: a writer is
@@ -1876,10 +1904,36 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   /** The Entity's invariants and, after them, the write's own postcondition, when it has one. */
   const judging = (of: Ruled, ensures: Invariant | undefined): ReadonlyArray<Invariant> =>
     ensures === undefined ? of.invariants : [...of.invariants, ensures]
+  /**
+   * An invariant that reads another row, asked of the row a write left: a column is the row after,
+   * `before` holds its own fields as they were, and what it reads elsewhere is every row there is,
+   * whoever may see it, since the server decides by it.
+   */
+  const elsewhereSql = (
+    held: Invariant,
+    over: AnyEntityBinding,
+    before: Readonly<Record<string, AnyColumn | SQL>>,
+    named: string,
+  ): SQL =>
+    and(
+      ...compileWhere(held.body, { ...over, before, visibleOf: () => Option.none() }, {}, named),
+    ) ?? sql`true`
+  /** `held`'s own fields of the row before as its columns: the row a write that sets nothing leaves. */
+  const unmoved = (held: Invariant, over: AnyEntityBinding, named: string) =>
+    Object.fromEntries(held.before.map(key => [key, columnFor(over, key, named)]))
   const compileInvariant = (held: Invariant) => {
+    const named = invariantName(held)
     // An invariant reads the row after the write (`next`), which a query does not.
-    requireOperators([held.predicate], binding, invariantName(held), [...writeOperations, 'next'])
-    compilePredicates([held.predicate], binding, {}, invariantName(held))
+    requireOperators([held.predicate], binding, named, [
+      ...writeOperations,
+      'next',
+      'path',
+      'exists',
+    ])
+    if (readsElsewhere(held)) {
+      checkRule(held.body, binding, named)
+      elsewhereSql(held, binding, unmoved(held, binding, named), named)
+    } else compilePredicates([held.predicate], binding, {}, named)
   }
   // Checked and compiled once, so one this binding cannot run, in SQL or in
   // memory, fails where the writer is built.
@@ -1966,6 +2020,97 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       for (const [field, value] of Object.entries(moved))
         for (const name of storedNames.others(field)) moved[name] = value
       return moved
+    })
+
+  /**
+   * What an update leaves is held to of the invariants that read another row, and what its own
+   * statement holds so that the row they are asked of moved from the one read here: the fields of the
+   * row before they read are gone once it is written.
+   */
+  const leftElsewhere = (
+    id: string,
+    judged: ReadonlyArray<Invariant>,
+  ): Effect.Effect<
+    {
+      readonly rules: ReadonlyArray<Omit<Leaving, 'id'> & { readonly ofChange: boolean }>
+      readonly pins: ReadonlyArray<SQL>
+    },
+    RemoteServerError,
+    DrizzleDatabase
+  > =>
+    Effect.gen(function* () {
+      const fields = [...new Set(judged.flatMap(held => held.before))]
+      const columns = yield* compileFor(() =>
+        fields.map(key => [key, columnFor(binding, key, `${binding.name}'s invariants`)] as const),
+      )
+      const read = fields.length === 0 ? Option.none() : yield* storedNow(id, columns)
+      const row = Option.map(read, ({ values }) => judgedRow(values))
+      const rules = yield* Effect.forEach(judged, held =>
+        compileFor(() => {
+          const named = invariantName(held)
+          const holds = elsewhereSql(
+            held,
+            binding,
+            Option.match(row, {
+              // No row, so nothing is written, and nothing asked.
+              onNone: () => unmoved(held, binding, named),
+              onSome: values =>
+                Object.fromEntries(
+                  held.before.map(key => [
+                    key,
+                    asColumn(columnFor(binding, key, named), values[key] ?? null),
+                  ]),
+                ),
+            }),
+            named,
+          )
+          return {
+            ofChange: DomainEntity.readsBefore(held),
+            holds,
+            refusal: invalidBy(held),
+            holding: locksRead ? holdingRule(held.body, holds, binding, named) : Option.none(),
+          }
+        }),
+      )
+      return {
+        rules,
+        pins:
+          fields.length === 0
+            ? []
+            : Option.match(read, { onNone: () => [sql`false`], onSome: ({ still }) => still }),
+      }
+    })
+
+  /**
+   * Row `id`'s `fields` as they are now, and what holds while each still stores what was read; none
+   * where it is not there.
+   */
+  const storedNow = (
+    id: string,
+    fields: ReadonlyArray<readonly [key: string, column: AnyColumn]>,
+  ) =>
+    Effect.gen(function* () {
+      const answered = returning(
+        binding,
+        fields.map(([key]) => key),
+      )
+      const rows = yield* selectRows(
+        yield* DrizzleDatabase,
+        binding.table,
+        {
+          ...answered.columns,
+          ...Object.fromEntries(
+            fields.map(([key, column]) => [`${STORED_ALIAS}${key}`, storedText(column)]),
+          ),
+        },
+        { where: isRow(idColumn(binding), id) },
+      )
+      return Option.map(answeredOf(rows, answered), values => ({
+        values,
+        still: fields.map(([key, column]) =>
+          stillStores(column, rows[0]?.[`${STORED_ALIAS}${key}`]),
+        ),
+      }))
     })
 
   /**
@@ -2304,7 +2449,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   )
   // Each Entity whose links a delete clears and that holds invariants, with each such relation of its.
   const judgedClears = Object.values(Arr.groupBy(clears, edge => edge.entity)).filter(
-    ([{ owner }]) => owner.invariants.length > 0,
+    ([{ owner }]) => owner.invariants.some(held => !readsElsewhere(held)),
   )
   /** Each cleared link's column by its key in its table, which `update().set` names. */
   const clearedKey = (edge: PointerEdge): string =>
@@ -2435,7 +2580,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const judgedAt = seen.length + clearing.length
       type Rows = ReadonlyArray<Record<string, unknown>>
       /** The ids of the rows `unlinking` is asked of, of those read for each edge that clears. */
-      const unlinkedBy = ({ edges }: Unlinking, read: ReadonlyArray<Rows>) => [
+      const unlinkedBy = ({ edges }: Pick<Unlinking, 'edges'>, read: ReadonlyArray<Rows>) => [
         ...new Set(
           clearing.flatMap(({ edge }, at) =>
             edges.includes(edge) ? (read[at] ?? []).map(row => row['id']) : [],
@@ -2443,15 +2588,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         ),
       ]
       /** Whether each row of `ids` holds what it must now that its link is cleared. */
-      const unlinked = (
-        db: CascadeTx,
-        { step, holds }: Unlinking,
-        ids: ReadonlyArray<unknown>,
-        at = 0,
-      ) =>
+      const unlinked = (db: CascadeTx, each: Unlinking, read: ReadonlyArray<Rows>, at = 0) =>
         judging(
           db,
-          sql`not exists (select 1 from ${step.table} where ${amongRows(idColumn(step), ids)} and (${holds}) is not true)`,
+          sql`not exists (select 1 from ${each.step.table} where ${amongRows(idColumn(each.step), unlinkedBy(each, read))} and (${each.holds(edge => unlinkedBy({ edges: [edge] }, read))}) is not true)`,
           failsAs(unlinkedAs(at)),
         )
       /**
@@ -2497,7 +2637,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               asked(judging(db, sql`not exists (select 1 from ${table} where ${still})`)),
             ]
           }),
-          ...unlinking.map((each, at) => asked(unlinked(db, each, unlinkedBy(each, read), at))),
+          ...unlinking.map((each, at) => asked(unlinked(db, each, read, at))),
         ]
       }
       const holds = (rows: Rows | undefined) => Number(rows?.[0]?.['holds']) === 1
@@ -2583,8 +2723,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       })
                       if (!landed(done)) throw rolledBack
                       for (const each of unlinking)
-                        if (!holds(unlinked(tx, each, unlinkedBy(each, written(done).shown)).all()))
-                          throw each
+                        if (!holds(unlinked(tx, each, written(done).shown).all())) throw each
                       return done
                     })
                   } catch (error) {
@@ -2647,8 +2786,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                     // Under READ COMMITTED a row linked since the rows were read is one nothing judged.
                     if (!landed(done)) throw rolledBack
                     for (const each of unlinking)
-                      if (!holds(await unlinked(tx, each, unlinkedBy(each, written(done).shown))))
-                        throw each
+                      if (!holds(await unlinked(tx, each, written(done).shown))) throw each
                     return done
                   })
                   .catch(error => {
@@ -2708,9 +2846,9 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /** The first of the invariants broken, as the refusal a writer answers it with. */
   const refusalOf = (failures: ReadonlyArray<Invariant>) =>
-    Option.map(Arr.head(failures), held =>
-      RemoteServer.invalid(held.message, Option.some(held.id), held.path),
-    )
+    Option.map(Arr.head(failures), invalidBy)
+  const invalidBy = (held: Invariant) =>
+    RemoteServer.invalid(held.message, Option.some(held.id), held.path)
 
   /** The refusal for the first invariant a row or a change breaks; none for what it cannot judge. */
   const brokenIn = (judged: ReadonlyArray<Invariant>, change: Change) =>
@@ -2855,32 +2993,19 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         assignments: only(request.assignments),
       }
       const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]
-      const answered = returning(binding, pins)
       const stored: Array<readonly [key: string, column: AnyColumn]> = []
       for (const key of pins) {
         const column = binding.columns[key]
         if (column === undefined) return yield* missing(`column for "${key}" to read`)
         stored.push([key, column])
       }
-      const rows = yield* selectRows(
-        yield* DrizzleDatabase,
-        binding.table,
-        {
-          ...answered.columns,
-          ...Object.fromEntries(
-            stored.map(([key, column]) => [`${STORED_ALIAS}${key}`, storedText(column)]),
-          ),
-        },
-        { where: isRow(idColumn(binding), id) },
-      )
-      const read = answeredOf(rows, answered)
-      if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
-      const after = yield* afterOf(id, read.value, deciding)
+      const now = yield* storedNow(id, stored)
+      const read = Option.map(now, ({ values }) => values)
+      if (Option.isNone(now)) return { holds: [...holds, sql`false`], pins, read }
+      const after = yield* afterOf(id, now.value.values, deciding)
       const refused = DomainEntity.refusedFields(of.entity, fieldsIn(after, inMemory))
       if (refused.length > 0) holds.push(sql`false`)
-      else
-        for (const [key, column] of stored)
-          holds.push(stillStores(column, rows[0]?.[`${STORED_ALIAS}${key}`]))
+      else holds.push(...now.value.still)
       return { holds, pins, read }
     })
 
@@ -2958,6 +3083,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     return compileFor(() => [compile(requires.holds)])
   }
 
+  /** Whether row `id` is there and holds `holds` as it is now. */
+  const holdsNow = (id: string, holds: SQL) =>
+    Effect.gen(function* () {
+      const holding = yield* selectRows(
+        yield* DrizzleDatabase,
+        binding.table,
+        { id: idColumn(binding) },
+        { where: and(isRow(idColumn(binding), id), holds) },
+      )
+      return holding.length > 0
+    })
+
   /**
    * Refused for who asks when the row is there and does not hold what the
    * write requires: read once the write missed, so a gone or moved row is
@@ -2970,13 +3107,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   ) =>
     Effect.gen(function* () {
       if (requires === undefined) return
-      const holding = yield* selectRows(
-        yield* DrizzleDatabase,
-        binding.table,
-        { id: idColumn(binding) },
-        { where: and(isRow(idColumn(binding), id), ...required) },
-      )
-      if (holding.length > 0) return
+      if (yield* holdsNow(id, and(...required) ?? sql`true`)) return
       return yield* Effect.fail(RemoteServer.forbid(Option.getOrUndefined(requires.reason)))
     })
 
@@ -3113,8 +3244,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           after: Option.map(requires.after, ({ reason }) => ({
             step,
             edges,
-            holds: asLeft,
-            refusal: wouldRefuse(would, reason),
+            holds: () => asLeft,
+            refusal: Effect.fail(wouldRefuse(would, reason)),
           })),
         }
       }),
@@ -3152,9 +3283,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             operators: owner.operators,
           }
           const holds = and(
-            ...owner.invariants.flatMap(held =>
-              compilePredicates([held.predicate], target, {}, `${entity}'s invariant "${held.id}"`),
-            ),
+            ...owner.invariants
+              .filter(held => !readsElsewhere(held))
+              .flatMap(held =>
+                compilePredicates(
+                  [held.predicate],
+                  target,
+                  {},
+                  `${entity}'s invariant "${held.id}"`,
+                ),
+              ),
           )
           return edges.map(edge => ({
             edge,
@@ -3163,6 +3301,41 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         }),
       ),
       Arr.flatten,
+    )
+
+  /**
+   * As `clearBreaks`, of the invariants that read another row: asked of each row a delete unlinked,
+   * once it has, since the rows the delete takes are among those the rule may read. A cleared link
+   * pointed at `id` before.
+   */
+  const clearsElsewhere = (
+    id: string,
+  ): Effect.Effect<ReadonlyArray<Unlinking>, RemoteServerError> =>
+    compileFor(() =>
+      clears.flatMap(edge => {
+        const { owner, entity, relation } = edge
+        return owner.invariants.filter(readsElsewhere).map((held): Unlinking => {
+          const named = `${entity}'s invariant "${held.id}"`
+          const asWas = unmoved(held, owner, named)
+          return {
+            step: owner,
+            edges: [edge],
+            holds: cleared =>
+              elsewhereSql(
+                held,
+                owner,
+                Records.map(asWas, (column, key) => {
+                  const link = clears.find(each => each.owner === owner && each.relation === key)
+                  return link === undefined
+                    ? column
+                    : sql`(case when ${amongRows(idColumn(owner), cleared(link))} then ${asColumn(column, id)} else ${column} end)`
+                }),
+                named,
+              ),
+            refusal: Effect.succeed(Option.some(DeleteOutcome.Referenced({ entity, relation }))),
+          }
+        })
+      }),
     )
 
   /** Each field a write moves or computes as the statement sets it: the expression its rules were judged of. */
@@ -3260,33 +3433,34 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
 
   /**
    * The same in a D1 batch, right behind the update: fails the batch, which undoes it, where
-   * the update wrote the row (`changes()`, which a select leaves as it was) and left it not holding.
+   * the write wrote the row (`changes()`, which a select leaves as it was) and left it not holding
+   * the rule at `at`.
    */
-  const leavesOrFails = (database: LedgerDatabase, { id, holds }: Leaving) =>
+  const leavesOrFails = (database: LedgerDatabase, { id, holds }: Leaving, at: number) =>
     database
       .select({
         holds: sql`case when changes() = 0 or exists (select 1 from ${binding.table} where ${and(
           isRow(idColumn(binding), id),
           holds,
-        )}) then 1 else ${undoneAfter} end`.as('holds'),
+        )}) then 1 else ${failsAs(unheldAs(at))} end`.as('holds'),
       })
       .from(sql`(select 1) as asked`)
 
   /**
    * `body` as one step, in a transaction of its own or a savepoint of the one open, given the
-   * update to run: it throws `unheld` where the update left a row not holding `leaving`, which
-   * undoes all of it. On a synchronous driver the update and its check run in one callback that
+   * write to run: where it left a row not holding one of `leaving`, that one is thrown, which
+   * undoes all of it. On a synchronous driver the write and its checks run in one callback that
    * awaits nothing, and on an asynchronous one (libsql, Postgres) Drizzle's transaction awaits them.
    */
   const transacted = <A>(
     database: LedgerDatabase,
     update: (database: unknown) => unknown,
-    leaving: Option.Option<Leaving>,
+    leaving: ReadonlyArray<Leaving>,
     body: {
       readonly sync: (tx: LedgerTx, write: () => Rows) => A
       readonly async: (tx: LedgerTx, write: () => Promise<Rows>) => Promise<A>
     },
-  ): Effect.Effect<A, RemoteServerError | RemoteForbidden> =>
+  ): Effect.Effect<A, RemoteServerError | RemoteForbidden | RemoteInvalid> =>
     Effect.flatMap(ObservedStatements, observe => {
       const held = (tx: LedgerTx, asked: Leaving) => {
         const statement = leaves(tx, asked)
@@ -3299,37 +3473,44 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ? insideSavepoint(database, () =>
                 body.sync(database, () => {
                   const rows = (update(database) as SyncStatement).all()
-                  const left = Option.filter(leaving, () => rows.length > 0)
-                  if (Option.exists(left, asked => held(database, asked).all().length === 0))
-                    throw unheld
+                  if (rows.length === 0) return rows
+                  for (const asked of leaving)
+                    if (held(database, asked).all().length === 0) throw asked
                   return rows
                 }),
               )
             : await database.transaction(tx =>
                 body.async(tx, async () => {
                   const rows = await (update(tx) as PromiseLike<Rows>)
-                  if (rows.length === 0 || Option.isNone(leaving)) return rows
-                  const { id, holding } = leaving.value
-                  const holds = Option.isSome(holding)
-                    ? await holdsLocked(tx, binding, isRow(idColumn(binding), id), holding.value)
-                    : (await held(tx, leaving.value)).length > 0
-                  if (!holds) throw unheld
+                  if (rows.length === 0) return rows
+                  for (const asked of leaving) {
+                    const { id, holding } = asked
+                    const holds = Option.isSome(holding)
+                      ? await holdsLocked(tx, binding, isRow(idColumn(binding), id), holding.value)
+                      : (await held(tx, asked)).length > 0
+                    if (!holds) throw asked
+                  }
                   return rows
                 }),
               ),
         catch: error => error,
       }).pipe(
-        Effect.catch((error): Effect.Effect<never, RemoteServerError | RemoteForbidden> =>
-          error === unheld && Option.isSome(leaving)
-            ? Effect.fail(leaving.value.refusal)
-            : databaseFailed(error),
+        Effect.catch(
+          (error): Effect.Effect<never, RemoteServerError | RemoteForbidden | RemoteInvalid> => {
+            const unheld = leaving.find(each => each === error)
+            return unheld === undefined ? databaseFailed(error) : Effect.fail(unheld.refusal)
+          },
         ),
       )
     })
 
+  /** The one of `leaving` a D1 batch failed by. */
+  const batchUnheld = (leaving: ReadonlyArray<Leaving>, error: unknown) =>
+    leaving.find((_, at) => failedOn(unheldAs(at), error))
+
   /**
-   * Whether an update locks what its rule read. Only on Postgres below serializable: SQLite writes
-   * one at a time, and a parent lock is the application's own order of its writers.
+   * Whether an insert or an update locks what its rule read. Only on Postgres below serializable:
+   * SQLite writes one at a time, and a parent lock is the application's own order of its writers.
    */
   const locksRead =
     isPostgresTable(binding.table) &&
@@ -3359,17 +3540,17 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ),
         )
 
-  /** An update and what it must leave, as one step: undone, and refused, where it leaves another row. */
+  /** A write of one row and what it must leave, as one step: undone, and refused, where it leaves another. */
   const inOneStep = (
     update: (database: unknown) => unknown,
-    leaving: Option.Option<Leaving>,
-  ): Effect.Effect<Rows, RemoteServerError | RemoteForbidden, DrizzleDatabase> =>
+    leaving: ReadonlyArray<Leaving>,
+  ): Effect.Effect<Rows, RemoteServerError | RemoteForbidden | RemoteInvalid, DrizzleDatabase> =>
     Effect.gen(function* () {
       const database = (yield* DrizzleDatabase) as unknown as LedgerDatabase
       if (!isD1(database)) {
         if (hasNoTransactions(database) || typeof database.transaction !== 'function') {
           return yield* new RemoteServerError({
-            message: `[foldkit-remote-drizzle] an update of ${binding.name} is judged after it is written, and undone where its rule refuses the row it left, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless)`,
+            message: `[foldkit-remote-drizzle] a write of ${binding.name} is judged after it is written, and undone where its rule refuses the row it left, and its database's driver has no transactions; use one that has (for Neon, drizzle-orm/neon-serverless)`,
           })
         }
         return yield* transacted(database, update, leaving, {
@@ -3383,17 +3564,17 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             Promise.resolve(
               database.batch([
                 update(database),
-                ...Option.toArray(leaving).map(asked => leavesOrFails(database, asked)),
+                ...leaving.map((asked, at) => leavesOrFails(database, asked, at)),
               ]),
             ),
           catch: error => error,
         }),
       )
       if (Result.isSuccess(done)) return done.success[0] as Rows
-      if (Option.isSome(leaving) && failedOn(UNHELD, done.failure)) {
-        return yield* leaving.value.refusal
-      }
-      return yield* databaseFailed(done.failure)
+      const unheld = batchUnheld(leaving, done.failure)
+      return yield* unheld === undefined
+        ? databaseFailed(done.failure)
+        : Effect.fail(unheld.refusal)
     })
 
   /**
@@ -3413,8 +3594,12 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     leftAt: string,
     update: (database: unknown) => unknown,
     answered: Returning,
-    leaving: Option.Option<Leaving>,
-  ): Effect.Effect<Ledgered, RemoteServerError | RemoteForbidden, DrizzleDatabase> =>
+    leaving: ReadonlyArray<Leaving>,
+  ): Effect.Effect<
+    Ledgered,
+    RemoteServerError | RemoteForbidden | RemoteInvalid,
+    DrizzleDatabase
+  > =>
     Effect.gen(function* () {
       const digest = yield* digestOf(request)
       const now = yield* Clock.currentTimeMillis
@@ -3476,7 +3661,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 database.batch([
                   database.delete(table).where(expired),
                   update(database),
-                  ...Option.toArray(leaving).map(held => leavesOrFails(database, held)),
+                  ...leaving.map((asked, at) => leavesOrFails(database, asked, at)),
                   database.run(recording),
                 ]),
               ),
@@ -3490,10 +3675,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const after = yield* lookup
         if (Option.isSome(after)) return after.value
         if (Result.isFailure(written)) {
-          if (Option.isSome(leaving) && failedOn(UNHELD, written.failure)) {
-            return yield* leaving.value.refusal
-          }
-          return yield* databaseFailed(written.failure)
+          const unheld = batchUnheld(leaving, written.failure)
+          return yield* unheld === undefined
+            ? databaseFailed(written.failure)
+            : Effect.fail(unheld.refusal)
         }
         return { _tag: 'Written', rows: [] } satisfies Ledgered
       })
@@ -3617,7 +3802,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     ...(locksRead
       ? {
           mayLapse: (body, write) =>
-            (write === 'update'
+            (write !== 'delete'
               ? Option.toArray(restsOnMissing(body))
               : [`it reads ${placesOf(body)}, and a delete locks no row its rule reads`]
             ).map(why => `${why}; make the writer with isolation: 'serializable' or a parentLock`),
@@ -3756,6 +3941,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const of = ruledBy(yield* writtenEntity(asked, binding.name))
         yield* refuseUnheld(id, asked)
         const judged = judging(of, ensures)
+        const { own: ownRules, elsewhere } = byRow(judged)
         const change = landing(asked)
         const halves = Option.fromUndefinedOr(requires)
         const asIs = Option.getOrUndefined(Option.flatMap(halves, half => half.before))
@@ -3763,6 +3949,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const required = yield* requiredOf(asIs)
         const leftHolding = yield* requiredOf(asLeft)
         const targets = targetsOf(id, links)
+        const beside = yield* leftElsewhere(id, elsewhere)
         // SQL cannot state what evaluation refuses of the input alone (a sum of two inputs past the
         // safe range): nothing is written, and the row still answers first, gone or moved or unmet.
         const stated = yield* Effect.result(
@@ -3770,7 +3957,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             const at = yield* rowOf(id, expect, when)
             const moved = yield* movedOf(of, change.increments, change.assignments)
             const storable = yield* storableOf(of, id, change, moved)
-            const holding = yield* holdingInvariants(judged, setIn(change), moved)
+            const holding = yield* holdingInvariants(ownRules, setIn(change), moved)
             return {
               storable,
               set: yield* setMoved(change, moved),
@@ -3780,6 +3967,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 ...targets.map(({ exists }) => exists),
                 ...holding,
                 ...storable.holds,
+                ...beside.pins,
               ),
             }
           }),
@@ -3802,15 +3990,20 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // Where the row is once written: the write may give it another id.
         const leftAt = newId === undefined ? id : String(newId)
         const leftLocked = yield* lockable(asLeft, leftHolding)
-        const leaving = Option.map(Option.fromUndefinedOr(asLeft), ({ reason }): Leaving => ({
+        const ruledLeaving = Option.map(Option.fromUndefinedOr(asLeft), ({ reason }) => ({
           id: leftAt,
           holds: and(...leftHolding) ?? sql`true`,
           refusal: RemoteServer.forbid(Option.getOrUndefined(reason)),
           holding: leftLocked,
         }))
+        // Who may write it is refused first, as a guard refuses before all else.
+        const leaving: ReadonlyArray<Leaving> = [
+          ...Option.toArray(ruledLeaving),
+          ...beside.rules.map(rule => ({ id: leftAt, ...rule })),
+        ]
         // What the rule read of the row as it was is held too, or one other write could take away
         // the right to the row and grant the right to what this one leaves, between the two.
-        const asIsLocked = Option.isSome(leaving)
+        const asIsLocked = Option.isSome(ruledLeaving)
           ? yield* lockable(asIs, required)
           : Option.none<Holding>()
         // A row a revision on could be another's increment or computation: only the
@@ -3881,9 +4074,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const there = whileThere(
           id,
           targets,
-          Option.map(leaving, ({ refusal }) => refusal),
+          Option.map(ruledLeaving, ({ refusal }) => refusal),
         )
         let rows: Rows
+        /** How an invariant over other rows refused what the write left, which was undone. */
+        let brokeElsewhere = Option.none<RemoteServerError | RemoteForbidden | RemoteInvalid>()
         if (Option.isSome(book)) {
           const done = yield* there(
             inLedger(
@@ -3906,10 +4101,18 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           // Nothing to set: the row as it is, if it is there.
           // What it must hold once written is what it holds now.
           rows = yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
-            where: and(where, ...leftHolding),
+            where: and(where, ...leaving.map(({ holds }) => holds)),
           })
-        } else if (parentLock !== undefined || Option.isSome(leaving)) {
-          rows = yield* there(inOneStep(updating, leaving))
+        } else if (parentLock !== undefined || leaving.length > 0) {
+          // Not answered yet: the row read below may be one this write left when it landed before.
+          rows = yield* Effect.catchIf(
+            there(inOneStep(updating, leaving)),
+            error => beside.rules.some(({ refusal }) => refusal === error),
+            error => {
+              brokeElsewhere = Option.some(error)
+              return Effect.succeed([])
+            },
+          )
         } else {
           rows = yield* there(
             Effect.flatMap(drizzleWrites, writes =>
@@ -3962,7 +4165,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         }
         // A rule over the row it leaves refuses a target not there as it does one out of reach:
         // telling the two apart would say which ids exist.
-        yield* Option.match(leaving, {
+        yield* Option.match(ruledLeaving, {
           onNone: () => refuseGone(id, targets),
           onSome: ({ refusal }) =>
             Effect.mapError(refuseGone(id, targets), error =>
@@ -4009,8 +4212,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           const after = yield* afterOf(id, row, retried ? asked : change)
           yield* refuseUnstorable(of, id, after)
           const before = judgedRow(row)
-          const broken = brokenIn(judged, retried ? { after } : { before, after })
+          const broken = brokenIn(ownRules, retried ? { after } : { before, after })
           if (Option.isSome(broken)) return yield* broken.value
+          if (retried || Object.keys(set).length === 0) {
+            // The row is as the write leaves it, so each is asked of it as it is.
+            for (const { ofChange, holds, refusal } of beside.rules)
+              if (!(retried && ofChange) && !(yield* holdsNow(id, holds))) return yield* refusal
+          } else if (Option.isSome(brokeElsewhere)) return yield* brokeElsewhere.value
           if (Result.isFailure(stated)) return yield* stated.failure
         }
         if (retried) return now
@@ -4035,9 +4243,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         yield* refuseUnheld(id, { values, links })
         yield* refuseUnstorable(of, id, setIn({ values, links }))
         // There is no row yet: the row it would make is its values, judged before it is written.
+        const { own: ownRules, elsewhere } = byRow(
+          judging(of, ensures).filter(held => !DomainEntity.readsBefore(held)),
+        )
+        const leaving = (yield* leftElsewhere(id, elsewhere)).rules.map(rule => ({ id, ...rule }))
         yield* Match.value(
           DomainEntity.judgeAgainst(
-            judging(of, ensures),
+            ownRules,
             { after: { ...setIn({ values, links }), id } },
             binding.operators.memory,
           ),
@@ -4082,6 +4294,25 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // there is never compared with this one, since it may hold what the asker
         // may not read, and a different answer per value would tell them.
         const there = whileThere(id, targets)
+        const inserting =
+          parentLock === undefined
+            ? statement
+            : async (tx: unknown) => {
+                const lockedIds = await lockParents(
+                  tx,
+                  parentLock.table,
+                  parentLock.id,
+                  parentIdsFrom(values, links),
+                )
+                const rows = await (statement(tx) as PromiseLike<Rows>)
+                if (rows.length > 0 && parentLock.onWrite !== undefined) {
+                  await parentLock.onWrite({
+                    parentIds: lockedIds,
+                    tx: tx as ParentLockTransaction,
+                  })
+                }
+                return rows
+              }
         let inserted: ReadonlyArray<Record<string, unknown>>
         if (ledger !== undefined && Option.isSome(operation)) {
           const done = yield* there(
@@ -4092,46 +4323,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               request,
               id,
               id,
-              parentLock === undefined
-                ? statement
-                : async tx => {
-                    const parentIds = parentIdsFrom(values, links)
-                    const lockedIds = await lockParents(
-                      tx,
-                      parentLock.table,
-                      parentLock.id,
-                      parentIds,
-                    )
-                    const rows = (await (statement(tx) as PromiseLike<
-                      ReadonlyArray<Record<string, unknown>>
-                    >)) as ReadonlyArray<Record<string, unknown>>
-                    if (rows.length > 0 && parentLock.onWrite !== undefined) {
-                      await parentLock.onWrite({
-                        parentIds: lockedIds,
-                        tx: tx as ParentLockTransaction,
-                      })
-                    }
-                    return rows
-                  },
+              inserting,
               answered,
-              Option.none(),
+              leaving,
             ),
           )
           if (done._tag === 'Recorded') return yield* answerOfRecord(id, answered, done.answer)
           inserted = done.rows
-        } else if (parentLock !== undefined) {
-          const parentIds = parentIdsFrom(values, links)
-          inserted = yield* there(
-            withParentLock(parentLock.table, parentLock.id, parentIds, async (tx, lockedIds) => {
-              const rows = (await (statement(tx) as PromiseLike<
-                ReadonlyArray<Record<string, unknown>>
-              >)) as ReadonlyArray<Record<string, unknown>>
-              if (rows.length > 0 && parentLock.onWrite !== undefined) {
-                await parentLock.onWrite({ parentIds: lockedIds, tx })
-              }
-              return rows
-            }),
-          )
+        } else if (parentLock !== undefined || leaving.length > 0) {
+          inserted = yield* there(inOneStep(inserting, leaving))
         } else {
           inserted = yield* there(
             Effect.flatMap(drizzleWrites, writes =>
@@ -4177,7 +4377,11 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ...(yield* cascadeRefusals(plan, id, cascading)),
           ...held.flatMap(({ before }) => before),
         ]
-        const unlinking = Arr.getSomes(held.map(({ after }) => after))
+        // Who may change the rows is refused first, as a guard refuses before all else.
+        const unlinking = [
+          ...Arr.getSomes(held.map(({ after }) => after)),
+          ...(yield* clearsElsewhere(id)),
+        ]
         // One statement unless the delete takes rows with it or clears links to it.
         const removal =
           Option.isNone(plan) && clears.length === 0

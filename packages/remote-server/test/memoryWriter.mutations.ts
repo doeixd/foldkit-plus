@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: writer,
-        find: 'Effect.tap(workedOut, after => judge({ before, after })),',
-        replace: 'Effect.tap(Effect.succeed(yield* workedOut), after => judge({ before, after })),',
+        find: 'Effect.tap(workedOut, after =>',
+        replace: 'Effect.tap(Effect.succeed(yield* workedOut), after =>',
       },
     ],
     tests: ['packages/remote-drizzle/test/torture-writers.test.ts'],

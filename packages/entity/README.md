@@ -1360,8 +1360,8 @@ unless it says how to foresee it:
 A Schema judges a value, and a write's `when` the row before it. Neither judges
 the row a write leaves: with `quantity = 10, reserved = 5`, an update setting
 `quantity = 3` decodes, and leaves a row that holds more reserved than there is.
-An **invariant** is what every stored row must hold, read over the row after a
-write (`after`):
+An **invariant** is a rule about a row that is held at every write of that row,
+read over the row the write leaves (`after`):
 
 ```ts standalone
 import { Schema } from 'effect'
@@ -1415,6 +1415,71 @@ invariants** (checked on updates).
 
 `Entity.readsBefore(invariant)` says which one is, for each of
 `Entity.invariants(entity)`, whichever step declared it.
+
+### An invariant that reads another row
+
+A card may be added only to an open board. The board is another row, which
+`Expr.path` reads through the card's own relation:
+
+```ts standalone
+import { Schema } from 'effect'
+import { Entity, Expr, Relation } from 'foldkit-entity'
+
+const BoardFields = Entity.define(
+  'Board',
+  Schema.Struct({ id: Schema.String, status: Schema.String }),
+)
+const CardFields = Entity.define('Card', Schema.Struct({ id: Schema.String, title: Schema.String }))
+const Related = Entity.relate(
+  { Board: BoardFields, Card: CardFields },
+  { Card: { board: Relation.one(BoardFields) } },
+)
+const { Board } = Related
+const Card = Related.Card.pipe(
+  Entity.invariant(
+    'openBoard',
+    () => Expr.eq(Expr.path(Related.Card.relations.board, Board.fields.status), 'open'),
+    { message: 'That board takes no cards' },
+  ),
+)
+```
+
+A path, and an `Expr.exists`, starts at the row after the write and reads the
+other rows as the write leaves them.
+
+**It is held at writes of the card, not of the board.** Shutting a board that has
+cards is a write of the board, so no card is judged, and those cards stay on a
+shut board until each is next written. `invariant.elsewhere` names what such a
+write would change, as data you can print or test:
+
+```ts
+Entity.invariants(Card).flatMap(({ elsewhere }) =>
+  elsewhere.map(({ entity, key }) => `${entity}.${key}`),
+)
+// ['Board.status']
+```
+
+If the board must be held too, give it an invariant of its own, which its own
+writes are held to:
+
+```ts
+const HeldBoard = Board.pipe(
+  Entity.invariant(
+    'shutWhenEmpty',
+    ({ after }) => Expr.or(Expr.eq(after.status, 'open'), Expr.not(Expr.exists(Card.relations.board))),
+    { message: 'Move its cards first' },
+  ),
+)
+```
+
+Whoever writes a card learns one bit of the board: whether the rule held. A
+server tells them only that the row would be invalid, never the board or its field.
+
+`Entity.judge` has one row and no others, so it leaves such a rule `Undecided`,
+with the names in `elsewhere`, unless the row's own fields settle it. A server's
+writer decides it. It is not a SQL `CHECK`, which sees one row.
+
+### A rule for one state
 
 A rule that binds only rows in one state names the state (`Entity.refine`) as
 `in`, and says it once: the rule is `Expr.implies(state.after, rule)`, judged
@@ -1552,16 +1617,16 @@ Refusal.isInvalidBy(refusal, reservedWithinQuantity)
   | `Expr.gte(after.quantity, before.quantity)` | `Expr.gte(after.quantity, Expr.field(before.quantity))` |
 - It is declared once, on the Entity itself, and attaching more adds to it;
   the Entity stays the same (`Entity.same`). Its interpreters read it from there.
-- It reads stored rows only: one over another Entity, or reading an input, is
+- It reads stored rows only: one whose own fields are another Entity's, or reading an input, is
   refused when it is attached to its Entity (a `DeclaredInvariant` held apart
   is checked when it is piped on), as is an id declared twice or a `path` naming
-  neither a field nor a `one` relation. So is one reading nothing of `after`: which rows a write may start from
+  neither a field nor a `one` relation. So is one reading nothing of the row after (nor another row by a path): which rows a write may start from
   is its `when`. Who may write is a guard's; whether a write applies now is its `when`'s.
 - `Entity.judge(entity, { after, before? })` judges rows as the store holds them
   (encoded) and is pure. Without `before` (a create) it skips transition
   invariants. A row holds one only when it is true: a null fails it, as SQL's
-  unknown drops a row from a `WHERE`. A row without a field it reads is
-  `Undecided`, never `Valid`.
+  unknown drops a row from a `WHERE`. A row without a field it reads, or a rule that
+  reads another row, is `Undecided`, never `Valid`.
 - `Entity.check(entity)` is the state invariants as a Schema check over the row
   type (`entity.schema.check(Entity.check(entity))`): it encodes the value, and
   reports each failure at its `path` with its `message`. It throws where it is

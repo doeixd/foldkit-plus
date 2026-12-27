@@ -113,6 +113,7 @@ const linkEqualities = (
   target: CompileTarget,
   query: string,
 ): ReadonlyArray<Node.Node> => {
+  if (target.linkVisible === undefined) return []
   if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return []
   if (node.op.id === 'bool.and') return node.args.flatMap(arg => linkEqualities(arg, target, query))
   if (node.op.id !== 'eq.equals' && node.op.id !== 'eq.among') return []

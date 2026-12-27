@@ -154,7 +154,12 @@ export default [
     edits: [
       {
         file: index,
-        find: "requireOperators([held.predicate], binding, invariantName(held), [...writeOperations, 'next'])",
+        find: `    requireOperators([held.predicate], binding, named, [
+      ...writeOperations,
+      'next',
+      'path',
+      'exists',
+    ])`,
         replace: '',
       },
     ],

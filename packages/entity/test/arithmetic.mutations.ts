@@ -80,7 +80,7 @@ export default [
   edit(
     'the guard is left out of what a rule reads after',
     invariant,
-    'const afterReads = dependenciesOf(predicate).next.map(field => field.key)',
-    'const afterReads = dependencies.next.map(field => field.key)',
+    'const { next: ownReads, reaches } = dependenciesOf(predicate)',
+    'const { next: ownReads, reaches } = dependencies',
   ),
 ]

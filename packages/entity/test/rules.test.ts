@@ -91,6 +91,7 @@ describe('A transition', () => {
       ...rule,
       id: 'same',
       predicate: Node.key(rule.predicate.node),
+      body: rule.body.where.map(({ node }) => Node.key(node)),
     })
     expect(stored(transition!)).toEqual(stored(invariant!))
     expect(Entity.readsBefore(transition!)).toBe(true)

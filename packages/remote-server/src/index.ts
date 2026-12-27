@@ -29,7 +29,6 @@ import {
   SchemaShape,
   Write,
   assertSupported,
-  dependenciesOf,
   evaluate,
   Query,
   type AnyEntity,
@@ -731,9 +730,12 @@ export interface EntityWriter<P, R = never> {
    * Why a rule this writer is handed in `requires`, which reads other rows, may be made false by
    * another write before a write of this kind commits, each a sentence; none where the writer keeps
    * it true until then, as one does that locks the rows the rule read. Such a rule needs nothing of
-   * `store`. Without it, `store` alone says which rules hold.
+   * `store`. Without it, `store` alone says which rules hold. A rule is a guard's, or an invariant.
    */
-  readonly mayLapse?: (rule: AnyQuery, write: 'update' | 'delete') => ReadonlyArray<string>
+  readonly mayLapse?: (
+    rule: AnyQuery,
+    write: 'insert' | 'update' | 'delete',
+  ) => ReadonlyArray<string>
   /**
    * Whether `update` and `delete` honour `when`. `RemoteServer.write` refuses
    * a write with a precondition over a writer without it, which would write
@@ -3591,11 +3593,8 @@ export const RemoteServer = {
     }
     const judged = [...declared, ...Option.toArray(write.ensures)]
     /** Those reading another row: what the asker is shown of it, no source is asked. */
-    const beyond = new Set(judged.filter(held => dependenciesOf(held.predicate).reaches.length > 0))
-    // Writers that judge in-statement do so in UPDATE/DELETE statements; Insert checks its
-    // invariants in memory before executing INSERT, so an Insert's rules are always read-first.
-    const judgedWhere =
-      !kind.inserts && writer.judgesInStatement === true ? 'in-statement' : 'read-first'
+    const beyond = new Set(judged.filter(held => held.elsewhere.length > 0))
+    const judgedWhere = writer.judgesInStatement === true ? 'in-statement' : 'read-first'
     // Two writes can each read other rows that admit them and together break the rule.
     const clearedEntities = kind.deletes
       ? [
@@ -3604,25 +3603,44 @@ export const RemoteServer = {
           ).values(),
         ]
       : []
+    const readsOthers = ['it reads other rows']
+    /** Why `rule` may stop holding before this write commits, where its writer says it can tell. */
+    const lapsing = (rule: AnyQuery) =>
+      writer.mayLapse?.(
+        rule,
+        Match.valueTags(write, {
+          Insert: () => 'insert' as const,
+          Update: () => 'update' as const,
+          Delete: () => 'delete' as const,
+        }),
+      ) ?? readsOthers
     const reaching: ReadonlyArray<StoreRequirement<`${string} ${string}`>> = [
       ...Option.match(write.when, {
         onNone: () => [],
-        onSome: when => (Query.dependencies(when).reaches.length > 0 ? ['precondition'] : []),
+        onSome: when =>
+          Query.dependencies(when).reaches.length > 0
+            ? [{ rule: 'precondition', lapses: readsOthers }]
+            : [],
       }),
       ...judged
-        .filter(held => dependenciesOf(held.predicate).reaches.length > 0)
-        .map(held => `invariant "${held.id}"`),
+        .filter(held => beyond.has(held))
+        .map(held => ({ rule: `invariant "${held.id}"`, lapses: lapsing(held.body) })),
       ...clearedEntities.flatMap(owner =>
         Entity.invariants(owner)
-          .filter(held => dependenciesOf(held.predicate).reaches.length > 0)
-          .map(held => `clear invariant "${owner.name}.${held.id}"`),
+          .filter(held => held.elsewhere.length > 0)
+          .map(held => ({
+            rule: `clear invariant "${owner.name}.${held.id}"`,
+            lapses: lapsing(held.body),
+          })),
       ),
-    ].map(rule => ({
-      rule: `${mutation.name} ${rule}` as const,
-      needs: 'parent-serialized',
-      because: 'it reads other rows',
-      judged: judgedWhere,
-    }))
+    ].flatMap(({ rule, lapses }) =>
+      lapses.map(because => ({
+        rule: `${mutation.name} ${rule}` as const,
+        needs: 'parent-serialized' as const,
+        because,
+        judged: judgedWhere,
+      })),
+    )
     // A relation declared onDelete promises that no row points at a row that is gone. A
     // delete reads the rows pointing at its row, and a link reads the row it points at:
     // a link written while that row is deleted breaks the promise unless writers of the

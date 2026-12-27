@@ -387,6 +387,34 @@ const readsOf = (reached: Reach): ReadonlyArray<Read> =>
     ],
   })
 
+/** The members of its own row that lead a rule to another: the relation each path or exists leaves by. */
+export const leavesBy = (reaches: ReadonlyArray<Reach>): ReadonlyArray<string> =>
+  distinct(
+    reaches.flatMap(reached =>
+      Match.valueTags(reached, {
+        Path: ({ via }) => [via[0]],
+        // A path from the viewer starts at the viewer's row, not this one.
+        ViewerPath: () => [],
+        Exists: ({ via }) => via.slice(0, 1),
+      }),
+    ),
+  ).map(({ key }) => key)
+
+/**
+ * What a rule reads of other rows, each once: every relation and field on the way to and on a row
+ * it reaches, but for the relation of its own row it leaves by (`leavesBy`).
+ */
+export const readElsewhere = (reaches: ReadonlyArray<Reach>): ReadonlyArray<FieldDependency> =>
+  distinct(reaches.flatMap(reached => readsOf(reached).slice(leavesBy([reached]).length)))
+
+const distinct = (reads: ReadonlyArray<Read>): ReadonlyArray<FieldDependency> => {
+  const found: Array<FieldDependency> = []
+  for (const { key, owner } of reads)
+    if (!found.some(each => each.key === key && each.owner.token === owner.token))
+      found.push({ entity: owner.name, key, owner })
+  return found
+}
+
 /** The parts that must each hold: a chain of `and` is its operands. */
 const conjuncts = (node: Node.Node): ReadonlyArray<Node.Node> =>
   Node.$is('Call')(node) && node.op === Bool.andOp ? node.args.flatMap(conjuncts) : [node]

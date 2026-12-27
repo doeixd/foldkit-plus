@@ -484,7 +484,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
   })
 
   it('takes no stored text for its own mark', async () => {
-    const values = { said: 'foldkit_remote_update_unheld' }
+    const values = { said: 'foldkit_remote_write_unheld_0' }
     expect(await send(store, { id: 'kid', values })).toBe('landed')
     expect(await store.rows(`select said from folders where id = 'kid'`)).toEqual([values])
   })
@@ -492,7 +492,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
   if (name !== 'Postgres') {
     it('lands no write a trigger stops with the mark’s own words', async () => {
       await store.exec(
-        `create trigger says before update on folders begin select raise(abort, 'foldkit_remote_update_unheld'); end`,
+        `create trigger says before update on folders begin select raise(abort, 'foldkit_remote_write_unheld_0'); end`,
       )
       try {
         const asked = { id: 'kid', values: { m: 9 } }

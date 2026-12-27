@@ -506,6 +506,7 @@ Enable `Remote.make({ verifyPredictions: true })` in development to log `Predict
 | Feature | SQLite | Postgres | D1 |
 | --- | --- | --- | --- |
 | Revision, `when`, increment, invariant | Single statement | Single statement | Single statement |
+| Invariant that reads another row | One transaction | One transaction, rows read locked | One `batch` |
 | `checkConstraints`, `entityChecks` | In `CREATE TABLE` | `ALTER TABLE ... ADD` | In `CREATE TABLE` |
 | Ledger atomicity | Sync transaction | Async tx + advisory lock | Read + single `batch` + PK |
 | `revisionTrigger` | Supported | Supported | Supported (SQLite) |
@@ -515,7 +516,7 @@ Single-statement checks are atomic on every backend. On D1, the ledger relies on
 ## Limits
 
 - Declared writes modify a single row by ID; multi-row or bulk writes use handlers.
-- Invariants inspect one row at a time; cross-row uniqueness and foreign keys belong in SQL constraints.
+- An invariant is held at writes of its own row. One that reads another row (`Expr.path`, `Expr.exists`) is not judged when that other row changes; see [An invariant that reads another row](../packages/entity/README.md#an-invariant-that-reads-another-row). Uniqueness and foreign keys belong in SQL constraints.
 - Computed assignments read pre-write fields and input only.
 - External permission calls outside the database cannot be pinned atomically with the SQL write.
 - Without `revisionTrigger`, revision pinning depends on every writer incrementing `revision`.

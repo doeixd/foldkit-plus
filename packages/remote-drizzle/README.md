@@ -927,8 +927,8 @@ each table opened on the way has a name of its own in the SQL (`foldkit_1`,
 SQL you write by hand in `visible` gets no such names: where it opens its own
 table again, give that an alias. A guard's rules are held to the same: a Read
 rule where `source` or `query` is made over its binding, and an Update or Delete
-rule where `GuardServer.writer` is. An invariant and a write's `when` take no path
-yet, and are refused one where they are registered.
+rule where `GuardServer.writer` is, and an invariant where `writer` is. A write's
+`when` takes no path yet, and is refused one where it is registered.
 
 ### What a rule reads of a column
 
@@ -1632,8 +1632,25 @@ is unchanged after, and one it increments is its column moved. A miss that
 breaks one is refused as `Invalid` too. A create and a delete do not judge it,
 and it is not a constraint: a `CHECK` sees one row.
 
-To hold an invariant against those too, install it as a constraint, with the
-field rules beside it.
+**An invariant may read other rows** (a card's board, by `Expr.path` or
+`Expr.exists`). It is judged once the write has run, over every row as the write
+leaves them, in the same transaction, or the same batch on D1. A write that breaks
+it is undone and refused as `Invalid`, and a ledger keeps no record of it, so a
+retry is judged again. An insert, an update and each row whose link a delete clears
+are held to it. A write of the board is not: see
+[what that means](../entity/README.md#an-invariant-that-reads-another-row).
+
+- It reads every row there is, whatever `visible` hides from who writes. Who
+  writes learns one bit: that the row would be invalid. The refusal names neither
+  the other row nor its field.
+- On Postgres at the default level an insert and an update
+  lock the rows it read, [as for a guard's rule](#mutations). For a rule
+  the locks cannot hold, and for a delete that clears a link of a row under such
+  a rule, `RemoteServer.write` throws where you register the write: give the
+  writer `isolation: 'serializable'` or a `parentLock`.
+
+To hold an invariant over one row against a handler's writes and raw SQL too,
+install it as a constraint, with the field rules beside it.
 
 ### CHECKs: the database holds the domain's rules
 
@@ -1692,7 +1709,7 @@ so a column's own collation cannot loosen them), and literals. Everything else i
 rule, and is held by the server's writes alone: a length in UTF-16 units with
 no ASCII pattern (`isMaxLength`: SQL counts code points), a custom filter, a
 rule made after a transformation, a rule inside a record, an array or a
-recursive schema, a transition invariant. One the dialect cannot compile, such
+recursive schema, a transition invariant, an invariant that reads another row. One the dialect cannot compile, such
 as an invariant over an operator with no SQL, is refused by name.
 
 What a column cannot hold is where the dialects part:

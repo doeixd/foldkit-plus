@@ -19,8 +19,8 @@ export default [
   ),
   edit(
     'an update is not held to its postcondition',
-    '        const judged = judging(of, ensures)\n        const change = landing(asked)',
-    '        const judged = judging(of, undefined)\n        const change = landing(asked)',
+    '        const judged = judging(of, ensures)\n',
+    '        const judged = judging(of, undefined)\n',
   ),
   edit(
     'an update that expects a revision drops its precondition',

@@ -22,9 +22,9 @@ export default [
     name: "a path's relation left out of what a rule reads",
     edits: [
       {
-        file: '../src/laws.ts',
-        find: '      Path: ({ via }) => [via[0].key],',
-        replace: '      Path: () => [],',
+        file: '../src/expr/dependencies.ts',
+        find: '        Path: ({ via }) => [via[0]],',
+        replace: '        Path: () => [],',
       },
     ],
     tests: [laws],

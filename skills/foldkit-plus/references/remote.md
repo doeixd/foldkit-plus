@@ -1554,10 +1554,11 @@ in a serializable transaction of its own, or in the one you opened, refusing a l
 level a write Postgres undid for another one (`40001`, a deadlock, or a delete whose row was linked to
 meanwhile through a relation declared `onDelete`) runs again, up to 8 times over about a second; in a transaction you opened
 it runs once (`isSerializationFailure(error)` says when to run yours again). At read committed an
-update locks (`for share`) the other rows its guard's rule read, unless the rule can hold because a
+update locks (`for share`) the other rows its guard's rule read, and an insert or update those an invariant
+of its Entity read, unless the rule can hold because a
 row is missing (`not` over an `exists`, `isNull` of a path). The writer says so
-(`EntityWriter.mayLapse(rule, 'update' | 'delete')`: why a rule may stop holding before the write
-commits, none where it is held), and `RemoteServer.write` registers an update under a held rule and
+(`EntityWriter.mayLapse(rule, 'insert' | 'update' | 'delete')`: why a rule may stop holding before the write
+commits, none where it is held), and `RemoteServer.write` registers an insert or update under a held rule and
 refuses the others, and every delete whose rule reads another row, naming the part of the rule. Prefer
 the locks where they hold the rule: updates under one parent do not wait for or undo each other, while
 in serializable transactions Postgres may undo them, and each then runs again. The database user needs
@@ -1572,8 +1573,8 @@ throws, where the write is registered, for a writer that names no store, and for
 invariant or writer's own rule that reads other rows, and that the writer does not hold itself,
 through a store that cannot run those rows' writers one at a time: Postgres at read committed with no parent lock, or a store isolating one
 statement (D1) through a writer that reads first and writes in a second round trip. Both shipped
-writers refuse a precondition or invariant over other rows before that, since neither runs a path
-or an exists in one; a guard's rule over other rows they do run.
+writers run an invariant over other rows (judged once the write has run, over the rows as it leaves
+them, and undone where it fails), and refuse a precondition over them before that.
 A relation declared `onDelete` (`restrict`, `cascade`, `setNull`) promises that no row points at a
 row that is gone, so a delete of its target, and a write setting a link through it, need the same
 (`"DeleteTopic restrict Note.topic"`, `"AddNote link Note.topic"` in the refusal). Postgres at read

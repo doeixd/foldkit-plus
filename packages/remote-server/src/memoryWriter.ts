@@ -8,6 +8,7 @@ import { Effect, Match, Option, Result } from 'effect'
 import {
   Entity,
   Expr,
+  Held,
   Operators,
   Query,
   OutOfRangeError,
@@ -16,8 +17,10 @@ import {
   evaluate,
   supported,
   type AnyEntity,
+  type EntityIdentity,
   type EntityMember,
   type EntityRef,
+  type HeldRow,
   type Invariant,
   type MemoryOperators,
   type Operation,
@@ -53,13 +56,12 @@ export interface MemoryWriterOptions<E extends AnyEntity = AnyEntity> {
   readonly revision?: (keyof E['fields'] & string) | undefined
 }
 
-/**
- * What a writer may run: a writer is given no viewer and no time, and one row,
- * so neither context term, and nothing that reaches another row.
- */
+/** What a `when` or a computed value may run: over one row, with no viewer and no time. */
 const writeOperations: ReadonlyArray<Operation> = supported.filter(
   operation => operation !== 'viewer' && operation !== 'now',
 )
+/** What an invariant may: it is judged over the row a write leaves, among the store's others. */
+const invariantOperations: ReadonlyArray<Operation> = [...writeOperations, 'next', 'path', 'exists']
 
 /** `keys` of `row` it holds as its own: never `Object`'s of the same name. */
 const picked = (
@@ -78,6 +80,52 @@ const linkRefs = (
       Option.getOrNull(Option.map(link, ref => entityKey(ref.entity, ref.id))),
     ]),
   )
+
+/**
+ * Row `after` of `entity` among the rows a write leaves: `store`'s, with `after` in the place of
+ * row `id`. Each link is its ref key, as the store keeps one.
+ */
+const leftAmong = (store: MemoryStore, entity: AnyEntity, id: string, after: Row): HeldRow => {
+  const rowsOf = (of: EntityIdentity<string>): ReadonlyArray<Row> =>
+    of.token === entity.identity.token
+      ? [...store.rows(of.name).filter(row => String(row['id']) !== id), after]
+      : store.rows(of.name)
+  const view = (of: EntityIdentity<string>, row: Row): HeldRow => {
+    const read = (key: string): unknown => {
+      const value = Object.hasOwn(row, key) ? row[key] : undefined
+      return typeof value === 'string' && Held.isLink(of, key)
+        ? refParts(value).id
+        : (value ?? null)
+    }
+    return {
+      field: key => Held.of(read(key)),
+      follow: relation => {
+        const target = relation.target().identity
+        const link = read(relation.key)
+        return Held.of(
+          Option.map(
+            Option.fromUndefinedOr(
+              link === null ? undefined : rowsOf(target).find(each => each['id'] === link),
+            ),
+            found => view(target, found),
+          ),
+        )
+      },
+      pointing: relation => ({
+        rows: rowsOf(relation.owner)
+          .map(each => view(relation.owner, each))
+          .filter(each =>
+            Held.match(each.field(relation.key), {
+              onHeld: link => link !== null && link === read('id'),
+              onUnheld: () => false,
+            }),
+          ),
+        missing: Option.none(),
+      }),
+    }
+  }
+  return view(entity.identity, after)
+}
 
 /** Each link as an invariant reads it: the id it points at, or null for none. */
 const linkIds = (
@@ -99,8 +147,9 @@ const linkIds = (
  * free and its row keeps the state invariants; a delete while the row is at
  * its revision and holds its `when`. Each refusal is the writer's own error,
  * which `RemoteServer.write` answers as the mutation's `Conflict`, `Unmet`,
- * `Invalid` or `Taken`. It holds no ledger, judges no rule that reads another
- * row, and removes, restricts or clears nothing a delete would take with it,
+ * `Invalid` or `Taken`. An invariant that reads other rows reads the store's, as
+ * the write leaves them. It holds no ledger, judges no guard or `when` that reads
+ * another row, and removes, restricts or clears nothing a delete would take with it,
  * so `RemoteServer.write` and `GuardServer.writer` refuse, by name, a write or
  * a rule that needs one of those. A write's postcondition (`ensures`) is
  * judged beside the invariants, and refused the same way. A link through a
@@ -133,10 +182,9 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     const known = ruled.get(of)
     if (known !== undefined) return known
     const invariants = Entity.invariants(of)
-    // An invariant reads the row after the write (`next`), which a query does not.
     const unrun = Expr.unsupported(
       invariants.map(held => held.predicate),
-      { operations: [...writeOperations, 'next'], operators },
+      { operations: invariantOperations, operators },
     )
     if (unrun.length > 0) {
       throw new Error(
@@ -225,10 +273,12 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
 
   /**
    * The first invariant the change breaks, the write's postcondition after the
-   * Entity's, as the writer refuses it; none when it keeps them.
+   * Entity's, as the writer refuses it; none when it keeps them. `left` is the row
+   * after as the store would keep it.
    */
   const broken = (
     change: { readonly after: Row; readonly before?: Row },
+    left: Row,
     id: string,
     of: AnyEntity,
     ensures: Invariant | undefined,
@@ -236,7 +286,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     evaluated(`${entity.name} ${id}: an invariant could not be judged`, () =>
       Entity.judgeAgainst(
         ensures === undefined ? invariantsOf(of) : [...invariantsOf(of), ensures],
-        change,
+        { ...change, among: leftAmong(store, entity, id, left) },
         operators,
       ),
     ).pipe(
@@ -434,24 +484,24 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           }
           return applied.row
         })
-        const judge = (change: { readonly after: Row; readonly before?: Row }) =>
+        const moved = [...Object.keys(change.increments), ...Object.keys(assignments)]
+        const nextOf = (after: Row): Row => ({ ...written, ...picked(after, moved) })
+        const judge = (change: { readonly after: Row; readonly before?: Row }, left: Row) =>
           Effect.gen(function* () {
             yield* refuseUnstorable(id, change.after, declared)
-            const breaks = yield* broken(change, id, declared, ensures)
+            const breaks = yield* broken(change, left, id, declared, ensures)
             if (Option.isSome(breaks)) yield* breaks.value
           })
         // A retry at the last revision there is has none to move on to: that is refused of the change too.
         const verdict = yield* Effect.result(
-          Effect.tap(workedOut, after => judge({ before, after })),
+          Effect.tap(workedOut, after => judge({ before, after }, { ...row, ...nextOf(after) })),
         )
         if (Result.isFailure(verdict)) {
           if (!retried) return yield* Effect.fail(verdict.failure)
-          yield* judge({ after: before })
+          yield* judge({ after: before }, row)
           return answer(row)
         }
-        const after = verdict.success
-        const moved = [...Object.keys(change.increments), ...Object.keys(assignments)]
-        const next = { ...written, ...picked(after, moved) }
+        const next = nextOf(verdict.success)
         const nextId = next['id'] === undefined ? id : String(next['id'])
         if (nextId !== id && Option.isSome(stored(nextId))) {
           return yield* new RemoteServerError({
@@ -468,6 +518,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // There is no row yet: the row it would make is its values, judged before it is written.
         const breaks = yield* broken(
           { after: { ...values, ...linkIds(links), id } },
+          { ...values, ...linkRefs(links), id },
           id,
           declared,
           ensures,

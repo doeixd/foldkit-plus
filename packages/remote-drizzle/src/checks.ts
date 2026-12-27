@@ -611,6 +611,11 @@ const derive = (
       serverOnly.push(`${owner}'s invariant "${held.id}": reads the row before the write`)
       continue
     }
+    if (held.elsewhere.length > 0) {
+      const reads = held.elsewhere.map(({ entity, key }) => `${entity}.${key}`).join(', ')
+      serverOnly.push(`${owner}'s invariant "${held.id}": reads ${reads} of another row`)
+      continue
+    }
     const what = `${owner}'s invariant "${held.id}"`
     const condition = sql.join(
       [...compileCheckPredicates([held.predicate], target, what)],

@@ -52,6 +52,7 @@ describe('An invariant over one relations', () => {
       _tag: 'Undecided',
       fields: ['followee'],
       operators: [],
+      elsewhere: [],
     })
   })
 
@@ -101,6 +102,7 @@ describe('An invariant over one relations', () => {
       _tag: 'Undecided',
       fields: ['by'],
       operators: [],
+      elsewhere: [],
     })
     expect(Entity.judgeInput(input, { by: Option.some('ada') })._tag).toBe('Valid')
   })
@@ -132,5 +134,88 @@ describe('An invariant over one relations', () => {
         }),
       ),
     ).toThrow(/"nobody", neither a field nor a one relation/)
+  })
+})
+
+describe('an invariant that reads another row', () => {
+  const TeamFields = Entity.define(
+    'Team',
+    Schema.Struct({ id: Schema.String, active: Schema.Boolean }),
+  )
+  const BoardFields = Entity.define(
+    'Board',
+    Schema.Struct({ id: Schema.String, status: Schema.String }),
+  )
+  const CardFields = Entity.define(
+    'Card',
+    Schema.Struct({ id: Schema.String, done: Schema.Boolean }),
+  )
+  const Of = Entity.relate(
+    {
+      Team: TeamFields,
+      Board: BoardFields,
+      Card: CardFields,
+    },
+    {
+      Board: { team: Relation.one(TeamFields) },
+      Card: { board: Relation.one(BoardFields), parent: Relation.one(CardFields) },
+    },
+  )
+  const { board, parent } = Of.Card.relations
+  const Card = Of.Card.pipe(
+    Entity.invariant('openBoard', () => Expr.eq(Expr.path(board, Of.Board.fields.status), 'open'), {
+      message: 'That board takes no cards',
+    }),
+    Entity.invariant(
+      'activeTeam',
+      ({ after }) =>
+        Expr.or(
+          Expr.eq(after.done, true),
+          Expr.eq(
+            Expr.path(board, Expr.path(Of.Board.relations.team, Of.Team.fields.active)),
+            true,
+          ),
+        ),
+      { message: 'That team is not active' },
+    ),
+    Entity.invariant(
+      'childrenDone',
+      () => Expr.not(Expr.exists(parent, Expr.eq(Of.Card.fields.done, false))),
+      { message: 'A card under it is open' },
+    ),
+  )
+
+  it('says what it reads of its own row, and what of others', () => {
+    expect(
+      Entity.invariants(Card).map(({ id, before, after, elsewhere }) => ({
+        id,
+        before,
+        after,
+        elsewhere: elsewhere.map(({ entity, key }) => `${entity}.${key}`),
+      })),
+    ).toEqual([
+      { id: 'openBoard', before: [], after: ['board'], elsewhere: ['Board.status'] },
+      {
+        id: 'activeTeam',
+        before: [],
+        after: ['done', 'board'],
+        elsewhere: ['Board.team', 'Team.active'],
+      },
+      { id: 'childrenDone', before: [], after: [], elsewhere: ['Card.parent', 'Card.done'] },
+    ])
+  })
+
+  it('is undecided of one row, unless that row settles it', () => {
+    const judged = (done: boolean) => {
+      const [, activeTeam] = Entity.invariants(Card)
+      return Entity.judgeAgainst([activeTeam!], { after: { id: 'c', done, board: 'b' } })
+    }
+    expect(judged(true)).toEqual({ _tag: 'Valid' })
+    expect(judged(false)).toEqual({
+      _tag: 'Undecided',
+      fields: [],
+      operators: [],
+      elsewhere: ['Board.team', 'Team.active'],
+    })
   })
 })

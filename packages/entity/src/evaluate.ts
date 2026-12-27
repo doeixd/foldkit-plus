@@ -185,6 +185,32 @@ export const truthOver = (
   truthOf(valueOver(node, node, { row: flatRow(row), next: flatRow(next), input, operators }))
 
 /**
+ * A rule's truth over a change: `before` and `after` are its own row, before and after the write,
+ * and what it reads of other rows it reads from `among`, the row after among the rows the write
+ * leaves. Unheld where it rests on another row and none is given.
+ */
+export const truthOfChange = (
+  node: Predicate,
+  change: { readonly before: Row; readonly after: Row; readonly among: Option.Option<HeldRow> },
+  operators: MemoryOperators,
+): Held<PredicateTruth> => {
+  checkGiven(node, [node], {})
+  const before = flatRow(change.before)
+  const { follow, pointing } = Option.getOrElse(change.among, () => before)
+  return Held.match(
+    run(preparedOf(node, [node]), {
+      row: { field: before.field, follow, pointing },
+      owner: ownerOf(node),
+      next: flatRow(change.after),
+      input: {},
+      operators,
+      judging: false,
+    })[0]!,
+    { onHeld: value => Held.of(truthOf(value)), onUnheld: reason => Held.unheld(reason) },
+  )
+}
+
+/**
  * What `Judge.predicate` comes to, as metakit's `Verdict`: `False` where SQL's
  * null leaves a row out (the witness is `'null'`, to tell it from a false one),
  * `Unknown` where the answer rests on something the holder lacks.

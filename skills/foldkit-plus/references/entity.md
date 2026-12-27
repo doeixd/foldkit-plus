@@ -390,6 +390,12 @@ const Restock = Write.update(
   onto the Entity `Entity.relate` returned. A judged row holds the relation as that id; the Drizzle
   writer reads its column, and `entityChecks(Follow, t, { relations: { follower: t.followerId, … } })`
   names the column a CHECK reads. A `many` holds no one value and is not there.
+- **Over other rows too.** `Expr.path(Card.relations.board, Board.fields.status)` or `Expr.exists` in an
+  invariant starts at the row after and reads the rows as the write leaves them. It is held at writes of its
+  own row only: shutting a board judges none of its cards. `invariant.elsewhere` lists what a write elsewhere
+  would change to break it (`{ entity: 'Board', key: 'status' }`). `Entity.judge` leaves it `Undecided`
+  (`elsewhere: ['Board.status']`); the server's writer decides it; it is no `CHECK`. A refusal says only that
+  the row would be invalid.
 - **Strictly true.** A null fails one, as SQL's unknown drops a row from a `WHERE`; write
   `Expr.or(Expr.isNull(after.x), …)` to allow it. Text compares only under a declared collation.
 - **Judged everywhere it can be.** `Entity.judge(entity, { after, before? })` is the pure reference
@@ -779,9 +785,8 @@ Expr.path(Feed.Post.relations.author,
 - `foldkit-remote-drizzle` compiles both to subqueries under each reached
   table's `visible`, for Entities bound together with `bind`. A path may meet a
   table twice; a relation not stored on its owner's table is refused at
-  registration. Query bodies and a guard's Read, Update and Delete rules take
-  paths ([guard.md](guard.md)); invariants, `when` and computed assignments
-  do not yet (an invariant reads its own row's `one` relations as ids).
+  registration. Query bodies, invariants and a guard's Read, Update and Delete rules take
+  paths ([guard.md](guard.md)); `when` and computed assignments do not yet.
 - A `one` relation is itself an operand, the id it points at:
   `Expr.eq(Like.relations.user, Expr.viewer(User))`, or a guard's
   `Expr.eq(Like.relations.user, p.id)`. So no field over the same column repeats

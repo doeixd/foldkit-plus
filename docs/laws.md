@@ -457,7 +457,7 @@ For cross-row rules such as aggregate totals across a list, enforce them in your
 
 ## Limits
 
-- Invariants read a single row (`before`/`after`), excluding external Entities, inputs, and principals.
+- Invariants are held at writes of their own row (`before`/`after`). One may read other rows by `Expr.path` or `Expr.exists`, but a write of those rows does not judge it. They read no input and no principal.
 - Rules read at most one step back (`before` and `after`); store historical facts as fields.
 - Cross-row aggregates belong in server handlers; see [Declared writes](./declared-writes.md#who-owns-what).
 - States reaching across relations (`Expr.exists`, `Expr.path`) apply to queries and guards, not `from` or `becomes`.

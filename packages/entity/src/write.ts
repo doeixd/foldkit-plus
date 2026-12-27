@@ -1126,10 +1126,13 @@ const becoming = <E extends AnyEntity, Fields extends Schema.Struct.Fields, Kind
               id: `becomes:${target.name}`,
               entity,
               predicate: target.after as Predicate,
+              body: queryFrom(write.input.entity).pipe(queryWhere(target.after as Predicate)),
               message: `The ${entity} would not be ${target.name} once written`,
               path: target.reads,
               before: Object.freeze([]),
               after: target.reads,
+              // A state `becomes` may name is of its own row.
+              elsewhere: Object.freeze([]),
             }),
           ),
         })

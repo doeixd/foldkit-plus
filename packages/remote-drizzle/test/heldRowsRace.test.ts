@@ -9,11 +9,10 @@
  * names one, as CI does. Each is run again over a connection that takes the lock out of the
  * statement, and then goes the other way: it is the lock that the race turns on.
  */
-import { sql } from 'drizzle-orm'
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Expr, type Predicate } from 'foldkit-entity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Folder, heldFolders, openHold, type Answer } from './support/heldFolders.js'
+import { ownConnections } from './support/ownConnection.js'
 
 const pg = process.env.FOLDKIT_LOCALE_PG
 const store = heldFolders('held_race')
@@ -21,27 +20,8 @@ const parentM = Expr.path(Folder.relations.parent, Folder.fields.m)
 const grandM = Expr.path(Folder.relations.parent, parentM)
 const parentIs3 = Expr.eq(parentM, 3)
 
-type Sent = string | { readonly text: string }
-/** `client`, whose statements lock no row they read. */
-const unlocking = <Client extends object>(client: Client): Client =>
-  new Proxy(client, {
-    get: (target, key) => {
-      const member = Reflect.get(target, key, target)
-      if (typeof member !== 'function') return member
-      if (key !== 'query') return member.bind(target)
-      const bare = (text: string) => text.replace(' for share', '')
-      return (sent: Sent, ...rest: ReadonlyArray<unknown>) =>
-        member.call(
-          target,
-          typeof sent === 'string' ? bare(sent) : { ...sent, text: bare(sent.text) },
-          ...rest,
-        )
-    },
-  })
-
 describe.skipIf(pg === undefined)('the rows an update is judged by, beside another writer', () => {
-  const database = drizzle(pg ?? 'postgres://unnamed')
-  const run = async (statement: string) => (await database.execute(sql.raw(statement))).rows
+  const { database, run, connected } = ownConnections(pg)
   const folder = async (id: string) =>
     (await run(`select m, said, parent from held_race_folders where id = '${id}'`))[0]
   beforeAll(async () => {
@@ -53,42 +33,6 @@ describe.skipIf(pg === undefined)('the rows an update is judged by, beside anoth
     await database.$client.end()
   })
   beforeEach(() => run(store.fill))
-
-  /** A connection of its own, and the end of what is sent on it: over, or waiting for a lock. */
-  const connected = async <A>(
-    use: (other: {
-      readonly database: NodePgDatabase
-      readonly query: (statement: string) => Promise<unknown>
-      /** `sent`, once it is over or its connection waits for another: which of the two. */
-      readonly settles: (sent: Promise<unknown>) => Promise<'over' | 'waits'>
-    }) => Promise<A>,
-    locks = true,
-  ): Promise<A> => {
-    const client = await database.$client.connect()
-    try {
-      const { rows } = await client.query('select pg_backend_pid() as pid')
-      const pid = Number(rows[0].pid)
-      return await use({
-        database: drizzle({ client: locks ? client : unlocking(client) }),
-        query: statement => client.query(statement),
-        settles: async sent => {
-          let over = false
-          const done = () => {
-            over = true
-          }
-          sent.then(done, done)
-          while (!over) {
-            const [waiting] = await run(`select cardinality(pg_blocking_pids(${pid})) as by`)
-            if (Number(waiting?.['by']) > 0) return 'waits'
-          }
-          return 'over'
-        },
-      })
-    } finally {
-      // Closed, not given back: a failed test may leave it in a transaction.
-      client.release(true)
-    }
-  }
 
   /** `statement` sent by another connection once `kid` is written and its transaction is still open. */
   const beside = (rule: Predicate, statement: string, locks?: boolean) =>

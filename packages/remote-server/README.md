@@ -506,7 +506,8 @@ through the whole path; what this package does with each part of a write:
   as `Refusal.unmet`: absent first, then a moved revision, then the
   precondition.
 - **Invariants** (`Entity.invariant`) are the writer's to judge over the row
-  the write would leave, refusing with `RemoteServer.invalid(message, rule,
+  the write would leave, those that read other rows (`invariant.elsewhere`)
+  included, refusing with `RemoteServer.invalid(message, rule,
   path)`, sent as `Refusal.invalid`: the invariant's id and path. The server
   sends them on only where every field the rule reads was given in the
   caller's own input or is one the Entity's source shows them on every row
@@ -1278,7 +1279,8 @@ const shop = RemoteServer.memory({
 An update lands only while the row is at the revision it `expect`s, holds its
 `when`, and the row it would leave keeps every invariant; amounts and computed
 fields read the row as it was before the write, and the revision moves on by
-one. An insert lands while its id is free and its row keeps the invariants; a
+one. An invariant that reads other rows reads the store's, as the write leaves them.
+An insert lands while its id is free and its row keeps the invariants; a
 revision and holds its `when`. Each refusal reaches the client as the
 mutation's own: `Conflict`, `Unmet`, `Invalid` naming the invariant, `Taken`.
 `operators` runs the `when`, computed fields and invariants, as a memory

@@ -198,6 +198,20 @@ const bodiesOf = (requires: RowRequirement): ReadonlyArray<Body> =>
     Any: ({ of }) => of.flatMap(bodiesOf),
   })
 
+/** As `holdingOf`, of one body with no input and no one asking: an invariant's. */
+export const holdingRule = (
+  body: AnyQuery,
+  holds: SQL,
+  target: CompileTarget,
+  rule: string,
+): Option.Option<Holding> =>
+  Option.isSome(restsOnMissing(body))
+    ? Option.none()
+    : Option.some({
+        holds,
+        reads: readsOf(body, { ...target, visibleOf: () => Option.none() }, {}, rule),
+      })
+
 /** What to lock so that `requires`, which `holds` states, holds until the write commits: none where locks cannot. */
 export const holdingOf = (
   requires: RowRequirement,
