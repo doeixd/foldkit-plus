@@ -234,6 +234,23 @@ export const storedText = (column: AnyColumn): SQL =>
     : // `quote` writes a real to its last digit and tells it from text, but ends text at a NUL.
       sql`(case when typeof(${column}) = 'text' then 't' || ${column} else quote(${column}) end)`
 
+/** Whether `column` still stores `was`, the text `storedText` read of it. */
+export const stillStores = (column: AnyColumn, was: unknown): SQL =>
+  was === null ? sql`${storedText(column)} is null` : sql`${storedText(column)} = ${was}`
+
+/** Postgres types with no `=`, one that asks an area or a count of points, or one of JSON's digits. */
+const comparesNoValue = /^(?:jsonb?|point|polygon|path|circle|box|xml)\b/i
+
+/**
+ * Whether what `column` holds is told from another value only as it is read: SQL has no equality
+ * for it that finds the value a client was sent. JSON is one: the order of its keys, its spaces and
+ * the digits of a number past what a number holds are not of the value.
+ */
+export const isComparedAsRead = (column: AnyColumn): boolean =>
+  isPostgresColumn(column)
+    ? comparesNoValue.test(column.getSQLType())
+    : column.columnType === 'SQLiteTextJson' || column.columnType === 'SQLiteBlobJson'
+
 /** The form of a column's key, or none for a type this package knows nothing of, which is carried as it is read. */
 export const keyForm = (column: AnyColumn): Option.Option<KeyForm> =>
   Option.map(isPostgresColumn(column) ? postgresForm(column) : sqliteForm(column), form =>

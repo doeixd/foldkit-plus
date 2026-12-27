@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)',
-        replace: 'return and(eq(idColumn(binding), id), ...holding)',
+        find: 'return and(at, isSentAs(binding, field, revision), ...holding)',
+        replace: 'return and(at, ...holding)',
       },
     ],
     tests: ['packages/remote-drizzle/test/storeRace.test.ts'],

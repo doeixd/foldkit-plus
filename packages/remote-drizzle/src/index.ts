@@ -108,7 +108,6 @@ import {
   compileWhere,
   assignmentProblem,
   assignedSql,
-  expectRefused,
   isSentAs,
   isCopy,
   movedSql,
@@ -134,7 +133,7 @@ import {
   CursorRead,
   type OrderTerm,
 } from './cursor.js'
-import { canHoldId, storedText } from './keyForm.js'
+import { canHoldId, isComparedAsRead, stillStores, storedText } from './keyForm.js'
 import {
   DrizzleDatabase,
   drizzleWrites,
@@ -2796,16 +2795,21 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       }
       const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]
       const answered = returning(binding, pins)
-      const stored: Array<readonly [alias: string, text: SQL]> = []
+      const stored: Array<readonly [key: string, column: AnyColumn]> = []
       for (const key of pins) {
         const column = binding.columns[key]
         if (column === undefined) return yield* missing(`column for "${key}" to read`)
-        stored.push([`${STORED_ALIAS}${key}`, storedText(column)])
+        stored.push([key, column])
       }
       const rows = yield* selectRows(
         yield* DrizzleDatabase,
         binding.table,
-        { ...answered.columns, ...Object.fromEntries(stored) },
+        {
+          ...answered.columns,
+          ...Object.fromEntries(
+            stored.map(([key, column]) => [`${STORED_ALIAS}${key}`, storedText(column)]),
+          ),
+        },
         { where: eq(idColumn(binding), id) },
       )
       const read = answeredOf(rows, answered)
@@ -2814,10 +2818,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const refused = DomainEntity.refusedFields(of.entity, fieldsIn(after, inMemory))
       if (refused.length > 0) holds.push(sql`false`)
       else
-        for (const [alias, text] of stored) {
-          const was = rows[0]?.[alias]
-          holds.push(was === null ? sql`${text} is null` : sql`${text} = ${was}`)
-        }
+        for (const [key, column] of stored)
+          holds.push(stillStores(column, rows[0]?.[`${STORED_ALIAS}${key}`]))
       return { holds, pins, read }
     })
 
@@ -2830,7 +2832,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     id: string,
     expect: Option.Option<{ readonly field: string; readonly revision: unknown }>,
     when: Option.Option<WriteWhen>,
-  ): Effect.Effect<SQL | undefined, RemoteServerError> =>
+  ): Effect.Effect<SQL | undefined, RemoteServerError, DrizzleDatabase> =>
     Effect.gen(function* () {
       const holding = Option.isNone(when)
         ? []
@@ -2850,7 +2852,21 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       if (column === undefined || keyOf(field) === undefined) {
         return yield* missing(`column for its revision "${field}"`)
       }
-      return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)
+      const at = eq(idColumn(binding), id)
+      if (!isComparedAsRead(column)) return and(at, isSentAs(binding, field, revision), ...holding)
+      // Judged as it is read, and written only while the row stores what was judged.
+      const answered = returning(binding, [field])
+      const rows = yield* selectRows(
+        yield* DrizzleDatabase,
+        binding.table,
+        { ...answered.columns, [STORED_ALIAS]: storedText(column) },
+        { where: at },
+      )
+      const isExpected = Option.exists(answeredOf(rows, answered), read =>
+        StoredRow.same(read[field], revision),
+      )
+      const still = isExpected ? stillStores(column, rows[0]?.[STORED_ALIAS]) : sql`false`
+      return and(at, still, ...holding)
     })
 
   /**
@@ -3530,14 +3546,6 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               `"${key}" may not be an integer, but the column for "${field.key}" holds integers; give the amount Schema.Int`,
             ]
           : [],
-      ),
-      ...Option.match(
-        Option.flatMap(Option.fromUndefinedOr(write.expect), ({ field }) =>
-          Option.flatMap(Option.fromUndefinedOr(binding.columns[field.key]), column =>
-            Option.map(expectRefused(column), why => `it expects "${field.key}", but ${why}`),
-          ),
-        ),
-        { onNone: () => [], onSome: refused => [refused] },
       ),
       // Its precondition compiles into the statement and explains a miss in memory.
       ...Option.match(write.when, {

@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'holds.push(was === null ? sql`${text} is null` : sql`${text} = ${was}`)',
-        replace: 'void [was, text]',
+        find: 'holds.push(stillStores(column, rows[0]?.[`${STORED_ALIAS}${key}`]))',
+        replace: 'void [key, column]',
       },
     ],
     tests,

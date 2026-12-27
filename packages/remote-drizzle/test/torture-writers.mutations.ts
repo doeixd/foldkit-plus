@@ -24,8 +24,8 @@ export default [
   ),
   edit(
     'an update that expects a revision drops its precondition',
-    'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision), ...holding)',
-    'return and(eq(idColumn(binding), id), isSentAs(binding, field, revision))',
+    'return and(at, isSentAs(binding, field, revision), ...holding)',
+    'return and(at, isSentAs(binding, field, revision))',
   ),
   edit(
     'D1 answers a copy that lost the race with its failure',

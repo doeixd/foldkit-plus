@@ -1322,31 +1322,29 @@ named some, so two authors editing different fields of a row both land. The
 written fields answer as the mutation's patch. A write that `expect`s a revision
 is guarded by that column and moves it on by one in the same statement: of two
 writes made from one revision, the second finds no row and is refused as a
-conflict. A JSON column may be expected too: it is compared by what the JSON
-says, whatever the order of its keys and the space between them. JSON whose text
-holds `\u0000`, which `jsonb` refuses, is compared as text. A Postgres `point`,
-`polygon`, `path`, `circle`, `box`, `xml` or list of `json` has no equality to
-ask, so a write that expects one is refused where it is registered. A write that
-expects none, to a row that is not there, fails. A write's `when` is compiled
-into the same statement's `WHERE`, beside the id and the revision, so it holds
-of the row the write changes, on SQLite and Postgres alike. When nothing was
-written, the row read back says why: gone, moved on (a conflict), or else not
-holding the precondition (unmet). A row that already holds every value the write
-sets is the retry of one that landed, and answers as written. An increment adds
-the amount to the column in the same statement, by the
-sum `Expr.add` makes: one past the safe integer range (±(2^53 − 1)) writes nothing
-and is the server's error, as it is in memory. The sum is in the answer. Over a column that holds integers (SQLite `integer`;
-Postgres `integer`, `smallint`, `bigint` read as a number) its amount must be
-`Schema.Int`, whatever the field is declared as: Postgres refuses a fraction
-there and SQLite would store it, so the writer refuses the write where it is
-served. For a write with one, neither recognition applies: a
-row a revision on could hold another client's increment, so a retry is a
-conflict and the field moves once. A computed assignment is its compiled
-computation in the same `set` (`computationSql`, its operators by the binding's
-SQL table, its values cast as a call's arguments are), held to a retry as an
-increment is, and its operators are checked where the write is served. A binding with a
-`visible` rule reads the answer back through it: the row as its writer may now
-see it, or, when the write hid it from them, a deletion.
+conflict. A JSON column may be expected too, or a Postgres `point`: SQL has no
+equality that finds the value your client was sent, so the row is read first and
+judged as it is read, and the write lands only while the row still stores that.
+A write that expects none, to a row that is not there, fails. A write's `when`
+is compiled into the same statement's `WHERE`, beside the id and the revision,
+so it holds of the row the write changes, on SQLite and Postgres alike. When
+nothing was written, the row read back says why: gone, moved on (a conflict), or
+else not holding the precondition (unmet). A row that already holds every value
+the write sets is the retry of one that landed, and answers as written. An
+increment adds the amount to the column in the same statement, by the sum
+`Expr.add` makes: one past the safe integer range (±(2^53 − 1)) writes nothing
+and is the server's error, as it is in memory. The sum is in the answer. Over a
+column that holds integers (SQLite `integer`; Postgres `integer`, `smallint`,
+`bigint` read as a number) its amount must be `Schema.Int`, whatever the field
+is declared as: Postgres refuses a fraction there and SQLite would store it, so
+the writer refuses the write where it is served. For a write with one, neither
+recognition applies: a row a revision on could hold another client's increment,
+so a retry is a conflict and the field moves once. A computed assignment is its
+compiled computation in the same `set` (`computationSql`, its operators by the
+binding's SQL table, its values cast as a call's arguments are), held to a retry
+as an increment is, and its operators are checked where the write is served. A
+binding with a `visible` rule reads the answer back through it: the row as its
+writer may now see it, or, when the write hid it from them, a deletion.
 
 An insert is one `insert ... on conflict do nothing returning` under the id the
 client chose. An id already taken is refused as `Refusal.taken` (a 409 over

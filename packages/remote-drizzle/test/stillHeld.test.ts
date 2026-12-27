@@ -41,6 +41,8 @@ interface Case {
   readonly moved?: string
   /** What is stored, as it is sent: what a delete expects. */
   readonly sent?: unknown
+  /** Another value, stored between the judgement of what a delete expects and the delete, as SQL. */
+  readonly swapped?: string
   /** Another value the column's own `=` finds equal to it. */
   readonly near?: unknown
 }
@@ -112,7 +114,7 @@ const judged = (open: Open, cases: ReadonlyArray<Case>) => {
       })
       expect(await rows()).toMatchObject([{ n: 2 }])
     })
-    const { moved, sent, near } = each
+    const { moved, sent, near, swapped } = each
     if (moved !== undefined)
       it('judges again a row that moved, by the value it moved to', async () => {
         const { layer, rows } = await open(each, {
@@ -132,6 +134,18 @@ const judged = (open: Open, cases: ReadonlyArray<Case>) => {
           _tag: 'Success',
         })
         expect(await rows()).toEqual([])
+      })
+    if (swapped !== undefined)
+      it('deletes no row whose value moved after it was judged', async () => {
+        const { layer, rows } = await open(each, {
+          verb: 'delete',
+          run: `update t set v = ${swapped}`,
+        })
+        expect(await send(each, layer, 'Delete', { id: 'a', v: sent })).toMatchObject({
+          _tag: 'Failure',
+          failure: { refusal: { _tag: 'Conflict' } },
+        })
+        expect(await rows()).toHaveLength(1)
       })
     if (near !== undefined)
       it('deletes no row that holds another value than the one expected', async () => {
@@ -185,8 +199,18 @@ const onSqlite: ReadonlyArray<Case> = [
     table: liteTable(lite.text('v', { mode: 'json' }).notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    swapped: `'{"b": 2, "a": 1}'`,
     sent: { a: 2, b: 1 },
     near: { a: 1, b: 2 },
+  },
+  {
+    column: 'a JSON number past what a number holds',
+    type: 'text',
+    table: liteTable(lite.text('v', { mode: 'json' }).notNull()),
+    held: Pair,
+    stored: `'{"a": 9007199254740993, "b": 0.30000000000000004000001}'`,
+    sent: { a: 9007199254740992, b: 0.30000000000000004 },
+    near: { a: 9007199254740994, b: 0.3 },
   },
   {
     column: 'no JSON',
@@ -362,6 +386,7 @@ const onPostgres: ReadonlyArray<Case> = [
     table: pgTable(pg.json('v').notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    swapped: `'{"b": 2, "a": 1}'`,
     sent: { a: 2, b: 1 },
     near: { a: 1, b: 2 },
   },
@@ -381,6 +406,33 @@ const onPostgres: ReadonlyArray<Case> = [
     stored: `'{"says":"a\\\\u0000b"}'`,
     sent: { says: 'a\\u0000b' },
     near: { says: 'a\\u0000c' },
+  },
+  {
+    column: 'a point',
+    type: 'point',
+    table: pgTable(pg.point('v').notNull()),
+    held: Schema.Tuple([Schema.Finite, Schema.Finite]).check(stated),
+    stored: "'(1.50, 2)'",
+    sent: [1.5, 2],
+    near: [2, 1.5],
+  },
+  {
+    column: 'a list of JSON',
+    type: 'json[]',
+    table: pgTable(pg.json('v').array().notNull()),
+    held: Schema.Array(Pair).check(stated),
+    stored: `array['{"b": 1.0, "a": 2}'::json]`,
+    sent: [{ a: 2, b: 1 }],
+    near: [{ a: 1, b: 2 }],
+  },
+  {
+    column: 'a JSON number past what a number holds',
+    type: 'jsonb',
+    table: pgTable(pg.jsonb('v').notNull()),
+    held: Pair,
+    stored: `'{"a": 9007199254740993, "b": 0.30000000000000004000001}'`,
+    sent: { a: 9007199254740992, b: 0.30000000000000004 },
+    near: { a: 9007199254740994, b: 0.3 },
   },
   {
     column: 'no json',
@@ -406,6 +458,7 @@ const onPostgres: ReadonlyArray<Case> = [
     table: pgTable(pg.jsonb('v').notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    swapped: `'{"b": 2, "a": 1}'`,
     sent: { a: 2, b: 1 },
     near: { a: 1, b: 2 },
   },
@@ -439,18 +492,4 @@ describe('Postgres', () => {
       rows: async () => (await client.query<Record<string, unknown>>('select * from t')).rows,
     }
   }, onPostgres)
-})
-
-describe('a write that expects a column Postgres cannot compare', () => {
-  it.each(['point', 'xml', 'json[]'])('is refused where it is registered: %s', type => {
-    const typed = pg.customType<{ data: string }>({ dataType: () => type })
-    const each: Case = {
-      column: type,
-      type,
-      table: pgTable(typed('v').notNull()),
-      held: Text,
-      stored: "'(1,2)'",
-    }
-    expect(() => server(each)).toThrow(`it expects "v", but its column is ${type}`)
-  })
 })
