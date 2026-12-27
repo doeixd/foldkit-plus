@@ -8,14 +8,6 @@
  */
 const leaf = ['packages/metakit/test/portable.test.ts']
 const seams = ['packages/metakit/test/seams-map.test.ts']
-const sourcesAnchor = 'const texts = readSources()'
-
-/** Replace `find` in the seam map test's copy of `file` (it reads `src` as text). */
-const edit = (file: string, find: string, replace: string) => ({
-  file: './seams-map.test.ts',
-  find: sourcesAnchor,
-  replace: `${sourcesAnchor}\n{ const before = texts.get(${JSON.stringify(file)})!; const after = before.replace(${JSON.stringify(find)}, ${JSON.stringify(replace)}); if (after === before) throw new Error('mutation anchor missing'); texts.set(${JSON.stringify(file)}, after) }`,
-})
 
 export default [
   {
@@ -76,39 +68,46 @@ export default [
   {
     name: 'the compiled step given back its own NUL test is caught',
     edits: [
-      edit(
-        'loweredStructured.ts',
-        'if (hasNul(value)) throw unportable(at)',
-        "if (value.includes('\\u0000')) throw unportable(at)",
-      ),
+      {
+        file: '../src/loweredKey.ts',
+        find: 'text: text => (hasNul(text) ?',
+        replace: "text: text => (text.includes('\\u0000') ?",
+      },
     ],
     tests: seams,
   },
   {
     name: 'SQL given back its own lone-surrogate test is caught',
     edits: [
-      edit(
-        'sqlElementAt.ts',
-        '!holdsLoneSurrogate(member.literal)',
-        'Str.isWellFormed(member.literal)',
-      ),
+      {
+        file: '../src/sqlElementAt.ts',
+        find: '!holdsLoneSurrogate(member.literal)',
+        replace: 'member.literal.isWellFormed()',
+      },
     ],
     tests: seams,
   },
   {
     name: 'a kept view given back its own pattern is caught',
     edits: [
-      edit(
-        'keptMap.ts',
-        "import { wellFormed } from './portable.js'",
-        "const wellFormed = (text: string) => text.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD')",
-      ),
+      {
+        file: '../src/keptMap.ts',
+        find: "import { wellFormed } from './portable.js'",
+        replace:
+          "const wellFormed = (text: string) => text.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD')",
+      },
     ],
     tests: seams,
   },
   {
     name: 'a reader that drops its import of the leaf is caught',
-    edits: [edit('exprMatch.ts', "import { hasNul } from './portable.js'", '')],
+    edits: [
+      {
+        file: '../src/exprMatch.ts',
+        find: "import { hasNul } from './portable.js'",
+        replace: "import { hasNul } from './textOrder.js'",
+      },
+    ],
     tests: seams,
   },
   {

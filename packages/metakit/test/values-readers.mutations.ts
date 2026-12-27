@@ -9,13 +9,15 @@
  * file (as `operator-facts.mutations.ts` does), or the list of roles.
  */
 import { readFileSync } from 'node:fs'
+import { inSource } from './support/inSource.js'
 
+const spec = 'values-readers.mutations.ts'
 const tests = ['packages/metakit/test/import-graph.test.ts']
 const find = 'isModule(file) ? [[file, read(file, srcDir)] as const] : []'
 const reading = (edit: string, target: string) =>
   `isModule(file) ? [[file, file === '${target}' ? ${edit} : read(file, srcDir)] as const] : []`
 const appending = (appended: string, target: string) =>
-  reading(`read(file, srcDir) + ${JSON.stringify(appended)}`, target)
+  reading(`read(file, srcDir) + ${JSON.stringify(appended)}`, inSource(spec, target))
 
 // Read off the debt list itself, so the mutation takes out an edge that is listed today.
 const listed = /const debt\b[^]*?'([^']+) → ([^']+)':/.exec(
@@ -23,6 +25,7 @@ const listed = /const debt\b[^]*?'([^']+) → ([^']+)':/.exec(
 )
 if (listed === null) throw new Error('the debt list is empty: remove the mutation of a listed edge')
 const [, from = '', to = ''] = listed
+const edge = `from './${to.replace('.ts', '.js')}'`
 
 export default [
   {
@@ -87,8 +90,8 @@ export default [
         file: './support/importGraph.ts',
         find,
         replace: reading(
-          `read(file, srcDir).replace("from './${to.replace('.ts', '.js')}'", "from './portable.js'")`,
-          from,
+          `read(file, srcDir).replace(${JSON.stringify(edge)}, "from './portable.js'")`,
+          inSource(spec, from, edge),
         ),
       },
     ],

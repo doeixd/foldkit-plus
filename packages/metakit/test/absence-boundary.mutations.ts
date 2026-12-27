@@ -1,21 +1,21 @@
 /**
  * Mutation specification for `test/absence-boundary.test.ts`.
  *
- * The test reads `src` with `readFileSync`, which the mutation plugin never sees, so each
- * mutation edits the test's own read to append the offending line to one source file: it
- * proves the boundary reports the line, not that the file holds it.
+ * The test reads `src` as text. A line that is only added is appended by the test's own read of
+ * one source file: it proves the boundary reports the line, not that the file holds it. A
+ * repair taken back is an edit of the source itself, so `mutate:check` holds its text.
  */
+import { inSource } from './support/inSource.js'
+
+const spec = 'absence-boundary.mutations.ts'
 const tests = ['packages/metakit/test/absence-boundary.test.ts']
 const find = '.map(file => [file, asked(file, read(file, srcDir))] as const)'
 const reading = (appended: string, target: string) =>
-  `.map(file => [file, asked(file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : ''))] as const)`
+  `.map(file => [file, asked(file, read(file, srcDir) + (file === '${inSource(spec, target)}' ? ${JSON.stringify(appended)} : ''))] as const)`
 const declaredFind = 'read(file, srcDir).match(declaredAnswer)'
 /** `sqlPresence.ts`, which decides over rows, read with `appended`. */
 const planted = (appended: string) =>
-  `(read(file, srcDir) + (file === 'sqlPresence.ts' ? ${JSON.stringify(appended)} : '')).match(declaredAnswer)`
-/** `target` read with each `[now, before]` text put back as it stood before a repair. */
-const restoring = (target: string, pairs: ReadonlyArray<readonly [string, string]>) =>
-  `.map(file => [file, asked(file, file === '${target}' ? read(file, srcDir)${pairs.map(([now, before]) => `.replace(${JSON.stringify(now)}, ${JSON.stringify(before)})`).join('')} : read(file, srcDir))] as const)`
+  `(read(file, srcDir) + (file === '${inSource(spec, 'sqlPresence.ts')}' ? ${JSON.stringify(appended)} : '')).match(declaredAnswer)`
 
 /**
  * The counts raised on 2026-12-15 and 16 (row 270 J4), each site put back as the raise left it:
@@ -40,7 +40,7 @@ const raised = [
     name: 'absence boundary: fnGuardPlan asks null and undefined of its unions itself again (dcbfa51f1)',
     target: 'fnGuardPlan.ts',
     pairs: [
-      ['absenceOf(ast).declaresNull ||', 'SchemaAST.isNull(ast) ||'],
+      ['return declaresNull ||', 'return SchemaAST.isNull(ast) ||'],
       ['absenceOf(ast).declaresUndefined', 'membersAll.some(SchemaAST.isUndefined)'],
     ],
   },
@@ -225,7 +225,11 @@ export default [
   },
   ...raised.map(({ name, target, pairs }) => ({
     name,
-    edits: [{ file: './absence-boundary.test.ts', find, replace: restoring(target, pairs) }],
+    edits: pairs.map(([now, before]) => ({
+      file: `../src/${target}`,
+      find: now,
+      replace: before,
+    })),
     tests,
   })),
 ]
