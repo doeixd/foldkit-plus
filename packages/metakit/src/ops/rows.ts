@@ -12,7 +12,7 @@ import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { isRecord, openedInTerm, rowsOf } from '../pathStore.js'
-import { misplacedRows, readRelated } from '../foldMade.js'
+import { at, misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
@@ -23,9 +23,6 @@ export type Elements = Data.TaggedEnum<{
 }>
 
 export const Elements = /* @__PURE__ */ Data.taggedEnum<Elements>()
-
-/** Where a refusal of `rows` is said to arise. */
-export const at = (rows: Node.Rows): string => `rows.${rows.fold.id}`
 
 /** `the`'s refusal where more than one element passes. */
 export const ambiguous = (rows: Node.Rows): Node.Refusal =>

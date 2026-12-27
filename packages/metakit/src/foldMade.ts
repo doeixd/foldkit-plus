@@ -4,10 +4,13 @@
  */
 import { Option } from 'effect'
 import { made, madeAs } from './made.js'
-import type { Fold } from './nodeTree.js'
+import type { Fold, Rows } from './nodeTree.js'
 import { relationSlot, slotName } from './relationSlots.js'
 export { symbolOf, isRelationSlot } from './relationSlots.js'
 import { descriptorOf, facts, freeze, hasOwn, ownKeys, ownSymbols, some } from './platform.js'
+
+/** The evaluator names a refusal before calling a fold, without importing the fold implementations. */
+export const at = (rows: Rows): string => `rows.${rows.fold.id}`
 
 const owners = /* @__PURE__ */ facts<Fold, string>() // state: who built a fold with a reading of its own; each entry dies with its fold
 

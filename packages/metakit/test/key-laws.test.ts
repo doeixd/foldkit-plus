@@ -23,7 +23,6 @@ import {
 } from './support/keys.js'
 
 const SEED = 55
-const generated = generateKeys(SEED, 40)
 
 const drawnOf = new Map<Generated, ReturnType<typeof drawKeys>>()
 
@@ -41,7 +40,7 @@ const negativeZero = Symbol('-0')
 /** A key as a `Map` tells it from every other: one finds a -0 under 0. */
 const apart = (key: unknown): unknown => (Object.is(key, -0) ? negativeZero : key)
 
-/** `ask` answered once for each pair of keys: the laws ask the same reference of the same pairs. */
+/** Transitivity checks every triple, but each comparison depends on just two keys. */
 const oncePerPair = <A>(ask: (a: unknown, b: unknown) => A) => {
   const answers = new Map<unknown, Map<unknown, { readonly given: A }>>()
   return (a: unknown, b: unknown): A => {
@@ -63,7 +62,11 @@ const referenceEquals = (schema: Schema.Top) => {
     return result.success === true
   })
 }
-const equalsOf = new Map(generated.map(key => [key, referenceEquals(key.schema)]))
+const generated = generateKeys(SEED, 40).map(key => ({
+  key,
+  equals: referenceEquals(key.schema),
+  eq: oncePerPair(Key.equivalence(key.schema)),
+}))
 
 /**
  * What breaks a law, asked once at the end of a walk: an `expect` for each of
@@ -192,15 +195,14 @@ describe('law 1: admission is total and named', () => {
         s: Schema.Union([Schema.suspend(() => Text.wellFormed), Schema.Literal('a')]),
         n: Schema.Int,
       }),
-      ...generated.map(each => each.schema),
+      ...generated.map(({ key }) => key.schema),
     ]
     for (const schema of admitted) expect(Key.admit(schema)).toEqual(Result.succeed(schema))
   })
 
   describe('a value of an admitted Schema is never refused by Eq.is or an ordering operator', () => {
     // A test for each Schema: every pair asked of evaluation is most of this file's time.
-    it.each(generated.map(key => [key.label, key] as const))('%s', (_, key) => {
-      const equals = equalsOf.get(key) ?? referenceEquals(key.schema)
+    it.each(generated)('$key.label', ({ key, equals }) => {
       const keys = pairsOf(key, shapeCounts(keyApplies))
       // Both references throw on refusal.
       expect(() => {
@@ -215,7 +217,7 @@ describe('law 1: admission is total and named', () => {
 
     it('over every shape of key', () => {
       const counts = shapeCounts(keyApplies)
-      for (const key of generated) pairsOf(key, counts)
+      for (const { key } of generated) pairsOf(key, counts)
       expect(counts.missing()).toEqual([])
     })
   })
@@ -226,9 +228,7 @@ describe('law 2: equality is the reference’s', () => {
     const counts = shapeCounts(keyApplies)
     let equalPairsApart = 0
     const faults: Array<string> = []
-    for (const key of generated) {
-      const equals = equalsOf.get(key) ?? referenceEquals(key.schema)
-      const eq = Key.equivalence(key.schema)
+    for (const { key, equals, eq } of generated) {
       const keys = pairsOf(key, counts)
       const { holds } = faultsOf(key, faults)
       for (const a of keys) {
@@ -261,8 +261,7 @@ describe('law 3: hash follows equality', () => {
   it('gives equal keys equal hashes, under the key’s hash and under Effect’s Hash.hash', () => {
     const counts = shapeCounts(keyApplies)
     let distinct = 0
-    for (const key of generated) {
-      const eq = Key.equivalence(key.schema)
+    for (const { key, eq } of generated) {
       const hash = Key.hash(key.schema)
       const keys = pairsOf(key, counts)
       for (const a of keys) {
@@ -292,9 +291,8 @@ describe('law 7: order is total, agrees with equality, and is by part', () => {
   it('orders drawn keys by their parts in declared order, by the reference’s scalar order, zero exactly where equal', () => {
     const counts = shapeCounts(keyApplies)
     const faults: Array<string> = []
-    for (const key of generated) {
-      const order = Key.order(key.schema)
-      const eq = Key.equivalence(key.schema)
+    for (const { key, eq } of generated) {
+      const order = oncePerPair(Key.order(key.schema))
       const keys = pairsOf(key, counts)
       const { holds } = faultsOf(key, faults)
       for (const a of keys) {

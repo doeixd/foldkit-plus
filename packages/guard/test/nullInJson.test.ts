@@ -36,7 +36,7 @@ interface Row {
 }
 
 /** An Entity whose field `v` is `schema`, and what each reader says of it by each rule on whether it is null. */
-const ruled = (schema: Schema.Codec<unknown, unknown>) => {
+const ruled = (schema: Schema.Codec<unknown, unknown>, object: 'open' | 'whole') => {
   const Doc = Entity.define('Doc', Schema.Struct({ id: Schema.String, v: schema }))
   const { v } = Doc.fields
   const G = Guards.declare(
@@ -64,6 +64,7 @@ const ruled = (schema: Schema.Codec<unknown, unknown>) => {
     return {
       rule,
       ofNull,
+      object,
       filter: (table: Table): SQL => {
         const made = visible(ada, bind({ Doc: Ruled }, { Doc: { table, visible } }).Doc)
         return Effect.runSync(Effect.isEffect(made) ? made : Effect.succeed(made)) ?? sql`1 = 1`
@@ -98,19 +99,16 @@ const values = {
 
 const nothing: ReadonlyArray<string> = ["SQL's null", 'a JSON null', 'a JSON null, spaced']
 const kinds = Object.keys(values)
-/**
- * Asked of an object under a Schema that names no keys, evaluation has no answer yet: the server's
- * judge denies, and the page does not decide. SQL is right. Nothing is let through by it.
- */
-const undecided = 'an object'
 
+// A JSON record may still lack keys in a partial environment. Where the Schema describes
+// no record (a list), the judge has the whole value, even for an out-of-schema object.
 const Fields = {
-  'NullOr(Json)': ruled(Schema.NullOr(Schema.Json)),
-  Json: ruled(Schema.Json),
-  'OptionFromNullOr(Json)': ruled(Schema.OptionFromNullOr(Schema.Json)),
-  'NullOr(Array(Json))': ruled(Schema.NullOr(Schema.Array(Schema.Json))),
+  'NullOr(Json)': ruled(Schema.NullOr(Schema.Json), 'open'),
+  Json: ruled(Schema.Json, 'open'),
+  'OptionFromNullOr(Json)': ruled(Schema.OptionFromNullOr(Schema.Json), 'open'),
+  'NullOr(Array(Json))': ruled(Schema.NullOr(Schema.Array(Schema.Json)), 'whole'),
 }
-const TextField = ruled(Schema.NullOr(Schema.String))
+const TextField = ruled(Schema.NullOr(Schema.String), 'whole')
 
 const client = startPglite(PGlite)
 const lone = new DatabaseSync(':memory:')
@@ -178,12 +176,14 @@ describe.each(columns)('$name', ({ type, isJson, table, exec, rows }) => {
     const wanted = held.filter(row => (row.v === null) === each.ofNull)
     const ids = wanted.map(row => row.id)
     expect((await rows(each.filter(table))).map(row => row.id)).toEqual(ids)
-    const decided = (id: string) => !isJson || id !== undecided
-    expect(held.filter(each.inMemory).map(row => row.id)).toEqual(ids.filter(decided))
-    for (const row of held)
-      expect([row.id, each.onPage(row)]).toEqual([
-        row.id,
-        !decided(row.id) ? 'Unknown' : ids.includes(row.id) ? 'True' : 'False',
-      ])
+    const decided = ({ v }: Row) =>
+      each.object === 'whole' || v === null || typeof v !== 'object' || Array.isArray(v)
+    expect(held.filter(each.inMemory).map(row => row.id)).toEqual(
+      wanted.filter(decided).map(row => row.id),
+    )
+    for (const row of held) {
+      const answer = ids.includes(row.id) ? 'True' : 'False'
+      expect([row.id, each.onPage(row)]).toEqual([row.id, decided(row) ? answer : 'Unknown'])
+    }
   })
 })

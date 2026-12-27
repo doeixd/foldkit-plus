@@ -16,14 +16,13 @@ import { isRecord, openedInTerm, partialListAt, pinnedAt } from '../pathStore.js
 import { isPlainObject } from '../platform.js'
 import { isReading, type Reading } from '../placeReading.js'
 import { openedWhole } from '../termValue.js'
-import { readRelated } from '../foldMade.js'
+import { at, readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
 import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { Authentic } from '../made.js'
 import { cannotRefuse } from './kind.js'
 import {
   ambiguous,
-  at,
   canonicalDistinctKey,
   type Combine,
   Elements,

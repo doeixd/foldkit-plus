@@ -246,7 +246,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  */
 // Not the lowered runtime's list (`support/loweredRuntime.ts`): these pages hold the evaluator, no lowered step.
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
-  // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what); `absence` adds the write policy and stays off.
+  // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what).
   // `pathStore` is how `path` reads and writes a stored value by its segments; `flatChecks` opens a
   // Schema's check groups, which `ops/laws` reads. Both were `path` and `ops/lawsSchema` code before
   // W12 item 41 moved them to modules of their own, so a page keeps them as it kept those.
@@ -324,19 +324,86 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
 ]
 type PageModule = Awaited<ReturnType<typeof pageModules>>[number]
 
-// Form and maintained Remote run the partial judge. Its Suspend traversal
-// moved from absenceShape into schemaUnion in c3b68cbbf.
+// Form and maintained Remote judge Entity terms. A field now builds a describedPath, which
+// supplies the readers of its Schema (row 307, step 3 F). Every export below also reaches
+// a page judging Expr.eq on a single string field. Pin the exports, so another use of the
+// same module (e.g. building accessors through pathReadOf.schemaOf) still fails.
+const entityReaders = new Map<string, ReadonlyArray<string>>([
+  ['absence', ['absenceOf']],
+  ['absenceWrite', ['absentWriteOf', 'writtenForm']],
+  ['checkIdentity', ['annotation', 'identityOf', 'namedByEffect', 'sameDomain', 'sameNamed']],
+  ['classFields', ['classFields']],
+  ['copyMarks', ['bitMarks', 'enclosing', 'lazyMarks']],
+  ['declaresNothing', ['declaresNothing']],
+  ['decodedBy', ['decodeOf', 'decodedBy']],
+  ['enterPlace', ['elementBy', 'enterAtEnd']],
+  ['heldAlike', ['partsMoveAsHeld']],
+  ['heldKind', ['heldKindOf', 'representationId']],
+  ['heldPlace', ['heldPlace']],
+  ['heldText', ['HOLDERS', 'withTextRead']],
+  ['indexSignatures', ['indexKeys', 'isPlainStringIndex', 'settledAt', 'signaturesOf']],
+  ['keySelection', ['keyedDeclarations']],
+  ['listElement', ['elementAstOfList', 'itemPlace', 'positionOf']],
+  ['listItems', ['sameItems']],
+  ['logicalSchema', ['conversionOf']],
+  ['loweredBase', ['UNDECLARED_SET', 'isPlain', 'isSetObject', 'same', 'tableRows']],
+  ['loweredRefusal', ['Refusal']],
+  ['loweredRules', ['holds', 'inherited', 'isDataField']],
+  ['loweredSets', ['sets']],
+  ['madeBy', ['madeBy', 'noteMade']],
+  ['mayHold', ['mayHold', 'takenForms']],
+  ['memberName', ['memberName']],
+  ['openedFor', ['openedFor', 'storedOf']],
+  ['optionAmbiguity', ['optionAmbiguity', 'requiresOutsideOption']],
+  ['ownFields', ['heldOfRows', 'isPlain', 'ownField', 'storedName', 'without']],
+  ['pathReadOf', ['describedPath']],
+  ['placeChoice', ['NO_ALTERNATIVE', 'chooserOf', 'onlyDeclared']],
+  ['placeEntails', ['entails']],
+  ['placeGuide', ['movesAsHeld', 'openedGuideOf', 'readGuideOf']],
+  ['placeIntersection', ['intersectDeclarations']],
+  [
+    'placeParts',
+    ['fieldPlace', 'fieldsOf', 'inOption', 'leavesOut', 'mayBeObject', 'partsOf', 'placeOfFields'],
+  ],
+  ['placeReaders', ['withPlaceReaders']],
+  ['placeReading', ['enter', 'isReading']],
+  ['placeSeen', ['seenBy']],
+  ['readText', ['choosesMember', 'readTextOf', 'storedTextOf']],
+  ['readWhole', ['elementOf', 'read', 'readAtEnd', 'readElement', 'unsupported']],
+  ['recordFields', ['fieldList', 'literalFields']],
+  ['sameData', ['sameData']],
+  ['schemaAt', ['structAstOf']],
+  ['schemaInside', ['walkSchema']],
+  ['schemaUnion', ['flatUnion', 'hasPassed', 'holdsNothing', 'unwrapSuspend']],
+  ['setElement', ['setElementOf']],
+  ['stateCopy', ['copyOf']],
+  ['stateCopyClass', ['classCopy']],
+  ['stateCopyDecimal', ['dateTimeAt', 'dateTimeId', 'decimalAt', 'decimalId']],
+  ['stateCopyFields', ['dataAt', 'fieldsAt', 'sameKeys', 'unownedAt']],
+  ['stateCopyForms', ['copyUnder', 'elementAt', 'noneOf', 'noneProto', 'someOf', 'someProto']],
+  ['stateCopyNodes', ['NONE', 'declarationsOf', 'flat', 'kindCopiers', 'rootOf', 'structsOf']],
+  ['storedPath', ['Segment']],
+  ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
+  ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
+  ['unheld', ['mappedOption', 'unheld']],
+  ['wholeCheckPath', ['keyOfRow', 'positionAst', 'precedes', 'unwrap']],
+  ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
+])
+
+// These two helpers came out of nodeKey and nodeText in step 3 F. Guard keeps only
+// those exports, without the Schema readers or the rest of unheld.
+const nodeHelpers = new Map<string, ReadonlyArray<string>>([
+  ['objectNumber', ['identityOf']],
+  ['unheld', ['mappedOption']],
+])
+
 const metakitKeptOffAPage = ({ id, renderedExports }: PageModule, evaluator: boolean) => {
-  const inMetakit = /\/metakit\/(?:src|dist)\/(.+)\.(?:js|ts)$/.exec(id)
-  if (evaluator && inMetakit?.[1] === 'schemaUnion')
-    return (
-      renderedExports.length === 0 ||
-      renderedExports.some(key => key !== 'hasPassed' && key !== 'unwrapSuspend')
-    )
-  return (
-    (inMetakit !== null && !ON_A_PAGE.some(pattern => pattern.test(inMetakit[1]!))) ||
-    /\/metakit\.(js|ts)$/.test(id)
-  )
+  const file = /\/metakit\/(?:src|dist)\/(.+)\.(?:js|ts)$/.exec(id)?.[1]
+  if (file === undefined) return /\/metakit\.(js|ts)$/.test(id)
+  const allowed = (evaluator ? entityReaders.get(file) : undefined) ?? nodeHelpers.get(file)
+  if (allowed !== undefined)
+    return renderedExports.length === 0 || renderedExports.some(key => !allowed.includes(key))
+  return !ON_A_PAGE.some(pattern => pattern.test(file))
 }
 
 /**
