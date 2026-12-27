@@ -358,14 +358,19 @@ jobs:
   # The drawn walks over SQL again, three times as long and from a seed of this
   # commit, so every commit tries other draws than the fixed seed the unit tests
   # keep. A find here may be older than the commit, so it reports beside the
-  # other jobs and fails none of them: read its summary.
+  # other jobs and fails none of them: read its summary. Two runners: the guard
+  # walks take about as long as every other file together.
   sql-torture:
-    name: SQL torture (long, reports only)
+    name: SQL torture (long, reports only) ${{ matrix.shard }}/2
     needs: changes
     if: needs.changes.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: postgres:18
@@ -386,12 +391,27 @@ jobs:
 
       - run: |
           seed=$((16#${GITHUB_SHA::7}))
-          files=$(git ls-files 'packages/*/test/torture-*.test.ts' packages/metakit-drizzle/test/sql-stress-limits.test.ts | tr '\n' ' ')
+          # Dealt by file, not by vitest's `--shard`: one file is most of the run.
+          long=packages/guard/test/torture-rules.test.ts
+          if [ "$SHARD" = 1 ]; then
+            files=$long
+          else
+            files=$(git ls-files 'packages/*/test/torture-*.test.ts' packages/metakit-drizzle/test/sql-stress-limits.test.ts | grep -vxF "$long" | tr '\n' ' ')
+          fi
           again="SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 pnpm exec vitest run --project unit $files"
           echo "$again"
-          printf 'Seed %s. To repeat:\n\n```bash\n%s\n```\n' "$seed" "$again" >> "$GITHUB_STEP_SUMMARY"
-          SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 timeout 10m pnpm exec vitest run --project unit $files
+          printf 'Shard %s/2, seed %s. To repeat:\n\n```bash\n%s\n```\n' "$SHARD" "$seed" "$again" >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          SQL_TORTURE_SEED=$seed SQL_TORTURE_TIMES=3 SQL_STRESS_BIG=1 timeout -k 30s 10m pnpm exec vitest run --project unit $files 2>&1 | tee torture.log
+          status=${PIPESTATUS[0]}
+          # 124 is `timeout`'s own, 137 where it had to kill.
+          if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+            echo '::warning title=SQL torture cut off::The time limit ended the run: neither passed nor failed. See the summary.'
+            node scripts/torture-cut.mjs torture.log $files >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
         env:
+          SHARD: ${{ matrix.shard }}
           FOLDKIT_LOCALE_PG: postgres://postgres:ci@localhost:5432/postgres
 
   # The examples with a server, end to end: each test starts the server and
