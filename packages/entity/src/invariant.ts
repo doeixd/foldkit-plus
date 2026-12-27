@@ -407,6 +407,7 @@ export const judgeAgainst = (
   const unrun = new Set<string>()
   const elsewhere = new Set<string>()
   const failures: Array<Invariant> = []
+  let open = false
   const { after, before = {} } = change
   const among = Option.fromUndefinedOr(change.among)
   for (const held of invariants) {
@@ -416,27 +417,32 @@ export const judgeAgainst = (
       ...held.after.filter(key => !Object.hasOwn(after, key)),
       ...held.before.filter(key => !Object.hasOwn(before, key)),
     ]
-    if (absent.length > 0) absent.forEach(key => missing.add(key))
-    else {
+    if (absent.length > 0) {
+      open = true
+      absent.forEach(key => missing.add(key))
+    } else {
       try {
         Held.match(truthOfChange(held.predicate, { before, after, among }, operators), {
           onHeld: truth => {
             if (truth !== true) failures.push(held)
           },
-          onUnheld: () =>
-            held.elsewhere.forEach(({ entity, key }) => elsewhere.add(`${entity}.${key}`)),
+          onUnheld: () => {
+            open = true
+            held.elsewhere.forEach(({ entity, key }) => elsewhere.add(`${entity}.${key}`))
+          },
         })
       } catch (error) {
         // An operator this table does not run is a judgement it cannot make, as a
         // field the row lacks is: a form passes it, and a server's checks refuse to
         // start without the operator (expr-operations-DESIGN §5.6).
         if (!(error instanceof OperatorMissingError)) throw error
+        open = true
         unrun.add(error.named)
       }
     }
   }
   if (failures.length > 0) return { _tag: 'Invalid', failures }
-  if (missing.size + unrun.size + elsewhere.size > 0) {
+  if (open) {
     return {
       _tag: 'Undecided',
       fields: [...missing],

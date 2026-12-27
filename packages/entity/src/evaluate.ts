@@ -84,11 +84,18 @@ const settled = (held: Held<unknown>): unknown =>
     },
   })
 
-/** One operand over a plain row, two-valued: its value, refused where it needs another row. */
-const valueOver = (key: object, node: AnyExpr, over: Omit<Over, 'judging'>): unknown => {
+/**
+ * One operand, two-valued: its value, or why another row it needs is not held. The one way in for
+ * every two-valued run of one operand, so whatever refuses a run refuses each of them.
+ */
+const heldOver = (key: object, node: AnyExpr, over: Omit<Over, 'judging'>): Held<unknown> => {
   checkGiven(key, [node], over.input)
-  return settled(run(preparedOf(key, [node]), { ...over, judging: false })[0]!)
+  return run(preparedOf(key, [node]), { ...over, judging: false })[0]!
 }
+
+/** `heldOver` a plain row: its value, refused where it needs another row. */
+const valueOver = (key: object, node: AnyExpr, over: Omit<Over, 'judging'>): unknown =>
+  settled(heldOver(key, node, over))
 
 /**
  * What an operand comes to over no row: a call of literals and inputs, run by
@@ -187,25 +194,23 @@ export const truthOver = (
 /**
  * A rule's truth over a change: `before` and `after` are its own row, before and after the write,
  * and what it reads of other rows it reads from `among`, the row after among the rows the write
- * leaves. Unheld where it rests on another row and none is given.
+ * leaves. Unheld only where it rests on another row and none is given.
  */
 export const truthOfChange = (
   node: Predicate,
   change: { readonly before: Row; readonly after: Row; readonly among: Option.Option<HeldRow> },
   operators: MemoryOperators,
 ): Held<PredicateTruth> => {
-  checkGiven(node, [node], {})
   const before = flatRow(change.before)
   const { follow, pointing } = Option.getOrElse(change.among, () => before)
   return Held.match(
-    run(preparedOf(node, [node]), {
+    heldOver(node, node, {
       row: { field: before.field, follow, pointing },
       owner: ownerOf(node),
       next: flatRow(change.after),
       input: {},
       operators,
-      judging: false,
-    })[0]!,
+    }),
     { onHeld: value => Held.of(truthOf(value)), onUnheld: reason => Held.unheld(reason) },
   )
 }

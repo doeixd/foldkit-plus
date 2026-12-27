@@ -21,6 +21,7 @@ import {
   ContextMissingError,
   OperatorMissingError,
   QueryEvaluateError,
+  RowsMissingError,
   refusedBy,
 } from './queryErrors.js'
 import { own } from './record.js'
@@ -67,8 +68,9 @@ export interface Over {
   readonly input: Row
   readonly operators: MemoryOperators
   /**
-   * Whether this is `Judge`, for which an operator the table lacks is one more
-   * thing it does not know; elsewhere it refuses the run.
+   * Whether this is `Judge`, for which an operator the table lacks, or a value no
+   * rule can be asked of (an object), is one more thing it does not know; elsewhere
+   * each refuses the run, so what is unheld there is only what `row` does not hold.
    */
   readonly judging: boolean
   readonly context?: ExprContext | undefined
@@ -116,7 +118,8 @@ type Reads = Option.Option<ReadonlyArray<ReadonlyArray<string>>>
 
 /**
  * Each node of `ready` over one row: its value, or why the holder cannot say.
- * A refusal is thrown, carried by a `QueryEvaluateError`.
+ * A refusal is thrown, carried by a `QueryEvaluateError`. So, unless this is `Judge`,
+ * is what no holder's word explains: the row held the value, and it cannot be judged.
  */
 export const run = (ready: Prepared, over: Over): ReadonlyArray<Held<unknown>> => {
   checkContext(ready, over.context)
@@ -137,18 +140,21 @@ export const run = (ready: Prepared, over: Over): ReadonlyArray<Held<unknown>> =
     unheld: (segments, reason) => left.push([segments, reason]),
   })
   const foreign: ForeignImplementations = foreignOf(reading, over.operators)
-  // The holder's own word for a value what is left still reads, else metakit's.
-  const reasonFor = (reads: Reads, verdict: Verdict.Verdict<never>): string =>
-    Option.getOrElse(
-      Option.flatMap(reads, paths =>
-        Option.fromUndefinedOr(
-          left.find(([segments]) =>
-            paths.some(read => segments.every((segment, at) => read[at] === segment)),
-          )?.[1],
-        ),
-      ),
-      () => reasonOf(verdict),
+  /** The holder's own word for why it does not hold what `read` reads. */
+  const unheldAt = (read: ReadonlyArray<string>): Option.Option<string> =>
+    Option.fromUndefinedOr(
+      left.find(([segments]) => segments.every((segment, at) => read[at] === segment))?.[1],
     )
+  /** The holder's word for a value what is left still reads, else metakit's. */
+  const reasonFor = (reads: Reads, verdict: Verdict.Verdict<never>): string => {
+    const words = Option.map(reads, paths => paths.map(unheldAt))
+    if (
+      !over.judging &&
+      !Option.exists(words, each => each.length > 0 && each.every(Option.isSome))
+    )
+      throw new RowsMissingError(reasonOf(verdict))
+    return Option.getOrElse(Option.flatMap(words, Option.firstSomeOf), () => reasonOf(verdict))
+  }
   return reading.nodes.map(node =>
     Settled.$match(settleNode(node, env, foreign), {
       Known: ({ value }) => {

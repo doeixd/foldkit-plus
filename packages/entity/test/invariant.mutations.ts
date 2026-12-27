@@ -26,12 +26,8 @@ export default [
     'truthOfChange(held.predicate, { before, after, among }, operators)',
     'truthOfChange(held.predicate, { before, after: before, among }, operators)',
   ),
-  edit('a missing field is judged', 'if (absent.length > 0) absent', 'if (false) absent'),
-  edit(
-    'undecided reads as valid',
-    'if (missing.size + unrun.size + elsewhere.size > 0) {',
-    'if (false) {',
-  ),
+  edit('a missing field is judged', 'if (absent.length > 0) {', 'if (false) {'),
+  edit('undecided reads as valid', 'if (open) {', 'if (false) {'),
   edit(
     'a create judges a transition invariant',
     'if (readsBefore(held) && change.before === undefined) continue',
