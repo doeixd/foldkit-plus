@@ -193,7 +193,9 @@ Guards.matrix([Todo])
 ### Combining rules and interactions
 
 - Lists on a surface act as a disjunction ("owner, or project member, or
-  admin"). Use `Guards.all(a, b)` for conjunctions, and `always: [...]` for
+  admin"). Each rule is judged alone, and one that holds is enough: a rule that
+  has no answer for a row (a sum too large to add exactly, text holding a NUL
+  character) does not hold, and takes nothing from the rules beside it. Use `Guards.all(a, b)` for conjunctions, and `always: [...]` for
   rules ANDed across every surface (such as tenant isolation or requiring a
   signed-in user).
 - `Write` expands to `Create`, `Update`, and `Delete`; adding a specific slot
@@ -872,17 +874,18 @@ Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators
 - `Condition.always` and `Condition.never` short-circuit row scans when
   principal guards alone decide access.
 - `Condition.holds` evaluates a condition over an in-memory row; its fourth
-  argument resolves inherited `Read` relations. It answers `true` only where
-  the whole condition is true: a guard the row makes unanswerable (text
-  holding a NUL character, NaN, a sum too large to add exactly) refuses it,
-  even beside a guard that allows.
+  argument resolves inherited `Read` relations. A guard the row makes
+  unanswerable (text holding a NUL character, NaN, a sum too large to add
+  exactly) does not hold, and neither does what `Guards.all` joins it to; a
+  guard beside it in the list still may.
 
 ## Limits
 
 - **What sign-in puts in the principal decides this:** a principal with
   `Infinity`, `NaN` or text holding a NUL character (a name a user typed can
-  carry one) in a field is refused everything whose rule reads that field, and
-  your server's log names the field. Declare its fields with a Schema that
+  carry one) in a field passes no row guard that reads that field, and your
+  server's log names the field. Another rule of the same list may still let
+  them through. Declare its fields with a Schema that
   refuses such a value (`Schema.Finite`, `Schema.Int`, a pattern on text) and
   decode what sign-in gives you with it; use `null` for "no limit", and test
   for it in the rule.

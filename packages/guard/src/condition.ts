@@ -5,15 +5,17 @@
  * Principal guards never reach it, so their bodies stay on the server that
  * decided them.
  *
- * In memory a condition is one metakit expression: each row guard's body, a
- * metakit node read by `foldkit-entity/lowering`, judged over the row, joined by
- * metakit's `and` and `or`. So null and a refusal mean here what they mean in
- * every reader: a refused guard (text holding a NUL, NaN, a sum past the safe
- * integer range, an operator that throws) refuses the whole condition, which
- * then does not hold, whatever the other guards say.
+ * Each rule of a list is a grant of its own, judged alone: it holds only where
+ * it is true (`semantics.md`, "Predicates"), and a member or row is allowed
+ * where one holds. A row guard's body is one metakit expression, so a refusal
+ * inside it (text holding a NUL, NaN, a sum past the safe integer range, an
+ * operator that throws) refuses that guard, and what `Guards.all` joins it to,
+ * and takes nothing from a rule beside it. No part of a condition is negated,
+ * so what does not hold never allows.
  */
 import { Effect, Match, Option } from 'effect'
 import {
+  Expr,
   Held,
   Operators,
   Query,
@@ -26,8 +28,8 @@ import {
   type MemoryOperators,
 } from 'foldkit-entity'
 import { envOf, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Bool, Node, Verdict } from '@doeixd/metakit'
-import { Settled, judgeNode, settleNode } from '@doeixd/metakit/build'
+import { Node, Verdict } from '@doeixd/metakit'
+import { Settled, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
   defaultDeny,
@@ -85,6 +87,8 @@ export const or = (conditions: ReadonlyArray<Condition>): Condition => {
 }
 
 type RowCondition = Extract<Condition, { readonly _tag: 'Row' }>
+/** One rule of a condition. */
+type RuleCondition = RowCondition | Extract<Condition, { readonly _tag: 'Inherit' }>
 type Row = Readonly<Record<string, unknown>>
 
 const readings = new WeakMap<RowGuard<any, AnyEntity>, Reading>()
@@ -162,68 +166,71 @@ const settleStored = (
 }
 
 /**
- * `condition` as one metakit expression: each row guard as `leaf` gives it,
- * each inherited Read as `inherit` does, and an open part as a read of
- * nothing, so it stays open. A part left open is never taken to hold, and
- * neither is one beside it that may be refused (`Bool.or(true, x)` is refused
- * where `x` is).
+ * `condition` with each rule left as `rule` says of it alone: `always` where it
+ * holds, `never` where it does not, or itself where that is not known. It is
+ * the one place a list of rules is judged, for every reader: `or` and `and`
+ * say what the list then comes to.
  */
-const nodeOf = (
-  condition: Condition,
-  leaf: (each: RowCondition) => Settled,
-  inherit: (relation: string) => Settled,
-): Node.Node => {
-  let opened = 0
-  const part = (settled: Settled): Node.Node =>
-    Settled.$match(settled, {
-      Known: ({ value }) => Node.Lit({ value: value === undefined ? null : value }),
-      Open: () => Node.Path({ segments: ['open', String(opened++)], ast: Option.none() }),
-    })
-  const joined = (op: Node.Op, parts: ReadonlyArray<Condition>): Node.Node =>
-    parts.map(build).reduce((left, right) => Node.Call({ op, args: [left, right] }))
-  const build = (each: Condition): Node.Node =>
-    Match.valueTags(each, {
-      Always: () => Node.Lit({ value: true }),
-      Never: () => Node.Lit({ value: false }),
-      Row: row => part(leaf(row)),
-      Inherit: ({ relation }) => part(inherit(relation)),
-      And: ({ conditions }) => joined(Bool.andOp, conditions),
-      Or: ({ conditions }) => joined(Bool.orOp, conditions),
-    })
-  return build(condition)
-}
-
-/**
- * Why the principal's fields cannot be read by a row guard of `condition`, for
- * the developer: one holds a value no two readers agree on (`Expr.isUnportable`).
- * It is what SQL asks before it compiles a guard (`givenProblem`), and then
- * refuses the statement; asked here before any guard is judged, every reader
- * denies. A field no guard of it reads is not asked about.
- */
-export const inputProblem = (condition: Condition, input: Row): Option.Option<string> =>
+const judgedBy = (condition: Condition, rule: (each: RuleCondition) => Condition): Condition =>
   Match.valueTags(condition, {
-    Always: () => Option.none(),
-    Never: () => Option.none(),
-    Row: ({ guard }) =>
-      Option.map(
-        givenProblem(guard.query, guard.query.where, input),
-        problem => `${guard.entity.name}'s ${guard.name} is refused: ${problem}`,
-      ),
-    Inherit: () => Option.none(),
-    And: ({ conditions }) => Option.firstSomeOf(conditions.map(each => inputProblem(each, input))),
-    Or: ({ conditions }) => Option.firstSomeOf(conditions.map(each => inputProblem(each, input))),
+    Always: each => each,
+    Never: each => each,
+    Row: rule,
+    Inherit: rule,
+    And: ({ conditions }) => and(conditions.map(each => judgedBy(each, rule))),
+    Or: ({ conditions }) => or(conditions.map(each => judgedBy(each, rule))),
   })
 
-/** Whether `condition` is refused for what a principal's field holds, whatever its other parts say. */
-const refusesInput = (condition: Condition, input: Row): boolean =>
-  Option.isSome(inputProblem(condition, input))
+/** What a row guard settled to makes of its rule: it holds only where it is true. */
+const heldBy = (settled: Settled, open: Condition): Condition =>
+  Settled.$match(settled, {
+    Known: ({ value }) => (value === true ? always : never),
+    Open: () => open,
+  })
 
-/** A part a client cannot judge: a rule over who asks, or an inherited Read. */
-// Pure, so a page that imports this module for `readingOfGuard` alone drops it, and the judge with it.
-const open: Settled = /* @__PURE__ */ Settled.Open({
-  reads: Option.none(),
-  verdict: /* @__PURE__ */ Verdict.Unknown('the client cannot judge it'),
-})
+/**
+ * Why `rule` cannot be asked for the principal with the fields `input`, for
+ * the developer: it reads a field, or their id, that holds a value no two
+ * readers agree on (`Expr.isUnportable`), and no statement can be written with
+ * it (`givenProblem`).
+ */
+const inputProblem = ({ guard, context }: RowCondition, input: Row): Option.Option<string> =>
+  Option.map(
+    Option.orElse(givenProblem(guard.query, guard.query.where, input), () =>
+      Option.exists(
+        context.viewer,
+        ({ entity, id }) => readingOfGuard(guard).viewers.has(entity) && Expr.isUnportable(id),
+      )
+        ? Option.some("the asker's id holds a NUL character, which `Expr.viewer` reads")
+        : Option.none(),
+    ),
+    problem => `${guard.entity.name}'s ${guard.name} is refused: ${problem}`,
+  )
+
+/**
+ * `condition` as it may be asked for the principal with the fields `input`,
+ * and why each rule left out of it was. Such a rule holds for no row, so it is
+ * `never` here, once, before any reader sees it: none has to ask again, and
+ * the rules beside it stand.
+ */
+export const askable = (
+  condition: Condition,
+  input: Row,
+): { readonly condition: Condition; readonly problems: ReadonlyArray<string> } => {
+  const problems: Array<string> = []
+  return {
+    condition: judgedBy(condition, rule => {
+      const problem = Match.valueTags(rule, {
+        Row: each => inputProblem(each, input),
+        Inherit: () => Option.none<string>(),
+      })
+      if (Option.isNone(problem)) return rule
+      problems.push(problem.value)
+      return never
+    }),
+    problems,
+  }
+}
 
 // A namespace, not an object, so a page keeps only the members it reads (rule 29).
 // Exported under the type's name; `export * as` makes the type's references to
@@ -236,15 +243,12 @@ export { ConditionMembers as Condition }
  * row a relation points at is readable, which only the caller can look up.
  * `operators` runs the guards' primitive operators: the policy's.
  *
- * It holds only where it is true. A row guard the row's own values make
+ * Each rule holds only where it is true. A row guard the row's own values make
  * metakit refuse (text holding a NUL, NaN, a sum past the safe integer
- * range, an operator that throws or that `operators` lacks) refuses the
- * whole condition, as a database refuses a whole statement: what a write
- * supplies can deny it, never end the request. So does a part it cannot
- * judge over one row (a path to another row), and a principal's field a
- * guard reads that no reader agrees on (`inputProblem`). A guard a decided
- * principal guard made moot (`[isAdmin, isOwner]` for an admin) is not in
- * the condition, so it is not read.
+ * range, an operator that throws or that `operators` lacks) does not hold, and
+ * takes nothing from a rule beside it: what a write supplies can deny a rule,
+ * never end the request. Neither does a guard one row cannot judge (a path to
+ * another row).
  */
 export const holds = (
   condition: Condition,
@@ -253,62 +257,37 @@ export const holds = (
   inherit: (relation: string) => boolean,
   operators: MemoryOperators,
 ): boolean =>
-  !refusesInput(condition, input) &&
-  Settled.$match(
-    settleNode(
-      nodeOf(
-        condition,
-        each => settleStored(each, row, input, operators),
-        relation => Settled.Known({ value: inherit(relation) }),
-      ),
-      {},
-    ),
-    { Known: ({ value }) => value === true, Open: () => false },
-  )
+  judgedBy(
+    condition,
+    Match.valueTags({
+      Row: each => heldBy(settleStored(each, row, input, operators), never),
+      Inherit: ({ relation }) => (inherit(relation) ? always : never),
+    }),
+  ) === always
 
 /**
  * `condition` decided over one row as far as one row can: each row guard
  * over the row alone judged, an inherited Read refused, as a writer refuses
  * one, and each row guard that reads another row (a path, an exists) kept
  * for a statement to judge. `Always` or `Never` when the row alone decides
- * it. A guard the row alone makes metakit refuse, or cannot judge, refuses
- * the whole condition (`Never`): no part kept for the statement can make a
- * refused one hold. So does a principal's field any guard reads, kept ones
- * among them, that no reader agrees on (`inputProblem`), which the
- * statement could not be compiled with.
+ * it.
  */
 export const residual = (
   condition: Condition,
   stored: StoredRow,
   input: Readonly<Record<string, unknown>>,
   operators: MemoryOperators,
-): Condition => {
-  if (refusesInput(condition, input)) return never
-  let refused = false
-  const decided = (each: Condition): Condition =>
-    Match.valueTags(each, {
-      Always: () => each,
-      Never: () => each,
-      Row: row => {
-        if (reachesOther(row.guard)) return each
-        return Settled.$match(settleStored(row, stored, input, operators), {
-          Known: ({ value }) => {
-            if (Node.isRefusal(value)) refused = true
-            return value === true ? always : never
-          },
-          Open: () => {
-            refused = true
-            return never
-          },
-        })
-      },
+): Condition =>
+  judgedBy(
+    condition,
+    Match.valueTags({
+      Row: each =>
+        reachesOther(each.guard)
+          ? each
+          : heldBy(settleStored(each, stored, input, operators), never),
       Inherit: () => never,
-      And: ({ conditions }) => and(conditions.map(decided)),
-      Or: ({ conditions }) => or(conditions.map(decided)),
-    })
-  const left = decided(condition)
-  return refused ? never : left
-}
+    }),
+  )
 
 /** `Always` and `Never` as what one row decided; none where a statement must judge the rest. */
 export const decided = (condition: Condition): Option.Option<boolean> =>
@@ -392,28 +371,36 @@ const rowsShown = (rows: HeldRows): HeldRows => ({
  * over a row or field the holder lacks, or an operator only the server
  * runs, nor whether a link shown as null, to an Entity whose rows may be
  * hidden from it by a guard this page has loaded, is none (`asShown`). A row guard reads the holder's rows (`rows`) where it follows a path
- * from the viewer. A condition known to refuse does not hold, as in every
- * reader: it is `False`, carrying the refusal.
+ * from the viewer. A guard known to refuse does not hold, as in every
+ * reader: where no rule holds and one was refused, `False` carries the refusal.
  */
 export const judge = (
   condition: Condition,
   row: HeldRow,
   rows: HeldRows,
-): Verdict.Verdict<Node.Refusal> =>
-  judgeNode(
-    nodeOf(
-      condition,
-      each =>
-        readsPrincipal(each.guard)
-          ? open
-          : settleGuard(each, asShown(row, each.guard.entity.identity), {
-              rows: rowsShown(rows),
-              operators: Operators.kernel,
-            }),
-      () => open,
-    ),
-    {},
+): Verdict.Verdict<Node.Refusal> => {
+  let refusal: Option.Option<Node.Refusal> = Option.none()
+  const left = judgedBy(
+    condition,
+    Match.valueTags({
+      Row: each => {
+        if (readsPrincipal(each.guard)) return each
+        const settled = settleGuard(each, asShown(row, each.guard.entity.identity), {
+          rows: rowsShown(rows),
+          operators: Operators.kernel,
+        })
+        const value = Settled.$is('Known')(settled) ? settled.value : undefined
+        if (Node.isRefusal(value)) refusal = Option.orElseSome(refusal, () => value)
+        return heldBy(settled, each)
+      },
+      Inherit: each => each,
+    }),
   )
+  return Option.match(decided(left), {
+    onNone: () => Verdict.Unknown('the client cannot judge it'),
+    onSome: held => (held ? Verdict.True() : Verdict.False(refusal)),
+  })
+}
 
 /**
  * `condition` with every row guard that reads one of `unset`, and every
@@ -421,21 +408,8 @@ export const judge = (
  * matches no guard, `isNull` and `isNotNull` alike, since the create never
  * said what it holds.
  */
-export const unsetting = (condition: Condition, unset: ReadonlySet<string>): Condition => {
-  const kept = (each: Condition): Condition =>
-    Match.valueTags(each, {
-      Always: () => each,
-      Never: () => each,
-      Row: ({ guard }) =>
-        Query.dependencies(guard.query).predicate.some(field => unset.has(field.key))
-          ? never
-          : each,
-      Inherit: ({ relation }) => (unset.has(relation) ? never : each),
-      And: ({ conditions }) => and(conditions.map(kept)),
-      Or: ({ conditions }) => or(conditions.map(kept)),
-    })
-  return kept(condition)
-}
+export const unsetting = (condition: Condition, unset: ReadonlySet<string>): Condition =>
+  judgedBy(condition, each => (members(each).some(member => unset.has(member)) ? never : each))
 
 /**
  * Whether what `condition` says of `row` would tell its reader that a link they

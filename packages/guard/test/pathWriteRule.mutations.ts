@@ -52,8 +52,8 @@ export default [
   edit(
     'one row decides a rule that reads another, as false',
     condition,
-    '        if (reachesOther(row.guard)) return each',
-    '        if (false) return each',
+    '        reachesOther(each.guard)\n          ? each\n',
+    '        reachesOther(each.guard)\n          ? never\n',
   ),
   edit(
     'may answers what one row cannot decide, as false',

@@ -507,11 +507,7 @@ const drawAsker = ({ next, pick }: Draw): Asker =>
         ),
       })
 
-/**
- * A guard whose sum passes the safe range has no answer. SQL reads it as unknown, so a rule beside
- * it may still let the row through; memory refuses the whole, the stricter of the two.
- */
-type Reader = 'sql' | 'memory'
+/** A guard whose sum passes the safe range has no answer: that rule does not hold, and one beside it may. */
 class Refused extends Error {}
 
 const unportable = (value: unknown): boolean =>
@@ -522,7 +518,7 @@ const unportable = (value: unknown): boolean =>
       : Array.isArray(value) && value.some(unportable)
 
 /** What the rules say, read over plain rows. */
-const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
+const Model = (plan: Plan, world: World, asker: Asker) => {
   const find = (entity: Name, id: string | null | undefined): Row | undefined =>
     world[entity].find(row => row.id === id)
   const follow = (entity: Name, row: Row | undefined, via: ReadonlyArray<string>) =>
@@ -674,52 +670,42 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
     return term.op === 'add' ? left + right : left - right
   }
   /** A guard SQL has no answer for, on any row. */
-  const pastSafe = (left: Extract<Left, { readonly k: 'row' }>) =>
-    reader === 'sql' && within(left.body).some(sumsPast)
-  /**
-   * Whether a rule still to be asked reads a value of the asker's that no database takes: then the
-   * whole is denied. `past` counts a guard without an answer too, for which a statement may be refused.
-   */
-  const refuses = (entity: Name, left: Left, past = true): boolean =>
+  const pastSafe = (left: Extract<Left, { readonly k: 'row' }>) => within(left.body).some(sumsPast)
+  /** Whether a rule reads a value of the asker's that no database takes: then that rule is not asked, and does not hold. */
+  const unasked = (left: Extract<Left, { readonly k: 'row' }>) =>
+    inputsOf(left.body).some(at => unportable(Option.getOrThrow(asker)[at]))
+  /** Whether a rule still to be asked has no answer on any row: a statement that asks it may be refused. */
+  const refuses = (entity: Name, left: Left): boolean =>
     typeof left === 'boolean'
       ? false
       : left.k === 'row'
-        ? inputsOf(left.body).some(at => unportable(Option.getOrThrow(asker)[at])) ||
-          (past && pastSafe(left))
+        ? !unasked(left) && pastSafe(left)
         : left.k === 'inherit'
-          ? past && reader === 'sql' && refusesRead(targetOf(entity, left.link))
-          : left.parts.some(part => refuses(entity, part, past))
+          ? refusesRead(targetOf(entity, left.link))
+          : left.parts.some(part => refuses(entity, part))
   const refusesRead = (entity: Name): boolean => refuses(entity, leftOf(entity, 'read'))
 
+  /** Each rule holds only where it is true, whatever the others come to. */
   const holds = (entity: Name, left: Left, row: Row): boolean => {
-    const of = (each: Left): boolean | null => {
-      if (typeof each === 'boolean') return each
-      if (each.k === 'row') {
+    if (typeof left === 'boolean') return left
+    switch (left.k) {
+      case 'row':
+        if (unasked(left)) return false
         try {
-          return value(entity, row, each.body)
+          return value(entity, row, left.body) === true
         } catch (error) {
-          if (error instanceof Refused && reader === 'sql') return null
+          if (error instanceof Refused) return false
           throw error
         }
-      }
-      if (each.k === 'inherit') {
-        const to = targetOf(entity, each.link)
-        const target = find(to, row.links[each.link])
+      case 'inherit': {
+        const to = targetOf(entity, left.link)
+        const target = find(to, row.links[left.link])
         return target !== undefined && reads(to, target)
       }
-      const parts = each.parts.map(of)
-      return parts.includes(each.k === 'or')
-        ? each.k === 'or'
-        : parts.includes(null)
-          ? null
-          : each.k === 'and'
-    }
-    if (refuses(entity, left, false)) return false
-    try {
-      return of(left) === true
-    } catch (error) {
-      if (error instanceof Refused) return false
-      throw error
+      case 'and':
+        return left.parts.every(part => holds(entity, part, row))
+      case 'or':
+        return left.parts.some(part => holds(entity, part, row))
     }
   }
   const reads = (entity: Name, row: Row): boolean => holds(entity, leftOf(entity, 'read'), row)
@@ -1463,19 +1449,13 @@ const worldAfter = (world: World, write: Write): World => ({
  * Whether the rules let `asker` make `write`: they may see the row, its rule holds of it over the
  * rows as they are, and, where a row is left, over the rows as the write leaves them.
  */
-const letsWrite = (
-  plan: Plan,
-  world: World,
-  asker: Asker,
-  reader: Reader,
-  write: Write,
-): boolean => {
-  const before = Model(plan, world, asker, reader)
+const letsWrite = (plan: Plan, world: World, asker: Asker, write: Write): boolean => {
+  const before = Model(plan, world, asker)
   const row = before.find(write.of, write.id)
   if (row === undefined || !before.reads(write.of, row) || !before.writes(write.of, row))
     return false
   if (write.k === 'delete') return true
-  const after = Model(plan, worldAfter(world, write), asker, reader)
+  const after = Model(plan, worldAfter(world, write), asker)
   return after.writes(write.of, leftBy(write, row))
 }
 
@@ -1680,7 +1660,7 @@ describe.each(Stores)('%s', (dialect, open) => {
     })
 
     for (const asker of askers) {
-      const model = Model(plan, world, asker, 'sql')
+      const model = Model(plan, world, asker)
       const who = Option.match(asker, { onNone: () => 'a visitor', onSome: shown })
       for (const [index, list] of Lists.entries()) {
         const exit = await settled(
@@ -1715,7 +1695,6 @@ describe.each(Stores)('%s', (dialect, open) => {
         }
       }
 
-      const strict = Model(plan, world, asker, 'memory')
       for (const entity of names) {
         const links = linksOf[entity]
         const exit = await settled(
@@ -1750,7 +1729,7 @@ describe.each(Stores)('%s', (dialect, open) => {
               ? `${to}:${id}`
               : null
           }
-          const text = strict.showsText(entity, row)
+          const text = model.showsText(entity, row)
           const right = {
             ...Object.fromEntries(links.map(([link, to]) => [link, toldOf(link, to)])),
             ...(text ? { t: row.t } : {}),
@@ -1768,17 +1747,17 @@ describe.each(Stores)('%s', (dialect, open) => {
             toldOf(link, to) === null && !model.showsAll(to) ? [link] : [],
           )
           const hint: Any = may.row.Update
-          const unsaid = strict.readsUnshown(entity, text, untold)
+          const unsaid = model.readsUnshown(entity, text, untold)
           tally(hint === undefined ? (unsaid ? 'may untold' : 'may undecided') : `may ${hint}`)
           if (
             unsaid
               ? hint !== undefined
               : hint === undefined
-                ? !strict.reachesOut(entity)
-                : hint !== strict.writes(entity, row) && hint !== model.writes(entity, row)
+                ? !model.reachesOut(entity)
+                : hint !== model.writes(entity, row)
           ) {
             wrong.push(
-              `may of ${row.id} says ${hint} to ${who}, and the rules ${strict.writes(entity, row)}`,
+              `may of ${row.id} says ${hint} to ${who}, and the rules ${model.writes(entity, row)}`,
             )
           }
         }
@@ -1799,12 +1778,12 @@ describe.each(Stores)('%s', (dialect, open) => {
         })
         const readable: Any = await Effect.runPromise(
           (memory.success.readable as Any)(asker, (entity: Name, id: string) =>
-            Option.map(Option.fromUndefinedOr(strict.find(entity, id)), row => keyed(entity, row)),
+            Option.map(Option.fromUndefinedOr(model.find(entity, id)), row => keyed(entity, row)),
           ),
         )
         for (const entity of names) {
           const said = world[entity].filter(row => readable(entity, keyed(entity, row)))
-          const meant = world[entity].filter(row => strict.reads(entity, row))
+          const meant = world[entity].filter(row => model.reads(entity, row))
           tally(meant.length === 0 ? 'memory empty' : 'memory shows')
           if (shown(said) !== shown(meant)) {
             wrong.push(
@@ -1825,7 +1804,7 @@ describe.each(Stores)('%s', (dialect, open) => {
             }) as Any,
             store,
           )
-          const lets = model.reads(entity, row) && strict.writes(entity, row)
+          const lets = model.reads(entity, row) && model.writes(entity, row)
           tally(lets ? 'handlers run' : 'handlers refused')
           // What refuses the statement that reads the row refuses the write with it.
           const refusable = [entity, ...linksOf[entity].map(([, to]) => to)].some(model.refusesRead)
@@ -1858,13 +1837,13 @@ describe.each(Stores)('%s', (dialect, open) => {
             : stored !== undefined && moves && heldAt(write, stored) === write.to
         if (landed) {
           tally(`${write.k} landed`)
-          if (!letsWrite(plan, world, asker, 'sql', write)) {
+          if (!letsWrite(plan, world, asker, write)) {
             wrong.push(`${shown(write)} by ${who} landed, and the rules refuse it`)
           }
         } else if (moves && row !== undefined) {
           tally(`${write.k} refused`)
           if (
-            letsWrite(plan, world, asker, 'memory', write) &&
+            letsWrite(plan, world, asker, write) &&
             !(refusable && told === 'RemoteServerError')
           ) {
             wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
@@ -1937,7 +1916,7 @@ describe.each(Stores)('%s', (dialect, open) => {
       for (const [letter, wrap] of askedAs) {
         const plan = shapePlan(wrap(term))
         for (const who of ['bare', 'full'] as const) {
-          const model = Model(plan, shapeWorld, Option.some(shapeAskers[who]), 'sql')
+          const model = Model(plan, shapeWorld, Option.some(shapeAskers[who]))
           const judged = shapeWorld.Doc.map(row => model.reads('Doc', row))
           const written = [...answers[who]].map(each => each === letter)
           if (shown(judged) !== shown(written))
@@ -2337,10 +2316,10 @@ describe.each([
         }
         return shown([await store.rows('Doc'), await store.rows('Note')])
       }
-      /** Whether `reader` lets the delete, and which rule stops it. */
-      const judged = (reader: Reader, doc: Row) => {
-        const was = Model(plan, world, asker, reader)
-        const left = Model(plan, worldWithout(world, doc.id), asker, reader)
+      /** Whether the rules let the delete, and which stops it. */
+      const judged = (doc: Row) => {
+        const was = Model(plan, world, asker)
+        const left = Model(plan, worldWithout(world, doc.id), asker)
         if (!was.reads('Doc', doc)) return 'hidden'
         if (!was.removes('Doc', doc)) return 'kept'
         const held = clearedOf(world, doc.id).filter(([, link]) => by[link] === 'child')
@@ -2351,7 +2330,7 @@ describe.each([
           ? 'lands'
           : 'after'
       }
-      const model = Model(plan, world, asker, 'sql')
+      const model = Model(plan, world, asker)
       for (const doc of world.Doc) {
         const right = await fill(worldWithout(world, doc.id))
         const before = await fill(world)
@@ -2368,7 +2347,7 @@ describe.each([
         )
         const said = Exit.isSuccess(exit) ? String((exit.value as Any)._tag) : tagOf(exit)
         const now = shown([await store.rows('Doc'), await store.rows('Note')])
-        const [loose, strict] = [judged('sql', doc), judged('memory', doc)]
+        const meantFor = judged(doc)
         // Each row it clears is read under its own Read rule, to be told of.
         const refusable = (['Doc', 'Note'] as const).some(
           entity => model.refusesRead(entity) || model.refusesWrite(entity),
@@ -2376,12 +2355,12 @@ describe.each([
         const cleared = clearedOf(world, doc.id)
         const fault = (what: string) =>
           wrong.push(
-            `round ${round}: delete of ${doc.id} ${what}: said ${said}; the rules ${loose}${strict === loose ? '' : `, or ${strict}`}; by ${shown(by)}\n  asked by ${shown(asker)}\n  ${shown(plan.rules)}\n  ${shown(world)}`,
+            `round ${round}: delete of ${doc.id} ${what}: said ${said}; the rules ${meantFor}; by ${shown(by)}\n  asked by ${shown(asker)}\n  ${shown(plan.rules)}\n  ${shown(world)}`,
           )
         if (now !== (said === 'Deleted' ? right : before)) fault(`left ${now}`)
         if (said === 'Deleted') {
           counts.landed++
-          if (loose !== 'lands') fault('landed')
+          if (meantFor !== 'lands') fault('landed')
           if (cleared.some(([, link]) => by[link] === 'child')) counts.clears++
           else if (cleared.length > 0) counts.parent++
           const told = (exit as Any).value.cleared.map((each: Any) => `${each.entity}:${each.id}`)
@@ -2391,11 +2370,15 @@ describe.each([
           if (shown(told.sort()) !== shown(meant.sort()))
             fault(`told of ${shown(told)}, where ${shown(meant)} may be seen`)
         } else {
-          if (loose === 'before' || loose === 'after') counts[loose]++
-          if (strict === 'lands' && !refusable) fault('was refused')
+          if (meantFor === 'before' || meantFor === 'after') counts[meantFor]++
+          if (meantFor === 'lands' && !refusable) fault('was refused')
           const refusal =
-            loose === 'hidden' ? 'Absent' : Option.isNone(asker) ? 'Unauthenticated' : 'Forbidden'
-          if (said !== refusal && strict === loose && !refusable) fault(`was not ${refusal}`)
+            meantFor === 'hidden'
+              ? 'Absent'
+              : Option.isNone(asker)
+                ? 'Unauthenticated'
+                : 'Forbidden'
+          if (said !== refusal && !refusable && meantFor !== 'lands') fault(`was not ${refusal}`)
         }
       }
     }
@@ -2408,7 +2391,7 @@ it('the judge lets the writes written out, and refuses them, as they say', () =>
   for (const { title, writes, ...rest } of writtenOut) {
     let world = writtenWorld(rest)
     const said = writes.map(([write]) => {
-      const lands = letsWrite(writtenPlan(rest), world, writtenAsker, 'memory', write)
+      const lands = letsWrite(writtenPlan(rest), world, writtenAsker, write)
       if (lands) world = worldAfter(world, write)
       return lands
     })

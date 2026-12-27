@@ -63,7 +63,7 @@ Here is what each part does:
 When a request arrives, your server resolves the signed-in user once and hands that principal to `Policy`. `Policy` resolves every permission in two steps:
 
 1. **Decide principal guards once.** The server runs each `guard.principal()` body for that user and replaces it with `Always` (allowed) or `Never` (denied).
-2. **Simplify what remains into a `Condition`.** A `Condition` is a tagged boolean tree (`_tag: 'Always' | 'Never' | 'Row' | 'And' | 'Or'`). Inside an array of guards (logical OR), any `Always` collapses the whole rule to `Always`, and any `Never` drops out.
+2. **Simplify what remains into a `Condition`.** A `Condition` is a tagged boolean tree (`_tag: 'Always' | 'Never' | 'Row' | 'And' | 'Or'`). Inside an array of guards (logical OR), any `Always` collapses the whole rule to `Always`, and any `Never` drops out. A row guard that has no answer for a row (a sum too large to add exactly, say) counts as not holding: it allows nothing, and takes nothing from the guards beside it.
 
 Attach rules to an Entity with `Guards.attach` and ask `Policy.readable` what remains for an admin versus a member:
 

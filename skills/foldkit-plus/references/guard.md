@@ -235,13 +235,13 @@ attached rules on every request.
   joined by and/or, plus inherited Reads); `Condition.holds(condition, values,
   Policy.inputOf(principal), inherit, Policy.operators)` runs it over stored
   values, the row guards' primitive operators by the policy's table
-  (`GuardPolicy.implement(G, bodies, { operators })`, `Operators.kernel` by default). It
-  is true only where metakit judges the whole condition true: a guard that is
-  refused (text holding a NUL, NaN, a sum past the safe integer range), that
-  one row cannot judge, or that reads a principal's field holding a NUL or a
-  non-finite number refuses it, whatever the other guards say. A list, a read
-  and a write in SQL refuse it too, and the server's log names the field: for
-  "no limit" use null, never `Infinity`.
+  (`GuardPolicy.implement(G, bodies, { operators })`, `Operators.kernel` by default). Each
+  rule of a list is judged alone and one that holds is enough, in memory as in
+  SQL: a guard that is refused (text holding a NUL, NaN, a sum past the safe
+  integer range), that one row cannot judge, or that reads a principal's field
+  holding a NUL or a non-finite number does not hold, nor does what
+  `Guards.all` joins it to, and a rule beside it still may. The server's log
+  names such a field: for "no limit" use null, never `Infinity`.
   `Condition.residual(condition, values, input, operators)` decides it as far
   as one row can, keeping the row guards that read another row (what a
   writer's `requires` then judges); `Condition.decided` reads `Always`/`Never`

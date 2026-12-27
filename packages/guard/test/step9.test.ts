@@ -2,8 +2,9 @@
 /**
  * A guard that cannot be decided never allows. A row guard is read through
  * `foldkit-entity/lowering` and judged by metakit, so a refusal inside one
- * (text holding a NUL, NaN, a sum past the safe integer range) refuses the
- * whole rule, whatever the other guards say: on the server's judge, on a
+ * (text holding a NUL, NaN, a sum past the safe integer range) refuses that
+ * rule, and all `Guards.all` joins it to, and takes nothing from a rule beside
+ * it in the list, which is a grant of its own: on the server's judge, on a
  * write, on `Policy.decide`, and in the page's hint, which never claims a yes
  * the server would not give. No proof of a data invariant assumes a guard.
  */
@@ -68,6 +69,20 @@ const Policy = GuardPolicy.implement(G, {})
 const ada = Option.some<User>({ id: 'ada' })
 
 const row = { id: 'i1', ownerId: 'ada', title: 'open', stock: 1, revision: 1, team: 'Team:t1' }
+/** Whether ada may update `over`, an Item guarded by `update`. */
+const lets = (
+  update: ReadonlyArray<ItemRule>,
+  over: Readonly<Record<string, unknown>> = row,
+  asker = ada,
+) =>
+  Condition.holds(
+    conditionOf({ Update: update }, asker),
+    StoredRow.of(over),
+    Policy.inputOf(asker),
+    () => false,
+    Policy.operators,
+  )
+
 /** Each value that makes metakit refuse one guard, the others still allowing. */
 const refusing = [
   { what: 'text holding a NUL', guard: G.titled, values: { ...row, title: `op${NUL}en` } },
@@ -78,34 +93,39 @@ const refusing = [
 type ItemRule = RuleFor<User, 'Stock', 'Item'>
 
 /** The Update rule of an Item guarded by `update`, as decided for ada. */
-const conditionOf = ({ Update }: { readonly Update: ReadonlyArray<ItemRule> }) =>
+const conditionOf = ({ Update }: { readonly Update: ReadonlyArray<ItemRule> }, asker = ada) =>
   Effect.runSync(
-    Policy.writable(Related.Item.pipe(Guards.attach(G, { row: { Update } })), ada, 'Update'),
+    Policy.writable(Related.Item.pipe(Guards.attach(G, { row: { Update } })), asker, 'Update'),
   ).condition
 
 describe('a refusal inside a guard', () => {
-  it.each(refusing)('of $what refuses the rule beside a guard that allows', ({ guard, values }) => {
-    const condition = conditionOf({ Update: [G.isOwner, guard] })
-    const holds = (over: Readonly<Record<string, unknown>>) =>
-      Condition.holds(
-        condition,
-        StoredRow.of(over),
-        Policy.inputOf(ada),
-        () => false,
-        Policy.operators,
-      )
-    expect(holds(row)).toBe(true)
-    expect(holds(values)).toBe(false)
-  })
+  it.each(refusing)(
+    'of $what grants nothing, and takes nothing from a rule beside it',
+    ({ guard, values }) => {
+      expect(lets([G.isOwner, guard], row)).toBe(true)
+      expect(lets([guard], values)).toBe(false)
+      expect(lets([G.isOwner, guard], values)).toBe(true)
+      expect(lets([guard, G.isOwner], values)).toBe(true)
+      expect(lets([guard, G.isOwner], { ...values, ownerId: 'bo' })).toBe(false)
+      expect(lets([Guards.all(G.isOwner, guard)], values)).toBe(false)
+      expect(lets([Guards.all(G.isOwner, guard), G.isOwner], values)).toBe(true)
+    },
+  )
 
   it.each(refusing)(
-    'of $what refuses the rule a write’s statement would judge the rest of',
+    'of $what leaves the write’s statement the rules beside it, and none it is joined to',
     ({ guard, values }) => {
-      const condition = conditionOf({ Update: [G.inOpenTeam, Guards.all(G.isOwner, guard)] })
-      const left = (over: Readonly<Record<string, unknown>>) =>
-        Condition.residual(condition, StoredRow.of(over), Policy.inputOf(ada), Policy.operators)
-      expect(left(row)).toBe(Condition.always)
-      expect(left(values)).toBe(Condition.never)
+      const left = (update: ReadonlyArray<ItemRule>, over: Readonly<Record<string, unknown>>) =>
+        Condition.residual(
+          conditionOf({ Update: update }),
+          StoredRow.of(over),
+          Policy.inputOf(ada),
+          Policy.operators,
+        )
+      const either = [G.inOpenTeam, Guards.all(G.isOwner, guard)]
+      expect(left(either, row)).toBe(Condition.always)
+      expect(left(either, values)).toMatchObject({ _tag: 'Row', guard: { name: 'inOpenTeam' } })
+      expect(left([Guards.all(G.inOpenTeam, guard)], values)).toBe(Condition.never)
     },
   )
 
@@ -122,18 +142,11 @@ describe('a refusal inside a guard', () => {
     ).toBe(false)
   })
 
-  it('is like a rule one row cannot judge: neither holds, beside a guard that allows', () => {
-    const holds = (update: ReadonlyArray<ItemRule>) =>
-      Condition.holds(
-        conditionOf({ Update: update }),
-        StoredRow.of(row),
-        Policy.inputOf(ada),
-        () => false,
-        Policy.operators,
-      )
-    expect(holds([G.isOwner])).toBe(true)
-    expect(holds([G.inOpenTeam])).toBe(false)
-    expect(holds([G.isOwner, G.inOpenTeam])).toBe(false)
+  it('is like a rule one row cannot judge: neither holds, and a rule beside it may', () => {
+    expect(lets([G.isOwner])).toBe(true)
+    expect(lets([G.inOpenTeam])).toBe(false)
+    expect(lets([G.isOwner, G.inOpenTeam])).toBe(true)
+    expect(lets([Guards.all(G.isOwner, G.inOpenTeam)])).toBe(false)
   })
 
   it('of a link that is no ref key is a no, not a crash', () => {
@@ -157,51 +170,34 @@ describe('a refusal inside a guard', () => {
     expect(ask(Option.none())).toBe(false)
   })
 
-  it('in a principal’s own fields refuses what it reads, and a guard beside it', () => {
-    const condition = conditionOf({ Update: [G.isOwner, G.titled] })
+  it('in a principal’s own fields refuses each rule that reads them, and no other', () => {
     const nul = Option.some<User>({ id: `a${NUL}` })
-    expect(
-      Condition.holds(
-        Effect.runSync(
-          Policy.writable(
-            Related.Item.pipe(Guards.attach(G, { row: { Update: [G.isOwner, G.titled] } })),
-            nul,
-            'Update',
-          ),
-        ).condition,
-        StoredRow.of(row),
-        Policy.inputOf(nul),
-        () => false,
-        Policy.operators,
-      ),
-    ).toBe(false)
-    expect(
-      Condition.holds(
-        condition,
-        StoredRow.of(row),
-        Policy.inputOf(ada),
-        () => false,
-        Policy.operators,
-      ),
-    ).toBe(true)
+    expect(lets([G.isOwner], row, nul)).toBe(false)
+    expect(lets([G.isOwner, G.titled], row, nul)).toBe(true)
+    expect(lets([G.isOwner, G.titled], { ...row, title: 'shut' }, nul)).toBe(false)
+    expect(lets([Guards.all(G.isOwner, G.titled)], row, nul)).toBe(false)
   })
 })
 
 describe('a principal’s field no reader agrees on', () => {
-  const nul = Policy.inputOf(Option.some<User>({ id: `a${NUL}` }))
+  const nul = Option.some<User>({ id: `a${NUL}` })
 
-  it('refuses a rule whose guard reading it is kept for the statement, beside one that allows', () => {
-    const condition = conditionOf({ Update: [G.titled, G.ownerInOpenTeam] })
-    expect(
-      Condition.residual(condition, StoredRow.of(row), Policy.inputOf(ada), Policy.operators),
-    ).toBe(Condition.always)
+  it('is never handed to the statement in a rule kept for it', () => {
+    const left = (update: ReadonlyArray<ItemRule>, asker: typeof nul) =>
+      Condition.residual(
+        conditionOf({ Update: update }, asker),
+        StoredRow.of(row),
+        Policy.inputOf(asker),
+        Policy.operators,
+      )
+    expect(left([G.ownerInOpenTeam], ada)).toMatchObject({ _tag: 'Row' })
     // Kept, the guard would reach the statement only to be refused when it is compiled.
-    expect(Condition.residual(condition, StoredRow.of(row), nul, Policy.operators)).toBe(
-      Condition.never,
-    )
-    expect(Condition.holds(condition, StoredRow.of(row), nul, () => false, Policy.operators)).toBe(
-      false,
-    )
+    expect(left([G.ownerInOpenTeam], nul)).toBe(Condition.never)
+    expect(left([G.ownerInOpenTeam, G.inOpenTeam], nul)).toMatchObject({
+      _tag: 'Row',
+      guard: { name: 'inOpenTeam' },
+    })
+    expect(left([G.titled, G.ownerInOpenTeam], nul)).toBe(Condition.always)
   })
 
   const Ranked = Guards.declare(
@@ -216,29 +212,32 @@ describe('a principal’s field no reader agrees on', () => {
   const RankedPolicy = GuardPolicy.implement(Ranked, {})
 
   it.each([Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY])(
-    'refuses %s, which SQL cannot compile, as memory does',
+    'refuses a rule given %s, which SQL cannot compile, and no other',
     rank => {
       const asker = Option.some({ id: 'ada', rank })
       const ruled = Related.Item.pipe(
         Guards.attach(Ranked, { row: { Update: [Ranked.outranks, Ranked.titled] } }),
       )
-      const holds = (principal: typeof asker) =>
+      const holds = (principal: typeof asker, title = 'shut') =>
         Condition.holds(
           Effect.runSync(RankedPolicy.writable(ruled, principal, 'Update')).condition,
-          StoredRow.of(row),
+          StoredRow.of({ ...row, title }),
           RankedPolicy.inputOf(principal),
           () => false,
           RankedPolicy.operators,
         )
       expect(holds(Option.some({ id: 'ada', rank: 0 }))).toBe(true)
       expect(holds(asker)).toBe(false)
+      expect(holds(asker, 'open')).toBe(true)
     },
   )
 })
 
 describe('a guarded write whose rule metakit refuses', () => {
   const Item = Fields.Item.pipe(
-    Guards.attach(G, { row: { Read: [G.isOwner], Update: [G.isOwner, G.summed] } }),
+    Guards.attach(G, {
+      row: { Read: [G.isOwner], Update: [Guards.all(G.isOwner, G.summed)] },
+    }),
   )
   const Restock = Mutation.write(
     'Restock',
@@ -299,25 +298,28 @@ describe('the page’s hint', () => {
   }
 
   it.each(refusing)(
-    'says no over $what, carrying the refusal, as the server refuses',
+    'says no over $what, carrying the refusal, and yes by a rule beside it, as the server does',
     ({ guard, values }) => {
-      const condition = conditionOf({ Update: [G.titled, guard] })
-      const ok = held(row)
-      expect(Verdict.isTrue(Condition.judge(condition, ok.item, ok.rows))).toBe(true)
-      const bad = held(values)
-      const verdict = Condition.judge(condition, bad.item, bad.rows)
+      const judged = (update: ReadonlyArray<ItemRule>, over: Readonly<Record<string, unknown>>) => {
+        const { item, rows } = held(over)
+        return Condition.judge(conditionOf({ Update: update }), item, rows)
+      }
+      expect(Verdict.isTrue(judged([guard], row))).toBe(true)
+      const verdict = judged([guard], values)
       expect(Verdict.isFalse(verdict) && Option.isSome(verdict.witness)).toBe(true)
+      expect(Verdict.isTrue(judged([guard, G.inTeam], values))).toBe(true)
+      expect(Verdict.isFalse(judged([Guards.all(guard, G.inTeam)], values))).toBe(true)
     },
   )
 
-  it('does not take a yes beside a rule over who asks, which may yet be refused', () => {
-    // A principal whose id holds a NUL is refused by the server: see above.
-    const condition = conditionOf({ Update: [G.isOwner, G.titled] })
+  it('takes a yes beside a rule over who asks, which cannot take it back', () => {
     const { item, rows } = held(row)
-    expect(Verdict.isUnknown(Condition.judge(condition, item, rows))).toBe(true)
-    // With no such rule beside it, the same yes is the page's to give.
-    const alone = conditionOf({ Update: [G.titled] })
-    expect(Verdict.isTrue(Condition.judge(alone, item, rows))).toBe(true)
+    const judged = (update: ReadonlyArray<ItemRule>) =>
+      Condition.judge(conditionOf({ Update: update }), item, rows)
+    expect(Verdict.isTrue(judged([G.isOwner, G.titled]))).toBe(true)
+    // Alone, or joined to the yes, it is the server's to say.
+    expect(Verdict.isUnknown(judged([G.isOwner]))).toBe(true)
+    expect(Verdict.isUnknown(judged([Guards.all(G.isOwner, G.titled)]))).toBe(true)
   })
 
   it('follows a path it holds, and says nothing of one it does not', () => {

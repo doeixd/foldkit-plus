@@ -20,7 +20,12 @@ import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
-const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
+const User = Schema.Struct({
+  id: Schema.String,
+  role: Schema.Literals(['admin', 'member']),
+  paid: Schema.Int,
+  owed: Schema.Int,
+})
 type User = typeof User.Type
 
 const VaultFields = Entity.define(
@@ -33,6 +38,7 @@ const G = Guards.declare(
   guard => ({
     isAdmin: guard.principal(),
     isOwner: guard.row(VaultFields, p => Expr.eq(VaultFields.fields.ownerId, p.id)),
+    inDebt: guard.row(VaultFields, p => Expr.lt(Expr.add(p.paid, p.owed), 0)),
   }),
   { key: user => user.id, unguarded: 'allow' },
 )
@@ -40,7 +46,7 @@ const explained = 'Only an admin may delete a vault.'
 const Vault = VaultFields.pipe(
   Guards.attach(G, {
     row: {
-      Read: [G.isOwner, G.isAdmin],
+      Read: [G.isOwner, G.isAdmin, G.inDebt],
       Update: [G.isOwner, G.isAdmin],
       Delete: Guards.on([G.isAdmin], Guards.explain(explained)),
     },
@@ -77,9 +83,10 @@ const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
   mutations: [RemoteServer.write(Relabel, guarded), RemoteServer.write(Remove, guarded)],
 })
 
-const ada = Option.some<User>({ id: 'ada', role: 'member' })
-/** Text SQL cannot hold, so her own Read rule cannot be compiled. */
-const nul = Option.some<User>({ id: `a${String.fromCharCode(0)}b`, role: 'member' })
+const member: User = { id: 'ada', role: 'member', paid: 0, owed: 0 }
+const ada = Option.some(member)
+/** Her two sums are too large to add exactly, so a Read rule cannot be compiled for her. */
+const rich = Option.some<User>({ ...member, paid: Number.MAX_SAFE_INTEGER, owed: 1 })
 
 type Ask = Parameters<typeof RemoteServer.answer>[1]
 const read: Ask = {
@@ -147,17 +154,15 @@ describe('a guarded server that fails on its own side', () => {
   })
 
   it('answers a Read rule it cannot compile for who asks with nothing of the rule, and reports it', async () => {
-    const failed = await ask(nul, read)
+    const failed = await ask(rich, read)
     expect(failed.status).toBe(500)
     expect(failed.body).toStrictEqual(internalError)
-    expect(failed.sent).not.toMatch(/isOwner|NUL|Read rule|foldkit/i)
+    expect(failed.sent).not.toMatch(/inDebt|safe|Read rule|foldkit/i)
     expect(failed.defects).toEqual([
       expect.objectContaining({
         incident: failed.incident,
         during: 'read Vault',
-        message: expect.stringMatching(
-          /Vault's Read rule could not be compiled to SQL[^]*NUL character/,
-        ),
+        message: expect.stringMatching(/Vault's Read rule could not be compiled to SQL[^]*inDebt/),
       }),
     ])
   })

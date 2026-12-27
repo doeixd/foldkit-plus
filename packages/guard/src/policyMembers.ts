@@ -143,13 +143,16 @@ export const implement = <
             // A visitor has no fields: only a guard over the row alone can hold.
             !(Option.isNone(principal) && readsPrincipal(rowGuard)) &&
             Condition.holds(
-              Object.freeze({
-                _tag: 'Row' as const,
-                guard: rowGuard,
-                context: contextOf(principal),
-              }),
+              Condition.askable(
+                Object.freeze({
+                  _tag: 'Row' as const,
+                  guard: rowGuard,
+                  context: contextOf(principal),
+                }),
+                policy.inputOf(principal),
+              ).condition,
               row,
-              Option.match(principal, { onNone: () => ({}), onSome: inputOf }),
+              policy.inputOf(principal),
               () => false,
               operators,
             ),
@@ -170,53 +173,52 @@ export const implement = <
     )
   }
   /**
-   * `rules`, decided for `principal`, with a warning in the server's log for each whose guards
-   * cannot read the principal's fields: every reader denies it (`Condition.inputProblem`), and
-   * who asks is told only that.
+   * `rule` as it may be asked for `principal` (`Condition.askable`), with a warning in the
+   * server's log for each guard it leaves out: who asks is told only that they were refused.
    */
-  const told = <A>(
-    rules: Effect.Effect<A, never, R>,
-    principal: Option.Option<User>,
-    conditions: (rules: A) => ReadonlyArray<Condition>,
-  ): Effect.Effect<A, never, R> =>
-    Effect.tap(rules, decided =>
-      Effect.forEach(
-        conditions(decided).flatMap(condition =>
-          Option.toArray(Condition.inputProblem(condition, policy.inputOf(principal))),
+  const asked =
+    (principal: Option.Option<User>) =>
+    <A extends { readonly condition: Condition }>(rule: A): Effect.Effect<A> => {
+      const { condition, problems } = Condition.askable(rule.condition, policy.inputOf(principal))
+      return Effect.as(
+        Effect.forEach(
+          problems,
+          problem => Effect.logWarning(`[foldkit-guard] ${name}: ${problem}`),
+          { discard: true },
         ),
-        problem => Effect.logWarning(`[foldkit-guard] ${name}: ${problem}`),
-        { discard: true },
-      ),
-    )
-  const conditionOf = ({ condition }: { readonly condition: Condition }) => condition
+        { ...rule, condition },
+      )
+    }
   const policy: Policy<User, R> = {
     set: name,
     operators,
     decide,
     readable: (entity, principal) =>
-      Effect.map(
-        told(decidingFor(entity, principal, 'Read').row(entity), principal, rule => [
-          rule.condition,
-        ]),
-        conditionOf,
-      ),
+      decidingFor(entity, principal, 'Read')
+        .row(entity)
+        .pipe(
+          Effect.flatMap(asked(principal)),
+          Effect.map(({ condition }) => condition),
+        ),
     readMembers: (entity, principal, members) =>
-      told(decidingFor(entity, principal, 'Read').members(entity, members), principal, rules =>
-        rules.map(conditionOf),
+      Effect.flatMap(
+        decidingFor(entity, principal, 'Read').members(entity, members),
+        Effect.forEach(asked(principal)),
       ),
     writable: (entity, principal, interaction) =>
-      told(decidingFor(entity, principal, interaction).row(entity), principal, rule => [
-        rule.condition,
-      ]),
+      Effect.flatMap(decidingFor(entity, principal, interaction).row(entity), asked(principal)),
     writeMembers: (entity, principal, members, interaction) =>
-      told(decidingFor(entity, principal, interaction).members(entity, members), principal, rules =>
-        rules.map(conditionOf),
+      Effect.flatMap(
+        decidingFor(entity, principal, interaction).members(entity, members),
+        Effect.forEach(asked(principal)),
       ),
     linkable: (entity, principal, relation, interaction) =>
-      told(
+      Effect.flatMap(
         decidingFor(entity, principal, interaction).relation(entity, relation),
-        principal,
-        rule => Option.toArray(rule).map(conditionOf),
+        Option.match({
+          onNone: () => Effect.succeedNone,
+          onSome: rule => Effect.asSome(asked(principal)(rule)),
+        }),
       ),
     inputOf: principal =>
       Option.match(principal, { onNone: () => ({}), onSome: user => inputOf(user) }),

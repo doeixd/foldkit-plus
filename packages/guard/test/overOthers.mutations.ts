@@ -49,8 +49,8 @@ export default [
   ),
   edit(
     'a rule over another row is judged from the row read, not in the statement',
-    '        if (reachesOther(row.guard)) return each\n',
-    '        if (reachesOther(row.guard)) return always\n',
+    '        reachesOther(each.guard)\n          ? each\n',
+    '        reachesOther(each.guard)\n          ? always\n',
     '../src/condition.ts',
   ),
 ]

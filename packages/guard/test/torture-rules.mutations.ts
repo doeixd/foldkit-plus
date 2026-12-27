@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: 'Model(plan, worldWithout(world, doc.id), asker, reader)',
+        find: 'Model(plan, worldWithout(world, doc.id), asker)',
         replace: 'was',
       },
     ],
@@ -39,7 +39,7 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: 'const after = Model(plan, worldAfter(world, write), asker, reader)',
+        find: 'const after = Model(plan, worldAfter(world, write), asker)',
         replace: 'const after = before',
       },
     ],
@@ -92,7 +92,11 @@ export default [
   {
     name: 'a value of the asker’s no database takes is read',
     edits: [
-      { file: condition, find: 'if (refusesInput(condition, input)) return never', replace: '' },
+      {
+        file: condition,
+        find: 'if (Option.isNone(problem)) return rule',
+        replace: 'if (problem) return rule',
+      },
     ],
     tests,
   },
@@ -134,8 +138,8 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: "if (each.k === 'row') {\n        try {",
-        replace: "if (each.k === 'row') {\n        if (pastSafe(each)) return null\n        try {",
+        find: 'if (unasked(left)) return false',
+        replace: 'if (unasked(left) || pastSafe(left)) return false',
       },
     ],
     tests,

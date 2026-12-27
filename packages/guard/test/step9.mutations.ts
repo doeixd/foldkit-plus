@@ -4,7 +4,11 @@
  */
 const condition = '../src/condition.ts'
 const may = '../src/may.ts'
-const tests = ['packages/guard/test/step9.test.ts', 'packages/guard/test/step9Differential.test.ts']
+const tests = [
+  'packages/guard/test/step9.test.ts',
+  'packages/guard/test/step9Differential.test.ts',
+  'packages/guard/test/unaskableRule.test.ts',
+]
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,
@@ -14,16 +18,22 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'a principal’s unportable field is judged in memory',
+    'a rule given a principal’s unportable field is asked',
     condition,
-    '  !refusesInput(condition, input) &&\n',
-    '',
+    '      if (Option.isNone(problem)) return rule',
+    '      if (Option.isNone(problem) || problem.value) return rule',
   ),
   edit(
-    'a principal’s unportable field reaches the statement',
+    'a rule that cannot be asked is left out as if it held',
     condition,
-    '  if (refusesInput(condition, input)) return never\n',
-    '',
+    '      problems.push(problem.value)\n      return never',
+    '      problems.push(problem.value)\n      return always',
+  ),
+  edit(
+    'an id holding a NUL is read by a rule over the viewer',
+    condition,
+    'readingOfGuard(guard).viewers.has(entity) && Expr.isUnportable(id),',
+    'readingOfGuard(guard).viewers.has(entity) && false,',
   ),
   edit(
     'a principal’s infinite number is ordered',
@@ -34,44 +44,44 @@ export default [
   edit(
     'a refused or null rule holds',
     condition,
-    '    { Known: ({ value }) => value === true, Open: () => false },',
-    '    { Known: ({ value }) => value !== false, Open: () => false },',
+    'Known: ({ value }) => (value === true ? always : never),',
+    'Known: ({ value }) => (value !== false ? always : never),',
   ),
   edit(
     'a rule one row cannot judge holds',
     condition,
-    '    { Known: ({ value }) => value === true, Open: () => false },',
-    '    { Known: ({ value }) => value === true, Open: () => true },',
+    '      Row: each => heldBy(settleStored(each, row, input, operators), never),',
+    '      Row: each => heldBy(settleStored(each, row, input, operators), always),',
   ),
   edit(
-    'a refused guard is absorbed beside one that allows',
+    'a rule that does not hold refuses the rules beside it',
     condition,
-    'Known: ({ value }) => Node.Lit({ value: value === undefined ? null : value }),',
-    'Known: ({ value }) => Node.Lit({ value: value === true }),',
+    'or(conditions.map(each => judgedBy(each, rule))),',
+    '{\n      const parts = conditions.map(each => judgedBy(each, rule))\n      return parts.includes(never) ? never : or(parts)\n    },',
   ),
   edit(
-    'a refused guard left for the statement is dropped',
+    'a rule joined to one that does not hold is kept',
     condition,
-    '            if (Node.isRefusal(value)) refused = true\n',
+    'and(conditions.map(each => judgedBy(each, rule))),',
+    'or(conditions.map(each => judgedBy(each, rule))),',
+  ),
+  edit(
+    'the page is not told why a rule was refused',
+    condition,
+    'if (Node.isRefusal(value)) refusal = Option.orElseSome(refusal, () => value)',
     '',
   ),
   edit(
-    'the statement is handed the rest of a refused rule',
+    'the page takes a rule it cannot judge to fail',
     condition,
-    'return refused ? never : left',
-    'return left',
-  ),
-  edit(
-    'the page takes an open part to fail, and so a yes beside it',
-    condition,
-    "Open: () => Node.Path({ segments: ['open', String(opened++)], ast: Option.none() }),",
-    'Open: () => Node.Lit({ value: false }),',
+    '        return heldBy(settled, each)\n',
+    '        return heldBy(settled, never)\n',
   ),
   edit(
     'the page judges a rule over who asks without them',
     condition,
-    '        readsPrincipal(each.guard)\n          ? open\n',
-    '        false\n          ? open\n',
+    '        if (readsPrincipal(each.guard)) return each\n',
+    '',
   ),
   edit(
     'the page foresees what it decided of a partly decided answer',

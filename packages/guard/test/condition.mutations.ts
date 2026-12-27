@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file,
-        find: '    { Known: ({ value }) => value === true, Open: () => false },',
-        replace: '    { Known: () => true, Open: () => false },',
+        find: 'Known: ({ value }) => (value === true ? always : never),',
+        replace: 'Known: () => always,',
       },
     ],
     tests,
@@ -157,8 +157,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Query.dependencies(guard.query).predicate.some(field => unset.has(field.key))',
-        replace: 'false',
+        find: '(members(each).some(member => unset.has(member)) ? never : each)',
+        replace: "(each._tag === 'Inherit' && unset.has(each.relation) ? never : each)",
       },
     ],
     tests,
@@ -168,8 +168,9 @@ export default [
     edits: [
       {
         file,
-        find: 'Inherit: ({ relation }) => (unset.has(relation) ? never : each),',
-        replace: 'Inherit: () => each,',
+        find: '(members(each).some(member => unset.has(member)) ? never : each)',
+        replace:
+          "(each._tag === 'Row' && members(each).some(member => unset.has(member)) ? never : each)",
       },
     ],
     tests,

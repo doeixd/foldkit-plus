@@ -19,8 +19,8 @@ export default [
   edit(
     'Guard’s judge reads what no statement is written with',
     '../src/condition.ts',
-    '  Option.isSome(inputProblem(condition, input))',
-    '  false && Option.isSome(inputProblem(condition, input))',
+    'if (Option.isNone(problem)) return rule',
+    'if (problem) return rule',
   ),
   edit(
     'only text is asked about',
