@@ -511,11 +511,21 @@ interface Answered {
 }
 const given = (at: string): Said => ({ k: 'i', at })
 
+/** `program` with its rows at `revision`. */
+const atRevision = (revision: number, program: Program): Program => ({
+  ...program,
+  rows: program.rows.map(row => ({ ...row, revision })),
+})
+
 /**
  * The smallest programs of the faults these walks found, repaired since, and
  * asked by name so that one that comes back says which it is.
  */
-const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }> = [
+const repaired: ReadonlyArray<{
+  readonly id: string
+  readonly program: Program
+  readonly moves?: true
+}> = [
   {
     id: 'an increment of a real past ±(2^53−1) is refused',
     program: oneWrite({ increments: ['weight'] }, { by_weight: 1e300 }),
@@ -582,6 +592,37 @@ const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }
         },
       },
     ]),
+  },
+  {
+    id: 'a write the row already holds is answered at the last revision there is',
+    moves: true,
+    program: atRevision(
+      Number.MAX_SAFE_INTEGER,
+      oneWrite({ sets: ['flag'], expect: false }, { flag: false }),
+    ),
+  },
+  {
+    id: 'and one that changes the row there is answered alike',
+    moves: true,
+    program: atRevision(
+      Number.MAX_SAFE_INTEGER,
+      oneWrite({ sets: ['flag'], expect: false }, { flag: true }),
+    ),
+  },
+  {
+    id: 'a write the row already holds, whose precondition evaluation refuses',
+    program: oneWrite(
+      {
+        sets: ['flag'],
+        expect: false,
+        when: Option.some({
+          k: 'op',
+          op: 'isNull',
+          args: [{ k: 'op', op: 'add', args: [given('n'), { k: 'r', at: 'qty' }] }],
+        }),
+      },
+      { flag: false, n: Number.MAX_SAFE_INTEGER },
+    ),
   },
   {
     id: 'a fraction set in a real field an invariant compares with an integer field lands',
@@ -784,8 +825,8 @@ describe.each(databases)('%s', (dialect, open) => {
     expect(walk.short()).toEqual([])
   }, 600_000)
 
-  it.each(repaired)('$id', async ({ program }) => {
-    expect(await parting(program, { moves: false, ledger: false }, open, false)).toBeUndefined()
+  it.each(repaired)('$id', async ({ program, moves = false }) => {
+    expect(await parting(program, { moves, ledger: false }, open, false)).toBeUndefined()
   })
 })
 

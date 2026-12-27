@@ -18,6 +18,17 @@ const schemaTests = ['packages/remote-server/test/memoryWriterSchema.test.ts']
 
 export default [
   {
+    name: 'a revision that cannot move on ends a retry the row answers',
+    edits: [
+      {
+        file: writer,
+        find: 'Effect.tap(workedOut, after => judge({ before, after })),',
+        replace: 'Effect.tap(Effect.succeed(yield* workedOut), after => judge({ before, after })),',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/torture-writers.test.ts'],
+  },
+  {
     name: 'a refused invariant ends a retry the row answers',
     edits: [
       {

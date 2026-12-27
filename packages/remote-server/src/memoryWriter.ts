@@ -420,28 +420,34 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           increments: { ...increments, ...Object.fromEntries(on.map(field => [field, 1])) },
           assignments,
         }
-        const applied = yield* evaluated(
-          `${entity.name} ${id}: the write was refused while working out its row`,
-          () => Write.apply(before, change, { operators }),
-        )
-        if (applied.unknown.length > 0) {
-          return yield* new RemoteServerError({
-            message: `${entity.name} ${id}: the write could not work out ${applied.unknown.join(', ')}`,
-          })
-        }
-        const after = applied.row
+        const workedOut = Effect.gen(function* () {
+          const applied = yield* evaluated(
+            `${entity.name} ${id}: the write was refused while working out its row`,
+            () => Write.apply(before, change, { operators }),
+          )
+          if (applied.unknown.length > 0) {
+            return yield* new RemoteServerError({
+              message: `${entity.name} ${id}: the write could not work out ${applied.unknown.join(', ')}`,
+            })
+          }
+          return applied.row
+        })
         const judge = (change: { readonly after: Row; readonly before?: Row }) =>
           Effect.gen(function* () {
             yield* refuseUnstorable(id, change.after, declared)
             const breaks = yield* broken(change, id, declared, ensures)
             if (Option.isSome(breaks)) yield* breaks.value
           })
-        const verdict = yield* Effect.result(judge({ before, after }))
+        // A retry at the last revision there is has none to move on to: that is refused of the change too.
+        const verdict = yield* Effect.result(
+          Effect.tap(workedOut, after => judge({ before, after })),
+        )
         if (Result.isFailure(verdict)) {
           if (!retried) return yield* Effect.fail(verdict.failure)
           yield* judge({ after: before })
           return answer(row)
         }
+        const after = verdict.success
         const moved = [...Object.keys(change.increments), ...Object.keys(assignments)]
         const next = { ...written, ...picked(after, moved) }
         store.write(entity.name, id, next)
