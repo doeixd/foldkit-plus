@@ -305,10 +305,14 @@ export const verdictOf = ({ status, output }) => {
   if (status === 0) return { ok: true, say: 'as expected' }
   const lines = output.split('\n')
   const wrong = lines.filter(line => line.startsWith('FAIL '))
+  // A refusal to run says why on the lines after its own.
+  const refused = lines.findIndex(line => line.startsWith('pnpm mutate:'))
   const say =
     wrong.length > 0
       ? wrong.map(line => line.slice(5).trim()).join('; ')
-      : (lines.find(line => line.startsWith('pnpm mutate:')) ?? `did not finish (exit ${status})`)
+      : refused < 0
+        ? `did not finish (exit ${status})`
+        : lines.slice(refused, refused + 2).join(' ')
   return { ok: false, say }
 }
 

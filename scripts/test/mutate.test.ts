@@ -251,7 +251,36 @@ test.concurrent('refuses to judge mutations against tests already red', async ()
     { FIXTURE_RED: '1' },
   )
   expect(status).toBe(2)
-  expect(output).toMatch(/do not pass unmutated/)
+  expect(output).toMatch(/do not pass unmutated \(.*\):\nadds: AssertionError/)
+}, 120_000)
+
+test.concurrent.each([
+  [
+    'FIXTURE_UNLOADABLE',
+    /\nscripts[\\/]test[\\/]fixture[\\/]sum\.test\.ts: .*the fixture does not load/,
+  ],
+  ['FIXTURE_REJECTS', /Unhandled Rejection[\s\S]*the fixture rejects late/],
+])(
+  'says why tests that %s are red before any mutation',
+  async (fault, why) => {
+    const { status, output } = await mutate(
+      fault,
+      [{ name: 'flip', edits: [edit('a + b', 'a - b')], tests }],
+      { [fault]: '1' },
+    )
+    expect(status).toBe(2)
+    expect(output).toMatch(why)
+  },
+  120_000,
+)
+
+test.concurrent('applies an edit of a test file, as of any module the run loads', async () => {
+  const file = fixture('sum.test.ts')
+  const { status, output } = await mutate('test-edit', [
+    { name: 'the test expects another sum', edits: [edit('toBe(3)', 'toBe(4)', file)], tests },
+  ])
+  expect(output).toMatch(/ok {3}the test expects another sum: killed by adds/)
+  expect(status).toBe(0)
 }, 120_000)
 
 test.concurrent('reaches a script a test starts as a process, and a copy a test makes of it', async () => {
@@ -345,6 +374,7 @@ test.concurrent('sorts each mutation, and leaves the file as it was', async () =
   expect(output).toMatch(/ok {3}reorders the sum: survived as declared: addition commutes/)
   expect(output).toMatch(/FAIL reorders it undeclared: survived/)
   expect(output).toMatch(/FAIL breaks the module: invalid/)
+  expect(output).toMatch(/breaks the module \(invalid\):\n.*sum\.test\.ts: .*as it loads/)
   expect(output).toMatch(/FAIL edits a file no test loads: not applied/)
   expect(output).toMatch(/2 of 5 as expected/)
   expect(readFileSync(sum, 'utf8')).toBe(before)

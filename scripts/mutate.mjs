@@ -33,7 +33,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFlags, takeArguments } from './flags.mjs'
 import { brokenBy } from './mutation-names.mjs'
@@ -146,6 +146,9 @@ const projectsFor = tests => {
 /** For a run whose only failures were time limits: none beside it, and six times Vitest's own limit for a test. */
 const PATIENT = ['--maxWorkers=1', '--testTimeout=30000', '--hookTimeout=30000']
 
+/** A failure's message without its stack, cut to what a line of a log can hold. */
+const saidBy = message => message.split(/\n\s+at /)[0].slice(0, 600)
+
 const isTimeLimit = message => /^(?:\w*Error: )?(?:Test|Hook) timed out in \d+ms/.test(message)
 
 /**
@@ -168,6 +171,8 @@ const run = (tests, env, timeout, flags = []) => {
       ...flags,
       '--fsModuleCache=false',
       '--reporter=json',
+      // The JSON report says nothing of an error outside a test; this one does.
+      '--reporter=default',
       `--outputFile=${report}`,
     ],
     {
@@ -188,7 +193,18 @@ const run = (tests, env, timeout, flags = []) => {
     ...cases.flatMap(test => (test.status === 'failed' ? test.failureMessages : [])),
     ...suites.flatMap(({ status, message }) => (status === 'failed' && message ? [message] : [])),
   ]
+  const faults = [
+    ...cases.flatMap(test =>
+      test.status === 'failed'
+        ? [`${test.fullName}: ${saidBy(test.failureMessages[0] ?? '')}`]
+        : [],
+    ),
+    ...suites.flatMap(({ name, status, message }) =>
+      status === 'failed' && message ? [`${relative(root, name)}: ${saidBy(message)}`] : [],
+    ),
+  ]
   return {
+    faults,
     stopped: result.error?.code === 'ETIMEDOUT',
     byTimeOnly: messages.length > 0 && messages.every(isTimeLimit),
     duration: Date.now() - started,
@@ -211,6 +227,10 @@ const outcomeOf = (edits, applied, result, baseline) => {
   if (result.failed.length > 0) return 'killed'
   return result.status === 0 ? 'survived' : 'invalid'
 }
+
+/** What a run that judged nothing says: what failed, or `otherwise`, then the end of its output. */
+const saidOf = ({ faults, output }, otherwise, tail) =>
+  [...(faults.length > 0 ? faults.slice(0, 10) : [otherwise]), output.slice(-tail)].join('\n')
 
 /** Why the line says what it says: which test killed it, or why it may survive. */
 const reasonOf = ({ mutation, outcome, failed }) => {
@@ -265,7 +285,8 @@ for (const tests of new Set(mutations.map(m => JSON.stringify(m.tests)))) {
   const flags = once.byTimeOnly ? PATIENT : []
   const baseline = once.byTimeOnly ? run(JSON.parse(tests), {}, undefined, flags) : once
   if (baseline.status !== 0 || baseline.collected.size === 0) {
-    fail(`the tests do not pass unmutated (${tests}):\n${baseline.output.slice(-2000)}`)
+    const counts = `no test failed; ${baseline.collected.size} collected, exit ${baseline.status}`
+    fail(`the tests do not pass unmutated (${tests}):\n${saidOf(baseline, counts, 4000)}`)
   }
   baselines.set(tests, { ...baseline, flags })
 }
@@ -303,6 +324,7 @@ const results = mutations.map(mutation => {
     outcome,
     expected,
     failed: result.failed,
+    faults: result.faults,
     output: result.output,
   }
 })
@@ -312,8 +334,9 @@ for (const result of results) {
   console.log(`${mark} ${result.mutation.name}: ${result.outcome} ${reasonOf(result)}`.trimEnd())
 }
 const unexpected = results.filter(result => !result.expected)
-for (const { mutation, outcome, output } of unexpected.filter(r => r.outcome === 'invalid')) {
-  console.log(`\n${mutation.name} (${outcome}):\n${output.slice(-1500)}`)
+for (const result of unexpected.filter(r => r.outcome === 'invalid')) {
+  const said = saidOf(result, 'no test failed, and the run broke', 1500)
+  console.log(`\n${result.mutation.name} (invalid):\n${said}`)
 }
 console.log(`\n${results.length - unexpected.length} of ${results.length} as expected`)
 rmSync(work, { recursive: true, force: true })

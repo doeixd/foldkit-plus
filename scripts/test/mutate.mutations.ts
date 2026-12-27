@@ -17,6 +17,16 @@ export default [
     tests,
   },
   {
+    name: 'a red unmutated run does not name what failed',
+    edits: [{ file: '../mutate.mjs', find: '? faults.slice(0, 10)', replace: '? []' }],
+    tests,
+  },
+  {
+    name: 'an error outside a test is not printed for a red unmutated run',
+    edits: [{ file: '../mutate.mjs', find: "      '--reporter=default',\n", replace: '' }],
+    tests,
+  },
+  {
     name: 'a run only its time limits failed is not run again',
     edits: [
       {

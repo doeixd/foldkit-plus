@@ -202,9 +202,10 @@ describe('running a shard', () => {
       [false, 'weak: survived'],
       [true, 'as expected'],
     ])
-    expect(
-      verdictOf({ status: 2, output: 'pnpm mutate: the tests do not pass unmutated' }).say,
-    ).toBe('pnpm mutate: the tests do not pass unmutated')
+    const refused = 'pnpm mutate: the tests do not pass unmutated:\nadds: AssertionError\nnoise'
+    expect(verdictOf({ status: 2, output: refused }).say).toBe(
+      'pnpm mutate: the tests do not pass unmutated: adds: AssertionError',
+    )
   })
 
   test('names what it had no time for', () => {
