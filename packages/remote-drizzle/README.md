@@ -1530,10 +1530,14 @@ change or delete one waits. Two updates under one folder do not wait for each ot
 `RemoteServer.write` registers an update whose rule these locks hold. For a rule
 they do not hold, and for a delete whose rule reads another row, it throws where you
 register the write, naming the part of the rule: make that writer with
-`isolation: 'serializable'` or a `parentLock`. Choose between the locks and
-`serializable` by what your rules need, not for speed: 40 updates sent at once under
-one folder took 286 ms with the locks and 136 ms in serializable transactions, on
-Postgres in our tests, and none of them ran twice at either level.
+`isolation: 'serializable'` or a `parentLock`.
+
+Where the locks hold your rule, prefer them: many updates at once under one folder
+cost less that way. We sent 40 in two runs of our tests on Postgres. With the locks
+no update ran twice, and all 40 took 223 to 286 ms. In serializable transactions
+they took 136 to 1,553 ms: in one run none was undone, in the other Postgres undid
+so many that the 40 ran up to 167 times. How many it undoes depends on how it reads
+the table and on timing.
 
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's

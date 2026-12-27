@@ -276,13 +276,14 @@ describe.skipIf(pg === undefined)('the rows an update is judged by, beside anoth
 
   // Not a bound on time, which a shared machine has none of: the runs are what differ.
   // Serializable depends on the plan. By the key, each reads the parent's row, which none writes.
-  // Told how small the table is (`analyze`), Postgres reads all of it, the others' rows too.
+  // Told how small the table is (`analyze`), Postgres reads all of it, the others' rows too. It
+  // remembers that when the table is filled anew, so the cases without come first.
   it('runs no update again for others under the same parent, however Postgres finds it', async () => {
     const many = Array.from({ length: 40 }, (_, index) => `c${index}`)
     for (const [level, analyzed] of [
       ['read committed', false],
-      ['read committed', true],
       ['serializable', false],
+      ['read committed', true],
       ['serializable', true],
     ] as const) {
       await run(store.fill)

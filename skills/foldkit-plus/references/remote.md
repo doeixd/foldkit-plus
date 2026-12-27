@@ -1551,10 +1551,12 @@ meanwhile through a relation declared `onDelete`) runs again, up to 8 times over
 it runs once (`isSerializationFailure(error)` says when to run yours again). At read committed an
 update locks (`for share`) the other rows its guard's rule read, unless the rule can hold because a
 row is missing (`not` over an `exists`, `isNull` of a path). The writer says so
-(`EntityWriter.mayLapse(rule, 'update' | 'delete')`: why a rule may stop holding before the write commits, none where it is held), and
-`RemoteServer.write` registers an update under a held rule and refuses the others, and every delete whose
-rule reads another row, naming the part of the rule. The database user needs `UPDATE` on each table a held
-rule reads. And `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
+(`EntityWriter.mayLapse(rule, 'update' | 'delete')`: why a rule may stop holding before the write
+commits, none where it is held), and `RemoteServer.write` registers an update under a held rule and
+refuses the others, and every delete whose rule reads another row, naming the part of the rule. Prefer
+the locks where they hold the rule: updates under one parent do not wait for or undo each other, while
+in serializable transactions Postgres may undo them, and each then runs again. The database user needs
+`UPDATE` on each table a held rule reads. And `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says
 `judgesInStatement: true`: every rule it is handed is judged in the statement that writes, or in the
