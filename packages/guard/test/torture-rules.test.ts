@@ -753,6 +753,8 @@ interface Shape {
   readonly term: Term
   readonly bare: string
   readonly full: string
+  /** Whether the whole statement may be refused `bare`: a sum in it reads no column. */
+  readonly whole: boolean
 }
 const shapes: ReadonlyArray<Shape> = (() => {
   const op = (name: string, ...args: ReadonlyArray<Term>): Term => ({ k: 'op', op: name, args })
@@ -766,7 +768,12 @@ const shapes: ReadonlyArray<Shape> = (() => {
   /** Null, true and false, over d0, d1 and d2; and null over each. */
   const three = op('eq', m, lit(3))
   const unknown = op('eq', row('m', 'parent'), lit(3))
-  const shape = (term: Term, bare: string, full = bare): Shape => ({ term, bare, full })
+  const shape = (term: Term, bare: string, full = bare, whole = false): Shape => ({
+    term,
+    bare,
+    full,
+    whole,
+  })
   return [
     // A comparison with a null on either side, or on both, is null.
     shape(op('eq', m, asker('m')), 'NNN', 'NTF'),
@@ -839,6 +846,7 @@ const shapes: ReadonlyArray<Shape> = (() => {
       },
       'F-F',
       'FTF',
+      true,
     ),
   ]
 })()
@@ -1824,7 +1832,7 @@ describe.each(Stores)('%s', (dialect, open) => {
   }
   it('answers each shape written out, by itself, under not and under isNull', async () => {
     const wrong: Array<string> = []
-    for (const { term, ...answers } of shapes) {
+    for (const { term, whole, ...answers } of shapes) {
       for (const [letter, wrap] of askedAs) {
         const plan = shapePlan(wrap(term))
         for (const who of ['bare', 'full'] as const) {
@@ -1833,6 +1841,8 @@ describe.each(Stores)('%s', (dialect, open) => {
           const written = [...answers[who]].map(each => each === letter)
           if (shown(judged) !== shown(written))
             wrong.push(`the judge, ${letter} of ${shown(term)} for ${who}: ${shown(judged)}`)
+          if (model.refusesRead('Doc') !== (whole && who === 'bare'))
+            wrong.push(`the judge, whether ${shown(term)} is refused ${who} whole`)
         }
         const askers = Object.values(shapeAskers).map(each => Option.some(each))
         const found = await wrongIn(plan, shapeWorld, askers, [])
