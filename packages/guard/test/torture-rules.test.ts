@@ -31,6 +31,8 @@
 import { appendFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
+import { sql } from 'drizzle-orm'
+import { drizzle as drizzleServer } from 'drizzle-orm/node-postgres'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { bigint as pgBigint, pgSchema, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
@@ -1422,6 +1424,41 @@ const tagOf = (exit: Exit.Exit<unknown, unknown>): string => {
   return failed?._tag === undefined ? `fault: ${Cause.pretty(exit.cause)}` : String(failed._tag)
 }
 
+const named = process.env['FOLDKIT_LOCALE_PG']
+/** The server `FOLDKIT_LOCALE_PG` names, as CI does, in a schema of this file's own. */
+const overServer = async (url: string): Promise<Store & { close: () => unknown }> => {
+  const first = drizzleServer(url)
+  await first.execute(sql.raw('DROP SCHEMA IF EXISTS torture_rules CASCADE'))
+  await first.execute(sql.raw('CREATE SCHEMA torture_rules'))
+  await first.$client.end()
+  const within = new URL(url)
+  within.searchParams.set('options', '-c search_path=torture_rules')
+  const db = drizzleServer(within.toString())
+  return {
+    layer: databaseLayer(db),
+    within: run => db.transaction(tx => run(databaseLayer(tx)), { isolationLevel: 'serializable' }),
+    exec: statement => db.execute(sql.raw(statement)),
+    rows: async entity => {
+      const { rows } = await db.execute(
+        sql.raw(`SELECT * FROM "${entity}" ORDER BY "id" COLLATE "C"`),
+      )
+      // `pg` hands a bigint back as text.
+      return rows.map((row: Readonly<Record<string, unknown>>) =>
+        Object.fromEntries(
+          Object.entries(row).map(([key, value]) => [
+            key,
+            (key === 'n' || key === 'm') && value !== null ? Number(value) : value,
+          ]),
+        ),
+      )
+    },
+    tables: pg,
+    close: async () => {
+      await db.execute(sql.raw('DROP SCHEMA torture_rules CASCADE'))
+      await db.$client.end()
+    },
+  }
+}
 const Stores: ReadonlyArray<readonly [string, () => Promise<Store & { close: () => unknown }>]> = [
   [
     'SQLite',
@@ -1453,6 +1490,7 @@ const Stores: ReadonlyArray<readonly [string, () => Promise<Store & { close: () 
       }
     },
   ],
+  ...(named === undefined ? [] : [['Postgres, a server', () => overServer(named)] as const]),
 ]
 
 /** `write` as the guarded writer is sent it. */

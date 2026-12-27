@@ -10,8 +10,9 @@
  * seed. Most run on `support/liteD1.ts`, a few on Miniflare. On Postgres the
  * two run on connections of their own, at the server's mercy, in each of the two
  * ways the README gives to hold a link: a database that runs serializable, and
- * foreign keys at read committed. Held by the keys, one of the two may fail with
- * nothing written; the serializable writer runs the one that failed again. That runs where `FOLDKIT_LOCALE_PG` names a server, as CI does;
+ * foreign keys at read committed. Neither of the two fails: a link whose target
+ * the other deletes meanwhile is refused, and the serializable writer runs the
+ * one rolled back again. That runs where `FOLDKIT_LOCALE_PG` names a server, as CI does;
  * on PGlite, with one connection, the two meet only between their transactions.
  *
  * `SQL_TORTURE_SEED=<n|random> SQL_TORTURE_TIMES=<n>` runs other and more
@@ -71,14 +72,9 @@ const PAIRS = 8
 /**
  * What each serial order of the two says and leaves. `missed` are the other
  * ends a race may come to: one of the two wrote nothing and says so, as the
- * `Conflict` a row moved under it is, or, on Postgres, a failure to serialize.
+ * `Conflict` a row moved under it is.
  */
-const serial = (
-  plan: Plan,
-  rows: Rows,
-  pair: readonly [Sent, Sent],
-  missing: ReadonlyArray<string>,
-) => {
+const serial = (plan: Plan, rows: Rows, pair: readonly [Sent, Sent]) => {
   const step = Model(plan)
   const said = (outcome: Outcome) =>
     outcome.tag === 'done' ? `done ${outcome.deleted}` : 'refused'
@@ -93,10 +89,10 @@ const serial = (
       show(said(first), said(then), after(then, after(first, rows))),
       show(said(last), said(second), after(last, after(second, rows))),
     ],
-    missed: missing.flatMap(why => [
-      show(why, said(second), after(second, rows)),
-      show(said(first), why, after(first, rows)),
-    ]),
+    missed: [
+      show('moved', said(second), after(second, rows)),
+      show(said(first), 'moved', after(first, rows)),
+    ],
   }
 }
 
@@ -143,12 +139,7 @@ const race = async (
     let raced = 0
     for (let tries = 0; raced < PAIRS && tries < 400; tries++) {
       const pair = [drawSent(plan, rows, draw), drawSent(plan, rows, draw)] as const
-      const { orders, missed } = serial(
-        plan,
-        rows,
-        pair,
-        store.dialect === 'postgres' ? ['moved', 'failed'] : ['moved'],
-      )
+      const { orders, missed } = serial(plan, rows, pair)
       // Most pairs should meet: keep those whose order shows, and one in twenty of the rest.
       if (orders[0] === orders[1] && draw.next() < 0.95) continue
       const served = await serve(store, plan, rows)
@@ -313,15 +304,12 @@ describe.skipIf(pg === undefined).each(holding)(
         },
         holds,
         DOMAINS,
-        // Some pairs met: one of the two gave way, and a serializable writer ran it again.
-        counts => ({
-          met: [
-            holds === 'serializable'
-              ? begun.mock.calls.length - (counts['sent'] ?? 0)
-              : (counts['one moved under the other, and wrote nothing'] ?? 0),
-            1,
-          ],
-        }),
+        // Some pairs met: a serializable writer ran one of the two again. Held by the keys, what a
+        // meeting leaves is one of the two orders, and linkGone.test.ts has two that surely meet.
+        (counts): Least =>
+          holds === 'serializable'
+            ? { met: [begun.mock.calls.length - (counts['sent'] ?? 0), 1] }
+            : {},
       )
     }, 600_000)
   },
