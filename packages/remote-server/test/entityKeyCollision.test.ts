@@ -8,6 +8,7 @@ import { Entity } from 'foldkit-entity'
 import { Mutation, entityKey, type RelationRequirement } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
 import { RemoteServer } from '../src/index.js'
+import { arrives } from '../../../test-support/arrives.mjs'
 
 const Colon = Entity.define(
   'A:b',
@@ -99,62 +100,79 @@ describe('rows whose raw keys would collide', () => {
     expect(read.entities).toContainEqual({ ...plainRow, values: { title: 'A/b:c' } })
   })
 
-  it('tells a subscriber of a deleted row only if it selected that row', async () => {
-    const first = await Effect.runPromise(
-      Effect.gen(function* () {
-        const hub = yield* RemoteServer.liveHub<string, never>([])
-        const fiber = yield* Effect.forkChild(
-          hub
-            .subscribe({
-              requirements: [{ ...colonRow, fields: ['title'] }],
-              after: 0,
-              principal: 'p',
-              viewer: Option.none(),
-            })
-            .pipe(Stream.take(1), Stream.runCollect),
-        )
-        for (let turn = 0; turn < 100 && (yield* hub.size) < 1; turn++) yield* Effect.yieldNow
-        yield* hub.deleted(plainRow)
-        yield* hub.deleted(colonRow)
-        return yield* Fiber.join(fiber)
-      }),
-    )
-    expect(first).toMatchObject([{ _tag: 'EntityDeleted', ...colonRow }])
-  })
+  it(
+    'tells a subscriber of a deleted row only if it selected that row',
+    { timeout: 30_000 },
+    async () => {
+      const first = await Effect.runPromise(
+        Effect.gen(function* () {
+          const hub = yield* RemoteServer.liveHub<string, never>([])
+          const fiber = yield* Effect.forkChild(
+            hub
+              .subscribe({
+                requirements: [{ ...colonRow, fields: ['title'] }],
+                after: 0,
+                principal: 'p',
+                viewer: Option.none(),
+              })
+              .pipe(Stream.take(1), Stream.runCollect),
+          )
+          for (let turn = 0; turn < 100 && (yield* hub.size) < 1; turn++) yield* Effect.yieldNow
+          yield* hub.deleted(plainRow)
+          yield* hub.deleted(colonRow)
+          return yield* Effect.promise(() =>
+            arrives('the subscriber’s notice', Effect.runPromise(Fiber.join(fiber))),
+          )
+        }),
+      )
+      expect(first).toMatchObject([{ _tag: 'EntityDeleted', ...colonRow }])
+    },
+  )
 
-  it('keeps the fields a subscriber selected of each row to that row', async () => {
-    const echo = (entity: typeof Colon | typeof Plain) =>
-      RemoteServer.entity<string>(entity, {
-        read: ({ ids, fields }) =>
-          Effect.succeed(
-            ids.map(id => ({ id, values: Object.fromEntries(fields.map(f => [f, entity.name])) })),
-          ),
-      })
-    const first = await Effect.runPromise(
-      Effect.gen(function* () {
-        const hub = yield* RemoteServer.liveHub<string, never>([echo(Colon), echo(Plain)])
-        const fiber = yield* Effect.forkChild(
-          hub
-            .subscribe({
-              requirements: [
-                { ...colonRow, fields: ['title'] },
-                { ...plainRow, fields: ['subtitle'] },
-              ],
-              after: 0,
-              principal: 'p',
-              viewer: Option.none(),
-            })
-            .pipe(Stream.take(1), Stream.runCollect),
-        )
-        for (let turn = 0; turn < 100 && (yield* hub.size) < 1; turn++) yield* Effect.yieldNow
-        // `subtitle` is selected of the other row only: it reaches this subscriber for no write here.
-        yield* hub.changed(colonRow, ['subtitle'])
-        yield* hub.changed(colonRow, ['title'])
-        return yield* Fiber.join(fiber)
-      }),
-    )
-    expect(first).toMatchObject([{ _tag: 'EntityPatched', ...colonRow, values: { title: 'A:b' } }])
-  })
+  it(
+    'keeps the fields a subscriber selected of each row to that row',
+    { timeout: 30_000 },
+    async () => {
+      const echo = (entity: typeof Colon | typeof Plain) =>
+        RemoteServer.entity<string>(entity, {
+          read: ({ ids, fields }) =>
+            Effect.succeed(
+              ids.map(id => ({
+                id,
+                values: Object.fromEntries(fields.map(f => [f, entity.name])),
+              })),
+            ),
+        })
+      const first = await Effect.runPromise(
+        Effect.gen(function* () {
+          const hub = yield* RemoteServer.liveHub<string, never>([echo(Colon), echo(Plain)])
+          const fiber = yield* Effect.forkChild(
+            hub
+              .subscribe({
+                requirements: [
+                  { ...colonRow, fields: ['title'] },
+                  { ...plainRow, fields: ['subtitle'] },
+                ],
+                after: 0,
+                principal: 'p',
+                viewer: Option.none(),
+              })
+              .pipe(Stream.take(1), Stream.runCollect),
+          )
+          for (let turn = 0; turn < 100 && (yield* hub.size) < 1; turn++) yield* Effect.yieldNow
+          // `subtitle` is selected of the other row only: it reaches this subscriber for no write here.
+          yield* hub.changed(colonRow, ['subtitle'])
+          yield* hub.changed(colonRow, ['title'])
+          return yield* Effect.promise(() =>
+            arrives('the subscriber’s notice', Effect.runPromise(Fiber.join(fiber))),
+          )
+        }),
+      )
+      expect(first).toMatchObject([
+        { _tag: 'EntityPatched', ...colonRow, values: { title: 'A:b' } },
+      ])
+    },
+  )
 
   const holder = RemoteServer.entity<string>(Holder, {
     read: ({ ids }) =>

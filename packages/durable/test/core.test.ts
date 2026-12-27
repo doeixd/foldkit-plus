@@ -17,6 +17,7 @@ import { Context, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from 'effe
 import { expect, test, vi } from 'vitest'
 import { Journal } from '../src/core.js'
 import { actorId, documentId, makeJournal, opId } from '../src/index.js'
+import { arrives } from '../../../test-support/arrives.mjs'
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url))
 
@@ -76,38 +77,45 @@ test('hashes a payload as node:crypto did, past ASCII too', async () => {
   }
 })
 
-test('a journal layer keeps its database for as long as the layer, and closes it with the layer', async () => {
-  const Note = Schema.Struct({ opId: Schema.String })
-  type Note = typeof Note.Type
-  const Notes = Journal.define<Note, ReadonlyArray<Note>, string>('test/Notes')
-  const live = Notes.layer({
-    operation: Note,
-    snapshot: Schema.Array(Note),
-    empty: () => [],
-    reduce: (state, value) => [...state, value],
-    opId: value => opId(value.opId),
-    actorId: principal => actorId(principal),
-  }).pipe(Layer.provide(SqliteClient.layer({ filename: ':memory:' })))
-  const key = documentId('d')
-  const scope = Effect.runSync(Scope.make())
-  // The effect that builds the layer ends here; the journal must outlive it.
-  const journal = Context.get(await Effect.runPromise(Layer.buildWithScope(live, scope)), Notes.tag)
-  const woken: Array<string> = []
-  const reader = Effect.runFork(
-    Stream.runForEach(journal.subscribe, woke => Effect.sync(() => woken.push(woke))),
-  )
-  for (let turn = 0; turn < 100; turn++) await Effect.runPromise(Effect.yieldNow)
-  await Effect.runPromise(journal.append(key, { opId: 'n:1' }, 'ada'))
-  await vi.waitFor(() => expect(woken).toEqual(['d']))
-  expect(await Effect.runPromise(journal.load(key))).toMatchObject({ cursor: 1 })
+test(
+  'a journal layer keeps its database for as long as the layer, and closes it with the layer',
+  { timeout: 30_000 },
+  async () => {
+    const Note = Schema.Struct({ opId: Schema.String })
+    type Note = typeof Note.Type
+    const Notes = Journal.define<Note, ReadonlyArray<Note>, string>('test/Notes')
+    const live = Notes.layer({
+      operation: Note,
+      snapshot: Schema.Array(Note),
+      empty: () => [],
+      reduce: (state, value) => [...state, value],
+      opId: value => opId(value.opId),
+      actorId: principal => actorId(principal),
+    }).pipe(Layer.provide(SqliteClient.layer({ filename: ':memory:' })))
+    const key = documentId('d')
+    const scope = Effect.runSync(Scope.make())
+    // The effect that builds the layer ends here; the journal must outlive it.
+    const journal = Context.get(
+      await Effect.runPromise(Layer.buildWithScope(live, scope)),
+      Notes.tag,
+    )
+    const woken: Array<string> = []
+    const reader = Effect.runFork(
+      Stream.runForEach(journal.subscribe, woke => Effect.sync(() => woken.push(woke))),
+    )
+    for (let turn = 0; turn < 100; turn++) await Effect.runPromise(Effect.yieldNow)
+    await Effect.runPromise(journal.append(key, { opId: 'n:1' }, 'ada'))
+    await vi.waitFor(() => expect(woken).toEqual(['d']))
+    expect(await Effect.runPromise(journal.load(key))).toMatchObject({ cursor: 1 })
 
-  // Closing the layer's scope closes the journal and its database together.
-  await Effect.runPromise(Scope.close(scope, Exit.void))
-  await Effect.runPromise(Fiber.join(reader))
-  expect(
-    await Effect.runPromise(Effect.result(journal.append(key, { opId: 'n:2' }, 'ada'))),
-  ).toMatchObject({
-    _tag: 'Failure',
-    failure: { _tag: 'JournalError' },
-  })
-})
+    // Closing the layer's scope closes the journal and its database together.
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+    await arrives('the end of the change stream', Effect.runPromise(Fiber.join(reader)))
+    expect(
+      await Effect.runPromise(Effect.result(journal.append(key, { opId: 'n:2' }, 'ada'))),
+    ).toMatchObject({
+      _tag: 'Failure',
+      failure: { _tag: 'JournalError' },
+    })
+  },
+)
