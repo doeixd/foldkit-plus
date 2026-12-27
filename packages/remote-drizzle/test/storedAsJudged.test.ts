@@ -96,7 +96,8 @@ describe('a link’s text id in a number column', () => {
     expect(await send('Make', { id: 'p2', owner: '42' })).toMatchObject({ _tag: 'Success' })
     expect(stored()).toEqual([-7, 42])
   })
-  it('is cleared by a link to nothing', async () => {
+  /** Parts whose column is the link's alone: no field's Schema judges what is written to it. */
+  const linkAlone = () => {
     const clearable = sqliteTable('parts', {
       id: text('id').primaryKey(),
       ownerId: integer('ownerId'),
@@ -115,10 +116,22 @@ describe('a link’s text id in a number column', () => {
         },
       }),
     )
-    const { send, owners: stored } = open('integer', 1, [
+    return open('integer', 1, [
       RemoteServer.write(Mutation.write('Set', Write.update(input, { id: 'id' })), through),
       RemoteServer.write(Mutation.write('Make', Write.insert(input, { id: 'id' })), through),
     ])
+  }
+  it.each(['1e3', 'NaN', 'Infinity', '-Infinity'])(
+    'is refused by the column where no field shares it: "%s"',
+    async owner => {
+      const { send, owners: stored } = linkAlone()
+      expect(await send('Set', { id: 'p1', owner })).toMatchObject(invalid('owner'))
+      expect(await send('Make', { id: 'p2', owner })).toMatchObject(invalid('owner'))
+      expect(stored()).toEqual([1])
+    },
+  )
+  it('is cleared by a link to nothing', async () => {
+    const { send, owners: stored } = linkAlone()
     expect(await send('Set', { id: 'p1', owner: null })).toMatchObject({ _tag: 'Success' })
     expect(await send('Make', { id: 'p2', owner: null })).toMatchObject({ _tag: 'Success' })
     expect(stored()).toEqual([null, null])

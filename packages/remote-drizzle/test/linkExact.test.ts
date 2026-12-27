@@ -564,7 +564,7 @@ describe('the index of a link', () => {
  */
 it('no other module compares a link with an id', () => {
   const src = new URL('../src/', import.meta.url)
-  const compared = /\} (?:=|<>|!=|(?:not )?in) [($]|\b(?:eq|ne|inArray|notInArray|among)\(/
+  const compared = /\}\)? (?:=|<>|!=|(?:not )?in) [($]|\b(?:eq|ne|inArray|notInArray|among)\(/
   const found = readdirSync(src).flatMap(file =>
     file === 'pointsAt.ts'
       ? []
@@ -578,18 +578,23 @@ it('no other module compares a link with an id', () => {
     'among.ts: return inArray(',
     'among.ts: return sql`${read} in (select value from json_each(${json}))`',
     'checks.ts: : parts.push(sql`${of} in (${list})`),',
+    'checks.ts: ? sql`left(${column}, ${characters}) = ${text}`',
+    'checks.ts: ? sql`right(${column}, ${characters}) = ${text}`',
     "checks.ts: dialect === 'postgres' ? sql`(${condition} and ${column} <> ${NAN})` : condition",
     "checks.ts: dialect === 'postgres' ? sql`(${condition} or ${column} = ${NAN})` : condition",
     'compile.ts: onNone: () => (sent === column ? eq(column, taken(column, value)) : sql`${sent} = ${value}`),',
     'compile.ts: onSome: ({ key: held }) => sql`${held} = ${value}`,',
     'cursor.ts: onSome: ({ key, value: folded }) => eq(key, folded(held)),',
+    'cursor.ts: onSome: letters => and(equal, eq(letters, held))!,',
     'index.ts: among(idColumn(binding), ids)',
     'index.ts: among(side.parent, parentKeys),',
     'index.ts: const each = sql`(select ${once}${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`',
-    'index.ts: const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and ${targetId} in (${first(sql`${targetId}`)}))`',
+    'index.ts: const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId}, ${letters(targetId)} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and (${targetId}, ${letters(targetId)}) in (${first(sql`${targetId}, ${letters(targetId)}`)}))`',
     'index.ts: eq(book.table.operation, operation),',
     'index.ts: eq(book.table.scope, scope),',
     'index.ts: eq(book.table.target, Entity.refKey({ entity: binding.name, id })),',
+    'index.ts: sql`(select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)}) = ${ids.length} and (select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)} and ${amongRows(idColumn(edge.owner), ids)}) = ${ids.length}`',
+    'index.ts: where: sql`(${side.parent}, ${letters(side.parent)}, ${targetId}, ${letters(targetId)}) in ${kept}`,',
     'index.ts: where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),',
     'index.ts: { where: and(among(idColumn(relation.entity), held), targetVisible) },',
     'keyForm.ts: was === null ? sql`${storedText(column)} is null` : sql`${storedText(column)} = ${was}`',

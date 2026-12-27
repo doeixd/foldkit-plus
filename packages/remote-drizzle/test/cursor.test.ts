@@ -1,8 +1,15 @@
 import { postgres } from '../src/pg.js'
 import { sql } from 'drizzle-orm'
-import { integer, pgTable, PgDialect, text } from 'drizzle-orm/pg-core'
+import { integer, pgTable, PgDialect, text, uuid } from 'drizzle-orm/pg-core'
+import {
+  integer as sqliteInteger,
+  SQLiteDialect,
+  sqliteTable,
+  text as sqliteText,
+} from 'drizzle-orm/sqlite-core'
 import { Collation } from 'foldkit-entity'
 import { describe, expect, it } from 'vitest'
+import { orderByTerms, placedBy } from '../src/cursor.js'
 import { cursorSelection, keysetWhere, type OrderTerm } from '../src/index.js'
 
 postgres()
@@ -11,6 +18,7 @@ const events = pgTable('events', {
   id: text('id').primaryKey(),
   createdAt: text('created_at').notNull(),
   rank: integer('rank').notNull(),
+  note: text('note'),
 })
 
 const render = (
@@ -77,11 +85,16 @@ describe('keysetWhere', () => {
     ['desc', 'backward', null, ['false'], [], []],
     ['desc', 'backward', 'v', ['> $1', 'is null'], [], ['v']],
   ] as const)('handles nulls: %s %s %s', (direction, traversal, value, present, absent, params) => {
-    const predicate = render([{ key: events.id, direction }], [value], traversal)
+    const predicate = render([{ key: events.note, direction }], [value], traversal)
     const sql = normalized(predicate)
     for (const part of present) expect(sql).toContain(part)
     for (const part of absent) expect(sql).not.toContain(part)
     expect(predicate.params).toEqual([...params])
+  })
+
+  it('asks a column declared not null for no nulls, which would read every row before the cursor', () => {
+    const predicate = render([{ key: events.id, direction: 'asc' }], ['e1'], 'forward')
+    expect(predicate.sql).not.toContain('is null')
   })
 
   it('uses IS NULL for a null equality in a multi-column order', () => {
@@ -130,6 +143,32 @@ describe('keysetWhere', () => {
     expect(sql).toContain('"events"."created_at" > $1')
     expect(sql).toContain('"events"."created_at" = $2')
     expect(sql).toContain('"events"."id" < $3')
+  })
+
+  it('orders ids by letter too where a column may find two equal, and no others', () => {
+    const uuids = pgTable('uuids', { id: uuid('id').primaryKey() })
+    const texts = sqliteTable('texts', { id: sqliteText('id').primaryKey() })
+    const numbers = sqliteTable('numbers', { id: sqliteInteger('id').primaryKey() })
+    const pg = new PgDialect()
+    const sqlite = new SQLiteDialect()
+    const orders = [
+      { dialect: pg, id: events.id },
+      { dialect: pg, id: uuids.id },
+      { dialect: sqlite, id: texts.id },
+      { dialect: sqlite, id: numbers.id },
+    ].map(({ dialect, id }) =>
+      orderByTerms(placedBy([{ key: id, direction: 'asc' }], id), 'backward').map(
+        term => dialect.sqlToQuery(term).sql,
+      ),
+    )
+    expect(orders).toEqual([
+      ['"events"."id" desc', '"events"."id" collate "C" desc'],
+      ['"uuids"."id" desc'],
+      ['"texts"."id" desc', '"texts"."id" collate binary desc'],
+      ['"numbers"."id" desc'],
+    ])
+    const byLetter = [{ key: events.id, direction: 'asc', collation: Collation.binary }] as const
+    expect(orderByTerms(placedBy(byLetter, events.id), 'forward')).toHaveLength(1)
   })
 
   it('has no predicate without an ordering', () => {

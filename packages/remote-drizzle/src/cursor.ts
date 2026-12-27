@@ -22,17 +22,19 @@ import {
   and,
   eq,
   gt,
+  gte,
   is,
   isNotNull,
   isNull,
   lt,
+  lte,
   or,
   sql,
   type AnyColumn,
   type SQL,
 } from 'drizzle-orm'
 import { Data, Match, Option } from 'effect'
-import type { Collation } from 'foldkit-entity'
+import { Collation } from 'foldkit-entity'
 import { isPostgresColumn } from './dialect.js'
 import { keyForm, Stored, type KeyForm } from './keyForm.js'
 
@@ -52,6 +54,33 @@ export interface OrderTerm {
    */
   readonly collation?: Collation | undefined
 }
+
+/**
+ * An order term as a page is read by it. `apart` says the key is the row's id, and that two ids the
+ * column finds equal ("a" and "A" under a collation that folds case) are then told apart by letter:
+ * without it neither comes after the other, and a page that ends on one passes over the other. The
+ * letters are the id's own, so a cursor carries the id once.
+ */
+interface PlacedTerm extends OrderTerm {
+  readonly apart?: boolean | undefined
+}
+
+/** `terms` as a page of the table whose id is `id` is read by them. One whose id is in it by letter already is as it was. */
+export const placedBy = (
+  terms: ReadonlyArray<OrderTerm>,
+  id: AnyColumn,
+): ReadonlyArray<PlacedTerm> =>
+  terms.some(term => term.key === id && term.collation?._tag === 'Binary')
+    ? terms
+    : terms.map(term => (term.key === id ? { ...term, apart: true } : term))
+
+/** What tells apart the rows `term` finds equal: none where it finds none, a number or a uuid. */
+const lettersOf = (term: PlacedTerm): Option.Option<SQL> =>
+  term.apart === true &&
+  is(term.key, Column) &&
+  !/^SQLite(?:Integer|Real|Timestamp|Boolean)$/.test(term.key.columnType)
+    ? Option.map(collatedColumn(term.key, Collation.binary), ({ key }) => key)
+    : Option.none()
 
 /** Whether a term puts rows without a value after every row with one, in its own direction. */
 const nullsLast = (term: OrderTerm): boolean =>
@@ -170,12 +199,16 @@ const keyed = (operator: typeof eq, key: AnyColumn | SQL, value: unknown): SQL =
   is(key, Column) ? operator(key, value) : operator(key, value)
 
 /** Equality under the term's collation, a null cursor value as `IS NULL`, not `= NULL`. */
-const cursorEquality = (term: OrderTerm, value: unknown): SQL => {
+const cursorEquality = (term: PlacedTerm, value: unknown): SQL => {
   if (value === null) return isNull(term.key)
   const held = comparable(term, value)
-  return Option.match(collated(term), {
+  const equal = Option.match(collated(term), {
     onNone: () => keyed(eq, term.key, held),
     onSome: ({ key, value: folded }) => eq(key, folded(held)),
+  })
+  return Option.match(lettersOf(term), {
+    onNone: () => equal,
+    onSome: letters => and(equal, eq(letters, held))!,
   })
 }
 
@@ -183,9 +216,10 @@ const cursorEquality = (term: OrderTerm, value: unknown): SQL => {
  * Rows after (forward) or before (backward) the cursor on one column, nulls
  * where the term puts them. `false` means no row qualifies: nothing follows a
  * null cursor when nulls are last, and nothing precedes one when they are
- * first.
+ * first. A column declared not null has none, as in `orderByTerms`: asked for
+ * them all the same, Postgres reads every row before the cursor.
  */
-const cursorCompare = (term: OrderTerm, value: unknown, traversal: Traversal): SQL => {
+const cursorCompare = (term: PlacedTerm, value: unknown, traversal: Traversal): SQL => {
   const { key } = term
   const forward = traversal === 'forward'
   const last = nullsLast(term)
@@ -193,11 +227,19 @@ const cursorCompare = (term: OrderTerm, value: unknown, traversal: Traversal): S
   if (value === null) return forward === last ? sql`false` : isNotNull(key)
   const after = (term.direction === 'asc') === forward
   const held = comparable(term, value)
-  const beyond = Option.match(collated(term), {
-    onNone: () => keyed(after ? gt : lt, key, held),
-    onSome: ({ key, value: folded }) => (after ? gt(key, folded(held)) : lt(key, folded(held))),
+  const compared = (operator: typeof eq) =>
+    Option.match(collated(term), {
+      onNone: () => keyed(operator, key, held),
+      onSome: ({ key, value: folded }) => operator(key, folded(held)),
+    })
+  const [past, from] = after ? [gt, gte] : [lt, lte]
+  const beyond = Option.match(lettersOf(term), {
+    onNone: () => compared(past),
+    // At the cursor's key or past it first, which an index finds the place of; an `or` alone it does not.
+    onSome: letters => and(compared(from), or(compared(past), past(letters, held)))!,
   })
-  return forward === last ? or(beyond, isNull(key))! : beyond
+  const nullable = !(is(key, Column) && key.notNull)
+  return forward === last && nullable ? or(beyond, isNull(key))! : beyond
 }
 
 /**
@@ -206,17 +248,17 @@ const cursorCompare = (term: OrderTerm, value: unknown, traversal: Traversal): S
  * after the cursor; `backward` before it.
  */
 export function keysetWhere(
-  terms: readonly [OrderTerm, ...OrderTerm[]],
+  terms: readonly [PlacedTerm, ...PlacedTerm[]],
   values: readonly unknown[],
   traversal: Traversal,
 ): SQL
 export function keysetWhere(
-  terms: readonly OrderTerm[],
+  terms: readonly PlacedTerm[],
   values: readonly unknown[],
   traversal: Traversal,
 ): SQL | undefined
 export function keysetWhere(
-  terms: readonly OrderTerm[],
+  terms: readonly PlacedTerm[],
   values: readonly unknown[],
   traversal: Traversal,
 ): SQL | undefined {
@@ -236,10 +278,10 @@ export function keysetWhere(
  * reverses each term, its nulls with it.
  */
 export const orderByTerms = (
-  terms: readonly OrderTerm[],
+  terms: readonly PlacedTerm[],
   traversal: Traversal,
 ): ReadonlyArray<SQL> =>
-  terms.map(term => {
+  terms.flatMap(term => {
     const forward = traversal === 'forward'
     const ascending = (term.direction === 'asc') === forward
     const last = nullsLast(term) === forward
@@ -248,9 +290,11 @@ export const orderByTerms = (
       onSome: ({ key }) => key,
     })
     const direction = ascending ? sql`asc` : sql`desc`
-    return is(term.key, Column) && term.key.notNull
-      ? sql`${key} ${direction}`
-      : sql`${key} ${direction} ${last ? sql`nulls last` : sql`nulls first`}`
+    const placed =
+      is(term.key, Column) && term.key.notNull
+        ? sql`${key} ${direction}`
+        : sql`${key} ${direction} ${last ? sql`nulls last` : sql`nulls first`}`
+    return [placed, ...Option.toArray(lettersOf(term)).map(letters => sql`${letters} ${direction}`)]
   })
 
 /**

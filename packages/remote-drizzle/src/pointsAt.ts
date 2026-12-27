@@ -74,8 +74,9 @@ export const exactId = (column: AnyColumn, id: string): boolean => {
 /**
  * Whether a row is the one whose id is sent as `id`, `column` being its table's id. A column may find
  * it by another spelling (a case folded, a uuid in capitals, "05" for 5), and a write would then
- * answer for a row under an id the client holds no such row by. A table may also hold two ids its column finds equal, where another
- * index than the column's keeps them apart (`primary key (id collate binary)`): one is not the other.
+ * answer for a row under an id the client holds no such row by. A table may also hold two ids its
+ * column finds equal, where another index than the column's keeps them apart (`primary key (id collate
+ * binary)`): one is not the other.
  */
 export const isRow = (column: AnyColumn, id: string): SQL =>
   exactId(column, id) ? pointsAt(column, id) : sql`1 = 0`

@@ -114,6 +114,18 @@ describe('Order.chosen orders by the field the input names', () => {
     )
   })
 
+  it('ends on the id as it is after one read with its case folded, which ties "a" and "A"', () => {
+    const folded = Query.from(Post).pipe(
+      Query.orderBy(Order.desc(Post.fields.id, { collation: Collation.asciiFold })),
+    )
+    expect(shapesOf(Query.orderFor(folded, {}))).toEqual(
+      shapesOf([
+        Order.desc(Post.fields.id, { collation: Collation.asciiFold }),
+        Order.asc(Post.fields.id),
+      ]),
+    )
+  })
+
   it('refuses an input naming no order it offers, or no direction it knows', () => {
     expect(() => Query.orderFor(body, { sort: { by: 'published', direction: 'asc' } })).toThrow(
       /names no order it offers/,

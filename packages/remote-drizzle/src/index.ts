@@ -129,6 +129,7 @@ import {
   keysOf,
   keysetWhere,
   orderByTerms,
+  placedBy,
   readCursor,
   CursorRead,
   type OrderTerm,
@@ -808,8 +809,9 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           // parent column, which a join leaves equal: SQLite cannot read an order
           // of the target's id from an index of a through table, and sorts every
           // child of the parent to find the first.
-          const heldOrder = order.map(term =>
-            term.key === targetId ? { ...term, key: side.held } : term,
+          const heldOrder = placedBy(
+            order.map(term => (term.key === targetId ? { ...term, key: side.held } : term)),
+            side.held,
           )
           const naturalOrder = orderByTerms(heldOrder, 'forward')
           const parentKeys = [
@@ -856,13 +858,13 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 { orderBy: [sql`${rows}.place`] },
               )
             }
-            const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and ${targetId} in (${first(sql`${targetId}`)}))`
+            const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId}, ${letters(targetId)} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and (${targetId}, ${letters(targetId)}) in (${first(sql`${targetId}, ${letters(targetId)}`)}))`
             return selectRows(
               database,
               side.table,
               { child: targetId, parent: side.parent },
               {
-                where: sql`(${side.parent}, ${letters(side.parent)}, ${targetId}) in ${kept}`,
+                where: sql`(${side.parent}, ${letters(side.parent)}, ${targetId}, ${letters(targetId)}) in ${kept}`,
                 innerJoin: side.join,
                 orderBy: order,
               },
@@ -1234,10 +1236,12 @@ export const query = <P = unknown, Input = unknown>(
         // them, so the id makes either stable. A literal order written here is
         // this binding's own, and stays exactly as it was given.
         const tieBreak = typeof options.orderBy === 'function' || options.orderBy === undefined
-        const orderBy: readonly OrderTerm[] =
+        const orderBy = placedBy(
           !tieBreak || computed.some(term => term.key === id)
             ? computed
-            : [...computed, { key: id, direction: 'asc' }]
+            : [...computed, { key: id, direction: 'asc' }],
+          id,
+        )
         // The body's question, this server's own extra question, and the
         // binding's visibility rule are conjoined: a body can narrow what a
         // principal may see and never widen it.

@@ -1037,6 +1037,12 @@ query(PostsSearch, {
   connection with its own cursors. A cursor from one order never pages another.
 - A computed order that leaves the id out is tie-broken by it, ascending, since
   what a user sorts by is rarely unique. An empty computed order is the id's.
+- Where a text id column finds `a` and `A` equal (SQLite's `NOCASE`, a Postgres
+  collation that is not deterministic), the id is followed by the id by letter
+  (`collate binary`, `collate "C"`), so both rows are in a page. Every text id is
+  ordered so, as the table does not say its collation here. An index that holds the
+  order down to the id still serves the page: the plan shows a sort of the last key,
+  which puts in order only rows equal in all before it.
 - A body term's collation is compiled with it, in the `ORDER BY` and the
   keyset alike: `binary` as `COLLATE BINARY` (SQLite) or `COLLATE "C"`
   (Postgres, text columns only; a `uuid` takes none and orders by bytes),

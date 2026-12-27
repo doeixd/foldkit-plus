@@ -234,7 +234,8 @@ const chosenTerms = (
 /**
  * The fixed terms this query orders by for one input: each chosen order
  * resolved to the field its input names, or to nothing for a `null` sort,
- * and the Entity's id last, ascending, unless the terms already read it. So
+ * and the Entity's id last, ascending, unless the terms already read it. An id
+ * read with its case folded leaves "a" and "A" tied, so the id follows it too. So
  * the order is total, and every reader breaks ties the same way.
  */
 export const orderFor = (
@@ -249,11 +250,13 @@ export const orderFor = (
     }),
   )
   // Every field an order reads is this Entity's: `orderBy` refuses another's.
-  const endsOnId = terms.some(each =>
-    Option.exists(
-      fieldRead(each.expr.node),
-      read => read.slice === 'row' && read.field.key === 'id',
-    ),
+  const endsOnId = terms.some(
+    each =>
+      !Option.exists(each.collation, ({ _tag }) => _tag === 'AsciiFold') &&
+      Option.exists(
+        fieldRead(each.expr.node),
+        read => read.slice === 'row' && read.field.key === 'id',
+      ),
   )
   return endsOnId ? terms : [...terms, idTermOf(self.entity)]
 }

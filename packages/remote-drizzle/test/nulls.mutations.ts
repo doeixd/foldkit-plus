@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'return forward === last ? or(beyond, isNull(key))! : beyond',
+        find: 'return forward === last && nullable ? or(beyond, isNull(key))! : beyond',
         replace: 'return beyond',
       },
     ],

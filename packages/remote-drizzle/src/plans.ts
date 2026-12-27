@@ -17,8 +17,10 @@ import { declarations, ObservedStatements } from './observed.js'
 /**
  * How the database orders one page: `served` reads it in order from an index
  * and stops at the page's end; `sorted` reads every matching row and sorts
- * them first (`TEMP B-TREE`, a `Sort` or `Incremental Sort` node). How rows
- * are found otherwise is in the plan's own lines.
+ * them first (`TEMP B-TREE`, a `Sort` or `Incremental Sort` node). A page an
+ * index holds down to its id is `served` though the plan sorts the id's
+ * letters: that puts in order only rows whose ids the column finds equal. How
+ * rows are found otherwise is in the plan's own lines.
  */
 export type PlanVerdict = 'served' | 'sorted'
 
@@ -72,10 +74,28 @@ const ordersAsked = (
       ),
   })
 
-const sorts = (plan: ReadonlyArray<string>, postgres: boolean): boolean =>
-  postgres
-    ? plan.some(line => /\bSort\b/.test(line))
-    : plan.some(step => step.includes('TEMP B-TREE'))
+/** An `order by` ending on a column and then the same column by letter, as `orderByTerms` writes an id. */
+const endsOnLetters =
+  /[ ,]((?:"[^"]+"\.)*"[^"]+") (?:asc|desc)(?: nulls \w+)?, \1 collate binary (?:asc|desc) limit \S+$/
+
+/** Whether the plan sorts more than the letters of ids the column finds equal. */
+const sorts = (plan: ReadonlyArray<string>, statement: string, postgres: boolean): boolean => {
+  if (!postgres) {
+    const lettersAlone = endsOnLetters.test(statement)
+    return plan.some(
+      step =>
+        step.includes('TEMP B-TREE') &&
+        !(lettersAlone && step === 'USE TEMP B-TREE FOR LAST TERM OF ORDER BY'),
+    )
+  }
+  return plan.some((line, at) => {
+    if (!/\bSort\b/.test(line) || /^Sort Key:/.test(line)) return false
+    if (!/\bIncremental Sort\b/.test(line)) return true
+    // The key by letter comes last, and the rows come in the order of all before it.
+    const letters = / (\S+) COLLATE "C"(?: DESC)?$/.exec(plan[at + 1] ?? '')?.[1]
+    return !(letters !== undefined && plan[at + 2]?.endsWith(` ${letters}`))
+  })
+}
 
 /** The database's plan for `statement`: Postgres is asked without sequential scans, which it prefers on a small table. */
 const explain = (statement: Explainable, postgres: boolean) =>
@@ -168,7 +188,7 @@ export const queryPlans = <P>(
             page: which,
             statement: statement.toSQL().sql,
             plan,
-            verdict: sorts(plan, postgres) ? 'sorted' : 'served',
+            verdict: sorts(plan, statement.toSQL().sql, postgres) ? 'sorted' : 'served',
           }))
     return Effect.forEach(ordersAsked(declared.body, input), asked =>
       Effect.gen(function* () {
