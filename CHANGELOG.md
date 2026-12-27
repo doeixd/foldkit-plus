@@ -814,6 +814,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-remote-server`, `foldkit-remote-drizzle`: a write that gives its row another id is recorded and answered at the new id. Over Cloudflare D1 its ledger recorded nothing, so if another row had taken the old id, a retry wrote to that row too. On every database, a retry was answered with whatever row had the old id. The answer now holds the row at its new id and names the old one in `deleted`; before, it gave the old id the new values. `RemoteServer.memory` keeps the row under its new id, and `memoryWriter` refuses to give a row an id another row has.
 - `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **four gaps around members stored as one value.**
   - Two `sharedMembers` lists with a name in common are now one value, so the rules of every name are asked.
   - A link's id is read as a number under a field's name only where the field takes that number.

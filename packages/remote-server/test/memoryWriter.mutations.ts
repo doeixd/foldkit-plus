@@ -137,6 +137,33 @@ export default [
         if (Option.isSome(breaks)) return yield* breaks.value`,
   ),
   edit(
+    'an update takes the id of another row from it',
+    'nextId !== id && Option.isSome(stored(nextId))',
+    'false',
+  ),
+  {
+    name: 'a row given another id is kept under its old one',
+    edits: [
+      {
+        file: '../src/index.ts',
+        find: 'if (String(row.id) !== id) table(entity).delete(id)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a row given another id is answered at its old one',
+    edits: [
+      {
+        file: '../src/index.ts',
+        find: 'const id = given === undefined ? bound.id : String(given)',
+        replace: 'const id = bound.id',
+      },
+    ],
+    tests,
+  },
+  edit(
     'an insert over a taken id overwrites it',
     'if (Option.isSome(stored(id))) {',
     'if (false) {',

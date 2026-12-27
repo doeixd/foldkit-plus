@@ -485,6 +485,50 @@ describe('a memory writer over a relation declared onDelete', () => {
       )
   }
 
+  it('gives a row another id: it is gone from the old one, which another row may take', async () => {
+    const Tag = Entity.define('Tag', Schema.Struct({ id: Schema.String, name: Schema.String }))
+    const Renumber = Mutation.write(
+      'Renumber',
+      Write.update(
+        Entity.input(Tag, Schema.Struct({ id: Schema.String, to: Schema.String }), {
+          to: Tag.fields.id,
+        }),
+        { id: 'id' },
+      ),
+    )
+    const AddTag = Mutation.write(
+      'AddTag',
+      Write.insert(Entity.input(Tag, Tag.schema), { id: 'id' }),
+    )
+    let rows: () => ReadonlyArray<unknown> = () => []
+    const backend = RemoteServer.memory({
+      domain: Remote.define({ entities: [Tag], mutations: [Renumber, AddTag] }),
+      rows: { Tag: [{ id: 't1', name: 'one' }] },
+      mutations: (store: MemoryStore) => {
+        rows = () => store.rows('Tag')
+        return [Renumber, AddTag].map(mutation =>
+          RemoteServer.write(mutation, RemoteServer.memoryWriter(store, Tag)),
+        )
+      },
+    })
+    const handlers = RemoteServer.handlers(backend.server, undefined)
+    const send = (mutation: string, input: unknown) =>
+      Effect.runPromise(
+        handlers.FoldkitRemoteMutate({ requestId: 'r1', mutation, input }).pipe(Effect.result),
+      )
+    expect(await send('Renumber', { id: 't1', to: 't9' })).toMatchObject({
+      _tag: 'Success',
+      success: { entities: [{ id: 't9' }], deleted: [{ entity: 'Tag', id: 't1' }] },
+    })
+    expect(await send('AddTag', { id: 't1', name: 'two' })).toMatchObject({ _tag: 'Success' })
+    // An id another row has is not taken from it.
+    expect(await send('Renumber', { id: 't1', to: 't9' })).toMatchObject({ _tag: 'Failure' })
+    expect(rows()).toEqual([
+      { id: 't9', name: 'one' },
+      { id: 't1', name: 'two' },
+    ])
+  })
+
   it('writes a link only to a row that is there', async () => {
     const send = sent()
     expect(await send('Shelve', { id: 'b2', shelf: 'f1' })).toMatchObject({ _tag: 'Success' })

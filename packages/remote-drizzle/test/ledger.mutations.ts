@@ -17,6 +17,35 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'D1 records the row at the id a write left',
+    edits: [
+      {
+        file: drizzle,
+        find: 'from ${binding.table} where ${eq(idColumn(binding), leftAt)} and changes() > 0',
+        replace: 'from ${binding.table} where ${eq(idColumn(binding), id)} and changes() > 0',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/d1.test.ts'],
+  },
+  edit(
+    'an id that is no text is taken for the old one',
+    drizzle,
+    'const leftAt = newId === undefined ? id : String(newId)',
+    "const leftAt = typeof newId === 'string' ? newId : id",
+  ),
+  edit(
+    'the answer looks for a changed id among the values given',
+    '../../remote-server/src/index.ts',
+    "const given = written.value['id']",
+    "const given = bound.values['id']",
+  ),
+  edit(
+    'a retry is answered with the row at the id a write left',
+    drizzle,
+    'answerOfRecord(leftAt, answered, done.answer))',
+    'answerOfRecord(id, answered, done.answer))',
+  ),
   edit(
     'SQLite does not consult the ledger',
     drizzle,

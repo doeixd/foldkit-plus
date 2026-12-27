@@ -35,8 +35,8 @@ export default [
   edit(
     'the write answer carries no revision',
     server,
-    'answered(bound, written.value, revisionOf(written.value))',
-    'answered(bound, written.value)',
+    '                    written.value,\n                    revisionOf(written.value),\n',
+    '                    written.value,\n',
   ),
   edit(
     'the mutate handler drops the revision of a row it answers',

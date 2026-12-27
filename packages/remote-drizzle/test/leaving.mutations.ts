@@ -49,7 +49,7 @@ export default [
     '    const done = body()\n    database.run(sql`release ${STEP}`)',
     '    const done = body()',
   ),
-  edit('the row is looked for at its old id', "id: typeof newId === 'string' ? newId : id,", 'id,'),
+  edit('the row is looked for at its old id', 'id: leftAt,', 'id,'),
   edit(
     'an update of nothing is not held to what it leaves',
     'where: and(where, ...leftHolding),',

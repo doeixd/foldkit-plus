@@ -3303,7 +3303,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
    * One update in a transaction with its ledger: the recorded answer when the
    * operation already landed, else the update, recorded when it writes a row.
    * The operation's id sent with another request (its mutation, keys and
-   * input) is refused. SQLite's transaction is synchronous, so its body uses
+   * input) is refused. The record's target is the id asked (`id`), and the row it
+   * records is the one at `leftAt`, where the update leaves it. SQLite's transaction is synchronous, so its body uses
    * `.all()` and `.run()` and awaits nothing; Postgres's is awaited.
    */
   const inLedger = (
@@ -3312,6 +3313,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     operation: string,
     request: string,
     id: string,
+    leftAt: string,
     update: (database: unknown) => unknown,
     answered: Returning,
     leaving: Option.Option<Leaving>,
@@ -3369,7 +3371,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         )}) select ${scope}, ${operation}, ${target}, json_object(${sql.join(
           Object.entries(answered.columns).map(([field, column]) => sql`${field}, ${column}`),
           sql`, `,
-        )}), ${now}, ${digest} from ${binding.table} where ${eq(idColumn(binding), id)} and changes() > 0`
+        )}), ${now}, ${digest} from ${binding.table} where ${eq(idColumn(binding), leftAt)} and changes() > 0`
         const written = yield* Effect.result(
           Effect.tryPromise({
             try: () =>
@@ -3691,8 +3693,10 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         }
         const idKey = keys.get(idColumn(binding))
         const newId = idKey === undefined ? undefined : set[idKey]
+        // Where the row is once written: the write may give it another id.
+        const leftAt = newId === undefined ? id : String(newId)
         const leaving = Option.map(Option.fromUndefinedOr(asLeft), ({ reason }): Leaving => ({
-          id: typeof newId === 'string' ? newId : id,
+          id: leftAt,
           holds: and(...leftHolding) ?? sql`true`,
           refusal: RemoteServer.forbid(Option.getOrUndefined(reason)),
         }))
@@ -3762,6 +3766,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               book.value.op,
               request,
               id,
+              leftAt,
               updating,
               answered,
               leaving,
@@ -3769,7 +3774,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
           // Landed already: not written again.
           if (done._tag === 'Recorded')
-            return Option.some(yield* answerOfRecord(id, answered, done.answer))
+            return Option.some(yield* answerOfRecord(leftAt, answered, done.answer))
           rows = done.rows
         } else if (Object.keys(set).length === 0) {
           // Nothing to set: the row as it is, if it is there.
@@ -3959,6 +3964,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               ledger.scope(principal),
               operation.value,
               request,
+              id,
               id,
               parentLock === undefined
                 ? statement

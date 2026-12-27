@@ -43,13 +43,13 @@ export default [
   edit(
     'an update names only where its row points after',
     '../../remote-server/src/index.ts',
-    'return naming(yield* answered(bound, written.value, revisionOf(written.value)), [\n                    ...before,\n',
-    'return naming(yield* answered(bound, written.value, revisionOf(written.value)), [\n',
+    '...answer.deleted] }, [\n                    ...before,\n',
+    '...answer.deleted] }, [\n',
   ),
   edit(
     'an update names only where its row pointed before',
     '../../remote-server/src/index.ts',
-    '                    ...(yield* pointedAt(bound.id, principal)),\n',
+    '                    ...(yield* pointedAt(id, principal)),\n',
     '',
   ),
   edit(

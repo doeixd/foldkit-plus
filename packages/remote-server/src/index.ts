@@ -2265,7 +2265,10 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
   const store: MemoryStore = {
     rows: entity => [...table(entity).values()],
     write: (entity, id, values) => {
-      table(entity).set(id, { ...table(entity).get(id), id, ...values })
+      const row = { ...table(entity).get(id), id, ...values }
+      // A write may give the row another id, and it is kept under the one it has.
+      if (String(row.id) !== id) table(entity).delete(id)
+      table(entity).set(String(row.id), row)
     },
     remove: (entity, id) => {
       table(entity).delete(id)
@@ -3718,11 +3721,21 @@ export const RemoteServer = {
                     unmet(bound),
                   ),
                 )
-                if (Option.isSome(written))
-                  return naming(yield* answered(bound, written.value, revisionOf(written.value)), [
+                if (Option.isSome(written)) {
+                  // The write may give its row another id: the row is there now, and gone from the old one.
+                  const given = written.value['id']
+                  const id = given === undefined ? bound.id : String(given)
+                  const answer = yield* answered(
+                    { ...bound, id },
+                    written.value,
+                    revisionOf(written.value),
+                  )
+                  const left = id === bound.id ? [] : [{ entity: bound.entity, id: bound.id }]
+                  return naming({ ...answer, deleted: [...left, ...answer.deleted] }, [
                     ...before,
-                    ...(yield* pointedAt(bound.id, principal)),
+                    ...(yield* pointedAt(id, principal)),
                   ])
+                }
                 return yield* Option.isSome(expect)
                   ? Effect.fail(conflict(bound))
                   : // The id is the caller's own, and a row hidden from its writer reads alike.

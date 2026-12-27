@@ -450,6 +450,12 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         const after = verdict.success
         const moved = [...Object.keys(change.increments), ...Object.keys(assignments)]
         const next = { ...written, ...picked(after, moved) }
+        const nextId = next['id'] === undefined ? id : String(next['id'])
+        if (nextId !== id && Option.isSome(stored(nextId))) {
+          return yield* new RemoteServerError({
+            message: `${entity.name} ${id}: the id the write gives it is another row's`,
+          })
+        }
         store.write(entity.name, id, next)
         return answer({ ...row, ...next })
       }),
