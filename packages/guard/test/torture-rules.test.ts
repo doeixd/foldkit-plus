@@ -844,6 +844,18 @@ const shapes: ReadonlyArray<Shape> = (() => {
     // A row whose filter is null is not there, and `exists` is false of it.
     shape({ k: 'exists', via: [], from: 'Note', link: 'doc', where: [three] }, 'FFF'),
     shape({ k: 'exists', via: ['parent'], from: 'Note', link: 'doc', where: [] }, 'NNN'),
+    // A sum past the safe range is asked of a note, so a doc with none is refused nothing.
+    shape(
+      {
+        k: 'exists',
+        via: [],
+        from: 'Note',
+        link: 'doc',
+        where: [op('eq', row('n'), op('add', asker('level'), lit(0)))],
+      },
+      'F-F',
+      'FTF',
+    ),
   ]
 })()
 /** A shape as it stands, under `not` and under `isNull`: which docs each lets through. */
