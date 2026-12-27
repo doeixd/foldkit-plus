@@ -19,6 +19,7 @@ import * as Subscription from 'foldkit/subscription'
 import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import type * as Update from 'foldkit/update'
 import type { Url } from 'foldkit/url'
+import { jsonForm } from 'foldkit-surface/json-form'
 import {
   Diagnostics,
   Projection,
@@ -434,8 +435,11 @@ const codecFor = (
       encode: value => encode(value),
     }
   }
-  const encodeField = Schema.encodeSync(field)
-  const decodeField = Schema.decodeUnknownResult(field)
+  // The text is read back, so the field is written as the JSON its Schema
+  // reads: a Set as it stands is `{}`, and the key would be dropped (#1016).
+  const form = jsonForm('A mirrored field', field)
+  const encodeField = Schema.encodeSync(form)
+  const decodeField = Schema.decodeUnknownResult(form)
   const shape = typeof encodeField(initial)
   const validate = (candidate: unknown) =>
     Result.mapError(decodeField(candidate), error => error.message)
