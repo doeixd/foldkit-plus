@@ -100,10 +100,10 @@ const cases: ReadonlyArray<Case> = [
         { id: 'x', parent: null },
       ],
     ],
-    deleted: 'Invalid',
+    deleted: 'RemoteInvalid',
   },
-  { of: 'kid', onDelete: 'cascade', linked: ['Deleted', []], deleted: 'Invalid' },
-  { of: 'kid', onDelete: 'setNull', linked: ['Deleted', [kid]], deleted: 'Invalid' },
+  { of: 'kid', onDelete: 'cascade', linked: ['Deleted', []], deleted: 'RemoteInvalid' },
+  { of: 'kid', onDelete: 'setNull', linked: ['Deleted', [kid]], deleted: 'RemoteInvalid' },
 ]
 
 describe.skipIf(pg === undefined).each(cases)(
