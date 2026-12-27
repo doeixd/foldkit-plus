@@ -82,6 +82,26 @@ const countsMillis = (column: AnyColumn): boolean =>
 const sqliteMillis = (column: AnyColumn, read: AnyColumn | SQL): SQL =>
   countsMillis(column) ? sql`${read}` : sql`(${read} * 1000)`
 
+/** Whether `column` holds one JSON value, whose own null a driver gives as it gives SQL's. */
+const holdsJson = (column: AnyColumn): boolean =>
+  !isArray(column) &&
+  (column.dataType === 'object json' ||
+    (isPostgresColumn(column) && /^jsonb?$/i.test(column.getSQLType())))
+
+/**
+ * `read`, what is read of `column`, null exactly where the value sent of it is. A JSON column holds
+ * nothing in two ways, SQL's null and the JSON text `null`, and a reader of the row is given null for
+ * both; any other column is its own value. SQLite's JSON is text, compared and not parsed: one row
+ * whose text is no JSON would fail every other the statement asks of.
+ */
+export const nullAsSent = (column: AnyColumn, read: AnyColumn | SQL): AnyColumn | SQL => {
+  if (!holdsJson(column)) return read
+  if (!isPostgresColumn(column))
+    return sql`(case when trim(cast(${read} as text), char(9, 10, 13, 32)) <> 'null' then ${read} end)`
+  const typeOf = sql.raw(`${column.getSQLType().toLowerCase()}_typeof`)
+  return sql`(case when ${typeOf}(${read}) <> 'null' then ${read} end)`
+}
+
 /** What a term reads a column as, or why no term may. */
 export type TermRead = Data.TaggedEnum<{
   /** The column itself. */
@@ -136,7 +156,10 @@ const readOf = (column: AnyColumn, given: Option.Option<Schema.Top>): TermRead =
     if (fit._tag === 'Misfit') return TermRead.Refused({ why: fit.why, fix: fit.fix })
   }
   return Option.match(as, {
-    onNone: () => TermRead.Column(),
+    onNone: () =>
+      holdsJson(column)
+        ? TermRead.Sent({ of: read => sql`${nullAsSent(column, read)}` })
+        : TermRead.Column(),
     onSome: ({ before, after }) =>
       TermRead.Sent({
         of: read => sql`${sql.raw(before)}${read}${sql.raw(after)}`,
@@ -205,6 +228,7 @@ export const taken = (column: AnyColumn, value: unknown): unknown =>
  */
 export const storing = (column: AnyColumn, given: Option.Option<Schema.Top>, text: SQL): SQL => {
   if (readsNumber(column, given) || !TermRead.$is('Sent')(termRead(column, given))) return text
+  if (holdsJson(column)) return text
   if (isPostgresColumn(column)) return sql`cast(${text} as ${sql.raw(column.getSQLType())})`
   if (!givesDate(column)) return text
   const seconds = sql`cast(strftime('%s', ${text}) as integer)`

@@ -43,7 +43,7 @@ import {
 } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
 import { pointsAt } from './pointsAt.js'
-import { bareTest, TermRead, comparesItself } from './termRead.js'
+import { bareTest, nullAsSent, TermRead, comparesItself } from './termRead.js'
 import {
   QueryCompileError,
   atRow,
@@ -345,10 +345,10 @@ const bareSql = (
     throw new QueryCompileError(`${frame.subject} asks a column of what is none`)
   const key = piece.segments[0]!
   const read = readAs(target, key, frame.query)
-  if (asks === 'isNull') return sql`(${read} is null)`
+  const column = columnFor(target, key, frame.query)
+  if (asks === 'isNull') return sql`(${nullAsSent(column, read)} is null)`
   const [value] = second!
   const asked = value !== undefined && SqlPiece.$is('Value')(value) ? value.value : null
-  const column = columnFor(target, key, frame.query)
   return Option.getOrElse(
     read === column && !frame.inline ? bareTest(column, '=', asked) : Option.none<SQL>(),
     () => render(comparison!, frame, each),

@@ -130,10 +130,10 @@ const isElementField = (node: Node.Node): boolean =>
 /**
  * A test of a field against text, asked of its column where that gives the answer
  * the text sent of it gives, so that an index serves; and whether it is null,
- * which no reading changes. `reads` are the judged row's fields read as another
- * value than their column's. Of a related row's field the column is known only
- * where its table is, so each is asked, and `render` compares the text where
- * the column would answer otherwise.
+ * which only a JSON column's reading changes (`nullAsSent`). `reads` are the
+ * judged row's fields read as another value than their column's. Of a related
+ * row's field the column is known only where its table is, so each is asked, and
+ * `render` compares the text where the column would answer otherwise.
  */
 export const bared =
   (reads: (key: string) => boolean) =>
