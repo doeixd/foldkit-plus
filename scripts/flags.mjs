@@ -70,3 +70,8 @@ export const takeArguments = (script, read) => {
 
 /** What this process was started with, for `node` to start the same again. */
 export const ownCommandLine = () => [...process.execArgv, ...process.argv.slice(1)]
+
+/** Gives this process the command line of `node <file>`, for a file run inside it. */
+export const becomeRunOf = file => {
+  process.argv = [process.argv[0], file]
+}

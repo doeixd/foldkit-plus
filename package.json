@@ -22,6 +22,7 @@
     "test": "vitest run",
     "e2e": "vitest run --config vitest.e2e.config.ts",
     "bench": "vitest bench --run",
+    "example": "node scripts/example.mjs",
     "mutate": "tsx scripts/mutate.mjs",
     "mutate:check": "tsx scripts/mutate.mjs --check",
     "bench:storage": "tsx packages/durable/bench/storage.ts",
