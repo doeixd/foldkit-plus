@@ -14,6 +14,7 @@ import {
   type ReplicaError,
 } from '../src/index.js'
 import { memoryStorage } from './memoryStorage.js'
+import { within } from './within.js'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
 const ModelSchema = Schema.Struct({
@@ -94,7 +95,7 @@ describe('Sync.mount closure check', () => {
   const pending = () => Effect.runSync(replica.pending).length
   const send = async (app: Mounted<Model, Message, Shared>, message: Message) => {
     app.dispatch(message)
-    await app.settled()
+    await within(app.settled())
   }
 
   beforeEach(() => {
