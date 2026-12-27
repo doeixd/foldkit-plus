@@ -254,7 +254,8 @@ const momentsOf = (column: AnyColumn, value: string): Option.Option<Held> => {
   return Option.some({ from: moment(at), next: Option.some(moment(at + 1)) })
 }
 
-const canonicalUuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/
+/** A uuid as Postgres writes one. */
+export const canonicalUuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/
 
 /**
  * The values of `column` that are sent as `value`, where they are known: text

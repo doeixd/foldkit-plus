@@ -134,6 +134,7 @@ import {
   type OrderTerm,
 } from './cursor.js'
 import { canHoldId, isComparedAsRead, stillStores, storedText } from './keyForm.js'
+import { exactId, isRow, letters, pointsAny, pointsAt } from './pointsAt.js'
 import {
   DrizzleDatabase,
   drizzleWrites,
@@ -279,7 +280,7 @@ const childSide = (
         parent: relation.localColumn,
         child,
         held: relation.foreignColumn,
-        join: { table: relation.entity.table, on: eq(relation.foreignColumn, child) },
+        join: { table: relation.entity.table, on: pointsAt(relation.foreignColumn, child) },
         parentKey: idColumn(binding),
       }
 }
@@ -459,12 +460,12 @@ export const reader =
 
 const selectRows = (
   database: DrizzleDatabaseService,
-  table: Table,
+  table: Table | SQL,
   columns: Record<string, AnyColumn | SQL>,
   options: {
     readonly where?: SQL | undefined
     readonly innerJoin?: { readonly table: Table; readonly on: SQL } | undefined
-    readonly groupBy?: readonly AnyColumn[] | undefined
+    readonly groupBy?: readonly (AnyColumn | SQL)[] | undefined
     readonly orderBy?: readonly SQL[] | undefined
     readonly limit?: number | undefined
   } = {},
@@ -805,10 +806,11 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           // One statement for every parent, keeping the first `keep` children of
           // each in `order`: the statement count does not grow with the parents,
           // nor its rows with their children. Each parent's children are asked
-          // with their own `limit`, through a correlated `in` (SQLite has no
-          // lateral join, and Postgres bounds this form too) rather than all ranked and the rest
-          // dropped, so with an index on the parent column and `order` the
-          // database stops after `keep` of them however many the parent holds.
+          // with their own `limit`, rather than all ranked and the rest dropped, so
+          // with an index on the parent column and `order` the database stops after
+          // `keep` of them however many the parent holds. Postgres reads them by a
+          // lateral join, which leaves it no order of joins to choose; SQLite has
+          // none, and finds each row again through a correlated `in`.
           const firstOf = (
             parents: ReadonlyArray<unknown>,
             filters: ReadonlyArray<SQL | undefined>,
@@ -819,16 +821,32 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.join === undefined
                 ? sql`${side.table}`
                 : sql`${side.table} inner join ${side.join.table} on ${side.join.on}`
-            const each = sql`(select ${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`
-            const own = withFilters(sql`${side.parent} = foldkit_parents.p`, ...filters)
-            const first = sql`select ${targetId} from ${joined} where ${own} order by ${sql.join([...order], sql`, `)} limit ${keep}`
-            const kept = sql`(select foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${side.parent} = foldkit_parents.p and ${targetId} in (${first}))`
+            const isPostgres = isPostgresColumn(side.parent)
+            const once = isPostgres ? sql`distinct on (${letters(side.parentKey)}) ` : sql``
+            const each = sql`(select ${once}${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`
+            const own = withFilters(pointsAt(side.parent, sql`foldkit_parents.p`), ...filters)
+            const ordered = sql`order by ${sql.join([...order], sql`, `)}`
+            const first = (read: SQL) =>
+              sql`select ${read} from ${joined} where ${own} ${ordered} limit ${keep}`
+            if (isPostgres) {
+              const rows = sql.identifier('foldkit_first')
+              return selectRows(
+                database,
+                sql`${each}, lateral (${first(sql`${targetId}, ${side.parent}, row_number() over (${ordered})`)}) as ${rows}(child, parent, place)`,
+                {
+                  child: sql`${rows}.child`.mapWith(targetId),
+                  parent: sql`${rows}.parent`.mapWith(side.parent),
+                },
+                { orderBy: [sql`${rows}.place`] },
+              )
+            }
+            const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and ${targetId} in (${first(sql`${targetId}`)}))`
             return selectRows(
               database,
               side.table,
               { child: targetId, parent: side.parent },
               {
-                where: sql`(${side.parent}, ${targetId}) in ${kept}`,
+                where: sql`(${side.parent}, ${letters(side.parent)}, ${targetId}) in ${kept}`,
                 innerJoin: side.join,
                 orderBy: order,
               },
@@ -857,7 +875,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               // as an unknown one does, so a cursor tells neither that it exists nor where it
               // sorts, nor what else points at it. A policy may read a through table.
               const cursorRows = yield* selectRows(database, side.table, cursorSelection(order), {
-                where: and(eq(targetId, at.value), among(side.parent, parentKeys), ...shown),
+                where: and(isRow(targetId, at.value), pointsAny(side.parent, parentKeys), ...shown),
                 innerJoin: side.join,
                 limit: 1,
               })
@@ -980,15 +998,15 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               const witnessRows = yield* selectRows(
                 database,
                 side.table,
-                { witness, parent: side.parent },
+                { witness, parent: letters(side.parent) },
                 {
                   where: withFilters(
                     among(side.parent, parentKeys),
-                    eq(viewing.column, reader.value),
+                    pointsAt(viewing.column, reader.value),
                     countPolicy,
                   ),
                   innerJoin: side.join,
-                  groupBy: [side.parent],
+                  groupBy: [letters(side.parent)],
                 },
               )
               for (const witnessRow of witnessRows)
@@ -1006,11 +1024,11 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             const countRows = yield* selectRows(
               database,
               side.table,
-              { count, parent: side.parent },
+              { count, parent: letters(side.parent) },
               {
                 where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),
                 innerJoin: side.join,
-                groupBy: [side.parent],
+                groupBy: [letters(side.parent)],
               },
             )
             for (const countRow of countRows) {
@@ -1229,8 +1247,7 @@ export const query = <P = unknown, Input = unknown>(
           const keysAt = (cursorId: string) =>
             Effect.map(
               selectRows(database, binding.table, cursorSelection(orderBy), {
-                where:
-                  baseWhere === undefined ? eq(id, cursorId) : and(baseWhere, eq(id, cursorId)),
+                where: and(baseWhere, isRow(id, cursorId)),
                 limit: 1,
               }),
               rows => Option.map(Option.fromUndefinedOr(rows[0]), row => keysOf(orderBy, row)),
@@ -1754,7 +1771,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     const rows = await (tx as ParentLockTransaction)
       .select(cols)
       .from(binding.table as unknown as PgTable)
-      .where(eq(idColumn(binding), id))
+      .where(isRow(idColumn(binding), id))
     const row = rows[0]
     if (row === undefined) return []
     const ids: Array<string> = []
@@ -2024,15 +2041,6 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   const setIn = ({ values, links }: Pick<Bound, 'values' | 'links'>) =>
     throughout({ ...values, ...linkIds(links) })
   /**
-   * Whether `column` holds `id` as given, and not as another spelling of the number it is read as:
-   * through a double for a column read as a number, whole for a bigint column read as a bigint or text.
-   */
-  const exactId = (column: AnyColumn, id: string): boolean => {
-    const [kind = '', size = ''] = String(column.dataType).split(' ')
-    if (kind === 'number') return Number.isFinite(Number(id)) && String(Number(id)) === id
-    return !size.startsWith('int') || /^(?:0|-?[1-9]\d*)$/.test(id)
-  }
-  /**
    * Refused when what the write sets is not what its column would store, so every rule after it
    * judges the stored value: a link's text id a number column reads as another number (`1e3`, or
    * past the safe range), or two members of one column given two values.
@@ -2054,7 +2062,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         !exactId(column, String(ids[name])),
     )
     if (inexact !== undefined)
-      return refused(inexact.name, 'names an id its number column would not hold as given')
+      return refused(inexact.name, 'names an id its column would not hold as given')
     const asked = { ...values, ...ids }
     const torn = Object.entries(asked).find(([name, value]) =>
       storedNames
@@ -2088,7 +2096,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   const pointedAt = (id: string) =>
     (binding.restricts ?? []).map(edge => ({
       edge,
-      exists: sql`exists (select 1 from ${edge.owner.table} where ${edge.column} = ${id})`,
+      exists: sql`exists (select 1 from ${edge.owner.table} where ${pointsAt(edge.column, id)})`,
     }))
 
   /**
@@ -2104,7 +2112,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       if (relation?.kind !== 'one' || link === undefined || Option.isNone(link)) return []
       const target = relation.entity
       if (link.value.id === id && idColumn(target) === idColumn(binding)) return []
-      const at = eq(idColumn(target), link.value.id)
+      const at = isRow(idColumn(target), link.value.id)
       const column = relation.field
       return [
         {
@@ -2273,7 +2281,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     return sql.join(
       [
         sql`(${sql.join(
-          edges.map(edge => sql`${edge.column} = ${id}`),
+          edges.map(edge => pointsAt(edge.column, id)),
           sql` or `,
         )})`,
         ...(owner === binding ? [ne(own, id)] : []),
@@ -2380,7 +2388,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         ),
         db
           .delete(binding.table)
-          .where(eq(idColumn(binding), id))
+          .where(isRow(idColumn(binding), id))
           .returning({ id: idColumn(binding) }),
       ]
       const failed = 'Database write failed'
@@ -2416,7 +2424,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ...steps.map(
             step => [step.binding, sql`${idColumn(step.binding)} in (${removedBy(step)})`] as const,
           ),
-          [binding, eq(idColumn(binding), id)] as const,
+          [binding, isRow(idColumn(binding), id)] as const,
         ]
         const asked = (statement: unknown) => ({ statement, answers: false })
         const counted = ({ edge }: (typeof clearing)[number], ids: ReadonlyArray<unknown>) =>
@@ -2560,7 +2568,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                     if (!is(binding.table, SQLiteTable)) {
                       const rootLocked = lockedCount(
                         await tx.execute(
-                          sql`select 1 from ${binding.table} where ${eq(idColumn(binding), id)} for update`,
+                          sql`select 1 from ${binding.table} where ${isRow(idColumn(binding), id)} for update`,
                         ),
                       )
                       if (rootLocked === 0) throw rolledBack
@@ -2585,7 +2593,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       }
                       for (const edges of Object.values(Arr.groupBy(clears, edge => edge.entity))) {
                         const owner = edges[0].owner
-                        const pointing = or(...edges.map(edge => sql`${edge.column} = ${id}`))
+                        const pointing = or(...edges.map(edge => pointsAt(edge.column, id)))
                         await tx.execute(
                           sql`select 1 from ${owner.table} where ${pointing} order by ${idColumn(owner)} for update`,
                         )
@@ -2810,7 +2818,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             stored.map(([key, column]) => [`${STORED_ALIAS}${key}`, storedText(column)]),
           ),
         },
-        { where: eq(idColumn(binding), id) },
+        { where: isRow(idColumn(binding), id) },
       )
       const read = answeredOf(rows, answered)
       if (Option.isNone(read)) return { holds: [...holds, sql`false`], pins, read }
@@ -2845,14 +2853,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ),
           )
       if (Option.isNone(expect)) {
-        return and(eq(idColumn(binding), id), ...holding)
+        return and(isRow(idColumn(binding), id), ...holding)
       }
       const { field, revision } = expect.value
       const column = binding.columns[field]
       if (column === undefined || keyOf(field) === undefined) {
         return yield* missing(`column for its revision "${field}"`)
       }
-      const at = eq(idColumn(binding), id)
+      const at = isRow(idColumn(binding), id)
       if (!isComparedAsRead(column)) return and(at, isSentAs(binding, field, revision), ...holding)
       // Judged as it is read, and written only while the row stores what was judged.
       const answered = returning(binding, [field])
@@ -2913,7 +2921,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         yield* DrizzleDatabase,
         binding.table,
         { id: idColumn(binding) },
-        { where: and(eq(idColumn(binding), id), ...required) },
+        { where: and(isRow(idColumn(binding), id), ...required) },
       )
       if (holding.length > 0) return
       return yield* Effect.fail(RemoteServer.forbid(Option.getOrUndefined(requires.reason)))
@@ -2967,7 +2975,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     const cleared = new Set(others.map(({ column }) => column))
     const read = Object.values<AnyColumn>(getTableColumns(owner.table)).map(
       column =>
-        sql`${cleared.has(column) ? sql`case when ${column} = ${id} then null else ${column} end` : column} as ${sql.identifier(column.name)}`,
+        sql`${cleared.has(column) ? sql`case when ${pointsAt(column, id)} then null else ${column} end` : column} as ${sql.identifier(column.name)}`,
     )
     return {
       left: sql`(select ${sql.join(read, sql`, `)} from ${owner.table} where ${clearedBy([edge], id)}) as ${sql.identifier(name)}`,
@@ -3081,7 +3089,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           const next: Record<string, SQL> = Object.create(null)
           for (const edge of edges)
             next[edge.relation] =
-              sql`(case when ${edge.column} = ${id} then null else ${edge.column} end)`
+              sql`(case when ${pointsAt(edge.column, id)} then null else ${edge.column} end)`
           const target = {
             table: owner.table,
             columns: owner.columns,
@@ -3195,7 +3203,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     database
       .select({ id: idColumn(binding) })
       .from(binding.table)
-      .where(and(eq(idColumn(binding), id), holds))
+      .where(and(isRow(idColumn(binding), id), holds))
 
   /**
    * The same in a D1 batch, right behind the update: fails the batch, which undoes it, where
@@ -3205,7 +3213,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     database
       .select({
         holds: sql`case when changes() = 0 or exists (select 1 from ${binding.table} where ${and(
-          eq(idColumn(binding), id),
+          isRow(idColumn(binding), id),
           holds,
         )}) then 1 else ${undoneAfter} end`.as('holds'),
       })
@@ -3371,7 +3379,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         )}) select ${scope}, ${operation}, ${target}, json_object(${sql.join(
           Object.entries(answered.columns).map(([field, column]) => sql`${field}, ${column}`),
           sql`, `,
-        )}), ${now}, ${digest} from ${binding.table} where ${eq(idColumn(binding), leftAt)} and changes() > 0`
+        )}), ${now}, ${digest} from ${binding.table} where ${isRow(idColumn(binding), leftAt)} and changes() > 0`
         const written = yield* Effect.result(
           Effect.tryPromise({
             try: () =>
@@ -3493,7 +3501,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const database = yield* DrizzleDatabase
       const now = answeredOf(
         yield* selectRows(database, binding.table, answered.columns, {
-          where: eq(idColumn(binding), id),
+          where: isRow(idColumn(binding), id),
         }),
         answered,
       )
@@ -3825,7 +3833,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           yield* DrizzleDatabase,
           binding.table,
           explained.columns,
-          { where: eq(idColumn(binding), id) },
+          { where: isRow(idColumn(binding), id) },
         )
         const whole = answeredOf(current, explained)
         if (Option.isNone(whole)) return whole
@@ -4020,7 +4028,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             yield* DrizzleDatabase,
             binding.table,
             { id: idColumn(binding) },
-            { where: eq(idColumn(binding), id), limit: 1 },
+            { where: isRow(idColumn(binding), id), limit: 1 },
           )
           if (taken.length === 0) {
             yield* refuseGone(id, targets)
@@ -4106,7 +4114,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               },
             }),
           },
-          { where: eq(idColumn(binding), id) },
+          { where: isRow(idColumn(binding), id) },
         )
         const row = still[0]
         if (row === undefined) return DeleteOutcome.Absent()
@@ -4129,7 +4137,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             yield* DrizzleDatabase,
             binding.table,
             { id: idColumn(binding) },
-            { where: and(eq(idColumn(binding), id), exists) },
+            { where: and(isRow(idColumn(binding), id), exists) },
           )
           if (found.length > 0)
             return DeleteOutcome.Referenced({ entity: edge.entity, relation: edge.relation })
@@ -4152,7 +4160,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         )
         const judged = answeredOf(
           yield* selectRows(yield* DrizzleDatabase, binding.table, reads.columns, {
-            where: eq(idColumn(binding), id),
+            where: isRow(idColumn(binding), id),
           }),
           reads,
         )
@@ -4168,7 +4176,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       Effect.gen(function* () {
         const answered = returning(binding, relations)
         const rows = yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, {
-          where: eq(idColumn(binding), id),
+          where: isRow(idColumn(binding), id),
         })
         return answeredOf(rows, answered)
       }),
@@ -4249,7 +4257,7 @@ export const applyEdits = <P = unknown, B extends AnyEntityBinding = AnyEntityBi
           writes
             .update(binding.table)
             .set({ [key]: value, [revisionKey]: at })
-            .where(and(eq(idColumn(binding), change.id), lte(revision, at)))
+            .where(and(isRow(idColumn(binding), change.id), lte(revision, at)))
             .returning({ id: idColumn(binding) }),
         'Database write failed',
       )

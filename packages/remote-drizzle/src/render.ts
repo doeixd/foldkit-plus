@@ -42,6 +42,7 @@ import {
   ITSELF,
 } from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
+import { pointsAt } from './pointsAt.js'
 import { bareTest, TermRead, comparesItself } from './termRead.js'
 import {
   QueryCompileError,
@@ -416,7 +417,7 @@ const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Fra
           {
             dialect: dialectOf(target),
             from: rows,
-            matches: sql`${linkOf(pointing, relation, query)} = ${columnFor(anchor, 'id', query)}`,
+            matches: pointsAt(linkOf(pointing, relation, query), columnFor(anchor, 'id', query)),
             where: body(piece.where),
             value: body(piece.value),
           },

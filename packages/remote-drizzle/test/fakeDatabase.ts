@@ -1,12 +1,21 @@
+import { is, SQL, type Table } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { DrizzleDatabaseService, DrizzleStatement } from '../src/index.js'
 
 export interface FakeCall {
   selection: Record<string, unknown>
+  from: Table | SQL | undefined
   where: unknown
   innerJoin: unknown
   orderBy: ReadonlyArray<unknown> | undefined
   groupBy: ReadonlyArray<unknown> | undefined
   limit: number | undefined
+}
+
+/** What a Postgres read of a relation's children, written as one `from`, says and is given. */
+export const childRead = ({ from }: FakeCall) => {
+  if (!is(from, SQL)) throw new Error('the call reads a table')
+  return new PgDialect().sqlToQuery(from)
 }
 
 /**
@@ -23,6 +32,7 @@ export const makeDatabase = (rowsAt: (index: number) => ReadonlyArray<Record<str
       index += 1
       const call: FakeCall = {
         selection,
+        from: undefined,
         where: undefined,
         innerJoin: undefined,
         orderBy: undefined,
@@ -56,7 +66,12 @@ export const makeDatabase = (rowsAt: (index: number) => ReadonlyArray<Record<str
         },
         then: promise.then.bind(promise),
       } as unknown as DrizzleStatement
-      return { from: () => statement }
+      return {
+        from: table => {
+          call.from = table
+          return statement
+        },
+      }
     },
   }
   return { database, calls }

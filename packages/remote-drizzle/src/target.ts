@@ -3,11 +3,12 @@
  * between tables: a column per field, the rows a relation reaches, and what
  * its reader may see of them.
  */
-import { aliasedTableColumn, eq, sql, type AnyColumn, type SQL, type Table } from 'drizzle-orm'
+import { aliasedTableColumn, sql, type AnyColumn, type SQL, type Table } from 'drizzle-orm'
 import { Option, Record as Records, type Schema } from 'effect'
 import type { EntityIdentity, ExprContext, OneRelation } from 'foldkit-entity'
 import type { RelationBinding } from './binding.js'
 import { isPostgresTable } from './dialect.js'
+import { pointsAt } from './pointsAt.js'
 import { kernelOperators, type BindingOperators } from './operators.js'
 import { readsNumber, TermRead, termRead } from './termRead.js'
 
@@ -232,7 +233,7 @@ export const readAs = (target: CompileTarget, key: string, query: string): AnyCo
     onNone: () => column,
     onSome: rule => {
       const { at, rows } = opened(target, to, Option.some(rule))
-      return sql`(case when exists (select 1 from ${rows} where ${columnFor(at, 'id', query)} = ${column}) then ${column} end)`
+      return sql`(case when exists (select 1 from ${rows} where ${pointsAt(columnFor(at, 'id', query), column)}) then ${column} end)`
     },
   })
 }
@@ -296,7 +297,7 @@ export const atRow = (
   const owner = first.target().identity
   const next = reachedTable(from, owner, query)
   const { at, rows } = opened(from, next, visibleIn(from, owner, query))
-  return sql`(select ${atRow(at, rest, read, query)} from ${rows} where ${eq(columnFor(at, 'id', query), link)})`
+  return sql`(select ${atRow(at, rest, read, query)} from ${rows} where ${pointsAt(columnFor(at, 'id', query), link)})`
 }
 
 /**
@@ -316,5 +317,5 @@ export const viewerAt = (
   const start = reachedTable(target, owner, query)
   const { at, rows } = opened(target, start, visibleIn(target, owner, query))
   const inside = atRow(at, via, read, query)
-  return sql`(select ${inside} from ${rows} where ${eq(columnFor(at, 'id', query), id)})`
+  return sql`(select ${inside} from ${rows} where ${pointsAt(columnFor(at, 'id', query), id)})`
 }

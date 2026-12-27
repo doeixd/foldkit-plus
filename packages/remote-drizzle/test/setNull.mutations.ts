@@ -134,7 +134,7 @@ export default [
   edit(
     'an invariant reads a cleared link as it was',
     index,
-    '(case when ${edge.column} = ${id} then null else ${edge.column} end)',
+    '(case when ${pointsAt(edge.column, id)} then null else ${edge.column} end)',
     '${edge.column}',
   ),
   edit(

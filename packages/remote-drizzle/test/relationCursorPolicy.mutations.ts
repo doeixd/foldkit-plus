@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'among(side.parent, parentKeys), ...shown)',
-        replace: 'among(side.parent, parentKeys), relation.where, targetVisible)',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys), relation.where, targetVisible)',
       },
     ],
     tests,
@@ -22,7 +22,7 @@ export default [
     edits: [
       {
         file: source,
-        find: 'among(side.parent, parentKeys), ...shown)',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
         replace: '...shown)',
       },
     ],
@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'among(side.parent, parentKeys), ...shown)',
-        replace: 'among(side.parent, parentKeys), policyWhere)',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys), policyWhere)',
       },
     ],
     tests,

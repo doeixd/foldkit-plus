@@ -147,7 +147,7 @@ export default [
   edit(
     'a link is judged cleared where it points at another row',
     drizzle,
-    'sql`case when ${column} = ${id} then null else ${column} end`',
+    'sql`case when ${pointsAt(column, id)} then null else ${column} end`',
     'sql`null`',
     cleared,
   ),

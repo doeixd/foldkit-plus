@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: 'among(side.parent, parentKeys), ...shown)',
-        replace: 'among(side.parent, parentKeys))',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys))',
       },
     ],
     tests,

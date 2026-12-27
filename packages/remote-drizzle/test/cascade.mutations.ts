@@ -35,7 +35,7 @@ export default [
   edit(
     "a row of the root's own cascade takes nothing with it",
     '../src/cascade.ts',
-    '...(upstream === undefined ? [] : [sql`${column} in (${removed(upstream, id)})`]),',
+    '...(upstream === undefined ? [] : [pointsAmong(column, removed(upstream, id))]),',
     '',
   ),
   edit(
@@ -151,7 +151,7 @@ export default [
   edit(
     "a reply to the row named is not judged, only a reply's reply",
     '../src/cascade.ts',
-    '...(step.binding === root ? [sql`${column} = ${id}`] : []),',
+    '...(step.binding === root ? [pointsAt(column, id)] : []),',
     '',
   ),
   edit(

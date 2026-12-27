@@ -12,6 +12,7 @@
 import { getTableName, ne, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Option } from 'effect'
 import type { AnyEntityBinding } from './binding.js'
+import { pointsAmong, pointsAt } from './pointsAt.js'
 
 /**
  * One relation a step's rows are reached through, and whether a row reached
@@ -104,11 +105,11 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
       // A row of the root is the one deleted, or one its own cascade removes (a reply's).
       if (parent === root)
         return [
-          sql`${column} = ${id}`,
-          ...(upstream === undefined ? [] : [sql`${column} in (${removed(upstream, id)})`]),
+          pointsAt(column, id),
+          ...(upstream === undefined ? [] : [pointsAmong(column, removed(upstream, id))]),
         ]
       return [
-        sql`${column} in (${removed(upstream ?? fail(`${parent.name} has no cascade step`), id)})`,
+        pointsAmong(column, removed(upstream ?? fail(`${parent.name} has no cascade step`), id)),
       ]
     })
   const removed = (step: CascadeStep, id: string): SQL => {
@@ -116,17 +117,17 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
     const own = idOf(step.binding)
     const seeds = pointing(step.from, id)
     // The root's rows pointing at it from itself are its first, read from the id deleted.
-    if (step.binding === root) seeds.push(...step.self.map(({ column }) => sql`${column} = ${id}`))
-    const base = sql`select ${own} from ${table} where ${sql.join(seeds, sql` or `)}`
+    if (step.binding === root) seeds.push(...step.self.map(({ column }) => pointsAt(column, id)))
+    const base = sql`select ${own} as id from ${table} where ${sql.join(seeds, sql` or `)}`
     if (step.self.length === 0) return base
     const found = sql.identifier(`cascade_${getTableName(table)}`)
     const joined = sql.join(
-      step.self.map(({ column }) => sql`${column} = ${found}.${sql.identifier('id')}`),
+      step.self.map(({ column }) => pointsAt(column, sql`${found}.${sql.identifier('id')}`)),
       sql` or `,
     )
     const reached = sql`with recursive ${found}(${sql.identifier('id')}) as (${base} union select ${own} from ${table} join ${found} on ${joined}) select ${sql.identifier('id')} from ${found}`
     return step.binding === root
-      ? sql`select ${own} from ${table} where ${own} in (${reached}) and ${ne(own, id)}`
+      ? sql`select ${own} as id from ${table} where ${own} in (${reached}) and ${ne(own, id)}`
       : reached
   }
   const judged = (step: CascadeStep, id: string): Option.Option<SQL> => {
@@ -139,8 +140,8 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
       ...step.self
         .filter(edge => edge.judged)
         .flatMap(({ column }) => [
-          ...(step.binding === root ? [sql`${column} = ${id}`] : []),
-          sql`${column} in (${removed(step, id)})`,
+          ...(step.binding === root ? [pointsAt(column, id)] : []),
+          pointsAmong(column, removed(step, id)),
         ]),
     ]
     if (seeds.length === 0) return Option.none()

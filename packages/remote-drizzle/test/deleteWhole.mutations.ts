@@ -31,7 +31,7 @@ export default [
   edit(
     'the row named is judged again once its links are cleared',
     server,
-    '.where(eq(idColumn(binding), id))\n          .returning({ id: idColumn(binding) }),\n      ]',
+    '.where(isRow(idColumn(binding), id))\n          .returning({ id: idColumn(binding) }),\n      ]',
     '.where(rootWhere)\n          .returning({ id: idColumn(binding) }),\n      ]',
   ),
   edit('a D1 batch that missed runs on', server, '${isD1(database) ? fails : sql`0`}', '${sql`0`}'),

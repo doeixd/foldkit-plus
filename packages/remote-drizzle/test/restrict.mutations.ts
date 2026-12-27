@@ -30,8 +30,8 @@ export default [
   edit(
     'a pointed-at miss reads as moved',
     index,
-    '{ where: and(eq(idColumn(binding), id), exists) },\n          )\n          if (found.length > 0)',
-    '{ where: and(eq(idColumn(binding), id), exists) },\n          )\n          if (false)',
+    '{ where: and(isRow(idColumn(binding), id), exists) },\n          )\n          if (found.length > 0)',
+    '{ where: and(isRow(idColumn(binding), id), exists) },\n          )\n          if (false)',
   ),
   edit(
     'a restricted miss reads as gone',

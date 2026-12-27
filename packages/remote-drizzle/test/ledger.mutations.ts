@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'from ${binding.table} where ${eq(idColumn(binding), leftAt)} and changes() > 0',
-        replace: 'from ${binding.table} where ${eq(idColumn(binding), id)} and changes() > 0',
+        find: 'from ${binding.table} where ${isRow(idColumn(binding), leftAt)} and changes() > 0',
+        replace: 'from ${binding.table} where ${isRow(idColumn(binding), id)} and changes() > 0',
       },
     ],
     tests: ['packages/remote-drizzle/test/d1.test.ts'],
@@ -186,7 +186,7 @@ export default [
         file: drizzle,
         find: 'onNone: () => Effect.fail(RemoteServer.taken(`${binding.name} ${id} is already taken`)),',
         replace:
-          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: eq(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(of, there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
+          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: isRow(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(of, there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
       },
     ],
     tests: [

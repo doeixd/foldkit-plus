@@ -17,7 +17,7 @@ import {
   type DrizzleDatabaseService,
   type DrizzleStatement,
 } from '../src/index.js'
-import { fakeDatabase, fakeDatabaseQueue } from './fakeDatabase.js'
+import { childRead, fakeDatabase, fakeDatabaseQueue } from './fakeDatabase.js'
 
 postgres()
 
@@ -279,8 +279,7 @@ describe('RemoteDrizzle execution', () => {
     expect(calls).toHaveLength(2)
     expect(Object.keys(calls[1]!.selection)).toEqual(['child', 'parent'])
 
-    const dialect = new PgDialect()
-    expect(dialect.sqlToQuery(calls[1]!.orderBy![0] as SQL).sql).toContain('"comments"."body" desc')
+    expect(childRead(calls[1]!).sql).toContain('"comments"."body" desc')
   })
 
   it('emits an empty array when a many relation has no children', async () => {
@@ -433,8 +432,7 @@ describe('RemoteDrizzle execution', () => {
     expect(calls).toHaveLength(3)
     expect(Object.keys(calls[1]!.selection)).toEqual(['key0', 'key1'])
 
-    const dialect = new PgDialect()
-    expect(dialect.sqlToQuery(calls[2]!.where as SQL).sql).toContain('"comments"."body" <')
+    expect(childRead(calls[2]!).sql).toContain('"comments"."body" <')
   })
 
   it('rejects a relation cursor across multiple parents', async () => {
@@ -514,7 +512,7 @@ describe('RemoteDrizzle execution', () => {
     })
     expect(calls).toHaveLength(2)
     expect(Object.keys(calls[1]!.selection)).toEqual(['child', 'parent'])
-    expect(calls[1]!.innerJoin).toBeDefined()
+    expect(childRead(calls[1]!).sql).toContain('inner join "tags"')
   })
 
   it('normalizes mutation returning rows into patches with ref keys', () => {
@@ -567,8 +565,7 @@ describe('RemoteDrizzle execution', () => {
         .pipe(Effect.provideService(DrizzleDatabase, database)),
     )
 
-    const dialect = new PgDialect()
-    expect(dialect.sqlToQuery(calls[1]!.where as SQL).sql).toContain('"comments"."body" =')
+    expect(childRead(calls[1]!).sql).toContain('"comments"."body" =')
   })
 
   it('applies a principal-scoped relation filter', async () => {
@@ -586,10 +583,9 @@ describe('RemoteDrizzle execution', () => {
         .pipe(Effect.provideService(DrizzleDatabase, database)),
     )
 
-    const dialect = new PgDialect()
-    const where = dialect.sqlToQuery(calls[1]!.where as SQL)
-    expect(where.sql).toContain('"comments"."body" =')
-    expect(where.params).toContain('ada')
+    const children = childRead(calls[1]!)
+    expect(children.sql).toContain('"comments"."body" =')
+    expect(children.params).toContain('ada')
   })
 
   it('attaches a computed count over a collection relation', async () => {

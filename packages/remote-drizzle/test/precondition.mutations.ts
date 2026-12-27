@@ -20,8 +20,8 @@ export default [
   edit(
     'an update without expect leaves the precondition out of its WHERE',
     drizzle,
-    'return and(eq(idColumn(binding), id), ...holding)',
-    'return eq(idColumn(binding), id)',
+    'return and(isRow(idColumn(binding), id), ...holding)',
+    'return isRow(idColumn(binding), id)',
   ),
   edit(
     'an update with expect leaves the precondition out of its WHERE',

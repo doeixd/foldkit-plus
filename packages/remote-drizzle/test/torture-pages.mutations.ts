@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'among(side.parent, parentKeys), ...shown)',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
         replace: '...shown)',
       },
     ],

@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'baseWhere === undefined ? eq(id, cursorId) : and(baseWhere, eq(id, cursorId))',
-        replace: 'eq(id, cursorId)',
+        find: 'and(baseWhere, isRow(id, cursorId))',
+        replace: 'isRow(id, cursorId)',
       },
     ],
     tests,
@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'among(side.parent, parentKeys), ...shown)',
-        replace: 'among(side.parent, parentKeys))',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys))',
       },
     ],
     tests,
