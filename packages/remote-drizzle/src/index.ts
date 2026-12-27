@@ -108,6 +108,7 @@ import {
   compileWhere,
   assignmentProblem,
   assignedSql,
+  expectRefused,
   isSentAs,
   isCopy,
   movedSql,
@@ -3477,6 +3478,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               `"${key}" may not be an integer, but the column for "${field.key}" holds integers; give the amount Schema.Int`,
             ]
           : [],
+      ),
+      ...Option.match(
+        Option.flatMap(Option.fromUndefinedOr(write.expect), ({ field }) =>
+          Option.flatMap(Option.fromUndefinedOr(binding.columns[field.key]), column =>
+            Option.map(expectRefused(column), why => `it expects "${field.key}", but ${why}`),
+          ),
+        ),
+        { onNone: () => [], onSome: refused => [refused] },
       ),
       // Its precondition compiles into the statement and explains a miss in memory.
       ...Option.match(write.when, {

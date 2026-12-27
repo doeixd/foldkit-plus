@@ -363,12 +363,52 @@ const checkTerm = (target: CompileTarget, key: string, what: string): void =>
     },
   })
 
+const jsonColumns = new Set(['PgJson', 'PgJsonb', 'SQLiteTextJson', 'SQLiteBlobJson'])
+
+/** A NUL as JSON text writes it. */
+const NUL = '\\u0000'
+
+/** Every value within a JSON text by its path, a whole number as itself however it is written. */
+const jsonParts = (json: SQL): SQL =>
+  sql`select fullkey, replace(type, 'real', 'integer'), atom from json_tree(${json})`
+
+/**
+ * That a JSON column holds `value`, whatever the order of its keys and the space between them:
+ * Postgres has no `=` for `json`, and SQLite's compares the text.
+ */
+const holdsJson = (column: AnyColumn, value: unknown): SQL => {
+  const sent = JSON.stringify(value)
+  if (isPostgresColumn(column)) {
+    const held = sql`coalesce(cast(${column} as text), 'null')`
+    // `jsonb` refuses a NUL, which `json` holds by its escape and no write sends: asked as text.
+    return sql`(case when position(${NUL} in ${held}) > 0 then ${held} = ${sent} else cast(${held} as jsonb) = cast(cast(${sent} as text) as jsonb) end)`
+  }
+  const held = jsonParts(sql`coalesce(cast(${column} as text), 'null')`)
+  const asked = jsonParts(sql`${sent}`)
+  return sql`(not exists (${held} except ${asked}) and not exists (${asked} except ${held}))`
+}
+
+/** Types whose `=` Postgres lacks, or asks of an area or a count of points and not of the value. */
+const comparesNoValue = /^(?:point|polygon|path|circle|box|xml)\b|^json\b/i
+
+/** Why `expect` cannot name `column`, or none. */
+export const expectRefused = (column: AnyColumn): Option.Option<string> =>
+  isPostgresColumn(column) &&
+  !jsonColumns.has(column.columnType) &&
+  comparesNoValue.test(column.getSQLType())
+    ? Option.some(
+        `its column is ${column.getSQLType()}, whose values Postgres has no equality for; expect a column that has one, such as a revision`,
+      )
+    : Option.none()
+
 /**
  * That `key` holds what is sent as `value`, a value a client gives back: every moment of a
- * timestamp sent as that millisecond, and text by code point, whatever the column's collation.
+ * timestamp sent as that millisecond, text by code point, whatever the column's collation, and
+ * JSON by what it says.
  */
 export const isSentAs = (target: CompileTarget, key: string, value: unknown): SQL => {
   const column = columnFor(target, key, 'a value expected')
+  if (jsonColumns.has(column.columnType)) return holdsJson(column, value)
   if (value === null) return sql`${column} is null`
   const read = termOf(target, key, column)
   return Option.getOrElse(bareTest(column, '=', value), () => {

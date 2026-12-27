@@ -147,6 +147,7 @@ const judged = (open: Open, cases: ReadonlyArray<Case>) => {
 
 const Text = Schema.String.check(stated)
 const Real = Schema.Finite.check(stated)
+const Said = Schema.Struct({ says: Schema.String }).check(stated)
 const Pair = Schema.Struct({ b: Schema.Finite, a: Schema.Finite }).check(stated)
 const at = '2023-11-14T22:13:20.123Z'
 const beside = '2023-11-14T22:13:20.124Z'
@@ -184,6 +185,45 @@ const onSqlite: ReadonlyArray<Case> = [
     table: liteTable(lite.text('v', { mode: 'json' }).notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    sent: { a: 2, b: 1 },
+    near: { a: 1, b: 2 },
+  },
+  {
+    column: 'no JSON',
+    type: 'text',
+    table: liteTable(lite.text('v', { mode: 'json' })),
+    held: Schema.NullOr(Pair),
+    stored: 'null',
+    sent: null,
+    near: { a: 1, b: 2 },
+  },
+  {
+    column: 'a JSON list beside a longer one',
+    type: 'text',
+    table: liteTable(lite.text('v', { mode: 'json' }).notNull()),
+    held: Schema.Array(Schema.Finite),
+    stored: "'[1, 2]'",
+    sent: [1, 2],
+    near: [1, 2, 3],
+  },
+  {
+    column: 'a JSON list beside a shorter one',
+    type: 'text',
+    table: liteTable(lite.text('v', { mode: 'json' }).notNull()),
+    held: Schema.Array(Schema.Finite),
+    stored: "'[1, 2]'",
+    sent: [1, 2],
+    near: [1],
+  },
+  {
+    column: 'JSON kept as bytes',
+    type: 'blob',
+    table: liteTable(lite.blob('v', { mode: 'json' }).notNull()),
+    held: Schema.Array(Schema.Finite),
+    // Six bytes, which SQLite would take for a list in its own binary JSON.
+    stored: "cast('[1, 2]' as blob)",
+    sent: [1, 2],
+    near: [2, 1],
   },
   {
     column: 'a real of seventeen digits',
@@ -322,6 +362,43 @@ const onPostgres: ReadonlyArray<Case> = [
     table: pgTable(pg.json('v').notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    sent: { a: 2, b: 1 },
+    near: { a: 1, b: 2 },
+  },
+  {
+    column: 'JSON holding a NUL, which is never sent',
+    type: 'json',
+    table: pgTable(pg.json('v').notNull()),
+    held: Said,
+    stored: `'{"says":"a\\u0000b"}'`,
+    near: { says: 'ab' },
+  },
+  {
+    column: 'JSON holding the letters of a NUL',
+    type: 'json',
+    table: pgTable(pg.json('v').notNull()),
+    held: Said,
+    stored: `'{"says":"a\\\\u0000b"}'`,
+    sent: { says: 'a\\u0000b' },
+    near: { says: 'a\\u0000c' },
+  },
+  {
+    column: 'no json',
+    type: 'json',
+    table: pgTable(pg.json('v')),
+    held: Schema.NullOr(Pair),
+    stored: 'null',
+    sent: null,
+    near: { a: 1, b: 2 },
+  },
+  {
+    column: 'a json null',
+    type: 'json',
+    table: pgTable(pg.json('v')),
+    held: Schema.NullOr(Pair),
+    stored: "'null'",
+    sent: null,
+    near: { a: 1, b: 2 },
   },
   {
     column: 'jsonb',
@@ -329,6 +406,8 @@ const onPostgres: ReadonlyArray<Case> = [
     table: pgTable(pg.jsonb('v').notNull()),
     held: Pair,
     stored: `'{"b": 1.0, "a": 2}'`,
+    sent: { a: 2, b: 1 },
+    near: { a: 1, b: 2 },
   },
   {
     column: 'nothing',
@@ -360,4 +439,18 @@ describe('Postgres', () => {
       rows: async () => (await client.query<Record<string, unknown>>('select * from t')).rows,
     }
   }, onPostgres)
+})
+
+describe('a write that expects a column Postgres cannot compare', () => {
+  it.each(['point', 'xml', 'json[]'])('is refused where it is registered: %s', type => {
+    const typed = pg.customType<{ data: string }>({ dataType: () => type })
+    const each: Case = {
+      column: type,
+      type,
+      table: pgTable(typed('v').notNull()),
+      held: Text,
+      stored: "'(1,2)'",
+    }
+    expect(() => server(each)).toThrow(`it expects "v", but its column is ${type}`)
+  })
 })
