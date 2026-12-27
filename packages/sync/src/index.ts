@@ -103,6 +103,7 @@ export {
   LawBrokenError,
   ReplayError,
   ReplicaClosedError,
+  ReplicaFullError,
   ServerKeyReusedError,
   ServerOnlyMessageError,
   StaleParkedRunError,

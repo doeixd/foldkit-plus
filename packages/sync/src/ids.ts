@@ -14,22 +14,22 @@ export const OpId = Schema.NonEmptyString.pipe(Schema.brand('@foldkit-sync/OpId'
 export type OpId = typeof OpId.Type
 
 /**
+ * A counter from `least` to the last whole number that is told from the next, the numbers
+ * `foldkit-durable` counts a document's commits by. Not imported from there: a page runs this
+ * file, and the journal is an optional peer. `isInt` takes the safe integers alone.
+ */
+export const counterFrom = (least: number) =>
+  Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(least))
+
+/**
  * A position in the committed document order. `0` is the start; a committed
  * operation's `serverSequence` and a replica's `cursor` are the same family.
  */
-export const Sequence = Schema.Number.check(
-  Schema.isInt(),
-  Schema.isGreaterThanOrEqualTo(0),
-  Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
-).pipe(Schema.brand('@foldkit-sync/Sequence'))
+export const Sequence = counterFrom(0).pipe(Schema.brand('@foldkit-sync/Sequence'))
 export type Sequence = typeof Sequence.Type
 
 /** A replica's own operation counter within a document; 1-based. */
-export const LocalSequence = Schema.Number.check(
-  Schema.isInt(),
-  Schema.isGreaterThanOrEqualTo(1),
-  Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
-).pipe(Schema.brand('@foldkit-sync/LocalSequence'))
+export const LocalSequence = counterFrom(1).pipe(Schema.brand('@foldkit-sync/LocalSequence'))
 export type LocalSequence = typeof LocalSequence.Type
 
 /**

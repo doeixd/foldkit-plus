@@ -409,6 +409,8 @@ export const journalExchange = <Message, Shared, Principal>(
               Effect.sync(() => invalid(operation.opId, 'Not a valid operation')),
             IdentityConflictError: () =>
               Effect.sync(() => invalid(operation.opId, 'Its id was already used for another')),
+            JournalFullError: () =>
+              Effect.sync(() => invalid(operation.opId, 'The document takes no more changes')),
           }),
         )
       }

@@ -23,6 +23,7 @@ import {
   LawBrokenError,
   ReplayError,
   ReplicaClosedError,
+  ReplicaFullError,
   ServerOnlyMessageError,
   UnreadableMessageError,
   UnsupportedMessageVersionError,
@@ -38,6 +39,7 @@ import {
   OpId,
   ReplicaId,
   Sequence,
+  counterFrom,
   freshId,
   localSequence,
   sequence,
@@ -48,6 +50,23 @@ import { jsonForm } from 'foldkit-surface/json-form'
 import { exchangeFailed, historyRebuilt, unknownRefusal } from './diagnostics.js'
 import { fitWords, SyncRefusal } from './refusal.js'
 import { assertStorable } from './redacted.js'
+
+/**
+ * The number after the one `state` holds, or its refusal where there is none: two of a replica's
+ * tabs tell their writes apart by its `revision`, and an operation is named by its local sequence.
+ */
+const after = (
+  state: { readonly revision: number; readonly nextLocalSequence: number },
+  counter: ReplicaFullError['counter'],
+): Effect.Effect<number, ReplicaFullError> =>
+  state[counter] < Number.MAX_SAFE_INTEGER
+    ? Effect.succeed(state[counter] + 1)
+    : Effect.fail(
+        new ReplicaFullError({
+          counter,
+          message: `The replica's ${counter} is at ${state[counter]}, the last there is`,
+        }),
+      )
 
 /** Wire and persisted-format versions. A bump must handle the older value explicitly. */
 const PROTOCOL_VERSION = 1
@@ -565,7 +584,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
     schemaVersion: Schema.Literal(SCHEMA_VERSION),
     documentId: DocumentId,
     replicaId: ReplicaId,
-    revision: Schema.Number,
+    revision: counterFrom(0),
     nextLocalSequence: LocalSequence,
     cursor: Sequence,
     committed: SharedForm,
@@ -893,7 +912,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
           : withRefused(
               {
                 ...state,
-                revision: state.revision + 1,
+                revision: yield* after(state, 'revision'),
                 pending: state.pending.filter(operation => !unreadable.has(operation)),
               },
               [...(state.refused ?? []), ...unreadable],
@@ -1068,8 +1087,8 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         // in local sequences is harmless.
         const next: ReplicaState<Shared> = {
           ...current,
-          revision: current.revision + 1,
-          nextLocalSequence: localSequence(current.nextLocalSequence + 1),
+          revision: yield* after(current, 'revision'),
+          nextLocalSequence: localSequence(yield* after(current, 'nextLocalSequence')),
           pending: [
             ...(merged === undefined ? current.pending : current.pending.slice(0, -1)),
             operation,
@@ -1242,7 +1261,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         const next = withRefused(
           {
             ...current,
-            revision: current.revision + 1,
+            revision: yield* after(current, 'revision'),
             committed,
             cursor,
             ...(epoch === undefined ? {} : { epoch }),
@@ -1400,7 +1419,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         const refused = current.refused ?? []
         const left = refused.filter(operation => operation.opId !== opId)
         if (left.length === refused.length) return [false, current] as const
-        const next = withRefused({ ...current, revision: current.revision + 1 }, left)
+        const next = withRefused({ ...current, revision: yield* after(current, 'revision') }, left)
         yield* persist(next, current)
         return [true, next] as const
       })

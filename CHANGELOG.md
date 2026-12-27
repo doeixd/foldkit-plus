@@ -25,6 +25,11 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-durable`, `foldkit-sync`: **a document's positions end where numbers stop being told apart.** At the last safe integer (`Number.MAX_SAFE_INTEGER`) the journal went on to commit the next sequence, and from there two sequences are one number. No journal gets there by appending; one whose rows were edited or imported may.
+  - `Journal.append` and `appendAll` now fail with the new `JournalFullError` and write nothing for the operation. It is part of `AppendError`, so **if you handle every tag of an append's failure, add it.** An exchange rejects such an operation as `Invalid`, so the replica stops sending it.
+  - `Sequence` and `Cursor` of `foldkit-durable` are safe integers from 0. `Cursor.make(-1)` or `cursor(NaN)` throws, where `read` refused it later. `InvalidCursorError.after` and `InvalidCompactionError.through` are plain numbers, since they hold what was refused.
+  - A replica whose `revision` or local sequence is at the last fails a change with the new `ReplicaFullError` and saves nothing. It is part of `ReplicaError`. Two tabs could take each other's `revision` for their own past it.
+  - A cursor or a floor in the database that is no position fails as a `JournalError`. It was a defect, which nothing you catch by tag would see.
 - `foldkit-remote-server`: **a `liveHub` sends a subscriber its rows as its stream opens, and after that only what differs from what it was last sent.** This fixes three faults.
   - A row that changed after a page read it and before the page subscribed was never sent, so the page showed the old one until something wrote it again. The stream now opens with each row, or with its deletion.
   - A subscriber could tell that something it may not see had changed. A count whose hidden row came or went was sent again with the same value, and a hidden row asked for by its id was reported deleted each time it changed, where an id that never was got nothing. Now an unchanged answer sends nothing, and a hidden row looks like one that never was.

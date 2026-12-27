@@ -590,6 +590,7 @@ export const serverJournal = <
               InvalidOperationError: error => Effect.fail(appendFailed(error)),
               OperationRejectedError: error => Effect.fail(appendFailed(error)),
               IdentityConflictError: error => Effect.fail(appendFailed(error)),
+              JournalFullError: error => Effect.fail(appendFailed(error)),
             }),
           )
     })

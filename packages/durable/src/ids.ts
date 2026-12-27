@@ -23,12 +23,18 @@ export type OpId = typeof OpId.Type
 export const ActorId = StoredId.pipe(Schema.brand('@foldkit-durable/ActorId'))
 export type ActorId = typeof ActorId.Type
 
-/** A committed operation's position in a document; 1-based and gap-free. */
-export const Sequence = Schema.Number.pipe(Schema.brand('@foldkit-durable/Sequence'))
+/** The last position a document has: past it a number is no longer told from the next. */
+export const LAST_POSITION = Number.MAX_SAFE_INTEGER
+
+/** `isInt` takes the safe integers alone. */
+const Position = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
+
+/** A committed operation's position in a document; 1-based and gap-free. `0` is before the first. */
+export const Sequence = Position.pipe(Schema.brand('@foldkit-durable/Sequence'))
 export type Sequence = typeof Sequence.Type
 
 /** A read position in a document; `0` is the start. */
-export const Cursor = Schema.Number.pipe(Schema.brand('@foldkit-durable/Cursor'))
+export const Cursor = Position.pipe(Schema.brand('@foldkit-durable/Cursor'))
 export type Cursor = typeof Cursor.Type
 
 export const documentId = (value: string): DocumentId => Schema.decodeUnknownSync(DocumentId)(value)

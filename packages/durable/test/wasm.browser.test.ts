@@ -6,6 +6,7 @@
  */
 import * as WasmClient from '@effect/sql-sqlite-wasm/SqliteClient'
 import { Effect, Layer, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { expect, test } from 'vitest'
 import { Journal, actorId, cursor, documentId, opId, sequence } from '../src/core.js'
 
@@ -27,7 +28,7 @@ const live = Edits.layer({
   actorId: principal => actorId(principal),
   stamp: (value, { sequence: at }) => ({ ...value, at }),
   authorize: ({ operation }) => operation.value !== 'no' || { allowed: false, reason: 'Not that' },
-}).pipe(Layer.provide(Layer.orDie(WasmClient.layerMemory({}))))
+}).pipe(Layer.provideMerge(Layer.orDie(WasmClient.layerMemory({}))))
 
 test('keeps the journal’s guarantees on SQLite compiled to WebAssembly', () =>
   Effect.runPromise(
@@ -69,6 +70,26 @@ test('keeps the journal’s guarantees on SQLite compiled to WebAssembly', () =>
         yield* journal.reset(key)
         expect(yield* journal.cursor(key)).toBe(0)
         expect(yield* journal.epoch(key)).not.toBe(before)
+      }).pipe(Effect.provide(live)),
+    ),
+  ))
+
+test('refuses the operation past the last position by name, on WebAssembly too', () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const journal = yield* Edits.tag
+        const sql = yield* SqlClient.SqlClient
+        const last = Number.MAX_SAFE_INTEGER
+        yield* journal.append(key, sent(1), 'ada')
+        yield* sql`UPDATE operations SET sequence = ${last - 1} WHERE key = ${key}`
+        yield* sql`UPDATE documents SET cursor = ${last - 1} WHERE key = ${key}`
+        yield* journal.append(key, sent(2), 'ada')
+        expect(yield* journal.cursor(key)).toBe(last)
+        expect(yield* Effect.result(journal.append(key, sent(3), 'ada'))).toMatchObject({
+          failure: { _tag: 'JournalFullError', cursor: last },
+        })
+        expect(yield* sql`SELECT op_id FROM operations WHERE key = ${key}`).toHaveLength(2)
       }).pipe(Effect.provide(live)),
     ),
   ))

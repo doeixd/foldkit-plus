@@ -477,7 +477,8 @@ const server = Effect.gen(function* () {
   returns `Committed`, or `AlreadyCommitted` if the payload was compacted. A
   resent `opId` is never applied twice. The same `opId` with a different
   payload fails with `IdentityConflictError`, and a refusal with
-  `OperationRejectedError`.
+  `OperationRejectedError`. A document at sequence `Number.MAX_SAFE_INTEGER`
+  takes no more: `JournalFullError`.
 - `snapshotEvery: n` writes the snapshot every `n` commits rather than each (the
   journal keeps it in memory; `load` replays the few since).
 - `read(key, cursor, { limit })` pages history; set the exchange's `more: true`

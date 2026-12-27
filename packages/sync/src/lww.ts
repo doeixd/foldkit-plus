@@ -1,15 +1,11 @@
 import { Effect, Exit, Ref, Schema, SynchronizedRef } from 'effect'
 import { StorageError, UnsupportedClockVersionError } from './errors.js'
-import { DocumentId, ReplicaId } from './ids.js'
+import { counterFrom, DocumentId, ReplicaId } from './ids.js'
 import type { Storage } from './indexedDb.js'
 
 /** A logical write time; replica ids break concurrent ties using UTF-16 order. */
 const Stamp = Schema.Struct({
-  counter: Schema.Number.check(
-    Schema.isInt(),
-    Schema.isGreaterThanOrEqualTo(0),
-    Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
-  ),
+  counter: counterFrom(0),
   replicaId: ReplicaId,
 })
 

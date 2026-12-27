@@ -22,6 +22,7 @@ import { resolveCodec, type Codec, type CodecInput } from './codec.js'
 import {
   actorId as toActorId,
   cursor as toCursor,
+  LAST_POSITION,
   documentId as toDocumentId,
   holdsNul,
   opId as toOpId,
@@ -36,6 +37,7 @@ import {
   CompactedCursorError,
   EffectFailedError,
   IdentityConflictError,
+  JournalFullError,
   InvalidCompactionError,
   InvalidCursorError,
   InvalidOperationError,
@@ -257,6 +259,7 @@ export type AppendError =
   | InvalidOperationError
   | OperationRejectedError
   | IdentityConflictError
+  | JournalFullError
   | JournalError
 
 /**
@@ -584,6 +587,16 @@ const journalError = (message: string, cause: unknown): JournalError =>
  */
 const unreadEntry = (sequence: unknown, opId: unknown): string =>
   `Could not read the log: entry ${Number(sequence)} (operation ${JSON.stringify(String(opId))}); the error's cause says why`
+
+/** A position the database holds, or the failure of a journal that holds none there. */
+const positionOf = <Position>(
+  as: (value: number) => Position,
+  stored: unknown,
+): Effect.Effect<Position, JournalError> =>
+  Effect.try({
+    try: () => as(Number(stored)),
+    catch: cause => journalError(`The journal holds ${String(stored)} as a position`, cause),
+  })
 
 /** Fails for a name or key read back as another where it holds a NUL (`holdsNul`). */
 const refuseNul = (what: string, text: string): Effect.Effect<void, JournalError> =>
@@ -1148,7 +1161,7 @@ const makeShape = <
     }>`SELECT cursor FROM documents WHERE key = ${key}`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not read the cursor')),
     )
-    return toCursor(rows[0]?.cursor ?? 0)
+    return yield* positionOf(toCursor, rows[0]?.cursor ?? 0)
   })
 
   const epoch: Shape['epoch'] = Effect.fn('Journal.epoch')(function* (key: DocumentId) {
@@ -1179,7 +1192,7 @@ const makeShape = <
     }>`SELECT compact_before FROM documents WHERE key = ${key}`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not read the compaction floor')),
     )
-    return toSequence(rows[0]?.compact_before ?? 0)
+    return yield* positionOf(toSequence, rows[0]?.compact_before ?? 0)
   })
 
   const read: Shape['read'] = Effect.fn('Journal.read')(function* (
@@ -1205,7 +1218,7 @@ const makeShape = <
           }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`,
           sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM operations WHERE key = ${key} AND sequence > ${from} AND input IS NOT NULL AND ${from} >= (SELECT compact_before FROM documents WHERE key = ${key}) ORDER BY sequence LIMIT ${limit}`,
         ])
-        const cursor = toCursor(documents[0]?.cursor ?? 0)
+        const cursor = yield* positionOf(toCursor, documents[0]?.cursor ?? 0)
         if (!Number.isSafeInteger(after) || after < 0 || after > cursor)
           return yield* Effect.fail(
             new InvalidCursorError({
@@ -1216,7 +1229,7 @@ const makeShape = <
           )
         // Compaction removes the payloads a cursor below the floor would need. Fail
         // closed rather than returning a tail that silently starts late.
-        const floor = toSequence(documents[0]?.compact_before ?? 0)
+        const floor = yield* positionOf(toSequence, documents[0]?.compact_before ?? 0)
         if (after < floor)
           return yield* Effect.fail(
             new CompactedCursorError({
@@ -1366,7 +1379,7 @@ const makeShape = <
       ])
       if (prior.length > 0) {
         const row = prior[0]!
-        const sequence = toSequence(Number(row.sequence))
+        const sequence = yield* positionOf(toSequence, row.sequence)
         const priorActor = toActorId(String(row.actor_id))
         if (row.input !== null) {
           // Compare what was sent, by its canonical hash: the stored input is the
@@ -1450,6 +1463,14 @@ const makeShape = <
           }),
         )
       }
+      if (cursor === LAST_POSITION)
+        return yield* Effect.fail(
+          new JournalFullError({
+            opId,
+            cursor,
+            message: `Operation "${opId}" has no place: the document is at ${cursor}, the last there is`,
+          }),
+        )
       const sequence = toSequence(cursor + 1)
       const stamped =
         options.stamp === undefined
@@ -1550,7 +1571,7 @@ const makeShape = <
     principal: Principal,
   ): Effect.Effect<
     { readonly outcome: AppendOutcome; readonly working: Map<string, Current> },
-    InvalidOperationError | OperationRejectedError | IdentityConflictError | SqlError | JournalError
+    AppendError | SqlError
   > =>
     Effect.gen(function* () {
       const working = new Map<string, Current>()
@@ -1590,10 +1611,7 @@ const makeShape = <
     key: DocumentId,
     prepared: PreparedOperation,
     principal: Principal,
-  ): Effect.Effect<
-    AppendOutcome,
-    InvalidOperationError | OperationRejectedError | IdentityConflictError | SqlError | JournalError
-  > => {
+  ): Effect.Effect<AppendOutcome, AppendError | SqlError> => {
     const unit = commitOnce(key, prepared, principal).pipe(Effect.map(settleCommit))
     // Before a commit was one batch, a crash on D1 between its statements could leave
     // documents.cursor behind MAX(operations.sequence); heal such a database before retrying.
@@ -1679,8 +1697,8 @@ const makeShape = <
         const cached = current.get(key)
         const rows = yield* together(sql, stateStatements(key, cached))
         const [epochs, documents] = rows
-        const cursor = toCursor(documents[0]?.cursor ?? 0)
-        const compactBefore = toSequence(documents[0]?.compact_before ?? 0)
+        const cursor = yield* positionOf(toCursor, documents[0]?.cursor ?? 0)
+        const compactBefore = yield* positionOf(toSequence, documents[0]?.compact_before ?? 0)
         if (!Number.isSafeInteger(through) || through < compactBefore || through > cursor)
           return yield* Effect.fail(
             new InvalidCompactionError({
@@ -1968,7 +1986,7 @@ const makeShape = <
         })
       return Option.some<TrackedCursor>({
         epoch: now,
-        cursor: toCursor(Number(row.cursor)),
+        cursor: yield* positionOf(toCursor, row.cursor),
         attempts: Number(row.attempts),
         firstFailedAt: Option.map(Option.fromNullOr(row.first_failed_at), Number),
         failedAt: Option.map(Option.fromNullOr(row.failed_at), Number),

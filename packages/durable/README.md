@@ -372,9 +372,9 @@ Separate `Journal.define` calls create distinct services (`Journal.layer(options
 
 **Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services. A Schema with a `Schema.Redacted` field at any depth is refused, by field name, when the journal is built: a plain encode writes `"<redacted>"`, so the value would be lost on replay. Journal a reference to the secret instead.
 
-**Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`.
+**Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`. A `Sequence` and a `Cursor` are whole numbers from 0 to `Number.MAX_SAFE_INTEGER`; anything else is refused where you make one.
 
-**Errors.** Tagged errors work with `Effect.catchTag`: `JournalError`, `UnsupportedJournalVersionError`, `InvalidOperationError`, `OperationRejectedError`, `IdentityConflictError`, `InvalidCursorError`, `CompactedCursorError`, `InvalidCompactionError`, and `EffectFailedError`.
+**Errors.** Tagged errors work with `Effect.catchTag`: `JournalError`, `UnsupportedJournalVersionError`, `InvalidOperationError`, `OperationRejectedError`, `IdentityConflictError`, `JournalFullError`, `InvalidCursorError`, `CompactedCursorError`, `InvalidCompactionError`, and `EffectFailedError`. An append fails with `JournalFullError`, and writes nothing, when the document already holds the operation at `Number.MAX_SAFE_INTEGER`; it still answers a retry of what it holds.
 
 **Metrics.** `Journal.metrics` records appends, compactions, owner effect runs, and coalesced effect runs.
 

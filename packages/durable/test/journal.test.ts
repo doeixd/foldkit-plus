@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ActorId,
   Codec,
+  Cursor,
   InvalidOperationError,
   Journal,
   JournalError,
@@ -888,12 +889,16 @@ describe('a durable journal', () => {
     withJournal(function* (journal) {
       yield* journal.append(todos, add(1), principal)
 
-      // `cursor` is only a branded number, so `read` owns the range check.
-      expect(yield* Effect.result(journal.read(todos, cursor(NaN)))).toMatchObject({
+      // `cursor` refuses such a number, and `read` checks for a caller that did not ask it.
+      expect(
+        yield* Effect.result(journal.read(todos, Cursor.make(NaN, { disableChecks: true }))),
+      ).toMatchObject({
         _tag: 'Failure',
         failure: { _tag: 'InvalidCursorError' },
       })
-      expect(yield* Effect.result(journal.read(todos, cursor(-1)))).toMatchObject({
+      expect(
+        yield* Effect.result(journal.read(todos, Cursor.make(-1, { disableChecks: true }))),
+      ).toMatchObject({
         _tag: 'Failure',
         failure: { _tag: 'InvalidCursorError' },
       })

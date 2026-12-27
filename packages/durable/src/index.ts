@@ -23,6 +23,7 @@ export {
   CompactedCursorError,
   EffectFailedError,
   IdentityConflictError,
+  JournalFullError,
   InvalidCompactionError,
   InvalidCursorError,
   InvalidOperationError,
