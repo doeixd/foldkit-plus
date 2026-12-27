@@ -222,6 +222,17 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         )
   }
 
+  /** What `run` evaluates; a value the evaluator refuses is the writer's error, said by `message`. */
+  const evaluated = <A>(message: string, run: () => A): Effect.Effect<A, RemoteServerError> =>
+    Effect.suspend(() => {
+      try {
+        return Effect.succeed(run())
+      } catch (cause) {
+        if (!(cause instanceof QueryEvaluateError)) throw cause
+        return Effect.fail(new RemoteServerError({ message, cause }))
+      }
+    })
+
   /**
    * The first invariant the change breaks, the write's postcondition after the
    * Entity's, as the writer refuses it; none when it keeps them.
@@ -232,34 +243,38 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
     of: AnyEntity,
     ensures: Invariant | undefined,
   ) =>
-    Match.value(
+    evaluated(`${entity.name} ${id}: an invariant could not be judged`, () =>
       Entity.judgeAgainst(
         ensures === undefined ? invariantsOf(of) : [...invariantsOf(of), ensures],
         change,
         operators,
       ),
     ).pipe(
-      Match.tagsExhaustive({
-        Valid: () => Effect.succeed(Option.none<RemoteInvalid>()),
-        Invalid: ({ failures }) =>
-          Effect.succeed(
-            Option.map(
-              Option.fromUndefinedOr(failures[0]),
-              held =>
-                new RemoteInvalid({
-                  message: held.message,
-                  rule: Option.some(held.id),
-                  path: held.path,
+      Effect.flatMap(verdict =>
+        Match.value(verdict).pipe(
+          Match.tagsExhaustive({
+            Valid: () => Effect.succeed(Option.none<RemoteInvalid>()),
+            Invalid: ({ failures }) =>
+              Effect.succeed(
+                Option.map(
+                  Option.fromUndefinedOr(failures[0]),
+                  held =>
+                    new RemoteInvalid({
+                      message: held.message,
+                      rule: Option.some(held.id),
+                      path: held.path,
+                    }),
+                ),
+              ),
+            Undecided: ({ fields }) =>
+              Effect.fail(
+                new RemoteServerError({
+                  message: `${entity.name} ${id}: an invariant reads ${fields.join(', ')}, which the row does not hold`,
                 }),
-            ),
-          ),
-        Undecided: ({ fields }) =>
-          Effect.fail(
-            new RemoteServerError({
-              message: `${entity.name} ${id}: an invariant reads ${fields.join(', ')}, which the row does not hold`,
-            }),
-          ),
-      }),
+              ),
+          }),
+        ),
+      ),
     )
 
   /** Whether the row holds the write's `when`, judged over it as it is. */
@@ -406,18 +421,10 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           increments: { ...increments, ...Object.fromEntries(on.map(field => [field, 1])) },
           assignments,
         }
-        const applied = yield* Effect.suspend(() => {
-          try {
-            return Effect.succeed(Write.apply(before, change, { operators }))
-          } catch (error) {
-            if (!(error instanceof QueryEvaluateError)) throw error
-            return Effect.fail(
-              new RemoteServerError({
-                message: `${entity.name} ${id}: the write was refused while working out its row`,
-              }),
-            )
-          }
-        })
+        const applied = yield* evaluated(
+          `${entity.name} ${id}: the write was refused while working out its row`,
+          () => Write.apply(before, change, { operators }),
+        )
         if (applied.unknown.length > 0) {
           return yield* new RemoteServerError({
             message: `${entity.name} ${id}: the write could not work out ${applied.unknown.join(', ')}`,

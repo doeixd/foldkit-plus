@@ -561,6 +561,29 @@ const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }
     ),
   },
   {
+    id: 'a write the row already holds is judged as a row, though a rule over the change is refused',
+    program: oneWrite({ sets: ['flag', 'weight'], expect: false }, { flag: false, weight: 3 }, [
+      {
+        before: true,
+        holds: {
+          k: 'op',
+          op: 'eq',
+          args: [
+            { k: 'r', at: 'weight' },
+            {
+              k: 'op',
+              op: 'add',
+              args: [
+                { k: 'b', at: 'weight' },
+                { k: 'lit', value: 1e21 },
+              ],
+            },
+          ],
+        },
+      },
+    ]),
+  },
+  {
     id: 'a fraction set in a real field an invariant compares with an integer field lands',
     program: oneWrite({ sets: ['weight'] }, { weight: 2.5 }, [
       {
@@ -581,10 +604,10 @@ const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }
 /**
  * With no ledger a row already holding what a write sets is taken for its
  * retry, whatever its `when` or an invariant over the change says, and with a
- * revision one behind the row's too. A ledger knows the operation is new, so
+ * revision one behind the row's or a rule over the change refused. A ledger knows the operation is new, so
  * SQL judges it: the one answer the two may differ in.
  */
-const guessed = ({ program, sent, row, want, got }: Answered): boolean => {
+const guessed = ({ program, sent, row, want, got, databaseLog }: Answered): boolean => {
   if (sent.by === 'Insert' || row === undefined || !want.includes('"Success"')) return false
   const { sets, links, increments, decrements, computes } = program.writes[sent.by]!
   const given = withRefs(sent.input)
@@ -593,9 +616,12 @@ const guessed = ({ program, sent, row, want, got }: Answered): boolean => {
     [...sets, ...links].every(
       name => JSON.stringify(wellFormed(given[name])) === JSON.stringify(row[name]),
     ) &&
-    ['"Unmet"', '"Invalid"', ...(sent.stale === -1 ? ['"Conflict"'] : [])].some(each =>
-      got.includes(each),
-    )
+    [
+      '"Unmet"',
+      '"Invalid"',
+      ...(sent.stale === -1 ? ['"Conflict"'] : []),
+      ...(databaseLog.includes('evaluation refused') ? ['"incident"'] : []),
+    ].some(each => got.includes(each))
   )
 }
 

@@ -18,6 +18,17 @@ const schemaTests = ['packages/remote-server/test/memoryWriterSchema.test.ts']
 
 export default [
   {
+    name: 'a refused invariant ends a retry the row answers',
+    edits: [
+      {
+        file: writer,
+        find: 'if (!(cause instanceof QueryEvaluateError)) throw cause',
+        replace: 'throw cause',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/torture-writers.test.ts'],
+  },
+  {
     name: 'a field’s stored Schema refuses nothing',
     edits: [
       {
