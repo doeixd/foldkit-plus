@@ -36,7 +36,12 @@ type Private =
   // Every replica status, applied in order, so `settled` counts one seen only once `update` has it.
   | { readonly _tag: typeof REFRESH; readonly status: ReplicaStatus; readonly changed: boolean }
   | { readonly _tag: typeof PERSISTED }
-  | { readonly _tag: typeof FAILED; readonly error: ReplicaError }
+  | {
+      readonly _tag: typeof FAILED
+      readonly error: ReplicaError
+      // The edit to take back, where one was shown.
+      readonly edit?: LocalEdit<unknown>
+    }
   | { readonly _tag: typeof NAVIGATE; readonly request: UrlRequest }
   | { readonly _tag: typeof NAVIGATED }
   // An application Message sent through `dispatch`, so `settled` counts it in.
@@ -204,10 +209,12 @@ const sharedChanged = (previous: ReplicaStatus | undefined, next: ReplicaStatus)
 /**
  * A durable edit the Model already shows. `started` is the replica's next local
  * sequence when its submit began, `undefined` while it waits for its turn.
+ * A `failed` one stays shown until `update` is told why, which takes it back.
  */
 export interface LocalEdit<Message> {
   readonly message: Message
   started: number | undefined
+  failed?: true
 }
 
 /**
@@ -219,7 +226,10 @@ export const unconfirmedEdits = <Message>(
   edits: ReadonlyArray<LocalEdit<Message>>,
   next: number,
 ): ReadonlyArray<Message> =>
-  edits.filter(edit => edit.started === undefined || next <= edit.started).map(edit => edit.message)
+  edits
+    // A later edit's submit moves the sequence past a failed one, which the replica never took.
+    .filter(edit => edit.failed || edit.started === undefined || next <= edit.started)
+    .map(edit => edit.message)
 
 /** The application's Message union, as `Surface.application` types it. */
 type MessageOf<App> =
@@ -292,20 +302,39 @@ export const mount = <
   // the same object with no edit since is the shared slice the Model already shows.
   let installedFrom: Shared | undefined
   let editedSinceInstall = false
+  /** What a durable Message shows before it is stored: its declared transition, else `update`. */
+  const shownBy = (model: Model, message: Message & Tagged) => {
+    const declared = sync.live(model, message)
+    return Option.isSome(declared)
+      ? { declared: true, result: { model: declared.value } }
+      : {
+          declared: false,
+          result: app.update(model, message) as Update.Return<Model, RuntimeMessage, Resources>,
+        }
+  }
+  const replayed = (model: Model, value: Shared, message: Message): Shared => {
+    try {
+      return sync.replay(value, message)
+    } catch {
+      // No replica can replay it, and its report is still to come: show it as dispatch did.
+      try {
+        const over = sync.projection.set(model, value)
+        return sync.projection.get(shownBy(over, message as Message & Tagged).result.model)
+      } catch {
+        return value
+      }
+    }
+  }
   const install = (model: Model): Model => {
     const snapshot = Effect.runSync(replica.snapshot)
     installedFrom = snapshot.shared
     const unconfirmed = unconfirmedEdits(edits, snapshot.nextLocalSequence)
     // Edits replayed on top leave the Model's copy apart from `installedFrom`.
     editedSinceInstall = unconfirmed.length > 0
-    const shared = unconfirmed.reduce<Shared>((value, message) => {
-      try {
-        return sync.replay(value, message)
-      } catch {
-        // The replica refuses it too; its FAILED re-installs without it.
-        return value
-      }
-    }, snapshot.shared)
+    const shared = unconfirmed.reduce<Shared>(
+      (value, message) => replayed(model, value, message),
+      snapshot.shared,
+    )
     return sync.projection.set(model, shared)
   }
 
@@ -389,7 +418,9 @@ export const mount = <
         return unchanged(model)
       case FAILED: {
         persistsOwed--
-        const { error } = message
+        const { error, edit } = message
+        // Here and nowhere earlier, so no transition shows it gone without saying why.
+        if (edit !== undefined) edits.splice(edits.indexOf(edit as LocalEdit<Message>), 1)
         const reverted = install(model)
         return reinstalled(options.onPersistenceFailure?.(reverted, error) ?? reverted, model, {
           reset: false,
@@ -484,11 +515,8 @@ export const mount = <
       return app.update(model, message) as Update.Return<Model, RuntimeMessage, Resources>
     // A declared transition applies itself to the shared fields; a refused one leaves the
     // Model, and submit reports it through the ordinary persistence-failure path.
-    const declared = sync.live(model, message)
-    const result: Update.Return<Model, RuntimeMessage, Resources> = Option.isSome(declared)
-      ? { model: declared.value }
-      : (app.update(model, message) as Update.Return<Model, RuntimeMessage, Resources>)
-    const outside = Option.isSome(declared) ? { fields: [] } : readsOutside(model, message)
+    const { declared, result } = shownBy(model, message)
+    const outside = declared ? { fields: [] } : readsOutside(model, message)
     if (outside.fields.length > 0) {
       // Not applied and not submitted: every other replica and the server replay this Message over
       // the slice alone, so the slice shown here would be one that none of them ever holds.
@@ -512,7 +540,7 @@ export const mount = <
     persistsOwed++
     const edit: LocalEdit<Message> = { message, started: undefined }
     edits.push(edit)
-    if (edits.length === 1) unloadGuarded(true)
+    unloadGuarded(true)
     const previous = tail
     let settle!: () => void
     const done = new Promise<void>(resolve => {
@@ -520,9 +548,8 @@ export const mount = <
     })
     tail = done
     const release = (): void => {
-      const index = edits.indexOf(edit)
-      if (index !== -1) edits.splice(index, 1)
-      if (edits.length === 0) unloadGuarded(false)
+      if (!edit.failed) edits.splice(edits.indexOf(edit), 1)
+      if (edits.every(each => each.failed)) unloadGuarded(false)
       inFlight.delete(done)
       settle()
     }
@@ -538,7 +565,10 @@ export const mount = <
         const outcome = yield* Effect.result(replica.submit(edit.message))
         return Result.match(outcome, {
           onSuccess: () => ({ _tag: PERSISTED }) as RuntimeMessage,
-          onFailure: error => ({ _tag: FAILED, error }) as RuntimeMessage,
+          onFailure: error => {
+            edit.failed = true
+            return { _tag: FAILED, error, edit } as RuntimeMessage
+          },
         })
       }).pipe(
         // `ensuring`, so a defect in storage still releases the next submit and `dispose`.

@@ -366,9 +366,10 @@ The three milestones each have a reader.
 **Saved** is the persist. Between the edit showing and the persist finishing,
 a reload would lose what the user saw, so the browser asks before the page
 unloads (`beforeunload`) until every shown edit is stored; it usually takes
-milliseconds. `onPersistenceFailure` runs when it fails, after the
-edit has been reverted; the Model it returns is what the user sees next. The
-error names why: `ReplayError` for a Message that cannot be durable,
+milliseconds. When it fails, the edit stays shown until the transition that
+reverts it, and `onPersistenceFailure` runs in that same transition: the Model
+it returns is what the user sees next, so the edit never disappears before you
+can say why. The error names why: `ReplayError` for a Message that cannot be durable,
 `StorageError` for IndexedDB.
 
 **Committed** is the replica's status:
@@ -389,7 +390,8 @@ what it changed from here. `refused` lists the operations this build cannot
 read at all, kept until `replica.dismiss(opId)`. `replica.statusChanges` is a Stream of the same,
 emitted now and after every submit and exchange (subscribed before its first
 read, so a subscriber slow to take one misses no change); `replica.changes`
-pairs it with the optimistic `shared` value so one subscription sees both.
+pairs it with the optimistic `shared` value so one subscription sees both. A
+read that no longer holds a refused edit already lists it in `rejected`.
 
 **A refused edit** arrives as a rejection on the next exchange, not as an
 error. The replica drops it and replays the rest; the mount re-installs the

@@ -292,6 +292,45 @@ describe('the replica', () => {
     expect(shared(replica)).toEqual({ todos: [] })
   })
 
+  // A report is the one thing that runs between an answer's state and the rest of it.
+  it('has a rejection and a cured error in the same read as the state the answer left', async () => {
+    const replica = await Effect.runPromise(
+      Sync.openReplica(memoryStorage(), { replicaId: replicaId('a') }),
+    )
+    await Effect.runPromise(replica.submit(created('t')))
+    await expect(
+      sync(replica, {
+        exchange: async () => {
+          throw new Error('offline')
+        },
+      }),
+    ).rejects.toThrow()
+    const reads: Array<readonly [number, ReadonlyArray<string>, boolean]> = []
+    await Effect.runPromise(
+      replica.synchronize.pipe(
+        Effect.provide(
+          layerFromPromise({
+            exchange: async () => ({
+              operations: [],
+              rejected: ['a:1'],
+              refusals: [{ opId: 'a:1', refusal: { _tag: 'NoSuchCase' } }],
+            }),
+          }),
+        ),
+        Effect.provideService(Diagnostics.Reporter, () =>
+          Effect.map(replica.snapshot, ({ shared, status }) => {
+            reads.push([
+              shared.todos.length,
+              status.rejected.map(rejection => rejection.opId),
+              status.lastError === undefined,
+            ])
+          }),
+        ),
+      ),
+    )
+    expect(reads).toEqual([[0, ['a:1'], true]])
+  })
+
   it('adopts a checkpoint in place of the log', async () => {
     const replica = await open('a')
     await sync(replica, {

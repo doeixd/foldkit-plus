@@ -892,10 +892,27 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
             )
       if (opened !== state) yield* store(opened, state.revision)
 
-      const stateRef = yield* SynchronizedRef.make(opened)
+      // One value, so no read finds a state whose rejections, or whose cured error, it has yet
+      // to hear of: a page shown an edit taken back is told why in the same read.
+      const heldRef = yield* SynchronizedRef.make<{
+        readonly state: ReplicaState<Shared>
+        readonly lastError: string | undefined
+        readonly rejected: ReadonlyArray<Rejection>
+      }>({ state: opened, lastError: undefined, rejected: [] })
+      const stateNow = Effect.map(SynchronizedRef.get(heldRef), held => held.state)
+      /** A change of the state alone, under the lock every write takes. */
+      const onState = <A, E, R>(
+        change: (
+          current: ReplicaState<Shared>,
+        ) => Effect.Effect<readonly [A, ReplicaState<Shared>], E, R>,
+      ) =>
+        SynchronizedRef.modifyEffect(heldRef, held =>
+          Effect.map(
+            change(held.state),
+            ([answer, state]) => [answer, { ...held, state }] as const,
+          ),
+        )
       const closed = yield* Ref.make(false)
-      const lastError = yield* Ref.make<string | undefined>(undefined)
-      const rejectedOps = yield* Ref.make<ReadonlyArray<Rejection>>([])
       // Operations submitted since opening that no exchange has carried yet. Only these may
       // be coalesced: one that was sent may already be committed as it was.
       const unsent = yield* Ref.make<ReadonlySet<string>>(new Set())
@@ -922,7 +939,8 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         { readonly state: ReplicaState<Shared>; readonly shared: Shared } | undefined
       >(undefined)
       const snapshot = Effect.fn('Sync.snapshot')(function* () {
-        const current = yield* SynchronizedRef.get(stateRef)
+        const held = yield* SynchronizedRef.get(heldRef)
+        const current = held.state
         const cached = yield* Ref.get(projection)
         let projected: Shared
         if (cached !== undefined && cached.state === current) projected = cached.shared
@@ -934,8 +952,8 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
           status: {
             pending: current.pending.length,
             cursor: current.cursor,
-            lastError: yield* Ref.get(lastError),
-            rejected: yield* Ref.get(rejectedOps),
+            lastError: held.lastError,
+            rejected: held.rejected,
             refused: current.refused ?? [],
             epoch: Option.fromUndefinedOr(current.epoch),
           },
@@ -1078,9 +1096,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
 
       const submit = Effect.fn('Sync.submit')(function* (message: Message) {
         yield* Effect.annotateCurrentSpan({ documentId, replicaId })
-        const result = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          submitState(current, message),
-        )
+        const result = yield* onState(current => submitState(current, message))
         // Outside the lock, so a `statusChanges` subscriber reads the new state.
         yield* PubSub.publish(statusSignals, undefined)
         return result
@@ -1253,7 +1269,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
           return yield* new ReplicaClosedError({ message: 'Replica is closed' })
         // Read under the lock, as a submit writes, so no submit can merge into an operation
         // between its being read here and its being marked sent.
-        const sent = yield* SynchronizedRef.modifyEffect(stateRef, current =>
+        const sent = yield* onState(current =>
           Ref.update(unsent, ids => {
             const left = new Set(ids)
             for (const operation of current.pending) left.delete(operation.opId)
@@ -1272,28 +1288,24 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
               new InvalidExchangeError({ message: 'Invalid sync exchange response', cause }),
           })
         })
-        const { restarted, refusals } = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          reconcileExchange(current, sent, response),
+        const reasonOf = new Map(
+          (response.reasons ?? []).map(({ opId, reason }) => [opId, reason] as const),
         )
-        yield* Ref.set(lastError, undefined)
-        if (response.rejected.length > 0) {
-          const reasonOf = new Map(
-            (response.reasons ?? []).map(({ opId, reason }) => [opId, reason] as const),
+        // What the answer refused, as it was sent: read once the answer is known to be sound.
+        const rejectionsOf = (
+          refusals: ReadonlyArray<readonly [OpId, Result.Result<SyncRefusal, Schema.SchemaError>]>,
+        ): ReadonlyArray<Rejection> => {
+          const refusalOf = new Map(
+            refusals.flatMap(([opId, decoded]) =>
+              Result.isSuccess(decoded) ? [[opId, decoded.success] as const] : [],
+            ),
           )
-          const refusalOf = new Map<string, SyncRefusal>()
-          for (const [opId, decoded] of refusals) {
-            if (Result.isSuccess(decoded)) refusalOf.set(opId, decoded.success)
-            else
-              yield* Diagnostics.report(
-                unknownRefusal(documentId, replicaId, opId, fitWords(decoded.failure.message)),
-              )
-          }
           // Every rejected id was sent: an unknown one failed the exchange above.
           const sentOf = new Map(
             sent.pending.map(operation => [operation.opId, operation] as const),
           )
           // Every pending operation reads: one that did not was refused on open.
-          const refused = response.rejected.map((opId): Rejection => {
+          return response.rejected.map((opId): Rejection => {
             const operation = sentOf.get(opId)!
             return {
               opId,
@@ -1303,10 +1315,24 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
               message: encodeMessage(messageOf(operation, 'history')),
             }
           })
-          yield* Ref.update(rejectedOps, previous => [...refused, ...previous].slice(0, 32))
         }
+        const { restarted, refusals } = yield* SynchronizedRef.modifyEffect(heldRef, held =>
+          Effect.map(reconcileExchange(held.state, sent, response), ([read, state]) => [
+            read,
+            {
+              state,
+              lastError: undefined,
+              rejected: [...rejectionsOf(read.refusals), ...held.rejected].slice(0, 32),
+            },
+          ]),
+        )
+        for (const [opId, decoded] of refusals)
+          if (Result.isFailure(decoded))
+            yield* Diagnostics.report(
+              unknownRefusal(documentId, replicaId, opId, fitWords(decoded.failure.message)),
+            )
         yield* PubSub.publish(statusSignals, undefined)
-        const reached = (yield* SynchronizedRef.get(stateRef)).cursor
+        const reached = (yield* stateNow).cursor
         return response.more === true && reached > (restarted ? 0 : sent.cursor)
       })
 
@@ -1321,7 +1347,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         Effect.tapError(
           Effect.fnUntraced(function* (error) {
             yield* Diagnostics.report(exchangeFailed(documentId, replicaId, error))
-            yield* Ref.set(lastError, error.message)
+            yield* SynchronizedRef.update(heldRef, held => ({ ...held, lastError: error.message }))
             yield* PubSub.publish(statusSignals, undefined)
           }),
         ),
@@ -1372,9 +1398,7 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
       })
 
       const dismiss = Effect.fn('Sync.dismiss')(function* (opId: OpId) {
-        const dismissed = yield* SynchronizedRef.modifyEffect(stateRef, current =>
-          dismissState(current, opId),
-        )
+        const dismissed = yield* onState(current => dismissState(current, opId))
         if (dismissed) yield* PubSub.publish(statusSignals, undefined)
       })
 
@@ -1382,9 +1406,9 @@ export const defineSync = <Message, Shared, MessageEncoded, SharedEncoded>(
         replicaId,
         shared,
         snapshot,
-        committed: Effect.map(SynchronizedRef.get(stateRef), state => state.committed),
-        pending: Effect.map(SynchronizedRef.get(stateRef), state => state.pending),
-        cursor: Effect.map(SynchronizedRef.get(stateRef), state => state.cursor),
+        committed: Effect.map(stateNow, state => state.committed),
+        pending: Effect.map(stateNow, state => state.pending),
+        cursor: Effect.map(stateNow, state => state.cursor),
         status,
         statusChanges: following(status),
         changes: following(snapshot),
