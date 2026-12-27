@@ -1732,9 +1732,9 @@ table.
 - On Postgres a retry sent while its original is still writing waits for it (a
   transaction-scoped advisory lock on the operation and the row), then is
   answered from its record, rather than failing on the record's key.
-- A write the ledger holds no record of is judged as new: its precondition and
-  its transition invariants hold of it, even when the row already holds what it
-  sets. Without a ledger, an update whose row already holds what it sets is
+- A write the ledger holds no record of is judged as new: the revision it
+  expects, its precondition and its transition invariants hold of it, even when
+  the row already holds what it sets. Without a ledger, an update whose row already holds what it sets is
   taken for a retry that landed: a guess, which a new write the row happens to
   agree with passes too.
 

@@ -580,9 +580,9 @@ const repaired: ReadonlyArray<{ readonly id: string; readonly program: Program }
 
 /**
  * With no ledger a row already holding what a write sets is taken for its
- * retry, whatever its `when` or an invariant over the change says. A ledger
- * knows the operation is new, so SQL judges it: the one answer the two may
- * differ in.
+ * retry, whatever its `when` or an invariant over the change says, and with a
+ * revision one behind the row's too. A ledger knows the operation is new, so
+ * SQL judges it: the one answer the two may differ in.
  */
 const guessed = ({ program, sent, row, want, got }: Answered): boolean => {
   if (sent.by === 'Insert' || row === undefined || !want.includes('"Success"')) return false
@@ -593,7 +593,9 @@ const guessed = ({ program, sent, row, want, got }: Answered): boolean => {
     [...sets, ...links].every(
       name => JSON.stringify(wellFormed(given[name])) === JSON.stringify(row[name]),
     ) &&
-    ['"Unmet"', '"Invalid"'].some(each => got.includes(each))
+    ['"Unmet"', '"Invalid"', ...(sent.stale === -1 ? ['"Conflict"'] : [])].some(each =>
+      got.includes(each),
+    )
   )
 }
 
