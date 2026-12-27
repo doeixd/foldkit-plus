@@ -153,7 +153,8 @@ const Principal = Schema.Struct({
   m: Schema.NullOr(Schema.Int),
   t: Schema.NullOr(Schema.String),
   level: Schema.Number,
-  names: Schema.Array(Schema.String),
+  /** A null among them is a name the asker's own record leaves unknown: no match is null, not false. */
+  names: Schema.Array(Schema.NullOr(Schema.String)),
 })
 type Principal = typeof Principal.Type
 type Asker = Option.Option<Principal>
@@ -237,7 +238,7 @@ const drawBody = (draw: Draw, entity: Name, depth: number, reach: boolean): Term
             next() < 0.2 ? { k: 'asker', at: 't' } : read(['t', 'id']),
             next() < 0.5
               ? { k: 'asker', at: 'names' }
-              : { k: 'lit', value: texts.filter(() => next() < 0.3) },
+              : { k: 'lit', value: [...texts, null].filter(() => next() < 0.3) },
           ],
         }
       case 'contains':
@@ -502,9 +503,17 @@ const drawAsker = ({ next, pick }: Draw): Asker =>
           2 ** 60,
           ...(next() < 0.2 ? [NaN, Infinity, -Infinity] : []),
         ]),
-        names: ['a', 'A', 'd0', 'n1', 'o2', 'u1', '', ...(next() < 0.05 ? ['\u0000'] : [])].filter(
-          () => next() < 0.5,
-        ),
+        names: [
+          'a',
+          'A',
+          'd0',
+          'n1',
+          'o2',
+          'u1',
+          '',
+          null,
+          ...(next() < 0.05 ? ['\u0000'] : []),
+        ].filter(() => next() < 0.5),
       })
 
 /** A guard whose sum passes the safe range has no answer: that rule does not hold, and one beside it may. */
