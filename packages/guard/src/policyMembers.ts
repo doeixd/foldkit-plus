@@ -150,6 +150,7 @@ export const implement = <
                   context: contextOf(principal),
                 }),
                 policy.inputOf(principal),
+                operators,
               ).condition,
               row,
               policy.inputOf(principal),
@@ -179,7 +180,11 @@ export const implement = <
   const asked =
     (principal: Option.Option<User>) =>
     <A extends { readonly condition: Condition }>(rule: A): Effect.Effect<A> => {
-      const { condition, problems } = Condition.askable(rule.condition, policy.inputOf(principal))
+      const { condition, problems } = Condition.askable(
+        rule.condition,
+        policy.inputOf(principal),
+        operators,
+      )
       return Effect.as(
         Effect.forEach(
           problems,

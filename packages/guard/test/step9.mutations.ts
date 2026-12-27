@@ -8,6 +8,7 @@ const tests = [
   'packages/guard/test/step9.test.ts',
   'packages/guard/test/step9Differential.test.ts',
   'packages/guard/test/unaskableRule.test.ts',
+  'packages/guard/test/internalFailure.test.ts',
 ]
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -28,6 +29,24 @@ export default [
     condition,
     '      problems.push(problem.value)\n      return never',
     '      problems.push(problem.value)\n      return always',
+  ),
+  edit(
+    'a rule the principal alone makes refuse is handed to the statement',
+    condition,
+    'Option.orElse(inputProblem(each, input), () => refusedAlone(each, input, operators)),',
+    'inputProblem(each, input),',
+  ),
+  edit(
+    'a refusal beside a part of the row is taken for that part alone',
+    condition,
+    "    if (Node.$is('Call')(each)) pending.push(...each.args)\n",
+    '',
+  ),
+  edit(
+    'a refusal asked of each row of a list is taken for the rule’s',
+    condition,
+    "    if (Node.$is('Call')(each)) pending.push(...each.args)\n",
+    "    if (Node.$is('Call')(each)) pending.push(...each.args)\n    if (Node.$is('Rows')(each)) pending.push(...Option.toArray(each.where))\n",
   ),
   edit(
     'an id holding a NUL is read by a rule over the viewer',

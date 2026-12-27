@@ -1,27 +1,37 @@
 // @vitest-environment node
 /**
  * A rule that reads a field of the principal's no database takes (NaN, an
- * infinity, text holding a NUL) cannot be asked, so the policy leaves it out.
+ * infinity, text holding a NUL) cannot be asked, and one whose sum over their
+ * fields alone is too large to add has no answer for any row, so the policy
+ * leaves both out.
  * What stands in its place holds for no row: a list of that rule alone is a
  * refusal at every door, never a list without rules, and a rule beside it in
  * the list still lets through what it lets through.
  */
 import { DatabaseSync } from 'node:sqlite'
+import { Node } from '@doeixd/metakit'
+import { evalNode } from '@doeixd/metakit/build'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Logger, Option, Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
-import { Mutation, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
+import { Mutation, Remote, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
-import { Guards } from '../src/index.js'
+import { Condition, Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const id = Schema.String
-const Asker = Schema.Struct({ id, level: Schema.Number, word: Schema.String })
+const Asker = Schema.Struct({
+  id,
+  level: Schema.Number,
+  word: Schema.String,
+  paid: Schema.Int,
+  owed: Schema.Int,
+})
 type Asker = typeof Asker.Type
 
 const Folder = Entity.define('Folder', Schema.Struct({ id }))
@@ -40,16 +50,22 @@ const G = Guards.declare(
   'Doors',
   Asker,
   guard => ({
-    ranked: guard.row(E.Doc, p => Expr.and(Expr.gt(p.level, 3), Expr.eq(p.word, 'x'))),
+    ranked: guard.row(E.Doc, p =>
+      Expr.and(Expr.gt(p.level, 3), Expr.eq(p.word, 'x'), Expr.lt(Expr.add(p.paid, p.owed), 9)),
+    ),
     named: guard.row(E.Doc, () => Expr.isNotNull(E.Doc.fields.id)),
-    pageRanked: guard.row(E.Page, p => Expr.and(Expr.gt(p.level, 3), Expr.eq(p.word, 'x'))),
+    pageRanked: guard.row(E.Page, p =>
+      Expr.and(Expr.gt(p.level, 3), Expr.eq(p.word, 'x'), Expr.lt(Expr.add(p.paid, p.owed), 9)),
+    ),
     pageNamed: guard.row(E.Page, () => Expr.isNotNull(E.Page.fields.id)),
   }),
   { key: user => user.id, unguarded: 'allow' },
 )
 const Policy = GuardPolicy.implement(G, {})
-const Shelf = E.Folder.pipe(Guards.attach(G, { row: { Read: [Guards.anyone] } }))
-const plain: Asker = { id: 'ada', level: 5, word: 'x' }
+const Shelf = E.Folder.pipe(
+  Guards.attach(G, { row: { Read: [Guards.anyone], Delete: [Guards.anyone] } }),
+)
+const plain: Asker = { id: 'ada', level: 5, word: 'x', paid: 1, owed: 1 }
 
 const tables = {
   Folder: sqliteTable('folders', { id: text('id').primaryKey() }),
@@ -85,22 +101,28 @@ const Hint = Schema.Struct({
 })
 
 type Rules = ReadonlyArray<typeof G.ranked | typeof G.named>
+/** Anyone may write a doc, but where the one rule asked about says otherwise. */
+const open = { Create: [Guards.anyone], Update: [Guards.anyone], Delete: [Guards.anyone] }
 /** The docs, with the rule on one surface of theirs, alone or beside a rule that holds for every doc. */
 const surfaces = {
-  Read: (rule: Rules) => ({ row: { Read: rule } }),
+  Read: (rule: Rules) => ({ row: { ...open, Read: rule } }),
   'title.Read': (rule: Rules) => ({
+    row: open,
     members: { title: { Read: rule } },
   }),
-  Update: (rule: Rules) => ({ row: { Update: rule } }),
+  Update: (rule: Rules) => ({ row: { ...open, Update: rule } }),
   'title.Update': (rule: Rules) => ({
+    row: open,
     members: { title: { Update: rule } },
   }),
-  Create: (rule: Rules) => ({ row: { Create: rule } }),
-  Delete: (rule: Rules) => ({ row: { Delete: rule } }),
+  Create: (rule: Rules) => ({ row: { ...open, Create: rule } }),
+  Delete: (rule: Rules) => ({ row: { ...open, Delete: rule } }),
   'folder.Link': (rule: Rules) => ({
+    row: open,
     relations: { folder: { Link: rule } },
   }),
   'folder.Unlink': (rule: Rules) => ({
+    row: open,
     relations: { folder: { Unlink: rule } },
   }),
 }
@@ -169,6 +191,12 @@ const doors = async (surface: Surface, beside: boolean, asker: Asker) => {
         GuardServer.writer(Shelf, Policy, writer(Db.Folder), { children: [Doc, Page] }),
       ),
     ],
+  })
+  // Every door below is one the server's start is satisfied applies its rules.
+  GuardServer.validate(Policy, {
+    entities: [Shelf, Doc, Page],
+    domain: Remote.define({ entities: [Shelf, Doc, Page] }),
+    server,
   })
   const handlers = RemoteServer.handlers(server, Option.some(asker))
   const run = async <A, X>(effect: Effect.Effect<A, X, DrizzleDatabase>) => {
@@ -245,6 +273,7 @@ describe('a rule the principal’s own field makes unaskable', () => {
     ['NaN', { ...plain, level: Number.NaN }],
     ['Infinity', { ...plain, level: Infinity }],
     ['-Infinity', { ...plain, level: -Infinity }],
+    ['a sum too large', { ...plain, paid: Number.MAX_SAFE_INTEGER }],
     ['a NUL', { ...plain, word: `x${String.fromCharCode(0)}` }],
   ]
   const cases = Object.keys(at).flatMap(surface =>
@@ -265,4 +294,66 @@ describe('a rule the principal’s own field makes unaskable', () => {
       await doors(each.surface, true, plain),
     )
   })
+})
+
+describe('a sum over the principal alone that is too large to add', () => {
+  const { title } = E.Doc.fields
+  const S = Guards.declare(
+    'Sums',
+    Asker,
+    guard => ({
+      alone: guard.row(E.Doc, p => Expr.gt(Expr.add(p.paid, p.owed), 0)),
+      'or true of the row': guard.row(E.Doc, p =>
+        Expr.or(Expr.eq(title, 'a'), Expr.gt(Expr.add(p.paid, p.owed), 0)),
+      ),
+      'and false of the row': guard.row(E.Doc, p =>
+        Expr.not(Expr.and(Expr.eq(title, 'z'), Expr.gt(Expr.add(p.paid, p.owed), 0))),
+      ),
+      'under isNull': guard.row(E.Doc, p =>
+        Expr.or(Expr.eq(title, 'a'), Expr.isNull(Expr.add(p.paid, p.owed))),
+      ),
+      'beside a null of the row': guard.row(E.Doc, p =>
+        Expr.isNull(
+          Expr.and(Expr.eq(E.Doc.relations.folder, 'f1'), Expr.gt(Expr.add(p.paid, p.owed), 0)),
+        ),
+      ),
+    }),
+    { key: user => user.id, unguarded: 'allow' },
+  )
+  const Sums = GuardPolicy.implement(S, {})
+  const rich = Option.some<Asker>({ ...plain, paid: Number.MAX_SAFE_INTEGER })
+  const names = [
+    'alone',
+    'or true of the row',
+    'and false of the row',
+    'under isNull',
+    'beside a null of the row',
+  ] as const
+
+  it.each(names)(
+    '%s is refused on every row, and takes nothing from a rule beside it',
+    async name => {
+      const rule = S[name]
+      const ruled = (Read: ReadonlyArray<typeof rule | typeof S.alone>) =>
+        Effect.runSync(Sums.readable(E.Doc.pipe(Guards.attach(S, { row: { Read } })), rich))
+      // What metakit's evaluator makes of it, over rows of each kind.
+      for (const [said, folder] of [
+        ['a', 'Folder:f1'],
+        ['b', null],
+      ]) {
+        const env = { row: { id: 'd1', title: said, folder }, input: Sums.inputOf(rich) }
+        expect(Node.isRefusal(evalNode(rule.body.node, env))).toBe(true)
+      }
+      expect(ruled([rule])).toBe(Condition.never)
+      expect(ruled([rule, S.alone])).toBe(Condition.never)
+      expect(
+        Effect.runSync(
+          Sums.readable(
+            E.Doc.pipe(Guards.attach(S, { row: { Read: [rule, Guards.anyone] } })),
+            rich,
+          ),
+        ),
+      ).toBe(Condition.always)
+    },
+  )
 })

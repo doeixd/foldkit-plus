@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Schema } from 'effect'
-import { Entity, Expr, Write } from 'foldkit-entity'
+import { Entity, Expr, Write, Relation } from 'foldkit-entity'
 import { Diagnostics, Mutation, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
@@ -32,18 +32,25 @@ const VaultFields = Entity.define(
   'Vault',
   Schema.Struct({ id: Schema.String, ownerId: Schema.String, label: Schema.String }),
 )
+const Related = Entity.relate(
+  { Vault: VaultFields, Entry: Entity.define('Entry', Schema.Struct({ id: Schema.String })) },
+  { Entry: { vault: Relation.one(VaultFields) } },
+)
 const G = Guards.declare(
   'Vaults',
   User,
   guard => ({
     isAdmin: guard.principal(),
     isOwner: guard.row(VaultFields, p => Expr.eq(VaultFields.fields.ownerId, p.id)),
-    inDebt: guard.row(VaultFields, p => Expr.lt(Expr.add(p.paid, p.owed), 0)),
+    // Asked of each entry, so the asker alone does not say that it has no answer.
+    inDebt: guard.row(Related.Vault, p =>
+      Expr.exists(Related.Entry.relations.vault, Expr.lt(Expr.add(p.paid, p.owed), 0)),
+    ),
   }),
   { key: user => user.id, unguarded: 'allow' },
 )
 const explained = 'Only an admin may delete a vault.'
-const Vault = VaultFields.pipe(
+const Vault = Related.Vault.pipe(
   Guards.attach(G, {
     row: {
       Read: [G.isOwner, G.isAdmin, G.inDebt],
@@ -61,9 +68,16 @@ const vaults = sqliteTable('canary_vaults', {
   ownerId: text('owner_id').notNull(),
   label: text('label').notNull(),
 })
+const entries = sqliteTable('canary_entries', {
+  id: text('id').primaryKey(),
+  vaultId: text('vault_id').notNull(),
+})
 const Db = bind(
-  { Vault },
-  { Vault: { table: vaults, visible: GuardDrizzle.visible(Policy, [Vault]).Vault } },
+  { Vault, Entry: Related.Entry },
+  {
+    Vault: { table: vaults, visible: GuardDrizzle.visible(Policy, [Vault]).Vault },
+    Entry: { table: entries, relations: { vault: { field: entries.vaultId } } },
+  },
 )
 
 const Relabel = Mutation.write(
@@ -111,6 +125,7 @@ const ask = async (who: Option.Option<User>, asked: Ask) => {
       id text primary key, owner_id text not null, label text not null,
       constraint canary_secret_check check (length(label) < 5)
     );
+    create table canary_entries (id text primary key, vault_id text not null);
     insert into canary_vaults values ('v1', 'ada', 'gold');
   `)
   const collected = Diagnostics.collect()

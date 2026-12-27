@@ -29,7 +29,7 @@ import {
 } from 'foldkit-entity'
 import { envOf, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Node, Verdict } from '@doeixd/metakit'
-import { Settled, settleNode } from '@doeixd/metakit/build'
+import { residualizeNode, Settled, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
   defaultDeny,
@@ -207,21 +207,64 @@ const inputProblem = ({ guard, context }: RowCondition, input: Row): Option.Opti
     problem => `${guard.entity.name}'s ${guard.name} is refused: ${problem}`,
   )
 
+/** A row nothing is known of: what a guard makes of the principal alone is read over it. */
+const noRow: HeldRow = {
+  field: key => Held.unheld(key),
+  follow: ({ key }) => Held.unheld(key),
+  pointing: ({ key }) => ({ rows: [], missing: Option.some(key) }),
+}
+
+/**
+ * The refusal `node` comes to whatever is not known of it: no operation absorbs
+ * an operand's refusal, `and`, `or` and `isNull` included, so one that only
+ * operations stand over is the whole's. One asked of each row of a list may never
+ * be reached, and is left to the reader that has the rows.
+ */
+const surelyRefused = (node: Node.Node): Option.Option<Node.Refusal> => {
+  // Not by recursion: a long conjunction can exceed the call stack.
+  const pending = [node]
+  for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
+    if (Node.$is('Lit')(each) && Node.isRefusal(each.value)) return Option.some(each.value)
+    if (Node.$is('Call')(each)) pending.push(...each.args)
+  }
+  return Option.none()
+}
+
+/** Why `rule` is refused for every row, from the principal alone: a sum of two fields of theirs too large to add, say. */
+const refusedAlone = (
+  rule: RowCondition,
+  input: Row,
+  operators: MemoryOperators,
+): Option.Option<string> => {
+  const { guard, context } = rule
+  const reading = readingOfGuard(guard)
+  const env = envOf(reading, { row: noRow, owner: guard.entity.identity, input, context })
+  return Option.map(
+    surelyRefused(residualizeNode(guard.body.node, env, foreignOf(reading, operators))),
+    // Never the detail: it may quote the principal's values.
+    ({ reason, at }) =>
+      `${guard.entity.name}'s ${guard.name} is refused: ${at} has no answer for what the asker gives it (${reason})`,
+  )
+}
+
 /**
  * `condition` as it may be asked for the principal with the fields `input`,
- * and why each rule left out of it was. Such a rule holds for no row, so it is
- * `never` here, once, before any reader sees it: none has to ask again, and
- * the rules beside it stand.
+ * and why each rule left out of it was: it reads a field no reader can be given,
+ * or what it makes of the principal alone is refused. Such a rule holds for no
+ * row, so it is `never` here, once, before any reader sees it: no statement is
+ * written with it, and the rules beside it stand.
  */
 export const askable = (
   condition: Condition,
   input: Row,
+  operators: MemoryOperators,
 ): { readonly condition: Condition; readonly problems: ReadonlyArray<string> } => {
   const problems: Array<string> = []
   return {
     condition: judgedBy(condition, rule => {
       const problem = Match.valueTags(rule, {
-        Row: each => inputProblem(each, input),
+        Row: each =>
+          Option.orElse(inputProblem(each, input), () => refusedAlone(each, input, operators)),
         Inherit: () => Option.none<string>(),
       })
       if (Option.isNone(problem)) return rule

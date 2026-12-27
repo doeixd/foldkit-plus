@@ -885,7 +885,9 @@ Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators
   `Infinity`, `NaN` or text holding a NUL character (a name a user typed can
   carry one) in a field passes no row guard that reads that field, and your
   server's log names the field. Another rule of the same list may still let
-  them through. Declare its fields with a Schema that
+  them through. So it is with a guard whose sum over the principal's fields
+  alone is too large to add exactly. Inside an `Expr.exists` such a sum refuses
+  the whole read or write instead, with a server error, and your log says why. Declare its fields with a Schema that
   refuses such a value (`Schema.Finite`, `Schema.Int`, a pattern on text) and
   decode what sign-in gives you with it; use `null` for "no limit", and test
   for it in the rule.

@@ -491,8 +491,8 @@ const drawAsker = ({ next, pick }: Draw): Asker =>
     ? Option.none()
     : Option.some({
         id: pick(['u0', 'u1', 'u2', 'root', 'nobody']),
-        n: pick(integers),
-        m: pick([null, ...integers]),
+        n: pick([...integers, Number.MAX_SAFE_INTEGER]),
+        m: pick([null, ...integers, Number.MIN_SAFE_INTEGER]),
         t: pick([null, ...texts, ...(next() < 0.2 ? ['a\u0000'] : [])]),
         level: pick([
           0.5,
@@ -669,8 +669,9 @@ const Model = (plan: Plan, world: World, asker: Asker) => {
     if (left == null || right == null) return null
     return term.op === 'add' ? left + right : left - right
   }
-  /** A guard SQL has no answer for, on any row. */
-  const pastSafe = (left: Extract<Left, { readonly k: 'row' }>) => within(left.body).some(sumsPast)
+  /** A guard asking each row of a list something no row decides: refused where there is a row to ask it of. */
+  const pastSafe = (left: Extract<Left, { readonly k: 'row' }>) =>
+    within(left.body).some(each => each.k === 'exists' && each.where.flatMap(within).some(sumsPast))
   /** Whether a rule reads a value of the asker's that no database takes: then that rule is not asked, and does not hold. */
   const unasked = (left: Extract<Left, { readonly k: 'row' }>) =>
     inputsOf(left.body).some(at => unportable(Option.getOrThrow(asker)[at]))
