@@ -501,6 +501,36 @@ describe('saving a draft', () => {
     }
   })
 
+  // Its values are a JSON column, which kept half of a surrogate pair, or refused the row for it (#1013).
+  it('holds half of a surrogate pair as a text column does, and refuses keys that become one', async () => {
+    const { as, sqlite, count } = open()
+    try {
+      const { entities } = await as(ada).mutate(
+        'CmsSaveDraft',
+        save({ values: { title: 'a\ud83d' }, model: { typed: ['\ude00'] } }),
+      )
+      expect(entities[1]?.values).toMatchObject({ values: { title: 'a\ufffd' } })
+      expect(
+        sqlite.prepare('select "values", model from cms_drafts where id = \'n1\'').get(),
+      ).toEqual({
+        values: '{"title":"a\ufffd"}',
+        model: '{"typed":["\ufffd"]}',
+      })
+      const before = count('cms_drafts')
+      await expect(
+        as(ada).mutate(
+          'CmsSaveDraft',
+          save({ entry: 'n2', values: { title: 'a', '\ud83d': 1, '\ude00': 2 } }),
+        ),
+      ).rejects.toMatchObject({
+        message: 'This draft cannot be saved: two of its keys are the same text once stored',
+      })
+      expect(count('cms_drafts')).toBe(before)
+    } finally {
+      sqlite.close()
+    }
+  })
+
   it('saves over the entry it was made from, and refuses one made from an older one', async () => {
     const { as, sqlite } = open()
     try {

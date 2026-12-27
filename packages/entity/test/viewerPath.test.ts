@@ -81,6 +81,11 @@ describe('a path from the viewer', () => {
     expect(set(asking('ada'))).toEqual({ values: { orgId: 'acme' }, links: {}, unfilled: [] })
   })
 
+  it('is held as a store holds it: half of a surrogate pair is U+FFFD', () => {
+    const rows = { ...world, 'Team:t1': { id: 't1', orgId: 'acme\ud83d' } }
+    expect(set(asking('ada'), rows).values).toEqual({ orgId: 'acme\ufffd' })
+  })
+
   it('reaches no row through a null link, nor for a visitor or a viewer of another Entity', () => {
     expect(set(asking('bo')).unfilled).toEqual(['orgId'])
     expect(set({ viewer: Option.none(), now: Option.none() }).unfilled).toEqual(['orgId'])

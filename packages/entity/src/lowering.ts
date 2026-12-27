@@ -7,6 +7,7 @@
  */
 export { readingOf, foreignOf, type Reading, type RelatedSlot } from './reading.js'
 export { movedBy } from './write.js'
+export { heldValue } from './heldValue.js'
 export { envOf, type EnvSource } from './environment.js'
 export { givenProblem } from './given.js'
 export { ASKER } from './expr/operand.js'

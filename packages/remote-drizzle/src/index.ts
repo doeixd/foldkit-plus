@@ -58,7 +58,7 @@ import {
   wrap,
   type ForeignRewritePolicy,
 } from '@doeixd/metakit/build'
-import { foreignOf, foreignOpOf, readingOf } from 'foldkit-entity/lowering'
+import { foreignOf, foreignOpOf, heldValue, readingOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity, type RemoteForbidden } from 'foldkit-remote'
 import {
@@ -4344,7 +4344,17 @@ export const applyEdits = <P = unknown, B extends AnyEntityBinding = AnyEntityBi
         })
       }
       const writes = yield* drizzleWrites
-      const value = Schema.encodeUnknownSync(schema as Schema.Codec<unknown, unknown>)(change.value)
+      const value = yield* Effect.mapError(
+        Effect.fromOption(
+          heldValue(
+            Schema.encodeUnknownSync(schema as Schema.Codec<unknown, unknown>)(change.value),
+          ),
+        ),
+        () =>
+          new RemoteServerError({
+            message: `${binding.name}: ${change.member} would hold two keys that are the same text once stored`,
+          }),
+      )
       const written = yield* runStatement(
         () =>
           writes

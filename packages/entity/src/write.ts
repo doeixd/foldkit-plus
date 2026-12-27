@@ -59,6 +59,7 @@ import {
   type ViewerPathExpr,
 } from './context.js'
 import { Held, idOfRef } from './held.js'
+import { heldValue } from './heldValue.js'
 import type { MemoryOperators } from './operators.js'
 import { Given, given } from './keyValue.js'
 import { own, put } from './record.js'
@@ -438,14 +439,21 @@ const encoded = (
   at: { readonly key: string; readonly field: string },
   schema: Schema.Constraint,
   value: unknown,
-): Result.Result<unknown, Unwritable> =>
-  Result.mapError(
-    Schema.encodeUnknownResult(schema as unknown as Schema.Codec<unknown, unknown>)(value),
-    () => ({
-      ...at,
-      message: `${entity.name}: ${at.field} would hold a value its field does not accept`,
-    }),
+): Result.Result<unknown, Unwritable> => {
+  const refused = (why: string) => () => ({
+    ...at,
+    message: `${entity.name}: ${at.field} would hold ${why}`,
+  })
+  return Schema.encodeUnknownResult(schema as unknown as Schema.Codec<unknown, unknown>)(
+    value,
+  ).pipe(
+    Result.mapError(refused('a value its field does not accept')),
+    // As the store holds it, so what a rule judges, a writer stores and an answer says is one value.
+    Result.flatMap(encoded =>
+      Result.fromOption(heldValue(encoded), refused('two keys that are the same text once stored')),
+    ),
   )
+}
 
 /** What an input's key was given (decoded), or none where it was given nothing (`given`). */
 const said = (value: unknown): Option.Option<unknown> =>
@@ -1260,7 +1268,7 @@ export const contextValues = <E, R>(
     const links: Record<string, Option.Option<EntityRef>> = {}
     const unfilled: Array<string> = []
     for (const { member, value } of write.context) {
-      const comes: Option.Option<unknown> = yield* matchContext(value, {
+      const asRead: Option.Option<unknown> = yield* matchContext(value, {
         viewerPath: path =>
           Effect.map(walked(path, by, read), held =>
             Held.match(held, {
@@ -1271,6 +1279,7 @@ export const contextValues = <E, R>(
         viewer: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
         now: other => Effect.succeed<Option.Option<unknown>>(contextValue(other, by)),
       })
+      const comes = Option.flatMap(asRead, heldValue)
       if (Option.isNone(comes)) {
         unfilled.push(member.key)
       } else {

@@ -1167,7 +1167,10 @@ field's schema, so the patch is in the store's shape, and takes the keys to
 write when an author changed only some. An input's schema may accept a value the
 field does not (any integer, for a score under 12). `bind` then fails with the
 input's `key`, the `field` and a `message`, and `RemoteServer.write` refuses the
-mutation as `Invalid`, naming the field. `Write.rowId` gives the row's id alone. `expect` names a key
+mutation as `Invalid`, naming the field. Half of a surrogate pair (a character cut in two, like
+`'\ud83d'`) becomes U+FFFD in every text, inside a JSON value and its keys too, because that is what
+a database stores; two keys that become the same text fail like a value the field does not accept.
+`Write.rowId` gives the row's id alone. `expect` names a key
 holding the revision the row was read at, for an interpreter to write only a row
 still at it. An unmapped key is not written. A key mapped to a `one` relation
 points the row elsewhere: `bind` gives it as a ref in `links` (none for an

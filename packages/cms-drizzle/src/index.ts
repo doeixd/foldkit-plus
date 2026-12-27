@@ -34,6 +34,7 @@ import {
   type Transition,
 } from 'foldkit-cms'
 import { Entity, type AnyEntity } from 'foldkit-entity'
+import { heldValue } from 'foldkit-entity/lowering'
 import { Guards, type Policy, type PrincipalGuard } from 'foldkit-guard'
 import { GuardServer } from 'foldkit-guard/server'
 import {
@@ -893,9 +894,16 @@ export const CmsServer = {
         Effect.gen(function* () {
           const { entry: id, label } = input
           const by = nameOf(principal)
+          // Both are JSON columns, which would keep a text no text column can, or refuse the row for it.
+          const held = Option.all([heldValue(input.values), heldValue(input.model)])
+          if (Option.isNone(held))
+            return yield* RemoteServer.tell(
+              'This draft cannot be saved: two of its keys are the same text once stored',
+            )
+          const [values, model] = held.value
           const written = {
-            values: input.values,
-            model: input.model,
+            values,
+            model,
             form: input.form,
             updatedAt: now().toISOString(),
             updatedBy: by,

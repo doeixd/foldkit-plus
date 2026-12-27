@@ -36,7 +36,7 @@ export default [
     'field.schema,\n          own(value as Readonly<Record<string, unknown>>, key),',
     'Schema.Unknown,\n          own(value as Readonly<Record<string, unknown>>, key),',
   ),
-  edit('the refusal names no key', '      ...at,\n', "      ...at,\n      key: '',\n"),
+  edit('the refusal names no key', '    ...at,\n', "      ...at,\n      key: '',\n"),
   edit(
     'a key not asked for is judged',
     '      if (!asked(key)) continue\n      // A key the input',
