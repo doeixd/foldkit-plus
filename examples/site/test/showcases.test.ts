@@ -79,6 +79,14 @@ describe('the showcases', () => {
     )
   })
 
+  it('keep the values an example drawn by a function of the page pins', () => {
+    const segmented = Option.getOrThrow(showcaseOf('segmented'))
+    const drawn = (name: string, tray: string) =>
+      markup(segmented.examples.find(each => each.name === name)!.render({ tray }, live))
+    expect(drawn('underline', 'plain')).toBe(drawn('underline', 'underline'))
+    expect(drawn('basic', 'plain')).not.toBe(drawn('basic', 'underline'))
+  })
+
   it('leave an axis with no default and no middle step unset until it is picked', () => {
     const table = Option.getOrThrow(showcaseOf('table'))
     expect(table.axes.find(axis => axis.name === 'density')).toEqual({
