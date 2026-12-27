@@ -1,6 +1,6 @@
 import { Effect, Option } from 'effect'
 import { Remote, RemoteData, type RemoteClient } from 'foldkit-remote'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   Data,
   EditForm,
@@ -50,13 +50,10 @@ describe('the HTTP transport the browser uses', () => {
     const submitted = form(typed.model, EditPostForm.Message.Submitted())
     expect(PostEditor.status(submitted.model)).toBe('Saving')
 
-    const settled = await run(submitted.commands![0]!.effect)
-    const saved = update(submitted.model, settled as Message).model
-    expect(PostEditor.status(saved)).toBe('Saved')
-    // The row shows the edit at once, and moves where its new title sorts:
-    // binary, as SQLite orders, puts a lowercase title after every capital,
-    // where a case-folding order would put it first.
-    const placed = (model: typeof saved) =>
+    // The row shows the edit before the server answers, and moves where its new
+    // title sorts: binary, as SQLite orders, puts a lowercase title after every
+    // capital, where a case-folding order would put it first.
+    const placed = (model: typeof submitted.model) =>
       RemoteData.match(Posts.page(model), {
         Initial: () => [],
         Loading: () => [],
@@ -65,6 +62,17 @@ describe('the HTTP transport the browser uses', () => {
         Ready: value => value.items.map(row => row.title),
         Refreshing: value => value.items.map(row => row.title),
       })
+    expect(placed(submitted.model)).toEqual(['Notes on the Engine', 'about HTTP'])
+
+    const sent = vi.spyOn(globalThis, 'fetch')
+    const settled = await run(submitted.commands![0]!.effect)
+    // In tests the save also asks for the server's page of each list it moved
+    // (`verifyPredictions`), to compare with the placement.
+    const { payload } = JSON.parse(String(sent.mock.calls[0]![1]!.body))
+    expect(payload.lists).toMatchObject([{ query: 'Posts' }])
+    sent.mockRestore()
+    const saved = update(submitted.model, settled as Message).model
+    expect(PostEditor.status(saved)).toBe('Saved')
     expect(placed(saved)).toEqual(['Notes on the Engine', 'about HTTP'])
     // In tests the placement is checked against the server's page
     // (`verifyPredictions`), which the save's answer carries (#386): nothing

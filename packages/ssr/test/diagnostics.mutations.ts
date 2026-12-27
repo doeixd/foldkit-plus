@@ -130,11 +130,22 @@ export default [
     edits: [
       {
         file: server,
-        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, request),',
+        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, given),',
         replace: 'undefined,',
       },
     ],
     tests: [...entry, ...unnamed],
+  },
+  {
+    name: 'a kept page that differs is reported past the entry’s reporter',
+    edits: [
+      {
+        file: server,
+        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, request),',
+        replace: 'undefined,',
+      },
+    ],
+    tests: ['packages/ssr/test/pageCache.test.ts'],
   },
   {
     name: "a posted form's Commands report past the entry's reporter",

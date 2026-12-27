@@ -308,6 +308,23 @@ describe('the entry', () => {
   })
 })
 
+describe('a kept page that a new render differs from', () => {
+  it('is reported to the entry’s diagnostics, with its request', async () => {
+    let asking = 0
+    const reported: Array<readonly [string, string]> = []
+    const entry = SSR.entry(config, plan, {
+      buildId: 'b',
+      cache: { store: CacheStore.memory(), maxAge: '5 minutes', check: true },
+      prepare: model => Effect.sync(() => ({ ...model, count: (asking += 1) })),
+      diagnostics: (diagnostic, request) =>
+        Effect.sync(() => void reported.push([diagnostic._tag, request.url])),
+    })
+    await entry.renderPage(get())
+    await entry.renderPage(get())
+    expect(reported).toEqual([['CachedPageDiffers', 'https://example.test/']])
+  })
+})
+
 describe('SSR.checkCache', () => {
   const requests = [() => get(), () => get({ cookie: 'cart=abc', authorization: 'Bearer u1' })]
 
