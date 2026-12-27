@@ -31,6 +31,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query } from '../src/index.js'
 import { postgres } from '../src/pg.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -272,7 +273,7 @@ const Pg = bind({ Row }, { Row: { table: pg, relations: { peer: { field: pg.peer
 describe.each(['SQLite', 'PGlite'] as const)('%s', store => {
   const entity = store === 'SQLite' ? Lite.Row : Pg.Row
   const held = linked([...plainRows, store === 'SQLite' ? nul : nan])
-  const pglite = new PGlite()
+  const pglite = startPglite(PGlite)
   let db: ReturnType<typeof databaseLayer>
   beforeAll(async () => {
     if (store === 'SQLite') {

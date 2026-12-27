@@ -15,6 +15,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, queryPlans } from '../src/index.js'
 import { postgres } from '../src/pg.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -110,7 +111,7 @@ describe('on Postgres', () => {
     created: pgInteger('created').notNull(),
   })
   const Db = bind({ Post }, { Post: { table: posts } })
-  const client = new PGlite()
+  const client = startPglite(PGlite)
   const layer = databaseLayer(drizzlePg({ client }))
   beforeAll(async () => {
     await client.exec(

@@ -19,6 +19,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { beforeEach, expect, it } from 'vitest'
 import { bind, databaseLayer, isSerializationFailure, writer } from '../src/index.js'
 import { sleepingBy } from './support/sleepingBy.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -66,7 +67,7 @@ const send = async (
 }
 
 /** The level each write of `notes` ran at, as its trigger was told, and one that fails the first `races` of them. */
-const client = new PGlite()
+const client = startPglite(PGlite)
 const database = drizzle({ client })
 const levels = async () =>
   (await client.query<{ level: string }>('select level from seen order by at')).rows.map(

@@ -30,6 +30,9 @@ import {
   type AnyEntityBinding,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 const binary = { collation: Collation.binary }
@@ -233,7 +236,7 @@ const stores = {
       { operators },
     ),
     open: async () => {
-      const client = new PGlite()
+      const client = postgresOnDemand()
       await client.exec(`set timezone = 'Asia/Kolkata'; create type mood as enum ('worst', 'best');
         create table posts (id uuid primary key, owner uuid not null, mood mood not null, at timestamptz not null, until timestamptz not null, revision integer not null);
         create table fans (id uuid primary key, "user" uuid not null, post uuid not null); ${indexes};

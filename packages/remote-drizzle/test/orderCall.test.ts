@@ -27,6 +27,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { compileOrderBy } from '../src/compile.js'
 import { DrizzleOperators, databaseLayer, entity, orderByTerms, query } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -147,7 +148,7 @@ const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(create)
 for (const row of rows)
   sqlite.prepare('insert into parts values (?, ?, ?)').run(row.id, row.code, row.rank)
-const pglite = new PGlite()
+const pglite = startPglite(PGlite)
 beforeAll(async () => {
   await pglite.exec(create)
   for (const row of rows) {

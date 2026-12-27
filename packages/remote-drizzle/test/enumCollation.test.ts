@@ -17,6 +17,7 @@ import { Collation, Entity, Order, Query as Relational, evaluate } from 'foldkit
 import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { databaseLayer, entity, query } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -58,7 +59,7 @@ const descriptorOf = (name: keyof typeof bodies) => ({
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec('create table items (id text primary key, status text not null)')
 for (const row of rows) sqlite.prepare('insert into items values (?, ?)').run(row.id, row.status)
-const pglite = new PGlite()
+const pglite = startPglite(PGlite)
 beforeAll(async () => {
   await pglite.exec(
     "create type item_status as enum ('b', 'C', 'a'); create table items (id text primary key, status item_status not null)",

@@ -292,7 +292,7 @@ describe('on Postgres, ids under a collation that folds case', () => {
       create collation folds (provider = icu, locale = '@colStrength=secondary', deterministic = false);
       ${rows('id text collate folds', 'id collate "C"')}
       create index books_by_id on books (id);`)
-  })
+  }, 60_000)
   afterAll(() => client.close())
   pages(() => ({ Db: bound(pgTables(pgText)), layer: databaseLayer(drizzlePg({ client })) }))
 })
@@ -313,7 +313,7 @@ describe.each([
       ${rows('id citext', '(id::text) collate "C"')}
       ${written}
       create index books_by_id on books (id);`)
-  })
+  }, 60_000)
   afterAll(() => client.close())
   pages(() => ({ Db: bound(pgTables(word)), layer: databaseLayer(drizzlePg({ client })) }), false)
   it('refuses a body, which orders by the text of its id', () => {
@@ -337,4 +337,4 @@ it('is served by an index of ids that Postgres turns into text by a function', a
     { page: 'first', verdict: 'served' },
     { page: 'later', verdict: 'served' },
   ])
-})
+}, 60_000)

@@ -75,7 +75,7 @@ describe('Postgres parent-row lock and server totals (Phase 4 Bout 4.17)', () =>
       create table accounts (id text primary key, balance integer not null);
       create table entries (id text primary key, account_id text not null, delta integer not null);
     `)
-  })
+  }, 60_000)
 
   afterAll(() => pglite.close())
 

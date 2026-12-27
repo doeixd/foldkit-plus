@@ -49,6 +49,9 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -492,7 +495,7 @@ const stores: ReadonlyArray<readonly [string, typeof lite | typeof pg, () => Pro
     'Postgres',
     pg,
     async () => {
-      const client = await PGlite.create()
+      const client = await postgresOnDemand()
       opened.push(client)
       return {
         layer: databaseLayer(drizzlePg({ client })),

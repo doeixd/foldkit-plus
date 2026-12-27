@@ -15,7 +15,7 @@ import { Effect, Layer, Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   bind,
   databaseLayer,
@@ -24,6 +24,7 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -113,8 +114,7 @@ const create =
 const selectAll = 'select id, status, total from orders order by id'
 
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
-beforeAll(() => pglite.waitReady, 60_000)
+const pglite = startPglite(PGlite)
 afterAll(() => pglite.close())
 
 interface Backend {

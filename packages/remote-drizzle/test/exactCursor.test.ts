@@ -23,6 +23,7 @@ import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { databaseLayer, entity, query, queryPlans, type OrderTerm } from '../src/index.js'
 import { postgres } from '../src/pg.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -352,7 +353,7 @@ const ways = (['asc', 'desc'] as const).flatMap(direction =>
 )
 
 describe('Postgres', () => {
-  const client = new PGlite()
+  const client = startPglite(PGlite)
   const sent: Array<string> = []
   const layer = databaseLayer(
     drizzlePg({ client, logger: { logQuery: text => void sent.push(text) } }),

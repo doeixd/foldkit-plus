@@ -27,6 +27,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer } from '../src/index.js'
 import { postgres } from '../src/pg.js'
 import { liteD1 } from './support/liteD1.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -212,7 +215,7 @@ const stores: Readonly<Record<string, () => Promise<Store>>> = {
     return overSqlite(client, drizzleD1(liteD1(client)))
   },
   Postgres: async () => {
-    const client = await PGlite.create()
+    const client = await postgresOnDemand()
     const database = drizzlePg({ client })
     return {
       writers: pg,

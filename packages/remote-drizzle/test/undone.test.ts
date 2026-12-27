@@ -27,6 +27,7 @@ import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer, type DeleteOutcome } from 'foldkit-remote-server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -196,7 +197,7 @@ const incident = {
 }
 
 describe('Postgres, a trigger undoing the write', () => {
-  const client = new PGlite()
+  const client = startPglite(PGlite)
   const database = drizzle({ client })
   const rows = async (query: string) => (await client.query(query)).rows
   /** Has the first `times` runs of a write fail with `code`, once its row is written. */

@@ -19,6 +19,9 @@ import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, source, writer } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -92,7 +95,7 @@ const dialects = [
   {
     name: 'Postgres',
     open: async () => {
-      const client = new PGlite()
+      const client = postgresOnDemand()
       for (const statement of statements) await client.exec(statement)
       return {
         binding: pgNotes,

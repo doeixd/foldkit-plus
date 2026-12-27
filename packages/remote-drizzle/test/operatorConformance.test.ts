@@ -15,8 +15,9 @@ import { Schema } from 'effect'
 import { Conformance, type Runner } from 'foldkit-entity/conformance'
 import { Expr, Operators, Text } from 'foldkit-entity'
 import { Node } from '@doeixd/metakit'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { DrizzleOperators, compileCall, entity, type CompileTarget } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -43,8 +44,7 @@ const operators = {
 const sqliteThings = sqliteTable('things', { id: text('id').primaryKey() })
 const pgThings = pgTable('things', { id: pgText('id').primaryKey() })
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
-beforeAll(() => pglite.waitReady, 60_000)
+const pglite = startPglite(PGlite)
 afterAll(async () => {
   sqlite.close()
   await pglite.close()

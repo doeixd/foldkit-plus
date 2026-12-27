@@ -16,7 +16,7 @@ import { Effect, Layer, Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   bind,
   databaseLayer,
@@ -25,6 +25,7 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -140,7 +141,7 @@ const pgStock = pgTable('stock', {
 
 const selectAll = 'select id, status, quantity, reserved, revision from stock order by id'
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
+const pglite = startPglite(PGlite)
 const backends: ReadonlyArray<readonly [string, Backend]> = [
   [
     'SQLite',
@@ -163,7 +164,6 @@ const backends: ReadonlyArray<readonly [string, Backend]> = [
     },
   ],
 ]
-beforeAll(() => pglite.waitReady, 60_000)
 afterAll(() => pglite.close())
 
 const refusedAs = (refusal: Record<string, unknown>) => ({

@@ -23,6 +23,9 @@ import { Effect, type Layer, Schema } from 'effect'
 import { Entity, Relation } from 'foldkit-entity'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, source, type DrizzleDatabase } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -134,7 +137,7 @@ const dialects = [
     name: 'Postgres',
     tables: pgTables,
     open: async () => {
-      const client = new PGlite()
+      const client = postgresOnDemand()
       const db = drizzlePg({ client })
       for (const statement of statements) await db.execute(sql.raw(statement))
       return { layer: databaseLayer(db), close: () => client.close() }

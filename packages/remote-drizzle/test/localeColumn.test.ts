@@ -13,6 +13,7 @@ import { Schema } from 'effect'
 import { Collation, Entity, Expr, Operators } from 'foldkit-entity'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { compilePredicates, DrizzleOperators, entity } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -35,7 +36,7 @@ const operators = {
   ),
 }
 
-const pg = new PGlite()
+const pg = startPglite(PGlite)
 beforeAll(async () => {
   await pg.exec('create table words (id text primary key, said text collate "unicode" not null)')
   for (const each of said) await pg.query('insert into words values ($1, $1)', [each])

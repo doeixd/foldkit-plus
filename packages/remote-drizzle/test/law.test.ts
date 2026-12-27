@@ -32,6 +32,9 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -658,7 +661,7 @@ const seedPg = async (run: (statement: SQL) => Promise<unknown>) => {
 
 describe('the law, on Postgres', () => {
   const freshPg = async (): Promise<Fresh> => {
-    const pglite = new PGlite()
+    const pglite = postgresOnDemand()
     const db = drizzlePg({ client: pglite })
     await seedPg(statement => db.execute(statement))
     return {

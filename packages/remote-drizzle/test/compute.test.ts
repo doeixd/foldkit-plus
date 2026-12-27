@@ -18,7 +18,7 @@ import { Collation, Entity, Expr, Operators, Write } from 'foldkit-entity'
 import { Expr as MetakitExpr, Node } from '@doeixd/metakit'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   DrizzleOperators,
   bind,
@@ -29,6 +29,7 @@ import {
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -200,8 +201,7 @@ const create =
 const seed = "insert into parts values ('p1', 'ned', 'plain', 10, 1)"
 
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
-beforeAll(() => pglite.waitReady, 60_000)
+const pglite = startPglite(PGlite)
 afterAll(async () => {
   sqlite.close()
   await pglite.close()

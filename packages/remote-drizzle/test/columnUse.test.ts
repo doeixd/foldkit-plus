@@ -23,6 +23,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { bind, databaseLayer, query, source, type DrizzleDatabase } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -555,7 +556,7 @@ const uses = (each: Case, open: () => Promise<Layer.Layer<DrizzleDatabase>>) => 
 }
 
 describe.each(['UTC', 'Asia/Kolkata'])('Postgres in %s', zone => {
-  const client = new PGlite()
+  const client = startPglite(PGlite)
   beforeAll(async () => {
     await client.exec(`set timezone = '${zone}'; create type mood as enum ('worst', 'best');
        create collation folded (provider = icu, locale = '@colStrength=secondary', deterministic = false)`)
