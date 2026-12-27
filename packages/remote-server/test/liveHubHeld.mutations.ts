@@ -14,7 +14,7 @@ const breaks = (name: string, find: string, replace: string, by = tests) => ({
 export default [
   breaks(
     'a stream opens with nothing',
-    'Stream.fromEffectDrain(open(subscriber, rows))',
+    'Stream.fromEffectDrain(open(subscriber, requirements))',
     'Stream.fromEffectDrain(Effect.void)',
   ),
   breaks(
@@ -63,8 +63,8 @@ export default [
   ),
   breaks(
     'so as its stream opens',
-    'for (const wanted of wantedOf(selected, allowed)) {',
-    'for (const wanted of wantedOf(selected, fields)) {',
+    'wantedOf(selected, allowedFields(source, principal, fields))',
+    'wantedOf(selected, fields)',
   ),
   breaks(
     'one that leaves stays a subscriber',

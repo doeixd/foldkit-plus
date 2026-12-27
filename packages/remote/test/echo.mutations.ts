@@ -34,7 +34,7 @@ export default [
     'an echo leaves the stream waiting',
     events,
     'matched.length === 0 ? echo : { ...echo, heard: [...echo.heard, ...matched.map(fieldMark)] }',
-    'echo,',
+    'echo',
   ),
   edit(
     'one stream vouches for another',

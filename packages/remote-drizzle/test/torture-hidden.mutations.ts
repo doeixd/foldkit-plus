@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/poll.ts',
-        find: '                field => !Equal.equals(before?.[field], values[field]),\n',
-        replace: '                () => true,\n',
+        find: '              field => !Equal.equals(held[field], values[field]),\n',
+        replace: '              () => true,\n',
       },
     ],
     tests,

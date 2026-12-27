@@ -2360,13 +2360,14 @@ const statements = rowChangeLog(Db.Todo)
 liveQuery(Data, AllTodos, {}, { select: TodoRow, first: 50 })
 ```
 
-A stream reads each list silently when it opens, then sends
-`ConnectionInvalidate` once, so a page read before the stream was open (or
-while it was down) asks again.
+A page reads before its stream opens, and a write between the two is in no later
+tick. So a stream opens with each row it asked for, as the subscriber may read it, or
+with its deletion where the row is not there to them. A list it reads silently, then
+sends `ConnectionInvalidate` once, and the page asks for it again.
 
 Without `changes`, every tick (`every`, 250 milliseconds by default) reads
-every subscribed row, in one read of every field any of them asks, and each
-live list's window. `rowChangeLog(Db.Todo)` is the SQLite statements for a
+every subscribed row, in one read of every field any of them asks (and one more for
+each other window a relation is paged with), and each live list's window. `rowChangeLog(Db.Todo)` is the SQLite statements for a
 table of the rows each write touched and the triggers that fill it, so every
 path that writes the table is logged. With `changes: rowLog(Db.Todo)` a tick
 reads only the rows logged since the last one, which on a quiet tick is none.

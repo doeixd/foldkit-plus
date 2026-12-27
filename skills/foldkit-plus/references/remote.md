@@ -1309,9 +1309,11 @@ reads) a guard hides from the caller, and a query body's path or exists does not
 gets the lists of its Entity read live as `LiveQuery`s (`identity`, `select`, and `edges`, the
 registered query already run as the subscriber with the page's window); such a Source sends
 what a read would by reading through `RemoteServer.readAs(entitySource, context)`, and
-`RemoteServer.allowedFields(entitySource, principal, fields)` says which fields that is;
+`RemoteServer.readAsked(entitySource, { requirements, principal, viewer })` reads the rows a stream
+must open with (a write may land between the page's read and its subscription), each by id, none for
+one to send as deleted; `RemoteServer.allowedFields(entitySource, principal, fields)` says which fields that is;
 `const hub = yield* RemoteServer.liveHub(entitySources)` then `handlers(Server, principal, { live: hub })`
-and every mutation's answered patches and deletions are then published to the hub by the handlers (a Source's `shared: ['name']`, fields every principal reads alike, lets a declared write's value of one go out with no re-read per principal), and after a declared write each count, exists, supplied member and list on the rows its links pointed at before and after (a hand-written Source names its lists' links in `through`); call `yield* hub.changed(Project.ref(id), ['name'])` / `yield* hub.deleted(ref)` only for writes that are not mutations, and for counts and lists on other rows after a handler's own mutation (each re-reads per subscriber: a row the read no longer finds is sent as deleted, one still there as a patch) — and only from a process that can wake the subscriber's fiber (not another Worker request). Connection changes
+and every mutation's answered patches and deletions are then published to the hub by the handlers (a Source's `shared: ['name']`, fields every principal reads alike, lets a declared write's value of one go out with no re-read per principal), and after a declared write each count, exists, supplied member and list on the rows its links pointed at before and after (a hand-written Source names its lists' links in `through`); call `yield* hub.changed(Project.ref(id), ['name'])` / `yield* hub.deleted(ref)` only for writes that are not mutations, and for counts and lists on other rows after a handler's own mutation (each re-reads per subscriber and sends only what differs from what it was last sent: a row the read no longer finds is sent as deleted, once, one still there as a patch of the fields that changed, and an unchanged answer not at all; a stream opens with every row it asked for, or its deletion, read under its own rules) — and only from a process that can wake the subscriber's fiber (not another Worker request). Connection changes
 from mutations via `RemoteServer.prepend/append/remove`. `handlers` options:
 `maxIdsPerEntity` (default 1000), `maxDepth` (default 8). The handler admits a live
 subscription once, before any live Source (`pollLive`, `RemoteServer.live`) or the
@@ -1320,7 +1322,7 @@ with them), more than four pages of one relation, or a live list of an unregiste
 query, an input that does not decode, no `select` or `first`, or a `select` of
 another Entity than the query lists (a `QuerySource`'s `entity`), it fails with
 `RemoteLiveRefused` and nothing is read. `foldkit-remote-drizzle`'s `pollLive(source,
-{ every, changes })` diffs every list it is handed, running its window again each tick
+{ every, changes })` opens with each subscribed row (or its deletion), and diffs every list it is handed, running its window again each tick
 that may have moved it (with a row log, a tick that logged a row of its Entity), so a row
 joins by the query's filter and window; a row that leaves but is still readable is only
 removed from the list, never deleted. It is handed the lists by the

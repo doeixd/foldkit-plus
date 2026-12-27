@@ -13,6 +13,7 @@ import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Fiber, Layer, Option, Schema, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { Entity } from 'foldkit-entity'
+import { relationAlias, type LiveChange } from 'foldkit-remote'
 import { RemoteServerError, type EntitySource, type LiveQuery } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import {
@@ -84,7 +85,10 @@ type PollOptions = NonNullable<Parameters<typeof pollLive<string, DrizzleDatabas
   readonly queries?: ReadonlyArray<LiveQuery<DrizzleDatabase>>
 }
 
-/** The stream's events after each tick, with each write run before the tick it names. */
+/**
+ * The stream's events, with each write run before the tick it names; those that open it
+ * with the subscribed rows go to `opened` instead.
+ */
 const ticks = (
   source: EntitySource<string, DrizzleDatabase>,
   options: PollOptions,
@@ -94,6 +98,7 @@ const ticks = (
   fields: ReadonlyArray<string> = ['title'],
   /** Each patch's `changed`, in the order sent. */
   changed: Array<ReadonlyArray<string>> = [],
+  opened: Array<string> = [],
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -122,6 +127,10 @@ const ticks = (
           Effect.forkChild,
         )
       for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+      const ofRow = (event: string) => event.startsWith('Entity')
+      opened.push(...seen.filter(ofRow))
+      seen.splice(0, seen.length, ...seen.filter(event => !ofRow(event)))
+      changed.length = 0
       for (const write of writes) {
         write()
         yield* TestClock.adjust('1 second')
@@ -141,7 +150,7 @@ describe('pollLive with a row log', () => {
   it('reads no row on a quiet tick', async () => {
     const { state, source, log } = table()
     await ticks(source, { changes: log }, [quiet, quiet, quiet])
-    // The baseline only.
+    // As the stream opens, only.
     expect(state.reads).toEqual(['t1'])
   })
 
@@ -200,6 +209,100 @@ describe('pollLive with a row log', () => {
     // As the stream opened, then once a tick.
     expect(state.calls).toBe(3)
     expect(state.reads).toEqual([...ids, ...ids, ...ids])
+  })
+})
+
+describe('pollLive as its stream opens', () => {
+  it('sends each row it was asked for, and the deletion of one that is not there', async () => {
+    const { state, source, log } = table({ t1: 'Milk', t2: 'Eggs' })
+    const opened: Array<string> = []
+    const seen = await ticks(
+      source,
+      { changes: log },
+      [quiet],
+      ['t1', 'none'],
+      ['title'],
+      [],
+      opened,
+    )
+    expect(opened).toEqual(['EntityPatched', 'EntityDeleted'])
+    expect(seen).toEqual([])
+    expect(state.calls).toBe(1)
+  })
+
+  it('and then the one that was not, once it is, and its deletion once', async () => {
+    const { source, write } = table({})
+    const seen = await ticks(source, {}, [
+      quiet,
+      write('t1', 'Milk'),
+      quiet,
+      write('t1', undefined),
+      quiet,
+    ])
+    expect(seen).toEqual(['EntityPatched', 'EntityDeleted'])
+  })
+})
+
+describe('pollLive of a row with a page of a relation', () => {
+  /** What a stream over `p1`'s list of parts and its first one opens with, then sends as a part goes. */
+  const paged = (gone: 'a part' | 'the row while it is read') => {
+    let parts = ['a', 'b']
+    let there = true
+    const source: EntitySource<string, DrizzleDatabase> = {
+      entity: 'Box',
+      read: ({ ids, windows }) =>
+        Effect.sync(() => {
+          const first = windows?.parts?.first
+          if (!there) return []
+          // The whole list is read first; the row goes before its page is.
+          if (gone === 'the row while it is read' && first === undefined) there = false
+          const read = first === undefined ? parts : { refs: parts.slice(0, first) }
+          return ids.map(id => ({ id, values: { parts: read } }))
+        }),
+    }
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        const sent: Array<Schema.Schema.Type<typeof LiveChange>> = []
+        const page = relationAlias('parts', { first: 1 })
+        const fiber = yield* pollLive(source, { every: '1 second' })
+          .subscribe({
+            requirements: [
+              {
+                entity: 'Box',
+                id: 'p1',
+                fields: ['parts', page],
+                windows: { [page]: { first: 1 } },
+              },
+            ],
+            queries: [],
+            after: 0,
+            principal: 'ada',
+          })
+          .pipe(
+            Stream.runForEach(change => Effect.sync(() => void sent.push(change))),
+            Effect.forkChild,
+          )
+        for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+        parts = ['a']
+        yield* TestClock.adjust('1 second')
+        for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+        yield* Fiber.interrupt(fiber)
+        return { page, sent }
+      }).pipe(Effect.provide(Layer.merge(TestClock.layer(), databaseLayer({})))),
+    )
+  }
+
+  it('reads the page with its window, answers it under its own name, and sends what changed', async () => {
+    const { page, sent } = await paged('a part')
+    expect(sent).toMatchObject([
+      { values: { parts: ['a', 'b'], [page]: { refs: ['a'] } } },
+      { values: { parts: ['a'] }, changed: ['parts'] },
+    ])
+  })
+
+  it('says a row is gone that went between two of its reads', async () => {
+    const { sent } = await paged('the row while it is read')
+    expect(sent).toMatchObject([{ _tag: 'EntityDeleted', id: 'p1' }])
   })
 })
 

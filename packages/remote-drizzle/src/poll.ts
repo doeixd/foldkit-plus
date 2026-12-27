@@ -69,12 +69,15 @@ const picked = (
  * tick reads the subscribed rows again through the entity's source as a read
  * answers the subscriber (`RemoteServer.readAs`: its `authorize` and `filter`
  * applied, so a member it may not read is never sent), and patches what moved
- * since the last tick: a row absent at one tick and present at the next
+ * since the last tick. A stream opens with each row it asked for, or its deletion,
+ * since a page reads its rows before it subscribes and a write between the two is in
+ * no later tick. A row absent at one tick and present at the next
  * patches whole, and one present and then gone, or no longer visible to the
  * subscriber, is deleted. A field compares by what it holds (`Equal.equals`),
  * since a read makes a new value of a relation's refs or a date every time,
- * and comparing by identity would patch it on every tick. It names `source` as the one it `reads`, so `GuardServer.validate`
- * accepts it over the guarded source it checks.
+ * and comparing by identity would patch it on every tick. It names `source` as the
+ * one it `reads`, so `GuardServer.validate` accepts it over the guarded source it
+ * checks.
  *
  * A stream also diffs each list its subscriber reads live
  * (`liveQuery(Data, …)`, admitted and run by `handlers` as the
@@ -95,7 +98,8 @@ const picked = (
  * fails is asked again from the same entry on the next tick; a subscribed
  * row's failed read fails the stream, and the client's reconnect reads again.
  * The subscribed rows are read in one read a tick, of every field any of them
- * asks the principal may read; `RemoteServer.handlers` admits no more of them
+ * asks the principal may read, and one more for each other window a relation is
+ * paged with; `RemoteServer.handlers` admits no more of them
  * than its `maxIdsPerEntity`.
  */
 export const pollLive = <P, R>(
@@ -110,25 +114,8 @@ export const pollLive = <P, R>(
   reads: source,
   subscribe: ({ requirements, queries, after, principal, viewer }) => {
     const ours = requirements.filter(requirement => requirement.entity === source.entity)
-    const wanted = new Map<string, Set<string>>()
-    for (const requirement of ours) {
-      const fields = wanted.get(requirement.id) ?? new Set<string>()
-      for (const field of requirement.fields) fields.add(field)
-      wanted.set(requirement.id, fields)
-    }
     const watched = queries.filter(query => query.select.entity === source.entity)
-    if (wanted.size === 0 && watched.length === 0) return Stream.never
-    // Each subscribed row by the fields asked of it that the principal may read,
-    // in the order asked: a patch's `changed` keeps it. A row it may read none
-    // of is never read, so it is not told apart from a gone one.
-    const asked = new Map<string, ReadonlyArray<string>>()
-    for (const [id, fields] of wanted) {
-      const allowed = RemoteServer.allowedFields(source, principal, [...fields])
-      if (allowed.length > 0) asked.set(id, allowed)
-    }
-    // Read together, so a tick is one read however the subscriber spreads its
-    // fields over its rows: asking each row for fields of its own would make it one a row.
-    const fields = [...new Set([...asked.values()].flat())]
+    if (ours.length === 0 && watched.length === 0) return Stream.never
     const { changes } = options
     return Stream.unwrap(
       Effect.gen(function* () {
@@ -137,17 +124,44 @@ export const pollLive = <P, R>(
         // As a read answers this principal: none when it may read none of the fields.
         const read = (ids: ReadonlyArray<string>, fields: ReadonlyArray<string>) =>
           RemoteServer.readAs(source, { ids: [...ids], fields: [...fields], principal, viewer })
+        // The subscribed rows `reads` names, together: a tick is one read however the
+        // subscriber spreads its fields over them.
+        const rows = (reads: (id: string) => boolean) =>
+          RemoteServer.readAsked(source, {
+            requirements: ours.filter(({ id }) => reads(id)),
+            principal,
+            viewer,
+          })
         // The log entry the rows were last read at; none reads every tick.
         let readAt =
           changes === undefined ? Option.none<number>() : yield* Effect.option(changes.head)
-        // What each subscribed row holds when the stream opens: a change that
-        // landed before it is already in it, so open the stream before the change.
-        const previous = new Map<string, Readonly<Record<string, unknown>>>()
-        if (asked.size > 0) {
-          const records = yield* read([...asked.keys()], fields)
-          for (const record of Option.getOrElse(records, () => [])) {
-            previous.set(record.id, record.values)
-          }
+        // What each subscribed row was last sent as; none for one that is not there.
+        const previous = new Map<string, Option.Option<Readonly<Record<string, unknown>>>>()
+        const opening: Array<LivePatch> = []
+        for (const [id, found] of yield* rows(() => true)) {
+          previous.set(
+            id,
+            Option.map(found, ({ values }) => values),
+          )
+          opening.push(
+            Option.match(found, {
+              onNone: (): LivePatch => ({
+                _tag: 'EntityDeleted',
+                entity: source.entity,
+                id,
+                cursor: next(),
+              }),
+              onSome: ({ values, revision }): LivePatch => ({
+                _tag: 'EntityPatched',
+                entity: source.entity,
+                id,
+                values,
+                changed: Object.keys(values),
+                cursor: next(),
+                ...(revision === undefined ? {} : { revision }),
+              }),
+            }),
+          )
         }
 
         /** One watched list's state in this stream. */
@@ -206,7 +220,6 @@ export const pollLive = <P, R>(
           ]
         }
 
-        const opening: Array<LivePatch> = []
         for (const listing of listings) {
           const loaded = yield* window(listing)
           if (Option.isNone(loaded)) continue
@@ -333,39 +346,34 @@ export const pollLive = <P, R>(
           const patches: Array<LivePatch> = []
           const sent = new Map<string, Set<string>>()
           const deleted = new Set<string>()
-          const ids = [...asked.keys()].filter(reads)
-          const answered = ids.length === 0 ? Option.none() : yield* read(ids, fields)
-          if (Option.isSome(answered)) {
-            const records = new Map(answered.value.map(record => [record.id, record]))
-            for (const [id, own] of asked) {
-              if (!reads(id)) continue
-              const record = records.get(id)
-              const values = record?.values
-              const before = previous.get(id)
-              if (values === undefined) {
-                if (before !== undefined) {
-                  previous.delete(id)
-                  deleted.add(id)
-                  patches.push({ _tag: 'EntityDeleted', entity: source.entity, id, cursor: next() })
-                }
-                continue
-              }
-              const changed = heldOf(values, own).filter(
-                field => !Equal.equals(before?.[field], values[field]),
-              )
-              if (changed.length === 0) continue
-              previous.set(id, values)
-              sent.set(id, new Set(changed))
-              patches.push({
-                _tag: 'EntityPatched',
-                entity: source.entity,
-                id,
-                values: picked(values, changed),
-                changed,
-                cursor: next(),
-                ...(record?.revision === undefined ? {} : { revision: record.revision }),
-              })
+          for (const [id, found] of yield* rows(reads)) {
+            const before = previous.get(id) ?? Option.none()
+            previous.set(
+              id,
+              Option.map(found, ({ values }) => values),
+            )
+            if (Option.isNone(found)) {
+              if (Option.isNone(before)) continue
+              deleted.add(id)
+              patches.push({ _tag: 'EntityDeleted', entity: source.entity, id, cursor: next() })
+              continue
             }
+            const { values, revision } = found.value
+            const held: Readonly<Record<string, unknown>> = Option.getOrElse(before, () => ({}))
+            const changed = Object.keys(values).filter(
+              field => !Equal.equals(held[field], values[field]),
+            )
+            if (changed.length === 0) continue
+            sent.set(id, new Set(changed))
+            patches.push({
+              _tag: 'EntityPatched',
+              entity: source.entity,
+              id,
+              values: picked(values, changed),
+              changed,
+              cursor: next(),
+              ...(revision === undefined ? {} : { revision }),
+            })
           }
           for (const listing of listings) {
             const listed = yield* diff(listing, only, sent, deleted)

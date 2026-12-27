@@ -392,17 +392,6 @@ export default [
     tests,
   },
   {
-    name: 'a member the read left out is sent as changed',
-    edits: [
-      {
-        file: poll,
-        find: 'const changed = heldOf(values, own).filter(',
-        replace: 'const changed = own.filter(',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a row no longer readable stays in a window read whole',
     edits: [
       {

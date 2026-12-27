@@ -428,7 +428,7 @@ describe('pollLive over the guarded Source', () => {
   const shared = { ownerId: 'grace', email: 'g@x', notes: 'n', project: 'Project:p1' }
 
   /**
-   * What ada's stream sends, polling every second through the guarded Todo
+   * What ada's stream opens with, and what it sends after, polling every second through the guarded Todo
    * Source, while each write lands before the tick after it. With `listed`, it
    * reads a list live whose window is every stored row, unguarded: only the
    * Source decides what is sent.
@@ -470,19 +470,20 @@ describe('pollLive over the guarded Source', () => {
             Effect.forkChild,
           )
         for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+        const opened = sent.splice(0, requirements.length)
         for (const write of writes) {
           write(backend)
           yield* TestClock.adjust('1 second')
           for (let i = 0; i < 100; i++) yield* Effect.yieldNow
         }
         yield* Fiber.interrupt(fiber)
-        return sent
+        return { opened, sent }
       }).pipe(Effect.provide(TestClock.layer())),
     )
   }
 
   it('never sends a member its rule withholds or redacts, nor a row it hides', async () => {
-    const sent = await polled(
+    const { opened, sent } = await polled(
       [
         { entity: 'Todo', id: 't2', fields: ['title', 'notes', 'email'] },
         { entity: 'Todo', id: 't3', fields: ['title', 'notes'] },
@@ -494,6 +495,11 @@ describe('pollLive over the guarded Source', () => {
         },
       ],
     )
+    expect(opened).toMatchObject([
+      { _tag: 'EntityPatched', id: 't2', values: { title: 'Shared', email: 'hidden' } },
+      { _tag: 'EntityDeleted', id: 't3' },
+    ])
+    expect(JSON.stringify(opened)).not.toContain('notes')
     // `notes` is grace's alone, and `email` reads `hidden` to ada before and after.
     expect(sent).toEqual([
       {
@@ -502,13 +508,13 @@ describe('pollLive over the guarded Source', () => {
         id: 't2',
         values: { title: 'Shared!' },
         changed: ['title'],
-        cursor: 1,
+        cursor: 3,
       },
     ])
   })
 
   it('sends a member once its rule lets the principal read it, and nothing when it stops', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [{ entity: 'Todo', id: 't2', fields: ['title', 'notes'] }],
       [
         store => store.write('Todo', 't2', { ownerId: 'ada' }),
@@ -523,21 +529,21 @@ describe('pollLive over the guarded Source', () => {
         id: 't2',
         values: { notes: 'n' },
         changed: ['notes'],
-        cursor: 1,
+        cursor: 2,
       },
     ])
   })
 
   it('deletes a subscribed row that leaves what the principal may read', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [{ entity: 'Todo', id: 't2', fields: ['title'] }],
       [store => store.write('Todo', 't2', { project: 'Project:p2' })],
     )
-    expect(sent).toEqual([{ _tag: 'EntityDeleted', entity: 'Todo', id: 't2', cursor: 1 }])
+    expect(sent).toEqual([{ _tag: 'EntityDeleted', entity: 'Todo', id: 't2', cursor: 2 }])
   })
 
   it('joins a list read live with the rows the principal may read, as it may read them', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [],
       [
         store => {

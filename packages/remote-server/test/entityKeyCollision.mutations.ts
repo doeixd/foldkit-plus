@@ -20,8 +20,8 @@ export default [
   ),
   site(
     'a subscription selects rows by the raw key',
-    'const key = entityKey(requirement.entity, requirement.id)',
-    'const key = `${requirement.entity}:${requirement.id}`',
+    'const key = entityKey(entity, id)\n    const entry',
+    'const key = `${entity}:${id}`\n    const entry',
   ),
   site(
     'an answer names its rows by the raw key',

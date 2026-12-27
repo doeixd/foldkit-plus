@@ -220,8 +220,8 @@ describe('a live subscriber to a page', () => {
                   ],
                   after: 0,
                 })
-                // The stream opens with the list and its page.
-                .pipe(Stream.drop(2), Stream.take(2), Stream.runCollect)
+                // The stream opens with the project, its list and the page together.
+                .pipe(Stream.drop(1), Stream.take(2), Stream.runCollect)
             )
           }).pipe(
             Effect.scoped,

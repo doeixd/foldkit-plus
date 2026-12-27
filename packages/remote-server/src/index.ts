@@ -1802,6 +1802,93 @@ const sentUnder = (
   return values
 }
 
+/** What `requirements` select of each row, by `entity:id`: those of one row together. */
+const selectedOf = (
+  requirements: ReadonlyArray<Requirement>,
+): ReadonlyMap<string, Selected & { readonly ref: LiveRef }> => {
+  const selected = new Map<string, Selected & { readonly ref: LiveRef }>()
+  for (const { entity, id, fields, windows = {} } of requirements) {
+    const key = entityKey(entity, id)
+    const entry = selected.get(key) ?? {
+      ref: { entity, id },
+      fields: new Set<string>(),
+      windows: new Map<string, QueryWindow>(),
+    }
+    for (const field of fields) entry.fields.add(field)
+    for (const [field, window] of Object.entries(windows)) entry.windows.set(field, window)
+    selected.set(key, entry)
+  }
+  return selected
+}
+
+/**
+ * The rows of `source` that `requirements` ask for, by id, as a live stream sends
+ * them: each field and page read as `readAs` reads it, a page under the name it was
+ * asked by. None for a row that is not there to the principal; one the principal may
+ * read no asked field of is left out, so it is not told apart from a gone one. Rows
+ * whose pages have the same windows are read together.
+ */
+const readAsked = <P, R>(
+  source: EntitySource<P, R>,
+  {
+    requirements,
+    principal,
+    viewer,
+  }: {
+    readonly requirements: ReadonlyArray<Requirement>
+    readonly principal: P
+    readonly viewer?: Option.Option<EntityRef> | undefined
+  },
+): Effect.Effect<
+  ReadonlyMap<string, Option.Option<Pick<EntityRecord, 'values' | 'revision'>>>,
+  RemoteServerError,
+  R
+> =>
+  Effect.gen(function* () {
+    const groups = new Map<
+      string,
+      { readonly wanted: Wanted; readonly rows: Map<string, ReadonlyArray<string>> }
+    >()
+    for (const selected of selectedOf(requirements).values()) {
+      if (selected.ref.entity !== source.entity) continue
+      const fields = [...new Set([...selected.fields].map(aliasedField))]
+      for (const wanted of wantedOf(selected, allowedFields(source, principal, fields))) {
+        const key = readKey(wanted)
+        const group = groups.get(key) ?? { wanted, rows: new Map() }
+        groups.set(key, group)
+        group.rows.set(selected.ref.id, wanted.fields)
+      }
+    }
+    const read = new Map<string, Option.Option<Pick<EntityRecord, 'values' | 'revision'>>>()
+    for (const { wanted, rows } of groups.values()) {
+      const { windows, renames } = wanted
+      const records = yield* readAs(source, {
+        ids: [...rows.keys()],
+        fields: [...new Set([...rows.values()].flat())],
+        principal,
+        viewer,
+        windows,
+      })
+      const found = new Map(
+        Option.getOrElse(records, () => []).map(record => [record.id, record] as const),
+      )
+      for (const [id, fields] of rows) {
+        const record = Option.fromUndefinedOr(found.get(id))
+        // Gone at one of its reads is gone.
+        read.set(
+          id,
+          Option.flatMap(read.get(id) ?? Option.some({ values: {} }), before =>
+            Option.map(record, ({ values, revision }) => ({
+              ...(revision === undefined ? {} : { revision }),
+              values: { ...before.values, ...sentUnder({ id, values }, fields, renames) },
+            })),
+          ),
+        )
+      }
+    }
+    return read
+  })
+
 const heldRow = (held: Map<string, HeldRow>, key: string): HeldRow => {
   const row = held.get(key) ?? { goneAt: 0, there: Option.none(), values: new Map() }
   held.set(key, row)
@@ -2013,51 +2100,16 @@ const liveHub = <P, R>(
      * before the stream opened, and nothing else tells it of a change between the two.
      * Every row is sent, or its deletion, so what is sent says nothing of what changed.
      */
-    const open = (subscriber: Subscriber<P>, rows: ReadonlyMap<string, LiveRef>) =>
+    const open = (subscriber: Subscriber<P>, requirements: ReadonlyArray<Requirement>) =>
       Effect.gen(function* () {
         const at = (reads += 1)
-        const groups = new Map<
-          string,
-          {
-            readonly wanted: Wanted
-            readonly source: EntitySource<P, R>
-            readonly rows: Map<string, string[]>
-          }
-        >()
-        for (const [key, ref] of rows) {
-          const source = sources.get(ref.entity)
-          const selected = subscriber.selected.get(key)
-          if (source === undefined || selected === undefined) continue
-          const fields = [...new Set([...selected.fields].map(aliasedField))]
-          const allowed = allowedFields(source, subscriber.principal, fields)
-          for (const wanted of wantedOf(selected, allowed)) {
-            const groupKey = `${ref.entity}\u0000${readKey(wanted)}`
-            const group = groups.get(groupKey) ?? { wanted, source, rows: new Map() }
-            groups.set(groupKey, group)
-            group.rows.set(ref.id, wanted.fields)
-          }
-        }
-        for (const { wanted, source, rows } of groups.values()) {
-          const { windows, renames } = wanted
-          const records = yield* readAs(source, {
-            ids: [...rows.keys()],
-            fields: [...new Set([...rows.values()].flat())],
-            principal: subscriber.principal,
-            viewer: subscriber.viewer,
-            windows,
-          })
-          if (Option.isNone(records)) continue
-          const found = new Map(records.value.map(record => [record.id, record]))
-          for (const [id, fields] of rows) {
-            yield* tell(
-              subscriber,
-              { ref: { entity: source.entity, id }, at },
-              Option.map(Option.fromUndefinedOr(found.get(id)), record => ({
-                ...record,
-                values: sentUnder(record, fields, renames),
-              })),
-            )
-          }
+        for (const entity of new Set(requirements.map(requirement => requirement.entity))) {
+          const source = sources.get(entity)
+          if (source === undefined) continue
+          const { principal, viewer } = subscriber
+          const read = yield* readAsked(source, { requirements, principal, viewer })
+          for (const [id, found] of read)
+            yield* tell(subscriber, { ref: { entity, id }, at }, found)
         }
       })
 
@@ -2065,20 +2117,8 @@ const liveHub = <P, R>(
       subscribe: ({ requirements, after, principal, viewer }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const selected = new Map<string, Selected>()
-            const rows = new Map<string, LiveRef>()
-            for (const requirement of requirements) {
-              const key = entityKey(requirement.entity, requirement.id)
-              rows.set(key, { entity: requirement.entity, id: requirement.id })
-              const entry = selected.get(key) ?? { fields: new Set<string>(), windows: new Map() }
-              for (const field of requirement.fields) entry.fields.add(field)
-              for (const [field, window] of Object.entries(requirement.windows ?? {})) {
-                entry.windows.set(field, window)
-              }
-              selected.set(key, entry)
-            }
             const subscriber: Subscriber<P> = {
-              selected,
+              selected: selectedOf(requirements),
               principal,
               viewer,
               queue: yield* Queue.unbounded<LiveChangeValue>(),
@@ -2090,7 +2130,7 @@ const liveHub = <P, R>(
               Effect.sync(() => void subscribers.add(subscriber)),
               () => Effect.sync(() => void subscribers.delete(subscriber)),
             )
-            return Stream.fromEffectDrain(open(subscriber, rows)).pipe(
+            return Stream.fromEffectDrain(open(subscriber, requirements)).pipe(
               Stream.concat(Stream.fromQueue(subscriber.queue)),
             )
           }),
@@ -4369,6 +4409,14 @@ export const RemoteServer = {
    * with, so it sends no more than a read would.
    */
   readAs,
+
+  /**
+   * Reads the rows of `source` a live subscriber's `requirements` ask for, by id:
+   * each through `readAs`, with the window of each page, answered under the name the
+   * page was asked by. None for a row not there to the principal; a row it may read
+   * no asked field of is left out. What a live source opens a stream with.
+   */
+  readAsked,
 
   /**
    * The fields of `fields` that `readAs` reads for `principal`: those the

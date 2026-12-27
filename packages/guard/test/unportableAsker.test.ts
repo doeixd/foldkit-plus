@@ -24,7 +24,7 @@ import {
   type OrderTerm,
   type Predicate,
 } from 'foldkit-entity'
-import { Mutation, Query as Remote, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
+import { Mutation, Query as Remote, REMOTE_PROTOCOL_VERSION, type LiveChange } from 'foldkit-remote'
 import {
   bind,
   databaseLayer,
@@ -313,7 +313,7 @@ describe.each(['SQLite', 'Postgres'] as const)('on %s', dialect => {
           })
           .pipe(Effect.map(batch => batch.entities.map(each => each.id)))
         const live = Effect.gen(function* () {
-          const heard: Array<unknown> = []
+          const heard: Array<typeof LiveChange.Type> = []
           yield* handlers
             .FoldkitRemoteLive({
               version: REMOTE_PROTOCOL_VERSION,
@@ -325,8 +325,13 @@ describe.each(['SQLite', 'Postgres'] as const)('on %s', dialect => {
               Effect.ignore,
               Effect.forkScoped,
             )
-          const told = () => ids.filter(id => JSON.stringify(heard).includes(id))
-          // Changed until it is heard: the first poll only learns what the rows hold. What is refused is given ten.
+          // A row not there to the asker is told of as gone, which says no more than nothing.
+          const shown = JSON.stringify
+          const told = () =>
+            ids.filter(id =>
+              heard.some(event => event._tag === 'EntityPatched' && shown(event).includes(id)),
+            )
+          // Changed until it is heard. What is refused is given ten.
           for (let turn = 0; turn < (refused ? 10 : 400) && told().length < ids.length; turn++) {
             yield* Effect.promise(async () => say())
             yield* Effect.sleep('25 millis')

@@ -725,6 +725,21 @@ const asReader = RemoteServer.readAs(ProjectSource, {
 // or Option.none() when the principal may read none of the fields asked.
 ```
 
+Open each stream with the rows it was asked for, since a write can land after the page
+read them and before it subscribed. `RemoteServer.readAsked` reads them for you: every
+row your subscriber's `requirements` name, a page of a relation with its window and
+under the name it was asked by.
+
+```ts
+const asked = RemoteServer.readAsked(ProjectSource, {
+  requirements: [{ entity: 'Project', id: 'p1', fields: ['name', 'privateNotes'] }],
+  principal: { isAdmin: false },
+})
+// An Effect that succeeds with a Map: 'p1' to Option.some({ values: { name: 'Apollo' } }).
+// A row that is not there to the principal is Option.none(), to be sent as a deletion.
+// A row they may read no asked field of is not in the Map.
+```
+
 `RemoteServer.allowedFields(ProjectSource, principal, fields)` says which of
 `fields` that read would read, without reading: a Source reading several rows
 together, each asked for fields of its own, reads them in one read and still

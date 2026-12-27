@@ -8,9 +8,9 @@ export default [
     edits: [
       {
         file: '../src/poll.ts',
-        find: 'const answered = ids.length === 0 ? Option.none() : yield* read(ids, fields)',
+        find: 'yield* rows(reads)',
         replace:
-          'const answered = ids.length === 0 ? Option.none() : Option.some((yield* Effect.forEach(ids, id => read([id], asked.get(id) ?? []))).flatMap(one => Option.getOrElse(one, () => [])))',
+          'new Map((yield* Effect.forEach([...new Set(ours.map(({ id }) => id))], one => rows(id => id === one && reads(id)))).flatMap(found => [...found]))',
       },
     ],
     tests: ['packages/remote-drizzle/test/pollLimits.test.ts'],

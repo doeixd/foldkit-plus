@@ -225,8 +225,8 @@ export default [
     edits: [
       {
         file: poll,
-        find: 'if (wanted.size === 0 && watched.length === 0) return Stream.never',
-        replace: 'if (wanted.size === 0) return Stream.never',
+        find: 'if (ours.length === 0 && watched.length === 0) return Stream.never',
+        replace: 'if (ours.length === 0) return Stream.never',
       },
     ],
     tests: pollTests,
