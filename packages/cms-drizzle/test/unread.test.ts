@@ -580,8 +580,9 @@ describe('a first save, by one who may not read', () => {
 })
 
 describe('a write that is made, by one who may not read', () => {
-  // What each stored row holds that the caller never sent.
-  const stored = /Secret plan|secret-plan|Live, as first written|Hidden|ada|2026-0[1-3]/
+  // What each stored row holds that the caller never sent. The name is a word of its own: a random
+  // id may hold its letters.
+  const stored = /Secret plan|secret-plan|Live, as first written|Hidden|\bada\b|2026-0[1-3]/
 
   it.each([
     // The article is on show once published: the one row the server may answer.
