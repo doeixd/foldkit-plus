@@ -21,7 +21,7 @@ export default [
   edit(
     'a term reads a JSON column as it is stored',
     'termRead',
-    `      holdsJson(column)
+    `      columnKind(column) === 'Json'
         ? TermRead.Sent`,
     `      false
         ? TermRead.Sent`,
@@ -29,9 +29,9 @@ export default [
   ),
   edit(
     'a custom type declared jsonb is taken for another',
-    'termRead',
-    '(isPostgresColumn(column) && /^jsonb?$/i',
-    '(false && /^jsonb?$/i',
+    'columnKind',
+    'json.test(type)',
+    "column.columnType.startsWith('PgJson')",
   ),
   edit(
     'SQLite’s JSON null is known only unspaced',

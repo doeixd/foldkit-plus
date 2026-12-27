@@ -9,10 +9,9 @@ import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Array as Arr, Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { SchemaShape } from 'foldkit-entity'
 import { columnFit, readsAs, type SqlColumnType } from '@doeixd/metakit/sql/writer'
+import { columnKind } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
 import { keyForm } from './keyForm.js'
-
-const isEnum = (column: AnyColumn): boolean => column.columnType.startsWith('PgEnum')
 
 /** What the driver gives of a column's values, by `typeof`: none where Drizzle does not say. */
 const givenBy = (column: AnyColumn): Option.Option<string> =>
@@ -31,7 +30,7 @@ const isArray = (column: AnyColumn): boolean =>
 const typeOf = (column: AnyColumn): SqlColumnType => {
   const element = {
     sql: column.getSQLType(),
-    kind: isEnum(column) ? ('enum' as const) : ('scalar' as const),
+    kind: columnKind(column) === 'Enum' ? ('enum' as const) : ('scalar' as const),
     gives: Option.getOrUndefined(givenBy(column)),
   }
   return isArray(column) ? { kind: 'array', of: element } : element
@@ -82,12 +81,6 @@ const countsMillis = (column: AnyColumn): boolean =>
 const sqliteMillis = (column: AnyColumn, read: AnyColumn | SQL): SQL =>
   countsMillis(column) ? sql`${read}` : sql`(${read} * 1000)`
 
-/** Whether `column` holds one JSON value, whose own null a driver gives as it gives SQL's. */
-const holdsJson = (column: AnyColumn): boolean =>
-  !isArray(column) &&
-  (column.dataType === 'object json' ||
-    (isPostgresColumn(column) && /^jsonb?$/i.test(column.getSQLType())))
-
 /**
  * `read`, what is read of `column`, null exactly where the value sent of it is. A JSON column holds
  * nothing in two ways, SQL's null and the JSON text `null`, and a reader of the row is given null for
@@ -95,7 +88,7 @@ const holdsJson = (column: AnyColumn): boolean =>
  * whose text is no JSON would fail every other the statement asks of.
  */
 export const nullAsSent = (column: AnyColumn, read: AnyColumn | SQL): AnyColumn | SQL => {
-  if (!holdsJson(column)) return read
+  if (columnKind(column) !== 'Json') return read
   if (!isPostgresColumn(column))
     return sql`(case when trim(cast(${read} as text), char(9, 10, 13, 32)) <> 'null' then ${read} end)`
   const typeOf = sql.raw(`${column.getSQLType().toLowerCase()}_typeof`)
@@ -157,7 +150,7 @@ const readOf = (column: AnyColumn, given: Option.Option<Schema.Top>): TermRead =
   }
   return Option.match(as, {
     onNone: () =>
-      holdsJson(column)
+      columnKind(column) === 'Json'
         ? TermRead.Sent({ of: read => sql`${nullAsSent(column, read)}` })
         : TermRead.Column(),
     onSome: ({ before, after }) =>
@@ -228,7 +221,7 @@ export const taken = (column: AnyColumn, value: unknown): unknown =>
  */
 export const storing = (column: AnyColumn, given: Option.Option<Schema.Top>, text: SQL): SQL => {
   if (readsNumber(column, given) || !TermRead.$is('Sent')(termRead(column, given))) return text
-  if (holdsJson(column)) return text
+  if (columnKind(column) === 'Json') return text
   if (isPostgresColumn(column)) return sql`cast(${text} as ${sql.raw(column.getSQLType())})`
   if (!givesDate(column)) return text
   const seconds = sql`cast(strftime('%s', ${text}) as integer)`
@@ -291,7 +284,8 @@ const heldAs = (column: AnyColumn, value: unknown): Option.Option<Held> => {
   if (typeof value !== 'string') return Option.none()
   if (givesDate(column)) return momentsOf(column, value)
   if (!isPostgresColumn(column)) return Option.none()
-  const one = isEnum(column) || (column.columnType === 'PgUUID' && canonicalUuid.test(value))
+  const one =
+    columnKind(column) === 'Enum' || (column.columnType === 'PgUUID' && canonicalUuid.test(value))
   return one
     ? Option.map(
         Option.flatMap(keyForm(column), form => form.bind(value)),
@@ -307,7 +301,7 @@ const heldAs = (column: AnyColumn, value: unknown): Option.Option<Held> => {
  */
 export const bareTest = (column: AnyColumn, symbol: Compared, value: unknown): Option.Option<SQL> =>
   Option.map(
-    Option.filter(heldAs(column, value), () => symbol === '=' || !isEnum(column)),
+    Option.filter(heldAs(column, value), () => symbol === '=' || columnKind(column) !== 'Enum'),
     ({ from, next }) =>
       Match.value(symbol).pipe(
         Match.when('=', () =>

@@ -1043,9 +1043,13 @@ query(PostsSearch, {
   ordered so, as the table does not say its collation here. An index that holds the
   order down to the id still serves the page: the plan shows a sort of the last key,
   which puts in order only rows equal in all before it.
+- On Postgres an id or a link of a type this package does not know (`citext`, or
+  another `customType`) is told apart by its text, `cast(id as text) collate "C"`,
+  as `collate "C"` alone changes nothing for `citext`. The column's index still
+  serves it. A body's order or rule that reads a `citext` column is refused.
 - A body term's collation is compiled with it, in the `ORDER BY` and the
   keyset alike: `binary` as `COLLATE BINARY` (SQLite) or `COLLATE "C"`
-  (Postgres, text columns only; a `uuid` takes none and orders by bytes),
+  (Postgres; a `uuid` or a number takes none and keeps its own order),
   `asciiFold` as `COLLATE NOCASE` or `lower(x COLLATE "C")` (folded under
   `"C"`, so only ASCII letters fold), and a locale as
   `COLLATE "name"` on Postgres; SQLite, which has no locales, refuses one.

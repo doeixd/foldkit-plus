@@ -12,12 +12,11 @@ import { collatedColumn } from './cursor.js'
 import { isPostgresColumn } from './dialect.js'
 import { canonicalUuid } from './termRead.js'
 
-const byLetter = (column: AnyColumn, read?: SQL): Option.Option<SQL> =>
-  Option.map(collatedColumn(column, Collation.binary, read), ({ key }) => key)
+const byLetter = (column: AnyColumn, read?: SQL) => collatedColumn(column, Collation.binary, read)
 
 /** What `column` holds, compared and grouped by code point: itself where it has no collation. */
 export const letters = (column: AnyColumn): SQL =>
-  Option.getOrElse(byLetter(column), () => sql`${column}`)
+  Option.match(byLetter(column), { onNone: () => sql`${column}`, onSome: ({ key }) => key })
 
 /**
  * `held` as Postgres is to weigh it. It takes a second equality of one link to drop most of the rows
@@ -28,13 +27,15 @@ const same = (link: AnyColumn, held: SQL): SQL =>
   isPostgresColumn(link) ? sql`(case when ${held} then 1 end) is not null` : held
 
 /** The `id` of a select of ids for `link`, by letter. */
-const letterOf = (link: AnyColumn): SQL => Option.getOrElse(byLetter(link, sql`id`), () => sql`id`)
+const letterOf = (link: AnyColumn): SQL =>
+  Option.match(byLetter(link, sql`id`), { onNone: () => sql`id`, onSome: ({ key }) => key })
 
 /** Whether `link` holds `id`: a value, or an id column of another table. */
 export const pointsAt = (link: AnyColumn, id: AnyColumn | SQL | string | null): SQL =>
   Option.match(byLetter(link), {
     onNone: () => eq(link, id),
-    onSome: exact => sql`(${eq(link, id)} and ${same(link, sql`${exact} = ${id}`)})`,
+    onSome: ({ key, value }) =>
+      sql`(${eq(link, id)} and ${same(link, sql`${key} = ${id === null ? id : value(id)}`)})`,
   })
 
 /** Whether `link` holds one of `ids`: a condition each, so for a few. */
@@ -48,8 +49,8 @@ export const pointsAny = (link: AnyColumn, ids: ReadonlyArray<unknown>): SQL =>
 export const pointsAmong = (link: AnyColumn, ids: SQL): SQL =>
   Option.match(byLetter(link), {
     onNone: () => sql`${link} in (${ids})`,
-    onSome: exact =>
-      sql`(${link}, ${exact}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`,
+    onSome: ({ key }) =>
+      sql`(${link}, ${key}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`,
   })
 
 /** Whether `column` holds one of `ids` letter for letter, however many they are. */

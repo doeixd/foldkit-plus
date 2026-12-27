@@ -10,16 +10,46 @@ const edit = (name: string, file: string, find: string, replace: string, test = 
 
 export default [
   edit(
+    'a type unknown here is taken for one that keeps letters apart',
+    'columnKind',
+    "value.test(type) ? 'Value' : 'Unknown'",
+    "'Value'",
+  ),
+  edit(
+    'a type unknown here is collated and not read as text',
+    'cursor',
+    "kind === 'Enum' || kind === 'Unknown' ? sql",
+    "kind === 'Enum' ? sql",
+  ),
+  edit(
+    'an id is compared as sent, where its type writes it another way',
+    'cursor',
+    'sql`cast(cast(${encoded(value)} as ${sql.raw(column.getSQLType())}) as text)`',
+    'encoded(value)',
+  ),
+  edit(
+    'an id is compared as sent, where its column encodes it',
+    'cursor',
+    'isSQLWrapper(value) ? value : sql.param(value, column)',
+    'value',
+  ),
+  edit(
+    'a list of ids is compared as sent, where its type writes each another way',
+    'among',
+    'array(select ${collated.value(sql`x`)} from',
+    'array(select x from',
+  ),
+  edit(
     'a link holds an id under its column’s collation',
     'pointsAt',
-    'onSome: exact => sql`(${eq(link, id)} and ${same(link, sql`${exact} = ${id}`)})`,',
+    'onSome: ({ key, value }) =>\n      sql`(${eq(link, id)} and ${same(link, sql`${key} = ${id === null ? id : value(id)}`)})`,',
     'onSome: () => eq(link, id),',
   ),
   edit(
     'a link is compared so that no index serves',
     'pointsAt',
-    'sql`(${eq(link, id)} and ${same(link, sql`${exact} = ${id}`)})`',
-    'sql`(${exact} = ${id})`',
+    'sql`(${eq(link, id)} and ${same(link, sql`${key} = ${id === null ? id : value(id)}`)})`',
+    'sql`(${key} = ${id === null ? id : value(id)})`',
   ),
   edit(
     'Postgres takes the second equality of a link to drop rows',
@@ -38,7 +68,7 @@ export default [
   edit(
     'a cascade follows links under their column’s collation',
     'pointsAt',
-    'sql`(${link}, ${exact}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`',
+    'sql`(${link}, ${key}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`',
     'sql`${link} in (${ids})`',
   ),
   edit(

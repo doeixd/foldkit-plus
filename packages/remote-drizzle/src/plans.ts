@@ -78,6 +78,9 @@ const ordersAsked = (
 const endsOnLetters =
   /[ ,]((?:"[^"]+"\.)*"[^"]+") (?:asc|desc)(?: nulls \w+)?, \1 collate binary (?:asc|desc) limit \S+$/
 
+/** Postgres's last sort key where it is a column by letter, a type of its own cast to text. */
+const lastByLetter = / (?:\(\((\S+)\)::text\)|(\S+)) COLLATE "C"(?: USING [<>])?(?: DESC)?$/
+
 /** Whether the plan sorts more than the letters of ids the column finds equal. */
 const sorts = (plan: ReadonlyArray<string>, statement: string, postgres: boolean): boolean => {
   if (!postgres) {
@@ -92,8 +95,8 @@ const sorts = (plan: ReadonlyArray<string>, statement: string, postgres: boolean
     if (!/\bSort\b/.test(line) || /^Sort Key:/.test(line)) return false
     if (!/\bIncremental Sort\b/.test(line)) return true
     // The key by letter comes last, and the rows come in the order of all before it.
-    const letters = / (\S+) COLLATE "C"(?: DESC)?$/.exec(plan[at + 1] ?? '')?.[1]
-    return !(letters !== undefined && plan[at + 2]?.endsWith(` ${letters}`))
+    const letters = lastByLetter.exec(plan[at + 1] ?? '')
+    return !(letters !== null && plan[at + 2]?.endsWith(` ${letters[1] ?? letters[2]}`))
   })
 }
 

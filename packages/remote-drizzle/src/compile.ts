@@ -377,10 +377,11 @@ export const isSentAs = (target: CompileTarget, key: string, value: unknown): SQ
     const text =
       typeof value === 'string'
         ? collatedColumn(column, Collation.binary, sent)
-        : Option.none<{ readonly key: SQL }>()
+        : Option.none<{ readonly key: SQL; readonly value: (value: unknown) => unknown }>()
     return Option.match(text, {
       onNone: () => (sent === column ? eq(column, taken(column, value)) : sql`${sent} = ${value}`),
-      onSome: ({ key: held }) => sql`${held} = ${value}`,
+      onSome: ({ key: held, value: stored }) =>
+        sql`${held} = ${sent === column ? stored(taken(column, value)) : value}`,
     })
   })
 }

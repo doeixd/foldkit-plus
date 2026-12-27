@@ -10,12 +10,15 @@ import { postgres } from '../src/pg.js'
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
+import { citext as citextExtension } from '@electric-sql/pglite/contrib/citext'
 import { sql, type SQL, type Table } from 'drizzle-orm'
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import {
   PgDialect,
   bigint as pgBigint,
+  customType,
+  inet,
   integer as pgInteger,
   pgTable,
   primaryKey as pgPrimaryKey,
@@ -23,7 +26,14 @@ import {
   uuid as pgUuid,
 } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { integer, primaryKey, SQLiteDialect, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import {
+  customType as sqliteCustomType,
+  integer,
+  primaryKey,
+  SQLiteDialect,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Schema, type Layer } from 'effect'
 import {
   Derived,
@@ -47,16 +57,16 @@ import {
   type AnyEntityBinding,
   type DrizzleDatabase,
 } from '../src/index.js'
-import { pointsAmong, pointsAt } from '../src/pointsAt.js'
+import { amongRows, pointsAmong, pointsAt } from '../src/pointsAt.js'
 import { liteD1 } from './support/liteD1.js'
 
 postgres()
 
 let client: PGlite
 beforeAll(async () => {
-  client = await PGlite.create()
+  client = await PGlite.create({ extensions: { citext: citextExtension } })
   await client.exec(
-    "create collation folded (provider = icu, locale = '@colStrength=secondary', deterministic = false)",
+    "create extension citext; create collation folded (provider = icu, locale = '@colStrength=secondary', deterministic = false)",
   )
 }, 60_000)
 afterAll(() => client.close())
@@ -115,6 +125,9 @@ const Org = Linked.Org.pipe(
   }),
 )
 
+/** A type of the application's own, which this package knows nothing of: it folds case whatever the collation. */
+const citext = customType<{ data: string }>({ dataType: () => 'citext' })
+
 const lite = {
   orgs: sqliteTable('orgs', { id: text('id').primaryKey() }),
   users: sqliteTable('users', { id: text('id').primaryKey() }),
@@ -145,37 +158,35 @@ const lite = {
     near: text('near'),
   }),
 }
-const pg = {
-  orgs: pgTable('orgs', { id: pgText('id').primaryKey() }),
-  users: pgTable('users', { id: pgText('id').primaryKey() }),
-  tags: pgTable('tags', { id: pgText('id').primaryKey() }),
-  tagged: pgTable(
-    'tagged',
-    { org: pgText('org').notNull(), tag: pgText('tag').notNull() },
-    table => [pgPrimaryKey({ columns: [table.org, table.tag] })],
-  ),
-  taken: pgTable('taken', { id: pgText('id').primaryKey(), org: pgText('org').notNull() }),
-  leaves: pgTable('leaves', { id: pgText('id').primaryKey(), of: pgText('of_taken').notNull() }),
+const pg = (word: typeof pgText | typeof citext) => ({
+  orgs: pgTable('orgs', { id: word('id').primaryKey() }),
+  users: pgTable('users', { id: word('id').primaryKey() }),
+  tags: pgTable('tags', { id: word('id').primaryKey() }),
+  tagged: pgTable('tagged', { org: word('org').notNull(), tag: word('tag').notNull() }, table => [
+    pgPrimaryKey({ columns: [table.org, table.tag] }),
+  ]),
+  taken: pgTable('taken', { id: word('id').primaryKey(), org: word('org').notNull() }),
+  leaves: pgTable('leaves', { id: word('id').primaryKey(), of: word('of_taken').notNull() }),
   twains: pgTable('twains', {
-    id: pgText('id').primaryKey(),
-    one: pgText('one'),
-    other: pgText('other'),
+    id: word('id').primaryKey(),
+    one: word('one'),
+    other: word('other'),
   }),
-  loose: pgTable('loose', { id: pgText('id').primaryKey(), org: pgText('org') }),
+  loose: pgTable('loose', { id: word('id').primaryKey(), org: word('org') }),
   held: pgTable('held', {
-    id: pgText('id').primaryKey(),
-    org: pgText('org').notNull(),
-    user: pgText('user').notNull(),
+    id: word('id').primaryKey(),
+    org: word('org').notNull(),
+    user: word('user').notNull(),
   }),
-  twigs: pgTable('twigs', { id: pgText('id').primaryKey(), on: pgText('on_twig') }),
-  chains: pgTable('chains', { id: pgText('id').primaryKey(), next: pgText('next') }),
+  twigs: pgTable('twigs', { id: word('id').primaryKey(), on: word('on_twig') }),
+  chains: pgTable('chains', { id: word('id').primaryKey(), next: word('next') }),
   pairs: pgTable('pairs', {
-    id: pgText('id').primaryKey(),
-    of: pgText('of_org').notNull(),
-    near: pgText('near'),
+    id: word('id').primaryKey(),
+    of: word('of_org').notNull(),
+    near: word('near'),
   }),
-}
-const bound = (tables: typeof lite | typeof pg) =>
+})
+const bound = (tables: typeof lite | ReturnType<typeof pg>) =>
   bind({ ...Linked, Org }, {
     Org: {
       table: tables.orgs,
@@ -312,28 +323,9 @@ const deletes = (open: () => Promise<Opened>) => {
   })
 }
 
-const everything = (open: () => Promise<Opened>) => {
+const everything = (open: () => Promise<Opened>, judged = rules) => {
   deletes(open)
-  it('asks a rule of a row whose other link stays', async () => {
-    const at = await open()
-    const both = RowRequirement.Body({
-      query: Body.from(Linked.Twain).pipe(
-        Body.where(Expr.isNotNull(Linked.Twain.relations.other)),
-        Body.orderBy(Order.asc(Linked.Twain.fields.id)),
-      ),
-      input: {},
-      context: { viewer: Option.none(), now: Option.none() },
-    })
-    expect(
-      await remove(at.Db.Org, at, 'a', [
-        {
-          entity: 'Twain',
-          requires: { before: Option.none(), after: Option.none() },
-          kept: [{ relation: 'one', requires: { holds: both, reason: Option.none() } }],
-        },
-      ]),
-    ).toMatchObject({ _tag: 'Success', success: { _tag: 'Deleted' } })
-  })
+  judged(open)
   it('takes the rows below it in its own table, and none below another', async () => {
     const at = await open()
     expect(await remove(at.Db.Twig, at, 'b')).toMatchObject({ success: { _tag: 'Deleted' } })
@@ -414,25 +406,52 @@ const everything = (open: () => Promise<Opened>) => {
   it('finds none of another viewer’s rows', async () => {
     expect(await read(await open(), ['a', 'A'], 'mine', false)).toEqual({ a: null, A: null })
   })
+}
 
-  const orgs = Body.from(Org).pipe(Body.orderBy(Order.asc(Org.fields.id)))
-  const asked = async (at: Opened, body: AnyQuery) => {
-    const Asked = {
-      ...Query.make('Asked', { Input: {}, Result: Query.connection(body.entity) }),
-      body,
-    }
-    const server = RemoteServer.make<string, DrizzleDatabase>({
-      entities: Object.values(at.Db).map(each => source<string>(each)),
-      queries: [query(Asked, { entity: at.Db.Org })],
-      viewer: id => Option.some({ entity: 'User', id }),
-    })
-    const answer = await Effect.runPromise(
-      RemoteServer.handlers(server, 'u')
-        .FoldkitRemoteQuery({ query: 'Asked', input: {}, window: {} })
-        .pipe(Effect.result, Effect.provide(at.layer)),
-    )
-    return answer
+const orgs = Body.from(Org).pipe(Body.orderBy(Order.asc(Org.fields.id)))
+const asked = async (at: Opened, body: AnyQuery) => {
+  const Asked = {
+    ...Query.make('Asked', { Input: {}, Result: Query.connection(body.entity) }),
+    body,
   }
+  const server = RemoteServer.make<string, DrizzleDatabase>({
+    entities: Object.values(at.Db).map(each => source<string>(each)),
+    queries: [query(Asked, { entity: at.Db.Org })],
+    viewer: id => Option.some({ entity: 'User', id }),
+  })
+  const answer = await Effect.runPromise(
+    RemoteServer.handlers(server, 'u')
+      .FoldkitRemoteQuery({ query: 'Asked', input: {}, window: {} })
+      .pipe(Effect.result, Effect.provide(at.layer)),
+  )
+  return answer
+}
+
+const both = RowRequirement.Body({
+  query: Body.from(Linked.Twain).pipe(
+    Body.where(Expr.isNotNull(Linked.Twain.relations.other)),
+    Body.orderBy(Order.asc(Linked.Twain.fields.id)),
+  ),
+  input: {},
+  context: { viewer: Option.none(), now: Option.none() },
+})
+const otherStays: ReadonlyArray<ClearRequirement> = [
+  {
+    entity: 'Twain',
+    requires: { before: Option.none(), after: Option.none() },
+    kept: [{ relation: 'one', requires: { holds: both, reason: Option.none() } }],
+  },
+]
+
+/** Rules that read a link: of a type a rule may read. */
+const rules = (open: () => Promise<Opened>) => {
+  it('asks a rule of a row whose other link stays', async () => {
+    const at = await open()
+    expect(await remove(at.Db.Org, at, 'a', otherStays)).toMatchObject({
+      _tag: 'Success',
+      success: { _tag: 'Deleted' },
+    })
+  })
   it('asks a rule of related rows of the rows that link to it alone', async () => {
     const at = await open()
     expect(
@@ -441,6 +460,21 @@ const everything = (open: () => Promise<Opened>) => {
     expect(
       JSON.stringify(await asked(at, orgs.pipe(Body.where(Expr.exists(Held.relations.org))))),
     ).not.toMatch(/"Org:a"/)
+  })
+}
+
+/** Rules that read a link of a type no rule may read: what they guard is refused, not let through. */
+const refusedRules = (open: () => Promise<Opened>) => {
+  it('refuses what a rule would have to read the link for', async () => {
+    const at = await open()
+    expect(await remove(at.Db.Org, at, 'a', otherStays)).toMatchObject({
+      _tag: 'Failure',
+      failure: { message: expect.stringContaining('the column "other" is citext') },
+    })
+    expect(await at.rows('orgs')).toEqual(['A', 'a'])
+    await expect(asked(at, orgs.pipe(Body.where(Expr.exists(Held.relations.org))))).rejects.toThrow(
+      'is citext, which compares text otherwise',
+    )
   })
 }
 
@@ -583,9 +617,9 @@ it('no other module compares a link with an id', () => {
     "checks.ts: dialect === 'postgres' ? sql`(${condition} and ${column} <> ${NAN})` : condition",
     "checks.ts: dialect === 'postgres' ? sql`(${condition} or ${column} = ${NAN})` : condition",
     'compile.ts: onNone: () => (sent === column ? eq(column, taken(column, value)) : sql`${sent} = ${value}`),',
-    'compile.ts: onSome: ({ key: held }) => sql`${held} = ${value}`,',
+    'compile.ts: sql`${held} = ${sent === column ? stored(taken(column, value)) : value}`,',
     'cursor.ts: onSome: ({ key, value: folded }) => eq(key, folded(held)),',
-    'cursor.ts: onSome: letters => and(equal, eq(letters, held))!,',
+    'cursor.ts: onSome: ({ key, value: letters }) => and(equal, eq(key, letters(held)))!,',
     'index.ts: among(idColumn(binding), ids)',
     'index.ts: among(side.parent, parentKeys),',
     'index.ts: const each = sql`(select ${once}${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`',
@@ -623,6 +657,7 @@ describe('a row asked for by another spelling of its id is not there', () => {
       'a',
       'A',
     ],
+    ['another case in citext', 'citext', citext('id').primaryKey(), 'a', 'A'],
     ['a uuid in capitals', 'uuid', pgUuid('id').primaryKey(), uuid, uuid.toUpperCase()],
     ['another number', 'bigint', pgBigint('id', { mode: 'string' }).primaryKey(), '5', '05'],
   ] as const)('on Postgres: %s', async (_, type, id, held, as) => {
@@ -633,6 +668,77 @@ describe('a row asked for by another spelling of its id is not there', () => {
         joined((await client.query<Record<string, unknown>>('select * from spelled')).rows),
       { table: pgTable('spelled', { id, n: pgInteger('n').notNull() }), type, id: held, as },
     )()
+  })
+})
+
+describe('a row whose id its column writes another way is found by the id it is sent as', () => {
+  const stored = { toDriver: (id: string) => `x${id}`, fromDriver: (held: string) => held.slice(1) }
+  const Row = Entity.define('Row', only)
+  const found = (table: Table, id: string, layer: Layer.Layer<DrizzleDatabase>) =>
+    Effect.runPromise(
+      returning.row(bind({ Row }, { Row: { table } }).Row, id).pipe(
+        Effect.map(patches => patches.map(patch => patch.id)),
+        Effect.provide(layer),
+      ),
+    )
+  it('on SQLite, by a type that encodes it', async () => {
+    const id = sqliteCustomType<{ data: string; driverData: string }>({
+      dataType: () => 'text',
+      ...stored,
+    })
+    const client = new DatabaseSync(':memory:')
+    client.exec("create table coded (id text primary key); insert into coded values ('xa'), ('a')")
+    const table = sqliteTable('coded', { id: id('id').primaryKey() })
+    const db = drizzle({ client })
+    expect(await found(table, 'a', databaseLayer(db))).toEqual(['a'])
+    expect(
+      await db
+        .select()
+        .from(table)
+        .where(amongRows(table.id, ['a', 'b'])),
+    ).toEqual([{ id: 'a' }])
+  })
+  it.each([
+    [
+      'a type that encodes it',
+      'citext',
+      customType<{ data: string; driverData: string }>({ dataType: () => 'citext', ...stored })(
+        'id',
+      ),
+      'xa',
+      'a',
+    ],
+    [
+      'a type written with more than was sent',
+      'inet',
+      customType<{ data: string }>({ dataType: () => 'inet' })('id'),
+      '10.0.0.1',
+      '10.0.0.1',
+    ],
+    [
+      'a type unknown here, written with more than was sent',
+      'money',
+      customType<{ data: string; driverData: string }>({
+        dataType: () => 'money',
+        fromDriver: held => held.slice(1),
+      })('id'),
+      '5',
+      '5.00',
+    ],
+    ['inet as Drizzle has it', 'inet', inet('id'), '10.0.0.1', '10.0.0.1'],
+  ] as const)('on Postgres, by %s', async (_, type, id, held, sent) => {
+    await client.exec(
+      `drop table if exists coded; create table coded (id ${type} primary key); insert into coded values ('${held}')`,
+    )
+    const table = pgTable('coded', { id: id.primaryKey() })
+    const db = drizzlePg({ client })
+    expect(await found(table, sent, databaseLayer(db))).toEqual([sent])
+    expect(
+      await db
+        .select()
+        .from(table)
+        .where(amongRows(table.id, [sent])),
+    ).toEqual([{ id: sent }])
   })
 })
 
@@ -663,18 +769,26 @@ describe.each(kinds)('D1, %s under NOCASE', (_, apart) => {
   })
 })
 describe.each([
-  ['links', undefined],
-  ['links and ids', '"C"'],
-] as const)('Postgres, %s under a collation that folds case', (_, apart) => {
-  everything(async () => {
+  ['links under a collation that folds case', pgText, statements('collate folded')],
+  ['links and ids under a collation that folds case', pgText, statements('collate folded', '"C"')],
+  [
+    'links and ids in citext',
+    citext,
+    statements('collate folded', '"C"')
+      .replaceAll('text collate folded', 'citext')
+      .replaceAll('(id collate "C")', '((id::text) collate "C")'),
+  ],
+] as const)('Postgres, %s', (_, word, made) => {
+  const open = async (): Promise<Opened> => {
     await client.exec(
-      `drop table if exists orgs, users, tags, tagged, taken, leaves, twains, loose, held, twigs, chains, pairs; ${statements('collate folded', apart)}`,
+      `drop table if exists orgs, users, tags, tagged, taken, leaves, twains, loose, held, twigs, chains, pairs; ${made}`,
     )
     return {
       layer: databaseLayer(drizzlePg({ client })),
-      Db: bound(pg),
+      Db: bound(pg(word)),
       rows: async of =>
         joined((await client.query<Record<string, unknown>>(`select * from ${of}`)).rows),
     }
-  })
+  }
+  everything(open, word === citext ? refusedRules : rules)
 })

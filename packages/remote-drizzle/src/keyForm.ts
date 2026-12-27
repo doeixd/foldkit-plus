@@ -13,6 +13,7 @@
 import { readsAs } from '@doeixd/metakit/sql/writer'
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Data, Option, Schema } from 'effect'
+import { columnKind } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
 
 export interface KeyForm {
@@ -134,7 +135,7 @@ const pastDecoder = (column: AnyColumn, form: KeyForm): KeyForm =>
 const postgresForm = (column: AnyColumn): Option.Option<KeyForm> => {
   // An array names its element's type; JSON carries none, so its page ends on the row's id.
   if ('dimensions' in column && column.dimensions !== 0) return Option.none()
-  if (column.columnType.startsWith('PgEnum'))
+  if (columnKind(column) === 'Enum')
     return Option.some(
       sameAsRead(value => column.enumValues?.some(label => label === value) === true),
     )
@@ -249,7 +250,7 @@ const comparesNoValue = /^(?:jsonb?|point|polygon|path|circle|box|xml)\b/i
 export const isComparedAsRead = (column: AnyColumn): boolean =>
   isPostgresColumn(column)
     ? comparesNoValue.test(column.getSQLType())
-    : column.columnType === 'SQLiteTextJson' || column.columnType === 'SQLiteBlobJson'
+    : columnKind(column) === 'Json'
 
 /** The form of a column's key, or none for a type this package knows nothing of, which is carried as it is read. */
 export const keyForm = (column: AnyColumn): Option.Option<KeyForm> =>

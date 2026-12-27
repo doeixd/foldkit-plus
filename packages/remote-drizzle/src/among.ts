@@ -16,14 +16,15 @@ const carried = (value: unknown): value is string | number | bigint | boolean =>
 /**
  * Whether `column` holds one of `values`. No row's column holds a null of the
  * list, so those are left out. A list of what one parameter cannot carry
- * (bytes, a number that is not finite) is bound value by value. `read` is what is compared, the
- * column itself unless given: under another collation.
+ * (bytes, a number that is not finite) is bound value by value. `collated` is the column under a
+ * collation, and how a value is made comparable to it, where that is what is compared.
  */
 export const among = (
   column: AnyColumn,
   values: ReadonlyArray<unknown>,
-  read: SQL = sql`${column}`,
+  collated?: { readonly key: SQL; readonly value: (value: unknown) => unknown },
 ): SQL => {
+  const read = collated?.key ?? sql`${column}`
   const given = values.filter(value => value !== null && value !== undefined)
   // As the column's driver takes each, so it compares as one bound alone would.
   const bound = given.map(value => column.mapToDriverValue(value) as unknown)
@@ -31,12 +32,15 @@ export const among = (
   if (!bound.every(carried))
     return inArray(
       read,
-      given.map(value => sql.param(value, column)),
+      given.map(value => collated?.value(value) ?? sql.param(value, column)),
     )
   if (isPostgresColumn(column)) {
     const cells = bound.map(value => `"${String(value).replaceAll(/["\\]/g, '\\$&')}"`)
     // As text, which every driver sends alike: the column says what it is an array of.
-    return sql`${read} = any(${`{${cells.join(',')}}`})`
+    const list = `{${cells.join(',')}}`
+    return collated === undefined
+      ? sql`${read} = any(${list})`
+      : sql`${read} = any(array(select ${collated.value(sql`x`)} from unnest(cast(${list} as text[])) as given(x)))`
   }
   // An integer past 2^53 as text, which an integer column compares as the number.
   const json = JSON.stringify(

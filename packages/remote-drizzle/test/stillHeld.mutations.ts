@@ -38,15 +38,15 @@ export default [
   ),
   edit(
     'expected JSON is asked by SQLite’s own equality',
-    keyForm,
-    "column.columnType === 'SQLiteTextJson' || ",
-    '',
+    '../src/columnKind.ts',
+    '(?:Text|Blob)Json',
+    'BlobJson',
   ),
   edit(
     'expected JSON kept as bytes is asked by SQLite’s own equality',
-    keyForm,
-    " || column.columnType === 'SQLiteBlobJson'",
-    '',
+    '../src/columnKind.ts',
+    '(?:Text|Blob)Json',
+    'TextJson',
   ),
   edit(
     'expected JSON is asked by Postgres’s own equality',

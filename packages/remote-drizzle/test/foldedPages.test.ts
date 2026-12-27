@@ -5,9 +5,11 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
+import { citext as citextExtension } from '@electric-sql/pglite/contrib/citext'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import {
+  customType,
   integer as pgInteger,
   pgTable,
   primaryKey as pgPrimaryKey,
@@ -31,6 +33,17 @@ const Library = Entity.relate(
   { Shelf: { books: Relation.many(Book), lent: Relation.many(Book) } },
 )
 
+/** A type of the application's own, which this package knows nothing of: it folds case whatever the collation. */
+const citext = customType<{ data: string }>({ dataType: () => 'citext' })
+/** One that Postgres turns into text by a function, which a plan then prints. */
+const name = customType<{ data: string }>({ dataType: () => 'name' })
+/** `citext`, storing "a" as "xa". */
+const coded = customType<{ data: string; driverData: string }>({
+  dataType: () => 'citext',
+  toDriver: word => `x${word}`,
+  fromDriver: held => held.slice(1),
+})
+
 const tables = {
   shelves: sqliteTable('shelves', { id: text('id').primaryKey() }),
   books: sqliteTable('books', {
@@ -45,22 +58,20 @@ const tables = {
     lent => [primaryKey({ columns: [lent.shelf, lent.book] })],
   ),
 }
-const pgTables = {
-  shelves: pgTable('shelves', { id: pgText('id').primaryKey() }),
+const pgTables = (word: typeof pgText | typeof citext | typeof coded | typeof name) => ({
+  shelves: pgTable('shelves', { id: word('id').primaryKey() }),
   books: pgTable('books', {
-    id: pgText('id').primaryKey(),
+    id: word('id').primaryKey(),
     rank: pgInteger('rank').notNull(),
     size: pgInteger('size').notNull(),
-    shelf: pgText('shelf').notNull(),
+    shelf: word('shelf').notNull(),
   }),
-  lent: pgTable(
-    'lent',
-    { shelf: pgText('shelf').notNull(), book: pgText('book').notNull() },
-    lent => [pgPrimaryKey({ columns: [lent.shelf, lent.book] })],
-  ),
-}
+  lent: pgTable('lent', { shelf: word('shelf').notNull(), book: word('book').notNull() }, lent => [
+    pgPrimaryKey({ columns: [lent.shelf, lent.book] }),
+  ]),
+})
 
-const bound = ({ shelves, books, lent }: typeof tables | typeof pgTables) =>
+const bound = ({ shelves, books, lent }: typeof tables | ReturnType<typeof pgTables>) =>
   bind(Library, {
     Shelf: {
       table: shelves,
@@ -78,6 +89,8 @@ const Folded = Query.define('Folded', {}, () =>
     Query.orderBy(Order.asc(Book.fields.id, { collation: Collation.asciiFold })),
   ),
 )
+
+const inBody = (Db: ReturnType<typeof bound>) => query(Folded, { entity: Db.Book })
 
 const sources = (Db: ReturnType<typeof bound>) => {
   const { id, rank, size } = Db.Book.table
@@ -106,10 +119,9 @@ const sources = (Db: ReturnType<typeof bound>) => {
       entity: Db.Book,
       orderBy: () => [{ key: id, direction: 'asc', collation: Collation.asciiFold }],
     }),
-    'by the id folded, in a body': query(Folded, { entity: Db.Book }),
   }
 }
-type Named = keyof ReturnType<typeof sources>
+type Named = keyof ReturnType<typeof sources> | 'by the id folded, in a body'
 const named: ReadonlyArray<Named> = [
   'by nothing',
   'by the id, written here',
@@ -117,7 +129,6 @@ const named: ReadonlyArray<Named> = [
   'by a rank',
   'by the id, then a size',
   'by the id folded',
-  'by the id folded, in a body',
 ]
 
 /**
@@ -127,7 +138,7 @@ const named: ReadonlyArray<Named> = [
 const rows = (id: string, apart: string) => `
   create table shelves (id text primary key);
   create table books (${id} not null, rank integer not null, size integer not null, shelf text not null);
-  create unique index books_id on books (id collate ${apart});
+  create unique index books_id on books (${apart});
   create table lent (shelf text not null, ${id.replace('id', 'book')} not null);
   insert into shelves values ('s');
   insert into books values ('b', 1, 4, 's'), ('a', 1, 2, 's'), ('A', 1, 1, 's'), ('c', 2, 5, 's'), ('B', 1, 3, 's');
@@ -137,37 +148,45 @@ const all = ['A', 'B', 'a', 'b', 'c']
 
 const pages = (
   open: () => { Db: ReturnType<typeof bound>; layer: ReturnType<typeof databaseLayer> },
+  bodies = true,
 ) => {
   const run = <A, E>(effect: Effect.Effect<A, E, DrizzleDatabase>) =>
     Effect.runPromise(effect.pipe(Effect.provide(open().layer)))
 
-  describe.each(named)('a list %s', name => {
-    const read = (window: Parameters<ReturnType<typeof sources>[Named]['run']>[0]['window']) =>
-      run(sources(open().Db)[name].run({ input: {}, window, principal: null }))
+  describe.each<Named>(bodies ? [...named, 'by the id folded, in a body'] : named)(
+    'a list %s',
+    name => {
+      const listed = () => {
+        const { Db } = open()
+        return name === 'by the id folded, in a body' ? inBody(Db) : sources(Db)[name]
+      }
+      const read = (window: Parameters<ReturnType<typeof inBody>['run']>[0]['window']) =>
+        run(listed().run({ input: {}, window, principal: null }))
 
-    it.each([1, 2, 3])('holds each row once, %i a page, either way', async size => {
-      const whole = (await read({ first: 9 })).edges.map(edge => edge.id)
-      expect([...whole].sort()).toEqual(all)
-      const forward: Array<string> = []
-      for (let after: { after?: string } = {}; ;) {
-        const { edges, end } = await read({ first: size, ...after })
-        forward.push(...edges.map(edge => edge.id))
-        if (end._tag !== 'Cursor') break
-        expect(forward.length).toBeLessThan(all.length)
-        after = { after: end.cursor }
-      }
-      expect(forward).toEqual(whole)
-      const backward: Array<string> = []
-      for (let before: { before?: string } = {}; ;) {
-        const { edges, start } = await read({ last: size, ...before })
-        backward.unshift(...edges.map(edge => edge.id))
-        if (start._tag !== 'Cursor') break
-        expect(backward.length).toBeLessThan(all.length)
-        before = { before: start.cursor }
-      }
-      expect(backward).toEqual(whole)
-    })
-  })
+      it.each([1, 2, 3])('holds each row once, %i a page, either way', async size => {
+        const whole = (await read({ first: 9 })).edges.map(edge => edge.id)
+        expect([...whole].sort()).toEqual(all)
+        const forward: Array<string> = []
+        for (let after: { after?: string } = {}; ;) {
+          const { edges, end } = await read({ first: size, ...after })
+          forward.push(...edges.map(edge => edge.id))
+          if (end._tag !== 'Cursor') break
+          expect(forward.length).toBeLessThan(all.length)
+          after = { after: end.cursor }
+        }
+        expect(forward).toEqual(whole)
+        const backward: Array<string> = []
+        for (let before: { before?: string } = {}; ;) {
+          const { edges, start } = await read({ last: size, ...before })
+          backward.unshift(...edges.map(edge => edge.id))
+          if (start._tag !== 'Cursor') break
+          expect(backward.length).toBeLessThan(all.length)
+          before = { before: start.cursor }
+        }
+        expect(backward).toEqual(whole)
+      })
+    },
+  )
 
   it('has ids their column finds equal', async () => {
     const found = await run(
@@ -259,7 +278,7 @@ const pages = (
 
 describe('on SQLite, ids under NOCASE', () => {
   const client = new DatabaseSync(':memory:')
-  client.exec(`${rows('id text collate nocase', 'binary')}
+  client.exec(`${rows('id text collate nocase', 'id collate binary')}
     create index books_by_id on books (id);`)
   const opened = { Db: bound(tables), layer: databaseLayer(drizzle({ client })) }
   pages(() => opened)
@@ -271,9 +290,51 @@ describe('on Postgres, ids under a collation that folds case', () => {
     client = await PGlite.create()
     await client.exec(`
       create collation folds (provider = icu, locale = '@colStrength=secondary', deterministic = false);
-      ${rows('id text collate folds', '"C"')}
+      ${rows('id text collate folds', 'id collate "C"')}
       create index books_by_id on books (id);`)
   })
   afterAll(() => client.close())
-  pages(() => ({ Db: bound(pgTables), layer: databaseLayer(drizzlePg({ client })) }))
+  pages(() => ({ Db: bound(pgTables(pgText)), layer: databaseLayer(drizzlePg({ client })) }))
+})
+
+describe.each([
+  ['citext', citext, ''],
+  [
+    'citext, each written another way',
+    coded,
+    "update shelves set id = 'x' || id; update books set id = 'x' || id, shelf = 'x' || shelf; update lent set shelf = 'x' || shelf, book = 'x' || book;",
+  ],
+])('on Postgres, ids in %s', (_, word, written) => {
+  let client: PGlite
+  beforeAll(async () => {
+    client = await PGlite.create({ extensions: { citext: citextExtension } })
+    await client.exec(`
+      create extension citext;
+      ${rows('id citext', '(id::text) collate "C"')}
+      ${written}
+      create index books_by_id on books (id);`)
+  })
+  afterAll(() => client.close())
+  pages(() => ({ Db: bound(pgTables(word)), layer: databaseLayer(drizzlePg({ client })) }), false)
+  it('refuses a body, which orders by the text of its id', () => {
+    expect(() => inBody(bound(pgTables(word)))).toThrow('is citext, which compares text otherwise')
+  })
+})
+
+it('is served by an index of ids that Postgres turns into text by a function', async () => {
+  const client = await PGlite.create()
+  await client.exec(`
+    ${rows('id name', 'id')}
+    create index books_by_id on books (id);`)
+  const source = sources(bound(pgTables(name)))['by nothing']
+  const plans = await Effect.runPromise(
+    queryPlans([{ source, input: {}, principal: null }]).pipe(
+      Effect.provide(databaseLayer(drizzlePg({ client }))),
+    ),
+  )
+  await client.close()
+  expect(plans.map(({ page, verdict }) => ({ page, verdict }))).toEqual([
+    { page: 'first', verdict: 'served' },
+    { page: 'later', verdict: 'served' },
+  ])
 })

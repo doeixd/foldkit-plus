@@ -37,5 +37,6 @@ export default [
     name: 'nothing is memoized, so a deep graph is walked per path',
     edits: [{ file: dependencies, find: '  sizes.set(node, size)\n', replace: '' }],
     tests,
+    endless: 'a graph 30 levels deep has 2^30 paths, and the test is that it is not walked by them',
   },
 ]

@@ -26,6 +26,7 @@ import {
   is,
   isNotNull,
   isNull,
+  isSQLWrapper,
   lt,
   lte,
   or,
@@ -35,6 +36,7 @@ import {
 } from 'drizzle-orm'
 import { Data, Match, Option } from 'effect'
 import { Collation } from 'foldkit-entity'
+import { columnKind } from './columnKind.js'
 import { isPostgresColumn } from './dialect.js'
 import { keyForm, Stored, type KeyForm } from './keyForm.js'
 
@@ -75,31 +77,26 @@ export const placedBy = (
     : terms.map(term => (term.key === id ? { ...term, apart: true } : term))
 
 /** What tells apart the rows `term` finds equal: none where it finds none, a number or a uuid. */
-const lettersOf = (term: PlacedTerm): Option.Option<SQL> =>
-  term.apart === true &&
-  is(term.key, Column) &&
-  !/^SQLite(?:Integer|Real|Timestamp|Boolean)$/.test(term.key.columnType)
-    ? Option.map(collatedColumn(term.key, Collation.binary), ({ key }) => key)
+const lettersOf = (
+  term: PlacedTerm,
+): Option.Option<{ readonly key: SQL; readonly value: (value: unknown) => unknown }> =>
+  term.apart === true && is(term.key, Column) && columnKind(term.key) !== 'Value'
+    ? collatedColumn(term.key, Collation.binary)
     : Option.none()
 
 /** Whether a term puts rows without a value after every row with one, in its own direction. */
 const nullsLast = (term: OrderTerm): boolean =>
   (term.nulls ?? (term.direction === 'asc' ? 'last' : 'first')) === 'last'
 
-/** The Postgres column types a collation applies to; an id of type `uuid` takes none. */
-const postgresText = new Set(['PgText', 'PgVarchar', 'PgChar'])
-
-/** The Postgres enum column types: ordered by declaration, so collated as their labels' text. */
-const postgresEnum = new Set(['PgEnumColumn', 'PgEnumObjectColumn'])
-
 /**
  * The column under the term's collation, and a cursor value made comparable to
- * it; none when the column compares as it is (no collation, or `binary` on a
- * Postgres column that is not text, a `uuid` say, which takes no collation and
- * orders by bytes already). Folding ASCII on Postgres lowers both sides; every
- * other collation is said on the column alone, which SQL applies to the
- * comparison. A Postgres enum orders by the order its labels were declared
- * in, so it is collated as its labels' text.
+ * it, encoded as the column stores it; none when the column compares as it is
+ * (no collation, or `binary` on a Postgres column that keeps every two texts
+ * apart, a `uuid` say, which takes no collation and orders by bytes already).
+ * Folding ASCII on Postgres lowers both sides; every other collation is said on
+ * the column alone, which SQL applies to the comparison. A value beside a type
+ * this package does not know is read through the type first, which may write it
+ * another way (`money` writes "5" as "$5.00").
  */
 export const collatedColumn = (
   column: AnyColumn,
@@ -107,13 +104,16 @@ export const collatedColumn = (
   /** What is read of it where that is not the column itself. */
   read: AnyColumn | SQL = column,
 ): Option.Option<{ readonly key: SQL; readonly value: (value: unknown) => unknown }> => {
-  const plain = (value: unknown) => value
   if (collation === undefined) return Option.none()
   const postgres = isPostgresColumn(column)
-  const text =
-    postgres && postgresEnum.has(column.columnType) ? sql`cast(${read} as text)` : sql`${read}`
-  const collates =
-    !postgres || postgresText.has(column.columnType) || postgresEnum.has(column.columnType)
+  const kind = columnKind(column)
+  const collates = !postgres || (kind !== 'Value' && kind !== 'Json')
+  const text = kind === 'Enum' || kind === 'Unknown' ? sql`cast(${read} as text)` : sql`${read}`
+  const encoded = (value: unknown) => (isSQLWrapper(value) ? value : sql.param(value, column))
+  const plain = (value: unknown) =>
+    kind === 'Unknown'
+      ? sql`cast(cast(${encoded(value)} as ${sql.raw(column.getSQLType())}) as text)`
+      : encoded(value)
   return Match.value(collation).pipe(
     Match.tagsExhaustive({
       Binary: () =>
@@ -132,7 +132,7 @@ export const collatedColumn = (
           : collates
             ? Option.some({
                 key: sql`lower(${text} collate "C")`,
-                value: (value: unknown) => sql`lower(${value} collate "C")`,
+                value: (value: unknown) => sql`lower(${plain(value)} collate "C")`,
               })
             : Option.none(),
       // The compiler refuses a locale on SQLite, which has none.
@@ -208,7 +208,7 @@ const cursorEquality = (term: PlacedTerm, value: unknown): SQL => {
   })
   return Option.match(lettersOf(term), {
     onNone: () => equal,
-    onSome: letters => and(equal, eq(letters, held))!,
+    onSome: ({ key, value: letters }) => and(equal, eq(key, letters(held)))!,
   })
 }
 
@@ -236,7 +236,8 @@ const cursorCompare = (term: PlacedTerm, value: unknown, traversal: Traversal): 
   const beyond = Option.match(lettersOf(term), {
     onNone: () => compared(past),
     // At the cursor's key or past it first, which an index finds the place of; an `or` alone it does not.
-    onSome: letters => and(compared(from), or(compared(past), past(letters, held)))!,
+    onSome: ({ key, value: letters }) =>
+      and(compared(from), or(compared(past), past(key, letters(held))))!,
   })
   const nullable = !(is(key, Column) && key.notNull)
   return forward === last && nullable ? or(beyond, isNull(key))! : beyond
@@ -294,7 +295,7 @@ export const orderByTerms = (
       is(term.key, Column) && term.key.notNull
         ? sql`${key} ${direction}`
         : sql`${key} ${direction} ${last ? sql`nulls last` : sql`nulls first`}`
-    return [placed, ...Option.toArray(lettersOf(term)).map(letters => sql`${letters} ${direction}`)]
+    return [placed, ...Option.toArray(lettersOf(term)).map(({ key }) => sql`${key} ${direction}`)]
   })
 
 /**

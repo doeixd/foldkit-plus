@@ -84,7 +84,7 @@ export default [
   edit(
     'an enum is compared by its declaration',
     termRead,
-    "() => symbol === '=' || !isEnum(column)",
+    "() => symbol === '=' || columnKind(column) !== 'Enum'",
     '() => true',
   ),
   edit(

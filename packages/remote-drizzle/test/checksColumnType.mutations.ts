@@ -25,8 +25,8 @@ export default [
   edit(
     'an enum is asked about as a scalar',
     '../src/termRead.ts',
-    "column.columnType.startsWith('PgEnum')",
-    'false',
+    "kind: columnKind(column) === 'Enum' ?",
+    'kind: false ?',
   ),
   edit(
     'a rule reads the column and not its text',

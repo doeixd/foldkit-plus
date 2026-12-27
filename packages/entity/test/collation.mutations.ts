@@ -128,7 +128,7 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'value: (value: unknown) => sql`lower(${value} collate "C")`,',
+        find: 'value: (value: unknown) => sql`lower(${plain(value)} collate "C")`,',
         replace: 'value: plain,',
       },
     ],
