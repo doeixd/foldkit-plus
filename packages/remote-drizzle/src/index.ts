@@ -88,6 +88,7 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
+import { refusingGone } from './linkGone.js'
 import { databaseFailed, serializably } from './serializable.js'
 import { columnProblem } from './bind.js'
 import { checkConstraints, storedRule } from './checks.js'
@@ -2068,7 +2069,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const target = relation.entity
       if (link.value.id === id && idColumn(target) === idColumn(binding)) return []
       const at = eq(idColumn(target), link.value.id)
-      return [{ key, target, at, exists: sql`exists (select 1 from ${target.table} where ${at})` }]
+      const column = relation.field
+      return [
+        {
+          key,
+          column,
+          target,
+          at,
+          exists: sql`exists (select 1 from ${target.table} where ${at})`,
+        },
+      ]
     })
 
   /**
@@ -2135,6 +2145,30 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       Option.none(),
       [key],
     )
+
+  /**
+   * `write` of row `id`, refused where a target the statement found there is deleted before its
+   * foreign key looks: by `rule`, where one is asked of what the write leaves, so that the two
+   * answers do not say which ids exist. A serializable write is run again instead, and finds it gone.
+   */
+  const whileThere =
+    (
+      id: string,
+      targets: ReturnType<typeof targetsOf>,
+      rule: Option.Option<RemoteForbidden> = Option.none(),
+    ) =>
+    <A, E, R>(write: Effect.Effect<A, E, R>) =>
+      refusingGone(
+        binding.table,
+        options.isolation === 'serializable'
+          ? []
+          : targets.map(({ key, column, target }) => ({
+              column,
+              target: target.table,
+              refusal: Option.getOrElse(rule, () => goneRefusal(id, key)),
+            })),
+        write,
+      )
 
   /**
    * Whether a foreign key holds the links of `relation` (`EntityWriter.foreignKey`):
@@ -3439,7 +3473,6 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           ...(revisionField === undefined ? [] : [revisionField]),
         ]
         const answered = returning(binding, answeredFields)
-        const writes = yield* drizzleWrites
         // An operation the ledger knows is answered from it; a recorded write is never repeated.
         const book =
           ledger !== undefined && Object.keys(set).length > 0
@@ -3480,17 +3513,24 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 }
                 return updated
               }
+        const there = whileThere(
+          id,
+          targets,
+          Option.map(leaving, ({ refusal }) => refusal),
+        )
         let rows: Rows
         if (Option.isSome(book)) {
-          const done = yield* inLedger(
-            book.value.ledger,
-            book.value.ledger.scope(principal),
-            book.value.op,
-            request,
-            id,
-            updating,
-            answered,
-            leaving,
+          const done = yield* there(
+            inLedger(
+              book.value.ledger,
+              book.value.ledger.scope(principal),
+              book.value.op,
+              request,
+              id,
+              updating,
+              answered,
+              leaving,
+            ),
           )
           // Landed already: not written again.
           if (done._tag === 'Recorded')
@@ -3503,11 +3543,16 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             where: and(where, ...leftHolding),
           })
         } else if (parentLock !== undefined || Option.isSome(leaving)) {
-          rows = yield* inOneStep(updating, leaving)
+          rows = yield* there(inOneStep(updating, leaving))
         } else {
-          rows = yield* runStatement(
-            () => writes.update(binding.table).set(set).where(where).returning(answered.columns),
-            'Database write failed',
+          rows = yield* there(
+            Effect.flatMap(drizzleWrites, writes =>
+              runStatement(
+                () =>
+                  writes.update(binding.table).set(set).where(where).returning(answered.columns),
+                'Database write failed',
+              ),
+            ),
           )
         }
         const written = answeredOf(rows, answered)
@@ -3667,47 +3712,47 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         // Only the ledger tells a retry from another create of a taken id. The row
         // there is never compared with this one, since it may hold what the asker
         // may not read, and a different answer per value would tell them.
+        const there = whileThere(id, targets)
         let inserted: ReadonlyArray<Record<string, unknown>>
         if (ledger !== undefined && Option.isSome(operation)) {
-          const done = yield* inLedger(
-            ledger,
-            ledger.scope(principal),
-            operation.value,
-            request,
-            id,
-            parentLock === undefined
-              ? statement
-              : async tx => {
-                  const parentIds = parentIdsFrom(values, links)
-                  const lockedIds = await lockParents(
-                    tx,
-                    parentLock.table,
-                    parentLock.id,
-                    parentIds,
-                  )
-                  const rows = (await (statement(tx) as PromiseLike<
-                    ReadonlyArray<Record<string, unknown>>
-                  >)) as ReadonlyArray<Record<string, unknown>>
-                  if (rows.length > 0 && parentLock.onWrite !== undefined) {
-                    await parentLock.onWrite({
-                      parentIds: lockedIds,
-                      tx: tx as ParentLockTransaction,
-                    })
-                  }
-                  return rows
-                },
-            answered,
-            Option.none(),
+          const done = yield* there(
+            inLedger(
+              ledger,
+              ledger.scope(principal),
+              operation.value,
+              request,
+              id,
+              parentLock === undefined
+                ? statement
+                : async tx => {
+                    const parentIds = parentIdsFrom(values, links)
+                    const lockedIds = await lockParents(
+                      tx,
+                      parentLock.table,
+                      parentLock.id,
+                      parentIds,
+                    )
+                    const rows = (await (statement(tx) as PromiseLike<
+                      ReadonlyArray<Record<string, unknown>>
+                    >)) as ReadonlyArray<Record<string, unknown>>
+                    if (rows.length > 0 && parentLock.onWrite !== undefined) {
+                      await parentLock.onWrite({
+                        parentIds: lockedIds,
+                        tx: tx as ParentLockTransaction,
+                      })
+                    }
+                    return rows
+                  },
+              answered,
+              Option.none(),
+            ),
           )
           if (done._tag === 'Recorded') return yield* answerOfRecord(id, answered, done.answer)
           inserted = done.rows
         } else if (parentLock !== undefined) {
           const parentIds = parentIdsFrom(values, links)
-          inserted = yield* withParentLock(
-            parentLock.table,
-            parentLock.id,
-            parentIds,
-            async (tx, lockedIds) => {
+          inserted = yield* there(
+            withParentLock(parentLock.table, parentLock.id, parentIds, async (tx, lockedIds) => {
               const rows = (await (statement(tx) as PromiseLike<
                 ReadonlyArray<Record<string, unknown>>
               >)) as ReadonlyArray<Record<string, unknown>>
@@ -3715,11 +3760,14 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 await parentLock.onWrite({ parentIds: lockedIds, tx })
               }
               return rows
-            },
+            }),
           )
         } else {
-          const writes = yield* drizzleWrites
-          inserted = yield* runStatement(() => statement(writes), 'Database write failed')
+          inserted = yield* there(
+            Effect.flatMap(drizzleWrites, writes =>
+              runStatement(() => statement(writes), 'Database write failed'),
+            ),
+          )
         }
         // Nothing inserted: the id is taken, and every such create is answered alike; or
         // else a row it links to was gone when the statement ran, named by the relation alone.

@@ -11,8 +11,8 @@ const edit = (name: string, find: string, replace: string, file = '../src/serial
 export default [
   edit(
     'its transaction is opened at the database’s level',
-    "{ isolationLevel: 'serializable' },\n              )",
-    '{} as never,\n              )',
+    "{ isolationLevel: 'serializable' },\n        ),",
+    '{} as never,\n        ),',
   ),
   ...['update', 'insert', 'delete'].map(method =>
     edit(
@@ -32,8 +32,8 @@ export default [
   ),
   edit(
     'an attempt run again is reported',
-    'Effect.provideService(Diagnostics.Reporter, held.report),',
-    '',
+    'write.pipe(Effect.provideService(Diagnostics.Reporter, held.report))',
+    'write',
   ),
   edit(
     'the last attempt is not reported',

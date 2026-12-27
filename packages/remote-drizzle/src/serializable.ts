@@ -14,7 +14,7 @@ import { hasNoTransactions, isPostgresTransaction } from './dialect.js'
 interface PostgresDatabase {
   readonly transaction: <A>(
     run: (tx: DrizzleDatabaseService) => Promise<A>,
-    config: { readonly isolationLevel: 'serializable' },
+    config?: { readonly isolationLevel: 'serializable' },
   ) => Promise<A>
 }
 
@@ -93,43 +93,54 @@ const within = <A, E, R>(
     ),
   )
 
+/**
+ * `write`'s own exit, run in a transaction of `database`, or a savepoint where it is one already;
+ * it fails where the transaction itself does.
+ */
+export const transacting = <A, E, R>(
+  database: DrizzleDatabaseService,
+  write: Effect.Effect<A, E, R>,
+  config?: { readonly isolationLevel: 'serializable' },
+): Effect.Effect<Exit.Exit<A, E>, unknown, Exclude<R, DrizzleDatabase>> =>
+  Effect.gen(function* () {
+    const context = yield* Effect.context<Exclude<R, DrizzleDatabase>>()
+    const failed = Symbol('transaction.failed')
+    return yield* Effect.tryPromise({
+      try: async signal => {
+        let done: Exit.Exit<A, E> | undefined
+        await (database as unknown as PostgresDatabase)
+          .transaction(async tx => {
+            done = await Effect.runPromiseExitWith(context)(
+              write.pipe(Effect.provideService(DrizzleDatabase, tx)),
+              { signal },
+            )
+            // It must leave as a rejection, or Drizzle commits what a failed write wrote.
+            if (Exit.isFailure(done)) throw failed
+          }, config)
+          .catch(error => {
+            if (error !== failed) throw error
+          })
+        return done!
+      },
+      catch: error => error,
+    })
+  })
+
 /** `write` in a serializable transaction of its own, run again where another raced it. */
 const opened = <A, E, R>(
   database: DrizzleDatabaseService,
   write: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | RemoteServerError, R> =>
   Effect.gen(function* () {
-    const context = yield* Effect.context<R>()
-    const failed = Symbol('serializable.failed')
     for (let attempt = 0; ; attempt++) {
       // Told only of the attempt that is answered: one run again failed nothing.
       const held = Diagnostics.collect()
       const committed = yield* Effect.exit(
-        Effect.tryPromise({
-          try: async signal => {
-            let done: Exit.Exit<A, E> | undefined
-            await (database as unknown as PostgresDatabase)
-              .transaction(
-                async tx => {
-                  done = await Effect.runPromiseExitWith(context)(
-                    write.pipe(
-                      Effect.provideService(DrizzleDatabase, tx),
-                      Effect.provideService(Diagnostics.Reporter, held.report),
-                    ),
-                    { signal },
-                  )
-                  // It must leave as a rejection, or Drizzle commits what a failed write wrote.
-                  if (Exit.isFailure(done)) throw failed
-                },
-                { isolationLevel: 'serializable' },
-              )
-              .catch(error => {
-                if (error !== failed) throw error
-              })
-            return done!
-          },
-          catch: error => error,
-        }),
+        transacting(
+          database,
+          write.pipe(Effect.provideService(Diagnostics.Reporter, held.report)),
+          { isolationLevel: 'serializable' },
+        ),
       )
       const again =
         attempt < RETRIES &&

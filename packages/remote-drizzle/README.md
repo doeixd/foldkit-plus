@@ -1401,6 +1401,14 @@ references the target's id (`on delete cascade`, `restrict` or
 against it), or with `isolation: 'serializable'`, where the link's write
 reads the row the delete removes, so one of the two is refused.
 
+Where the foreign key holds it and the delete commits while the link's write
+runs, that write is refused as any link to a row that is not there is:
+`Invalid` with the relation's key as the path, or the `Forbidden` of a guard's
+`Update` rule that reads another row. Postgres says which constraint failed and
+the writer looks up its column. In a transaction you opened, a write that sets
+such a link runs in a savepoint, so your transaction goes on. Any other
+constraint, one over several columns included, fails as a database error.
+
 `writer(binding, { isolation: 'serializable' })` runs each write in a
 serializable transaction it opens itself, whatever level your database is set
 to. Its driver must have transactions: `neon-http`, `xata-http` and `pg-proxy`

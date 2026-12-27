@@ -14,6 +14,8 @@
  * for it. SQLite and D1 run no statement beside another, so only a trigger can
  * do this there, and they say that a foreign key failed and never which: that
  * stays a failure of the server.
+ *
+ * `pnpm mutate packages/remote-drizzle/test/linkGone.mutations.ts`.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -24,13 +26,14 @@ import { drizzle as drizzleSqlite } from 'drizzle-orm/node-sqlite'
 import { bigint, foreignKey, pgTable, primaryKey, text as pgText } from 'drizzle-orm/pg-core'
 import { drizzle as drizzleLite } from 'drizzle-orm/pglite'
 import { integer, primaryKey as primaryKeyLite, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Result, Schema } from 'effect'
-import { Entity, Relation, Write } from 'foldkit-entity'
-import { Mutation } from 'foldkit-remote'
-import { RemoteServer } from 'foldkit-remote-server'
+import { Effect, Option, Result, Schema } from 'effect'
+import { Entity, Expr, Query as Body, Relation, Write } from 'foldkit-entity'
+import { Diagnostics, Mutation } from 'foldkit-remote'
+import { RemoteServer, RowRequirement } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { failedForeignKey } from '../src/linkGone.js'
 import { postgres } from '../src/pg.js'
 
 postgres()
@@ -121,24 +124,30 @@ const rows = [
 type Of = 'gone_topics' | 'gone_shelves'
 /** The column of a note that points at a row of `of`. */
 const columnTo = { gone_topics: 'topic_id', gone_shelves: 'shelf_id' } as const
-const servingOver = (dialect: 'postgres' | 'sqlite', ledgered: boolean) => {
-  const Db =
-    dialect === 'postgres'
-      ? bind(
-          { Topic, Note },
-          {
-            Topic: { table: pgTopics },
-            Note: { table: pgNotes, relations: { topic: { field: pgNotes.topicId } } },
-          },
-        )
-      : bind(
-          { Topic, Note },
-          {
-            Topic: { table: topics },
-            Note: { table: notes, relations: { topic: { field: notes.topicId } } },
-          },
-        )
+const dbOver = (dialect: 'postgres' | 'sqlite') =>
+  dialect === 'postgres'
+    ? bind(
+        { Topic, Note },
+        {
+          Topic: { table: pgTopics },
+          Note: { table: pgNotes, relations: { topic: { field: pgNotes.topicId } } },
+        },
+      )
+    : bind(
+        { Topic, Note },
+        {
+          Topic: { table: topics },
+          Note: { table: notes, relations: { topic: { field: notes.topicId } } },
+        },
+      )
+const servingOver = (
+  dialect: 'postgres' | 'sqlite',
+  ledgered: boolean,
+  isolation: { readonly isolation?: 'serializable' } = {},
+) => {
+  const Db = dbOver(dialect)
   const options = {
+    ...isolation,
     ...(ledgered
       ? {
           ledger: {
@@ -171,8 +180,15 @@ const send = (
         input,
         operation: `o${requests}`,
       })
-      .pipe(Effect.result, Effect.provide(layer)),
+      .pipe(
+        Effect.result,
+        Effect.provide(layer),
+        Effect.provideService(Diagnostics.Reporter, told.report),
+      ),
   )
+/** What was reported to operators since the last test began. */
+const told = Diagnostics.collect()
+beforeEach(() => void (told.reported as Array<unknown>).splice(0))
 const said = (answer: Awaited<ReturnType<typeof send>>) =>
   Result.match(answer, {
     onSuccess: () => 'written',
@@ -229,12 +245,13 @@ describe('Postgres, the target deleted within the statement', () => {
     ['with no ledger', false],
     ['with a ledger', true],
   ])('%s', (_, ledgered) => {
-    // #981: SQLTORTURE's, after REMOTE's #982.
-    it.fails.each(writes)('%s is refused as a link to no row', async (__, mutation, input) => {
+    it.each(writes)('%s is refused as a link to no row', async (__, mutation, input) => {
       for (const each of store.deleting('gone_topics')) await store.exec(each)
       const answer = await send(servingOver('postgres', ledgered), store.layer, mutation, input)
       expect(await left(store)).toEqual(asBefore)
       expect(said(answer)).toMatchObject(invalid)
+      // Nothing failed the server.
+      expect(told.reported).toEqual([])
     })
 
     it('a foreign key of no declared relation is a failure of the server', async () => {
@@ -242,8 +259,127 @@ describe('Postgres, the target deleted within the statement', () => {
       const server = servingOver('postgres', ledgered)
       const answer = await send(server, store.layer, 'Add', { id: 'n2', shelf: 's2', topic: 't2' })
       expect(said(answer)).toMatchObject(incident)
+      expect(told.reported).not.toEqual([])
       expect(await left(store)).toEqual(asBefore)
     })
+  })
+
+  it('a transaction its handler opened is as it was, and takes what follows', async () => {
+    for (const each of store.deleting('gone_topics')) await store.exec(each)
+    const server = servingOver('postgres', false)
+    await drizzleLite({ client }).transaction(async tx => {
+      await tx.execute(sql`insert into gone_topics values ('t3')`)
+      for (const [, mutation, input] of writes)
+        expect(said(await send(server, databaseLayer(tx), mutation, input))).toMatchObject(invalid)
+      await tx.execute(sql`insert into gone_topics values ('t4')`)
+    })
+    expect(await store.all('select id from gone_topics order by id')).toEqual(
+      ['t1', 't2', 't3', 't4'].map(id => ({ id })),
+    )
+    expect(await left(store)).toEqual(asBefore)
+  })
+
+  it('a rule over the row left refuses it as it does any, which says no more', async () => {
+    for (const each of store.deleting('gone_topics')) await store.exec(each)
+    const always = Option.some({
+      holds: RowRequirement.Body({
+        query: Body.from(Note).pipe(Body.where(Expr.isNotNull(Note.fields.shelf))),
+        input: {},
+        context: { viewer: Option.none(), now: Option.none() },
+      }),
+      reason: Option.some('not yours'),
+    })
+    const answer = await Effect.runPromise(
+      writer<undefined>(dbOver('postgres').Note)
+        .update({
+          entity: Note,
+          id: 'n1',
+          values: {},
+          increments: {},
+          assignments: {},
+          links: { topic: Option.some({ entity: 'Topic', id: 't2' }) },
+          expect: Option.none(),
+          when: Option.none(),
+          operation: Option.none(),
+          request: '',
+          principal: undefined,
+          requires: { before: always, after: always },
+        })
+        .pipe(Effect.flip, Effect.provide(store.layer)),
+    )
+    expect(answer).toMatchObject({ _tag: 'Forbidden', reason: 'not yours' })
+    expect(await left(store)).toEqual(asBefore)
+  })
+
+  it.each([
+    [
+      'of the same column, to another table',
+      [
+        'create table gone_others (id text primary key)',
+        "insert into gone_others values ('t1'), ('t2')",
+        `alter table gone_notes add constraint gone_other
+          foreign key (topic_id) references gone_others (id)`,
+        `create or replace function going() returns trigger language plpgsql as
+          $$ begin delete from gone_others where id = new.topic_id; return new; end $$`,
+      ],
+      ['alter table gone_notes drop constraint gone_other', 'drop table gone_others'],
+    ],
+    [
+      'of another table, on a column of the same name',
+      [
+        'create table gone_copies (topic_id text not null references gone_topics (id))',
+        `create or replace function going() returns trigger language plpgsql as
+          $$ begin insert into gone_copies values ('none'); return new; end $$`,
+      ],
+      ['drop table gone_copies'],
+    ],
+    [
+      'of the column beside another',
+      [
+        "alter table gone_topics add column kind text not null default 's2'",
+        'alter table gone_topics add constraint gone_pair unique (id, kind)',
+        `alter table gone_notes add constraint gone_both
+          foreign key (topic_id, shelf_id) references gone_topics (id, kind) not valid`,
+        `create or replace function going() returns trigger language plpgsql as
+          $$ begin update gone_topics set kind = 'other' where id = new.topic_id; return new; end $$`,
+      ],
+      [
+        'alter table gone_notes drop constraint gone_both',
+        'alter table gone_topics drop column kind',
+      ],
+    ],
+  ])('a foreign key %s is a failure of the server', async (_, make, undo) => {
+    for (const each of make) await store.exec(each)
+    await store.exec(`create trigger going before insert on gone_notes
+      for each row execute function going()`)
+    const input = { id: 'n2', shelf: 's2', topic: 't2' }
+    const answer = await send(servingOver('postgres', false), store.layer, 'Add', input)
+    const after = await left(store)
+    await store.exec('drop trigger going on gone_notes')
+    for (const each of undo) await store.exec(each)
+    expect(said(answer)).toMatchObject(incident)
+    expect(after).toEqual(asBefore)
+  })
+})
+
+describe('the foreign key a driver says failed', () => {
+  const named = Option.some({ schema: 's', table: 't', name: 'c' })
+  it.each([
+    ['as pg says it', { code: '23503', schema: 's', table: 't', constraint: 'c' }, named],
+    [
+      'as postgres does',
+      { code: '23503', schema_name: 's', table_name: 't', constraint_name: 'c' },
+      named,
+    ],
+    [
+      'of another failure',
+      { code: '23505', schema: 's', table: 't', constraint: 'c' },
+      Option.none(),
+    ],
+    ['with no name', { code: '23503', schema: 's', table: 't' }, Option.none()],
+  ])('%s', (_, error, want) => {
+    expect(failedForeignKey(error)).toEqual(want)
+    expect(failedForeignKey(new Error('outer', { cause: error }))).toEqual(want)
   })
 })
 
@@ -302,8 +438,7 @@ describe.skipIf(pg === undefined)('Postgres, another connection deleting the tar
     ['with no ledger', false],
     ['with a ledger', true],
   ])('%s', (_, ledgered) => {
-    // #981: SQLTORTURE's, after REMOTE's #982.
-    it.fails.each(writes)(
+    it.each(writes)(
       '%s is refused as a link to no row',
       async (__, mutation, input) => {
         const answer = await met('gone_topics', servingOver('postgres', ledgered), mutation, input)
@@ -319,6 +454,17 @@ describe.skipIf(pg === undefined)('Postgres, another connection deleting the tar
       expect(said(await met('gone_shelves', server, 'Add', input))).toMatchObject(incident)
       expect(await left(store)).toEqual(asBefore)
     }, 60_000)
+
+    it.each(writes)(
+      '%s of a serializable writer is run again, and finds it gone',
+      async (__, mutation, input) => {
+        const server = servingOver('postgres', ledgered, { isolation: 'serializable' })
+        expect(said(await met('gone_topics', server, mutation, input))).toMatchObject(invalid)
+        expect(await left(store)).toEqual(asBefore)
+        expect(told.reported).toEqual([])
+      },
+      60_000,
+    )
   })
 })
 
