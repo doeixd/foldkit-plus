@@ -16,7 +16,10 @@
  * - `GuardServer.filter`: a member with a rule of its own, and `may`.
  *
  * A rule is judged over the row as stored, whatever its asker is shown of it: a
- * link to a row hidden from them, or to one that is gone, is still a link.
+ * link to a row hidden from them, or to one that is gone, is still a link. An
+ * update's rule holds over the rows as they were and over the rows as it leaves
+ * them, also where the rule comes back to the row written: through its link to
+ * itself, a circle of parents, or a list of the rows that point at it.
  *
  * Every table has the same column names, so a name left unqualified inside a
  * subquery reads the wrong row and shows.
@@ -342,6 +345,7 @@ interface Ruled {
   /** None of its own: the set's `unguarded` decides. */
   readonly read: Option.Option<ReadonlyArray<Rule>>
   readonly write: ReadonlyArray<Rule>
+  readonly create?: ReadonlyArray<Rule>
   /** Of the member `t`: who is shown it. */
   readonly text: Option.Option<ReadonlyArray<Rule>>
   readonly always: ReadonlyArray<Rule>
@@ -682,13 +686,21 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
     writes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'write'), row),
     refusesWrite: (entity: Name) => refuses(entity, leftOf(entity, 'write')),
     showsText: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'text'), row),
-    /** Whether a rule still to be asked reads past the row, and reads `at` of the row. */
+    /**
+     * Whether a rule still to be asked reads past the row, and reads `at` of the row: a field of
+     * it, or the link it leaves the row by.
+     */
     reachesFrom: (entity: Name, at: string): boolean =>
       asks(
         leftOf(entity, 'write'),
         body =>
           reaches(body) &&
-          within(body).some(each => each.k === 'row' && each.via.length === 0 && each.at === at),
+          within(body).some(
+            each =>
+              ((each.k === 'row' || each.k === 'exists') && each.via[0] === at) ||
+              (each.k === 'row' && each.via.length === 0 && each.at === at) ||
+              ((each.k === 'mine' || each.k === 'linked') && each.link === at),
+          ),
       ),
     /** Whether a rule still to be asked of a write reads past the row. */
     reachesOut: (entity: Name): boolean => asks(leftOf(entity, 'write'), reaches),
@@ -845,6 +857,258 @@ const shapePlan = (body: Term): Plan => {
   }
 }
 
+/**
+ * Writes sent one after another, each with whether it lands, written out by hand from what the
+ * README promises of an update: its rule holds over the rows before it and over the rows it
+ * leaves. `fails` marks those answered otherwise until #982 is repaired.
+ */
+interface Written {
+  readonly title: string
+  readonly rule: Term
+  /** Which docs the writer may read; every one where it is left out. */
+  readonly read?: Term
+  /** Each doc: its id, its `m` and its parent. */
+  readonly docs: ReadonlyArray<readonly [id: string, m: number | null, parent: string | null]>
+  readonly writes: ReadonlyArray<readonly [write: Write, lands: boolean]>
+  readonly fails?: true
+}
+const writtenOut: ReadonlyArray<Written> = (() => {
+  const row = (at: string, ...via: ReadonlyArray<string>): Term => ({ k: 'row', via, at })
+  const op = (name: string, ...args: ReadonlyArray<Term>): Term => ({ k: 'op', op: name, args })
+  const three = (...via: ReadonlyArray<string>) =>
+    op('eq', row('m', ...via), { k: 'lit', value: 3 })
+  const child = (...where: ReadonlyArray<Term>): Term => ({
+    k: 'exists',
+    via: [],
+    from: 'Doc',
+    link: 'parent',
+    where,
+  })
+  const m = (id: string, to: number): Write => ({ k: 'update', of: 'Doc', id, at: 'm', to })
+  const n = (id: string, to: number): Write => ({ k: 'update', of: 'Doc', id, at: 'n', to })
+  const under = (id: string, to: string | null): Write => ({
+    k: 'link',
+    of: 'Doc',
+    id,
+    at: 'parent',
+    to,
+  })
+  const none = op('isNull', row('m', 'parent'))
+  const fails = true
+  return [
+    {
+      title: 'its own parent, it may not leave what the rule asks of the parent',
+      rule: three('parent'),
+      docs: [['a', 3, 'a']],
+      writes: [[m('a', 7), false]],
+      fails,
+    },
+    {
+      title: 'its own parent, it may change what the rule does not read',
+      rule: three('parent'),
+      docs: [['a', 3, 'a']],
+      writes: [[n('a', 2), true]],
+    },
+    {
+      title: 'its own parent, it may not write itself into the rule',
+      rule: three('parent'),
+      docs: [['a', 7, 'a']],
+      writes: [[m('a', 3), false]],
+    },
+    {
+      title: 'its own parent, under `not`',
+      rule: op('not', three('parent')),
+      docs: [['a', 7, 'a']],
+      writes: [[m('a', 3), false]],
+      fails,
+    },
+    {
+      title: 'its own parent, under `isNull`',
+      rule: none,
+      docs: [['a', null, 'a']],
+      writes: [[m('a', 3), false]],
+      fails,
+    },
+    {
+      title: 'the parent of its parent, in a circle of two',
+      rule: three('parent', 'parent'),
+      docs: [
+        ['a', 3, 'b'],
+        ['b', 7, 'a'],
+      ],
+      writes: [[m('a', 7), false]],
+      fails,
+    },
+    {
+      title: 'a doc with none under it may not be put under itself',
+      rule: op('not', child()),
+      docs: [['a', 3, null]],
+      writes: [[under('a', 'a'), false]],
+      fails,
+    },
+    {
+      title: 'the only doc under itself, it may not leave what the rule asks of one under it',
+      rule: child(three()),
+      docs: [['a', 3, 'a']],
+      writes: [[m('a', 7), false]],
+      fails,
+    },
+    {
+      title: 'moved to a parent the rule takes too',
+      rule: three('parent'),
+      docs: [
+        ['a', null, 'b'],
+        ['b', 3, null],
+        ['c', 3, null],
+      ],
+      writes: [[under('a', 'c'), true]],
+      fails,
+    },
+    {
+      title: 'moved to a parent the rule refuses, to one that is gone, and to none',
+      rule: three('parent'),
+      docs: [
+        ['a', null, 'b'],
+        ['b', 3, null],
+        ['c', 7, null],
+      ],
+      writes: [
+        [under('a', 'c'), false],
+        [under('a', 'gone'), false],
+        [under('a', null), false],
+      ],
+    },
+    {
+      title:
+        'moved to a parent hidden from the writer, or to one that is gone, it is told the same',
+      rule: three('parent'),
+      read: op('lt', row('m'), { k: 'lit', value: 5 }),
+      docs: [
+        ['a', 1, 'b'],
+        ['b', 3, null],
+        ['c', 7, null],
+      ],
+      writes: [
+        [under('a', 'c'), false],
+        [under('a', 'gone'), false],
+      ],
+    },
+    {
+      title: 'moved under itself, where the rule takes it',
+      rule: three('parent'),
+      docs: [
+        ['a', 3, 'b'],
+        ['b', 3, null],
+      ],
+      writes: [[under('a', 'a'), true]],
+      fails,
+    },
+    {
+      title: 'moved under itself, where the rule refuses it',
+      rule: three('parent'),
+      docs: [
+        ['a', 7, 'b'],
+        ['b', 3, null],
+      ],
+      writes: [[under('a', 'a'), false]],
+    },
+    {
+      title: 'moved from no parent under itself, by a rule that asks for none',
+      rule: none,
+      docs: [['a', 3, null]],
+      writes: [[under('a', 'a'), false]],
+    },
+    {
+      title: 'a rule over the link alone takes a link to itself as any other',
+      rule: { k: 'linked', link: 'parent' },
+      docs: [
+        ['a', 3, 'b'],
+        ['b', 3, null],
+      ],
+      writes: [
+        [under('b', 'b'), false],
+        [under('a', 'a'), true],
+        [under('a', null), false],
+      ],
+    },
+    {
+      title: 'a write shuts the next one, whose rule reads the row it changed',
+      rule: three('parent'),
+      docs: [
+        ['a', null, 'b'],
+        ['b', 3, 'c'],
+        ['c', 3, null],
+      ],
+      writes: [
+        [n('a', 2), true],
+        [m('b', 7), true],
+        [n('a', 5), false],
+      ],
+    },
+    {
+      title: 'and a write opens the next one',
+      rule: three('parent'),
+      docs: [
+        ['a', null, 'b'],
+        ['b', 7, 'c'],
+        ['c', 3, null],
+      ],
+      writes: [
+        [n('a', 2), false],
+        [m('b', 3), true],
+        [n('a', 5), true],
+      ],
+    },
+  ]
+})()
+/** A rule over a doc's own fields and those of its parents, or of the docs under it. */
+const drawBack = (draw: Draw): Term => {
+  const { next, pick } = draw
+  const op = (name: string, ...args: ReadonlyArray<Term>): Term => ({ k: 'op', op: name, args })
+  const read = (via: ReadonlyArray<string>): Term =>
+    next() < 0.2
+      ? op('isNull', { k: 'row', via, at: 'm' })
+      : op(pick(comparisons), { k: 'row', via, at: 'm' }, { k: 'lit', value: pick(integers) })
+  const one =
+    next() < 0.6
+      ? read(pick([['parent'], ['parent', 'parent']]))
+      : ({
+          k: 'exists',
+          via: pick([[], ['parent']]),
+          from: 'Doc',
+          link: 'parent',
+          where: next() < 0.7 ? [read([])] : [],
+        } satisfies Term)
+  const said = next() < 0.4 ? op('not', one) : one
+  return next() < 0.3 ? op(pick(['and', 'or'] as const), said, read([])) : said
+}
+const writtenAsker: Asker = Option.some(shapeAskers.full)
+const writtenPlan = (
+  { rule, read }: Pick<Written, 'rule' | 'read'>,
+  create?: ReadonlyArray<Rule>,
+): Plan => {
+  const plan = shapePlan(rule)
+  const Doc: Ruled = {
+    ...plan.rules.Doc,
+    read: Option.map(Option.fromUndefinedOr(read), body => [{ k: 'row', body }]),
+  }
+  return {
+    ...plan,
+    rules: { ...plan.rules, Doc: create === undefined ? Doc : { ...Doc, create } },
+  }
+}
+const writtenWorld = ({ docs }: Pick<Written, 'docs'>): World => ({
+  ...shapeWorld,
+  Note: [],
+  Doc: docs.map(([id, m, parent]) => ({
+    id,
+    n: 1,
+    m,
+    t: null,
+    links: { org: null, owner: null, parent },
+  })),
+})
+
 /** The plan as the package holds it: the set, its Policy, and the Entities it is attached to. */
 const declare = (plan: Plan) => {
   const bodies: Array<readonly [string, Name, Term]> = []
@@ -871,12 +1135,13 @@ const declare = (plan: Plan) => {
     }
   }
   const named = names.map(entity => {
-    const { read, write, always, text } = plan.rules[entity]
+    const { read, write, create, always, text } = plan.rules[entity]
     const of = (rules: ReadonlyArray<Rule>) => rules.map(each => rule(entity, each))
     return {
       entity,
       read: Option.map(read, of),
       write: of(write),
+      create: Option.map(Option.fromUndefinedOr(create), of),
       always: of(always),
       text: Option.map(text, of),
     }
@@ -901,7 +1166,7 @@ const declare = (plan: Plan) => {
     isSomeone: (asker: Asker) => Effect.succeed(Option.isSome(asker)),
   } as Any) // cast: `G`'s type has the drawn names as an index
   const Ruled = Object.fromEntries(
-    named.map(({ entity, read, write, always, text }) => {
+    named.map(({ entity, read, write, create, always, text }) => {
       const of = (rules: ReadonlyArray<Named>) => rules.map(each => each(G))
       return [
         entity,
@@ -909,6 +1174,10 @@ const declare = (plan: Plan) => {
           Guards.attach(G, {
             row: {
               ...Option.match(read, { onNone: () => ({}), onSome: rules => ({ Read: of(rules) }) }),
+              ...Option.match(create, {
+                onNone: () => ({}),
+                onSome: rules => ({ Create: of(rules) }),
+              }),
               Update: of(write),
               Delete: of(write),
             },
@@ -1068,6 +1337,11 @@ interface Store {
   readonly exec: (statement: string) => Promise<unknown>
   readonly rows: (entity: Name) => Promise<ReadonlyArray<Any>>
   readonly tables: typeof lite | typeof pg
+  /**
+   * `run` in one transaction of the database, over a layer that writes in it. Postgres alone:
+   * Drizzle's transaction of `node:sqlite` ends before a writer's Effect does.
+   */
+  readonly within?: (run: (layer: Store['layer']) => Promise<unknown>) => Promise<unknown>
 }
 const quoted = (value: unknown) =>
   value === null || value === undefined
@@ -1078,8 +1352,15 @@ const quoted = (value: unknown) =>
 const insert = (entity: Name, row: Row) =>
   `INSERT INTO "${entity}" VALUES (${[row.id, row.n, row.m, row.t, ...columns.map((_, index) => row.links[linksOf[entity][index]?.[0] ?? ''])].map(quoted).join(', ')})`
 
-/** One write: a new `m` or `n` of a row, or its delete. */
+/** One write: a new `m` or `n` of a row, where one of its links leads now, or its delete. */
 type Write =
+  | {
+      readonly k: 'link'
+      readonly of: 'Doc' | 'Note'
+      readonly id: string
+      readonly at: string
+      readonly to: string | null
+    }
   | {
       readonly k: 'update'
       readonly of: 'Doc' | 'Note'
@@ -1088,6 +1369,43 @@ type Write =
       readonly to: number
     }
   | { readonly k: 'delete'; readonly of: 'Note'; readonly id: string }
+
+/** `row` as `write` leaves it. */
+const leftBy = (write: Write, row: Row): Row =>
+  write.k === 'delete'
+    ? row
+    : write.k === 'link'
+      ? { ...row, links: { ...row.links, [write.at]: write.to } }
+      : { ...row, [write.at]: write.to }
+/** Every row as `write` leaves them, which is what its rule is judged over after it. */
+const worldAfter = (world: World, write: Write): World => ({
+  ...world,
+  [write.of]:
+    write.k === 'delete'
+      ? world[write.of].filter(({ id }) => id !== write.id)
+      : world[write.of].map(row => (row.id === write.id ? leftBy(write, row) : row)),
+})
+/**
+ * Whether the rules let `asker` make `write`: they may see the row, its rule holds of it over the
+ * rows as they are, and, where a row is left, over the rows as the write leaves them. `stale`
+ * reads the second over the rows as they were but for the row judged, as #982 does.
+ */
+const letsWrite = (
+  plan: Plan,
+  world: World,
+  asker: Asker,
+  reader: Reader,
+  write: Write,
+  stale = false,
+): boolean => {
+  const before = Model(plan, world, asker, reader)
+  const row = before.find(write.of, write.id)
+  if (row === undefined || !before.reads(write.of, row) || !before.writes(write.of, row))
+    return false
+  if (write.k === 'delete') return true
+  const after = stale ? before : Model(plan, worldAfter(world, write), asker, reader)
+  return after.writes(write.of, leftBy(write, row))
+}
 
 const settled = <A>(effect: Effect.Effect<A, unknown, DrizzleDatabase>, store: Store) =>
   Effect.runPromise(Effect.exit(effect).pipe(Effect.provide(store.layer), Effect.provide(quiet)))
@@ -1115,8 +1433,11 @@ const Stores: ReadonlyArray<readonly [string, () => Promise<Store & { close: () 
     'Postgres',
     async () => {
       const client = await PGlite.create()
+      const db = drizzlePg({ client })
       return {
-        layer: databaseLayer(drizzlePg({ client })),
+        layer: databaseLayer(db),
+        within: run =>
+          db.transaction(tx => run(databaseLayer(tx)), { isolationLevel: 'serializable' }),
         exec: statement => client.exec(statement),
         rows: async entity =>
           (await client.query<Any>(`SELECT * FROM "${entity}" ORDER BY "id" COLLATE "C"`)).rows,
@@ -1126,6 +1447,55 @@ const Stores: ReadonlyArray<readonly [string, () => Promise<Store & { close: () 
     },
   ],
 ]
+
+/** `write` as the guarded writer is sent it. */
+const send = (
+  { Policy, Ruled }: ReturnType<typeof declare>,
+  Db: Record<Name, AnyEntityBinding>,
+  store: Store,
+  asker: Asker,
+  write: Write,
+) => {
+  const guarded = GuardServer.writer(
+    Ruled[write.of],
+    Policy,
+    writer(Db[write.of], store.tables === pg ? { isolation: 'serializable' } : {}) as Any,
+  )
+  const context = {
+    id: write.id,
+    operation: Option.none(),
+    request: 'torture',
+    expect: Option.none(),
+    when: Option.none(),
+    principal: asker,
+  }
+  return write.k === 'delete'
+    ? settled(guarded.delete(context as Any) as Any, store)
+    : settled(
+        guarded.update({
+          ...context,
+          entity: Ruled[write.of],
+          values: write.k === 'update' ? { [write.at]: write.to } : {},
+          increments: {},
+          assignments: {},
+          links:
+            write.k === 'link'
+              ? {
+                  [write.at]: Option.map(Option.fromNullOr(write.to), id => ({
+                    entity: targetOf(write.of, write.at),
+                    id,
+                  })),
+                }
+              : {},
+        } as Any) as Any,
+        store,
+      )
+}
+/** What the store holds where `write` writes, as the write gives it. */
+const heldAt = (write: Exclude<Write, { readonly k: 'delete' }>, stored: Any) => {
+  if (write.k === 'update') return Number(stored[write.at] ?? NaN)
+  return stored[columns[linksOf[write.of].findIndex(([link]) => link === write.at)]!]
+}
 
 const shown = (value: unknown) =>
   JSON.stringify(value, (_, each: unknown) =>
@@ -1360,66 +1730,44 @@ describe.each(Stores)('%s', (dialect, open) => {
 
       for (const write of writes) {
         const row = model.find(write.of, write.id)
-        const guarded = GuardServer.writer(
-          Ruled[write.of],
-          Policy,
-          writer(Db[write.of], store.tables === pg ? { isolation: 'serializable' } : {}) as Any,
-        )
-        const context = {
-          id: write.id,
-          operation: Option.none(),
-          request: 'torture',
-          expect: Option.none(),
-          when: Option.none(),
-          principal: asker,
-        }
-        const exit =
-          write.k === 'delete'
-            ? await settled(guarded.delete(context as Any) as Any, store)
-            : await settled(
-                guarded.update({
-                  ...context,
-                  entity: Ruled[write.of],
-                  values: { [write.at]: write.to },
-                  increments: {},
-                  assignments: {},
-                  links: {},
-                } as Any) as Any,
-                store,
-              )
+        const exit = await send(declared, Db, store, asker, write)
         const told = tagOf(exit)
         // The row is read with its links, each under the rule of the row it leads to.
         const refusable = [write.of, ...linksOf[write.of].map(([, to]) => to)].some(
           model.refusesRead,
         )
         const stored = (await store.rows(write.of)).find(each => each.id === write.id)
-        /** The row the write leaves, which its own rule must hold over beside the row it was. */
-        const after =
-          row !== undefined && write.k === 'update' ? { ...row, [write.at]: write.to } : row
-        const lets = (of: Model) =>
-          row !== undefined &&
-          of.reads(write.of, row) &&
-          of.writes(write.of, row) &&
-          of.writes(write.of, after!)
-        const moves = write.k === 'delete' || (row !== undefined && row[write.at] !== write.to)
+        const was =
+          write.k === 'delete' || row === undefined
+            ? undefined
+            : write.k === 'link'
+              ? row.links[write.at]
+              : row[write.at]
+        const moves = write.k === 'delete' || (row !== undefined && was !== write.to)
         const landed =
           write.k === 'delete'
             ? row !== undefined && stored === undefined
-            : stored !== undefined &&
-              row !== undefined &&
-              Number(stored[write.at] ?? NaN) === write.to &&
-              moves
+            : stored !== undefined && moves && heldAt(write, stored) === write.to
         if (landed) {
           tally(`${write.k} landed`)
-          if (!lets(model)) wrong.push(`${shown(write)} by ${who} landed, and the rules refuse it`)
+          if (!letsWrite(plan, world, asker, 'sql', write)) {
+            // The rule comes back to the row written, and is judged over what it held (#982): the
+            // cases written out say so, each as a test that fails until it is repaired.
+            if (letsWrite(plan, world, asker, 'sql', write, true)) tally('landed for #982')
+            else wrong.push(`${shown(write)} by ${who} landed, and the rules refuse it`)
+          }
         } else if (moves && row !== undefined) {
           tally(`${write.k} refused`)
-          // A rule reading another row and the field written is judged over the row as stored,
-          // so the write is refused whatever it would come to.
-          const unjudged = write.k === 'update' && model.reachesFrom(write.of, write.at)
-          if (unjudged) tally('updates a rule cannot judge')
-          else if (lets(strict) && !(refusable && told === 'RemoteServerError'))
-            wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
+          if (
+            letsWrite(plan, world, asker, 'memory', write) &&
+            !(refusable && told === 'RemoteServerError')
+          ) {
+            // A rule reading another row and what is written is judged over the rows as stored, so
+            // the write is refused whatever it would come to (#982).
+            if (write.k !== 'delete' && model.reachesFrom(write.of, write.at))
+              tally('refused unjudged for #982')
+            else wrong.push(`${shown(write)} by ${who} was ${told}, and the rules let it`)
+          }
         }
         if (
           told.startsWith('fault') ||
@@ -1451,11 +1799,26 @@ describe.each(Stores)('%s', (dialect, open) => {
         at: draw.pick(['n', 'm'] as const),
         to: draw.pick(integers),
       })
+      /** A link led to another row, to none, or to the row it is of. */
+      const relink = (of: 'Doc' | 'Note'): Write => {
+        const id = row(of)
+        const [at, to] = draw.pick(linksOf[of])
+        const roll = draw.next()
+        return {
+          k: 'link',
+          of,
+          id,
+          at,
+          to: roll < 0.15 ? null : to === of && roll < 0.5 ? id : row(to),
+        }
+      }
       const writes: ReadonlyArray<Write> = [
         update('Doc'),
         update('Note'),
         { k: 'delete', of: 'Note', id: row('Note') },
         { k: 'delete', of: 'Note', id: row('Note') },
+        relink('Doc'),
+        relink('Note'),
       ]
       const found = await wrongIn(plan, world, askers, writes)
       if (found.length > 0)
@@ -1486,8 +1849,301 @@ describe.each(Stores)('%s', (dialect, open) => {
     }
     expect(wrong).toEqual([])
   }, 600_000)
+  /** The store holding `world`, and what sends it a write under `plan`. */
+  const serving = async (plan: Plan, world: World) => {
+    const declared = declare(plan)
+    const Db = bound(declared, store.tables)
+    for (const entity of names) {
+      await store.exec(`DELETE FROM "${entity}"`)
+      for (const row of world[entity]) await store.exec(insert(entity, row))
+    }
+    return { declared, Db }
+  }
+  for (const { title, writes, fails, ...rest } of writtenOut) {
+    const test = fails ? it.fails : it // #982: guard's, repaired by REMOTE
+    test(`a write written out: ${title}`, async () => {
+      const { declared, Db } = await serving(writtenPlan(rest), writtenWorld(rest))
+      const said: Array<string> = []
+      for (const [write] of writes)
+        said.push(tagOf(await send(declared, Db, store, writtenAsker, write)))
+      expect(said).toEqual(writes.map(([, lands]) => (lands ? 'done' : 'Forbidden')))
+    })
+  }
+  /** One handler that makes both writes in its own transaction, and gives up where one is refused, or does not. */
+  const inOneHandler = async (
+    { writes, ...rest }: Pick<Written, 'rule' | 'docs' | 'writes'>,
+    within: NonNullable<Store['within']>,
+    givesUp: boolean,
+  ) => {
+    const { declared, Db } = await serving(writtenPlan(rest), writtenWorld(rest))
+    const said: Array<string> = []
+    const Both = Mutation.make('Both', { Input: Schema.Struct({}), Output: {} })
+    const served = RemoteServer.make<Asker, DrizzleDatabase>({
+      entities: [],
+      mutations: [
+        RemoteServer.mutation(Both, ({ principal }) =>
+          Effect.as(
+            Effect.promise(() =>
+              within(async layer => {
+                for (const [write] of writes) {
+                  const told = tagOf(
+                    await send(declared, Db, { ...store, layer }, principal, write),
+                  )
+                  said.push(told)
+                  if (givesUp && told !== 'done') throw new Error('the handler gives up')
+                }
+              }).catch(error => {
+                if (!String(error).includes('gives up')) throw error
+              }),
+            ),
+            { output: {} },
+          ),
+        ),
+      ],
+    })
+    const exit = await settled(
+      RemoteServer.handlers(served, writtenAsker).FoldkitRemoteMutate({
+        requestId: 'torture',
+        mutation: 'Both',
+        input: {},
+      }) as Any,
+      store,
+    )
+    expect(tagOf(exit)).toBe('done')
+    return { said, docs: (await store.rows('Doc')).map(({ id, m }) => [id, m]) }
+  }
+  it('two writes in one handler’s transaction: the second is judged over what the first left', async () => {
+    if (store.within === undefined) return expect(dialect).toBe('SQLite')
+    const three: Term = {
+      k: 'op',
+      op: 'eq',
+      args: [
+        { k: 'row', via: ['parent'], at: 'm' },
+        { k: 'lit', value: 3 },
+      ],
+    }
+    const m = (id: string, to: number): Write => ({ k: 'update', of: 'Doc', id, at: 'm', to })
+    const docs = (a: number, b: number): Written['docs'] => [
+      ['a', a, 'b'],
+      ['b', b, 'c'],
+      ['c', 3, null],
+    ]
+    const opens = {
+      rule: three,
+      docs: docs(1, 7),
+      writes: [
+        [m('b', 3), true],
+        [m('a', 9), true],
+      ],
+    } satisfies Pick<Written, 'rule' | 'docs' | 'writes'>
+    const shuts = {
+      rule: three,
+      docs: docs(1, 3),
+      writes: [
+        [m('b', 7), true],
+        [m('a', 9), false],
+      ],
+    } satisfies Pick<Written, 'rule' | 'docs' | 'writes'>
+    const left = (a: number, b: number) => [
+      ['a', a],
+      ['b', b],
+      ['c', 3],
+    ]
+    for (const givesUp of [true, false])
+      expect(await inOneHandler(opens, store.within, givesUp)).toEqual({
+        said: ['done', 'done'],
+        docs: left(9, 3),
+      })
+    // A refusal undoes its own write. The first goes with it only where the handler gives up.
+    const said = ['done', 'Forbidden']
+    expect(await inOneHandler(shuts, store.within, true)).toEqual({ said, docs: left(1, 3) })
+    expect(await inOneHandler(shuts, store.within, false)).toEqual({ said, docs: left(1, 7) })
+  })
+  describe('a delete that clears a link, held to the rule of each row it leads from', () => {
+    beforeAll(async () => {
+      await store.exec('CREATE TABLE "Folder" ("id" text primary key, "m" bigint)')
+      await store.exec('CREATE TABLE "Page" ("id" text primary key, "m" bigint, "folder" text)')
+    })
+    /** What a delete of the folder says, and the folder of its one page after it. */
+    const cleared = async (
+      rule: (Page: Any, Folder: Any) => Any,
+      m: number,
+      by: { readonly authorizedBy?: 'parent' } = {},
+    ) => {
+      const Whole = Schema.Struct({ id: Schema.String, m: Schema.NullOr(Schema.Int) })
+      const plain = { Folder: Entity.define('Folder', Whole), Page: Entity.define('Page', Whole) }
+      const Files: Any = Entity.relate(plain, {
+        Page: {
+          folder: Relation.one(plain.Folder, { ...optional, onDelete: 'setNull', ...by } as Any),
+        },
+      })
+      const G: Any = Guards.declare(
+        'Clears',
+        Principal,
+        guard => ({ rule: guard.row(Files.Page, () => rule(Files.Page, Files.Folder)) }),
+        { key: user => user.id, unguarded: 'allow' },
+      )
+      const Policy: Any = GuardPolicy.implement(G, {} as Any)
+      const Page = Files.Page.pipe(Guards.attach(G, { row: { Update: [G.rule] } } as Any))
+      const Folder = Files.Folder.pipe(
+        Guards.attach(G, { row: { Delete: [Guards.anyone] } } as Any),
+      )
+      const make: Any = store.tables === pg ? pgTable : sqliteTable
+      const [word, number]: ReadonlyArray<Any> =
+        store.tables === pg
+          ? [pgText, (name: string) => pgBigint(name, { mode: 'number' })]
+          : [text, integer]
+      const visible: Any = GuardDrizzle.visible(Policy, [Folder, Page])
+      const pages = make('Page', {
+        id: word('id').primaryKey(),
+        m: number('m'),
+        folder: word('folder'),
+      })
+      const Db: Any = bind(
+        { Folder, Page } as Any,
+        {
+          Folder: {
+            table: make('Folder', { id: word('id').primaryKey(), m: number('m') }),
+            visible: visible.Folder,
+          },
+          Page: {
+            table: pages,
+            visible: visible.Page,
+            relations: { folder: { field: pages.folder } },
+          },
+        } as Any,
+      )
+      await store.exec('DELETE FROM "Page"')
+      await store.exec('DELETE FROM "Folder"')
+      await store.exec(`INSERT INTO "Folder" VALUES ('f', 3)`)
+      await store.exec(`INSERT INTO "Page" VALUES ('p', ${m}, 'f')`)
+      const guarded: Any = GuardServer.writer(
+        Folder,
+        Policy,
+        writer(Db.Folder, store.tables === pg ? { isolation: 'serializable' } : {}) as Any,
+        { children: by.authorizedBy === undefined ? [Page] : [] },
+      )
+      const exit = await settled(
+        guarded.delete({
+          id: 'f',
+          operation: Option.none(),
+          request: 'torture',
+          expect: Option.none(),
+          when: Option.none(),
+          principal: writtenAsker,
+        }),
+        store,
+      )
+      const rows = await store.rows('Page' as Name) // cast: this test's own table
+      return [tagOf(exit), rows.map(({ folder }) => folder)]
+    }
+    const stays = ['Forbidden', ['f']]
+    const clears = ['done', [null]]
+    const linked = (Page: Any) => Expr.isNotNull(Page.relations.folder)
+    const ofFolder = (Page: Any, Folder: Any) =>
+      Expr.eq(Expr.path(Page.relations.folder, Folder.fields.m), 3)
+
+    it('lands where the rule holds before and after, and not where it does not before', async () => {
+      const three = (Page: Any) => Expr.eq(Page.fields.m, 3)
+      expect(await cleared(three, 3)).toEqual(clears)
+      expect(await cleared(three, 7)).toEqual(stays)
+      expect(await cleared((Page: Any) => Expr.not(linked(Page)), 3)).toEqual(stays)
+    })
+    // Decided with #982, for the commit after its repair: the rule holds after the clear too.
+    it.fails('stays where the rule asks for the link (#982)', async () => {
+      expect(await cleared(linked, 3)).toEqual(stays)
+    })
+    it.fails('stays where the rule reads the folder that goes (#982)', async () => {
+      expect(await cleared(ofFolder, 3)).toEqual(stays)
+    })
+    it.fails('lands by the folder’s own rule where the link says `authorizedBy: parent` (#982)', async () => {
+      expect(await cleared(ofFolder, 3, { authorizedBy: 'parent' })).toEqual(clears)
+    })
+  })
+  it('a new row that points at itself is judged by its own values', async () => {
+    const link: Term = { k: 'linked', link: 'parent' }
+    const insertBy = async (body: Term) => {
+      const rule: ReadonlyArray<Rule> = [{ k: 'row', body }]
+      const { declared, Db } = await serving(
+        writtenPlan({ rule: link }, rule),
+        writtenWorld({ docs: [] }),
+      )
+      const { Policy, Ruled } = declared
+      const guarded = GuardServer.writer(
+        Ruled.Doc,
+        Policy,
+        writer(Db.Doc, store.tables === pg ? { isolation: 'serializable' } : {}) as Any,
+      )
+      const exit = await settled(
+        guarded.insert({
+          entity: Ruled.Doc,
+          id: 'a',
+          values: { n: 1, m: 3, t: null },
+          links: { parent: Option.some({ entity: 'Doc', id: 'a' }) },
+          operation: Option.none(),
+          request: 'torture',
+          principal: writtenAsker,
+        } as Any) as Any,
+        store,
+      )
+      return [tagOf(exit), (await store.rows('Doc')).map(({ id, c }) => [id, c])]
+    }
+    const landed = ['done', [['a', 'a']]]
+    const refused = ['Forbidden', []]
+    expect(await insertBy(link)).toEqual(landed)
+    expect(await insertBy({ k: 'op', op: 'not', args: [link] })).toEqual(refused)
+  })
   it('shows each asker, and lets them change, what the rules say', () => walk(false), 600_000)
   it('and where a rule follows an Entity back to itself', () => walk(true), 600_000)
+  it('and where a doc’s rule may come back to the doc written', async () => {
+    const wrong: Array<string> = []
+    for (let round = 0; round < ROUNDS; round++) {
+      const draw = drawer(SEED + round * 7919 + 1)
+      const drawn = drawWorld(draw)
+      const world: World = {
+        ...drawn,
+        Doc: drawn.Doc.map(row =>
+          draw.next() < 0.5 ? { ...row, links: { ...row.links, parent: row.id } } : row,
+        ),
+      }
+      const writes = drawn.Doc.flatMap(({ id }): ReadonlyArray<Write> => [
+        { k: 'update', of: 'Doc', id, at: 'm', to: draw.pick(integers) },
+        { k: 'link', of: 'Doc', id, at: 'parent', to: draw.pick([null, id, id, 'd0', 'd1', 'd2']) },
+      ])
+      const plan = writtenPlan({ rule: drawBack(draw) })
+      const found = await wrongIn(plan, world, [writtenAsker], writes)
+      if (found.length > 0)
+        wrong.push(`round ${round}: ${found.join('\n  ')}\n  ${shown(plan)}\n  ${shown(world)}`)
+    }
+    expect(wrong.slice(0, 5), `${wrong.length} of ${ROUNDS} rounds, seed ${SEED}`).toEqual([])
+    // What this file lets pass while #982 is open. Its repair leaves none, and takes these out.
+    for (const allowed of ['landed', 'refused unjudged'])
+      expect(counts[`${allowed} for #982`] ?? 0, allowed).toBeGreaterThan(0)
+  }, 600_000)
+})
+
+it('the judge lets the writes written out, and refuses them, as they say', () => {
+  for (const { title, writes, ...rest } of writtenOut) {
+    let world = writtenWorld(rest)
+    const said = writes.map(([write]) => {
+      const lands = letsWrite(writtenPlan(rest), world, writtenAsker, 'memory', write)
+      if (lands) world = worldAfter(world, write)
+      return lands
+    })
+    expect(said, title).toEqual(writes.map(([, lands]) => lands))
+  }
+})
+
+it('a rule of a create reads no other row, so none asks whether the row it points at is there', () => {
+  const past = ['m', 'id'].map((at): Term => ({ k: 'row', via: ['parent'], at }))
+  const bodies: ReadonlyArray<Term> = [
+    ...past.map((term): Term => ({ k: 'op', op: 'isNull', args: [term] })),
+    { k: 'exists', via: [], from: 'Doc', link: 'parent', where: [] },
+  ]
+  for (const body of bodies) {
+    const plan = writtenPlan({ rule: { k: 'linked', link: 'parent' } }, [{ k: 'row', body }])
+    expect(() => declare(plan)).toThrow(/Create names g\d+, which reads another row/)
+  }
 })
 
 it('two tables of one name in two schemas are two tables, each read as its own', async () => {

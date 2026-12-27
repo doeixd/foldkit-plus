@@ -8,6 +8,17 @@ const condition = '../src/condition.ts'
 
 export default [
   {
+    name: 'the judge reads the rows as they were for the row a write leaves',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: 'const after = stale ? before :',
+        replace: 'const after = stale || !stale ? before :',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the row stored is the row shown',
     edits: [
       {
