@@ -36,7 +36,13 @@ const Plain = Entity.define(
 )
 const { Folder } = Entity.relate(
   { Folder: Plain },
-  { Folder: { parent: Relation.one(Plain, { optional: true }) } },
+  {
+    Folder: {
+      parent: Relation.one(Plain, { optional: true }),
+      // Its declared delete makes the writer look for the row a link names.
+      shelf: Relation.one(Plain, { optional: true, onDelete: 'restrict' }),
+    },
+  },
 )
 
 const lite = (() => {
@@ -45,6 +51,7 @@ const lite = (() => {
     m: integer('m').notNull(),
     said: text('said').notNull(),
     parent: text('parent'),
+    shelf: text('shelf'),
   })
   const ledger = sqliteTable(
     'ledger',
@@ -60,7 +67,12 @@ const lite = (() => {
   )
   const Db = bind(
     { Folder },
-    { Folder: { table: folders, relations: { parent: { field: folders.parent } } } },
+    {
+      Folder: {
+        table: folders,
+        relations: { parent: { field: folders.parent }, shelf: { field: folders.shelf } },
+      },
+    },
   )
   return {
     plain: writer<undefined>(Db.Folder),
@@ -73,6 +85,7 @@ const pg = (() => {
     m: pgBigint('m', { mode: 'number' }).notNull(),
     said: pgText('said').notNull(),
     parent: pgText('parent'),
+    shelf: pgText('shelf'),
   })
   const ledger = pgTable(
     'ledger',
@@ -88,7 +101,12 @@ const pg = (() => {
   )
   const Db = bind(
     { Folder },
-    { Folder: { table: folders, relations: { parent: { field: folders.parent } } } },
+    {
+      Folder: {
+        table: folders,
+        relations: { parent: { field: folders.parent }, shelf: { field: folders.shelf } },
+      },
+    },
   )
   return {
     plain: writer<undefined>(Db.Folder),
@@ -122,6 +140,8 @@ interface Store {
   readonly exec: (statement: string) => Promise<unknown>
   readonly rows: (statement: string) => Promise<Rows>
   readonly close: () => unknown
+  /** What a fault of the server said, where the test reads it. */
+  readonly told?: Array<string>
   /** `run` over the database inside a transaction the handler opens, which it commits after. */
   readonly within?: (run: (database: unknown) => Promise<void>) => Promise<unknown>
 }
@@ -197,6 +217,7 @@ interface Asked {
   readonly id: string
   readonly values?: Readonly<Record<string, unknown>>
   readonly parent?: string
+  readonly shelf?: string
   readonly expect?: number
   readonly requires?: UpdateRequirement
   readonly operation?: string
@@ -210,17 +231,18 @@ const send = async (store: Store, asked: Asked, database: unknown = store.databa
         values: asked.values ?? {},
         increments: {},
         assignments: {},
-        links:
-          asked.parent === undefined
-            ? {}
-            : { parent: Option.some({ entity: 'Folder', id: asked.parent }) },
+        links: Object.fromEntries(
+          Object.entries({ parent: asked.parent, shelf: asked.shelf }).flatMap(([key, id]) =>
+            id === undefined ? [] : [[key, Option.some({ entity: 'Folder', id })]],
+          ),
+        ),
         expect:
           asked.expect === undefined
             ? Option.none()
             : Option.some({ field: 'm', revision: asked.expect }),
         when: Option.none(),
         operation: Option.fromUndefinedOr(asked.operation),
-        request: JSON.stringify(asked.values ?? asked.parent ?? ''),
+        request: JSON.stringify(asked.values ?? asked.parent ?? asked.shelf ?? ''),
         principal: undefined,
         requires: asked.requires ?? both,
       })
@@ -232,7 +254,10 @@ const send = async (store: Store, asked: Asked, database: unknown = store.databa
   )
   return Result.match(answer, {
     onSuccess: Option.match({ onNone: () => 'missed', onSome: () => 'landed' }),
-    onFailure: error => ('reason' in error ? [error._tag, error.reason] : error._tag),
+    onFailure: error => {
+      if (error._tag === 'RemoteServerError') store.told?.push(error.message)
+      return 'reason' in error ? [error._tag, error.reason] : error._tag
+    },
   })
 }
 const refused = ['Forbidden', 'not under it']
@@ -242,7 +267,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
   beforeAll(async () => {
     store = await stores[name]!()
     await store.exec(
-      `create table folders (id text primary key, m integer not null, said text not null, parent text);
+      `create table folders (id text primary key, m integer not null, said text not null, parent text, shelf text);
        create table ledger (scope text not null, operation text not null, target text not null, answer text not null, at bigint not null, request text, primary key (scope, operation, target))`,
     )
   }, 60_000)
@@ -251,7 +276,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
     // `own` is its own parent, `kid` and `stray` are under `three` and `nine`.
     store.exec(
       `delete from folders; delete from ledger;
-       insert into folders values ('own', 3, '', 'own'), ('three', 3, '', null), ('nine', 9, '', null),
+       insert into folders (id, m, said, parent) values ('own', 3, '', 'own'), ('three', 3, '', null), ('nine', 9, '', null),
          ('kid', 3, '', 'three'), ('stray', 3, '', 'nine')`,
     ),
   )
@@ -299,6 +324,18 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
       [
         'a link led to a row that is not there, told as the last',
         { id: 'kid', parent: 'gone' },
+        refused,
+        { m: 3, parent: 'three' },
+      ],
+      [
+        'a link looked for, led to a row that is there',
+        { id: 'kid', shelf: 'nine' },
+        'landed',
+        { m: 3, parent: 'three' },
+      ],
+      [
+        'a link looked for, led to a row that is not there',
+        { id: 'kid', shelf: 'gone' },
         refused,
         { m: 3, parent: 'three' },
       ],
@@ -453,7 +490,9 @@ it('sends nothing through a driver without transactions, and says why', async ()
     sent.push(statement)
     return { rows: [] }
   })
-  const store = { writers: pg, database } as unknown as Store // cast: only what `send` reads
+  const told: Array<string> = []
+  const store = { writers: pg, database, told } as unknown as Store // cast: only what `send` reads
   expect(await send(store, { id: 'kid', values: { m: 9 } })).toBe('RemoteServerError')
+  expect(told).toEqual([expect.stringContaining('driver has no transactions')])
   expect(sent.filter(statement => statement.startsWith('update'))).toEqual([])
 })
