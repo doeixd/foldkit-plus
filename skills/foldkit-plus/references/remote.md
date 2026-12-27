@@ -1404,6 +1404,15 @@ A mutation declared as a `Write` needs no handler (`writer`, below); write any
 other with `RemoteServer.mutation`. Page size default
 20, max 100; pagination semantics follow Postgres NULL ordering.
 
+**What a rule reads of a column.** A filter, a guard's rule, an invariant, a write's
+`when` and an order that declares a collation read a column as the value the server
+sends of it. A rule over a column with no such reading is refused where the query,
+source or writer is made, by the column's name: Postgres `timestamp` with time zone
+read as text (use `mode: 'date'` with `Schema.DateFromString`), any `Date` column under
+`Schema.Date` (use `Schema.DateFromString`), Postgres `real` (`double precision`), `char(n)`
+and `citext` (`text`), SQLite `numeric` read as text (`text`, or `mode: 'number'`). Selecting
+it, asking whether it is null and ordering by it with no collation still work.
+
 **Drizzle over a `foldkit-entity` domain.** `bind` takes an `Entity.relate`
 result and says only how each member is stored; target and cardinality come
 from the Entity. Each result is an ordinary binding for `source` / `query`, and
@@ -1598,7 +1607,7 @@ column's field rules SQL holds exactly; `serverOnly` lists the rest, which a bin
 write through `writer` reports as one `ServerOnlyRules` warning: on SQLite a number bound
 compiles only over `Schema.Finite`, since SQLite stores NaN as NULL, and on Postgres no number
 rule compiles over a float4 `real` column, and no text rule over `char(n)`, `citext`,
-`timestamptz`, a `Date` or a `bigint` column) or put `entityChecks(Entity, t)`
+a `timestamptz` given as text or a `bigint` column) or put `entityChecks(Entity, t)`
 in the Drizzle table for `drizzle-kit`, never a CHECK written by hand; and,
 for a guarded writer's `revision` pin, `revisionTrigger(binding, 'revision')`, so a
 handler's write and raw SQL are held to the invariants and move the revision too.

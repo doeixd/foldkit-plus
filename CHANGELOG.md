@@ -23,6 +23,15 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-remote-drizzle`: **a rule reads a column as the value the server sends of it** (#966), in a filter, an order, a guard's rule, an invariant and a write's `when`. SQL compared what the column stores, so a list could show rows its rule denies. A rule over a column with no such reading is now refused where the query, source or writer is made, by the column's name. Selecting such a column, asking whether it is null, and ordering by it with no collation declared go on working. What changes, by column:
+  - Postgres `real`: refused. Declare `double precision`.
+  - `char(n)` and `citext`: refused. Declare `text`.
+  - `timestamp` with time zone read as text: refused. Use `mode: 'date'` under `Schema.DateFromString`, or a `timestamp` without a zone that holds UTC.
+  - Any column read as a `Date` under `Schema.Date`: refused. Use `Schema.DateFromString`.
+  - SQLite `numeric` read as text: refused. Declare `text`, or `mode: 'number'` under a number Schema.
+  - `timestamp` and `date` read as a `Date`: compared to the millisecond, as they are sent. An index still serves.
+  - `numeric`, `time`, and a `date` or `timestamp` read as text: compared by the value sent, which an index on the column does not serve. The README names the index to make.
+  - A Postgres enum: compared by its label, and ordered by it under a declared collation. An index still serves equality.
 - `foldkit-guard`, `foldkit-remote-server`, `foldkit-remote-drizzle`: **a delete that clears a link (`onDelete: 'setNull'`) holds each row it unlinks to that row's `Update` rule after the clear too (#982).** The rule was asked before the clear only. So a delete could leave a doc in no folder where the doc's own rule asks for one. Such a delete is now undone whole and answered `Forbidden`.
   - A rule that asks something of the parent, as "may edit the folder this doc is in" does, now refuses every such delete. Where whoever may delete the folder should decide, declare `Relation.one(Folder, { optional: true, onDelete: 'setNull', authorizedBy: 'parent' })` and leave the doc out of `children`. `foldkit-entity` takes `authorizedBy` there now, and the page foresees the same.
   - A `setNull` relation's `authorizedBy` reads back as `Option.some('child')`, where it was none. `Entity.heldToItsOwn(relation)` says whether the row's own rules decide.

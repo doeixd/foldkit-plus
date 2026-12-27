@@ -169,7 +169,7 @@ export default [
   edit(
     'an assignment that does not compile is found at the first request',
     drizzle,
-    'return Option.toArray(assignmentProblem(expr, binding, what))',
+    'return Option.toArray(assignmentProblem(field.key, expr, binding, what))',
     'return []',
     given,
   ),

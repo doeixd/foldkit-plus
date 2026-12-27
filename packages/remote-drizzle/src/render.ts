@@ -26,20 +26,37 @@ import {
   SqlPiece,
   type Sql,
 } from '@doeixd/metakit/sql'
-import { collatedColumn } from './cursor.js'
-import { collated, collatedInfo, columnFirst, pastRow, REAL, typed } from './rewrites.js'
+import { collatedColumn, collatedText } from './cursor.js'
+import {
+  type BareAsk,
+  type CollatedInfo,
+  bareInfo,
+  bared,
+  collated,
+  collatedInfo,
+  columnFirst,
+  pastRow,
+  REAL,
+  typed,
+  comparedBare,
+  ITSELF,
+} from './rewrites.js'
 import { walk, rewrite } from './nodes.js'
+import { bareTest, TermRead, comparesItself } from './termRead.js'
 import {
   QueryCompileError,
   atRow,
   bindable,
   columnFor,
+  givenOf,
+  termOf,
   dialectOf,
   linkOf,
   opened,
   operatorsOf,
   reachedTable,
   readAs,
+  sentOf,
   viewerAt,
   visibleIn,
   type CompileTarget,
@@ -188,10 +205,13 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
   switch (head) {
     case '#next': {
       const key = rest[0]!
-      return Object.hasOwn(target.next ?? {}, key)
-        ? sql`${target.next![key]!}`
-        : sql`${columnFor(target, key, query)}`
+      const read = Object.hasOwn(target.next ?? {}, key)
+        ? target.next![key]!
+        : columnFor(target, key, query)
+      return sql`${sentOf(target, key, read, query)}`
     }
+    case ITSELF:
+      return sql`${readAs(target, rest[0]!, query)}`
     case '#viewer': {
       const [name, ...path] = rest as [string, ...Array<string>]
       const context = target.context
@@ -213,7 +233,7 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
         entity.identity,
         id,
         hopsFrom(entity, path.slice(0, -1), query),
-        at => sql`${columnFor(at, field, query)}`,
+        at => sql`${sentOf(at, field, columnFor(at, field, query), query)}`,
         query,
       )
     }
@@ -233,11 +253,11 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
       const field = segments[segments.length - 1]!
       const hops = segments.slice(0, -1)
       return hops.length === 0
-        ? sql`${readAs(target, field, query)}`
+        ? sql`${sentOf(target, field, readAs(target, field, query), query)}`
         : atRow(
             target,
             hopsFrom(frame.entity, hops, query),
-            at => sql`${columnFor(at, field, query)}`,
+            at => sql`${sentOf(at, field, columnFor(at, field, query), query)}`,
             query,
           )
     }
@@ -245,25 +265,36 @@ const columnSql = (segments: ReadonlyArray<string>, frame: Frame): SQL => {
 }
 
 /** A text comparison written for a column's collation (`collated`). */
-const collatedSql = (
-  info: { readonly symbol: string; readonly collation: Collation },
-  args: ReadonlyArray<Written>,
-  frame: Frame,
-): SQL => {
+const collatedSql = (info: CollatedInfo, args: ReadonlyArray<Written>, frame: Frame): SQL => {
   const [first, second] = args as readonly [Written, Written]
+  const { target, query } = frame
   const memberOf = (written: Written) => {
     const [piece] = written
-    return piece !== undefined && SqlPiece.$is('Column')(piece)
-      ? {
-          column: columnFor(frame.target, piece.segments[0]!, frame.query),
-          read: readAs(frame.target, piece.segments[0]!, frame.query),
-        }
-      : undefined
+    if (piece === undefined || !SqlPiece.$is('Column')(piece)) return undefined
+    const key = piece.segments[0]!
+    const read = readAs(target, key, query)
+    return { column: columnFor(target, key, query), read, sent: sentOf(target, key, read, query) }
   }
-  const { column, read } = memberOf(first)!
+  const { column, read, sent } = memberOf(first)!
+  const other = memberOf(second)
+  const [value_] = second
+  const asked = value_ !== undefined && SqlPiece.$is('Value')(value_) ? value_.value : null
+  // Compared as text worked out of a column, unless the column answers the same for this value.
+  if (sent !== read || (other !== undefined && other.sent !== other.read)) {
+    const bare =
+      other === undefined && read === column && !frame.inline
+        ? bareTest(column, info.symbol, asked)
+        : Option.none<SQL>()
+    const postgres = dialectOf(target) === 'postgres'
+    const under = (text: SQL) => collatedText(text, info.collation, postgres)
+    return Option.getOrElse(
+      bare,
+      () =>
+        sql`${under(sql`${sent}`)} ${sql.raw(info.symbol)} ${under(other === undefined ? valueSql(asked, frame) : sql`${other.sent}`)}`,
+    )
+  }
   const under = collatedColumn(column, info.collation, read)
   const key = Option.match(under, { onNone: () => sql`${read}`, onSome: ({ key }) => key })
-  const other = memberOf(second)
   const value =
     other !== undefined
       ? Option.match(collatedColumn(other.column, info.collation, other.read), {
@@ -271,17 +302,44 @@ const collatedSql = (
           onSome: ({ key }) => key,
         })
       : (() => {
-          const [piece] = second
-          const bound = valueSql(
-            piece !== undefined && SqlPiece.$is('Value')(piece) ? piece.value : null,
-            frame,
-          )
+          const bound = valueSql(asked, frame)
           return Option.match(under, {
             onNone: () => bound,
             onSome: ({ value }) => sql`${value(bound)}`,
           })
         })()
   return sql`${key} ${sql.raw(info.symbol)} ${value}`
+}
+
+/** A test `bared` asks of a column, or of the text sent of it where the column would answer otherwise. */
+const bareSql = (
+  asks: BareAsk,
+  args: ReadonlyArray<Written>,
+  frame: Frame,
+  each: CompileTarget | undefined,
+): SQL => {
+  const [first, second, comparison] = args as readonly [Written, Written?, Written?]
+  const [piece] = first
+  const target =
+    piece === undefined
+      ? undefined
+      : SqlPiece.$is('Column')(piece)
+        ? frame.target
+        : SqlPiece.$is('Each')(piece)
+          ? each
+          : undefined
+  if (target === undefined || piece === undefined || !('segments' in piece))
+    throw new QueryCompileError(`${frame.subject} asks a column of what is none`)
+  const key = piece.segments[0]!
+  const read = readAs(target, key, frame.query)
+  if (asks === 'isNull') return sql`(${read} is null)`
+  const [value] = second!
+  const asked = value !== undefined && SqlPiece.$is('Value')(value) ? value.value : null
+  const column = columnFor(target, key, frame.query)
+  return Option.getOrElse(
+    read === column && !frame.inline ? bareTest(column, '=', asked) : Option.none<SQL>(),
+    () => render(comparison!, frame, each),
+  )
 }
 
 const unrun = (name: string, query: string): QueryCompileError =>
@@ -298,6 +356,8 @@ const foreignSql = (
   const written = args.map(pieces)
   const info = collatedInfo.get(op)
   if (info !== undefined) return collatedSql(info, written, frame)
+  const asks = bareInfo.get(op)
+  if (asks !== undefined) return bareSql(asks, written, frame, each)
   const name = Node.foreignName(op)
   const descriptor = frame.foreign.get(name)
   const build =
@@ -373,7 +433,8 @@ const render = (written: Written, frame: Frame, each?: CompileTarget): SQL =>
               `query "${frame.query}" reads a related row outside the rows asked of it`,
             )
           }
-          return sql`${readAs(each, segments[0]!, frame.query)}`
+          const field = segments[0]!
+          return sql`${sentOf(each, field, readAs(each, field, frame.query), frame.query)}`
         },
         Foreign: ({ op, args }) => foreignSql(op, args, frame, each),
         Rows: rows => rowsSql(rows, frame),
@@ -420,6 +481,20 @@ const unparenthesized = (written: Written): Written => {
   return inner
 }
 
+/** Whether a term reads `key` of the judged row as another value than its column's. */
+const readsAnother =
+  ({ target, query }: Frame) =>
+  (key: string): boolean =>
+    (Object.hasOwn(target.columns, key) || Object.hasOwn(target.relations ?? {}, key)) &&
+    !TermRead.$is('Column')(termOf(target, key, columnFor(target, key, query)))
+
+/** Whether a comparison may ask the column of `key` itself, which a sum reads as another number. */
+const comparesAlone =
+  ({ target, query }: Frame) =>
+  (key: string): boolean =>
+    (Object.hasOwn(target.columns, key) || Object.hasOwn(target.relations ?? {}, key)) &&
+    comparesItself(columnFor(target, key, query), givenOf(target, key))
+
 /**
  * `node`, already bound to this request, as SQL. What metakit refuses it
  * refuses first, as the node reads; the rewrites that write SQL for the
@@ -431,7 +506,8 @@ export const toSql = (node: Node.Node, frame: Frame): SQL => {
     rowPrefix: Path.of<{ readonly row: object }>().row,
   }
   const read = rewrite(pastRow(node), columnFirst)
-  const inCollation = rewrite(read, collated)
+  const asked = rewrite(rewrite(read, collated), bared(readsAnother(frame)))
+  const inCollation = rewrite(asked, comparedBare(comparesAlone(frame)))
   const wrote = rewrite(inCollation, typed)
   // A comparison under a column's collation is this package's own, which metakit does not know the
   // refusals of: where that matters (beside another in an `or`), its own comparison says the same.

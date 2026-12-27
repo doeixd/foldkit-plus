@@ -915,6 +915,52 @@ rule where `source` or `query` is made over its binding, and an Update or Delete
 rule where `GuardServer.writer` is. An invariant and a write's `when` take no path
 yet, and are refused one where they are registered.
 
+### What a rule reads of a column
+
+A condition can be judged twice: in SQL by the server, and in memory by a client
+that holds the row or by a guard. Both must judge the same value. So a rule reads
+a column as the value your server sends of it, not as the database stores it. A
+`timestamp` holding `00:00:00.1234` is sent as `…:00.123Z`, and equals that in SQL
+too.
+
+A comparison with a value the column can hold is asked of the column itself, so an
+index on it still serves: numbers, text, a uuid, an enum's labels, and a date or
+timestamp your driver gives as a `Date`. These are compared by a value worked out
+from the column, which an index on the column does not serve:
+
+| Postgres column | To have an index serve |
+| --- | --- |
+| `numeric` read as a number | make one on `(price::double precision)`, or use `double precision` |
+| `numeric` read as text | make one on `(price::text)` |
+| `time` | make one on `(at::text)` |
+| `date` or `timestamp` read as text | read it with `mode: 'date'` under `Schema.DateFromString` |
+| any of the above, a uuid or an enum, in a list of more than 20 values | ask for fewer at a time |
+
+Inside `Expr.exists` no index on such a column serves: there only an index on the
+link's column does.
+
+Some columns have no such reading. A rule over one is refused where the query,
+source or writer is made, and the error names the column and what to declare:
+
+| Column | Why a rule cannot read it | Declare instead |
+| --- | --- | --- |
+| `timestamp` with time zone, read as text | the text changes with the session's time zone | `mode: 'date'` with `Schema.DateFromString`, or a `timestamp` without a zone that holds UTC |
+| a column read as a `Date`, under `Schema.Date` | it is not sent as text | `Schema.DateFromString` |
+| Postgres `real` | it holds fewer digits than the number sent | `double precision` |
+| `char(n)`, `citext` | the database ignores padding or case, and evaluation does not | `text` |
+| SQLite `numeric`, read as text | the database compares it as a number | `text`, or `mode: 'number'` with a number Schema |
+
+You may still select such a column, ask whether it is null, copy it to another of
+its type, and order by it with no collation declared. That order is the database's
+own, which a client does not work out for itself. An order that declares a
+collation is refused.
+
+Some limits come from the driver. A `Date` cannot hold Postgres's `infinity`, and
+Drizzle reads a `timestamp` from before the year 100 as another year: a rule still
+matches such a row by the database's meaning, but what you read of it is wrong.
+Read the column as text if it holds either. A time from before the session's zone
+had whole minutes (Kolkata before 1906) is read as null.
+
 ### Sorting by what the user chose
 
 Put the sort in the query's body, where the client reads it too:
@@ -1592,8 +1638,8 @@ What a column cannot hold is where the dialects part:
   does not refuse the column, since how a field is stored stays yours.
 - **Text in a Postgres column of another type.** Text rules over an enum, a
   `uuid`, or a `date`, `timestamp` or `numeric` your driver gives as text judge
-  that text. SQL has no such text of a `Date` column, `char(n)`, `citext`, a
-  `bigint` given as text or a `timestamptz`, so a text rule over one is in
+  that text, and over a `Date` column the ISO text it is sent as. SQL has no such
+  text of `char(n)`, `citext`, a `bigint` given as text or a `timestamptz`, so a text rule over one is in
   `serverOnly`.
 
 A binding's first write through `writer` reports its `serverOnly` rules as

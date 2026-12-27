@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file: render,
-        find: 'const inCollation = rewrite(read, collated)',
-        replace: 'const inCollation = read',
+        find: 'const asked = rewrite(rewrite(read, collated), ',
+        replace: 'const asked = rewrite(read, ',
       },
     ],
     tests: [
@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: rewrites,
-        find: "    collation: fold === 'binary' ? Collation.binary : Collation.asciiFold,",
-        replace: '    collation: Collation.binary,',
+        find: "    collation: fold === 'binary' ? { _tag: 'Binary' } : { _tag: 'AsciiFold' },",
+        replace: "    collation: { _tag: 'Binary' },",
       },
     ],
     tests: [

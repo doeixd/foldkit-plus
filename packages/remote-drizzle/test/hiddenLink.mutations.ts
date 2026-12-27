@@ -12,20 +12,20 @@ export default [
   edit(
     'a link of the row listed is read as stored',
     '../src/render.ts',
-    'sql`${readAs(target, field, query)}`',
-    'sql`${columnFor(target, field, query)}`',
+    'sentOf(target, field, readAs(target, field, query), query)',
+    'sentOf(target, field, columnFor(target, field, query), query)',
   ),
   edit(
     'a link of a row an exists asks of is read as stored',
     '../src/render.ts',
-    'sql`${readAs(each, segments[0]!, frame.query)}`',
-    'sql`${columnFor(each, segments[0]!, frame.query)}`',
+    'sentOf(each, field, readAs(each, field, frame.query), frame.query)',
+    'sentOf(each, field, columnFor(each, field, frame.query), frame.query)',
   ),
   edit(
     'an order of a link under a collation is of what is stored',
     '../src/render.ts',
-    'const { column, read } = memberOf(first)!',
-    'const { column } = memberOf(first)!\n  const read = column',
+    'const read = readAs(target, key, query)\n    return {',
+    'const read = columnFor(target, key, query)\n    return {',
   ),
   edit(
     'a link into its own table is asked of the row around it',

@@ -164,9 +164,9 @@ describe('a text rule over a Postgres column that is not text', () => {
     const { constraints, serverOnly } = checkConstraints(
       bind({ Kept }, { Kept: { table: kept } }).Kept,
     )
-    expect(constraints).toEqual([])
+    // A `Date` is sent as text, which SQL can write.
+    expect(constraints.map(({ name }) => name)).toEqual(['kept_at_check'])
     expect(serverOnly).toEqual([
-      expect.stringMatching(/^Kept\.at: .*a timestamp column/),
       expect.stringMatching(/^Kept\.zoned: .*a timestamp with time zone column/),
       expect.stringMatching(/^Kept\.folded: .*a citext column/),
       expect.stringMatching(/^Kept\.big: .*a bigint column/),

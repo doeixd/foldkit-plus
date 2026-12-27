@@ -648,9 +648,11 @@ const fieldsOf = (
 ): {
   readonly columns: Record<string, AnyColumn>
   readonly fields: Array<readonly [string, SchemaAST.AST]>
+  readonly given: Record<string, Schema.Top>
 } => {
   const resolved = Object.create(null) as Record<string, AnyColumn>
   const fields: Array<readonly [string, SchemaAST.AST]> = []
+  const given: Record<string, Schema.Top> = Object.create(null)
   const members: Readonly<Record<string, Domain.EntityMember>> = entity.fields
   for (const [field, member] of Object.entries(members)) {
     if (member._tag !== 'Field') continue
@@ -659,8 +661,9 @@ const fieldsOf = (
       (Object.hasOwn(columns, field) ? columns[field] : undefined) ??
       fail(`field "${field}" on entity "${entity.name}" has no column; name one under "fields"`)
     fields.push([field, member.schema.ast])
+    given[field] = member.schema as Schema.Top
   }
-  return { columns: resolved, fields }
+  return { columns: resolved, fields, given }
 }
 
 /** The keys of an Entity's `one` relations. */
@@ -720,6 +723,7 @@ export function entityChecks(
   const { checks } = derive(entity.name, stored.fields, Domain.Entity.invariants(entity), {
     table,
     columns: stored.columns,
+    given: stored.given,
     relations: linksOf(options.relations ?? {}),
     operators: operatorsFrom(options.operators),
   })
@@ -757,6 +761,7 @@ export const checkConstraints = (
     {
       table: binding.table,
       columns: binding.columns,
+      given: binding.given,
       relations: binding.relations,
       operators: binding.operators,
     },
@@ -813,6 +818,7 @@ export const holdsChecks = (
   const { checks } = derive(entity.name, stored.fields, Domain.Entity.invariants(entity), {
     table,
     columns,
+    given: stored.given,
     relations,
     operators,
   })

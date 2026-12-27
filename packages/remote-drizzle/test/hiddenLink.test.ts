@@ -284,6 +284,7 @@ it('refuses a link whose table is not given, rather than read it as stored', () 
   const target = {
     table: lite.notes,
     columns: { id: lite.notes.id },
+    given: {},
     relations: { team: { kind: 'one', field: lite.notes.team } },
   } as const
   // A rule the server decides by reads what is stored.

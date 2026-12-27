@@ -113,6 +113,19 @@ export const collatedColumn = (
   )
 }
 
+/** Text worked out of a column, and a value beside it, under `collation`: compared by code point, folded or not. */
+export const collatedText = (
+  text: SQL,
+  collation: Extract<Collation, { readonly _tag: 'Binary' | 'AsciiFold' }>,
+  postgres: boolean,
+): SQL =>
+  Match.value(collation).pipe(
+    Match.tagsExhaustive({
+      Binary: () => (postgres ? sql`${text} collate "C"` : sql`${text} collate binary`),
+      AsciiFold: () => (postgres ? sql`lower(${text} collate "C")` : sql`${text} collate nocase`),
+    }),
+  )
+
 /** A term's column under its collation, as `collatedColumn` makes it; an expression as it is. */
 const collated = (term: OrderTerm) => {
   if (is(term.key, Column)) return collatedColumn(term.key, term.collation)

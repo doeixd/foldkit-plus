@@ -105,7 +105,9 @@ import {
   membersRead,
   compileWhere,
   assignmentProblem,
-  computationSql,
+  assignedSql,
+  stillReads,
+  isCopy,
   movedSql,
   operatorProblems,
   QueryCompileError,
@@ -116,6 +118,8 @@ import {
 } from './compile.js'
 import { reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
+import { givenOf } from './target.js'
+import { sentValue, taken } from './termRead.js'
 import {
   cursorSelection,
   idCursor,
@@ -320,6 +324,9 @@ const relationRefs = (
 ): Record<string, unknown> => {
   const values = { ...row }
   for (const field of fields) {
+    const column = binding.columns[field]
+    if (column !== undefined && Object.hasOwn(row, field))
+      values[field] = sentValue(column, givenOf(binding, field), row[field])
     const relation = binding.relations[field]
     if (relation === undefined) continue
     if (relation.kind !== 'one') {
@@ -530,7 +537,7 @@ const compileProblems = (compile: () => unknown): ReadonlyArray<string> => {
  * integer in a column that is not real is said to be one.
  */
 const asColumn = (column: AnyColumn, value: unknown): SQL => {
-  const held = sql`${sql.param(value, column)}`
+  const held = sql`${sql.param(taken(column, value), column)}`
   if (isPostgresColumn(column)) return sql`(case when true then ${held} else ${column} end)`
   return Number.isSafeInteger(value) && column.getSQLType() !== 'real'
     ? sql`cast(${held} as integer)`
@@ -1105,6 +1112,10 @@ export const query = <P = unknown, Input = unknown>(
       `[foldkit-remote-drizzle] query "${descriptor.name}" lists "${descriptor.Result.entity}", but is bound to ${options.entity.name}'s table`,
     )
   }
+  // A body reads its inputs as rows are stored; the server gives a source the input decoded.
+  const encodeInput = Schema.encodeUnknownEffect(
+    descriptor.StoredInput as unknown as Schema.Codec<unknown, Readonly<Record<string, unknown>>>,
+  )
   const { orderBy: ownOrder } = options
   const askedBy = (terms: ReadonlyArray<OrderTerm>) =>
     orderAsks({ binding: options.entity, terms }, [idColumn(options.entity)])
@@ -1146,6 +1157,17 @@ export const query = <P = unknown, Input = unknown>(
                 context: exprContext(body, viewer, yield* Clock.currentTimeMillis),
                 ...(yield* reachedVisibility(binding, body, principal)),
               }
+        const stored =
+          body === undefined
+            ? {}
+            : yield* encodeInput(input).pipe(
+                Effect.mapError(
+                  () =>
+                    new RemoteServerError({
+                      message: `Invalid input of query "${descriptor.name}"`,
+                    }),
+                ),
+              )
         const shape = shapeWindow(window, {
           defaultSize: options.defaultPageSize,
           maxSize: options.maxPageSize,
@@ -1162,14 +1184,7 @@ export const query = <P = unknown, Input = unknown>(
             : (options.orderBy ??
               (body === undefined
                 ? []
-                : yield* compileFor(() =>
-                    compileOrderBy(
-                      body,
-                      target,
-                      input as Readonly<Record<string, unknown>>,
-                      descriptor.name,
-                    ),
-                  )))
+                : yield* compileFor(() => compileOrderBy(body, target, stored, descriptor.name))))
         // What the input asks for may not be unique, and neither is what a body
         // asks for: both say what the rows mean rather than how a cursor walks
         // them, so the id makes either stable. A literal order written here is
@@ -1185,14 +1200,7 @@ export const query = <P = unknown, Input = unknown>(
         const compiled =
           body === undefined
             ? []
-            : yield* compileFor(() =>
-                compileWhere(
-                  body,
-                  target,
-                  input as Readonly<Record<string, unknown>>,
-                  descriptor.name,
-                ),
-              )
+            : yield* compileFor(() => compileWhere(body, target, stored, descriptor.name))
         const asked = options.where?.(input as Input, principal)
         const visible = yield* visibleFor(binding, principal)
         const baseWhere = and(...compiled, asked, visible)
@@ -1887,7 +1895,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       for (const [field, computation] of Object.entries(assignments))
         moved[field] = Computation.$is('Value')(computation)
           ? asColumn(binding.columns[field]!, computation.value)
-          : sql`(${computationSql(computation, target, named(field))})`
+          : sql`(${assignedSql(field, computation, target, named(field))})`
       for (const [field, value] of Object.entries(moved))
         for (const { name } of sharing.get(field) ?? []) moved[name] = value
       return moved
@@ -1913,6 +1921,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       const target = {
         table: binding.table,
         columns: binding.columns,
+        given: binding.given,
         relations: binding.relations,
         next,
         operators: binding.operators,
@@ -2671,7 +2680,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       for (const [field, value] of Object.entries(values)) {
         const key = keyOf(field)
         if (key === undefined) return yield* missing(`column for "${field}" to write`)
-        set[key] = value
+        set[key] = taken(binding.columns[field]!, value)
       }
       for (const [field, link] of Object.entries(links)) {
         const relation = binding.relations[field]
@@ -2808,8 +2817,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         for (const key of pins) {
           const column = binding.columns[key]
           if (column === undefined) return yield* missing(`column for "${key}" to read`)
-          const held = read.value[key]
-          holds.push(held === null ? isNull(column) : eq(column, held))
+          holds.push(stillReads(binding, key, read.value[key]))
         }
       return { holds, pins, read }
     })
@@ -3010,6 +3018,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           const target = {
             table: owner.table,
             columns: owner.columns,
+            given: owner.given,
             relations: owner.relations,
             next,
             operators: owner.operators,
@@ -3501,11 +3510,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       // So does each assignment, which a miss's row is worked out by.
       ...write.assignments.flatMap(({ field, expr }) => {
         const what = `its assignment to "${field.key}"`
-        const problems = operatorProblems([expr], binding, what)
-        if (problems.length > 0) return problems
         if (keyOf(field.key) === undefined) return [`${what} has no column in its table`]
+        const problems = isCopy(expr.node, field.key, binding)
+          ? []
+          : operatorProblems([expr], { ...binding, exactNumbers: true }, what)
+        if (problems.length > 0) return problems
         // Compiled here, so no request is the first to find it does not.
-        return Option.toArray(assignmentProblem(expr, binding, what))
+        return Option.toArray(assignmentProblem(field.key, expr, binding, what))
       }),
       // A fraction assigned to an integer column splits the dialects as an increment's does.
       ...write.assignments.flatMap(assignment =>

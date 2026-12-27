@@ -8,9 +8,11 @@
  */
 import { Option, Schema } from 'effect'
 import { Collation, SchemaShape } from 'foldkit-entity'
-import { Eq, Node } from '@doeixd/metakit'
+import { Bool, Eq, Node } from '@doeixd/metakit'
 import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
 import { define } from '@doeixd/metakit/operation'
+import { ownFieldKey } from './nodes.js'
+import type { Compared } from './termRead.js'
 
 /** The segment under `row` a path not of the judged row is read at, so it lowers as a column of its own. */
 const PAST = { next: '#next', viewer: '#viewer', now: '#now', input: '#input' } as const
@@ -33,10 +35,11 @@ type Fold = 'binary' | 'asciiFold'
 
 /** A comparison of a column under a collation, which the database may index: `name collate nocase < ?`. */
 const collatedOps = new Map<string, Node.ForeignOp>()
-export const collatedInfo = new WeakMap<
-  Node.ForeignOp,
-  { readonly symbol: string; readonly collation: Collation }
->()
+export interface CollatedInfo {
+  readonly symbol: Compared
+  readonly collation: Extract<Collation, { readonly _tag: 'Binary' | 'AsciiFold' }>
+}
+export const collatedInfo = new WeakMap<Node.ForeignOp, CollatedInfo>()
 
 const collatedOp = (id: TextOrder, fold: Fold): Node.ForeignOp => {
   const name = `foldkit-remote-drizzle.${id}.${fold}`
@@ -52,7 +55,7 @@ const collatedOp = (id: TextOrder, fold: Fold): Node.ForeignOp => {
   collatedOps.set(name, made)
   collatedInfo.set(made, {
     symbol: TEXT_ORDERS[id].symbol,
-    collation: fold === 'binary' ? Collation.binary : Collation.asciiFold,
+    collation: fold === 'binary' ? { _tag: 'Binary' } : { _tag: 'AsciiFold' },
   })
   return made
 }
@@ -93,6 +96,89 @@ export const collated = (node: Node.Node): Node.Node => {
   const id = first === undefined ? TEXT_ORDERS[node.op.id].across : node.op.id
   return Node.Call({ op: collatedOp(id, column.fold), args: [column.path, against] })
 }
+
+/**
+ * What is asked of a column itself, where the rule reads the value sent of it: whether it is one
+ * value, or none. The first carries the comparison it stands for, written where the column is not asked.
+ */
+export type BareAsk = 'equals' | 'isNull'
+const bareEquals = define({
+  id: 'foldkit-remote-drizzle.bare.equals',
+  version: 1,
+  args: [Schema.String, Schema.String, Schema.Boolean],
+  returns: Schema.Boolean,
+  nulls: 'strict',
+}).descriptor
+const bareIsNull = define({
+  id: 'foldkit-remote-drizzle.bare.isNull',
+  version: 1,
+  args: [Schema.NullOr(Schema.Unknown)],
+  returns: Schema.Boolean,
+  nulls: 'own',
+}).descriptor
+export const bareInfo = new WeakMap<Node.ForeignOp, BareAsk>([
+  [bareEquals, 'equals'],
+  [bareIsNull, 'isNull'],
+])
+
+/** The most values of a list asked one by one: a longer one is one parameter, over the text. */
+const askedAlone = 20
+
+const isElementField = (node: Node.Node): boolean =>
+  Node.$is('Path')(node) && node.bound !== undefined && node.segments.length === 1
+
+/**
+ * A test of a field against text, asked of its column where that gives the answer
+ * the text sent of it gives, so that an index serves; and whether it is null,
+ * which no reading changes. `reads` are the judged row's fields read as another
+ * value than their column's. Of a related row's field the column is known only
+ * where its table is, so each is asked, and `render` compares the text where
+ * the column would answer otherwise.
+ */
+export const bared =
+  (reads: (key: string) => boolean) =>
+  (node: Node.Node): Node.Node => {
+    if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+    const [first, second] = node.args
+    if (first === undefined) return node
+    const own = Option.exists(ownFieldKey(first), reads)
+    if (!own && !isElementField(first)) return node
+    if (node.op.id === 'null.isNull') return Node.Call({ op: bareIsNull, args: [first] })
+    if (second === undefined || !Node.$is('Lit')(second)) return node
+    const equals = (value: string) => {
+      const args = [first, Node.Lit({ value })]
+      return Node.Call({ op: bareEquals, args: [...args, Node.Call({ op: Eq.equalsOp, args })] })
+    }
+    const { value } = second
+    if (node.op.id === 'eq.equals') return typeof value === 'string' ? equals(value) : node
+    if (!own || node.op.id !== Eq.amongOp.id || !Array.isArray(value)) return node
+    const listed: ReadonlyArray<unknown> = value
+    return listed.length > 0 &&
+      listed.length <= askedAlone &&
+      listed.every(each => typeof each === 'string')
+      ? Node.Call({ op: Bool.orOp, args: listed.map(equals) })
+      : node
+  }
+
+/** The segment under `row` a field compared by its own column is read at. */
+export const ITSELF = '#itself'
+
+/** A comparison of numbers with each field `itself` holds for read as its own column, and not as what a sum reads of it. */
+export const comparedBare =
+  (itself: (key: string) => boolean) =>
+  (node: Node.Node): Node.Node => {
+    if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+    if (!comparisons.has(node.op.id) && node.op.id !== 'eq.equals' && node.op.id !== Eq.amongOp.id)
+      return node
+    return Node.Call({
+      op: node.op,
+      args: node.args.map(arg =>
+        Node.$is('Path')(arg) && Option.exists(ownFieldKey(arg), itself)
+          ? Node.Path({ segments: ['row', ITSELF, ...arg.segments.slice(1)], ast: arg.ast })
+          : arg,
+      ),
+    })
+  }
 
 /**
  * What Postgres cannot type for itself: a parameter takes the type of the

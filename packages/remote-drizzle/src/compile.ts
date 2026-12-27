@@ -16,7 +16,7 @@
  * shape of a query: which fields and relations a body may reach, what is
  * checked when a source is registered, and the order terms.
  */
-import { sql, type AnyColumn, type SQL } from 'drizzle-orm'
+import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Match, Option, Schema } from 'effect'
 import {
   Computation,
@@ -47,11 +47,17 @@ import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
 import { callOperator, movedBy, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { bindNode, decided, envFor, readingFor } from './lowering.js'
-import { ownFieldKey } from './nodes.js'
+import { children, ownFieldKey } from './nodes.js'
 import { frameOf, toSql } from './render.js'
+import { orderRefused, orderedAs, bareTest, storing, taken, TermRead } from './termRead.js'
+import { collatedText } from './cursor.js'
 import {
   QueryCompileError,
   columnFor,
+  columnOf,
+  givenOf,
+  termOf,
+  refusedRead,
   dialectOf,
   linkOf,
   operatorsOf,
@@ -192,6 +198,37 @@ export const computationSql = (
   query: string,
 ): SQL => writtenSql(computedNode(computation, target, query), target, query)
 
+/** `computationSql` as the statement sets `field` by it: as its column stores the value computed. */
+export const assignedSql = (
+  field: string,
+  computation: Computation,
+  target: ComputedTarget,
+  query: string,
+): SQL => {
+  const node = computedNode(computation, target, query)
+  return isCopy(node, field, target)
+    ? sql`${columnFor(target, ownKey(node), query)}`
+    : storing(
+        columnFor(target, field, query),
+        givenOf(target, field),
+        writtenSql(node, target, query),
+      )
+}
+
+const ownKey = (node: Node.Node): string => Option.getOrThrow(ownFieldKey(node))
+
+/** Whether `node` is a field stored as `field` is, which a write copies as the database holds it. */
+export const isCopy = (node: Node.Node, field: string, target: CompileTarget): boolean =>
+  Option.exists(ownFieldKey(node), key => {
+    const [from, into] = [target.columns[key], target.columns[field]]
+    return (
+      from !== undefined &&
+      into !== undefined &&
+      from.columnType === into.columnType &&
+      from.getSQLType() === into.getSQLType()
+    )
+  })
+
 /** A field moved by an amount as the SQL that writes it: the sum the evaluator makes, refused where it is. */
 export const movedSql = (
   field: string,
@@ -204,7 +241,10 @@ export const movedSql = (
 const writtenSql = (node: Node.Node, target: ComputedTarget, query: string): SQL => {
   // The foreign operations it calls, which its frame renders by the binding's SQL.
   const reading = readingOf([wrap<EntityEnv, unknown>(node)])
-  return toSql(node, frameOf(reading, target, undefined, query, true, query))
+  return toSql(
+    node,
+    frameOf(reading, { ...target, exactNumbers: true }, undefined, query, true, query),
+  )
 }
 
 /**
@@ -212,12 +252,26 @@ const writtenSql = (node: Node.Node, target: ComputedTarget, query: string): SQL
  * each input a parameter of its own Schema's kind, as in a prepared statement.
  */
 export const assignmentProblem = (
+  field: string,
   expr: AnyExpr,
   target: CompileTarget,
   what: string,
 ): Option.Option<string> => {
+  if (isCopy(expr.node, field, target)) return Option.none()
   try {
-    toSql(expr.node, frameOf(readingOf([expr]), target, undefined, what, true, what, false, true))
+    toSql(
+      expr.node,
+      frameOf(
+        readingOf([expr]),
+        { ...target, exactNumbers: true },
+        undefined,
+        what,
+        true,
+        what,
+        false,
+        true,
+      ),
+    )
     return Option.none()
   } catch (error) {
     if (error instanceof QueryCompileError) return Option.some(error.message)
@@ -290,6 +344,52 @@ export const membersRead = (body: AnyQuery): ReadonlyArray<FieldDependency> => {
   ]
 }
 
+/** Why no term may read `key` of `target`, in the words a rule of it is refused by. */
+const termProblem = (target: CompileTarget, key: string, what: string): Option.Option<string> => {
+  // A field with no column is refused by its own name, where the body's fields are checked.
+  const column = columnOf(target, key)
+  if (column === undefined) return Option.none()
+  const read = termOf(target, key, column)
+  return TermRead.$is('Refused')(read)
+    ? Option.some(refusedRead(what, key, column, read))
+    : Option.none()
+}
+
+const checkTerm = (target: CompileTarget, key: string, what: string): void =>
+  Option.match(termProblem(target, key, what), {
+    onNone: () => undefined,
+    onSome: problem => {
+      throw new QueryCompileError(problem)
+    },
+  })
+
+/**
+ * That `key` holds what was read of it as `value`. Asked as it was read: a column
+ * holding more than that (a `timestamp`'s microseconds) is never equal to it.
+ */
+export const stillReads = (target: CompileTarget, key: string, value: unknown): SQL => {
+  const column = columnFor(target, key, 'a value read')
+  if (value === null) return sql`${column} is null`
+  const read = termOf(target, key, column)
+  return Option.getOrElse(bareTest(column, '=', value), () =>
+    TermRead.$is('Sent')(read)
+      ? sql`${read.of(column)} = ${value}`
+      : eq(column, taken(column, value)),
+  )
+}
+
+/** The keys of its own row a term under `node` reads the values of: whether one is null is not of its value. */
+const keysRead = (node: Node.Node): ReadonlyArray<string> => {
+  if (Node.$is('Path')(node)) {
+    const [head, key] = node.segments
+    return node.segments.length === 2 && (head === 'row' || head === 'next') ? [key!] : []
+  }
+  const asksNull = Node.$is('Call')(node) && node.op.id === 'null.isNull'
+  return children(node)
+    .filter(each => !(asksNull && Node.$is('Path')(each)))
+    .flatMap(keysRead)
+}
+
 /**
  * Refuses a path or an exists this binding cannot compile: a relation not
  * stored on its owner's own table, an Entity not bound beside this one, or a
@@ -308,6 +408,7 @@ const checkReach = (reached: Reach, target: CompileTarget, query: string): void 
   }
   if (reached._tag !== 'Exists') {
     columnFor(at, reached.field.key, query)
+    checkTerm(at, reached.field.key, `query "${query}"`)
     return
   }
   const pointing = reachedTable(at, reached.relation.owner, query)
@@ -315,6 +416,7 @@ const checkReach = (reached: Reach, target: CompileTarget, query: string): void 
   columnFor(at, 'id', query)
   Option.map(reached.where, where => {
     for (const field of dependenciesOf(where).fields) columnFor(pointing, field.key, query)
+    for (const key of keysRead(where.node)) checkTerm(pointing, key, `query "${query}"`)
   })
 }
 
@@ -328,9 +430,15 @@ const checkReaches = (read: AnyExpr | Ordering, target: CompileTarget, query: st
   for (const reached of dependenciesOf(read).reaches) checkReach(reached, target, query)
 }
 
-/** `checkReaches` of a rule's body: what a source, a query and a writer ask of the rules they are given. */
+/**
+ * Whether a rule's body compiles: what it reaches, and that every value it reads is one the
+ * columns here give as it is sent. A source, a query and a writer ask it of the rules they are given.
+ */
 export const checkRule = (body: AnyQuery, target: CompileTarget, rule: string): void => {
-  for (const each of body.where) checkReaches(each, target, rule)
+  for (const each of body.where) {
+    checkReaches(each, target, rule)
+    for (const key of keysRead(each.node)) checkTerm(target, key, `query "${rule}"`)
+  }
 }
 
 /**
@@ -343,7 +451,8 @@ export const checkRule = (body: AnyQuery, target: CompileTarget, rule: string): 
 export const checkFields = (body: AnyQuery, target: CompileTarget, query: string): void => {
   requireOperators([...body.where, ...body.orderBy], target, `query "${query}"`, bodyOperations)
   for (const field of Query.dependencies(body).fields) columnFor(target, field.key, query)
-  for (const each of [...body.where, ...body.orderBy]) checkReaches(each, target, query)
+  checkRule(body, target, query)
+  for (const each of body.orderBy) checkReaches(each, target, query)
   const ordered = body.orderBy.flatMap(ordering =>
     Match.valueTags(ordering, {
       Term: ({ expr, collation }) => [{ expr, collation }],
@@ -353,10 +462,39 @@ export const checkFields = (body: AnyQuery, target: CompileTarget, query: string
     }),
   )
   for (const { expr, collation } of ordered) {
-    Option.map(ownFieldKey(expr.node), key =>
-      localeOnSqlite(columnFor(target, key, query), key, collation, query),
-    )
+    Option.match(ownFieldKey(expr.node), {
+      onSome: key => {
+        localeOnSqlite(columnFor(target, key, query), key, collation, query)
+        checkOrder(target, key, collation, query)
+      },
+      onNone: () => keysRead(expr.node).forEach(key => checkTerm(target, key, `query "${query}"`)),
+    })
   }
+}
+
+/** Whether a collation orders text as evaluation does, and not as a locale's own rules. */
+const isByCodePoint = (
+  collation: Collation,
+): collation is Exclude<Collation, { readonly _tag: 'Locale' }> => collation._tag !== 'Locale'
+
+/**
+ * Refuses an order by text under a collation, where the column does not hold the
+ * text sent of it: the client places a live row by that text. With no collation
+ * the order is the database's own, which nothing else judges.
+ */
+const checkOrder = (
+  target: CompileTarget,
+  key: string,
+  collation: Option.Option<Collation>,
+  query: string,
+): void => {
+  if (!Option.exists(collation, isByCodePoint)) return
+  const column = columnFor(target, key, query)
+  Option.map(orderRefused(column, givenOf(target, key)), refused => {
+    throw new QueryCompileError(
+      refusedRead(`query "${query}" orders by "${key}": it`, key, column, refused),
+    )
+  })
 }
 
 /** Refuses ordering a column by a locale where the database has none: SQLite. */
@@ -411,9 +549,13 @@ export const operatorProblems = (
   if (inSql.length > 0)
     return [`${what} needs ${inSql.join(', ')}, which this compiler does not run`]
   const inMemory = Expr.unsupported(nodes, { operations, operators: tables.memory })
-  return inMemory.length > 0
-    ? [`${what} needs ${inMemory.join(', ')}, which this binding's memory operators do not run`]
-    : []
+  if (inMemory.length > 0)
+    return [
+      `${what} needs ${inMemory.join(', ')}, which this binding's memory operators do not run`,
+    ]
+  // An ordering reads a column as it sorts, which `checkFields` asks of each.
+  const read = nodes.flatMap(each => ('node' in each ? keysRead(each.node) : []))
+  return [...new Set(read)].flatMap(key => Option.toArray(termProblem(target, key, what)))
 }
 
 /**
@@ -487,6 +629,13 @@ export const compileOrderBy = (
       onSome: key => {
         const column = columnFor(target, key, query)
         localeOnSqlite(column, key, term.collation, query)
+        checkOrder(target, key, term.collation, query)
+        const text = Option.flatMap(Option.filter(term.collation, isByCodePoint), collation =>
+          Option.map(orderedAs(column, givenOf(target, key)), read =>
+            collatedText(read, collation, isPostgresColumn(column)),
+          ),
+        )
+        if (Option.isSome(text)) return { key: text.value, direction, nulls }
         return { key: column, direction, nulls, collation: Option.getOrUndefined(term.collation) }
       },
       onNone: () => {

@@ -4,11 +4,12 @@
  * its reader may see of them.
  */
 import { aliasedTableColumn, eq, sql, type AnyColumn, type SQL, type Table } from 'drizzle-orm'
-import { Option, Record as Records } from 'effect'
+import { Option, Record as Records, type Schema } from 'effect'
 import type { EntityIdentity, ExprContext, OneRelation } from 'foldkit-entity'
 import type { RelationBinding } from './binding.js'
 import { isPostgresTable } from './dialect.js'
 import { kernelOperators, type BindingOperators } from './operators.js'
+import { readsNumber, TermRead, termRead } from './termRead.js'
 
 export class QueryCompileError extends Error {
   constructor(message: string) {
@@ -31,6 +32,14 @@ export interface CompileTarget {
   readonly columns: Readonly<Record<string, AnyColumn>>
   /** How many subqueries it lies in, which names its table (`opened`): none for the row judged. */
   readonly depth?: number | undefined
+  /**
+   * The Schema its author gave each field, which says how its values are sent.
+   * Never left out: a term over a field whose Schema was lost on the way would
+   * read its column as another value.
+   */
+  readonly given: Readonly<Record<string, Schema.Top>>
+  /** Whether a number is computed with as it is stored: a write that added to a `numeric` as it is read would store it rounded. */
+  readonly exactNumbers?: boolean | undefined
   /**
    * Each field as the row a write would leave holds it, where a rule over a
    * change reads one (`Next`): a moved or computed field is its expression, and
@@ -173,6 +182,13 @@ export const opened = (
   }
 }
 
+/** `columnFor`, or none where this table stores no one value under `key`. */
+export const columnOf = (target: CompileTarget, key: string): AnyColumn | undefined => {
+  if (Object.hasOwn(target.columns, key)) return target.columns[key]
+  const link = Object.hasOwn(target.relations ?? {}, key) ? target.relations![key] : undefined
+  return link?.kind === 'one' ? link.field : undefined
+}
+
 /**
  * The column a field is stored in, or a `one` relation read as an operand
  * (the id it points at): the column it is stored on, in this table.
@@ -214,6 +230,47 @@ export const readAs = (target: CompileTarget, key: string, query: string): AnyCo
     onSome: rule => {
       const { at, rows } = opened(target, to, Option.some(rule))
       return sql`(case when exists (select 1 from ${rows} where ${columnFor(at, 'id', query)} = ${column}) then ${column} end)`
+    },
+  })
+}
+
+/** The Schema given of `key`, if one was. */
+export const givenOf = (target: CompileTarget, key: string): Option.Option<Schema.Top> =>
+  Object.hasOwn(target.given, key) ? Option.some(target.given[key]!) : Option.none()
+
+/** What a term over `target` reads `key` as, stored in `column`. */
+export const termOf = (target: CompileTarget, key: string, column: AnyColumn): TermRead => {
+  const given = givenOf(target, key)
+  return target.exactNumbers === true && readsNumber(column, given)
+    ? TermRead.Column()
+    : termRead(column, given)
+}
+
+/** Says that `subject` may not read `key` in a term, and what to declare. */
+export const refusedRead = (
+  subject: string,
+  key: string,
+  column: AnyColumn,
+  { why, fix }: Extract<TermRead, { readonly _tag: 'Refused' }>,
+): string =>
+  `${subject} reads "${key}", and the column "${column.name}" is ${column.getSQLType()}, which ${why}; ${fix}`
+
+/**
+ * What a term reads `key` as, given `read`, what is read of its column: the
+ * value the server sends of it. A column no term reads as that is refused by name.
+ */
+export const sentOf = (
+  target: CompileTarget,
+  key: string,
+  read: AnyColumn | SQL,
+  query: string,
+): AnyColumn | SQL => {
+  const column = columnFor(target, key, query)
+  return TermRead.$match(termOf(target, key, column), {
+    Column: () => read,
+    Sent: ({ of }) => of(read),
+    Refused: refused => {
+      throw new QueryCompileError(refusedRead(`query "${query}"`, key, column, refused))
     },
   })
 }

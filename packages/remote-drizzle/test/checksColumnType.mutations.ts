@@ -13,8 +13,8 @@ export default [
   edit(
     'a column is judged as it is stored, not as the text the driver gives',
     '../src/termRead.ts',
-    'Result.succeed(sql`${sql.raw(before)}${value}${sql.raw(after)}`)',
-    'Result.succeed(value)',
+    'Sent: ({ of }) => Result.succeed(of(value))',
+    'Sent: () => Result.succeed(value)',
   ),
   edit(
     'a column with no such text is judged all the same',
