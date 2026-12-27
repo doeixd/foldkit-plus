@@ -58,4 +58,48 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the judge finds null in an empty list to be null (seed 10258632)',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: "if (term.op === 'in' && right?.length === 0) return false",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge takes a null in a list for a value',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: 'right.includes(left) ? true : right.includes(null) ? null : false',
+        replace: 'right.includes(left)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge lets a sum of a column refuse the whole statement (seed 26935326)',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: 'term.args.every(each => constant(each) !== null) &&',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge finds a sum past the safe range null on every row',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: "if (each.k === 'row') {\n        try {",
+        replace: "if (each.k === 'row') {\n        if (pastSafe(each)) return null\n        try {",
+      },
+    ],
+    tests,
+  },
 ]

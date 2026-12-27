@@ -531,7 +531,8 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
           case 'add':
           case 'sub': {
             const sum = term.op === 'add' ? left + right : left - right
-            if (Math.abs(sum) <= Number.MAX_SAFE_INTEGER) return sum
+            if ([left, right, sum].every(each => Math.abs(each) <= Number.MAX_SAFE_INTEGER))
+              return sum
             throw new Refused()
           }
           case 'eq':
@@ -545,7 +546,7 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
           case 'gte':
             return left >= right
           case 'in':
-            return right.includes(left)
+            return right.includes(left) ? true : right.includes(null) ? null : false
           case 'contains': {
             const fold = (each: string) => each.replace(/[A-Z]/g, letter => letter.toLowerCase())
             return fold(left).includes(fold(right))
@@ -598,10 +599,14 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
       }),
     ])
   }
-  /** A sum over a value already past the safe range: the statement may be refused, not one row. */
+  /**
+   * A sum of two values no row decides, past the safe range: the statement may be refused, not one
+   * row. Beside a column it is each row's: null where the column is, and refused where it is not.
+   */
   const sumsPast = (term: Term): boolean =>
     term.k === 'op' &&
     (term.op === 'add' || term.op === 'sub') &&
+    term.args.every(each => constant(each) !== null) &&
     [term, ...term.args].some(each => !Number.isSafeInteger(Math.trunc(constant(each) ?? 0)))
   const constant = (term: Term): number | null => {
     if (term.k === 'lit') return term.value
@@ -633,7 +638,6 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
     const of = (each: Left): boolean | null => {
       if (typeof each === 'boolean') return each
       if (each.k === 'row') {
-        if (pastSafe(each)) return null
         try {
           return value(entity, row, each.body)
         } catch (error) {
@@ -700,6 +704,146 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
   }
 }
 type Model = ReturnType<typeof Model>
+
+/**
+ * Small shapes a draw may miss, each with its answer written out by hand from
+ * `packages/metakit/docs/semantics.md`: the judge above is held to these, and
+ * not only the databases to the judge. One letter a doc: T(rue), F(alse),
+ * N(ull), or - where it is refused, which is none of the three.
+ *
+ * d0 holds nothing; d1 `m` 3, `t` 'a' and owner u1; d2 `m` 7, `t` 'b' and owner
+ * u2. `bare` is asked by somebody with nothing in `m`, `t` and `names` and a
+ * `level` past the safe range, `full` by u1 with 3, 'a', ['a'] and 1.
+ */
+const shapeWorld: World = (() => {
+  const row = (id: string, m: number | null, t: string | null, links: Row['links']): Row => ({
+    id,
+    n: 1,
+    m,
+    t,
+    links,
+  })
+  return {
+    Org: [],
+    User: [row('u1', 3, 'a', { org: null }), row('u2', null, null, { org: null })],
+    Doc: [
+      row('d0', null, null, { org: null, owner: null, parent: null }),
+      row('d1', 3, 'a', { org: null, owner: 'u1', parent: null }),
+      row('d2', 7, 'b', { org: null, owner: 'u2', parent: null }),
+    ],
+    Note: [row('n1', null, null, { doc: 'd1', author: null })],
+  }
+})()
+const shapeAskers = {
+  bare: { id: 'nobody', n: 1, m: null, t: null, level: 2 ** 60, names: [] },
+  full: { id: 'u1', n: 1, m: 3, t: 'a', level: 1, names: ['a'] },
+} satisfies Record<string, Principal>
+interface Shape {
+  readonly term: Term
+  readonly bare: string
+  readonly full: string
+}
+const shapes: ReadonlyArray<Shape> = (() => {
+  const op = (name: string, ...args: ReadonlyArray<Term>): Term => ({ k: 'op', op: name, args })
+  const row = (at: string, ...via: ReadonlyArray<string>): Term => ({ k: 'row', via, at })
+  const viewer = (at: string): Term => ({ k: 'viewer', via: [], at })
+  const asker = (at: keyof Principal): Term => ({ k: 'asker', at })
+  const lit = (value: Any): Term => ({ k: 'lit', value })
+  const [m, t] = [row('m'), row('t')]
+  const yes = op('isNotNull', row('n'))
+  const no = op('isNull', row('n'))
+  /** Null, true and false, over d0, d1 and d2; and null over each. */
+  const three = op('eq', m, lit(3))
+  const unknown = op('eq', row('m', 'parent'), lit(3))
+  const shape = (term: Term, bare: string, full = bare): Shape => ({ term, bare, full })
+  return [
+    // A comparison with a null on either side, or on both, is null.
+    shape(op('eq', m, asker('m')), 'NNN', 'NTF'),
+    shape(op('eq', asker('m'), m), 'NNN', 'NTF'),
+    shape(op('eq', t, asker('t')), 'NNN', 'NTF'),
+    shape(op('eq', m, lit(null)), 'NNN'),
+    shape(op('lt', m, asker('m')), 'NNN', 'NFF'),
+    shape(op('lt', asker('m'), m), 'NNN', 'NFT'),
+    shape(op('lte', m, asker('m')), 'NNN', 'NTF'),
+    shape(op('lte', asker('m'), m), 'NNN', 'NTT'),
+    shape(op('gt', m, asker('m')), 'NNN', 'NFT'),
+    shape(op('gt', asker('m'), m), 'NNN', 'NFF'),
+    shape(op('gte', m, asker('m')), 'NNN', 'NTT'),
+    shape(op('gte', asker('m'), m), 'NNN', 'NTF'),
+    // Nothing is in an empty list, null neither; where a list holds null, no match is null.
+    shape(op('in', t, asker('names')), 'FFF', 'NTF'),
+    shape(op('in', t, lit([])), 'FFF'),
+    shape(op('in', t, lit(['a'])), 'NTF'),
+    shape(op('in', t, lit(['a', null])), 'NTN'),
+    shape(op('in', t, lit([null])), 'NNN'),
+    shape(op('in', asker('t'), asker('names')), 'FFF', 'TTT'),
+    shape(op('contains', t, asker('t')), 'NNN', 'NTF'),
+    shape(op('contains', t, lit('')), 'NTT'),
+    shape(op('eq', op('add', m, asker('m')), lit(6)), 'NNN', 'NTF'),
+    shape(op('eq', op('sub', m, asker('m')), lit(0)), 'NNN', 'NTF'),
+    // A sum with a value past the safe range is refused (`-`), and null where its other side is.
+    shape(op('eq', op('sub', m, asker('level')), lit(2)), 'N--', 'NTF'),
+    shape(op('eq', op('add', asker('level'), m), lit(4)), 'N--', 'NTF'),
+    shape(op('eq', op('add', row('n'), asker('level')), lit(2)), '---', 'TTT'),
+    shape(op('lt', row('n'), op('sub', m, asker('level'))), 'N--', 'NTT'),
+    shape(op('lt', m, asker('level')), 'NTT', 'NFF'),
+    shape(op('eq', op('sub', row('m', 'owner'), asker('level')), lit(2)), 'N-N', 'NTN'),
+    shape(op('isNull', m), 'TFF'),
+    shape(op('isNotNull', m), 'FTT'),
+    shape(op('isNull', asker('m')), 'TTT', 'FFF'),
+    shape(op('isNotNull', asker('m')), 'FFF', 'TTT'),
+    // False settles an `and` and true an `or`, beside a null too.
+    shape(op('and', three, yes), 'NTF'),
+    shape(op('and', yes, three), 'NTF'),
+    shape(op('and', three, no), 'FFF'),
+    shape(op('and', no, three), 'FFF'),
+    shape(op('and', three, unknown), 'NNF'),
+    shape(op('and', unknown, three), 'NNF'),
+    shape(op('or', three, yes), 'TTT'),
+    shape(op('or', yes, three), 'TTT'),
+    shape(op('or', three, no), 'NTF'),
+    shape(op('or', no, three), 'NTF'),
+    shape(op('or', three, unknown), 'NTN'),
+    shape(op('or', unknown, three), 'NTN'),
+    // What a link leads to is null where the link is, or where it leads to no row.
+    shape({ k: 'linked', link: 'owner' }, 'FTT'),
+    shape({ k: 'mine', link: 'owner' }, 'NFF', 'NTF'),
+    shape(op('eq', row('m', 'owner'), lit(3)), 'NTN'),
+    shape(op('in', row('t', 'owner'), asker('names')), 'FFF', 'NTN'),
+    shape(op('isNull', row('m', 'owner')), 'TFT'),
+    shape(op('eq', m, viewer('m')), 'NNN', 'NTF'),
+    shape(op('in', viewer('t'), asker('names')), 'FFF', 'TTT'),
+    shape({ k: 'exists', via: [], from: 'Note', link: 'doc', where: [] }, 'FTF'),
+    // A row whose filter is null is not there, and `exists` is false of it.
+    shape({ k: 'exists', via: [], from: 'Note', link: 'doc', where: [three] }, 'FFF'),
+    shape({ k: 'exists', via: ['parent'], from: 'Note', link: 'doc', where: [] }, 'NNN'),
+  ]
+})()
+/** A shape as it stands, under `not` and under `isNull`: which docs each lets through. */
+const askedAs = [
+  ['T', (term: Term) => term],
+  ['F', (term: Term): Term => ({ k: 'op', op: 'not', args: [term] })],
+  ['N', (term: Term): Term => ({ k: 'op', op: 'isNull', args: [term] })],
+] as const
+/** `body` alone decides who reads and changes a doc; every other row is shown. */
+const shapePlan = (body: Term): Plan => {
+  const open: Ruled = {
+    read: Option.none(),
+    write: [{ k: 'principal', name: 'isSomeone' }],
+    text: Option.none(),
+    always: [],
+  }
+  const rule: ReadonlyArray<Rule> = [{ k: 'row', body }]
+  return {
+    unguarded: 'allow',
+    rules: {
+      Org: open,
+      User: open,
+      Doc: { ...open, read: Option.some(rule), write: rule },
+      Note: open,
+    },
+  }
+}
 
 /** The plan as the package holds it: the set, its Policy, and the Entities it is attached to. */
 const declare = (plan: Plan) => {
@@ -1323,6 +1467,25 @@ describe.each(Stores)('%s', (dialect, open) => {
     }
     expect(wrong.slice(0, 5), `${wrong.length} of ${ROUNDS} rounds, seed ${SEED}`).toEqual([])
   }
+  it('answers each shape written out, by itself, under not and under isNull', async () => {
+    const wrong: Array<string> = []
+    for (const { term, ...answers } of shapes) {
+      for (const [letter, wrap] of askedAs) {
+        const plan = shapePlan(wrap(term))
+        for (const who of ['bare', 'full'] as const) {
+          const model = Model(plan, shapeWorld, Option.some(shapeAskers[who]), 'sql')
+          const judged = shapeWorld.Doc.map(row => model.reads('Doc', row))
+          const written = [...answers[who]].map(each => each === letter)
+          if (shown(judged) !== shown(written))
+            wrong.push(`the judge, ${letter} of ${shown(term)} for ${who}: ${shown(judged)}`)
+        }
+        const askers = Object.values(shapeAskers).map(each => Option.some(each))
+        const found = await wrongIn(plan, shapeWorld, askers, [])
+        if (found.length > 0) wrong.push(`${letter} of ${shown(term)}: ${found.join('\n  ')}`)
+      }
+    }
+    expect(wrong).toEqual([])
+  }, 600_000)
   it('shows each asker, and lets them change, what the rules say', () => walk(false), 600_000)
   it('and where a rule follows an Entity back to itself', () => walk(true), 600_000)
 })
