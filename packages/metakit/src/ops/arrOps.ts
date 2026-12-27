@@ -21,13 +21,9 @@ import {
 } from '../loweredTable.js'
 import * as Node from '../node.js'
 import { scalarSet, compareCanonical } from '../nodeOrder.js'
-import { readHeld, refusedForSet } from '../nodeText.js'
-import { readable } from '../path.js'
+import { readHeld, refusedForEquality, refusedForSet } from '../nodeText.js'
 import { editTable, isHeldList, rowsOf } from '../pathStore.js'
 import { listOf } from '../platform.js'
-import { NothingStood } from '../placeBefore.js'
-import { applyHoldPlan } from '../writeHolds.js'
-import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { isOp } from './eq.js'
 import { wellFormed } from './str.js'
 
@@ -46,6 +42,7 @@ export const countOp: LengthOp<'arr.count'> = /* @__PURE__ */ coreOp({
   id: 'arr.count',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNone,
   evaluate: count,
   evaluateRows: count,
@@ -61,6 +58,7 @@ export const isEmptyOp: LengthOp<'arr.isEmpty'> = /* @__PURE__ */ coreOp({
   id: 'arr.isEmpty',
   returns: 'boolean',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNone,
   evaluate: isEmpty,
   evaluateRows: isEmpty,
@@ -86,6 +84,7 @@ export const hasOp: Node.Op<'arr.has'> = /* @__PURE__ */ coreOp({
   id: 'arr.has',
   returns: 'boolean',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensBoth,
   refuses: value => refusedForSet('arr.has', value),
   evaluate: ([held, rawNeedle]) => {
@@ -94,8 +93,7 @@ export const hasOp: Node.Op<'arr.has'> = /* @__PURE__ */ coreOp({
     const needle = normalizeHasScalar(rawNeedle)
     if (Node.isRefusal(needle)) return needle
     let found = false
-    for (const rawItem of rows.value) {
-      const item = readHeld(rawItem)
+    for (const item of rows.value) {
       if (item === null) continue
       if (typeof item === 'string' && Node.holdsNul([item])) return Node.unportable('arr.has')
       if (typeof item === 'number' && !Number.isFinite(item)) {
@@ -117,71 +115,40 @@ export const hasOp: Node.Op<'arr.has'> = /* @__PURE__ */ coreOp({
 const refusedOf = (args: ReadonlyArray<unknown>): Node.Refusal | undefined =>
   args.find(Node.isRefusal)
 
-const evaluateAppend = (
-  args: ReadonlyArray<unknown>,
-  nodes?: ReadonlyArray<Node.Node>,
-): unknown => {
-  const refused = refusedOf(args)
-  if (refused !== undefined) return refused
-  const [list, ...rest] = args
-  if (list === null) return null
-  if (!isList(list)) {
-    return Node.illTyped('arr.append', 'an array', list)
-  }
-  if (isPart(list))
-    return new Node.Refusal({ reason: 'unsupported', at: 'arr.append', detail: PARTIAL_LIST })
-  let element = rest[0]
-  if (rest.length !== 1) {
-    const [given, ...values] = rest
-    const read = readFields(given, 'arr.append', values.length)
-    if (!read.ok) return new Node.Refusal(read.error)
-    const { fields } = read
-    const entries: Array<readonly [string, unknown]> = []
-    for (let index = 0; index < fields.length; index++) {
-      const field = fields[index]!.tuple
-      const value = values[index] ?? null
-      entries.push([field[0], field[1] ? Option.fromNullOr(value) : value])
-    }
-    element = Object.fromEntries(entries)
-  }
-  if (nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!)
-    if (Option.isSome(elementHold)) {
-      const held = applyHoldPlan(
-        element,
-        elementHold.value.writeHolds.held,
-        NothingStood,
-        undefined,
-        'term',
-      )
-      if (Node.isRefusal(held)) return held
-      element = held
-    }
-  }
-  if (!isTable(list)) return termAppend(list, element)
-  const reader = readerOf(list)!
-  return editTable(reader, () => termAppend(list, element))
-}
-
 /**
  * `arr.append(list, element)`: the list with the element at the end. Called
  * as `arr.append(list, fields, ...values)` the element is the record of
- * those fields to those values, each field a `[name, option]` pair: where
- * `option` is true the element's Schema holds it as an Effect `Option`, which
- * takes the value as some and null as none. Rebuilds nested held forms from the
- * list's element Schema through the single `HoldPlan`. A null list gives null;
- * a null element is appended as it is, since a list may hold null.
+ * those fields to those values. A null list gives null; a null element is
+ * appended as it is, since a list may hold null. The element is the plain
+ * value given: only a write turns it into the form its place stores.
  */
-export const appendOp: Node.Op<'arr.append'> & {
-  readonly evaluateCall: (values: ReadonlyArray<unknown>, args: ReadonlyArray<Node.Node>) => unknown
-} = /* @__PURE__ */ coreOp({
+export const appendOp: Node.Op<'arr.append'> = /* @__PURE__ */ coreOp({
   id: 'arr.append',
   returns: 'operand',
   nulls: 'own',
+  givesNull: { ifOperands: [0] },
   screens: screensNone,
-  evaluate: args => evaluateAppend(args),
-  evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
-    evaluateAppend(args, nodes),
+  evaluate: args => {
+    const refused = refusedOf(args)
+    if (refused !== undefined) return refused
+    const [list, ...rest] = args
+    if (list === null) return null
+    if (!isList(list)) return Node.illTyped('arr.append', 'an array', list)
+    if (isPart(list))
+      return new Node.Refusal({ reason: 'unsupported', at: 'arr.append', detail: PARTIAL_LIST })
+    let element = rest[0]
+    if (rest.length !== 1) {
+      const [given, ...values] = rest
+      const read = readFields(given, 'arr.append', values.length)
+      if (!read.ok) return new Node.Refusal(read.error)
+      element = Object.fromEntries(
+        Array.from(read.fields, (name, index) => [name, values[index] ?? null]),
+      )
+    }
+    if (!isTable(list)) return termAppend(list, element)
+    const reader = readerOf(list)!
+    return editTable(reader, () => termAppend(list, element))
+  },
   properties: {},
 })
 
@@ -217,6 +184,7 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
     id,
     returns: 'operand',
     nulls: 'own',
+    givesNull: { ifOperands: [0] },
     screens: screensBoth,
     evaluate: args => {
       const refused = refusedOf(args)
@@ -289,6 +257,7 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
   id: 'arr.move',
   returns: 'operand',
   nulls: 'own',
+  givesNull: { ifOperands: [0] },
   screens: screensBoth,
   evaluate: args => {
     const refused = refusedOf(args)
@@ -340,43 +309,17 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
     }
     const list = isTable(held) ? listRows(held)! : listOf(held)
     if (list.length === 0) return held
-    const normKey =
-      typeof keyValue === 'string'
-        ? wellFormed(keyValue)
-        : typeof keyValue === 'number' && Object.is(keyValue, -0)
-          ? 0
-          : keyValue
-    const access = typeof selector === 'string' ? selector : selectorReader(selector, readHeld)
+    const access =
+      typeof selector === 'string'
+        ? (item: object) =>
+            Object.hasOwn(item, selector) ? (item as Record<string, unknown>)[selector] : null
+        : selectorReader(selector, readHeld)
+    // A step moves the rows as they are stored, where a key may be an `Option`.
+    // A row's key is compared as `eq.is` compares it, so an infinite one is only another key.
     const order = moveOrder<Node.Refusal>(list, toIndex, item => {
-      if (typeof access !== 'string') {
-        const cand = access(item)
-        const badCand = refusedForSet('arr.move', cand)
-        if (badCand !== undefined) return badCand
-        const match = isOp.evaluate([cand, keyValue])
-        return Node.isRefusal(match) ? match : match === true
-      }
-      // As a path reads it, so `patch` and `insert` match the same elements: an `Option` is its value or null.
-      const field = access
-      const candidate = Object.hasOwn(item, field)
-        ? readable((item as Record<string, unknown>)[field])
-        : undefined
-      if (typeof candidate === 'string' && Node.holdsNul([candidate])) {
-        return Node.unportable('arr.move')
-      }
-      if (typeof candidate === 'number' && !Number.isFinite(candidate)) {
-        return new Node.Refusal({
-          reason: 'non-finite',
-          at: 'arr.move',
-          detail: `list element key is ${candidate}`,
-        })
-      }
-      const normCand =
-        typeof candidate === 'string'
-          ? wellFormed(candidate)
-          : typeof candidate === 'number' && Object.is(candidate, -0)
-            ? 0
-            : candidate
-      return normCand === normKey
+      const key = readHeld(access(item) ?? null)
+      const match = refusedForEquality('arr.move', key) ?? isOp.evaluate([key, keyValue])
+      return Node.isRefusal(match) ? match : match === true
     })
     if (order === undefined) return held
     if (Node.isRefusal(order)) return order

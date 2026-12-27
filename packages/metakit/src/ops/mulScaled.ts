@@ -74,6 +74,7 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = /* @__PURE__ */ coreOp({
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.mulScaled'),
   evaluate,

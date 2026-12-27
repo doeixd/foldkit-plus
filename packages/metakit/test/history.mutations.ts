@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/historyWitness.ts',
-        find: `onSome: value => answerUnlike(expected[index], value, withheld),`,
-        replace: `onSome: () => Option.none<Unlike>(),`,
+        find: 'const found = answerUnlike(held, answer.value, withheld)',
+        replace: 'const found = Option.none<Unlike>()',
       },
     ],
     tests,

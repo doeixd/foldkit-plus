@@ -131,13 +131,7 @@ describe('the keyed destination holds fields after the record constructor', () =
       const stepped = Transition.run(append, before, { take: true, other: held, amounts: null })
       expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
       const verdict = await Effect.runPromise(Prove.transition(Ledger, append))
-      if (mode === 'computed') {
-        expectUnknown(verdict, 'different constructor and destination holds', {
-          kind: 'unsupported',
-        })
-      } else {
-        expect(verdict._tag).toBe('False')
-      }
+      expect(verdict._tag).toBe('False')
     },
     30_000,
   )

@@ -5,7 +5,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
-import { isIntegerOperand } from './ops/integerTerm.js'
+import { isAlwaysInteger } from './ops/integerTerm.js'
 import { cannotRefuse } from './ops/kind.js'
 import { astMayBeNaN, astMayHoldNul, mayRefuse, presentReader } from './passes/shape.js'
 import {
@@ -87,7 +87,7 @@ export const matchAllowNull = (
 }
 
 export const integerArithmetic = (args: ReadonlyArray<Node.Node>): boolean =>
-  !args.every(Node.$is('Lit')) && args.every(isIntegerOperand)
+  !args.every(Node.$is('Lit')) && args.every(isAlwaysInteger)
 
 /** The kind of the elements of a list operand: a literal list or a column whose Schema is an array. */
 export const elementKind = (node: Node.Node): OperandKind => {

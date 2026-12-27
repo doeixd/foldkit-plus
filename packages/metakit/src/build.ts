@@ -19,7 +19,15 @@
  * when the term is built), `replaceReads` (a term where a read was, read as that read
  * reads), `withValues` (the same of values you know), `valueOf` (what a literal or an opaque result
  * reads as) and `readHeld` (a held value as a read gives it), so it cannot
- * drift from evaluation. A decoder rebuilds what a builder makes through
+ * drift from evaluation. `readWhole` gives what a place holds, by its Schema and to every depth, as
+ * a term reads it. `readBy` gives the same unconverted, for a reader that passes the value on:
+ * `givenTo` says what a write takes of it, `openedFor` what a reader outside of terms does,
+ * `madeOf` makes a record of such parts, and `movesAsHeld` says whether a value moved between two
+ * places stays as it is held. `heldAs` is the declaration behind the list a path reads in place of
+ * a set or a keyed list, `unheld` a value with each table in it as its rows, `carriedRecords` the
+ * record Schemas a term carries, and `passesRefusal` whether evaluation may answer a call one of
+ * whose values is refused. `dataCheckOf` and `keyCheckOf` give a Schema's check, and the check of
+ * a record's keys, as data. A decoder rebuilds what a builder makes through
  * `pathReadOf` (what a path's reads and writes need of its Schema), refuses
  * what a builder refuses through `emitFieldsProblem` and `writeTargetsProblem`
  * (an emitted record's field names, one step's write targets), and names a
@@ -58,6 +66,7 @@ export {
   type UnionVariant,
 } from './unionDiscriminant.js'
 export {
+  carriedRecords,
   isExpr,
   nodeOf,
   refuseClaim,
@@ -82,17 +91,25 @@ export {
   applyCallOp,
   evalNode,
   evaluateWith,
-  matchArm,
   normalizeRead,
+  passesRefusal,
   readsRows,
   valueOf,
   type ForeignImplementation,
   type ForeignImplementations,
 } from './ops/eval.js'
+export { matchArm } from './ops/matchArm.js'
 export { readSegment, readSegments } from './pathRead.js'
+export { openedFor } from './openedFor.js'
+export { givenTo, madeOf } from './termValue.js'
+export { readBy, readWhole } from './readBySchema.js'
+export { movesAsHeld } from './placeGuide.js'
+export { heldAs } from './pathSchemaLists.js'
+export { dataCheckOf, keyCheckOf } from './checkOf.js'
 export { readLiteral } from './readLiteral.js'
 export { type ReadReplacement, replaceReads, withValues } from './replaceReads.js'
 export { compareCanonical } from './nodeOrder.js'
+export { unheld } from './unheld.js'
 export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'
 export { isEffectCause, isEffectOption, isEffectRedacted } from './effectValue.js'
@@ -104,7 +121,7 @@ export {
   partialListAt,
   pinnedAt,
 } from './pathStore.js'
-export { readOf as pathReadOf, joinedReadForms, readForms } from './pathSchema.js'
+export { describedPath, joinedReadForms, readForms, readOf as pathReadOf } from './pathReadOf.js'
 export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 export { askedAdmission as admission } from './transitionStep.js'
 export { formatValue } from './ops/format.js'

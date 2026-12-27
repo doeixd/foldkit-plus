@@ -71,6 +71,7 @@ const EQUALITY_OPS: ReadonlySet<string> = new Set(['eq.is', 'eq.equals', 'eq.in'
 /** Whether argument `index` of a `Call` to `opId` is a structural metadata literal (never mutated). */
 const isMetadataArg = (opId: string, argCount: number, index: number): boolean =>
   (opId === 'rec.make' && index === 0) ||
+  (opId === 'value.as' && index === 1) ||
   (opId === 'arr.append' && argCount > 2 && index === 1) ||
   (opId === 'num.div' && (index === 2 || index === 3)) ||
   ((opId === 'eq.in' || opId === 'eq.among') && index === 1)

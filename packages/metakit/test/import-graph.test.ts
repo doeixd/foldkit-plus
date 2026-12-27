@@ -1,7 +1,7 @@
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
 import { buildGraph, entries, loadSources, parse, reachableFrom } from './support/importGraph.js'
-import { debt, roles, type Role } from './support/valuesAndReaders.js'
+import { debt, readsByASchema, roles, type Role } from './support/valuesAndReaders.js'
 
 const sccContaining = (
   start: string,
@@ -225,6 +225,14 @@ const collectSpecifiers = (source: ts.SourceFile): ReadonlyArray<string> => {
   visit(source)
   return found
 }
+
+const ofTerms = /(?:^|\/)(?:node|nodeTree|nodeWalks|path|term|expr|ops\/core)\.js$/
+
+test.each(readsByASchema)('%s reads a value by its Schema and names no term', file => {
+  expect(roles[file]).toBe('shared')
+  const text = loadSources().get(file)!
+  expect(collectSpecifiers(parse(file, text)).filter(spec => ofTerms.test(spec))).toEqual([])
+})
 
 test('no MetaKit source module imports tla, tla/*, or machineToTla (static or dynamic)', () => {
   const offenders: Array<string> = []

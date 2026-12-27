@@ -3,8 +3,16 @@
  * `group`, `distinct`, `fallback`, `join`) and their tops. Pipelines are in
  * `keptMakePipeline.ts`. Imports no reader.
  */
+import { Option } from 'effect'
 import type { Schema } from 'effect'
-import { termFromBuilder, type FoldOver, type FoldSpecTop, type RowTerm } from './keptMakeFolds.js'
+import { refuseCollapsedWithin } from './collapsedWithin.js'
+import {
+  termFromBuilder,
+  termOver,
+  type FoldOver,
+  type FoldSpecTop,
+  type RowTerm,
+} from './keptMakeFolds.js'
 import {
   KeptTypeId,
   keptRecord,
@@ -13,9 +21,12 @@ import {
   type OutOf,
   type RecordTop,
 } from './keptVariance.js'
-import type { ExprInput } from './ops/core.js'
-import { mapReceiver, type MapReceiver } from './keptReceive.js'
-import type { PathAccessor } from './path.js'
+import { heldPlaceOf, placeOf } from './ops/beside.js'
+import { toNode, type ExprInput } from './ops/core.js'
+import { refuseMadeApart } from './ops/passedOn.js'
+import { mapReceiver, stageReceiver, type MapReceiver, type StageReceiver } from './keptReceive.js'
+import * as Path from './path.js'
+import type { PathAccessor, StoredAt } from './path.js'
 import type { Relation } from './relation.js'
 
 /** Filter rows by a MetaKit expression, preserving source order and refusal order. */
@@ -29,7 +40,7 @@ export interface FilterOp<in out Row> {
 export interface MapOp<in In, out Out> {
   readonly [KeptTypeId]: KeptVariance<In, Out>
   readonly _tag: 'Map'
-  readonly transform: RowTerm<In, Out>
+  readonly transform: RowTerm<In, unknown>
   /** Prepares a result for the row the next stage declares. */
   readonly receiver: MapReceiver
 }
@@ -68,9 +79,13 @@ export interface GroupOp<in Row, out GKey, out Out> {
   readonly _tag: 'Group'
   readonly key: RowTerm<Row, GKey>
   readonly fold?: FoldOver<Row> | undefined
+  readonly receiver: StageReceiver
 }
 
-/** Fallback operator for an operation with no incremental rule: recomputes itself and diffs output. */
+/**
+ * Fallback operator for an operation with no incremental rule: recomputes itself and diffs output.
+ * No term of it names a row's Schema, so where no earlier stage took them in its rows are held as given.
+ */
 export interface FallbackOp<in In, in out Out> {
   readonly [KeptTypeId]: KeptVariance<In, Out>
   readonly _tag: 'Fallback'
@@ -89,6 +104,7 @@ export interface DistinctOp<in In, out Out> {
   readonly [KeptTypeId]: KeptVariance<In, Out>
   readonly _tag: 'Distinct'
   readonly project: RowTerm<In, Out>
+  readonly receiver: StageReceiver
 }
 
 /** Any single-input collection operator that reads `In` rows and yields `Out` rows. */
@@ -166,15 +182,22 @@ export const filter = <S extends Schema.Top>(
 })
 
 /** Define a kept keyed `map` operator from a Schema and row transform expression. */
-export const map = <S extends Schema.Top, Out>(
+export const map = <S extends Schema.Top, Out, Held = Out>(
   rowSchema: S,
-  transform: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
-): MapOp<S['Type'], Out> => ({
-  [KeptTypeId]: keptRecord,
-  _tag: 'Map',
-  transform: termFromBuilder(rowSchema, transform),
-  receiver: mapReceiver,
-})
+  transform: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out> & StoredAt<Held>,
+): MapOp<S['Type'], Held> => {
+  const input = Path.forSchema(rowSchema)
+  const built = transform(input)
+  const node = toNode(built)
+  // With no next stage the row is stored by the Schema its own term carries (`mapReceiver`).
+  Option.map(heldPlaceOf(built), ast => refuseMadeApart(ast, node, built, 'Kept.map'))
+  return {
+    [KeptTypeId]: keptRecord,
+    _tag: 'Map',
+    transform: termOver(input, built),
+    receiver: mapReceiver(built),
+  }
+}
 
 /** Input specification for one sort column. */
 export interface OrderClause<Row> {
@@ -244,6 +267,7 @@ export function group<S extends Schema.Top, GKey extends string | number | boole
     [KeptTypeId]: keptRecord,
     _tag: 'Group',
     key: termFromBuilder(rowSchema, key),
+    receiver: stageReceiver,
     ...(fold === undefined ? {} : { fold }),
   }
 }
@@ -256,11 +280,18 @@ export function group<S extends Schema.Top, GKey extends string | number | boole
 export const distinct = <S extends Schema.Top, Out>(
   rowSchema: S,
   project: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
-): DistinctOp<S['Type'], Out> => ({
-  [KeptTypeId]: keptRecord,
-  _tag: 'Distinct',
-  project: termFromBuilder(rowSchema, project),
-})
+): DistinctOp<S['Type'], Out> => {
+  const input = Path.forSchema(rowSchema)
+  const built = project(input)
+  const place = placeOf(built)
+  if (Option.isSome(place)) refuseCollapsedWithin(place.value, 'Kept.distinct')
+  return {
+    [KeptTypeId]: keptRecord,
+    _tag: 'Distinct',
+    project: termOver(input, built),
+    receiver: stageReceiver,
+  }
+}
 
 /** Define a fallback operator for a transformation without an incremental rule. */
 export const fallback = <In, Out>(config: {

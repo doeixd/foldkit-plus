@@ -75,9 +75,8 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: "        return refusedWithin(at, option.held, within)\n      case 'accessor':\n        return accessorRefusal(at)",
-        replace:
-          "        return refusedWithin(at, option.held, within)\n      case 'accessor':\n        return undefined",
+        find: "return option.read === 'accessor'\n      ? accessorRefusal(at)",
+        replace: "return option.read === 'accessor'\n      ? undefined",
       },
     ],
     tests: [...tests, 'packages/metakit/test/equality-kernel.test.ts'],

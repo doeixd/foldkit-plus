@@ -10,7 +10,8 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Sets, Transition } from '@doeixd/metakit'
+import * as Fn from '@doeixd/metakit/fn'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 import { declaredCheck, domainCheck } from '../src/abstract/domain.js'
@@ -276,11 +277,11 @@ describe('a value is covered as it is held and as it is read', () => {
     }
   })
 
-  it('requires the declared key after reading, even when the held value is unchanged', () => {
+  it('takes such a key of a dictionary, and no Schema that declares one', () => {
     const Required = Schema.Struct({ [lone]: Schema.String })
     const value = { [lone]: 'x' }
-    expect(Result.isSuccess(declaredCheck(Required)(value))).toBe(true)
-    expect(covers(Required)(value)).toBe(false)
+    expect(() => declaredCheck(Required)(value)).toThrow(/declares the field "\\ud800"/)
+    expect(() => covers(Required)(value)).toThrow(/declares the field "\\ud800"/)
     expect(covers(Schema.Record(Schema.String, Schema.String))(value)).toBe(true)
   })
 
@@ -340,17 +341,23 @@ describe('a literal a step stores without reading it', () => {
     apply: ({ state }) => [Transition.set(state.x, Expr.lit(lone))],
   })
 
-  it('is a value of the Schema, so the state after refutes nothing', async () => {
+  // A term's text has no lone surrogate, so no term gives the member that is one.
+  it('is the text a term reads, which the Schema does not take: refused, and not proved', async () => {
     const start = { x: 'a' } as const
-    const result = Transition.step(step, start, {})
-    if (Result.isFailure(result)) throw result.failure
-    const after = result.success.state
-    expect(after).toEqual({ x: lone })
     expect(covers(State)(start)).toBe(true)
-    expect(covers(State)(after)).toBe(false)
-    expect(outside(State)(after)).toBe(false)
-    expect(Abstract.checkTransition(State, step)._tag).toBe('True')
-    expect((await Effect.runPromise(Prove.transition(State, step)))._tag).toBe('True')
+    expect(Result.isFailure(Transition.step(step, start, {}))).toBe(true)
+    expect(Abstract.checkTransition(State, step)._tag).not.toBe('True')
+    expect((await Effect.runPromise(Prove.transition(State, step)))._tag).not.toBe('True')
+  })
+
+  it('is one term with the text it reads as, to the solver too', async () => {
+    const made = Fn.make({ b: Schema.Boolean }, ({ b }) =>
+      Expr.when(b, { then: Expr.lit(lone), else: Expr.lit(replacement) }),
+    )
+    const same = made.ensures(({ result }) => Eq.is(result, Expr.lit(lone)))
+    const other = made.ensures(({ result }) => Expr.not(Eq.is(result, Expr.lit(lone))))
+    expect((await Effect.runPromise(Prove.fn(same)))._tag).toBe('True')
+    expect((await Effect.runPromise(Prove.fn(other)))._tag).toBe('False')
   })
 })
 

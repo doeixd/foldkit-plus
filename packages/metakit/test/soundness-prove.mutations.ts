@@ -30,8 +30,8 @@ export default [
   mutation(
     'H2: Abstract recordFits skips state.fits on variant fields',
     'abstract/stepCheck.ts',
-    '        verdict = kleeneAnd(verdict, state.fits(field, present))',
-    '        void present',
+    'verdict = kleeneAnd(verdict, fit)',
+    'void fit',
   ),
   mutation(
     'H2: Z3 fitsScalarType skips integer check on Schema.Int variant field',

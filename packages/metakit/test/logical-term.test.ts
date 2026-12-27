@@ -11,7 +11,6 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { choices } from '../src/conformanceSamples.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
-import { keptLogically } from '../src/logicalSchema.js'
 import { givesLogical } from '../src/logicalTerm.js'
 import * as Node from '../src/node.js'
 import { coreOps } from '../src/ops/table.js'
@@ -51,7 +50,7 @@ const reads = [
 ]
 
 const saysLogical = (node: Node.Node) =>
-  givesLogical(node, ({ ast }) => Option.exists(ast, keptLogically))
+  givesLogical(node, ({ ast, forms }) => Option.isSome(ast) && forms.terminal === 'declared')
 
 /** Whether `node` gives a value here, and whether the conversion gives it back. */
 const answers = (node: Node.Node): 'refused' | 'kept' | 'changed' =>
@@ -63,6 +62,9 @@ const answers = (node: Node.Node): 'refused' | 'kept' | 'changed' =>
     },
   )
 
+/** The place of a `value.as` is a literal that composition writes, never a read. */
+const readable = (op: Node.Op, at: number): boolean => op.id !== 'value.as' || at === 0
+
 /** Terms of `op`: of samples alone, with each operand of some samples in turn a read, and of reads alone. */
 const termsOf = (op: Node.Op): ReadonlyArray<Node.Node> => {
   const samples = choices(op).map(chosen => chosen.map(({ value }) => Node.Lit({ value })))
@@ -72,10 +74,14 @@ const termsOf = (op: Node.Op): ReadonlyArray<Node.Node> => {
     ...samples.slice(0, 200).map(call),
     ...some.flatMap(args =>
       args.flatMap((_, at) =>
-        reads.map(read => call(args.map((arg, index) => (index === at ? read : arg)))),
+        !readable(op, at)
+          ? []
+          : reads.map(read => call(args.map((arg, index) => (index === at ? read : arg)))),
       ),
     ),
-    ...(samples[0]?.length === 2 ? reads.flatMap(a => reads.map(b => call([a, b]))) : []),
+    ...(samples[0]?.length === 2 && readable(op, 1)
+      ? reads.flatMap(a => reads.map(b => call([a, b])))
+      : []),
   ]
 }
 
@@ -135,16 +141,16 @@ describe('a term said to give a value of the logical domain', () => {
     ).toMatchInlineSnapshot(`
       {
         "a branch of plain values": "kept, said kept",
-        "a branch to an Option in an Option": "changed, not said",
+        "a branch to an Option in an Option": "kept, said kept",
         "a field of a row, found": "kept, said kept",
         "a literal list": "kept, said kept",
-        "a literal that is an Option": "changed, not said",
-        "a record of a list of Options": "changed, not said",
-        "a record that stores an Option": "changed, not said",
+        "a literal that is an Option": "kept, said kept",
+        "a record of a list of Options": "kept, said kept",
+        "a record that stores an Option": "kept, said kept",
         "a record that stores none": "kept, said kept",
-        "a row that holds an Option, found": "changed, not said",
+        "a row that holds an Option, found": "kept, said kept",
         "plain rows, kept": "kept, said kept",
-        "rows that hold an Option, kept": "changed, not said",
+        "rows that hold an Option, kept": "kept, said kept",
       }
     `)
   })

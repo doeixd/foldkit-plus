@@ -5,23 +5,24 @@ const cases = [
   'packages/metakit/test/check-builtins.test.ts',
 ]
 const forms = '../src/stateCopyForms.ts'
+const classes = '../src/stateCopyClass.ts'
 
 export default [
   {
     name: "copy a subclass's instance as an instance of the class its place declares",
     edits: [
       {
-        file: forms,
+        file: classes,
         find: '    else if (inheritsFrom(proto, each.proto)) ancestor = each\n',
         replace: '    else if (inheritsFrom(proto, each.proto)) form = each\n',
       },
       {
-        file: forms,
+        file: classes,
         find: '  if (form.proto !== proto) {\n',
         replace: '  if (form.proto !== proto && !inheritsFrom(proto, form.proto)) {\n',
       },
       {
-        file: forms,
+        file: classes,
         find: '    protoOf(rebuilt) !== proto ||\n',
         replace: '    protoOf(rebuilt) !== form.proto ||\n',
       },
@@ -32,7 +33,7 @@ export default [
     name: 'copy a class instance holding a key its fields do not declare',
     edits: [
       {
-        file: forms,
+        file: classes,
         find: '    if (guide.length === 0) return unrebuilt(proto)\n',
         replace: '',
       },

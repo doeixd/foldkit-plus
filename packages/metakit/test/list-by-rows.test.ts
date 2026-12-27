@@ -207,7 +207,7 @@ it('the row given back is converted as the list`s own read converts it', () => {
   const env = { xs: [{ v: Option.some(high) }] }
   const declared = Arr.at(Path.forSchema(Optional).xs, 0)
   const free = Arr.at(Path.of<typeof Optional.Type>().xs, 0)
-  expect.soft(answers(declared, env)).toEqual(agreed({ v: Option.some(formed) }))
+  expect.soft(answers(declared, env)).toEqual(agreed({ v: formed }))
   expect(answers(free, env)).toEqual(agreed({ v: formed }))
 })
 

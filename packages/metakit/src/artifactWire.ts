@@ -1,8 +1,8 @@
 /** Limits, literal copying and arity checks shared by artifact encode, decode and bundles. */
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import { caseProblem, coreArity } from './build.js'
 import * as Node from './node.js'
-import { readFieldHold } from './fieldHold.js'
+import { isFieldList, listedCount } from './recordFields.js'
 import {
   ArtifactDecodeError,
   ArtifactLimitError,
@@ -11,6 +11,7 @@ import {
   type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
+import { guideProblem } from './artifactGuide.js'
 import { isPlainObject } from './platform.js'
 import { MOST_NESTED } from './termLimits.js'
 import { describeRefusal, takeWire, type Taken, type WireRefusal } from './wireTake.js'
@@ -104,11 +105,7 @@ export const copyLiteral = (
       return value
     }
     if (Array.isArray(value)) {
-      const desc = readFieldHold(value)?.descriptor
-      const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
-      if (desc === undefined) return items
-      const padded = items.length === 2 ? [...items, false] : items
-      return [...padded, yield* copyLiteral(desc, depth + 1, budget)]
+      return yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
     }
     if (typeof value === 'object' && isPlainObject(value)) {
       // A key that is a symbol is the related rows' (`Relation.withRows`).
@@ -161,8 +158,7 @@ const recordForm = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean => {
   return (
     fields !== undefined &&
     Node.$is('Lit')(fields) &&
-    Array.isArray(fields.value) &&
-    fields.value.length === args.length - coreArity[op.id]
+    Option.contains(listedCount(fields.value), args.length - coreArity[op.id])
   )
 }
 
@@ -185,3 +181,55 @@ export const checkArity = (
     }),
   )
 }
+
+/**
+ * What is wrong with the fields a `rec.make` or an `arr.append` of a record lists. Each is its name,
+ * and one given no value its name in a list of its own, as the constructors write it. An older version wrote more of a field, as how its value
+ * is stored, which a record no longer says: read as this version's, it would give another value.
+ */
+const fieldListProblem = (
+  op: Node.AnyOp,
+  args: ReadonlyArray<Node.Node>,
+): { readonly at: number; readonly detail: string } | undefined => {
+  if (Node.isForeign(op) || (op.id !== 'rec.make' && op.id !== 'arr.append')) return undefined
+  const at = coreArity[op.id] - 1
+  const listed = args[at]
+  // An append of a whole value lists no fields.
+  if (args.length === at + 1 || listed === undefined) return undefined
+  const isList = Node.$is('Lit')(listed) && isFieldList(listed.value)
+  return isList
+    ? undefined
+    : {
+        at,
+        detail: `${op.id} lists a field that is not its name, as this version writes it: write the artifact again`,
+      }
+}
+
+/** Why the second operand of a `value.as` is no guide an artifact may carry. */
+const placeProblem = (place: Node.Node | undefined): string | undefined =>
+  place !== undefined && Node.$is('Lit')(place)
+    ? guideProblem(place.value)
+    : 'it is a term, not the guide of a place'
+
+/**
+ * A call as it may come from outside: its arity, and what an operator reads of
+ * a literal beside its values. Every decoder that builds a call asks here.
+ */
+export const checkCall = (
+  op: Node.AnyOp,
+  args: ReadonlyArray<Node.Node>,
+): Effect.Effect<void, ArtifactDecodeError> =>
+  Effect.flatMap(checkArity(op, args), () => {
+    const place = !Node.isForeign(op) && op.id === 'value.as' ? placeProblem(args[1]) : undefined
+    const wrong =
+      place === undefined ? fieldListProblem(op, args) : { at: 1, detail: `value.as: ${place}` }
+    return wrong === undefined
+      ? Effect.void
+      : Effect.fail(
+          new ArtifactDecodeError({
+            phase: 'schema',
+            path: `Call.args[${wrong.at}]`,
+            detail: wrong.detail,
+          }),
+        )
+  })

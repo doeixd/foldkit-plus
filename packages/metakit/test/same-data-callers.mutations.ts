@@ -26,12 +26,6 @@ export default [
     'JSON.stringify(describeHoldPlan(candidate, refs)) !== JSON.stringify(firstDesc)',
   ),
   each(
-    'the hold of a field is compared as text',
-    'writeHoldsJoin',
-    'sameData(describeHoldPlan(compiled.plan), hold.descriptor)',
-    'JSON.stringify(describeHoldPlan(compiled.plan)) === JSON.stringify(hold.descriptor)',
-  ),
-  each(
     'a check that cannot be compared is the same',
     'checksHeld',
     "SameValues.$is('Same')(",

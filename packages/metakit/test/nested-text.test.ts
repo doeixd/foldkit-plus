@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Path, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
@@ -135,7 +135,8 @@ const original = { ...fields, rows: Keyed.make(Rows, rows) }
 const held = { ...fields, rows: Lowered.keyed('id', rows) }
 
 it('reads a declared array, a nested real Option and whole keyed rows', () => {
-  const expected = { wrapped: Option.some(replacement) }
+  // A term holds no Option, at any depth.
+  const expected = { wrapped: replacement }
   expect.soft(Expr.evaluate(paths.texts, original)).toStrictEqual([replacement, pair])
   expect.soft(Expr.evaluate(paths.nested, original)).toStrictEqual(expected)
   const list = Expr.evaluate(paths.rows, original)
@@ -171,32 +172,61 @@ it('a typed self-copy keeps the Option and keyed storage forms', () => {
   expect(Lowered.rows('stored', compiled.state.rows)).toStrictEqual(expectedRows)
 })
 
-it.each(['reference', 'compiled'])(
-  'normalizes only the descriptors already read by the %s expression',
-  mode => {
-    let keys = 0
-    let reads = 0
+const Lines = Schema.Struct({
+  value: Schema.Array(Schema.Struct({ before: Schema.Int, text: Schema.String })),
+})
+type Lines = typeof Lines.Type
+const lines = Path.forSchema(Lines).value
+/** The same list by a path made with no Schema, so the page reads its rows by no guide. */
+const untyped = Expr.lift(Path.from(Lines), Path.of<Lines>().value)
+
+describe.each([
+  ['reference', Expr.evaluate],
+  [
+    'compiled',
+    <E, A>(term: Expr.Expr<E, A>, env: Compile.Held<E>): unknown => {
+      const answer = Compile.expr(term)(env)
+      return answer.ok ? answer.value : answer
+    },
+  ],
+])('the %s expression', (_, answer) => {
+  /** A record whose `text` is another one when it is asked again, and how often it was asked. */
+  const asked = () => {
+    const times = { keys: 0, reads: 0 }
     const record = new Proxy(
       { before: 1, text: high },
       {
         ownKeys: target => {
-          keys++
+          times.keys++
           return Reflect.ownKeys(target)
         },
         getOwnPropertyDescriptor(target, name) {
           const descriptor = Reflect.getOwnPropertyDescriptor(target, name)
           if (name !== 'text' || descriptor === undefined) return descriptor
-          return { ...descriptor, value: ++reads === 1 ? high : 'changed' }
+          return { ...descriptor, value: ++times.reads === 1 ? high : 'changed' }
         },
       },
     )
-    const input = { value: record }
-    const expected = { before: 1, text: replacement }
-    if (mode === 'reference') expect(Expr.evaluate(value, input)).toStrictEqual(expected)
-    else expect(read(input)).toStrictEqual({ ok: true, value: expected })
-    expect({ keys, reads }).toEqual({ keys: 1, reads: 1 })
-  },
-)
+    return { record, times }
+  }
+  const line = { before: 1, text: replacement }
+
+  it('normalizes only the descriptors already read of a record', () => {
+    const { record, times } = asked()
+    expect(answer(value, { value: record })).toStrictEqual(line)
+    expect(times).toEqual({ keys: 1, reads: 1 })
+  })
+
+  it.each([
+    ['', lines],
+    [' read with no Schema', untyped],
+  ])('and of the rows a filter kept of a list%s', (_, list) => {
+    const { record, times } = asked()
+    const kept = Arr.keep(list, each => Bool.not(Eq.is(each.text, 'other')))
+    expect(answer(kept, { value: [record] })).toStrictEqual([line])
+    expect(times).toEqual({ keys: 1, reads: 1 })
+  })
+})
 
 it('normalizes set members before deduplicating and sorting their keys', () => {
   const other = '\ue000'

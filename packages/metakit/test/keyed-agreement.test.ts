@@ -80,9 +80,9 @@ const agree = (
     const plain = evalNode(node, env({ input, lines: rows }))
     const keyed = evalNode(node, env({ input, lines: held }))
     expect(seen(keyed), `seed ${seed}`).toEqual(seen(plain))
-    if (plain === rows) expect(keyed, `seed ${seed}`).toBe(held)
-    else if (Array.isArray(plain))
-      expect(Keyed.isKeyed(keyed), `seed ${seed}`).toBe(indexable(plain))
+    // A term reads and answers the rows; only a write indexes them.
+    if (Array.isArray(plain) && plain !== rows)
+      expect(Keyed.isKeyed(keyed), `seed ${seed}`).toBe(false)
   }
 }
 
@@ -129,100 +129,75 @@ const WriteInput = Schema.Struct({
   at: Schema.Number,
   row: Line,
 })
-/** The value node of a transition's one write. */
-const written = (transition: {
-  readonly writes: ReadonlyArray<{ readonly value: { readonly node: Node.Node } }>
-}) => transition.writes[0]!.value.node
-
 const writes = {
-  patch: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [
-        Transition.patch(state.lines, input.id, row => ({ qty: Num.add(row.qty, input.qty) })),
-      ],
-    }),
-  ),
-  'patch of a key': written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [Transition.patch(state.lines, 'a', () => ({ id: input.id }))],
-    }),
-  ),
-  patchWhere: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [
-        Transition.patchWhere(
-          state.lines,
-          row => Ord.gt(row.qty, input.qty),
-          row => ({ on: Bool.not(row.on) }),
-        ),
-      ],
-    }),
-  ),
-  'patchWhere of a key': written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [
-        Transition.patchWhere(
-          state.lines,
-          row => row.on,
-          () => ({ id: input.id }),
-        ),
-      ],
-    }),
-  ),
-  remove: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
-    }),
-  ),
-  removeWhere: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state }) => [Transition.removeWhere(state.lines, row => row.on)],
-    }),
-  ),
-  insert: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [
-        Transition.insert(state.lines, { id: input.id, qty: input.qty, on: true }),
-      ],
-    }),
-  ),
-  append: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [
-        Transition.append(state.lines, { id: input.id, qty: input.qty, on: false }),
-      ],
-    }),
-  ),
-  move: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [Transition.move(state.lines, input.id, input.at)],
-    }),
-  ),
-  setAt: written(
-    Transition.make({
-      state: State,
-      input: WriteInput,
-      apply: ({ state, input }) => [Transition.setAt(state.lines, input.at, input.row)],
-    }),
-  ),
+  patch: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [
+      Transition.patch(state.lines, input.id, row => ({ qty: Num.add(row.qty, input.qty) })),
+    ],
+  }),
+  'patch of a key': Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [Transition.patch(state.lines, 'a', () => ({ id: input.id }))],
+  }),
+  patchWhere: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [
+      Transition.patchWhere(
+        state.lines,
+        row => Ord.gt(row.qty, input.qty),
+        row => ({ on: Bool.not(row.on) }),
+      ),
+    ],
+  }),
+  'patchWhere of a key': Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [
+      Transition.patchWhere(
+        state.lines,
+        row => row.on,
+        () => ({ id: input.id }),
+      ),
+    ],
+  }),
+  remove: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [Transition.remove(state.lines, input.id)],
+  }),
+  removeWhere: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state }) => [Transition.removeWhere(state.lines, row => row.on)],
+  }),
+  insert: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [
+      Transition.insert(state.lines, { id: input.id, qty: input.qty, on: true }),
+    ],
+  }),
+  append: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [
+      Transition.append(state.lines, { id: input.id, qty: input.qty, on: false }),
+    ],
+  }),
+  move: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [Transition.move(state.lines, input.id, input.at)],
+  }),
+  setAt: Transition.make({
+    state: State,
+    input: WriteInput,
+    apply: ({ state, input }) => [Transition.setAt(state.lines, input.at, input.row)],
+  }),
 }
 
 describe('a keyed list agrees with the array of its rows', () => {
@@ -232,21 +207,36 @@ describe('a keyed list agrees with the array of its rows', () => {
     agree(expr.node, ({ input, lines }) => ({ input, lines }), seeds),
   )
 
-  it.each(Object.entries(writes))('the write %s', (_, node) =>
+  it.each(Object.entries(writes))('the write %s', (_, transition) => {
+    const { node } = transition.writes[0]!.value
+    const given = (input: typeof Input.Type) => ({
+      ...input,
+      id: input.id ?? 'z',
+      row: { id: input.id ?? 'b', qty: input.qty, on: true },
+    })
     agree(
       node,
-      ({ input, lines }) => ({
-        state: { lines },
-        input: {
-          ...input,
-          id: input.id ?? 'z',
-          row: { id: input.id ?? 'b', qty: input.qty, on: true },
-        },
-        supplied: {},
-      }),
+      ({ input, lines }) => ({ state: { lines }, input: given(input), supplied: {} }),
       seeds,
-    ),
-  )
+    )
+    // The step holds what the rows give, by their keys: the same list where nothing changed.
+    let ran = 0
+    for (const seed of seeds) {
+      const { rows, input } = draws(seed)
+      if (!Schema.is(WriteInput)(given(input))) continue
+      ran++
+      const lines = Keyed.make(Lines, rows)
+      const plain = evalNode(node, { state: { lines: rows }, input: given(input), supplied: {} })
+      const stepped = Transition.step(transition, { lines }, given(input))
+      const stands = Array.isArray(plain) && indexable(plain)
+      expect(Result.isSuccess(stepped), `seed ${seed}`).toBe(stands)
+      if (!Result.isSuccess(stepped)) continue
+      const after = stepped.success.state.lines
+      expect(Keyed.isKeyed(after) && Keyed.toArray(after), `seed ${seed}`).toEqual(plain)
+      if (plain === rows) expect(after, `seed ${seed}`).toBe(lines)
+    }
+    expect(ran).toBeGreaterThan(40)
+  })
 
   it('non-boolean cannotRefuse conjunct in bool.and refuses ill-typed identically on array and scalar Keyed', () => {
     const binder = Node.binder()

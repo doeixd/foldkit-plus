@@ -7,19 +7,12 @@ const test = 'packages/metakit/test/sql-where-review.test.ts'
 
 export default [
   {
-    // Either guard alone keeps the walk linear: a remembered answer, or one question for each operand.
-    name: 'an integer term asks an operand twice and remembers no answer, so a nested sum doubles per level',
+    name: 'an integer operand remembers no answer, so a nested sum is walked again at every level',
     edits: [
       {
         file: '../src/ops/integerTerm.ts',
-        find: '  const known = integerTerms.get(node)',
+        find: '  const known = alwaysInteger.get(node)',
         replace: '  const known = undefined as boolean | undefined',
-      },
-      {
-        file: '../src/ops/integerTerm.ts',
-        find: '(integerOps.has(op.id) && termsAndLiterals(args)),',
-        replace:
-          '(integerOps.has(op.id) && args.some(isIntegerTerm) && args.every(arg => isIntegerTerm(arg) || isIntegerLiteral(arg))),',
       },
     ],
     tests: [test],

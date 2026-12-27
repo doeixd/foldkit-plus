@@ -90,7 +90,7 @@ const unsafeOperands = [
   mutation(
     [...gateTests, nullStrict],
     'partial evaluation takes every read as a safe number',
-    '../src/ops/residualize.ts',
+    '../src/ops/nodeView.ts',
     'safe: isSafeRead,',
     'safe: () => true,',
   ),

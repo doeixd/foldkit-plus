@@ -29,7 +29,7 @@ export default [
   ),
   change(
     'substitution ignores the function body suffix',
-    'Path: path => placed(path, read, at),',
+    'Path: path => placed(path, read, at, computed),',
     'Path: path => path,',
     '../src/replaceReads.ts',
   ),

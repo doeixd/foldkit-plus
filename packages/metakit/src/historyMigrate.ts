@@ -28,10 +28,9 @@ import {
   type SentCommand,
   type StateOf,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted } from './historyWire.js'
 import type { CarriedPlaces } from './migrationCarried.js'
 import { foreignOf, prepareRun, suppliedOf } from './migrationRun.js'
-import { storeTerm } from './migrationStore.js'
+import { evalTerm, storeTerm, type TermGave } from './migrationStore.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import { readForeignOption } from './optionReads.js'
 import * as Node from './node.js'
@@ -388,10 +387,10 @@ const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
         )
       }
       const term =
-        (value: unknown, carried: Option.Option<CarriedPlaces>): Part =>
+        (value: TermGave, carried: Option.Option<CarriedPlaces>): Part =>
         plan =>
           storeTerm(value, carried, plan, env, foreign)
-      const rawInput = evalNode(up.input.node, env, foreign)
+      const rawInput = evalTerm(up.input.node, up.toInputHoldPlan, env, foreign)
       if (Node.isRefusal(rawInput)) {
         return Result.fail(
           new UpcastRefused({
@@ -405,7 +404,7 @@ const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       }
       let sentSupplied = recorded(suppliedCopy)
       if (Option.isSome(up.supplied)) {
-        const evalSup = evalNode(up.supplied.value.node, env, foreign)
+        const evalSup = evalTerm(up.supplied.value.node, up.toSuppliedHoldPlan, env, foreign)
         if (Node.isRefusal(evalSup)) {
           return Result.fail(
             new UpcastRefused({

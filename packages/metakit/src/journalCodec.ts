@@ -1,13 +1,12 @@
 /**
- * A journal's log as text (`metakit-journal@3`). A segment is written as it is
+ * A journal's log as text (`metakit-journal@4`). A segment is written as it is
  * held, so writing one or reading one back takes no machine.
  */
 import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { recordedEntryCodec } from './historySchema.js'
-import { spellsAbsence } from './historyEscape.js'
+import { notSaidIn } from './historyEscape.js'
 import { takeText } from './historyTake.js'
-import { absenceNotIn, HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
-import type { LogData } from './journalData.js'
+import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
 import { heldLog, isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
 import { ownStream } from './journalTake.js'
@@ -22,10 +21,10 @@ import {
 import { isPlainRecord, ObservedWrite } from './transitionObserveSchema.js'
 
 /** Wire format identifier for MetaKit journals, as one is written now. */
-export const JOURNAL_FORMAT = 'metakit-journal@3' as const
+export const JOURNAL_FORMAT = 'metakit-journal@4' as const
 
-/** Each format a journal is read in. `@3` spells a value as `metakit-history@2` does, and reads `@2` as it was read. */
-const readFormats = [JOURNAL_FORMAT, 'metakit-journal@2'] as const
+/** Each format a journal is read in. `@4` spells a value as `metakit-history@3` does and `@3` as `metakit-history@2`, and each reads an older one as that does. */
+const readFormats = [JOURNAL_FORMAT, 'metakit-journal@3', 'metakit-journal@2'] as const
 
 const strict = { onExcessProperty: 'error' } as const
 
@@ -183,9 +182,8 @@ export const restore = (
     const envelope = yield* Schema.decodeUnknownEffect(envelopeCodec)(parsed, strict).pipe(
       Effect.mapError(() => refuse('schema', 'journal does not match schema')),
     )
-    if (envelope.format === 'metakit-journal@2' && envelope.segments.some(spellsAbsence)) {
-      return yield* refuse('envelope', absenceNotIn(envelope.format))
-    }
+    const unsaid = notSaidIn(envelope.format, envelope.segments)
+    if (Option.isSome(unsaid)) return yield* refuse('envelope', unsaid.value)
     const named: StreamId = yield* Effect.fromResult(
       asked(() => stream(envelope.stream), 'invalid stream'),
     )

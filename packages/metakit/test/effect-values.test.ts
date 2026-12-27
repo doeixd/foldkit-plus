@@ -292,6 +292,7 @@ const asks =
 
 /** Where the question stands elsewhere, each with why. */
 const elsewhere: Readonly<Record<string, string>> = {
+  'decodedBy.ts': 'asks for the exit of the one transformation it runs, never a value it was given',
   'keyTypes.ts': "a type: `Brand` is a key of Effect's branded types, and no value is asked",
   'stateCopyDecimal.ts': 'the prototype a declaration teaches is asked for its id, never a value',
   'typeAdmits.ts':

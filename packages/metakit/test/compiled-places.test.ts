@@ -33,10 +33,12 @@ it.each([
   const plainValue = root['p_a']!
   const nested = plainValue.value
   const option = root['o_a']!
-  expect(Expr.evaluate(plainValue, input)).toStrictEqual(payload)
+  // A record reads as the fields its Schema declares.
+  const read = declarations.includes(tagged) ? payload : { value: 7 }
+  expect(Expr.evaluate(plainValue, input)).toStrictEqual(read)
   expect(Expr.evaluate(nested, input)).toBe(7)
   expect(Expr.evaluate(option, input)).toBe(5)
-  expect(Compile.expr(plainValue)(encoded)).toStrictEqual({ ok: true, value: payload })
+  expect(Compile.expr(plainValue)(encoded)).toStrictEqual({ ok: true, value: read })
   expect(Compile.expr(nested)(encoded)).toStrictEqual({ ok: true, value: 7 })
   expect(Compile.expr(option)(encoded)).toStrictEqual({ ok: true, value: 5 })
 
@@ -89,11 +91,9 @@ it.each([
   expect(Schema.is(schema)({ entry: value })).toBe(true)
   const reason = /union mixing Option with a struct tagged Some or None/
   expect(() => Path.forSchema(schema).entry).toThrow(reason)
-  const path = Path.compose(
-    Path.forSchema(schema),
-    Path.field<typeof schema.Type, 'entry'>('entry'),
-  )
-  expect(() => Compile.expr(path)).toThrow(reason)
+  expect(() =>
+    Path.compose(Path.forSchema(schema), Path.field<typeof schema.Type, 'entry'>('entry')),
+  ).toThrow(reason)
 })
 
 it('preserves plain alternatives that rule out a page Option', () => {

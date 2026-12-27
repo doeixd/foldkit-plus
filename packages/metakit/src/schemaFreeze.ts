@@ -23,6 +23,7 @@ import { Option, Pipeable, SchemaAST } from 'effect'
 // By its own entry: named through the index, a page that holds this would carry every transformation Effect has.
 import { Middleware, Transformation } from 'effect/SchemaTransformation'
 import { claimsEffectAst, isEffectAst } from './effectValue.js'
+import { readableNames } from './fieldNames.js'
 import {
   freeze,
   hasOwn,
@@ -180,12 +181,14 @@ const walkAll = (value: unknown, as: number): void => {
  * `schema`, its AST graph frozen, and the type side a check reads
  * (`SchemaAST.toType`, which Effect derives once per node); given back so a
  * definition freezes where it reads. Throws, naming where, for one that
- * holds a part of another copy of Effect, or whose `ast` is no AST.
+ * holds a part of another copy of Effect, whose `ast` is no AST, or that
+ * declares a field by a name no read gives back (`readableNames`).
  */
 export const frozen = <S extends { readonly ast: SchemaAST.AST }>(schema: S): S => {
   const { ast } = schema
   if (!claimsEffectAst(ast)) throw refused('ast', PART)
   walkAll(ast, PART)
+  readableNames(SchemaAST.toType(ast), true)
   return schema
 }
 

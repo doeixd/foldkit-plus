@@ -253,10 +253,7 @@ it('does not recognise an insert that appends a field twice, for the last copy i
     args: [
       list!,
       Node.Lit({
-        value: [
-          ['id', false],
-          ['id', false],
-        ],
+        value: ['id', 'id'],
       }),
       id!,
       title!,
@@ -277,10 +274,7 @@ it('does not recognise an append of a field twice', () => {
       args: [
         list!,
         Node.Lit({
-          value: [
-            ['id', false],
-            ['id', false],
-          ],
+          value: ['id', 'id'],
         }),
         id!,
         id!,

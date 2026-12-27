@@ -38,63 +38,15 @@ export default [
     `  return 0`,
   ),
 
-  // H2: Rec.* preserves Schema.optional(Schema.Option(T)) via absenceOf(type).isOption
-  mutation(
-    'H2: fieldSpec ignores optional(Option) by using optionInner instead of absence.isOption',
-    'ops/recSchema.ts',
-    `  const option = absenceOf(type).isOption`,
-    `  const option = Option.isSome(Path.optionInner(type))`,
-  ),
-
   // H3: Rec.* routes through HoldPlan (including multi-member unions)
-  mutation(
-    'H3: makeOp skips FieldHoldMeta execution',
-    'ops/rec.ts',
-    `      const meta = readFieldHold(original)
-      if (meta !== undefined) {
-        value = meta.hold(value)
-        if (Node.isRefusal(value)) return value
-        entries.push([name, value])
-      } else {`,
-    `      const meta = readFieldHold(original)
-      if (false && meta !== undefined) {
-        value = meta.hold(value)
-        if (Node.isRefusal(value)) return value
-        entries.push([name, value])
-      } else {`,
-  ),
   mutation(
     'H3: writeHoldsOf drops Set element recursion in HoldPlan.Set',
     'writeHoldsOf.ts',
-    `      listLikeMembers.push(
-        HoldPlan.Set({
-          hold: set.value.hold,
-          element: planAt(set.value.element, nextAncestors),
-        }),
-      )`,
-    `      listLikeMembers.push(
-        HoldPlan.Set({
-          hold: set.value.hold,
-          element: Option.none(),
-        }),
-      )`,
+    'element: planAt(set.value.element, nextAncestors),',
+    'element: Option.none(),',
   ),
 
   // H4: Arr.with, arr.append, patchFold, and Path.set route through HoldPlan
-  mutation(
-    "H4: arr.with skips its element's hold plan",
-    'ops/arrIndex.ts',
-    '    const plan = writePlanOf(element.value, [])',
-    '    const plan = Option.none()',
-  ),
-  mutation(
-    'H4: arr.append skips compileNodeElementHold',
-    'ops/arrOps.ts',
-    `  if (nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!)`,
-    `  if (false && nodes !== undefined && nodes.length > 0) {
-    const elementHold = compileNodeElementHold(nodes[0]!)`,
-  ),
   mutation(
     'H4: patchFold writeFields skips Schema-driven fieldPlan',
     'ops/folds.ts',
@@ -108,50 +60,16 @@ export default [
     `    const held = false`,
   ),
 
-  // H5: rec.make hold metadata in Node.key, Equal.equals, Artifact.fingerprint, and codec
-  mutation(
-    'H5: litKey ignores FieldHoldDescriptor on rec.make field spec',
-    'nodeKey.ts',
-    `    const desc = readFieldHold(value)?.descriptor
-    return desc === undefined ? body : \`\${body}#hold:\${litKey(desc)}\``,
-    `    return body`,
-  ),
-  mutation(
-    'H5: copyLiteral drops FieldHoldDescriptor on wire encode/fingerprint',
-    'artifactWire.ts',
-    `      const desc = readFieldHold(value)?.descriptor
-      const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
-      if (desc === undefined) return items`,
-    `      const desc = undefined
-      const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
-      if (desc === undefined) return items`,
-  ),
-  mutation(
-    'H5: artifactDecode skips restoring rec.make hold descriptors',
-    'artifactDecode.ts',
-    `            if (
-              !Node.isForeign(resolvedOp) &&
-              resolvedOp.id === 'rec.make' &&
-              rebuiltArgs.length > 0
-            ) {`,
-    `            if (
-              false &&
-              !Node.isForeign(resolvedOp) &&
-              resolvedOp.id === 'rec.make' &&
-              rebuiltArgs.length > 0
-            ) {`,
-  ),
-
   // H6: isWhole and elementAsts treat Unknown, Any, and ObjectKeyword as not whole
   mutation(
     'H6: elementAsts ignores isOpaqueMember in unions',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     `  if (members.some(isOpaqueMember)) return () => Option.none()`,
     `  if (false && members.some(isOpaqueMember)) return () => Option.none()`,
   ),
   mutation(
     'H6: isWhole ignores isOpaqueMember in struct unions',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     `  if (members.some(isOpaqueMember)) return false`,
     `  if (false && members.some(isOpaqueMember)) return false`,
   ),
@@ -203,22 +121,20 @@ export default [
   ),
 
   // H11: elementsOf unwraps Option.none() before null check
-  mutation(
-    'H11: elementsOf checks source === null before readable(source)',
-    'ops/rows.ts',
-    `  const unwrapped = readable(source)
+  {
+    ...mutation(
+      'H11: elementsOf checks source === null before openedInTerm(source)',
+      'ops/rows.ts',
+      `  const unwrapped = openedInTerm(source)
   if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: null })`,
-    `  if (source === null || source === undefined) return Elements.Value({ value: null })
-  const unwrapped = readable(source)`,
-  ),
+      `  if (source === null || source === undefined) return Elements.Value({ value: null })
+  const unwrapped = openedInTerm(source)`,
+    ),
+    survives:
+      'a source is read before it is folded, and that read has opened its Option already: with no opening here at all, 578 tests of folds stay green',
+  },
 
   // H12: arr.move selectorReader unwraps Option and screens non-number toIndex before null
-  mutation(
-    'H12: arr.move selectorReader skips readHeld',
-    'ops/arrOps.ts',
-    `selectorReader(selector, readHeld)`,
-    `selectorReader(selector)`,
-  ),
   mutation(
     'H12: arr.move skips screening non-number toIndex before null list',
     'ops/arrOps.ts',
@@ -227,6 +143,12 @@ export default [
         return Node.illTyped('arr.move', 'an integer index', toIndex)
       }`,
     `    if (typeof toIndex === 'number') {`,
+  ),
+  mutation(
+    'H12: arr.move selectorReader skips readHeld',
+    'ops/arrOps.ts',
+    'selectorReader(selector, readHeld)',
+    'selectorReader(selector)',
   ),
 
   // H13: applyForeign firstNonFinite traverses Set and HeldList

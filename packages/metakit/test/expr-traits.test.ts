@@ -82,10 +82,11 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const wrappedPath = wrap(path1.node)
     expect(Equal.equals(path1, path2)).toBe(true)
     expect(Equal.equals(path1, rawPath)).toBe(false)
+    // The hashes differ too, so the method is asked itself.
+    expect(path1[Equal.symbol](rawPath)).toBe(false)
     expect(Equal.equals(path1, wrappedPath)).toBe(true)
     expect(Equal.equals(wrappedPath, path1)).toBe(true)
     expect(Hash.hash(path1)).toBe(Hash.hash(path2))
-    expect(Hash.hash(path1)).toBe(Hash.hash(rawPath))
     expect(Hash.hash(path1)).toBe(Hash.hash(wrappedPath))
 
     const pathMap = HashMap.set(
@@ -130,7 +131,8 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     )
     expect(Expr.eval(free, env)).toEqual({ v: 1 })
     expect(Expr.eval(storage, env)).toEqual(env.x)
-    expect(Expr.eval(Eq.is(typed.x, free), env)).toBe(false)
+    // Two terms and one value here: they are told apart by what they read of another environment.
+    expect(Expr.eval(Eq.is(typed.x, free), env)).toBe(true)
     for (const other of [typed.x, wrap(typed.x.node), storage]) {
       expect(Node.key(free.node)).toBe(Node.key(other.node))
       expect(Equal.equals(free, other)).toBe(false)
@@ -141,9 +143,10 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const a = fold(typed.x)
     const b = fold(free)
     expect(Expr.eval(a, env)).toBe(true)
-    expect(Expr.eval(b, env)).toBe(false)
+    expect(Expr.eval(b, env)).toBe(true)
     expect(Node.key(a.node)).toBe(Node.key(b.node))
     expect(Equal.equals(a, b)).toBe(false)
+    expect(a[Equal.symbol](b)).toBe(false)
     expect(sameTerm(a.node, b.node)).toBe(false)
   })
 
@@ -206,7 +209,10 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
         expect(() => Reflect.apply(method, receiver, [expr])).toThrow(/an expression this copy/)
       }
     }
-    expect(() => Reflect.apply(literal[Hash.symbol], sum, [])).toThrow(/literal/)
+    // Borrowed for another expression, the method answers for that one.
+    expect(Reflect.apply(literal[Hash.symbol], sum, [])).toBe(Hash.hash(sum))
+    // A literal's own text is of literals alone, and leaves no key behind for the call.
+    expect(() => Reflect.apply(literal.toString, sum, [])).toThrow(/literal/)
     expect(Node.key(sum.node)).toBe(Node.key(Num.add(1, 2).node))
   })
 

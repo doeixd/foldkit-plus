@@ -16,7 +16,12 @@ import {
   UnstatedCheck,
   type IntegerTerm,
 } from './fnGuardPlan.js'
-import { argumentFor, substituteArgNodes, substituteEnsuresCall } from './fnSubstitute.js'
+import {
+  type Argument,
+  argumentFor,
+  substituteArgNodes,
+  substituteEnsuresCall,
+} from './fnSubstitute.js'
 import { replaceReads } from './replaceReads.js'
 import {
   GuardSubject,
@@ -132,7 +137,7 @@ export const buildCall = <P extends ParamSchemas, R>(
   integer: IntegerTerm,
 ): Node.Node => {
   const argValues = new Map<string, unknown>(Object.entries(args))
-  const argNodes = new Map<string, Node.Node>()
+  const argNodes = new Map<string, Argument>()
   const omittedParams = new Set<string>()
   const conditions: Array<GuardCondition> = []
   for (const parameter of paramPlans) {
@@ -148,7 +153,7 @@ export const buildCall = <P extends ParamSchemas, R>(
           }
           const decoded = decodeOmitted()
           if (Object.hasOwn(decoded, name)) {
-            argNodes.set(name, Node.Lit({ value: decoded[name] }))
+            argNodes.set(name, { known: decoded[name] })
             continue
           }
         }

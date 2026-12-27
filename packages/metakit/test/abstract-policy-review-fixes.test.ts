@@ -190,7 +190,7 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
     expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
   })
 
-  it('H4: does not prove True when rec.make omitNull writes into NullOr target', () => {
+  it('H4: a null in a rec.make of an optional key is stored as null at a NullOr target', () => {
     const Source = Schema.Struct({ x: Schema.optionalKey(Schema.Finite) })
     const Target = Schema.Struct({ x: Schema.NullOr(Schema.Finite) })
     const State = Schema.Struct({ box: Target })
@@ -201,11 +201,12 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
       // @ts-expect-error deliberate optionalKey -> NullOr record write
       apply: ({ state, input }) => [Transition.set(state.box, Rec.make(Source, { x: input.n }))],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, { n: null }))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Result.getOrThrow(Transition.step(t, { box: { x: 1 } }, { n: null })).state).toEqual({
+      box: { x: null },
+    })
   })
 
-  it('H4: does not prove True when rec.make Option field writes into plain Int target', () => {
+  it('H4: the value in a rec.make of an Option field is stored as it is at an Int target', () => {
     const Source = Schema.Struct({ x: Schema.Option(Schema.Int) })
     const Target = Schema.Struct({ x: Schema.Int })
     const State = Schema.Struct({ box: Target })
@@ -215,34 +216,51 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
       // @ts-expect-error deliberate Option -> Int record write
       apply: ({ state }) => [Transition.set(state.box, Rec.make(Source, { x: Expr.lit(1) }))],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { x: 0 } }, {}))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Result.getOrThrow(Transition.step(t, { box: { x: 0 } }, {})).state).toEqual({
+      box: { x: 1 },
+    })
   })
 
-  // A plain Option is held as its flag says, with no plan of its own beside it (`isPlainOptionPlan`).
-  it('H4: does not prove True when rec.make Option field with no hold writes into plain Finite target', () => {
+  it('H4: a null in a rec.make of an Option field is refused at a Finite target, and never proved', () => {
     const Source = Schema.Struct({ x: Schema.Option(Schema.NullOr(Schema.Finite)) })
     const State = Schema.Struct({ box: Schema.Struct({ x: Schema.Finite }) })
     const t = Transition.make({
       state: State,
       input: Schema.Struct({}),
       // @ts-expect-error deliberate Option -> Finite record write
-      apply: ({ state }) => [Transition.set(state.box, Rec.make(Source, { x: Expr.lit(1) }))],
+      apply: ({ state }) => [Transition.set(state.box, Rec.make(Source, { x: null }))],
     })
     expect(Result.isFailure(Transition.step(t, { box: { x: 0 } }, {}))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
   })
 
-  // Every field `Rec.make` flags so has a hold; an artifact may carry the flag alone, and a
-  // receiver that expects `Schema.Unknown` is given the term as it is.
-  it('H4: does not prove True when a decoded omitNull field with no hold writes into NullOr target', async () => {
+  it('H4: a value that may be null fits a field that holds nothing in some way, and no other', () => {
+    const Input = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
+    const Source = Schema.Struct({ x: Schema.NullOr(Schema.Int) })
+    const proved = <X extends Schema.Codec<unknown, unknown>>(x: X) => {
+      const State = Schema.Struct({ box: Schema.Struct({ x }) })
+      const t = Transition.make({
+        state: State,
+        input: Input,
+        // @ts-expect-error a record made by another Schema
+        apply: ({ state, input }) => [Transition.set(state.box, Rec.make(Source, { x: input.n }))],
+      })
+      return Verdict.isTrue(Abstract.checkTransition(State, t))
+    }
+    expect(proved(Schema.NullOr(Schema.Int))).toBe(true)
+    expect(proved(Schema.Option(Schema.Int))).toBe(true)
+    expect(proved(Schema.optionalKey(Schema.Int))).toBe(true)
+    expect(proved(Schema.Int)).toBe(false)
+  })
+
+  it('H4: a decoded rec.make is stored by the Schema of its target', async () => {
     const State = Schema.Struct({ box: Schema.Struct({ x: Schema.NullOr(Schema.Finite) }) })
     const Input = Schema.Struct({ n: Schema.NullOr(Schema.Finite) })
     const { input } = Path.forEnv({ input: Input })
     const flagged = Expr.fromNode<{ readonly input: typeof Input.Type }, unknown>(
       Node.Call({
         op: makeOp,
-        args: [Node.Lit({ value: [['x', false, true]] }), input.n.node],
+        args: [Node.Lit({ value: ['x'] }), input.n.node],
       }),
     )
     const wire = await Effect.runPromise(Artifact.encodeExpr(flagged))
@@ -258,11 +276,12 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
       // @ts-expect-error deliberate unknown -> struct write
       apply: ({ state }) => [Transition.set(state.box, decoded)],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, { n: null }))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Result.getOrThrow(Transition.step(t, { box: { x: 1 } }, { n: null })).state).toEqual({
+      box: { x: null },
+    })
   })
 
-  it('H4: does not prove True when rec.make FieldHoldKey (Sets.of) writes into plain Array target', () => {
+  it('H4: the list in a rec.make of a set field is stored as a list at an Array target', () => {
     const Source = Schema.Struct({ tags: Sets.of(Schema.String) })
     const Target = Schema.Struct({ tags: Schema.Array(Schema.String) })
     const State = Schema.Struct({ box: Target })
@@ -270,12 +289,12 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
       state: State,
       input: Schema.Struct({}),
       apply: ({ state }) => [
-        // @ts-expect-error deliberate Set -> Array record write
         Transition.set(state.box, Rec.make(Source, { tags: Expr.lit(['a']) })),
       ],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { tags: [] } }, {}))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Result.getOrThrow(Transition.step(t, { box: { tags: [] } }, {})).state).toEqual({
+      box: { tags: ['a'] },
+    })
   })
 })
 

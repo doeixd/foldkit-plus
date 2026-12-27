@@ -23,7 +23,7 @@ it.each(['keys', 'descriptor'])('a thrown %s read stays refused on the next path
       return Reflect.getOwnPropertyDescriptor(owner, key)
     },
   })
-  const read = () => readSegments({ n }, direct.segments, operation, direct.forms)
+  const read = () => readSegments({ n }, direct.segments, operation, direct)
   expect(read()).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'path' })
   expect(read()).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'path' })
   expect(attempts).toBe(1)

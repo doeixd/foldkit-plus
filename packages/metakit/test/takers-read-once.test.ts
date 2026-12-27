@@ -24,13 +24,8 @@ import { valueTakers } from './support/valueTakers.js'
 const READS_TWICE: Readonly<Record<string, string>> = {
   '/#Node.textIdentity':
     'gives back the value it was given where nothing in it changes, so its parts keep their identity; it is run on values a reader has copied',
-  '/#Path.set':
-    'keeps the rows it is given as they are, since a view tells rows apart by identity, and a program’s own state is what the program gives',
   '/journal#encodePending':
     'reads the command again to check that its text reads back as it, and refuses where the two differ',
-  '/lowered/observed#applyObserved':
-    'owed: puts a write in the state as it was given, after comparing it with what stands there. A write parsed from JSON holds still',
-  '/machine#applyObserved': 'owed, as the one of `./lowered/observed`',
   '/lowered#among': 'called by emitted code, on the copy its step made of what a caller gave',
   '/lowered#equals': 'as `among`',
   '/lowered#is': 'as `among`',

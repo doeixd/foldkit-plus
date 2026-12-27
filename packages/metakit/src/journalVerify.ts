@@ -25,6 +25,8 @@ import {
 import { skippedOf, type Difference, type PassedOver } from './historyVerdict.js'
 import { holdsPart } from './heldParts.js'
 import { holdsStandIn } from './redactedStandIn.js'
+import { storedByGuess } from './historySpelling.js'
+import { compareEmitted } from './historyWitness.js'
 import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
@@ -133,16 +135,24 @@ const verifyLog = <R = never>(
           tally.passedOver.push({ entry: at, because: 'rejected' })
           return Option.none()
         }
-        const taken = yield* Effect.option(
+        const place = { entry: at, arm: Option.some(raw.command.arm) }
+        const spelled = (detail: string) => stop({ _tag: 'SpelledOtherwise', ...place, detail })
+        const taken = yield* Effect.result(
           Effect.all([
             decodeRecordedEntry(own, segment.mode, raw, at),
             entryEncoders(own, segment.mode),
           ]),
         )
-        if (Option.isNone(taken) || taken.value[0].command._tag !== 'Sent') {
+        if (Result.isFailure(taken)) {
+          const { failure } = taken
+          if (failure._tag === 'HistoryDecodeError' && failure.phase === 'spelled-otherwise') {
+            return spelled(failure.detail)
+          }
+        }
+        if (Result.isFailure(taken) || taken.success[0].command._tag !== 'Sent') {
           return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-command', at: [] })
         }
-        const [decoded, { encodeEmittedList, encodeSent }] = taken.value
+        const [decoded, { encodeSent }] = taken.success
         // cast: narrowed above, through the tuple
         const command = decoded.command as SentCommand<AnyMachine>
         // Read before the runner has the command, which may be another afterwards.
@@ -195,7 +205,10 @@ const verifyLog = <R = never>(
         const anotherKind = () =>
           differ({ _tag: 'OutcomeKind', expected: outcome._tag, actual: answer._tag })
         if (answer._tag === 'Refused') {
-          if (outcome._tag !== 'Refused') return yield* anotherKind()
+          if (outcome._tag !== 'Refused') {
+            const guessed = storedByGuess(place, answer.why)
+            return Option.isSome(guessed) ? spelled(guessed.value) : yield* anotherKind()
+          }
           if (fidelity === 'full' && !equalWhyWire(outcome.why, answer.why)) {
             return yield* differ({ _tag: 'Refusal', expected: outcome.why, actual: answer.why })
           }
@@ -229,13 +242,22 @@ const verifyLog = <R = never>(
           return yield* differ(...places.map(place => ({ _tag: 'State' as const, place })))
         }
         if (fidelity === 'full') {
-          const stored = Match.valueTags(raw.outcome, {
-            Refused: () => [],
-            Admitted: ({ emitted }) => emitted,
-          })
-          const ran = yield* Effect.option(encodeEmittedList(Option.some(name), emitted.value, at))
-          const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
-          if (index !== -1) return yield* differ({ _tag: 'Emitted', index })
+          const judged = compareEmitted(
+            outcome.emitted,
+            answer.emitted,
+            () => (withheld = true),
+            place,
+          )
+          if (Option.isSome(judged)) {
+            const found = judged.value
+            switch (found._tag) {
+              case 'SpelledOtherwise':
+                return spelled(found.detail)
+              case 'Differs':
+              case 'Incomparable':
+                return yield* differ(...found.fields)
+            }
+          }
         }
         tally.admitted++
         if (withheld) tally.passedOver.push({ entry: at, because: 'withheld' })
@@ -419,15 +441,6 @@ const holdsSecret = (value: unknown): boolean => holdsPart(value, isEffectRedact
 /** Whether two texts, both as the log holds them, are one. */
 const sameText = (a: Hashable, b: Hashable): boolean =>
   Option.exists(recordedDifference(a, b), parted => parted.length === 0)
-
-/** The first place where two lists of records, both as the log holds them, are not one; or -1. */
-const firstParted = (stored: ReadonlyArray<Hashable>, ran: ReadonlyArray<Hashable>): number => {
-  const most = Math.max(stored.length, ran.length)
-  for (let at = 0; at < most; at++) {
-    if (at >= stored.length || at >= ran.length || !sameText(stored[at]!, ran[at]!)) return at
-  }
-  return -1
-}
 
 /** Verify the stream a `JournalStore` holds against `machine`, the one it runs under now. */
 export const verify = <R = never>(

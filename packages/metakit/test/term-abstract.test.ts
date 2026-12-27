@@ -1,4 +1,5 @@
 import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Sets, Verdict } from '@doeixd/metakit'
+import { describedPath } from '../src/build.js'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { BigDecimal, DateTime, Duration, HashSet, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import { invariantUnder } from '../src/abstract/invariant.js'
 import { countBounds, countOfWritten } from '../src/abstract/lists.js'
 import { AbstractState } from '../src/abstract/state.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 import { readsLogically } from '../src/logicalSchema.js'
 import { resolvePlace } from '../src/pathSchema.js'
 
@@ -18,7 +20,8 @@ const Env = Schema.Struct({
 })
 const typed = Path.from(Env)
 const free = Path.of<typeof Env.Type>()
-const env = { x: { v: Option.some(1) }, rows: [1], n: 3 }
+/** `x` holds a key its Schema does not declare, which only a read by the Schema leaves out. */
+const env = { x: { v: Option.some(1), more: 1 }, rows: [1], n: 3 }
 
 describe('abstract facts are about a read', () => {
   it('keeps the feasible inequality of two projections and their separate literal facts', () => {
@@ -30,27 +33,30 @@ describe('abstract facts are about a read', () => {
     expect(Verdict.isTrue(source.decide(same.node))).toBe(false)
 
     const readsOne = (path: typeof free.x) => Eq.is(Expr.fromNode(path.node), { v: 1 })
-    expect(Expr.eval(readsOne(free.x), env)).toBe(true)
-    expect(Expr.eval(readsOne(typed.x), env)).toBe(false)
-    const known = Abstract.facts(Env, { assume: [readsOne(free.x), Eq.is(typed.x, typed.x)] })
-    expect(Verdict.isTrue(known.decide(readsOne(free.x).node))).toBe(true)
-    expect(Verdict.isTrue(known.decide(readsOne(typed.x).node))).toBe(false)
+    expect(Expr.eval(readsOne(typed.x), env)).toBe(true)
+    expect(Expr.eval(readsOne(free.x), env)).toBe(false)
+    const known = Abstract.facts(Env, { assume: [readsOne(typed.x), Eq.is(free.x, free.x)] })
+    expect(Verdict.isTrue(known.decide(readsOne(typed.x).node))).toBe(true)
+    expect(Verdict.isTrue(known.decide(readsOne(free.x).node))).toBe(false)
     expect(Verdict.isTrue(known.decide(same.node))).toBe(false)
   })
 
-  it('keeps two declared reads of a nested Option apart, which open it once and at every level', () => {
+  it('never says that two reads by one Schema differ, whichever form each says of a nested Option', () => {
     const Nested = Schema.Struct({ v: Schema.Option(Schema.Option(Schema.Int)) })
     const read = (form: Node.HeldRead) =>
       Expr.fromNode<typeof Nested.Type, unknown>(
-        Node.Path({
+        describedPath({
           segments: ['v'],
           ast: Option.some(Nested.fields.v.ast),
           forms: { positions: [form, form], terminal: 'declared' },
         }),
       )
-    const same = Eq.is(read('exact'), read('storage'))
-    expect(Expr.eval(same, { v: Option.some(Option.some(1)) })).toBe(false)
-    expect(Verdict.isTrue(Abstract.facts(Nested).decide(same.node))).toBe(false)
+    // `Eq.is` refuses to be asked it, so the law is held of the node it would have made.
+    expect(() => Eq.is(read('option'), read('storage'))).toThrow(/a nested Option/)
+    const same = Node.Call({ op: Eq.isOp, args: [read('option').node, read('storage').node] })
+    const value = { v: Option.some(Option.some(1)) }
+    expect(Expr.eval(Expr.fromNode<typeof Nested.Type, boolean>(same), value)).toBe(true)
+    expect(Verdict.isFalse(Abstract.facts(Nested).decide(same))).toBe(false)
   })
 
   it('retains numeric field bounds and aliases of a supported scalar', () => {
@@ -68,13 +74,16 @@ describe('abstract facts are about a read', () => {
 
   it('does not give the field interval to a path skipping an enclosing Option', () => {
     const wrapped = Schema.Struct({ parent: Schema.Option(Env) })
-    const exact = Node.Path({
+    const exact = describedPath({
       segments: ['parent', 'n'],
       forms: { positions: ['exact', 'exact', 'exact'], terminal: 'declared' },
       ast: Option.some(Schema.Int.ast),
     })
     const score = Expr.fromNode<typeof wrapped.Type, number | null>(exact)
-    expect(Expr.eval(score, { parent: Option.some(env) })).toBeNull()
+    // It says that no Option is there, so evaluation refuses the one it meets.
+    expect(Expr.evalResult(score, { parent: Option.some(env) })).toMatchObject({
+      failure: { detail: UNDECLARED_OPTION },
+    })
     const source = Abstract.facts(wrapped, { assume: [Eq.is(Path.from(wrapped).parent.n, 3)] })
     expect(source.constant?.(score.node)).toEqual(Option.none())
     expect(Verdict.isTrue(source.decide(Ord.gte(score, 1).node))).toBe(false)

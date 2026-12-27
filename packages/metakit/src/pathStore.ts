@@ -42,6 +42,13 @@ const isIndex = (segment: string): boolean => {
 }
 
 export { HeldListId, readable }
+/**
+ * `readable` as an operator or a reader of a term asks it: of a value the read before it should
+ * have given as its Schema says, and does not yet below the top. What a write, a check or a
+ * comparison of stored values asks is `readable`. Each use is counted
+ * (`test/opened-in-terms.test.ts`), and the last goes with step 3 F.
+ */
+export { readable as openedInTerm }
 
 /**
  * A list held as something other than an array, which evaluation reads in

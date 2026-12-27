@@ -18,9 +18,11 @@ import {
   type NoInferEach,
   type ValueOfInput,
 } from './ops/core.js'
+import { refuseCallsApart } from './ops/passedOn.js'
+import { storedBeside } from './ops/writtenBeside.js'
 import { addOp } from './ops/num.js'
 import * as Path from './path.js'
-import type { Expr as ExprType, StatePath } from './path.js'
+import type { Expr as ExprType, Held, StatePath, StoredAt } from './path.js'
 import { ofSchemas, writeTargetsProblem } from './transitionAssemble.js'
 import { ownSchema } from './schemaOwn.js'
 export { writeTargetsProblem }
@@ -63,13 +65,15 @@ export const label = <E extends ExprType<never, boolean | null>>(expr: E, text: 
  * The target decides the type: a value wider than the field is refused. Where the field is
  * a tagged union, a literal of any member is accepted, picked by its `_tag`.
  */
-export const set = <State, Input, V, Supplied = NoSupplied>(
-  target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>>,
+export const set = <State, Input, V, Supplied = NoSupplied, S = unknown>(
+  target: StatePath<TransitionEnv<State, Input, Supplied>, V> & StoredAt<S>,
+  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>> | NoInfer<Held<S>>,
 ): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'set'),
-  value: wrap<TransitionEnv<State, Input, Supplied>, V>(toNode(value)),
+  value: wrap<TransitionEnv<State, Input, Supplied>, V>(
+    storedBeside(target.node.ast, value, 'Transition.set'),
+  ),
 })
 
 /**
@@ -98,14 +102,19 @@ export interface BinaryOver<V> {
  * Declare that `target` in `state` is combined with `value` through a declared
  * binary operation `op`: `target := op(target, value)`.
  */
-export const combine = <State, Input, V, Supplied = NoSupplied>(
-  target: StatePath<TransitionEnv<State, Input, Supplied>, V>,
+export const combine = <State, Input, V, Supplied = NoSupplied, S = unknown>(
+  target: StatePath<TransitionEnv<State, Input, Supplied>, V> & StoredAt<S>,
   op: BinaryOver<NonNullable<NoInfer<V>>>,
-  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>>,
+  value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInferEach<V>> | NoInfer<Held<S>>,
 ): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'combine'),
-  value: wrap(Node.Call({ op: op.descriptor, args: [target.node, toNode(value)] })),
+  value: wrap(
+    Node.Call({
+      op: op.descriptor,
+      args: [target.node, storedBeside(target.node.ast, value, 'Transition.combine')],
+    }),
+  ),
 })
 
 /**
@@ -172,6 +181,7 @@ const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
     throw new Error(
       `[metakit] Transition.make: ${what} reads "${Path.format(outside.value.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
     )
+  refuseCallsApart(node)
   return node
 }
 

@@ -8,9 +8,9 @@
 import { Data, Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { pathNode } from './term.js'
-import { anchorOf } from './pathRoot.js'
-import { resultOf } from './logicalSchema.js'
+import { joinAt } from './pathJoin.js'
 import { prefixAt } from './nodePaths.js'
+import { armsBeside } from './ops/writtenBeside.js'
 import * as Bool from './ops/bool.js'
 import * as Eq from './ops/eq.js'
 import {
@@ -81,18 +81,29 @@ export const implies = <E1, E2, C extends boolean | null, T extends boolean | nu
   wrap(Node.Call({ op: Bool.orOp, args: [Bool.not(condition).node, toNode(then)] }))
 
 /** Two-way conditional expression; a null condition gives null. */
-export const when = <EC, ET, EE, C extends boolean | null, const T, const E>(
+export const when = <
+  EC,
+  ET,
+  EE,
+  C extends boolean | null,
+  const T,
+  const E,
+  ST = unknown,
+  SE = unknown,
+>(
   cond: ExprInput<EC, C>,
-  branches: { readonly then: ExprInput<ET, T>; readonly else: ExprInput<EE, E> },
-): ExprType<EC & ET & EE, T | E | NullIn<C>> =>
-  wrapOver(
-    Node.If({
-      cond: toNode(cond),
-      then: toNode(branches.then),
-      otherwise: toNode(branches.else),
-    }),
-    [cond, branches.then, branches.else],
-  )
+  branches: {
+    readonly then: Path.Operand<ET, T, ST>
+    readonly else: Path.Operand<EE, E, SE>
+  },
+): ExprType<EC & ET & EE, T | E | NullIn<C>> & Path.StoredEither<ST, T, SE, E | NullIn<C>> => {
+  const [then, otherwise] = armsBeside([branches.then, branches.else], 'Expr.when')
+  return wrapOver(Node.If({ cond: toNode(cond), then: then!, otherwise: otherwise! }), [
+    cond,
+    branches.then,
+    branches.else,
+  ])
+}
 
 /**
  * What `andThen` and `orElse` count a null left operand as: `Null` keeps it null (the result is
@@ -177,7 +188,7 @@ export const opaque = <Env, A>(
     readonly reads?: ReadonlyArray<PathType<Env, unknown>>
   },
   run: (env: Env) => A,
-): ExprType<Env, A> =>
+): ExprType<Env, Path.Read<A>> =>
   wrap(
     Node.Opaque({
       name: options.name ?? (run.name || 'opaque'),
@@ -193,11 +204,13 @@ export const opaque = <Env, A>(
 /** True where an expression sits inside the literal `T`, at any depth. */
 type HoldsExpr<T> = T extends { readonly [Path.ExprTypeId]: unknown }
   ? true
-  : T extends object
-    ? true extends { [K in keyof T]-?: HoldsExpr<T[K]> }[keyof T]
-      ? true
+  : T extends ReadonlyArray<infer E>
+    ? HoldsExpr<E>
+    : T extends object
+      ? true extends { [K in keyof T]-?: HoldsExpr<T[K]> }[keyof T]
+        ? true
+        : false
       : false
-    : false
 
 /**
  * Refuses a literal that holds an expression: a literal is a value, so `{ a: row.n }` has none.
@@ -228,7 +241,7 @@ export const lift = <Outer, Inner, A>(
 ): ExprType<Outer, A> => {
   const child = nodeOf(expr)
   const node = pathNode(path)
-  return wrap(prefixAt(child, { node, ast: path.ast, anchor: anchorOf(path, node), resultOf }))
+  return wrap(prefixAt(child, { node, ast: path.ast, ...joinAt(path) }))
 }
 
 /**

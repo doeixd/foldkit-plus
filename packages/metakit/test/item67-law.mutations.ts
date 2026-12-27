@@ -21,16 +21,15 @@ export default [
     tests,
   },
   {
-    name: "residualize replaces Arr.with's list operand with a literal, dropping the Schema it writes through",
+    name: "residualize puts a list's refusal in place of its read, for an operator that reads one row",
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: 'isKeptGiven ? [args[0]!, ...visited.slice(1)] : visited',
-        replace: 'visited',
+        find: 'isKeptGiven && index === 0',
+        replace: 'false',
       },
     ],
-    // conformance.test.ts's `arr.with` case kills it too (a null written at a text element).
-    tests: [...tests, 'packages/metakit/test/item67-read.test.ts'],
+    tests: ['packages/metakit/test/list-by-rows.test.ts'],
   },
   {
     name: 'a kept pipeline starts its fold without the outer environment',
@@ -214,9 +213,9 @@ export default [
     edits: [
       {
         file: '../src/exprRules.ts',
-        find: "...Node.placedForms(place, { positions: [formOf(ast)], terminal: 'declared' }),",
+        find: '...Node.placedForms(place, readForms([], Option.some(ast)).forms),',
         replace:
-          "...Node.placedForms([...place.slice(0, -1), formOf(ast)], { positions: [formOf(ast)], terminal: 'declared' }),",
+          '...Node.placedForms([...place.slice(0, -1), formOf(ast)], readForms([], Option.some(ast)).forms),',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -226,7 +225,7 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'prefixAt(child, { node, ast: path.ast, anchor: anchorOf(path, node), resultOf })',
+        find: 'prefixAt(child, { node, ast: path.ast, ...joinAt(path) })',
         replace: "Node.prefix(child, path.segments, Node.formsAlong(node).map(() => 'storage'))",
       },
     ],

@@ -7,7 +7,7 @@ import { made, madeAs } from './made.js'
 import type { Fold } from './nodeTree.js'
 import { relationSlot, slotName } from './relationSlots.js'
 export { symbolOf, isRelationSlot } from './relationSlots.js'
-import { descriptorOf, facts, freeze, ownKeys, ownSymbols } from './platform.js'
+import { descriptorOf, facts, freeze, hasOwn, ownKeys, ownSymbols, some } from './platform.js'
 
 const owners = /* @__PURE__ */ facts<Fold, string>() // state: who built a fold with a reading of its own; each entry dies with its fold
 
@@ -69,7 +69,7 @@ export const relationRef = (
   const slot = relationSlot(name)
   return made(
     'relation',
-    freeze({ name, slot, ...(cardinality === undefined ? {} : { cardinality }) }),
+    freeze(cardinality === undefined ? { name, slot } : { name, slot, cardinality }),
   )
 }
 
@@ -84,26 +84,26 @@ export const withRelated = <Row extends object>(
 /** The segment that stands for `relation`'s rows in a footprint, and in text. No row holds them under it. */
 export const relatedSegment = (relation: string): string => `<${relation}`
 
-type Held = Readonly<Record<PropertyKey, unknown>>
-
 /** What `row` holds under `relation`'s slot, not yet checked: none where it holds nothing there. */
-export const readRelated = (row: Held, relation: RelationRef): Option.Option<unknown> =>
-  Object.hasOwn(row, relation.slot) ? Option.fromUndefinedOr(row[relation.slot]) : Option.none()
+export const readRelated = (row: object, relation: RelationRef): Option.Option<unknown> =>
+  hasOwn(row, relation.slot)
+    ? Option.fromUndefinedOr((row as Readonly<Record<symbol, unknown>>)[relation.slot])
+    : Option.none()
 
 /**
  * Why a row that holds nothing under `relation`'s slot is not one nobody gave
  * rows: it holds some under the relation's name, or under another relation of
  * that name (the same definition run twice, as a reloaded module does).
  */
-export const misplacedRows = (row: Held, relation: RelationRef): Option.Option<string> => {
+export const misplacedRows = (row: object, relation: RelationRef): Option.Option<string> => {
   const { name } = relation
   const attach = `give the rows with Relation.withRows and the relation the term was built from`
-  if (Object.hasOwn(row, relatedSegment(name))) {
+  if (hasOwn(row, relatedSegment(name))) {
     return Option.some(
       `the row holds a key "${relatedSegment(name)}", which is no place for the rows of "${name}"; ${attach}`,
     )
   }
-  return ownSymbols(row).some(key => slotName(key) === name)
+  return some(ownSymbols(row), key => slotName(key) === name)
     ? Option.some(`the row holds the rows of another relation named "${name}"; ${attach}`)
     : Option.none()
 }

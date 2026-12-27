@@ -34,18 +34,8 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `          for (let k = 0; k < specArg.value.length; k++) {
-            const fieldName = specArg.value[k]![0]
-            const valNode = node.args[k + 1]!
-            const sub = checkWrite([...target, fieldName], valNode)
-            if (Result.isFailure(sub)) return sub
-          }`,
-        replace: `          for (let k = 0; k < specArg.value.length; k += 2) {
-            const fieldName = specArg.value[k]![0]
-            const valNode = node.args[k + 1]!
-            const sub = checkWrite([...target, fieldName], valNode)
-            if (Result.isFailure(sub)) return sub
-          }`,
+        find: 'of fields.value) {',
+        replace: 'of fields.value.filter((_, k) => k % 2 === 0)) {',
       },
     ],
     tests,

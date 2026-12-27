@@ -22,7 +22,6 @@ import {
   known,
   list,
   maybeText,
-  oneOf,
   option,
   optional,
   pair,
@@ -35,6 +34,7 @@ import {
   wrong,
 } from './nodeParts.js'
 import { freeze, hasOwn } from './platform.js'
+import { wellFormed } from './portable.js'
 import type { RelationRef } from './foldMade.js'
 
 /** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
@@ -260,6 +260,8 @@ export interface RowsReader<T> {
  */
 export interface Fold {
   readonly id: RowsFold
+  /** When a fold of rows that refuse nothing gives null: for a list that is null or related rows not held, whatever the rows, or as the operation it combines by does. */
+  readonly givesNull: 'ifRows' | 'always' | 'asOperation'
   readonly evaluate: (
     rows: Rows,
     source: unknown,
@@ -272,7 +274,7 @@ export interface Fold {
     rows: Rows,
     partialEnv: unknown,
     reader: RowsReader<T>,
-    lookup: (path: PathNode) => Option.Option<unknown>,
+    lookup: (source: Node) => Option.Option<unknown>,
     foreign?: Authentic<ForeignImplementations>,
     frame?: CallFrame,
   ) => T
@@ -352,10 +354,12 @@ export const scalar = (value: Scalar): Lit => {
     throw new Error(
       `[metakit] a literal here must be a number, boolean, string or null; got ${typeof value}`,
     )
-  return finished(constructors.Lit({ value }))
+  return finished(
+    constructors.Lit({ value: typeof value === 'string' ? wellFormed(value) : value }),
+  )
 }
 
-type PathParts = Omit<Parts<'Path'>, 'forms'> & { readonly forms?: ReadPlan | undefined }
+export type PathParts = Omit<Parts<'Path'>, 'forms'> & { readonly forms?: ReadPlan | undefined }
 const pathParts: Takes<Omit<PathParts, 'forms'>> = {
   segments,
   ast: /* @__PURE__ */ option(ast),

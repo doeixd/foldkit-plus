@@ -9,7 +9,9 @@ import { Option, Result } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { formatValue } from './ops/format.js'
 import { format, readAt } from './pathStore.js'
-import { asJson, hasOwn, indexWhere, sliced, some } from './platform.js'
+import { openedFor } from './openedFor.js'
+import { indexWhere } from './listItems.js'
+import { asJson, hasOwn, sliced, some } from './platform.js'
 import type { TagWrite, VariantWrite } from './transitionShape.js'
 
 /** The tag the union at `at` holds in `before`; none where the union holds no value, which `missingParentProblem` refuses. */
@@ -41,7 +43,7 @@ export const variantProblem = (
     const held = heldTag(before, tagWrite.value)
     if (Option.isSome(held) && !matchesTag(held.value, value)) {
       return Option.some(
-        `changes the variant of "${format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(value)}: write the whole value`,
+        `changes the variant of "${format(tagWrite.value.at)}" from ${formatValue(held.value)} to ${formatValue(openedFor(value))}: write the whole value`,
       )
     }
   }

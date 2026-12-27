@@ -417,8 +417,11 @@ const holds: ReadonlyArray<readonly [string, WriteHolds]> = Object.entries(place
       Option.match(compiled, {
         onNone: () => [],
         onSome: ({ plan }) => [
-          [`${name}, ${how}`, makeWriteHolds(plan)] as const,
-          [`${name}, ${how}, hydrated`, makeWriteHolds(hydrated(plan))] as const,
+          [`${name}, ${how}`, makeWriteHolds(plan, Option.some(schema.ast))] as const,
+          [
+            `${name}, ${how}, hydrated`,
+            makeWriteHolds(hydrated(plan), Option.some(schema.ast)),
+          ] as const,
         ],
       }),
     ),
@@ -476,7 +479,7 @@ describe('two writes said to store a value the same way', () => {
       const elements = plan.elements.map((each, at) =>
         at === lacking ? Option.map(each, hydrated) : each,
       )
-      return makeWriteHolds(HoldPlan.Array({ ...plan, elements }))
+      return makeWriteHolds(HoldPlan.Array({ ...plan, elements }), Option.none())
     }
     expect([
       sameWriteHoldsOpt(lacks(0), lacks(1)),

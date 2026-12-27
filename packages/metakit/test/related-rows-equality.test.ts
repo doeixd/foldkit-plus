@@ -97,7 +97,13 @@ const apart: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
   ['a zero of the other sign', [order(0, 1), order(-0, 2)]],
   ['of two relations', [order(1, 10), Relation.withRows(bare, Notes, lines(10))]],
   ['inside a list', [[order(1, 10)], [order(1, 20)]]],
-  ['inside an Option', [Option.some(order(1, 10)), Option.some(order(1, 20))]],
+  [
+    'inside a plain some',
+    [
+      { _tag: 'Some', value: order(1, 10) },
+      { _tag: 'Some', value: order(1, 20) },
+    ],
+  ],
   ['inside a record', [{ of: order(1, 10) }, { of: order(1, 20) }]],
   ['inside a set', [new Set([order(1, 10), order(1, 20)])]],
   ['a value with no order in the rows', [withPattern(), withPattern()]],
@@ -200,12 +206,18 @@ describe('a Match reads a tag: only text is one', () => {
   it.each([
     ['a lone surrogate, which is the text of the case', '\uD800', 'the case'],
     ['other text', 'a', 'the fallback'],
-    ['a record holding a set with members apart', { set: lossy }, 'the fallback'],
-    ['a list holding one', [lossy], 'the fallback'],
     ['a list of the text of the case', ['\uD800'], 'the fallback'],
   ])('%s', (_, of, answer) => {
     expect(Expr.evalResult(chosen, env(of))).toEqual(Result.succeed(answer))
     expect(page(env(of))).toEqual({ ok: true, value: answer })
+  })
+
+  it.each([
+    ['a record holding a set with members apart', { set: lossy }],
+    ['a list holding one', [lossy]],
+  ])('%s is refused where it is read, by both', (_, of) => {
+    expect(Result.merge(Expr.evalResult(chosen, env(of)))).toMatchObject({ detail: MEMBERS_APART })
+    expect(page(env(of))).toMatchObject({ ok: false, refusal: { detail: MEMBERS_APART } })
   })
 
   it('of a literal, which no read has made well formed', () => {

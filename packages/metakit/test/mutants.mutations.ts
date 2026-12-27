@@ -204,17 +204,6 @@ export default [
     tests: ['packages/metakit/test/mutants.test.ts'],
   },
   {
-    name: 'prove: a field built as an Option is not refused by name',
-    edits: [
-      {
-        file: '../src/prove/transition.ts',
-        find: 'if (spec?.option === true && !absenceOf(info.ast).isOption) {',
-        replace: 'if (false) {',
-      },
-    ],
-    tests: ['packages/metakit/test/mutants.test.ts'],
-  },
-  {
     name: 'prove: a literal that is no scalar reads as null',
     edits: [
       {

@@ -12,16 +12,16 @@ import { askParts } from '../optionReads.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 import {
-  applyCallOp,
   runOpaque,
-  keepsGivenOperand,
-  matchArm,
   normalizeRead,
   readsRows,
+  isRefusedRead,
+  takesReading,
   type ForeignImplementations,
 } from './eval.js'
+import { matchArm } from './matchArm.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
-import { unheld } from '../nodeText.js'
+import { unheld } from '../unheld.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -48,14 +48,23 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
-import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.js'
+import {
+  answeredBeside,
+  applyKnown,
+  heldArgument,
+  noteRows,
+  lookupSource,
+  lookupPartial,
+  lookupRead,
+  refusedForRow,
+} from './partial.js'
+import { asksHeld } from './foreignArgument.js'
 import { readingOf, readingOfOpaque, readingOfPath, readingOfRows } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { argsWait, holdsRow } from './waits.js'
 import {
   Leftover,
   isLeftover,
-  kindOfJudged,
   openCall,
   openChoice,
   opaqueIn,
@@ -68,7 +77,7 @@ import {
 } from './leftover.js'
 
 /**
- * `node` kept whole in what is left, as the laws see a residual node (`residualize.nodeView`):
+ * `node` kept whole in what is left, as the laws see a residual node (`nodeView`):
  * a foreign call is taken as one that may refuse.
  */
 const leftoverOfNode = (node: Node.Node, foreign: Authentic<ForeignImplementations>): Leftover => {
@@ -213,12 +222,28 @@ const settleWithTracker = (
       },
       Call: ({ op, args }) => {
         const ofArgs = argsWait(op, waits)
-        const parts = args.map(arg => visit(arg, env, activeFacts, inBranch, ofArgs))
+        const parts = args.map((arg, index) => {
+          const isInstance = asksHeld(op, index)
+          const part = visit(arg, env, activeFacts, inBranch, ofArgs || isInstance)
+          return isInstance && Node.isForeign(op) && isLeftover(part)
+            ? Option.getOrElse(heldArgument(op, index, arg, env, foreign, walk), () => part)
+            : part
+        })
         const list = readsRows(op, args)
-        const isKeptGiven =
-          (list !== undefined && refusedForRow(env, list, parts[0], walk)) ||
-          keepsGivenOperand(view, op, args, parts)
-        const judged = isKeptGiven ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)] : parts
+        const isKeptGiven = list !== undefined && refusedForRow(env, list, parts[0], walk)
+        const isOpen = parts.some(isLeftover)
+        const judged =
+          isKeptGiven || isOpen
+            ? parts.map((part, index) =>
+                (isKeptGiven && index === 0) ||
+                (isOpen && isRefusedRead(part) && takesReading(op, index))
+                  ? leftoverOfNode(args[index]!, foreign)
+                  : part,
+              )
+            : parts
+        const beside =
+          waits || isKeptGiven ? Option.none() : answeredBeside(op, args, parts, env, foreign, walk)
+        if (Option.isSome(beside)) return beside.value
         if (nullBesideUnrefused(view, op, judged)) return null
         const known = !judged.some(isLeftover)
         const builtNode = (): Node.Call | undefined =>
@@ -246,7 +271,7 @@ const settleWithTracker = (
             onSome: settleRewrite,
           })
         }
-        if (known) return applyCallOp(op, judged, args, walk)
+        if (known) return applyKnown(op, judged, args, env, walk)
         return Option.match(rewrite(view, op, judged), {
           onNone: openOrFacts,
           onSome: settleRewrite,
@@ -350,6 +375,7 @@ const settleWithTracker = (
         )
       },
       Rows: rows => {
+        noteRows(rows, env, foreign, walk)
         return rows.fold.judge(
           rows,
           env,
@@ -401,7 +427,7 @@ const settleWithTracker = (
               )
             },
           },
-          path => lookupHeld(env, path, walk),
+          lookupSource(env, foreign, walk),
           foreign,
           frameOf(foreign, walk),
         )

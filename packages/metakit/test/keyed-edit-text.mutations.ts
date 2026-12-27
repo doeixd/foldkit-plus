@@ -29,8 +29,8 @@ export default [
   edit(
     'the page projects the no-op arm of an insert',
     'compileNode',
-    "lower(scope, then, edit ? 'edit' : undefined)",
-    'lower(scope, then)',
+    "lower(scope, then, edit ? 'edit' : undefined, into)",
+    'lower(scope, then, undefined, into)',
   ),
   edit(
     'a list appended elsewhere is also an in-place edit',

@@ -23,7 +23,7 @@ import {
   textOf,
 } from './platform.js'
 import type { Copy, Copying, Guide } from './copyWalk.js'
-import { isObject, ours, positionOf, priorAt } from './stateCopyMarks.js'
+import { isObject, mark, ours, positionOf, priorAt } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
 /** The first own property of a value that holds none, as a refusal; undefined where it holds none but those `allowed`. */
@@ -185,7 +185,7 @@ const stays = (value: object, state: Copying): boolean => state.apart !== true &
 /** `out`, made this step and changeable through its own methods, so never `made`. */
 const fresh = <A extends object>(out: A, state: Copying): A => {
   if (state.apart === true) return out
-  ours.add(out)
+  mark(out, false)
   state.fresh.add(out)
   return out
 }

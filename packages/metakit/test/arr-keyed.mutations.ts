@@ -17,7 +17,7 @@ export default [
   ),
   edit(
     'keyed: accepts a key that is no scalar',
-    'if (\n    structured === undefined &&\n    !Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))\n  ) {',
+    "if (structured === undefined && !(place.kind === 'declared' && scalarKey(place.read.ast))) {",
     'if (false) {',
   ),
   edit(

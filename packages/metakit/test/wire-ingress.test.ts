@@ -359,6 +359,8 @@ const INSIDE: Readonly<Record<string, string>> = {
   'historyEntryDecode.ts': 'what historyCodec.ts and journalCodec.ts have parsed',
   'historyTake.ts': "the way in of a history's and a journal's text, by takeWire",
   'historySchema.ts': 'names a decoder in its documentation alone',
+  'historyMember.ts':
+    'what historyCodec.ts and journalCodec.ts have taken, read as each member of a union',
   'historyHidden.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historySnapshot.ts': 'a state this copy recorded',
   'historyValueCodec.ts': 'what historyCodec.ts and historyRunner.ts have taken',
@@ -367,21 +369,19 @@ const INSIDE: Readonly<Record<string, string>> = {
   'keptDistinct.ts': 'keys it wrote itself',
   'keyedTerms.ts': 'keys it wrote itself',
   'machineStart.ts': 'a copy the machine made of a state',
-  'operationDefine.ts': "an operation's own arguments and answer",
+  'operationKind.ts': "an operation's own arguments and answer",
   'ops/arrKeyed.ts': "builds a fold's reader of rows",
   'path.ts': 'names a decoder in its documentation alone',
   'prove/fn.ts': 'witness values the prover built',
   'prove/witness.ts': 'witness values the prover built',
   'schemaRebuild.ts': 'builds the reader of a payload already decoded',
-  'stateCopyDecimal.ts': "builds a state copy's reader of a decimal",
-  'stateCopyForms.ts': "builds a state copy's reader of a form",
   'syntax.ts': 'what it has just encoded',
   'toolingCliFs.ts':
     'files, with their own bounds on bytes and depth; decodeManifest reads what it parses',
   'transitionObservePrepare.ts': 'names a parser in its documentation alone',
   'wholeCheck.ts': 'builds a check of a whole value; a copy is what it is given',
   'wireTake.ts': 'the way in',
-  'writeHoldsOf.ts': 'a value a step is about to write',
+  'storesExactly.ts': 'a value a step is about to write, for the prover and the checker',
   'hostJs.ts': 'the JSON of what it has just encoded; its program is read by bundleCheck.ts',
 }
 

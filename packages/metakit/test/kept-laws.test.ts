@@ -108,6 +108,16 @@ const numeric = (
     return value === null || typeof value === 'number' || Node.isRefusal(value)
   }) && envs.some(env => typeof evaluates(expr, env) === 'number')
 
+/** The fingerprints of each law's drawn rows, and what each half of the operator law met. */
+const PINS = {
+  operator: 3524676530,
+  fold: 4033945454,
+  halves: [
+    { refused: 546, checked: 1246 },
+    { refused: 576, checked: 1219 },
+  ],
+}
+
 describe("item 1's law over operators drawn from W1's generator", () => {
   const generated = generate(1201, 160)
   const envs = generated.map(g => g.env)
@@ -129,12 +139,17 @@ describe("item 1's law over operators drawn from W1's generator", () => {
     expect(numerics.length).toBeGreaterThan(20)
   })
 
-  it('keeps each operator: kept equals evaluated, kept state equals a fresh one, and its change gives its output', () => {
+  // The operator and fold laws each run as two tests, so that one test's time stays inside its limit.
+  // Their cases are drawn first, from one stream a law, so a half holds the cases it did in one test.
+  const HALVES: ReadonlyArray<readonly [number, number]> = [
+    [0, 12],
+    [12, 24],
+  ]
+
+  const operatorCases = () => {
     const draw = prng(101)
     const fresh = rowOf(draw)
-    let refused = 0
-    let checked = 0
-    for (let n = 0; n < 24; n++) {
+    return Array.from({ length: 24 }, () => {
       const ops: ReadonlyArray<Kept.CollectionOp<Row, unknown>> = [
         Kept.filter(Row, () => predicates[draw(predicates.length)]!),
         Kept.map(Row, () => anything[draw(anything.length)]!),
@@ -145,36 +160,14 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         Kept.group(Row, () => predicates[draw(predicates.length)]!),
         Kept.distinct(Row, () => anything[draw(anything.length)]!),
       ]
-      let rows: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
-      let states = ops.map(op =>
-        Kept.initOperator(
-          RowList,
-          op,
-          rows.map(r => [r.id, r] as const),
-        ),
-      )
-      for (let step = 0; step < 25; step++) {
-        const next = traceCommit(rows, draw, fresh, step)
-        const before = rows.map(r => [r.id, r] as const)
-        const after = next.map(r => [r.id, r] as const)
-        const deltas = deltasBetween(before, after)
-        rows = next
-        states = states.map((state, i) => {
-          const held = holdsOperator(RowList, ops[i]!, state, deltas, after)
-          if (held.checkedDeltas) checked++
-          if (Kept.operatorEntries(held.state)._tag === 'Refused') refused++
-          return held.state
-        })
-      }
-    }
-    expect(refused).toBeGreaterThan(50)
-    expect(checked).toBeGreaterThan(1000)
-  }, 60_000)
+      return { ops, ...traces(draw, fresh) }
+    })
+  }
 
-  it('keeps each fold: kept equals evaluated and kept state equals a fresh one', () => {
+  const foldCases = () => {
     const draw = prng(102)
     const fresh = rowOf(draw)
-    for (let n = 0; n < 24; n++) {
+    return Array.from({ length: 24 }, () => {
       const value = () => numerics[draw(numerics.length)]!
       const test = () => predicates[draw(predicates.length)]!
       const folds: ReadonlyArray<Kept.FoldSpec<Row, unknown>> = [
@@ -185,30 +178,110 @@ describe("item 1's law over operators drawn from W1's generator", () => {
         Kept.every(Row, test),
         Kept.any(Row, test),
       ]
-      let rows: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
-      let states = folds.map(f =>
-        Kept.initFold(
-          f,
-          rows.map(r => [r.id, r] as const),
-        ),
-      )
-      for (let step = 0; step < 25; step++) {
-        const next = traceCommit(rows, draw, fresh, step)
-        const deltas = deltasBetween(
-          rows.map(r => [r.id, r] as const),
-          next.map(r => [r.id, r] as const),
-        )
-        rows = next
-        const after = rows.map(r => [r.id, r] as const)
-        states = states.map((state, i) => {
-          const stepped = Kept.stepFold(state, deltas)
-          expect(Kept.foldOutcome(stepped)).toEqual(Kept.evaluateFold(folds[i]!, rows))
-          expect(keptView(stepped)).toEqual(keptView(Kept.initFold(folds[i]!, after)))
-          return stepped
-        })
+      return { folds, ...traces(draw, fresh) }
+    })
+  }
+
+  /** 30 rows and the 25 commits made of them. */
+  const traces = (draw: (below: number) => number, fresh: (id: string) => Row) => {
+    const first: Array<Row> = Array.from({ length: 30 }, (_, i) => fresh(`r${i}`))
+    let rows = first
+    const commits = Array.from({ length: 25 }, (_, step) => {
+      rows = traceCommit(rows, draw, fresh, step)
+      return rows
+    })
+    return { first, commits }
+  }
+
+  /** A fingerprint of the rows of every commit of `cases`, in order. */
+  const fingerprint = (
+    cases: ReadonlyArray<{ readonly commits: ReadonlyArray<ReadonlyArray<Row>> }>,
+  ) => {
+    let print = 0x811c9dc5
+    for (const { commits } of cases)
+      for (const rows of commits) {
+        const text = JSON.stringify(rows)
+        for (let i = 0; i < text.length; i++)
+          print = Math.imul(print ^ text.charCodeAt(i), 0x01000193) >>> 0
       }
-    }
-  }, 60_000)
+    return print
+  }
+
+  it('runs each case of a law in one half, and draws the cases the pins were taken from', () => {
+    const run = HALVES.flatMap(([from, to]) =>
+      Array.from({ length: to - from }, (_, i) => from + i),
+    )
+    expect(run).toStrictEqual(Array.from({ length: 24 }, (_, n) => n))
+    expect([operatorCases(), foldCases()].map(cases => cases.length)).toStrictEqual([24, 24])
+    expect(fingerprint(operatorCases())).toBe(PINS.operator)
+    expect(fingerprint(foldCases())).toBe(PINS.fold)
+  })
+
+  it.each([0, 1])(
+    'keeps each operator: kept equals evaluated, kept state equals a fresh one, and its change gives its output (half %i)',
+    half => {
+      let refused = 0
+      let checked = 0
+      for (const { ops, first, commits } of operatorCases().slice(...HALVES[half]!)) {
+        let rows = first
+        let states = ops.map(op =>
+          Kept.initOperator(
+            RowList,
+            op,
+            rows.map(r => [r.id, r] as const),
+          ),
+        )
+        for (const next of commits) {
+          const before = rows.map(r => [r.id, r] as const)
+          const after = next.map(r => [r.id, r] as const)
+          const deltas = deltasBetween(before, after)
+          rows = next
+          states = states.map((state, i) => {
+            const held = holdsOperator(RowList, ops[i]!, state, deltas, after)
+            if (held.checkedDeltas) checked++
+            if (Kept.operatorEntries(held.state)._tag === 'Refused') refused++
+            return held.state
+          })
+        }
+      }
+      expect({ refused, checked }).toStrictEqual(PINS.halves[half])
+    },
+    60_000,
+  )
+
+  it.each([0, 1])(
+    'keeps each fold: kept equals evaluated and kept state equals a fresh one (half %i)',
+    half => {
+      let checked = 0
+      for (const { folds, first, commits } of foldCases().slice(...HALVES[half]!)) {
+        let rows = first
+        let states = folds.map(f =>
+          Kept.initFold(
+            f,
+            rows.map(r => [r.id, r] as const),
+          ),
+        )
+        for (const next of commits) {
+          const deltas = deltasBetween(
+            rows.map(r => [r.id, r] as const),
+            next.map(r => [r.id, r] as const),
+          )
+          rows = next
+          const after = rows.map(r => [r.id, r] as const)
+          states = states.map((state, i) => {
+            const stepped = Kept.stepFold(state, deltas)
+            expect(Kept.foldOutcome(stepped)).toEqual(Kept.evaluateFold(folds[i]!, rows))
+            expect(keptView(stepped)).toEqual(keptView(Kept.initFold(folds[i]!, after)))
+            checked++
+            return stepped
+          })
+        }
+      }
+      // 12 cases, 25 commits each, 6 folds.
+      expect(checked).toBe(1800)
+    },
+    60_000,
+  )
 
   it('keeps pipelines three operators deep (the law under composition)', () => {
     const draw = prng(103)

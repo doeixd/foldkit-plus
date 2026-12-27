@@ -4,6 +4,7 @@
  * the columns it sets and its guard.
  */
 import { type AskedOptions, checkReaderOptions, givenOption } from './optionReads.js'
+import { madeApart } from './ops/passedOn.js'
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { leftOut } from './absenceWrite.js'
@@ -12,7 +13,7 @@ import { holdPlanOf } from './writeHoldsOf.js'
 import { absenceOf, admission, nullWriteOf, readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
-import { joinedReadForms } from './pathSchema.js'
+import { joinedReadForms } from './pathReadOf.js'
 import { structsOf } from './abstract/readers.js'
 import { checkOf } from './checkOf.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
@@ -34,6 +35,7 @@ import { run as runFront, standard as defaultFront, type Front } from './passes/
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
 import { withValues } from './replaceReads.js'
+import { openedInTerm } from './pathStore.js'
 import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import {
   astsAt,
@@ -524,7 +526,7 @@ const columnOf = (
         ? Result.succeed(value)
         : Result.succeed(
             Node.Lit({
-              value: Path.readable(readSegments(held, rest)),
+              value: openedInTerm(readSegments(held, rest)),
             }),
           ),
     Call: call =>
@@ -1761,6 +1763,10 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
         ),
       )
     }
+    const loses = Option.flatMap(singleAstAt(state, write.target), place =>
+      madeApart(place, value, operator),
+    )
+    if (Option.isSome(loses)) return Result.fail(unsupportedError(loses.value, source))
     const columns = wholeColumns(state, write.target)
     if (
       Option.isNone(columns) &&

@@ -12,6 +12,36 @@ const mutation = (name: string, file: string, find: string, replace: string, on 
 
 export default [
   mutation(
+    'a path takes a Schema no maker made',
+    '../src/nodeTree.ts',
+    '  segments,\n  ast: /* @__PURE__ */ option(ast),',
+    '  segments,\n  ast: part => part,',
+  ),
+  mutation(
+    'a path takes any read plan',
+    '../src/nodeTree.ts',
+    "Option.getOrElse(takeRead(given, length + 1), () => wrong('forms', READ_PLAN, given))",
+    'given',
+  ),
+  mutation(
+    'a path asks for its read plan again',
+    '../src/nodeTree.ts',
+    'Option.getOrElse(takeRead(given, length + 1),',
+    'Option.getOrElse(takeRead(parts.forms, length + 1),',
+  ),
+  mutation(
+    'a path takes its label as given',
+    '../src/nodeTree.ts',
+    'root: /* @__PURE__ */ optional((part, at) => freeze(taken({ at: segments, ast }, part, at))),\n  label: maybeText,',
+    'root: /* @__PURE__ */ optional((part, at) => freeze(taken({ at: segments, ast }, part, at))),\n  label: part => part,',
+  ),
+  mutation(
+    'a path takes its root as given',
+    '../src/nodeTree.ts',
+    '  root: /* @__PURE__ */ optional((part, at) => freeze(taken({ at: segments, ast }, part, at))),',
+    '  root: part => part,',
+  ),
+  mutation(
     'a copied operator is taken for the one it copies',
     '../src/nodeOps.ts',
     "isAuthentic('op', op) ? undefined : unmadeOp(op)",
@@ -140,8 +170,9 @@ export default [
   mutation(
     'a call of an operator that takes its nodes asks nobody who made it',
     '../src/ops/eval.ts',
-    "if (!isAuthentic('op', op)) return Node.unmadeOp(op)\n  const list",
-    'const list',
+    `  if (!isAuthentic('op', op)) return Node.unmadeOp(op)
+`,
+    '',
   ),
   mutation(
     'a call of a core operator asks nobody who made it',
@@ -290,24 +321,6 @@ export default [
     '../src/nodeWalks.ts',
     'given(source), given(body)',
     'given(source), body',
-  ),
-  mutation(
-    'a literal keeps what a caller marked as a field with a hold',
-    '../src/literalValue.ts',
-    "isAuthentic('field', value)",
-    "Object.hasOwn(Object(value), Symbol.for('metakit/Rec.keyedHold'))",
-  ),
-  mutation(
-    'the hold of a field can change',
-    '../src/fieldHold.ts',
-    'holds.set(field, freeze(hold))',
-    'holds.set(field, hold)',
-  ),
-  mutation(
-    'a field with a hold can change',
-    '../src/fieldHold.ts',
-    "return made('field', field)",
-    "return made('field', field, {})",
   ),
   mutation(
     'a generic operation reads its spec again after it was checked',

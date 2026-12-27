@@ -271,6 +271,7 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
         }),
       ),
     ],
+    SpelledOtherwise: ({ detail }) => [`  Not compared: ${detail}.`],
     Unsupported: ({ refusal }) => [
       `  Unsupported: the runner cannot run it (${refusal.kind}: ${refusal.id}).`,
     ],

@@ -40,7 +40,7 @@ export default [
     name: 'K28: a field reads its parent as no Option above it',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathReadOf.ts',
         find: 'schemaOf(child, underOption || absence.isOption)',
         replace: 'schemaOf(child, underOption)',
       },
@@ -51,7 +51,7 @@ export default [
     name: 'K28: a field forgets the Options above its parent',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathReadOf.ts',
         find: 'schemaOf(child, underOption || absence.isOption)',
         replace: 'schemaOf(child, absence.isOption)',
       },

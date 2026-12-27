@@ -16,7 +16,8 @@ import { setElementOf } from './setElement.js'
 import { keyedListOf } from './pathSchema.js'
 import { isObject } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 
 /** Whether `ast` is directly a `Schema.Redacted` declaration. */
 export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))

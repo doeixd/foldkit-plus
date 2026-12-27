@@ -1,3 +1,4 @@
+import { enteringDeltas, unread } from './keptIngress.js'
 /**
  * Atomic incremental stepping for a persistent `JoinState` over a declared
  * `Relation`, handling cross-term commits (parent and pointing child changing
@@ -14,8 +15,14 @@ import {
   updatedDelta,
   type RowDelta,
 } from './keptDelta.js'
-import { initFoldOver, stepFold } from './keptFolds.js'
-import { buildJoinedOutput, readJoinKey, type JoinState } from './keptJoinState.js'
+import { initFoldOver, stepFoldIn } from './keptFolds.js'
+import {
+  buildJoinedOutput,
+  joinPathsOf,
+  readJoinKey,
+  type JoinState,
+  joinDoors,
+} from './keptJoinState.js'
 import { normalizeMapKey, type PersistentMap } from './keptMap.js'
 import {
   emptyAuxTable,
@@ -70,6 +77,9 @@ export const stepJoin = <Parent, Child, Out>(
 ): JoinStepResult<Parent, Child, Out> => {
   if (parentDeltas.length === 0 && childDeltas.length === 0) return { state, deltas: [] }
   const { spec, outerEnv } = state
+  const doors = joinDoors(spec)
+  const parentChanges = enteringDeltas(doors.parent, parentDeltas, unread)
+  const childChanges = enteringDeltas(doors.child, childDeltas, unread)
   let {
     parentPositions,
     parents,
@@ -90,7 +100,7 @@ export const stepJoin = <Parent, Child, Out>(
   // Every parent whose output row may have come, gone or changed place this commit.
   const placedParents = new Set<unknown>()
 
-  for (const delta of parentDeltas) {
+  for (const delta of parentChanges) {
     const sync = syncPositions(parentPositions, delta)
     parentPositions = sync.positions
     parents = relabelAuxTable(parents, sync.relabelled)
@@ -119,7 +129,7 @@ export const stepJoin = <Parent, Child, Out>(
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
         parents = setAuxAt(parents, k, sync.newOrd, row)
-        const res = readJoinKey(row, spec.parentKeyFields, 'kept.join')
+        const res = readJoinKey(row, joinPathsOf(spec).parent, 'kept.join')
         if (Result.isFailure(res))
           parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.failure)
         else {
@@ -145,7 +155,7 @@ export const stepJoin = <Parent, Child, Out>(
         parents = setAuxAt(parents, k, sync.newOrd, after)
         parentRefusals = removeAuxKey(parentRefusals, k)
         detachParentKey()
-        const res = readJoinKey(after, spec.parentKeyFields, 'kept.join')
+        const res = readJoinKey(after, joinPathsOf(spec).parent, 'kept.join')
         if (Result.isFailure(res))
           parentRefusals = setAuxAt(parentRefusals, k, sync.newOrd, res.failure)
         else {
@@ -188,16 +198,17 @@ export const stepJoin = <Parent, Child, Out>(
       fk,
       prev === undefined
         ? initFoldOver(spec.fold, entriesOfTable(bucket), outerEnv)
-        : stepFold(prev, [d]),
+        : stepFoldIn(prev, [d]),
     )
   }
 
-  const detachChild = (ck: unknown, oldFk: unknown, row: Child): void => {
+  const detachChild = (ck: unknown, oldFk: unknown): void => {
     childReverse = childReverse.remove(ck)
     const oldB = childrenByParent.get(oldFk)
     if (oldB === undefined) return
     const curOrd = ordOf(oldB, ck)
     const oldRank = curOrd === undefined ? undefined : rankOf(oldB, curOrd)
+    const row = rowAt(oldB, curOrd!) as Child
     const nextB = removeAuxKey(oldB, ck)
     childrenByParent =
       nextB.size === 0 ? childrenByParent.remove(oldFk) : childrenByParent.set(oldFk, nextB)
@@ -205,7 +216,7 @@ export const stepJoin = <Parent, Child, Out>(
     touchedJoinKeys.add(oldFk)
   }
 
-  for (const delta of childDeltas) {
+  for (const delta of childChanges) {
     const sync = syncPositions(childPositions, delta)
     const bucketsBefore = childrenByParent
     childPositions = sync.positions
@@ -216,7 +227,7 @@ export const stepJoin = <Parent, Child, Out>(
     Match.valueTags(delta, {
       Added: ({ row }) => {
         if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-        const res = readJoinKey(row, spec.foreignKeyFields, 'kept.join')
+        const res = readJoinKey(row, joinPathsOf(spec).child, 'kept.join')
         if (Result.isFailure(res)) {
           childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.failure)
           return
@@ -234,30 +245,32 @@ export const stepJoin = <Parent, Child, Out>(
           touchedJoinKeys.add(res.success)
         }
       },
-      Removed: ({ row }) => {
+      Removed: () => {
         if (sync.oldOrd === undefined) return
         childRefusals = removeAuxKey(childRefusals, ck)
         const oldFk = childReverse.get(ck)
-        if (oldFk !== undefined) detachChild(ck, oldFk, row)
+        if (oldFk !== undefined) detachChild(ck, oldFk)
       },
-      Updated: ({ before, after }) => {
+      Updated: ({ after }) => {
         if (sync.oldOrd === undefined || sync.newOrd === undefined) return
         childRefusals = removeAuxKey(childRefusals, ck)
         const oldFk = childReverse.get(ck)
-        const res = readJoinKey(after, spec.foreignKeyFields, 'kept.join')
+        const res = readJoinKey(after, joinPathsOf(spec).child, 'kept.join')
         if (Result.isFailure(res)) {
-          if (oldFk !== undefined) detachChild(ck, oldFk, before)
+          if (oldFk !== undefined) detachChild(ck, oldFk)
           childRefusals = setAuxAt(childRefusals, ck, sync.newOrd, res.failure)
           return
         }
         if (oldFk !== undefined && Object.is(oldFk, res.success)) {
-          const nextB = setAuxAt(childrenByParent.get(res.success)!, ck, sync.newOrd, after)
+          const prevB = childrenByParent.get(res.success)!
+          const before = rowAt(prevB, ordOf(prevB, ck)!) as Child
+          const nextB = setAuxAt(prevB, ck, sync.newOrd, after)
           childrenByParent = childrenByParent.set(res.success, nextB)
           stepChildFold(res.success, nextB, updatedDelta(ck, before, after))
           touchedJoinKeys.add(res.success)
           return
         }
-        if (oldFk !== undefined) detachChild(ck, oldFk, before)
+        if (oldFk !== undefined) detachChild(ck, oldFk)
         if (res.success !== null) {
           childReverse = childReverse.set(ck, res.success)
           const nextB = setAuxAt(
@@ -271,7 +284,7 @@ export const stepJoin = <Parent, Child, Out>(
           touchedJoinKeys.add(res.success)
         }
       },
-      Moved: ({ row }) => {
+      Moved: () => {
         if (sync.newOrd === undefined) return
         childRefusals = moveAuxKey(childRefusals, ck, sync.newOrd)
         const fk = childReverse.get(ck)
@@ -284,6 +297,7 @@ export const stepJoin = <Parent, Child, Out>(
         const newRank = rankOf(nextB, sync.newOrd)
         childrenByParent = childrenByParent.set(fk, nextB)
         if (oldRank !== newRank) {
+          const row = rowAt(nextB, sync.newOrd) as Child
           stepChildFold(fk, nextB, movedDelta(ck, oldRank, newRank, row))
           touchedJoinKeys.add(fk)
         }

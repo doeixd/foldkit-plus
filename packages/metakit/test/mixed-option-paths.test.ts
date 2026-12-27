@@ -52,8 +52,7 @@ it.each(alternatives)('refuses a mixed Option and %s without running predicates'
     expect(() => Path.make(['v'], ast)).toThrow(reason)
     expect(() => Path.field<State, 'v'>('v', ast)).toThrow(reason)
     expect(() => Path.child(Path.forSchema(Root), 'v', mixed.ast)).toThrow(reason)
-    const raw = Path.compose(Path.forSchema(Root), Path.of<State>().v)
-    expect(() => Compile.expr(raw)).toThrow(reason)
+    expect(() => Path.compose(Path.forSchema(Root), Path.of<State>().v)).toThrow(reason)
   }
   expect(record.called).not.toHaveBeenCalled()
   expect(tag.called).not.toHaveBeenCalled()
@@ -133,7 +132,7 @@ it.each(disjoint)('keeps a genuine %s beside an Option', (_, other, value) => {
   const path = Path.forSchema(schema).v
   const input = { v: value }
   expect(Schema.is(schema)(input)).toBe(true)
-  expect(Expr.evaluate(path, input)).toStrictEqual(value instanceof Set ? [1, 3] : value)
+  expect(Expr.evaluate(path, input)).toStrictEqual(value instanceof Set ? [1, 3] : [{ id: 9 }])
   expect(Expr.evaluate(path, genuine)).toBe(7)
   expect(Compile.expr(path)(plain)).toStrictEqual({ ok: true, value: 7 })
 })

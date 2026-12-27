@@ -1,6 +1,18 @@
 import { Effect, Layer, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Num,
+  Opt,
+  Ord,
+  Path,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
@@ -47,22 +59,25 @@ const options = (facts?: ReadonlyArray<Prove.ProveFact<typeof Order.Type>>) => (
 })
 
 const Owners = Schema.Struct({
-  x: Schema.Struct({ v: Schema.Option(Schema.Int) }),
+  x: Schema.Option(Schema.Int),
   a: Order,
   b: Order,
 })
 const owners = {
-  x: { v: Option.some(1) },
+  x: Option.none(),
   a: { id: 'a', note: '' },
   b: Relation.withRows({ id: 'b', note: '' }, Profiles, []),
 }
-// Explicit storage keeps the nested Option. The same segments without forms open it.
+// An exact read gives the Option as it is held, which is there. The same segments without forms open it to nothing.
 const stored = <E, A>(path: Path.Path<E, A>) =>
   Expr.fromNode<E, A>(
     Node.Path({
       segments: path.segments,
       ast: Option.none(),
-      forms: { positions: Node.formsAlong(path.node), terminal: 'declared' },
+      forms: {
+        positions: [...Node.formsAlong(path.node).slice(0, -1), 'exact'],
+        terminal: 'declared',
+      },
     }),
   )
 
@@ -70,8 +85,8 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
   it('never transfers a whole-slot proof to a different owner when lifting the fact', async () => {
     const typed = Path.from(Owners)
     const free = Path.of<typeof Owners.Type>()
-    const owner = (x: Expr.Expr<typeof Owners.Type, typeof owners.x>) =>
-      Expr.when(Eq.is(x, free.x), { then: typed.a, else: typed.b })
+    const owner = (x: Expr.Expr<typeof Owners.Type, number | null>) =>
+      Expr.when(Opt.isNone(x), { then: typed.a, else: typed.b })
     const held = owner(stored(free.x))
     const other = owner(free.x)
     const goal = Ord.gte(Relation.count(other, Profiles), 0)
@@ -99,7 +114,7 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const child = Transition.make({
       state: Owners,
       input: Schema.Struct({}),
-      when: () => Eq.is(stored(state.x), state.x),
+      when: () => Opt.isNone(stored(state.x)),
       apply: () => [],
     })
     const parent = Transition.lift(Path.of<{ readonly child: typeof Owners.Type }>().child, child)

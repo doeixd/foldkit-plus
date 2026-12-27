@@ -67,7 +67,7 @@ describe('a read across variants', () => {
   ] as const)('refuses to open an Option in place of %s', (_, v, detail) => {
     const other = Schema.TaggedStruct('Record', { v })
     for (const schema of [Schema.Union([Wrapped, other]), Schema.Union([other, Wrapped])]) {
-      expect(resolvePlace(schema.ast, ['v'])).toEqual({ kind: 'unsupported', detail })
+      expect(resolvePlace(schema.ast, ['v'])).toEqual({ kind: 'unsupported', detail, mixed: true })
       expect(() => Path.forSchema(schema).v).toThrow(detail)
     }
   })

@@ -51,6 +51,11 @@ export const paramsReader = (checker: ts.TypeChecker) => {
         .map(within)
       return kinds.find(each => each.kind === 'value') ?? kinds[0] ?? { kind: 'scalar', type: '' }
     }
+    // What an operand says of the place it was read from (`Path.StoredAt`) is no part of what it takes.
+    if (type.isIntersection() && type.types.some(each => each.symbol?.name === 'StoredAt')) {
+      const kinds = type.types.filter(each => each.symbol?.name !== 'StoredAt').map(within)
+      return kinds.find(each => each.kind === 'value') ?? kinds[0] ?? { kind: 'scalar', type: '' }
+    }
     if (type.flags & TypeFlags.TypeParameter) {
       const constraint = checker.getBaseConstraintOfType(type)
       return constraint === undefined || constraint.flags & TypeFlags.Unknown

@@ -15,7 +15,8 @@ import type { HeldRead } from './nodeTree.js'
 import { openRead } from './loweredScreen.js'
 import { Refusal, isRefusal } from './loweredRefusal.js'
 import { isEffectRedacted } from './effectValue.js'
-import { effectOption } from './loweredOption.js'
+import { effectOption, stepsIntoOption } from './loweredOption.js'
+import { UNDECLARED_OPTION } from './portable.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, claimsTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { keyReader, type ListCheck, tableRead } from './loweredWrittenTable.js'
@@ -419,6 +420,7 @@ export const reads = (env: unknown): EnvReads => {
       const held = walked(from)
       if (!isObject(held)) return null
       if (isTable(held)) return at(held, key)
+      if (stepsIntoOption(held)) throw new Refusal('unsupported', 'path', UNDECLARED_OPTION)
       const value = field(held, key)
       return value === undefined ? null : walked(value)
     },

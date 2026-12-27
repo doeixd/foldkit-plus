@@ -12,20 +12,29 @@
  * aggregates do; `sum` over integers is the exact total, refused only where
  * it leaves the safe range.
  */
-import type { CallFrame } from '../foreignFrame.js'
+import { type CallFrame } from '../foreignFrame.js'
 import { Option, type SchemaAST } from 'effect'
-import { isEffectOption } from '../effectValue.js'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { kernelFold } from '../foldMade.js'
-import { readable } from '../path.js'
 import { putField } from '../putField.js'
-import { foldList, isRecord, pinnedAt, isHeldList, type HeldList } from '../pathStore.js'
-import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
+import {
+  foldList,
+  isRecord,
+  openedInTerm,
+  pinnedAt,
+  isHeldList,
+  type HeldList,
+} from '../pathStore.js'
+import { elementAstOfList } from '../listElement.js'
+import { nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
-import { beforeWrite, givesStored, finishHold, rowsToHold } from '../writeHoldRun.js'
-import { isOf, setProto, setFromRows } from '../platform.js'
+import { givenTo } from '../termValue.js'
+import { fieldPlace } from '../placeParts.js'
+import { beforeWrite, givesStored, finishHold } from '../writeHoldRun.js'
+
 import { applyHoldPlan } from '../writeHolds.js'
+import { effectOption } from '../loweredOption.js'
 import { isTable, termWrite, termRebuild } from '../loweredTable.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
 import type { Authentic } from '../made.js'
@@ -91,15 +100,20 @@ type FromPinned = (pinned: {
 const selecting: FromPinned = ({ result, negated }) =>
   negated ? Option.none() : Option.some(result)
 
-/** The fold named `id` that combines its elements' answers with `combine`, and reads a pinned held list by `fromPinned`; `writes` where it gives a list of them. */
+/** When a fold gives null (`Node.Fold`). */
+type Gives = Pick<Node.Fold, 'givesNull'>
+
+/** The fold named `id`, null where `gives` says, that combines its elements' answers with `combine`, and reads a pinned held list by `fromPinned`; `writes` where it gives a list of them. */
 const fold = (
   id: Node.RowsFold,
+  gives: Gives,
   combine: Combine,
   fromPinned: FromPinned = selecting,
   writes = false,
 ): Node.Fold =>
   kernelFold({
     id,
+    ...gives,
     evaluate: (rows, source, env, run, foreign, frame) => {
       if (isHeldList(source)) {
         const probed = probe(
@@ -278,7 +292,12 @@ const writeFields = (
   rowAst: Option.Option<SchemaAST.AST>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
-  for (const [field, value, node] of entries) {
+  for (const [field, given, node] of entries) {
+    const value = givenTo(
+      given,
+      fieldPlace(rowAst, field),
+      Object.hasOwn(element, field) ? element[field] : undefined,
+    )
     if (value === Absent) {
       next = putField(element, next, field, Absent)
       continue
@@ -294,66 +313,76 @@ const writeFields = (
       )
       if (Node.isRefusal(kept)) return kept
       stored = kept
-    } else if (givesStored(node)) stored = value
-    else {
-      const owned = Object.hasOwn(element, field)
-      if (!owned && value === null) continue
-      const held = owned ? element[field] : undefined
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      let kept = value
-      if (isHeldList(inner) && isTable(inner) && Array.isArray(value))
-        kept = termRebuild(inner, value)
-      if (isOf(inner, setProto)) {
-        const rows = rowsToHold(value)
-        if (Node.isRefusal(rows)) return rows
-        if (rows !== undefined) kept = setFromRows(rows)
-      }
-      if (Node.isRefusal(kept)) return kept
-      stored = isEffectOption(held) ? Option.fromNullOr(kept) : kept
+    } else {
+      // A row no Schema describes is a plain value, whatever the field held: a write stores it by its place.
+      const held = Object.hasOwn(element, field) ? element[field] : null
+      // An Option that stood there is no value a term gives, though a read opens it to one.
+      if (
+        !givesStored(node) &&
+        effectOption(held) === undefined &&
+        Object.is(openedInTerm(held), value)
+      )
+        continue
+      stored = value
     }
     next = putField(element, next, field, stored)
   }
   return next ?? element
 }
 
-export const anyFold: Node.Fold = /* @__PURE__ */ fold('any', /* @__PURE__ */ quantifier(true))
+export const anyFold: Node.Fold = /* @__PURE__ */ fold(
+  'any',
+  { givesNull: 'ifRows' },
+  /* @__PURE__ */ quantifier(true),
+)
 
 // Every other row fails the pinned test, so `every` is false wherever there is one.
 export const everyFold: Node.Fold = /* @__PURE__ */ fold(
   'every',
+  { givesNull: 'ifRows' },
   /* @__PURE__ */ quantifier(false),
   ({ result, one, list, negated }) =>
     negated ? Option.none() : Option.some(list.size > one.length ? false : result),
 )
 
-export const countFold: Node.Fold = /* @__PURE__ */ fold('count', (rows, elements, answers) => {
-  let count = 0
-  return (
-    eachPassing(rows, elements, answers, () => {
-      count++
-      return undefined
-    }) ?? count
-  )
-})
+export const countFold: Node.Fold = /* @__PURE__ */ fold(
+  'count',
+  { givesNull: 'ifRows' },
+  (rows, elements, answers) => {
+    let count = 0
+    return (
+      eachPassing(rows, elements, answers, () => {
+        count++
+        return undefined
+      }) ?? count
+    )
+  },
+)
 
-export const sumFold: Node.Fold = /* @__PURE__ */ fold('sum', (rows, elements, answers) => {
-  const values = numbers(rows, elements, answers)
-  return Node.isRefusal(values) ? values : total(rows, values)
-})
+export const sumFold: Node.Fold = /* @__PURE__ */ fold(
+  'sum',
+  { givesNull: 'ifRows' },
+  (rows, elements, answers) => {
+    const values = numbers(rows, elements, answers)
+    return Node.isRefusal(values) ? values : total(rows, values)
+  },
+)
 
 export const minFold: Node.Fold = /* @__PURE__ */ fold(
   'min',
+  { givesNull: 'always' },
   /* @__PURE__ */ extreme((a, b) => a < b),
 )
 
 export const maxFold: Node.Fold = /* @__PURE__ */ fold(
   'max',
+  { givesNull: 'always' },
   /* @__PURE__ */ extreme((a, b) => a > b),
 )
 
 export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
   'reduce',
+  { givesNull: 'asOperation' },
   (rows, elements, answers, foreign, frame) => {
     const op = rows.op
     if (op === undefined || op.claims?.identity === undefined) {
@@ -384,6 +413,7 @@ export { canonicalDistinctKey }
 
 export const countDistinctFold: Node.Fold = /* @__PURE__ */ fold(
   'countDistinct',
+  { givesNull: 'ifRows' },
   (rows, elements, answers) => {
     const passes = passesOf(rows, answers)
     const passing: Array<number> = []
@@ -403,23 +433,28 @@ export const countDistinctFold: Node.Fold = /* @__PURE__ */ fold(
   },
 )
 
-export const theFold: Node.Fold = /* @__PURE__ */ fold('the', (rows, elements, answers) => {
-  const passes = passesOf(rows, answers)
-  const passing: Array<number> = []
-  for (const index of indicesOf(elements)) {
-    const passed = passes(index)
-    if (Node.isRefusal(passed)) return passed
-    if (passed) passing.push(index)
-  }
-  if (passing.length === 0) return null
-  if (passing.length > 1) return ambiguous(rows)
-  const idx = passing[0]!
-  const found = Option.isSome(rows.value) ? answers.value(idx) : elements[idx]
-  return found === undefined ? null : found
-})
+export const theFold: Node.Fold = /* @__PURE__ */ fold(
+  'the',
+  { givesNull: 'always' },
+  (rows, elements, answers) => {
+    const passes = passesOf(rows, answers)
+    const passing: Array<number> = []
+    for (const index of indicesOf(elements)) {
+      const passed = passes(index)
+      if (Node.isRefusal(passed)) return passed
+      if (passed) passing.push(index)
+    }
+    if (passing.length === 0) return null
+    if (passing.length > 1) return ambiguous(rows)
+    const idx = passing[0]!
+    const found = Option.isSome(rows.value) ? answers.value(idx) : elements[idx]
+    return found === undefined ? null : found
+  },
+)
 
 export const findFold: Node.Fold = /* @__PURE__ */ fold(
   'find',
+  { givesNull: 'always' },
   (rows, elements, answers) =>
     eachPassing(rows, elements, answers, index => {
       const found = Option.isSome(rows.value) ? answers.value(index) : elements[index]
@@ -429,6 +464,7 @@ export const findFold: Node.Fold = /* @__PURE__ */ fold(
 
 export const keepFold: Node.Fold = /* @__PURE__ */ fold(
   'keep',
+  { givesNull: 'ifRows' },
   (rows, elements, answers) => {
     const kept: Array<unknown> = []
     return (
@@ -453,6 +489,7 @@ export const keepFold: Node.Fold = /* @__PURE__ */ fold(
 
 export const patchFold: Node.Fold = /* @__PURE__ */ fold(
   'patch',
+  { givesNull: 'ifRows' },
   (rows, elements, answers) => {
     const passes = passesOf(rows, answers)
     const rowAst = Option.flatMap(nodeListAst(Node.rowsSource(rows.over)), ast =>

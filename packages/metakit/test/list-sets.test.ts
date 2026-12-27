@@ -31,10 +31,10 @@ it('includes and excludes scalars in indexed lists', () => {
   expect(evalNode(Sets.exclude(p.left, 3).node, env)).toEqual([1])
 })
 
-it('keeps an unchanged canonical table', () => {
+it('gives the members of an unchanged canonical table, as a term reads a table', () => {
   const left = table([1, 2])
-  expect(evalNode(Sets.include(p.left, 2).node, { left })).toBe(left)
-  expect(evalNode(Sets.exclude(p.left, 3).node, { left })).toBe(left)
+  expect(evalNode(Sets.include(p.left, 2).node, { left })).toEqual([1, 2])
+  expect(evalNode(Sets.exclude(p.left, 3).node, { left })).toEqual([1, 2])
 })
 
 it('screens even the candidate after a matching row', () => {

@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: 'return set === undefined ? ast : set.list',
-        replace: 'return set === undefined ? ast : ast',
+        find: 'if (SchemaAST.isDeclaration(ast)) return readAsList(ast) ?? ast',
+        replace: 'if (SchemaAST.isDeclaration(ast)) return ast',
       },
     ],
     tests,
@@ -123,9 +123,9 @@ export default [
     name: "a path to a raw set of Effect's is not refused",
     edits: [
       {
-        file: '../src/pathSchema.ts',
-        find: 'at < present.length; at++) setInfoOf(present[at]!)',
-        replace: 'at < 0; at++) setInfoOf(present[at]!)',
+        file: '../src/pathReadOf.ts',
+        find: 'at < present.length; at++) setInfoOf(readableNames(present[at]!))',
+        replace: 'at < 0; at++) setInfoOf(readableNames(present[at]!))',
       },
     ],
     tests,

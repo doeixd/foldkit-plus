@@ -67,7 +67,7 @@ export default [
     'a solver that decided nothing is not named',
     'conformanceLowerings.ts',
     'if (Verdict.isUnknown(verdict) || unread === true) continue',
-    '',
+    'if (unread === true) continue',
   ),
   mutation(
     'a kind with no reaching mutant counts as caught',

@@ -1,5 +1,5 @@
 /** Places and values read by a guard, including paths in the row selected by a key. */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import {
   astAtPlace,
   astBelow,
@@ -11,7 +11,8 @@ import {
 import { pinOf } from './keyedPin.js'
 import { regionCanonicalKey } from './keyedRegion.js'
 import * as Node from './node.js'
-import { readForms } from './pathSchema.js'
+import { evalNode } from './ops/eval.js'
+import { readForms } from './pathReadOf.js'
 import { isHeldList } from './pathStore.js'
 import { Dynamic, type Place, type Segment } from './place.js'
 
@@ -29,6 +30,29 @@ export type Settle = (node: Node.Node, env: unknown) => Option.Option<unknown>
 
 export const pathAst = (path: Node.PathNode, roots: EnvAstRoots, place: Place) =>
   Option.orElse(path.ast, () => astAtPlace(roots, place))
+
+/**
+ * What `env` holds where `path` reads, its secrets withheld. Raw data where the Schema declares a
+ * secret may be of no member of a union, and a term is refused it whole; the place is then shown as it
+ * is held, with what the Schema calls secret withheld, and not as that refusal.
+ */
+const shownAt = (
+  path: Node.PathNode,
+  env: unknown,
+  ast: Option.Option<SchemaAST.AST>,
+  settle: Settle,
+): Option.Option<unknown> => {
+  const read = settle(path, env)
+  if (!Option.exists(read, Node.isRefusal) || !Option.exists(ast, holdsRedacted))
+    return scrubOption(read, ast)
+  const { segments, bound } = path
+  const none = Option.none<SchemaAST.AST>()
+  const held = evalNode(
+    Node.Path({ segments, bound, ast: none, ...readForms(segments, none) }),
+    env,
+  )
+  return scrubOption(Node.isRefusal(held) ? read : Option.some(held), ast)
+}
 
 /**
  * Each place `node` reads, with what `env` holds there: a read of the
@@ -50,7 +74,7 @@ export const readsIn = (
       Option.toArray(placeOf(path, scope)).map(place => ({
         place,
         value: Option.flatMap(roots, schemas =>
-          scrubOption(settle(path, env), pathAst(path, schemas, place)),
+          shownAt(path, env, pathAst(path, schemas, place), settle),
         ),
       })),
     Call: ({ args }) => args.flatMap(inner),
@@ -65,9 +89,11 @@ export const readsIn = (
         place: segments,
         value: Option.flatMap(roots, schemas => {
           const ast = astAtPlace(schemas, segments)
-          return scrubOption(
-            settle(Node.Path({ segments, ast, ...readForms(segments, ast) }), env),
+          return shownAt(
+            Node.Path({ segments, ast, ...readForms(segments, ast) }),
+            env,
             ast,
+            settle,
           )
         }),
       })),

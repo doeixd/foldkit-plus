@@ -20,7 +20,7 @@ export default [
   ),
   each(
     'a variant that has no such field has a say',
-    'writeHoldsOf',
+    'writeHoldsShape',
     '  return Option.getOrElse(agreedHoldPlan(members.map(([, inner]) => Option.some(inner))), () =>\n    HoldPlan.ByVariant({ ...plan, members }),\n  )',
     '  return HoldPlan.ByVariant({ ...plan, members })',
   ),

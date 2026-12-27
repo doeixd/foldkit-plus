@@ -9,6 +9,7 @@
  * redacted ancestor.
  */
 import { Option, Result, SchemaAST } from 'effect'
+import { refusesUnsaid } from './absenceWrite.js'
 import {
   MigrationRefused,
   MigrationSegment,
@@ -18,7 +19,7 @@ import {
   type MigrationStage,
   type ReversibleMigration,
 } from './migrationTypes.js'
-import { storeTerm } from './migrationStore.js'
+import { evalTerm, storeTerm } from './migrationStore.js'
 import * as Node from './node.js'
 import { ownDataOption, readForeignOption } from './optionReads.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
@@ -169,12 +170,17 @@ const runWithForeign = <From, To, Supplied>(
   const envResult = checkGuardWithForeign(migration, from, readSupplied, foreign)
   if (Result.isFailure(envResult)) return Result.fail(envResult.failure)
 
-  const rawOut = evalNode(migration.transform.node, envResult.success, foreign)
+  const { carried, toHoldPlan } = migration.keeps
+  const rawOut = evalTerm(migration.transform.node, toHoldPlan, envResult.success, foreign)
   if (Node.isRefusal(rawOut)) return fail(MigrationWhy.Evaluation({ refusal: rawOut }))
 
-  const { carried, toHoldPlan } = migration.keeps
   const held = storeTerm(rawOut, carried, toHoldPlan, envResult.success, foreign)
-  if (Node.isRefusal(held)) return fail(MigrationWhy.Invalid({ at: [] }))
+  if (Node.isRefusal(held))
+    return fail(
+      refusesUnsaid(held)
+        ? MigrationWhy.Evaluation({ refusal: held })
+        : MigrationWhy.Invalid({ at: [] }),
+    )
 
   const toChecked = checkWhole(migration.keeps.to, held, 'To', migration.toSchema.ast)
   if (Result.isFailure(toChecked)) return Result.fail(toChecked.failure)

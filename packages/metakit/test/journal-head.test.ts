@@ -443,6 +443,14 @@ describe('what an empty log and a log not run say', () => {
   })
 })
 
+/** Its constructor is its author’s own, and counts one more each time a text is read through it. */
+class Later extends Schema.Class<Later>('Later')({ x: Schema.Int }) {
+  constructor(props: { readonly x: number }, options?: Schema.MakeOptions) {
+    super(props, options)
+    Object.assign(this, { x: props.x + 1 })
+  }
+}
+
 describe('what is read back before it is committed', () => {
   const Row = Schema.Struct({ id: Schema.String, at: Schema.Date })
   const Rich = Schema.Struct({
@@ -516,7 +524,9 @@ describe('what is read back before it is committed', () => {
         yield* Journal.checkpoint(s, RichMachine)
         const { state } = yield* Journal.replay(s, { schema: Rich })
         expect(state.secret).toBeNull()
-        expect([...state.tags]).toEqual([...ran.state.tags])
+        // The step keeps the set it was given; a log holds a set's members in their one order.
+        expect([...ran.state.tags]).toEqual(['z', 'a', 'm'])
+        expect([...state.tags]).toEqual(['a', 'm', 'z'])
         expect(
           sameLive(
             { ...state, rows: 0, tags: 0 },
@@ -736,8 +746,7 @@ describe('what is read back before it is committed', () => {
     )
   })
 
-  it('refuses a step whose command or state the log would give back otherwise', async () => {
-    // A date's text is read as the string it is.
+  it('gives a date back as a date where its text is a string of the union too', async () => {
     const Loose = Schema.Union([Schema.String, Schema.Date])
     const day = new Date(0)
     const Held = Schema.Struct({ v: Loose, n: Schema.Number, day: Schema.Date })
@@ -760,19 +769,43 @@ describe('what is read back before it is committed', () => {
     await inMemory(
       Effect.gen(function* () {
         yield* Journal.open(s, Loosened, { v: 'a', n: 1, day })
-        const cases = [
-          [{ _tag: 'Take', input: { v: day } }, ['Take', 'input', 'v']],
-          [{ _tag: 'Empty', input: {} }, ['v']],
-        ] as const
-        for (const [message, at] of cases) {
-          const refused = yield* Effect.flip(Journal.append(s, Loosened, message))
-          expect(refused).toMatchObject({
-            _tag: 'UnrecordableError',
-            reason: 'reads-back-differently',
-            at,
-          })
-        }
-        expect(Journal.headRevision(yield* readLog(s))).toBe(0)
+        yield* Journal.append(s, Loosened, { _tag: 'Take', input: { v: day } })
+        yield* Journal.append(s, Loosened, { _tag: 'Empty', input: {} })
+        expect((yield* Journal.replay(s, { schema: Held })).state).toStrictEqual({
+          v: day,
+          n: 2,
+          day,
+        })
+      }),
+    )
+  })
+
+  it('refuses a command the log would give back otherwise, as the step itself does', async () => {
+    // A state of such a class is refused before: it has no identity a log could pin.
+    const Held = Schema.Struct({ n: Schema.Number })
+    const Kept = Machine.make({
+      state: Held,
+      transitions: {
+        Take: Transition.make({
+          state: Held,
+          input: Schema.Struct({ at: Later }),
+          apply: ({ state }) => [Transition.set(state.n, 2)],
+        }),
+      },
+    })
+    const s = Journal.stream('otherwise')
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Kept, { n: 1 })
+        const at = new Later({ x: 1 })
+        const { result, state } = yield* Journal.append(s, Kept, { _tag: 'Take', input: { at } })
+        expect(Result.isFailure(result) && result.failure).toMatchObject({
+          _tag: 'Refused',
+          why: { _tag: 'Unreadable', stage: 'Input', at: [{ _tag: 'Field', name: 'at' }] },
+        })
+        expect(state).toEqual({ n: 1 })
+        const [entry] = (yield* readLog(s)).segments[0]!.entries
+        expect(entry).toMatchObject({ command: { _tag: 'Rejected' } })
       }),
     )
   })

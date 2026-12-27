@@ -17,6 +17,7 @@ import * as Operation from '../src/operation.js'
 import { countFold, maxFold, minFold, patchFold } from '../src/ops/folds.js'
 import { canonicalizeSet, compareCanonical } from '../src/nodeOrder.js'
 import { readHeld } from '../src/nodeText.js'
+import { readWhole } from '../src/readBySchema.js'
 import * as Verdict from '../src/verdict.js'
 
 const expectRefusal = (
@@ -93,22 +94,22 @@ describe('H1: Option total canonical order in compareCanonical, canonicalizeSet,
     const Env = Schema.Struct({ s: S })
     const E = Path.from(Env)
     const env = { s: new Set([{ a: Option.some(1) }]) }
-    const next = Path.set(E.s, env, [{ a: Option.some(1) }, { a: Option.some(2) }])
+    const next = Path.set(E.s, env, [{ a: 1 }, { a: 2 }])
     expect(next).not.toBe(env)
     expect(next.s).toBeInstanceOf(Set)
     expect(next.s.size).toBe(2)
     expect(Schema.is(Env)(next)).toBe(true)
 
     // No-op with same logical members in reversed order keeps identity
-    const same = Path.set(E.s, next, [{ a: Option.some(2) }, { a: Option.some(1) }])
+    const same = Path.set(E.s, next, [{ a: 2 }, { a: 1 }])
     expect(same).toBe(next)
   })
 })
 
 // ---------------------------------------------------------------------------
-// H2: Rec.* preserves Option on Schema.optional(Schema.Option(T))
+// H2: Rec.* over Schema.optional(Schema.Option(T))
 // ---------------------------------------------------------------------------
-describe('H2: Rec.make, Rec.with, Rec.pick, Rec.omit, Rec.merge preserve Schema.optional(Schema.Option(T))', () => {
+describe('H2: Rec.make, Rec.with, Rec.pick, Rec.omit, Rec.merge over Schema.optional(Schema.Option(T))', () => {
   const Item = Schema.Struct({ id: Text.wellFormed })
   const Items = Arr.keyed(Item, e => e.id)
   const Row = Schema.Struct({
@@ -120,74 +121,60 @@ describe('H2: Rec.make, Rec.with, Rec.pick, Rec.omit, Rec.merge preserve Schema.
   const Env = Schema.Struct({ row: Row, extra: Schema.Struct({ b: Schema.Int }) })
   const E = Path.from(Env)
 
-  it('preserves Option.some, Option.none, and nested Set/Keyed across all Rec.* operations', () => {
+  it('give plain values, which a write stores as Option, Set and Keyed', () => {
+    const keyed = Keyed.make(Items, [{ id: 'k1' }])
     const start: typeof Env.Type = {
       row: {
         a: 1,
         opt: Option.some(42),
         optSet: Option.some(new Set([3, 1])),
-        optKeyed: Option.some(Keyed.make(Items, [{ id: 'k1' }])),
+        optKeyed: Option.some(keyed),
       },
       extra: { b: 9 },
     }
 
-    const withOut = Expr.evaluate(Rec.with(E.row, { a: 2 }), start)
-    expect(Schema.is(Row)(withOut)).toBe(true)
-    expect(withOut.opt).toEqual(Option.some(42))
-    expect(Option.isSome(withOut.optSet!)).toBe(true)
-    if (withOut.optSet !== undefined && Option.isSome(withOut.optSet)) {
-      expect(withOut.optSet.value).toBeInstanceOf(Set)
-      expect([...withOut.optSet.value].sort()).toEqual([1, 3])
-    }
-    expect(Option.isSome(withOut.optKeyed!)).toBe(true)
-    if (withOut.optKeyed !== undefined && Option.isSome(withOut.optKeyed)) {
-      expect(Keyed.isKeyed(withOut.optKeyed.value)).toBe(true)
-    }
+    const plain = { a: 1, opt: 42, optSet: [1, 3], optKeyed: [{ id: 'k1' }] }
+    const withOut = Rec.with(E.row, { a: 2 })
+    expect(Expr.evaluate(withOut, start)).toStrictEqual({ ...plain, a: 2 })
 
-    const made = Expr.evaluate(
-      Rec.make(Row, { a: 2, opt: 42, optSet: [3, 1], optKeyed: [{ id: 'k2' }] }),
-      {},
-    )
-    expect(Schema.is(Row)(made)).toBe(true)
-    expect(made.opt).toEqual(Option.some(42))
-    if (made.optSet !== undefined && Option.isSome(made.optSet)) {
-      expect(made.optSet.value).toBeInstanceOf(Set)
-    }
-    if (made.optKeyed !== undefined && Option.isSome(made.optKeyed)) {
-      expect(Keyed.isKeyed(made.optKeyed.value)).toBe(true)
-    }
+    const given = { a: 2, opt: 42, optSet: [3, 1], optKeyed: [{ id: 'k2' }] }
+    const made = Rec.make(Row, given)
+    expect(Expr.evaluate(made, {})).toStrictEqual({ ...given, optSet: [1, 3] })
+    expect(Expr.evaluate(Rec.make(Row, { a: 2 }), {})).toStrictEqual({
+      a: 2,
+      opt: null,
+      optSet: null,
+      optKeyed: null,
+    })
 
-    const picked = Expr.evaluate(
-      Rec.pick(E.row, r => [r.opt, r.optSet, r.optKeyed]),
-      start,
-    )
-    expect(picked.opt).toEqual(Option.some(42))
-    if (picked.optSet !== undefined && Option.isSome(picked.optSet)) {
-      expect(picked.optSet.value).toBeInstanceOf(Set)
-    }
-    if (picked.optKeyed !== undefined && Option.isSome(picked.optKeyed)) {
-      expect(Keyed.isKeyed(picked.optKeyed.value)).toBe(true)
-    }
+    const { a: _, ...opts } = plain
+    expect(
+      Expr.evaluate(
+        Rec.pick(E.row, r => [r.opt, r.optSet, r.optKeyed]),
+        start,
+      ),
+    ).toStrictEqual(opts)
+    expect(
+      Expr.evaluate(
+        Rec.omit(E.row, r => [r.a]),
+        start,
+      ),
+    ).toStrictEqual(opts)
+    expect(Expr.evaluate(Rec.merge(E.row, E.extra), start)).toStrictEqual({ ...plain, b: 9 })
 
-    const omitted = Expr.evaluate(
-      Rec.omit(E.row, r => [r.a]),
-      start,
-    )
-    expect(omitted.opt).toEqual(Option.some(42))
-
-    const merged = Expr.evaluate(Rec.merge(E.row, E.extra), start)
-    expect(merged.opt).toEqual(Option.some(42))
-    expect(merged.b).toBe(9)
-    if (merged.optSet !== undefined && Option.isSome(merged.optSet)) {
-      expect(merged.optSet.value).toBeInstanceOf(Set)
-    }
+    // Only the write gives a field the form its place stores.
+    const stored = Path.set(E.row, start, Expr.evaluate(made, {})).row
+    expect(Schema.is(Row)(stored)).toBe(true)
+    expect(stored.opt).toEqual(Option.some(42))
+    expect(stored.optSet).toEqual(Option.some(new Set([1, 3])))
+    expect(Option.exists(stored.optKeyed!, Keyed.isKeyed)).toBe(true)
   })
 })
 
 // ---------------------------------------------------------------------------
-// H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions
+// H3: Rec.* over Sets.of and Arr.keyed inside multi-member unions
 // ---------------------------------------------------------------------------
-describe('H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions', () => {
+describe('H3: Rec.* over Sets.of and Arr.keyed inside multi-member unions', () => {
   const Item = Schema.Struct({ id: Text.wellFormed })
   const Items = Arr.keyed(Item, e => e.id)
   const RowSet = Schema.Struct({
@@ -199,49 +186,35 @@ describe('H3: Rec.* preserves Sets.of and Arr.keyed inside multi-member unions',
     u: Schema.Union([Items, Schema.String]),
   })
 
-  it('rebuilds Sets.of and keeps String untouched in Schema.Union([Sets.of(Int), String])', () => {
+  it('gives the list of a set and a text as it is, in Schema.Union([Sets.of(Int), String])', () => {
     const Env = Schema.Struct({ row: RowSet })
     const E = Path.from(Env)
-    const outSet = Expr.evaluate(Rec.with(E.row, { a: 2 }), {
-      row: { a: 1, u: new Set([3, 1]) },
+    const next = Rec.with(E.row, { a: 2 })
+    expect(Expr.evaluate(next, { row: { a: 1, u: new Set([3, 1]) } })).toStrictEqual({
+      a: 2,
+      u: [1, 3],
     })
-    expect(Schema.is(RowSet)(outSet)).toBe(true)
-    expect(outSet.u).toBeInstanceOf(Set)
-    if (outSet.u instanceof Set) {
-      expect([...outSet.u].sort()).toEqual([1, 3])
-    }
-
-    const outStr = Expr.evaluate(Rec.with(E.row, { a: 2 }), {
-      row: { a: 1, u: 'hello' },
-    })
-    expect(Schema.is(RowSet)(outStr)).toBe(true)
-    expect(outStr.u).toBe('hello')
+    expect(Expr.evaluate(next, { row: { a: 1, u: 'hello' } })).toStrictEqual({ a: 2, u: 'hello' })
   })
 
-  it('rebuilds Arr.keyed, keeps duplicates as rows, and keeps String untouched in multi-member union', () => {
+  it('gives the rows of a keyed list and a text as it is, in a multi-member union', () => {
     const Env = Schema.Struct({ row: RowKeyed, raw: Schema.Array(Item) })
     const E = Path.from(Env)
-    const madeKeyed = Expr.evaluate(Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }] }), {})
-    expect(Schema.is(RowKeyed)(madeKeyed)).toBe(true)
-    expect(Keyed.isKeyed(madeKeyed.u)).toBe(true)
-
-    const dup = Expr.evalResult(Rec.make(RowKeyed, { a: 1, u: [{ id: 'a' }, { id: 'a' }] }), {})
-    expect(dup).toMatchObject({ success: { u: [{ id: 'a' }, { id: 'a' }] } })
-
-    const withStr = Expr.evaluate(Rec.with(E.row, { a: 2 }), {
-      row: { a: 1, u: 'keep' },
-      raw: [],
-    })
-    expect(Schema.is(RowKeyed)(withStr)).toBe(true)
-    expect(withStr.u).toBe('keep')
+    for (const u of [[{ id: 'a' }], [{ id: 'a' }, { id: 'a' }]])
+      expect(Expr.evaluate(Rec.make(RowKeyed, { a: 1, u }), {})).toStrictEqual({ a: 1, u })
+    const next = Rec.with(E.row, { a: 2 })
+    const row = (u: typeof RowKeyed.Type.u) => ({ row: { a: 1, u }, raw: [] })
+    const keyed = Keyed.make(Items, [{ id: 'a' }])
+    expect(Expr.evaluate(next, row(keyed))).toStrictEqual({ a: 2, u: [{ id: 'a' }] })
+    expect(Expr.evaluate(next, row('keep'))).toStrictEqual({ a: 2, u: 'keep' })
   })
 })
 
 // ---------------------------------------------------------------------------
-// H4: Arr.with, arr.append, and patchFold rebuild held forms from Schema
+// H4: Arr.with, arr.append and patchFold give plain elements, which the write of them holds by their Schema
 // ---------------------------------------------------------------------------
-describe('H4: Arr.with, arr.append, and patchFold preserve Sets.of and Keyed in containers and Option.none fields', () => {
-  it('Arr.with and arr.append rebuild Sets.of and Keyed elements', () => {
+describe('H4: Arr.with, arr.append and patchFold over Sets.of, Keyed and Option.none fields', () => {
+  it('Arr.with and arr.append give plain elements, which a write stores as sets and keyed lists', () => {
     const Sub = Schema.Struct({ id: Text.wellFormed })
     const Subs = Arr.keyed(Sub, s => s.id)
     const Env = Schema.Struct({
@@ -252,46 +225,31 @@ describe('H4: Arr.with, arr.append, and patchFold preserve Sets.of and Keyed in 
     })
     const E = Path.from(Env)
 
-    const outWith = Expr.evaluate(Arr.with(E.list, 0, E.s), {
-      list: [new Set([1])],
-      s: new Set([4, 5]),
-      klist: [],
-      raw: [],
-    })
-    expect(Schema.is(Schema.Array(Sets.of(Schema.Int)))(outWith)).toBe(true)
-    expect(outWith[0]).toBeInstanceOf(Set)
-    expect([...outWith[0]!].sort()).toEqual([4, 5])
+    const env = { list: [new Set([1])], s: new Set([5, 4]), klist: [], raw: [{ id: 'a' }] }
+    const replaced = Arr.with(E.list, 0, E.s)
+    expect(Expr.evaluate(replaced, env)).toStrictEqual([[4, 5]])
+    expect(Path.set(E.list, env, Expr.evaluate(replaced, env)).list).toStrictEqual([
+      new Set([4, 5]),
+    ])
 
-    const appendNode = Node.Call({ op: Arr.appendOp, args: [E.list.node, E.s.node] })
-    const outAppend = Build.evalNode(appendNode, {
-      list: [new Set([1])],
-      s: new Set([4, 5]),
-      klist: [],
-      raw: [],
-    })
-    expect(Schema.is(Schema.Array(Sets.of(Schema.Int)))(outAppend)).toBe(true)
-    expect(Array.isArray(outAppend) && outAppend[1] instanceof Set).toBe(true)
+    const append = <L>(list: Node.Node, element: Node.Node) =>
+      Build.wrap<typeof Env.Type, L>(Node.Call({ op: Arr.appendOp, args: [list, element] }))
+    const added = Expr.evaluate(append<typeof env.list>(E.list.node, E.s.node), env)
+    expect(added).toStrictEqual([[1], [4, 5]])
+    expect(Path.set(E.list, env, added).list).toStrictEqual([new Set([1]), new Set([4, 5])])
 
-    const appendKeyed = Node.Call({ op: Arr.appendOp, args: [E.klist.node, E.raw.node] })
-    const outKeyed = Build.evalNode(appendKeyed, {
-      list: [],
-      s: new Set(),
-      klist: [],
-      raw: [{ id: 'a' }],
-    })
-    expect(Schema.is(Schema.Array(Subs))(outKeyed)).toBe(true)
-    expect(Array.isArray(outKeyed) && Keyed.isKeyed(outKeyed[0])).toBe(true)
+    const rows = Expr.evaluate(append<typeof Env.Type.klist>(E.klist.node, E.raw.node), env)
+    expect(rows).toStrictEqual([[{ id: 'a' }]])
+    expect(Path.set(E.klist, env, rows).klist.map(Keyed.isKeyed)).toEqual([true])
 
-    const dupKeyed = Build.evalNode(appendKeyed, {
-      list: [],
-      s: new Set(),
-      klist: [],
-      raw: [{ id: 'a' }, { id: 'a' }],
-    })
-    expect(dupKeyed).toEqual([[{ id: 'a' }, { id: 'a' }]])
+    // Two rows of one key are a list to a term. It is the write of them that is refused.
+    const twice = [{ id: 'a' }, { id: 'a' }]
+    expect(Expr.evaluate(append(E.klist.node, E.raw.node), { ...env, raw: twice })).toStrictEqual([
+      twice,
+    ])
   })
 
-  it('patchFold rebuilds Sets.of and Keyed when target Option field currently holds Option.none()', () => {
+  it('patchFold gives plain rows, and their write holds a set and a keyed list where the Option held none', () => {
     const Sub = Schema.Struct({ id: Text.wellFormed })
     const Subs = Arr.keyed(Sub, s => s.id)
     const Row = Schema.Struct({
@@ -314,9 +272,10 @@ describe('H4: Arr.with, arr.append, and patchFold preserve Sets.of and Keyed in 
       binder,
     })
 
-    const out = Build.evalNode(patchNode, {
-      rows: [{ id: 'r1', optTags: Option.none(), optSub: Option.none() }],
-    })
+    const env = { rows: [{ id: 'r1', optTags: Option.none(), optSub: Option.none() }] }
+    const plain = Expr.evaluate(Build.wrap<typeof Env.Type, typeof Env.Type.rows>(patchNode), env)
+    expect(plain).toStrictEqual([{ id: 'r1', optTags: ['a', 'b'], optSub: [{ id: 's1' }] }])
+    const out: unknown = Path.set(E.rows, env, plain).rows
     expect(Schema.is(Schema.Array(Row))(out)).toBe(true)
     if (Array.isArray(out)) {
       const first: unknown = out[0]
@@ -342,9 +301,9 @@ describe('H4: Arr.with, arr.append, and patchFold preserve Sets.of and Keyed in 
 })
 
 // ---------------------------------------------------------------------------
-// H5: Node.key, Equal.equals, Artifact.fingerprint, Artifact codec on rec.make
+// H5: one record, whichever Schema it is made by
 // ---------------------------------------------------------------------------
-describe('H5: rec.make hold metadata participates in Node.key, Equal.equals, Artifact.fingerprint, and codec round-trip', () => {
+describe('H5: a rec.make says nothing of how its fields are stored', () => {
   const Item = Schema.Struct({ id: Text.wellFormed })
   const Items = Arr.keyed(Item, e => e.id)
   const RKeyed = Schema.Struct({ items: Items })
@@ -352,32 +311,25 @@ describe('H5: rec.make hold metadata participates in Node.key, Equal.equals, Art
   const Env = Schema.Struct({ raw: Schema.Array(Item) })
   const E = Path.from(Env)
 
-  it('distinguishes keyed vs plain Rec.make in Node.key, Equal.equals, and Artifact.fingerprint, and preserves keyed on decode', () => {
-    const r1 = Rec.make(RKeyed, {
+  it('is one term by its key, Equal and fingerprint, and gives one answer after the wire', () => {
+    const keyed = Rec.make(RKeyed, {
       items: Build.wrap<typeof Env.Type, Path.Read<typeof Items.Type>>(E.raw.node),
     })
-    const r2 = Rec.make(RPlain, { items: E.raw })
-
-    expect(Node.key(r1.node)).not.toBe(Node.key(r2.node))
-    expect(Equal.equals(r1, r2)).toBe(false)
-    const fp1 = Effect.runSync(Artifact.fingerprint(r1))
-    const fp2 = Effect.runSync(Artifact.fingerprint(r2))
-    expect(fp1).not.toBe(fp2)
-
-    const encoded = Effect.runSync(Artifact.encodeExpr(r1))
-    expect(Effect.runSync(Artifact.fingerprint(encoded))).toBe(fp1)
-    const decoded = Effect.runSync(
-      Artifact.decodeForSchema(encoded, { schema: Env, result: RKeyed }),
+    const plain = Rec.make(RPlain, { items: E.raw })
+    expect(Node.key(keyed.node)).toBe(Node.key(plain.node))
+    expect(Equal.equals(keyed.node, plain.node)).toBe(true)
+    expect(Effect.runSync(Artifact.fingerprint(keyed))).toBe(
+      Effect.runSync(Artifact.fingerprint(plain)),
     )
-    expect(Node.key(decoded.node)).toBe(Node.key(r1.node))
-    expect(Equal.equals(decoded, r1)).toBe(true)
-    expect(Effect.runSync(Artifact.fingerprint(decoded))).toBe(fp1)
 
-    const raw = [{ id: 'a' }, { id: 'a' }]
-    expect(Expr.evaluate(decoded, { raw })).toEqual({ items: raw })
-    const ok = Expr.evaluate(decoded, { raw: [{ id: 'a' }] })
-    expect(Keyed.isKeyed(ok.items)).toBe(true)
-    expect(Schema.is(RKeyed)(ok)).toBe(true)
+    const encoded = Effect.runSync(Artifact.encodeExpr(keyed))
+    const decoded = Effect.runSync(
+      Artifact.decodeForSchema(encoded, { schema: Env, result: RPlain }),
+    )
+    for (const raw of [[{ id: 'a' }], [{ id: 'a' }, { id: 'a' }]]) {
+      expect(Expr.evaluate(keyed, { raw })).toStrictEqual({ items: raw })
+      expect(Expr.evaluate(decoded, { raw })).toStrictEqual({ items: raw })
+    }
   })
 })
 
@@ -555,26 +507,58 @@ describe('H11: RowsOver.Related returns null when its source evaluates to Option
 // ---------------------------------------------------------------------------
 // H12: arr.move selector keys with Option fields and screening bad toIndex
 // ---------------------------------------------------------------------------
-describe('H12: arr.move unwraps Option fields for SelectorShape keys and screens non-number toIndex before null', () => {
-  it('matches Option-wrapped keys identically for string and SelectorShape keyField', () => {
-    const rows = [{ id: Option.some('a') }, { id: Option.some('b') }]
-    const byStr = Node.apply(Arr.moveOp, [rows, 'id', 'a', 1])
-    const byShape = Node.apply(Arr.moveOp, [rows, { field: 'id' }, 'a', 1])
-    expect(byStr).toEqual([{ id: Option.some('b') }, { id: Option.some('a') }])
-    expect(byShape).toEqual(byStr)
-
-    const tupleRows = [
-      { k1: Option.some('a'), k2: Option.some(1) },
-      { k1: Option.some('b'), k2: Option.some(2) },
-    ]
-    const byTuple = Node.apply(Arr.moveOp, [tupleRows, { tuple: ['k1', 'k2'] }, ['a', 1], 1])
-    expect(byTuple).toEqual([
-      { k1: Option.some('b'), k2: Option.some(2) },
-      { k1: Option.some('a'), k2: Option.some(1) },
-    ])
+describe('H12: arr.move finds a row by the value a read gives its key, and screens non-number toIndex before null', () => {
+  it('takes one key for a field and for a tuple, and a write stores the moved rows as they were', () => {
+    const Row = Schema.Struct({ k1: Schema.Option(Text.wellFormed), k2: Schema.Option(Schema.Int) })
+    const Env = Schema.Struct({ rows: Schema.Array(Row) })
+    const E = Path.from(Env)
+    const env: typeof Env.Type = {
+      rows: [
+        { k1: Option.some('a'), k2: Option.some(1) },
+        { k1: Option.some('b'), k2: Option.none() },
+      ],
+    }
+    for (const [selector, key] of [
+      ['k1', 'a'],
+      [{ field: 'k1' }, 'a'],
+      [{ tuple: ['k1', 'k2'] }, ['a', 1]],
+    ]) {
+      const args = [selector, key, 1].map(value => Node.Lit({ value }))
+      const moved = Expr.evaluate(
+        Build.wrap<typeof Env.Type, typeof env.rows>(
+          Node.Call({ op: Arr.moveOp, args: [E.rows.node, ...args] }),
+        ),
+        env,
+      )
+      expect(moved).toEqual([
+        { k1: 'b', k2: null },
+        { k1: 'a', k2: 1 },
+      ])
+      expect(Path.set(E.rows, env, moved).rows).toEqual([env.rows[1], env.rows[0]])
+    }
   })
 
   it('screens bad non-number toIndex and invalid keyField before null list or null keyValue', () => {
+    // A step moves the rows as they are stored, each part of a key read as a term reads it.
+    const stored = [
+      { k1: Option.some('a'), k2: 1 },
+      { k1: Option.some('b'), k2: 1 },
+    ]
+    const [first, second] = stored
+    for (const [selector, key] of [
+      [{ tuple: ['k1', 'k2'] }, ['a', 1]],
+      [
+        {
+          struct: [
+            ['one', 'k1'],
+            ['two', 'k2'],
+          ],
+        },
+        { one: 'a', two: 1 },
+      ],
+    ])
+      expect(Node.apply(Arr.moveOp, [stored, selector, key, 1])).toStrictEqual([second, first])
+
     expectNodeRefusal(Node.apply(Arr.moveOp, [null, 'id', 'a', 'bad']), 'ill-typed')
     expectNodeRefusal(Node.apply(Arr.moveOp, [[{ id: 'a' }], 'id', null, 'bad']), 'ill-typed')
     expectNodeRefusal(Node.apply(Arr.moveOp, [null, 123, 'a', 0]), 'ill-typed')
@@ -664,7 +648,7 @@ describe('H15: Ord.order handles Schema.suspend inside unions admitted by Key.ad
 // ---------------------------------------------------------------------------
 // Seeded property: nested Schemas across every value-building operation
 // ---------------------------------------------------------------------------
-describe('Seeded property: nested Schemas preserve Schema.is and all held forms across Rec.*, Arr.with, append, patch, and Path.set', () => {
+describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and patch give plain values, and Path.set holds them', () => {
   const mulberry32 = (seed: number) => {
     let s = seed >>> 0
     return () => {
@@ -1042,9 +1026,11 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
     }
   }
 
-  it('preserves Schema.is and all nested held forms across 600+ seeded generated cases', () => {
+  it('holds across 600+ seeded generated cases', () => {
     const rand = mulberry32(0x20261206)
     let cases = 0
+    // Places with a set in a union whose alternatives cannot be told apart, refused by name.
+    let unsaid = 0
 
     for (let i = 0; i < 64; i++) {
       const desc = genDesc(rand, 2, true)
@@ -1054,6 +1040,8 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
 
       expect(Schema.is(S)(val1.held)).toBe(true)
       expect(Schema.is(S)(val2.held)).toBe(true)
+      const read1 = readWhole(S.ast, val1.held)
+      const read2 = readWhole(S.ast, val2.held)
 
       const WrapRow = Schema.Struct({ tag: Schema.Int, v: S })
       const ExtraRow = Schema.Struct({ extra: Schema.Int })
@@ -1062,6 +1050,7 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
         row: WrapRow,
         extra: ExtraRow,
         next: S,
+        loose: Schema.Unknown,
         list: Schema.Array(S),
         patchRows: Schema.Array(PatchRow),
       })
@@ -1070,28 +1059,46 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
         row: { tag: 1, v: val1.held },
         extra: { extra: 7 },
         next: val2.held,
+        loose: val2.plain,
         list: [val1.held],
         patchRows: [{ id: 'p1', v: val1.held }],
       }
 
-      // 1. Rec.make (from plain literal)
+      // 1. Rec.make (from plain literal), and the write that stores it
       const made = Expr.evaluate(
         Rec.make(WrapRow, { tag: 2, v: Build.wrap(Node.Lit({ value: val2.plain })) }),
         env,
       )
-      expect(Schema.is(WrapRow)(made)).toBe(true)
-      assertHeldForms(desc, propOf(made, 'v'))
+      expect(made).toStrictEqual({ tag: 2, v: read2 })
+      const stored = Path.set(E.row, env, made).row
+      expect(Schema.is(WrapRow)(stored)).toBe(true)
+      assertHeldForms(desc, propOf(stored, 'v'))
       cases++
+
+      // 1b. Rec.make of a term that gives the plain value, its sets in any order
+      const ofTerm = Result.try({
+        try: () => Rec.make(WrapRow, { tag: 2, v: Build.wrap(E.loose.node) }),
+        catch: String,
+      })
+      if (Result.isSuccess(ofTerm)) {
+        const given = Expr.evaluate(ofTerm.success, env)
+        // A list out of order beside `Unknown` may be the set or itself, and no one can say.
+        if (Node.isRefusal(given)) expect(given.detail).toContain('read it apart')
+        else expect(given).toStrictEqual({ tag: 2, v: read2 })
+        if (Node.isRefusal(given)) unsaid++
+        else cases++
+      } else {
+        expect(ofTerm.failure).toContain('only a function')
+        unsaid++
+      }
 
       // 2. Rec.with (untouched v field + updated v field)
-      const withSibling = Expr.evaluate(Rec.with(E.row, { tag: 3 }), env)
-      expect(Schema.is(WrapRow)(withSibling)).toBe(true)
-      assertHeldForms(desc, propOf(withSibling, 'v'))
+      expect(Expr.evaluate(Rec.with(E.row, { tag: 3 }), env)).toStrictEqual({ tag: 3, v: read1 })
       cases++
-
-      const withReplaced = Expr.evaluate(Rec.with(E.row, { v: Build.wrap(E.next.node) }), env)
-      expect(Schema.is(WrapRow)(withReplaced)).toBe(true)
-      assertHeldForms(desc, propOf(withReplaced, 'v'))
+      expect(Expr.evaluate(Rec.with(E.row, { v: Build.wrap(E.next.node) }), env)).toStrictEqual({
+        tag: 1,
+        v: read2,
+      })
       cases++
 
       // 3. Rec.pick
@@ -1099,7 +1106,7 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
         Rec.pick(E.row, r => [r.v]),
         env,
       )
-      assertHeldForms(desc, propOf(picked, 'v'))
+      expect(picked).toStrictEqual({ v: read1 })
       cases++
 
       // 4. Rec.omit
@@ -1107,45 +1114,55 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
         Rec.omit(E.row, r => [r.tag]),
         env,
       )
-      assertHeldForms(desc, propOf(omitted, 'v'))
+      expect(omitted).toStrictEqual({ v: read1 })
       cases++
 
       // 5. Rec.merge
-      const merged = Expr.evaluate(Rec.merge(E.row, E.extra), env)
-      assertHeldForms(desc, propOf(merged, 'v'))
+      expect(Expr.evaluate(Rec.merge(E.row, E.extra), env)).toStrictEqual({
+        tag: 1,
+        v: read1,
+        extra: 7,
+      })
       cases++
 
       // 6. Arr.with (skip direct Option elements which Arr.with intentionally refuses at build time)
       if (desc.kind !== 'option') {
         const arrWith = Expr.evaluate(Arr.with(E.list, 0, Build.wrap(E.next.node)), env)
-        expect(Schema.is(Schema.Array(S))(arrWith)).toBe(true)
-        assertHeldForms(desc, Array.isArray(arrWith) ? arrWith[0] : undefined)
+        expect(arrWith).toStrictEqual([read2])
         cases++
       }
 
-      // 7. arr.append
-      const appended = Build.evalNode(
-        Node.Call({ op: Arr.appendOp, args: [E.list.node, E.next.node] }),
+      // 7. arr.append, and the write that stores it
+      const appended = Expr.evaluate(
+        Build.wrap<typeof Env.Type, ReadonlyArray<unknown>>(
+          Node.Call({ op: Arr.appendOp, args: [E.list.node, E.next.node] }),
+        ),
         env,
       )
-      expect(Schema.is(Schema.Array(S))(appended)).toBe(true)
-      assertHeldForms(desc, Array.isArray(appended) ? appended[1] : undefined)
+      expect(appended).toStrictEqual([read1, read2])
+      const list = Path.set(E.list, env, appended).list
+      expect(Schema.is(Schema.Array(S))(list)).toBe(true)
+      assertHeldForms(desc, list[1])
       cases++
 
-      // 8. patchFold
-      const patched = Build.evalNode(
-        Node.Rows({
-          fold: patchFold,
-          over: Node.RowsOver.List({ list: E.patchRows.node }),
-          where: Option.none(),
-          value: Option.none(),
-          set: [['v', E.next.node]],
-          binder: Node.binder(),
-        }),
+      // 8. patchFold, and the write that stores it
+      const patched = Expr.evaluate(
+        Build.wrap<typeof Env.Type, typeof Env.Type.patchRows>(
+          Node.Rows({
+            fold: patchFold,
+            over: Node.RowsOver.List({ list: E.patchRows.node }),
+            where: Option.none(),
+            value: Option.none(),
+            set: [['v', E.next.node]],
+            binder: Node.binder(),
+          }),
+        ),
         env,
       )
-      expect(Schema.is(Schema.Array(PatchRow))(patched)).toBe(true)
-      assertHeldForms(desc, propOf(Array.isArray(patched) ? patched[0] : undefined, 'v'))
+      expect(patched).toStrictEqual([{ id: 'p1', v: read2 }])
+      const patchRows = Path.set(E.patchRows, env, patched).patchRows
+      expect(Schema.is(Schema.Array(PatchRow))(patchRows)).toBe(true)
+      assertHeldForms(desc, propOf(patchRows[0], 'v'))
       cases++
 
       // 9. Path.set (setting E.row.v from plain value)
@@ -1156,5 +1173,6 @@ describe('Seeded property: nested Schemas preserve Schema.is and all held forms 
     }
 
     expect(cases).toBeGreaterThanOrEqual(600)
+    expect(unsaid).toBeLessThan(10)
   })
 })

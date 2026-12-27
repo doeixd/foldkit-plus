@@ -46,9 +46,9 @@ export default [
     edits: [
       {
         file: '../src/ops/judge.ts',
-        find: '      if (known) return applyCallOp(op, judged, args, walk)',
+        find: '      if (known) return applyKnown(op, judged, args, env, walk)',
         replace:
-          "      if (known && op.id !== 'arr.isEmpty') return applyCallOp(op, judged, args, walk)",
+          "      if (known && op.id !== 'arr.isEmpty') return applyKnown(op, judged, args, env, walk)",
       },
     ],
     tests,
@@ -68,7 +68,7 @@ export default [
     name: 'can: a list known in part under an Option is the whole list',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: 'if (isPart(value)) return false',
         replace: '',
       },

@@ -359,7 +359,7 @@ describe('History outside reader + security review fixes', () => {
           M.transitions.EmitOpt,
           { box: { note: Option.some('hi') }, at },
           History.Expect.admitted({
-            emitted: [{ _tag: 'Noted', box: { note: Option.some('hi') }, at }],
+            emitted: [{ _tag: 'Noted', box: { note: 'hi' }, at }],
           }),
         )
         .done()
@@ -1310,7 +1310,7 @@ describe('History outside reader + security review fixes', () => {
               { kind: 'path', path: ['pt'], value: next.pt },
               { kind: 'path', path: ['bd'], value: next.bd },
             ],
-            emitted: [{ _tag: 'Moved', pt: next.pt, bd: next.bd }],
+            emitted: [{ _tag: 'Moved', pt: { x: 5, y: 6 }, bd: next.bd }],
           }),
         )
         .done()
@@ -1344,7 +1344,7 @@ describe('History outside reader + security review fixes', () => {
           expect(Object.isFrozen(out.writes[0])).toBe(true)
           expect(Object.isFrozen(out.emitted)).toBe(true)
           const em0 = out.emitted[0]!
-          expect(em0.pt).toBeInstanceOf(Coord)
+          expect(em0.pt).toStrictEqual({ x: 5, y: 6 })
           expect(Object.isFrozen(em0.pt)).toBe(true)
           expect(BigDecimal.isBigDecimal(em0.bd)).toBe(true)
           expect(Object.isFrozen(em0.bd)).toBe(true)
@@ -1362,7 +1362,9 @@ describe('History outside reader + security review fixes', () => {
         .send(
           M.transitions.Move,
           next,
-          History.Expect.admitted({ emitted: [{ _tag: 'Moved', pt: next.pt, bd: next.bd }] }),
+          History.Expect.admitted({
+            emitted: [{ _tag: 'Moved', pt: { x: 5, y: 6 }, bd: next.bd }],
+          }),
         )
         .done()
       const authDec = await Effect.runPromise(
@@ -1381,7 +1383,7 @@ describe('History outside reader + security review fixes', () => {
           Option.isSome(vh.entries[0]!.expect.emitted)
         ) {
           const em0 = vh.entries[0]!.expect.emitted.value[0]!
-          expect(em0.pt).toBeInstanceOf(Coord)
+          expect(em0.pt).toStrictEqual({ x: 5, y: 6 })
           expect(Object.isFrozen(em0.pt)).toBe(true)
           expect(BigDecimal.isBigDecimal(em0.bd)).toBe(true)
           expect(Object.isFrozen(em0.bd)).toBe(true)

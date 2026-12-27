@@ -276,11 +276,11 @@ describe('H2: monotoneForeignTerm requires total on non-singleton intervals', ()
   })
 })
 
-describe('H3: unsorted distinct literal writes to Sets.of are not substituted raw', () => {
+describe('H3: unsorted distinct literal writes to Sets.of are substituted as they are read', () => {
   const S = Schema.Struct({ tags: Sets.of(Schema.Int) })
   const env = Path.from(Schema.Struct({ state: S, input: Schema.Undefined, next: S }))
 
-  it('stays Unknown for unsorted [2, 1] literal write where readHeld canonicalizes to [1, 2]', () => {
+  it('takes [2, 1] beside a set for the set of both, in the write and in the goal', () => {
     const tr = Transition.make({
       state: S,
       input: Schema.Undefined,
@@ -298,12 +298,12 @@ describe('H3: unsorted distinct literal writes to Sets.of are not substituted ra
         input: undefined,
         next: step.success.state,
       }
-      expect(Expr.evalResult(eqGoal, evalEnv)).toEqual(Result.succeed(false))
-      expect(Expr.evalResult(neqGoal, evalEnv)).toEqual(Result.succeed(true))
+      expect(Expr.evalResult(eqGoal, evalEnv)).toEqual(Result.succeed(true))
+      expect(Expr.evalResult(neqGoal, evalEnv)).toEqual(Result.succeed(false))
     }
 
-    expect(Verdict.isUnknown(Abstract.checkGoal(S, tr, { goal: eqGoal }))).toBe(true)
-    expect(Verdict.isUnknown(Abstract.checkGoal(S, tr, { goal: neqGoal }))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkGoal(S, tr, { goal: eqGoal }))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkGoal(S, tr, { goal: neqGoal }))).toBe(false)
   })
 
   it('still proves True for already-canonical sorted distinct literal [1, 2]', () => {

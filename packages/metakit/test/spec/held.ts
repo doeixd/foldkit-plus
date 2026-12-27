@@ -45,6 +45,12 @@ const insidesOf = (place: Place): Place =>
 const besideOptions = (place: Place): Place =>
   membersOf(place).filter(ast => Option.isNone(insideOption(ast)))
 
+/** Whether a member of `place` says nothing of what it holds, so an `Option` there is read as a read with no Schema reads it. */
+const isOpen = (place: Place): boolean =>
+  membersOf(place).some(
+    ast => SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast) || SchemaAST.isObjectKeyword(ast),
+  )
+
 /** The structs and records a value at `place` may be. */
 export const structsOf = (place: Place): ReadonlyArray<SchemaAST.Objects> =>
   membersOf(place).filter(SchemaAST.isObjects)
@@ -89,14 +95,18 @@ const opened = (place: Option.Option<Place>, held: unknown): Read => {
     if (Option.exists(place, each => insidesOf(each).length === 0))
       return Result.fail('undeclared Option')
     if (Option.isNone(held)) return Result.succeed(null)
-    return Option.isNone(place) ? opened(place, held.value) : Result.succeed(held.value ?? null)
+    if (Option.isNone(place)) return opened(place, held.value)
+    const inside = insidesOf(place.value)
+    return Option.isOption(held.value) && insidesOf(inside).length === 0 && !isOpen(inside)
+      ? Result.fail('undeclared Option')
+      : Result.succeed(held.value ?? null)
   }
   return Result.succeed(held)
 }
 
 export const formedText = (text: string): string => text.replace(/\p{Surrogate}/gu, '\uFFFD')
 
-/** Only the selected value is normalized. Its nested Options keep their form. */
+/** `value` with its text well formed. */
 const normalize = (value: unknown): Read => {
   if (typeof value === 'string') return Result.succeed(formedText(value))
   if (Option.isOption(value)) {
@@ -146,6 +156,122 @@ export const converted = (value: unknown): Read => {
   return Result.flatMap(normalize(value), named =>
     Result.all(
       Object.fromEntries(Object.entries(named ?? {}).map(([key, each]) => [key, converted(each)])),
+    ),
+  )
+}
+
+/**
+ * What a place whose Schema says nothing of it gives: the value as it is held, its text and its
+ * numbers in the form a term reads. An `Option` in it stays one, and so do a set, a keyed list, an
+ * undefined and an instance of any class.
+ */
+const asHeld = (value: unknown): Read => {
+  if (value === undefined || value === null) return Result.succeed(value)
+  if (Option.isOption(value))
+    return Option.match(value, {
+      onNone: () => Result.succeed(value),
+      onSome: each => Result.map(asHeld(each), Option.some),
+    })
+  if (Array.isArray(value)) return Result.all(value.map(asHeld))
+  if (value instanceof Set)
+    return Result.map(Result.all([...value].map(asHeld)), parts => new Set(parts))
+  if (typeof value !== 'object') return converted(value)
+  if (!isRecord(value) || Object.getPrototypeOf(value) !== Object.prototype)
+    return Result.succeed(value)
+  return Result.flatMap(normalize(value), named =>
+    Result.all(
+      Object.fromEntries(Object.entries(named ?? {}).map(([key, each]) => [key, asHeld(each)])),
+    ),
+  )
+}
+
+/**
+ * What a read of `place` gives of the whole value it ends on, at every depth: an `Option` its
+ * value or null, a record its declared fields, null where one holds nothing, and a part no
+ * Schema describes as it is held.
+ */
+export const readWhole = (place: Place, held: unknown): Read =>
+  Result.flatMap(opened(Option.some(place), held), value =>
+    Result.map(wholeOf(place, value), read => {
+      if (isObject(read) && isObject(value)) readFrom.set(read, value)
+      return read
+    }),
+  )
+
+/** A part of a whole: an `Option` is held as one where the Schema says nothing, and refused where it declares something else. */
+const readPart = (place: Place, held: unknown): Read => {
+  // Beside an `Option`, a record of the same shape could be either, so the place is refused by name.
+  if (
+    isObject(held) &&
+    insidesOf(place).length > 0 &&
+    besideOptions(place).some(ast => looksHeld([ast]))
+  )
+    return Result.fail('no such value')
+  if (isOpen(place) && insidesOf(place).length === 0 && Option.isOption(held)) return asHeld(held)
+  return readWhole(place, held)
+}
+
+/** Whether a plain value of `place` may be a record tagged as an `Option` is. */
+const looksHeld = (place: Place): boolean =>
+  isOpen(place) ||
+  structsOf(place).some(struct =>
+    Option.exists(fieldOf(struct, '_tag'), tag => admits(tag, 'Some') || admits(tag, 'None')),
+  )
+
+/** Whether plain data holds an `Option` at any depth. */
+const holdsOption = (value: unknown): boolean =>
+  Option.isOption(value) ||
+  (isRecord(value) ? Object.values(value) : isList(value) ? value : []).some(holdsOption)
+
+const isList = (value: unknown): value is ReadonlyArray<unknown> => Array.isArray(value)
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+
+/** The stored value each whole read was made from, which a write that only passes it on stores again. */
+const readFrom = new WeakMap<object, object>()
+
+const wholeOf = (place: Place, value: unknown): Read => {
+  if (value === null) return Result.succeed(null)
+  // A set that is itself the value read is its list, declared or not.
+  const undescribed = !isOpen(place)
+    ? (each: unknown): Read =>
+        holdsOption(each) ? Result.fail('undeclared Option') : converted(each)
+    : value instanceof Set
+      ? converted
+      : asHeld
+  const declared = [...besideOptions(place), ...besideOptions(insidesOf(place))]
+  // What the one member of a place does not admit is still read by it, so an `Option` in it is refused.
+  const members =
+    declared.length === 1 && isObject(value) ? declared : declared.filter(ast => admits(ast, value))
+  if (Array.isArray(value)) {
+    const list = members.find(SchemaAST.isArrays)
+    if (list === undefined) return undescribed(value)
+    return Result.all(
+      value.map((each: unknown, at) => {
+        const element = list.elements[at] ?? list.rest[0]
+        return element === undefined ? converted(each) : readPart([element], each)
+      }),
+    )
+  }
+  if (!isRecord(value)) return undescribed(value)
+  const structs = members.filter(SchemaAST.isObjects)
+  const keys = Object.keys(value)
+  // The member that declares all it holds, where one does.
+  const struct =
+    structs.find(each => keys.every(name => placeUnder([each], name).length > 0)) ?? structs[0]
+  if (struct === undefined) return undescribed(value)
+  const names = [
+    ...struct.propertySignatures.flatMap(({ name }) => (typeof name === 'string' ? [name] : [])),
+    ...keys.filter(name => Option.isNone(fieldOf(struct, name))),
+  ]
+  return Result.all(
+    Object.fromEntries(
+      names.flatMap(name => {
+        const under = placeUnder([struct], name)
+        return under.length === 0
+          ? []
+          : [[formedText(name), readPart(under, Option.getOrNull(ownOf(value, name)))] as const]
+      }),
     ),
   )
 }
@@ -219,6 +345,7 @@ export const readAt = (
 ): Read => {
   const [name, ...rest] = segments
   const here = described > 0 ? place : Option.none()
+  if (name === undefined && Option.isSome(here)) return readWhole(here.value, held)
   return Result.flatMap(opened(here, held), value =>
     name === undefined
       ? normalize(value === 0 ? 0 : value)
@@ -257,8 +384,14 @@ export const listAt = (
   )
 }
 
-/** One stored row of a list, read. */
-export const rowOf = (row: unknown): Read => normalize(row)
+/** One stored row of the list at `segments` of `place`, read. */
+export const rowOf = (place: Place, segments: ReadonlyArray<string>, row: unknown): Read => {
+  const list = segments.reduce(placeUnder, place)
+  const elements = [...membersOf(list), ...membersOf(insidesOf(list))]
+    .filter(SchemaAST.isArrays)
+    .flatMap(({ rest }) => rest.slice(0, 1))
+  return elements.length === 0 ? converted(row) : readWhole(elements, row)
+}
 
 // --- Writing ---
 
@@ -325,11 +458,22 @@ const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
   return unlessSame(value, Object.fromEntries(entries))
 }
 
+/** The stored value `value` was read from, where `ast` admits it and it holds nothing `ast` does not declare. */
+const passedOn = (ast: SchemaAST.AST, value: unknown): object | undefined => {
+  const from = isObject(value) ? readFrom.get(value) : undefined
+  return from !== undefined &&
+    admits(ast, from) &&
+    declaredOnly(ast, from) === from &&
+    Result.getOrUndefined(normalize(from)) === from
+    ? from
+    : undefined
+}
+
 /** The value, held by the first of `place`'s members that admits it so. */
 const heldBy = (place: Place, value: unknown): Option.Option<unknown> =>
   Option.fromUndefinedOr(
     place
-      .map(ast => ({ ast, stored: declaredOnly(ast, value) }))
+      .map(ast => ({ ast, stored: passedOn(ast, value) ?? declaredOnly(ast, value) }))
       .find(({ ast, stored }) => admits(ast, stored)),
   ).pipe(Option.map(({ stored }) => stored))
 

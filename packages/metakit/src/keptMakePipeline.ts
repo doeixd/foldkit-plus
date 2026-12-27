@@ -3,6 +3,7 @@
  * extraction (`fromExpr`), the top of every Kept spec and its `parts`.
  * Imports no reader.
  */
+import { sourceKeys } from './keptSourceKeys.js'
 import { readerOptions } from './optionReads.js'
 import { Match, Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
@@ -32,6 +33,7 @@ import type * as Path from './path.js'
 import { nodeOf, isPath } from './term.js'
 import { rawAstOf } from './pathRoot.js'
 import type { Input } from './keptMakeFolds.js'
+import { refuseMadeApart } from './ops/passedOn.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 /**
@@ -48,13 +50,34 @@ export interface KeptSource {
   readonly ast: SchemaAST.AST
 }
 
-/** A terminal map has no receiving declaration. A count without a predicate consumes no row. */
+/**
+ * The root a stage's rows are read from by the next one, for a stage that makes them: a map, a group
+ * or a distinct. None for a last stage. A count without a predicate consumes no row.
+ */
 export const mappedInto = (
   op: CollectionOpTop,
   next: CollectionOpTop | FoldSpecTop | undefined,
 ): Input | undefined => {
-  if (op._tag !== 'Map' || next === undefined) return undefined
-  const term = Match.valueTags(next, {
+  if (next === undefined || !(op._tag === 'Map' || op._tag === 'Group' || op._tag === 'Distinct'))
+    return undefined
+  return termInput(next)
+}
+
+/** Refuses a map or a distinct whose row the next stage's Schema would store as another than its term made. */
+const refuseInto = (op: CollectionOpTop, next: CollectionOpTop | FoldSpecTop | undefined): void => {
+  const into = mappedInto(op, next)
+  if (into === undefined) return
+  const term = Match.value(op).pipe(
+    Match.tag('Map', ({ transform }) => transform),
+    Match.tag('Distinct', ({ project }) => project),
+    Match.orElse(() => undefined),
+  )
+  if (term !== undefined) refuseMadeApart(inputAst(into), term.node, undefined, 'Kept.pipe')
+}
+
+/** The root a stage's term reads its rows from; none where the stage reads no row. */
+export const termInput = (op: CollectionOpTop | FoldSpecTop): Input | undefined => {
+  const term = Match.valueTags(op, {
     Filter: s => s.predicate,
     Sort: s => s.orderBy[0]!.term,
     Map: s => s.transform,
@@ -85,13 +108,17 @@ export const inputAst = (input: Input): SchemaAST.AST => {
   return ast.value
 }
 
-/** The row type of a `SourceList`. */
-export type RowOf<S extends SourceList> =
-  S['Type'] extends Keyed<infer Row, string, unknown>
+// Asked of one list type at a time: asked of `Keyed<A> | ReadonlyArray<B>` whole, neither arm
+// matched and the row was `never`, which every use of a row accepts.
+type ListRow<L> =
+  L extends Keyed<infer Row, string, unknown>
     ? Row
-    : S['Type'] extends ReadonlyArray<infer Row>
+    : L extends ReadonlyArray<infer Row>
       ? Row
       : never
+
+/** The row type of a `SourceList`: of a source that is one of several lists, any of their rows. */
+export type RowOf<S extends SourceList> = ListRow<S['Type']>
 
 /** A pipeline of kept collection operators returning a kept collection: `Out` is the array it keeps (`ReadonlyArray<Row>`), as `FoldPipeline`'s `Out` is its fold's result. */
 export interface CollectionPipeline<in In, out Out> {
@@ -186,6 +213,9 @@ export function pipe(
   source: SourceList,
   ...operators: ReadonlyArray<CollectionOpTop>
 ): CollectionPipeline<never, unknown> {
+  // Refused here, where the source is declared, if no one order or row Schema answers for it.
+  sourceKeys(source)
+  operators.forEach((op, at) => refuseInto(op, operators[at + 1]))
   return { [KeptTypeId]: keptRecord, _tag: 'CollectionPipeline', source, operators }
 }
 
@@ -221,13 +251,17 @@ type FoldsRows<F extends FoldSpecTop, Mid> = [Path.Read<Mid>] extends [Path.Read
 export const pipeFold = <In, Mid, F extends FoldSpecTop>(
   pipeline: CollectionPipeline<In, ReadonlyArray<Mid>>,
   fold: F & FoldsRows<F, NoInfer<Mid>>,
-): FoldPipeline<In, OutOf<F>> => ({
-  [KeptTypeId]: keptRecord,
-  _tag: 'FoldPipeline',
-  source: pipeline.source,
-  operators: pipeline.operators,
-  fold,
-})
+): FoldPipeline<In, OutOf<F>> => {
+  const last = pipeline.operators.at(-1)
+  if (last !== undefined) refuseInto(last, fold)
+  return {
+    [KeptTypeId]: keptRecord,
+    _tag: 'FoldPipeline',
+    source: pipeline.source,
+    operators: pipeline.operators,
+    fold,
+  }
+}
 
 /** Options for extracting a kept pipeline from a MetaKit expression AST. */
 export interface FromExprOptions {
@@ -272,7 +306,9 @@ export const fromExpr = <Env, Out>(
           '[metakit] Kept.fromExpr: the list path carries no Schema; read it through a Schema path accessor',
         )
       }
-      return { sourcePath: cur.segments, source: { ast: cur.ast.value } }
+      const source = { ast: cur.ast.value }
+      sourceKeys(source)
+      return { sourcePath: cur.segments, source }
     }
     throw new Error(
       '[metakit] Kept.fromExpr: source must be a list path (optionally wrapped in Arr.keep)',

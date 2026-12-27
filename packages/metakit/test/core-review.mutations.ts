@@ -346,7 +346,7 @@ export default [
   mutation(
     nullStrict,
     'a match with no fallback refuses null',
-    evaluate,
+    '../src/ops/matchArm.ts',
     'if (target === null) return { value: null }',
     'if (false) return { value: null }',
   ),

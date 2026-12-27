@@ -28,8 +28,9 @@ export default [
     edits: [
       {
         file: '../src/keptPipeline.ts',
-        find: 'let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)',
-        replace: 'let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = entries',
+        find: '  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(\n    enteringSource(spec.source),\n    takeEntries(entries),',
+        replace:
+          '  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(\n    enteringSource(spec.source),\n    entries,',
       },
     ],
     tests: [row205],

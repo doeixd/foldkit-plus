@@ -20,9 +20,8 @@ import {
   type AbsentWrite,
   type OptionBeside,
 } from './absenceWrite.js'
-import { type FieldHoldMeta, heldField } from './fieldHold.js'
-import { literalValue } from './literalValue.js'
 import type { DeclaredKeys } from './holdPlanParts.js'
+import type { StoreChosen } from './storeChoice.js'
 import * as Node from './node.js'
 import { indexRefused, isPart, isTable, listRows, readerOf } from './loweredTable.js'
 import { sameData } from './sameData.js'
@@ -39,10 +38,12 @@ import {
 } from './placeBefore.js'
 import { facts, type Facts, hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
-import { holdOuter, isPlainRecord, rowsToHold, type WriteHolds } from './writeHoldRun.js'
+import { holdOuter, rowsToHold, type WriteHolds } from './writeHoldRun.js'
 
-export type { FieldHoldMeta } from './fieldHold.js'
 export type { WriteHolds } from './writeHoldRun.js'
+
+/** What a term makes of a list no key can tell apart is the list, where a place refuses it. */
+const isTerm = (phase: Execution): boolean => phase === 'term'
 
 export const receiverOnly = (): never => {
   throw new Node.Refusal({
@@ -70,7 +71,15 @@ type Execution =
  * plan applying to any other value.
  */
 export type HoldPlan = Data.TaggedEnum<{
-  Recur: { readonly target: SchemaAST.AST }
+  /**
+   * The plan of a place inside one of its own Schema, `of`: a write's own names the plan it goes back
+   * to, a receiver's is found among its links. What a plan holds, asked over the whole plan, is
+   * settled by the plan it stands in.
+   */
+  Recur: {
+    readonly of: SchemaAST.AST
+    readonly body?: (() => Option.Option<HoldPlan>) | undefined
+  }
   Absence: {
     readonly write: AbsentWrite
     readonly forms: AbsenceForms
@@ -82,8 +91,7 @@ export type HoldPlan = Data.TaggedEnum<{
     readonly onlyIfOption?: boolean | undefined
     /**
      * The tests choosing where such a value is stored (`storedInside`), read
-     * from the union's Schema; none on a plan hydrated from its descriptor,
-     * which then stores the value as it is.
+     * from the union's Schema.
      */
     readonly beside?: OptionBeside | undefined
   }
@@ -129,8 +137,24 @@ export type HoldPlan = Data.TaggedEnum<{
   }
   Union: {
     readonly members: ReadonlyArray<HoldPlan>
+    /** Which alternative stores a value whose shape does not say it; without it the first plan to change the value does. */
+    readonly choice?: UnionChoice | undefined
   }
 }>
+
+interface UnionChoice {
+  /** The union it chooses in: two plans of one union agree (`agreedHoldPlan`). */
+  readonly of: SchemaAST.AST
+  /** The plan of each alternative, none where it stores a value as it is. */
+  readonly plans: ReadonlyArray<Option.Option<HoldPlan>>
+  /** What the shape of a value alone settles, for one that says no more: a text of a write, where a list may be of two alternatives. */
+  readonly byShape: Option.Option<HoldPlan>
+  /** The alternatives, in the order of `plans`. */
+  readonly alternatives: ReadonlyArray<SchemaAST.AST>
+  /** Whether what stands at the place is of each, in the order of `plans`. */
+  readonly takes: ReadonlyArray<(stood: unknown) => boolean>
+  readonly store: StoreChosen
+}
 
 export const HoldPlan = /* @__PURE__ */ Data.taggedEnum<HoldPlan>()
 
@@ -172,7 +196,7 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
       rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),
     Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
-    Recur: receiverOnly,
+    Recur: () => false,
     Union: ({ members }) => members.some(containsKeyedOrSet),
   })
 
@@ -232,9 +256,16 @@ const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan 
             tag,
             members: members.map(([t, inner]) => [t, shiftHoldPlan(inner, prefix)] as const),
           }),
-        Recur: receiverOnly,
-        Union: ({ members }) =>
-          HoldPlan.Union({ members: members.map(member => shiftHoldPlan(member, prefix)) }),
+        Recur: () => plan,
+        Union: ({ members, choice }) =>
+          HoldPlan.Union({
+            members: members.map(member => shiftHoldPlan(member, prefix)),
+            choice: choice && {
+              ...choice,
+              byShape: Option.map(choice.byShape, p => shiftHoldPlan(p, prefix)),
+              plans: choice.plans.map(each => Option.map(each, p => shiftHoldPlan(p, prefix))),
+            },
+          }),
       })
 
 const applyOptionPlan = (
@@ -435,7 +466,12 @@ const applyKeyedPlan = (
             return Node.isRefusal(projected) ? undefined : projected
           })
         : () => NothingStood
-    return eachHeld(rows, row => applyHoldPlan(row, rowPlan.value, rowBefore(row), state, phase))
+    return eachHeld(rows, row => {
+      const stood = rowBefore(row)
+      return earlier !== value && stood !== NothingStood && Object.is(valueBefore(stood), row)
+        ? row
+        : applyHoldPlan(row, rowPlan.value, stood, state, phase)
+    })
   }
 
   if (alreadyKeyed) {
@@ -444,7 +480,7 @@ const applyKeyedPlan = (
     if (Node.isRefusal(held)) return held
     if (held === rows) return value
     const rebuilt = value.rebuild(held)
-    if (phase === 'term' && !isPart(value) && Node.isRefusal(rebuilt) && indexRefused(rebuilt))
+    if (isTerm(phase) && !isPart(value) && Node.isRefusal(rebuilt) && indexRefused(rebuilt))
       return held
     return rebuilt
   }
@@ -461,7 +497,7 @@ const applyKeyedPlan = (
   const held = holdRows(source)
   if (Node.isRefusal(held)) return held
   const built = keyed(held)
-  if (phase === 'term' && Node.isRefusal(built) && indexRefused(built)) return held
+  if (isTerm(phase) && Node.isRefusal(built) && indexRefused(built)) return held
   if (fallbackOnIllTyped === true && Node.isRefusal(built) && built.reason === 'ill-typed') {
     return value
   }
@@ -482,6 +518,9 @@ const applyArrayPlan = (
   const previous = readable(valueBefore(before))
   const earlier = isArray(previous) ? previous : undefined
   const stood = elementsBefore(earlier)
+  // A patch is held against itself, so there nothing says which rows it left.
+  const untouched = (item: unknown, stoodThere: Before): boolean =>
+    earlier !== rows && stoodThere !== NothingStood && Object.is(valueBefore(stoodThere), item)
   return eachHeld(rows, (item, at) => {
     // A tuple's position is a place of its own; an element past them stood where the list held it.
     const positional = at < elements.length
@@ -492,7 +531,9 @@ const applyArrayPlan = (
       : earlier !== undefined && at < earlier.length
         ? heldBefore(earlier[at])
         : NothingStood
-    return applyHoldPlan(item, slot.value, itemBefore, state, phase)
+    return untouched(item, itemBefore)
+      ? item
+      : applyHoldPlan(item, slot.value, itemBefore, state, phase)
   })
 }
 
@@ -535,9 +576,15 @@ const applyFieldsPlan = (
     prevRaw !== null && typeof prevRaw === 'object'
       ? (prevRaw as Readonly<Record<PropertyKey, unknown>>)
       : undefined
+  // As an element of a list the write left where it stood.
+  const untouched = (key: PropertyKey): boolean =>
+    prevRec !== undefined &&
+    prevRec !== record &&
+    Object.hasOwn(prevRec, key) &&
+    Object.is(prevRec[key], record[key])
   let next: Record<PropertyKey, unknown> | undefined
   for (const [field, inner] of fields) {
-    if (!Object.hasOwn(record, field)) continue
+    if (!Object.hasOwn(record, field) || untouched(field)) continue
     const kept = applyHoldPlan(record[field], inner, fieldBefore(prevRec, field), state, phase)
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, record[field])) continue
@@ -555,7 +602,7 @@ const applyFieldsPlan = (
         Reflect.deleteProperty(next, key)
         continue
       }
-      if (Option.isNone(plan)) continue
+      if (Option.isNone(plan) || untouched(key)) continue
       const kept = applyHoldPlan(record[key], plan.value, fieldBefore(prevRec, key), state, phase)
       if (Node.isRefusal(kept)) return kept
       if (Object.is(kept, record[key])) continue
@@ -662,8 +709,14 @@ const holdAt = (
       const matched = members.find(([each]) => matchesTag(each, currentTag))
       return matched === undefined ? value : applyHoldPlan(value, matched[1], before, state, phase)
     },
-    Recur: ({ target }) => {
-      const body = typeof phase === 'string' ? undefined : phase.links.get(target)
+    Recur: ({ of, body: goesTo }) => {
+      const linked = typeof phase === 'object' && 'links' in phase ? phase.links.get(of) : undefined
+      if (linked === undefined && goesTo !== undefined)
+        return Option.match(goesTo(), {
+          onNone: () => value,
+          onSome: plan => applyHoldPlan(value, plan, before, state, phase),
+        })
+      const body = linked
       return body === undefined
         ? new Node.Refusal({
             reason: 'unsupported',
@@ -672,7 +725,26 @@ const holdAt = (
           })
         : applyHoldPlan(value, body, before, state, phase)
     },
-    Union: ({ members }) => {
+    Union: ({ members, choice }) => {
+      if (choice !== undefined)
+        return typeof value === 'object' && value !== null
+          ? choice.store(
+              value,
+              choice.plans.map(
+                (each, at) => () =>
+                  Option.isSome(each)
+                    ? applyHoldPlan(
+                        value,
+                        each.value,
+                        // What stood as another alternative holds no field as this one does.
+                        choice.takes[at]?.(valueBefore(before)) === true ? before : NothingStood,
+                        state,
+                        phase,
+                      )
+                    : value,
+              ),
+            )
+          : value
       for (const member of members) {
         const next = applyHoldPlan(value, member, before, state, phase)
         if (Node.isRefusal(next) || !Object.is(next, value)) return next
@@ -686,7 +758,7 @@ export const planHoldsOption = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
     Option: () => true,
     Absence: ({ inner }) => Option.exists(inner, planHoldsOption),
-    Recur: receiverOnly,
+    Recur: ({ body }) => body !== undefined && Option.exists(body(), planHoldsOption),
     Union: ({ members }) => members.some(planHoldsOption),
     Keyed: () => false,
     Set: () => false,
@@ -697,7 +769,11 @@ export const planHoldsOption = (plan: HoldPlan): boolean =>
   })
 
 /** Build a `WriteHolds` closure around `plan`. */
-export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
+export const makeWriteHolds = (
+  plan: HoldPlan,
+  place: Option.Option<SchemaAST.AST>,
+): WriteHolds => ({
+  place,
   held: plan,
   holdsOption: planHoldsOption(plan),
   choosesForm: !rowLocal(plan),
@@ -711,7 +787,7 @@ export const shiftHolds = (
   outerSlot: boolean,
 ): WriteHolds | undefined => {
   if (holds === undefined || prefix.length === 0) return holds
-  const shifted = makeWriteHolds(shiftHoldPlan(holds.held, prefix))
+  const shifted = makeWriteHolds(shiftHoldPlan(holds.held, prefix), holds.place)
   if (!outerSlot || shifted.holdsOption) return shifted
   return {
     ...shifted,
@@ -765,9 +841,10 @@ export type HoldPlanDescriptor =
       readonly members: ReadonlyArray<readonly [VariantTag, HoldPlanDescriptor]>
     }
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<HoldPlanDescriptor> }
+  | { readonly _tag: 'Recur' }
 
 /** One index signature's plan: `keys` is null where every key falls under it. */
-export type RestDescriptor = {
+type RestDescriptor = {
   readonly keys: string | null
   readonly plan: HoldPlanDescriptor | null
 }
@@ -857,73 +934,15 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
       tag,
       members: members.map(([t, inner]) => [t, of(inner)] as const),
     }),
-    Recur: receiverOnly,
-    Union: ({ members }): HoldPlanDescriptor => ({ _tag: 'Union', members: members.map(of) }),
+    Recur: ({ of: ast }): HoldPlanDescriptor => {
+      live.push(ast)
+      return { _tag: 'Recur' }
+    },
+    Union: ({ members, choice }): HoldPlanDescriptor => {
+      live.push(choice?.of)
+      return { _tag: 'Union', members: members.map(of) }
+    },
   })
-}
-
-/** Direct top-level (or Option-unwrapped) keyed metadata for `Compile` lowering compatibility. */
-const directKeyedMeta = (
-  plan: HoldPlan,
-): { readonly field: string; readonly structured: boolean } | undefined => {
-  // A keyed field's null write refuses before any list is built: the list's plan is the rest.
-  if (HoldPlan.$is('Absence')(plan))
-    return Option.isSome(plan.inner) ? directKeyedMeta(plan.inner.value) : undefined
-  // A row-local row plan rebuilds no held form in a row: the list is keyed directly all the same.
-  if (HoldPlan.$is('Keyed')(plan)) {
-    return noneOrRowLocal(plan.row) && plan.fallbackOnIllTyped !== true
-      ? { field: plan.field, structured: Boolean(plan.structured) }
-      : undefined
-  }
-  if (
-    HoldPlan.$is('Option')(plan) &&
-    plan.onlyIfOption !== true &&
-    Option.isSome(plan.inner) &&
-    HoldPlan.$is('Keyed')(plan.inner.value) &&
-    noneOrRowLocal(plan.inner.value.row) &&
-    plan.inner.value.fallbackOnIllTyped !== true
-  ) {
-    return {
-      field: plan.inner.value.field,
-      structured: Boolean(plan.inner.value.structured),
-    }
-  }
-  return undefined
-}
-
-/** Whether `plan` is a plain top-level `Option` with no nested holds (already encoded by `[name, true]`). */
-export const isPlainOptionPlan = (plan: HoldPlan): boolean =>
-  HoldPlan.$is('Option')(plan) && Option.isNone(plan.inner) && plan.onlyIfOption !== true
-
-/** Build the `FieldHoldMeta` for `plan`, sharing one `applyHoldPlan` executor and canonical descriptor. */
-const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
-  const keyed = directKeyedMeta(plan)
-  return {
-    hold: value => applyHoldPlan(value, plan, NothingStood, undefined, 'term'),
-    plan,
-    // cast: a frozen copy of the descriptor
-    descriptor: literalValue(describeHoldPlan(plan)) as HoldPlanDescriptor,
-    ...(keyed === undefined ? {} : keyed),
-  }
-}
-
-/** A `rec.make` field spec tuple with `plan`'s hold, in the minimal shape. */
-export const attachFieldHold = (
-  name: string,
-  option: boolean,
-  omitNull: boolean,
-  plan: Option.Option<HoldPlan>,
-): readonly [string, boolean] | readonly [string, boolean, boolean] => {
-  if (Option.isNone(plan) || isPlainOptionPlan(plan.value)) {
-    return omitNull ? [name, option, true] : [name, option]
-  }
-  const meta = makeFieldHoldMeta(plan.value)
-  return heldField(
-    !omitNull && meta.field !== undefined
-      ? ([name, option] as const)
-      : ([name, option, omitNull] as const),
-    meta,
-  )
 }
 
 /** Whether two live entries of `describeHoldPlan` are the same: the same object, or symbol keys that name the same ones. */

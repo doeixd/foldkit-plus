@@ -6,6 +6,7 @@
  */
 import { Option, Predicate, SchemaAST } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
+import { find, includes, marks, some } from './platform.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
 /** Whether one of `checks`, or a check grouped in one, is a numeric check of one of `kinds`. */
@@ -13,10 +14,11 @@ const declares = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
   kinds: ReadonlyArray<'int' | 'finite'>,
 ): boolean =>
-  (checks ?? []).some(
+  some(
+    checks ?? [],
     check =>
       Option.exists(readNumericCheck(check), numeric =>
-        NumericCheck.$is('Kind')(numeric) ? kinds.includes(numeric.kind) : false,
+        NumericCheck.$is('Kind')(numeric) ? includes(kinds, numeric.kind) : false,
       ) ||
       (check._tag === 'FilterGroup' && declares(check.checks, kinds)),
   )
@@ -24,9 +26,9 @@ const declares = (
 /** `ast` with its lazy (`Schema.suspend`) wrappers opened; a cycle of them stops where it began. */
 export const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
   let current = ast
-  const seen = new Set<SchemaAST.AST>()
-  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
-    seen.add(current)
+  const opened = marks()
+  while (SchemaAST.isSuspend(current) && !opened.has(current)) {
+    opened.add(current)
     current = current.thunk()
   }
   return current
@@ -37,7 +39,7 @@ export const propertyOf = (
   member: SchemaAST.Objects,
   name: string,
 ): Option.Option<SchemaAST.PropertySignature> =>
-  Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
+  Option.fromUndefinedOr(find(member.propertySignatures, prop => prop.name === name))
 
 /** A number Schema that admits neither NaN nor an infinity (`Schema.Int`, `Schema.Finite`). */
 export const isFiniteNumber = (ast: SchemaAST.AST): boolean =>
@@ -56,16 +58,15 @@ export const declaresNoNul = (check: SchemaAST.Check<unknown>): boolean => {
   )
 }
 
-const refusesNul = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean => {
-  for (const check of checks) {
-    if (check._tag === 'FilterGroup') {
-      if (refusesNul(check.checks)) return true
-      continue
+const refusesNul = (checks: ReadonlyArray<SchemaAST.Check<unknown>>): boolean =>
+  some(checks, check => {
+    switch (check._tag) {
+      case 'FilterGroup':
+        return refusesNul(check.checks)
+      case 'Filter':
+        return declaresNoNul(check)
     }
-    if (declaresNoNul(check)) return true
-  }
-  return false
-}
+  })
 
 /**
  * Text `Text.schema` from `@doeixd/metakit/domain` describes, refinements after it

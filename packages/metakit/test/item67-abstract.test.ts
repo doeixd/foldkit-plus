@@ -36,11 +36,7 @@ describe('W12 item 67: facts widen at transport', () => {
     expect(Schema.is(S)(next)).toBe(true)
     const atStep = referenceOutcome(goal, { state, input: undefined, next })
     expect(atStep).toEqual(value(false))
-    stillBroken(
-      796,
-      'a proved goal holds at a committed step',
-      !Verdict.isTrue(Abstract.checkGoal(S, t, { goal })),
-    )
+    expect(Verdict.isTrue(Abstract.checkGoal(S, t, { goal }))).toBe(false)
   })
 
   it('#801 (fixed by the join of a conditional, #859): a fold over a conditional carries only the refinement both branches give', () => {

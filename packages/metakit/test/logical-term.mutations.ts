@@ -14,13 +14,6 @@ export default [
     'builder-claims',
   ),
   change(
-    'a record that stores an Option is taken to read back as itself',
-    'logicalTerm.ts',
-    '!fields.some((_, index) => storesOption(node, index)) && pass(...fields)',
-    'pass(...fields)',
-    'logical-term',
-  ),
-  change(
     'the rows a fold gives are not asked about',
     'logicalTerm.ts',
     'pass(over.list, ...Option.toArray(value)',
@@ -37,8 +30,8 @@ export default [
   change(
     'an operand is not asked about',
     'logicalTerm.ts',
-    "if (op.id !== 'rec.make') return pass(...args)",
-    "if (op.id !== 'rec.make') return true",
+    "return pass(...(op.id === 'rec.make' ? args.slice(1) : args))",
+    'return true',
     'logical-term',
   ),
   change(
@@ -58,7 +51,7 @@ export default [
   change(
     'a read of the parameters is taken to be of the domain',
     'prove/fn.ts',
-    'return place !== undefined && keptLogically(place.declared)',
+    'return place !== undefined && readsLogically(place.declared)',
     'return true',
     'replaced-read',
   ),

@@ -106,11 +106,11 @@ describe('H2 (C siblings): explicit null is refused uniformly across non-null ab
     )
   })
 
-  it('rejects symbolic calls for UndefinedOr return Schemas, composed optional obligations, and array elements', () => {
+  it('gives a null result as the undefined its return Schema stores, and rejects symbolic calls for one, composed optional obligations, and array elements', () => {
     const retUndefOr = Fn.make({ a: Schema.NullOr(Schema.Int) }, ({ a }) => a).returns(
       Schema.UndefinedOr(Schema.Int) as unknown as Schema.Codec<number | null>,
     )
-    expect(Result.isFailure(Fn.runChecked(retUndefOr, { a: null }))).toBe(true)
+    expect(Fn.runChecked(retUndefOr, { a: null })).toEqual(Result.succeed(undefined))
     expect(() => retUndefOr({ a: nullOrIntPath })).toThrow(Fn.UnstatedGuard)
 
     const fNull = Fn.make({ x: Schema.NullOr(Schema.Int) }, ({ x }) => x)

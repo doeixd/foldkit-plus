@@ -50,9 +50,12 @@ const unprojectable = (
   of: ProjectedFrom,
 ): UnstatedGuard => new UnstatedGuard({ reason: Unstated.Projection({ subject, path, of }) })
 
+/** What stands for a parameter: a term, or a value known now, as the parameter's Schema holds it. */
+export type Argument = Node.Node | { readonly known: unknown }
+
 /** `arg` standing for `subject`, which the first `at` segments of `read` name. */
 export const argumentFor = (
-  arg: Node.Node,
+  arg: Argument,
   read: Node.PathNode,
   at: number,
   subject: GuardSubject,
@@ -70,7 +73,9 @@ export const argumentFor = (
       throw new Error(`[metakit/fn] the read of "${Path.format(read.segments)}" ${why}`)
     },
   }
-  return Option.some({ held: arg, at, computed })
+  return Option.some(
+    'known' in arg ? { known: arg.known, at, computed } : { held: arg, at, computed },
+  )
 }
 
 const rowsChildren = (
@@ -162,7 +167,7 @@ export const substituteArgs = (
 
 export const substituteArgNodes = (
   node: Node.Node,
-  argNodes: ReadonlyMap<string, Node.Node>,
+  argNodes: ReadonlyMap<string, Argument>,
 ): Node.Node => {
   assertNoOpaque(node)
   return replaceReads(node, path => {
@@ -180,7 +185,7 @@ export const assertReturnSchemaUnset = (returnSchema: Option.Option<Schema.Top>)
 
 export const substituteEnsuresCall = (
   node: Node.Node,
-  argNodes: ReadonlyMap<string, Node.Node>,
+  argNodes: ReadonlyMap<string, Argument>,
   resultNode: Node.Node,
   omittedParams: ReadonlySet<string>,
 ): Node.Node => {
@@ -196,13 +201,12 @@ export const substituteEnsuresCall = (
         const entries: Array<readonly [string, unknown]> = []
         for (const [name, arg] of argNodes) {
           if (omittedParams.has(name)) continue
-          if (!Node.$is('Lit')(arg)) {
-            throw new UnstatedGuard({ reason: Unstated.WholeParams() })
-          }
-          entries.push([name, arg.value])
+          if ('known' in arg) entries.push([name, arg.known])
+          else if (Node.$is('Lit')(arg)) entries.push([name, arg.value])
+          else throw new UnstatedGuard({ reason: Unstated.WholeParams() })
         }
         return argumentFor(
-          Node.Lit({ value: Object.fromEntries(entries) }),
+          { known: Object.fromEntries(entries) },
           path,
           1,
           GuardSubject.Param({ name: 'params' }),
@@ -222,7 +226,7 @@ export const clauseName = (index: number, label?: string): string =>
 /** Rewrite `params.<name>` inside the `ensures` clause named `clause` using `argNodes`, prefixing remaining paths with `params`. */
 export const substituteEnsuresParams = (
   node: Node.Node,
-  argNodes: ReadonlyMap<string, Node.Node>,
+  argNodes: ReadonlyMap<string, Argument>,
   clause: string,
 ): Node.Node => {
   if (argNodes.size > 0) assertNoOpaque(node)
@@ -235,7 +239,8 @@ export const substituteEnsuresParams = (
       )
     }
     if (!argNodes.has(head)) return Option.none()
-    const replacement = Node.inSlice(argNodes.get(head)!, ['params'])
+    const arg = argNodes.get(head)!
+    const replacement = 'known' in arg ? arg : Node.inSlice(arg, ['params'])
     return argumentFor(replacement, path, 2, GuardSubject.Param({ name: head }))
   })
 }

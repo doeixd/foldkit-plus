@@ -20,7 +20,7 @@ export default [
     name: 'a row counts as whole whatever related rows it holds',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n    if (!relatedWhole(value, open, reads)) return false\n',
         replace:
           '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n',
@@ -32,18 +32,20 @@ export default [
     name: 'a related-rows record counts as whole without its whole key',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '      wholeRead.value !== true ||\n',
         replace: '',
       },
     ],
     tests,
+    survives:
+      'a fold over a slot that holds no `whole` is left open by the fold itself (`ops/rows.ts`, the first mutation here), and a read of the row gives it without the slot',
   },
   {
     name: 'a related-rows record counts as whole with a row held in part',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '      !isWhole(rowsRead.value, Option.none(), open, reads)',
         replace: '      false',
       },

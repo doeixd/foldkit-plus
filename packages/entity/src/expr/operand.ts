@@ -14,7 +14,7 @@
 import { Match, Option, Schema, SchemaAST } from 'effect'
 import { Node, type Expr as MetaKit } from '@doeixd/metakit'
 import * as Str from '@doeixd/metakit/str'
-import { isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
+import { describedPath, isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'
 import type { AnyEntity, EntityField, EntityRelation, IdOf } from '../index.js'
@@ -297,7 +297,7 @@ export const readStored = (
   schema: Schema.Top,
   nullable = false,
 ): Node.Node =>
-  Node.Path({
+  describedPath({
     segments,
     ast: Option.some(nullable ? nullableStored(schema) : storedAst(schema)),
   })
@@ -308,7 +308,10 @@ export const read = (
   schema: Schema.Top,
   nullable = false,
 ): Node.Node =>
-  Node.Path({ segments, ast: Option.some(nullable ? nullableEncoded(schema) : encoded(schema)) })
+  describedPath({
+    segments,
+    ast: Option.some(nullable ? nullableEncoded(schema) : encoded(schema)),
+  })
 
 /** A field's origin: its declared collation, or `binary` for an id that declares none. */
 export const fieldOrigin = (step: string, value: unknown): FieldOrigin => {
@@ -331,7 +334,11 @@ export const fieldNode = (field: FieldOrigin, slice: Exclude<Slice, 'each'>): No
 /** A field read on the related row `binder` holds, which a fold's body is asked of. */
 export const elementFieldNode = (field: FieldOrigin, binder: Node.Binder): Node.Node =>
   made(
-    Node.Path({ segments: [field.key], ast: Option.some(storedAst(field.schema)), bound: binder }),
+    describedPath({
+      segments: [field.key],
+      ast: Option.some(storedAst(field.schema)),
+      bound: binder,
+    }),
     { _tag: 'Field', slice: 'each', field },
   )
 

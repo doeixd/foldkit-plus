@@ -1,7 +1,7 @@
 import { Effect, Equal, Option, Schema, SchemaAST } from 'effect'
 import { describe, expect, test } from 'vitest'
 import * as Artifact from '../src/artifact.js'
-import { wrap } from '../src/build.js'
+import { describedPath, wrap } from '../src/build.js'
 import { Arr, Bool, Eq, Expr, Node, Num, Ord, patchFold, Path } from '../src/index.js'
 import { labelled, mapNodes } from '../src/nodeWalks.js'
 import * as Operation from '../src/operation.js'
@@ -333,7 +333,7 @@ describe('a term does not change after it is made, so what a reader remembers of
   const Twice = Operation.define({ id: 'fixed.twice', args: [Schema.Int], returns: Schema.Int })
   const binder = Node.binder()
   const byHand = {
-    rooted: Node.Path({
+    rooted: describedPath({
       segments: ['b'],
       ast: Option.none(),
       root: { ast: Schema.Unknown.ast, at: ['a'] },

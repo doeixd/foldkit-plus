@@ -13,6 +13,7 @@ import type { SQL } from 'drizzle-orm'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Expr, Node, Path } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Drizzle from '../src/index.js'
 import * as Sql from '@doeixd/metakit/sql'
@@ -303,7 +304,7 @@ describe('num.div names what is wrong with its rounding mode', () => {
     expect(reason(div(Node.Lit({ value: 'trunc' })))).toContain(
       'num.div: "trunc" is not a rounding mode',
     )
-    const unread = Node.Path({ segments: ['mode'], ast: Option.some(Schema.String.ast) })
+    const unread = describedPath({ segments: ['mode'], ast: Option.some(Schema.String.ast) })
     expect(reason(div(unread))).toContain('num.div: rounding mode is not a literal')
   })
 })

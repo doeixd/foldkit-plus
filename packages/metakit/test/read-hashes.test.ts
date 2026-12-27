@@ -78,9 +78,10 @@ describe('a definition written before a read held how it ends', () => {
   })
 })
 
-it('a free read under a typed place is not the typed read of it, whose answer differs', async () => {
-  const placed = Expr.lift(typed.row, whole)
-  expect(await hashOf(placed)).not.toBe(await hashOf(typed.row))
+it('a read by a Schema put under the place it describes is the read of that place', async () => {
+  expect(() => Expr.lift(typed.row, whole)).toThrow('is read by its Schema')
+  const placed = Expr.lift(typed.row, Path.forSchema(Row))
+  expect(await hashOf(placed)).toBe(await hashOf(typed.row))
   const env = { row: { v: Option.some(1), n: 1, tags: [] } }
-  expect(Expr.evaluate(placed, env)).not.toEqual(Expr.evaluate(typed.row, env))
+  expect(Expr.evaluate(placed, env)).toEqual(Expr.evaluate(typed.row, env))
 })

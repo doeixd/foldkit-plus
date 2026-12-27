@@ -102,27 +102,17 @@ export default [
     tests,
   },
   {
-    name: 'Arr.with stores a null element verbatim (#818)',
-    edits: [
-      {
-        file: '../src/ops/arrIndex.ts',
-        find: 'const held = Option.isSome(plan)',
-        replace: 'const held = Option.isSome(plan) && value !== null',
-      },
-    ],
-    tests,
-  },
-  {
     name: "Rec.merge takes a side by the constructor's listed fields (#790)",
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: '          fromRight.has(name) ? right.fields.get(name) : left.fields.get(name),',
-        replace:
-          '          right.fields.has(name) ? right.fields.get(name) : left.fields.get(name),',
+        find: 'fromRight.has(name) ? right : left',
+        replace: 'right.fields.has(name) ? right : left',
       },
     ],
     tests,
+    survives:
+      'a record made by a constructor lists every field its Schema declares, null where it was given none, and any other record is read by its Schema: the two answer alike for every record a constructor makes',
   },
   {
     name: 'Rec.pick reads absence at the leaf only (#791)',

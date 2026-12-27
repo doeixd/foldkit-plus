@@ -5,7 +5,7 @@ export default [
     name: 'inspect the caller again for whole records and lists',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: 'const value = reads?.reads?.snapshots?.get(given) ?? given',
         replace: 'const value = given',
       },
@@ -16,9 +16,9 @@ export default [
     name: 'unwrap a nested Option again when checking completeness',
     edits: [
       {
-        file: '../src/ops/partial.ts',
-        find: 'option === undefined ? Path.readable(value) : option.held',
-        replace: 'Path.readable(value)',
+        file: '../src/ops/heldWhole.ts',
+        find: 'option === undefined ? openedInTerm(value) : option.held',
+        replace: 'openedInTerm(value)',
       },
     ],
     tests,
@@ -27,7 +27,7 @@ export default [
     name: 'project a table from the original object descriptors',
     edits: [
       {
-        file: '../src/nodeText.ts',
+        file: '../src/unheld.ts',
         find: 'walk?.reads?.snapshots?.get(part) ?? part',
         replace: 'part',
       },
@@ -38,7 +38,7 @@ export default [
     name: 'let the residual literal reread an unchanged sibling',
     edits: [
       {
-        file: '../src/nodeText.ts',
+        file: '../src/unheld.ts',
         find: "changed || mode === 'literal'",
         replace: 'changed',
       },

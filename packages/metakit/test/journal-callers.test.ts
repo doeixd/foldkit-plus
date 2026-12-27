@@ -1060,7 +1060,35 @@ describe('what is written can be read back', () => {
   })
 
   it('a pending command that is read back as another one is refused', async () => {
-    // A date's text is read as the string it is.
+    /** Its constructor is its author’s own, and counts one more each time a text is read through it. */
+    class Later extends Schema.Class<Later>('Later')({ x: Schema.Int }) {
+      constructor(props: { readonly x: number }, options?: Schema.MakeOptions) {
+        super(props, options)
+        Object.assign(this, { x: props.x + 1 })
+      }
+    }
+    const Marking = Machine.make({
+      state: Count,
+      transitions: {
+        Mark: Transition.make({
+          state: Count,
+          input: Schema.Struct({ at: Later }),
+          apply: () => [],
+        }),
+      },
+    })
+    const command = {
+      _tag: 'Sent' as const,
+      arm: 'Mark' as const,
+      input: { at: new Later({ x: 1 }) },
+      supplied: {},
+    }
+    expect(
+      await Effect.runPromise(Effect.flip(Journal.encodePending(Marking, [{ id: 'a', command }]))),
+    ).toMatchObject({ _tag: 'HistoryEncodeError', entry: 0 })
+  })
+
+  it('a pending command says which member of a union its text is of', async () => {
     const Loose = Schema.Struct({ at: Schema.Union([Schema.String, Schema.Date]) })
     const Marking = Machine.make({
       state: Count,
@@ -1071,10 +1099,10 @@ describe('what is written can be read back', () => {
         { id: 'a', command: { _tag: 'Sent', arm: 'Mark', input: { at }, supplied: {} } },
       ])
     expect(await Effect.runPromise(pending('noon'))).toContain('noon')
-    expect(await Effect.runPromise(Effect.flip(pending(new Date(5))))).toMatchObject({
-      _tag: 'HistoryEncodeError',
-      entry: 0,
-    })
+    const dated = await Effect.runPromise(pending(new Date(5)))
+    expect(await Effect.runPromise(Journal.decodePending(Marking, dated, LIMITS))).toMatchObject([
+      { command: { input: { at: new Date(5) } } },
+    ])
   })
 
   it('a log no store could have given is not written', async () => {

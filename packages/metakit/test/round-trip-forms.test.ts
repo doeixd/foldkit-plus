@@ -6,7 +6,7 @@
 import { Expr, Node, Opt, Rec } from '@doeixd/metakit'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Prove from '@doeixd/metakit/prove'
-import { Effect, Equal, Result, Schema } from 'effect'
+import { Effect, Equal, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { kinds, reads } from './support/readKinds.js'
 
@@ -19,6 +19,13 @@ const moving = (from: any, to: any, fields: Readonly<Record<string, Term>>): any
   })
 const migrated = (migration: any, value: unknown): any =>
   Result.getOrThrow(Migration.run(migration, value))
+/** `value` as a read gives it: its Options opened. */
+const plain = (value: any): any =>
+  Option.isOption(value)
+    ? plain(Option.getOrNull(value))
+    : typeof value === 'object' && value !== null
+      ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plain(inner)]))
+      : value
 const firsts: Readonly<Record<string, (a: any) => Term>> = {
   read: a => a,
   computed: a => Opt.getOrElse(a, a),
@@ -37,11 +44,19 @@ it.each(asked)('%s', { timeout: 60_000 }, async name => {
   const Up = Schema.Struct({ a: field })
   const Down = Schema.Struct({ b: field })
   const wrong: Array<string> = []
+  const lost: Array<string> = []
   let proved = 0
   for (const [how, first] of Object.entries(firsts))
     for (const read of reads) {
       const up = moving(Up, Down, { b: first(reads[0]!.at(field, [], 'a')) })
       const down = moving(Down, Up, { a: read.at(field, []) })
+      // A way back that writes the first value for every other, which a proof of any round trip would pass.
+      const loses = moving(Down, Up, { a: first(Expr.lit(plain(values[0]))) })
+      const kept = values.every(a => Equal.equals(migrated(loses, migrated(up, { a })).a, a))
+      const losing = await Effect.runPromise(
+        Prove.roundTrip(Migration.reversible({ up, down: loses })),
+      )
+      if (kept || losing.roundTrip._tag === 'True') lost.push(`${how}, ${read.name}`)
       const { roundTrip } = await Effect.runPromise(
         Prove.roundTrip(Migration.reversible({ up, down })),
       )
@@ -54,6 +69,7 @@ it.each(asked)('%s', { timeout: 60_000 }, async name => {
       }
     }
   expect(wrong).toEqual([])
+  expect(lost).toEqual([])
   // Without this a prover that answered Unknown throughout would pass.
   expect(proved > 0).toBe(name !== 'any value')
 })

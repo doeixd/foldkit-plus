@@ -12,8 +12,9 @@ import { effectOption } from '../loweredOption.js'
 import * as Node from '../node.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
+import { openedInTerm } from '../pathStore.js'
 import { isLiteralPrefix } from '../pathSegments.js'
-import { readForms } from '../pathSchema.js'
+import { readForms } from '../pathReadOf.js'
 import { put } from '../platform.js'
 import { relatedRowAst } from '../relationHash.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
@@ -92,7 +93,7 @@ const containsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
   if (typeof value !== 'object' || value === null || seen.has(value)) return false
   seen.add(value)
   try {
-    const unwrapped = Path.readable(value)
+    const unwrapped = openedInTerm(value)
     if (!Object.is(unwrapped, value)) return containsSymbol(unwrapped, seen)
     if (isEffectRedacted(value)) return containsSymbol(Redacted.value(value), seen)
     if (Path.isHeldList(value)) return value.toArray().some(each => containsSymbol(each, seen))
@@ -186,7 +187,7 @@ const isBoundInPartial = (
   let current: unknown = partial
   for (let i = 0; i < star; i++) {
     const segment = segments[i]!
-    current = Path.readable(current)
+    current = openedInTerm(current)
     if (current === null) return true
     if (Path.isHeldList(current)) {
       if (!current.whole) return false
@@ -203,7 +204,7 @@ const isBoundInPartial = (
     if (next === undefined) return false
     current = next
   }
-  current = Path.readable(current)
+  current = openedInTerm(current)
   if (current === null) return true
   const rest = segments.slice(star + 1)
   if (Path.isHeldList(current)) {

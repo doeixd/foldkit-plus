@@ -158,25 +158,26 @@ describe('a row that a fold gives, of a list with no Schema', () => {
     )
   })
 
-  it('keeps its stored form where the list has a Schema, as the list read whole does', () => {
+  it('is read by its Schema where the list has one, as the list read whole is', () => {
     const State = Schema.Struct({
       rows: Schema.Array(Schema.Struct({ n: Schema.Option(Schema.Int) })),
     })
     const { rows } = Path.from(State)
-    const held = { rows: [{ n: Option.some(1) }] }
-    expect(Expr.evaluate(rows, held)).toStrictEqual(held.rows)
+    const row = { n: Option.some(1), undeclared: 2 }
+    const held = { rows: [row] }
+    expect(Expr.evaluate(rows, held)).toStrictEqual([{ n: 1 }])
     expect(
       Expr.evaluate(
         Arr.find(rows, () => true),
         held,
       ),
-    ).toStrictEqual(held.rows[0])
+    ).toStrictEqual({ n: 1 })
     expect(
       Expr.evaluate(
         Arr.keep(rows, () => true),
         held,
       ),
-    ).toStrictEqual(held.rows)
+    ).toStrictEqual([{ n: 1 }])
   })
 
   it('is refused where the list is, whole', () => {

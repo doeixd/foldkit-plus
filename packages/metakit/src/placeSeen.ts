@@ -8,10 +8,21 @@
  * question about a part of it is asked once, since alternatives nested in
  * alternatives would ask it once for each way down.
  */
-import type { SchemaAST } from 'effect'
+import { SchemaAST } from 'effect'
 import { fieldOnce, isObject, isStop, type Copying, type CopyMemo } from './copyWalk.js'
 import type { OwnShape } from './plainOption.js'
-import { facts, type Facts, marks, sameItems } from './platform.js'
+import { sameItems } from './listItems.js'
+import {
+  append,
+  facts,
+  type Facts,
+  find,
+  isArray,
+  isPlainObject,
+  listOf,
+  marks,
+  some,
+} from './platform.js'
 import { copyUnder } from './stateCopyForms.js'
 import type { Nodes } from './stateCopyNodes.js'
 
@@ -23,6 +34,10 @@ export interface Seen {
   /** `ask`'s answer to the question `about` of one part of a copy. */
   readonly once: <A>(about: object, part: object, ask: () => A) => A
 }
+
+/** Whether a Schema's own check of a value of `type` looks at what is inside it. */
+const looksInside = (type: SchemaAST.AST): boolean =>
+  SchemaAST.isObjects(type) || SchemaAST.isArrays(type) || SchemaAST.isDeclaration(type)
 
 const seenIn = (shape: OwnShape): Seen => {
   const state: Copying = {
@@ -41,13 +56,23 @@ const seenIn = (shape: OwnShape): Seen => {
   }
   const copies = facts<object, Array<{ readonly held: Types; readonly copy: unknown }>>()
   const copyOnce: CopyMemo<Nodes> = (types, part, visit) => {
-    const held = Array.from(types)
+    const held = listOf(types)
     const known = copies.get(part) ?? []
     copies.set(part, known)
-    const before = known.find(each => sameItems(each.held, held))
+    const before = find(known, each => sameItems(each.held, held))
     if (before !== undefined) return before.copy
-    const copy = visit(part)
-    known.push({ held, copy })
+    const made = visit(part)
+    // Of a kind no copy rebuilds, where no check looks inside: it is held as it is, as it is outside a union.
+    const copy =
+      isStop(made) &&
+      made.at.length === 0 &&
+      made.kind !== undefined &&
+      !isArray(part) &&
+      !isPlainObject(part) &&
+      !some(held, looksInside)
+        ? part
+        : made
+    append(known, { held, copy })
     return copy
   }
   const answers = facts<object, Facts<object, { readonly answer: unknown }>>()

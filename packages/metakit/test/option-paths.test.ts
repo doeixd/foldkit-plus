@@ -51,6 +51,15 @@ describe('reading', () => {
     expect(Verdict.isFalse(Abstract.checkInvariant(Model, known))).toBe(false)
   })
 
+  it('is known to the checker by the bounds its Schema gives, where it is there', () => {
+    const Held = Schema.Struct({
+      left: Schema.Option(Schema.Int.check(Schema.isGreaterThanOrEqualTo(2))),
+    })
+    const { left } = Path.forSchema(Held)
+    const bounded = Expr.implies(Opt.isSome(left), Ord.gte(left, 2))
+    expect(Abstract.checkInvariant(Held, bounded)._tag).toBe('True')
+  })
+
   it('refuses an Option of a value that may be null when the path is made', () => {
     const Ambiguous = Schema.Struct({ x: Schema.Option(Schema.NullOr(Schema.String)) })
     expect(() => Path.forSchema(Ambiguous).x).toThrow(/Option of a value that may be null/)
@@ -139,6 +148,29 @@ describe('writing', () => {
   it('leaves the state it was given where the field already reads as the value', () => {
     expect(Result.getOrThrow(Transition.run(Edit, busy, { id: 't1' }))).toBe(busy)
     expect(Result.getOrThrow(Transition.run(Edit, idle, { id: null }))).toBe(idle)
+  })
+
+  it('answers through a path made with no Schema by the Option it finds there', () => {
+    const raw = Path.make<{ readonly state: Model }, string | null>(['state', 'editingId'])
+    expect(Expr.evaluate(raw, { state: busy })).toBe('t1')
+    expect(Expr.evaluate(raw, { state: idle })).toBe(null)
+    const Raw = Transition.make({
+      state: Model,
+      input: Schema.Struct({ id: Schema.NullOr(Schema.String) }),
+      apply: ({ input }) => [
+        Transition.set(
+          // @ts-expect-error a path made by hand is no write target to the types; untyped code may give one
+          Path.make<unknown, string | null>(['state', 'editingId']),
+          input.id,
+        ),
+      ],
+    })
+    const ran = (from: Model, id: string | null) =>
+      Result.getOrThrow(Transition.run(Raw, from, { id }))
+    expect(ran(busy, 'a').editingId).toEqual(Option.some('a'))
+    expect(ran(busy, null).editingId).toEqual(Option.none())
+    expect(ran(busy, 't1')).toBe(busy)
+    expect(ran(idle, null)).toBe(idle)
   })
 
   it('guards on a field inside an Option', () => {

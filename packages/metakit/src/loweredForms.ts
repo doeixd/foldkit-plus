@@ -2,8 +2,8 @@
  * The form of absence a value keeps when a migration carries it. A read opens
  * every form of absence to `null`, so what a term built says nothing of the
  * form its source held. `migrationCarried.ts` marks the places of a term that
- * are a read of its environment; this walk holds the value at each of them
- * against what is stored where it was read. The interpreter
+ * are a read of its environment; this walk holds what the term gave at each of
+ * them against what is stored where it was read. The interpreter
  * (`migrationStore.ts`) and a lowered page (`loweredCarry.ts`) both run it,
  * so it imports no Effect.
  */
@@ -12,13 +12,12 @@ import { hasOwn, isArray, listOf, ownNames, put, same } from './platform.js'
 
 const deleteOwn = Reflect.deleteProperty // at load
 
-/** A carried place, by its number, and the value read there. */
+/** A carried place, by its number. */
 interface PlaceMark {
   readonly leaf: number
-  readonly value: unknown
 }
 
-/** What the marked term gave: a carried place and the value read there, a record with carried places in it (a list as one, by position), or null for a part built anew. */
+/** What the marked term gave: a carried place, a record with carried places in it (a list as one, by position), or null for a part built anew. */
 export type CarriedMark =
   | PlaceMark
   | { readonly record: Readonly<Record<string, CarriedMark>> }
@@ -31,24 +30,32 @@ export interface CarriedPlace<Plan> {
 }
 
 /** How one reader opens and holds a stored value. */
-export interface CarriedHolding<Plan> {
+export interface CarriedHolding<Plan, Place extends CarriedPlace<Plan> = CarriedPlace<Plan>> {
   /** What an `Option` holds, a keyed list's rows, or the value itself. */
   readonly open: (value: unknown) => unknown
   readonly inOption: (value: unknown) => unknown
-  /** `value` held against what `holder` stores at `key`; `leftOut` where the key is left out. */
-  readonly hold: (value: unknown, plan: Plan, holder: object, key: string) => unknown
+  /** `value`, read at `key` of `holder`, held against what is stored there; `leftOut` where the key is left out. */
+  readonly hold: (value: unknown, place: Place, holder: object, key: string) => unknown
   readonly leftOut: unknown
-  /** A whole value as the target stores it: its own forms kept, a `null` written anew. */
-  readonly whole: (value: unknown) => unknown
+  /** A value of the term as the target stores it, each absence in it written anew. */
+  readonly anew: (value: unknown) => unknown
+  /** A stored value some place of which was replaced, as the target stores it: its own forms kept. */
+  readonly again: (value: unknown) => unknown
 }
+
+/** What a record or a list of the term holds under `name`; null where it holds nothing there. */
+const partOf = (given: unknown, name: string): unknown =>
+  typeof given === 'object' && given !== null && hasOwn(given, name)
+    ? (given as Readonly<Record<string, unknown>>)[name]
+    : null
 
 const isPlace = (mark: Exclude<CarriedMark, null>): mark is PlaceMark => hasOwn(mark, 'leaf')
 
 /** The opened value `segments` end in, or undefined where nothing on the way holds one. */
-const holderOf = <Plan>(
+const holderOf = (
   env: unknown,
   segments: ReadonlyArray<string>,
-  holding: CarriedHolding<Plan>,
+  holding: Pick<CarriedHolding<unknown>, 'open'>,
 ): object | undefined => {
   let current = env
   for (let at = 0; at < segments.length - 1; at++) {
@@ -60,32 +67,37 @@ const holderOf = <Plan>(
   return current === null || typeof current !== 'object' ? undefined : current
 }
 
-/** The value read at a carried place in the form its source holds, or `built` where no record holds the place. */
-const atPlace = <Plan>(
+/** What the term `gave` at a carried place in the form its source holds, or `built` where no record holds the place. */
+const atPlace = <Plan, Place extends CarriedPlace<Plan>>(
   built: unknown,
+  gave: unknown,
   mark: PlaceMark,
-  places: ReadonlyArray<CarriedPlace<Plan>>,
+  places: ReadonlyArray<Place>,
   env: unknown,
-  holding: CarriedHolding<Plan>,
+  holding: CarriedHolding<Plan, Place>,
 ): unknown => {
-  const { segments, plan } = places[mark.leaf]!
+  const place = places[mark.leaf]!
+  const { segments } = place
   const holder = holderOf(env, segments, holding)
   return holder === undefined
     ? built
-    : holding.hold(mark.value, plan, holder, segments[segments.length - 1]!)
+    : holding.hold(gave, place, holder, segments[segments.length - 1]!)
 }
 
-const withCarried = <Plan>(
+/** `built`, stored of what the term `gave`, with each place `mark` names held again. */
+const withCarried = <Plan, Place extends CarriedPlace<Plan>>(
   built: unknown,
+  gave: unknown,
   mark: CarriedMark,
-  places: ReadonlyArray<CarriedPlace<Plan>>,
+  places: ReadonlyArray<Place>,
   env: unknown,
-  holding: CarriedHolding<Plan>,
+  holding: CarriedHolding<Plan, Place>,
 ): unknown => {
   if (mark === null) return built
-  if (isPlace(mark)) return atPlace(built, mark, places, env, holding)
+  if (isPlace(mark)) return atPlace(built, gave, mark, places, env, holding)
   const record = holding.open(built)
   if (record === null || typeof record !== 'object') return built
+  const given = holding.open(gave)
   let next: object | undefined
   const names = ownNames(mark.record)
   for (let at = 0; at < names.length; at++) {
@@ -93,7 +105,7 @@ const withCarried = <Plan>(
     const before = hasOwn(record, name)
       ? (record as Readonly<Record<string, unknown>>)[name]
       : holding.leftOut
-    const kept = withCarried(before, mark.record[name]!, places, env, holding)
+    const kept = withCarried(before, partOf(given, name), mark.record[name]!, places, env, holding)
     if (same(kept, before)) continue
     next ??= isArray(record) ? listOf(record) : { ...record }
     if (kept === holding.leftOut) deleteOwn(next, name)
@@ -105,16 +117,16 @@ const withCarried = <Plan>(
 }
 
 /** What the target stores of `built`, whose carried places `mark` names. */
-export const storeCarried = <Plan>(
+export const storeCarried = <Plan, Place extends CarriedPlace<Plan>>(
   built: unknown,
   mark: CarriedMark,
-  places: ReadonlyArray<CarriedPlace<Plan>>,
+  places: ReadonlyArray<Place>,
   env: unknown,
-  holding: CarriedHolding<Plan>,
+  holding: CarriedHolding<Plan, Place>,
 ): unknown => {
-  // A term that is one read is held against its source once: a `null` it held is not written anew.
-  if (mark !== null && isPlace(mark)) {
-    return atPlace(holding.whole(built), mark, places, env, holding)
-  }
-  return holding.whole(withCarried(built, mark, places, env, holding))
+  // Stored first, so an absence the term wrote and one it carried cannot be taken for each other.
+  const stored = holding.anew(built)
+  const kept = withCarried(stored, built, mark, places, env, holding)
+  // A term that is one read was held where it was read; else the whole is held once more, by its keys.
+  return same(kept, stored) || (mark !== null && isPlace(mark)) ? kept : holding.again(kept)
 }

@@ -28,7 +28,6 @@ import {
   optionInnerPlan,
   planAt,
   planMayBeOption,
-  readOwn,
   rebuildTable,
   removedRows,
   resolveVariantPlan,
@@ -40,6 +39,7 @@ import {
   type KeySelectorShape,
   type ObservedPlan,
 } from './loweredObservedTable.js'
+import { ownWrites } from './observedOwn.js'
 import type { ObservedKey, ObservedWrite } from './transitionObserve.js'
 
 export type { KeySelectorShape, ObservedKey, ObservedPlan, ObservedWrite }
@@ -576,7 +576,7 @@ export const applyObserved = <State>(
   const hasPlan = options !== undefined && Object.hasOwn(options, 'plan')
   const removed = removedRows()
   let current: unknown = plan === undefined ? state : hold(state, plan)
-  for (const write of writes) {
+  for (const write of ownWrites(writes)) {
     const subPlan = plan === undefined ? undefined : planAt(plan, current, write.path, everyKey)
     switch (write.kind) {
       case 'delete':

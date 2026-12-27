@@ -21,8 +21,8 @@ export default [
   each(
     'a record beside a secret takes one',
     'historyRedact',
-    'const made = takesAnything(ast) ? takingNoSecret(recurred) : recurred',
-    'const made = recurred',
+    'const made = takesAnything(ast) ? takingNoSecret(said) : said',
+    'const made = said',
   ),
   each(
     'a struct of no key is asked of itself alone',
@@ -51,7 +51,7 @@ export default [
   each(
     'a secret an older version wrote as data is refused',
     'historyHidden',
-    'if (rejected.size === 0) return Result.fail(MISFIT)',
+    'if (rejected.size === 0) return Result.fail(isUnsaid(now.failure.issue) ? UNSAID : MISFIT)',
     'return Result.fail(MISFIT)',
   ),
   each(

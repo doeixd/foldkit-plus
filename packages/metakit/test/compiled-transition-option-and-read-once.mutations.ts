@@ -50,8 +50,13 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '  return readSegments(base, path.segments, reads, path.forms, rows)',
-        replace: '  return readSegments(base, path.segments, undefined, path.forms, rows)',
+        find: 'return readHeld(base, path, reads, rows)',
+        replace: 'return readSegments(base, path.segments, undefined, path, rows)',
+      },
+      {
+        file: '../src/ops/eval.ts',
+        find: '  readFoldResult,\n',
+        replace: '  readFoldResult,\n  readSegments,\n',
       },
     ],
     tests,
@@ -124,12 +129,12 @@ export default [
     tests,
   },
   {
-    name: "arr.move's key screen does not look inside an Effect Some",
+    name: "arr.move's key screen passes an Effect Option",
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: '        return refusedWithin(at, option.held, within)',
-        replace: '        return undefined',
+        find: "      : new Refusal('unsupported', at, UNDECLARED_OPTION)",
+        replace: '      : undefined',
       },
     ],
     tests,

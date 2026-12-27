@@ -17,13 +17,14 @@ import * as Node from '../node.js'
 import type { KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
 import * as Path from '../path.js'
-import type { Expr, PathAccessor, OfNoPath } from '../path.js'
+import type { Expr, OfNoPath } from '../path.js'
 import * as Bool from './bool.js'
 import { joinBranches } from '../schemaJoin.js'
 import {
   call,
   claimsTerm,
   isExpr,
+  termOf,
   toNode,
   wrap,
   wrapOver,
@@ -43,6 +44,7 @@ import {
   sumFold,
   theFold,
 } from './folds.js'
+import { refuseElement, refuseRowsApart } from './partRead.js'
 
 export { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp }
 export { make, type ItemsFor } from './arrMake.js'
@@ -86,7 +88,7 @@ export type ElementOf<L> =
       : never
 
 /** What a body's arrow is given: a path for the element, typed by the list's element. */
-export type Each<E> = PathAccessor<unknown, E>
+export type Each<E> = Path.Accessor<unknown, Path.Read<E>>
 
 const isListPreservingOp = (id: Node.CoreOpId): boolean =>
   id === 'arr.append' ||
@@ -353,8 +355,10 @@ export interface CommutativeMonoid {
   }
 }
 
-/** The value a commutative monoid's result Schema decodes to. */
-type ResultOf<O extends CommutativeMonoid> = Schema.Schema.Type<O['descriptor']['result']>
+/** What a term reads of the value a commutative monoid gives. */
+type ResultOf<O extends CommutativeMonoid> = Path.Read<
+  Schema.Schema.Type<O['descriptor']['result']>
+>
 
 /** Verify at runtime that `op` carries the commutative-monoid claims `reduce` requires. */
 export const assertCommutativeMonoid = (op: Node.ForeignOp, caller: string): void => {
@@ -489,7 +493,10 @@ export const find: {
     list: NullableItems,
     test: (each: Each<unknown>) => unknown,
     value?: (each: Each<unknown>) => unknown,
-  ): Expr<unknown, unknown> => fold(findFold)(list, { test, value }),
+  ): Expr<unknown, unknown> => {
+    if (value === undefined) refuseRowsApart(termOf(list), 'Arr.find')
+    return fold(findFold)(list, { test, value })
+  },
 )
 
 /** Preserve any `KeyedArray` brand on `L` while keeping `ReadonlyArray<ElementIn<L>>` immediately visible for inference. */
@@ -514,8 +521,10 @@ export const keep: {
   <EL, L extends Items, ER>(
     list: ExprInput<EL, L>,
     test: Test<ElementIn<L>, ER>,
-  ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>> =>
-    fold(keepFold)(list, { test: test as Body }),
+  ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>> => {
+    refuseRowsApart(termOf(list), 'Arr.keep')
+    return fold(keepFold)(list, { test: test as Body })
+  },
 )
 
 /** True when `items` has zero elements. */
@@ -541,7 +550,11 @@ export const has: {
   <EL, L extends Items, EV, V extends Scalar>(
     items: ExprInput<EL, L>,
     value: ExprInput<EV, V>,
-  ): Expr<EL & EV, boolean | NullIn<L> | NullIn<V>> => call(hasOp, [items, value]),
+  ): Expr<EL & EV, boolean | NullIn<L> | NullIn<V>> => {
+    const list = termOf(items)
+    refuseElement(list, 'Arr.has')
+    return call(hasOp, [list, value])
+  },
 )
 
 /** Derived helper: `Bool.not(Arr.isEmpty(items))`. */

@@ -19,6 +19,7 @@ import {
 } from 'effect'
 import { SECRET_STAND_IN } from './redactedStandIn.js'
 import { escapeWireValue, HELD_NULL, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
+import { isUnsaid, UNSAID } from './historyMember.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
 import { holdsPart } from './heldParts.js'
 import { misplacedSecret } from './historySecretsWritten.js'
@@ -224,7 +225,10 @@ export const closedCodec = (
     if (Result.isFailure(plain)) return Result.fail(plain.failure.detail)
     try {
       if (escaped.size === 0)
-        return Result.succeed(decode(plain.success, { onExcessProperty: 'error' }))
+        return Result.mapError(
+          readValue(plain.success, { onExcessProperty: 'error' }),
+          ({ issue }) => (isUnsaid(issue) ? UNSAID : MISFIT),
+        )
       const now = readValue(plain.success, {
         onExcessProperty: 'error',
         errors: 'all',
@@ -232,7 +236,7 @@ export const closedCodec = (
       })
       if (Result.isSuccess(now)) return Result.succeed(now.success)
       const rejected = rejectedMarkers(now.failure.issue, escaped)
-      if (rejected.size === 0) return Result.fail(MISFIT)
+      if (rejected.size === 0) return Result.fail(isUnsaid(now.failure.issue) ? UNSAID : MISFIT)
       return Result.succeed(
         decode(legacySecrets(plain.success, rejected), { onExcessProperty: 'error' }),
       )

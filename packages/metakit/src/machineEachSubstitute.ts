@@ -16,10 +16,12 @@ import * as Node from './node.js'
 import { holdsOpaque } from './nodeReads.js'
 import { isOp } from './ops/eq.js'
 import { isNullOp } from './ops/optOps.js'
-import { makeOp, recordFields } from './ops/rec.js'
+import { lostMadeAgain } from './ops/passedOn.js'
+import { makeOp } from './ops/rec.js'
+import { givenFields } from './recordFields.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
-import { readForms } from './pathSchema.js'
+import { readForms } from './pathReadOf.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { collapsedTextTags, taggedUnion } from './variantWrite.js'
@@ -152,14 +154,23 @@ export const substitute = <State>(
         needsWriteOrder: false,
       }
     }
-    const rec = recordFields(wholeWrite.value.node)
+    const rec = givenFields(wholeWrite.value.node)
     if (Option.isSome(rec)) {
       const given = new Map(rec.value)
       return {
         writes: true,
         fields: props.map(property => {
           const val = given.get(property.name)
-          if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const
+          // Given nothing, a key is left out of the row that lets it be, and holds null in another.
+          if (val === undefined) {
+            const isLeft = absenceOf(property.type).forms.omitted
+            return [property.name, Node.Lit({ value: isLeft ? Absent : null })] as const
+          }
+          Option.map(lostMadeAgain(property.type, val), why =>
+            refuse(
+              `writes the whole row, and a part of "${property.name}" is ${why}; write each field by itself`,
+            ),
+          )
           const lifted = onRow(val)
           if (mayHold(property.type).absentWrite !== 'omit') return [property.name, lifted] as const
           if (Node.$is('Lit')(lifted) && (lifted.value === null || lifted.value === undefined)) {
@@ -241,7 +252,7 @@ export const substitute = <State>(
       refuse(`writes below "${where}", which is not a struct`)
     }
     const build = (member: SchemaAST.Objects): Node.Node => {
-      const spec: Array<readonly [string, boolean]> = []
+      const spec: Array<string> = []
       const values: Array<Node.Node> = []
       for (const property of member.propertySignatures) {
         if (typeof property.name !== 'string') continue
@@ -257,7 +268,7 @@ export const substitute = <State>(
             `writes optional key "${Path.format(at)}" below the row's top, which a record built there cannot leave absent; make it a nullable field (Schema.NullOr) or write "${where}" whole`,
           )
         }
-        spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
+        spec.push(property.name)
         if (entry === undefined) {
           values.push(read(at, Option.some(property.type)))
         } else if (entry instanceof Map) {

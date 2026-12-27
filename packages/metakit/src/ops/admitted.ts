@@ -1,7 +1,7 @@
 /** The values no operation refuses for themselves, and the Schemas that admit only such values. */
 import { SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { isHeldList, readable } from '../pathStore.js'
+import { isHeldList, openedInTerm } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
 import { hasNul } from '../portable.js'
 import { membersDroppingChecks } from '../absenceShape.js'
@@ -22,7 +22,7 @@ const admittedInner = (value: unknown, seen: Set<object>): boolean => {
   if (Node.isRefusal(value)) return false
   if (seen.has(value)) return true
   seen.add(value)
-  const unwrapped = readable(value)
+  const unwrapped = openedInTerm(value)
   if (unwrapped !== value) return admittedInner(unwrapped, seen)
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {

@@ -60,7 +60,7 @@ export default [
           "  value === null || value === undefined ? { _id: 'Option', _tag: 'None' } : { _tag: 'Some', value }",
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/compile-soundness-review.test.ts'],
   },
   {
     name: 'hold skips the no-op identity check and reallocates unchanged Options',
@@ -85,17 +85,6 @@ export default [
     tests,
   },
   {
-    name: 'rec.make / arr.append does not wrap Option fields into plain tagged Options',
-    edits: [
-      {
-        file: node,
-        find: "return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [expr]) : expr",
-        replace: 'return expr',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'lowerPath skips unwrapping intermediate Option segments (breaks nested Option in struct)',
     edits: [
       {
@@ -104,7 +93,7 @@ export default [
         replace: 'index === segments.length - 1 ? leafOption : false,',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/compile-soundness-review.test.ts'],
   },
   {
     name: 'patch over a keyed row skips holding Option row fields',
@@ -134,12 +123,12 @@ export default [
     tests,
   },
   {
-    name: 'plainLiteral stops converting Option values inside Node.Lit',
+    name: 'a literal does not open the Option it is',
     edits: [
       {
-        file: '../src/compileHeld.ts',
-        find: '      read: effectOption,\n',
-        replace: '      read: () => undefined,\n',
+        file: '../src/literalValue.ts',
+        find: '? copyOf(option.held, walk)\n',
+        replace: '? refuse()\n',
       },
     ],
     tests,

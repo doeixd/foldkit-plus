@@ -18,14 +18,15 @@ const unsupported = (detail: string): never => {
 
 /** The receiver has no prior row and no authority to probe a caller's checks. */
 const absence = (ast: SchemaAST.AST) => {
-  const { forms, declaresNull, declaresUndefined } = absenceOf(ast)
+  const info = absenceOf(ast)
+  const { forms, declaresNull, declaresUndefined } = info
   const members = flatUnion(ast)
   const heldForms = {
     ...forms,
     null: declaresNull || members.some(m => SchemaAST.isUnknown(m) || SchemaAST.isAny(m)),
     undefined: declaresUndefined || members.some(SchemaAST.isVoid),
   }
-  return { heldForms, absentWrite: absentWriteOf(ast, heldForms, heldForms) }
+  return { heldForms, absentWrite: absentWriteOf(ast, heldForms, heldForms, info) }
 }
 
 // A union's selector must not call user checks before validation.
@@ -68,7 +69,7 @@ const bodyAt = (
     })
     if (intersection || !guarded)
       unsupported('recursive declaration without an unambiguous structural target')
-    return Option.some(HoldPlan.Recur({ target: current }))
+    return Option.some(HoldPlan.Recur({ of: current }))
   }
   const body = build()
   if (context.has(current)) {
@@ -114,14 +115,26 @@ const checkKeys = (type: SchemaAST.AST) => {
 }
 
 // An undeclared key is an extra. Agreement among just the arms declaring the key is insufficient.
-const record = (plans: ReadonlyArray<Option.Option<HoldPlan>>) => {
+const record = (plans: ReadonlyArray<Option.Option<HoldPlan>>): Option.Option<HoldPlan> => {
   const common = agreedHoldPlan(plans)
   if (Option.isNone(common) && plans.some(Option.isSome)) unsupported('ambiguous receiving record')
   return common
 }
 
+/** The checks of a value received, which the shared walk asks beside a writer's own. */
+export interface ReceiverPolicy {
+  readonly links: Map<SchemaAST.AST, HoldPlan | undefined>
+  readonly absence: typeof absence
+  readonly bodyAt: typeof bodyAt
+  readonly memberOf: typeof memberOf
+  readonly opaque: typeof opaque
+  readonly optionBeside: typeof optionBeside
+  readonly record: typeof record
+  readonly unsupported: typeof unsupported
+}
+
 /** Supply receiver-only checks to the shared walk without retaining them in a writer. */
-export const receiverPolicy = (ast: SchemaAST.AST) => {
+export const receiverPolicy = (ast: SchemaAST.AST): ReceiverPolicy => {
   checkKeys(ast)
   return {
     links: new Map<SchemaAST.AST, HoldPlan | undefined>(),

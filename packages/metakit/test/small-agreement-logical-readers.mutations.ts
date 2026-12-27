@@ -38,8 +38,8 @@ export default [
   each(
     'an emitted record is the one recorded only as one object',
     'historyWitness',
-    'onSome: value => answerUnlike(expected[index], value, withheld),',
-    "onSome: value => expected[index] === value ? Option.none() : Option.some<Unlike>('Differs'),",
+    'const found = answerUnlike(held, answer.value, withheld)',
+    "const found = held === answer.value ? Option.none<Unlike>() : Option.some<Unlike>('Differs')",
   ),
   each(
     'a journal reads an emitted record back as one object only',

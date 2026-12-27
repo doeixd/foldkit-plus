@@ -3,6 +3,7 @@
  * `compute`, its data form, and `Write.apply`. expr-operations-DESIGN §9.
  */
 import { Node } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { exprOf } from '../src/expr/operand.js'
@@ -209,7 +210,10 @@ describe('A computed assignment', () => {
   ])('is refused over a value no reader could tell the source of, %s', (_, inside) => {
     // Made by hand: a path into nothing `Write.update` gives an assignment to read.
     const stray = exprOf(
-      Node.Path({ segments: ['elsewhere', 'title'], ast: Option.some(Schema.String.ast) } as never),
+      describedPath({
+        segments: ['elsewhere', 'title'],
+        ast: Option.some(Schema.String.ast),
+      } as never),
     )
     expect(() =>
       Write.update(Relabel, {

@@ -5,11 +5,13 @@
  * no plain code is written for.
  */
 import { Option } from 'effect'
+import type { Guides } from './compileGiven.js'
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
-import type { FieldPlan, KeyedPlan, PlanOf } from './loweredHold.js'
+import type { KeyedPlan, PlanOf } from './loweredHold.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
+import { isArray, isPlainObject } from './platform.js'
 import { refusal, type PassMeta } from './passes/error.js'
 import { originOf } from './passes/origin.js'
 import type { Places, Walked } from './passes/heldAsts.js'
@@ -30,6 +32,8 @@ export interface Unit {
   readonly imports: Set<string>
   readonly structuredImports: Set<string>
   readonly constants: Array<readonly [string, J.Js]>
+  /** The guide each declared place is read by (`compileGiven.ts`), written once; none where it holds scalars alone. */
+  readonly guides: Guides
   count: number
 }
 
@@ -92,15 +96,18 @@ export const hoist = (unit: Unit, prefix: string, js: J.Js): J.Js => {
   return J.name(name)
 }
 
+/** A plan whose choices are of the form `S`: a page's own, or as it is sent. */
+type AnyPlan<S> = PlanOf<KeyedPlan<KeyedPlan['field'], S>, S>
+
 /** Rebuild every branch so the compiler witnesses which keyed leaves it admits. */
-const narrowPlan = <K>(
-  plan: Lowered.Plan,
-  keyed: (leaf: KeyedPlan) => Option.Option<K>,
-): Option.Option<PlanOf<K>> => {
-  const visit = (child: Lowered.Plan) => narrowPlan(child, keyed)
-  const optional = (inner: Lowered.Plan | undefined): Option.Option<PlanOf<K> | undefined> =>
+const narrowPlan = <K, S>(
+  plan: AnyPlan<S>,
+  keyed: (leaf: KeyedPlan<KeyedPlan['field'], S>) => Option.Option<K>,
+): Option.Option<PlanOf<K, S>> => {
+  const visit = (child: AnyPlan<S>) => narrowPlan<K, S>(child, keyed)
+  const optional = (inner: AnyPlan<S> | undefined): Option.Option<PlanOf<K, S> | undefined> =>
     inner === undefined ? Option.some(undefined) : visit(inner)
-  const members = <At>(entries: ReadonlyArray<readonly [At, Lowered.Plan]>) =>
+  const members = <At>(entries: ReadonlyArray<readonly [At, AnyPlan<S>]>) =>
     Option.all(entries.map(([at, inner]) => Option.map(visit(inner), each => [at, each] as const)))
   switch (plan._tag) {
     case 'Keyed':
@@ -130,18 +137,31 @@ const narrowPlan = <K>(
     case 'ByVariant':
       return Option.map(members(plan.members), each => ({ ...plan, members: each }))
     case 'Union':
-      return Option.map(Option.all(plan.members.map(visit)), each => ({
-        ...plan,
-        members: each,
-      }))
+      return Option.map(
+        Option.all({
+          members: Option.all(plan.members.map(visit)),
+          choice:
+            plan.choice === undefined
+              ? Option.some(undefined)
+              : Option.map(
+                  Option.all(
+                    plan.choice.plans.map(each =>
+                      each === null ? Option.some(null) : visit(each),
+                    ),
+                  ),
+                  plans => ({ store: plan.choice!.store, plans }),
+                ),
+        }),
+        parts => ({ ...plan, ...parts }),
+      )
   }
 }
 
-export const unkeyedPlan = (plan: Lowered.Plan): Option.Option<Lowered.UnkeyedPlan> =>
-  narrowPlan<never>(plan, () => Option.none())
+export const unkeyedPlan = <S>(plan: AnyPlan<S>): Option.Option<PlanOf<never, S>> =>
+  narrowPlan<never, S>(plan, () => Option.none())
 
-const fieldPlan = (plan: Lowered.Plan): Option.Option<FieldPlan> =>
-  narrowPlan<KeyedPlan<string>>(plan, leaf => {
+const fieldPlan = <S>(plan: AnyPlan<S>): Option.Option<PlanOf<KeyedPlan<string, S>, S>> =>
+  narrowPlan<KeyedPlan<string, S>, S>(plan, leaf => {
     const { field, row } = leaf
     if (typeof field !== 'string') return Option.none()
     if (row === undefined) return Option.some({ ...leaf, field, row })
@@ -149,22 +169,49 @@ const fieldPlan = (plan: Lowered.Plan): Option.Option<FieldPlan> =>
   })
 
 /** Keep selector code off field-only pages and tables off unkeyed ones. */
-const holdOf = (plan: Lowered.Plan) => {
+const holdOf = (plan: Lowered.PrintedPlan) => {
   if (Option.isSome(unkeyedPlan(plan))) return 'hold'
   return Option.isSome(fieldPlan(plan)) ? 'holdFieldKeyed' : 'holdKeyed'
 }
 
-export const useHold = (unit: Unit, plan: Lowered.Plan): J.Js => use(unit, holdOf(plan))
+export const useHold = (unit: Unit, plan: Lowered.PrintedPlan): J.Js => use(unit, holdOf(plan))
+
+/** Whether `part`, of a plan, holds a choice at any depth. */
+const holdsChoice = (part: unknown): boolean =>
+  isArray(part)
+    ? part.some(holdsChoice)
+    : isPlainObject(part) && (part.choice !== undefined || Object.values(part).some(holdsChoice))
+
+/** `plan` as the page writes it: plain data, but for a choice, whose function `choosing` makes there. */
+export const planJs = (unit: Unit, plan: Lowered.PrintedPlan): J.Js => {
+  const written = (part: unknown): J.Js => {
+    if (isArray(part)) return J.list(part.map(written))
+    if (!isPlainObject(part)) return J.value(part)
+    return J.record(
+      Object.entries(part).flatMap(([key, held]) =>
+        held === undefined ? [] : [[key, key === 'choice' ? choice(held) : written(held)] as const],
+      ),
+    )
+  }
+  const choice = (held: unknown): J.Js =>
+    isPlainObject(held)
+      ? J.record([
+          ['store', J.invoke(use(unit, 'choosing'), [J.value(held.store)])],
+          ['plans', written(held.plans)],
+        ])
+      : J.value(held)
+  return holdsChoice(plan) ? written(plan) : J.value(plan)
+}
 
 /** Terms can keep plain rows when no index can represent them. */
 export const termHold = (
   unit: Unit,
-  plan: Lowered.Plan,
+  plan: Lowered.PrintedPlan,
   value: J.Js,
   state?: J.Js,
   target?: J.Js,
 ): J.Js => {
-  const args = [value, hoist(unit, 'h', J.value(plan))]
+  const args = [value, hoist(unit, 'h', planJs(unit, plan))]
   const runtimeHold = holdOf(plan)
   if (runtimeHold !== 'hold')
     args.push(

@@ -17,6 +17,13 @@ const each = (name: string, file: string, find: string, replace: string, survive
 
 export default [
   each(
+    'a pending command is not held to what its text gives',
+    'journalPending',
+    'yield* commandReadsBack(sent, given, yield* readGiven(codecs, written), [])',
+    'void [commandReadsBack, yield* readGiven(codecs, written)]',
+    'an instance its class would build as another is refused already where it is encoded, so no known command reaches this',
+  ),
+  each(
     'a refused write is not named by its place',
     'journalOps',
     'placeOfWrite(ast, other)',
@@ -317,15 +324,15 @@ export default [
   ),
   each(
     'an emitted record is compared as its fields alone',
-    'journalVerify',
-    'sameText(stored[at]!, ran[at]!)',
-    '(void sameText, true)',
+    'historyWitness',
+    'if (filled === held) return unlike(found.value)',
+    'if (filled === held) return Option.none()',
   ),
   each(
     'a record emitted beyond those stored agrees',
-    'journalVerify',
-    'const most = Math.max(stored.length, ran.length)',
-    'const most = stored.length',
+    'historyWitness',
+    'expected.length === actual.length',
+    'expected.length <= actual.length',
   ),
   each(
     'the accepted migrations are the caller’s list',

@@ -11,11 +11,10 @@ import * as Node from '../node.js'
 import { freeze } from '../platform.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
 import { foreignEntry } from '../implementationTable.js'
-import { ownNode } from '../nodeTree.js'
 import type { ClaimObserver, ObservedRewritePolicy } from './factSource.js'
 import { admitted, admitsNoRefusable } from './admitted.js'
 import { astWithin } from './lawsSchema.js'
-import { nodeView } from './residualize.js'
+import { nodeView } from './nodeView.js'
 import type { EvidenceAssurance, ForeignClaimKind, ForeignRewritePolicy } from './rewritePolicy.js'
 
 /** How strongly each assurance backs a claim; the one rank every reader of evidence compares by. */

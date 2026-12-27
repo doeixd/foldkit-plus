@@ -9,6 +9,7 @@
 import { Option, Schema } from 'effect'
 import { Collation, SchemaShape } from 'foldkit-entity'
 import { Bool, Eq, Node } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
 import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
 import { define } from '@doeixd/metakit/operation'
 import { ownFieldKey } from './nodes.js'
@@ -174,7 +175,7 @@ export const comparedBare =
       op: node.op,
       args: node.args.map(arg =>
         Node.$is('Path')(arg) && Option.exists(ownFieldKey(arg), itself)
-          ? Node.Path({ segments: ['row', ITSELF, ...arg.segments.slice(1)], ast: arg.ast })
+          ? describedPath({ segments: ['row', ITSELF, ...arg.segments.slice(1)], ast: arg.ast })
           : arg,
       ),
     })
@@ -202,7 +203,7 @@ const typedCall = (node: Node.Call): Node.Node =>
         op: node.op,
         args: node.args.map(arg =>
           Node.$is('Lit')(arg) && isReal(arg.value)
-            ? Node.Path({
+            ? describedPath({
                 // `=` first: metakit reads a segment of digits alone as a position in a list.
                 segments: ['row', REAL, `=${arg.value}`],
                 ast: Option.some(Schema.Literal(arg.value).ast),
@@ -268,5 +269,5 @@ export const pastRow = (node: Node.Node): Node.Node =>
     const slice = pastSlice(path.segments[0])
     return slice === undefined
       ? path
-      : Node.Path({ segments: ['row', slice, ...path.segments.slice(1)], ast: path.ast })
+      : describedPath({ segments: ['row', slice, ...path.segments.slice(1)], ast: path.ast })
   })

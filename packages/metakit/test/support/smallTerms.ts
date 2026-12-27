@@ -29,7 +29,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { Arr, Expr, Node, Path } from '@doeixd/metakit'
-import { coreOps } from '@doeixd/metakit/build'
+import { describedPath, coreOps } from '@doeixd/metakit/build'
 import { leafCandidates } from '../../src/conformanceValues.js'
 import { optionInner } from '../../src/path.js'
 import { fieldsUpTo, parents, type Field, type Kind } from './smallMachines.js'
@@ -104,13 +104,17 @@ const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.No
 const freeRead = (segments: ReadonlyArray<string>): AnyRead =>
   segments.length === 0 ? Path.root<unknown>() : pathAt(Path.of(), segments)
 
-/** What `placedRead` should build, its plan written out: the place as its Schema stores it, storage from there, converted. */
+/** What `placedRead` should build, its plan written out: the place as its Schema stores it, storage from there, converted. The whole of the place is read by its Schema. */
 const writtenRead = (
   schema: Schema.Top,
   outer: ReadonlyArray<string>,
   inner: ReadonlyArray<string>,
 ): Node.Node => {
   const place = pathAt(Path.forSchema(schema), outer).node
+  if (inner.length === 0) {
+    const { ast, forms } = place
+    return describedPath({ segments: outer, ast, forms })
+  }
   return Node.Path({
     segments: [...outer, ...inner],
     ast: Option.none(),
@@ -121,26 +125,33 @@ const writtenRead = (
   })
 }
 
-/** `terms` over a placed read, each with its reference over the read written out. */
+/** `terms` over a placed read, each with its reference over the read written out; none where the place refuses the read (`lift-answers.test.ts` holds which do). */
 const placedTerms = (
   schema: Schema.Top,
   outer: ReadonlyArray<string>,
   inner: ReadonlyArray<string>,
   terms: (read: Node.Node) => ReadonlyArray<SmallTerm>,
 ): ReadonlyArray<SmallTerm> => {
+  const read = placedRead(schema, outer, inner)
+  if (Option.isNone(read)) return []
   const written = terms(writtenRead(schema, outer, inner))
-  return terms(placedRead(schema, outer, inner)).map((each, at) => ({
-    ...each,
-    written: written[at]!.node,
-  }))
+  return terms(read.value).map((each, at) => ({ ...each, written: written[at]!.node }))
 }
 
-/** A read of `inner` that carries no Schema, put under the place the Schema gives at `outer`. */
+/** A read of `inner` that carries no Schema, put under the place the Schema gives at `outer`; none where it is a read of the whole that the place's Schema reads otherwise. */
 const placedRead = (
   schema: Schema.Top,
   outer: ReadonlyArray<string>,
   inner: ReadonlyArray<string>,
-): Node.Node => Expr.lift(pathAt(Path.forSchema(schema), outer), freeRead(inner)).node
+): Option.Option<Node.Node> => {
+  try {
+    return Option.some(Expr.lift(pathAt(Path.forSchema(schema), outer), freeRead(inner)).node)
+  } catch (refusal) {
+    if (inner.length === 0 && /the read of a whole value cannot be put at/.test(String(refusal)))
+      return Option.none()
+    throw refusal
+  }
+}
 
 /** A read of `segments` carrying no Schema: every position storage. */
 const storageRead = (segments: ReadonlyArray<string>): Node.Node =>

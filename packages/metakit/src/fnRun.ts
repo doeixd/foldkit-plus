@@ -4,14 +4,22 @@
  */
 import { Option, Result, Schema } from 'effect'
 import * as Expr from './exprRead.js'
-import { checkReaderOptions } from './optionReads.js'
+import { type AskedOptions, checkReaderOptions } from './optionReads.js'
 import {
   FnContractError,
   type Fn,
+  type FnObligation,
   type FnParts,
   type ParamSchemas,
   type ParamValues,
 } from './fnTypes.js'
+import { isRefusal } from './nodeOps.js'
+import { evaluateWith } from './ops/eval.js'
+import type { Expr as ExprType } from './path.js'
+import { NothingStood } from './placeBefore.js'
+import { givenTo } from './termValue.js'
+import { holdWrite } from './writeHoldRun.js'
+import { resultPlanOf } from './writeHoldsOf.js'
 
 type Runner = (rawArgs: unknown, options?: Expr.ReaderOptions) => Result.Result<unknown, unknown>
 
@@ -22,6 +30,10 @@ const runners = new WeakMap<object, Runner>()
  * Run `fn` over `args`, checking the parameters' Schemas, `where`, every
  * intermediate obligation, the body, `returns` and `ensures`, in that order:
  * the result, or `Result.fail(FnContractError)` naming the phase that failed.
+ *
+ * A result `returns` declares is given as that Schema stores it, as a write to a place of it is: a
+ * record read from the parameters keeps a key it left out, an `undefined` and an `Option`. With no
+ * `returns` it is what `Expr.evaluate` gives of the body, in which those are null.
  */
 export const runChecked = <P extends ParamSchemas, R>(
   fn: Fn<P, R>,
@@ -44,15 +56,36 @@ export const run = <P extends ParamSchemas, R>(
   options?: Expr.ReaderOptions,
 ): R => Result.getOrThrow(runChecked(fn, args, options))
 
+/**
+ * How the value of `expr` is taken: where `schema` declares it, that Schema's place is given it as
+ * a write gives a place one, and it is what the place stores, failed where the Schema refuses that;
+ * else it is what `Expr.evaluate` gives. It throws the refusal of the term itself.
+ */
+const taken = <Env>(expr: ExprType<Env, unknown>, schema: FnObligation<Env>['schema']) => {
+  if (Option.isNone(schema)) {
+    return (env: Env, asked: AskedOptions): Result.Result<unknown, unknown> =>
+      Result.succeed(Expr.evaluate(expr, env, asked))
+  }
+  const plan = Option.map(resultPlanOf(schema.value.ast), ({ writeHolds }) => writeHolds)
+  const place = Option.flatMap(plan, each => each.place)
+  const takes = Schema.is(schema.value)
+  return (env: Env, asked: AskedOptions): Result.Result<unknown, unknown> => {
+    const given = givenTo(evaluateWith(asked.foreign)(expr.node, env, 'term'), place, undefined)
+    if (isRefusal(given)) throw given
+    const held = holdWrite(given, NothingStood, undefined, Option.getOrUndefined(plan))
+    return !isRefusal(held) && takes(held) ? Result.succeed(held) : Result.fail(held)
+  }
+}
+
+/** What a place said of a value it could not store, for the detail of the contract that asked. */
+const refusedAs = (held: unknown): string => (isRefusal(held) ? `: ${held.detail}` : '')
+
 const checkedRunner = <P extends ParamSchemas, R>(
   parts: FnParts<P, R>,
 ): ((rawArgs: unknown, options?: Expr.ReaderOptions) => Result.Result<R, FnContractError>) => {
   const decodeParams = Schema.decodeUnknownResult(parts.paramsSchema)
-  const checkReturn = Option.map(parts.returnSchema, s => Schema.is(s))
-  const obligationChecks = parts.obligations.map(ob => ({
-    ob,
-    checkSchema: Option.map(ob.schema, s => Schema.is(s)),
-  }))
+  const takeResult = taken(parts.body, parts.returnSchema)
+  const obligationChecks = parts.obligations.map(ob => ({ ob, take: taken(ob.expr, ob.schema) }))
 
   return (rawArgs, options) => {
     const asked = checkReaderOptions(options)
@@ -83,7 +116,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
         return Result.fail(new FnContractError({ phase: 'where', detail: String(cause), cause }))
       }
     }
-    for (const { ob, checkSchema } of obligationChecks) {
+    for (const { ob, take } of obligationChecks) {
       if (Option.isSome(ob.when)) {
         try {
           if (Expr.evaluate(ob.when.value, paramsVal, asked) !== true) continue
@@ -97,9 +130,9 @@ const checkedRunner = <P extends ParamSchemas, R>(
           )
         }
       }
-      let interVal: unknown
+      let interVal: Result.Result<unknown, unknown>
       try {
-        interVal = Expr.evaluate(ob.expr, paramsVal, asked)
+        interVal = take(paramsVal, asked)
       } catch (cause) {
         return Result.fail(
           new FnContractError({
@@ -109,17 +142,17 @@ const checkedRunner = <P extends ParamSchemas, R>(
           }),
         )
       }
-      if (Option.isSome(checkSchema) && !checkSchema.value(interVal)) {
+      if (Result.isFailure(interVal)) {
         return Result.fail(
           new FnContractError({
             phase: ob.kind === 'param' ? 'params' : 'returns',
-            detail: `intermediate ${ob.kind} Schema validation failed for "${ob.label}"`,
+            detail: `intermediate ${ob.kind} Schema validation failed for "${ob.label}"${refusedAs(interVal.failure)}`,
           }),
         )
       }
       for (const e of ob.ensures) {
         try {
-          if (Expr.evaluate(e, { params: paramsVal, result: interVal }, asked) !== true) {
+          if (Expr.evaluate(e, { params: paramsVal, result: interVal.success }, asked) !== true) {
             return Result.fail(
               new FnContractError({
                 phase: 'ensures',
@@ -138,20 +171,23 @@ const checkedRunner = <P extends ParamSchemas, R>(
         }
       }
     }
-    let result: R
+    let gave: Result.Result<unknown, unknown>
     try {
-      result = Expr.evaluate(parts.body, paramsVal, asked)
+      gave = takeResult(paramsVal, asked)
     } catch (cause) {
       return Result.fail(new FnContractError({ phase: 'body', detail: String(cause), cause }))
     }
-    if (Option.isSome(checkReturn) && !checkReturn.value(result)) {
+    if (Result.isFailure(gave)) {
       return Result.fail(
         new FnContractError({
           phase: 'returns',
-          detail: 'return value failed return Schema validation',
+          detail: `return value failed return Schema validation${refusedAs(gave.failure)}`,
+          ...(isRefusal(gave.failure) ? { cause: gave.failure } : {}),
         }),
       )
     }
+    // cast: what the declared Schema takes, or with none what the body gives
+    const result = gave.success as R
     for (const e of parts.ensuresClauses) {
       try {
         if (Expr.evaluate(e, { params: paramsVal, result }, asked) !== true) {

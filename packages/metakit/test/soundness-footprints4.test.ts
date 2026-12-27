@@ -510,7 +510,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
       state: State,
       input: Schema.Struct({ badDict: Schema.Record(Schema.String, Schema.Array(Item)) }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ dict: input.badDict })),
       ],
     })
@@ -537,7 +536,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         bad: Schema.Option(Schema.Record(Schema.String, Schema.Array(Item))),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an Option of unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ optDict: input.bad })),
       ],
     })
@@ -547,7 +545,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         bad: Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Item))),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning a NullOr of unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ nullDict: input.bad })),
       ],
     })
@@ -557,7 +554,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         bad: Schema.Record(Schema.String, Schema.Option(Schema.Array(Item))),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning a record of Option unkeyed arrays to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ dictOpt: input.bad })),
       ],
     })
@@ -567,7 +563,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         bad: Schema.Tuple([Schema.Int, Schema.Record(Schema.String, Schema.Array(Item))]),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning a tuple holding an unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ tupDict: input.bad })),
       ],
     })
@@ -577,7 +572,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         bad: Schema.Array(Schema.Record(Schema.String, Schema.Array(Item))),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an array of unkeyed records to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ arrDict: input.bad })),
       ],
     })
@@ -591,7 +585,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
       state: State,
       input: Schema.Struct({ bad: BadVariant }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning a variant holding an unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ varDict: input.bad })),
       ],
     })
@@ -603,7 +596,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         ]),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an unkeyed StructWithRest to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ restStruct: input.bad })),
       ],
     })
@@ -619,7 +611,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
       state: State,
       input: Schema.Struct({ badDict: Schema.Record(Schema.String, Schema.Array(Item)) }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an unkeyed record on a plain outer list to verify Pairs.commutes refuses True
         Transition.patch(state.plainRows, 'x', () => ({ dict: input.badDict })),
       ],
     })
@@ -676,7 +667,6 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
         Transition.patchWhere(
           state.rows,
           r => r.flag,
-          // @ts-expect-error: deliberately assigning an unkeyed record to verify Pairs.idempotent refuses True
           () => ({ flag: false, dict: input.badDict }),
         ),
       ],
@@ -733,11 +723,13 @@ describe('H3: Pairs.commutes and Pairs.idempotent check any keyed hold reachable
     const ba = Result.flatMap(Transition.step(RemoveOther, s0, {}), r =>
       Transition.step(RenameUnion, r.state, {}),
     )
-    expect(Result.isFailure(ab)).toBe(true)
-    expect(Result.isSuccess(ba)).toBe(true)
+    // Two rows of one key fit the member that is a plain list, so either order runs.
+    expect(Array.from(Result.getOrThrow(ab).state.rows)).toEqual(
+      Array.from(Result.getOrThrow(ba).state.rows),
+    )
     const reasonOf = (verdict: Verdict.Verdict<never>) =>
       Verdict.isUnknown(verdict) ? verdict.reason : 'decided'
-    // The rename is caught by the key rule; a qty write is not. Each step checks the state it
+    // The rename owes a walk by the key rule; a qty write does not. Each step checks the state it
     // leaves (W12 item 66), and a union's choice of member reads the whole list, so the qty
     // pair owes a walk too, for that check alone.
     expect(reasonOf(Pairs.commutes(RenameUnion, RemoveOther))).toContain('do not decide')

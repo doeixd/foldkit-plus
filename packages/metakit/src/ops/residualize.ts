@@ -14,23 +14,22 @@
  * folds `row.x` to `Lit(null)`, never to `Unknown`.
  */
 import { ifArm } from '../ifArm.js'
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option } from 'effect'
 import * as Node from '../node.js'
-import { sameTerm } from '../nodeKey.js'
 import type { Authentic } from '../made.js'
 import { askNode } from '../nodeTree.js'
 import { askParts } from '../optionReads.js'
 import * as Path from '../path.js'
 import {
-  applyCallOp,
   runOpaque,
   evalNode,
-  keepsGivenOperand,
-  matchArm,
+  evaluateWith,
   readsRows,
-  normalizeRead,
+  isRefusedRead,
+  takesReading,
   type ForeignImplementations,
 } from './eval.js'
+import { matchArm } from './matchArm.js'
 import {
   createTrace,
   decideIfCondWithFacts,
@@ -56,102 +55,35 @@ import {
   type Receipt,
 } from './factSource.js'
 import { madeFrom } from '../passes/origin.js'
-import { unheld } from '../nodeText.js'
-import {
-  callCannotRefuse,
-  cannotRefuse,
-  isPortableRead,
-  isSafeRead,
-  kindOf,
-  partialFoldCannotRefuse,
-} from './kind.js'
+import { fitsLiteral, holdsSomeOfNothing, unheld } from '../unheld.js'
+import { openedWhole } from '../termValue.js'
+import { hasAbsorbingLit, madeOfLiterals, makesShort, passesOn } from './foldedCalls.js'
+import { partialFoldCannotRefuse } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { lookupHeld, lookupPartial, lookupRead, refusedForRow } from './partial.js'
+import { type BoundHint, viewFor } from './nodeView.js'
+import {
+  answeredBeside,
+  applyKnown,
+  heldArgument,
+  noteRows,
+  lookupSource,
+  lookupPartial,
+  lookupRead,
+  refusedForRow,
+} from './partial.js'
+import { asksHeld } from './foreignArgument.js'
 import { reading } from '../copyWalk.js'
+import { givesTwoWays, readsTwoWays } from './passedOn.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { argsWait, holdsRow } from './waits.js'
 
-const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
-  Node.$is('Path')(node)
-    ? node.ast
-    : Node.$is('Call')(node) && Node.isForeign(node.op) && node.op.result !== undefined
-      ? // A foreign call may evaluate to null (strict null propagation or implementation returning null).
-        Option.some(Schema.NullOr(node.op.result).ast)
-      : Option.none()
-
-/** A node as the laws see it, before a policy says which foreign calls cannot refuse. */
-export const nodeView: Node.View<Node.Node> = {
-  known: node => (Node.$is('Lit')(node) ? Option.some(node.value) : Option.none()),
-  kind: kindOf,
-  cannotRefuse,
-  isRead: Node.$is('Path'),
-  isPortableRead,
-  safe: isSafeRead,
-  unary: node =>
-    Node.$is('Call')(node) && node.args.length === 1
-      ? {
-          id: Node.isForeign(node.op) ? Node.foreignName(node.op) : node.op.id,
-          arg: node.args[0]!,
-        }
-      : undefined,
-  same: sameTerm,
-  ast: astOfNode,
-}
-
-type BoundHint = { readonly lowerBound: number; readonly cannotRefuse: boolean }
-
-const viewFor = (
-  foreign: Authentic<ForeignImplementations>,
-  rewritePolicy?: Authentic<ForeignRewritePolicy>,
-  trace?: Trace,
-  bounds?: WeakMap<Node.Node, BoundHint>,
-): Node.View<Node.Node> => {
-  const observed: (ObservedRewritePolicy & Authentic<ForeignRewritePolicy>) | undefined =
-    rewritePolicy
-  const nodeCannotRefuse = (node: Node.Node): boolean => {
-    const hinted = bounds?.get(node)
-    if (hinted !== undefined) return hinted.cannotRefuse
-    if (!Node.$is('Call')(node)) return cannotRefuse(node)
-    if (Node.isForeign(node.op)) {
-      if (observed === undefined) return false
-      if (trace !== undefined && observed.callCannotRefuseObserved !== undefined) {
-        return observed.callCannotRefuseObserved(residualView, node.op, node.args, foreign, {
-          onClaimApplied: (op, claim, assurance, evidence) => {
-            trace.pendingTotals.push({ term: node, op, claim, assurance, evidence })
-          },
-          onClaimLeftAlone: () => {},
-        })
-      }
-      return observed.callCannotRefuse(residualView, node.op, node.args, foreign)
-    }
-    return (
-      cannotRefuse(node) ||
-      callCannotRefuse(
-        node.op,
-        node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
-      )
-    )
-  }
-  const residualView: Node.View<Node.Node> = {
-    ...nodeView,
-    cannotRefuse: nodeCannotRefuse,
-    lowerBound: node => Option.map(Option.fromUndefinedOr(bounds?.get(node)), b => b.lowerBound),
-  }
-  return residualView
-}
-
-const hasAbsorbingLit = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean => {
-  const absorbing = op.properties.absorbing
-  if (absorbing === undefined || args.length !== 2) return false
-  const isLit = (node: Node.Node): boolean =>
-    Node.$is('Lit')(node) &&
-    (Object.is(node.value, absorbing.value) || (node.value === 0 && absorbing.value === 0))
-  return (
-    ((absorbing.side === 'left' || absorbing.side === 'both') && isLit(args[0]!)) ||
-    ((absorbing.side === 'right' || absorbing.side === 'both') && isLit(args[1]!))
-  )
-}
+/**
+ * `visited`, or the term it was visited from where that is a refused read: what is left of the term
+ * around it may pass the value on, or look at another part of it, and then it is not refused.
+ */
+const keptRead = (written: Node.Node, visited: Node.Node): Node.Node =>
+  Node.$is('Lit')(visited) && isRefusedRead(visited.value) ? written : visited
 
 const runSpecialize = (
   given: Node.Node,
@@ -188,6 +120,14 @@ const runSpecialize = (
   // The nodes this run was handed. A node `visit` returns that is not among them is one it built
   // (or a child's rebuild, which `madeFrom` leaves with its own record).
   const handed = new Set<Node.Node>()
+  /** The literal of `value`, which `from` gives; `from` itself where no literal holds it. */
+  const literalOf = (value: unknown, from: Node.Node): Node.Node =>
+    fitsLiteral(value) ? Node.Lit({ value }) : from
+  let envLoses: boolean | undefined
+  /** Whether a literal of what `at` gives could not say which way a part of it held nothing. */
+  const losesHeld = (at: Node.Node): boolean =>
+    givesTwoWays(at) ||
+    (Option.isSome(readsTwoWays(at)) && (envLoses ??= holdsSomeOfNothing(partialEnv, reads)))
   const visit = (
     current: Node.Node,
     env: unknown,
@@ -198,6 +138,23 @@ const runSpecialize = (
     handed.add(current)
     const made = visitOnce(current, env, activeFacts, inBranch, waits)
     if (Node.$is('Lit')(made)) {
+      const given = made.value
+      if (
+        made !== current &&
+        typeof given === 'object' &&
+        given !== null &&
+        !Node.isRefusal(given) &&
+        losesHeld(current)
+      ) {
+        recordLeftAlone(
+          trace,
+          current,
+          'missing-env',
+          'a value that holds nothing in two ways, which a literal cannot say',
+          Option.none(),
+        )
+        return current
+      }
       const value = unheld(made.value, reads)
       if (!Object.is(value, made.value))
         return madeFrom(Node.Lit({ value, label: made.label }), current)
@@ -222,7 +179,7 @@ const runSpecialize = (
       Path: path =>
         Option.match(lookupRead(env, path, reads), {
           onSome: value =>
-            waits && holdsRow(value) ? path : Node.Lit({ value: unheld(value, reads, 'literal') }),
+            waits && holdsRow(value) ? path : literalOf(unheld(value, reads, 'literal'), path),
           onNone: () => {
             const settled = settlePathWithFacts(path, activeFacts, sink)
             if (Option.isSome(settled)) return Node.Lit({ value: settled.value })
@@ -239,16 +196,36 @@ const runSpecialize = (
         }),
       Call: ({ op, args }) => {
         const ofArgs = argsWait(op, waits)
-        const visited = args.map(arg => visit(arg, env, activeFacts, inBranch, ofArgs))
+        const visited = args.map((arg, index) =>
+          visit(arg, env, activeFacts, inBranch, ofArgs || asksHeld(op, index)),
+        )
         const list = readsRows(op, args)
         const [first] = visited
         const isKeptGiven =
-          (list !== undefined &&
-            first?._tag === 'Lit' &&
-            refusedForRow(env, list, first.value, reads)) ||
-          keepsGivenOperand(residual, op, args, visited)
-        const nextArgs = isKeptGiven ? [args[0]!, ...visited.slice(1)] : visited
+          list !== undefined &&
+          first?._tag === 'Lit' &&
+          refusedForRow(env, list, first.value, reads)
+        const isOpen = visited.some(arg => !Node.$is('Lit')(arg))
+        const nextArgs = visited.map((arg, index) =>
+          isKeptGiven && index === 0
+            ? args[0]!
+            : isOpen && takesReading(op, index)
+              ? keptRead(args[index]!, arg)
+              : arg,
+        )
         discardPendingTotals(trace)
+        const beside =
+          waits || isKeptGiven
+            ? Option.none()
+            : answeredBeside(
+                op,
+                args,
+                visited.map(arg => (Node.$is('Lit')(arg) ? arg.value : undefined)),
+                env,
+                foreign,
+                reads,
+              )
+        if (Option.isSome(beside)) return literalOf(beside.value, current)
         if (nullBesideUnrefused(residual, op, nextArgs)) {
           flushPendingTotals(trace)
           return Node.Lit({ value: null })
@@ -268,14 +245,19 @@ const runSpecialize = (
             )
             return built
           }
-          if (nextArgs.every(Node.$is('Lit'))) {
+          // A literal is a plain value: such an argument stays the read, and is known by what is held there.
+          const known = Option.all(
+            nextArgs.map((arg, index) =>
+              Node.$is('Lit')(arg)
+                ? Option.some(arg.value)
+                : asksHeld(op, index)
+                  ? heldArgument(op, index, args[index]!, env, foreign, reads)
+                  : Option.none(),
+            ),
+          )
+          if (Option.isSome(known)) {
             return Node.Lit({
-              value: applyForeign(
-                op,
-                nextArgs.map(arg => arg.value),
-                foreign,
-                frameOf(foreign, reads),
-              ),
+              value: applyForeign(op, known.value, foreign, frameOf(foreign, reads)),
             })
           }
           const claimNotes: Array<{
@@ -359,16 +341,23 @@ const runSpecialize = (
           )
         }
 
-        if (nextArgs.every(Node.$is('Lit'))) {
-          return Node.Lit({
-            value: applyCallOp(
-              op,
-              nextArgs.map(arg => arg.value),
-              args,
-              reads,
-            ),
-          })
-        }
+        const known = Option.all(
+          nextArgs.map(arg =>
+            Node.$is('Lit')(arg)
+              ? Option.some(arg.value)
+              : passesOn(op)
+                ? Option.none()
+                : Option.map(madeOfLiterals(arg), made =>
+                    openedWhole(evaluateWith(foreign, reads)(made, env, 'term')),
+                  ),
+          ),
+        )
+        // A literal record holds no more than its keys: what one was given nothing for, only its term says.
+        if (Option.isSome(known) && !makesShort(op, nextArgs))
+          return literalOf(
+            applyKnown(op, known.value, args, env, reads),
+            Node.Call({ op, args: nextArgs }),
+          )
         const rewritten = rewrite(residual, op, nextArgs)
         if (Option.isSome(rewritten)) {
           flushPendingTotals(trace)
@@ -430,8 +419,11 @@ const runSpecialize = (
         const [thenFacts, elseFacts] = narrowBranchFacts(activeFacts, cond)
         return Node.If({
           cond,
-          then: visit(branch.then, env, thenFacts, true, waits),
-          otherwise: visit(branch.otherwise, env, elseFacts, true, waits),
+          then: keptRead(branch.then, visit(branch.then, env, thenFacts, true, waits)),
+          otherwise: keptRead(
+            branch.otherwise,
+            visit(branch.otherwise, env, elseFacts, true, waits),
+          ),
         })
       },
       Match: match => {
@@ -453,9 +445,12 @@ const runSpecialize = (
         return Node.Match({
           on,
           cases: match.cases.map(
-            ([value, arm]) => [value, visit(arm, env, activeFacts, true, waits)] as const,
+            ([value, arm]) =>
+              [value, keptRead(arm, visit(arm, env, activeFacts, true, waits))] as const,
           ),
-          otherwise: Option.map(match.otherwise, arm => visit(arm, env, activeFacts, true, waits)),
+          otherwise: Option.map(match.otherwise, arm =>
+            keptRead(arm, visit(arm, env, activeFacts, true, waits)),
+          ),
         })
       },
       Opaque: opaque => {
@@ -483,6 +478,7 @@ const runSpecialize = (
         return opaque
       },
       Rows: rows => {
+        noteRows(rows, env, foreign, reads)
         return rows.fold.judge(
           rows,
           env,
@@ -491,7 +487,7 @@ const runSpecialize = (
             judge: (inner, innerEnv, ofInner) =>
               visit(inner, innerEnv, activeFacts, inBranch, ofInner),
             known: residual.known,
-            value: value => Node.Lit({ value }),
+            value: value => literalOf(value, rows),
             kept: (kept, source, outer, lowerBound) => {
               const built = Node.mapRows(
                 kept,
@@ -505,7 +501,7 @@ const runSpecialize = (
               return Option.isSome(decided) ? Node.Lit({ value: decided.value }) : built
             },
           },
-          path => lookupHeld(env, path, reads),
+          lookupSource(env, foreign, reads),
           foreign,
           frameOf(foreign, reads),
         )

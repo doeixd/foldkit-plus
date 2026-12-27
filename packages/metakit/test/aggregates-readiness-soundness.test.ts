@@ -3,6 +3,7 @@
  * answering-reader review of `@doeixd/metakit/aggregates/sql` and
  * `@doeixd/metakit/graph/readiness` (2026-12-15).
  */
+import { describedPath } from '../src/build.js'
 import { Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Num, Opt, Ord, reduceFold } from '@doeixd/metakit'
@@ -449,12 +450,12 @@ describe('M3: graph/readiness checks Rows reduce structural invariants', () => {
     const reduceNode = Node.Rows({
       fold: reduceFold,
       over: Node.RowsOver.Related({
-        of: Node.Path({ segments: ['row'], ast: Option.some(Root.ast) }),
+        of: describedPath({ segments: ['row'], ast: Option.some(Root.ast) }),
         relation: items,
       }),
       where: Option.none(),
       value: Option.some(
-        Node.Path({ segments: ['n'], bound: binder, ast: Option.some(Schema.Int.ast) }),
+        describedPath({ segments: ['n'], bound: binder, ast: Option.some(Schema.Int.ast) }),
       ),
       set: [],
       binder,
@@ -486,7 +487,7 @@ describe('M3: graph/readiness checks Rows reduce structural invariants', () => {
     const reduceNode = Node.Rows({
       fold: reduceFold,
       over: Node.RowsOver.Related({
-        of: Node.Path({ segments: ['row'], ast: Option.some(Root.ast) }),
+        of: describedPath({ segments: ['row'], ast: Option.some(Root.ast) }),
         relation: items,
       }),
       where: Option.none(),

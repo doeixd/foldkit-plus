@@ -15,6 +15,7 @@
 import { Option } from 'effect'
 import { copiedUnder } from './acceptedBy.js'
 import { admits } from './compileCheck.js'
+import type { Into } from './compileGiven.js'
 import * as J from './compileJs.js'
 import {
   insideOptionChecks,
@@ -28,6 +29,7 @@ import {
   fresh,
   hoist,
   jsTargetId,
+  planJs,
   refuse,
   refuser,
   runtime,
@@ -40,13 +42,8 @@ import {
 import { isClientArm, type Machine } from './machineTypes.js'
 import type { Owners } from './loweredPlaces.js'
 import * as Node from './node.js'
-import {
-  heldOfExpr,
-  heldOfMachine,
-  heldOfTransition,
-  printableHoldPlan,
-  type TransitionHeld,
-} from './passes/held.js'
+import { heldOfExpr, heldOfMachine, heldOfTransition, type TransitionHeld } from './passes/held.js'
+import { printableHoldPlan } from './passes/heldPrinted.js'
 import { LowerUnsupportedError, refusal, within, type PassMeta } from './passes/error.js'
 import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
@@ -229,6 +226,13 @@ const lowerStep = (
         scope(`the write to ${Path.format(write.target)}`),
         write.value.node,
         writeTakes(write),
+        Option.match(
+          Option.flatMap(
+            Option.fromUndefinedOr(write.holds ?? write.optionHold),
+            ({ place }) => place,
+          ),
+          { onNone: (): Into => 'unsaid', onSome: (ast): Into => Option.some(ast) },
+        ),
       ),
     ),
   )
@@ -260,7 +264,7 @@ const lowerStep = (
         const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)
         return J.invoke(useHold(unit, printed), [
           value,
-          hoist(unit, 'h', J.value(printed)),
+          hoist(unit, 'h', planJs(unit, printed)),
           J.name('s'),
           target,
           ...(patchesInPlace(write.value.node) && !rowLocal(holdPlan) ? [J.value(true)] : []),
@@ -409,6 +413,7 @@ const unitOf = (pass: PassMeta): Unit => {
     imports: new Set(),
     structuredImports: new Set(),
     constants: [],
+    guides: new Map(),
     count: 0,
   }
   return unit

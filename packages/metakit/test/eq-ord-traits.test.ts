@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Schema } from 'effect'
+import { Array as Arr, Option, Result, Schema } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { valuesForSchema } from '../src/conformance.js'
 import * as Text from '../src/domain/text.js'
@@ -72,6 +72,60 @@ describe('Eq.equivalence', () => {
       structEq,
     )
     expect(deduped).toHaveLength(2)
+  })
+
+  // Values as a place stores them, in every form the Schema admits: drawn ones never leave a key
+  // undeclared, or hold one absence two ways.
+  const Note = Schema.Struct({
+    n: Schema.optionalKey(Schema.Int),
+    t: Schema.optional(Text.schema),
+    o: Schema.Option(Schema.Finite),
+  })
+  const extra = { o: Option.none(), more: 1 }
+  const notes: ReadonlyArray<unknown> = [
+    { o: Option.none() },
+    { o: Option.none(), t: undefined },
+    extra,
+    { o: Option.some(-0) },
+    { o: Option.some(0), t: '\uD800' },
+    { o: Option.some(0), t: '\uFFFD' },
+    { o: Option.some(0), n: 1 },
+  ]
+  const storedCases: ReadonlyArray<readonly [string, Schema.Top, ReadonlyArray<unknown>]> = [
+    ['a record', Note, notes],
+    ['a record in a list', Schema.Array(Note), notes.map(note => [note])],
+    ['a record in an Option', Schema.Option(Note), [Option.none(), ...notes.map(Option.some)]],
+    ['a record in a record', Schema.Struct({ in: Note }), notes.map(note => ({ in: note }))],
+    [
+      'a union two members of which read a value apart',
+      Schema.Union([
+        Schema.Struct({ x: Schema.optionalKey(Schema.Int) }),
+        Schema.Struct({ y: Schema.optionalKey(Schema.Int) }),
+      ]),
+      [{}, { x: 1 }, { y: 1 }],
+    ],
+  ]
+
+  test.each(storedCases)(
+    'agrees with Eq.is on every stored form of %s',
+    (_name, schema, values) => {
+      const eq = Eq.equivalence(schema)
+      const pair = Path.forSchema(Schema.Struct({ a: schema, b: schema }))
+      const isEqual = Eq.is(pair.a, pair.b)
+      for (const a of values)
+        for (const b of values)
+          Result.match(Expr.evalResult(isEqual, { a, b }), {
+            onSuccess: expected => expect(eq(a, b)).toBe(expected),
+            onFailure: () => expect(() => eq(a, b)).toThrow(/\[metakit\] Eq\.equivalence:/),
+          })
+    },
+  )
+
+  test('calls one absence held two ways equal, and leaves an undeclared key out', () => {
+    const eq = Eq.equivalence(Note)
+    expect(eq({ o: Option.none() }, { o: Option.none(), t: undefined })).toBe(true)
+    expect(eq({ o: Option.none() }, extra)).toBe(true)
+    expect(eq({ o: Option.none() }, { o: Option.none(), n: 1 })).toBe(false)
   })
 
   test('throws at definition time for schemas that admit refused or unsupported values', () => {

@@ -18,7 +18,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import { valuesForSchema } from '../src/conformanceValues.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
-import { evalNode } from '../src/ops/eval.js'
+import { evalNode, evaluateWith } from '../src/ops/eval.js'
 import { isHeldList, type HeldList } from '../src/pathStore.js'
 import { isPlainObject } from '../src/platform.js'
 import { Bump, BumpInner, Freeze, Reopen, ReopenAndBump, UpdateCounter } from './corpus/rules.js'
@@ -241,10 +241,11 @@ const agreesOver = <S, I, E>(
       let depth = 0
       const evaluating = () => depth > 0
       const held = instrument(env, [], log, evaluating)
-      const evaluate = (node: Node.Node, at: unknown): unknown => {
+      // As a step evaluates: a write's list is an edit of the one held, whose other rows are not read.
+      const evaluate: Node.Evaluate = (node, at, takes) => {
         depth++
         try {
-          return evalNode(node, at)
+          return evaluateWith()(node, at, takes)
         } finally {
           depth--
         }

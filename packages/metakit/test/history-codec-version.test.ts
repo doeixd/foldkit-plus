@@ -219,32 +219,36 @@ describe('the format of a text', () => {
     expect(verified.hash).toBe(await Effect.runPromise(hashAny(either, history)))
   })
 
-  it('2 is written now, where it has a spelling 1 has not', async () => {
+  it('3 is written now, where it has a spelling 1 has not', async () => {
     const history = History.author(either, { v: undefined }).done()
     const text = await Effect.runPromise(History.encode(either, history))
-    expect(text).toBe(eitherText('metakit-history@2', '{"_id":"metakit/Undefined"}'))
+    expect(text).toBe(eitherText('metakit-history@3', '{"_id":"metakit/Undefined"}'))
     const back = await Effect.runPromise(History.decode(either, text, limits))
     expect(back.start).toStrictEqual({ v: undefined })
   })
 
   it('of none MetaKit writes is refused, and the ones it reads are named', async () => {
     const refused = await Effect.runPromise(
-      Effect.flip(History.decode(either, eitherText('metakit-history@3', 'null'), limits)),
+      Effect.flip(History.decode(either, eitherText('metakit-history@4', 'null'), limits)),
     )
     expect(refused).toMatchObject({ phase: 'format' })
-    expect(refused.message).toContain('expected "metakit-history@2" or "metakit-history@1"')
+    expect(refused.message).toContain(
+      'expected "metakit-history@3" or "metakit-history@2" or "metakit-history@1"',
+    )
     const [plain] = written
     const text = journalText(plain).replace('metakit-journal@2', 'metakit-journal@1')
     const journal = await Effect.runPromise(Effect.flip(Journal.restore(text, limits)))
     expect(journal).toMatchObject({ phase: 'format' })
-    expect(journal.message).toContain('expected "metakit-journal@3" or "metakit-journal@2"')
+    expect(journal.message).toContain(
+      'expected "metakit-journal@4" or "metakit-journal@3" or "metakit-journal@2"',
+    )
   })
 
-  it('of a journal that is read in 2 is written in 3, and nothing else of it moves', async () => {
+  it('of a journal that is read in 2 is written in 4, and nothing else of it moves', async () => {
     const [plain] = written
     const log = await Effect.runPromise(Journal.restore(journalText(plain), limits))
     const text = Journal.encode(log)
-    expect(text).toBe(journalText(plain).replace('metakit-journal@2', 'metakit-journal@3'))
+    expect(text).toBe(journalText(plain).replace('metakit-journal@2', 'metakit-journal@4'))
     expect(await Effect.runPromise(Journal.restore(text, limits))).toEqual(log)
   })
 })
@@ -367,6 +371,13 @@ describe('a history of format 1 where a place takes a null and an undefined', ()
       expect(refused).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'envelope' })
       expect(refused.message).toMatch(said)
       const now = newer.replace('metakit-history@1', 'metakit-history@2')
+      if (at.includes('Said')) {
+        // A step emits a null for an undefined now, so a record has one way to write it.
+        expect(
+          await Effect.runPromise(Effect.flip(History.decode(machine, now, limits))),
+        ).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'spelled-otherwise' })
+        return
+      }
       const read = await Effect.runPromise(History.decode(machine, now, limits))
       expect(await Effect.runPromise(History.encode(machine, read))).toBe(now)
     },
@@ -396,7 +407,7 @@ describe('a history of format 1 where a place takes a null and an undefined', ()
     const step = { _tag: 'Put', input: { v: [undefined] } } as const
     const { recording } = Result.getOrThrow(History.record(begun, step))
     const next = await Effect.runPromise(History.finish(recording))
-    expect(next.format).toBe('metakit-history@2')
+    expect(next.format).toBe('metakit-history@3')
     const written = await Effect.runPromise(History.encode(machine, next))
     expect(written).toContain(`"previous":{"_tag":"Some","value":"${hash}"}`)
     expect(written).toContain('"input":{"v":[{"_id":"metakit/Undefined"}]}')
@@ -409,7 +420,14 @@ describe('a history of format 1 where a place takes a null and an undefined', ()
     const refused = await Effect.runPromise(Effect.flip(Journal.restore(newer, limits)))
     expect(refused).toMatchObject({ phase: 'envelope' })
     expect(refused.message).toContain('"metakit-journal@2" has no way to write')
-    const now = newer.replace('metakit-journal@2', 'metakit-journal@3')
-    expect(Journal.encode(await Effect.runPromise(Journal.restore(now, limits)))).toBe(now)
+    const read = async (format: string) =>
+      Journal.encode(
+        await Effect.runPromise(
+          Journal.restore(newer.replace('metakit-journal@2', format), limits),
+        ),
+      )
+    const now = newer.replace('metakit-journal@2', 'metakit-journal@4')
+    expect(await read('metakit-journal@3')).toBe(now)
+    expect(await read('metakit-journal@4')).toBe(now)
   })
 })

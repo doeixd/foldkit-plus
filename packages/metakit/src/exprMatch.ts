@@ -5,15 +5,9 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
-import {
-  nodeOf,
-  toNode,
-  wrapOver,
-  type EnvOfEach,
-  type ExprInput,
-  type ValueOfInput,
-} from './ops/core.js'
-import { joinedReadForms } from './pathSchema.js'
+import { nodeOf, wrapOver, type EnvOfEach, type ExprInput, type ValueOfInput } from './ops/core.js'
+import { armsBeside } from './ops/writtenBeside.js'
+import { joinedReadForms } from './pathReadOf.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import { hasNul } from './portable.js'
@@ -104,7 +98,8 @@ export const match = <
 >(
   on: ExprType<Env, K>,
   cases: Cases & { readonly [P in Exclude<keyof Cases, K>]: never },
-): ExprType<Env & EnvOfEach<Cases[keyof Cases]>, ValueOfInput<Cases[keyof Cases]>> => {
+): ExprType<Env & EnvOfEach<Cases[keyof Cases]>, ValueOfInput<Cases[keyof Cases]>> &
+  Path.StoredArms<Cases[keyof Cases]> => {
   const entries = Object.entries(cases)
   checkCases(
     'match',
@@ -112,10 +107,14 @@ export const match = <
     entries.map(([value]) => value),
     true,
   )
+  const arms = armsBeside(
+    entries.map(([, branch]) => branch as ExprInput<never, unknown>),
+    'Expr.match',
+  )
   return wrapOver(
     Node.Match({
       on: nodeOf(on),
-      cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
+      cases: entries.map(([value], index) => [value, arms[index]!]),
       otherwise: Option.none(),
     }),
     [on, ...entries.map(([, branch]) => branch)],
@@ -132,14 +131,18 @@ export const matchOrElse = <
   const Cases extends { readonly [P in Exclude<K, null>]?: ExprInput<never, unknown> },
   EF,
   const F,
+  SF = unknown,
 >(
   on: ExprType<Env, K>,
   cases: Cases,
-  otherwise: ExprInput<EF, F>,
+  otherwise: Path.Operand<EF, F, SF>,
 ): ExprType<
   Env & EnvOfEach<Exclude<Cases[keyof Cases], undefined>> & EF,
   ValueOfInput<Exclude<Cases[keyof Cases], undefined>> | F
-> => {
+> &
+  Path.StoredArms<
+    Exclude<Cases[keyof Cases], undefined> | (ExprType<never, F> & Path.StoredAt<SF>)
+  > => {
   const entries = Object.entries(cases).filter(([, branch]) => branch !== undefined)
   checkCases(
     'matchOrElse',
@@ -147,11 +150,15 @@ export const matchOrElse = <
     entries.map(([value]) => value),
     false,
   )
+  const [last, ...arms] = armsBeside(
+    [otherwise, ...entries.map(([, branch]) => branch as ExprInput<never, unknown>)],
+    'Expr.matchOrElse',
+  )
   return wrapOver(
     Node.Match({
       on: nodeOf(on),
-      cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
-      otherwise: Option.some(toNode(otherwise)),
+      cases: entries.map(([value], index) => [value, arms[index]!]),
+      otherwise: Option.some(last!),
     }),
     [on, ...entries.map(([, branch]) => branch), otherwise],
   )
@@ -258,11 +265,15 @@ const buildTagMatch = <Env>(
         handler(Path.reroot<Env, unknown>(on, Option.fromUndefinedOr(variants.get(tag)))),
       ] as const,
   )
+  const nodes = armsBeside(
+    [...arms.map(([, arm]) => arm), ...Option.toArray(otherwise)],
+    `Expr.${name}`,
+  )
   return [
     Node.Match({
       on: tagNode,
-      cases: arms.map(([tag, arm]) => [tag, toNode(arm)]),
-      otherwise: Option.map(otherwise, toNode),
+      cases: arms.map(([tag], index) => [tag, nodes[index]!]),
+      otherwise: Option.map(otherwise, () => nodes[arms.length]!),
     }),
     [...arms.map(([, arm]) => arm), ...Option.toArray(otherwise)],
   ]
@@ -298,7 +309,7 @@ export const matchTagsExhaustive = <
         : never
   },
   ..._discriminant: [DiscriminantKey<U>] extends [never] ? [never] : []
-): ExprType<Env & EnvOfEach<R[keyof R]>, ValueOfInput<R[keyof R]>> =>
+): ExprType<Env & EnvOfEach<R[keyof R]>, ValueOfInput<R[keyof R]>> & Path.StoredArms<R[keyof R]> =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrapOver(...buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
 
@@ -312,6 +323,7 @@ export const matchTags = <
   const R extends Readonly<Record<string, ExprInput<never, unknown>>>,
   EF,
   const F,
+  SF = unknown,
 >(
   on: PathType<Env, U>,
   cases: {
@@ -325,11 +337,12 @@ export const matchTags = <
         ? (...args: never[]) => R[P]
         : never
   },
-  otherwise: ExprInput<EF, F>,
+  otherwise: Path.Operand<EF, F, SF>,
   ..._discriminant: [DiscriminantKey<Exclude<U, null>>] extends [never] ? [never] : []
 ): ExprType<
   Env & EnvOfEach<Exclude<R[keyof R], undefined>> & EF,
   ValueOfInput<Exclude<R[keyof R], undefined>> | F
-> =>
+> &
+  Path.StoredArms<Exclude<R[keyof R], undefined> | (ExprType<never, F> & Path.StoredAt<SF>)> =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrapOver(...buildTagMatch('matchTags', on, cases as never, Option.some(otherwise)))

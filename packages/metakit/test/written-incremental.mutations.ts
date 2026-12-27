@@ -201,7 +201,9 @@ export default [
   },
   {
     name: 'leave a copy unfrozen',
-    edits: [{ file: copy, find: '  freeze(out)\n  ours.add(out)\n', replace: '  ours.add(out)\n' }],
+    edits: [
+      { file: copy, find: '  freeze(out)\n  mark(out, deep)\n', replace: '  mark(out, deep)\n' },
+    ],
     tests: law,
   },
   {
@@ -209,8 +211,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: "      return state.reads === undefined || state.apart ? new Stop([], 'a function') : value\n",
-        replace: '      return value\n',
+        find: 'if (state.reads !== undefined && state.apart !== true) return value',
+        replace: 'return value',
       },
     ],
     tests: law,

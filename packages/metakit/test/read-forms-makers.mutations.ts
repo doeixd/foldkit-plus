@@ -11,7 +11,7 @@ export default [
     name: 'readForms reads the end as storage',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathReadOf.ts',
         find: "formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value))",
         replace: "formsEnding(segments, 'storage')",
       },
@@ -22,7 +22,7 @@ export default [
     name: 'joinedReadForms drops the inner forms',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathReadOf.ts',
         find: 'placedForms(outer, readForms(segments, ast).forms)',
         replace: 'placedForms(outer, readForms(segments, Option.none()).forms)',
       },

@@ -449,7 +449,7 @@ export default [
     name: 'a list known in part is read as wholly known (the reader agreement sweep)',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '  if (rows !== undefined) return listWhole(rows, ast, open, reads)',
         replace: '  if (rows !== undefined) return elementAsts(ast)(0) !== undefined',
       },
@@ -534,7 +534,7 @@ export default [
     name: 'a row counts as whole whatever related rows it holds (the reader agreement sweep)',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n    if (!relatedWhole(value, open, reads)) return false\n',
         replace:
           '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n',

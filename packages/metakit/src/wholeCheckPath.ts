@@ -7,7 +7,7 @@ import { Option, SchemaAST, type SchemaIssue } from 'effect'
 import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { append, find, includes, isArray, max } from './platform.js'
+import { append, find, isArray, max } from './platform.js'
 import { positionOf } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 

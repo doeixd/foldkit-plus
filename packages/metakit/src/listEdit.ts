@@ -1,7 +1,8 @@
 import { sameRead } from './readPlan.js'
 import type * as Node from './node.js'
 import { isForeign } from './nodeOps.js'
-import { every, sameItems } from './platform.js'
+import { sameItems } from './listItems.js'
+import { every } from './platform.js'
 
 const isRows = (node: Node.Node): node is Node.Rows => node._tag === 'Rows'
 

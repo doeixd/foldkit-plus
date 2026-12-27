@@ -1,7 +1,8 @@
 /** A terminal belongs to the read being placed. Storage on the way does not select it. */
 import { Option, type SchemaAST } from 'effect'
 import type { HeldRead } from './nodeTree.js'
-import { filled, freeze, sameItems, sliced } from './platform.js'
+import { sameItems } from './listItems.js'
+import { filled, freeze, sliced } from './platform.js'
 
 export interface ReadPlan {
   readonly positions: ReadonlyArray<HeldRead>

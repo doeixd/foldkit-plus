@@ -8,7 +8,7 @@ import type { ReaderOptions } from './expr.js'
 import { stepForeign } from './stepForeign.js'
 import { evaluateWith } from './ops/eval.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
-import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
+import { Refused, stepWith, Why, type StepResult } from './transitionStep.js'
 
 export { Origin, Refused, Why, type StepResult } from './transitionStep.js'
 export { CheckingStages, type CheckingStage } from './writeStepOrder.js'

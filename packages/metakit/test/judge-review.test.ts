@@ -549,12 +549,16 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       expect(Verdict.isUnknown(expectJudgeNodeAgrees(eq, {}, env))).toBe(true)
     })
 
-    it('knows it for the same read beside one that declares the place unknown, as evaluation does', () => {
+    it('says nothing of a read beside one that declares the place unknown until the place is known', () => {
       const unknown = Path.forSchema(Schema.Struct({ tags: Schema.Unknown }))
       expect(unknown.tags.node.forms).toEqual($.tags.node.forms)
       const eq = Node.Call({ op: coreOps['eq.is'], args: [$.tags.node, unknown.tags.node] })
       for (const tags of [new Set(['a']), new Set(['b', 'a']), ['a'], 3])
-        expect(Verdict.isTrue(expectJudgeNodeAgrees(eq, {}, { tags }))).toBe(true)
+        // The two read by different Schemas, so only the value there says whether they read it alike.
+        for (const partial of [{}, { tags }])
+          expect(Verdict.isTrue(expectJudgeNodeAgrees(eq, partial, { tags }))).toBe(
+            'tags' in partial && evalNode(eq, { tags }) === true,
+          )
     })
   })
 })

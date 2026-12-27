@@ -1251,11 +1251,7 @@ describe('what lowering cannot write as plain code is refused, naming the part',
           state: Combined,
           input: Schema.Struct({}),
           apply: ({ state }) => [
-            Transition.set(
-              state,
-              // @ts-expect-error raw arrays converted to Keyed and Set by write holds
-              { lines: [{ id: 'a', q: 1 }], tags: ['x'] },
-            ),
+            Transition.set(state, { lines: [{ id: 'a', q: 1 }], tags: ['x'] }),
           ],
         })
       },

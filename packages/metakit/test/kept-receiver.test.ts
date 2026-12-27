@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Path } from '@doeixd/metakit'
+import { Eq, Path, Rec } from '@doeixd/metakit'
 import * as Kept from '@doeixd/metakit/kept'
 
 const Marker = Schema.TaggedStruct('Some', { value: Schema.Int })
@@ -60,20 +60,36 @@ it('holds before a second mapping reads its input', () => {
   )
   expect(Kept.evaluatePipeline(chained, entries(original))).toEqual(Kept.keptValue([1]))
 })
-it('a receiver holds absence without losing undeclared row fields', () => {
+it('closes a mapped row by its Schema, passed on or computed', () => {
   const Optional = Schema.Struct({ v: Schema.optional(Schema.Int) })
   const Source = Schema.Struct({ child: Optional })
-  const input = { child: { v: undefined, other: 1 } }
+  const input = { child: { v: 1, other: 1 } }
   expect(Schema.is(Source)(input)).toBe(true)
-  const pipeline = Kept.pipe(
-    Schema.Array(Source),
-    Kept.map(Source, () => Path.of<typeof Source.Type>().child),
-    Kept.filter(Optional, () => true),
-  )
-  const out = Kept.evaluatePipeline(pipeline, [['row', input]])
-  if (out._tag !== 'Value') throw new Error('expected held optional row')
-  expect(Schema.is(Optional)(out.value[0])).toBe(true)
-  expect(out.value[0]).toMatchObject({ other: 1 })
+  const held = (map: Kept.MapOp<typeof Source.Type, typeof Optional.Type>) => {
+    const out = Kept.evaluatePipeline(
+      Kept.pipe(
+        Schema.Array(Source),
+        map,
+        Kept.filter(Optional, () => true),
+      ),
+      [['row', input]],
+    )
+    if (out._tag !== 'Value') throw new Error('expected held optional row')
+    return out.value[0]
+  }
+  expect(held(Kept.map(Source, r => r.child))).toStrictEqual({ v: 1 })
+  const computed = held(Kept.map(Source, r => Rec.make(Optional, { v: r.child.v })))
+  expect(computed).toStrictEqual({ v: 1 })
+  expect(held(Kept.map(Source, () => Path.of<typeof Source.Type>().child))).toStrictEqual({ v: 1 })
+})
+it("a map's own move gives the row it holds", () => {
+  const declared = Kept.map(Row, r => r.child)
+  const initial = Kept.initPipeline(Kept.pipe(Schema.Array(Row), declared), [
+    ['row', original],
+    ['next', changed],
+  ])
+  const next = Kept.stepPipeline(initial, [Kept.movedDelta('row', 0, 1, original)])
+  expect(next.deltas).toEqual([Kept.movedDelta('row', 0, 1, original.child)])
 })
 it('moves the already held value without re-reading the source', () => {
   const initial = Kept.initPipeline(watched, [
@@ -90,7 +106,7 @@ it('moves the already held value without re-reading the source', () => {
   expect(next.deltas).toEqual([Kept.movedDelta('row', 0, 1, original.child)])
 })
 
-it('preserves a failed map before the receiver can refuse its child', () => {
+it('preserves a failed map, and accepts a union member passed on whole', () => {
   const Alternative = Schema.Union([
     Schema.Struct({ v: Schema.Option(Schema.Int) }),
     Schema.Struct({ b: Schema.Int }),
@@ -113,10 +129,10 @@ it('preserves a failed map before the receiver can refuse its child', () => {
   }
   const bad = [['row', failed] as const]
   const good = { child: { b: 1 } }
-  expect(Kept.evaluatePipeline(pipeline, [['row', good]])).toMatchObject({
-    _tag: 'Refused',
-    refusal: { at: 'receiver', reason: 'unsupported', detail: 'ambiguous receiving record' },
-  })
+  // Only the second member admits it, and it goes on as it is.
+  const passed = Kept.evaluatePipeline(pipeline, [['row', good]])
+  if (passed._tag !== 'Value') throw new Error('expected the passed member')
+  expect(passed.value[0]).toStrictEqual(good.child)
   const prior = Kept.evaluatePipeline(mapped, bad)
   expect(prior).toMatchObject({ _tag: 'Refused', refusal: { reason: 'unsupported' } })
   expect(Kept.evaluatePipeline(pipeline, bad)).toEqual(prior)

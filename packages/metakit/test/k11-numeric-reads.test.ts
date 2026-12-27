@@ -31,13 +31,13 @@ it('normalizes a known numeric path in partial evaluation and judgement', () => 
   expect(settleNode(x.node, env)).toEqual(Settled.Known({ value: 0 }))
 })
 
-it('preserves negative zero inside a list or struct read whole', () => {
+it('reads a negative zero inside a list or struct as zero, as it reads one alone', () => {
   const env = { list: [-0], struct: { n: -0 } }
 
-  expect(Expr.evaluate(list, env)).toBe(env.list)
-  expect(Expr.evaluate(struct, env)).toBe(env.struct)
-  expect(Expr.evaluate(Expr.residualize(list, env), env)[0]).toBe(-0)
-  expect(Expr.evaluate(Expr.residualize(struct, env), env).n).toBe(-0)
+  expect(Expr.evaluate(list, env)).toStrictEqual([0])
+  expect(Expr.evaluate(struct, env)).toStrictEqual({ n: 0 })
+  expect(Expr.evaluate(Expr.residualize(list, env), env)[0]).toBe(0)
+  expect(Expr.evaluate(Expr.residualize(struct, env), env).n).toBe(0)
   expect(Expr.evaluate(struct.n, env)).toBe(0)
 })
 

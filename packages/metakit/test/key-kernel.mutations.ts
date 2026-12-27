@@ -37,12 +37,6 @@ export default [
     '  if (option !== null) return raw',
   ),
   edit(
-    'the hold codec keeps rows two of which hold one key',
-    'writeHoldsCodec.ts',
-    '    return Node.isRefusal(built) ? built : rows',
-    '    return rows',
-  ),
-  edit(
     'the observed table writes a text for any object',
     'loweredSelector.ts',
     'admittedText(value, isKeyData)',

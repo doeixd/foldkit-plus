@@ -45,6 +45,11 @@ export default [
         find: 'return leavesDomain(rec)',
         replace: 'return !Schema.is(declaredSchema)(rec)',
       },
+      {
+        file: '../src/prove/implementsEmits.ts',
+        find: "import { Effect, Option, Result, SchemaAST } from 'effect'",
+        replace: "import { Effect, Option, Result, Schema, SchemaAST } from 'effect'",
+      },
     ],
     tests: ['packages/metakit/test/prove-implements.test.ts'],
   },
@@ -88,8 +93,8 @@ export default [
     name: 'the domain of an answer takes in an Effect Option held inside an Unknown value (#913)',
     edits: [
       {
-        file: '../src/abstract/domain.ts',
-        find: '  return isPlainObject(value) && Object.values(value).some(holdsAnOption)',
+        file: '../src/loweredOption.ts',
+        find: '  return isPlainObject(value) && some(ownNames(value), key => holdsAnOption(dataOf(value, key)))',
         replace: '  return false',
       },
     ],
@@ -99,9 +104,9 @@ export default [
     name: 'the domain of an answer takes in an Effect Option held in a list at an Unknown place (#913)',
     edits: [
       {
-        file: '../src/abstract/domain.ts',
-        find: '  if (Array.isArray(value)) return value.some(holdsAnOption)',
-        replace: '  if (Array.isArray(value)) return false',
+        file: '../src/loweredOption.ts',
+        find: '  if (isArray(value)) return some(value, holdsAnOption)',
+        replace: '  if (isArray(value)) return false',
       },
     ],
     tests: ['packages/metakit/test/prover-domain.test.ts'],

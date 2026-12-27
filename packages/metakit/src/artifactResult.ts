@@ -164,8 +164,8 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     return astFitsTarget(source, reader, value => valueFits(value, reader) === true)
   }
 
-  // A list field `Arr.keyed` declares is held by the record's hold, which refuses a repeated key:
-  // its rows need only fit the row.
+  // A record answers a list field `Arr.keyed` declares with the list it was given, so its rows need
+  // only fit the row. That their keys differ is asked where the list is written.
   const rowsFit = (value: Node.Node, row: SchemaAST.AST): boolean =>
     Node.$is('Lit')(value)
       ? Array.isArray(value.value) && value.value.every(item => valueFits(item, row) === true)

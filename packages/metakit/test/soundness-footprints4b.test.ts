@@ -33,14 +33,13 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
 import * as Pairs from '@doeixd/metakit/pairs'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
-import { appendOp } from '../src/ops/arrOps.js'
+import { appendOp, moveOp } from '../src/ops/arrOps.js'
 import { toNode, wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { readsAt } from './footprintRoots.js'
 import { drawBelow } from './support/keys.js'
-import { toHeldOptions } from './support/smallAgreement.js'
 import { expectEmittedRows } from './support/emittedKeyed.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
@@ -133,9 +132,16 @@ const strictDiff = (
   return `${at}: ${String(left)} !== ${String(right)}`
 }
 
+/** A row a page holds, as a read gives it: its Option opened. */
+const readPlain = <R extends { readonly note: PageOption }>(row: R) => ({
+  ...row,
+  note: row.note._tag === 'Some' ? row.note.value : null,
+})
+type PageOption = { readonly _tag: 'None' } | { readonly _tag: 'Some'; readonly value: string }
+
 // ---------------------------------------------------------------------------
-// H2: Compile refuses Rec.make Option-keyed / Set-holding lists for non-Path
-//     arguments (and chained arr.append), and agrees on lowerable non-Path lists
+// H2: Compile emits what Transition.step does of a Rec.make field given a list no
+//     place holds, and refuses an append to a list keyed by an Option
 // ---------------------------------------------------------------------------
 describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and chained arr.append', () => {
   const RowOpt = Schema.Struct({ id: Schema.Option(Text.wellFormed), v: Schema.Int })
@@ -162,7 +168,35 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
     setKeyed: ItemsSet,
   })
 
-  it('refuses H2 counterexample (Expr.when with Option-keyed Rec.make) where Transition.step succeeds', () => {
+  const start: typeof State.Type = {
+    flag: true,
+    kind: 'a',
+    x: 0,
+    raw: [
+      { id: Option.some('a'), v: 1 },
+      { id: Option.none(), v: 2 },
+    ],
+    maybeRaw: [{ id: Option.some('m'), v: 1 }],
+    holder: { key: 'h', raw: [] },
+    holders: [{ key: 'h', raw: [{ id: Option.some('h'), v: 1 }] }],
+    matrix: [],
+    optKeyed: Keyed.empty(ItemsOpt),
+    setRaw: [{ id: 'a', tags: new Set([1]) }],
+    setKeyed: Keyed.empty(ItemsSet),
+  }
+  /** Compiled, `step` emits what `Transition.step` does. */
+  const agrees = <S>(
+    name: string,
+    step: Transition.Transition<S, {}, any>,
+    from: S & Compile.Held<S>,
+  ) => {
+    const run = Compile.transition(step)(from, {})
+    expect(run.ok && run.emitted, name).toStrictEqual(
+      Result.getOrThrow(Transition.step(step, from, {})).emitted,
+    )
+  }
+
+  it('emits the rows of a Rec.make field keyed by an Option as Transition.step does', () => {
     const T = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -175,33 +209,18 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    const s0: typeof State.Type = {
-      flag: true,
-      kind: 'a',
-      x: 0,
-      raw: [{ id: Option.some('a'), v: 1 }],
-      maybeRaw: null,
-      holder: { key: 'h', raw: [] },
-      holders: [],
-      matrix: [],
-      optKeyed: Keyed.empty(ItemsOpt),
-      setRaw: [],
-      setKeyed: Keyed.empty(ItemsSet),
-    }
-    expect(Result.isSuccess(Transition.step(T, s0, {}))).toBe(true)
-    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
+    agrees('Expr.when', T, start)
 
-    // Even an empty literal on an Option-keyed Rec.make field is refused directly from its HoldPlan.
     const TEmpty = Transition.make({
       state: State,
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.x, 1)],
       emits: () => [Transition.emit('Built', { box: Rec.make(BoxOpt, { items: [] }) })],
     })
-    expect(() => Compile.transition(TEmpty)).toThrow(LowerUnsupportedError)
+    agrees('no row', TEmpty, start)
   })
 
-  it('refuses every other non-Path expression shape carrying an Option key in Rec.make', () => {
+  it('emits every other list a term makes as Transition.step does', () => {
     const cases = [
       {
         name: 'Expr.match',
@@ -259,7 +278,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
               box: Rec.make(BoxOpt, {
                 items: wrap<
                   { readonly state: typeof State.Type },
-                  ReadonlyArray<typeof RowOpt.Type>
+                  Path.Read<ReadonlyArray<typeof RowOpt.Type>>
                 >(
                   Node.Call({
                     op: appendOp,
@@ -304,7 +323,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
               box: Rec.make(BoxOpt, {
                 items: wrap<
                   { readonly state: typeof State.Type },
-                  ReadonlyArray<typeof RowOpt.Type>
+                  Path.Read<ReadonlyArray<typeof RowOpt.Type>>
                 >(
                   Node.If({
                     cond: state.flag.node,
@@ -334,21 +353,17 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       },
     ] as const
 
-    for (const c of cases) {
-      expect(() => Compile.transition(c.tx), c.name).toThrow(LowerUnsupportedError)
-    }
+    for (const c of cases) agrees(c.name, c.tx, start)
 
     const p = Path.from(State)
-    expect(() =>
-      Compile.expr(
-        Rec.make(BoxOpt, {
-          items: Expr.when(p.flag, { then: p.raw, else: [] }),
-        }),
-      ),
-    ).toThrow(LowerUnsupportedError)
+    const box = Rec.make(BoxOpt, { items: Expr.when(p.flag, { then: p.raw, else: [] }) })
+    expect(Compile.expr(box)(start)).toStrictEqual({
+      ok: true,
+      value: Expr.evaluate(box, start),
+    })
   })
 
-  it('refuses non-Path Set-holding lists in Rec.make and chained arr.append over Option-keyed or Set-holding lists', () => {
+  it('emits lists of records holding sets, and appends to a keyed list, as Transition.step does', () => {
     const TSetWhen = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -361,10 +376,8 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TSetWhen)).toThrow(LowerUnsupportedError)
+    agrees('TSetWhen', TSetWhen, start)
 
-    // Expression-level AST checks (sourceAsts) also catch Set-holding source lists flowing through
-    // If, Match, null.coalesce, Rows (keep/find), and arr.append even when the target schema is plain.
     const PlainRow = Schema.Struct({ id: Text.wellFormed })
     const PlainItems = Arr.keyed(PlainRow, r => r.id)
     const PlainBox = Schema.Struct({ items: PlainItems })
@@ -461,9 +474,9 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       },
     ] as const
-    for (const c of setSourceCases) {
-      expect(() => Compile.transition(c.tx), c.name).toThrow(LowerUnsupportedError)
-    }
+    const { setRaw } = start
+    const sets = { ...start, maybeSetRaw: setRaw, holders: [{ key: 'h', setRaw }] }
+    for (const c of setSourceCases) agrees(c.name, c.tx, sets)
 
     const TAppendOptIntoPlainBox = Transition.make({
       state: State,
@@ -482,7 +495,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TAppendOptIntoPlainBox)).toThrow(LowerUnsupportedError)
+    agrees('TAppendOptIntoPlainBox', TAppendOptIntoPlainBox, start)
 
     const TSetLitWhen = Transition.make({
       state: State,
@@ -502,7 +515,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TSetLitWhen)).toThrow(LowerUnsupportedError)
+    agrees('TSetLitWhen', TSetLitWhen, start)
 
     const TOptLitPlainBox = Transition.make({
       state: State,
@@ -522,7 +535,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TOptLitPlainBox)).toThrow(LowerUnsupportedError)
+    agrees('TOptLitPlainBox', TOptLitPlainBox, start)
 
     const TOptAppendRecPlainBox = Transition.make({
       state: State,
@@ -541,7 +554,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
-    expect(() => Compile.transition(TOptAppendRecPlainBox)).toThrow(LowerUnsupportedError)
+    agrees('TOptAppendRecPlainBox', TOptAppendRecPlainBox, start)
 
     const TChainedOptAppend = Transition.make({
       state: State,
@@ -549,7 +562,10 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       apply: ({ state }) => [Transition.set(state.x, 1)],
       emits: ({ state }) => [
         Transition.emit('Built', {
-          rows: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof RowOpt.Type>>(
+          rows: wrap<
+            { readonly state: typeof State.Type },
+            Path.Read<ReadonlyArray<typeof RowOpt.Type>>
+          >(
             Node.Call({
               op: appendOp,
               args: [
@@ -564,6 +580,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
+    // An append asks the keyed list whether the key is there, which a page does not ask of an Option.
     expect(() => Compile.transition(TChainedOptAppend)).toThrow(LowerUnsupportedError)
 
     const TChainedSetAppend = Transition.make({
@@ -587,7 +604,71 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
         }),
       ],
     })
+    // A row of literals would need its set built, which an append on a page does not do.
     expect(() => Compile.transition(TChainedSetAppend)).toThrow(LowerUnsupportedError)
+  })
+
+  // Any other source of the list says what its rows hold as the place itself does.
+  const Env = Path.forSchema(
+    Schema.Struct({
+      flag: Schema.Boolean,
+      kind: Schema.Literals(['a', 'b']),
+      setKeyed: ItemsSet,
+      maybeSet: Schema.NullOr(ItemsSet),
+      groups: Schema.Array(Schema.Struct({ gid: Text.wellFormed, rows: ItemsSet })),
+    }),
+  )
+  it.each([
+    ['the place', Env.setKeyed.node],
+    [
+      'a branch',
+      Node.If({ cond: Env.flag.node, then: Env.setKeyed.node, otherwise: Env.setKeyed.node }),
+    ],
+    [
+      'a match',
+      Node.Match({
+        on: Env.kind.node,
+        cases: [
+          ['a', Env.setKeyed.node],
+          ['b', Env.setKeyed.node],
+        ],
+        otherwise: Option.none(),
+      }),
+    ],
+    ['a fallback', Opt.getOrElse(Env.maybeSet, Env.setKeyed).node],
+    ['rows kept', Arr.keep(Env.setKeyed, r => Eq.is(r.id, 'a')).node],
+    [
+      'rows moved',
+      Node.Call({
+        op: moveOp,
+        args: [Env.setKeyed.node, Node.Lit({ value: 'a' }), Node.Lit({ value: 0 })],
+      }),
+    ],
+    [
+      'a list found in a row',
+      Arr.find(
+        Env.groups,
+        g => Eq.is(g.gid, 'g'),
+        g => g.rows,
+      ).node,
+    ],
+  ])('refuses to append a literal row holding a set to %s', (_, list) => {
+    const appended = wrap<unknown, unknown>(
+      Node.Call({ op: appendOp, args: [list, Node.Lit({ value: { id: 'b', tags: [2] } })] }),
+    )
+    expect(() => Compile.expr(appended)).toThrow('arr.append of a row holding a declared set')
+  })
+
+  it('refuses to write a list keyed by an Option', () => {
+    const Lists = Schema.Struct({ to: ItemsOpt, from: ItemsOpt })
+    const move = Transition.make({
+      state: Lists,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.to, state.from)],
+    })
+    expect(() => Compile.transition(move)).toThrow(
+      'a write to a keyed list keyed by an Option field "id"',
+    )
   })
 
   it('continues lowering valid non-Path Rec.make keyed fields (including Option on non-key fields) with full agreement', async () => {
@@ -636,8 +717,9 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       const rIn = compiled(page, {})
       const rOut = lowered(page, {})
       if (!rIn.ok || !rOut.ok) throw Error('expected a successful record emission')
-      expectEmittedRows(rIn.emitted[0]!.box.items, page.raw, toHeldOptions)
-      expectEmittedRows(rOut.emitted[0]!.box.items, page.raw)
+      const rows = page.raw.map(readPlain)
+      for (const { emitted } of [rIn, rOut])
+        expect(emitted).toStrictEqual([{ _tag: 'Built', box: { items: rows } }])
       expect(rOut.writes).toEqual(rIn.writes)
       expect(rOut.state).toEqual(rIn.state)
     }
@@ -795,7 +877,7 @@ describe('H4: applyObserved and lowered/observed preserve held forms on plain Sc
     expect(Array.isArray(low1.pair[1])).toBe(true)
 
     // Same-length swap of tagged union elements ([A, B] -> [B, A]) must not drop Set on B or turn A into Set.
-    type ItemUnion = typeof VarA.Type | typeof VarB.Type
+    type ItemUnion = Path.Read<typeof VarA.Type | typeof VarB.Type>
     const TSwap = Transition.make({
       state: UState,
       input: Schema.Struct({}),
@@ -1029,7 +1111,6 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         state: State,
         input: Input,
         apply: ({ state, input }) => [
-          // @ts-expect-error: deliberately assigning unkeyed record values to verify Pairs.commutes refuses True
           Transition.patch(state.rows, 'x', () => ({ dict: input.rawDict })),
         ],
       }),
@@ -1256,8 +1337,9 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         if (!rIn.ok || !rOut.ok) throw Error('expected a successful record emission')
         expect(rOut.writes).toEqual(rIn.writes)
         expect(rOut.state).toEqual(rIn.state)
-        expectEmittedRows(rIn.emitted[0]!.box.items, expected[at]!, toHeldOptions)
-        expectEmittedRows(rOut.emitted[0]!.box.items, expected[at]!)
+        const rows = expected[at]!.map(readPlain)
+        expectEmittedRows(rIn.emitted[0]!.box.items, rows)
+        expectEmittedRows(rOut.emitted[0]!.box.items, rows)
       }
     }
     expect(runs).toBe(160)
@@ -1315,8 +1397,8 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         apply: ({ state }) => [
           Transition.set(
             state.variants,
-            appendExpr<unknown, typeof VarA.Type | typeof VarB.Type>(
-              appendExpr<unknown, typeof VarA.Type | typeof VarB.Type>(
+            appendExpr<unknown, Path.Read<typeof VarA.Type | typeof VarB.Type>>(
+              appendExpr<unknown, Path.Read<typeof VarA.Type | typeof VarB.Type>>(
                 [],
                 Rec.make(VarB, { list: [1, 2] }),
               ),

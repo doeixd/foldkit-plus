@@ -51,7 +51,6 @@ const again: {
   binder: 'a binder',
   op: 'an operator',
   fold: 'a fold',
-  field: 'the field of a record',
   relation: 'a relation',
   implementation: 'an implementation',
   binding: 'an implementation of an operation',

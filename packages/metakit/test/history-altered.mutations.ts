@@ -11,8 +11,8 @@ export default [
   each(
     'a step copies nested text into history without making it well formed',
     'termText',
-    'const next = data ? visit(field.value) : field.value',
-    'const next = field.value',
+    'data && !leaves ? visit(field.value, at?.child(key, length)) : field.value',
+    'field.value',
   ),
   each(
     'exact unreadable state masks a known emission difference',
@@ -38,8 +38,8 @@ export default [
   each(
     'the emitted records are not compared',
     'historyWitness',
-    'onSome: value => answerUnlike(expected[index], value, withheld),',
-    'onSome: () => Option.none<Unlike>(),',
+    'const found = answerUnlike(held, answer.value, withheld)',
+    'const found = Option.none<Unlike>()',
   ),
   each(
     'a state that differs is not placed in its fields',
@@ -68,8 +68,8 @@ export default [
   each(
     'what cannot be compared is said before a difference',
     'historyWitness',
-    "found.find(({ _tag }) => _tag === 'Differs')",
-    "found.find(({ _tag }) => _tag === 'Incomparable')",
+    "first('Differs') ?? first('SpelledOtherwise')",
+    "first('Incomparable') ?? first('Differs')",
   ),
   each(
     'a write that has no form throws',

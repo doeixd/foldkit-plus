@@ -43,19 +43,12 @@ export default [
     '  const built = keyed(held)',
     '  const built: unknown = held',
   ),
-  mutation(
-    'H6: rec.make swallows duplicate-key refusal from keyed builder',
-    'ops/rec.ts',
-    `        value = meta.hold(value)
-        if (Node.isRefusal(value)) return value`,
-    `        value = meta.hold(value)`,
-  ),
   // H7: patchFold (writeFields) preserves Set, Option<Set>, Option<Keyed>, and own __proto__
   mutation(
     'H7: writeFields skips readable unwrap and HoldPlan before isHeldList check',
     'ops/folds.ts',
     '    if (Option.isSome(fieldPlan)) {',
-    '    if (Option.isSome(fieldPlan) && !isEffectOption(element[field])) {',
+    '    if (Option.isSome(fieldPlan) && !Option.isOption(element[field])) {',
   ),
   mutation(
     'H7: writeFields drops Set rebuilding',
@@ -102,19 +95,13 @@ export default [
     `    const tree = encode(normalized(value), strict)`,
     `    const tree = encode(normalized(value))`,
   ),
-  // H11: arr.has unwraps Option elements via readHeld
-  mutation(
-    'H11: arr.has reads raw elements instead of readHeld',
-    'ops/arrOps.ts',
-    `      const item = readHeld(rawItem)`,
-    `      const item = rawItem === undefined ? null : rawItem`,
-  ),
   // H12: Path.get routes logical reads through readHeld
   mutation(
-    'H12: readAt skips readHeld on logical reads',
+    'H12: Path.get reads an Option alone, and leaves a set as it is stored',
     'path.ts',
-    `  return Option.some(readHeld(current))`,
-    `  return Option.some(isEffectOption(current) ? Option.getOrNull(current) : current)`,
+    `  const read = readPresent(current, node)`,
+    `  const stored = Option.getOrNull(readStored(path.segments, current))
+  const read = Option.some(isEffectOption(stored) ? Option.getOrNull(stored) : stored)`,
   ),
   // H13: eq.in treats sparse array holes as null
   mutation(

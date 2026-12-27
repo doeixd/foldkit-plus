@@ -151,8 +151,8 @@ export default [
   edit(
     'ops/core: literal() accepts colliding well-formed record keys',
     literal,
-    '.size < keys.length)',
-    '.size < 0)',
+    'if (hasOwn(out, name)) refuse(',
+    'if (false) refuse(',
   ),
   edit(
     'ops/core: literal() accepts extra own property on array',
@@ -163,8 +163,8 @@ export default [
   edit(
     'ops/eval: Schema-free Path skips logical ingress',
     '../src/pathRead.ts',
-    "if (forms === undefined || forms.terminal === 'logical')",
-    'if (false)',
+    "if (as === undefined || as.forms.terminal === 'logical')",
+    'if (as === undefined)',
   ),
   edit(
     'node: Opaque skips logical ingress',

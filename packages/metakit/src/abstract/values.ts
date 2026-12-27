@@ -183,7 +183,7 @@ export function notNaN(this: AbstractState, node: Node.Node): boolean {
     // A number an operation gives is finite or refused (asked of separately); `coalesce` gives an operand,
     // while `rec.get` and `arr.at` extract from a container that may hold NaN.
     Call: ({ op, args }) =>
-      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')
+      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at' || op.id === 'value.as')
         ? false
         : op.returns !== 'operand' || args.every(arg => notNaN.call(this, arg)),
     If: ({ then: thenNode, otherwise }) =>
@@ -237,7 +237,7 @@ export function portable(this: AbstractState, node: Node.Node): boolean {
           (info.kind === 'literal' && !Node.holdsNul(Option.getOrElse(info.literals, () => []))),
       }),
     Call: ({ op, args }) =>
-      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')
+      !Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at' || op.id === 'value.as')
         ? false
         : op.returns !== 'operand' || args.every(arg => this.portable(arg)),
     If: ({ then, otherwise }) => this.portable(then) && this.portable(otherwise),

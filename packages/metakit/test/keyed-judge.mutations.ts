@@ -1,6 +1,7 @@
 // The judge over a partly known keyed list (W12 item 42 (e)).
 const partialRows = '../src/ops/partialRows.ts'
 const partial = '../src/ops/partial.ts'
+const whole = '../src/ops/heldWhole.ts'
 const rows = '../src/pathStore.ts'
 const folds = '../src/ops/folds.ts'
 const evaluate = '../src/pathRead.ts'
@@ -12,7 +13,7 @@ export default [
     name: 'pin eagerly materializes every known row',
     edits: [
       {
-        file: partial,
+        file: whole,
         find: 'if (isPart(value)) return false',
         replace: 'if (isPart(value)) { listRows(value); return false }',
       },
@@ -115,7 +116,7 @@ export default [
     name: 'a partial list is a known value where it is read whole',
     edits: [
       {
-        file: partial,
+        file: whole,
         find: 'if (isPart(value)) return false',
         replace: '',
       },
@@ -149,8 +150,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return isPart(value) ? partialList() : Option.getOrNull(rowAtSegment(value, segment))',
-        replace: 'return Option.getOrNull(rowAtSegment(value, segment))',
+        find: 'return isPart(value)\n      ? partialList()\n      : Option.getOrElse(',
+        replace: 'return Option.getOrElse(',
       },
     ],
     tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],

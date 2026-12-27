@@ -21,7 +21,7 @@ export default [
     name: 'a Match walks its whole target, and refuses a record for a set in it',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/matchArm.ts',
         find: "  const held = typeof target === 'string' ? Node.wellFormed(target) : target",
         replace:
           '  const held = Node.textIdentity(target)\n  if (Node.isRefusal(held)) return { value: held }',
@@ -33,7 +33,7 @@ export default [
     name: 'a Match compares text as it was given',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/matchArm.ts',
         find: "  const held = typeof target === 'string' ? Node.wellFormed(target) : target",
         replace: '  const held = target',
       },

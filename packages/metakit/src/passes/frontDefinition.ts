@@ -97,7 +97,7 @@ const writeTerms = (
             build: (record, entries) => {
               let fieldIndex = -1
               return madeFrom(
-                mapNodes(record, item => (++fieldIndex === 0 ? item : entries[fieldIndex - 1]![2])),
+                mapNodes(record, item => (++fieldIndex === 0 ? item : entries[fieldIndex - 1]![1])),
                 record,
               )
             },

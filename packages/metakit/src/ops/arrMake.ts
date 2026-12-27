@@ -7,9 +7,11 @@
 import { SchemaAST, type Schema } from 'effect'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import * as Node from '../node.js'
-import type { Expr } from '../path.js'
+import { positionOf } from '../listElement.js'
+import type { Expr, Read } from '../path.js'
 import { appendOp } from './arrOps.js'
-import { toNode, wrap, type EnvOfEach, type ExprInput } from './core.js'
+import { madeBeside } from './madeBeside.js'
+import { wrap, type EnvOfEach, type ExprInput } from './core.js'
 
 /**
  * `nodes` appended in order to the empty list. A chain of appends is one
@@ -28,9 +30,11 @@ export const appendChain = (nodes: ReadonlyArray<Node.Node>, name: string): Node
   )
 }
 
-/** A term or a value for each position of the list or tuple `T`. */
+/** A term or a value for each position of the list or tuple `T`, as a read of the position gives it. */
 export type ItemsFor<T> =
-  T extends ReadonlyArray<unknown> ? { readonly [K in keyof T]: ExprInput<never, T[K]> } : never
+  T extends ReadonlyArray<unknown>
+    ? { readonly [K in keyof T]: ExprInput<never, Read<T[K]>> }
+    : never
 
 /**
  * The list or tuple of `schema` whose positions are `items`, in order: each a
@@ -46,7 +50,7 @@ export const make = <
 >(
   schema: S,
   items: Items,
-): Expr<EnvOfEach<Items[number]>, S['Type']> => {
+): Expr<EnvOfEach<Items[number]>, Read<S['Type']>> => {
   const ast = schema.ast
   if (!SchemaAST.isArrays(ast)) {
     throw new Error(
@@ -60,5 +64,12 @@ export const make = <
     )
   }
   const given: ReadonlyArray<ExprInput<never, unknown>> = items
-  return wrap(appendChain(given.map(toNode), 'Arr.make'))
+  return wrap(
+    appendChain(
+      given.map((item, index) =>
+        madeBeside(positionOf(ast, items.length, index), item, 'Arr.make'),
+      ),
+      'Arr.make',
+    ),
+  )
 }

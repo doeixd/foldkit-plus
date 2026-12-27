@@ -398,6 +398,7 @@ const takers: Readonly<Record<string, Row>> = {
   '/journal/visible#enqueue': runner(o => Visible.enqueue(visible, intent, o)),
   '/journal/visible#make': runner(o => Visible.make(machine, state, o)),
   '/journal/visible#rebase': runner(o => Visible.rebase(visible, state, 1, o)),
+  '/artifact#keptFingerprint': { spec: given => Artifact.keptFingerprint(piped(given)) },
   '/kept#classifyFold': { spec: given => Kept.classifyFold(given) },
   '/kept#classifyOperation': lowering(o => Kept.classifyOperation(Larger, o)),
   '/kept#evaluateFold': { spec: given => Kept.evaluateFold(given, [state], {}) },
@@ -560,8 +561,6 @@ const noCall: Readonly<Record<string, string>> = {
   '/operation#expandDerived': 'takes operations, whose tables Operation.derived asked about',
   '/operation#implementations':
     'takes implementations, each asked as a part of made-tables.test.ts',
-  '/artifact#keptFingerprint':
-    'owed: gives a hash to a reduce fold MetaKit did not make. No evaluator runs that fold, so no kept result is stored under it',
   '/kept#asResumable': passesOn,
   '/kept#group': passesOn,
   '/kept#join': passesOn,

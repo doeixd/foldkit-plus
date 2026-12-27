@@ -53,12 +53,10 @@ describe('#916: a union holding an Option beside other members stores a value in
     }
   })
 
-  it('Path.set and Rec.make store it so', () => {
+  it('Path.set stores it so, and Rec.make gives the value a term reads', () => {
     const a = Path.forSchema(State).a
     expect(Path.set(a, { a: 'y' }, 4)).toStrictEqual({ a: Option.some(4) })
     expect(Path.set(a, { a: Option.none() }, 'x')).toStrictEqual({ a: 'x' })
-    expect(Expr.evalResult(Rec.make(State, { a: 1 }), {})).toStrictEqual(
-      Result.succeed({ a: Option.some(1) }),
-    )
+    expect(Expr.evalResult(Rec.make(State, { a: 1 }), {})).toStrictEqual(Result.succeed({ a: 1 }))
   })
 })

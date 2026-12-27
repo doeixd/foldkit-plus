@@ -5,8 +5,8 @@ export default [
     name: 'treat unsupported overlap as an undeclared read',
     edits: [
       {
-        file: '../src/pathSchema.ts',
-        find: "if (fixed || name === 'then') return Option.none()",
+        file: '../src/pathReadOf.ts',
+        find: "if (found.kind === 'unsupported' && name !== 'then') throw unresolved(name, found.detail)",
         replace: 'return Option.none()',
       },
     ],

@@ -40,13 +40,14 @@ export default [
   one(
     'an equality a value holds itself is run',
     'effectValue.ts',
-    "found(protoOf(value), '~effect/Equal')",
+    "found(proto, '~effect/Equal')",
     "found(value, '~effect/Equal')",
   ),
   one(
     'an instance of a class with an equality and a field of that name is a HashSet',
     'effectValue.ts',
-    " &&\n  typeof found(protoOf(value), iterator, descriptorAt)?.value === 'function'",
+    ` &&
+    typeof found(under, iterator, descriptorAt)?.value === 'function'`,
     '',
   ),
   one(

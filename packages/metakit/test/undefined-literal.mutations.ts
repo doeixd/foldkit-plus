@@ -10,9 +10,8 @@ export default [
     edits: [
       {
         file: '../src/literalValue.ts',
-        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
-        replace:
-          "['string', 'number', 'boolean', 'undefined'].includes(typeof value)) return value",
+        find: "['number', 'boolean'].includes(typeof value)) return value",
+        replace: "['number', 'boolean', 'undefined'].includes(typeof value)) return value",
       },
     ],
     tests,

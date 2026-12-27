@@ -92,6 +92,8 @@ export interface EnsuresPaths<P extends ParamSchemas, R> {
  * - Allows branded primitives (e.g. `Money<'USD'>` = `number & Brand<...>`) to
  *   accept their underlying primitive carrier (`number`), which `runChecked` and
  *   `Prove.fn` then validate against the Schema.
+ * - Takes a record, a list, an absence or an `Option` as a term reads it, too:
+ *   a declared result is a place, which stores what it is given as its Schema says.
  */
 export type ReturnCarrier<R> = R extends number
   ? [Exclude<keyof R, keyof number>] extends [never]
@@ -105,7 +107,7 @@ export type ReturnCarrier<R> = R extends number
       ? [Exclude<keyof R, keyof boolean>] extends [never]
         ? R
         : boolean
-      : R
+      : R | Path.Read<R>
 
 /**
  * Scoped intermediate contract obligation preserved across `Fn` composition

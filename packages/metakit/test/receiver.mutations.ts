@@ -67,12 +67,12 @@ export default [
     tests,
   },
   {
-    name: 'a recursive marker escapes in a writer descriptor',
+    name: 'a recursive marker escapes in a printed plan',
     edits: [
       {
-        file: '../src/writeHolds.ts',
-        find: 'Recur: receiverOnly,\n    Union: ({ members }): HoldPlanDescriptor',
-        replace: 'Recur: () => ({}),\n    Union: ({ members }): HoldPlanDescriptor',
+        file: '../src/passes/heldPrinted.ts',
+        find: "Recur: () => refuse('a recursive receiver plan'),",
+        replace: "Recur: (): Lowered.PrintedPlan => ({ _tag: 'Union', members: [] }),",
       },
     ],
     tests,
@@ -104,8 +104,8 @@ export default [
     edits: [
       {
         file: '../src/copyWalk.ts',
-        find: "state.reads === undefined || state.apart ? new Stop([], 'a function')",
-        replace: "state.reads === undefined ? new Stop([], 'a function')",
+        find: 'if (state.reads !== undefined && state.apart !== true) return value',
+        replace: 'if (state.reads !== undefined) return value',
       },
     ],
     tests,

@@ -27,6 +27,10 @@ import * as Structured from '../../src/loweredStructured.js'
 import { checkOf } from '../../src/checkOf.js'
 import { selectorId } from '../../src/loweredKey.js'
 import { evalNode } from '../../src/ops/eval.js'
+import { placeGuideDataOf } from '../../src/placeGuideData.js'
+import { openedFor } from '../../src/openedFor.js'
+import { givenTo, openedWhole } from '../../src/termValue.js'
+import { readBy, readWhole } from '../../src/readBySchema.js'
 import { portableCheck } from '../../src/valueCheck.js'
 import * as Machine from '../../src/machine.js'
 import * as Interpreter from '../../src/interpreter.js'
@@ -225,6 +229,9 @@ const supply = () => ({ supplied: { by: 1, name: 'a' } })
 const refuted = { _tag: 'Predicate', expr: Num.lt($.n, 0) } as const
 
 /** The calls the pools below do not make, by name. Each `lie` is one value a caller hands over. */
+const stateGuide = Result.getOrThrow(placeGuideDataOf(State.ast))
+const rowGuide = Result.getOrThrow(placeGuideDataOf(Row.ast))
+
 export const calls: Readonly<Record<string, Call>> = {
   '/fn#run': lie => Fn.run(twice, lie({ a: row() })),
   '/fn#runChecked': lie => Fn.runChecked(twice, lie({ a: row() })),
@@ -366,9 +373,8 @@ export const calls: Readonly<Record<string, Call>> = {
   '/lowered#copiedRoot': lie => Lowered.copiedRoot(check, lie(row())),
   '/lowered#decoded': lie => Lowered.decoded(check, lie(row())),
   '/lowered#taken': lie => Lowered.taken(check, lie(row()), 'Input'),
-  '/machine#applyObserved': lie => Machine.applyObserved(lie(state()), lie(writes())),
-  '/lowered/observed#applyObserved': lie =>
-    LoweredObserved.applyObserved(lie(state()), lie(writes())),
+  '/machine#applyObserved': lie => Machine.applyObserved(state(), lie(writes())),
+  '/lowered/observed#applyObserved': lie => LoweredObserved.applyObserved(state(), lie(writes())),
   '/machine#dispatch': lie =>
     Machine.dispatch(machine, lie(state()), lie({ _tag: 'Set', input: input() })),
   '/machine#dispatchClient': lie =>
@@ -408,6 +414,16 @@ export const calls: Readonly<Record<string, Call>> = {
     ),
   '/#Opt.getOrElse': lie => Opt.getOrElse(lie(row()), row()),
   '/#Opt.match': lie => Opt.match(lie(row()), { onNone: () => 0, onSome: () => 1 }),
+  '/build#givenTo': lie =>
+    givenTo(readBy(State.ast, lie(state())), Option.some(State.ast), undefined),
+  '/build#openedFor': lie => openedFor(readBy(State.ast, lie(state())), State.ast),
+  '/build#readBy': lie => openedWhole(readBy(State.ast, lie(state()))),
+  '/build#readWhole': lie => readWhole(State.ast, lie(state())),
+  '/lowered#movedFields': lie => Lowered.movedFields(lie(row()), rowGuide),
+  '/lowered#movedWhole': lie => Lowered.movedWhole(lie(state()), stateGuide),
+  '/lowered#heldAgain': lie => Lowered.heldAgain(lie(state()), stateGuide),
+  '/lowered#readAgain': lie => Lowered.readAgain(lie(state()), stateGuide),
+  '/lowered#readPlaced': lie => Lowered.readPlaced(lie(state()), stateGuide),
   '/address#make': lie =>
     Address.text(Address.make(Address.define('shelf', shelfKey), lie([1, 2] as const))),
   '/aggregates#insertStep': lie => Aggregate.insertStep(least, Option.some(9), lie(row())),
@@ -494,8 +510,7 @@ export const calls: Readonly<Record<string, Call>> = {
   '/lowered#not': lie => Lowered.not(lie(true)),
   '/lowered#branch': lie => Lowered.branch(lie(true)),
   '/lowered#unmatched': lie => Lowered.unmatched(lie(null)),
-  '/lowered#record': lie => Lowered.record([['row', false]], lie(row())),
-  '/lowered#patchList': lie => shown(Lowered.patchList(Lowered.keyed('id', rows()), lie(rows()))),
+  '/lowered#record': lie => Lowered.record(['row'], lie(row())),
   '/lowered#rekeyed': lie => shown(Lowered.rekeyed(Lowered.keyed('id', rows()), lie(rows()))),
   '/lowered#keyedRows': lie => Lowered.keyedRows('sum', lie(rows())),
   '/lowered#rows': lie => Lowered.rows('sum', lie(rows())),

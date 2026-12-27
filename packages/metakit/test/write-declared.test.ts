@@ -20,6 +20,23 @@ const X = Schema.Struct({ x: Schema.Int })
 const XY = Schema.Struct({ x: Schema.Int, y: Schema.Int })
 const ByPrefix = Schema.Record(Schema.TemplateLiteral(['n_', Schema.String]), Schema.Int)
 
+interface Plain {
+  readonly v: number | null
+  readonly next: Plain | null
+}
+interface Tree {
+  readonly v: Option.Option<number>
+  readonly next: Tree | null
+}
+const Plain = Schema.Struct({
+  v: Schema.NullOr(Schema.Int),
+  next: Schema.NullOr(Schema.suspend((): Schema.Codec<Plain> => Plain)),
+})
+const Tree = Schema.Struct({
+  v: Schema.Option(Schema.Int),
+  next: Schema.NullOr(Schema.suspend((): Schema.Codec<Tree> => Tree)),
+})
+
 /** One copy of a wider value `s` onto a narrower place `r`, from `start`, and the state it should leave. */
 interface Case {
   readonly name: string
@@ -268,6 +285,25 @@ describe('every way of writing a value stores its declared fields', () => {
     const upcast = Migration.run(m, from)
     expect(Result.isSuccess(upcast) && upcast.success).toEqual({ r: { x: 1 } })
     expect(Compile.migration(m)(from)).toEqual({ ok: true, value: { r: { x: 1 } } })
+  })
+
+  it('a value of a recursive Schema, at every depth of it', () => {
+    const plain = [4, null, 2, null].reduceRight<Plain | null>((next, v) => ({ v, next }), null)
+    const held = [4, null, 2, null].reduceRight<Tree | null>(
+      (next, v) => ({ v: Option.fromNullOr(v), next }),
+      null,
+    )
+    const Holder = Schema.Struct({ r: Schema.NullOr(Tree) })
+    const move = Transition.make({
+      state: Holder,
+      input: Schema.Struct({ t: Schema.NullOr(Plain) }),
+      apply: ({ state, input }) => [Transition.set(state.r, input.t)],
+    })
+    const { state } = Result.getOrThrow(Transition.step(move, { r: null }, { t: plain }))
+    expect(state).toEqual({ r: held })
+    expect(covers(Holder)(state)).toBe(true)
+    // A recursive check has no plain form, so no page runs this step.
+    expect(() => Compile.transition(move)).toThrow(/a check that has no plain form/)
   })
 
   it('a Machine.each row written from a wider input', () => {

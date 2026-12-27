@@ -6,7 +6,7 @@
  */
 import { Option } from 'effect'
 import { Arr, Eq, Expr, Node } from '@doeixd/metakit'
-import { coreArity } from '@doeixd/metakit/build'
+import { coreArity, coreOps } from '@doeixd/metakit/build'
 import { operators } from './smallEquality.js'
 import { show } from './holdLaw.js'
 
@@ -91,6 +91,12 @@ interface First {
   readonly gives: ReadonlyArray<unknown>
 }
 
+/** Whether `each` is `row`, a literal some places' rows declare no such fields as: built as a node, since `Eq.is` refuses it there. */
+const isRow = (each: AnyTerm, row: unknown) =>
+  Expr.fromNode<{ readonly x: unknown }, boolean>(
+    Node.Call({ op: coreOps['eq.is'], args: [each.node, Node.Lit({ value: row })] }),
+  )
+
 /** The first steps that are no operator: a branch, and what a list is asked of its rows. */
 const shapes = (): ReadonlyArray<{
   readonly label: string
@@ -108,15 +114,15 @@ const shapes = (): ReadonlyArray<{
   ...['a', { id: 1, note: 1 }].flatMap(row => [
     {
       label: `any(x, row = ${show(row)})`,
-      over: (x: Node.Node) => Arr.any(list(x), each => Eq.is(each, row)).node,
+      over: (x: Node.Node) => Arr.any(list(x), each => isRow(each, row)).node,
     },
     {
       label: `keep(x, row != ${show(row)})`,
-      over: (x: Node.Node) => Arr.keep(list(x), each => Eq.isNot(each, row)).node,
+      over: (x: Node.Node) => Arr.keep(list(x), each => Expr.not(isRow(each, row))).node,
     },
     {
       label: `find(x, row != ${show(row)})`,
-      over: (x: Node.Node) => Arr.find(list(x), each => Eq.isNot(each, row)).node,
+      over: (x: Node.Node) => Arr.find(list(x), each => Expr.not(isRow(each, row))).node,
     },
   ]),
 ]

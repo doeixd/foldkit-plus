@@ -68,6 +68,7 @@ const spelling: Outside = {
     [
       'absence.ts',
       'absenceShape.ts',
+      'classFields.ts',
       'collectionOrigin.ts',
       'effectValue.ts',
       'foldMade.ts',
@@ -94,7 +95,7 @@ const spelling: Outside = {
   ]),
   ...each(
     'it names the places a secret stands at, in a machine or an expression: a wrong one is refused',
-    ['redactedFlow.ts', 'nodeReads.ts'],
+    ['redactedFlow.ts', 'nodeReads.ts', 'recordFields.ts'],
   ),
   ...each('it reads the terms of a machine; no term is in the text but as an artifact', [
     'node.ts',
@@ -107,10 +108,25 @@ const spelling: Outside = {
     'machineTypes.ts',
     'loweredTable.ts',
   ]),
+  'listItems.ts': 'it walks the items of a list by their number, and gives each as it is',
+  ...each(
+    'whether an emitted record is spelled as a term reads it, and what tells two members apart: a wrong answer is a refusal or a name in the text, pinned as the texts above are',
+    ['readBySchema.ts', 'variantTags.ts'],
+  ),
   'hash.ts': 'the canonical form is held by the golden vectors (`c7-golden.test.ts`)',
+  'placeBefore.ts':
+    'the words it gives a refused null are looked for in a refusal, to say more of it; nothing it answers is written',
   'storedPath.ts': 'it prints a place in a message',
   'transitionStep.ts': 'it makes the refusal; `historyWire.ts` writes it',
   'platform.ts': 'it is JavaScript’s own functions, held against a page that changes them',
+}
+
+/** What `historyOrder.ts` loads, for a hash that writes a set by it: pinned in test/set-digest.test.ts. */
+const ofOrder: Outside = {
+  'historyEscape.ts':
+    'the order is by the escaped text; a value that is no JSON text is refused, not hashed',
+  'schemaInside.ts': 'it walks a Schema for a set or a map, each part once',
+  'textOrder.ts': 'the order of two texts, which every set in MetaKit is in',
 }
 
 /** What `definitionHash.ts` loads, for a key that takes the claims of an operation from it. */
@@ -123,14 +139,18 @@ const ofDefinitions: Outside = {
 export const outside: Readonly<Record<string, Outside>> = {
   'codec-history': {
     ...spelling,
+    'schemaInside.ts': 'a digest alone asks it which parts may hold a set (`orderedJson`)',
     ...each(
       'an expression in a history says the version of its own codec, and no other is read (`codec-artifact`)',
       ['artifactDecode.ts', 'artifactEncode.ts', 'artifactRegistry.ts'],
     ),
     'historyWitness.ts': 'it checks the claim of a witness once it is read, and writes none',
+    'journalSame.ts': 'it compares two values; what the text holds is what came to it',
+    'loweredStep.ts': 'it says which arm a raw command goes to, as the step does that runs it',
   },
   'codec-journal': {
     ...spelling,
+    'schemaInside.ts': 'a digest alone asks it which parts may hold a set (`orderedJson`)',
     'artifactEncode.ts':
       'a journal holds no expression: only an authored history or a witness does',
     ...each('it works out a state, or compares two; what the log holds is what came to it', [
@@ -153,16 +173,6 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-expr', ['artifactTable.ts']),
     'artifactSchema.ts': ofInterface['artifactSchema.ts']!,
     'exprRules.ts': ofInterface['exprRules.ts']!,
-    ...each(
-      'it makes a domain of the package again; one of other checks has another interface, and so another definition`s hash in the key',
-      [
-        'domain/id.ts',
-        'domain/ordinal.ts',
-        'domain/text.ts',
-        'domain/wellFormed.ts',
-        'schemaFreeze.ts',
-      ],
-    ),
     ...under('hash-expr', ['artifactCalls.ts', 'artifactEntry.ts', 'artifactWire.ts']),
     ...under('hash-transition', ['transitionHash.ts']),
     ...bounds('artifactLimits.ts', 'bundleCheck.ts'),
@@ -189,7 +199,6 @@ export const outside: Readonly<Record<string, Outside>> = {
     ]),
     ...each('it writes a host`s answer, whose wire is the caller`s own; the reference sends none', [
       'historyRedact.ts',
-      'transitionObserveSchema.ts',
     ]),
     ...each('it calibrates a check by its mutants, and keeps nothing', [
       'comparedCases.ts',
@@ -204,7 +213,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...authentic('transitionPreserve.ts', 'transitionRecorded.ts'),
     ...each(
       'it serves the writes of a lowered step; the reference takes the choice of an arm alone',
-      ['loweredBase.ts', 'loweredRows.ts'],
+      ['loweredRows.ts'],
     ),
     'machineRecords.ts': 'the Schema of the records a host sends; the reference asks for none',
     ...each('it holds errors, shapes or names, and works nothing out', [
@@ -217,12 +226,14 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...native,
     ...under('hash-expr', ['artifactCalls.ts']),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'literalValue.ts', 'nodeParts.ts'),
+    'portable.ts':
+      'it writes a lone surrogate of a literal as U+FFFD (`wellFormed`), which a term built here holds already',
     ...authentic('made.ts', 'keptSchemas.ts'),
     ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts'),
     'loweredOption.ts': 'how a read is run once it is decoded: the evaluation version holds it',
   },
   'codec-batch': {
-    ...native,
+    'listItems.ts': 'it walks the items of a list by their number, and gives each as it is',
     ...bounds('artifactLimits.ts', 'optionReads.ts', 'portable.ts', 'wireTake.ts'),
     ...each('it runs the program or the step a batch asks for; `hostBatch.ts` writes the answer', [
       'loweredStep.ts',
@@ -275,14 +286,24 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...inInterface,
     ...under('hash-relation', ['relationHash.ts']),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'termLimits.ts', 'wireTake.ts'),
-    ...terms('fieldHold.ts', 'node.ts', 'nodeTree.ts', 'readPlan.ts'),
-    ...each('it refuses what an artifact cannot say', ['build.ts', 'foldMade.ts']),
+    ...terms('node.ts', 'nodeTree.ts', 'readPlan.ts'),
+    ...each('it refuses what an artifact cannot say', [
+      'artifactGuide.ts',
+      'build.ts',
+      'foldMade.ts',
+      'recordFields.ts',
+    ]),
     'operationDefine.ts':
       'it names an operation for the evidence about it (`instantiationName`), which is in no hash',
     'path.ts': 'it prints a place in a message; a path is written as its segments',
   },
   'hash-transition': {
     ...ofInterface,
+    ...each('it answers whether a state takes a value; a check is written by `writtenCheck.ts`', [
+      'loweredOption.ts',
+      'valueAdmits.ts',
+    ]),
+    'listItems.ts': 'it walks the items of a list by their number, and gives each as it is',
     ...under('hash-expr', [
       'artifactCalls.ts',
       'artifactCanonical.ts',
@@ -292,7 +313,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ]),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'optionReads.ts'),
     ...authentic('transitionMade.ts', 'effectValue.ts'),
-    ...terms('literalValue.ts', 'node.ts', 'nodeOps.ts', 'ops/core.ts', 'readPlan.ts', 'term.ts'),
+    ...terms('node.ts', 'nodeOps.ts', 'ops/core.ts', 'readPlan.ts', 'term.ts'),
     ...each(
       'a bundle`s hash is the hash of its transition (test/a3-bundle.test.ts), so what it states of a write is no second source',
       ['bundleSlots.ts'],
@@ -314,8 +335,6 @@ export const outside: Readonly<Record<string, Outside>> = {
       ],
     ),
     ...each('it runs a check or a hold plan on a value; the hash holds how each is described', [
-      'fieldHold.ts',
-      'loweredRules.ts',
       'loweredTable.ts',
       'pathStore.ts',
       'absent.ts',
@@ -334,6 +353,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
   },
   'hash-definitions': {
+    ...ofOrder,
     ...ofInterface,
     'stateCopy.ts':
       '`wholeCheckForms.ts` takes `priorAt` of it, which reads one own field; how a state is copied is in no hash',
@@ -402,10 +422,13 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...authentic('artifactRelations.ts', 'transitionMade.ts'),
     ...terms('node.ts', 'pathRoot.ts', 'term.ts'),
     ...each('a hash of a pipeline runs none and makes none', [
+      'keptSourceKeys.ts',
       'implementationTable.ts',
       'keptMakeFolds.ts',
       'keptVariance.ts',
     ]),
+    'ops/passedOn.ts':
+      'it refuses a pipeline as it is built, and a pipeline that was refused has no hash',
     ...ofDefinitions,
     'ops/folds.ts': 'one fold (`the`) to bind the element of a row`s term; its name is in the hash',
   },
@@ -432,7 +455,12 @@ export const outside: Readonly<Record<string, Outside>> = {
     'passes/front.ts': 'the id and the version of each pass of a front are in the identity itself',
   },
   'hash-output': {
+    ...ofOrder,
     ...hashing,
+    'collectionOrigin.ts':
+      'it says what a `HashSet` or a `HashMap` is; which value it is does not turn on it',
+    'platform.ts': 'it is JavaScript’s own functions, held against a page that changes them',
+    'wholeCheckForms.ts': 'it says what a `ReadonlyMap` is, as the line above says of a `HashMap`',
     ...sha256,
     ...bounds('wireLimits.ts', 'wireTake.ts'),
   },

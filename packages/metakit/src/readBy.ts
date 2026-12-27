@@ -14,7 +14,7 @@ import { wrap } from './ops/core.js'
 import { readerAst, type Expr } from './path.js'
 import { nodeOf } from './term.js'
 import { resultOf } from './logicalSchema.js'
-import { readOf } from './pathSchema.js'
+import { readOf } from './pathReadOf.js'
 import { hasOwn } from './platform.js'
 import type { EmitSpec, TransitionWrite } from './transitionShape.js'
 

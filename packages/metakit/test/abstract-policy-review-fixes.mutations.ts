@@ -69,40 +69,6 @@ export default [
     tests,
   },
   {
-    name: 'Abstract H4: recordFits ignores option field spec flag',
-    edits: [
-      {
-        file: '../src/abstract/stepCheck.ts',
-        find: '        if (option && !targetAbsence.isOption) {',
-        replace: '        if (false && option && !targetAbsence.isOption) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Abstract H4: recordFits ignores FieldHoldKey compatibility',
-    edits: [
-      {
-        file: '../src/abstract/stepCheck.ts',
-        find: '        if (hold !== undefined && !holdCompatible(hold, info.ast)) {',
-        replace: '        if (false && hold !== undefined && !holdCompatible(hold, info.ast)) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Abstract H4: recordFits ignores omitNull field spec flag',
-    edits: [
-      {
-        file: '../src/abstract/stepCheck.ts',
-        find: '        if (omitNull && !targetAbsence.forms.omitted && !state.hasValue(field)) {',
-        replace:
-          '        if (false && omitNull && !targetAbsence.forms.omitted && !state.hasValue(field)) {',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'Abstract H5: collectFields drops wrapper checks on directOption',
     edits: [
       {
@@ -140,7 +106,7 @@ export default [
     name: 'Abstract H7: fits(Lit) asks for a literal as written, not as the writer stores it',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/storesExactly.ts',
         find: '    onSome: ({ writeHolds }) => writeHolds.hold(written, NothingStood),\n  })\n  return !Node.isRefusal(stored)',
         replace: '    onSome: () => written,\n  })\n  return !Node.isRefusal(stored)',
       },

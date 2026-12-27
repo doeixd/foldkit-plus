@@ -16,29 +16,11 @@ export default [
     'const rows = wholeRows(input)',
     'const rows = Array.isArray(input) ? input : undefined',
   ),
-  change(
-    'a field tuple must be an array',
-    'loweredTable',
-    'const field = wholeRows(original)',
-    'const field = Array.isArray(original) ? original : undefined',
-  ),
-  change(
-    'append accepts an omission bit',
-    'loweredTable',
-    "size !== 3 || op !== 'rec.make'",
-    'size !== 3',
-  ),
   change('partial fields are complete', 'loweredTable', 'if (isPart(value)) return PARTIAL_LIST'),
   change(
     'a field accessor runs',
     'loweredTable',
-    'const name = dataOf(field, 0)',
-    'const name = field[0]',
-  ),
-  change(
-    'a field snapshot loses its hold',
-    'ops/rec',
-    'readFieldHold(original)',
-    'readFieldHold(spec)',
+    'const entry = dataOf(rows, i)',
+    'const entry = rows[i]',
   ),
 ]

@@ -234,9 +234,9 @@ describe('Arr.byKey', () => {
 
   it('matches Option-typed key fields by their readable value (including null for Option.none())', () => {
     const byTag = Arr.byKey($.optionalRows, $.lookupTag)
-    expect(Expr.evaluate(byTag, sampleState)).toEqual({ tag: Option.some('vip'), name: 'VIP' })
+    expect(Expr.evaluate(byTag, sampleState)).toEqual({ tag: 'vip', name: 'VIP' })
     expect(Expr.evaluate(byTag, { ...sampleState, lookupTag: null })).toEqual({
-      tag: Option.none(),
+      tag: null,
       name: 'untagged',
     })
   })

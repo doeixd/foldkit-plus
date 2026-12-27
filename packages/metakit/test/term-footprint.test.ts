@@ -12,7 +12,7 @@ const State = Schema.Struct({
   list: List,
 })
 const state = (ok: boolean) => ({
-  x: { v: Option.some(1) },
+  x: { v: Option.some(1), more: 1 },
   list: Schema.decodeUnknownSync(List)([
     { id: 0, ok: false },
     { id: 1, ok },
@@ -20,7 +20,7 @@ const state = (ok: boolean) => ({
 })
 const typed = Path.from(State)
 const free = Path.of<typeof State.Type>()
-// A whole typed read preserves the nested Option. The free read opens it.
+// A read by the Schema leaves out `more`, which it does not declare. The free read keeps it.
 const index = (x: typeof typed.x) => Expr.when(Eq.is(x, free.x), { then: 1, else: 0 })
 
 it.each(['key', 'region'])('keeps both %s reads when only their projections differ', kind => {

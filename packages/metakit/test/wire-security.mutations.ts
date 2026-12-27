@@ -176,4 +176,10 @@ export default [
     'labelled(rewrite(node), node.label)',
     'rewrite(node)',
   ),
+  edit(
+    'a place of a secret a term is refused is shown as the refusal',
+    '../src/guardExplainReadings.ts',
+    '!Option.exists(ast, holdsRedacted)',
+    'true',
+  ),
 ]

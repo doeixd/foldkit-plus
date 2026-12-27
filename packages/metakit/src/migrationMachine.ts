@@ -26,6 +26,7 @@ import type {
 } from './migrationTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { refuseStoredApart } from './ops/passedOn.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
 import {
@@ -141,11 +142,24 @@ export const upcast = <FromArm extends NamedArm, ToArm extends NamedArm>(
 
   const whenNode =
     config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(paths))
-  const inputNode = toNode(config.input(paths))
+  const to = toArm as unknown as RuntimeArm
+  /** The term of `given`, which the arm it is sent to stores by `schema` as a write does. */
+  const sent = (given: unknown, schema: RuntimeArm['inputSchema'], part: string): Node.Node => {
+    const node = toNode(given)
+    if (Option.isSome(schema))
+      refuseStoredApart(
+        SchemaAST.toType(schema.value.ast),
+        node,
+        given,
+        `Migration.upcast: ${part}`,
+      )
+    return node
+  }
+  const inputNode = sent(config.input(paths), to.inputSchema, 'input')
   const suppliedNode =
     config.supplied === undefined
       ? Option.none<Node.Node>()
-      : Option.some(toNode(config.supplied(paths)))
+      : Option.some(sent(config.supplied(paths), to.suppliedSchema, 'supplied'))
 
   assertClosed(whenNode, ['state', 'input', 'supplied'], 'Migration.upcast', 'when')
   assertClosed(inputNode, ['state', 'input', 'supplied'], 'Migration.upcast', 'input')
@@ -242,12 +256,12 @@ const compileTargetChecks = (toArm: RuntimeArm) => {
   const rebuiltSupplied = Option.map(toArm.suppliedSchema, s => hardenSchema('target supplied', s))
   return {
     toInputCheck: Option.map(rebuiltInput, checkerOf),
-    toInputHoldPlan: Option.flatMap(rebuiltInput, s =>
-      Option.map(writePlanOf(s.ast, []), c => c.writeHolds),
+    toInputHoldPlan: Option.flatMap(toArm.inputSchema, s =>
+      Option.map(writePlanOf(SchemaAST.toType(s.ast), []), c => c.writeHolds),
     ),
     toSuppliedCheck: Option.map(rebuiltSupplied, checkerOf),
-    toSuppliedHoldPlan: Option.flatMap(rebuiltSupplied, s =>
-      Option.map(writePlanOf(s.ast, []), c => c.writeHolds),
+    toSuppliedHoldPlan: Option.flatMap(toArm.suppliedSchema, s =>
+      Option.map(writePlanOf(SchemaAST.toType(s.ast), []), c => c.writeHolds),
     ),
   }
 }
@@ -418,7 +432,7 @@ export const machine = <
           schema: RuntimeArm['inputSchema'],
         ) =>
           Option.flatMap(Option.all({ term, schema }), each =>
-            carriedPlaces(each.term.node, each.schema.ast),
+            carriedPlaces(each.term.node, SchemaAST.toType(each.schema.ast)),
           )
         return Object.freeze({
           _tag: 'Upcast' as const,

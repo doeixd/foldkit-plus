@@ -39,19 +39,19 @@ export default [
   ),
   one(
     'M-2: refuse a subclass at a union before looking for its own class',
-    'stateCopyForms.ts',
+    'stateCopyClass.ts',
     '    else if (inheritsFrom(proto, each.proto)) ancestor = each\n',
     '    else if (inheritsFrom(proto, each.proto)) return subclassOf(proto, each)\n',
   ),
   one(
     "M-3: read an Error class's own stack as a field",
-    'stateCopyForms.ts',
+    'stateCopyClass.ts',
     '  if (!inheritsFrom(proto, errorProto)) return keys\n',
     '  return keys\n',
   ),
   one(
     "M-3: check an Error class's own stack as a field",
-    'wholeCheck.ts',
+    'wholeWalk.ts',
     '    if (constructed && descriptorOf(record, key)?.enumerable === false) continue\n',
     '',
   ),

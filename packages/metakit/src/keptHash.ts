@@ -15,7 +15,7 @@ import { domains, Unhashable, type Digest, type Hashable } from './hash.js'
 import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
 import { inputAst, mappedInto } from './keptMakePipeline.js'
 import type { PipelineTop } from './keptMakePipeline.js'
-import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
+import { askReduce, type FoldSpecTop, type RowTerm } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import { theFold } from './ops/folds.js'
 import { isTypedRelation, relationFingerprint } from './relationHash.js'
@@ -147,12 +147,14 @@ const hashFold = (fold: FoldSpecTop, options?: EncodeOptions): Effect.Effect<Has
         value: hashTerm(f.value, options),
         where: hashOptionalTerm(f.where, options),
       }).pipe(Effect.map(({ value, where }) => ({ _tag: 'The', value, where }))),
-    Reduce: f =>
-      Effect.all({
+    Reduce: given => {
+      const f = askReduce(given, 'Artifact.keptFingerprint')
+      return Effect.all({
         op: hashOpRef(f.op),
         value: hashTerm(f.value, options),
         where: hashOptionalTerm(f.where, options),
-      }).pipe(Effect.map(({ op, value, where }) => ({ _tag: 'Reduce', op, value, where }))),
+      }).pipe(Effect.map(({ op, value, where }) => ({ _tag: 'Reduce', op, value, where })))
+    },
   })
 
 const hashOptionalFold = (

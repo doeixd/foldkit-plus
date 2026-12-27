@@ -21,8 +21,8 @@ export default [
   each(
     'what a record leaves out of what was emitted is not told of',
     'historyVerify',
-    'compareEmitted(expected.value, actual, withhold)',
-    'compareEmitted(expected.value, actual, () => {})',
+    'compareEmitted(expected.value, actual, withhold, placeOfEntry())',
+    'compareEmitted(expected.value, actual, () => {}, placeOfEntry())',
   ),
   each(
     'what a record leaves out of a state is not told of',

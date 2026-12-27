@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { posix } from 'node:path'
+import { describedPath } from '@doeixd/metakit/build'
+import { Option, Schema } from 'effect'
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
+import * as Node from '../src/node.js'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
@@ -152,6 +155,15 @@ markPublic(rootEntry, '*')
 for (const name of exportNames(buildEntry)) {
   if (documentedBuild.get(name) === 'base') markPublic(buildEntry, name)
 }
+
+/**
+ * A maker of the kernel that is published under another name: `Node.Path` takes no Schema from
+ * outside, and `describedPath` is the maker of `node.ts` with nothing taken away. So a module of ours
+ * that calls it has nothing an outside reader lacks. The test below holds that the two make one node.
+ */
+const PATH_MAKER = 'describedPath'
+if (documentedBuild.get(PATH_MAKER) === 'base' && exportNames(buildEntry).has(PATH_MAKER))
+  markPublic('node.ts', 'Path')
 
 const isPublic = (file: string, name: string, seen = new Set<string>()): boolean => {
   if (publicNames.get(file)?.has(name)) return true
@@ -416,4 +428,13 @@ test('MetaKit source modules use the public kernel, entry and reader doors witho
   const unexpected = [...violations].filter(violation => !allowed.has(violation)).sort()
   const stale = allowlist.filter(violation => !violations.has(violation))
   expect({ unexpected, stale }).toEqual({ unexpected: [], stale: [] })
+})
+
+test.each([
+  ['with no Schema', Option.none()],
+  ['with one', Option.some(Schema.Option(Schema.Array(Schema.Int)).ast)],
+])('the maker of a path that is published makes the node ours makes: %s', (_, ast) => {
+  const parts = { segments: ['a', 'b'], ast }
+  expect(describedPath(parts)).toStrictEqual(Node.Path(parts))
+  expect(Node.key(describedPath(parts))).toBe(Node.key(Node.Path(parts)))
 })

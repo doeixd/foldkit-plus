@@ -8,7 +8,7 @@ import { fieldsOf, type FieldInfo } from './abstract/check.js'
 import { claimOf, passes, type ClaimCount } from './comparedCases.js'
 import { MAX, shapes } from './conformanceShapes.js'
 import * as Node from './node.js'
-import { readForms } from './pathSchema.js'
+import { readForms } from './pathReadOf.js'
 
 /** What an operand is drawn from: a field of a kind, or a literal the call is written with. */
 type Operand =
@@ -25,6 +25,7 @@ type Operand =
   | 'calendar'
   | 'record'
   | 'fieldName'
+  | 'place'
 
 /** Each primitive's operands. */
 export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> = {
@@ -77,6 +78,7 @@ export const operands: Readonly<Record<Node.CoreOpId, ReadonlyArray<Operand>>> =
   // The field list: a list of no fields is the empty record, any other a refusal.
   'rec.make': ['items'],
   'rec.get': ['record', 'fieldName'],
+  'value.as': ['record', 'place'],
   'set.union': ['items', 'items'],
   'set.intersect': ['items', 'items'],
   'set.difference': ['items', 'items'],
@@ -304,6 +306,11 @@ export const samples: Readonly<Record<Operand, ReadonlyArray<Sample>>> = {
     literal('constructor'),
     literal(null),
     literal(42),
+  ],
+  place: [
+    literal({ guide: [{ _tag: 'Record', fields: [['x', 'any']], rest: [] }], at: 0 }),
+    literal({ guide: [{ _tag: 'Record', fields: [['y', 'any']], rest: [] }], at: 0 }),
+    literal({ guide: [{ _tag: 'List', elements: [], rest: 'any', after: [] }], at: 0 }),
   ],
 }
 

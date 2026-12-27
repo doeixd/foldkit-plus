@@ -6,13 +6,14 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { joinedReadForms } from '../pathSchema.js'
+import { joinedReadForms } from '../pathReadOf.js'
 import { compareCanonical } from '../build.js'
 import { atOp } from '../ops/arrAt.js'
 import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
+import { projected } from '../schemaAt.js'
 import { replaceReads, type Unfollowable } from './replacedReads.js'
 import { heldRead, rerooted } from './support.js'
 import { membersDroppingChecks } from '../absenceShape.js'
@@ -96,13 +97,18 @@ export const project = (
   unfollowable: Unfollowable,
 ): Node.Node =>
   Node.$match(written, {
-    Path: path =>
-      Node.Path({
+    Path: path => {
+      const outer = Node.formsAlong(path)
+      const part = projected(path.ast, rest)
+      return Node.Path({
         segments: [...path.segments, ...rest],
-        ast: Option.none(),
         ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(Node.formsAlong(path), rest, Option.none()),
-      }),
+        // A part of what a Schema's read gives is read by the Schema of that part.
+        ...(path.forms.terminal === 'declared' && Option.isSome(part.ast)
+          ? { ast: part.ast, forms: { positions: [...outer, ...part.forms], terminal: 'declared' } }
+          : { ast: Option.none(), ...joinedReadForms(outer, rest, Option.none()) }),
+      })
+    },
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>

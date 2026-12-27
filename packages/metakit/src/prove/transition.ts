@@ -20,11 +20,11 @@ import {
   heldRead,
 } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
-import { refusesNull } from '../absenceWrite.js'
+import { refusesNull, refusesUnsaid } from '../absenceWrite.js'
 import { mayHold, nullWriteOf, type NullWritePolicy } from '../mayHold.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { heldAt } from './placeRead.js'
+import { heldAt, placeAt, storedAt } from './placeRead.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
@@ -47,8 +47,10 @@ import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
 import type { WriteHolds } from '../writeHoldRun.js'
 import { HoldPlan } from '../writeHolds.js'
-import { holdCompatible } from '../writeHoldsJoin.js'
-import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'
+import { logicalFormOf } from '../logicalForm.js'
+import { flatUnion } from '../schemaUnion.js'
+import { storesExactly, takesExactly } from '../storesExactly.js'
+import { holdPlanOf } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { makesFinite, nullUnsaid, unionFits, writtenFits } from './fits.js'
 import { literalKind, writtenKind } from './fitsKinds.js'
@@ -121,7 +123,7 @@ export const copyFits = (
       `a struct copied from "${Path.format(value.segments)}" whose fields are not the ones "${Path.format(root.segments)}" takes`,
     )
   // An `Option` copied where none is stored, or the reverse, is the wrong value held or not.
-  if (heldAt(shape, value)?.absent.none !== root.absent.none) throw unlike()
+  if (storedAt(shape, value)?.absent.none !== root.absent.none) throw unlike()
   const goals: Array<Node.Node> = []
   for (const info of target.paths.values()) {
     // A list's elements are the list's to answer for, below.
@@ -133,8 +135,8 @@ export const copyFits = (
       continue
     }
     const segments = [...value.segments, ...info.segments.slice(root.segments.length)]
-    const read = heldRead(segments)
     const source = shape.paths.get(Path.format(segments))
+    const read = placeAt(shape, segments)
     if (
       source === undefined ||
       (source.sort === 'struct') !== (info.sort === 'struct') ||
@@ -192,7 +194,7 @@ const isIntInShape = (field: Node.Node, shape: Shape): boolean =>
 
 /** Whether `field` matches the scalar type of `ast` (with `rulesOf` emitted separately). */
 const fitsScalarType = (ast: SchemaAST.AST, field: Node.Node, shape: Shape): boolean => {
-  if (Node.$is('Path')(field) && heldAt(shape, field)?.ast === ast) return true
+  if (Node.$is('Path')(field) && storedAt(shape, field)?.ast === ast) return true
   return Option.exists(writtenKind(field, shape), kind => {
     if (SchemaAST.isLiteral(ast)) return Option.contains(literalKind(ast.literal), kind)
     if (kind === 'boolean') return SchemaAST.isBoolean(ast)
@@ -264,6 +266,38 @@ const substituteRecordRule = (
     return Option.some(resolved)
   })
 
+/** Whether `ast` holds no value but text, a number, a boolean or a literal, each what a term gives as it is held. */
+const holdsScalars = (ast: SchemaAST.AST): boolean =>
+  flatUnion(ast).every(
+    member =>
+      !SchemaAST.isObjects(member) &&
+      !SchemaAST.isArrays(member) &&
+      !SchemaAST.isDeclaration(member),
+  )
+
+/**
+ * What a field of a record emitted owes beside what a write of it owes. Nothing turns the value
+ * into the form its Schema stores: the record holds what the term gives. Where that is not what
+ * the Schema holds (`logicalFormOf`: a key left out, an `undefined`, an `Option`, a set), a scalar
+ * fits by not being null, and of anything else no goal is known.
+ */
+const emittedFits = (
+  place: SchemaAST.AST,
+  at: ReadonlyArray<string>,
+  field: Node.Node,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
+  // A record or a literal in it is asked field by field, or whole, by `recordFits`.
+  if (logicalFormOf(place) === place || Node.$is('Lit')(field) || isRecordWrite(field, at))
+    return []
+  if (!holdsScalars(place)) {
+    throw unsupported(
+      `"${Path.format(at)}" of a record emitted, which its Schema holds in another form`,
+    )
+  }
+  return takesExactly(place, null) ? [] : nonNullGoal(field, shape)
+}
+
 /**
  * What a record write at `target` (`isRecordWrite`), whose field's Schema is
  * `held`, asks, as one goal: each record's fields fit the member it is a
@@ -271,7 +305,9 @@ const substituteRecordRule = (
  * `copyFits`, type/finiteness checks, and `Expr.rulesOf` on `member`), the
  * key present so null fits only a field that takes it; a conditional asks
  * the goal of the branch it takes. A check on a variant or wrapper no rule
- * states, or a record of no member, leaves the proof undecided.
+ * states, or a record of no member, leaves the proof undecided. A record
+ * `isStored` in the form its Schema holds, where a null may leave no key; one
+ * emitted holds what the terms give, and fits as it is (`emittedFits`).
  */
 export const recordFits = (
   held: SchemaAST.AST,
@@ -279,20 +315,29 @@ export const recordFits = (
   value: Node.Node,
   shape: Shape,
   rootPrefix: ReadonlyArray<string> = ['state'],
+  isStored = true,
 ): Node.Node => {
   if (membersOf(held).checks.length > 0) {
     throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
-  const acceptsNull = nullWriteAt(held, target) === 'fits'
+  const takesWhole = isStored ? storesExactly : takesExactly
+  const acceptsNull = isStored ? nullWriteAt(held, target) === 'fits' : takesExactly(held, null)
   return readRecordWrite(held, target, value, {
-    record: (member, given, specs) => {
+    record: (member, given) => {
       const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
       const { rules, unread } = Expr.rulesOfExact(memberSchema)
       if (unread.some(check => check.at.length === 0)) {
         throw unsupported(`a check on a variant of "${Path.format(target)}" written whole`)
       }
       const own = shapeOf([[[...rootPrefix, ...target], memberSchema]])
-      const specByName = new Map(specs.map(s => [s.name, s] as const))
+      const placeOf = (name: string) =>
+        member.propertySignatures.find(own => own.name === name)?.type
+      const emitted = isStored
+        ? []
+        : given.flatMap(([name, field]) => {
+            const place = placeOf(name)
+            return place === undefined ? [] : emittedFits(place, [...target, name], field, shape)
+          })
       const goals = given.flatMap(([name, field]) => {
         const at = [...target, name]
         const info = own.paths.get(Path.format([...rootPrefix, ...at]))
@@ -301,16 +346,13 @@ export const recordFits = (
             `a write to "${Path.format(at)}", whose Schema the solver does not read`,
           )
         }
-        const spec = specByName.get(name)
-        if (spec?.option === true && !absenceOf(info.ast).isOption) {
-          throw unsupported(
-            `"${Path.format(at)}" is built as an Option, which the target Schema does not take`,
-          )
-        }
-        if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape, rootPrefix)]
+        const place = placeOf(name) ?? info.ast
+        if (isRecordWrite(field, at))
+          return [recordFits(place, at, field, shape, rootPrefix, isStored)]
         const fieldUnread = unread.filter(check => check.at[0] === name)
         if (Node.$is('Lit')(field)) {
-          if ((field.value ?? null) === null) return [lit(nullWriteAt(info.ast, at) === 'fits')]
+          if (!isStored) return [lit(takesExactly(place, field.value ?? null))]
+          if ((field.value ?? null) === null) return [lit(nullWriteAt(place, at) === 'fits')]
           if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]
           return writtenFits(info, field, shape)
         }
@@ -332,7 +374,7 @@ export const recordFits = (
               throw unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
             }
             const ok =
-              (Node.$is('Path')(field) && heldAt(shape, field)?.ast === info.ast) ||
+              (Node.$is('Path')(field) && storedAt(shape, field)?.ast === info.ast) ||
               Option.exists(
                 writtenKind(field, shape),
                 kind =>
@@ -362,13 +404,19 @@ export const recordFits = (
       const ruleGoals = rules.map(rule =>
         substituteRecordRule(rule.expr.node, member, givenMap, isTargetSet, isSourceSet),
       )
-      const allGoals = [...goals, ...ruleGoals]
+      const allGoals = [...emitted, ...goals, ...ruleGoals]
       return allGoals.length === 0
         ? lit(true)
         : allGoals.reduce((all, goal) => call(andOp, all, goal))
     },
     whole: literal =>
-      lit(Option.match(literal, { onNone: () => true, onSome: each => storesExactly(held, each) })),
+      Option.match(literal, {
+        onNone: () => {
+          if (!isStored) throw unsupported(`"${Path.format(target)}" of the state, emitted`)
+          return lit(true)
+        },
+        onSome: each => lit(takesWhole(held, each)),
+      }),
     stray: () => {
       throw unsupported(`a record of no member of "${Path.format(target)}" is written`)
     },
@@ -539,7 +587,7 @@ const literalHoldGoal = (
     throw unsupported('a literal whose hold depends on the enclosing variant')
   }
   const stored = plan.hold(value, NothingStood)
-  return lit(!Node.isRefusal(stored) || !refusesNull(stored))
+  return lit(!Node.isRefusal(stored) || !(refusesNull(stored) || refusesUnsaid(stored)))
 }
 
 const unlessTrue = (goal: Node.Node): ReadonlyArray<Node.Node> => (isTrueLit(goal) ? [] : [goal])
@@ -585,12 +633,11 @@ const holdRecordGoals = (
 ): Node.Node => {
   const acceptsNull = nullWriteAt(held, target) === 'fits'
   return readRecordWrite(held, target, value, {
-    record: (member, _given, specs) => {
+    record: (member, given) => {
       const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
       const own = shapeOf([[['state', ...target], memberSchema]])
       const fields = new Map(member.propertySignatures.map(p => [p.name, p.type]))
-      const goals = specs.flatMap(({ name, node: field, hold, omitNull }) => {
-        if (omitNull && Node.$is('Lit')(field) && field.value === null) return []
+      const goals = given.flatMap(([name, field]) => {
         const atSegs = [...target, name]
         const info = own.paths.get(Path.format(['state', ...atSegs]))
         const receiver = fields.get(name)
@@ -599,20 +646,11 @@ const holdRecordGoals = (
             `a write to "${Path.format(atSegs)}", whose Schema the solver does not read`,
           )
         }
-        // The constructor ran during WriteValues. Only its own plan has passed,
-        // so ask a different receiver about the value the constructor produced.
-        if (hold !== undefined) {
-          if (holdCompatible(hold, receiver)) return []
-          if (!Node.$is('Lit')(field)) {
-            throw unsupported(
-              `a computed field "${Path.format(atSegs)}" with different constructor and destination holds`,
-            )
-          }
-          const made = hold.hold(field.value ?? null)
-          return Node.isRefusal(made) ? [] : unlessTrue(literalHoldGoal(receiver, made))
-        }
+        // A null given to a key that may be left out leaves it out.
+        const omits = mayHold(receiver).absentWrite === 'omit'
+        if (omits && Node.$is('Lit')(field) && field.value === null) return []
         const checks = holdWriteGoals(own, info, atSegs, field, shape)
-        return omitNull && checks.length > 0
+        return omits && checks.length > 0
           ? [call(orOp, call(isNullOp, field), conjoin(checks))]
           : checks
       })
@@ -646,7 +684,7 @@ const holdElementGoals = (
     return unlessTrue(holdRecordGoals(elementAst, [], element, shape))
   }
   let source: PathInfo | undefined
-  if (Node.$is('Path')(element)) source = heldAt(shape, element)
+  if (Node.$is('Path')(element)) source = storedAt(shape, element)
   // A copied row can carry a null in a required child. A choice between
   // a copy and a constructor owes the same checks on the arm it takes.
   if (
@@ -758,7 +796,7 @@ const holdWriteGoals = (
     goals.push(...nonNullGoal(value, shape))
   }
   if (info.sort === 'struct' && Node.$is('Path')(value)) {
-    if (heldAt(shape, value) !== shape.paths.get(readName(value))) {
+    if (storedAt(shape, value) !== shape.paths.get(readName(value))) {
       throw unsupported(`what "${Path.format(value.segments)}", read with no Schema, holds`)
     }
     for (const sub of targetShape.paths.values()) {

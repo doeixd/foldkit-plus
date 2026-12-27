@@ -25,12 +25,11 @@ export default [
     edits: [
       {
         file: substitute,
-        find: '          if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const',
-        replace:
-          '          if (val === undefined) return [property.name, Node.Lit({ value: null })] as const',
+        find: 'Node.Lit({ value: isLeft ? Absent : null })',
+        replace: 'Node.Lit({ value: null })',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/left-out-key.test.ts'],
   },
   {
     name: 'H1: opaque whole-state write skips steppedField',

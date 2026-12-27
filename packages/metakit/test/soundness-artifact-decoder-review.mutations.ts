@@ -14,38 +14,15 @@ const schema = '../src/artifactSchema.ts'
 const wire = '../src/artifactWire.ts'
 const bundleDecode = '../src/bundleDecode.ts'
 const bundleSchema = '../src/bundleSchema.ts'
-const codec = '../src/writeHoldsCodec.ts'
 
 export default [
   {
-    name: 'H1: recordCallFits skips holdCompatible validation',
+    name: 'H1: recordCallFits refuses null for a key that may be left out',
     edits: [
       {
         file: resultChecks,
-        find: 'if (hold === undefined || !holdCompatible(hold, type)) return false',
-        replace: 'if (false) return false',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H1: matchFieldPlans allows omit hold without omitNull',
-    edits: [
-      {
-        file: decode,
-        find: "          if (\n            entry[1] !== absenceOf(type).isOption ||\n            Boolean(entry[2]) !== (mayHold(type).absentWrite === 'omit')\n          ) {",
-        replace: '          if (false) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H2: recordCallFits allows option: false on Option field',
-    edits: [
-      {
-        file: resultChecks,
-        find: 'if (option !== absenceOf(type).isOption) return false',
-        replace: 'if (false) return false',
+        find: "          (target.absentWrite === 'omit' ||\n            (isOption",
+        replace: '          ((isOption',
       },
     ],
     tests,
@@ -57,28 +34,6 @@ export default [
         file: resultChecks,
         find: 'if (!SchemaAST.isObjects(member) || (member.checks ?? []).length > 0) return false',
         replace: 'if (!SchemaAST.isObjects(member)) return false',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H3: hydrateHoldPlan drops expected live plan match (loses OptionBeside)',
-    edits: [
-      {
-        file: codec,
-        find: '    ? Option.some(expected)',
-        replace: '    ? hydrateValidated(read.value.descriptor, new Map())',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H4: collectKeyedConstructors silently overwrites colliding structuredRef',
-    edits: [
-      {
-        file: codec,
-        find: '      if (prev !== undefined && Boolean(structured) && prev.structuredRef !== structuredRef) {\n        out.set(key, { keyed: prev.keyed, structuredRef: undefined, ambiguous: true })\n      }',
-        replace: '      if (false) {}',
       },
     ],
     tests,
@@ -275,17 +230,6 @@ export default [
     tests,
   },
   {
-    name: 'M5: validateDescriptor allows excess keys on HoldPlanDescriptor',
-    edits: [
-      {
-        file: codec,
-        find: '  if (!isHoldPlanTag(tag) || !hasOnlyAllowedKeys(raw, tag)) return Option.none()',
-        replace: '  if (!isHoldPlanTag(tag)) return Option.none()',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'M6: rebuildRows skips elementAst validation on Rows.set field names',
     edits: [
       {
@@ -426,29 +370,6 @@ export default [
         file: result,
         find: '    if (!hasChecks) return true\n    return Schema.is(Schema.make(declared))(value) ? true : undefined',
         replace: '    return true',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'F5: restoreRecMakeSpec falls back to independent hydration without matching receiver plan',
-    edits: [
-      {
-        file: decode,
-        find: '          const expectedPlan = expectedPlans?.get(entry[0])\n          if (expectedPlan === undefined) {\n            return Effect.fail(\n              schemaError(\n                \'Call.args[0]\',\n                `rec.make field "${entry[0]}" carries a hold descriptor with no matching receiver Schema`,\n              ),\n            )\n          }',
-        replace: '          const expectedPlan = expectedPlans?.get(entry[0])',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'F5: hydrateHoldPlan falls back to hydrateValidated when expected disagrees',
-    edits: [
-      {
-        file: codec,
-        find: '    ? Option.some(expected)\n    : Option.none()',
-        replace:
-          '    ? Option.some(expected)\n    : hydrateValidated(read.value.descriptor, new Map())',
       },
     ],
     tests,

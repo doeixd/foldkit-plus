@@ -47,10 +47,12 @@ it('selects the same receiver and whole-write arm as the literal Schema', () => 
   expect(Schema.is(Phase)(phase)).toBe(true)
   expect(receiverOf(Phase.ast)({ ...phase, value: 3 })).toStrictEqual(phase)
   const next = { ...phase, extra: true }
+  // Read as `Next` declares it and stored as `Phase` does, so its zero is the one a term reads.
+  const written = { ...phase, tag: 0 }
   const stepped = Result.getOrThrow(Transition.step(replace, start, { next }))
-  expect(stepped.state.phase).toStrictEqual(phase)
+  expect(stepped.state.phase).toStrictEqual(written)
   const compiled = Compile.transition(replace)(start, { next })
-  expect(compiled.ok && compiled.state.phase).toStrictEqual(phase)
+  expect(compiled.ok && compiled.state.phase).toStrictEqual(written)
 })
 
 it('chooses the field hold by tag while a numeric term normalizes minus zero', () => {

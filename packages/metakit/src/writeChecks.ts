@@ -42,7 +42,7 @@ const None = Schema.Struct({})
 
 const maxOp = Operation.define({
   id: 'check.max',
-  version: 2,
+  version: 3,
   args: [SmallInt, SmallInt],
   returns: SmallInt,
   nulls: 'strict',

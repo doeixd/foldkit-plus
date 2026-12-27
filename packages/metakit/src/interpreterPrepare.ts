@@ -15,10 +15,12 @@ import {
   applyCallOp,
   evalNode,
   EVALUATION_VERSION,
-  matchArm,
+  passesRefusal,
   readsRows,
   valueOf,
 } from './ops/eval.js'
+import { matchArm } from './ops/matchArm.js'
+import { asksHeld } from './ops/foreignArgument.js'
 import { readSegments } from './pathRead.js'
 
 export interface PrepareOptions {
@@ -64,22 +66,26 @@ const compileNode = (
         const resolved = valueOf(value)
         return () => resolved
       },
-      Path: ({ segments, bound, forms }): CompiledFn => {
+      Path: (path): CompiledFn => {
+        const { segments, bound } = path
         // Evaluation's own whole read, so a path of any length reads here as `Expr.evaluate` reads it.
-        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms, rows)
+        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, path, rows)
         return bound === undefined ? read : (env, reads) => read(Node.element(env, bound), reads)
       },
       Call: ({ op, args }): CompiledFn => {
+        // Evaluation knows what an argument was read from; the values here no longer do.
+        if (args.some((_, index) => asksHeld(op, index))) return delegated(Node.Call({ op, args }))
         const byRows = readsRows(op, args) !== undefined
         const argFns = args.map((arg, i) => visit(arg, byRows && i === 0))
         // As `evalNode` applies a call, so a Schema-aware list builder gets its argument nodes.
         const apply = Node.isForeign(op)
           ? (values: ReadonlyArray<unknown>, _reads: Copying) => applyForeign(op, values, foreign)
           : (values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)
+        const whole = delegated(Node.Call({ op, args }))
         return (env, reads) => {
           const values = new Array<unknown>(argFns.length)
           for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env, reads)
-          return apply(values, reads)
+          return passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)
         }
       },
       If: ({ cond, then: t, otherwise }): CompiledFn => {

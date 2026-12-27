@@ -1,23 +1,11 @@
 const tests = ['packages/metakit/test/kept-receiver.test.ts']
 export default [
   {
-    name: 'a failed receiver takes precedence over its failed input',
-    edits: [
-      {
-        file: '../src/receiver.ts',
-        find: '(Node.isRefusal(value) ? value : refusal)',
-        replace: 'refusal',
-      },
-    ],
-    tests,
-  },
-
-  {
     name: 'map recompute leaves the logical row unheld',
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'mapValue(s.transform, row, outerEnv, receive)',
+        find: 'storedRowOf(s.transform, row, outerEnv, receive)',
         replace: 'evalRowTerm(s.transform, row, outerEnv)',
       },
     ],
@@ -28,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'mapValue(s.transform, entries[i]![1], outerEnv, receive)',
+        find: 'storedRowOf(s.transform, entries[i]![1], outerEnv, receive)',
         replace: 'evalRowTerm(s.transform, entries[i]![1], outerEnv)',
       },
     ],
@@ -39,7 +27,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'mapValue(state.spec.transform, row, state.outerEnv, state.receive)',
+        find: 'storedRowOf(state.spec.transform, row, state.outerEnv, state.receive)',
         replace: 'evalRowTerm(state.spec.transform, row, state.outerEnv)',
       },
     ],
@@ -50,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'mapValue(state.spec.transform, after, state.outerEnv, state.receive)',
+        find: 'storedRowOf(state.spec.transform, after, state.outerEnv, state.receive)',
         replace: 'evalRowTerm(state.spec.transform, after, state.outerEnv)',
       },
     ],
@@ -83,7 +71,7 @@ export default [
     edits: [
       {
         file: '../src/keptMake.ts',
-        find: 'receiver: mapReceiver,',
+        find: 'receiver: mapReceiver(built),',
         replace: 'receiver: () => (value: unknown) => value,',
       },
     ],
@@ -99,5 +87,10 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'a stage takes a Schema no view can receive',
+    edits: [{ file: '../src/keptReceive.ts', find: 'compileReceiver(ast)\n', replace: '' }],
+    tests: ['packages/metakit/test/collection-identity.test.ts'],
   },
 ]

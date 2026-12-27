@@ -9,6 +9,7 @@ import { foreignEntry } from '../implementationTable.js'
 import {
   callCannotRefuse,
   callKind,
+  elementReadCannotRefuse,
   isPortableRead,
   isSafeRead,
   kindOfValue,
@@ -121,10 +122,12 @@ export const openCall = (
         !isLeftover(args[1]) &&
         Array.isArray(args[1])) ||
         safeBoundedSum(op, maxAbsOfJudged(args[0]), maxAbsOfJudged(args[1])))) ||
-    callCannotRefuse(
-      op,
-      args.map(arg => [view.cannotRefuse(arg), kindOfJudged(arg)]),
-    )
+    (!Node.isForeign(op) && op.id === 'arr.at' && args.length === 2
+      ? elementReadCannotRefuse(readOrValue(args[0]), readOrValue(args[1]))
+      : callCannotRefuse(
+          op,
+          args.map(arg => [view.cannotRefuse(arg), kindOfJudged(arg)]),
+        ))
   return new Leftover(
     callKind(op, args.map(kindOfJudged)),
     unrefused,
@@ -143,6 +146,10 @@ export const openCall = (
     node,
   )
 }
+
+/** A part as the rules of a list's element ask it: the value known, or the read left; what else is left says nothing of what it holds. */
+const readOrValue = (judged: unknown): Node.Node =>
+  isLeftover(judged) ? (judged.path ?? Node.Lit({ value: undefined })) : Node.Lit({ value: judged })
 
 /** A choice left over (`If`, `Match`): its arms' kind, and whether it cannot be refused (`cannotRefuse`). */
 export const openChoice = (

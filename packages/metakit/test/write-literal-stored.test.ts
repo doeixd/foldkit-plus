@@ -9,7 +9,7 @@
  * the solver, so the solver's own reading is held as well as the checker's.
  * `pnpm mutate packages/metakit/test/write-literal-stored.mutations.ts`.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Ord, Rec, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
@@ -20,8 +20,14 @@ const Closed = Schema.TaggedStruct('Closed', {})
 const Editing = Schema.TaggedStruct('Editing', { draft: Schema.String })
 const Variant = Schema.Struct({ id: Schema.Int, phase: Schema.Union([Closed, Editing]) })
 const Flat = Schema.Struct({ id: Schema.Int, r: X })
+const Optional = Schema.Struct({
+  id: Schema.Int,
+  r: Schema.Struct({ o: Schema.Option(Schema.Int) }),
+})
 const In = Schema.Struct({ in: X })
 const Nested = Schema.Struct({ id: Schema.Int, r: In })
+const HoldsOption = Schema.Struct({ in: Optional.fields.r })
+const Held = Schema.Struct({ id: Schema.Int, r: HoldsOption })
 const Row = Schema.Struct({ port: Schema.Int, meta: X })
 const Rows = Schema.Struct({ id: Schema.Int, services: Arr.keyed(Row, each => each.port) })
 const Port = Schema.Struct({ port: Schema.Int })
@@ -123,6 +129,19 @@ describe('a literal written whole is asked as the write stores it', () => {
       true,
     ))
 
+  it('a struct whose field is an Option, given null', () =>
+    holds(
+      Optional,
+      Transition.make({
+        state: Optional,
+        input: Port,
+        apply: ({ state }) => [Transition.set(state.r, { o: null })],
+        ensures: ({ state, next }) => Eq.is(next.id, state.id),
+      }),
+      { id: 1, r: { o: Option.some(1) } },
+      true,
+    ))
+
   it('a nested struct', () =>
     holds(
       Nested,
@@ -146,6 +165,41 @@ describe('a literal written whole is asked as the write stores it', () => {
         ensures: ({ state, next }) => Eq.is(next.id, state.id),
       }),
       { id: 1, r: { in: { x: 0 } } },
+      true,
+    ))
+
+  // An Option given null is null in the literal and a none in the state: only the stored value is one the place takes.
+  it('an Option given null in a struct field of a record Rec.make builds', () =>
+    holds(
+      Held,
+      Transition.make({
+        state: Held,
+        input: Port,
+        apply: ({ state }) => [Transition.set(state.r, Rec.make(HoldsOption, { in: { o: null } }))],
+        ensures: ({ state, next }) => Eq.is(next.id, state.id),
+      }),
+      { id: 1, r: { in: { o: Option.some(1) } } },
+      true,
+    ))
+
+  it('an Option given null in a struct one branch of a value writes as a literal', () =>
+    holds(
+      Optional,
+      Transition.make({
+        state: Optional,
+        input: Port,
+        apply: ({ state, input }) => [
+          Transition.set(
+            state.r,
+            Expr.when(Ord.gt(input.port, 0), {
+              then: { o: null },
+              else: Rec.make(Optional.fields.r, { o: input.port }),
+            }),
+          ),
+        ],
+        ensures: ({ state, next }) => Eq.is(next.id, state.id),
+      }),
+      { id: 1, r: { o: Option.some(1) } },
       true,
     ))
 

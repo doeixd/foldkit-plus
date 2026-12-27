@@ -29,9 +29,9 @@ export {
   remove,
   removeWhere,
   setAt,
-  type ElementInput,
   type Patch,
 } from './transitionLists.js'
+export type { ElementInput } from './transitionElement.js'
 export { opaque } from './transitionOpaque.js'
 export { replace, type ReplaceFields } from './transitionReplace.js'
 export { Way, wayOf, type WaysByTag } from './transitionWay.js'

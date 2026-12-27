@@ -741,15 +741,15 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         }),
     },
     {
-      what: "a rule for which operand a partly known call keeps whole (`readsArgNodes` beside the operand's list Schema)",
+      what: 'a rule for which known value a partly known term leaves as the read it came from (`asksHeld` beside a fold of related rows)',
       finds: source =>
-        mentions(source, /readsArgNodes[\s\S]*nodeListAst|nodeListAst[\s\S]*readsArgNodes/) &&
+        mentions(source, /asksHeld/) &&
         some(
           source,
           node =>
             isFunction(node) &&
-            callsWithin(node, 'readsArgNodes') &&
-            callsWithin(node, 'nodeListAst'),
+            callsWithin(node, 'asksHeld') &&
+            callsWithin(node, "Node.RowsOver.$is('Related')"),
         ),
     },
     {
@@ -1423,8 +1423,13 @@ describe('the seam map', () => {
     [forms, 0, false, 'const parts = { forms }\nconst f = { Path: p => Node.Path({ ...parts }) }'],
     [forms, 1, true, 'const p = Node.Path({ segments: [], ast: Option.some(ast) })'],
     [forms, 1, false, 'const p = Node.Path({ segments: [], ast: Option.none() })'],
-    [forms, 2, true, 'const keep = (op, args) => readsArgNodes(op) && nodeListAst(args[0])'],
-    [forms, 2, false, 'const keep = (op, args) => readsArgNodes(op)'],
+    [
+      forms,
+      2,
+      true,
+      "const waits = at => asksHeld(at.op, 0) || Node.RowsOver.$is('Related')(at.over)",
+    ],
+    [forms, 2, false, 'const waits = at => asksHeld(at.op, 0)'],
     [forms, 3, true, "export const op: Node.Op<'x.y'> = { evaluate: ([v]) => readHeld(v) }"],
     [forms, 3, true, "export const op: Node.Op<'x.y'> = { evaluate: ([v]) => readable(v) }"],
     [forms, 3, false, 'export const read = (v: unknown) => readHeld(v)'],

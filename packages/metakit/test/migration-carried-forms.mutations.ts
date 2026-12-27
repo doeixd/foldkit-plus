@@ -117,8 +117,9 @@ export default [
     edits: [
       {
         file: walk,
-        find: 'if (mark !== null && isPlace(mark)) {',
-        replace: 'if (mark !== null && isPlace(mark) && places.length > 99) {',
+        find: 'const kept = withCarried(stored, built, mark, places, env, holding)',
+        replace:
+          'const kept = mark !== null && isPlace(mark) ? stored : withCarried(stored, built, mark, places, env, holding)',
       },
     ],
     tests,
@@ -128,8 +129,13 @@ export default [
     edits: [
       {
         file: '../src/migrationStore.ts',
-        find: 'built === null ? NothingStood : heldBefore(built)',
-        replace: 'heldBefore(built)',
+        find: 'orRefuse(storeBuilt(value, plan, NothingStood))',
+        replace: 'orRefuse(storeBuilt(value, plan, heldBefore(value)))',
+      },
+      {
+        file: '../src/migrationStore.ts',
+        find: 'return storeBuilt(built, plan, NothingStood)',
+        replace: 'return storeBuilt(built, plan, heldBefore(built))',
       },
     ],
     tests,
@@ -139,8 +145,8 @@ export default [
     edits: [
       {
         file: '../src/migrationStore.ts',
-        find: 'built === null ? NothingStood : heldBefore(built)',
-        replace: 'NothingStood',
+        find: 'again: value => orRefuse(storeBuilt(value, plan, heldBefore(value)))',
+        replace: 'again: value => orRefuse(storeBuilt(value, plan, NothingStood))',
       },
     ],
     tests,

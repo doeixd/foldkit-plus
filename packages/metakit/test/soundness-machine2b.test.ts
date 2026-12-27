@@ -292,7 +292,6 @@ describe('H2: Compile preserves nested Option holds in structs, keyed rows, and 
     const t = Transition.make({
       state: State,
       input: Schema.Struct({ box: PlainBox }),
-      // @ts-expect-error raw nullable field held as Option by write hold plan
       apply: ({ state, input }) => [Transition.set(state.box, input.box)],
     })
     const compiled = Compile.transition(t)
@@ -320,10 +319,7 @@ describe('H2: Compile preserves nested Option holds in structs, keyed rows, and 
     const t = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [
-        // @ts-expect-error raw struct fields held as Option and Keyed by write hold plan
-        Transition.set(state.box, { note: 'hi', items: [{ id: '1' }] }),
-      ],
+      apply: ({ state }) => [Transition.set(state.box, { note: 'hi', items: [{ id: '1' }] })],
     })
     const compiled = Compile.transition(t)
     const lowered = await printed(compiled)
@@ -350,7 +346,6 @@ describe('H2: Compile preserves nested Option holds in structs, keyed rows, and 
     const t = Transition.make({
       state: State,
       input: Schema.Struct({ rows: Schema.Array(RawRow) }),
-      // @ts-expect-error raw rows held as Keyed with Option fields by write hold plan
       apply: ({ state, input }) => [Transition.set(state.items, input.rows)],
     })
     const compiled = Compile.transition(t)
@@ -820,11 +815,8 @@ describe('H6 (replay half): Schema.Record index signatures rebuild held values o
       state: State,
       input: Schema.Struct({}),
       apply: ({ state }) => [
-        // @ts-expect-error raw arrays/strings held by Schema.Record hold plan
         Transition.set(state.buckets, { a: [{ id: '1', n: 10 }], b: [{ id: '2', n: 20 }] }),
-        // @ts-expect-error raw arrays held as Sets by Schema.Record hold plan
         Transition.set(state.tagMap, { t1: ['x', 'y'] }),
-        // @ts-expect-error raw string/null held as Option by Schema.Record hold plan
         Transition.set(state.optMap, { o1: 'hi', o2: null }),
       ],
     })
@@ -877,10 +869,7 @@ describe('H7: observedPlanOf handles untagged unions mixing Keyed or Set with St
     const SwitchToStruct = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [
-        // @ts-expect-error raw nullable field held as Option by union hold plan
-        Transition.set(state.keyedOrOptErr, { error: 'boom' }),
-      ],
+      apply: ({ state }) => [Transition.set(state.keyedOrOptErr, { error: 'boom' })],
     })
 
     const plan = jsonPlan(State)

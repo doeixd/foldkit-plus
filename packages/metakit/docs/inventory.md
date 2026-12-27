@@ -18,6 +18,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `absenceShape.ts` | kernel |
 | `build.ts` | kernel |
 | `checkOf.ts` | kernel |
+| `enterPlace.ts` | kernel |
 | `expr.ts` | kernel |
 | `exprMatch.ts` | kernel |
 | `exprRead.ts` | kernel |
@@ -32,6 +33,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `index.ts` | kernel |
 | `mayHold.ts` | kernel |
 | `node.ts` | kernel |
+| `nodeEntry.ts` | kernel |
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
 | `nodeParts.ts` | kernel |
@@ -40,6 +42,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `nodeText.ts` | kernel |
 | `nodeTree.ts` | kernel |
 | `nodeWalks.ts` | kernel |
+| `openedFor.ts` | kernel |
 | `ops/admitted.ts` | kernel |
 | `ops/arity.ts` | kernel |
 | `ops/arith.ts` | kernel |
@@ -53,6 +56,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/core.ts` | kernel |
 | `ops/coreOp.ts` | kernel |
 | `ops/divRem.ts` | kernel |
+| `ops/enteredAs.ts` | kernel |
 | `ops/eq.ts` | kernel |
 | `ops/eval.ts` | kernel |
 | `ops/factQuery.ts` | kernel |
@@ -70,6 +74,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/lawsSchema.ts` | kernel |
 | `ops/leftover.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
+| `ops/nodeView.ts` | kernel |
 | `ops/nonFinite.ts` | kernel |
 | `ops/num.ts` | kernel |
 | `ops/opt.ts` | kernel |
@@ -79,7 +84,9 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/partialRows.ts` | kernel |
 | `ops/reads.ts` | kernel |
 | `ops/rec.ts` | kernel |
+| `ops/partRead.ts` | kernel |
 | `ops/recGet.ts` | kernel |
+| `ops/recMake.ts` | kernel |
 | `ops/recSchema.ts` | kernel |
 | `ops/residualize.ts` | kernel |
 | `ops/rewritePolicy.ts` | kernel |
@@ -91,10 +98,13 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/textChecks.ts` | kernel |
 | `ops/time.ts` | kernel |
 | `ops/traits.ts` | kernel |
+| `ops/valueAs.ts` | kernel |
 | `ops/ways.ts` | kernel |
 | `optionAmbiguity.ts` | kernel |
 | `path.ts` | kernel |
+| `pathJoin.ts` | kernel |
 | `pathRemove.ts` | kernel |
+| `pathReadOf.ts` | kernel |
 | `pathSchema.ts` | kernel |
 | `keyDeclaration.ts` | kernel |
 | `pathSchemaLists.ts` | kernel |
@@ -105,9 +115,12 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `placeGuide.ts` | kernel |
 | `placeIntersection.ts` | kernel |
 | `placeMake.ts` | kernel |
+| `placeReaders.ts` | kernel |
 | `placeReading.ts` | kernel |
+| `readBySchema.ts` | kernel |
 | `placeSeen.ts` | kernel |
 | `properties.ts` | kernel |
+| `termValue.ts` | kernel |
 | `readDeclared.ts` | kernel |
 | `readLiteral.ts` | kernel |
 | `replaceReads.ts` | kernel |
@@ -118,6 +131,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `term.ts` | kernel |
 | `transition.ts` | kernel |
 | `transitionAssemble.ts` | kernel |
+| `transitionElement.ts` | kernel |
 | `transitionLift.ts` | kernel |
 | `transitionLists.ts` | kernel |
 | `transitionMake.ts` | kernel |
@@ -201,6 +215,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `coreArity` | base | Gives the argument count of each core operator by id. |
 | `coreOps` | base | Gives the descriptor of each core operator by id, the table every reader's table is typed against. |
 | `declaresNoNul` | base | Says whether a Schema check refuses text holding a NUL; a bundle's text slot may carry it. |
+| `describedPath` | base | A path made of its parts with the Schema a reader found for its place, as a decoder does. |
 | `discriminantOf` | base | Finds the unique string-literal discriminant key (preferring `_tag`) and variants of a union Schema AST. |
 | `discriminantOfSchema` | base | Convenience wrapper calling `discriminantOf(schema.ast)`. |
 | `emitFieldsProblem` | base | Says why an emitted record cannot hold the field names given (`_tag`, a name twice), as `Transition.emit` checks them; a decoder applies the builder's check through it. |
@@ -233,6 +248,18 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
 | `readForms` | base | The read forms a path node built over segments with an end Schema carries, as `Path.make` writes them; with no Schema, storage at each position and a read that converts at its end. A module that builds a `Node.Path` by hand takes its forms here. |
 | `readHeld` | base | A held value as a read gives it: an `Option` unwrapped, `undefined` as null, `-0` as `0`, a `Set` through the canonical reader. A second reader shares it. |
+| `readWhole` | base | What a place holds, by its Schema and to every depth, as a term reads it, or the refusal of what no term holds. A comparison with what a term gave (a start state, a logged record, an operation's answer) reads through it. |
+| `readBy` | base | What a place holds as a term holds it: a record, a list or a set stays a reading of the stored value, so a write can still store it as it was. A migration carries a value through it. |
+| `givenTo` | base | What a write at a place takes of a value a term holds: as it stood where it goes back, as it is held where the two places read alike, else what was read. Every writer asks it. |
+| `openedFor` | base | What a reader outside of terms takes of a value a term holds: as it is held where a place of the given Schema reads it the same way, else the value with nothing left to convert. |
+| `madeOf` | base | The record made of fields a term holds, each kept as it was read until a write or another reader takes it. `rec.make` and the rows of a fold make theirs through it. |
+| `movesAsHeld` | base | Whether a value moved between two places stays as it is held, part by part, because the two hold alike. Evaluation and a compiled page ask it. |
+| `heldAs` | base | The declaration behind the list a path reads in place of a set or a keyed list; any other Schema is its own answer. |
+| `unheld` | base | A value with each table of a keyed list in it as its rows. A literal is written from it. |
+| `carriedRecords` | base | The record Schemas a term knows its nodes by. A constructor that is given a record reads what its fields declare there. |
+| `passesRefusal` | base | Whether evaluation may answer a call though one of its values is refused, since the operator only passes that value on. A reader that prepares its evaluation ahead asks evaluation then. |
+| `dataCheckOf` | base | The check of a Schema as data alone: a test only a function answers is told by what data says of it. A page reads it. |
+| `keyCheckOf` | base | The check of an index signature's keys as data: null for every key, none where only a function tells them apart. |
 | `readBigDecimal` | base | Reads a `BigDecimal` as exact safe integer units at a declared scale. The fixed-scale codecs and `readHeldValue` use the same reader. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
 | `readLiteral` | base | Reads a value that is known when a term is built, and gives the literal to put in the read's place, or the refusal the read answers with. |
@@ -272,7 +299,6 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Facts.isFraction` | namespace member | Checks that a value is a finite number with a fractional part. |
 | `Facts.isInteger` | namespace member | Checks that a numeric Schema admits only safe integers. |
 | `Facts.isIntegerLiteral` | namespace member | Checks that a term is a safe integer literal. |
-| `Facts.isIntegerOperand` | namespace member | Checks that a term is an integer term, an integer literal or a constant integer expression, so SQL lowers arithmetic beside it as integer arithmetic. |
 | `Facts.isIntegerTerm` | namespace member | Identifies Schema-typed integer terms for SQL lowering. |
 | `Facts.isPortableRead` | namespace member | Checks that a literal or path excludes values refused by text or equality operations. |
 | `Facts.isPortableValue` | namespace member | Applies the portable-read check to a literal value. |
@@ -459,6 +485,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `coreArity` | Kernel | gives the argument count of each core operator | 0 | No | Yes, from the core operator table |
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `declaresNoNul` | Kernel | says whether a Schema check refuses text holding a NUL | 0 | No | Yes, from the `metakit/domain` annotation |
+| `describedPath` | Kernel | makes a path of its parts with the Schema of its place | 0 | No | Yes, from Node.Path |
 | `emitFieldsProblem` | Kernel | says why an emitted record cannot hold the field names given | 0 | No | No, the builder's emit rule |
 | `evalNode` | Kernel | runs any raw node against a concrete environment | 2 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
 | `evaluateWith` | Kernel | evaluates a raw node for a step, a write's value as it is stored | 1 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts) | No | No, reference expression evaluator |
@@ -479,6 +506,18 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
+| `readWhole` | Kernel | gives what a place holds as a term reads it | 0 | No | No, reference read rule |
+| `readBy` | Kernel | gives what a place holds, still knowing what it was read from | 0 | No | No, reference read rule |
+| `givenTo` | Kernel | says what a write takes of a value read elsewhere | 0 | No | No, reference read rule |
+| `openedFor` | Kernel | says what a reader outside of terms takes of a value a term holds | 0 | No | No, reference read rule |
+| `madeOf` | Kernel | makes a record that keeps how its fields were read | 0 | No | No, reference read rule |
+| `movesAsHeld` | Kernel | says whether a value moved between two places stays as held | 0 | No | No, reference read rule |
+| `heldAs` | Kernel | gives the declaration behind a list a path reads | 0 | No | No, reference read rule |
+| `unheld` | Kernel | gives a value with each table in it as its rows | 0 | No | No, reference read rule |
+| `carriedRecords` | Kernel | gives the record Schemas a term carries | 0 | No | No, reference read rule |
+| `passesRefusal` | Kernel | says whether a call may answer past a refused value | 0 | No | No, reference read rule |
+| `dataCheckOf` | Kernel | gives the check of a Schema as data | 0 | No | No, reference read rule |
+| `keyCheckOf` | Kernel | gives the check of a record's keys as data | 0 | No | No, reference read rule |
 | `readLiteral` | Kernel | gives the literal to put in place of a read of a value that is known | 0 | No | No, reference read rule |
 | `replaceReads` | Kernel | puts terms in place of reads, each read by its path's forms | 0 | No | No, reference read rule |
 | `withValues` | Kernel | puts values in place of reads, each read by its path's forms | 0 | No | No, reference read rule |
@@ -1065,7 +1104,7 @@ The reference itself is not in the table: `Expr.evaluate`, `Expr.evalResult`, `E
 | --- | --- | --- | --- | --- | --- | --- |
 | `.` | `Expr.residualize`, `Interpreter.residualize` | a residual term | `reader-agreement.test.ts` (seed 20261128, 2,000 generated terms over partial environments + 600 generated computed-index cases + 600 generated Schema-reading cases over `Option`-wrapped structs, `optionalKey`, `Keyed` `keep`/`patch`, `Sets.of`, struct reflexivity, `Related` edges, and `ForeignRewritePolicy`); `residualize-review.test.ts`; `conformance.test.ts` (`checkAllOps`, every operator over awkward operands; `checkResidualizeSoundness`) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer`, `untakenBranch`, `partialList`, `partialRelated` (a related-rows record known in part folded to an ill-typed refusal, fixed in `b5a6bff76`), `relatedBeyondAssumed` (#755), `optionField`, `schemaRule` (`reader-agreement.test.ts`, which also draws `optionalKey`, `Keyed` `keep`/`patch`, `Sets.of`, struct reflexivity, `Related` edges, and `ForeignRewritePolicy`, since `residualize` reads Schema ASTs across `ops/kind.ts`, `ops/laws.ts`, `ops/partial.ts`, and `ops/lawsSchema.ts`); `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer` (`conformance.test.ts`, over every operator). Left out: `targetColumn`, no SQL; `refusedReadBack`, it writes nothing | 2026-12-06, at `fa1efc6ad`, by Gemini 4 Neon; 13 High findings fixed, report: docs/design/metakit/probes/review-residualize-2026-12-06.md |
 | `.` | `Expr.judge`, `Interpreter.judge` | `True`, `False` with a refusal | `reader-agreement.test.ts` (seed 20261128, the generated predicates of its 2,000 terms + 600 computed-index cases + 600 Schema-reading cases over `Option`-wrapped structs, `optionalKey`, `Keyed`, `Sets.of`, struct reflexivity, `Related` edges, and `ForeignRewritePolicy`, asked over whole and partial environments: each `True` holds, each `False` with no witness is false or null, each refusal is evaluation's); `judge-review.test.ts`; `conformance.test.ts` (`checkAllOps`, `checkResidualizeSoundness`); `lean-judge.differential.test.ts` (random terms against the residual) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer`, `untakenBranch`, `partialList`, `partialRelated` (a wrong `False` with an ill-typed refusal over a related-rows record known in part, fixed in `b5a6bff76`), `relatedBeyondAssumed` (#755), `optionField`, `schemaRule` (`reader-agreement.test.ts`, over the predicates and Schema-reading sweep, since `judge` reads Schema ASTs across `ops/kind.ts`, `ops/laws.ts`, `ops/partial.ts`, and `ops/lawsSchema.ts`); the same but `delimiterKey` and `untakenBranch` (`conformance.test.ts`, over every operator). Left out: `targetColumn`, no SQL; `refusedReadBack`, it writes nothing | 2026-12-06, at `fa1efc6ad`, by Gemini 4 Neon; 8 of 9 High findings fixed (H9 `knownVerdict` `'transition guard'` refusal deferred to `can.ts`), report: docs/design/metakit/probes/review-judge-2026-12-06.md |
-| `/interpreter` | `Interpreter.prepare` | a value from the prepared program | `reader-agreement.test.ts`; `a4-corpus.test.ts` (every root of the 399 bundles of the safe-int-k3 corpus, rebuilt from its table, over its 7,338 calls: each answer the recorded one) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer`, `untakenBranch`, `matchRecordNul` (`reader-agreement.test.ts`); `delimiterKey`, `controlText`, `pastSafeRange`, `untakenBranch`, `targetColumn`, `schemaRule`, `caseOnlyLiterals`, `loneSurrogate`, `mixedArms` (`a4-corpus.test.ts`, counted as the corpus is built). Left out: `targetColumn`, no SQL; `schemaRule` and `optionField`, it reads no Schema; `refusedReadBack`, it writes nothing | 2026-12-04, `0fcbcb955` with the local fix for #742. The coordinator replayed 25 agreeing evaluations. |
+| `/interpreter` | `Interpreter.prepare` | a value from the prepared program | `reader-agreement.test.ts`; `a4-corpus.test.ts` (every root of the 399 bundles of the safe-int-k3 corpus, rebuilt from its table, over its 7,339 calls: each answer the recorded one) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer`, `untakenBranch`, `matchRecordNul` (`reader-agreement.test.ts`); `delimiterKey`, `controlText`, `pastSafeRange`, `untakenBranch`, `targetColumn`, `schemaRule`, `caseOnlyLiterals`, `loneSurrogate`, `mixedArms` (`a4-corpus.test.ts`, counted as the corpus is built). Left out: `targetColumn`, no SQL; `schemaRule` and `optionField`, it reads no Schema; `refusedReadBack`, it writes nothing | 2026-12-04, `0fcbcb955` with the local fix for #742. The coordinator replayed 25 agreeing evaluations. |
 | `.` | `Transition.can`, `Machine.affordances`, `Machine.intent` | `True`, `False` of a guard, over states the Schema admits (from a start it refuses `step` refuses `State` first and `can` still answers by the guard; stated and held by `state-start.test.ts`) | `guard-conformance.test.ts` (seed 20261205, 1,000 generated transitions: `can` asked over the whole environment, the state alone and the state with a field unknown, on sampled admitted states; a `True` is a step not refused at its guard for every sampled input, a `False` with no witness a step refused with `Guard`, a `False` with a refusal one refused with `GuardRefused`; each tag `affordances` lists available or disabled is run with every sampled input); the judge's tests above; `can-options.test.ts` (custom operations and the rewrite policy, by hand). `intent`'s `can` is `can`; seed 20261303, 400 transitions over a day, a count of months, a list of lists and a list that may be null (`generateDayTransitions`), asked the same way | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `untakenBranch`, in the guards; `listOfLists`, `calendarEnds`, `nullContainer`, in the day guards (`guard-conformance.test.ts`). Left out: `schemaRule` and `refusedReadBack`, a write's, which `can` does not read; `optionField`, `can` judges the guard on the given environment and reads no Schema; `targetColumn`, no SQL | 2026-12-15, at `b3008a483`; 3 High & 1 Medium fixed |
 | `/abstract` | `Abstract.checkInvariant`, `Abstract.checkGoal` | `True`, `False` | `goal-conformance.test.ts` (seed 20261206, 4,000 generated goals each: `and`, `or`, `not` and `implies` nested up to three deep over comparisons, over the state Schemas and transitions `generateTransitions` draws, `checkGoal`'s over the state, the input and `next`, some under an `assume`; each `True` evaluates to true, and each `False` to false, on every sampled admitted state, and for `checkGoal` on every step from one that the `assume` admits); `conformance.test.ts` (`checkAllOps`, Tier 3 on one operator call at a time) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `untakenBranch`, `schemaRule`, `nullCondition` (`goal-conformance.test.ts`); `controlText`, `pastSafeRange`, `listOfLists`, `calendarEnds`, `nullContainer` (`conformance.test.ts`, over every operator). Left out: `targetColumn`, no SQL; `refusedReadBack`, a goal writes nothing; `optionField`, the checker returns no witness and `generateTransitions` holds no `Option` field (`absence-readers.test.ts` and `policy-conformance.test.ts` hold `fieldsOf` over `Option`) | 2026-12-15, at `6a809c698`; 4 High & 1 Medium fixed |
 | `/abstract` | `Abstract.checkTransition` | `True` that every step fits the state Schema | `transition-conformance.test.ts` (seed 20261130, 2,000 transitions over generated state Schemas, each `True` run on every admitted value of each field; seed 20261214, 400 more whose writes are constants, or an `If` or a `Match` of them, some the field refuses; seed 20261302, 600 over a day, a count of months, a list of lists and a list that may be null, stepped by `Time`, counted, appended to and given a NUL; seed 20261201, 300 over a tagged union (`generateVariantTransitions`) writing a field some variants lack, the tag, a flag or a plain field, run on states of every variant) | Held | `delimiterKey`, `controlText`, `pastSafeRange`, `untakenBranch`, `schemaRule`, `nullOntoHeldKey`, `structCopy`; `listOfLists`, `calendarEnds`, `nullContainer`, `refusedReadBack`, `schemaRule` over the days; `variantField`, `variantTag` over the union (`transition-conformance.test.ts`). Left out: `targetColumn`, no SQL; `optionField`, the checker returns no witness and the transition generators hold no `Option` field (`absence-readers.test.ts` holds `fieldsOf` on `Option`) | 2026-12-15, at `bec60487b`; 5 High & 2 Medium fixed across `Abstract.checkTransition` & `Prove` core (`docs/design/metakit/probes/reader-review-prove-core-2026-12-15.md`) |

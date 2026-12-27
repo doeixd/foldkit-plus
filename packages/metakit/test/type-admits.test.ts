@@ -5,10 +5,13 @@
  * draws, with no parser: each Schema is asked of its own values and of every
  * other Schema's.
  */
-import { Option, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Arr } from '@doeixd/metakit'
+import * as Keyed from '@doeixd/metakit/keyed'
 import { valuesForSchema } from '../src/conformanceValues.js'
-import { typeAdmits } from '../src/typeAdmits.js'
+import { readWhole } from '../src/readBySchema.js'
+import { admitsType, typeAdmits } from '../src/typeAdmits.js'
 
 class Point extends Schema.Class<Point>('Point')({ x: Schema.Int }) {}
 interface Tree {
@@ -138,6 +141,72 @@ describe('typeAdmits answers as Schema.is with no parser', () => {
     // Both answers occur, so a test that always says one thing cannot pass.
     if (schema !== Schema.Unknown && schema !== Schema.Void && schema !== Schema.Never)
       expect(new Set(values.map(is))).toEqual(new Set([true, false]))
+  })
+
+  it.each<readonly [string, Schema.Codec<unknown, unknown>]>([
+    ...corpus,
+    ['a template literal', Schema.TemplateLiteral(['a', Schema.String])],
+    ['a template literal of a number', Schema.TemplateLiteral(['a', Schema.Number])],
+    [
+      'a template literal with a check',
+      Schema.TemplateLiteral(['a', Schema.String]).check(Schema.isMinLength(2)),
+    ],
+    ['a dictionary', Schema.Record(Schema.String, Schema.Int)],
+    [
+      'a dictionary by a check',
+      Schema.Record(Schema.String.check(Schema.isMinLength(2)), Schema.Int),
+    ],
+    [
+      'a dictionary by a pattern',
+      Schema.Record(Schema.TemplateLiteral(['a', Schema.String]), Schema.Int),
+    ],
+    [
+      'a struct with other keys',
+      Schema.StructWithRest(Schema.Struct({ a: Schema.Int }), [
+        Schema.Record(Schema.String, Schema.Int),
+      ]),
+    ],
+    ['a map', Schema.ReadonlyMap(Schema.String, Schema.Int)],
+  ])('admitsType too, where only the parser had a test: %s', (_, schema) => {
+    const is = Schema.is(schema)
+    const each = [
+      ...values,
+      'a1',
+      'ax',
+      { a: 1, ab: 'x' },
+      { b: 'x' },
+      new Map([['a', 1]]),
+      new Map([['a', 'x']]),
+    ]
+    expect(each.filter(value => admitsType(schema.ast, value) !== is(value))).toEqual([])
+  })
+
+  it('a keyed list, as its Schema does', () => {
+    const Rows = Arr.keyed(Schema.Struct({ id: Schema.String }), each => each.id)
+    const either = Schema.Union([Rows, Schema.Record(Schema.String, Schema.Unknown)])
+    for (const held of [Keyed.make(Rows, []), Keyed.make(Rows, [{ id: 'a' }])]) {
+      expect(admitsType(Rows.ast, held)).toBe(true)
+      expect(readWhole(either.ast, held)).toEqual(Keyed.toArray(held))
+    }
+    expect(admitsType(Rows.ast, [{ id: 'a' }])).toBe(false)
+  })
+
+  it('refuses, naming it, a declaration whose parse has not answered', () => {
+    const lazy = Schema.declareConstructor<string>()(
+      [],
+      () => input => Effect.flatMap(Effect.yieldNow, () => Effect.succeed(String(input))),
+      { expected: 'a late text' },
+    )
+    expect(() => admitsType(lazy.ast, 'a')).toThrow('the parse of a late text returns an effect')
+  })
+
+  it('admits nothing where a check throws', () => {
+    const throwing = Schema.Number.check(
+      Schema.makeFilter(() => {
+        throw new Error('no')
+      }),
+    )
+    expect(admitsType(throwing.ast, 1)).toBe(false)
   })
 
   it.each([

@@ -38,7 +38,7 @@ it('repairs lone halves in keys and values without disturbing pairs or special k
   expect(input[0]![high]).toBe(low)
 })
 
-it('keeps nested Options wrapped and a plain Some-shaped record plain', () => {
+it('keeps an Option inside a value no Schema describes, and a plain Some-shaped record plain', () => {
   const input = {
     rows: [Option.some({ [low]: high }), Option.none()],
     plain: { _tag: 'Some', value: low },
@@ -49,8 +49,8 @@ it('keeps nested Options wrapped and a plain Some-shaped record plain', () => {
       plain: { _tag: 'Some', value: replacement },
     }),
   )
-  const unchanged = { row: Option.some({ [pair]: pair }) }
-  expect(Result.getOrThrow(read(unchanged))).toBe(unchanged)
+  const unchanged = { row: { [pair]: pair } }
+  expect(Result.getOrThrow(read(unchanged))).toEqual(unchanged)
 })
 
 it('opens an intermediate Option and reads only the selected field', () => {

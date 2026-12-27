@@ -11,6 +11,7 @@
  * It calls platform functions only as captured at load (`platform.ts`), and
  * imports nothing of Effect.
  */
+import { enclosing, lazyMarks } from './copyMarks.js'
 import {
   append,
   arrayProto,
@@ -31,7 +32,7 @@ import {
 } from './platform.js'
 import { arrayLayout, type ArrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import { directShape, type OptionRead, type OwnShape } from './plainOption.js'
-import { isObject, made, ours, priorAt, settled } from './stateCopyMarks.js'
+import { isObject, isScalar, made, mark, ours, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
 // Re-exported so a reader built on the walk alone imports this module.
@@ -44,6 +45,8 @@ export { isStop, Stop }
  * itself is refused; and, in lazy mode (`reading`), what it has read.
  */
 export interface Copying {
+  /** The binders whose rows a term made: they are values of a term already, and no Schema's place holds them. */
+  computed?: Set<object>
   readonly fresh: Marks
   readonly open: Marks
   readonly reads?: Reads
@@ -75,7 +78,7 @@ export interface Reads {
   readonly once: typeof fieldOnce
 }
 
-export const copying = (): Copying => ({ fresh: marks(), open: marks() })
+export const copying = (): Copying => ({ fresh: lazyMarks(), open: enclosing() })
 
 const threw = Symbol('unreadable property')
 
@@ -247,8 +250,11 @@ export type Walk = <G, S>(
  */
 export const walkWith = (others: Kinds): Walk => {
   const walk: Walk = (side, guide, value, earlier, state, memo) => {
-    if (typeof value === 'function')
-      return state.reads === undefined || state.apart ? new Stop([], 'a function') : value
+    if (typeof value === 'function') {
+      if (state.reads !== undefined && state.apart !== true) return value
+      const refused = () => new Stop<never>([], 'a function')
+      return memo === undefined ? refused() : memo(guide, value, refused)
+    }
     if (!isObject(value) || (memo === undefined && (made.has(value) || state.fresh.has(value))))
       return value
     // A reader in lazy mode runs no caller's code while it reads, so a value a copy made holds still.
@@ -309,20 +315,19 @@ const objectCopy = <G, S>(
   return others(side, guide, value, proto, copy, state)
 }
 
-/** `out` frozen, recorded as made this step, and as made for good where `deep`. */
+/** `out` frozen and recorded: for good where `deep`, else as made this step too. */
 export const keep = <A extends object>(out: A, deep: boolean, state: Copying): A => {
   freeze(out)
-  ours.add(out)
-  state.fresh.add(out)
-  if (deep) made.add(out)
+  mark(out, deep)
+  // One made for good is taken as it is by that record alone.
+  if (!deep) state.fresh.add(out)
   return out
 }
 
 /** A value a module of MetaKit made and froze (a keyed table), recorded as ours, and as made for good where `deep`. */
 export const remember = <A extends object>(value: A, deep: boolean, state: Copying): A => {
-  ours.add(value)
-  if (deep) made.add(value)
-  state.fresh.add(value)
+  mark(value, deep)
+  if (!deep) state.fresh.add(value)
   return value
 }
 
@@ -353,9 +358,10 @@ const dataOf = <S>(
   const descriptor = descriptorOf(value, key)
   if (descriptor === undefined)
     return new Stop<S>([], isArray(value) ? INCONSISTENT_INDEX : undefined)
+  // The descriptor is the walk's own to keep: it is made for this read.
   return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
-    : { value: descriptor.value }
+    : (descriptor as { readonly value: unknown })
 }
 
 const layoutOf = <S>(
@@ -422,16 +428,20 @@ const recordCopy = <G, S>(
   const keys = (state.reads?.shape ?? directShape).ownKeys(value)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
-    const { guide: below, segment } = fieldOf(key)
     const read = dataOf<S>(value, key, state)
-    if (isStop(read)) return read.under(segment)
-    const part = copy(below, read.value, priorAt(earlier, key))
-    if (isStop(part)) return part.under(segment)
-    // Defined, not assigned: `__proto__` as an own key is a field, and no inherited setter runs.
+    if (isStop(read)) return read.under(fieldOf(key).segment)
+    // A scalar is its own copy wherever it stands: no guide is asked and nothing is visited.
+    let part = read.value
+    if (!isScalar(part)) {
+      const { guide: below, segment } = fieldOf(key)
+      part = copy(below, read.value, priorAt(earlier, key))
+      if (isStop(part)) return part.under(segment)
+      deep &&= settled(part)
+      same &&= part === read.value
+    }
+    // Never a plain assignment over an inherited name: `__proto__` as an own key is a field, and no inherited setter runs (`put`).
     if (state.reads?.snapshots !== undefined) define(out, key, { ...read, value: part })
     else put(out, key, part)
-    deep &&= settled(part)
-    same &&= part === read.value
   }
   // A frozen copy whose parts read the same is that copy.
   state.reads?.snapshots?.set(value, out)
@@ -456,17 +466,19 @@ const arrayCopy = <G, S>(
   let deep = true
   let same = sharedAsRead(value, state)
   for (let at = 0; at < end; at++) {
-    const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`, state)
-    if (isStop(read)) return read.under(segment)
-    const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
-    if (isStop(part)) return part.under(segment)
+    if (isStop(read)) return read.under(side.indexSegment(at))
+    let part = read.value
+    if (!isScalar(part)) {
+      part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
+      if (isStop(part)) return part.under(side.indexSegment(at))
+      deep &&= settled(part)
+      same &&= part === read.value
+    }
     if (state.reads?.snapshots !== undefined) define(out, at, { ...read, value: part })
     else {
       append(out, part)
     }
-    deep &&= settled(part)
-    same &&= part === read.value
   }
   if (end < length) return gapAt(value, shape, end, side.indexSegment(end))
   if (state.reads?.snapshots) {

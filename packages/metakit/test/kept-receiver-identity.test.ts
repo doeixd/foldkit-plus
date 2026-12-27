@@ -175,7 +175,11 @@ it('rejects a claimed receiving root getter without calling it', () => {
       },
     },
   }
-  const p = Kept.pipe(Rows, project, forged)
+  expect(() => Kept.pipe(Rows, project, forged)).toThrow(/path/)
+  // A stage changed after the pipeline was built is refused by each reader of it.
+  const mutable = { ...req }
+  const p = Kept.pipe(Rows, project, mutable)
+  Object.assign(mutable, forged)
   expect(() => Kept.evaluatePipeline(p, entries)).toThrow(/path/)
   expect(Result.isFailure(Effect.runSync(Effect.result(keptFingerprint(p))))).toBe(true)
   expect(calls).toBe(0)
@@ -218,7 +222,11 @@ it('distinguishes declarations with identical constant map terms', () => {
 })
 it('a child path cannot be used as a receiving root', () => {
   const forged = { ...req, predicate: { ...req.predicate, input: Path.forSchema(Source).child } }
-  const p = Kept.pipe(Rows, project, forged)
+  expect(() => Kept.pipe(Rows, project, forged)).toThrow(/root/)
+  // A stage changed after the pipeline was built is refused by each reader of it.
+  const mutable = { ...req }
+  const p = Kept.pipe(Rows, project, mutable)
+  Object.assign(mutable, forged)
   expect(() => Kept.evaluatePipeline(p, entries)).toThrow(/root/)
   expect(() => Kept.evaluatePipeline(p, [])).toThrow(/root/)
   expect(() => Kept.initPipeline(p, [])).toThrow(/root/)

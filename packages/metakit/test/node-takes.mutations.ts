@@ -121,8 +121,8 @@ export default [
   ),
   mutation(
     'the related rows of a row are held as they were given',
-    '    const part = copyOf(read!.value, walk)\n',
-    "    const part = typeof key === 'symbol' ? read!.value : copyOf(read!.value, walk)\n",
+    '    const part = copyOf(read!.value, walk, true)\n',
+    "    const part = typeof key === 'symbol' ? read!.value : copyOf(read!.value, walk, true)\n",
     '../src/literalValue.ts',
   ),
   mutation(

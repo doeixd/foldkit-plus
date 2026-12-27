@@ -5,7 +5,7 @@
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { heldRead, outside, replaceReads } from '../abstract/readers.js'
+import { declaredUnder, heldRead, outside, replaceReads } from '../abstract/readers.js'
 import { wrap } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -212,7 +212,15 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
               ({ segments }) =>
                 Option.flatMap(Option.fromUndefinedOr(segments[0]), root =>
                   Option.map(Option.fromUndefinedOr(given.get(root)), value =>
-                    substituteRoot(heldRead(segments), root, value, unread),
+                    substituteRoot(
+                      heldRead(
+                        segments,
+                        Option.fromUndefinedOr(declaredUnder(givenSchema.ast, segments)),
+                      ),
+                      root,
+                      value,
+                      unread,
+                    ),
                   ),
                 ),
             )

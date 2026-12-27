@@ -2,8 +2,10 @@
  * The argument count of each core operator, apart from the descriptors so a
  * page that builds a checked call carries these numbers and not every operator.
  */
+import { Option } from 'effect'
 import type * as Node from '../node.js'
 import { $is, isForeign, type AnyOp } from '../node.js'
+import { listedCount } from '../recordFields.js'
 import type { Expr } from '../path.js'
 import { call as callNode, isExpr, type ExprInput } from './core.js'
 
@@ -16,8 +18,7 @@ const recordFormExpected = (
   const raw = args[base - 1]
   if (raw === undefined) return undefined
   const fields = isExpr(raw) ? ($is('Lit')(raw.node) ? raw.node.value : undefined) : raw
-  if (!Array.isArray(fields)) return undefined
-  return base + fields.length
+  return Option.getOrUndefined(Option.map(listedCount(fields), count => base + count))
 }
 
 /** Build a core or foreign call. Throws if a core operator gets the wrong number of arguments. */
@@ -95,6 +96,7 @@ export const coreArity: Readonly<Record<Node.CoreOpId, number>> = {
   // The field list alone; each field's value follows it, as in `arr.append`'s record form.
   'rec.make': 1,
   'rec.get': 2,
+  'value.as': 2,
   'set.union': 2,
   'set.intersect': 2,
   'set.difference': 2,

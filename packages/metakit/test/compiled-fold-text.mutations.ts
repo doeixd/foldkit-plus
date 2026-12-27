@@ -15,8 +15,8 @@ export default [
   change(
     'pass kept rows through as storage',
     'compileNode.ts',
-    'return J.invoke(termReader(scope), [endRead(scope, result)])',
-    'return result',
+    "(rows.fold.id !== 'keep' && rows.fold.id !== 'patch') || takes === 'state'",
+    "rows.fold.id !== 'patch' || takes === 'state'",
   ),
   change('trust an unreadable kept field', 'compileNode.ts', 'endRead(scope, result)', 'result'),
   change(

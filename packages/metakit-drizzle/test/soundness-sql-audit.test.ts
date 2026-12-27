@@ -816,8 +816,13 @@ describe('M3: dialect-aware identifier admission refuses NUL, lone surrogates, a
 
         // Sql.toWhere / toCheck default column name
         const BadCol = Schema.Struct({ [bad]: Schema.Int })
-        const badRow = Path.forSchema(Schema.Struct({ row: BadCol })).row
-        expect(Result.isFailure(Sql.toWhere(Ord.gt(badRow[bad]!, 0), { dialect }))).toBe(true)
+        const where = () =>
+          Sql.toWhere(Ord.gt(Path.forSchema(Schema.Struct({ row: BadCol })).row[bad]!, 0), {
+            dialect,
+          })
+        // A path cannot be made of a field name that is not well formed.
+        if (bad.includes('\u0000')) expect(Result.isFailure(where())).toBe(true)
+        else expect(where).toThrow(/the name holds a lone surrogate/)
         expect(Result.isFailure(Sql.toCheck(BadCol, { dialect }))).toBe(true)
 
         // Sql.toUpdate table

@@ -117,14 +117,14 @@ export default [
   ),
   mutation(
     'a compiled step takes such a record as holding no form',
-    'passes/held.ts',
+    'passes/heldPrinted.ts',
     'if (rest.signatures.length > 0 && Option.isNone(every)) {',
     'if (false) {',
   ),
   mutation(
-    'a wire plan that names keys is read without its Schema',
-    'writeHoldsRestCodec.ts',
-    'if (bySignature(rest)) return Option.none()',
-    'if (bySignature(rest)) return Option.some(noRest)',
+    'a field that says more than its name is taken from an artifact',
+    'artifactWire.ts',
+    'isFieldList(listed.value)',
+    'true',
   ),
 ]

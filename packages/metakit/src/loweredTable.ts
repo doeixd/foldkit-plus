@@ -5,7 +5,7 @@
  * may carry only claim it: decoded data can spell them, so a value that
  * carries one and is not on the record (`claimsList`) is refused, and nothing
  * it holds is taken for a list's. It imports only the platform's functions
- * captured at load.
+ * captured at load and the reading of a text.
  */
 import type { OwnShape } from './plainOption.js'
 import type { Refusal as PageRefusal } from './loweredRefusal.js'
@@ -21,6 +21,7 @@ import {
   scratch,
   facts,
   hasOwn,
+  includes,
   isArray,
   isInteger,
   every,
@@ -29,6 +30,7 @@ import {
   same,
   splicedOf,
 } from './platform.js'
+import { SAME_TEXT, wellFormed } from './portable.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
@@ -360,15 +362,6 @@ export const wholeRows = (value: unknown) => {
   return listRows(value)
 }
 
-/** A field of a `rec.make`: its name, whether an `Option` holds it, and whether a null leaves its key out. */
-export type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
-
-interface Field {
-  readonly tuple: FieldSpec
-  /** Only the original tuple can carry the declaration's hold. */
-  readonly original: object
-}
-
 type Operation = 'arr.append' | 'rec.make'
 
 const invalid = (at: Operation, detail?: string) =>
@@ -381,31 +374,25 @@ const invalid = (at: Operation, detail?: string) =>
     },
   }) as const
 
-/** Snapshot positions and data properties once. Errors carry no input for a formatter to read again. */
+/** The name of a field given no value, which a list says as `[name]`. */
+const nameGivenNone = (entry: unknown): unknown =>
+  isArray(entry) && dataOf(entry, 'length') === 1 ? dataOf(entry, 0) : undefined
+
+/** The names a `rec.make` or an `arr.append` of a record lists, read as every text of a term is: two that read alike are refused, as a record holding both is. The first `count` name the values. After them stand the fields its Schema declares that were given none, each its name in a list of its own: null to every reader, and left out where a write stores the record (`leavesOut`). Snapshot positions once. Errors carry no input for a formatter to read again. */
 export const readFields = (input: unknown, op: Operation, count: number) => {
   try {
     const rows = wholeRows(input)
     if (typeof rows === 'string') return invalid(op, rows)
-    if (rows === undefined || dataOf(rows, 'length') !== count) return invalid(op)
-    const fields = scratch<Field>()
-    for (let i = 0; i < count; i++) {
-      const original = dataOf(rows, i)
-      if (typeof original !== 'object' || original === null) return invalid(op)
-      const field = wholeRows(original)
-      if (typeof field === 'string') return invalid(op, field)
-      if (field === undefined) return invalid(op)
-      const size = dataOf(field, 'length')
-      const name = dataOf(field, 0)
-      const option = dataOf(field, 1)
-      if (typeof name !== 'string' || typeof option !== 'boolean') return invalid(op)
-      if (size === 2) {
-        add(fields, { original, tuple: [name, option] })
-      } else {
-        if (size !== 3 || op !== 'rec.make') return invalid(op)
-        const omit = dataOf(field, 2)
-        if (typeof omit !== 'boolean') return invalid(op)
-        add(fields, { original, tuple: [name, option, omit] })
-      }
+    const listed = rows === undefined ? undefined : dataOf(rows, 'length')
+    if (rows === undefined || typeof listed !== 'number' || listed < count) return invalid(op)
+    const fields = scratch<string>()
+    for (let i = 0; i < listed; i++) {
+      const entry = dataOf(rows, i)
+      const name = i < count ? entry : nameGivenNone(entry)
+      if (typeof name !== 'string') return invalid(op)
+      const read = wellFormed(name)
+      if (includes(fields, read)) return invalid(op, SAME_TEXT)
+      add(fields, read)
     }
     return { ok: true, fields } as const
   } catch {

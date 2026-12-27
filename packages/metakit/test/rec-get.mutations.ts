@@ -10,8 +10,9 @@ export default [
     edits: [
       {
         file: '../src/ops/recGet.ts',
-        find: `if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', record)`,
-        replace: `if (record === null) return Node.illTyped('rec.get', 'a record', record)`,
+        find: "if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', openedWhole(record))",
+        replace:
+          "if (record === null) return Node.illTyped('rec.get', 'a record', openedWhole(record))",
       },
     ],
     tests,

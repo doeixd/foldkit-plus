@@ -8,9 +8,8 @@ import { receiverOf } from '../src/receiver.js'
 import { reading } from '../src/copyWalk.js'
 import { copyRead } from '../src/readOnce.js'
 import { applyHoldPlan, describeHoldPlan, HoldPlan } from '../src/writeHolds.js'
-import { hydrateHoldPlan } from '../src/writeHoldsCodec.js'
 import { NothingStood } from '../src/placeBefore.js'
-import { printableHoldPlan } from '../src/passes/held.js'
+import { printableHoldPlan } from '../src/passes/heldPrinted.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 import { KEYED_ANNOTATION_KEY, SET_ANNOTATION_KEY, setInfoOf } from '../src/pathSchemaLists.js'
 
@@ -218,8 +217,8 @@ it('reconstructs mutual recursion through lists', () => {
   })
   expect(S.is(Folder)(held)).toBe(true)
 })
-it('keeps references private and out of writer descriptors', () => {
-  const recursive = HoldPlan.Recur({ target: Tree.ast })
+it('a receiver’s reference means nothing outside it, and a write’s goes back to its own plan', () => {
+  const recursive = HoldPlan.Recur({ of: Tree.ast })
   expect(Node.isRefusal(applyHoldPlan({}, recursive, NothingStood))).toBe(true)
   expect(() =>
     printableHoldPlan(
@@ -230,10 +229,8 @@ it('keeps references private and out of writer descriptors', () => {
       [],
     ),
   ).toThrow('recursive receiver')
-  expect(() => describeHoldPlan(recursive)).toThrow('local to its receiver')
-  expect(Option.isNone(hydrateHoldPlan({ _tag: 'Recur', target: 0 }, new Map()))).toBe(true)
   const ordinary = Option.getOrThrow(writePlanOf(Tree.ast, []))
-  expect(JSON.stringify(describeHoldPlan(ordinary.plan))).not.toContain('Recur')
+  expect(JSON.stringify(describeHoldPlan(ordinary.plan))).toContain('{"_tag":"Recur"}')
   expect(ordinary.writeHolds.hold({ value: 1, extra: 2 }, NothingStood)).toEqual({
     value: Option.some(1),
   })

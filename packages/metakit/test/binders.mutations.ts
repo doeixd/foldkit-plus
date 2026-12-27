@@ -18,9 +18,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  return Option.flatMap(Node.held(partial, path.bound), element =>\n    lookupPartial(element, path.segments, path.ast, raw, reads, path.forms.positions, true),\n  )',
-        replace:
-          '  return lookupPartial(partial, path.segments, path.ast, raw, reads, path.forms.positions)',
+        find: '  return Option.flatMap(Node.held(partial, path.bound), element =>\n    lookupPartial(element, path.segments, path.ast, raw, reads, positions, true),\n  )',
+        replace: '  return lookupPartial(partial, path.segments, path.ast, raw, reads, positions)',
       },
     ],
     tests,

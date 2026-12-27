@@ -699,6 +699,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '59',
         hash: '024ff3766dc5f2254793d92318b2a0388e87a4c86d4e98007a87ff72540307ab',
       },
+      {
+        version: '60',
+        hash: 'f3fd195f07dceebd8e6152f58a73fd8f044a21aa52c518f02b1b2354949b579a',
+      },
     ],
   },
   {
@@ -2163,6 +2167,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@34 1',
         hash: 'e1db34eb667d0640cb433baa285c62f2d5c2788f28cec79ba60b8e16990a3678',
       },
+      {
+        version: '+prove@35 1',
+        hash: 'bf4a46762322d1b9c1ec74b00a8cc0704504e4d13c2444a3b88fe690d410e6a3',
+      },
     ],
   },
   {
@@ -2289,6 +2297,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ba8573bd4907b52885a2f3bb897dacf4a002c6aa9725611381e55a6ddc5692d5',
         unchanged: 'the step it runs gained an exported function and answers as before',
       },
+      {
+        version: '+pairs@7',
+        hash: '6f20260ff5d2554021ff767caca47175fab9fd1fb6dbcc074a2b4f0e154425c4',
+        unchanged:
+          'Each answer already includes evaluation 60 and the version of the prover. The pair walk and its questions did not change.',
+      },
     ],
   },
   {
@@ -2382,6 +2396,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '07132f6ca6ceb009665620128cc376b6604c9e7874521c847358630babff8156',
         unchanged:
           'The key holds the version of evaluation, which moves to 57 in the same commit, so no module written before it is served.',
+      },
+      {
+        version: '+loadable@7',
+        hash: 'd4817175c64ca78d4af2729d7726ada67e9956aaf154e8a3f97f3e93a8290a0e',
+        unchanged:
+          'The key holds the version of evaluation, which moves to 60 in the same commit, so no module written before it is served.',
       },
     ],
   },
@@ -3048,6 +3068,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fe9ce008ec767a5fe8af8c6db1a3a19113670d4593e89c5b7e44ba24c82f407b',
         unchanged:
           'a key that holds still has the text it had: its copy has the same parts, asked the same question. Only a key that answers otherwise when read again, which now has the text it was admitted as, and one that holds itself, which was followed for ever or refused by its Schema, are told apart',
+      },
+      {
+        version: '2,12,2,9,2 metakit/lowered@31 metakit/lowered-structured@5 10',
+        hash: '259dce3902ae1771e1d332f5986598424069fe875a235ae35a9f44ccc805b286',
       },
     ],
   },
@@ -4096,6 +4120,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 26',
         hash: '44289bf8cb6ba8a6a49af3e12ac5b6be6cf9c6705fc3b718fedfedd846dc7a96',
       },
+      {
+        version: '2,2 2 27',
+        hash: '1b59080aca767a25ca0911184c2238ece3b5e8d594856916c7cd1301d706e626',
+      },
     ],
   },
   {
@@ -4639,6 +4667,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '5,5,4 1 3,1 5',
         hash: '383cb7099f9c3541e48ecb07d95acbbd7bfd995d6678ccf3712afdf1f01568ec',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: '3c91e9eaef0e5c8b3083441225eb5cd0092ade11186545ec7c6c402dbff8a054',
       },
     ],
   },
@@ -5454,12 +5486,17 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3192ec6820c289237b3402e0887708ec079388f870ec54d505533ceda0dd5a8b',
         unchanged: 'No verdict moved: the pass reads no claimed value.',
       },
+      {
+        version: '3',
+        hash: 'cb0768b5395fded79d7946164d60628a11a06938360e00f4900209d0d3ec98a6',
+      },
     ],
   },
   {
     id: 'reference-run',
     keys: 'the identity of a history run on the reference, and the pass a calibrated mutant run falls back to',
     files: [
+      'historyRawArm.ts',
       'historyRunner.ts',
       'mutantCalibrate.ts',
       'historyWire.ts',
@@ -5563,12 +5600,25 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only what an explanation or a printer shows of a value holding a secret changed, and nothing this key stamps reads it',
       },
+      {
+        version: '1 1',
+        hash: '8d4bc198d1578f9cd2fa8ea2af2c3c3f18f17000c99fdca6e91ffe176293f3f9',
+        unchanged:
+          'The version of the reference names evaluation 60. A raw command is now checked by the Schema of the arm it reaches, which refuses a record and changes no answer.',
+      },
     ],
   },
   {
     id: 'codec-artifact',
     keys: 'a stored expression artifact: its wire format',
-    files: ['artifactSchema.ts', 'artifactEncode.ts', 'heldRead.ts', 'nodeTree.ts', 'wireRead.ts'],
+    files: [
+      'artifactSchema.ts',
+      'artifactEncode.ts',
+      'artifactGuide.ts',
+      'heldRead.ts',
+      'nodeTree.ts',
+      'wireRead.ts',
+    ],
     sites: ['artifactSchema.ts#CODEC_VERSION'],
     history: [
       { version: '2', hash: '18ebaf92c7d54b641da9312d6ec966556ccee906711c086206850a62598dd843' },
@@ -5647,12 +5697,19 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'An implementation says what its operation gives over no row, which only a fold asks when it is run. No artifact is written or read otherwise.',
       },
+      {
+        version: '6',
+        hash: '5dabf50d254b80b85078206c657a694c3884b95b5eb5020ccf4e88135247d209',
+      },
     ],
   },
   {
     id: 'codec-history',
     keys: 'a stored history: its wire format and content-hash domain',
     files: [
+      'historyMember.ts',
+      'historyRawArm.ts',
+      'historySpelling.ts',
       'historyTypes.ts',
       'historyCodec.ts',
       'historyEntryDecode.ts',
@@ -5869,12 +5926,18 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no text a writer of either format made is read or written otherwise: one that no writer of format 1 made is refused under that name',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '1d9c89c61e015c8b74aed0a348b413622d935a35afd9c07337a53a7bfeb68cf4',
+      },
     ],
   },
   {
     id: 'codec-journal',
     keys: 'a stored journal: its wire format',
     files: [
+      'historyMember.ts',
+      'historySpelling.ts',
       'journalCodec.ts',
       'journalData.ts',
       'journalPending.ts',
@@ -5993,6 +6056,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no text a writer of either format made is read or written otherwise: one that no writer of format 2 made is refused under that name',
       },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: 'fa68b776dea01100f06a924cef229b1f1cd16be45e3750dadd40d13a5e01db15',
+      },
     ],
   },
   {
@@ -6036,6 +6103,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '10edd980926dfe07b99d777bae220627232dfefe8c437afef147418a0da79415',
         unchanged:
           'the key now holds the wire of a value and the names of the stages of a step. Neither changed since its last record.',
+      },
+      {
+        version: '1',
+        hash: 'e536bf44cce29c2b4770a76a178a13fd5ca88ab62039114223b778e81daf9fc2',
+        unchanged:
+          'The items of a list are walked by a function that moved to listItems.ts. A batch is written as it was.',
       },
     ],
   },
@@ -6127,6 +6200,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the limits the profile names. They did not change since its last record.',
       },
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: 'ed846560448123e46563fe268dc207b1a3b018ac3592be3a3262f6456bdd99e4',
+        unchanged:
+          'The profile admits value.as, which no term held before. Every definition it admitted it admits.',
+      },
     ],
   },
   {
@@ -6188,6 +6267,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd0167bc6a8303ab1c2572412a6b4b619851b02436752271996e18e8ca8a7fb23',
         unchanged:
           'the key now holds what its entries are made with: the interface a path reads, what a call means, a literal and the forms of a read. None of them changed since its last record.',
+      },
+      {
+        version: '4',
+        hash: 'a6f04ebb1e6bed1acad6d8356a007883beaf9d676d7300085fd51b0009b909b9',
+        unchanged:
+          'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. A field of a record is listed by its name alone, so a term that listed more of it has a new text and a new hash.',
       },
     ],
   },
@@ -6280,6 +6365,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds what says the way of a write, and how a hold and a recorded check are described. Since its last record none of these changed but in a function no hash asks. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of a819e33ea and by this one are the same.',
       },
+      {
+        version: '7 2',
+        hash: 'a2944b0721f32099f8b5967db29c4c8b7e23b182db2c61772da79d572ab35245',
+        unchanged:
+          'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. What a state admits is worked out in valueAdmits.ts, and a record names its fields and no hold of them.',
+      },
     ],
   },
   {
@@ -6307,6 +6398,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Nothing else in them that it writes changed since its last record.',
       },
+      {
+        version: '1',
+        hash: '02cbfbc00e5a39035f9350a406fd0cf4cd7c46d2eb7779bb8bc0427cf8f5bddd',
+        unchanged: 'An unused import went. No hash is made of it.',
+      },
     ],
   },
   {
@@ -6318,6 +6414,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       'toolingAnalysis.ts',
       'collectionOrigin.ts',
       'domain/annotation.ts',
+      'historyOrder.ts',
       'machineTypes.ts',
       'redactedJson.ts',
       'redactedMarker.ts',
@@ -6356,6 +6453,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the visibility of an arm, and how a start is written. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
       },
+      {
+        version: '2 2 4 2 2 2',
+        hash: '66e6c2ec9529563cb932d6d21795e350bf3b21b91dedf01872b210b44fe65d77',
+        unchanged:
+          'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. Which declaration is a class is asked of classFields.ts. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
+      },
     ],
   },
   {
@@ -6389,6 +6492,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd499a1e0408187a9f9247043f1550da3321111c6219bbd9c542fd81719062c0b',
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
+      {
+        version: '1',
+        hash: '97820eb507fe6f6512c66c95aedfda1c95da5f1089fdddecfc78a7b945c2fdf4',
+        unchanged: 'An unused import went. No hash is made of it.',
       },
     ],
   },
@@ -6429,6 +6537,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
       },
+      {
+        version: '1',
+        hash: '98f1a4b8e4af459e56088dfa81586d66a3def107597f144a72f344f89e12b919',
+        unchanged: 'An unused import went. No hash is made of it.',
+      },
     ],
   },
   {
@@ -6459,6 +6572,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record two hashes that two things shared were corrected. A migration of a Schema with a domain on its `Schema.suspend` had the hash of the one without, and has its own (#949, which left schema@2 where it was). One of a Schema that wears a collection`s annotation on another parser had the collection`s, and is refused (67c80bd92). Some 300 definitions hashed by the source of 9b0418f96 and by this one show no other change but the version of the codec, which the interface of a rule writes beside it.',
       },
+      {
+        version: '1 1 1 1 1',
+        hash: 'e85ce55deb003868fce2fcfe288653ba50055419f78e0fb2091a10826a5e1b50',
+        unchanged:
+          'An unused import went. No hash is made of it. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
+      },
     ],
   },
   {
@@ -6485,6 +6604,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ce96ef63fec8f13e0fa33a0cafd9b36050170cbef2ed76a1432ee95971ad7fa3',
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). Some 300 definitions of every kind hashed by the source of 705fa5f02 and by this one are the same.',
+      },
+      {
+        version: '1',
+        hash: '98f6482f17cb08f36b7c7ba961556f51e89edb24e536de0f52248d6e51df0f5e',
+        unchanged:
+          'An unused import went. No hash is made of it. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
       },
     ],
   },
@@ -6528,6 +6653,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'types alone change: what is placed under a path is compared with what the path reads, and the code that runs is the same',
       },
+      {
+        version: '2',
+        hash: '267d009d488a329b367b31ff7b06b7de1634eeb3361fcee64171daba16ffc820',
+        unchanged:
+          'A reduce fold MetaKit did not make has no hash now, where it had one of what it said of itself. A pipeline whose next stage would store what a term made is refused as it is built. Every other pipeline hashes as it did.',
+      },
     ],
   },
   {
@@ -6549,6 +6680,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '639e7f65bafbe05eb10a5c8beb3903e063194df6c72bdb5890a55fc080ab03c2',
         unchanged:
           'the key now holds the modules that write the interface of a Schema, which stands in the text by itself and not under a digest. It also holds the claims of an operation. Since its last record one hash that two things shared was corrected: a Schema that wears a collection`s annotation on another parser had the collection`s hash, and is refused (67c80bd92). No operation takes a Schema with a suspend, so #949 moved none. The languages of some 300 definitions hashed by the source of 9b0418f96 and by this one show no change but the version of the codec, which the interface of a rule writes beside it.',
+      },
+      {
+        version: '1',
+        hash: '69f43c568ad43ec592478ac7be30498aeceb0e58584406463e24517eea09b2c4',
+        unchanged: 'An unused import went. No hash is made of it.',
       },
     ],
   },
@@ -6583,6 +6719,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the key now holds the modules that say whether a collection is one, which domain a Schema names and whether two are the same. Since its last record only the last of them changed, in the built-ins it calls.',
       },
+      {
+        version: '2',
+        hash: 'a3ba9e0fc1e71d1f27ccd66cb14118de81616069a8c4bff4564eab412d725231',
+        unchanged:
+          'An unused import went. The hash of a Schema with an Expr.refine rule moves by itself: the rule stands in the text as an artifact, which says its own version, now 6.',
+      },
     ],
   },
   {
@@ -6612,7 +6754,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'hash-output',
     keys: 'a kept output`s content hash',
-    files: ['evidenceStore.ts'],
+    files: ['evidenceStore.ts', 'historyOrder.ts'],
     sites: ['hash.ts#domain:output'],
     history: [
       { version: '1', hash: '901df9aeb67e1bfe0d65d3b091dedc332ec07baf7ea437e3f06a2ae1e9d8ae21' },
@@ -6622,12 +6764,22 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'resolveKept, recall and keep read and write one form of entry, copied once; the hash of an output is worked out as before',
       },
+      {
+        version: '1',
+        hash: 'a662a0019f16447de097fac34095d59af74af4e61468a3ea2d1a636ee132aa4c',
+        unchanged:
+          'A value that holds no set and no map has the digest it had. One that does is digested with its members in one order, so equal values have one digest; an output kept before with its members in another order no longer matches its own.',
+      },
     ],
   },
 ]
 
 /** Versions written in `src` that key nothing stored, each with why. */
 export const notKeys: Readonly<Record<string, string>> = {
+  'historyEscape.ts#metakit-history@':
+    'the older formats that could not say an envelope; the format written is in `historyTypes.ts`',
+  'historyEscape.ts#metakit-journal@':
+    'the older formats that could not say an envelope; the format written is in `journalCodec.ts`',
   'packageVersion.ts#PACKAGE_VERSION':
     'the package`s release version; readers append their own `+name@N` to it',
 }

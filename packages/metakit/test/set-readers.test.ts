@@ -200,7 +200,8 @@ describe('a step given a set answers on the page as it does in evaluation', () =
     expect(said).toContain('Int: refused State')
     expect(said).toContain('a list of Int: refused State')
     expect(said).toContain('a struct: one')
-    expect(said).toContain('a struct: two')
+    // A set in a field the struct does not declare is no part of what is compared.
+    expect(said).not.toContain('a struct: two')
     expect(said).toContain('Unknown: one')
     expect(said).toContain('Unknown: two')
     expect(said).not.toContain('Int: one')
@@ -342,7 +343,7 @@ describe('a reader handed no `sets`', () => {
   }
   it('refuses a set by name, at any depth, and never answers of one', () => {
     expect(thrown(() => Lowered.read(one()))).toMatchObject(refusal)
-    for (const value of [one(), [one()], { a: { b: one() } }, Option.some(one())]) {
+    for (const value of [one(), [one()], { a: { b: one() } }, { _tag: 'Some', value: one() }]) {
       for (const beside of [value, 1, null, {}, []]) {
         expect(thrown(() => Lowered.is(value, beside))).toMatchObject(refusal)
         expect(thrown(() => Lowered.is(beside, value))).toMatchObject(refusal)

@@ -16,7 +16,8 @@ import { isRefusal } from './nodeOps.js'
 import { setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { mapOf, representationOf } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 import { applyRecorded, foldEntries, notReplayed } from './historyApplied.js'
 import { copyArrayOnce, makeSnapshotExpr } from './historyBudget.js'
 import { childElementAst, childFieldAst, symbolKeysOf } from './historyEscape.js'
@@ -30,7 +31,6 @@ import {
 } from './historySnapshot.js'
 import {
   brandHistory,
-  isBrandedHistory,
   ReplayError,
   type AnyMachine,
   type AuthoredCommand,

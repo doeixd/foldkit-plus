@@ -58,6 +58,8 @@ export const absenceHold = (
     held: Plan.Absence({ write, forms, inner: Option.none() }),
     holdsOption: false,
     choosesForm: write !== 'refused',
+    // Only a scalar is stored here, and a definition loaded from records names no Schema.
+    place: Option.none(),
     hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value),
   }
 }

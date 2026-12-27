@@ -6,7 +6,7 @@
  * goes into a list here, and every reader's `switch` over it, which ends in
  * `stage satisfies never`, stops compiling until the reader handles it.
  */
-import { indexWhere } from './platform.js'
+import { indexWhere } from './listItems.js'
 
 /**
  * A step's stages, in order: the input's check, the supplied values' check,

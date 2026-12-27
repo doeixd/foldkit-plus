@@ -26,10 +26,17 @@
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
 import { type LogicalIngressOptions, logicalReader } from './logicalWalk.js'
+import { isTable } from './loweredTable.js'
 import { illTyped, isRefusal, Refusal } from './nodeOps.js'
 import { descriptorOf, hasOwn, isFiniteNumber, ownNames } from './platform.js'
 import { SAME_TEXT } from './termText.js'
-import { holdsLoneSurrogate, wellFormed, scalarKey, type KeyRefusals } from './portable.js'
+import {
+  holdsLoneSurrogate,
+  type KeyRefusals,
+  mayStandForAnother,
+  scalarKey,
+  wellFormed,
+} from './portable.js'
 
 // Re-export the single canonical well-formed text normalization (never duplicate).
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
@@ -50,6 +57,10 @@ const expected = {
   'distinct value': 'a scalar, or a record or tuple of scalars',
   'a value': 'a string, number, or boolean',
 }
+
+/** What a literal gives a term: itself, or of a keyed list, held as its place stores it, the rows as they are read. */
+export const literalGives = (held: unknown): unknown =>
+  isTable(held) ? toLogicalValue(held, 'lit', { allowNonFinite: true }) : held
 
 /** A scalar is its own map key once normalized. Each operation decides what a null key means. */
 export const valueKey = (
@@ -94,7 +105,7 @@ export const readOwnEnumerableField = (
   try {
     const targetKey = wellFormed(fieldName)
     // Fast path: when the normalized key contains no U+FFFD, no lone-surrogate key can normalize to it.
-    if (!targetKey.includes('\uFFFD')) {
+    if (!mayStandForAnother(targetKey)) {
       const desc = descriptorOf(record, targetKey)
       if (desc === undefined || !desc.enumerable) return { ok: true, value: null }
       if (!hasOwn(desc, 'value')) {

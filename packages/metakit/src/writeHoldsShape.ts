@@ -114,7 +114,16 @@ export const insideOf = (plan: HoldPlan): Option.Option<HoldPlan> =>
  * declarations apply, only a key neither knows can be dropped. Conversions
  * at shared fields must themselves agree, including the rule for omission.
  */
-const heldInside = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => {
+const heldInside = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> =>
+  heldSettled(byShapeOf(one), byShapeOf(other))
+
+/** `plan`, or for a union that asks the read, what the shape of a value alone settles: two declarations have no one read to ask. */
+const byShapeOf = (plan: HoldPlan): HoldPlan =>
+  HoldPlan.$is('Union')(plan) && plan.choice !== undefined && Option.isSome(plan.choice.byShape)
+    ? plan.choice.byShape.value
+    : plan
+
+const heldSettled = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> => {
   const common = agreedHoldPlan([Option.some(one), Option.some(other)])
   if (Option.isSome(common)) return common
   if (
@@ -191,7 +200,8 @@ const heldToBoth = (one: HoldPlan, other: HoldPlan, at: Intersection): Option.Op
   }
   if (at === 'field' && Option.isSome(first) !== Option.isSome(second) && !forms.null)
     return Option.none()
-  const write = writtenForm(forms)
+  const write =
+    forms.none && (a.write === 'unsaid' || b.write === 'unsaid') ? 'unsaid' : writtenForm(forms)
   if (write !== undefined) return Option.some(withAbsence(write, forms, inner))
   // Two explicit fields can agree on a present value without admitting any
   // common absence. This also holds when only a third field rules absence out.
@@ -386,4 +396,19 @@ export const mergedFieldsOf = (
     return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
   }
   return Option.none()
+}
+
+/** One plan of the parts a value may be, each of another shape. */
+export const together = (parts: ReadonlyArray<HoldPlan>): Option.Option<HoldPlan> =>
+  parts.length === 0
+    ? Option.none()
+    : Option.some(parts.length === 1 ? parts[0]! : HoldPlan.Union({ members: parts }))
+
+/** `plan` with each choice among variants that all store a null alike made the one step they agree on. */
+export const alikeAsOne = (plan: HoldPlan): HoldPlan => {
+  if (!HoldPlan.$is('ByVariant')(plan)) return plan
+  const members = plan.members.map(([tag, inner]) => [tag, alikeAsOne(inner)] as const)
+  return Option.getOrElse(agreedHoldPlan(members.map(([, inner]) => Option.some(inner))), () =>
+    HoldPlan.ByVariant({ ...plan, members }),
+  )
 }

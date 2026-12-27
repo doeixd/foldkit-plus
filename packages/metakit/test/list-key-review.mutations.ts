@@ -11,11 +11,11 @@ export default [
     edits: [
       {
         file: '../src/ops/arrOps.ts',
-        find: '? readable((item as Record<string, unknown>)[field])',
-        replace: '? (item as Record<string, unknown>)[field]',
+        find: 'const key = readHeld(access(item) ?? null)',
+        replace: 'const key = access(item) ?? null',
       },
     ],
-    tests,
+    tests: own,
   },
   {
     name: 'move moves only the first match',
@@ -55,9 +55,8 @@ export default [
     edits: [
       {
         file: '../src/literalValue.ts',
-        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
-        replace:
-          "['string', 'number', 'boolean', 'undefined'].includes(typeof value)) return value",
+        find: "['number', 'boolean'].includes(typeof value)) return value",
+        replace: "['number', 'boolean', 'undefined'].includes(typeof value)) return value",
       },
     ],
     tests: own,

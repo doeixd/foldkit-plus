@@ -12,6 +12,7 @@
  *   never fabricating `null` for `state.<field>`, while `{ state: null }` and bound `null`
  *   elements continue to resolve to `null`.
  */
+import { describedPath } from '../src/build.js'
 import {
   Arr,
   Bool,
@@ -32,6 +33,7 @@ import * as Migration from '@doeixd/metakit/migration'
 import * as Operation from '@doeixd/metakit/operation'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 
 const refusalOf = (
   verdict: Verdict.Verdict<{
@@ -180,7 +182,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
     expect(want).toMatchObject({
       reason: 'unsupported',
       at: 'path',
-      detail: 'an Effect Option where its Schema declares none',
+      detail: UNDECLARED_OPTION,
     })
 
     const verdict = Transition.can(AmongUndec, { state: st })
@@ -287,7 +289,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
           'x',
         ])
         const typed = Expr.fromNode<{ readonly state: typeof Nested.Type }, unknown>(
-          Node.Path({
+          describedPath({
             ...p.node,
             forms: { positions: ['storage', 'storage', 'value', 'storage'], terminal: 'declared' },
           }),
@@ -302,7 +304,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
     expect(refusalOf(vUndec)).toMatchObject({
       reason: 'unsupported',
       at: 'path',
-      detail: 'an Effect Option where its Schema declares none',
+      detail: UNDECLARED_OPTION,
     })
   })
 

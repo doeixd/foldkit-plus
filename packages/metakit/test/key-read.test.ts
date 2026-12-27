@@ -4,6 +4,7 @@
  * says two steps are apart only where the run agrees, and a keyed list answers
  * as the same rows in a plain list do.
  */
+import { describedPath } from '../src/build.js'
 import { Arr, Bool, Eq, Expr, Node, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -43,7 +44,7 @@ const forms: Readonly<Record<string, (id: any) => Expr.Expr<any, any>>> = {
         `${end}, ${terminal}`,
         ({ node }: { readonly node: Node.PathNode }) =>
           Expr.fromNode(
-            Node.Path({
+            describedPath({
               ...node,
               ast: Option.none(),
               forms: { positions: [...node.forms.positions.slice(0, -1), end], terminal },
@@ -268,6 +269,27 @@ const keyedApart = (key: Schema.Top, one: unknown, two: unknown): string => {
 }
 const logical = (key: unknown): unknown => (Option.isOption(key) ? Option.getOrNull(key) : key)
 
+/**
+ * The input's key and each row's are read as the values they hold, an Option's opened, and compared as
+ * the test compares them. A row is named only where one row has that value: a test asks nothing of another.
+ */
+it.each([
+  ['a row with no key beside it', Schema.Option(Schema.Int), Option.none(), Option.some(2), true],
+  ['two rows of one key', Schema.Option(Schema.Int), Option.some(1), Option.some(1), false],
+  [
+    'an Option of 1 beside a plain 1',
+    Schema.Union([Schema.Option(Schema.Int), Schema.Int]),
+    Option.some(1),
+    1,
+    false,
+  ],
+])(
+  'a key read out of an Option names its row where one row has it: %s',
+  (_, key, one, two, named) => {
+    expect(explained(key, one, two)).toBe(named)
+  },
+)
+
 it('what a pin of each kind of key is good for', () => {
   const answers = Object.entries(kinds).map(([name, [key, one, two]]) => {
     const row = explained(key, one, two) ? 'the row is named' : 'the list is named'
@@ -281,7 +303,7 @@ it('what a pin of each kind of key is good for', () => {
       "a literal: the row is named; apart",
       "a number or null: the row is named; apart",
       "a number or text: the row is named; apart",
-      "an Option: the list is named; apart",
+      "an Option: the row is named; apart",
       "a Redacted: the row is named; no keyed list takes it",
       "a Date: the row is named; no keyed list takes it",
       "a BigDecimal: the row is named; no keyed list takes it",

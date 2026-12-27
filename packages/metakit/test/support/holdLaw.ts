@@ -12,7 +12,7 @@
  */
 import { Match, Option, Result, Schema } from 'effect'
 import { expect } from 'vitest'
-import { Expr, Node, Path, Rec, Verdict } from '@doeixd/metakit'
+import { Expr, Node, Path, Rec, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
 import { residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
@@ -398,6 +398,16 @@ const readsField = (node: Node.Node, name: string): boolean =>
       [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].some(each => readsField(each, name)),
   })
 
+const opened = (value: unknown) => (Option.isOption(value) ? value : Option.some(value))
+
+/** What stands at `segments` of `env`, each Option on the way and at the end opened. */
+const heldThrough = (segments: ReadonlyArray<string>, env: unknown): Option.Option<unknown> =>
+  segments.reduce<Option.Option<unknown>>(
+    (at, segment) =>
+      Option.flatMap(at, value => Option.flatMap(Path.readStored([segment], value), opened)),
+    Option.some(env),
+  )
+
 /**
  * A kept pipeline of `expr`, where it extracts one: evaluated afresh, started
  * on every row, and started on all but the last row then stepped by adding it.
@@ -408,7 +418,7 @@ const keptOutcomes = <Env>(
 ): readonly [Outcome, Outcome, Outcome] => {
   try {
     const { sourcePath, pipeline } = Kept.fromExpr(expr)
-    const list = Option.getOrUndefined(Path.readAt(sourcePath, env, true))
+    const list = Option.getOrUndefined(heldThrough(sourcePath, env))
     // A list held in part is not its rows: no caller hands a pipeline its known rows as the list.
     const rows = Array.isArray(list)
       ? list
@@ -455,8 +465,24 @@ const declaredResult = <Env>(expr: Expr.Expr<Env, unknown>, want: Outcome): Outc
   return caught(() =>
     Option.match(Rec.schemaOf(expr), {
       onNone: () => declined('no declared Schema'),
-      onSome: schema =>
-        Schema.is(schema)(want.value) ? want : refused('not admitted by the declared Schema'),
+      // A term gives a value as it is read: a place of the Schema takes it as a write stores it.
+      onSome: schema => {
+        const At = Schema.Struct({ given: Schema.NullOr(schema) })
+        const put = Transition.make({
+          state: At,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(state.given, Expr.fromNode(Node.Lit({ value: want.value }))),
+          ],
+        })
+        return Result.match(Transition.step(put, { given: null }, {}), {
+          onFailure: () => refused('refused by the declared Schema'),
+          onSuccess: ({ state }) =>
+            Schema.is(At)(state)
+              ? value(Expr.evaluate(Path.from(At).given, state))
+              : refused('not admitted by the declared Schema'),
+        })
+      },
     }),
   )
 }

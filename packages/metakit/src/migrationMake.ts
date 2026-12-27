@@ -38,6 +38,7 @@ import { assertNoRedactedLeak, assertNoRedactedRead, collectRedactedPaths } from
 import type { NoSupplied } from './transitionShape.js'
 import { checkerOf } from './wholeCheck.js'
 import { writePlanOf } from './writeHoldsOf.js'
+import { refuseCallsApart, refuseComposedApart, refuseStoredApart } from './ops/passedOn.js'
 
 /** The Schema of each supplied value, by name: `{ now: Schema.Int, currency: Schema.String }`. */
 export type MigrationSuppliedShape = Readonly<Record<string, Schema.Top>>
@@ -144,7 +145,10 @@ const buildMigration = <From, To, Supplied>(parts: {
       ensures: Option.map(parts.ensures, n =>
         wrap<MigrationPostEnv<From, To, Supplied>, boolean | null>(n),
       ),
-      keeps: { ...parts.keeps, carried: carriedPlaces(parts.transform, parts.toSchema.ast) },
+      keeps: {
+        ...parts.keeps,
+        carried: carriedPlaces(parts.transform, SchemaAST.toType(parts.toSchema.ast)),
+      },
     }),
   )
 }
@@ -187,41 +191,45 @@ export const make = <
         )
       : Option.none()
 
-  const suppliedAst = Option.match(suppliedRebuilt, {
-    onNone: () => Schema.Struct({}).ast,
-    onSome: s => s.ast,
-  })
+  // Terms and plans speak of a place by the Schema as it is declared, as a step's do; only a check runs the rebuilt one.
+  const [fromAst, toAst] = [SchemaAST.toType(config.from.ast), SchemaAST.toType(config.to.ast)]
+  const suppliedAst = SchemaAST.toType(Schema.Struct(config.supplied ?? {}).ast)
   type Env = MigrationEnv<F['Type'], Path.EnvOf<Sup>>
   type PostEnv = MigrationPostEnv<F['Type'], T['Type'], Path.EnvOf<Sup>>
 
   const paths: MigrationPaths<F['Type'], Path.EnvOf<Sup>> = {
-    from: Path.accessor<Env, F['Type']>(['from'], Option.some(fromRebuilt.ast)),
+    from: Path.accessor<Env, F['Type']>(['from'], Option.some(fromAst)),
     supplied: Path.accessor<Env, Path.EnvOf<Sup>>(['supplied'], Option.some(suppliedAst)),
   }
   const isTotal = config.when === undefined
   const whenNode = isTotal ? Node.Lit({ value: true }) : toNode(config.when!(paths))
-  const transformNode = toNode(config.transform(paths))
+  const transform = config.transform(paths)
+  const transformNode = toNode(transform)
+  // Asked of a transform as it is written: composed, each has passed the read between them already.
+  refuseStoredApart(toAst, transformNode, transform, 'Migration.make')
   const ensuresNode =
     config.ensures === undefined
       ? Option.none<Node.Node>()
       : Option.some(
           toNode(
             config.ensures({
-              from: Path.accessor<PostEnv, F['Type']>(['from'], Option.some(fromRebuilt.ast)),
+              from: Path.accessor<PostEnv, F['Type']>(['from'], Option.some(fromAst)),
               supplied: Path.accessor<PostEnv, Path.EnvOf<Sup>>(
                 ['supplied'],
                 Option.some(suppliedAst),
               ),
-              to: Path.accessor<PostEnv, T['Type']>(['to'], Option.some(toRebuilt.ast)),
+              to: Path.accessor<PostEnv, T['Type']>(['to'], Option.some(toAst)),
             }),
           ),
         )
+  for (const node of [whenNode, transformNode, ...Option.toArray(ensuresNode)])
+    refuseCallsApart(node)
 
   const keeps = {
     from: checkerOf(fromRebuilt),
     supplied: Option.map(suppliedRebuilt, checkerOf),
     to: checkerOf(toRebuilt),
-    toHoldPlan: Option.map(writePlanOf(toRebuilt.ast, []), compiled => compiled.writeHolds),
+    toHoldPlan: Option.map(writePlanOf(toAst, []), compiled => compiled.writeHolds),
   }
 
   return buildMigration<F['Type'], T['Type'], Path.EnvOf<Sup>>({
@@ -330,7 +338,7 @@ export const compose = <V1, V2, V3, S1, S2>(
     'Migration.compose',
   )
 
-  const m2When = substituteRoot(m2.when.node, 'from', m1.transform.node, unread)
+  const m2When = substituteRoot(m2.when.node, 'from', m1.transform.node, unread, m1.toSchema.ast)
   const isTotal = m1.isTotal && m2.isTotal
   const whenNode = isTotal
     ? Node.Lit({ value: true })
@@ -342,10 +350,26 @@ export const compose = <V1, V2, V3, S1, S2>(
             wrap<unknown, boolean | null>(m1.when.node),
             wrap<unknown, boolean | null>(m2When),
           ).node
-  const transformNode = substituteRoot(m2.transform.node, 'from', m1.transform.node, unread)
+  refuseComposedApart(
+    m2.toSchema.ast,
+    m2.transform.node,
+    read => substituteRoot(read, 'from', m1.transform.node, unread, m1.toSchema.ast),
+    'Migration.compose',
+  )
+  const transformNode = substituteRoot(
+    m2.transform.node,
+    'from',
+    m1.transform.node,
+    unread,
+    m1.toSchema.ast,
+  )
 
-  const e1 = Option.map(m1.ensures, e => substituteRoot(e.node, 'to', m1.transform.node, unread))
-  const e2 = Option.map(m2.ensures, e => substituteRoot(e.node, 'from', m1.transform.node, unread))
+  const e1 = Option.map(m1.ensures, e =>
+    substituteRoot(e.node, 'to', m1.transform.node, unread, m1.toSchema.ast),
+  )
+  const e2 = Option.map(m2.ensures, e =>
+    substituteRoot(e.node, 'from', m1.transform.node, unread, m1.toSchema.ast),
+  )
   const ensuresNode: Option.Option<Node.Node> =
     Option.isSome(e1) && Option.isSome(e2)
       ? Option.some(

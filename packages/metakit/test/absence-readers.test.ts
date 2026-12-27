@@ -250,7 +250,7 @@ describe('Sql presence and Option fields', () => {
 })
 
 // #892: an `Option` member of a union beside an optional key. A step stores a none there
-// (`absentWriteOf`), and every reader that builds a record writes what the step writes.
+// (`absentWriteOf`), whichever write gives it. A record a term makes holds the null.
 describe.each([
   ['optionalKey', Schema.optionalKey(Schema.Union([Schema.Option(Schema.Int), Schema.String]))],
   ['optional', Schema.optional(Schema.Union([Schema.Option(Schema.Int), Schema.String]))],
@@ -273,7 +273,7 @@ describe.each([
     expect(stepped()).toEqual({ id: 'a', f: Option.none() })
   })
 
-  it('is stored as the step stores it by Rec.make, Transition.replace and Machine.each', () => {
+  it('is stored as the step stores it by Transition.replace and Machine.each, and is null in Rec.make', () => {
     const Rows = Arr.keyed(Row, row => row.id)
     const Table = Schema.Struct({ rows: Rows })
     const each = Machine.each(
@@ -287,6 +287,6 @@ describe.each([
       make: Result.getOrThrow(Expr.evalResult(Rec.make(Row, { id: 'a', f: null }), before)),
       replace: Result.getOrThrow(Transition.step(replace, before, {})).state,
       each: eachRow,
-    }).toEqual({ make: stepped(), replace: stepped(), each: stepped() })
+    }).toEqual({ make: { id: 'a', f: null }, replace: stepped(), each: stepped() })
   })
 })

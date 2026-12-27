@@ -6,13 +6,14 @@
  * term hands it the evaluator of whichever reader runs the term.
  */
 import { Data, Option, Result } from 'effect'
-import { beforeOf, refusesNull } from './absenceWrite.js'
+import { beforeOf, refusesNull, refusesUnsaid } from './absenceWrite.js'
 import { Absent } from './absent.js'
 import { admittedBy } from './acceptedBy.js'
-import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
+import { illTyped, isRefusal, Refusal } from './nodeOps.js'
 import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
 import { format, readAt, setAt } from './pathStore.js'
+import { unsaidAt, unsaidSiteAt } from './placeBefore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
 import type * as Stated from './stepWhy.js'
 import { formatPlace, type Segment } from './storedPath.js'
@@ -413,7 +414,15 @@ const writeOne = <State>(
 const holdRefusal = (refusal: Refusal, state: unknown, target: ReadonlyArray<string>): Why =>
   refusesNull(refusal)
     ? Why.Invalid({ origin: Origin.Write({ target }), at: storedPlace(state, target) })
-    : Why.Evaluation({ refusal })
+    : Why.Evaluation({
+        refusal: refusesUnsaid(refusal)
+          ? new Refusal({
+              reason: refusal.reason,
+              at: unsaidSiteAt(target),
+              detail: unsaidAt(target, refusal.detail),
+            })
+          : refusal,
+      })
 
 /** A write check's problem with `target`, as the step's refusal. */
 const unwritable = (

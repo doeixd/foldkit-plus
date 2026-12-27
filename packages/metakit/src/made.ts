@@ -22,7 +22,6 @@ export type MadeKind =
   | 'binder'
   | 'op'
   | 'fold'
-  | 'field'
   | 'relation'
   | 'implementation'
   | 'binding'

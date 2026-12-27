@@ -1,10 +1,9 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
 import { fromWire } from './wireRead.js'
-import { resultOf } from './logicalSchema.js'
+import { fitsAfter, resultOf } from './logicalSchema.js'
+import { mayHold } from './mayHold.js'
 import { resolveLimits } from './artifactLimits.js'
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './absence.js'
-import { mayHold } from './mayHold.js'
 import {
   checkCalls,
   checkForms,
@@ -14,6 +13,7 @@ import {
   codecVersionError,
   narrowingProjector,
   pathCandidates,
+  presentWhere,
   UNDESCRIBED,
   type Start,
 } from './artifactClaims.js'
@@ -21,6 +21,7 @@ import {
   caseNarrowings,
   narrowedRaw,
   narrowedRead,
+  presentMember,
   readReach,
   type Narrowing,
 } from './caseNarrowing.js'
@@ -46,25 +47,19 @@ import {
   ArtifactClaimError,
   ArtifactDecodeError,
   ArtifactLimitError,
-  CODEC_VERSION,
   PortableArtifact,
   UnknownOperationError,
   type ArtifactEntry,
   type ArtifactError,
 } from './artifactSchema.js'
 import { relationPicker } from './artifactRelations.js'
-import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
+import { takeArtifact, checkCall, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
 import { inferNodeKind, kindCompatible, kindOfAst } from './artifactKinds.js'
 import { arrayElementAst, rawOfPlace, resolveRawSegments } from './schemaAt.js'
 import { elementAstOf, fitsResult, listAstOf } from './artifactResult.js'
-import { canonical, type Hashable } from './hash.js'
-import { optionInner } from './path.js'
-import { keyedListOf, oneOfAsts, type Place, resolvePlace, setListOf } from './pathSchema.js'
-import { unwrapSuspend } from './schemaAdmits.js'
-import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
-import { restoreFieldHold } from './writeHoldsCodec.js'
-import { fieldPlanOf } from './writeHoldsOf.js'
+import { oneOfAsts, type Place, resolvePlace } from './pathSchema.js'
+import { describedPath } from './pathReadOf.js'
 
 const schemaError = (path: string, detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path, detail })
@@ -219,177 +214,6 @@ const decodeAgainstRoot = <Env, A>(
         )
       })
 
-    const collectStructs = (
-      root: SchemaAST.AST,
-      out: Array<SchemaAST.Objects> = [],
-      seen: Set<SchemaAST.AST> = new Set(),
-    ): ReadonlyArray<SchemaAST.Objects> => {
-      const ast = unwrapSuspend(root)
-      if (seen.has(ast)) return out
-      seen.add(ast)
-      const opt = optionInner(ast)
-      if (Option.isSome(opt)) return collectStructs(opt.value, out, seen)
-      const keyed = keyedListOf(ast)
-      if (Option.isSome(keyed)) return collectStructs(keyed.value.list, out, seen)
-      const set = setListOf(ast)
-      if (Option.isSome(set)) return collectStructs(set.value.element, out, seen)
-      if (SchemaAST.isObjects(ast)) {
-        out.push(ast)
-        for (const prop of ast.propertySignatures) collectStructs(prop.type, out, seen)
-        for (const sig of ast.indexSignatures) collectStructs(sig.type, out, seen)
-      } else if (SchemaAST.isArrays(ast)) {
-        for (const el of ast.elements) collectStructs(el, out, seen)
-        for (const rest of ast.rest) collectStructs(rest, out, seen)
-      } else if (SchemaAST.isUnion(ast)) {
-        for (const member of ast.types) collectStructs(member, out, seen)
-      }
-      return out
-    }
-
-    let cachedResultStructs: ReadonlyArray<SchemaAST.Objects> | undefined
-    let cachedRootStructs: ReadonlyArray<SchemaAST.Objects> | undefined
-
-    const collectReceiverStructs = (): ReadonlyArray<SchemaAST.Objects> => {
-      const out: Array<SchemaAST.Objects> = []
-      const seen = new Set<SchemaAST.AST>()
-      collectStructs(rootAst, out, seen)
-      for (const rel of relations) {
-        collectStructs(rel.from.ast, out, seen)
-        if (rel.to !== undefined) collectStructs(rel.to.ast, out, seen)
-      }
-      for (const variants of reg.operations.values()) {
-        for (const op of variants) {
-          for (const arg of op.args ?? []) collectStructs(arg.ast, out, seen)
-          if (op.result !== undefined) {
-            collectStructs(op.result.ast, out, seen)
-          }
-        }
-      }
-      return out
-    }
-
-    const canonicalDescriptor = (value: unknown): string | undefined =>
-      Result.getOrUndefined(canonical(value as Hashable))
-
-    const matchFieldPlans = (
-      structs: ReadonlyArray<SchemaAST.Objects>,
-      entries: ReadonlyArray<unknown>,
-      valueArgs: ReadonlyArray<Node.Node>,
-    ): ReadonlyMap<string, HoldPlan> => {
-      const names = entries.flatMap(e =>
-        Array.isArray(e) && typeof e[0] === 'string' ? [e[0]] : [],
-      )
-      const nameSet = new Set(names)
-      const matching = structs.filter(member => {
-        const declared = new Map(
-          member.propertySignatures.flatMap(prop =>
-            typeof prop.name === 'string' ? [[prop.name, prop.type] as const] : [],
-          ),
-        )
-        if (!names.every(name => declared.has(name))) return false
-        for (const [name, type] of declared) {
-          if (absenceOf(type).forms.omitted) continue
-          if (!nameSet.has(name)) return false
-          if (SchemaAST.isLiteral(type)) {
-            const idx = names.indexOf(name)
-            const val = valueArgs[idx]
-            if (val === undefined || !Node.$is('Lit')(val) || val.value !== type.literal) {
-              return false
-            }
-          }
-        }
-        for (const entry of entries) {
-          if (!Array.isArray(entry) || typeof entry[0] !== 'string') return false
-          const type = declared.get(entry[0])
-          if (type === undefined) return false
-          if (
-            entry[1] !== absenceOf(type).isOption ||
-            Boolean(entry[2]) !== (mayHold(type).absentWrite === 'omit')
-          ) {
-            return false
-          }
-          if (entry.length !== 4) continue
-          const compiled = fieldPlanOf(type, [])
-          if (Option.isNone(compiled)) return false
-          const want = canonicalDescriptor(describeHoldPlan(compiled.value.plan))
-          const got = canonicalDescriptor(entry[3])
-          if (want === undefined || got !== want) return false
-        }
-        return true
-      })
-      const plans = new Map<string, HoldPlan>()
-      if (matching.length === 0) return plans
-      for (const name of names) {
-        const candidates = matching.map(member => {
-          const prop = member.propertySignatures.find(p => p.name === name)
-          return prop === undefined
-            ? Option.none<HoldPlan>()
-            : Option.map(fieldPlanOf(prop.type, []), c => c.plan)
-        })
-        const agreed = agreedHoldPlan(candidates)
-        if (Option.isSome(agreed)) plans.set(name, agreed.value)
-      }
-      return plans
-    }
-
-    const restoreRecMakeSpec = (
-      specArg: Node.Node,
-      valueArgs: ReadonlyArray<Node.Node>,
-    ): Effect.Effect<Node.Node, ArtifactDecodeError> => {
-      if (!Node.$is('Lit')(specArg) || !Array.isArray(specArg.value)) {
-        return Effect.succeed(specArg)
-      }
-      const hasDescriptors = specArg.value.some(entry => Array.isArray(entry) && entry.length >= 4)
-      let expectedPlans: ReadonlyMap<string, HoldPlan> | undefined
-      if (hasDescriptors) {
-        cachedResultStructs ??= collectStructs(options.result.ast)
-        expectedPlans = matchFieldPlans(cachedResultStructs, specArg.value, valueArgs)
-        if (expectedPlans.size === 0) {
-          cachedRootStructs ??= collectReceiverStructs()
-          expectedPlans = matchFieldPlans(cachedRootStructs, specArg.value, valueArgs)
-        }
-      }
-      let changed = false
-      const rebuilt: Array<unknown> = []
-      for (const entry of specArg.value) {
-        if (Array.isArray(entry) && entry.length >= 4) {
-          if (
-            entry.length !== 4 ||
-            typeof entry[0] !== 'string' ||
-            typeof entry[1] !== 'boolean' ||
-            typeof entry[2] !== 'boolean'
-          ) {
-            return Effect.fail(
-              schemaError('Call.args[0]', 'rec.make field spec tuple has an invalid shape'),
-            )
-          }
-          const expectedPlan = expectedPlans?.get(entry[0])
-          if (expectedPlan === undefined) {
-            return Effect.fail(
-              schemaError(
-                'Call.args[0]',
-                `rec.make field "${entry[0]}" carries a hold descriptor with no matching receiver Schema`,
-              ),
-            )
-          }
-          const hydrated = restoreFieldHold(entry[3], expectedPlan)
-          if (Option.isNone(hydrated)) {
-            return Effect.fail(
-              schemaError(
-                'Call.args[0]',
-                `rec.make field "${entry[0]}" carries an unknown or unresolvable hold descriptor`,
-              ),
-            )
-          }
-          rebuilt.push(attachFieldHold(entry[0], entry[1], entry[2], hydrated))
-          changed = true
-        } else {
-          rebuilt.push(entry)
-        }
-      }
-      return Effect.succeed(changed ? Node.Lit({ value: rebuilt }) : specArg)
-    }
-
     const rebuildEntry = (
       entry: ArtifactEntry,
       scope: Scope,
@@ -454,7 +278,7 @@ const decodeAgainstRoot = <Env, A>(
                 )
               }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
-              receiverReads.set(path, resultOf(plan, Option.flatMap(raw, given)))
+              receiverReads.set(path, fitsAfter(plan, Option.flatMap(raw, given)))
               return path
             }
             const matched = yield* choosePathClaim(
@@ -464,12 +288,12 @@ const decodeAgainstRoot = <Env, A>(
               candidates,
               at,
             ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, fallback)))
-            const path = Node.Path({
+            const path = describedPath({
               segments: [...segments],
               ast: resultOf(plan, matched.read),
               ...parts,
             })
-            receiverReads.set(path, resultOf(plan, Option.flatMap(matched.read, given)))
+            receiverReads.set(path, fitsAfter(plan, Option.flatMap(matched.read, given)))
             return path
           }),
         Call: ({ op, args, calls }) =>
@@ -485,24 +309,19 @@ const decodeAgainstRoot = <Env, A>(
                 ),
             })
             const rebuiltArgs = yield* Effect.forEach(args, arg => rebuild(arg, scope))
-            yield* checkArity(resolvedOp, rebuiltArgs)
-            if (
-              !Node.isForeign(resolvedOp) &&
-              resolvedOp.id === 'rec.make' &&
-              rebuiltArgs.length > 0
-            ) {
-              const restoredSpec = yield* restoreRecMakeSpec(rebuiltArgs[0]!, rebuiltArgs.slice(1))
-              if (restoredSpec !== rebuiltArgs[0]) {
-                return Node.Call({ op: resolvedOp, args: [restoredSpec, ...rebuiltArgs.slice(1)] })
-              }
-            }
+            yield* checkCall(resolvedOp, rebuiltArgs)
             return Node.Call({ op: resolvedOp, args: rebuiltArgs })
           }),
         If: ({ cond, then: t, otherwise }) =>
-          Effect.map(
-            Effect.all([rebuild(cond, scope), rebuild(t, scope), rebuild(otherwise, scope)]),
-            ([c, th, el]) => Node.If({ cond: c, then: th, otherwise: el }),
-          ),
+          Effect.gen(function* () {
+            const taken = yield* whereHeld(cond, true, scope)
+            const left = yield* whereHeld(cond, false, scope)
+            return Node.If({
+              cond: yield* rebuild(cond, scope),
+              then: yield* rebuild(t, taken),
+              otherwise: yield* rebuild(otherwise, left),
+            })
+          }),
         Match: ({ on, cases, otherwise }) =>
           Effect.gen(function* () {
             const rebuiltOn = yield* rebuild(on, scope)
@@ -529,6 +348,37 @@ const decodeAgainstRoot = <Env, A>(
             })
           }),
         Rows: rows => rebuildRows(rows, scope),
+      })
+
+    const presentOf = new Map<SchemaAST.AST, Option.Option<SchemaAST.AST>>()
+    /** `scope` inside the branch taken where `nodes[cond]` gives `held`: a place it found a value at holds one. */
+    const whereHeld = (
+      cond: number,
+      held: boolean,
+      scope: Scope,
+    ): Effect.Effect<Scope, ArtifactDecodeError> =>
+      Effect.gen(function* () {
+        const added: Array<Narrowing> = []
+        for (const { segments, bound: distance } of presentWhere(nodes, cond, held)) {
+          const { binder, raw } = yield* resolvePath(
+            segments,
+            distance,
+            scope.bound,
+            scope.narrowed,
+          )
+          const reach = readReach(scope.narrowed, binder, segments, prefix =>
+            declaredAt(prefix, distance, scope.bound),
+          )
+          // Of an excess field nothing is known, and one that always holds a value is as it was.
+          if (reach === 'open' || Option.isNone(raw)) continue
+          if (reach === 'required' && !mayHold(raw.value).noValue) continue
+          const known = presentOf.get(raw.value) ?? presentMember(raw.value)
+          presentOf.set(raw.value, known)
+          if (Option.isSome(known)) added.push({ binder, prefix: segments, member: known.value })
+        }
+        return added.length === 0
+          ? scope
+          : { bound: scope.bound, narrowed: [...scope.narrowed, ...added] }
       })
 
     /** What a `Match` on `on` narrows each case to, where `on` reads a union's tag. */

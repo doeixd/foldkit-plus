@@ -13,6 +13,7 @@ import {
   encodeNonFinite,
   isJsonEffectOption,
   isWireSentinelId,
+  optionInnerPlan,
   WIRE_ESCAPE_ID,
   WIRE_UNDEFINED,
 } from './loweredObservedTable.js'
@@ -20,6 +21,14 @@ import { isRefusal } from './nodeOps.js'
 import { refusedForEquality, wellFormed } from './nodeText.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
+import { holding } from './transitionObserveDomain.js'
+import {
+  bySignature,
+  type LivePlan,
+  resolveVariantPlan,
+  rowPlanOf,
+  stepPlan,
+} from './transitionObservePlan.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 
 const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
@@ -35,33 +44,43 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
+/** Where a value is written, by the plan that revives it there; `carried` where that plan is known to revive all of it. */
+type Reviving = { readonly plan: LivePlan | undefined } | 'carried'
+
 /**
  * Prepare a written value for `ObservedWrite`: encode `undefined`, non-finite
  * numbers, `-0`, JS `Set`s, and colliding wire-sentinel records into lossless
- * JSON-safe data.
+ * JSON-safe data. A set no plan revives, as in a union with a list, stays a set:
+ * only a write of a history holds one, whose codec says which it was.
  */
-export const prepareObserved = (value: unknown): unknown => {
+export const prepareObserved = (value: unknown, reviving: Reviving): unknown => {
   if (value === undefined) return WIRE_UNDEFINED
   if (typeof value === 'number') return encodeNonFinite(value) ?? value
   if (value === null || typeof value !== 'object') return value
 
+  const plan =
+    reviving === 'carried' ? undefined : resolveVariantPlan(optionInnerPlan(reviving.plan), value)
+  const under = (inner: LivePlan | undefined): Reviving =>
+    reviving === 'carried' ? reviving : { plan: inner }
+
   if (value instanceof Set) {
-    const items: Array<unknown> = []
-    for (const item of value) items.push(prepareObserved(item))
-    return items
+    const set = holding(plan, ['Set'])
+    const items = [...value].map(item => prepareObserved(item, under(set?.element)))
+    return reviving === 'carried' || set !== undefined ? items : new Set(items)
   }
 
   if (isEffectOption(value)) {
     if (Option.isNone(value)) return value
-    const inner = prepareObserved(value.value)
+    const inner = prepareObserved(value.value, under(plan))
     return Object.is(inner, value.value) ? value : Option.some(inner)
   }
 
   if (isHeldList(value)) {
     const rows = value.toArray()
+    const row = rowPlanOf(holding(plan, ['Keyed', 'KeyedStructured']))
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
-      const prepared = prepareObserved(rows[i])
+      const prepared = prepareObserved(rows[i], under(row))
       if (!Object.is(prepared, rows[i])) {
         next ??= rows.slice()
         next[i] = prepared
@@ -75,7 +94,10 @@ export const prepareObserved = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     let next: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
-      const prepared = prepareObserved(value[i])
+      const prepared = prepareObserved(
+        value[i],
+        under(stepPlan(plan, value, String(i), bySignature)),
+      )
       if (!Object.is(prepared, value[i])) {
         next ??= value.slice()
         next[i] = prepared
@@ -89,7 +111,7 @@ export const prepareObserved = (value: unknown): unknown => {
     let next: Record<string, unknown> | undefined
     for (const key of keys) {
       const raw = value[key]
-      const prepared = prepareObserved(raw)
+      const prepared = prepareObserved(raw, under(stepPlan(plan, value, key, bySignature)))
       if (!Object.is(prepared, raw)) {
         next ??= { ...value }
         setOwn(next, key, prepared)
@@ -119,7 +141,7 @@ export const normalizeChange = (change: ObservedWrite): ObservedWrite => {
     case 'membership':
     case 'keyed-insert':
     case 'keyed-field': {
-      const prepared = prepareObserved(change.value)
+      const prepared = prepareObserved(change.value, 'carried')
       return Object.is(prepared, change.value) ? change : { ...change, value: prepared }
     }
   }

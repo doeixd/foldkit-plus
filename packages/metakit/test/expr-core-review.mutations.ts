@@ -48,18 +48,8 @@ export default [
   mutation(
     'H9: hold plan ignores Array(StructWithSet)',
     'writeHoldsOf.ts',
-    `    if (SchemaAST.isArrays(member)) {
-      arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
-      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
-      continue
-    }`,
-    `    if (false && SchemaAST.isArrays(member)) {
-      arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
-      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
-      continue
-    }`,
+    '      lists.set(member, arrayPlanOf(member, nextAncestors, planAt, context))',
+    '      lists.set(member, Option.none())',
   ),
   // H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque
   mutation(
@@ -72,20 +62,21 @@ export default [
   mutation(
     'H3: Rec.get skips readHeld on returned field',
     'ops/recGet.ts',
-    '    return readHeld(raw)',
+    '    return readValue(raw)',
     '    return raw === undefined ? null : raw',
+    ['packages/metakit/test/rec-get.test.ts'],
   ),
   mutation(
     'H3: Arr.at skips readHeld on returned element',
     'ops/eval.ts',
-    'withRows(checked, enterRow(list.forms, reads))',
+    'withRows(checked, enterRow(list, reads, positionIn(checked)))',
     'withRows(checked, row => row ?? null)',
   ),
   mutation(
     'H3/M5: evalNode find fold skips readHeld on returned element',
     'ops/eval.ts',
-    `  return readFoldResult(rows, result, reads, value => whole(value, reads))`,
-    `  return result`,
+    'return single ? enterRow(source, reads)(copy) :',
+    'return single ? copy :',
   ),
   mutation(
     'H3: elementAst drops Option unwrap on list Path',
@@ -153,13 +144,6 @@ export default [
     'path.ts',
     '  if (logical) {',
     '  if (logical && !option) {',
-  ),
-  // H7: Rec.with/pick/merge omit absent Schema.optionalKey fields
-  mutation(
-    'H7: rec.make materializes absent optionalKey as null',
-    'ops/rec.ts',
-    '      if (omitNull === true && value === null) continue',
-    '',
   ),
   // H10: Key.decodeSegments preserves __proto__ own property
   mutation(
@@ -253,8 +237,8 @@ export default [
   mutation(
     'M5: evalNode Lit leaks -0',
     'ops/eval.ts',
-    '    Lit: ({ value }) => valueOf(value),',
-    '    Lit: ({ value }) => (value === undefined ? null : value),',
+    'const held = valueOf(value)',
+    'const held = value === undefined ? null : value',
   ),
   mutation(
     'M5: arr.include fast path slices raw list instead of normalized seen',
@@ -296,10 +280,10 @@ export default [
   ),
   // M8: Path.get null vs Option.none() + Rec.with on Arr.at/Expr.when
   mutation(
-    'M8: readAt returns Option.none() instead of Option.some(null) through null on logical path',
-    'path.ts',
-    '    if (current === null || current === undefined) return Option.some(null)',
-    '',
+    'M8: Path.get gives none instead of a null through a null on a logical path',
+    'pathRead.ts',
+    '  if (value === null || value === undefined) return null\n',
+    '  if (value === null || value === undefined) return MISSING\n',
   ),
   mutation(
     'M8: Rec.with refuses derived record expressions (Arr.at / Expr.when)',

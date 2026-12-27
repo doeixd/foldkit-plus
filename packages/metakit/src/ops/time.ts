@@ -121,6 +121,7 @@ export const addDaysOp: Node.Op<'time.addDays'> = /* @__PURE__ */ coreOp({
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.addDays'),
   evaluate: ([day, days]) => {
@@ -148,6 +149,7 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = /* @__PURE__ */ coreOp({
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.addMonths'),
   evaluate: ([day, months]) => {
@@ -167,6 +169,7 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = /* @__PURE__ */ coreOp
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.daysBetween'),
   evaluate: ([a, b]) => {
@@ -191,6 +194,7 @@ export const startOfMonthOp: Node.Op<'time.startOfMonth'> = /* @__PURE__ */ core
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.startOfMonth'),
   evaluate: ([day]) => {
@@ -205,6 +209,7 @@ export const overlapsOp: Node.Op<'time.overlaps'> = /* @__PURE__ */ coreOp({
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('time.overlaps'),
   evaluate: ([s1, e1, s2, e2]) => {

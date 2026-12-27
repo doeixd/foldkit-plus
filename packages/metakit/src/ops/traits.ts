@@ -15,14 +15,19 @@ import { absenceOf } from '../absence.js'
 import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { same } from '../nodeText.js'
+import { readWhole } from '../readBySchema.js'
 import { hasNul } from '../portable.js'
 import { isFiniteNumber, isText } from '../schemaAdmits.js'
 import { byCodePoint } from '../textOrder.js'
 
 type OrderKind = 'number' | 'text' | 'boolean'
 
-/** `Eq.is` of two admitted values: the kernel's equality, an absent value read as `null`. */
-const sameValue = (a: unknown, b: unknown): boolean => same(a ?? null, b ?? null)
+/** `stored` as a term reads a place of `ast`, thrown by name where the term refuses it. */
+const readOrThrow = (ast: SchemaAST.AST, stored: unknown): unknown => {
+  const value = readWhole(ast, stored)
+  if (Node.isRefusal(value)) throw new Error(`[metakit] Eq.equivalence: ${value.detail}`)
+  return value
+}
 
 const compareNumber = (a: number, b: number): Ordering.Ordering => {
   if (a < b) return -1
@@ -263,7 +268,10 @@ const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Orde
 }
 
 /**
- * Derive an Effect `Equivalence` matching `Eq.is` for values of `schema`.
+ * Derive an Effect `Equivalence` matching `Eq.is` of two places of `schema`:
+ * each value is read as a term reads it, so an absent field is `null` and a
+ * key the Schema does not declare is left out. The equivalence throws for a
+ * value a term refuses, such as one that two members of a union read apart.
  * Throws at definition time if `schema` admits `NaN`, text holding a NUL,
  * or an unsupported/cyclic shape.
  */
@@ -271,7 +279,7 @@ export const equivalence = <S extends Schema.Top>(
   schema: S,
 ): Equivalence.Equivalence<Schema.Schema.Type<S>> => {
   validateEquivalenceAst(schema.ast, new Set())
-  return sameValue
+  return (a, b) => same(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))
 }
 
 /**

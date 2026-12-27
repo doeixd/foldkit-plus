@@ -6,7 +6,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
   tests,
 })
 
-const check = '../src/valueCheck.ts'
+const check = '../src/valueAdmits.ts'
 const reader = '../src/checkOf.ts'
 const rules = '../src/loweredRules.ts'
 
@@ -23,7 +23,7 @@ export default [
     '? order(value as number, rule.bound) === 1',
     '? order(value as number, rule.bound) !== -1',
   ),
-  edit('a struct takes an array', check, '      !isArray(value) &&\n', ''),
+  edit('a struct takes an array', check, '        !isArray(value) &&\n', ''),
   edit(
     'a field named after a member of Object.prototype is found on the prototype',
     rules,
@@ -33,8 +33,8 @@ export default [
   edit(
     'a required field may be left out',
     check,
-    '          : field.optional,',
-    '          : true,',
+    ': field.optional || (stillHeld && admits(field.check, null))',
+    ': true',
   ),
   edit(
     'literals compare loosely',
@@ -57,14 +57,14 @@ export default [
   edit(
     'an Option that holds none is read as some',
     check,
-    'isEffectOption(value) && (Option.isNone(value) || admits(check.value, value.value))',
-    'isEffectOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
+    "option?.read === 'none' || (option?.read === 'some' && admits(check.value, option.held))",
+    "option !== undefined && admits(check.value, option.read === 'some' ? option.held : undefined)",
   ),
   edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),
   edit('text holding a NUL is taken', rules, '!hasNul(value as string),', 'true,'),
   edit(
     'a Tested check is called portable',
-    check,
+    '../src/valueCheck.ts',
     '      Tested: () => false,',
     '      Tested: () => true,',
   ),
@@ -74,12 +74,7 @@ export default [
     'optional: SchemaAST.isOptional(property.type),',
     'optional: false,',
   ),
-  edit(
-    'a oneOf union is read as anyOf',
-    reader,
-    "SchemaAST.isUnion(ast) && ast.options?.mode !== 'oneOf'",
-    'SchemaAST.isUnion(ast)',
-  ),
+  edit('a oneOf union is read as anyOf', reader, "ast.options?.mode === 'oneOf'", 'false'),
   edit(
     'a strict lower bound is read as inclusive',
     reader,
@@ -89,8 +84,8 @@ export default [
   edit(
     'a record is read as a struct of its declared fields',
     reader,
-    'ast.indexSignatures.length > 0 || ',
-    '',
+    'if (plain && ast.indexSignatures.length === 0)',
+    'if (plain)',
   ),
   edit(
     'what the vocabulary cannot state admits everything',
@@ -101,7 +96,7 @@ export default [
   edit(
     'a filter with no identity is dropped',
     reader,
-    'flatChecks(ast.checks).length === 0 ? check() : tested(ast)',
+    'flatChecks(ast.checks).length === 0 ? check() : untold(ast, () => ({ of: check() }))',
     'check()',
   ),
   edit('a Schema is read again each time', reader, '  memo.set(ast, made)\n', ''),

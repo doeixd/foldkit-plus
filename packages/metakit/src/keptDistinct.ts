@@ -3,6 +3,7 @@
  * value each row projects to, and the values in an order-statistic index
  * ordered part by part.
  */
+import { Option } from 'effect'
 import { valueKey, type KeyPart } from './logicalDomain.js'
 import { distinctText, recordKey } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
@@ -23,7 +24,10 @@ import {
   setAuxAt,
   syncPositions,
 } from './keptPositions.js'
+import { listRows } from './loweredTable.js'
+import type { Store } from './keptReceive.js'
 import * as Node from './node.js'
+import { recordFields } from './recordFields.js'
 import { isPlainObject } from './platform.js'
 
 const AT = 'kept.distinct'
@@ -39,6 +43,8 @@ export interface DistinctState<In, Out> {
   readonly counts: PersistentMap<string, number>
   readonly values: OrderIndex<string, Out, Out>
   readonly refusals: KeyedTable<Node.Refusal, string>
+  /** How a value is stored for the next stage; none where no stage takes it. */
+  readonly store?: Store | undefined
   readonly outerEnv?: unknown
 }
 
@@ -66,18 +72,10 @@ type RecordOrder =
 
 const recordOrderOf = (node: Node.Node): RecordOrder => {
   if (Node.$is('Opaque')(node)) return { kind: 'built' }
-  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
-    const spec = node.args[0]
-    if (spec !== undefined && Node.$is('Lit')(spec) && Array.isArray(spec.value)) {
-      const fields: Array<string> = []
-      for (const entry of spec.value) {
-        if (!Array.isArray(entry) || typeof entry[0] !== 'string') return { kind: 'canonical' }
-        fields.push(entry[0])
-      }
-      return { kind: 'declared', fields }
-    }
-  }
-  return { kind: 'canonical' }
+  return Option.match(recordFields(node), {
+    onNone: (): RecordOrder => ({ kind: 'canonical' }),
+    onSome: fields => ({ kind: 'declared', fields: fields.map(([name]) => name) }),
+  })
 }
 
 const orderedRecordKeys = (
@@ -110,10 +108,12 @@ const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown)
   if (Node.isRefusal(raw)) return Result.fail(raw)
   const unequal = Node.refusedForEquality(AT, raw)
   if (unequal !== undefined) return Result.fail(unequal)
-  if (Array.isArray(raw)) {
-    const parts = new Array<KeyPart>(raw.length)
-    for (let i = 0; i < raw.length; i++) {
-      const part = valueKey(raw[i], AT, 'distinct value')
+  // What an opaque term gives may be a keyed list, which is a list to every operator.
+  const rows = listRows(raw)
+  if (rows !== undefined) {
+    const parts = new Array<KeyPart>(rows.length)
+    for (let i = 0; i < rows.length; i++) {
+      const part = valueKey(rows[i], AT, 'distinct value')
       if (Node.isRefusal(part)) return Result.fail(part)
       parts[i] = part
     }
@@ -189,6 +189,10 @@ export const distinctKeyOrder: KeyOrder = {
   compare: compareDistinct,
 }
 
+/** `value` as the next stage stores it; its order and identity stay those of the value read. */
+const stored = (value: unknown, store: Store | undefined): unknown =>
+  store === undefined ? value : store(value)
+
 /** Initialize a persistent `DistinctState`. */
 export const initDistinct = <In, Out>(
   spec: DistinctOp<In, Out>,
@@ -196,6 +200,7 @@ export const initDistinct = <In, Out>(
   entries: ReadonlyArray<readonly [unknown, In]>,
   positions: KeyedTable<undefined, string>,
   outerEnv?: unknown,
+  store?: Store,
 ): DistinctState<In, Out> => {
   let reverse = emptyMap<unknown, string>()
   let counts = emptyMap<string, number>()
@@ -208,16 +213,21 @@ export const initDistinct = <In, Out>(
       continue
     }
     const { value, text } = res.success
+    const held = stored(value, store)
+    if (Node.isRefusal(held)) {
+      refusals = setAuxAt(refusals, keys[i]!, i, held)
+      continue
+    }
     reverse = reverse.set(keys[i]!, text)
     const count = counts.get(text) ?? 0
     counts = counts.set(text, count + 1)
     if (count === 0) {
-      firsts.push({ key: text, sortKey: value as Out, value: value as Out })
+      firsts.push({ key: text, sortKey: value as Out, value: held as Out })
     }
   }
   const cmp = compareDistinctFor(recordOrderOf(spec.project.node))
   const values = orderIndexFromEntries(firsts, cmp)
-  return { _tag: 'Distinct', spec, positions, reverse, counts, values, refusals, outerEnv }
+  return { _tag: 'Distinct', spec, positions, reverse, counts, values, refusals, store, outerEnv }
 }
 
 /** Step a persistent `DistinctState` by one `RowDelta`, pushing a change only where a value comes or goes. */
@@ -231,14 +241,19 @@ export const stepDistinctOne = <In, Out>(
   let { reverse, counts, values } = state
   const k = Object.is(delta.key, -0) ? 0 : delta.key
 
-  const hold = (text: string, value: Out): void => {
+  const hold = (text: string, value: Out, ord: number): void => {
+    const held = stored(value, state.store)
+    if (Node.isRefusal(held)) {
+      refusals = setAuxAt(refusals, k, ord, held)
+      return
+    }
     reverse = reverse.set(k, text)
     const count = counts.get(text) ?? 0
     counts = counts.set(text, count + 1)
     if (count > 0) return
-    const up = values.upsert(text, value, value)
+    const up = values.upsert(text, value, held as Out)
     values = up.index
-    out.push(addedDelta(text, value, up.newRank))
+    out.push(addedDelta(text, held as Out, up.newRank))
   }
   const release = (): void => {
     const text = reverse.get(k)
@@ -257,7 +272,7 @@ export const stepDistinctOne = <In, Out>(
   const take = (row: In, ord: number): void => {
     const res = project(state.spec, row, state.outerEnv)
     if (Result.isFailure(res)) refusals = setAuxAt(refusals, k, ord, res.failure)
-    else hold(res.success.text, res.success.value as Out)
+    else hold(res.success.text, res.success.value as Out, ord)
   }
 
   Match.valueTags(delta, {
@@ -277,7 +292,7 @@ export const stepDistinctOne = <In, Out>(
       if (Result.isSuccess(res) && reverse.get(k) === res.success.text) return
       release()
       if (Result.isFailure(res)) refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
-      else hold(res.success.text, res.success.value as Out)
+      else hold(res.success.text, res.success.value as Out, sync.newOrd)
     },
     Moved: () => {
       if (sync.newOrd !== undefined) refusals = moveAuxKey(refusals, k, sync.newOrd)
@@ -299,6 +314,7 @@ export const evaluateDistinct = <In, Out>(
   spec: DistinctOp<In, Out>,
   entries: ReadonlyArray<readonly [unknown, In]>,
   outerEnv?: unknown,
+  store?: Store,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> => {
   const seen = new Map<string, unknown>()
   for (const [, row] of entries) {
@@ -307,7 +323,11 @@ export const evaluateDistinct = <In, Out>(
     if (!seen.has(res.success.text)) seen.set(res.success.text, res.success.value)
   }
   const cmp = compareDistinctFor(recordOrderOf(spec.project.node))
-  return keptValue(
-    [...seen].sort((a, b) => cmp(a[1], b[1])).map(([text, value]) => [text, value as Out] as const),
-  )
+  const out: Array<readonly [unknown, Out]> = []
+  for (const [text, value] of [...seen].sort((a, b) => cmp(a[1], b[1]))) {
+    const held = stored(value, store)
+    if (Node.isRefusal(held)) return keptRefused(held)
+    out.push([text, held as Out])
+  }
+  return keptValue(out)
 }

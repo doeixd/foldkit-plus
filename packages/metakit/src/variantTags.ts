@@ -1,4 +1,5 @@
 import { Option, SchemaAST } from 'effect'
+import { append, seen } from './platform.js'
 import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 
@@ -21,22 +22,32 @@ export const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
     : Option.none()
 }
 
+/** The literal each of `structs` declares at `tag`, in their order: none where one declares no literal, or two the same. */
+const tagsAt = (
+  structs: ReadonlyArray<SchemaAST.Objects>,
+  tag: string,
+): Option.Option<ReadonlyArray<VariantTag>> => {
+  const tags: Array<VariantTag> = []
+  const taken = seen()
+  for (let at = 0; at < structs.length; at++) {
+    const own = Option.flatMap(propertyOf(structs[at]!, tag), prop => literalTagOf(prop.type))
+    if (Option.isNone(own) || taken.has(own.value)) return Option.none()
+    taken.add(own.value)
+    append(tags, own.value)
+  }
+  return Option.some(tags)
+}
+
 export const tagsOfStructs = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<Tagged> => {
-  const [first] = structs
-  if (first === undefined || structs.length < 2) {
-    return Option.none()
+  const first = structs[0]
+  if (first === undefined || structs.length < 2) return Option.none()
+  const taggedBy = (tag: string): Option.Option<Tagged> =>
+    Option.map(tagsAt(structs, tag), tags => ({ members: structs, tag, tags }))
+  // `_tag` goes before every other field, wherever it is declared.
+  let found = taggedBy('_tag')
+  for (let at = 0; at < first.propertySignatures.length && Option.isNone(found); at++) {
+    const { name } = first.propertySignatures[at]!
+    if (typeof name === 'string') found = taggedBy(name)
   }
-  const names = first.propertySignatures.flatMap(prop =>
-    typeof prop.name === 'string' ? [prop.name] : [],
-  )
-  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
-  for (const tag of ordered) {
-    const tags = structs.flatMap(member =>
-      Option.toArray(Option.flatMap(propertyOf(member, tag), prop => literalTagOf(prop.type))),
-    )
-    if (tags.length === structs.length && new Set(tags).size === tags.length) {
-      return Option.some({ members: structs, tag, tags })
-    }
-  }
-  return Option.none()
+  return found
 }

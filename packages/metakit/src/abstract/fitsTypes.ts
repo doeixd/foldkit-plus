@@ -65,10 +65,10 @@ const variantFieldAst = (
 
 /** `state.fieldOf(value)`, falling back to a tagged-union variant field whose declaring variants agree on one Schema. */
 export const sourceFieldOf = (state: AbstractState, value: Node.Node): Option.Option<FieldInfo> => {
+  // A read stored in another form is not the value the field's Schema describes, though it reads as that does.
+  if (Node.$is('Path')(value) && !state.reads.of(value).kept) return Option.none()
   const direct = state.fieldOf(value)
   if (Option.isSome(direct) || !Node.$is('Path')(value)) return direct
-  // A read not of the declared form gives another value than the field's Schema describes.
-  if (!state.reads.of(value).kept) return Option.none()
   for (let i = value.segments.length - 1; i >= 1; i--) {
     const parent = state.fields.get(pathKey(value.segments.slice(0, i)))
     if (parent === undefined) continue

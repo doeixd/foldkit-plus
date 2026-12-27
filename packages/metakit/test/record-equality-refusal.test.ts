@@ -2,6 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Path } from '../src/index.js'
 import * as Node from '../src/node.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 
 const expectRefusal = (
   result: Result.Result<unknown, Node.Refusal>,
@@ -48,8 +49,6 @@ describe('record equality refusal and normalization', () => {
           [nanArr, nanArr],
           [[{ x: Number.NaN }], [{ x: 1 }]],
           [{ items: [1, Number.NaN] }, { items: [1, 2] }],
-          [{ x: Option.some(Number.NaN) }, { x: Option.some(Number.NaN) }],
-          [{ x: Option.some(Number.NaN) }, { x: Option.some(1) }],
         ]
         for (const [left, right] of cases) {
           expectRefusal(Expr.evalResult(expr, { left, right }), 'non-finite')
@@ -70,8 +69,6 @@ describe('record equality refusal and normalization', () => {
           [nulArr, nulArr],
           [[{ s: 'a\u0000' }], [{ s: 'a' }]],
           [{ items: ['ok', 'a\u0000'] }, { items: ['ok', 'a'] }],
-          [{ x: Option.some('a\u0000b') }, { x: Option.some('a\u0000b') }],
-          [{ x: Option.some('a\u0000b') }, { x: Option.some('ab') }],
         ]
         for (const [left, right] of cases) {
           expectRefusal(Expr.evalResult(expr, { left, right }), 'unportable')
@@ -84,10 +81,36 @@ describe('record equality refusal and normalization', () => {
           [{ inner: { s: '\uD800' } }, { inner: { s: '\uFFFD' } }],
           [[{ s: '\uD800' }], [{ s: '\uFFFD' }]],
           [{ items: ['\uD800', 'ok'] }, { items: ['\uFFFD', 'ok'] }],
-          [{ x: Option.some('\uD800') }, { x: Option.some('\uFFFD') }],
         ]
         for (const [left, right] of cases) {
           expectValue(Expr.evalResult(expr, { left, right }), true)
+        }
+      })
+
+      it('screens and normalizes what a declared Option holds, and refuses one no Schema declares', () => {
+        const some = Option.some
+        const Scalar = Schema.Union([Schema.Number, Schema.String])
+        const Held = Schema.Struct({ x: Schema.Option(Scalar) })
+        const cases = [
+          [some(Number.NaN), some(Number.NaN), 'non-finite'],
+          [some(Number.NaN), some(1), 'non-finite'],
+          [some('a\u0000b'), some('a\u0000b'), 'unportable'],
+          [some('a\u0000b'), some('ab'), 'unportable'],
+          [some('\uD800'), some('\uFFFD'), undefined],
+        ] as const
+        for (const [x, y, refused] of cases) {
+          const both = Path.forSchema(Schema.Struct({ left: Held, right: Held }))
+          const env = { left: { x }, right: { x: y } }
+          const declared = Expr.evalResult(
+            label === 'Eq.is' ? Eq.is(both.left, both.right) : Eq.equals(both.left, both.right),
+            env,
+          )
+          if (refused === undefined) expectValue(declared, true)
+          else expectRefusal(declared, refused)
+          // Under `Unknown` nothing says what an Option means, whatever it holds.
+          const undeclared = Expr.evalResult(expr, env)
+          expectRefusal(undeclared, 'unsupported')
+          expect(Result.isFailure(undeclared) && undeclared.failure.detail).toBe(UNDECLARED_OPTION)
         }
       })
 

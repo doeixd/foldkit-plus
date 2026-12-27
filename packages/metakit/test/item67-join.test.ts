@@ -8,10 +8,11 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Path, Rec, Sets } from '@doeixd/metakit'
 import { Facts } from '@doeixd/metakit/build'
+import { elementAstOfList } from '../src/listElement.js'
 import { referenceOutcome, value } from './support/holdLaw.js'
 
 describe('W12 item 67: the join of a conditional', () => {
-  it('#859: Arr.with over a conditional of two equal, separately allocated Schemas stores a set', () => {
+  it('#859: Arr.with over a conditional gives the list it is given, whichever Schemas its branches have', () => {
     const list = () => Schema.Array(Sets.of(Schema.Int))
     const p = Path.from(Schema.Struct({ a: list(), b: list(), flag: Schema.Boolean }))
     const once = list()
@@ -22,18 +23,18 @@ describe('W12 item 67: the join of a conditional', () => {
         Arr.with(Expr.when(shared.flag, { then: shared.a, else: shared.b }), 0, [3, 3]),
         env,
       )
-      expect(sharedAnswer).toEqual(value([new Set([3])]))
+      // What is written stands for a set, whose members are read once each.
+      expect(sharedAnswer).toEqual(value([[3]]))
       expect(
         referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: p.b }), 0, [3, 3]), env),
       ).toEqual(sharedAnswer)
-      // A null branch takes the other's plan.
       expect(
         referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: null }), 0, [3, 3]), env),
       ).toEqual(flag ? sharedAnswer : value(null))
     }
   })
 
-  it('#859: Arr.with over two Schemas that store differently takes neither plan', () => {
+  it('#859: Arr.with over two Schemas that read differently takes what is one value of both', () => {
     const p = Path.from(
       Schema.Struct({
         a: Schema.Array(Sets.of(Schema.Int)),
@@ -42,10 +43,19 @@ describe('W12 item 67: the join of a conditional', () => {
       }),
     )
     const env = { a: [new Set([1])], b: [[2]], flag: false }
-    // The else branch's list holds arrays: a set written there would not fit it.
-    expect(
-      referenceOutcome(Arr.with(Expr.when(p.flag, { then: p.a, else: p.b }), 0, [3, 3]), env),
-    ).not.toEqual(value([new Set([3])]))
+    // A row of the then branch's list is a set and one of the else branch's an array: [3] is one
+    // value of both, and [3, 3] is a set of one or an array of two.
+    const either = Expr.when(p.flag, { then: p.a, else: p.b })
+    expect(referenceOutcome(Arr.with(either, 0, [3]), env)).toEqual(value([[3]]))
+    expect(() => Arr.with(either, 0, [3, 3])).toThrow('a list as [3], and a list as [3,3]')
+  })
+
+  it('a list that is one of two has an element that is one of either', () => {
+    const element = elementAstOfList(
+      Schema.Union([Schema.Array(Schema.Int), Schema.Array(Schema.Boolean)]).ast,
+    )
+    const either = Schema.is(Schema.make(Option.getOrThrow(element)))
+    expect([1, true, 'text'].map(value => either(value))).toEqual([true, true, false])
   })
 
   it('#859: a fold over a conditional reads its element as the join of both branches', () => {
@@ -83,7 +93,7 @@ describe('W12 item 67: the join of a conditional', () => {
     expect(Option.map(joined, schema => Schema.is(schema)({ n: 1 }))).toEqual(Option.some(true))
     const env = { a: { tags: new Set([1]), n: 1 }, b: { tags: new Set([2]), n: 2 }, flag: false }
     expect(referenceOutcome(Rec.with(either, { tags: [3, 3] }), env)).toEqual(
-      value({ tags: new Set([3]), n: 2 }),
+      value({ tags: [3], n: 2 }),
     )
   })
 })

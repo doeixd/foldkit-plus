@@ -118,8 +118,8 @@ export default [
     edits: [
       {
         file: prepare,
-        find: '  if (value instanceof Set) {\n    const items: Array<unknown> = []\n    for (const item of value) items.push(prepareObserved(item))\n    return items\n  }',
-        replace: '  if (value instanceof Set) return value',
+        find: "return reviving === 'carried' || set !== undefined ? items : new Set(items)",
+        replace: 'return new Set(items)',
       },
     ],
     tests,

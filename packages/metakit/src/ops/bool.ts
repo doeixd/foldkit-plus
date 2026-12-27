@@ -25,6 +25,7 @@ export const andOp: Node.Op<'bool.and'> = /* @__PURE__ */ coreOp({
   id: 'bool.and',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: 'ifAnyOperand',
   screens: screensNone,
   evaluate: /* @__PURE__ */ kleene('bool.and', false),
   properties: {
@@ -39,6 +40,7 @@ export const orOp: Node.Op<'bool.or'> = /* @__PURE__ */ coreOp({
   id: 'bool.or',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: 'ifAnyOperand',
   screens: screensNone,
   evaluate: /* @__PURE__ */ kleene('bool.or', true),
   properties: {
@@ -53,6 +55,7 @@ export const notOp: Node.Op<'bool.not'> = /* @__PURE__ */ coreOp({
   id: 'bool.not',
   returns: 'boolean',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensNone,
   evaluate: ([value]) =>
     typeof value === 'boolean' ? !value : Node.illTyped('bool.not', 'a boolean', value),

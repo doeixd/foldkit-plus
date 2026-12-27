@@ -18,8 +18,16 @@ export default [
   mutation(
     'isNot is equality',
     '../src/ops/eq.ts',
-    'call(notOp, [call(isOp, [left, right])])',
-    'call(isOp, [left, right])',
+    `  call(notOp, [
+    wrapOver<E1 & E2, boolean>(Node.Call({ op: isOp, args: compared(left, right, 'Eq.isNot') }), [
+      left,
+      right,
+    ]),
+  ])`,
+    `  wrapOver<E1 & E2, boolean>(Node.Call({ op: isOp, args: compared(left, right, 'Eq.isNot') }), [
+    left,
+    right,
+  ])`,
     derived,
   ),
   mutation(

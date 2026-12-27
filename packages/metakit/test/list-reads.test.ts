@@ -4,7 +4,7 @@ import { Arr, Eq, Node, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import { keyedStructured } from '@doeixd/metakit/lowered/observed'
-import { evalNode } from '../src/ops/eval.js'
+import { evalNode, evaluateWith } from '../src/ops/eval.js'
 import { readSegments } from '../src/pathRead.js'
 import { readerOf } from '../src/loweredTable.js'
 import { editTable } from '../src/pathStore.js'
@@ -47,13 +47,13 @@ it('refuses known positions and rows when the list is partial', () => {
   expect(readSegments({ lines: partial }, ['lines', '0'])).toMatchObject({ reason: 'unsupported' })
 })
 
-it('keeps the index on a filtered list and preserves identity when all rows pass', () => {
+it('keeps the index on a filtered list a write stores, and the table itself when all rows pass', () => {
   const keep = Arr.keep(p.lines, row => Eq.is(row.id, 7))
   const all = Arr.keep(p.lines, row => Eq.is(row.id, row.id))
   for (const lines of sources(rows)) {
     if (!Lowered.isTable(lines)) continue
-    expect(evalNode(all.node, { lines })).toBe(lines)
-    const kept = evalNode(keep.node, { lines })
+    expect(evaluateWith()(all.node, { lines }, 'state')).toBe(lines)
+    const kept = evaluateWith()(keep.node, { lines }, 'state')
     expect(Lowered.isTable(kept)).toBe(true)
     expect(Lowered.rows('keep', kept)).toEqual([rows[0]])
   }

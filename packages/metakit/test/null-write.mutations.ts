@@ -42,9 +42,9 @@ export default [
     edits: [
       {
         file: '../src/mayHold.ts',
-        find: "if (!noValue || absentWrite === 'refused') return 'refused'",
+        find: "if (!noValue || absentWrite === 'refused' || absentWrite === 'unsaid') return 'refused'",
         replace:
-          "if (!noValue || absentWrite === 'refused' || absentWrite === 'omit') return 'refused'",
+          "if (!noValue || ['refused', 'unsaid', 'omit'].includes(absentWrite)) return 'refused'",
       },
     ],
     tests,
@@ -77,8 +77,9 @@ export default [
     edits: [
       {
         file: '../src/placeBefore.ts',
-        find: 'if (before === NothingStood) return write',
-        replace: "if (before === NothingStood) return admits('omitted') ? 'omit' : write",
+        find: "if (before === NothingStood || write === 'unsaid') return write",
+        replace:
+          "if (before === NothingStood || write === 'unsaid') return admits('omitted') ? 'omit' : write",
       },
     ],
     tests,

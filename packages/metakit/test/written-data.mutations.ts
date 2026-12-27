@@ -8,6 +8,7 @@ const tests = [
 const copy = '../src/copyWalk.ts'
 const builtins = '../src/stateCopyBuiltins.ts'
 const forms = '../src/stateCopyForms.ts'
+const classes = '../src/stateCopyClass.ts'
 const stage = '../src/writtenStage.ts'
 const lowered = '../src/loweredWritten.ts'
 const step = '../src/stepCheck.ts'
@@ -19,7 +20,7 @@ export default [
     edits: [
       {
         file: copy,
-        find: "  return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
+        find: "  return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : (descriptor as { readonly value: unknown })\n",
         replace: '  return { value: Reflect.get(value, key) }\n',
       },
     ],
@@ -42,8 +43,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: '  if (deep) made.add(out)\n  return out\n',
-        replace: '  made.add(out)\n  return out\n',
+        find: '  mark(out, deep)\n',
+        replace: '  mark(out, true)\n',
       },
     ],
     tests,
@@ -125,7 +126,7 @@ export default [
     name: 'a class instance whose rebuild drops an own property is admitted',
     edits: [
       {
-        file: forms,
+        file: classes,
         find: '    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||\n    !constructedAlike(value, rebuilt, proto, declares, shape) ||\n    !sameAt(rebuilt, input, keys)\n  )',
         replace: '    false\n  )',
       },

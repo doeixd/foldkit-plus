@@ -52,11 +52,11 @@ describe.each([
     expect(answer).toEqual(known({ groups: [rows] }))
   })
 
-  it('reads the payload of a nested Option once and keeps its wrapper', () => {
+  it('reads the payload of a nested Option once, and gives what it holds', () => {
     const root = Path.forSchema(Schema.Struct({ group: Schema.Option(Lines) }))
     const option = watched(Option.some(lines), 'value')
     const answer = read(root.node, { group: option.value })
     expect.soft(option.calls).toEqual({ keys: 0, descriptor: 1, length: 0, gets: 0 })
-    expect(answer).toEqual(known({ group: Option.some(rows) }))
+    expect(answer).toEqual(known({ group: rows }))
   })
 })

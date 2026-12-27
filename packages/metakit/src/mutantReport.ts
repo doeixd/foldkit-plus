@@ -382,6 +382,12 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
             `history #${i} answered a value that cannot be compared on original at entry ${entry}`,
           )
         },
+        // Every mutant finds the same record, so this history says nothing of any.
+        SpelledOtherwise: ({ detail }) => {
+          failedIndices.push(i)
+          failedSet.add(i)
+          warnings.push(`history #${i} was not compared on original: ${detail}`)
+        },
         Failed: ({ entry, reason }) => {
           failedIndices.push(i)
           failedSet.add(i)
@@ -438,6 +444,7 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
           Differs: ({ entry }) => Option.some(entry),
           Failed: ({ entry }) => Option.some(entry),
           Agreed: () => Option.none(),
+          SpelledOtherwise: () => Option.none(),
           Partial: () => Option.none(),
           Incomparable: () => Option.none(),
           Exceeded: () => Option.none(),

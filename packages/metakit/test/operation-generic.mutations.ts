@@ -21,12 +21,22 @@ export default [
     'if (instances.at !== undefined) return instances.at',
     '',
   ),
-  edit(
-    'instantiations are kept by arity alone, not by Schema',
-    operationDefine,
-    'let next = instances.next.get(schema)',
-    'let next = instances.next.get(Schema.Unknown)',
-  ),
+  {
+    name: 'instantiations are kept by arity alone, not by Schema',
+    edits: [
+      {
+        file: operationDefine,
+        find: 'let next = instances.next.get(schema)',
+        replace: 'let next = instances.next.get(Schema.Unknown)',
+      },
+      {
+        file: operationDefine,
+        find: "import type { Schema } from 'effect'",
+        replace: "import { Schema } from 'effect'",
+      },
+    ],
+    tests,
+  },
   edit(
     'an instantiation is not recorded as its generic',
     operationDefine,

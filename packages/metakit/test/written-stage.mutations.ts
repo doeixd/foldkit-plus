@@ -75,7 +75,7 @@ export default [
     name: 'switch union member on a representation failure',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: '    if (!oneOf) return Result.succeed(Option.some(member))\n',
         replace: '    if (!oneOf) {\n      chosen = Option.some(member)\n      continue\n    }\n',
       },
@@ -108,7 +108,7 @@ export default [
     name: 'check a class by its instance test alone',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: '    const parsed = parse(fields.value, value)\n',
         replace: '    const parsed: Outcome = passed\n',
       },
@@ -119,13 +119,13 @@ export default [
     name: 'accept a string at Struct({})',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: 'if (plain ? !isPlainObject(value) : typeof value !== ',
         replace:
           'if (plain ? !isPlainObject(value) && typeof value !== "string" : typeof value !== ',
       },
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: '  const keys = ownKeys(record)\n',
         replace: '  const keys = typeof record === "string" ? [] : ownKeys(record)\n',
       },
@@ -170,7 +170,7 @@ export default [
     name: 'name a keyed row decoded form refused by its position, not its key',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: 'below(Segment.Key({ key: keyOfRow(row, field) }), walked)',
         replace: 'below(Segment.Index({ index }), walked)',
       },
@@ -181,7 +181,7 @@ export default [
     name: 'skip what a Redacted hides',
     edits: [
       {
-        file: '../src/wholeCheck.ts',
+        file: '../src/wholeWalk.ts',
         find: 'walk(hidden.value, Redacted.value(value), atLeaf)',
         replace: 'passed',
       },

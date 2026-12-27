@@ -5,16 +5,17 @@
  * one, and what no constructor gave is no node: no term or node holds it, and
  * a reader over nodes answers with the refusal, so none runs such a part.
  */
+import { describedPath } from '../src/build.js'
 import { Effect, Option, Predicate, Result, Schema, SchemaAST } from 'effect'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import * as Build from '../src/build.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
-import { readFieldHold } from '../src/fieldHold.js'
 import { Arr, Expr, Node, Num, Ord, Rec, Sets } from '../src/index.js'
 import { madeAs } from '../src/made.js'
 import * as Operation from '../src/operation.js'
+import { Path as rawPath, type PathParts } from '../src/nodeTree.js'
 import { labelled, mapNodes } from '../src/nodeWalks.js'
 import { folds } from '../src/ops/folds.js'
 import * as Front from '../src/passes/front.js'
@@ -41,7 +42,7 @@ beforeEach(() => {
 
 const one = Node.Lit({ value: 1 })
 const args = [one, Node.Lit({ value: 2 })]
-const x = Node.Path({ segments: ['x'], ast: Option.some(Schema.Int.ast) })
+const x = describedPath({ segments: ['x'], ast: Option.some(Schema.Int.ast) })
 const less = coreOps['ord.lt']
 const Plus = Operation.define({
   id: 'made.plus',
@@ -84,7 +85,7 @@ const unmade: ReadonlyArray<readonly [string, () => Node.Node, string]> = [
   ],
   [
     'an operator that takes its argument nodes too',
-    () => Node.Call({ op: Object.assign({ ...less }, { evaluateCall: run }), args }),
+    () => Node.Call({ op: Object.assign({ ...less }, { evaluateRows: run }), args }),
     says('the operator "ord.lt"'),
   ],
   [
@@ -157,6 +158,53 @@ describe('a binder MetaKit did not make', () => {
     ['withEach', () => Node.withEach({}, 1, handBinder)],
   ])('Node.%s reads no slot of it', (_, read) => {
     expect(thrownBy(read)).toMatchObject(refused(says('a binder')))
+    expect(ran).toBe(0)
+  })
+})
+
+/** No entry publishes the raw constructor, so every maker of a path rests on what it asks. */
+describe('the raw constructor of a path', () => {
+  const ast = Option.some(Schema.Int.ast)
+  const plan = { positions: ['storage', 'storage'], terminal: 'declared' }
+  const whole = { segments: ['n'], ast: Option.none() }
+  // cast: each stands for code the checker does not see
+  const made = (parts: unknown) => () => rawPath(parts as PathParts)
+
+  it.each<readonly [string, object]>([
+    ['segments shaped like a list', { segments: { 0: 'n', length: 1 } }],
+    ['a segment that is no text', { segments: [{ toString: run }] }],
+    ['segments with a hole', { segments: new Array(1) }],
+    ['a copy of a Schema AST', { ast: Option.some({ ...Schema.Int.ast }) }],
+    ['a Schema AST in no Option', { ast: Schema.Int.ast }],
+    ['a copy of a binder', { bound: { ...overList.binder } }],
+    ['a root of a copied Schema AST', { root: { ast: { ...Schema.Int.ast }, at: ['n'] } }],
+    ['a root at no list', { root: { ast: Schema.Int.ast, at: 'n' } }],
+    ['a read plan too short', { forms: { ...plan, positions: ['storage'] } }],
+    ['a read plan of an unknown form', { forms: { ...plan, positions: ['storage', run] } }],
+    ['a read plan of an unknown end', { forms: { ...plan, terminal: 'other' } }],
+    [
+      'a converting read of a Schema no reader made',
+      { ast, forms: { ...plan, terminal: 'logical' } },
+    ],
+    ['a label that is no text', { label: { toString: run } }],
+  ])('refuses %s', (_, part) => {
+    expect(made(whole)()).toMatchObject({ _tag: 'Path', segments: ['n'] })
+    expect(thrownBy(made({ ...whole, ...part }))).toSatisfy(Node.isRefusal)
+    expect(ran).toBe(0)
+  })
+
+  it('reads each part once, so what it asked about is what it holds', () => {
+    const asked: Record<string, number> = {}
+    const honest: Record<string, unknown> = { ...whole, ast, label: 'first', forms: plan }
+    const parts = new Proxy(honest, {
+      get: (held, key) => {
+        const name = String(key)
+        asked[name] = (asked[name] ?? 0) + 1
+        return asked[name] === 1 ? held[name] : run
+      },
+    })
+    expect(made(parts)()).toMatchObject({ segments: ['n'], ast, label: 'first', forms: plan })
+    expect(asked).toEqual({ segments: 1, ast: 1, bound: 1, root: 1, label: 1, forms: 1 })
     expect(ran).toBe(0)
   })
 })
@@ -264,7 +312,7 @@ describe('the readers of nodes', () => {
   })
 
   it('that apply an operator refuse one MetaKit did not make', () => {
-    const called = Object.assign({ ...less }, { evaluateCall: run })
+    const called = Object.assign({ ...less }, { evaluateRows: run })
     const table = Operation.implementations(
       'made',
       Operation.implement(Plus, () => Number(run())),
@@ -353,46 +401,14 @@ describe('what MetaKit made', () => {
   })
 })
 
-describe('the hold of a field of a record', () => {
-  const Tagged = Schema.Struct({ tags: Sets.of(Schema.String) })
-  const built = Rec.make(Tagged, { tags: ['b', 'a'] })
-  /** The fields a `rec.make` was given. */
-  const fieldsOf = (node: Node.Node): ReadonlyArray<unknown> => {
-    const [fields] = Node.$is('Call')(node) ? node.args : []
-    return fields !== undefined && Node.$is('Lit')(fields) && Array.isArray(fields.value)
-      ? fields.value
-      : []
-  }
-  const make = (fields: unknown) =>
-    Node.Call({ op: Rec.makeOp, args: [Node.Lit({ value: fields }), Node.Lit({ value: ['a'] })] })
-
-  it('is kept where the field is held again, and nothing of it can change', () => {
-    const [field] = fieldsOf(built.node)
-    expect(Expr.evaluate(built, {})).toEqual({ tags: new Set(['a', 'b']) })
-    expect(Build.evalNode(make([field]), {})).toEqual({ tags: new Set(['a']) })
-    expect(Object.isFrozen(field)).toBe(true)
-    const hold = readFieldHold(field)
-    expect(Object.isFrozen(hold)).toBe(true)
-    expect(Object.isFrozen(hold?.descriptor)).toBe(true)
-    expect(Reflect.ownKeys(Object(field))).toEqual(['0', '1', '2', 'length'])
-  })
-
-  it('is no part of a copy of the field', () => {
-    const [field] = fieldsOf(built.node)
-    expect(Build.evalNode(make([[...(field as ReadonlyArray<unknown>)]]), {})).toEqual({
-      tags: ['a'],
-    })
-  })
-
-  it('is taken from no value that carries the name it had', () => {
-    const key = Symbol.for('metakit/Rec.keyedHold')
-    const field = Object.defineProperty(['tags', false], key, { value: { hold: run } })
-    expect(() => Node.Lit({ value: [field] })).toThrow('a literal must be data')
-    expect(() => Node.Lit({ value: { [key]: true, nested: [run] } })).toThrow(
-      'a literal must be data',
-    )
-    expect(ran).toBe(0)
-  })
+it('no name of a field carries code, so a literal that does is refused', () => {
+  const key = Symbol.for('metakit/Rec.keyedHold')
+  const fields = Object.defineProperty(['tags'], key, { value: { hold: run } })
+  expect(() => Node.Lit({ value: fields })).toThrow('a literal must be data')
+  expect(() => Node.Lit({ value: { [key]: true, nested: [run] } })).toThrow(
+    'a literal must be data',
+  )
+  expect(ran).toBe(0)
 })
 
 describe('what is read of an operation’s spec', () => {

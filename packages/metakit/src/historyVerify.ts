@@ -1,5 +1,6 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
+import { type EmittedAt, storedByGuess } from './historySpelling.js'
 import { ownHistoryRunner } from './historyRunnerInput.js'
 import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
@@ -25,7 +26,8 @@ import {
   type StateOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import { armsRun, heldTo, rawArm, saidOutcome, sealed, writesOf } from './historyVerified.js'
+import { rawArm, tagOf } from './historyRawArm.js'
+import { armsRun, heldTo, saidOutcome, sealed, writesOf } from './historyVerified.js'
 import type {
   Difference,
   Reached,
@@ -34,7 +36,7 @@ import type {
   PassedOver,
   VerificationRun,
 } from './historyVerdict.js'
-import { skippedOf } from './historyVerdict.js'
+import { emptyDrifted, notRun, skippedOf } from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
 import { applyRecorded } from './historyApplied.js'
 import { snapshotCommand, startedHistory } from './historyReplay.js'
@@ -64,20 +66,9 @@ export const verify = <M extends AnyMachine, R = never>(
 ): Effect.Effect<Verification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget, invalid, exceeded } = resolveBudget(options.budget)
-    const emptyDrifted: VerificationIdentity = {
-      _tag: 'Drifted',
-      state: Option.none(),
-      arms: [],
-      foreign: [],
-    }
     const tainted = new Set<string>()
     let stepsUsed = 0
     let evaluationsUsed = 0
-    const notRun = (identity: VerificationIdentity, run: VerificationRun): Verification<M> => ({
-      identity,
-      run,
-      verified: Result.fail({ _tag: 'NotPassed' }),
-    })
     let h: Decoded<M>
     try {
       h = startedHistory(history as History<M> | Decoded<M>, machine)
@@ -319,12 +310,15 @@ export const verify = <M extends AnyMachine, R = never>(
         _tag: 'Incomparable',
         fields: [{ _tag: 'State', place: [] }],
       })
+      const placeOfEntry = (): EmittedAt => ({ entry: i, arm: tagOf(machine, h.mode, execCmd) })
       const compareEmissions = (
         expected: Option.Option<ReadonlyArray<unknown>>,
         actual: ReadonlyArray<Option.Option<unknown>>,
       ): Option.Option<Judged> => {
         if (runner.fidelity !== 'full') return Option.none()
-        if (Option.isSome(expected)) return compareEmitted(expected.value, actual, withhold)
+        if (Option.isSome(expected)) {
+          return compareEmitted(expected.value, actual, withhold, placeOfEntry())
+        }
         const index = actual.findIndex(Option.isNone)
         return index === -1
           ? Option.none()
@@ -355,8 +349,15 @@ export const verify = <M extends AnyMachine, R = never>(
         Match.valueTags(expectedOutcome, {
           Admitted: exp =>
             Match.valueTags(normalizedAnswer, {
-              Refused: () =>
-                someDiff({ _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' }),
+              Refused: ({ why }) => {
+                const place = placeOfEntry()
+                return Option.match(storedByGuess(place, why), {
+                  onNone: () =>
+                    someDiff({ _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' }),
+                  onSome: detail =>
+                    Option.some<Judged>({ _tag: 'SpelledOtherwise', arm: place.arm, detail }),
+                })
+              },
               Admitted: act => {
                 let expectedNext: StateOf<M>
                 try {

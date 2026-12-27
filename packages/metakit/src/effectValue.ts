@@ -29,7 +29,15 @@ import type {
   Redacted,
   SchemaAST,
 } from 'effect'
-import { apply, descriptorOf, drained, objectProto, protoOf } from './platform.js'
+import {
+  apply,
+  descriptorOf,
+  drained,
+  objectProto,
+  protoOf,
+  setItems,
+  setProto,
+} from './platform.js'
 import type { OwnShape } from './plainOption.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
@@ -50,8 +58,11 @@ export const found = (
  * `DateTime`), where `value` inherits one; undefined for any other value. One
  * a value holds itself is a function a caller put on it, and is never run.
  */
-export const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
-  const fn: unknown = found(protoOf(value), '~effect/Equal')?.value
+export const equalMethod = (
+  value: object,
+  proto: object | null = protoOf(value),
+): ((other: unknown) => boolean) | undefined => {
+  const fn: unknown = found(proto, '~effect/Equal')?.value
   // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
   return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
 }
@@ -78,10 +89,17 @@ const iterator: symbol = Symbol.iterator // at load
 export const isEffectHashSet = (
   value: unknown,
   descriptorAt: OwnShape['descriptor'] = descriptorOf,
-): value is HashSet.HashSet<unknown> =>
-  byEffect(value) &&
-  descriptorAt(value, '~effect/HashSet') !== undefined &&
-  typeof found(protoOf(value), iterator, descriptorAt)?.value === 'function'
+  proto?: object | null,
+): value is HashSet.HashSet<unknown> => {
+  if (typeof value !== 'object' || value === null) return false
+  // A caller that has asked for the prototype gives it: a proxy could answer a second ask otherwise.
+  const under = proto === undefined ? protoOf(value) : proto
+  return (
+    equalMethod(value, under) !== undefined &&
+    descriptorAt(value, '~effect/HashSet') !== undefined &&
+    typeof found(under, iterator, descriptorAt)?.value === 'function'
+  )
+}
 
 /** The members of a `HashSet`, by the iterator it has and the step that iterator has, each found and not looked up. */
 export const hashSetItems = (
@@ -94,6 +112,14 @@ export const hashSetItems = (
   if (typeof next !== 'function') throw new TypeError('a HashSet with no iterator')
   return drained(items, next)
 }
+
+/** The members of a set as a state holds it, a JavaScript `Set` or a `HashSet`; none of any other value. */
+export const setMembers = (value: object): ArrayLike<unknown> | undefined =>
+  protoOf(value) === setProto
+    ? setItems(value)
+    : isEffectHashSet(value)
+      ? hashSetItems(value)
+      : undefined
 
 /** An AST holds its key itself and has no equality; it is told by the `toString` its class gives. It asks for none of Effect's Schema code, so a page that reads no Schema carries none. */
 export const isEffectAst = (value: unknown): value is SchemaAST.AST =>

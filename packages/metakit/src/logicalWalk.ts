@@ -9,9 +9,20 @@ import {
 import { arrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import type { OwnShape } from './plainOption.js'
 import { shapeOnce } from './copyWalk.js'
-import { effectOption } from './loweredOption.js'
+import { effectOption, someLike } from './loweredOption.js'
 import { plainOption } from './plainOption.js'
-import { childOf, eachOf, entryOf, insideOption, variantOf, type Guided } from './logicalGuide.js'
+import {
+  childOf,
+  declaresKey,
+  isUndeclared,
+  eachOf,
+  entryOf,
+  insideOption,
+  opensOption,
+  stoodAt,
+  variantOf,
+  type Guided,
+} from './logicalGuide.js'
 import {
   claimsList,
   isPart,
@@ -31,6 +42,8 @@ import {
   hasOwn,
   isArray,
   isFiniteNumber,
+  isFrozen,
+  listOf,
   marks,
   type Marks,
   objectProto,
@@ -38,11 +51,12 @@ import {
   put,
   regExpText,
   same,
+  setFromRows,
   setItems,
   setProto,
 } from './platform.js'
 import { SAME_TEXT } from './termText.js'
-import { wellFormed } from './portable.js'
+import { UNDECLARED_OPTION, wellFormed } from './portable.js'
 import { isRelationSlot } from './relationSlots.js'
 
 /** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
@@ -94,7 +108,13 @@ export const logicalReader = <R>(
   }
 
   /** A value that is no object, as the domain holds it. */
-  const scalar = (value: unknown, at: string, options: LogicalIngressOptions): unknown => {
+  const scalar = (
+    value: unknown,
+    at: string,
+    options: LogicalIngressOptions,
+    /** The place of a part of a value; none for the value a term reads, which holds nothing as null. */
+    part?: Guided,
+  ): unknown => {
     switch (typeof value) {
       case 'boolean':
         return value
@@ -107,8 +127,12 @@ export const logicalReader = <R>(
         return same(value, -0) ? 0 : value
       default:
         return value === undefined || value === null
-          ? null
-          : unsupported(at, `a ${typeof value} is outside the logical domain`)
+          ? value === undefined && isUndeclared(part)
+            ? value
+            : null
+          : options.guide === undefined
+            ? unsupported(at, `a ${typeof value} is outside the logical domain`)
+            : value
     }
   }
 
@@ -179,12 +203,27 @@ export const logicalReader = <R>(
     const out: object = list ? [] : proto === null ? create(null) : {}
     const keys = layout?.keys ?? shape.ownKeys(value)
     const entry = guide === undefined ? undefined : entryOf(guide)
+    const length = layout === undefined ? undefined : () => layout.length
     // An instance is read as the record of its fields.
     let changed = !list && proto !== null && proto !== objectProto
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
       if (list && key === 'length') continue
-      if (typeof key === 'symbol' && (list || !isRelationSlot(key))) {
+      const callers = typeof key === 'symbol' && !list && !isRelationSlot(key)
+      const isField = callers && declaresKey(entry, key)
+      if (callers && !isField && guide !== undefined) {
+        // A caller's symbol no field declares is no part of a record read by its Schema. Under `Unknown` nothing says so: it goes with the value, and no operator asks for it.
+        const own = shape.descriptor(value, key)
+        if (entry?.whole === true && own?.enumerable === true) {
+          if (!hasOwn(own, 'value')) return accessor(at)
+          put(out, key, own.value)
+        } else {
+          if (leaves !== undefined) leaves()
+          changed = true
+        }
+        continue
+      }
+      if (typeof key === 'symbol' && !isField && (list || !isRelationSlot(key))) {
         return unsupported(at, `${what} with a symbol-keyed own property`)
       }
       if (layout !== undefined && key === layout.extra) {
@@ -203,12 +242,12 @@ export const logicalReader = <R>(
         entry?.finish !== undefined &&
         entry.child !== undefined &&
         typeof key === 'string' &&
-        entry.child(value, key) === undefined
+        entry.child(key, length) === undefined
       const child =
-        guide !== undefined && typeof key === 'string' && !undeclared
-          ? childOf(guide, value, key)
+        guide !== undefined && (isField || typeof key === 'string') && !undeclared
+          ? childOf(guide, key, length)
           : undefined
-      if (leaves !== undefined && (undeclared || typeof key === 'symbol')) leaves()
+      if (leaves !== undefined && (undeclared || (typeof key === 'symbol' && !isField))) leaves()
       // A key the place does not declare is no part of the value: named for `finish`, and not read.
       const next = undeclared ? null : read(descriptor.value, child)
       if (isRefusal(next)) return next
@@ -221,11 +260,17 @@ export const logicalReader = <R>(
     return changed || made !== out ? made : value
   }
 
-  /** A held list with its rows read: itself where none changed, else rebuilt from them, or their plain list where it does not rebuild. */
-  const heldListOf = (value: KeyedTable, read: Read): unknown => {
+  /**
+   * A held list with its rows read. A place declares it as a list, so a read by one gives an array.
+   * With no place, or one that declares nothing, it is itself where no row changed, else rebuilt from them, or their plain list
+   * where it does not rebuild.
+   */
+  const heldListOf = (value: KeyedTable, read: Read, declared: boolean): unknown => {
     const rows = tableRows(value)!
     const next = membersOf(rows, read)
     if (isRefusal(next)) return next
+    // The table may keep `rows`: what is given out is another array, unless none can change it.
+    if (declared) return next === rows && !isFrozen(rows) ? listOf(rows) : next
     return next === rows ? value : termRebuild(value, next)
   }
 
@@ -237,14 +282,19 @@ export const logicalReader = <R>(
     shape: OwnShape,
     guide: Guided | undefined,
     leaves: LogicalIngressOptions['leaves'],
+    /** Whether it is a part of the value read, and not that value. */
+    inside: boolean,
   ): unknown => {
     const asked = guide === undefined ? undefined : entryOf(guide)
     if (guide !== undefined && asked?.choose !== undefined) {
       const chosen = asked.choose(value, shape)
       return typeof chosen === 'string'
         ? unsupported(at, chosen)
-        : objectOf(value, at, read, shape, { guide: guide.guide, at: chosen }, leaves)
+        : objectOf(value, at, read, shape, stoodAt(guide, chosen), leaves, inside)
     }
+    const undeclared = isUndeclared(guide)
+    const each = guide === undefined ? undefined : eachOf(guide)
+    const member = (item: unknown) => read(item, each)
     // A plain Some record is data unless the page's guide says this place declares an Option.
     const plain = guide === undefined ? undefined : plainOption(value, shape)
     if (plain !== undefined && guide?.at === 'undecided') return unsupported(at, EITHER_OPTION)
@@ -254,24 +304,33 @@ export const logicalReader = <R>(
       if (option.read === 'accessor') {
         return unsupported(at, 'an Option whose tag or value is an accessor, which no reader runs')
       }
-      if (option.read === 'none') return null
+      if (guide !== undefined && !undeclared && !opensOption(guide))
+        return unsupported(at, UNDECLARED_OPTION)
+      // Its Schema is `Unknown`: it stays an Option, and is refused by whoever must know it.
+      if (option.read === 'none') return undeclared ? value : null
+      if (undeclared) {
+        const next = member(option.held)
+        return isRefusal(next) ? next : same(next, option.held) ? value : someLike(value, next)
+      }
       return read(option.held, guide === undefined ? undefined : insideOption(guide))
     }
     const proto: object | null = protoOf(value)
-    const each = guide === undefined ? undefined : eachOf(guide)
-    const member = (item: unknown) => read(item, each)
     // JavaScript Set: exact Set.prototype, no own properties.
     if (proto === setProto) {
-      return shape.ownKeys(value).length > 0
-        ? unsupported(at, 'a Set with own properties is outside the logical domain')
-        : setOf(setItems(value), at, member)
+      if (shape.ownKeys(value).length > 0)
+        return unsupported(at, 'a Set with own properties is outside the logical domain')
+      // A term reads a set as its list, declared or not; a part no Schema describes is no term's value.
+      if (!undeclared || !inside) return setOf(setItems(value), at, member)
+      const items = setItems(value)
+      const next = membersOf(items, member)
+      return isRefusal(next) ? next : next === items ? value : setFromRows(next)
     }
     if (isEffectHashSet(value, shape.descriptor)) {
       if (hasOwnAccessor(value, shape)) return accessor(at)
-      return setOf(hashSetItems(value, shape.descriptor), at, member)
+      return undeclared ? value : setOf(hashSetItems(value, shape.descriptor), at, member)
     }
     if (isPart(value)) return unsupported(at, PARTIAL_LIST)
-    if (isTable(value)) return heldListOf(value, member)
+    if (isTable(value)) return heldListOf(value, member, guide !== undefined && !undeclared)
     if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)
 
     // Allowed atomic Effect / host data types (L2 table in design doc):
@@ -286,13 +345,14 @@ export const logicalReader = <R>(
     if (host || time || isEffectDuration(value) || isEffectDecimal(value)) {
       return hasOwnAccessor(value, shape) ? accessor(at) : value
     }
-    // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).
+    // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none). Where a place
+    // declares a record's fields its Schema takes any object holding them, and they are what is read.
     if (
       asked?.admits !== undefined
         ? asked.admits(value, shape)
         : isArray(value)
           ? proto === arrayProto
-          : proto === objectProto || proto === null
+          : proto === objectProto || proto === null || asked?.finish !== undefined
     ) {
       const variant =
         guide === undefined
@@ -300,6 +360,7 @@ export const logicalReader = <R>(
           : variantOf(guide, tag => heldBy(shape.descriptor(value, tag)))
       return plainOf(variant, value, proto, at, read, shape, leaves)
     }
+    if (undeclared) return value
     return unsupported(
       at,
       `a value outside the logical domain (class instance: ${ctorLabel(proto, shape)})`,
@@ -313,8 +374,9 @@ export const logicalReader = <R>(
     ancestors: Marks,
     guide: Guided | undefined,
     shape: OwnShape,
+    inside: boolean,
   ): unknown => {
-    if (typeof value !== 'object' || value === null) return scalar(value, at, options)
+    if (typeof value !== 'object' || value === null) return scalar(value, at, options, guide)
     if (isRefusal(value)) return value
     if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
     ancestors.add(value)
@@ -322,10 +384,11 @@ export const logicalReader = <R>(
       return objectOf(
         value,
         at,
-        (held, child) => normalizeInner(held, at, options, ancestors, child, shape),
+        (held, child) => normalizeInner(held, at, options, ancestors, child, shape, true),
         shape,
         guide,
         options.leaves,
+        inside,
       )
     } finally {
       ancestors.delete(value)
@@ -351,6 +414,7 @@ export const logicalReader = <R>(
         marks(),
         options.guide,
         options.shape ?? shapeOnce(),
+        false,
       )
     } catch {
       return unsupported(at, 'a value whose reading throws')

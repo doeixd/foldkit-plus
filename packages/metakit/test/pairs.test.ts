@@ -450,7 +450,6 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
       state: NestedState,
       input: Schema.Struct({ dict: Schema.Record(Schema.String, Schema.Array(Item)) }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ dict: input.dict })),
       ],
     })
@@ -462,7 +461,6 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
         ]),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an unkeyed StructWithRest to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ restStruct: input.rest })),
       ],
     })
@@ -486,7 +484,6 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
         opt: Schema.Option(Schema.Record(Schema.String, Schema.Array(Item))),
       }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning an Option of unkeyed record to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ optDict: input.opt })),
       ],
     })
@@ -494,7 +491,6 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
       state: NestedState,
       input: Schema.Struct({ tup: Schema.Tuple([Schema.Int, Schema.Array(Item)]) }),
       apply: ({ state, input }) => [
-        // @ts-expect-error: deliberately assigning a tuple with unkeyed array to verify Pairs.commutes refuses True
         Transition.patch(state.rows, 'x', () => ({ tupItems: input.tup })),
       ],
     })

@@ -6,33 +6,37 @@
 import { coreOp, screensNone } from './coreOp.js'
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
+import { readableNames } from '../fieldNames.js'
 import { fieldsOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { mayReadNone } from '../readsNone.js'
-import { recordFields } from '../recordFields.js'
-import { type FieldSpec, readFields } from '../loweredTable.js'
-import { readFieldHold } from '../fieldHold.js'
+import { fieldArgs, givenFields, isGiven, recordFields } from '../recordFields.js'
+import { fieldPlace } from '../placeParts.js'
+import { madeBeside } from './madeBeside.js'
+import { refuseCollapsed } from '../collapsedAbsence.js'
 import * as Bool from './bool.js'
-import { toNode, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
+import { wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
 import { getOp } from './recGet.js'
+import { makeOp } from './recMake.js'
 import {
   asStructSchema,
   carriedSchema,
-  fieldSpec,
   schemaOf,
-  structAstOf,
   structFromAst,
   structFromRoot,
   type StructSchema,
 } from './recSchema.js'
+import { structAstOf } from './termAst.js'
 
 export { get, getOp } from './recGet.js'
+// The operator alone: a term is put under a place by its write or its constructor, never by a call.
+export { asOp } from './valueAs.js'
 export { schemaOf }
-export { recordFields }
+export { makeOp, recordFields }
 
 const nullLit: Node.Node = Node.Lit({ value: null })
 
@@ -55,46 +59,6 @@ export type WithFields<M> = {
 
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
 export type Merged<A, B> = Simplify<Omit<A, keyof B> & B>
-
-/**
- * `rec.make(fields, ...values)`: the record of those fields to those values,
- * each field a `[name, option, omitNull?]` tuple optionally carrying a compiled
- * `HoldPlan` (`readFieldHold`). Rebuilds every held form (`Option`, `Sets.of`,
- * `Arr.keyed`, `Key.by`, nested containers and unions) through that plan. A
- * refused value refuses the record; a null value is held as it is (or omitted
- * when `omitNull` is true), for the Schema to take or refuse.
- */
-export const makeOp: Node.Op<'rec.make'> = /* @__PURE__ */ coreOp({
-  id: 'rec.make',
-  returns: 'operand',
-  nulls: 'own',
-  screens: screensNone,
-  evaluate: args => {
-    const refused = args.find(Node.isRefusal)
-    if (refused !== undefined) return refused
-    const [given, ...values] = args
-    const read = readFields(given, 'rec.make', values.length)
-    if (!read.ok) return new Node.Refusal(read.error)
-    const { fields } = read
-    const entries: Array<readonly [string, unknown]> = []
-    for (let index = 0; index < fields.length; index++) {
-      const { tuple: spec, original } = fields[index]!
-      const [name, option, omitNull] = spec
-      let value: unknown = values[index] ?? null
-      if (omitNull === true && value === null) continue
-      const meta = readFieldHold(original)
-      if (meta !== undefined) {
-        value = meta.hold(value)
-        if (Node.isRefusal(value)) return value
-        entries.push([name, value])
-      } else {
-        entries.push([name, option ? Option.fromNullOr(value) : value])
-      }
-    }
-    return Object.fromEntries(entries)
-  },
-  properties: {},
-})
 
 /**
  * The struct of `structs` a record with `fields` is a value of: the one that
@@ -175,7 +139,7 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
     innerNode = innerNode.then
   }
 
-  const extracted = recordFields(innerNode)
+  const extracted = givenFields(innerNode)
   if (Option.isNone(extracted)) {
     const resolved = schemaOf(record)
     if (Option.isNone(resolved)) {
@@ -207,25 +171,41 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
   return { struct, ast, fields: new Map(extracted.value), presentCond }
 }
 
+/** Whether `changes` name a field of `ast` as undefined, which gives it nothing. */
+const isLeftOut = (
+  changes: Readonly<Record<string, unknown>>,
+  name: string,
+  ast: SchemaAST.Objects,
+): boolean => {
+  const declared = ast.propertySignatures.find(field => field.name === name)
+  return declared !== undefined && !isGiven(changes, name, declared.type)
+}
+
+/** The field `name` of the record `info` holds, which a term of `caller` reads by itself. */
+const fieldRead = (info: RecordInfo, name: string, caller: string): Option.Option<Node.Node> => {
+  const declared = info.ast.propertySignatures.find(field => field.name === name)
+  if (declared !== undefined) refuseCollapsed(declared.type, name, caller)
+  return Option.fromUndefinedOr(info.fields.get(name))
+}
+
 const buildRecNode = (
   ast: SchemaAST.Objects,
   lookup: (name: string) => Option.Option<Node.Node>,
   presentCond: Option.Option<Node.Node>,
   caller: string,
 ): Node.Node => {
-  const spec: Array<FieldSpec> = []
-  const values: Array<Node.Node> = []
+  const given: Array<readonly [string, Node.Node]> = []
+  const leftOut: Array<string> = []
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     const found = lookup(prop.name)
-    if (Option.isNone(found)) {
-      if (SchemaAST.isOptional(prop.type)) continue
+    if (Option.isNone(found) && !SchemaAST.isOptional(prop.type)) {
       throw new Error(`[metakit] ${caller}: missing field "${prop.name}"`)
     }
-    spec.push(fieldSpec(prop.name, prop.type))
-    values.push(found.value)
+    if (Option.isSome(found)) given.push([prop.name, found.value])
+    else leftOut.push(prop.name)
   }
-  const recNode = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
+  const recNode = Node.Call({ op: makeOp, args: fieldArgs(given, leftOut) })
   return Option.match(presentCond, {
     onNone: () => recNode,
     onSome: cond => Node.If({ cond, then: recNode, otherwise: nullLit }),
@@ -242,36 +222,42 @@ export const make = <
 >(
   schema: S,
   fields: F & ExactKeys<F, MakeFields<S['Type']>>,
-): Expr<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>> => {
-  const ast = schema.ast
+): Expr<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>> & Path.StoredRecord<S['Type']> => {
+  const ast = readableNames(schema.ast)
   if (!SchemaAST.isObjects(ast)) {
     throw new Error('[metakit] Rec.make: expected a Schema.Struct')
   }
   const given = fields as Readonly<Record<string, unknown>>
   const declared = new Set<string>()
-  const spec: Array<FieldSpec> = []
-  const values: Array<Node.Node> = []
+  const entries: Array<readonly [string, Node.Node]> = []
+  const leftOut: Array<string> = []
   for (const property of ast.propertySignatures) {
     if (typeof property.name !== 'string') continue
     const name = property.name
     declared.add(name)
-    const value: Option.Option<Node.Node> = Object.hasOwn(given, name)
-      ? Option.some(toNode(given[name] as ExprInput<never, unknown>))
+    const value: Option.Option<Node.Node> = isGiven(given, name, property.type)
+      ? Option.some(
+          madeBeside(
+            Option.some(property.type),
+            given[name] as ExprInput<never, unknown>,
+            'Rec.make',
+          ),
+        )
       : name === '_tag'
         ? Option.map(literalOf(property.type), literal => Node.Lit({ value: literal }))
         : Option.none()
-    if (Option.isNone(value)) {
-      if (SchemaAST.isOptional(property.type)) continue
+    if (Option.isNone(value) && !SchemaAST.isOptional(property.type)) {
       throw new Error(`[metakit] Rec.make: missing required field "${name}"`)
     }
-    spec.push(fieldSpec(name, property.type))
-    values.push(value.value)
+    // Every reader has a field given nothing as null, and a write leaves its key out.
+    if (Option.isSome(value)) entries.push([name, value.value])
+    else leftOut.push(name)
   }
   const extra = Object.keys(given).find(name => !declared.has(name))
   if (extra !== undefined) {
     throw new Error(`[metakit] Rec.make: "${extra}" is not a field of this struct`)
   }
-  const node = Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
+  const node = Node.Call({ op: makeOp, args: fieldArgs(entries, leftOut) })
   return wrapOver<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>>(
     node,
     Object.values(given),
@@ -300,9 +286,18 @@ const with_: {
     const node = buildRecNode(
       info.ast,
       name =>
-        Object.hasOwn(changes, name)
-          ? Option.some(toNode(changes[name] as ExprInput<never, unknown>))
-          : Option.fromUndefinedOr(info.fields.get(name)),
+        !Object.hasOwn(changes, name)
+          ? fieldRead(info, name, 'Rec.with')
+          : // The new record is given nothing there, so it is not the old one's value either.
+            isLeftOut(changes, name, info.ast)
+            ? Option.none()
+            : Option.some(
+                madeBeside(
+                  fieldPlace(Option.some(info.ast), name),
+                  changes[name] as ExprInput<never, unknown>,
+                  'Rec.with',
+                ),
+              ),
       info.presentCond,
       'Rec.with',
     )
@@ -333,7 +328,7 @@ const projectRecord = (
   )
   const node = buildRecNode(
     nextAst,
-    name => Option.fromUndefinedOr(info.fields.get(name)),
+    name => fieldRead(info, name, caller),
     info.presentCond,
     caller,
   )
@@ -436,10 +431,7 @@ export const merge: {
     const fromRight = declaredNames(right.ast)
     const node = buildRecNode(
       mergedAst,
-      name =>
-        Option.fromUndefinedOr(
-          fromRight.has(name) ? right.fields.get(name) : left.fields.get(name),
-        ),
+      name => fieldRead(fromRight.has(name) ? right : left, name, 'Rec.merge'),
       presentCond,
       'Rec.merge',
     )

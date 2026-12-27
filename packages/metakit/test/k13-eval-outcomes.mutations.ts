@@ -5,7 +5,7 @@ export default [
     name: 'unmatched subjects are passed directly to JSON.stringify',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/matchArm.ts',
         find: 'detail: `no case names ${formatValue(target)}`',
         replace: 'detail: `no case names ${JSON.stringify(target)}`',
       },
@@ -31,7 +31,7 @@ export default [
     name: 'the match NUL screen traverses cyclic lists recursively',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/matchArm.ts',
         find: 'if (matchHoldsNul(target))',
         replace: 'if (Node.holdsNul([target]))',
       },

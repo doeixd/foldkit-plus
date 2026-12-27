@@ -256,6 +256,13 @@ const decodeWireValue = (
       }
       return next ?? value
     }
+    if (value instanceof Set) {
+      const items = [...value]
+      const revived = items.map(item =>
+        decodeWireValue(item, convertJsonOptions, depth + 1, ancestors),
+      )
+      return revived.every((item, i) => Object.is(item, items[i])) ? value : new Set(revived)
+    }
     if (!isPlainRecord(value)) return value
     const leaf = decodeWireLeaf(value)
     if (leaf !== WIRE_NOT_SENTINEL) return leaf

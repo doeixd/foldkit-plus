@@ -93,11 +93,12 @@ const rowsIn = (holder: string) =>
 const stores = (name: string) => name !== 'a bigint'
 
 /**
- * A step drops the sign of zero on a direct read. Text also becomes well
- * formed inside records and lists. A map keeps its stored values.
+ * What a step reads has no sign of zero, well-formed text, and null for a key
+ * left out or holding undefined, at any depth. A map keeps its stored values.
  */
 const readAlike: Readonly<Record<string, ReadonlyArray<string>>> = {
-  'the sign of zero': ['alone', 'in an Option'],
+  'the sign of zero': ['alone', 'in an Option', 'in a record', 'in a list'],
+  'a key holding undefined': ['alone', 'in an Option', 'in a record', 'in a list'],
   'a lone surrogate': ['alone', 'in an Option', 'in a record', 'in a list'],
 }
 
@@ -162,7 +163,8 @@ const answerOf = (machine: ReturnType<typeof machineOf>, held: unknown, to: unkn
 
 describe('a history altered at one value', () => {
   for (const [holder, hold] of Object.entries(holders)) {
-    it.each(rowsIn(holder))(`says so of %s ${holder}`, async (name, each) => {
+    const isProjected = (name: string) => readAlike[name]?.includes(holder) ?? false
+    const asks = async (name: string, each: Kind) => {
       const [schema, one, two] = hold(each)
       const machine = machineOf(schema, stores(name))
       const textOf = (start: unknown, to: unknown) =>
@@ -172,7 +174,7 @@ describe('a history altered at one value', () => {
       const [text, other] = [await textOf(two, one), await textOf(one, two)]
       expect(await run(answerTo(machine, text))).toBe('Agreed')
       expect(await run(answerTo(machine, other))).toBe('Agreed')
-      const projected = readAlike[name]?.includes(holder) ?? false
+      const projected = isProjected(name)
       let alike = false
       for (const [place, find] of Object.entries(places)) {
         const [altered, from] = [JSON.parse(text), JSON.parse(other)]
@@ -205,7 +207,15 @@ describe('a history altered at one value', () => {
         }
       }
       expect(alike).toBe(projected)
-    })
+    }
+    const rows = rowsIn(holder)
+    it.each(rows.filter(([name]) => !isProjected(name)))(`says so of %s ${holder}`, asks)
+    const alikeRows = rows.filter(([name]) => isProjected(name))
+    if (alikeRows.length > 0)
+      it.each(alikeRows)(
+        `says so of %s ${holder}, but for what a step emits, since a record holds what a term reads`,
+        asks,
+      )
   }
 
   it.each(Object.entries(unheld))('is refused by name where it holds %s', async (_name, each) => {
@@ -418,8 +428,6 @@ describe('an answer that cannot be looked into', () => {
 
   /** Those an operation may answer with, and a history then cannot compare. */
   const landing = [
-    'a cycle',
-    'a cycle, in a record',
     'bytes, in a record',
     'an array buffer, in a record',
     'a pattern, in a record',
@@ -468,7 +476,7 @@ describe('an answer that cannot be looked into', () => {
   )
 
   it('leaves a mutant neither killed nor survived', async () => {
-    const { layer, made } = historyOf(answers['a cycle']!)
+    const { layer, made } = historyOf(() => ({ held: /a/ }))
     const report = await run(
       Effect.provide(
         Conformance.checkMachineMutants(machine, {

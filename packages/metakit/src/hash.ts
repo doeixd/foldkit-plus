@@ -85,7 +85,7 @@ const auxiliaryDomains = {
   signature: makeDomain('signature', 1),
   /** A target's structured identity: capability, ending, passes, facts, runtime contracts, backend and evaluation version (`Target.identity`). */
   target: makeDomain('target', 1),
-  /** A kept output's content hash: canonical JSON of a stored payload (`outputDigest`). */
+  /** A kept output's content hash: canonical JSON of a stored payload, its sets in one order (`outputDigest`). */
   output: makeDomain('output', 1),
   /** A migration's contract hash: its executable hash and optional `ensures` postcondition. */
   migrationContract: makeDomain('migration-contract', 1),

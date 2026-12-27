@@ -37,7 +37,7 @@ export default [
   ),
   edit(
     'open an ambiguous root through an accessor',
-    'pathSchema.ts',
+    'pathReadOf.ts',
     'ambiguity: optionAmbiguity([ast])',
     'ambiguity: undefined',
   ),

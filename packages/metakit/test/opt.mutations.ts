@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: 'call(coalesceOp, [value, fallback])',
-        replace: 'call(coalesceOp, [value, value])',
+        find: "Node.Call({ op: coalesceOp, args: armsBeside([value, fallback], 'Opt.getOrElse') })",
+        replace: 'toNode(value)',
       },
     ],
     tests,
@@ -68,9 +68,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '        cond: isSome(present).node,\n        then: toNode(onSome),\n        otherwise: toNode(onNone),',
-        replace:
-          '        cond: isSome(present).node,\n        then: toNode(onNone),\n        otherwise: toNode(onSome),',
+        find: 'then: then!, otherwise: otherwise!',
+        replace: 'then: otherwise!, otherwise: then!',
       },
     ],
     tests,

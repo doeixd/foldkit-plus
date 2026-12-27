@@ -5,7 +5,8 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
-import { empty as emptyKeyed, type Keyed, type KeyedArray } from './keyedList.js'
+import type { KeyedArray } from './keyedArray.js'
+import { empty as emptyKeyed, type Keyed } from './keyedList.js'
 import {
   armOf,
   preserveOrigin,
@@ -58,6 +59,7 @@ import {
 import { assemblePlacedEach } from './transitionPreserve.js'
 import { ownTransition } from './transitionMade.js'
 import { of as footprint, readPaths } from './footprint.js'
+import { frozenTerm } from './schemaFreeze.js'
 import type * as Transition from './transitionShape.js'
 import { stepWith } from './transitionStep.js'
 
@@ -387,6 +389,8 @@ export const eachAt = <
   child: Machine<Child, Transitions>,
   state: Option.Option<string> = Option.none(),
 ): EachLifted<Outer, K, unknown, Transitions> => {
+  // The lifted steps read the list by its Schema, which no program may change under them.
+  frozenTerm(list.node)
   const key = Option.getOrThrowWith(
     declaredKeyOfNode(list.node),
     () =>

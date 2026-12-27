@@ -1,8 +1,9 @@
 /**
  * A read with no Schema of its own, given the one its place declares: it takes
- * it exactly where the conversion to the logical domain gives the values of
- * that Schema as they are, and says nothing where it gives another.
+ * it exactly where the conversion to the logical domain gives what that
+ * Schema's own read gives, and says nothing where it may give another.
  */
+import { describedPath } from '../src/build.js'
 import { BigDecimal, DateTime, Duration, Effect, HashSet, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
@@ -14,6 +15,8 @@ import { Arr, Eq, Expr, Node, Opt, Path, Sets } from '../src/index.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
 import { readsLogically, resultOf } from '../src/logicalSchema.js'
 import { readBy } from '../src/readBy.js'
+import { isNullOp } from '../src/ops/optOps.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 import { freeRead } from '../src/readPlan.js'
 
 const Line = Schema.Struct({ id: Schema.Int, on: Schema.Boolean })
@@ -27,55 +30,94 @@ const Tree: Schema.Codec<Tree> = Schema.Struct({
 })
 const time = DateTime.makeUnsafe(0)
 
-/** Each Schema, a value of it, whether the conversion keeps that value and whether it takes it. */
+/** Each Schema, a value of it, whether the conversion keeps that value, whether it takes it, and whether the Schema says what it gives. */
 const rows: ReadonlyArray<
-  readonly [name: string, schema: Schema.Top, value: unknown, kept: boolean, taken: boolean]
+  readonly [
+    name: string,
+    schema: Schema.Top,
+    value: unknown,
+    kept: boolean,
+    taken: boolean,
+    said: boolean,
+  ]
 > = [
-  ['a number', Schema.Int, 1, true, true],
-  ['a literal', Schema.Literals(['a', 'b']), 'a', true, true],
-  ['a record', Line, { id: 1, on: true }, true, true],
-  ['a list', Schema.Array(Line), [{ id: 1, on: true }], true, true],
-  ['a keyed list', Arr.keyed(Line, row => row.id), [{ id: 1, on: true }], true, true],
-  ['a tree', Tree, { n: 1, kids: [{ n: 2, kids: [] }] }, true, true],
-  ['a time', Schema.Struct({ at: Schema.DateTimeUtc }), { at: time }, true, true],
-  ['a span', Schema.Struct({ of: Schema.Duration }), { of: Duration.millis(1) }, true, true],
-  ['a decimal', Schema.Struct({ d: Schema.BigDecimal }), { d: BigDecimal.make(1n, 0) }, true, true],
+  ['a number', Schema.Int, 1, true, true, true],
+  ['a literal', Schema.Literals(['a', 'b']), 'a', true, true, true],
+  ['a record', Line, { id: 1, on: true }, true, true, false],
+  ['a list', Schema.Array(Line), [{ id: 1, on: true }], true, true, false],
+  ['a keyed list', Arr.keyed(Line, row => row.id), [{ id: 1, on: true }], true, true, false],
+  ['a tree', Tree, { n: 1, kids: [{ n: 2, kids: [] }] }, true, true, false],
+  ['a time', Schema.Struct({ at: Schema.DateTimeUtc }), { at: time }, true, true, false],
+  ['a span', Schema.Struct({ of: Schema.Duration }), { of: Duration.millis(1) }, true, true, false],
+  [
+    'a decimal',
+    Schema.Struct({ d: Schema.BigDecimal }),
+    { d: BigDecimal.make(1n, 0) },
+    true,
+    true,
+    false,
+  ],
   [
     'an Option inside',
     Schema.Struct({ v: Schema.Option(Schema.Int) }),
     { v: Option.some(1) },
     false,
     true,
+    false,
   ],
-  ['Options in a list', Schema.Array(Schema.Option(Schema.Int)), [Option.none()], false, true],
-  ['a set', Sets.of(Schema.Int), new Set([2, 1]), false, true],
-  ['a set as Effect holds it', Schema.HashSet(Schema.Int), HashSet.make(1), false, true],
+  [
+    'Options in a list',
+    Schema.Array(Schema.Option(Schema.Int)),
+    [Option.none()],
+    false,
+    true,
+    true,
+  ],
+  ['a set', Sets.of(Schema.Int), new Set([2, 1]), false, true, true],
+  ['a set as Effect holds it', Schema.HashSet(Schema.Int), HashSet.make(1), false, true, true],
   [
     'an undefined inside',
     Schema.Struct({ v: Schema.UndefinedOr(Schema.Int) }),
     { v: undefined },
     false,
     true,
+    false,
   ],
-  ['a bigint', Schema.Struct({ v: Schema.BigInt }), { v: 1n }, false, false],
+  ['a bigint', Schema.Struct({ v: Schema.BigInt }), { v: 1n }, false, false, false],
 ]
 
 describe('what the conversion does to the values of a Schema', () => {
-  it.each(rows)('%s', (_, { ast }, value, kept, taken) => {
+  it.each(rows)('%s', (name, schema, value, kept, taken, said) => {
+    const { ast } = schema
     const given = toLogicalValue(value, 'here')
     expect(Node.isRefusal(given)).toBe(!taken)
     expect(given === value).toBe(kept)
     expect(readsLogically(ast)).toBe(taken)
-    expect(resultOf(freeRead(1), Option.some(ast))).toEqual(kept ? Option.some(ast) : Option.none())
+    expect(resultOf(freeRead(1), Option.some(ast))).toEqual(said ? Option.some(ast) : Option.none())
     const declared = { ...freeRead(1), terminal: 'declared' } as const
     expect(resultOf(declared, Option.some(ast))).toEqual(Option.some(ast))
+    const typedRead = () => Path.from(Schema.Struct({ p: schema })).p
+    // No path is built through a set only Effect declares: `Sets.of` is the one a term reads.
+    if (said && name !== 'a set as Effect holds it')
+      expect(Expr.evaluate(typedRead() as never, { p: value } as never)).toEqual(given)
+  })
+
+  it('a record with a key it does not declare is why a record is not said', () => {
+    const stored = { p: { id: 1, on: true, extra: 2 } }
+    expect(Expr.evaluate(Path.from(Schema.Struct({ p: Line })).p, stored)).toEqual({
+      id: 1,
+      on: true,
+    })
+    expect(Expr.evaluate(Path.of<typeof stored>().p, stored)).toEqual(stored.p)
   })
 
   it('opens the Option a read ends on, and asks only of what is inside', () => {
     const one = Option.some(Schema.Option(Schema.Int).ast)
     expect(resultOf(freeRead(1), one)).toEqual(one)
     const two = Option.some(Schema.Option(Schema.Array(Schema.Option(Schema.Int))).ast)
-    expect(resultOf(freeRead(1), two)).toEqual(Option.none())
+    expect(resultOf(freeRead(1), two)).toEqual(two)
+    const inside = Option.some(Schema.Option(Schema.Array(Line)).ast)
+    expect(resultOf(freeRead(1), inside)).toEqual(Option.none())
   })
 
   it('says nothing of a value whose Schema says nothing', () => {
@@ -120,12 +162,44 @@ describe('who asks it', () => {
     expect(Expr.evaluate(read, { row: { on: true, v: Option.none() } })).toBe(true)
   })
 
-  it('and refuses one whose converted value does not', async () => {
+  it('a decoder admits a converted read that carries the Schema of what it gives', async () => {
+    const { node: typed } = Path.from(Env).row.on
+    if (!Node.$is('Path')(typed)) throw new Error('not a path')
+    const forms = { ...typed.forms, terminal: 'logical' } as const
+    const node = describedPath({
+      segments: typed.segments,
+      ast: resultOf(forms, Option.some(Schema.Boolean.ast)),
+      forms,
+    })
+    const wire = await Effect.runPromise(Artifact.encodeExpr(Expr.fromNode(node)))
+    const read = await Effect.runPromise(
+      Artifact.decodeExpr(wire, { env: Env.fields, result: Schema.Boolean }),
+    )
+    expect(Node.key(read.node)).toBe(Node.key(node))
+  })
+
+  it('and one of a record that holds an Option, which answers as the typed read does', async () => {
     const wire = await Effect.runPromise(Artifact.encodeExpr(Path.of<typeof Env.Type>().row))
-    const read = Effect.result(
+    const read = await Effect.runPromise(
       Artifact.decodeExpr(wire, {
         env: Env.fields,
         result: Env.fields.row,
+        allowUntypedReads: true,
+      }),
+    )
+    for (const v of [Option.some(1), Option.none<number>()]) {
+      const env = { row: { on: true, v } }
+      expect(Expr.evaluate(read, env)).toEqual(Expr.evaluate(Path.from(Env).row, env))
+    }
+  })
+
+  it('and refuses one whose value the conversion refuses', async () => {
+    const Big = Schema.Struct({ row: Schema.Struct({ on: Schema.Boolean, big: Schema.BigInt }) })
+    const wire = await Effect.runPromise(Artifact.encodeExpr(Path.of<typeof Big.Type>().row))
+    const read = Effect.result(
+      Artifact.decodeExpr(wire, {
+        env: Big.fields,
+        result: Big.fields.row,
         allowUntypedReads: true,
       }),
     )
@@ -141,12 +215,13 @@ describe('who asks it', () => {
     expect(Node.key(read.node)).toBe(Node.key(term.node))
   })
 
-  it('a whole read placed at a typed scalar has its Schema, and at a record with an Option none', () => {
+  it('a whole read placed at a place read by its Schema is the read of that place', () => {
     const { row } = Path.from(Env)
     const at = (term: Expr.Expr<typeof Env.Type, unknown>) =>
       Node.$is('Path')(term.node) ? term.node.ast : undefined
     expect(at(Expr.lift(row.on, Path.root<boolean>()))).toEqual(Option.some(Schema.Boolean.ast))
-    expect(at(Expr.lift(row, Path.root<Row>()))).toEqual(Option.none())
+    expect(at(Path.compose(row, Path.root<Row>()))).toEqual(Option.some(Env.fields.row.ast))
+    expect(() => Expr.lift(row, Path.root<Row>())).toThrow('is read by its Schema')
   })
 
   it('a loaded definition gives a free read its Schema only where the value is kept', () => {
@@ -176,11 +251,10 @@ describe('a set Effect declares', () => {
   ])('is converted by a page as evaluation converts it, inside a record (%s)', (_, members, s) => {
     const One = Schema.Struct({ s: members, n: Schema.Int })
     const Two = Schema.Union([One, Schema.Struct({ s: Schema.Int, m: Schema.Int })])
-    for (const { row } of [
-      Path.from(Schema.Struct({ row: One })),
-      Path.from(Schema.Struct({ row: Two })),
+    for (const lifted of [
+      Path.from(Schema.Struct({ row: One })).row,
+      Path.from(Schema.Struct({ row: Two })).row,
     ]) {
-      const lifted = Expr.lift(row, Path.root<unknown>())
       const value = { row: { s, n: 1 } }
       const converted = { s: [1, 2], n: 1 }
       expect(Expr.evaluate(lifted, value)).toEqual(converted)
@@ -195,13 +269,17 @@ describe('a node cannot claim what its read does not give', () => {
   const Boxed = Schema.Struct({ v: Schema.Option(Schema.Int) })
   const logical = { positions: ['exact', 'exact'], terminal: 'logical' } as const
   const made = (schema: Schema.Top, terminal: 'logical' | 'declared') => () =>
-    Node.Path({ segments: ['x'], ast: Option.some(schema.ast), forms: { ...logical, terminal } })
+    describedPath({
+      segments: ['x'],
+      ast: Option.some(schema.ast),
+      forms: { ...logical, terminal },
+    })
 
   it('refuses a converted read with a Schema the conversion changes, and keeps one it does not', () => {
     expect(made(Boxed, 'logical')).toThrow(/no Schema of a value the read converts/)
     expect(made(Boxed, 'declared')().ast).toEqual(Option.some(Boxed.ast))
     // Only the walk's answer lets a Schema in, never a caller's word for it.
-    const plain = Schema.Struct({ n: Schema.Int })
+    const plain = Schema.Record(Schema.String, Schema.Int)
     expect(made(plain, 'logical')).toThrow(/no Schema of a value the read converts/)
     expect(resultOf(logical, Option.some(plain.ast))).toEqual(Option.some(plain.ast))
     expect(made(plain, 'logical')().ast).toEqual(Option.some(plain.ast))
@@ -251,12 +329,17 @@ describe('a Schema that builds another at every depth', () => {
     expect(resultOf(freeRead(1), Option.some(endless().schema.ast))).toEqual(Option.none())
   })
 
-  it('still compiles, and a free read of it still opens a genuine Option', () => {
+  it('still compiles, and refuses an Option it does not declare, as evaluation does', () => {
     const { schema } = endless()
     const { outer } = Path.from(Schema.Struct({ outer: schema }))
-    const read = Compile.expr(Expr.lift(outer, Path.root<unknown>()))
-    const value = { v: 1, next: { v: 2, next: Option.some(3) } }
-    expect(read({ outer: value })).toEqual({ ok: true, value: { v: 1, next: { v: 2, next: 3 } } })
+    const read = Compile.expr(outer)
+    const plain = { outer: { v: 1, next: { v: 2, next: 3 } } }
+    expect(read(plain)).toEqual({ ok: true, value: plain.outer })
+    expect(Expr.evalResult(outer, plain)).toEqual(Result.succeed(plain.outer))
+    const wrapped = { outer: { v: 1, next: { v: 2, next: Option.some(3) } } }
+    const refusal = { detail: UNDECLARED_OPTION }
+    expect(read(wrapped)).toMatchObject({ ok: false, refusal })
+    expect(Expr.evalResult(outer, wrapped)).toMatchObject({ failure: refusal })
   })
 })
 
@@ -283,5 +366,19 @@ it('a statement asks a struct for its presence by its place, whatever the read g
   const options = { dialect: 'sqlite', rowPrefix: Path.root<unknown>() } as const
   const declared = Sql.toWhere(Opt.isNone(p), options)
   expect(Result.isSuccess(declared)).toBe(true)
-  expect(Sql.toWhere(Opt.isNone(Expr.lift(p, Path.root<unknown>())), options)).toEqual(declared)
+  expect(Sql.toWhere(Opt.isNone(Path.compose(p, Path.root<unknown>())), options)).toEqual(declared)
+  // A read that converts carries no Schema, and still knows its place by its root.
+  if (!Node.$is('Path')(p.node)) throw new Error('not a path')
+  const free = describedPath({ ...p.node, ast: Option.none(), forms: freeRead(1) })
+  expect(Sql.toWhere(Expr.fromNode(Node.Call({ op: isNullOp, args: [free] })), options)).toEqual(
+    declared,
+  )
+})
+
+it('a page refuses a plain Some record where its Schema does not say whether it is an Option', () => {
+  const some = { _tag: 'Some', value: 1 }
+  const at = (place: 'undecided' | null) =>
+    toLogicalValue(some, 'here', { guide: { guide: [], at: place } })
+  expect(at(null)).toEqual(some)
+  expect(at('undecided')).toMatchObject({ reason: 'unsupported', at: 'here' })
 })

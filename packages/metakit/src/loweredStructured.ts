@@ -1,14 +1,14 @@
 /** The printed step uses the key and operations of the table it was given. */
 import type { KeyedTable } from './keyedTable.js'
 import { ownKey, selectorReader } from './keyRow.js'
-import { ABSENT, read, refusalOf } from './loweredBase.js'
+import { read, refusalOf } from './loweredBase.js'
 import { requireWhole, ill, pageEdit, Refusal } from './loweredRefusal.js'
-import { isTable, listAt, listRows, moveOrder, readerOf, termWrite } from './loweredTable.js'
+import { isTable, listRows, moveOrder, readerOf, termWrite } from './loweredTable.js'
 import { append as appendList, is } from './loweredOps.js'
 import { replaceAt, rekeyed as rebuildRows } from './loweredEdit.js'
 import type { SelectorShape } from './keySelection.js'
 import { captureSelector, selectorId } from './loweredKey.js'
-import { screened, setRefusal, unwrapOption } from './loweredScreen.js'
+import { equalityRefusal, screened, setRefusal, unwrapOption } from './loweredScreen.js'
 import {
   apply,
   splicedOf,
@@ -110,7 +110,7 @@ export const move = (
   const select = selectorReader(shape, value => read(unwrapOption(value)))
   const order = moveOrder<never>(items, at, row => {
     const candidate = select(row)
-    const refusal = setRefusal('arr.move', candidate)
+    const refusal = equalityRefusal('arr.move', candidate)
     if (refusal !== undefined) throw refusal
     return is(candidate, raw)
   })
@@ -122,13 +122,7 @@ export const move = (
       )
 }
 
-export const setAt = (
-  source: unknown,
-  id: string,
-  index: unknown,
-  row: unknown,
-  holdRow?: (value: unknown, previous: unknown) => unknown,
-): unknown => {
+export const setAt = (source: unknown, id: string, index: unknown, row: unknown): unknown => {
   const finite = screened('arr.with', index)
   if (typeof finite === 'number' && !isFiniteNumber(finite)) {
     throw new Refusal('non-finite', 'arr.with', `index is ${finite}`)
@@ -149,14 +143,6 @@ export const setAt = (
       `index ${at} names no element of a list of length ${list.length}`,
     )
   }
-  const nextRow = holdRow === undefined ? row : holdRow(row, listAt(list, at))
-  if (nextRow === ABSENT) {
-    throw new Refusal(
-      'ill-typed',
-      'arr.with',
-      'null written at a list position, which has no key to leave out',
-    )
-  }
-  if (!isTable(list)) return termWrite(list, at, nextRow)
-  return pageEdit(readerOf(list)!, () => termWrite(list, at, nextRow))
+  if (!isTable(list)) return termWrite(list, at, row)
+  return pageEdit(readerOf(list)!, () => termWrite(list, at, row))
 }

@@ -13,11 +13,10 @@ import { equalMethod } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
 import type { OwnShape, PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
-import { termText } from './termText.js'
+import { type HeldPlace, readNumber, termText } from './termText.js'
 import { requireWhole, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import { isTable, listAt, tableRows } from './loweredTable.js'
 import {
-  append,
   apply,
   asJson,
   asText,
@@ -25,17 +24,13 @@ import {
   hasOwn,
   isArray,
   isPlainObject as isPlain,
-  map,
-  marks,
   matches,
   ownNames,
   protoOf,
   put,
   regExpText,
   same as objectIs,
-  setItems,
   setProto,
-  type Marks,
 } from './platform.js'
 import type { Origin, WhyOf } from './stepWhy.js'
 import type { Segment } from './storedPath.js'
@@ -166,7 +161,7 @@ export const same = (left: unknown, right: unknown, sets?: SetsRead): boolean =>
   const b = isSet(right) ? listOfSet(right, sets) : (tableRows(right) ?? right)
   if (typeof a === 'string' && typeof b === 'string')
     return a === b || wellFormed(a) === wellFormed(b)
-  if (objectIs(a, b) || (a === 0 && b === 0)) return true
+  if (objectIs(a, b) || (a ?? null) === (b ?? null)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
   const optionA = optionOf(a)
   const optionB = optionOf(b)
@@ -244,6 +239,10 @@ export const read = (value: unknown, sets?: SetsRead): unknown => {
 const rejectText = (detail: string): never => {
   throw new Refusal('unsupported', 'path', detail)
 }
+
+/** A value stored as it is held, its text and numbers as a term reads them. */
+export const withTextRead = (value: object, shape?: OwnShape, place?: HeldPlace): unknown =>
+  termText(value, rejectText, shape, readNumber, place)
 
 /** Opened terminal value. Normalize keys before a set orders or deduplicates its members. */
 export const readTerm = (value: unknown, sets?: SetsRead, shape?: OwnShape): unknown => {

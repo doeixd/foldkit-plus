@@ -3,7 +3,7 @@ export default [
     name: 'an omitted optional struct key counts as known',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: `    return (
       read !== 'bad' &&
       read.present &&

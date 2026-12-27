@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '      } else if (hasOptionValue(paramsVal)) {',
+        find: '      } else if (holdsAnOption(paramsVal)) {',
         replace: '      } else if (false) {',
       },
     ],

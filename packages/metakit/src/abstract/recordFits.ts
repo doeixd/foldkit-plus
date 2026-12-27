@@ -10,54 +10,6 @@ import * as Node from '../node.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
-import { holdCompatible } from '../writeHoldsJoin.js'
-import { readFieldHold, type FieldHoldMeta } from '../fieldHold.js'
-
-export { holdCompatible }
-
-/** One field entry of a `rec.make` call, keeping its runtime encoding flags and hold metadata. */
-interface RecordFieldSpec {
-  readonly name: string
-  readonly option: boolean
-  readonly omitNull: boolean
-  readonly hold: FieldHoldMeta | undefined
-  readonly node: Node.Node
-}
-
-const recordFieldSpecs = (node: Node.Node): Option.Option<ReadonlyArray<RecordFieldSpec>> => {
-  if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== 'rec.make') {
-    return Option.none()
-  }
-  const [spec, ...values] = node.args
-  if (
-    spec === undefined ||
-    !Node.$is('Lit')(spec) ||
-    !Array.isArray(spec.value) ||
-    spec.value.length !== values.length
-  ) {
-    return Option.none()
-  }
-  const out: Array<RecordFieldSpec> = []
-  for (let i = 0; i < spec.value.length; i++) {
-    const entry: unknown = spec.value[i]
-    if (
-      !Array.isArray(entry) ||
-      typeof entry[0] !== 'string' ||
-      typeof entry[1] !== 'boolean' ||
-      (entry.length !== 2 && (entry.length !== 3 || typeof entry[2] !== 'boolean'))
-    ) {
-      return Option.none()
-    }
-    out.push({
-      name: entry[0],
-      option: entry[1],
-      omitNull: entry[2] === true,
-      hold: readFieldHold(entry),
-      node: values[i]!,
-    })
-  }
-  return Option.some(out)
-}
 
 /**
  * Match a `rec.make`'s fields to a struct member: every given field is declared,
@@ -132,11 +84,10 @@ export const isRecordWrite = (value: Node.Node, target: ReadonlyArray<string>): 
 
 /** What a reader asks of each part of a record write, in its own terms. */
 export interface RecordReader<A> {
-  /** The record `fields`, a value of `member`, together with each field's `rec.make` encoding spec. */
+  /** The record `fields`, a value of `member`. */
   readonly record: (
     member: SchemaAST.Objects,
     fields: ReadonlyArray<readonly [string, Node.Node]>,
-    specs: ReadonlyArray<RecordFieldSpec>,
   ) => A
   /** A literal of the whole, or the target kept as it was. */
   readonly whole: (value: Option.Option<unknown>) => A
@@ -158,15 +109,13 @@ export const readRecordWrite = <A>(
   const visit = (node: Node.Node): A =>
     Node.$match(node, {
       Call: (call): ReadonlyArray<A> => [
-        Option.match(recordFieldSpecs(call), {
+        Option.match(recordFields(call), {
           onNone: reader.stray,
-          onSome: specs => {
-            const fields = specs.map(spec => [spec.name, spec.node] as const)
-            return Option.match(matchMember(structs, fields), {
+          onSome: fields =>
+            Option.match(matchMember(structs, fields), {
               onNone: reader.stray,
-              onSome: member => reader.record(member, fields, specs),
-            })
-          },
+              onSome: member => reader.record(member, fields),
+            }),
         }),
       ],
       Lit: ({ value: literal }): ReadonlyArray<A> => [reader.whole(Option.some(literal))],

@@ -1,0 +1,141 @@
+/**
+ * Which alternative of a union a written value is stored as, where the value's
+ * own shape does not say it: the one whose stored form the place reads as the
+ * value written. The read decides, so a write can store nothing that is read as
+ * another value, and nothing a read could not tell apart. It imports nothing of
+ * Effect: a step and a page each hand it their own reader (`writeHoldsChoice.ts`,
+ * `loweredChoice.ts`).
+ */
+import {
+  append,
+  descriptorOf,
+  every,
+  hasOwn,
+  isArray,
+  isPlainObject,
+  map,
+  ownNames,
+  put,
+  some,
+} from './platform.js'
+import { keptOfMade } from './stateCopyMarks.js'
+
+/** What a write stores for an object given at the place of a union. */
+export type StoreChosen = (value: object, stores: ReadonlyArray<() => unknown>) => unknown
+
+/** One alternative: whether a value is of it, and whether it takes any value. */
+export interface Alternative {
+  readonly admits: (value: unknown) => boolean
+  readonly any: boolean
+}
+
+interface ChoiceReads {
+  /** The value written, as a value of a term. */
+  readonly meant: (value: object) => unknown
+  /** What the place reads a stored value as. */
+  readonly read: (stored: unknown) => unknown
+  readonly isRefusal: (value: unknown) => boolean
+  readonly same: (left: unknown, right: unknown) => boolean
+  /** Refuses a value two alternatives would each store a different part of. */
+  readonly apart: () => unknown
+}
+
+/** A plain value without the fields that hold nothing: a held record may leave out what a read gives as null. */
+const withoutNulls = (value: unknown): unknown => {
+  if (typeof value !== 'object' || value === null) return value
+  if (isArray(value)) return map(value, withoutNulls)
+  const out = {}
+  const keys = ownNames(value)
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
+    const held = descriptorOf(value, key)?.value
+    if (held !== null && held !== undefined) put(out, key, withoutNulls(held))
+  }
+  return out
+}
+
+/** Whether `read` is `meant`, with null for each field `meant` leaves out. */
+const isReadOf = (read: unknown, meant: unknown, same: ChoiceReads['same']): boolean => {
+  if (isArray(read) && isArray(meant))
+    return (
+      read.length === meant.length && every(read, (each, at) => isReadOf(each, meant[at], same))
+    )
+  if (!isPlainObject(read) || !isPlainObject(meant)) return same(read, meant)
+  return (
+    every(ownNames(meant), key => hasOwn(read, key)) &&
+    every(ownNames(read), key =>
+      hasOwn(meant, key) ? isReadOf(read[key], meant[key], same) : read[key] === null,
+    )
+  )
+}
+
+/**
+ * The choice for a place that holds one of `alternatives`. It is given how each
+ * of them stores the value, in their order. A value no alternative takes is
+ * given back as it is, for the check of the state to name.
+ */
+export const storeChoice = (
+  alternatives: ReadonlyArray<Alternative>,
+  { meant: meantOf, read: readOf, isRefusal, same, apart: refuseApart }: ChoiceReads,
+): StoreChosen => {
+  /**
+   * What an alternative's own form of the value says, as a value
+   * of a term: a part no Schema describes is read as it is held.
+   */
+  const saysOf = (stored: unknown): unknown => {
+    const read = readOf(stored)
+    return typeof read !== 'object' || read === null || isRefusal(read) ? read : meantOf(read)
+  }
+  // What one alternative already holds is that alternative's: a list beside a set stays a list.
+  // One that takes any value would keep as a list what another holds by key.
+  // It may leave out a field that holds nothing, which only its place reads as null.
+  const isHeldHere = (value: object, meant: unknown): boolean =>
+    some(alternatives, ({ any, admits }) => !any && admits(value)) &&
+    isReadOf(saysOf(value), meant, same)
+  const kept = keptOfMade<boolean>()
+  return (value, stores) => {
+    if (kept(value, () => isHeldHere(value, meantOf(value)))) return value
+    const meant = meantOf(value)
+    // What no term reads is a value of its place alone: one that takes it stores it as it is.
+    if (isRefusal(meant)) return some(alternatives, ({ admits }) => admits(value)) ? value : meant
+    // The first of each kind counts; a list, since a stored value may be null.
+    const near: Array<unknown> = []
+    const readable: Array<unknown> = []
+    const readAs: Array<unknown> = []
+    const apart: Array<unknown> = []
+    // One that takes any value is asked last: it says nothing of how a value is held.
+    const inTurn: Array<number> = []
+    for (let at = 0; at < stores.length; at++)
+      if (alternatives[at]?.any === false) append(inTurn, at)
+    for (let at = 0; at < stores.length; at++)
+      if (alternatives[at]?.any === true) append(inTurn, at)
+    for (let turn = 0; turn < inTurn.length; turn++) {
+      const at = inTurn[turn]!
+      const store = stores[at]!
+      const stored = store()
+      if (isRefusal(stored)) {
+        append(apart, stored)
+        continue
+      }
+      const read = saysOf(stored)
+      if (isRefusal(read)) {
+        // `stored` may be of no alternative at all, which the state's check names.
+        if (some(alternatives, ({ admits }) => admits(stored))) append(apart, read)
+        continue
+      }
+      if (same(read, meant)) return stored
+      // What is left of the value is none of this alternative's own.
+      if (alternatives[at]?.admits(stored) !== true) {
+        append(apart, stored)
+        continue
+      }
+      if (near.length === 0 && same(withoutNulls(read), withoutNulls(meant))) append(near, stored)
+      append(readable, stored)
+      append(readAs, read)
+    }
+    // Each leaves something else out: no one can say which the value was meant to be.
+    if (near.length === 0 && some(readAs, read => !same(read, readAs[0]))) return refuseApart()
+    const best = near.length > 0 ? near : readable.length > 0 ? readable : apart
+    return best[0] === undefined ? value : best[0]
+  }
+}

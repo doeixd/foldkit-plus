@@ -15,7 +15,7 @@ export default [
   ),
   once(
     'unheld: a literal is made of the caller’s value read again where no table was in it',
-    'nodeText.ts',
+    'unheld.ts',
     "return changed || mode === 'literal' ? out : part",
     'return changed ? out : part',
   ),
@@ -54,5 +54,17 @@ export default [
     'conformanceVectors.ts',
     '    const env = ownEnvironment(given)',
     '    const env = given',
+  ),
+  once(
+    'Machine.applyObserved: compare the writes of one reading and apply those of another',
+    'transitionObserve.ts',
+    'const own = ownWrites(writes, settled)',
+    'const own = writes',
+  ),
+  once(
+    'the lowered applyObserved: compare the writes of one reading and apply those of another',
+    'loweredObserved.ts',
+    'of ownWrites(writes)',
+    'of writes',
   ),
 ]

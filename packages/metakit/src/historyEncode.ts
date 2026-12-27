@@ -3,16 +3,15 @@ import { Effect, Match, Option, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { collectRedactedPaths } from './redactedFlow.js'
 import { encodeOptionString, encodePins, encodeState, entryEncoders } from './historyEntryEncode.js'
-import { escapeWireValue, spellsAbsence } from './historyEscape.js'
+import { escapeWireValue, notSaidIn } from './historyEscape.js'
 import { validateGeneratedMeta } from './historyFlow.js'
+import { rawTag } from './historyRawArm.js'
 import { snapshotEncodeInput } from './historyRedactedMarkers.js'
 import { encodeExprCore, getMachineCodecs, postRedactedPaths } from './historySchema.js'
 import {
-  absenceNotIn,
   getVerifiedHash,
   HISTORY_DOMAIN,
   HistoryEncodeError,
-  tellsAbsence,
   HistorySchemaError,
   type AnyMachine,
   type Authored,
@@ -66,10 +65,13 @@ export const encodeValue = <M extends AnyMachine>(
             const e = h.entries[i]!
             let command: Hashable
             let armTag: Option.Option<string>
+            // The predicates of a raw command are of any input; what its step emits is of the arm it reaches.
+            let emitTag: Option.Option<string>
             switch (e.command._tag) {
               case 'Sent':
                 command = yield* encodeSent(e.command, i)
                 armTag = Option.some(e.command.arm)
+                emitTag = armTag
                 break
               case 'Raw':
                 try {
@@ -92,13 +94,17 @@ export const encodeValue = <M extends AnyMachine>(
                   })
                 }
                 armTag = Option.none()
+                emitTag = rawTag(machine, h.mode, e.command)
                 break
               default:
                 return e.command satisfies never
             }
             const expect: Hashable = yield* Match.valueTags(e.expect, {
               Exact: ({ outcome }) =>
-                Effect.map(encodeOutcome(outcome, armTag, i), o => ({ _tag: 'Exact', outcome: o })),
+                Effect.map(encodeOutcome(outcome, emitTag, i), o => ({
+                  _tag: 'Exact',
+                  outcome: o,
+                })),
               Admitted: ({ predicates, emitted }) =>
                 Effect.gen(function* () {
                   const postRed = postRedactedPaths(machine, armTag)
@@ -109,7 +115,7 @@ export const encodeValue = <M extends AnyMachine>(
                     ? { _tag: 'None' }
                     : {
                         _tag: 'Some',
-                        value: yield* encodeEmittedList(armTag, emitted.value, i),
+                        value: yield* encodeEmittedList(emitTag, emitted.value, i),
                       }
                   return { _tag: 'Admitted', predicates: encPreds, emitted: encEmitted } as Hashable
                 }),
@@ -186,8 +192,9 @@ export const encodeValue = <M extends AnyMachine>(
           } as Hashable
         }),
     })
-    if (!tellsAbsence(snap.format) && spellsAbsence(wire)) {
-      return yield* new HistoryEncodeError({ phase: 'schema', detail: absenceNotIn(snap.format) })
+    const unsaid = notSaidIn(snap.format, [wire])
+    if (Option.isSome(unsaid)) {
+      return yield* new HistoryEncodeError({ phase: 'schema', detail: unsaid.value })
     }
     return wire
   })

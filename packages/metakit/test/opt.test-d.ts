@@ -2,6 +2,7 @@
  * Type inference and negative checks for `Opt` in both data-first and `.pipe(...)`
  * data-last forms (W12 item 27(c), rows 115 and 122).
  */
+import type { Passed, StoredAt } from '../src/path.js'
 import { Schema } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Str } from '@doeixd/metakit'
@@ -63,7 +64,7 @@ expectTypeOf(mappedFirst).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 const mappedLast = $.nullableNum.pipe(
   Opt.map(v => {
-    expectTypeOf(v).toEqualTypeOf<Expr.Expr<State, number>>()
+    expectTypeOf(v).toEqualTypeOf<Expr.Expr<State, number> & StoredAt<Passed>>()
     return Num.add(v, 1)
   }),
 )
@@ -71,7 +72,7 @@ expectTypeOf(mappedLast).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 const mappedOptText = $.optKeyText.pipe(
   Opt.map(s => {
-    expectTypeOf(s).toEqualTypeOf<Expr.Expr<State, string>>()
+    expectTypeOf(s).toEqualTypeOf<Expr.Expr<State, string> & StoredAt<Passed>>()
     return Str.len(s)
   }),
 )
@@ -94,7 +95,7 @@ const matchedLast = $.optNum.pipe(
   Opt.match({
     onNone: () => 'missing',
     onSome: v => {
-      expectTypeOf(v).toEqualTypeOf<Expr.Expr<State, number>>()
+      expectTypeOf(v).toEqualTypeOf<Expr.Expr<State, number> & StoredAt<Passed>>()
       return Eq.is(v, 0)
     },
   }),
@@ -124,26 +125,17 @@ const pipeline = $.optNum.pipe(
 )
 expectTypeOf(pipeline).toEqualTypeOf<Expr.Expr<State, number>>()
 
-// Standalone data-last helpers infer outside .pipe(...)
+// Standalone data-last helpers infer outside .pipe(...): each call gives what its input holds
 const standaloneMap = Opt.map((v: Expr.Expr<State, number>) => Num.add(v, 1))
-expectTypeOf(standaloneMap).toEqualTypeOf<
-  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, number | null>
->()
 expectTypeOf(standaloneMap($.nullableNum)).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 const standaloneMatch = Opt.match({
   onNone: () => 'missing',
   onSome: (v: Expr.Expr<State, number>) => Eq.is(v, 0),
 })
-expectTypeOf(standaloneMatch).toEqualTypeOf<
-  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, string | boolean>
->()
 expectTypeOf(standaloneMatch($.optNum)).toEqualTypeOf<Expr.Expr<State, string | boolean>>()
 
 const standaloneFilter = Opt.filter((v: Expr.Expr<State, number>) => Ord.gt(v, 0))
-expectTypeOf(standaloneFilter).toEqualTypeOf<
-  (value: Expr.Expr<State, number | null>) => Expr.Expr<State, number | null>
->()
 expectTypeOf(standaloneFilter($.nullableNum)).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // Negative tests (each on its own line)

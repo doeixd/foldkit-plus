@@ -12,7 +12,7 @@ import { literalValue } from '../literalValue.js'
 import { isAuthentic, made } from '../made.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
-import type { Expr, Read } from '../path.js'
+import type { Expr } from '../path.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import * as ArrIndex from './arrIndex.js'
 import { isExpr } from './core.js'
@@ -102,7 +102,7 @@ type TupleExprEntries<Env, T extends ReadonlyArray<unknown>, Null> = number exte
   ? never
   : {
       [I in keyof T & `${number}`]: {
-        readonly each: Expr<Env, Read<T[I]> | Null>
+        readonly each: Expr<Env, T[I] | Null>
         readonly index: I extends `${infer N extends number}` ? N : never
       }
     }[keyof T & `${number}`]

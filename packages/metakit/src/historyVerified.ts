@@ -1,6 +1,7 @@
 /** What a history says of itself beside its entries, and the seal of one a verification passed. */
 import { Effect, Match, Option, Result } from 'effect'
 import { hashAny } from './historyEncode.js'
+import { rawArm } from './historyRawArm.js'
 import { resolveRequiredForeign } from './historyRecord.js'
 import { snapshotHistory } from './historyReplay.js'
 import { containsMutableBuiltin } from './historySnapshot.js'
@@ -8,7 +9,6 @@ import {
   brandVerified,
   type AnyMachine,
   type Decoded,
-  type HistoryMode,
   type Outcome,
   type Pins,
   type RawCommand,
@@ -20,10 +20,7 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import type { Unverified } from './historyVerdict.js'
-import { dispatched } from './loweredStep.js'
-import { isClientArm } from './machineTypes.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import type { Transition } from './transitionShape.js'
 
 /** What a history is held to, whichever way it was made. */
 interface HeldTo<M> {
@@ -47,24 +44,6 @@ export const heldTo = <M extends AnyMachine>(history: Decoded<M>): HeldTo<M> => 
     Generated: ({ pins }) => pinned(pins),
     Witness: ({ pins, claim }) => pinned(pins, Option.some(claim)),
   })
-}
-
-/** The arm a raw command is routed to, as the reference runner routes it; none where no arm takes it. */
-export const rawArm = <M extends AnyMachine>(
-  machine: M,
-  mode: HistoryMode,
-  { message, supplied }: RawCommand,
-): Option.Option<Transition<unknown, unknown, unknown, unknown>> => {
-  const routed = dispatched(
-    machine.transitions,
-    message,
-    supplied === undefined ? undefined : { supplied },
-    arm => mode !== 'client' || isClientArm(arm),
-  )
-  // cast: an arm of a machine is a transition, whatever its types
-  return routed.ok
-    ? Option.some(routed.arm as Transition<unknown, unknown, unknown, unknown>)
-    : Option.none()
 }
 
 /** Every arm a history runs, those its raw commands reach included, each once. */

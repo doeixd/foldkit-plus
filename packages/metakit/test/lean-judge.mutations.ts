@@ -116,8 +116,13 @@ export default [
   ),
   mutation(
     'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
-    'isKeptGiven ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)] : parts',
-    'parts',
+    '(isKeptGiven && index === 0) ||',
+    '',
+  ),
+  inLeftover(
+    'an element picked from a list is judged as any call',
+    "op.id === 'arr.at' && args.length === 2",
+    'args.length < 0',
   ),
   mutation('a kept operand reads nothing', '    readingOf(node),\n', '    readsOf(null),\n'),
 ]

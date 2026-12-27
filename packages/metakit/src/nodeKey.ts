@@ -1,11 +1,12 @@
 /** Structural keys name places. Term keys also describe how each place is read. */
 import { ownerOf, symbolOf, type RelationRef } from './foldMade.js'
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
-import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import { isAuthentic } from './made.js'
+import { askPlaceReaders } from './keptSchemas.js'
+import { identityOf } from './objectNumber.js'
 import { facts, isPlainObject } from './platform.js'
 import {
   $match,
@@ -16,20 +17,6 @@ import {
   type Node,
   type PathNode,
 } from './nodeTree.js'
-
-const identities = /* @__PURE__ */ facts<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
-let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
-
-/** The number this process gives `value`: the same for one object, another for every other. */
-const identityOf = (value: object): number => {
-  let id = identities.get(value)
-  if (id === undefined) {
-    nextIdentity += 1
-    id = nextIdentity
-    identities.set(value, id)
-  }
-  return id
-}
 
 /**
  * A literal's key: by content for JSON-shaped values, by identity for
@@ -44,11 +31,7 @@ const litKey = (value: unknown): string => {
     throw new TypeError('a literal cannot hold a symbol')
   }
   if (typeof value !== 'object' && typeof value !== 'function') return typeof value + ':' + value
-  if (Array.isArray(value)) {
-    const body = `[${value.map(litKey).join(',')}]`
-    const desc = readFieldHold(value)?.descriptor
-    return desc === undefined ? body : `${body}#hold:${litKey(desc)}`
-  }
+  if (Array.isArray(value)) return `[${value.map(litKey).join(',')}]`
   if (isPlainObject(value)) {
     const fields = Object.keys(value)
       .sort()
@@ -85,10 +68,17 @@ const pathKeyWithin = ({ segments, bound }: PathNode, scope: ReadonlyArray<Binde
 /** A path keeps only its own arm of the key reader, even when compared to a wrapped path. */
 export const pathKey = (node: PathNode): string => rootKey(node, pathKeyWithin)
 
+/** What a Schema reads a place as. */
+const readOf = (ast: SchemaAST.AST): string => askPlaceReaders().readTextOf(ast)
+
+/** How a path reads its place, apart from where the place is. */
+const readKey = ({ ast, forms }: PathNode): string =>
+  `${JSON.stringify(forms)}${forms.terminal === 'declared' && Option.isSome(ast) ? readOf(ast.value) : ''}`
+
 // Two reads of one place in the same forms may still give different values:
-// the plan's terminal says whether the last one is converted.
+// the plan's terminal says whether the last one is converted, and the Schema into what.
 const pathTermWithin = (node: PathNode, scope: ReadonlyArray<Binder>): string =>
-  `${pathKeyWithin(node, scope)}@${JSON.stringify(node.forms)}`
+  `${pathKeyWithin(node, scope)}@${readKey(node)}`
 
 export const pathTermKey = (node: PathNode): string => rootKey(node, pathTermWithin, terms)
 

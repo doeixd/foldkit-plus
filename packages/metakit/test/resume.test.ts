@@ -291,7 +291,7 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
       let state = start
       for (let cut = 0; cut <= walk.length; cut++) {
         const plan = Result.getOrThrow(resume(machine, state, page))
-        const wire = JSON.parse(JSON.stringify(prepareObserved(plan.state)))
+        const wire = JSON.parse(JSON.stringify(prepareObserved(plan.state, 'carried')))
         let local = Machine.applyObserved(decodeWire(wire), [], { plan: observedPlanOf(State) })
         expect(isPlainRecord(local) && Keyed.isKeyed(local.lines)).toBe(true)
         let full = state

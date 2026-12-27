@@ -80,9 +80,9 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: 'same(a ?? null, b ?? null)',
+        find: 'same(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))',
         replace:
-          'Array.isArray(a) && Array.isArray(b) ? same(a[0], b[0]) : same(a ?? null, b ?? null)',
+          'Array.isArray(a) && Array.isArray(b) ? same(a[0], b[0]) : same(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))',
       },
     ],
     tests: laws,

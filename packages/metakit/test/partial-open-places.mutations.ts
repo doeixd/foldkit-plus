@@ -16,7 +16,7 @@ export default [
   ),
   mutation(
     'an instance a text member does not describe is left open',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     'members.some(m => SchemaAST.isObjects(m) || SchemaAST.isArrays(m))',
     'members.length > 0 && !members.some(isOpaqueMember)',
   ),

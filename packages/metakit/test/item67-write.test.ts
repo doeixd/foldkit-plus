@@ -25,6 +25,9 @@ const admittedOrRefused = <A>(schema: Schema.Schema<A>, result: Option.Option<un
   Option.match(result, { onNone: () => true, onSome: Schema.is(schema) })
 
 describe('W12 item 67: the write half', () => {
+  /** An answer whose type says null, where the list or record it is made of is there. */
+  const given = <A>(answer: A | null): A => Option.getOrThrow(Option.fromNullishOr(answer))
+
   it('#790: Rec.merge keeps the merged Schema whichever side lists the field', () => {
     const A = Schema.Struct({ n: Schema.Int })
     const B = Schema.Struct({ n: Schema.optionalKey(Schema.String) })
@@ -33,10 +36,12 @@ describe('W12 item 67: the write half', () => {
     const m = Rec.merge(p.a, Rec.make(B, {}))
     const merged = Result.getOrThrow(Expr.evalResult(m, env))
     const schema = Option.getOrThrow(Rec.schemaOf(m))
-    expect(Result.getOrThrow(Expr.evalResult(Rec.merge(p.a, p.b), env))).toEqual({})
-    // The right Schema declares `n`, so the merged `n` is the right's, left out as it leaves it out.
-    expect(merged).toEqual({})
-    expect(Schema.is(schema)(merged)).toBe(true)
+    // The right Schema declares `n`, so the merged `n` is the right's: null, as it is left out there.
+    expect(Result.getOrThrow(Expr.evalResult(Rec.merge(p.a, p.b), env))).toEqual({ n: null })
+    expect(merged).toEqual({ n: null })
+    // A write by the merged Schema leaves it out.
+    const holder = Path.from(Schema.Struct({ r: schema }))
+    expect(Path.set(holder.r, { r: { n: 'x' } }, given(merged))).toStrictEqual({ r: {} })
   })
 
   it('#791: Rec.pick and Rec.with beneath a null ancestor give null', () => {
@@ -63,17 +68,19 @@ describe('W12 item 67: the write half', () => {
     const p = Path.from(Schema.Struct({ a: R }))
     const env = { a: { x: undefined, y: 1 } }
     const changed = Result.getOrThrow(Expr.evalResult(Rec.with(p.a, { y: 2 }), env))
-    // The field's null is stored as the field holds absence: undefined, its key kept.
-    expect(changed).toStrictEqual({ x: undefined, y: 2 })
-    expect(Schema.is(R)(changed)).toBe(true)
+    // The term gives null for it. A write stores that as the field holds absence: undefined, its key kept.
+    expect(changed).toStrictEqual({ x: null, y: 2 })
+    expect(Path.set(p.a, env, given(changed)).a).toStrictEqual({ x: undefined, y: 2 })
     // A null written to a field that may be left out leaves it out; to an Int field, it refuses.
     const O = Schema.Struct({ o: Schema.optionalKey(Schema.Int), n: Schema.Int })
     const q = Path.from(Schema.Struct({ b: O, m: Schema.NullOr(Schema.Int) }))
-    const built = Expr.evalResult(Rec.make(O, { o: q.m, n: 1 }), { b: { n: 0 }, m: null })
-    expect(Result.getOrThrow(built)).toStrictEqual({ n: 1 })
-    // @ts-expect-error a nullable value is no Int: the type refuses it, and the runtime write does too
-    const refused = Expr.evalResult(Rec.make(O, { n: q.m }), { b: { n: 0 }, m: null })
-    expect(Result.isFailure(refused) ? refused.failure.reason : 'built').toBe('ill-typed')
+    const state = { b: { n: 0 }, m: null }
+    const built = Expr.evaluate(Rec.make(O, { o: q.m, n: 1 }), state)
+    expect(built).toStrictEqual({ o: null, n: 1 })
+    expect(Path.set(q.b, state, built).b).toStrictEqual({ n: 1 })
+    // @ts-expect-error a nullable value is no Int: the type refuses it, and the write does too
+    const wrong = Expr.evaluate(Rec.make(O, { n: q.m }), state)
+    expect(() => Path.set(q.b, state, wrong)).toThrow(/ill-typed|not a value|no value|null/)
   })
 
   it('#813: Path.set refuses null into an Int place (its type already does)', () => {
@@ -110,16 +117,14 @@ describe('W12 item 67: the write half', () => {
       Schema.Struct({ k: Schema.optionalKey(Schema.Int), u: Schema.UndefinedOr(Schema.Int) }),
     )
     const rs = Path.from(Schema.Struct({ rs: Rows })).rs
-    // @ts-expect-error a nested null is no stored value of these fields
     const w = Arr.with(rs, 0, { k: null, u: null })
     const rows = Result.getOrThrow(Expr.evalResult(w, { rs: [{ k: 1, u: 2 }] }))
-    expect(rows).toStrictEqual([{ u: undefined }])
-    expect(Schema.is(Rows)(rows)).toBe(true)
+    expect(rows).toStrictEqual([{ k: null, u: null }])
+    expect(Path.set(rs, { rs: [{ k: 1, u: 2 }] }, given(rows)).rs).toStrictEqual([{ u: undefined }])
     // So does a record written whole through `Path.set`, over a record that holds the key.
     const Holder = Schema.Struct({
       r: Schema.Struct({ k: Schema.optionalKey(Schema.Int), i: Schema.Int }),
     })
-    // @ts-expect-error a nested null is no stored value of the field
     const record = Path.set(Path.from(Holder).r, { r: { k: 3, i: 0 } }, { k: null, i: 1 })
     expect(record).toStrictEqual({ r: { i: 1 } })
   })
@@ -164,16 +169,16 @@ describe('W12 item 67: the write half', () => {
     )
   })
 
-  it('#818: Arr.with of null stores an UndefinedOr element as undefined, or refuses', () => {
+  it('#818: a null put in by Arr.with is stored as undefined at an UndefinedOr element, or refused', () => {
     const L = Schema.Array(Schema.UndefinedOr(Schema.Int))
-    const w = Arr.with(Path.from(Schema.Struct({ ns: L })).ns, 0, null)
-    const list = Result.getOrThrow(Expr.evalResult(w, { ns: [1] }))
-    expect(list).toStrictEqual([undefined])
-    expect(Schema.is(L)(list)).toBe(true)
+    const { ns } = Path.from(Schema.Struct({ ns: L }))
+    const list = Expr.evaluate(Arr.with(ns, 0, null), { ns: [1] })
+    expect(list).toStrictEqual([null])
+    expect(Path.set(ns, { ns: [1] }, list).ns).toStrictEqual([undefined])
     // An Int element holds no absence: its null write refuses.
     const Ints = Schema.Struct({ ns: Schema.Array(Schema.Int) })
     // @ts-expect-error null is no Int: the type refuses it, and the runtime write does too
-    const ints = Arr.with(Path.from(Ints).ns, 0, null)
-    expect(Result.isFailure(Expr.evalResult(ints, { ns: [1] }))).toBe(true)
+    const ints = Expr.evaluate(Arr.with(Path.from(Ints).ns, 0, null), { ns: [1] })
+    expect(() => Path.set(Path.from(Ints).ns, { ns: [1] }, ints)).toThrow()
   })
 })

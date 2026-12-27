@@ -3,7 +3,8 @@
  * on the prototype the declaration at its place teaches, learned from that
  * declaration's JSON codec, so no step page bundles Effect's `BigDecimal`.
  */
-import { Data, Exit, Schema, SchemaAST, SchemaParser, SchemaTransformation } from 'effect'
+import { Data, SchemaAST } from 'effect'
+import { decodedBy } from './decodedBy.js'
 import {
   create,
   descriptorOf,
@@ -19,7 +20,8 @@ import {
   put,
   some,
 } from './platform.js'
-import { type Copying, isObject, ours, priorAt, Stop } from './stateCopy.js'
+import { type Copying, isObject, priorAt, Stop } from './stateCopy.js'
+import { mark } from './stateCopyMarks.js'
 import { declarationsOf, type Nodes } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 import { representationOf } from './wholeCheckForms.js'
@@ -82,23 +84,19 @@ const learnProto = (
   const link: unknown = typeof toCodecJson === 'function' ? toCodecJson([]) : undefined
   if (
     !(link instanceof SchemaAST.Link) || // at definition: once per declaration, of Effect's own AST
-    !(link.transformation instanceof SchemaTransformation.Transformation) // at definition
+    link.transformation._tag !== 'Transformation'
   )
     return Taught.Untaught({
       kind,
       why: `a ${label} whose Schema gives no JSON codec to learn its prototype from`,
     })
-  const codec = SchemaAST.decodeTo(link.to, SchemaAST.unknown, link.transformation)
-  // cast: a JSON codec's decode, run on a string, asks no service
-  const exit = SchemaParser.decodeUnknownExit(
-    Schema.make(codec) as Schema.ConstraintDecoder<unknown, never>,
-  )(sample)
-  if (Exit.isFailure(exit) || !isObject(exit.value))
+  const made = decodedBy(link.transformation, sample)
+  if (!isObject(made))
     return Taught.Untaught({
       kind,
       why: `a ${label} whose Schema's JSON codec does not decode "${sample}" into one, so no prototype is known to rebuild it on`,
     })
-  const proto: unknown = protoOf(exit.value)
+  const proto: unknown = protoOf(made)
   // at definition: once per declaration; reads the chain, as a getter there would answer for one
   if (!isObject(proto) || some(keys, key => key in proto))
     return Taught.Untaught({
@@ -223,7 +221,7 @@ const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown =
   }
   const out = decimalOf(proto, digits, scale, normalOf(proto, digits, scale))
   decimals.add(out)
-  ours.add(out)
+  mark(out, false)
   state.fresh.add(out)
   return out
 }
@@ -245,7 +243,7 @@ const dateTimeUtcCopy = (value: object, proto: object, state: Copying): unknown 
   put(out, 'epochMilliseconds', ms === 0 ? 0 : ms)
   freeze(out)
   dateTimes.add(out)
-  ours.add(out)
+  mark(out, false)
   state.fresh.add(out)
   return out
 }

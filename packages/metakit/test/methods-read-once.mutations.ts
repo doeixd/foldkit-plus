@@ -19,4 +19,10 @@ export default [
     "return Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input }",
     "Message.make({ input })\n      return Message.make({ input }) as { readonly _tag: Arm['name']; readonly input: typeof input }",
   ),
+  once(
+    'Prepared.step: ask the caller’s command which kind it is, and again where it is stepped',
+    'historyRunner.ts',
+    'const command = { ...given }',
+    'const command = given',
+  ),
 ]

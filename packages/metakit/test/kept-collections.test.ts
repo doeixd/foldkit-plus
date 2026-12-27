@@ -733,6 +733,11 @@ describe('Named pipeline, joins with cross term, fallback report, atomicity, and
           if (tracking && typeof prop === 'string') readKeys.add(target.id)
           return Reflect.get(target, prop, receiver)
         },
+        // A view copies a row through its descriptors where it comes in: that is a read too.
+        getOwnPropertyDescriptor(target, prop) {
+          if (tracking && typeof prop === 'string') readKeys.add(target.id)
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
       })
 
     const rows: Array<Row> = Array.from({ length: 1000 }, (_, i) =>

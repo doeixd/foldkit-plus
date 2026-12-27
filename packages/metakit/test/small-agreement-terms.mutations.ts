@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'readSegments(env, segments, reads, forms, rows)',
-        replace: 'readSegments(env, segments, reads, undefined, rows)',
+        find: 'readSegments(env, segments, reads, path, rows)',
+        replace: 'readSegments(env, segments, reads, { ...path, ast: Option.none() }, rows)',
       },
     ],
     tests: readForms('evaluators'),
@@ -259,7 +259,7 @@ export default [
     name: 'portability: residualize takes every read as portable, so a rewrite into eq.is moves a NaN refusal',
     edits: [
       {
-        file: '../src/ops/residualize.ts',
+        file: '../src/ops/nodeView.ts',
         find: "  isRead: Node.$is('Path'),\n  isPortableRead,",
         replace: "  isRead: Node.$is('Path'),\n  isPortableRead: () => true,",
       },

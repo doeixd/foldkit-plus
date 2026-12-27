@@ -8,40 +8,44 @@ import { Function, Option } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import { readOwnEnumerableField } from '../logicalDomain.js'
 import * as Node from '../node.js'
-import { readHeld } from '../nodeText.js'
+import { readValue } from '../nodeText.js'
+import { fieldOfHeld, openedWhole } from '../termValue.js'
 import type * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { isPlainObject } from '../platform.js'
 import { wrapOver } from './core.js'
-import {
-  schemaOf,
-  structAstOf,
-  structFromAst,
-  unwrapSchema,
-  withRecordSchema,
-} from './recSchema.js'
+import { refuseField } from './partRead.js'
+import { schemaOf, structFromAst, unwrapSchema, withRecordSchema } from './recSchema.js'
+import { structAstOf } from './termAst.js'
 
 type FieldKeyOf<E, F> = F extends Path.Field<E, infer K> ? K : never
 
 /**
  * `rec.get(record, fieldName)`: the value of `fieldName` on `record`, read as
- * a path reads one (an `Option` is its value or `null`, `undefined` is `null`,
- * `-0` is `0`, and a missing own property is `null`). Null where either operand
- * is null; refused where `record` is not a plain object or `fieldName` is not
- * a string.
+ * a path reads one: an `Option` the record's place declares is its value or `null`,
+ * `undefined` is `null`, `-0` is `0`, and a missing own property is `null`. An
+ * `Option` in a record a term made is what a read gave, and stays as it is. Null where
+ * either operand is null; refused where `record` is not a plain object or
+ * `fieldName` is not a string.
  */
 export const getOp: Node.Op<'rec.get'> = /* @__PURE__ */ coreOp({
   id: 'rec.get',
   returns: 'operand',
   nulls: 'strict',
+  givesNull: 'field',
   screens: screensNone,
   evaluate: ([record, fieldName]) => {
-    if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', record)
+    if (typeof fieldName === 'string') {
+      const held = fieldOfHeld(record, fieldName)
+      if (Option.isSome(held)) return held.value
+    }
+    if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', openedWhole(record))
     if (typeof fieldName !== 'string') return Node.illTyped('rec.get', 'a field name', fieldName)
     const lookedUp = readOwnEnumerableField(record, fieldName, 'rec.get')
     if (!lookedUp.ok) return lookedUp.refusal
     const raw: unknown = lookedUp.value
-    return readHeld(raw)
+    // The record is a term's own value: an `Option` in it is what a read gave, and is not opened again.
+    return readValue(raw)
   },
   properties: {},
 })
@@ -54,14 +58,14 @@ export const get: {
     record: Expr<Env, R>,
   ) => Expr<
     Env,
-    Path.Read<NonNullable<R>[FieldKeyOf<NonNullable<R>, F>]> | (null extends R ? null : never)
+    Path.FieldOf<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
   <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     record: Expr<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => F,
   ): Expr<
     Env,
-    Path.Read<NonNullable<R>[FieldKeyOf<NonNullable<R>, F>]> | (null extends R ? null : never)
+    Path.FieldOf<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
 } = /* @__PURE__ */ Function.dual(
   2,
@@ -72,6 +76,7 @@ export const get: {
       select,
       'Rec.get',
     )
+    refuseField(record, fieldName, 'Rec.get')
     const expr = wrapOver(
       Node.Call({
         op: getOp,

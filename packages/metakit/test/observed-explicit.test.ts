@@ -1803,9 +1803,7 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
             tagMap: Schema.Record(Schema.String, Schema.Array(Schema.String)),
           }),
           apply: ({ state, input }) => [
-            // @ts-expect-error raw arrays held by Schema.Record hold plan
             Transition.set(state.buckets, input.buckets),
-            // @ts-expect-error raw array held as Set by Schema.Record hold plan
             Transition.set(state.tagMap, input.tagMap),
           ],
         }),
@@ -1971,6 +1969,14 @@ describe('a plain Option in an observed write is read by plainOption', () => {
     ['a JSON Some', { _id: 'Option', _tag: 'Some', value: 1 }, Option.some(1)],
   ])('revives %s against an Option', (_name, wire, expected) => {
     expect(reviveAgainst(Option.some(0), wire)).toEqual(expected)
+  })
+  // With no plan nothing says the place is an Option, so the write's own form decides.
+  it.each([
+    ['a JSON None', { _id: 'Option', _tag: 'None' }, { _tag: 'None' }],
+    ['a JSON Some', { _id: 'Option', _tag: 'Some', value: 1 }, { _tag: 'Some', value: 1 }],
+  ])('writes %s as a page holds an Option, where it was given no plan', (_name, wire, held) => {
+    const write = { kind: 'path', path: ['a'], value: wire } as const
+    expect(LoweredObserved.applyObserved({ a: null }, [write])).toStrictEqual({ a: held })
   })
   it.each([
     ['a None with a symbol key', { _tag: 'None', [marked]: 1 }],

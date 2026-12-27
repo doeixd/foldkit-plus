@@ -388,6 +388,34 @@ export const checks = {
     also: 'row 296 (#904, Decision 4): dynamic str.* surrogate well-formedness & congruence census',
     ...census(`${metakit}test/str-surrogate-census.test.ts`, metakitSrcOr()),
   },
+  'census:kept-map': {
+    also: 'each export that can give an Option or a set back says so, and types the row of a last map as the view holds it',
+    ...census(`${metakit}test/kept-map-census.test.ts`, metakitSrcOr()),
+  },
+  'census:opened-in-terms': {
+    also: 'no reader of a term opens a stored form itself: a read has given the value by its Schema',
+    ...census(`${metakit}test/opened-in-terms.test.ts`, metakitSrcOr()),
+  },
+  'census:place-readers': {
+    also: 'a page of loaded definitions holds no reader of Schemas, and who names one is listed',
+    ...census(`${metakit}test/place-readers.test.ts`, metakitSrcOr()),
+  },
+  'census:record-makers': {
+    also: 'each module that makes a record says what it does with a field given nothing, and names the test that draws it',
+    ...census(`${metakit}test/record-makers.test.ts`, metakitSrcOr(`${metakit}test/`)),
+  },
+  'census:what-leaves-a-term': {
+    also: 'each way a value leaves a term says in what form, by one table',
+    ...census(`${metakit}test/what-leaves-a-term.test.ts`, metakitSrcOr()),
+  },
+  'census:who-stores-a-term': {
+    also: 'each module that stores the value of a term refuses what the place would lose',
+    ...census(`${metakit}test/who-stores-a-term.test.ts`, metakitSrcOr()),
+  },
+  'census:writes-take-given': {
+    also: 'each module that stores by a hold plan takes the value as it was held',
+    ...census(`${metakit}test/writes-take-given.test.ts`, metakitSrcOr()),
+  },
 }
 
 /** The test files a census check runs (most run their one file). */

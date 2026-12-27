@@ -9,6 +9,7 @@ import { Option, Pipeable, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { authentic } from './made.js'
 import * as Node from './node.js'
+import { listedFields, literalValue, recordFields } from './recordFields.js'
 import {
   armOf,
   armsOf,
@@ -51,6 +52,7 @@ import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
 import { discriminantOf } from './unionDiscriminant.js'
 import { impossibleInState } from './variantWrite.js'
+import { readWhole } from './readBySchema.js'
 import { plainHeld } from './writeHoldRun.js'
 
 const MACHINE_LIFT = /*#__PURE__*/ Symbol.for('metakit/Machine.lift') // foldkit-bundle calls it by this key and imports no MetaKit value; `lift` asks the record about the machine it is called on.
@@ -183,57 +185,14 @@ const samePlacement = (left: Placement, right: Placement): boolean =>
 
 /**
  * Whether a written value leaves a child at its start: the language's equality
- * of the two plain values (`-0` as `0`, a lone surrogate as U+FFFD), since every
- * reader of the child reads them alike. The hold rebuilds each held form from
- * the Schema, so both sides are compared plain.
+ * of the written value and of the start as a term reads it (`-0` as `0`, a lone surrogate as
+ * U+FFFD, an `Option` as its value or null), since every reader of the child reads them alike and
+ * the hold rebuilds each held form from the Schema.
  */
-const isStart = (value: unknown, start: unknown): boolean =>
-  same(plainHeld(value), plainHeld(start))
-
-const recMakeEntries = (
-  node: Node.Node,
-): Option.Option<ReadonlyArray<readonly [string, Node.Node, boolean]>> => {
-  if (
-    !Node.$is('Call')(node) ||
-    Node.isForeign(node.op) ||
-    node.op.id !== 'rec.make' ||
-    node.args.length === 0
-  ) {
-    return Option.none()
-  }
-  const specNode = node.args[0]!
-  if (!Node.$is('Lit')(specNode) || !Array.isArray(specNode.value)) return Option.none()
-  const entries: Array<readonly [string, Node.Node, boolean]> = []
-  for (let i = 0; i < specNode.value.length; i++) {
-    const pair: unknown = specNode.value[i]
-    if (!Array.isArray(pair) || typeof pair[0] !== 'string') return Option.none()
-    const fieldNode = node.args[i + 1]
-    if (fieldNode === undefined) return Option.none()
-    entries.push([pair[0], fieldNode, pair[2] === true])
-  }
-  return Option.some(entries)
-}
-
-const constantValue = (node: Node.Node): Option.Option<unknown> =>
-  Node.$match(node, {
-    Lit: ({ value }) => Option.some(value),
-    Call: () =>
-      Option.flatMap(recMakeEntries(node), entries => {
-        const built: Array<readonly [string, unknown]> = []
-        for (const [name, fieldNode, omitNull] of entries) {
-          const val = constantValue(fieldNode)
-          if (Option.isNone(val)) return Option.none()
-          if (omitNull && val.value === null) continue
-          built.push([name, val.value])
-        }
-        return Option.some(Object.fromEntries(built))
-      }),
-    Path: () => Option.none(),
-    If: () => Option.none(),
-    Match: () => Option.none(),
-    Opaque: () => Option.none(),
-    Rows: () => Option.none(),
-  })
+const isStart = (value: unknown, machine: Placement['machine']): boolean =>
+  Option.exists(machine.start, start =>
+    same(plainHeld(value), readWhole(machine.stateSchema.ast, start)),
+  )
 
 const unwrapAst = (ast: SchemaAST.AST): SchemaAST.AST => {
   let current = ast
@@ -336,11 +295,8 @@ const isAuthorizedChildWrite = (
     Path: () => isSameStatePath(node, place.at),
     Lit: ({ value }) =>
       (value === null && admitsAbsence(stateAst, place.at, place.state)) ||
-      Option.exists(place.machine.start, start => isStart(value, start)),
-    Call: () =>
-      Option.exists(constantValue(node), value =>
-        Option.exists(place.machine.start, start => isStart(value, start)),
-      ),
+      isStart(value, place.machine),
+    Call: () => Option.exists(literalValue(node), value => isStart(value, place.machine)),
     Opaque: () => false,
     Rows: () => false,
   })
@@ -357,7 +313,7 @@ const rootTagOf = (node: Node.Node): Option.Option<string> => {
     const tag: unknown = Reflect.get(node.value, '_tag')
     return typeof tag === 'string' ? Option.some(tag) : Option.none()
   }
-  return Option.flatMap(recMakeEntries(node), entries => {
+  return Option.flatMap(recordFields(node), entries => {
     const tagEntry = entries.find(([name]) => name === '_tag')
     return tagEntry !== undefined &&
       Node.$is('Lit')(tagEntry[1]) &&
@@ -416,7 +372,7 @@ const allowsAncestor = (
       kind,
     )
   }
-  const entries = recMakeEntries(node)
+  const entries = recordFields(node)
   if (Option.isSome(entries)) {
     const found = entries.value.find(([name]) => name === seg)
     if (found === undefined) return admitsOmission(stateAst, nextPrefix, place.state)
@@ -681,19 +637,17 @@ const nodeEqualsLiteral = (node: Node.Node, expected: string): boolean =>
   })
 
 const entriesSatisfyPathLiteral = (
-  entries: ReadonlyArray<readonly [string, Node.Node, boolean]>,
+  entries: ReadonlyArray<readonly [string, Node.Node]>,
   path: ReadonlyArray<string>,
   expected: string,
 ): boolean => {
   const [head, ...rest] = path
   const matching = entries.filter(([name]) => name === head)
   if (matching.length === 0) return false
-  return matching.every(
-    ([, fieldNode, omitNull]) =>
-      !omitNull &&
-      (rest.length === 0
-        ? nodeEqualsLiteral(fieldNode, expected)
-        : nodeSatisfiesPathLiteral(fieldNode, rest, expected)),
+  return matching.every(([, fieldNode]) =>
+    rest.length === 0
+      ? nodeEqualsLiteral(fieldNode, expected)
+      : nodeSatisfiesPathLiteral(fieldNode, rest, expected),
   )
 }
 
@@ -705,7 +659,7 @@ const nodeSatisfiesPathLiteral = (
   Node.$match(node, {
     Lit: ({ value }) => Option.exists(readValueAt(value, path), v => v === expected),
     Call: () =>
-      Option.exists(recMakeEntries(node), entries =>
+      Option.exists(recordFields(node), entries =>
         entriesSatisfyPathLiteral(entries, path, expected),
       ),
     Path: ({ ast }) => Option.exists(ast, inner => astSatisfiesPathLiteral(inner, path, expected)),
@@ -757,7 +711,7 @@ const isValidStartRowNode = (node: Node.Node, place: Placement): boolean => {
 
 /** Whether a record-field list (from `arr.append`'s multi-arg form) satisfies the row machine's start-state and nested-child rules. */
 const isValidStartRowEntries = (
-  entries: ReadonlyArray<readonly [string, Node.Node, boolean]>,
+  entries: ReadonlyArray<readonly [string, Node.Node]>,
   place: Placement,
 ): boolean => {
   const { constraints, childPlaces, rowAst } = rowStartInfo(place.machine)
@@ -793,18 +747,9 @@ const isValidStartRowEntries = (
 
 const appendRowEntries = (
   args: ReadonlyArray<Node.Node>,
-): Option.Option<ReadonlyArray<readonly [string, Node.Node, boolean]>> => {
+): Option.Option<ReadonlyArray<readonly [string, Node.Node]>> => {
   if (args.length < 3) return Option.none()
-  const specNode = args[1]!
-  if (!Node.$is('Lit')(specNode) || !Array.isArray(specNode.value)) return Option.none()
-  if (specNode.value.length !== args.length - 2) return Option.none()
-  const entries: Array<readonly [string, Node.Node, boolean]> = []
-  for (let i = 0; i < specNode.value.length; i++) {
-    const pair: unknown = specNode.value[i]
-    if (!Array.isArray(pair) || typeof pair[0] !== 'string') return Option.none()
-    entries.push([pair[0], args[i + 2]!, false])
-  }
-  return Option.some(entries)
+  return listedFields(args[1], args.slice(2))
 }
 
 const isValidAppendedRow = (args: ReadonlyArray<Node.Node>, place: Placement): boolean => {

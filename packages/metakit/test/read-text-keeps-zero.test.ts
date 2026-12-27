@@ -1,8 +1,7 @@
 /**
- * A read that carries its Schema makes text well formed and keeps a -0 inside
- * a list or a record, so a check that reads both can admit a value held, and
- * admit it with both changed, and refuse what a step really stores. `covers`
- * asks of the value the read gives.
+ * A read that carries its Schema makes text well formed and a -0 a 0, at every
+ * depth, so a check that reads both can admit a value held and refuse what a
+ * step really stores. `covers` asks of the value the read gives.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -11,7 +10,9 @@ import { Abstract, covers } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 
 const lone = '\uD800'
-const both = (s: unknown, n: unknown): boolean => (s === lone) === Object.is(n, -0)
+/** Admits `lone` beside -0 and refuses what the two are read as. */
+const both = (s: unknown, n: unknown): boolean =>
+  (s === lone) === Object.is(n, -0) && !(s === '\uFFFD' && n === 0)
 const Row = Schema.Struct({ s: Schema.String, n: Schema.Number }).check(
   Schema.makeFilter(({ s, n }) => both(s, n)),
 )
@@ -35,7 +36,7 @@ interface Case {
   readonly start: unknown
 }
 
-/** Each field's check admits `held` and refuses it with its text alone made well formed. */
+/** Each field's check admits `held` and refuses what it is read as. */
 const refused: ReadonlyArray<Case> = [
   { name: 'a record in a list', field: Schema.Array(Row), held: [row], start: [] },
   {
@@ -51,7 +52,7 @@ const refused: ReadonlyArray<Case> = [
     field: Schema.Array(
       Schema.Union([
         Schema.Struct({ s: Schema.Literal(lone), n: Zero(-0) }),
-        Schema.Struct({ s: Schema.Literal('\uFFFD'), n: Zero(0) }),
+        Schema.Struct({ s: Schema.Literal('\uFFFD'), n: Zero(1) }),
       ]),
     ),
     held: [row],
@@ -132,11 +133,23 @@ describe('a check that reads text and a number together', () => {
       [{ s: 'a', n: 0 }],
       [
         { s: 'a', n: 1 },
-        { s: '\uFFFD', n: 0 },
+        { s: '\uFFFD', n: 1 },
       ],
       [],
     ])
       expect(covers(List)(held)).toBe(true)
+  })
+
+  it('covers a value whose text and number are admitted once both are read', async () => {
+    const Pair = Schema.Struct({ s: Schema.String, n: Schema.Number }).check(
+      Schema.makeFilter(({ s, n }) => (s === lone) === Object.is(n, -0)),
+    )
+    for (const { state, input, step } of copies(Schema.Array(Pair))) {
+      expect(covers(input)({ v: [row] })).toBe(true)
+      const ran = Result.getOrThrow(Transition.step(step, { target: [] }, { v: [row] }))
+      expect(ran.state).toStrictEqual({ target: [{ s: '\uFFFD', n: 0 }] })
+      expect(await answers(state, step)).toEqual(['True', 'True'])
+    }
   })
 
   it.each([

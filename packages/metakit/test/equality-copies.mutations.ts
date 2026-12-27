@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/machineMake.ts',
-        find: '  same(plainHeld(value), plainHeld(start))',
-        replace: '  Object.is(plainHeld(value), plainHeld(start))',
+        find: '    same(plainHeld(value), readWhole(machine.stateSchema.ast, start)),',
+        replace: '    Object.is(plainHeld(value), readWhole(machine.stateSchema.ast, start)),',
       },
     ],
     tests,

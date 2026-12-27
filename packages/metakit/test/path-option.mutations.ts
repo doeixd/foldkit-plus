@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>',
-        replace: 'return readAt(path.segments, current, false) as Option.Option<A>',
+        find: 'if (Option.isNone(path.ast) && Option.isNone(rootOf(path)))',
+        replace: 'if (true)',
       },
     ],
     tests,
@@ -32,7 +32,7 @@ export default [
     name: 'a path forgets that its Schema declares an Option',
     edits: [
       {
-        file: '../src/pathSchema.ts',
+        file: '../src/pathReadOf.ts',
         find: '    option: absence.isOption,',
         replace: '    option: false,',
       },

@@ -17,10 +17,9 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
-import { printableHoldPlan } from '../src/passes/held.js'
+import { printableHoldPlan } from '../src/passes/heldPrinted.js'
 import { stepAst } from '../src/passes/heldAsts.js'
 import { describeHoldPlan } from '../src/writeHolds.js'
-import { hydrateHoldPlan } from '../src/writeHoldsCodec.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 import { NothingStood } from '../src/placeBefore.js'
 
@@ -100,7 +99,7 @@ describe('a record whose keys choose the form', () => {
     }
   })
 
-  it('round-trips an indexed record only with the receiver projection', async () => {
+  it('round-trips an indexed record as the value its place gives, and refuses a field that says more than its name', async () => {
     const Box = under('n_', Schema.NullOr(Schema.Int))
     const Target = Schema.Struct({ box: Box })
     const expr = Expr.in({ row: Box }, ({ row }) => Rec.make(Target, { box: row }))
@@ -109,26 +108,25 @@ describe('a record whose keys choose the form', () => {
     const again = await Effect.runPromise(Artifact.decodeExpr(wire, receiver))
     const row = { n_a: null, other: 1 }
     expect(Result.getOrThrow(Expr.evalResult(again, { row }))).toStrictEqual({ box: { n_a: null } })
-    const stale: Artifact.PortableArtifact = {
-      ...wire,
-      nodes: wire.nodes.map(node =>
-        node._tag === 'Lit'
-          ? {
-              ...node,
-              value: [
-                [
-                  'box',
-                  false,
-                  false,
-                  { _tag: 'Absence', write: 'refused', forms: [], inner: null },
-                ],
-              ],
-            }
-          : node,
-      ),
+    const says = 'rec.make lists a field that is not its name'
+    const older: ReadonlyArray<readonly [Artifact.PortableLiteral, string]> = [
+      [['box', false, false, { _tag: 'Absence', write: 'refused', forms: [], inner: null }], says],
+      [['box', false, true], says],
+      [['box', true], says],
+      // A name in a list of its own is a field given nothing, so the value beside it is one too many.
+      [['box'], '"rec.make" expects 1 argument(s), got 2'],
+    ]
+    for (const [field, detail] of older) {
+      const stale: Artifact.PortableArtifact = {
+        ...wire,
+        nodes: wire.nodes.map(node => (node._tag === 'Lit' ? { ...node, value: [field] } : node)),
+      }
+      const error = await Effect.runPromise(Effect.flip(Artifact.decodeExpr(stale, receiver)))
+      expect(error).toMatchObject({
+        _tag: 'ArtifactDecodeError',
+        detail: expect.stringContaining(detail),
+      })
     }
-    const error = await Effect.runPromise(Effect.flip(Artifact.decodeExpr(stale, receiver)))
-    expect(error).toMatchObject({ _tag: 'ArtifactDecodeError' })
   })
 
   it('normalizes numeric declarations to their own text keys', () => {
@@ -185,7 +183,7 @@ describe('a record whose keys choose the form', () => {
     expect(() => print(Held)).toThrow('keys choose')
   })
 
-  it('is read back from the plan as data only where the Schema says which key is which', () => {
+  it('names the keys of each hold in the plan as data', () => {
     const plan = describeHoldPlan(Option.getOrThrow(writePlanOf(Held.ast, [])).plan)
     expect(plan).toMatchObject({
       inner: {
@@ -197,27 +195,6 @@ describe('a record whose keys choose the form', () => {
         ],
       },
     })
-    const live = Option.getOrThrow(writePlanOf(Held.ast, [])).plan
-    expect(hydrateHoldPlan(plan, new Map(), live)).toStrictEqual(Option.some(live))
-    expect(hydrateHoldPlan(plan, new Map())).toStrictEqual(Option.none())
-    if (
-      plan._tag !== 'Absence' ||
-      plan.inner?._tag !== 'Fields' ||
-      plan.inner.rest === null ||
-      '_tag' in plan.inner.rest
-    )
-      throw new Error('expected indexed fields')
-    const { rest, fields, known } = plan.inner
-    const stale = { ...plan, inner: { _tag: 'Fields', fields, known, rest: [rest[0], rest[2]] } }
-    expect(hydrateHoldPlan(stale, new Map(), live)).toStrictEqual(Option.none())
-    expect(hydrateHoldPlan(stale, new Map())).toStrictEqual(Option.none())
-    expect(
-      hydrateHoldPlan(
-        { ...plan, inner: { ...plan.inner, rest: stale.inner.rest } },
-        new Map(),
-        live,
-      ),
-    ).toStrictEqual(Option.none())
   })
 })
 

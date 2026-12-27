@@ -29,7 +29,7 @@ export default [
     name: 'matchArm drops the NUL subject screen',
     edits: [
       {
-        file: '../src/ops/eval.ts',
+        file: '../src/ops/matchArm.ts',
         find: "  if (matchHoldsNul(target)) return { value: Node.unportable('match') }\n",
         replace: '',
       },

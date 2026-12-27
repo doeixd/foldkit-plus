@@ -54,8 +54,11 @@ describe.each(readApart)('%s', (_, stored, read) => {
 
   // A literal holds no set: one inside an Option is refused as one alone is.
   const taking = copiers.filter(([into]) => !(into === LITERAL && stored instanceof Set))
-  it.each(taking)('is copied into %s as it is, inside an Option', (_name, copy) => {
-    expect(copy(Option.some(stored))).toStrictEqual(Option.some(stored))
+  it.each(taking)('is copied into %s as it is, inside an Option', (name, copy) => {
+    // A literal is a value of a term, which has an Option opened.
+    expect(copy(Option.some(stored))).toStrictEqual(
+      name === LITERAL ? copy(stored) : Option.some(stored),
+    )
   })
 
   it.each(namers)('has %s of its own, alone and inside an Option', (_name, keyOf) => {
@@ -77,7 +80,9 @@ it('refuses a set in a recorded literal, alone and inside an Option', () => {
 })
 
 it('keeps an Option holding null apart from none', () => {
-  for (const [, copy] of copiers) expect(copy(Option.some(null))).toStrictEqual(Option.some(null))
+  // A literal is a value of a term, where the two are one null.
+  for (const [into, copy] of copiers.filter(([into]) => into !== LITERAL))
+    expect(copy(Option.some(null)), into).toStrictEqual(Option.some(null))
   expect(Option.isSome(answerUnlike(Option.some(null), Option.none(), () => {}))).toBe(true)
 })
 

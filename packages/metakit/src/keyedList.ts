@@ -6,6 +6,7 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema } from 'effect'
+import type { KeyedBy } from './keyedArray.js'
 import type { SelectedKey, StructuredKey } from './keySelection.js'
 import { distinctKeys, duplicateKey } from './keyRow.js'
 import {
@@ -62,21 +63,6 @@ import {
   scratch,
 } from './platform.js'
 import { hasNul, type KeyRefusals, scalarKey } from './portable.js'
-
-/** Phantom symbol carrying the declared key field name on a keyed list's type. */
-export declare const KeyedBy: unique symbol
-
-/**
- * What a reader of an expression sees of a list declared with `Arr.keyed`:
- * its rows in order, with the declared key field `K` in the type. A path to
- * the list is typed so; the state holds a `Keyed<E, K>`.
- *
- * The brand property is optional so a plain array remains assignable where an
- * expression of the list is expected.
- */
-export type KeyedArray<E, K extends string = string, Q = unknown> = ReadonlyArray<E> & {
-  readonly [KeyedBy]?: unknown extends Q ? K : Q
-}
 
 /**
  * A row's key as the index holds it, as `eq.is` compares it: text

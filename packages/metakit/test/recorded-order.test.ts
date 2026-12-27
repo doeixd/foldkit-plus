@@ -199,46 +199,43 @@ describe('two states that hold one set or map, built in two orders', () => {
   })
 })
 
-describe('two values of one text', () => {
+describe('two values that share a text, each written with its member', () => {
   const time = at(5)
   const text = time.toISOString()
   const list = Schema.Array(Schema.Int)
-  const set = Schema.ReadonlySet(Schema.Int)
+  const set = Sets.of(Schema.Int)
   const kinds = (inner: Schema.Codec<unknown, unknown>) => Schema.Struct({ f: inner })
   const cases: ReadonlyArray<
-    readonly [string, ReadonlyArray<Schema.Codec<unknown, unknown>>, unknown, unknown, boolean]
+    readonly [string, ReadonlyArray<Schema.Codec<unknown, unknown>>, unknown, unknown, unknown]
   > = [
-    ['a set and a list', [set, list] as never, new Set([1, 2]), [1, 2], false],
-    ['a date and its text', [Schema.Date, Schema.String] as never, time, text, true],
+    ['a set and a list', [set, list] as never, new Set([1, 2]), [1, 2], [1, 2]],
+    ['a date and its text', [Schema.Date, Schema.String] as never, time, text, text],
   ]
 
   it.each(
-    cases.flatMap(([name, members, a, b, reads]) =>
+    cases.flatMap(([name, members, a, b, value]) =>
       [members, [...members].reverse()].map(order => ({
         name,
         order,
         a,
         b,
-        reads,
+        value,
         first: order === members,
       })),
     ),
   )(
     '$name are two to a journal (declared first: $first)',
-    async ({ order, a, b, reads, first }) => {
+    async ({ order, a, b, value, first }) => {
       const State = kinds(Schema.Union(order))
-      expect(await run(encodeState(State, { f: a }))).toEqual(
-        await run(encodeState(State, { f: b })),
-      )
+      const said = (member: number) => ({ f: { _id: 'metakit/Member', member, value } })
       expect(liveDifference({ f: a }, { f: b })).toEqual(Option.some(['f']))
-      const written = await run(Effect.result(writeStart(State, { f: a })))
-      if (reads && first) expect(Result.isSuccess(written)).toBe(true)
-      else {
-        expect(Result.getOrThrow(Result.flip(written))).toMatchObject({
-          _tag: 'UnrecordableError',
-          reason: 'reads-back-differently',
-          at: ['f'],
-        })
+      for (const [held, member] of [
+        [a, first ? 0 : 1],
+        [b, first ? 1 : 0],
+      ] as const) {
+        const { data, state } = await run(writeStart(State, { f: held }))
+        expect(data).toEqual(said(member))
+        expect(liveDifference(state, { f: held })).toEqual(Option.none())
       }
     },
   )
@@ -253,14 +250,10 @@ describe('two values of one text', () => {
         [text, 2],
       ]),
     ],
-  ] as const)('%s that holds both is refused by name', async (_, schema, held) => {
+  ] as const)('%s that holds both is written and read back', async (_, schema, held) => {
     const State = Schema.Struct({ f: schema as Schema.Codec<unknown, unknown> })
-    const written = await run(Effect.result(writeStart(State, { f: held })))
-    expect(Result.getOrThrow(Result.flip(written))).toMatchObject({
-      _tag: 'UnrecordableError',
-      reason: 'reads-back-differently',
-      at: ['f'],
-    })
+    const { state } = await run(writeStart(State, { f: held }))
+    expect(liveDifference(state, { f: held })).toEqual(Option.none())
   })
 })
 

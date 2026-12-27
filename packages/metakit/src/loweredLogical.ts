@@ -4,7 +4,7 @@ import type { Guided } from './logicalGuide.js'
 import type { EnvReads } from './loweredCopy.js'
 
 // Held whole: a bundler keeps a call whose result is taken apart, on every page.
-const reader = /* @__PURE__ */ logicalReader(
+export const reader = /* @__PURE__ */ logicalReader(
   isRefusal,
   (reason, at, detail) => new Refusal(reason, at, detail),
 )
@@ -14,7 +14,7 @@ export const readLogical = (value: unknown, reads?: EnvReads, guide?: Guided): u
   const result = reader.toLogicalValue(value, 'path', {
     allowNonFinite: true,
     shape: reads?.shape,
-    guide,
+    guide: guide === undefined ? undefined : { guide: guide.guide, at: guide.at, opens: true },
   })
   if (isRefusal(result)) throw result
   return result

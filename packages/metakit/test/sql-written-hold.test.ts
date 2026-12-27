@@ -11,7 +11,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Opt, Transition } from '@doeixd/metakit'
+import { Opt, Rec, Transition } from '@doeixd/metakit'
 import * as Sql from '@doeixd/metakit/sql'
 
 let pg: PGlite
@@ -87,7 +87,52 @@ const FromNullable = Schema.Struct({
 })
 const Nested = Schema.Struct({ p: Schema.Struct({ a: Schema.optionalKey(Schema.Boolean) }) })
 
+const Parts = Schema.Struct({
+  k: Schema.optionalKey(Schema.Int),
+  o: Schema.Option(Schema.Int),
+  n: Schema.Int,
+})
+const Whole = Schema.Struct({ p: Parts, from: Schema.NullOr(Schema.Int) })
+const wholeColumns = [
+  ['p_k', 'INTEGER'],
+  ['p_o', 'INTEGER'],
+  ['p_n', 'INTEGER'],
+  ['from', 'INTEGER'],
+] as const
+const wholeRead = ({ p, from }: typeof Whole.Type) => [p.k, p.o, p.n, from]
+const wholeStarts: ReadonlyArray<typeof Whole.Type> = [
+  { p: { k: 1, o: Option.some(1), n: 1 }, from: 5 },
+  { p: { k: 1, o: Option.some(1), n: 1 }, from: null },
+  { p: { o: Option.none(), n: 1 }, from: null },
+]
+
 const cases: ReadonlyArray<Case> = [
+  caseOf({
+    name: 'a record written whole, whose fields left out are null',
+    columns: wholeColumns,
+    read: wholeRead,
+    starts: wholeStarts,
+    input: {},
+    transition: Transition.make({
+      state: Whole,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state.p, Rec.make(Parts, { o: null, n: 2 }))],
+    }),
+  }),
+  caseOf({
+    name: 'a record written whole, with a column that may be null in each field',
+    columns: wholeColumns,
+    read: wholeRead,
+    starts: wholeStarts,
+    input: {},
+    transition: Transition.make({
+      state: Whole,
+      input: NoInput,
+      apply: ({ state }) => [
+        Transition.set(state.p, Rec.make(Parts, { k: state.from, o: state.from, n: 2 })),
+      ],
+    }),
+  }),
   caseOf({
     name: 'a null literal onto optionalKey(Int) leaves the key out',
     columns: [['a', 'INTEGER']],

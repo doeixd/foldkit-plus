@@ -64,9 +64,9 @@ holds<Equals<Out<typeof folds.anyOfMaybe>, boolean | null>>()
 holds<Equals<Out<typeof folds.count>, number>>()
 holds<Equals<Out<typeof folds.sum>, number>>()
 holds<Equals<Out<typeof folds.min>, number | null>>()
-holds<Equals<Out<typeof folds.found>, Todo | null>>()
+holds<Equals<Out<typeof folds.found>, Path.Read<Todo> | null>>()
 holds<Equals<Out<typeof folds.title>, string | null>>()
-holds<Equals<Out<typeof folds.kept>, ReadonlyArray<Todo>>>()
+holds<Equals<Out<typeof folds.kept>, ReadonlyArray<Path.Read<Todo>>>>()
 
 // A test must be a boolean.
 // @ts-expect-error a test is a boolean, not text

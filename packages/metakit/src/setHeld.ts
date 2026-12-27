@@ -12,10 +12,9 @@ import { readable } from './pathStore.js'
 import { sameStored } from './storedSame.js'
 
 /**
- * A declared set's hold (shared by `Sets.of`'s annotation for `writeHoldsOf`
- * and by `writeHoldsCodec`'s wire hydration): a list is stored as a `Set`, and
- * the held set is kept only when it is the set the write stores (`sameStored`),
- * so a write that changes nothing returns what it was given.
+ * A declared set's hold, on the annotation of `Sets.of`: a list is stored as a
+ * `Set`, and the held set is kept only when it is the set the write stores
+ * (`sameStored`), so a write that changes nothing returns what it was given.
  */
 export const makeSetHold =
   (): ((value: unknown, previous?: unknown) => unknown) =>

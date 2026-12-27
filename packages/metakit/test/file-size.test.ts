@@ -13,8 +13,6 @@ const over: Readonly<Record<string, string>> = {
   'abstract/stepCheck.ts':
     'split after prover soundness pass H2/H3 (variant recordFits and wrapper checks)',
   'artifactDecode.ts': 'split after expr3 soundness pass (HoldPlan wire hydration)',
-  'compileNode.ts':
-    'split after footprint4/expr3 soundness passes (HoldPlan keyed fields and Option lowering)',
   'loweredObserved.ts':
     'split after machine2/footprint4 soundness passes (observed replay and plain-array held forms)',
   'loweredObservedTable.ts':

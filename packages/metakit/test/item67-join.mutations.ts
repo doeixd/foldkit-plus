@@ -33,7 +33,7 @@ export default [
     name: 'a union of lists has no element',
     edits: [
       {
-        file: '../src/nodeListAst.ts',
+        file: '../src/listElement.ts',
         find: '  if (elements.length === 0) return Option.none()',
         replace: '  if (elements.length !== 1) return Option.none()',
       },
@@ -44,9 +44,10 @@ export default [
     name: 'two record Schemas join only where their fields are one Schema object',
     edits: [
       {
-        file: '../src/ops/recSchema.ts',
-        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)\n    fields.push(new SchemaAST.PropertySignature(prop.name, joined))\n',
-        replace: '    return Option.none()\n',
+        file: '../src/ops/termAst.ts',
+        find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)\n',
+        replace:
+          '    const joined = unionAst(prop.type, other.type)\n    if (joined !== undefined) return Option.none()\n',
       },
     ],
     tests,
@@ -55,7 +56,7 @@ export default [
     name: "a joined record field loses its key's optionality",
     edits: [
       {
-        file: '../src/ops/recSchema.ts',
+        file: '../src/ops/termAst.ts',
         find: '    const joined = unionAst(prop.type, other.type, omitted ? prop.type.context : undefined)',
         replace: '    const joined = unionAst(prop.type, other.type)',
       },

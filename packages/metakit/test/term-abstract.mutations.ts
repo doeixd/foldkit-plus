@@ -31,7 +31,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/fields.ts',
-        find: 'Option.exists(declaredAstAt(fields, path.segments), keptLogically)',
+        find: 'Option.exists(declaredAstAt(fields, path.segments), ast => endsAsPlace(path, ast))',
         replace: 'true',
       },
       {

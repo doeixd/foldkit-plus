@@ -79,6 +79,7 @@ const pools: Readonly<Record<Operand, Pool>> = {
   rounding: { floor: lit('floor') },
   onZero: { refuse: lit('refuse'), null: lit('null') },
   record: {},
+  place: {},
   fieldName: {},
 }
 
@@ -110,6 +111,7 @@ const declined: ReadonlyArray<Node.CoreOpId> = [
   'set.difference',
   'rec.make',
   'rec.get',
+  'value.as',
 ]
 /** No operand of these is refused by one the pools hold, so there is no refusal to compare. */
 const neverRefused: ReadonlyArray<Node.CoreOpId> = ['arr.count', 'arr.isEmpty']

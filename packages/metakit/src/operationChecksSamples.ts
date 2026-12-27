@@ -3,6 +3,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { numericCheckBounds, sampleArbitrary } from './conformanceValues.js'
 import * as Node from './node.js'
 import { membersDroppingChecks } from './absenceShape.js'
+import { readWhole } from './readBySchema.js'
 
 const AWKWARD_NUMBERS: ReadonlyArray<number> = [
   0,
@@ -87,6 +88,10 @@ export const sampleArg = (
   const sampled = sampleArbitrary<unknown>(schema, { count: 200, seed, size: 12 })
   const seeded = Option.isSome(sampled.error)
     ? hand
-    : sampled.values.filter(val => (admitNull && val === null) || is(val))
+    : sampled.values
+        .filter(val => (admitNull && val === null) || is(val))
+        // A claim compares an argument with an answer, so a record is drawn as a term holds it.
+        .map(val => (typeof val === 'object' && val !== null ? readWhole(schema.ast, val) : val))
+        .filter(val => !Node.isRefusal(val))
   return { hand, seeded, outside, arbitraryError: sampled.error }
 }

@@ -7,7 +7,8 @@ import { keyedListOf } from './pathSchemaLists.js'
 import { isHeldList } from './pathStore.js'
 import type { Place } from './place.js'
 import { setElementOf } from './setElement.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 
 const marker = (): { readonly _tag: 'Redacted' } => ({ _tag: 'Redacted' })
 

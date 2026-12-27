@@ -31,6 +31,8 @@ export interface ForeignImplementation {
     args: ReadonlyArray<unknown>,
     foreign: Authentic<ForeignImplementations>,
     frame?: CallFrame,
+    /** The answer is only passed on: an object is given as a reading of what `run` gave. */
+    asHeld?: boolean,
   ) => unknown
   /** What `op` combined over nothing gives: the identity it claims, as its result Schema holds a value, or the refusal of one it does not admit. */
   readonly none: (op: ForeignOp) => unknown

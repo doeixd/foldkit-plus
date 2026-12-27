@@ -4,18 +4,6 @@ const invalidLaw = ['packages/metakit/test/cross-fixture-invalid-law.test.ts']
 
 export default [
   {
-    name: 'a decoder takes a field descriptor no receiver Schema accounts for as no descriptor',
-    edits: [
-      {
-        file: '../src/artifactDecode.ts',
-        find: '          if (expectedPlan === undefined) {\n            return Effect.fail(\n              schemaError(\n                \'Call.args[0]\',\n                `rec.make field "${entry[0]}" carries a hold descriptor with no matching receiver Schema`,\n              ),\n            )\n          }',
-        replace:
-          '          if (expectedPlan === undefined) {\n            rebuilt.push(entry.slice(0, 3))\n            changed = true\n            continue\n          }',
-      },
-    ],
-    tests: structured,
-  },
-  {
     name: 'an encoder writes a node once for each place that holds it',
     edits: [
       {

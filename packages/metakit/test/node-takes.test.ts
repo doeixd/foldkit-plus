@@ -6,6 +6,7 @@
  * method of a value it was given is called. The type of `good` asks for a row
  * for each part a node has.
  */
+import { describedPath } from '../src/build.js'
 import { Effect, Equal, Option, Schema, SchemaAST } from 'effect'
 import { inspect } from 'node:util'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -36,12 +37,16 @@ const Plus = Operation.define({
 
 const one = Node.Lit({ value: 1 })
 const text = Node.Lit({ value: 'a' })
-const read = Node.Path({ segments: ['x'], ast: Option.some(Schema.Int.ast) })
+const read = describedPath({ segments: ['x'], ast: Option.some(Schema.Int.ast) })
 const binder = Node.binder()
 const { ast } = Schema.Int
 
 type Constructors = Pick<typeof Node, 'Path' | 'Call' | 'If' | 'Match' | 'Opaque' | 'Rows'>
-type Good = { readonly [Kind in keyof Constructors]: Required<Parameters<Constructors[Kind]>[0]> }
+type Good = {
+  readonly [Kind in Exclude<keyof Constructors, 'Path'>]: Required<
+    Parameters<Constructors[Kind]>[0]
+  >
+} & { readonly Path: Required<Parameters<typeof describedPath>[0]> }
 
 const rows = {
   where: Option.some(one),
@@ -82,7 +87,7 @@ const related = {
 } satisfies Required<Extract<Node.RowsOver, { readonly _tag: 'Related' }>>
 
 const kinds: ReadonlyArray<readonly [string, (parts: never) => Node.Node, object]> = [
-  ['Path', Node.Path, good.Path],
+  ['Path', describedPath, good.Path],
   ['Call', Node.Call, good.Call],
   ['If', Node.If, good.If],
   ['Match', Node.Match, good.Match],
@@ -338,7 +343,7 @@ describe('the AST of a second installed copy of Effect', () => {
         : Object.create(second(Object.getPrototypeOf(held)), Object.getOwnPropertyDescriptors(held))
     const theirs = second(ast) as typeof ast // cast: rebuilt from the descriptors of one
     expect(Object.getPrototypeOf(theirs)).not.toBe(Object.getPrototypeOf(ast))
-    expect(Node.Path({ segments: ['x'], ast: Option.some(theirs) }).ast).toEqual(
+    expect(describedPath({ segments: ['x'], ast: Option.some(theirs) }).ast).toEqual(
       Option.some(theirs),
     )
   })

@@ -9,8 +9,8 @@ export default [
   change('a copy is not remembered as fixed', '    made.add(out) //', '    //'),
   change(
     'a frozen list passes as fixed',
-    '(made.has(value) || isAuthentic',
-    '(isFrozen(value) || isAuthentic',
+    'outside === undefined && made.has(value)',
+    'outside === undefined && isFrozen(value)',
   ),
   change('a list with a changed part is held as given', 'still &&= part === read!.value', ''),
 ]

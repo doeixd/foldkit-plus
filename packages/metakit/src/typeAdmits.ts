@@ -8,6 +8,7 @@
  * are refused by name when the test is made.
  */
 import { Exit, SchemaAST } from 'effect'
+import { indexKeys } from './indexSignatures.js'
 import {
   asText,
   concat,
@@ -74,6 +75,8 @@ type Run = (value: unknown, self: SchemaAST.Declaration, options: SchemaAST.Pars
 
 const runs = /* @__PURE__ */ facts<SchemaAST.Declaration, Run>() // state: a declaration's parse, made once (an AST never changes); it dies with the AST
 
+const unanswered = /* @__PURE__ */ marks() // state: the errors that say a parse has not answered, neither yes nor no, so that no reader takes one for either
+
 /** A declaration's own parse of `value`, which answers synchronously with an `Exit`; one that does not throws, as `Schema.is` does. */
 const declared = (ast: SchemaAST.Declaration, value: unknown): boolean => {
   let run = runs.get(ast)
@@ -82,8 +85,14 @@ const declared = (ast: SchemaAST.Declaration, value: unknown): boolean => {
     runs.set(ast, run)
   }
   const result = run(value, ast, parseOptions)
-  if (!Exit.isExit(result))
-    throw new Error('[metakit] a declaration that parses asynchronously has no synchronous test')
+  if (!Exit.isExit(result)) {
+    const expected = ast.annotations?.['expected']
+    const late = new Error(
+      `[metakit] the parse of ${typeof expected === 'string' ? expected : 'a declaration'} returns an effect that has not run, so a value of it has no test here: build it with the eager functions of Effect (\`Effect.flatMapEager\`), as the declarations of Effect are`,
+    )
+    unanswered.add(late)
+    throw late
+  }
   return Exit.isSuccess(result)
 }
 
@@ -111,12 +120,25 @@ const listAdmits = (ast: SchemaAST.Arrays, value: unknown): boolean => {
 }
 
 const structAdmits = (ast: SchemaAST.Objects, value: unknown): boolean => {
-  if (ast.propertySignatures.length === 0) return value !== null && value !== undefined
+  if (ast.propertySignatures.length === 0 && ast.indexSignatures.length === 0)
+    return value !== null && value !== undefined
   if (typeof value !== 'object' || value === null || isArray(value)) return false
-  return !some(ast.propertySignatures, property =>
-    holds(value, property.name)
-      ? !admits(property.type, (value as Record<PropertyKey, unknown>)[property.name], otherAdmits)
-      : !SchemaAST.isOptional(property.type),
+  return (
+    !some(ast.propertySignatures, property =>
+      holds(value, property.name)
+        ? !admits(
+            property.type,
+            (value as Record<PropertyKey, unknown>)[property.name],
+            otherAdmits,
+          )
+        : !SchemaAST.isOptional(property.type),
+    ) &&
+    !some(ast.indexSignatures, ({ parameter, type }) =>
+      some(
+        indexKeys(value, parameter),
+        key => !admits(type, (value as Record<PropertyKey, unknown>)[key], otherAdmits),
+      ),
+    )
   )
 }
 
@@ -188,7 +210,8 @@ const otherAdmits: OtherKind = (ast, value) => {
     case 'Objects':
       return structAdmits(ast, value)
     case 'TemplateLiteral':
-      return typeof value === 'string' && unread('a template literal')
+      // As the parser matches the keys of an index signature, which no Schema is read for.
+      return typeof value === 'string' && indexKeys({ [value]: true }, ast).length === 1
     case 'Never':
       return false
     // Effect's parser takes any value for a `Void`, and hands on an undefined.
@@ -238,6 +261,20 @@ const readable = (ast: SchemaAST.AST, met: Marks): boolean => {
   if (!SchemaAST.isObjects(ast)) return true
   if (ast.indexSignatures.length > 0) unread('an index signature')
   return each(map(ast.propertySignatures, property => property.type))
+}
+
+/**
+ * Whether `value` is one the type side of `ast` admits, a template literal and
+ * an index signature read as Effect's parser reads them. A check that throws admits
+ * nothing, as a parse of it fails; a parse that has not answered throws, named.
+ */
+export const admitsType = (ast: SchemaAST.AST, value: unknown): boolean => {
+  try {
+    return admits(SchemaAST.toType(ast), value, otherAdmits)
+  } catch (thrown) {
+    if (typeof thrown === 'object' && thrown !== null && unanswered.has(thrown)) throw thrown
+    return false
+  }
 }
 
 /**

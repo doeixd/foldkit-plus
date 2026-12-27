@@ -5,7 +5,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Path, Rec, Sets } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Path, Rec, Sets, Transition } from '../src/index.js'
 import * as Build from '../src/build.js'
 import { Text } from '../src/domain.js'
 import * as Key from '../src/key.js'
@@ -68,7 +68,7 @@ describe('H5: readHeld, readHeldPath, textIdentity and Eq.is canonicalize Sets w
 // ---------------------------------------------------------------------------
 // H6: Rec.make, Rec.with, Rec.pick, Rec.omit, Rec.merge preserve Sets.of & Arr.keyed
 // ---------------------------------------------------------------------------
-describe('H6: Rec.* preserves Sets.of and Arr.keyed held forms', () => {
+describe('H6: Rec.* gives plain values, and their write holds sets, keyed lists and Options', () => {
   const Item = Schema.Struct({ id: Text.wellFormed })
   const Items = Arr.keyed(Item, e => e.id)
   const Row = Schema.Struct({
@@ -81,121 +81,181 @@ describe('H6: Rec.* preserves Sets.of and Arr.keyed held forms', () => {
     optItems: Schema.Option(Items),
   })
   const Other = Schema.Struct({ extra: Schema.Int })
-  const Env = Schema.Struct({ row: Row, other: Other })
-  const $ = Path.from(Env)
-
-  const baseEnv: typeof Env.Type = {
-    row: {
-      name: 'a',
-      tags: new Set([3, 1]),
-      optTags: Option.some(new Set([5, 2])),
-      nullTags: new Set([4, 2]),
-      optKeyTags: new Set([9, 7]),
-      items: Keyed.make(Items, [{ id: 'x' }]),
-      optItems: Option.some(Keyed.make(Items, [{ id: 'y' }])),
-    },
-    other: { extra: 42 },
+  const { name: _, ...unnamed } = Row.fields
+  const targets = {
+    row: Row,
+    picked: Schema.Struct({
+      tags: Row.fields.tags,
+      optTags: Row.fields.optTags,
+      items: Row.fields.items,
+    }),
+    omitted: Schema.Struct(unnamed),
+    merged: Schema.Struct({ ...Row.fields, ...Other.fields }),
   }
+  const State = Schema.Struct({
+    row: Row,
+    other: Other,
+    picked: Schema.NullOr(targets.picked),
+    omitted: Schema.NullOr(targets.omitted),
+    merged: Schema.NullOr(targets.merged),
+  })
+  const row: typeof Row.Type = {
+    name: 'a',
+    tags: new Set([3, 1]),
+    optTags: Option.some(new Set([5, 2])),
+    nullTags: new Set([4, 2]),
+    optKeyTags: new Set([9, 7]),
+    items: Keyed.make(Items, [{ id: 'x' }]),
+    optItems: Option.some(Keyed.make(Items, [{ id: 'y' }])),
+  }
+  const state = { row, other: { extra: 42 }, picked: null, omitted: null, merged: null }
+  const $ = Path.from(State)
+  const { name, ...rest } = {
+    name: 'a',
+    tags: [1, 3],
+    optTags: [2, 5],
+    nullTags: [2, 4],
+    optKeyTags: [7, 9],
+    items: [{ id: 'x' }],
+    optItems: [{ id: 'y' }],
+  }
+  const { name: _name, ...unnamedRow } = row
+  const NoInput = Schema.Struct({})
 
-  it('Rec.with keeps Sets.of, Option<Sets.of>, NullOr<Sets.of>, optionalKey<Sets.of>, and Keyed held', () => {
-    const updated = Expr.evaluate(Rec.with($.row, { name: 'b' }), baseEnv)
-    expect(updated.tags).toBeInstanceOf(Set)
-    expect([...updated.tags].sort((a, b) => a - b)).toEqual([1, 3])
-    expect(Option.isSome(updated.optTags)).toBe(true)
-    if (Option.isSome(updated.optTags)) {
-      expect(updated.optTags.value).toBeInstanceOf(Set)
-      expect([...updated.optTags.value].sort((a, b) => a - b)).toEqual([2, 5])
+  it('Rec.with', () => {
+    expect(Expr.evaluate(Rec.with($.row, { name: 'b' }), state)).toStrictEqual({
+      name: 'b',
+      ...rest,
+    })
+    const rename = Transition.make({
+      state: State,
+      input: NoInput,
+      apply: ({ state: at }) => [Transition.set(at.row, Rec.with(at.row, { name: 'b' }))],
+    })
+    expect(Result.getOrThrow(Transition.step(rename, state, {})).state).toStrictEqual({
+      ...state,
+      row: { ...row, name: 'b' },
+    })
+
+    const given = {
+      tags: [8, 4, 8],
+      optTags: null,
+      nullTags: null,
+      optKeyTags: null,
+      items: [{ id: 'z' }],
+      optItems: [{ id: 'w' }],
     }
-    expect(updated.nullTags).toBeInstanceOf(Set)
-    expect(updated.optKeyTags).toBeInstanceOf(Set)
-    expect(Keyed.isKeyed(updated.items)).toBe(true)
-    expect(Option.isSome(updated.optItems) && Keyed.isKeyed(updated.optItems.value)).toBe(true)
-    expect(Schema.is(Row)(updated)).toBe(true)
-
-    // Updating a set field or keyed field from a plain array rebuilds held form
-    const replaced = Expr.evaluate(
-      Rec.with($.row, {
-        tags: [8, 4, 8],
-        optTags: null,
-        nullTags: null,
-        optKeyTags: null,
-        items: [{ id: 'z' }],
-        optItems: [{ id: 'w' }],
-      }),
-      baseEnv,
-    )
-    expect(replaced.tags).toBeInstanceOf(Set)
-    expect(Option.isNone(replaced.optTags)).toBe(true)
-    expect(replaced.nullTags).toBeNull()
-    expect(Object.hasOwn(replaced, 'optKeyTags')).toBe(false)
-    expect(Keyed.isKeyed(replaced.items)).toBe(true)
-    expect(Option.isSome(replaced.optItems) && Keyed.isKeyed(replaced.optItems.value)).toBe(true)
-    expect(Schema.is(Row)(replaced)).toBe(true)
+    expect(Expr.evaluate(Rec.with($.row, given), state)).toStrictEqual({
+      name,
+      ...given,
+      tags: [4, 8],
+    })
+    const replace = Transition.make({
+      state: State,
+      input: NoInput,
+      apply: ({ state: at }) => [Transition.set(at.row, Rec.with(at.row, given))],
+    })
+    expect(Result.getOrThrow(Transition.step(replace, state, {})).state.row).toStrictEqual({
+      name,
+      tags: new Set([4, 8]),
+      optTags: Option.none(),
+      nullTags: null,
+      items: Keyed.make(Items, [{ id: 'z' }]),
+      optItems: Option.some(Keyed.make(Items, [{ id: 'w' }])),
+    })
   })
 
-  it('Rec.pick, Rec.omit, and Rec.merge keep Sets.of and Keyed held', () => {
-    const picked = Expr.evaluate(
-      Rec.pick($.row, r => [r.tags, r.optTags, r.items]),
-      baseEnv,
-    )
-    expect(picked.tags).toBeInstanceOf(Set)
-    expect(Option.isSome(picked.optTags) && picked.optTags.value instanceof Set).toBe(true)
-    expect(Keyed.isKeyed(picked.items)).toBe(true)
+  it('Rec.pick, Rec.omit and Rec.merge', () => {
+    const { tags, optTags, items } = rest
+    expect(
+      Expr.evaluate(
+        Rec.pick($.row, r => [r.tags, r.optTags, r.items]),
+        state,
+      ),
+    ).toStrictEqual({ tags, optTags, items })
+    expect(
+      Expr.evaluate(
+        Rec.omit($.row, r => [r.name]),
+        state,
+      ),
+    ).toStrictEqual(rest)
+    expect(Expr.evaluate(Rec.merge($.row, $.other), state)).toStrictEqual({
+      name,
+      ...rest,
+      extra: 42,
+    })
 
-    const omitted = Expr.evaluate(
-      Rec.omit($.row, r => [r.name]),
-      baseEnv,
-    )
-    expect(omitted.tags).toBeInstanceOf(Set)
-    expect(Option.isSome(omitted.optTags) && omitted.optTags.value instanceof Set).toBe(true)
-    expect(Keyed.isKeyed(omitted.items)).toBe(true)
-
-    const merged = Expr.evaluate(Rec.merge($.row, $.other), baseEnv)
-    expect(merged.tags).toBeInstanceOf(Set)
-    expect(Option.isSome(merged.optTags) && merged.optTags.value instanceof Set).toBe(true)
-    expect(Keyed.isKeyed(merged.items)).toBe(true)
-    expect(merged.extra).toBe(42)
+    const write = Transition.make({
+      state: State,
+      input: NoInput,
+      apply: ({ state: at }) => [
+        Transition.set(
+          at.picked,
+          Rec.pick(at.row, r => [r.tags, r.optTags, r.items]),
+        ),
+        Transition.set(
+          at.omitted,
+          Rec.omit(at.row, r => [r.name]),
+        ),
+        Transition.set(at.merged, Rec.merge(at.row, at.other)),
+      ],
+    })
+    const after = Result.getOrThrow(Transition.step(write, state, {})).state
+    expect(after).toStrictEqual({
+      ...state,
+      picked: { tags: row.tags, optTags: row.optTags, items: row.items },
+      omitted: unnamedRow,
+      merged: { ...row, extra: 42 },
+    })
+    expect(Schema.is(State)(after)).toBe(true)
   })
 
-  it('Rec.make builds Set and Keyed held forms and keeps duplicate rows in order', () => {
-    const made = Expr.evaluate(
-      Rec.make(Row, {
-        name: 'b',
-        tags: [3, 1, 3],
-        optTags: [5, 2],
-        nullTags: [6],
-        items: [{ id: 'x' }, { id: 'y' }],
-        optItems: [{ id: 'z' }],
-      }),
-      {},
-    )
-    expect(made.tags).toBeInstanceOf(Set)
-    expect(Option.isSome(made.optTags) && made.optTags.value instanceof Set).toBe(true)
-    expect(made.nullTags).toBeInstanceOf(Set)
-    expect(Keyed.isKeyed(made.items)).toBe(true)
-    expect(Option.isSome(made.optItems) && Keyed.isKeyed(made.optItems.value)).toBe(true)
-    expect(Schema.is(Row)(made)).toBe(true)
-
-    const dup = Expr.evalResult(
-      Rec.make(Row, {
-        name: 'b',
-        tags: [1],
-        optTags: null,
-        nullTags: null,
-        items: [{ id: 'x' }, { id: 'x' }],
-        optItems: null,
-      }),
-      {},
-    )
-    expect(dup).toMatchObject({ success: { items: [{ id: 'x' }, { id: 'x' }] } })
+  it('Rec.make, whose sets are their members in order and whose rows may repeat a key until they are written', () => {
+    const fields = {
+      name: 'b',
+      tags: [3, 1, 3],
+      optTags: [5, 2],
+      nullTags: [6],
+      optItems: [{ id: 'z' }],
+    }
+    const make = (items: ReadonlyArray<typeof Item.Type>) => Rec.make(Row, { ...fields, items })
+    const write = (items: ReadonlyArray<typeof Item.Type>) =>
+      Transition.step(
+        Transition.make({
+          state: State,
+          input: NoInput,
+          apply: ({ state: at }) => [Transition.set(at.row, make(items))],
+        }),
+        state,
+        {},
+      )
+    const apart = [{ id: 'x' }, { id: 'y' }]
+    expect(Expr.evaluate(make(apart), {})).toStrictEqual({
+      ...fields,
+      tags: [1, 3],
+      optTags: [2, 5],
+      items: apart,
+      optKeyTags: null,
+    })
+    expect(Result.getOrThrow(write(apart)).state.row).toStrictEqual({
+      name: 'b',
+      tags: new Set([1, 3]),
+      optTags: Option.some(new Set([2, 5])),
+      nullTags: new Set([6]),
+      items: Keyed.make(Items, apart),
+      optItems: Option.some(Keyed.make(Items, [{ id: 'z' }])),
+    })
+    const twice = [{ id: 'x' }, { id: 'x' }]
+    expect(Expr.evaluate(make(twice), {}).items).toStrictEqual(twice)
+    expect(Result.isFailure(write(twice))).toBe(true)
   })
 })
 
 // ---------------------------------------------------------------------------
-// H7: patchFold (writeFields) preserves Set, Option<Set>, Option<Keyed> & __proto__
+// H7: patchFold gives plain rows; an own "__proto__" stays a field
 // ---------------------------------------------------------------------------
-describe('H7: patchFold preserves Set, Option<Set>, Option<Keyed>, and own "__proto__"', () => {
-  it('rebuilds Set, Option<Set>, and Option<Keyed> and defines "__proto__" as own property', () => {
+describe('H7: patchFold gives plain rows, with an own "__proto__"', () => {
+  it('gives the values it sets as they are, and "__proto__" as an own field', () => {
     const Sub = Schema.Struct({ id: Text.wellFormed })
     const SubK = Arr.keyed(Sub, e => e.id)
     const row = {
@@ -221,22 +281,16 @@ describe('H7: patchFold preserves Set, Option<Set>, Option<Keyed>, and own "__pr
     expect(Array.isArray(out)).toBe(true)
     if (Array.isArray(out)) {
       const r0: Record<string, unknown> = out[0]
-      expect(r0['tags']).toBeInstanceOf(Set)
-      expect(Option.isOption(r0['optTags']) && Option.isSome(r0['optTags'])).toBe(true)
-      if (Option.isOption(r0['optTags']) && Option.isSome(r0['optTags'])) {
-        expect(r0['optTags'].value).toBeInstanceOf(Set)
-      }
-      expect(Option.isOption(r0['optSub']) && Option.isSome(r0['optSub'])).toBe(true)
-      if (Option.isOption(r0['optSub']) && Option.isSome(r0['optSub'])) {
-        expect(Keyed.isKeyed(r0['optSub'].value)).toBe(true)
-      }
+      expect(r0['tags']).toStrictEqual(['a', 'b'])
+      expect(r0['optTags']).toStrictEqual(['x', 'y'])
+      expect(r0['optSub']).toStrictEqual([{ id: 's1' }, { id: 's2' }])
       expect(Object.hasOwn(r0, '__proto__')).toBe(true)
       expect(Object.getPrototypeOf(r0)).toBe(Object.prototype)
       expect(r0['polluted']).toBeUndefined()
     }
   })
 
-  it('holds what is inside a set or an Option as the row Schema says', () => {
+  it('gives what is inside a set or an Option as it is read', () => {
     const Row = Schema.Struct({
       tags: Sets.of(Schema.Struct({ o: Schema.Option(Schema.Int) })),
       opt: Schema.Option(Schema.Struct({ t: Sets.of(Schema.Int) })),
@@ -254,9 +308,7 @@ describe('H7: patchFold preserves Set, Option<Set>, Option<Keyed>, and own "__pr
       binder: Node.binder(),
     })
     const rows = [{ tags: new Set(), opt: Option.some({ t: new Set() }) }]
-    expect(Build.evalNode(patched, { rows })).toStrictEqual([
-      { tags: new Set([{ o: Option.some(1) }]), opt: Option.some({ t: new Set([1]) }) },
-    ])
+    expect(Build.evalNode(patched, { rows })).toStrictEqual([{ tags: [{ o: 1 }], opt: { t: [1] } }])
   })
 })
 

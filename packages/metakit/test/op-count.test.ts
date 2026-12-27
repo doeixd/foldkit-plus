@@ -5,8 +5,8 @@ import { coreOps } from '../src/ops/table.js'
 const operatorCount = Object.keys(coreOps).length
 
 describe('core operator count', () => {
-  it('has 51 operator descriptors', () => {
-    expect(operatorCount).toBe(51)
+  it('has 52 operator descriptors', () => {
+    expect(operatorCount).toBe(52)
   })
 
   it.each([

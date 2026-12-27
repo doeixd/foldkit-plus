@@ -13,6 +13,7 @@ import type { Slice } from './abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
+  declaredUnder,
   heldRead,
   nextAfter,
   type Write,
@@ -285,8 +286,12 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     try {
       for (const target of allTargets.values()) {
         const statePath = ['state', ...target]
-        const v1 = afterWrites(heldRead(statePath), stateSchema.ast, w1, refuseUnfollowable)
-        const v2 = afterWrites(heldRead(statePath), stateSchema.ast, w2, refuseUnfollowable)
+        const place = heldRead(
+          statePath,
+          Option.fromUndefinedOr(declaredUnder(stateSchema.ast, target)),
+        )
+        const v1 = afterWrites(place, stateSchema.ast, w1, refuseUnfollowable)
+        const v2 = afterWrites(place, stateSchema.ast, w2, refuseUnfollowable)
         const isDistinctSet = shape.paths.get(Path.format(statePath))?.distinct === true
         if (usesSetAbstractedOp(v1) || usesSetAbstractedOp(v2)) {
           if (!isDistinctSet) {

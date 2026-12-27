@@ -28,8 +28,8 @@ export default [
   ),
   one(
     "a class's constructor descriptor read through the prototype chain",
-    'wholeCheckForms.ts',
-    "  priorAt(ast.annotations, '~constructor') !== undefined &&",
+    'classFields.ts',
+    "  ownValue(ast.annotations, '~constructor') !== undefined &&",
     "  ast.annotations?.['~constructor'] !== undefined &&",
   ),
   one(

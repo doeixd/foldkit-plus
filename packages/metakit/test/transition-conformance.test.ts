@@ -332,11 +332,14 @@ const replaceCheckerDeclines: Ceilings = {
     "the checker holds no field of a union's variants, so it has no Schema for a field read from one (`ph.draft` copied into the record)",
   ],
   imprecise: [
-    29,
+    25,
     'a branch or an arm of the variant written whole may not fit, if it is taken, or a value it cannot show is one the field takes',
   ],
   // 2026-12-20: 32 -> 29 and 5 -> 0 after the write plan stores declared fields only (#915,
-  // 148caff12, 1fa6827b3) and one union decision (#916, c35090273): the checker now decides them.
+  // 148caff12, 1fa6827b3) and one union decision (#916, c35090273). The checker still left those 8
+  // open: a null inside a record written whole was refused as `Evaluation`, which breaks no Schema.
+  // 2026-12-26 (row 323, F): it is `Invalid`, as a null written at a field is. The checker tries a
+  // null in each part of what is written and replays it, so it refutes all 8 and 4 more: 29 -> 25.
   refused: [0, refused],
 }
 // 2026-12-06 (prover soundness pass H11): refusing witness-free Tier 3 `False` turns an

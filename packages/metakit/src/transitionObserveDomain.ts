@@ -22,7 +22,7 @@ import {
 import { isPlainRecord } from './transitionObserveSchema.js'
 
 /** `plan`, or the member of a union plan, that holds a value of `tag`'s form. */
-const holding = <Tag extends 'Keyed' | 'KeyedStructured' | 'Set'>(
+export const holding = <Tag extends 'Keyed' | 'KeyedStructured' | 'Set'>(
   plan: LivePlan | undefined,
   tags: ReadonlyArray<Tag>,
 ): Extract<LivePlan, { readonly _tag: Tag }> | undefined => {

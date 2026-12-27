@@ -113,14 +113,10 @@ export default [
     `    if (!readsState) return nested ? toElement(node) : node`,
   ),
   mutation(
-    'H3: childInputNodeOf drops optionalKey fallback so omitted keys become null',
+    'H3: childInputNodeOf reads a field with no Schema so omitted keys become null',
     'machineEachInput.ts',
-    `    if (abs.forms.omitted || abs.declaresUndefined || hasLossyOption(property.type)) {
-      return fallback()
-    }`,
-    `    if (abs.declaresUndefined || hasLossyOption(property.type)) {
-      return fallback()
-    }`,
+    'const ast = Option.some(property.type)',
+    'const ast = Option.none<SchemaAST.AST>()',
   ),
 
   // H4: Nested colliding-key Machine.each rewrites writeChecks RHS via rows.value

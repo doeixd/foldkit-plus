@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: '../src/fnBuild.ts',
-        find: 'substituteEnsuresParams(e.node, fixedNodes, clauseName(index)),',
+        find: 'substituteEnsuresParams(e.node, fixedArgs, clauseName(index)),',
         replace: 'Node.Lit({ value: true }),',
       },
     ],

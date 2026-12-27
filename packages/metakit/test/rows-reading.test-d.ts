@@ -29,6 +29,7 @@ holds<Equals<ReturnType<typeof Node.unknownFold>, Node.Refusal | undefined>>()
 // A fold of one's own has the type `Node.Fold` (its id and both halves of its reading); at run time the constructor refuses it, since the kernel did not build it.
 const custom: Node.Fold = {
   id: 'count',
+  givesNull: 'always',
   evaluate: (_rows, _source, _env, _at) => null,
   judge: <T>(_rows: Node.Rows, _env: unknown, reader: Node.RowsReader<T>) => reader.value(null),
 }

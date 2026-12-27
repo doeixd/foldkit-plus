@@ -1,114 +1,71 @@
 /**
- * Which operand a call left partly known keeps whole (#897): residualize and
- * the judge ask one rule (`keepsGivenOperand`), each through its own view of
- * what is left: residual nodes for residualize, judged parts for the judge.
- * Their two copies differed in how they were written (the judge asked
- * whether any part was open where residualize's caller did), never found to
- * differ in an answer; each case here is the same call left the same way, so
- * the two views must agree with each other and with what evaluation needs.
+ * A list a term adds to or sets a row of, with one of its operands not known yet (#897). What is
+ * left answers as the whole term does once the rest is known: the list's Schema says nothing of the
+ * list a term gives, so a residual that holds the list as a value, a read of it or an arm that
+ * chooses one loses nothing. The judge says of it what evaluation does, or that it does not know.
  */
-import { Option, Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Node, Path } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Path, Sets } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
-import { keepsGivenOperand } from '../src/ops/eval.js'
-import { Leftover, view as judgeView } from '../src/ops/leftover.js'
-import { readingOfPath, readsNothing } from '../src/ops/reads.js'
-import { nodeView as residualView } from '../src/ops/residualize.js'
+import { wrap } from '../src/ops/core.js'
 
 const Env = Schema.Struct({
   ta: Schema.Array(Text.schema),
   tb: Schema.Array(Text.schema),
+  sets: Schema.Array(Sets.of(Schema.Int)),
+  set: Sets.of(Schema.Int),
   c: Schema.Boolean,
   t: Schema.NullOr(Text.schema),
 })
+type Env = typeof Env.Type
 const $ = Path.forSchema(Env)
-const read = (path: Node.PathNode): Leftover =>
-  new Leftover(
-    Option.none(),
-    true,
-    path,
-    undefined,
-    Option.some(readingOfPath(path)),
-    false,
-    undefined,
-  )
-const open = (): Leftover =>
-  new Leftover(
-    Option.none(),
-    false,
-    undefined,
-    undefined,
-    Option.some(readsNothing),
-    false,
-    undefined,
-  )
+const env: Env = {
+  ta: ['x'],
+  tb: [],
+  sets: [new Set([2, 1])],
+  set: new Set([4, 3]),
+  c: true,
+  t: 'a',
+}
+
+const append = (list: Node.Node, row: Node.Node) =>
+  wrap<Env, unknown>(Node.Call({ op: Arr.appendOp, args: [list, row] }))
+const put = (list: Node.Node, row: Node.Node) =>
+  wrap<Env, unknown>(Node.Call({ op: Arr.withOp, args: [list, Node.Lit({ value: 0 }), row] }))
 const choice = Expr.when($.c, { then: $.ta, else: $.tb }).node
 
-/** A call, what is left of each operand as residualize leaves it and as the judge leaves it, and whether the list operand is kept whole. */
-const cases: ReadonlyArray<
-  readonly [
-    name: string,
-    op: Node.AnyOp,
-    given: ReadonlyArray<Node.Node>,
-    residual: ReadonlyArray<Node.Node>,
-    judged: ReadonlyArray<unknown>,
-    keeps: boolean,
-  ]
-> = [
+const cases: ReadonlyArray<readonly [string, Expr.Expr<Env, unknown>, unknown]> = [
+  ['a row added to a read list', append($.ta.node, $.t.node), ['x', 'a']],
+  ['a row added to a chosen list', append(choice, $.t.node), ['x', 'a']],
   [
-    'a known list beside an open element: the literal would drop its Schema',
-    Arr.appendOp,
-    [$.ta.node, $.t.node],
-    [Node.Lit({ value: ['x'] }), $.t.node],
-    [['x'], read($.t.node)],
-    true,
+    'a row added to a list with no Schema',
+    append(Node.Lit({ value: ['x'] }), $.t.node),
+    ['x', 'a'],
   ],
+  ['a row set in a read list', put($.ta.node, $.t.node), ['a']],
   [
-    'a list left as a read, which carries its Schema',
-    Arr.appendOp,
-    [$.ta.node, $.t.node],
-    [$.ta.node, $.t.node],
-    [read($.ta.node), read($.t.node)],
-    false,
+    'a set added to a list of sets',
+    append($.sets.node, $.set.node),
+    [
+      [1, 2],
+      [3, 4],
+    ],
   ],
-  [
-    'a list left as an open choice over lists, which may drop it',
-    Arr.appendOp,
-    [choice, $.t.node],
-    [choice, Node.Lit({ value: 'a' })],
-    [open(), 'a'],
-    true,
-  ],
-  [
-    'every operand known: the call folds with its given nodes',
-    Arr.appendOp,
-    [$.ta.node, $.t.node],
-    [Node.Lit({ value: ['x'] }), Node.Lit({ value: 'a' })],
-    [['x'], 'a'],
-    false,
-  ],
-  [
-    'a list operand with no list Schema',
-    Arr.appendOp,
-    [Node.Lit({ value: ['x'] }), $.t.node],
-    [Node.Lit({ value: ['x'] }), $.t.node],
-    [['x'], read($.t.node)],
-    false,
-  ],
-  [
-    'Arr.with, which writes through the list Schema too',
-    Arr.withOp,
-    [$.ta.node, Node.Lit({ value: 0 }), $.t.node],
-    [Node.Lit({ value: ['x'] }), Node.Lit({ value: 0 }), $.t.node],
-    [['x'], 0, read($.t.node)],
-    true,
-  ],
+  ['a set put in a list of sets', put($.sets.node, $.set.node), [[3, 4]]],
 ]
 
-describe('residualize and the judge keep one operand whole by one rule', () => {
-  it.each(cases)('%s', (_, op, given, residual, judged, keeps) => {
-    expect(keepsGivenOperand(residualView, op, given, residual)).toBe(keeps)
-    expect(keepsGivenOperand(judgeView, op, given, judged)).toBe(keeps)
+describe('a list written with an operand still open', () => {
+  it.each(cases)('%s', (_, term, answer) => {
+    const run = (expr: Expr.Expr<Env, unknown>) => Result.merge(Expr.evalResult(expr, env))
+    expect(run(term)).toEqual(answer)
+    for (const missing of Object.keys(env)) {
+      const partial = Object.fromEntries(Object.entries(env).filter(([key]) => key !== missing))
+      const known = partial as Expr.PartialEnv<Env>
+      expect([missing, run(Expr.residualize(term, known))]).toEqual([missing, answer])
+      expect(Expr.judge(Eq.is(term, answer), known)._tag).not.toBe('False')
+    }
+    expect(Expr.judge(Eq.is(term, answer), env)._tag).toBe('True')
+    expect(Expr.judge(Eq.is(term, []), env)._tag).toBe('False')
   })
 })

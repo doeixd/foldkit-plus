@@ -20,12 +20,27 @@
  * - `shared`: data and helpers both sides use (storage by segments, plain
  *   constants, the text and value predicates every reader agrees on). It
  *   defines no program part and interprets none; values import it, so it is
- *   held to the value rule.
+ *   held to the value rule. The test holds its imports alone; that no term is
+ *   part of what it reads is held for the modules of `readsByASchema`.
  * - `entry`: a public door that groups values and readers. It declares
  *   nothing of its own, may import anything, and no value imports it, since
  *   importing it loads its readers.
  */
 export type Role = 'value' | 'reader' | 'shared' | 'entry'
+
+/**
+ * The shared modules that read a stored value by its Schema. That is no meaning given to a term, so
+ * they are no readers, and none of them may name one, not even as a type.
+ */
+export const readsByASchema = [
+  'loweredBase.ts',
+  'loweredSets.ts',
+  'placeGuide.ts',
+  'placeReaders.ts',
+  'placeReading.ts',
+  'placeSeen.ts',
+  'readBySchema.ts',
+] as const satisfies ReadonlyArray<keyof typeof roles>
 
 export const roles = {
   'absence.ts': 'value',
@@ -123,6 +138,7 @@ export const roles = {
   'compileLowerWriteChecks.ts': 'reader',
   'compileMigration.ts': 'reader',
   'compileNode.ts': 'reader',
+  'compileOptionFields.ts': 'reader',
   'compileRowField.ts': 'reader',
   'readRowField.ts': 'value',
   'runRowField.ts': 'value',
@@ -165,8 +181,8 @@ export const roles = {
   'exprShow.ts': 'reader',
   'exprTerms.ts': 'value',
   'facts.ts': 'reader',
+  'fieldNames.ts': 'value',
   'fieldSelector.ts': 'value',
-  'fieldHold.ts': 'shared',
   'flatChecks.ts': 'shared',
   'checkIdentity.ts': 'shared',
   'fn.ts': 'entry',
@@ -345,6 +361,7 @@ export const roles = {
   'keptMake.ts': 'value',
   'keptMakeFolds.ts': 'value',
   'keptMakePipeline.ts': 'value',
+  'keptSourceKeys.ts': 'value',
   'keptMap.ts': 'shared',
   'keptOperators.ts': 'reader',
   'keptOrderTree.ts': 'shared',
@@ -376,11 +393,13 @@ export const roles = {
   'logicalWalk.ts': 'shared',
   'logicalSchema.ts': 'shared',
   'logicalTerm.ts': 'shared',
+  'chainItems.ts': 'shared',
+  'heldPlace.ts': 'shared',
   'termText.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
   'lowered.ts': 'reader',
   'loweredForms.ts': 'shared',
-  'loweredBase.ts': 'reader',
+  'loweredBase.ts': 'shared',
   'loweredCarry.ts': 'reader',
   'loweredObserved.ts': 'reader',
   'loweredObservedTable.ts': 'reader',
@@ -394,7 +413,7 @@ export const roles = {
   'loweredStoredPlace.ts': 'reader',
   'loweredScreen.ts': 'reader',
   'loweredLogical.ts': 'reader',
-  'loweredSets.ts': 'reader',
+  'loweredSets.ts': 'shared',
   'loweredEdit.ts': 'reader',
   'loweredSelector.ts': 'reader',
   'loweredRows.ts': 'reader',
@@ -456,6 +475,7 @@ export const roles = {
   'mutantSample.ts': 'reader',
   'mutantTransition.ts': 'reader',
   'node.ts': 'value',
+  'nodeEntry.ts': 'value',
   'made.ts': 'shared',
   'nodeKey.ts': 'value',
   // The Schema a list- or record-yielding node gives, read by the evaluator and by the hold plan.
@@ -470,9 +490,11 @@ export const roles = {
   'nodePaths.ts': 'value',
   'nodeReads.ts': 'value',
   'nodeText.ts': 'shared',
+  'unheld.ts': 'shared',
   'readDeclared.ts': 'shared',
   'nodeTree.ts': 'value',
   'nodeWalks.ts': 'value',
+  'objectNumber.ts': 'value',
   'listEdit.ts': 'value',
   // The environment a fold's body reads its element from.
   'foldScope.ts': 'value',
@@ -488,6 +510,7 @@ export const roles = {
   'operationDefine.ts': 'value',
   'operationDerived.ts': 'value',
   'operationImplementations.ts': 'value',
+  'operationKind.ts': 'value',
   'operationSchema.ts': 'reader',
   'operationSql.ts': 'reader',
   'operationTop.ts': 'value',
@@ -499,6 +522,7 @@ export const roles = {
   'ops/arrIndex.ts': 'value',
   'ops/arrKeyed.ts': 'value',
   'ops/arrMake.ts': 'value',
+  'ops/madeBeside.ts': 'value',
   'ops/arrOps.ts': 'value',
   'ops/bool.ts': 'value',
   'ops/calendarRange.ts': 'shared',
@@ -507,6 +531,8 @@ export const roles = {
   'ops/divRem.ts': 'value',
   'ops/eq.ts': 'value',
   'ops/eval.ts': 'reader',
+  'ops/matchArm.ts': 'value',
+  'ops/mayGive.ts': 'value',
   'ops/factQuery.ts': 'reader',
   'ops/factSource.ts': 'reader',
   'ops/foldLaws.ts': 'value',
@@ -524,6 +550,7 @@ export const roles = {
   'ops/integerTerm.ts': 'value',
   'ops/judge.ts': 'reader',
   // As `ops/integerTerm.ts`: `cannotRefuse` and the kinds are shape facts.
+  'ops/heldWhole.ts': 'reader',
   'ops/kind.ts': 'value',
   'ops/lawEquations.ts': 'reader',
   'ops/laws.ts': 'reader',
@@ -536,12 +563,15 @@ export const roles = {
   'ops/opt.ts': 'value',
   'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',
+  'ops/nodeView.ts': 'reader',
   'ops/partial.ts': 'reader',
   // A fold's own reading, as an operator's implementation is its own: the
   // reader that walks the body is passed in (`run`, `reader`), never imported.
   'ops/partialRows.ts': 'value',
   'ops/reads.ts': 'value',
   'ops/rec.ts': 'value',
+  'ops/recMake.ts': 'value',
+  'ops/partRead.ts': 'value',
   'ops/recGet.ts': 'value',
   'ops/recSchema.ts': 'value',
   'ops/reduceProperties.ts': 'reader',
@@ -583,8 +613,8 @@ export const roles = {
   'passes/heldAsts.ts': 'reader',
   'passes/laws.ts': 'reader',
   'passes/normalize.ts': 'reader',
-  // Which author's node a rewritten node stands for, written and read by rewrites and targets.
-  'passes/origin.ts': 'reader',
+  // Which author's node a rewritten node stands for: a note on a node, which reads none of it. A write asks it too.
+  'passes/origin.ts': 'shared',
   'passes/pass.ts': 'reader',
   'passes/pipeline.ts': 'reader',
   'passes/shape.ts': 'reader',
@@ -597,6 +627,7 @@ export const roles = {
   'pathRemove.ts': 'shared',
   'pathRoot.ts': 'value',
   'optionAmbiguity.ts': 'shared',
+  'pathReadOf.ts': 'value',
   'pathSchema.ts': 'value',
   'pathSchemaLists.ts': 'value',
   'placeIntersection.ts': 'value',
@@ -608,10 +639,20 @@ export const roles = {
   'placeBefore.ts': 'shared',
   'platform.ts': 'shared',
   'sameData.ts': 'shared',
-  'placeGuide.ts': 'reader',
+  // What a stored value is at a place of a Schema: a predicate of a value and its Schema, which no term is part of.
+  'placeGuide.ts': 'shared',
   'placeMake.ts': 'value',
-  'placeReading.ts': 'reader',
-  'placeSeen.ts': 'reader',
+  'placeReaders.ts': 'shared',
+  // A value read at a place, and the parts of it kept as they are held.
+  'ownFields.ts': 'shared',
+  'readWhole.ts': 'shared',
+  'enterPlace.ts': 'shared',
+  'placeReading.ts': 'shared',
+  'termValue.ts': 'shared',
+  // A stored value as it is held but for its text.
+  'heldText.ts': 'shared',
+  'readBySchema.ts': 'shared',
+  'placeSeen.ts': 'shared',
   'plainOption.ts': 'shared',
   'portable.ts': 'shared',
   'policy.ts': 'entry',
@@ -765,6 +806,10 @@ export const roles = {
   // The reads of a loaded definition's terms, given the Schemas beside it.
   'readBy.ts': 'value',
   'copyWalk.ts': 'shared',
+  // The records a copy keeps of the objects it meets.
+  'copyMarks.ts': 'shared',
+  // A row of plain data copied by its Schema in one pass, or none.
+  'plainCopy.ts': 'value',
   // What a caller's function is handed of a value held, and how one no Schema describes is built again.
   'handedOver.ts': 'value',
   'rebuiltAround.ts': 'shared',
@@ -774,6 +819,8 @@ export const roles = {
   'stateCopyBuiltins.ts': 'shared',
   // How the Effect side copies a state by its Schema (row 240).
   'stateCopyForms.ts': 'value',
+  'stateCopyFields.ts': 'value',
+  'stateCopyClass.ts': 'value',
   // A BigDecimal's copy, on the prototype its place's declaration teaches (rows 241 to 243).
   'stateCopyDecimal.ts': 'value',
   'stateCopyNodes.ts': 'value',
@@ -839,6 +886,7 @@ export const roles = {
   'transitionHash.ts': 'reader',
   'transitionExplain.ts': 'reader',
   'transitionLift.ts': 'value',
+  'transitionElement.ts': 'value',
   'transitionLists.ts': 'value',
   'transitionMade.ts': 'value',
   'transitionMake.ts': 'value',
@@ -890,11 +938,8 @@ export const roles = {
   'writeChecks.ts': 'reader',
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',
-  'writeHoldsCodec.ts': 'reader',
   // A list node's element hold plan, which Arr.with writes its element through.
-  'writeHoldsJoin.ts': 'value',
   'writeHoldsOf.ts': 'value',
-  'writeHoldsRestCodec.ts': 'reader',
   'writeHoldsShape.ts': 'value',
   // The checks a step makes of one write, run by the step and by Machine.each's row patch.
   'writeStepChecks.ts': 'value',
@@ -904,6 +949,64 @@ export const roles = {
   'writtenCheck.ts': 'shared',
   // The step's `Written` stage, built where a transition is assembled, as `checkerOf` is.
   'writtenStage.ts': 'value',
+  'artifactGuide.ts': 'reader',
+  'classFields.ts': 'value',
+  'collapsedAbsence.ts': 'value',
+  'collapsedWithin.ts': 'value',
+  'compileHeldAgain.ts': 'reader',
+  'compileGiven.ts': 'reader',
+  'compileKeyedSource.ts': 'reader',
+  'decodedBy.ts': 'value',
+  // What a place declares of a value, and whether two places hold one alike.
+  'heldAlike.ts': 'value',
+  // The Schema a term's record was made by.
+  'madeBy.ts': 'value',
+  'openedFor.ts': 'value',
+  'enter.ts': 'value',
+  'guideOnce.ts': 'value',
+  'historyMember.ts': 'reader',
+  'historyRawArm.ts': 'reader',
+  'historySpelling.ts': 'reader',
+  'keptIngress.ts': 'reader',
+  'keyedArray.ts': 'value',
+  'listElement.ts': 'value',
+  'listItems.ts': 'shared',
+  'literalWhole.ts': 'value',
+  'logicalForm.ts': 'value',
+  'loweredChoice.ts': 'reader',
+  'loweredFields.ts': 'reader',
+  'loweredPlaced.ts': 'reader',
+  'memberName.ts': 'value',
+  'observedOwn.ts': 'reader',
+  'ops/beside.ts': 'value',
+  'ops/compared.ts': 'value',
+  'ops/writtenBeside.ts': 'value',
+  'ops/foldedCalls.ts': 'value',
+  'ops/foreignArgument.ts': 'value',
+  'ops/shapes.ts': 'value',
+  'ops/lostApart.ts': 'value',
+  'ops/passedOn.ts': 'value',
+  'ops/pickedFrom.ts': 'value',
+  'ops/storedAsk.ts': 'value',
+  'ops/termAst.ts': 'value',
+  'ops/enteredAs.ts': 'value',
+  'ops/valueAs.ts': 'value',
+  'passes/heldPrinted.ts': 'reader',
+  'pathJoin.ts': 'value',
+  'placeChoice.ts': 'shared',
+  'placeGuideData.ts': 'value',
+  'placeGuideRead.ts': 'shared',
+  'placeGuided.ts': 'shared',
+  'placeParts.ts': 'value',
+  'declaresNothing.ts': 'value',
+  'readText.ts': 'value',
+  'readTwice.ts': 'value',
+  'readsPlace.ts': 'value',
+  'storeChoice.ts': 'shared',
+  'storesExactly.ts': 'reader',
+  'valueAdmits.ts': 'shared',
+  'wholeWalk.ts': 'value',
+  'writeHoldsChoice.ts': 'value',
 } as const satisfies Record<string, Role>
 
 /**

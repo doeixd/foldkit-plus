@@ -7,7 +7,7 @@
 import { Equal, Match, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
-import { valueKind } from './operationDefine.js'
+import { valueKind } from './operationKind.js'
 import { parameterOf } from './operationParameter.js'
 import type { Top as OperationTop } from './operationTop.js'
 import { readerAst } from './path.js'

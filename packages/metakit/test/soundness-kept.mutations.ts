@@ -36,9 +36,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: '  const raw = readSegments(row, [field])',
-        replace:
-          '  const raw = (Object.hasOwn(row as object, field) ? (row as Record<string, unknown>)[field] : undefined) ?? null',
+        find: 'const raw = readSegments(row, field.segments, undefined, field)',
+        replace: 'const raw = (row as Record<string, unknown>)[field.segments[0]!] ?? null',
       },
     ],
     tests: [row205],

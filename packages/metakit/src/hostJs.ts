@@ -7,7 +7,7 @@ import { fromWire } from './wireRead.js'
 import { Context, Effect, Layer, Match, Option, Result, type Schema } from 'effect'
 import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import type { ArtifactDecodeError, ArtifactEntry, ArtifactLimitError } from './artifactSchema.js'
-import { checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
+import { checkCall, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId, wrap } from './build.js'
 import { fingerprintOf } from './bundle.js'
 import { checkBundle, takeBundle } from './bundleCheck.js'
@@ -223,7 +223,7 @@ const rebuildNodes = (
                 Refuse: ({ reason }) => failReason('unsupported-program', `node ${i}: ${reason}`),
                 Lower: ({ lower: resolved }) => {
                   const children = args.map(at)
-                  return checkArity(resolved, children).pipe(
+                  return checkCall(resolved, children).pipe(
                     Effect.as(Node.Call({ op: resolved, args: children })),
                     Effect.mapError(e => ({
                       code: 'malformed-request' as const,

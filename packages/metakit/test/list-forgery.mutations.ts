@@ -156,7 +156,7 @@ export default [
     name: 'a step appends the fields of a value that claims to be a list',
     edits: [
       {
-        file: `${src}/transitionLists.ts`,
+        file: `${src}/transitionElement.ts`,
         find: '  claimsTable(element) // a list this copy did not make is refused by name\n',
         replace: '  false\n',
       },

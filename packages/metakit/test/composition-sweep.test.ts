@@ -103,11 +103,12 @@ const doorsOver = ({ field, values }: Kind, first: Term) => {
 /** Why a composition was refused, without the names in it. */
 const reasonOf = (message: string): string =>
   message
-    .replace(/^.*?(?:the read of "[^"]*" |parameter "[^"]*": )/, '')
-    .replace(/[.;] (?:Read|pass) .*$/s, '')
+    .replace(/^.*?(?:the read of "[^"]*" |parameter "[^"]*": |\.compose: )/, '')
+    .replace(/[.;] (?:Read|pass|declare) .*$/s, '')
     .replace(/"[^"]*"/, 'a field')
 /** What to write in its place, which every refusal says. */
-const repair = /Read "[^"]+" through a Schema \(`Path\.from`\)|pass a Path or literal/
+const repair =
+  /Read "[^"]+" through a Schema \(`Path\.from`\)|pass a Path or literal|declare that part of the place/
 
 /** Eight kinds of value of the eighteen, drawn: all of them would run past ten seconds. */
 const random = seeded(20261225)
@@ -156,39 +157,26 @@ it('answers as its parts do, or refuses for a reason that is counted', { timeout
   expect(refused).toMatchInlineSnapshot(`
     {
       "cannot project a field off a computed value": {
-        "Fn.compose": 82,
-        "Fn.contramap": 82,
-        "f.bare": 82,
+        "Fn.compose": 90,
+        "Fn.contramap": 90,
+        "f.bare": 90,
       },
       "cannot project a field off a fold": {
         "Fn.compose": 18,
         "Fn.contramap": 18,
         "f.bare": 18,
       },
-      "converts a part of what is computed, and no Schema says what that gives": {
-        "Migration.compose": 36,
-        "Policy.substituteNext": 36,
-      },
-      "converts what is computed, and no Schema says what that gives": {
-        "Fn.compose": 60,
-        "Fn.contramap": 60,
-        "Migration.compose": 60,
-        "Policy.substituteNext": 36,
-        "f.bare": 60,
-      },
-      "takes a field as it is held, and the record being built holds it in an Option": {
+      "cannot read the value given: path: the read carries no Schema and gives an Effect Option as it is held, which no literal is": {
         "Fn.compose": 4,
         "Fn.contramap": 4,
-        "Migration.compose": 24,
-        "Policy.substituteNext": 4,
         "f.bare": 4,
       },
-      "takes a part of what is computed as it is held, which no Schema says": {
-        "Migration.compose": 12,
-        "Policy.substituteNext": 12,
+      "takes a written value as it is held, which is not how the write gives it": {
+        "Migration.compose": 380,
+        "Policy.substituteNext": 720,
       },
-      "takes a written value as it is held, which the write does not say": {
-        "Policy.substituteNext": 300,
+      "the value given is made by a Schema that declares a field of it an Option, and the place it goes to declares nothing there, so it would be stored as the plain value": {
+        "Migration.compose": 20,
       },
       "typed: cannot project a field off a computed value": {
         "Fn.compose": 10,
@@ -199,6 +187,9 @@ it('answers as its parts do, or refuses for a reason that is counted', { timeout
         "Fn.compose": 2,
         "Fn.contramap": 2,
         "f.bare": 2,
+      },
+      "typed: the value given is made by a Schema that declares a field of it an Option, and the place it goes to declares nothing there, so it would be stored as the plain value": {
+        "Migration.compose": 8,
       },
     }
   `)

@@ -18,23 +18,27 @@ export default [
     'reject => index.build(rows, reject),\n          () => [],',
   ),
   // H2: passes/held.ts (HoldPlan-driven Option-keyed list refusal)
-  edit(
-    'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',
-    '../src/passes/held.ts',
-    'if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {',
-    'if (keyedByOptionField(refuse, asts, field)) {',
-  ),
+  {
+    ...edit(
+      'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',
+      '../src/passes/heldPrinted.ts',
+      'if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {',
+      'if (keyedByOptionField(refuse, asts, field)) {',
+    ),
+    survives:
+      'every place asked here gives the Schema its plan was made from, so the Schema (`keyedByOptionField`) says the same of the key',
+  },
 
   // H2: compileRows.ts (structural sourceAsts walker)
   edit(
     'H2: sourceAsts drops If branches',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     'If: ({ then, otherwise }) => [...sourceAsts(scope, then), ...sourceAsts(scope, otherwise)],',
     'If: () => [],',
   ),
   edit(
     'H2: sourceAsts drops Match arms',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     `    Match: ({ cases, otherwise }) => [
       ...cases.flatMap(([, arm]) => sourceAsts(scope, arm)),
       ...Option.match(otherwise, {
@@ -46,13 +50,13 @@ export default [
   ),
   edit(
     'H2: sourceAsts drops null.coalesce',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     "if (op.id === 'null.coalesce') return args.flatMap(arg => sourceAsts(scope, arg))",
     "if (op.id === 'null.coalesce') return []",
   ),
   edit(
     'H2: sourceAsts drops arr.append/arr.move/arr.with',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     `      if (
         (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
         args.length > 0
@@ -63,7 +67,7 @@ export default [
   ),
   edit(
     'H2: sourceAsts drops Rows keep/patch',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     `      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
         return sourceAsts(scope, Node.rowsSource(rows.over))
       }`,
@@ -73,7 +77,7 @@ export default [
   ),
   edit(
     'H2: sourceAsts drops Rows find value projection',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     `      if (rows.fold.id === 'find') {
         const rowAsts = listElementAsts(sourceAsts(scope, Node.rowsSource(rows.over)))`,
     `      if (rows.fold.id === 'find') {
@@ -83,16 +87,8 @@ export default [
 
   // H2: compileNode.ts (recursive Option-key and Set checks on Rec.make)
   edit(
-    'H2: lowerRecordValues skips nodeHasOptionKey on non-Path literal/constructed rows',
-    '../src/compileNode.ts',
-    `      holdMeta.field !== undefined &&
-      (keyedByOptionField(refuser(scope, arg), argAsts, holdMeta.field) ||
-        nodeHasOptionKey(scope, arg, holdMeta.field))`,
-    `      holdMeta.field !== undefined && keyedByOptionField(refuser(scope, arg), argAsts, holdMeta.field)`,
-  ),
-  edit(
     'H2: nodeHasOptionKey skips rowNodeHasOptionField for arr.append element',
-    '../src/compileNode.ts',
+    '../src/compileOptionFields.ts',
     'return rowNodeHasOptionField(scope, args[1]!, field)',
     'return false',
   ),

@@ -1,6 +1,5 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set form, and NaN. */
 import { Option } from 'effect'
-import type { Copying } from './copyWalk.js'
 import { equalMethod, isEffectOption } from './effectValue.js'
 import {
   HeldListId,
@@ -23,86 +22,21 @@ import {
 } from './loweredTable.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { effectOption } from './loweredOption.js'
+import { mappedOption } from './unheld.js'
 import { heldAt } from './heldRead.js'
-import { madeAs } from './made.js'
-import { descriptorOf, ownKeys, isPlainObject, listOf, setFromRows, setItems } from './platform.js'
+import {
+  descriptorOf,
+  isArray,
+  ownKeys,
+  isPlainObject,
+  listOf,
+  setFromRows,
+  setItems,
+} from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
-import { hasNul } from './portable.js'
+import { hasNul, UNDECLARED_OPTION } from './portable.js'
 
 export { HeldListId, readable, unordered, unportable, wellFormed }
-
-/** Only real Options hold a value to visit. Never invoke an accessor. */
-const mappedOption = (
-  part: object,
-  visit: (value: unknown) => unknown,
-  read?: OptionRead,
-): Option.Option<unknown> | undefined => {
-  if (!isEffectOption(part)) return undefined
-  const held = read ?? effectOption(part)
-  if (held?.read !== 'some') return part
-  const next = visit(held.held)
-  return Object.is(next, held.held) ? part : Option.some(next)
-}
-
-/** Project whole tables to rows, preserving containers, related rows and partial tables. */
-export const unheld = (
-  value: unknown,
-  walk?: Copying,
-  mode: 'read' | 'literal' = 'read',
-): unknown => {
-  if (typeof value !== 'object' || value === null) return value
-  const copies = new Map<object, unknown>()
-  const visit = (part: unknown): unknown => {
-    if (typeof part !== 'object' || part === null || isPart(part)) return part
-    if (copies.has(part)) return copies.get(part)
-    copies.set(part, part)
-    const result = project(part)
-    copies.set(part, result)
-    return result
-  }
-  const project = (part: object): unknown => {
-    const rows = tableRows(part)
-    if (rows !== undefined) return visit(rows)
-    // Only data is projected. A definition's private identity would be lost on a copy.
-    if (madeAs(part) !== undefined) return part
-    const source = walk?.reads?.snapshots?.get(part) ?? part
-    const option = mappedOption(part, visit, walk?.reads?.options?.get(part))
-    if (option !== undefined) return option
-    const proto: unknown = Object.getPrototypeOf(source)
-    if (proto === Set.prototype) {
-      const items = setItems(part)
-      let changed = false
-      for (let at = 0; at < items.length; at++) {
-        const next = visit(items[at])
-        if (!Object.is(next, items[at])) {
-          items[at] = next
-          changed = true
-        }
-      }
-      return changed ? setFromRows(listOf(items)) : part
-    }
-    const list = Array.isArray(part)
-    if (list ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return part
-    const out: object = list ? [] : {}
-    if (proto === null) Object.setPrototypeOf(out, null)
-    let changed = false
-    for (const key of ownKeys(source)) {
-      const field = descriptorOf(source, key)
-      if (!field) continue
-      if (Object.hasOwn(field, 'value')) {
-        const next = visit(field.value)
-        if (!Object.is(next, field.value)) {
-          field.value = next
-          changed = true
-        }
-      }
-      Object.defineProperty(out, key, field)
-    }
-    // Literal construction reads every field again, so give it what was read here even when no table changed.
-    return changed || mode === 'literal' ? out : part
-  }
-  return visit(value)
-}
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
@@ -293,7 +227,7 @@ const compared = (value: unknown): unknown =>
  * it by `test/equality-kernel.test.ts`). Text as a database holds it, `-0` as `0`,
  * a set as its canonical list and a held list as its rows, an `Option` in
  * either form a page holds it by what it holds (a none only to a none),
- * lists by element, plain records by their own enumerable keys, a `Date` by
+ * an `undefined` as null, lists by element, plain records by their own enumerable keys, a `Date` by
  * its time, a pattern by its text and an Effect data type (`BigDecimal`,
  * `DateTime`) by its own `Equal`; any other object only to itself. It is
  * asked only of values `refusedForEquality` passes, which refuses the rest.
@@ -303,7 +237,7 @@ export const same = (left: unknown, right: unknown): boolean => {
   const b = compared(right)
   if (typeof a === 'string' && typeof b === 'string')
     return a === b || wellFormed(a) === wellFormed(b)
-  if (Object.is(a, b) || (a === 0 && b === 0)) return true
+  if (Object.is(a, b) || (a ?? null) === (b ?? null)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
   const optionA = optionHeld(a)
   const optionB = optionHeld(b)
@@ -418,6 +352,10 @@ const refusedParts = (
   member: Beside | undefined,
 ): Refusal | undefined => {
   seen.add(value)
+  // A read opens each Option its Schema declares, so one still here has no meaning to compare.
+  const undeclared = effectOption(value)
+  if (undeclared !== undefined && undeclared.read !== 'accessor')
+    return new Refusal({ reason: 'unsupported', at, detail: UNDECLARED_OPTION })
   const option = optionHeld(value)
   if (option !== undefined) {
     switch (option.read) {

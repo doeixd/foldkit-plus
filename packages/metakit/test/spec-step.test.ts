@@ -255,13 +255,6 @@ interface Open {
   readonly is: (found: Found) => boolean
 }
 
-const optionAtExact: Open = {
-  name: 'an Effect Option at a place whose Schema admits none is read, not refused, outside the Schema',
-  tracked: 'row 296, step 3: the read plan reaches every depth',
-  rule: '§1, "What a reader\'s answer covers": evaluation refuses it by name where a read meets it; §5: at an "exact" read as at a "value" one',
-  is: found => !found.admitted && found.want.kind === 'value' && found.got.kind === 'refused',
-}
-
 /** Asks a row, whose every disagreement is of a class in `open`, each of which is still found. */
 const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) => void): Reached => {
   const started = performance.now()
@@ -343,13 +336,9 @@ describe('the reference agrees with the specification step on every small input'
   }, 600_000)
 
   it.each([
-    ['read forms', [optionAtExact], () => readFormFamilies(scope.schemaSize, scope.valueSize)],
-    [
-      'refusal and its order',
-      [optionAtExact],
-      () => refusalFamilies(scope.schemaSize, scope.valueSize),
-    ],
-    ['numeric and text portability', [optionAtExact], () => portabilityFamilies(scope.valueSize)],
+    ['read forms', [], () => readFormFamilies(scope.schemaSize, scope.valueSize)],
+    ['refusal and its order', [], () => refusalFamilies(scope.schemaSize, scope.valueSize)],
+    ['numeric and text portability', [], () => portabilityFamilies(scope.valueSize)],
   ] as const)(
     `%s, as terms, within scope ${scope.name}`,
     (row, open, families) => {

@@ -15,14 +15,6 @@ import { priorAt } from './stateCopy.js'
 export const representationOf = (ast: SchemaAST.Declaration): unknown =>
   priorAt(priorAt(ast.annotations, 'representation'), 'id')
 
-/** The field struct a `Schema.Class` declaration holds; none for any other AST. */
-export const classFields = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
-  SchemaAST.isDeclaration(ast) &&
-  priorAt(ast.annotations, '~constructor') !== undefined &&
-  ast.typeParameters.length === 1
-    ? Option.some(SchemaAST.toType(ast.typeParameters[0]!))
-    : Option.none()
-
 /** Whether a declaration is a `Schema.Redacted`, by the representation it names. */
 export const isRedactedForm = (ast: SchemaAST.AST): ast is SchemaAST.Declaration =>
   SchemaAST.isDeclaration(ast) && representationOf(ast) === 'effect/schema/Redacted'

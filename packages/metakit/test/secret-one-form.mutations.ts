@@ -21,8 +21,8 @@ export default [
   each(
     'a step that writes a secret records its other writes unescaped',
     'historyRecord',
-    'value: prepareObserved(withoutContent(next.value)),',
-    'value: (void prepareObserved, withoutContent(next.value)),',
+    'value: prepareObserved(withoutContent(next.value), {',
+    'value: ((given: unknown, _: unknown) => given)(withoutContent(next.value), {',
   ),
   each(
     'a recorded write keeps the content of its secret',

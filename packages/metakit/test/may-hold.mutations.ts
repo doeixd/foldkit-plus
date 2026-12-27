@@ -49,8 +49,8 @@ export default [
   mutation(
     'a form a check gives no answer for is stored before one the Schema takes',
     'mayHold.ts',
-    'absentWriteOf(ast, takenForms(ast), heldForms)',
-    'absentWriteOf(ast, heldForms, heldForms)',
+    'absentWriteOf(ast, takenForms(ast), heldForms,',
+    'absentWriteOf(ast, heldForms, heldForms,',
   ),
   mutation(
     'a null written where the declared form is refused by a check around it fits, says the checker',

@@ -28,6 +28,8 @@ import {
 import { outsideWire } from './transitionObserveDomain.js'
 import { bySignature, livePlanOf, observedPlanOf, planAt } from './transitionObservePlan.js'
 import { normalizeChange, readMember, scalarKey } from './transitionObservePrepare.js'
+import { ownWrites } from './observedOwn.js'
+import { settled } from './stateCopyMarks.js'
 import { applyWrites, stored } from './transitionObserveReplay.js'
 import { ObservedKey, ObservedWrite } from './transitionObserveSchema.js'
 import { readsTargetOf } from './listEdit.js'
@@ -282,12 +284,13 @@ export const applyObserved = <State>(
   writes: ReadonlyArray<ObservedWrite>,
   options?: ApplyObservedOptions,
 ): State => {
-  if (holdsStandIn(writes)) {
+  const own = ownWrites(writes, settled)
+  if (holdsStandIn(own)) {
     throw new Error(
       '[metakit] applyObserved: a write holds a secret whose content its history left out',
     )
   }
-  return applyWhole(state, writes, options)
+  return applyWhole(state, own, options)
 }
 
 /** `applyObserved` for a caller that has asked already: none of `writes` holds the stand-in of a secret. */

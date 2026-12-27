@@ -73,7 +73,7 @@ export default [
     name: 'H2: printableHoldPlan drops row plan on Keyed lists',
     edits: [
       {
-        file: heldFact,
+        file: '../src/passes/heldPrinted.ts',
         find: "      return Option.isNone(row)\n        ? { _tag: 'Keyed', field }\n        : { _tag: 'Keyed', field, row: printableHoldPlan(row.value, refuse, rowAsts) }",
         replace: "      return { _tag: 'Keyed', field }",
       },
@@ -120,7 +120,7 @@ export default [
     name: 'H3: mergeKeyedSources omits field match across If branches',
     edits: [
       {
-        file: compileRows,
+        file: '../src/compileKeyedSource.ts',
         find: '        source.field === first.field &&\n        source.structured === first.structured,',
         replace: '        true,',
       },
@@ -221,8 +221,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '  if (arrayMemberCount === listLikeMembers.length) {',
-        replace: '  if (false && arrayMemberCount === listLikeMembers.length) {',
+        find: 'if (Option.isSome(agreedList)) parts.push(agreedList.value)',
+        replace: 'if (Option.isSome(agreedList)) void agreedList.value',
       },
     ],
     tests,

@@ -6,10 +6,9 @@
  * imports nothing of Effect's Schema.
  */
 import { Data, Option } from 'effect'
-import { isEffectOption } from './effectValue.js'
-import { holds, listPlaces, obeys } from './loweredRules.js'
-import { isHeldList } from './pathStore.js'
-import { every, isArray, protoOf, setItems, setProto, some } from './platform.js'
+import { effectOption } from './loweredOption.js'
+import { every } from './platform.js'
+import { admitsBy } from './valueAdmits.js'
 
 /**
  * A rule a number, a text or a list obeys, as Effect's Schema identifies it.
@@ -123,7 +122,7 @@ export interface Tested<Test> {
   readonly test: Test
 }
 
-/** A check whose `Tested` variant holds a `Test`: a function in a `Check`, nothing in a `PortableCheck`. */
+/** A check whose `Tested` variant holds a `Test`: a function in a `Check`, nothing in a `PortableCheck`, data in what a page is sent of a union. */
 export type CheckOf<Test> =
   | Anything
   | Literals
@@ -151,86 +150,12 @@ export type Check = CheckOf<TestFn>
 /** A check of plain data only, with no test function: the form a trusted bundle can carry. */
 export type PortableCheck = CheckOf<never>
 
-/** A list's elements as Effect's parser walks them (`listPlaces`); a place past the end refuses unless optional. */
-const admitsList = (check: ListOf<TestFn>, value: ReadonlyArray<unknown>): boolean => {
-  const { elements, rest } = check
-  const length = value.length
-  if (rest.length === 0 && length > elements.length) return false
-  const places = listPlaces(elements, rest, length)
-  for (let index = 0; index < places.end; index++) {
-    const place = places.placeAt(index)
-    if (index >= length) {
-      if (place.optional) continue
-      return false
-    }
-    if (!admits(place.check, value[index])) return false
-  }
-  return every(check.rules, rule => obeys(rule, value))
-}
-
-/** Whether `value` has `Set.prototype` on its chain, as `instanceof Set` asks, without reading `Set[Symbol.hasInstance]`. */
-const isSet = (value: unknown): value is object => {
-  if (typeof value !== 'object' || value === null) return false
-  for (let proto = protoOf(value); proto !== null; proto = protoOf(proto))
-    if (proto === setProto) return true
-  return false
-}
-
-type Admitters = {
-  readonly [Tag in Check['_tag']]: (
-    check: Extract<Check, { readonly _tag: Tag }>,
-    value: unknown,
-  ) => boolean
-}
-
-const admitters: Admitters = {
-  Anything: () => true,
-  Literals: (check, value) => some(check.values, each => each === value),
-  Number: (check, value) =>
-    typeof value === 'number' && every(check.rules, rule => obeys(rule, value)),
-  Text: (check, value) =>
-    typeof value === 'string' && every(check.rules, rule => obeys(rule, value)),
-  Struct: (check, value) => {
-    if (check.fields.length === 0) return value !== null && value !== undefined
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !isArray(value) &&
-      every(check.fields, field =>
-        holds(value, field.name)
-          ? admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
-          : field.optional,
-      )
-    )
-  },
-  List: (check, value) =>
-    check.keyed === undefined
-      ? isArray(value) && admitsList(check, value)
-      : isHeldList(value) && value.keyField === check.keyed && admitsList(check, value.toArray()),
-  Union: (check, value) => some(check.members, member => admits(member, value)),
-  Option: (check, value) =>
-    isEffectOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
-  Set: (check, value) => {
-    if (!isSet(value)) return false
-    const elements = setItems(value)
-    for (let at = 0; at < elements.length; at++)
-      if (!admits(check.element, elements[at])) return false
-    return true
-  },
-  Tested: (check, value) => {
-    // the test is an own function the check holds, called as itself
-    const test = check.test
-    return test(value)
-  },
-}
-
 /**
  * Whether `value` is one `check` admits: the step's only test of its input
  * and supplied values. It agrees with `Schema.is` of the Schema the check was
  * read from (`checkOf`); a test holds that over the corpus's Schemas.
  */
-export const admits = (check: Check, value: unknown): boolean =>
-  (admitters[check._tag] as (check: Check, value: unknown) => boolean)(check, value)
+export const admits = /* @__PURE__ */ admitsBy<TestFn>(effectOption)
 
 /** `check` as plain data, or none where it holds a `Tested`: a definition that has no trusted bundle form. */
 export const portableCheck = (check: Check): Option.Option<PortableCheck> => {

@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: '../src/literalValue.ts',
-        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
-        replace: "['string', 'number', 'boolean', 'symbol'].includes(typeof value)) return value",
+        find: "['number', 'boolean'].includes(typeof value)) return value",
+        replace: "['number', 'boolean', 'symbol'].includes(typeof value)) return value",
       },
     ],
     tests,
@@ -48,7 +48,7 @@ export default [
     name: 'every object gets the same identity number',
     edits: [
       {
-        file: '../src/nodeKey.ts',
+        file: '../src/objectNumber.ts',
         find: '    id = nextIdentity',
         replace: '    id = 1',
       },

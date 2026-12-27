@@ -11,13 +11,16 @@
  * `IS NOT DISTINCT FROM` / `IS` on nullable columns so JS and SQL never diverge.
  */
 import { coreOp, screensBoth } from './coreOp.js'
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import { candidateMatch, isList, isPart, PARTIAL_LIST } from '../loweredTable.js'
+import { refuseCollapsedWithin } from '../collapsedWithin.js'
 import * as Node from '../node.js'
 import { same as sameValue } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { notOp } from './bool.js'
-import { call, type ExprInput, type NoInferEach, type NullIn } from './core.js'
+import { besidePlace, placeOf } from './beside.js'
+import { compared } from './compared.js'
+import { call, toNode, wrapOver, type ExprInput, type NoInferEach, type NullIn } from './core.js'
 
 /** What `eq.in` is over the candidates known: `eq.is` of the only one, false of none. */
 const isAmong: NonNullable<Node.Op['partial']> = (view, args) =>
@@ -40,6 +43,7 @@ export const isOp: Node.Op<'eq.is'> = /* @__PURE__ */ coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: 'never',
   screens: screensBoth,
   evaluate: args =>
     args.find(Node.isRefusal) ??
@@ -53,6 +57,7 @@ export const inOp: Node.Op<'eq.in'> = /* @__PURE__ */ coreOp({
   id: 'eq.in',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: 'never',
   screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
@@ -77,6 +82,7 @@ export const equalsOp: Node.Op<'eq.equals'> = /* @__PURE__ */ coreOp({
   id: 'eq.equals',
   returns: 'boolean',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensBoth,
   refuses: value => Node.refusedForEquality('eq.equals', value),
   evaluate: args => sameValue(args[0], args[1]),
@@ -110,6 +116,7 @@ export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
   id: 'eq.among',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: { ifOperands: [0, 1], orElementOf: 1 },
   screens: screensBoth,
   evaluate: args => {
     const refused = args.find(Node.isRefusal)
@@ -132,6 +139,21 @@ export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
   partial: equalsAmong,
 })
 
+/** `candidates`, each written whole as the Schema of `value` declares it. */
+const candidatesBeside = (
+  value: ExprInput<never, unknown>,
+  candidates: ExprInput<never, ReadonlyArray<unknown>>,
+  at: string,
+): Node.Node => {
+  const place = placeOf(value)
+  if (Option.isSome(place)) refuseCollapsedWithin(place.value, at)
+  return besidePlace(
+    Option.map(place, ast => new SchemaAST.Arrays(false, [], [ast])),
+    candidates,
+    at,
+  )
+}
+
 /**
  * Equality between two values of the same type; null equals only null.
  * The right operand is constrained by the left operand's type so literal unions
@@ -140,13 +162,20 @@ export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
 export const is = <E1, E2, A>(
   left: ExprInput<E1, A>,
   right: ExprInput<E2, NoInferEach<A> | null>,
-): Expr<E1 & E2, boolean> => call(isOp, [left, right])
+): Expr<E1 & E2, boolean> =>
+  wrapOver(Node.Call({ op: isOp, args: compared(left, right, 'Eq.is') }), [left, right])
 
 /** Inequality between two values of the same type: `Bool.not(Eq.is(left, right))`, so null-safe too. */
 export const isNot = <E1, E2, A>(
   left: ExprInput<E1, A>,
   right: ExprInput<E2, NoInferEach<A> | null>,
-): Expr<E1 & E2, boolean> => call(notOp, [call(isOp, [left, right])])
+): Expr<E1 & E2, boolean> =>
+  call(notOp, [
+    wrapOver<E1 & E2, boolean>(Node.Call({ op: isOp, args: compared(left, right, 'Eq.isNot') }), [
+      left,
+      right,
+    ]),
+  ])
 
 /**
  * Equality as SQL's `=` answers it: null where either side is null, so a rule
@@ -156,7 +185,8 @@ export const isNot = <E1, E2, A>(
 export const equals = <E1, E2, A, B extends NoInferEach<A> | null>(
   left: ExprInput<E1, A>,
   right: ExprInput<E2, B>,
-): Expr<E1 & E2, boolean | NullIn<A> | NullIn<B>> => call(equalsOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<A> | NullIn<B>> =>
+  wrapOver(Node.Call({ op: equalsOp, args: compared(left, right, 'Eq.equals') }), [left, right])
 
 /**
  * Membership as SQL's `in` answers it: false among no candidate, null for a
@@ -167,13 +197,23 @@ export const among = <E, A, const C extends ReadonlyArray<NoInferEach<Exclude<A,
   value: ExprInput<E, A>,
   candidates: C,
 ): Expr<E, boolean | NullIn<A> | (null extends C[number] ? null : never)> =>
-  call(amongOp, [value, candidates])
+  wrapOver(
+    Node.Call({
+      op: amongOp,
+      args: [toNode(value), candidatesBeside(value, candidates, 'Eq.among')],
+    }),
+    [value],
+  )
 
 /** True when `value` equals one of the literal `candidates`. */
 export const inSet = <E, A>(
   value: ExprInput<E, A>,
   candidates: ReadonlyArray<NoInferEach<A>>,
-): Expr<E, boolean> => call(inOp, [value, candidates])
+): Expr<E, boolean> =>
+  wrapOver(
+    Node.Call({ op: inOp, args: [toNode(value), candidatesBeside(value, candidates, 'Eq.in')] }),
+    [value],
+  )
 
 export { inSet as in, inSet as oneOf }
 export { equivalence } from './traits.js'

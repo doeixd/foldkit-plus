@@ -9,7 +9,7 @@ import { records as recordsSchemaOf } from './machineRecords.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import type { Transition } from './transitionShape.js'
-import { classFields } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 
 export interface ArmSnapshotAsts {
   readonly input: SchemaAST.AST | undefined

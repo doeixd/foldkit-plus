@@ -12,14 +12,11 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Node, Sets } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Relation from '@doeixd/metakit/relation'
-import {
-  completedBy,
-  isReading,
-  openedWhole,
-  readBy,
-  readWhole,
-  storedOf,
-} from '../src/placeReading.js'
+import { storedOf } from '../src/openedFor.js'
+import { isReading } from '../src/placeReading.js'
+import { openedWhole } from '../src/termValue.js'
+import { readBy, readWhole } from '../src/readBySchema.js'
+import { completedBy } from '../src/literalWhole.js'
 import { placed, recordMade } from '../src/placeMake.js'
 import { expectedLogical, isLogicalValue, oracleEqual, Place } from './support/logicalOracle.js'
 
@@ -149,6 +146,7 @@ const byParts = (value: unknown): unknown => {
     onSome: list => Array.from({ length: list.length }, (_, at) => byParts(value.row(at))),
     onNone: () => {
       const whole = value.whole()
+      if (!value.isRecord()) return whole
       return typeof whole !== 'object' || whole === null || Node.isRefusal(whole)
         ? whole
         : Object.fromEntries(Object.keys(whole).map(name => [name, byParts(value.field(name))]))
@@ -170,6 +168,15 @@ describe('a place read whole', () => {
         expect(oracleEqual(got, want.value)).toBe(true)
       }
     }
+  })
+
+  it('refuses a list where a record is declared, also one that may leave out every field', () => {
+    const loosely = Schema.Struct({ a: Schema.optionalKey(Int) })
+    for (const list of [[], [{ a: 1 }]])
+      expect(readWhole(loosely.ast, list)).toMatchObject({
+        reason: 'unsupported',
+        detail: 'it is a list, where its Schema declares a record',
+      })
   })
 
   it('gives a record its declared fields only', () => {
@@ -214,12 +221,12 @@ describe('a place read whole', () => {
     ])
   })
 
-  it('reads an instance of a declared class as the record of its fields, and no other instance', () => {
+  it('reads an instance of a declared class as the record of its fields, and any other as it is held', () => {
     class Point extends Schema.Class<Point>('Point')({ x: Schema.Option(Int) }) {}
     const point = new Point({ x: Option.some(1) })
     expect(readWhole(Point.ast, point)).toStrictEqual({ x: 1 })
-    expect(readWhole(Schema.Struct({ x: Schema.Unknown }).ast, { x: point })).toMatchObject({
-      reason: 'unsupported',
+    expect(readWhole(Schema.Struct({ x: Schema.Unknown }).ast, { x: point })).toStrictEqual({
+      x: point,
     })
   })
 
@@ -266,6 +273,21 @@ describe('a place read whole', () => {
       { in: { a: 1, b: 2 } },
       { in: { a: 1, b: 2 } },
     ],
+    [
+      'any value, before a struct that loses a field',
+      [A, Schema.Unknown],
+      { a: 0, b: 1 },
+      { a: 0, b: 1 },
+    ],
+    [
+      'any value, before a member that loses a field a level below',
+      [
+        Schema.Struct({ in: Schema.Union([A, AB.check(Schema.makeFilter(({ b }) => b > 2))]) }),
+        Schema.Struct({ in: Schema.Unknown }),
+      ],
+      { in: { a: 1, b: 2 } },
+      { in: { a: 1, b: 2 } },
+    ],
     ['a struct, before any value', [Loose.members[0], Schema.Unknown], {}, { a: null }],
   ])('reads by the alternative that describes all of a value: %s', (_, members, stored, want) => {
     expect(readWhole(Schema.Union(members).ast, stored)).toStrictEqual(want)
@@ -273,21 +295,6 @@ describe('a place read whole', () => {
   })
 
   it.each<readonly [string, Schema.Top, unknown, string]>([
-    [
-      'a value no alternative describes, that any value takes too',
-      Schema.Union([A, Schema.Unknown]),
-      { a: 0, b: 1 },
-      'read it apart',
-    ],
-    [
-      'a value that only an inner alternative with a filter it fails would describe',
-      Schema.Union([
-        Schema.Struct({ in: Schema.Union([A, AB.check(Schema.makeFilter(({ b }) => b > 2))]) }),
-        Schema.Struct({ in: Schema.Unknown }),
-      ]),
-      { in: { a: 1, b: 2 } },
-      'read it apart',
-    ],
     [
       'a record where the Schema mixes Option with a dictionary',
       Schema.Record(Text, IntOrOption),
@@ -312,6 +319,16 @@ describe('a place read whole', () => {
 })
 
 describe('a reading', () => {
+  it('reads a row given to it, or found by its place, as its list declares the row', () => {
+    const Row = Schema.Struct({ id: Text, note: Schema.Option(Int), more: Schema.optionalKey(Int) })
+    const Rows = Arr.keyed(Row, each => each.id)
+    const stored = { id: 'a', note: Option.some(1), undeclared: 2 }
+    const reading = readBy(Rows.ast, Keyed.make(Rows, [stored]))
+    if (!isReading(reading)) throw new Error('the list is no reading')
+    for (const row of [reading.element(stored), reading.row(0)])
+      expect(openedWhole(row)).toStrictEqual({ id: 'a', note: 1, more: null })
+  })
+
   it('converts a row when the row is read, and none to say how many there are', () => {
     let read = 0
     const note = Option.some(1)
@@ -527,7 +544,7 @@ describe('one reading of a value decides everything about it', () => {
         order.map(name => [name, isReading(reading) && openedWhole(reading.field(name))]),
       )
       expect(read.get('p')).toStrictEqual({ x: 1 })
-      expect(read.get('u')).toMatchObject({ reason: 'unsupported' })
+      expect(read.get('u')).toBe(point)
     },
   )
 
@@ -563,7 +580,7 @@ describe('what a term builds', () => {
   })
 
   it('is refused where a value given it is', () => {
-    const refusal = readWhole(Schema.Unknown.ast, new Map())
+    const refusal = readWhole(Schema.Array(Int).ast, new Map())
     expect(Node.isRefusal(refusal)).toBe(true)
     expect(built(['a'], refusal)).toBe(refusal)
   })
@@ -646,19 +663,28 @@ describe('a literal beside a place', () => {
       'two alternatives, completed apart',
       Loose,
       {},
-      'one as {"a":null} and one as {"b":null}: write all of the one it is',
+      '{ a? } as {"a":null}, and { b? } as {"b":null}; write all of the one it is',
     ],
     [
       'a field left out, where any value may be meant',
       Schema.Union([Schema.Struct({ a: Schema.optionalKey(Int), b: Int }), Schema.Unknown]),
       { b: 1 },
-      'one as {"b":1,"a":null} and one as {"b":1}',
+      '{ a?, b } as {"b":1,"a":null}, and any value as {"b":1}',
+    ],
+    [
+      'two alternatives the program has names for',
+      Schema.Union([
+        Schema.Struct({ a: Schema.optionalKey(Int) }).annotate({ identifier: 'Draft' }),
+        Schema.Struct({ b: Schema.optionalKey(Int) }).annotate({ title: 'a sent letter' }),
+      ]),
+      {},
+      'Draft as {"a":null}, and a sent letter as {"b":null}',
     ],
     [
       'a list that a set of its items and any value take, out of order',
       Schema.Union([Schema.Unknown, Sets.of(Int)]),
       [2, 1],
-      'one as [2,1] and one as [1,2]',
+      'any value as [2,1], and a list as [1,2]',
     ],
     ['no alternative', Loose, { z: 1 }, 'no alternative of the union takes it'],
   ] as const)('is refused by name: %s', (_, schema, literal, detail) => {

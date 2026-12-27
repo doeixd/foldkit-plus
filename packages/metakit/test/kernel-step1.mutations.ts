@@ -392,7 +392,11 @@ const transitions = [
   ),
 ]
 
-const optionTests = ['packages/metakit/test/option-paths.test.ts']
+const optionTests = [
+  'packages/metakit/test/option-paths.test.ts',
+  'packages/metakit/test/hold-plan.test.ts',
+  'packages/metakit/test/history.test.ts',
+]
 
 const options = [
   mutation(
@@ -416,13 +420,17 @@ const options = [
     'return isEffectOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)',
     'return kept',
   ),
-  mutation(
-    optionTests,
-    'a write of what an Option already holds makes a new state',
-    '../src/writeHoldRun.ts',
-    'if (same(inner, kept)) return held',
-    'if (same(inner, kept)) return Option.fromNullOr(kept)',
-  ),
+  {
+    ...mutation(
+      optionTests,
+      'a write of what an Option already holds makes the Option again',
+      '../src/writeHoldRun.ts',
+      'if (same(inner, kept)) return held',
+      'if (same(inner, kept)) return Option.fromNullOr(kept)',
+    ),
+    survives:
+      'the step compares what it would store with what stands there and keeps the state it was given, so only the making of a second Option is saved',
+  },
   mutation(
     optionTests,
     'a write inside an Option is taken',
@@ -434,8 +442,8 @@ const options = [
     optionTests,
     'a path to an Option of a nullable value is made',
     '../src/path.ts',
-    'if (schema.value.nullableOption) {',
-    'if (false) {',
+    'isNullableOption: schema.value.nullableOption,',
+    'isNullableOption: false,',
   ),
   mutation(
     optionTests,

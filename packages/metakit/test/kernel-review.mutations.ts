@@ -45,7 +45,7 @@ export default [
   edit(
     'admitted skips Option.some for non-finite numbers',
     'ops/admitted.ts',
-    '  const unwrapped = readable(value)\n  if (unwrapped !== value) return admittedInner(unwrapped, seen)',
+    '  const unwrapped = openedInTerm(value)\n  if (unwrapped !== value) return admittedInner(unwrapped, seen)',
     '',
     bothTests,
   ),
@@ -60,28 +60,28 @@ export default [
   // Cause 4: isWhole inspects Option, HeldList, Set, sparse arrays; relatedWhole requires whole:true; lookupPartial handles HeldList (R-H4, R-H5, R-H13, R-M1, J-H3, J-H4, J-H6, J-H7, J-L3)
   edit(
     'isWhole skips unwrapping Option.some',
-    'ops/partial.ts',
-    '    const unwrapped = option === undefined ? Path.readable(value) : option.held\n    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
+    'ops/heldWhole.ts',
+    '    const unwrapped = option === undefined ? openedInTerm(value) : option.held\n    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
     '',
     bothTests,
   ),
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     '  if (rows !== undefined) return listWhole(rows, ast, open, reads)',
     '  if (rows !== undefined) return true',
     bothTests,
   ),
   edit(
     'isWhole treats Set as always whole',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     '    if (value instanceof Set) {\n      const elementAt = elementAsts(ast)\n      for (const element of value) {\n        if (!isWhole(element, elementAt(0), open, reads)) return false\n      }\n      return true\n    }',
     '    if (value instanceof Set) return true',
     bothTests,
   ),
   edit(
     'listWhole skips sparse array holes',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     `    if (read === 'bad' || !read.present || !isWhole(read.value, elementAt(index), open, reads))
       return false`,
     `    if (read !== 'bad' && read.present && !isWhole(read.value, elementAt(index), open, reads))
@@ -90,7 +90,7 @@ export default [
   ),
   edit(
     'relatedWhole accepts whole: false',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     '      wholeRead.value !== true ||',
     "      typeof wholeRead.value !== 'boolean' ||",
     bothTests,
@@ -133,21 +133,21 @@ export default [
   ),
   edit(
     'list projection copies a definition as data',
-    'nodeText.ts',
+    'unheld.ts',
     'if (madeAs(part) !== undefined) return part',
     '',
     residualizeTests,
   ),
   edit(
     'a nested whole list stays indexed inside an Option',
-    'nodeText.ts',
+    'unheld.ts',
     'const next = visit(held.held)',
     'const next = held.held',
     residualizeTests,
   ),
   edit(
     'a nested whole list stays indexed inside a Set',
-    'nodeText.ts',
+    'unheld.ts',
     'const next = visit(items[at])',
     'const next = items[at]',
     residualizeTests,

@@ -18,6 +18,7 @@ import {
   withKey,
 } from './keyedRegion.js'
 import * as Node from './node.js'
+import { listedFields } from './recordFields.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
 import { readsTargetOf } from './listEdit.js'
@@ -146,16 +147,12 @@ const extractAppendKey = (
       })
   } else {
     const specNode = call.args[1]!
-    if (!Node.$is('Lit')(specNode) || !Array.isArray(specNode.value)) return Option.none()
-    const entries = specNode.value as ReadonlyArray<unknown>
-    if (entries.length !== call.args.length - 2) return Option.none()
+    const entries = listedFields(specNode, call.args.slice(2))
+    if (Option.isNone(entries)) return Option.none()
     const map = new Map<string, Node.Node>()
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i]
-      if (!Array.isArray(entry) || typeof entry[0] !== 'string') return Option.none()
-      const name = entry[0]
+    for (const [name, node] of entries.value) {
       if (map.has(name)) return Option.none()
-      map.set(name, call.args[i + 2]!)
+      map.set(name, node)
     }
     fieldOf = name => map.get(name)
   }

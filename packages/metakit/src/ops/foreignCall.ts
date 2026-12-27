@@ -14,6 +14,7 @@ import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
+import { readBy, readWhole } from '../readBySchema.js'
 
 import { listOf, descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
 
@@ -84,6 +85,10 @@ const declares = (op: Node.ForeignOp, value: unknown): boolean => {
   }
 }
 
+/** A value of `op`'s result as a term holds it: an answer, or the identity that stands for one over no row. */
+const answered = (op: Node.ForeignOp, value: unknown): unknown =>
+  op.result === undefined ? value : readWhole(op.result.ast, value)
+
 /**
  * What a call of `op` over argument values gives through `entry`, which is
  * bound to it: refused where it throws (`failed`), and where it answers with
@@ -97,6 +102,7 @@ const answer = (
   args: ReadonlyArray<unknown>,
   implementations: Node.ForeignImplementations,
   frame?: CallFrame,
+  asHeld = false,
 ): unknown => {
   const name = Node.foreignName(op)
   if (frame !== undefined && !isFrame(frame)) return Node.unmadePart(name, 'the call frame')
@@ -184,6 +190,12 @@ const answer = (
           )
         }
         if (typeof result === 'string') result = wellFormed(result)
+        if (op.result !== undefined && kindOfValue(result) === 'object') {
+          const read = answered(op, result)
+          if (Node.isRefusal(read)) return unfit(result, read)
+          if (Node.holdsNul([read])) return Node.unportable(op.id)
+          return asHeld ? readBy(op.result.ast, result) : read
+        }
         return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
       } catch (error) {
         const refusal = Node.failed(op, error)
@@ -217,12 +229,16 @@ export const implementationOf = (
       args: ReadonlyArray<unknown>,
       table: Authentic<Node.ForeignImplementations>,
       frame?: CallFrame,
-    ) => answer(entry, op, args, table, frame),
+      asHeld?: boolean,
+    ) => answer(entry, op, args, table, frame, asHeld),
     none: (op: Node.ForeignOp) => {
       const identity = op.claims?.identity?.value
       if (op.checkResult === undefined || identity === null) return identity
       return Result.getOrElse(
-        Result.flatMap(parameterOf(op.checkResult).prepare, prepare => prepare(identity)),
+        Result.map(
+          Result.flatMap(parameterOf(op.checkResult).prepare, prepare => prepare(identity)),
+          held => answered(op, held),
+        ),
         why =>
           Node.isRefusal(why)
             ? why

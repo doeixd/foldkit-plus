@@ -3,23 +3,38 @@
  * member a case selects. The artifact decoders, `Machine.records` and the
  * binding of a loaded definition's reads (`readBy.ts`) ask here.
  */
-import { Option, type SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import type * as Node from './node.js'
 import { readerAst } from './path.js'
 import { isLiteralPrefix } from './pathSegments.js'
-import { resolvePlace } from './pathSchema.js'
+import { oneOfAsts, resolvePlace } from './pathSchema.js'
 import { resolveRawSegments } from './schemaAt.js'
 import { discriminantOf } from './unionDiscriminant.js'
 
 /**
  * A `Match` case on a union's tag: inside it, a path under `prefix` (read
  * from the root where `binder` is undefined, else from that fold's element)
- * may read the member the case selects, as `Expr.matchTags` builds it.
+ * may read the member the case selects, as `Expr.matchTags` builds it. A branch
+ * an `If` takes only where the place holds a value narrows it to its members
+ * that are no absence (`presentMember`).
  */
 export interface Narrowing {
   readonly binder: Node.Binder | undefined
   readonly prefix: ReadonlyArray<string>
   readonly member: SchemaAST.AST
+}
+
+/** What a place of `ast` holds where it holds a value; none where it never does. */
+export const presentMember = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  const { present } = absenceOf(ast)
+  if (present.length === 0) return Option.none()
+  // A key that may be left out says so on its own Schema, and here it was not: a union around it has no such key.
+  return Option.some(
+    present.some(SchemaAST.isOptional)
+      ? new SchemaAST.Union(present, undefined)
+      : oneOfAsts(present),
+  )
 }
 
 /**

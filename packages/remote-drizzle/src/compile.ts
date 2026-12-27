@@ -41,7 +41,7 @@ import type {
   Ordering,
 } from 'foldkit-entity'
 import { Node, Str } from '@doeixd/metakit'
-import { wrap } from '@doeixd/metakit/build'
+import { describedPath, wrap } from '@doeixd/metakit/build'
 import type { OrderTerm } from './cursor.js'
 import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
@@ -151,7 +151,7 @@ type ComputedTarget = CompileTarget & { readonly of: AnyEntity }
 
 /** A field of the row as its column, under its own Schema: the SQL operand-kind check asks what it holds. */
 const fieldNode = (target: ComputedTarget, key: string, query: string): Node.Node =>
-  Node.Path({
+  describedPath({
     segments: ['row', key],
     ast: Option.some(Schema.toEncoded(fieldSchema(target.of, key, query)).ast),
   })

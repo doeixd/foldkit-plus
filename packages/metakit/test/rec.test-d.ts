@@ -72,7 +72,10 @@ const editing = Rec.make(Editing, { draft: $.text, count: 1 })
 expectTypeOf(editing).toEqualTypeOf<Expr.Expr<State, Editing>>()
 
 const optRec = Rec.make(WithOptional, { id: 1, note: null })
-expectTypeOf(optRec).toEqualTypeOf<Expr.Expr<unknown, WithOptional>>()
+// Its record is stored with `label` left out where it is read as null, and the term says so.
+expectTypeOf(optRec).toEqualTypeOf<
+  Expr.Expr<unknown, Path.Read<WithOptional>> & Path.StoredAt<WithOptional>
+>()
 
 // Rec.with: data-first and data-last, nullable, cross-env
 const withFirst = Rec.with($.pos, { row: Num.add($.pos.row, 1) })

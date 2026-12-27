@@ -283,18 +283,18 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.y, Num.add(state.y, 1))],
     })
-    // Only the target is needed. No term reads x to decide which Some it holds.
+    // A path put under the state is refused as one of the Schema is.
     const target = Path.of<typeof State.Type>().x
+    expect(() => Path.compose(Path.from(State), target)).toThrow(ambiguous)
+    // No term says which Some a value there is. An opaque body gives the state whole, as it is held.
     const setXTo = (val: typeof State.Type.x) =>
-      Transition.make({
+      Transition.opaque({
+        name: 'SetX',
         state: State,
         input: Schema.Struct({}),
-        apply: ({ state }) => [
-          Transition.set(
-            Path.compose(state, target),
-            Expr.fromNode<unknown, Path.Read<typeof State.Type.x>>(Node.Lit({ value: val })),
-          ),
-        ],
+        reads: ({ state }) => [state],
+        writes: ({ state }) => [state],
+        run: state => ({ ...state, x: val }),
       })
 
     const plan = observedPlanOf(State)
@@ -394,7 +394,8 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
       { plan },
     )
     expect(repLow.s).toBeInstanceOf(Set)
-    expect([...repLow.s]).toEqual([{ _tag: 'None' }, { _tag: 'Some', value: 2 }])
+    // A set moved whole is stored in the order it was given.
+    expect([...repLow.s]).toEqual([{ _tag: 'Some', value: 2 }, { _tag: 'None' }])
 
     // Also hydrate when initial state carries a Set of JSON-encoded Options directly.
     const fromColdSetInterp = Machine.applyObserved(
@@ -684,13 +685,12 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
       })
     const State = shape()
     const Input = shape()
-    // The footprint records segments. The opaque body takes the stored value directly.
-    const ambig = Path.of<typeof Input.Type>().ambig
+    // No path reaches `ambig`, which has two readings: the opaque body takes the stored value directly.
     const T = Transition.opaque({
       name: 'SetAll',
       state: State,
       input: Input,
-      reads: ({ input }) => [input.plainArr, input.optSet, Path.compose(input, ambig)],
+      reads: ({ input }) => [input.plainArr, input.optSet, input],
       writes: ({ state }) => [state],
       run: (_state, input) => ({
         plainArr: input.plainArr,

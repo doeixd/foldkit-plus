@@ -121,6 +121,8 @@ export default [
   },
   {
     name: 'a start holds null where undefined is read',
+    survives:
+      'the log tells null, undefined and a key left out apart, and a class with a constructor of its own has no identity to pin, so no known state is read back as another',
     edits: [
       {
         file: '../src/journalHead.ts',
@@ -132,6 +134,8 @@ export default [
   },
   {
     name: 'a step’s state is not held to what its writes give',
+    survives:
+      'what each write stores is read back as itself (as a start is), so no known step shows it',
     edits: [
       {
         file: '../src/journalEntry.ts',
@@ -143,6 +147,8 @@ export default [
   },
   {
     name: 'a step’s command is not held to what the log gives',
+    survives:
+      'a step refuses at its input an instance its Schema would build as another one, a Schema of the author’s own codec is refused where the machine’s codecs are made, and a text two members of a union read apart names its member; so no known command reaches this',
     edits: [
       {
         file: '../src/journalEntry.ts',

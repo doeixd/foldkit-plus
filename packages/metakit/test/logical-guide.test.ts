@@ -28,7 +28,7 @@ sameRead('a direct Option opens once', Expr.lift(place, inner.n))
 sameRead('an Unknown result leaves a plain Some intact', Expr.lift(place, inner.raw))
 sameRead(
   'a lifted root keeps its declaration for its descendants',
-  Expr.lift(place, Path.root<typeof Row.Type>()),
+  Expr.lift(place, Path.forSchema(Row)),
 )
 const Tagged = Schema.Union([
   Schema.TaggedStruct('typed', { v: Schema.Option(Schema.Int) }),
@@ -41,7 +41,7 @@ const Compound = Schema.Struct({
   record: Schema.Record(Schema.String, Schema.Option(Schema.Int)),
 })
 const family = Path.from(Schema.Struct({ box: Compound })).box
-const readCompound = Expr.lift(family, Path.root<typeof Compound.Type>())
+const readCompound = Expr.lift(family, Path.forSchema(Compound))
 it('retains plain Some records at raw siblings and opens only declared positions', () => {
   const typed = {
     box: {
@@ -104,7 +104,7 @@ it('rejects a tag accessor without running it', () => {
 it('supports leaves where the outer Option is opened by the path', () => {
   const env = Schema.Struct({ outer: Schema.Option(Compound) })
   const read = Compile.expr(
-    Expr.lift(Path.from(env).outer, Path.root<typeof Compound.Type | null>()),
+    Expr.lift(Path.from(env).outer, Path.forSchema(Schema.NullOr(Compound))),
   )
   expect(
     read({
@@ -116,7 +116,7 @@ it('supports leaves where the outer Option is opened by the path', () => {
   ).toStrictEqual({ ok: true, value: { pair: [some, 3], variants: [], nested: null, record: {} } })
 })
 import { keyed } from '../src/loweredRows.js'
-import { isTable, tableRows } from '../src/loweredTable.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 it('guides Set elements and actual keyed table rows', () => {
   const Element = Schema.Struct({
     id: Schema.Int,
@@ -127,10 +127,7 @@ it('guides Set elements and actual keyed table rows', () => {
     items: Sets.of(Schema.Option(Schema.Int)),
     rows: Arr.keyed(Element, x => x.id),
   })
-  const expr = Expr.lift(
-    Path.from(Schema.Struct({ group: Group })).group,
-    Path.root<typeof Group.Type>(),
-  )
+  const expr = Expr.lift(Path.from(Schema.Struct({ group: Group })).group, Path.forSchema(Group))
   const page = Compile.expr(expr)
   const result = page({
     group: {
@@ -142,13 +139,12 @@ it('guides Set elements and actual keyed table rows', () => {
   if (!result.ok) throw new Error(result.refusal.detail)
   if (result.value === null) throw new Error('missing group')
   expect(result.value.items).toStrictEqual([1, 3])
-  expect(isTable(result.value.rows)).toBe(true)
-  expect(tableRows(result.value.rows)).toStrictEqual([{ id: 1, item: 3, raw: some }])
+  expect(result.value.rows).toStrictEqual([{ id: 1, item: 3, raw: some }])
 })
 
-/** A read of the whole of a place that `schema` describes, by a path that carries no Schema of its own. */
+/** A read of the whole of a place that `schema` describes, by that Schema. */
 const wholeOf = (schema: Schema.Top) =>
-  Compile.expr(Expr.lift(Path.from(Schema.Struct({ outer: schema })).outer, Path.root<unknown>()))
+  Compile.expr(Expr.lift(Path.from(Schema.Struct({ outer: schema })).outer, Path.forSchema(schema)))
 const plainNone = { _tag: 'None' } as const
 
 interface Tree {
@@ -220,20 +216,6 @@ const undecided: ReadonlyArray<readonly [string, Schema.Top, unknown, unknown, u
     { a: Option.some(3) },
     { a: 3 },
   ],
-  [
-    'an Option beside any other value, in a list',
-    Schema.Array(Schema.Union([Schema.Option(Schema.Int), Schema.Unknown])),
-    [some],
-    [Option.some(3)],
-    [3],
-  ],
-  [
-    'a key only a pattern admits',
-    Schema.Record(Schema.TemplateLiteral(['opt_', Schema.String]), Schema.Option(Schema.Int)),
-    { other: some },
-    { opt_a: Option.some(3) },
-    { opt_a: 3 },
-  ],
 ]
 it.each(undecided)(
   'compiles %s, and refuses only a plain Option there',
@@ -247,6 +229,23 @@ it.each(undecided)(
   },
 )
 
+it('refuses an Option beside any other value wherever the place stands, as a path to it does', () => {
+  const Mixed = Schema.Array(Schema.Union([Schema.Option(Schema.Int), Schema.Unknown]))
+  const term = Expr.lift(Path.from(Schema.Struct({ outer: Mixed })).outer, Path.forSchema(Mixed))
+  const env = { outer: [Option.some(3)] }
+  const reason = 'a union mixing Option with Unknown or Any'
+  expect(Compile.expr(term)(env)).toMatchObject({ ok: false, refusal: { detail: reason } })
+  expect(Expr.evalResult(term, env)).toMatchObject({ failure: { detail: reason } })
+})
+
+it('a read of the whole that names no Schema is refused at a place that has one', () => {
+  const refused = /with `Path\.forSchema\(S\)`/
+  expect(() => Expr.lift(place, Path.root<typeof Row.Type>())).toThrow(refused)
+  expect(() => Expr.lift(family, Path.root<typeof Compound.Type>())).toThrow(refused)
+  expect(Expr.lift(place, Path.forSchema(Row)).node).toEqual(place.node)
+  expect(Expr.lift(family, Path.forSchema(Compound)).node).toEqual(family.node)
+})
+
 /** The places whose Schema admits an Option and a record of that shape: what each reader answers of both. */
 const both: ReadonlyArray<readonly [string, Schema.Top]> = [
   ['a value nothing describes', Schema.Unknown],
@@ -258,7 +257,7 @@ it.each(both)('an Option beside %s: known by its class, and by nothing else', (_
     Schema.Struct({ a: other }),
   ])
   const { outer: place } = Path.from(Schema.Struct({ outer }))
-  const whole = Expr.lift(place, Path.root<typeof outer.Type>())
+  const whole = Expr.lift(place, Path.forSchema(outer))
   const made = { outer: { a: Option.some(3) } }
   const data = { outer: { a: { _tag: 'Some', value: 3 } } }
   expect(Expr.evaluate(whole, made)).toEqual({ a: 3 })
@@ -267,9 +266,10 @@ it.each(both)('an Option beside %s: known by its class, and by nothing else', (_
   expect(Expr.evaluate(whole, data)).toEqual(data.outer)
   // A page may hold an Option as this very data, so it answers neither.
   expect(Compile.expr(whole)(data)).toMatchObject({ ok: false, refusal: { reason: 'unsupported' } })
-  // The place asked for by name is refused for the same doubt, while it compiles.
-  const field = Expr.lift(place, Path.of<typeof outer.Type>().a)
-  expect(() => Compile.expr(field)).toThrow(/a union mixing Option with/)
+  // The place asked for by name is refused for the same doubt, where the path to it is made.
+  expect(() => Expr.lift(place, Path.of<typeof outer.Type>().a)).toThrow(
+    /a union mixing Option with/,
+  )
 })
 
 /** One field `a` as each place may declare it, and the key it stands under. */
@@ -292,7 +292,10 @@ const fields: ReadonlyArray<readonly [string, Schema.Top, string]> = [
 
 it('a page answers as evaluation does, or declines by its own name, at every place', () => {
   const answers = fields.flatMap(([name, schema, key]) => {
-    const term = Expr.lift(Path.from(Schema.Struct({ outer: schema })).outer, Path.root<unknown>())
+    const term = Expr.lift(
+      Path.from(Schema.Struct({ outer: schema })).outer,
+      Path.forSchema(schema),
+    )
     const compiled = Compile.expr(term)
     return [
       ['made by Effect', Option.some(3), Option.some(3)],
@@ -315,59 +318,93 @@ it('a page answers as evaluation does, or declines by its own name, at every pla
   expect(answers.filter(([, , what]) => what === 'declined')).toEqual([
     ['an Option or a value nothing describes', 'plain', 'declined'],
     ['an Option or a record tagged Some', 'plain', 'declined'],
-    ['an Option by a pattern', 'plain', 'declined'],
-    ['nothing, beside a pattern', 'plain', 'declined'],
   ])
   expect(answers).toHaveLength(12)
 })
 
-it('known entry: a page declines data at a key no pattern admits, which it carries no pattern to tell', () => {
-  const term = Expr.lift(Path.from(Schema.Struct({ outer: Patterned })).outer, Path.root<unknown>())
+it('leaves out what stands at a key no pattern admits', () => {
+  const term = Expr.lift(
+    Path.from(Schema.Struct({ outer: Patterned })).outer,
+    Path.forSchema(Patterned),
+  )
   const env = { outer: { a: { _tag: 'Some', value: 3 } } }
-  expect(Expr.evaluate(term, env)).toEqual(env.outer)
-  // Once a page tells the keys apart, this is the answer above: assert it, and drop this entry.
-  expect(Compile.expr(term)(env)).toMatchObject({ ok: false, refusal: { reason: 'unsupported' } })
+  expect(Expr.evaluate(term, env)).toEqual({})
+  expect(Compile.expr(term)(env)).toEqual({ ok: true, value: {} })
 })
 
-describe('a compiled step carries the conversion only where it changes a value', () => {
+describe('a compiled step carries the conversion only where a place may hold what it changes', () => {
   const State = Schema.Struct({ kept: Schema.Unknown })
   const Input = Schema.Struct({
+    one: Schema.Int,
     flat: Schema.Struct({ s: Schema.String, n: Schema.NullOr(Schema.Int) }),
     deep: Schema.Struct({ v: Schema.Option(Schema.Int) }),
     list: Schema.Array(Schema.Struct({ v: Schema.Option(Schema.Int) })),
   })
-  const sent = { flat: { s: 'a', n: null }, deep: { v: some }, list: [{ v: some }] }
-  const held = { ...sent, deep: { v: Option.some(3) }, list: [{ v: Option.some(3) }] }
+  const held = {
+    one: 1,
+    flat: { s: 'a', n: null, more: 9 },
+    deep: { v: Option.some(3) },
+    list: [{ v: Option.some(3) }],
+  }
   it.each([
-    ['flat', false],
+    ['one', false],
+    // It may hold a key its Schema does not declare, which the read leaves out.
+    ['flat', true],
     ['deep', true],
     ['list', true],
   ] as const)('%s', (name, converts) => {
     const Keep = Transition.make({
       state: State,
       input: Input,
-      apply: ({ state, input }) => [
-        Transition.set(state.kept, Expr.lift(input[name], Path.root<unknown>())),
-      ],
+      apply: ({ state, input }) => [Transition.set(state.kept, input[name])],
     })
     const compiled = Compile.transition(Keep)
-    expect(Compile.source(compiled).includes('readLogical')).toBe(converts)
+    expect(/\b(?:readPlaced|moved|movedFields)\b/.test(Compile.source(compiled))).toBe(converts)
     const { state } = Result.getOrThrow(Transition.step(Keep, { kept: null }, held))
-    expect(state.kept).toEqual(
-      { flat: { s: 'a', n: null }, deep: { v: 3 }, list: [{ v: 3 }] }[name],
-    )
+    // The place says nothing, so an Option goes there as it is held.
+    expect(state.kept).toStrictEqual({ ...held, flat: { s: 'a', n: null } }[name])
     expect(compiled({ kept: null }, held)).toMatchObject({ state })
   })
 
-  it('and a compiled expression, which checks nothing first, converts what it is handed', () => {
+  describe('for a read made with no Schema', () => {
+    const Lists = Schema.Struct({ ints: Schema.Array(Schema.Int), kept: Schema.Unknown })
+    const free = Path.of<{ readonly state: typeof Lists.Type }>().state.ints
+    const state = { ints: [1, 2], kept: 0 }
+
+    it('not where the step has checked that the value holds nothing to convert', () => {
+      const Keep = Transition.make({
+        state: Lists,
+        input: Schema.Struct({}),
+        apply: ({ state: at }) => [Transition.set(at.kept, free)],
+      })
+      const compiled = Compile.transition(Keep)
+      expect(Compile.source(compiled)).not.toContain('readLogical')
+      expect(compiled(state, {})).toMatchObject({ ok: true, state: { kept: [1, 2] } })
+    })
+
+    it('but in an expression, whose value nothing checked and may hold an Option', () => {
+      const ints = Expr.lift(Path.from(Lists), Path.of<typeof Lists.Type>().ints)
+      const outside: unknown = { ints: [Option.some(1), 2], kept: 0 }
+      expect(Reflect.apply(Compile.expr(ints), undefined, [outside])).toStrictEqual({
+        ok: true,
+        value: [1, 2],
+      })
+    })
+  })
+
+  it('and a compiled expression, which checks nothing first, reads what it is handed as evaluation does', () => {
     const read = Expr.lift(
       Path.from(Schema.Struct({ flat: Input.fields.flat })).flat,
-      Path.root<unknown>(),
+      Path.forSchema(Input.fields.flat),
     )
     const outside: unknown = { flat: { s: Option.some('a'), n: null } }
-    expect(Reflect.apply(Compile.expr(read), undefined, [outside])).toEqual({
-      ok: true,
-      value: { s: 'a', n: null },
+    const refusal = { detail: UNDECLARED_OPTION }
+    expect(Reflect.apply(Compile.expr(read), undefined, [outside])).toMatchObject({
+      ok: false,
+      refusal,
+    })
+    expect(Reflect.apply(Expr.evalResult, undefined, [read, outside])).toMatchObject({
+      failure: refusal,
     })
   })
 })

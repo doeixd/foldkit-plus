@@ -24,15 +24,10 @@ const either = (tag: string) =>
     { admits: Option.isOption, place: wrapped },
     { admits: value => !Option.isOption(value), place: member(tag) },
   ])
-const box = Place.struct({ a: { place: either('Some') } })
-const indexed = Place.struct({
-  items: { place: Place.array(either('Some')) },
-  at: { place: Place.scalar() },
-})
 const disjoint = Place.struct({ a: { place: either('Other') }, n: { place: Place.scalar() } })
 
 const pair = <S extends Schema.Top>(
-  example: { readonly label: string; readonly equal: boolean; readonly check: typeof it.fails },
+  example: { readonly label: string; readonly equal: boolean },
   schema: S,
   place: Place,
   left: NoInfer<S['Type']>,
@@ -75,31 +70,10 @@ const pair = <S extends Schema.Top>(
 
 const substitutions = (n: number) => {
   const held = Option.some(n)
-  const plain = Plain.make({ value: n })
   const other = Other.make({ value: n })
   return Effect.all([
     pair(
-      { label: 'record', equal: false, check: it.fails },
-      Box,
-      box,
-      { a: held },
-      { a: plain },
-      p =>
-        Eq.is(
-          Rec.get(p, x => x.a),
-          n,
-        ),
-    ),
-    pair(
-      { label: 'array', equal: false, check: it.fails },
-      Indexed,
-      indexed,
-      { items: [held], at: 0 },
-      { items: [plain], at: 0 },
-      p => Eq.is(Arr.at(p.items, p.at), n),
-    ),
-    pair(
-      { label: 'disjoint equal key order', equal: true, check: it },
+      { label: 'disjoint equal key order', equal: true },
       Disjoint,
       disjoint,
       { a: held, n },
@@ -111,7 +85,7 @@ const substitutions = (n: number) => {
         ),
     ),
     pair(
-      { label: 'disjoint unequal tag', equal: false, check: it },
+      { label: 'disjoint unequal tag', equal: false },
       Disjoint,
       disjoint,
       { a: held, n },
@@ -124,6 +98,32 @@ const substitutions = (n: number) => {
     ),
   ])
 }
+
+// A page holds an Option as a plain record, so where a place may hold an Option or a record like
+// one no reader can say which a value is.
+it('refuses to read a place that may hold an Option or a record tagged as one', () => {
+  const alike = <S extends Schema.Top>(
+    schema: S,
+    left: NoInfer<S['Type']>,
+    right: NoInfer<S['Type']>,
+  ) =>
+    Expr.evalResult(
+      Expr.in({ left: schema, right: schema }, ({ left, right }) => Eq.is(left, right)),
+      { left, right },
+    )
+  const refused = Result.fail(
+    expect.objectContaining({
+      reason: 'unsupported',
+      detail: 'a union mixing Option with a struct tagged Some or None',
+    }),
+  )
+  const both = [Option.some(1), Plain.make({ value: 1 })] as const
+  for (const a of both)
+    expect(alike(Indexed, { items: [a], at: 0 }, { items: [a], at: 0 })).toEqual(refused)
+  // Two records of one field each: evaluation tells which record it holds, and a path to the field cannot.
+  expect(alike(Box, { a: both[0] }, { a: both[1] })).toEqual(Result.succeed(false))
+  expect(() => Path.from(Box).a).toThrow('mixing Option')
+})
 
 for (const n of [-1, 0, 1, 7]) {
   const rows = await Effect.runPromise(substitutions(n))
@@ -146,10 +146,7 @@ for (const n of [-1, 0, 1, 7]) {
         }
       })
 
-      // Step 3F removes the expected failure when whole reads distinguish
-      // Option.some(n) from an ordinary record tagged Some. Only the
-      // equality assertion can fail here. Setup and projections run apart.
-      row.check('compares the whole input by its declared logical value', () => {
+      it('compares the whole input by its declared logical value', () => {
         expect(row.eq).toBe(row.oracle)
       })
     })

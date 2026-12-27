@@ -8,10 +8,10 @@ const Row = Schema.Struct({
   choose: Schema.Boolean,
   x: Schema.Struct({ v: Schema.Option(Schema.Int), text: Schema.String }),
 })
-const value = { choose: true, x: { v: Option.some(1), text: '\ufffd' } }
-const gate = <E>(
-  x: Expr.Expr<E, { readonly v: Option.Option<number> | number; readonly text: string }>,
-) => Eq.is(x, { v: 1, text: '\ufffd' })
+/** Holds a key no Schema declares, which only a read by the Schema leaves out. */
+const value = { choose: true, x: { v: Option.some(1), text: '\ufffd', more: 1 } }
+const gate = <E>(x: Expr.Expr<E, Path.Read<typeof Row.Type.x>>) =>
+  Eq.is(x, { v: 1, text: '\ufffd' })
 const typed = Path.forSchema(Row)
 const raw = Path.of<typeof Row.Type>()
 const swap = { kinds: ['swap-if-branches'] } as const
@@ -22,8 +22,8 @@ it('keeps a swap that changes the read and drops a swap of equivalent arms', () 
   expect(mutants).toHaveLength(1)
   const first = mutants[0]!
   if (first._tag !== 'Mutant') throw new Error('expected an executable swap')
-  expect(Expr.evaluate(conditional, value)).toBe(false)
-  expect(Expr.evaluate(first.definition, value)).toBe(true)
+  expect(Expr.evaluate(conditional, value)).toBe(true)
+  expect(Expr.evaluate(first.definition, value)).toBe(false)
   const equivalent = Expr.when(typed.choose, {
     then: gate(typed.x),
     else: gate(Path.forSchema(Row).x),
@@ -54,8 +54,8 @@ it('keeps each changed read when deduplicating transitions', () => {
   const first = mutants[0]!
   if (first._tag !== 'Mutant') throw new Error('expected an executable swap')
   const env = { state: value, input: {}, supplied: {} }
-  expect(Expr.evaluate(step.when, env)).toBe(false)
-  expect(Expr.evaluate(first.definition.when, env)).toBe(true)
+  expect(Expr.evaluate(step.when, env)).toBe(true)
+  expect(Expr.evaluate(first.definition.when, env)).toBe(false)
 })
 
 it('changes only the case using the requested read', () => {
@@ -63,7 +63,7 @@ it('changes only the case using the requested read', () => {
   const replaced = replaceTerm(conditional.node, gate(typed.x).node, Expr.lit(null).node)
   const result = Expr.fromNode<typeof Row.Type, boolean | null>(replaced)
   expect(Expr.evaluate(result, value)).toBeNull()
-  expect(Expr.evaluate(result, { ...value, choose: false })).toBe(true)
+  expect(Expr.evaluate(result, { ...value, choose: false })).toBe(false)
 })
 
 it('does not certify distinct reads as identical before the text check', async () => {

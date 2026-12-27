@@ -7,25 +7,18 @@
  */
 import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { nodeListAst } from '../nodeListAst.js'
 import { editTable } from '../pathStore.js'
-import {
-  isList,
-  isTable,
-  listAt,
-  readerOf,
-  isPart,
-  PARTIAL_LIST,
-  termWrite,
-} from '../loweredTable.js'
-import { heldBefore } from '../placeBefore.js'
+import { isList, isTable, readerOf, isPart, PARTIAL_LIST, termWrite } from '../loweredTable.js'
 import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
-import { schemaOf } from '../pathSchema.js'
+import { schemaOf } from '../pathReadOf.js'
+import { oneOfAsts, refuseMixed } from '../pathSchema.js'
+import { positionOf } from '../listElement.js'
 import {
   call,
   termOf,
   toNode,
   wrapOver,
-  writtenNode,
   type EnvOfInput,
   type ExprInput,
   type NoInferEach,
@@ -37,14 +30,13 @@ import {
 
 /** A list's value: the list or tuple, or null. */
 type Items = ReadonlyArray<unknown> | null
-import { leftOut, membersDroppingChecks } from '../absenceShape.js'
-import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
-import { applyHoldPlan } from '../writeHolds.js'
-import { writePlanOf } from '../writeHoldsOf.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { atOp, badIndex } from './arrAt.js'
+import { madeBeside } from './madeBeside.js'
+import { refuseElement, refuseRowsApart } from './partRead.js'
 import { coreOp, screensNaN } from './coreOp.js'
 
-const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
+const evaluateWith = (args: ReadonlyArray<unknown>): unknown => {
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const [list, index, value] = args
@@ -67,32 +59,9 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
       detail: `index ${at} names no element of a list of ${length}`,
     })
   }
-  let nextValue = value
-  const element =
-    nodes === undefined || nodes.length === 0
-      ? Option.none()
-      : Option.flatMap(nodeListAst(nodes[0]!), ast => elementAstOfList(ast, at))
-  if (Option.isSome(element)) {
-    const prev = listAt(list, at)
-    // Every value through the element's plan, a null as the element holds absence (`Absence`); an
-    // element with no plan holds neither an absence but null nor a held form, so it is stored as it is.
-    const plan = writePlanOf(element.value, [])
-    const held = Option.isSome(plan)
-      ? applyHoldPlan(value, plan.value.writeHolds.held, heldBefore(prev), undefined, 'term')
-      : value
-    if (Node.isRefusal(held)) return held
-    if (held === leftOut) {
-      return new Node.Refusal({
-        reason: 'ill-typed',
-        at: 'arr.with',
-        detail: 'null written at a list position, which has no key to leave out',
-      })
-    }
-    nextValue = held
-  }
-  if (!isTable(list)) return termWrite(list, at, nextValue)
+  if (!isTable(list)) return termWrite(list, at, value)
   const reader = readerOf(list)!
-  return editTable(reader, () => termWrite(list, at, nextValue))
+  return editTable(reader, () => termWrite(list, at, value))
 }
 
 /**
@@ -100,18 +69,16 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
  * replaced by `value` (which may be null: a list may hold one), the list
  * itself where that element is `value` already. Null where the list or the
  * index is; refused where the index names no element of the list, since no
- * element is there to replace.
+ * element is there to replace. `value` is put in as it is given: only a write
+ * turns it into the form its place stores.
  */
-export const withOp: Node.Op<'arr.with'> & {
-  readonly evaluateCall: (values: ReadonlyArray<unknown>, args: ReadonlyArray<Node.Node>) => unknown
-} = /* @__PURE__ */ coreOp({
+export const withOp: Node.Op<'arr.with'> = /* @__PURE__ */ coreOp({
   id: 'arr.with',
   returns: 'operand',
   nulls: 'own',
+  givesNull: { ifOperands: [0, 1] },
   screens: screensNaN,
-  evaluate: args => evaluateWith(args),
-  evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
-    evaluateWith(args, nodes),
+  evaluate: evaluateWith,
   properties: {},
 })
 
@@ -159,9 +126,9 @@ type EveryOf<T, Ks extends keyof T> =
  */
 export type ItemAt<L, I> = [Named<Held<L>, I>] extends [never]
   ? Held<L> extends ReadonlyArray<infer E>
-    ? Read<E> | null
+    ? E | null
     : never
-  : Read<Held<L>[Named<Held<L>, I> & keyof Held<L>]> | NullOf<L> | NullOf<I>
+  : Held<L>[Named<Held<L>, I> & keyof Held<L>] | NullOf<L> | NullOf<I>
 
 /**
  * What `Arr.with(list, index, value)` and `Transition.setAt` take as the
@@ -197,23 +164,27 @@ type RestOf<T> = T extends readonly [unknown, ...infer Tail]
     ? E
     : never
 
-/** The fixed positions and the rest of the list or tuple Schemas `list` reads, where a path's Schema says. */
-const positionsOf = (
-  list: Node.Node,
+/** The fixed positions and the rest of the list or tuple Schemas `ast` declares. */
+const positionsIn = (
+  ast: Option.Option<SchemaAST.AST>,
 ): ReadonlyArray<{
   readonly elements: number
   readonly rest: boolean
   readonly asts: ReadonlyArray<SchemaAST.AST>
+  readonly ast: SchemaAST.Arrays
 }> =>
-  !Node.$is('Path')(list) || Option.isNone(list.ast)
-    ? []
-    : membersDroppingChecks(list.ast.value)
-        .filter(SchemaAST.isArrays)
-        .map(ast => ({
-          elements: ast.elements.length,
-          rest: ast.rest.length > 0,
-          asts: [...ast.elements, ...ast.rest],
-        }))
+  (Option.isSome(ast) ? membersDroppingChecks(ast.value) : [])
+    .filter(SchemaAST.isArrays)
+    .map(ast => ({
+      elements: ast.elements.length,
+      rest: ast.rest.length > 0,
+      asts: [...ast.elements, ...ast.rest],
+      ast,
+    }))
+
+/** Those of the list `list` reads, where a path's Schema says. */
+const positionsOf = (list: Node.Node): ReturnType<typeof positionsIn> =>
+  Node.$is('Path')(list) ? positionsIn(list.ast) : []
 
 /**
  * Throw, where `name` builds a term over `list` at the literal `index`, if
@@ -243,9 +214,10 @@ const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
 const position = (path: AnyPath, index: number): Option.Option<AnyPath> => {
   // A fraction, a negative or an unsafe index names no field; `String(-0)` is "0", as `arr.at` reads -0.
   const name = String(index)
-  if (Option.isNone(Option.flatMap(path.ast, ast => schemaOf(ast).field(name)))) {
-    return Option.none()
-  }
+  if (Option.isNone(path.ast)) return Option.none()
+  const place = schemaOf(path.ast.value).field(name)
+  refuseMixed(place, name)
+  if (place.kind !== 'declared') return Option.none()
   return Option.some(reroot<never, ReadonlyArray<unknown>>(path, path.ast)[name as never])
 }
 
@@ -279,6 +251,10 @@ export const at: {
       // cast: the position's path reads what `ItemAt` types: that position of the tuple
       if (Option.isSome(read)) return read.value as never
     }
+    const known = Node.$is('Lit')(indexNode) ? indexNode.value : undefined
+    // Only a path says what stands at a position of the tuple it reads.
+    if (!Node.$is('Path')(term.node)) refuseRowsApart(term, 'Arr.at')
+    refuseElement(term, 'Arr.at', typeof known === 'number' ? known : undefined)
     return call(atOp, [term, index])
   },
 )
@@ -301,7 +277,15 @@ export const withCall = (
     )
   }
   checkPosition(list, index, name)
-  return Node.Call({ op: withOp, args: [list, toNode(index), writtenNode(value)] })
+  const at = toNode(index)
+  // A list a choice gives has the places of each list it may be.
+  const places = positionsIn(nodeListAst(list)).flatMap(({ ast }) =>
+    Node.$is('Lit')(at) && typeof at.value === 'number'
+      ? Option.toArray(positionOf(ast, Infinity, at.value))
+      : [...ast.elements, ...ast.rest],
+  )
+  const place = places.length === 0 ? Option.none() : Option.some(oneOfAsts(places))
+  return Node.Call({ op: withOp, args: [list, at, madeBeside(place, value, name)] })
 }
 
 /**

@@ -34,7 +34,8 @@ const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]
 const readers = /^ops\/(?:judge|laws\w*|leftover|residualize|partial|reads)\.ts$/
 const beyondBase = [/^ops\//, /^(?:expr\w*|transition\w*)\.ts$/]
-const beyondNode = [/^path\w*\.ts$/, /^absence\w*\.ts$/]
+// A path's key says what its Schema reads as (`readText.ts`), which asks what holds an Option, a list or a set.
+const beyondNode = [/^path(?!SchemaLists\.ts$)\w*\.ts$/, /^absence(?!(?:Shape|Write)\.ts$)\w*\.ts$/]
 const beyondTerms = [lawChecks, checker, /^(?:interpreter|tooling|artifact(?!Limits))\w*\.ts$/]
 
 const entries = [
@@ -172,13 +173,15 @@ const entries = [
     ],
   },
   // Key.by builds selectors using the existing append and record terms. It brings no array
-  // builders or folds, transitions, evaluator or SQL into the key entry.
+  // builders or folds, no `Rec` builder, transitions, evaluator or SQL into the key entry.
+  // An equality asks what the Schemas of its two sides say of it (`compared`), and so whether both
+  // may give nothing (`mayGive`); `str` and `arrOps` use one.
   {
     entry: './key',
     excludes: [
       ...inMemory,
       readers,
-      /^ops\/(?!(?:arrOps|bool|core|coreOp|eq|opt|optOps|rec|recGet|recSchema|str|traits)\.ts$)/,
+      /^ops\/(?!(?:arrOps|bool|core|coreOp|eq|optOps|recMake|str|traits|beside|compared|mayGive|shapes|termAst)\.ts$)/,
       /^(?:expr\w*|transition\w*|keyed(?!Terms\.ts$)\w*|address)\.ts$/,
     ],
   },

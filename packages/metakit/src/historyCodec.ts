@@ -19,8 +19,10 @@ import type { Expr } from './path.js'
 import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
 import type { Transition } from './transitionShape.js'
 import { encodeValue } from './historyEncode.js'
+import { refusedText } from './historyMember.js'
 import { entryDecoders } from './historyEntryDecode.js'
 import { unescapeWireValue } from './historyEscape.js'
+import { rawTag } from './historyRawArm.js'
 import {
   getMachineCodecs,
   postRedactedPaths,
@@ -235,7 +237,11 @@ const decodeTaken = <M extends AnyMachine>(
       onExcessProperty: 'error',
     }).pipe(
       Effect.mapError(
-        () => new HistoryDecodeError({ phase: 'schema', detail: 'history does not match schema' }),
+        error =>
+          new HistoryDecodeError({
+            phase: 'schema',
+            detail: refusedText('history does not match schema', error),
+          }),
       ),
     )
 
@@ -264,11 +270,13 @@ const decodeTaken = <M extends AnyMachine>(
           const entries = []
           for (let i = 0; i < h.entries.length; i++) {
             const e = h.entries[i]!
-            const { command, armTag } = yield* Match.valueTags(e.command, {
+            // The predicates of a raw command are of any input; what its step emits is of the arm it reaches.
+            const { command, armTag, emitTag } = yield* Match.valueTags(e.command, {
               Sent: cmd =>
                 Effect.map(decodeSent(cmd, h.mode, i), decoded => ({
                   command: decoded,
                   armTag: Option.some(cmd.arm),
+                  emitTag: Option.some(cmd.arm),
                 })),
               Raw: cmd =>
                 Effect.gen(function* () {
@@ -277,13 +285,15 @@ const decodeTaken = <M extends AnyMachine>(
                     cmd.supplied === undefined
                       ? undefined
                       : yield* Effect.fromResult(unescapeWireValue(cmd.supplied))
+                  const raw = {
+                    _tag: 'Raw' as const,
+                    message,
+                    ...(supplied === undefined ? {} : { supplied }),
+                  }
                   return {
-                    command: {
-                      _tag: 'Raw' as const,
-                      message,
-                      ...(supplied === undefined ? {} : { supplied }),
-                    },
+                    command: raw,
                     armTag: Option.none<string>(),
+                    emitTag: rawTag(machine, h.mode, raw),
                   }
                 }),
             })
@@ -300,7 +310,7 @@ const decodeTaken = <M extends AnyMachine>(
             }
             const expect: Expectation<AnyMachine> = yield* Match.valueTags(e.expect, {
               Exact: ({ outcome }) =>
-                Effect.map(decodeOutcome(outcome, armTag, i, command._tag === 'Raw'), o => ({
+                Effect.map(decodeOutcome(outcome, emitTag, i, command._tag === 'Raw'), o => ({
                   _tag: 'Exact' as const,
                   outcome: o as Outcome<AnyMachine>,
                 })),
@@ -312,7 +322,7 @@ const decodeTaken = <M extends AnyMachine>(
                   const decEmitted = Option.isSome(emitted)
                     ? Option.some(
                         yield* decodeEmittedList(
-                          armTag,
+                          emitTag,
                           emitted.value,
                           i,
                           'expected emitted record',

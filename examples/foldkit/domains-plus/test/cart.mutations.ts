@@ -66,10 +66,16 @@ export default [
       {
         file: '../src/client/app.ts',
         find: `    CartSheetStep: ({ sheet, message }) => {
-      const cmds = Command.mapMessages(Sheet.update(sheet, message).commands ?? [], cartSheet.wrap)
+      const cmds = Command.mapMessages(
+        Sheet.update(heldSheet(sheet), message).commands ?? [],
+        cartSheet.wrap,
+      )
       const closed = isSheetDialogMessage(message) && isCompletedCloseDialog(message.message)`,
         replace: `    CartSheetStep: ({ sheet, message }) => {
-      const cmds = Command.mapMessages(Sheet.update(sheet, message).commands ?? [], cartSheet.wrap)
+      const cmds = Command.mapMessages(
+        Sheet.update(heldSheet(sheet), message).commands ?? [],
+        cartSheet.wrap,
+      )
       const closed = isSheetDialogMessage(message)`,
       },
     ],

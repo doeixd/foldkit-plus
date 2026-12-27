@@ -19,30 +19,6 @@ export default [
     tests: ['packages/metakit/test/absence-readers.test.ts'],
   },
   {
-    name: 'Rec.make summarises a null left out by its own rule again (#892)',
-    edits: [
-      {
-        file: '../src/ops/recSchema.ts',
-        find: "  const omitNull = mayHold(type).absentWrite === 'omit'",
-        replace:
-          '  const omitNull = absenceOf(type).forms.omitted && !absenceOf(type).isOption && !absenceOf(type).declaresNull',
-      },
-    ],
-    tests: ['packages/metakit/test/absence-readers.test.ts'],
-  },
-  {
-    name: 'Transition.replace summarises a null left out by its own rule again (#892)',
-    edits: [
-      {
-        file: '../src/transitionReplace.ts',
-        find: "    const omitNull = mayHold(property.type).absentWrite === 'omit'",
-        replace:
-          '    const omitNull = absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).declaresNull',
-      },
-    ],
-    tests: ['packages/metakit/test/absence-readers.test.ts'],
-  },
-  {
     name: 'Machine.each summarises a null left out by its own rule again (#892)',
     edits: [
       {
@@ -115,7 +91,7 @@ export default [
     edits: [
       {
         file: '../src/mayHold.ts',
-        find: "if (!noValue || absentWrite === 'refused') return 'refused'",
+        find: "if (!noValue || absentWrite === 'refused' || absentWrite === 'unsaid') return 'refused'",
         replace: '',
       },
     ],
@@ -192,8 +168,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    if (schema.value.nestedOption) {',
-        replace: '    if (false && schema.value.nestedOption) {',
+        find: 'isNestedOption: schema.value.nestedOption,',
+        replace: 'isNestedOption: false,',
       },
     ],
     tests,
@@ -203,8 +179,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    if (schema.value.nullableOption) {',
-        replace: '    if (false && schema.value.nullableOption) {',
+        find: 'isNullableOption: schema.value.nullableOption,',
+        replace: 'isNullableOption: false,',
       },
     ],
     tests,

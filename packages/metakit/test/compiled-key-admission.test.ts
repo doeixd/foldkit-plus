@@ -9,7 +9,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { holdKeyed } from '@doeixd/metakit/lowered'
 import { keyedStructured } from '@doeixd/metakit/lowered/observed'
-import { printableHoldPlan } from '../src/passes/held.js'
+import { printableHoldPlan } from '../src/passes/heldPrinted.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const Row = Schema.Struct({ id: Schema.Int })
@@ -49,7 +49,8 @@ const refuse = (detail: string): never => {
 
 it('checks the entire index without a distinct prior destination table', () => {
   const { plan } = Option.getOrThrow(writePlanOf(Positive.ast, []))
-  const printed = printableHoldPlan(plan, refuse, [Positive.ast])
+  // As a page is sent it: data.
+  const printed = JSON.parse(JSON.stringify(printableHoldPlan(plan, refuse, [Positive.ast])))
   const rows = [{ id: 3 }, { id: -2 }]
   const source = onPage(rows)
   expect(holdKeyed(source, printed, undefined, undefined, undefined, 'term')).toEqual(rows)

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { Num, Transition } from '@doeixd/metakit'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
+import { storedPlace } from '../src/storedPlace.js'
 import { stepCheckOf } from '../src/stepCheck.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
@@ -92,6 +93,12 @@ describe('M-1: a check that meets a throw refuses, on every side', () => {
     ['a getter that throws', withThrowingGetter({ v: 1 }, 'v')],
   ])('the input is %s', (_, input) => {
     expect(answer(() => Transition.step(W, { v: 0, n: 0 }, input as never))).toBe('refused')
+  })
+
+  it('a place written beneath a getter that throws is named without running it', () => {
+    const state = withThrowingGetter({ n: 0 }, 'v')
+    expect(answer(() => written([[check, []]], undefined, state, [['v', 'a']]))).toBe('refused')
+    expect(storedPlace(state, ['v', 'a'])).toHaveLength(2)
   })
 
   it('the input holds a proxy whose traps throw, the step writes it', () => {

@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: '  if (Object.hasOwn(row, relatedSegment(name))) {',
+        find: '  if (hasOwn(row, relatedSegment(name))) {',
         replace: '  if (false) {',
       },
     ],
@@ -120,7 +120,7 @@ export default [
     name: 'rows told in part under a symbol are taken for whole',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: "    if (typeof key !== 'symbol') continue",
         replace: "    if (typeof key !== 'string') continue",
       },

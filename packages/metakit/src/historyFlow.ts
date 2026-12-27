@@ -10,6 +10,7 @@ import { readable } from './nodeText.js'
 import { rowKey } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
+import { recordFields } from './recordFields.js'
 import { isRefusal } from './nodeOps.js'
 import { keyedInfoOf, historySetOf } from './collectionOrigin.js'
 import { keyedListOf } from './pathSchema.js'
@@ -17,7 +18,8 @@ import { isHeldList } from './pathStore.js'
 import { collectRedactedPaths, isRedactedTarget, nodeReadsRedacted } from './redactedFlow.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import { classFields, mapOf } from './wholeCheckForms.js'
+import { mapOf } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 import { mergeUnionMatches } from './historyEscape.js'
 import {
   HistoryEncodeError,
@@ -61,11 +63,6 @@ export const postRedactedPaths = (
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-const isRecMakeFieldSpecs = (
-  value: unknown,
-): value is ReadonlyArray<readonly [string, ...Array<unknown>]> =>
-  Array.isArray(value) && value.every(entry => Array.isArray(entry) && typeof entry[0] === 'string')
-
 /** Verify that no arm of `machine` copies a redacted value into a plain state place or emit. */
 export const checkMachineSecretFlow = (
   machine: AnyMachine,
@@ -89,23 +86,14 @@ export const checkMachineSecretFlow = (
       node: Node.Node,
     ): Result.Result<void, HistorySchemaError> => {
       if (isRedactedTarget(machine.stateSchema.ast, target)) return Result.void
-      if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
-        const specArg = node.args[0]
-        if (
-          specArg !== undefined &&
-          Node.$is('Lit')(specArg) &&
-          isRecMakeFieldSpecs(specArg.value) &&
-          specArg.value.length === node.args.length - 1
-        ) {
-          for (let k = 0; k < specArg.value.length; k++) {
-            const fieldName = specArg.value[k]![0]
-            const valNode = node.args[k + 1]!
-            const sub = checkWrite([...target, fieldName], valNode)
-            if (Result.isFailure(sub)) return sub
-          }
-          return Result.void
+      // A malformed record is none here, and is checked as a whole.
+      const fields = recordFields(node)
+      if (Option.isSome(fields)) {
+        for (const [fieldName, valNode] of fields.value) {
+          const sub = checkWrite([...target, fieldName], valNode)
+          if (Result.isFailure(sub)) return sub
         }
-        // Malformed rec.make fails closed by checking the whole node.
+        return Result.void
       }
       const leak = nodeReadsRedacted(node, allRedacted)
       if (Option.isSome(leak)) {

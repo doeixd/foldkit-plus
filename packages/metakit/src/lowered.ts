@@ -29,6 +29,9 @@ export {
   type Why,
 } from './loweredBase.js'
 export { readLogical } from './loweredLogical.js'
+export { choosing } from './loweredChoice.js'
+export { movedFields } from './loweredFields.js'
+export { heldAgain, moved, movedWhole, present, readAgain, readPlaced } from './loweredPlaced.js'
 export { ill, Refusal } from './loweredRefusal.js'
 export { sets } from './loweredSets.js'
 export { declared, nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
@@ -77,7 +80,6 @@ export {
   keyedRows,
   keyOf,
   patch,
-  patchList,
   pinned,
   remove,
   replace,
@@ -85,7 +87,13 @@ export {
   rows,
 } from './loweredRows.js'
 export { rekeyed } from './loweredEdit.js'
-export { hold, type FieldPlan, type Plan, type UnkeyedPlan } from './loweredHold.js'
+export {
+  hold,
+  type FieldPlan,
+  type Plan,
+  type PrintedPlan,
+  type UnkeyedPlan,
+} from './loweredHold.js'
 export { carry } from './loweredCarry.js'
 export { indexedByField } from './loweredTable.js'
 export { isTable, type KeyedTable } from './keyedTable.js'

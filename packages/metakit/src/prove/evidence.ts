@@ -86,10 +86,12 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * 27: a covered value is admitted as a whole read of it gives it too, not only as its fields are read.
  * 28: a named field beside an index signature is described by its own declaration.
  * 29: a read with no Schema that changes the value of its place is not proved as that value.
+ * 35: a read by a Schema gives the fields it declares and no other, and a term put in place of one
+ * is read so; two reads by one Schema are one term whatever form each says.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@34`,
+  version: `${PACKAGE_VERSION}+prove@35`,
 } as const
 
 const StoredAssumption = Schema.Struct({

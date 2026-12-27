@@ -137,8 +137,11 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     )
     expect(Result.isFailure(badUnionArg)).toBe(true)
     if (Result.isFailure(badUnionArg)) {
-      expect(badUnionArg.failure.reason).toBe('ill-typed')
-      expect(badUnionArg.failure.detail).toContain('route.href@1: argument 1')
+      // The read itself is refused: no member of the union says what such a value holds.
+      expect(badUnionArg.failure).toMatchObject({
+        reason: 'unsupported',
+        detail: 'no alternative of the union takes it',
+      })
     }
 
     const badReturnSchema = Operation.implementations(

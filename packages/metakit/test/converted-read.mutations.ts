@@ -20,20 +20,20 @@ export default [
   mutation(
     'the checker takes a converted read for the declared one',
     'abstract/fields',
-    'Option.exists(declaredAstAt(fields, path.segments), keptLogically)',
+    'Option.exists(declaredAstAt(fields, path.segments), ast => endsAsPlace(path, ast))',
     'Option.isSome(declaredAstAt(fields, path.segments))',
   ),
   mutation(
     'the solver takes a converted read for the value held',
     'prove/placeRead',
-    "(path.forms.terminal === 'declared' || keptLogically(info.declared)) &&",
-    'true &&',
+    'info !== undefined && endsAsPlace(path, info.declared) && reachesAsDeclared(shape, path)',
+    'info !== undefined && reachesAsDeclared(shape, path)',
   ),
   mutation(
     'the solver takes any form for the one its place declares',
     'prove/placeRead',
-    'info !== undefined && givesHeld(shape, path, info) ? info : undefined',
-    "info !== undefined && (path.forms.terminal === 'declared' || givesHeld(shape, path, info)) ? info : undefined",
+    'info !== undefined && endsAsPlace(path, info.declared) && reachesAsDeclared(shape, path)',
+    'info !== undefined && endsAsPlace(path, info.declared)',
   ),
   mutation(
     'a storage read of a nested Option is thought to open it once',
@@ -54,8 +54,8 @@ export default [
   mutation(
     'the checker makes a part of a copied record with no forms',
     'abstract/stepCheck',
-    'const part = heldRead([...value.segments, ...info.segments.slice(written.length)])',
-    'const part = Node.Path({ segments: [...value.segments, ...info.segments.slice(written.length)], ast: Option.none() })',
+    'const part = heldRead(from, declaredAstAt(fields, from))',
+    'const part = Node.Path({ segments: from, ast: Option.none() })',
   ),
   mutation(
     'a term moved to the state after a step loses its forms',

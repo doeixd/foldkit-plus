@@ -1,0 +1,163 @@
+/**
+ * How a compiled read of a declared place is written: by the place's guide, as
+ * plain data (`placeGuideData.ts`), so a page gives a term what evaluation
+ * gives it; and, where a write takes the value, whether it goes as it is held
+ * (`placeReading.givenTo`). Which places are read alike is a matter of their
+ * Schemas, so it is settled here and never asked on a page.
+ */
+import { Option, Result, type SchemaAST } from 'effect'
+import * as J from './compileJs.js'
+import { hoist, refuse, use, type Scope } from './compileScope.js'
+import type { PlacedBy } from './logicalGuide.js'
+import type { TestAsData } from './valueAdmits.js'
+import { elementAstOfList } from './listElement.js'
+import * as Node from './node.js'
+import { readsOfSet } from './passes/heldAsts.js'
+import { readForms } from './pathReadOf.js'
+import { inOption, fieldPlace } from './placeParts.js'
+import { placeGuideDataOf } from './placeGuideData.js'
+import { declaresNothing } from './declaresNothing.js'
+import { partsMoveAsHeld } from './heldAlike.js'
+import { movesAsHeld } from './placeGuide.js'
+import { choosesMember, readTextOf } from './readText.js'
+
+/**
+ * What takes a value a page makes: a write at a place, one at a place no Schema says (`unsaid`), or
+ * a test of whether there is one, which looks at nothing inside. None for any other reader.
+ */
+export type Given = Option.Option<SchemaAST.AST>
+export type Into = Given | 'presence' | 'unsaid'
+
+/** The place of `into`, where it is one that a Schema says. */
+export const placeInto = (into: Into): Given =>
+  into === 'presence' || into === 'unsaid' ? Option.none() : into
+
+/** `place` as what takes a value: that of a part of what `into` takes, which a write stores with it. */
+export const partInto = (into: Into, place: Given): Into =>
+  into === 'unsaid' || (into !== 'presence' && Option.isSome(into) && Option.isNone(place))
+    ? 'unsaid'
+    : place
+
+/** The guide a page is sent for a place, and whether it is of a record whose every part, to any depth, is a scalar or such a record. */
+interface Sent {
+  readonly js: J.Js
+  readonly fieldsAlone: boolean
+}
+
+/** The guide each declared place is read by, written once; none where it holds scalars alone. */
+export type Guides = Map<SchemaAST.AST, Option.Option<Sent>>
+
+/** The Schema a read is of: a row a term made is a value of a term already, and has none. */
+export const declaredBy = (scope: Scope, path: Node.PathNode): Option.Option<SchemaAST.AST> =>
+  path.forms.terminal === 'declared' &&
+  (path.bound === undefined || scope.elementAsts.has(path.bound))
+    ? path.ast
+    : Option.none()
+
+/**
+ * The guide a page is sent for `ast`; none where the place holds scalars alone and the value was
+ * checked against that. Unchecked, it may hold anything, which evaluation reads whole.
+ */
+const guideAt = (scope: Scope, ast: SchemaAST.AST, node: Node.Node): Option.Option<Sent> => {
+  const known = scope.unit.guides.get(ast)
+  if (known !== undefined) return known
+  const guide = Result.getOrElse(placeGuideDataOf(inOption(ast)), detail =>
+    refuse(scope, `a read of ${detail}`, node),
+  )
+  const hoisted =
+    isScalar(guide) && scope.checked
+      ? Option.none<Sent>()
+      : Option.some({
+          js: hoist(scope.unit, 'g', J.value(guide)),
+          fieldsAlone: isFieldsAlone(guide),
+        })
+  scope.unit.guides.set(ast, hoisted)
+  return hoisted
+}
+
+const isScalar = ({ guide, at }: PlacedBy<TestAsData>): boolean =>
+  at !== 'any' && guide[at]!._tag === 'Scalar'
+
+const isFieldsAlone = ({ guide, at }: PlacedBy<TestAsData>): boolean =>
+  at !== 'any' &&
+  guide.every(
+    entry =>
+      entry._tag === 'Scalar' ||
+      (entry._tag === 'Record' &&
+        entry.admits === undefined &&
+        entry.rest.length === 0 &&
+        entry.fields.every(([, at]) => at !== 'any')),
+  )
+
+/**
+ * `js`, the value a read of `ast` ends at, as the term reads it; for a write at
+ * `into`, as the write takes it; for a test of presence, null or a value. None where the place
+ * holds scalars alone.
+ */
+export const readDeclaredAt = (
+  scope: Scope,
+  ast: SchemaAST.AST,
+  js: J.Js,
+  node: Node.Node,
+  into: Into,
+): Option.Option<J.Js> =>
+  Option.map(guideAt(scope, ast, node), ({ js: guide, fieldsAlone }) => {
+    if (into === 'presence')
+      return J.invoke(use(scope.unit, 'present'), [
+        js,
+        guide,
+        ...(scope.reads === undefined ? [] : [scope.reads]),
+      ])
+    const mine = inOption(ast)
+    const alike = Option.exists(
+      placeInto(into),
+      place => readTextOf(inOption(place)) === readTextOf(mine),
+    )
+    const reads = scope.reads ?? J.value(undefined)
+    const heldOn = !alike && Option.exists(placeInto(into), place => partsMoveAsHeld(mine, place))
+    if (!alike && !heldOn)
+      return J.invoke(use(scope.unit, 'readPlaced'), [
+        js,
+        guide,
+        ...(scope.reads === undefined ? [] : [scope.reads]),
+      ])
+    const sets = readsOfSet([mine]) ? [reads, use(scope.unit, 'sets')] : []
+    // A page is told where a part no Schema describes is held as it is (`placeReading.ts` `forPlace`).
+    const asItIs = heldOn || Option.exists(placeInto(into), place => movesAsHeld(mine, place))
+    const passed = Option.exists(placeInto(into), place => declaresNothing(inOption(place)))
+    const heldFor = J.value(alike ? 'alike' : passed ? 'passed' : 'apart')
+    // What a step checked is its own copy, whose records hold nothing a guide's read would refuse but two keys of one text.
+    if (asItIs && fieldsAlone && scope.checked)
+      return J.invoke(use(scope.unit, 'movedFields'), [js, guide])
+    return J.invoke(use(scope.unit, choosesMember(mine) ? 'movedWhole' : 'moved'), [
+      js,
+      guide,
+      ...(asItIs
+        ? [reads, sets[1] ?? J.value(undefined), heldFor]
+        : sets.length > 0
+          ? sets
+          : scope.reads === undefined
+            ? []
+            : [scope.reads]),
+    ])
+  })
+
+/** The place of a field of a record written at `into`. */
+export const fieldInto = (into: Into, name: string | undefined): Into =>
+  into === 'presence'
+    ? into
+    : partInto(into, name === undefined ? Option.none() : fieldPlace(placeInto(into), name))
+
+/**
+ * A read of one element of a list held at a place of `list`: the row a term finds is given, so it is
+ * opened where its place declares an Option, and refused where its Schema admits one and declares none.
+ */
+export const elementRead = (list: Option.Option<SchemaAST.AST>, bound: Node.Binder): Node.Node => {
+  const ast = Option.flatMap(list, elementAstOfList)
+  const { positions, terminal } = readForms([], ast).forms
+  const forms = {
+    positions: positions.map(form => (form === 'exact' ? 'storage' : form)),
+    terminal,
+  }
+  return Node.Path({ segments: [], ast, bound, forms })
+}

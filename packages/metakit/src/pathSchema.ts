@@ -21,10 +21,8 @@ import { intersectDeclarations } from './placeIntersection.js'
 import { entails } from './placeEntails.js'
 import { ARRAY_INDEX } from './pathStore.js'
 import { append, every, find, hasOwn, map, matches } from './platform.js'
-import { endingAt, type ReadPlan } from './readPlan.js'
 import type { HeldRead } from './nodeTree.js'
-import { placedForms } from './readFormsJoin.js'
-import { keyedListOf, setInfoOf } from './pathSchemaLists.js'
+import { readAsList } from './pathSchemaLists.js'
 
 export {
   isKeyedCheckId,
@@ -41,41 +39,11 @@ const apply = Reflect.apply // at load
 const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
-const MapOf = Map // at load
-const mapGet = /* @__PURE__ */ (() => Map.prototype.get)() // at load
-const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 const SetOf = Set // at load
 const WeakMapOf = WeakMap // at load
 const weakGet = /* @__PURE__ */ (() => WeakMap.prototype.get)() // at load
 const weakSet = /* @__PURE__ */ (() => WeakMap.prototype.set)() // at load
 const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
-
-/** What a path's own reads and writes need of its Schema. */
-export interface PathRead {
-  readonly ast: SchemaAST.AST
-  /** Unstripped Schema AST before `readerAst`, preserved for write-side hold planning. */
-  readonly rawAst?: SchemaAST.AST | undefined
-  /** The value is an Effect `Option`: a write of null stores none, and of a value some. */
-  readonly option: boolean
-  /** How a read takes the value there (`formOf`). */
-  readonly form: HeldRead
-}
-
-/** A path's `PathRead`, and what an accessor needs to build the paths under it. */
-export interface PathSchema extends PathRead {
-  /** A fold can bind an element without reading it. */
-  readonly ambiguity: string | undefined
-  /** An `Option` of a value that may be null: none and some-of-null would read alike. */
-  readonly nullableOption: boolean
-  /** An `Option` of an `Option`: two absences that would read as one null. */
-  readonly nestedOption: boolean
-  /** A field of an `Option` is reached through it: this path, or one it descends from, holds an `Option` above its end. */
-  readonly underOption: boolean
-  /** A path step, including positions and record keys that may be absent. */
-  readonly at: (name: string) => Option.Option<PathSchema>
-  /** A named field or fixed position common to every variant. */
-  readonly field: (name: string) => Option.Option<PathSchema>
-}
 
 /**
  * Whether a value `ast` admits may be an Effect `Option`, which `Schema.is`
@@ -113,83 +81,13 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
 export const formOf = (ast: SchemaAST.AST): HeldRead =>
   declaredFormsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
 
-/** Make a new endpoint with storage positions above it. */
-export const readForms = (
-  segments: ReadonlyArray<string>,
-  ast: Option.Option<SchemaAST.AST>,
-): { readonly forms: ReadPlan } => ({
-  forms: endingAt(formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value)), ast),
-})
+/** The refusal of a name no path reads through a Schema. */
+export const unresolved = (name: string, detail: string): Error =>
+  new Error(`[metakit] Path: cannot resolve "${name}" through ${detail}`)
 
-/** A position per segment read as storage, then the end read as `end`. */
-const formsEnding = (segments: ReadonlyArray<string>, end: HeldRead): Array<HeldRead> => {
-  const forms: Array<HeldRead> = []
-  for (let at = 0; at < segments.length; at++) append(forms, 'storage')
-  append(forms, end)
-  return forms
-}
-
-/** Project a child read through the positions used to reach its parent. */
-export const joinedReadForms = (
-  outer: ReadonlyArray<HeldRead>,
-  segments: ReadonlyArray<string>,
-  ast: Option.Option<SchemaAST.AST>,
-): { readonly forms: ReadPlan } => placedForms(outer, readForms(segments, ast).forms)
-
-/** `ast`, once no member of it is a raw set of Effect's, which `Sets.of` declares; throws for one. */
-const noRawSet = (ast: SchemaAST.AST): SchemaAST.AST => {
-  const present = membersDroppingChecks(ast)
-  for (let at = 0; at < present.length; at++) setInfoOf(present[at]!)
-  return ast
-}
-
-/** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
-export const readOf = (ast: SchemaAST.AST): PathRead => {
-  const issue = optionAmbiguity([ast])
-  if (issue !== undefined) throw new Error(`[metakit] Path: ${issue}`)
-  return {
-    ast: readerAst(noRawSet(ast)),
-    rawAst: ast,
-    option: optionShape(ast).isOption,
-    form: formOf(ast),
-  }
-}
-
-/** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
-export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema => {
-  const absence = optionShape(ast)
-  const children = new MapOf<string, { readonly explicit: boolean; readonly read: PathSchema }>() // state: one child per declaration on this accessor
-  const lookup = (name: string, fixed: boolean): Option.Option<PathSchema> => {
-    const known: { readonly explicit: boolean; readonly read: PathSchema } | undefined = apply(
-      mapGet,
-      children,
-      [name],
-    )
-    if (known !== undefined)
-      return fixed && !known.explicit ? Option.none() : Option.some(known.read)
-    const place = resolvePlace(ast, [name])
-    if (place.kind === 'unsupported') {
-      if (fixed || name === 'then') return Option.none()
-      throw new Error(`[metakit] Path: cannot resolve "${name}" through ${place.detail}`)
-    }
-    if (place.kind === 'undeclared' || (fixed && !place.explicit)) return Option.none()
-    const child = place.raw
-    const read = schemaOf(child, underOption || absence.isOption)
-    apply(mapSet, children, [name, { explicit: place.explicit, read }])
-    return Option.some(read)
-  }
-  return {
-    ambiguity: optionAmbiguity([ast]),
-    ast: readerAst(noRawSet(ast)),
-    rawAst: ast,
-    option: absence.isOption,
-    form: formOf(ast),
-    nullableOption: absence.isNullableOption,
-    nestedOption: absence.isNestedOption,
-    underOption,
-    field: name => lookup(name, true),
-    at: name => lookup(name, false),
-  }
+/** Throws for the place of `name` where a value there could be read as two things; a layout this reader cannot resolve is the caller's to read another way. */
+export const refuseMixed = (place: Place | { readonly kind: 'declared' }, name: string): void => {
+  if (place.kind === 'unsupported' && place.mixed) throw unresolved(name, place.detail)
 }
 
 /** The struct a path into `ast` reads fields of: through an `Option` and a null or absent alternative. */
@@ -237,13 +135,18 @@ export type Place =
       readonly excess: boolean
     }
   | { readonly kind: 'undeclared' }
-  | { readonly kind: 'unsupported'; readonly detail: string }
+  | {
+      readonly kind: 'unsupported'
+      readonly detail: string
+      /** A value there may be an `Option` or a record like one, so no read of it has one meaning. */
+      readonly mixed: boolean
+    }
 
 /** A missing ancestor changes the read, never the declaration a write has to meet. */
 export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string>): Place => {
   let raw = root
   const rootIssue = optionAmbiguity([root])
-  if (rootIssue !== undefined) return { kind: 'unsupported', detail: rootIssue }
+  if (rootIssue !== undefined) return { kind: 'unsupported', detail: rootIssue, mixed: true }
   let mayMiss = false
   let excess = false
   let explicit = true
@@ -263,7 +166,11 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
           continue
         }
         if (member.rest.length > 1)
-          return { kind: 'unsupported', detail: 'tuple elements after a variable part' }
+          return {
+            kind: 'unsupported',
+            detail: 'tuple elements after a variable part',
+            mixed: false,
+          }
         if (member.rest.length === 1) append(choices, member.rest[0]!)
       } else if (SchemaAST.isObjects(member)) {
         const { declared, unsettled } = settledAt(member, key)
@@ -283,7 +190,7 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
           const detail = SchemaAST.isTemplateLiteral(unsaid.parameter)
             ? 'template record keys'
             : 'checked or non-string record keys'
-          return { kind: 'unsupported', detail }
+          return { kind: 'unsupported', detail, mixed: false }
         }
         if (first !== undefined) {
           // Of signatures alone, the one that declares the most fields under the key.
@@ -293,7 +200,11 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
               : (Option.getOrUndefined(intersectDeclarations(map(declared, ({ type }) => type))) ??
                 enough?.type)
           if (agreed === undefined)
-            return { kind: 'unsupported', detail: 'overlapping field and record declarations' }
+            return {
+              kind: 'unsupported',
+              detail: 'overlapping field and record declarations',
+              mixed: false,
+            }
           append(choices, agreed)
           if (field !== undefined) continue
         } else excess = true
@@ -303,7 +214,7 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
     }
     if (choices.length === 0) return { kind: 'undeclared' }
     const ambiguity = optionAmbiguity(choices)
-    if (ambiguity !== undefined) return { kind: 'unsupported', detail: ambiguity }
+    if (ambiguity !== undefined) return { kind: 'unsupported', detail: ambiguity, mixed: true }
     raw = oneOfAsts(choices)
     mayMiss ||= keyOmitted(raw)
   }
@@ -329,12 +240,7 @@ const readerUnder = (ast: SchemaAST.AST, passed: Passed | undefined): SchemaAST.
     // Only a list held as something else is read in its place: the Suspend says whether its key may be left out.
     return read === under ? ast : read
   }
-  if (SchemaAST.isDeclaration(ast)) {
-    const keyed = keyedListOf(ast)
-    if (Option.isSome(keyed)) return keyed.value.list
-    const set = setInfoOf(ast)
-    return set === undefined ? ast : set.list
-  }
+  if (SchemaAST.isDeclaration(ast)) return readAsList(ast) ?? ast
   if (!SchemaAST.isUnion(ast)) return ast
   const types: Array<SchemaAST.AST> = []
   let changed = false

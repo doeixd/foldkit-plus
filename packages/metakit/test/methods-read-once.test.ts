@@ -12,10 +12,7 @@ import { UNREACHED_METHODS } from './support/methodsUnreached.js'
 import { readOnceFindings } from './support/readOnce.js'
 import { valueMethods } from './support/valueMethods.js'
 
-const READS_TWICE: Readonly<Record<string, string>> = {
-  'Prepared.step':
-    'owed: asks a command which kind it is twice. `History.verify` gives it the commands of a history it has read',
-}
+const READS_TWICE: Readonly<Record<string, string>> = {}
 
 const names = valueMethods().map(each => each.name)
 

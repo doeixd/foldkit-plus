@@ -51,4 +51,10 @@ export default [
     "        : isPlainObject(value)\n          ? 'object'",
     "        : typeof value === 'object' && value !== null\n          ? 'object'",
   ),
+  edit(
+    'a NUL inside a record an operation gives is not refused',
+    foreignCallFile,
+    'if (Node.holdsNul([read])) return Node.unportable(op.id)',
+    '',
+  ),
 ]

@@ -11,6 +11,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'a field a claimed value leaves out is not said',
+    'operationDefine.ts',
+    'at === undefined ? held : writtenBy(at.ast, held)',
+    'held',
+  ),
+  mutation(
+    'a claimed value its argument does not admit is lost',
+    'operationDefine.ts',
+    'Node.isRefusal(whole) ? held : whole,',
+    'Node.isRefusal(whole) ? null : whole,',
+  ),
+  mutation(
     'a claimed Option is a plain object',
     'operationDefine.ts',
     'const held = toLogicalValue(value, id)',
@@ -19,8 +31,8 @@ export default [
   mutation(
     'a claimed value no literal can hold is kept',
     'operationDefine.ts',
-    'return dataValue(held, () => `cannot be the ${claim} of "${id}": it holds a value no term can`)',
-    'return held',
+    '  return dataValue(\n    Node.isRefusal(whole) ? held : whole,\n    () => `cannot be the ${claim} of "${id}": it holds a value no term can`,\n  )',
+    '  return held',
   ),
   mutation(
     'validate asks the Schema of a stored value',

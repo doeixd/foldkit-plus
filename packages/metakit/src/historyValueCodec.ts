@@ -10,7 +10,9 @@ import { isEffectRedacted } from './effectValue.js'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import { buildHistoryValueCodec, getWriteValueCodec } from './historyRedact.js'
 import type { SecretsRead } from './historyHidden.js'
+import { refusedText } from './historyMember.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
+import { livePlanOf } from './transitionObservePlan.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObserveSchema.js'
 
@@ -28,12 +30,15 @@ const decodeWritePair = (
   let decoded: unknown
   try {
     decoded = Schema.decodeUnknownSync(codec)(raw, { onExcessProperty: 'error' })
-  } catch {
+  } catch (error) {
     return Result.fail(
-      new HistoryDecodeError({ phase: 'schema', detail: 'write value does not match schema' }),
+      new HistoryDecodeError({
+        phase: 'schema',
+        detail: refusedText('write value does not match schema', error),
+      }),
     )
   }
-  const observed = prepareObserved(decoded)
+  const observed = prepareObserved(decoded, { plan: livePlanOf(Schema.make(targetAst)) })
   if (hasUndefined(observed) || hasNonFinite(observed)) {
     return Result.fail(
       new HistoryDecodeError({
@@ -128,10 +133,10 @@ export const decodeState = <S>(
   Effect.flatMap(Effect.fromResult(stateCodecOf(schema)), codec =>
     Schema.decodeUnknownEffect(codec)(raw).pipe(
       Effect.mapBoth({
-        onFailure: () =>
+        onFailure: error =>
           new HistoryDecodeError({
             phase: 'schema',
-            detail: 'start does not match the state schema',
+            detail: refusedText('start does not match the state schema', error),
           }),
         // cast: decoded with the codec of `schema`
         onSuccess: state => state as S,

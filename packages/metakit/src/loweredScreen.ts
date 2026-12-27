@@ -38,7 +38,7 @@ import {
   same as objectIs,
   setItems,
 } from './platform.js'
-import { hasNul, wellFormed } from './portable.js'
+import { hasNul, UNDECLARED_OPTION, wellFormed } from './portable.js'
 
 /** What `option` holds as a read gives it: null for a `None`; refused where reading it would run an accessor. */
 export const heldOf = (at: string, option: OptionRead): unknown => {
@@ -163,17 +163,12 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
   within.seen.add(value)
   if (isPart(value)) return new Refusal('unsupported', at, PARTIAL_LIST)
   if (claimsList(value)) return listNotMadeHere(at)
+  // A read opens each Option its Schema declares, so one still here has no meaning to compare.
   const option = effectOption(value)
-  if (option !== undefined) {
-    switch (option.read) {
-      case 'none':
-        return undefined
-      case 'some':
-        return refusedWithin(at, option.held, within)
-      case 'accessor':
-        return accessorRefusal(at)
-    }
-  }
+  if (option !== undefined)
+    return option.read === 'accessor'
+      ? accessorRefusal(at)
+      : new Refusal('unsupported', at, UNDECLARED_OPTION)
   const isSet = isSetObject(value)
   if (isSet && within.sets === undefined) return new Refusal('unsupported', at, UNDECLARED_SET)
   const items = isSet ? setItems(value) : tableRows(value)

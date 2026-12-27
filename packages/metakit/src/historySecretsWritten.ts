@@ -8,7 +8,7 @@ import { Option, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { partsOf } from './heldParts.js'
 import { optionInner } from './absenceShape.js'
-import { childElementAst, childFieldAst, HIDDEN } from './historyEscape.js'
+import { childElementAst, childFieldAst, HIDDEN, Said } from './historyEscape.js'
 import { isHeldList } from './pathStore.js'
 
 type Place = ReadonlyArray<PropertyKey>
@@ -20,6 +20,7 @@ export const placesIn = (
   within: ReadonlySet<unknown> = new Set(),
 ): ReadonlyArray<string> => {
   if (isSecret(value)) return ['']
+  if (value instanceof Said) return placesIn(value.text, isSecret, within)
   if (typeof value !== 'object' || value === null || within.has(value)) return []
   const under = new Set([...within, value])
   const oneByOne = !Array.isArray(value) && !(value instanceof Map) && !isHeldList(value)
@@ -41,6 +42,7 @@ const misplaced = (
   wire: unknown,
   within: ReadonlySet<unknown> = new Set(),
 ): Option.Option<Place> => {
+  if (wire instanceof Said) return misplaced(value, wire.text, within)
   if (isEffectRedacted(value) || isHidden(wire)) {
     return isEffectRedacted(value) && isHidden(wire) ? Option.none() : Option.some([])
   }

@@ -77,21 +77,33 @@ const refusedRead = (read: Read): Evaluated =>
       : Refused.named('unsupported', 'path'),
   )
 
-const call = (node: Extract<Node.Node, { readonly _tag: 'Call' }>, ask: Ask): Evaluated => {
+const call = (
+  node: Extract<Node.Node, { readonly _tag: 'Call' }>,
+  schema: Schema.Top,
+  ask: Ask,
+): Evaluated => {
   const { op } = node
   if (op._tag === 'Foreign') throw new NotSpecified(`the custom operation ${op.id}`)
   // Every operand is evaluated, left to right, whatever an earlier one gave.
   const byRows = positional.has(op.id)
-  const operands = node.args.map((arg, at) => ask(arg, byRows && at === 0))
+  // A test for null looks at no part of the value, so a part no read could give refuses nothing.
+  const operands = node.args.map((arg, at) =>
+    ask(arg, (byRows && at === 0) || op.id === 'null.isNull'),
+  )
   if (op.id === 'null.coalesce') return coalesce(operands)
   const answered = Result.flatMap(Result.all(operands), args =>
     op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args)),
   )
   // The row it gives is the one row it reads.
   return op.id === 'arr.at'
-    ? Result.flatMap(answered, row =>
-        refusedRead(converts(node.args[0]) ? converted(row) : rowOf(row)),
-      )
+    ? Result.flatMap(answered, row => {
+        const [list] = node.args
+        return refusedRead(
+          list?._tag === 'Path' && !converts(list)
+            ? rowOf([schema.ast], list.segments, row)
+            : converted(row),
+        )
+      })
     : answered
 }
 
@@ -126,7 +138,7 @@ export const evaluate = (
         ),
       )
     },
-    Call: each => call(each, ask),
+    Call: each => call(each, schema, ask),
     If: ({ cond, then, otherwise }) =>
       Result.flatMap(ask(cond), (chosen): Evaluated => {
         if (chosen === true) return ask(then)

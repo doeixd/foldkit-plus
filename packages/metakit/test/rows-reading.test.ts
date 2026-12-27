@@ -7,7 +7,14 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { anyFold, Arr, countFold, keepFold, Node, Path, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { evalNode, judgeNode, residualizeNode, settleNode, wrap } from '@doeixd/metakit/build'
+import {
+  describedPath,
+  evalNode,
+  judgeNode,
+  residualizeNode,
+  settleNode,
+  wrap,
+} from '@doeixd/metakit/build'
 import { countOfWritten } from '../src/abstract/lists.js'
 import { kernelFold } from '../src/foldMade.js'
 import { folds } from '../src/ops/folds.js'
@@ -18,9 +25,9 @@ const $ = Path.from(Env)
 
 describe('Rows holds its fold (decision 30)', () => {
   it('evaluates, judges, settles, and residualizes a hand-built Rows node with no prior call', () => {
-    const listPath = Node.Path({ segments: ['items'], ast: Option.some(Env.fields.items.ast) })
+    const listPath = describedPath({ segments: ['items'], ast: Option.some(Env.fields.items.ast) })
     const binder = Node.binder()
-    const eachOk = Node.Path({
+    const eachOk = describedPath({
       segments: ['ok'],
       ast: Option.some(Item.fields.ok.ast),
       bound: binder,
@@ -63,6 +70,7 @@ describe('Rows holds its fold (decision 30)', () => {
     // Recorded as the kernel's, as its own constructors do: a fold made elsewhere is refused.
     const custom: Node.Fold = kernelFold({
       id: 'any',
+      givesNull: 'ifRows',
       evaluate: () => 'custom-eval',
       judge: (_rows, _env, reader) => reader.value(true),
     })

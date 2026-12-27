@@ -28,15 +28,15 @@ export default [
   ),
   one(
     "the oracle's walk reports the first failing field",
-    'wholeCheck.ts',
+    'wholeWalk.ts',
     '    if (failed !== undefined && !precedes(property.name, failed.name)) continue\n',
     '    if (failed !== undefined) continue\n',
   ),
   one(
     "checkOf lists a struct's fields in declaration order",
     'checkOf.ts',
-    'fields: [...ast.propertySignatures].sort(byName).map(',
-    'fields: [...ast.propertySignatures].map(',
+    'fields: named.sort(byName).map(',
+    'fields: named.map(',
   ),
   one(
     "a machine's entry names the first issue",

@@ -3,15 +3,13 @@
  * limits (`takeText`), or a value a program holds (`takeHistory`). Each gives
  * the one copy `takeWire` makes, which every reader after it reads.
  */
-import { Result } from 'effect'
+import { Option, Result } from 'effect'
 import { givenBound } from './givenBound.js'
-import { MAX_WIRE_DEPTH, spellsAbsence } from './historyEscape.js'
+import { MAX_WIRE_DEPTH, notSaidIn } from './historyEscape.js'
 import {
-  absenceNotIn,
   HistoryDecodeError,
   isReadFormat,
   readFormats,
-  tellsAbsence,
   type DecodeOptions,
 } from './historyTypes.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
@@ -132,9 +130,10 @@ const formatOf = (format: unknown): Result.Result<void, HistoryDecodeError> => {
 /** `copy`, held to the format it names. */
 const saidIn = (copy: unknown): Result.Result<unknown, HistoryDecodeError> => {
   const format = isPlainRecord(copy) ? copy['format'] : undefined
-  return typeof format === 'string' && !tellsAbsence(format) && spellsAbsence(copy)
-    ? refuse('envelope', absenceNotIn(format))
-    : Result.succeed(copy)
+  return Option.match(typeof format === 'string' ? notSaidIn(format, [copy]) : Option.none(), {
+    onNone: () => Result.succeed(copy),
+    onSome: detail => refuse('envelope', detail),
+  })
 }
 
 /** The history `text` holds, its format checked; no reader after it goes deeper than `MAX_WIRE_DEPTH` (text counts its root as a level). */

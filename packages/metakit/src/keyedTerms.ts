@@ -2,9 +2,10 @@ import { Option } from 'effect'
 import type { Json } from './keyCodec.js'
 import type { SelectorShape, StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
-import { joinedReadForms } from './pathSchema.js'
+import { joinedReadForms } from './pathReadOf.js'
 import { appendOp } from './ops/arrOps.js'
-import { makeOp, recordFields } from './ops/rec.js'
+import { makeOp } from './ops/recMake.js'
+import { recordFields } from './recordFields.js'
 import type { HeldList } from './pathStore.js'
 import type { ObservedWrite } from './transitionObserve.js'
 
@@ -20,7 +21,7 @@ export const termOf = (shape: SelectorShape, field: (name: string) => Node.Node)
   return Node.Call({
     op: makeOp,
     args: [
-      Node.Lit({ value: shape.struct.map(([name]) => [name, false]) }),
+      Node.Lit({ value: shape.struct.map(([name]) => name) }),
       ...shape.struct.map(([, name]) => field(name)),
     ],
   })
@@ -119,15 +120,10 @@ export const structuredPin = (
       Array.isArray(spec.value) &&
       spec.value.length === shape.struct.length &&
       shape.struct.length === values.length &&
-      shape.struct.every(([name, field], index) => {
-        const entry: unknown = (spec.value as ReadonlyArray<unknown>)[index]
-        return (
-          Array.isArray(entry) &&
-          entry[0] === name &&
-          entry[1] === false &&
-          isField(values[index]!, field)
-        )
-      })
+      shape.struct.every(
+        ([name, field], index) =>
+          (spec.value as ReadonlyArray<unknown>)[index] === name && isField(values[index]!, field),
+      )
     )
   }
   const exact = (test: Node.Node): Node.Node | undefined => {

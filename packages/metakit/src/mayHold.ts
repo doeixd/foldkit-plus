@@ -35,9 +35,10 @@ const formsWhere = (
 ): AbsenceForms => {
   const { forms } = declaredFormsOf(ast)
   return {
-    ...forms,
     null: holds(takes(ast, null), forms.null),
     undefined: holds(takes(ast, undefined), forms.undefined),
+    omitted: forms.omitted,
+    none: forms.none,
   }
 }
 
@@ -47,7 +48,7 @@ export const mayHold = (ast: SchemaAST.AST): MayHold => {
   return {
     noValue: heldForms.null || heldForms.undefined || heldForms.omitted || heldForms.none,
     heldForms,
-    absentWrite: absentWriteOf(ast, takenForms(ast), heldForms),
+    absentWrite: absentWriteOf(ast, takenForms(ast), heldForms, declaredFormsOf(ast).shape),
   }
 }
 
@@ -62,7 +63,7 @@ export const takenForms = (ast: SchemaAST.AST): AbsenceForms =>
 /** What a write of `null` at a place of `ast` leaves, asked of the very form it stores. */
 export const nullWriteOf = (ast: SchemaAST.AST): NullWritePolicy => {
   const { noValue, absentWrite } = mayHold(ast)
-  if (!noValue || absentWrite === 'refused') return 'refused'
+  if (!noValue || absentWrite === 'refused' || absentWrite === 'unsaid') return 'refused'
   // A key left out is no value for the Schema to refuse; a form it refuses is a declared one.
   return absentWrite !== 'omit' && takes(ast, storedAbsence(absentWrite)) === 'unknown'
     ? 'unknown'

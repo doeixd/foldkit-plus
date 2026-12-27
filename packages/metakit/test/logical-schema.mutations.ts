@@ -15,8 +15,8 @@ export default [
   edit(
     'a converted read claims the Schema of a value it changes',
     schema,
-    "return given.value === 'kept' ? given.inside : undefined",
-    "return given.value === 'unknown' ? undefined : given.inside",
+    'const answer = alike(ast, declaresFields)',
+    'const answer = alike(ast, () => false)',
   ),
   edit(
     'a converted read claims no Schema at all',
@@ -24,24 +24,32 @@ export default [
     '? ast : Option.filter(ast, unchanged)',
     '? ast : Option.none()',
   ),
-  edit(
-    'the Option a read ends on counts as one inside its value',
-    schema,
-    'walkSchema(endsOf(ast)',
-    'walkSchema([ast]',
-  ),
+  {
+    ...edit(
+      'the Option a read ends on counts as one inside its value',
+      schema,
+      'walkSchema(endsOf(ast)',
+      'walkSchema([ast]',
+    ),
+    survives:
+      'an Option is a part the walk goes into, so a walk from the whole asks the same parts',
+  },
   edit(
     'a proof counts a refused bigint as taken',
     schema,
     '    SchemaAST.isNull(ast) ||\n',
     '    SchemaAST.isNull(ast) ||\n    SchemaAST.isBigInt(ast) ||\n',
   ),
-  edit(
-    'an endless Schema is walked for ever',
-    'schemaInside',
-    "if (at === PARTS) return 'endless'",
-    '',
-  ),
+  {
+    ...edit(
+      'an endless Schema is walked for ever',
+      'schemaInside',
+      "if (at === PARTS) return 'endless'",
+      'if (at === PARTS) {\n      at--\n      continue\n    }',
+    ),
+    endless:
+      'the walk stands at its limit and never returns; with the limit only taken out it never returns either, and the run ends for want of memory first',
+  },
   edit(
     'an endless Schema counts as one whose every part was asked',
     'schemaInside',
@@ -106,23 +114,27 @@ export default [
     'lift-answers',
   ),
   edit(
-    'the generated sweep misses a placed read that lost its conversion',
-    'readFormsJoin',
-    'terminal: inner.terminal',
-    "terminal: 'declared'",
-    'small-agreement-read-forms-evaluators',
-  ),
-  edit(
-    'the generated sweep misses a page that takes an undecided Option for data',
+    'a page takes an undecided Option for data',
     'logicalWalk',
     "if (plain !== undefined && guide?.at === 'undecided') return unsupported(at, EITHER_OPTION)",
     '',
-    'small-agreement-read-forms-evaluators',
   ),
   edit(
     'a null test in SQL of a struct asks what the read gives',
     'sqlPresence',
     'const place = placeAstOf(node)',
     'const place = node.ast',
+  ),
+  edit(
+    'a value the conversion refuses fits its Schema',
+    schema,
+    "read.terminal === 'declared' ? ast : Option.filter(ast, each => alike(each, () => false))",
+    'ast',
+  ),
+  edit(
+    'a value the conversion changes fits no Schema',
+    schema,
+    'Option.filter(ast, each => alike(each, () => false))',
+    'Option.filter(ast, unchanged)',
   ),
 ]

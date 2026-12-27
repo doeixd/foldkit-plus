@@ -304,9 +304,9 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/lowered.ts',
-        find: "export { hold, type FieldPlan, type Plan, type UnkeyedPlan } from './loweredHold.js'",
+        find: "export {\n  hold,\n  type FieldPlan,\n  type Plan,\n  type PrintedPlan,\n  type UnkeyedPlan,\n} from './loweredHold.js'",
         replace:
-          "export { holdKeyed as hold } from './loweredRows.js'\nexport type { FieldPlan, Plan, UnkeyedPlan } from './loweredHold.js'",
+          "export { holdKeyed as hold } from './loweredRows.js'\nexport type { FieldPlan, Plan, PrintedPlan, UnkeyedPlan } from './loweredHold.js'",
       },
     ],
     tests,

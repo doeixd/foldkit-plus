@@ -10,6 +10,7 @@ import {
   dataOf,
   descriptorOf,
   hasOwn,
+  joined,
   marks,
   ownKeys,
   put,
@@ -120,6 +121,21 @@ export const elementsBefore = (
   }
 }
 
+/** Why a `null` is not stored at an `Option` of a value that may itself be absent: it reads as null whichever was held. */
+export const unsaidDetail =
+  'the place written is an Option of a value that may be absent, and a null does not say which of the two is meant; write the whole value that holds it, from the state or from an input declared by the same Schema'
+
+/** The site such a refusal names: a step tells it from a `null` that a place without absence is given, which is `Invalid`. */
+export const unsaidSite = 'write of null'
+
+/** The site of a step's such refusal, which names the place too: a history keeps a refusal's site, and none of its words. */
+export const unsaidSiteAt = (target: ReadonlyArray<string>): string =>
+  unsaidSite + ' to "' + joined(target, '.') + '"'
+
+/** `detail`, such a refusal's words, with the place the write went to. */
+export const unsaidAt = (target: ReadonlyArray<string>, detail: string): string =>
+  '"' + joined(target, '.') + '": ' + detail
+
 /**
  * The absence a write of `null` stores over `before`: the form that stood
  * there where the Schema `admits` it, else what `write` says a place of that
@@ -132,7 +148,7 @@ export const absenceOver = (
   admits: (form: keyof AbsenceForms) => boolean,
   isNone: (value: unknown) => boolean,
 ): AbsentWrite => {
-  if (before === NothingStood) return write
+  if (before === NothingStood || write === 'unsaid') return write
   if (before === KeyLeftOut) return admits('omitted') ? 'omit' : write
   const held: unknown = before
   if (held === undefined) return admits('undefined') ? 'undefined' : write

@@ -38,24 +38,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: `    if (Option.isNone(value)) {
-      if (SchemaAST.isOptional(property.type)) continue
-      throw new Error(\`[metakit] Rec.make: missing required field "\${name}"\`)
-    }`,
-        replace: `    if (Option.isNone(value)) {
-      continue
-    }`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'make drops Option wrapping on Option fields',
-    edits: [
-      {
-        file: '../src/ops/rec.ts',
-        find: '    spec.push(fieldSpec(name, property.type))',
-        replace: '    spec.push([name, false])',
+        find: 'if (Option.isNone(value) && !SchemaAST.isOptional(property.type)) {',
+        replace: 'if (Option.isNone(value) && name === undefined) {',
       },
     ],
     tests,
@@ -126,9 +110,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: '          fromRight.has(name) ? right.fields.get(name) : left.fields.get(name),',
-        replace:
-          '          left.fields.has(name) ? left.fields.get(name) : right.fields.get(name),',
+        find: 'fromRight.has(name) ? right : left',
+        replace: 'declaredNames(left.ast).has(name) ? left : right',
       },
     ],
     tests,

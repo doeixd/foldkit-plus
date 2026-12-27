@@ -185,6 +185,8 @@ const logicalListOf = (value: unknown): ReadonlyArray<unknown> | undefined => {
 /** Independent structural equality on logical values (keyed lists compared as their rows). */
 export const oracleEqual = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right) || (left === 0 && right === 0)) return true
+  // A held undefined is equal to a null.
+  if ((left ?? null) === null && (right ?? null) === null) return true
   const listA = logicalListOf(left)
   const listB = logicalListOf(right)
   if (listA !== undefined || listB !== undefined) {
@@ -227,7 +229,7 @@ export const oracleEqual = (left: unknown, right: unknown): boolean => {
 }
 
 const rankOf = (value: unknown): number => {
-  if (value === null) return 0
+  if (value === null || value === undefined) return 0
   if (typeof value === 'boolean') return 1
   if (typeof value === 'number') return 2
   if (typeof value === 'string') return 3
@@ -241,7 +243,7 @@ const oracleCompare = (a: unknown, b: unknown): number => {
   if (Object.is(a, b) || (a === 0 && b === 0)) return 0
   const r = rankOf(a) - rankOf(b)
   if (r !== 0) return r
-  if (a === null) return 0
+  if (a === null || a === undefined) return 0
   if (typeof a === 'boolean') return a ? 1 : -1
   if (typeof a === 'number') return a < (b as number) ? -1 : 1
   if (typeof a === 'string') return byCodePoint(a, b as string)
@@ -423,6 +425,26 @@ const undeclaredPlace = (stored: unknown): Place => {
 }
 
 /**
+ * `stored` as it is held where no Schema says anything of it: only its text and its numbers are
+ * in the form a term reads. A set, a `HashSet`, a keyed list, an `Option` and an `undefined` stay
+ * what they are; no value drawn holds a set there, so what is inside one is not looked at (`docs/semantics.md`, "What a path reads").
+ */
+const heldAsIs = (stored: unknown): unknown => {
+  if (typeof stored === 'string') return toWellFormedText(stored)
+  if (Object.is(stored, -0)) return 0
+  if (Array.isArray(stored)) return stored.map(heldAsIs)
+  if (!isPlainRecord(stored)) return stored
+  return Object.fromEntries(
+    Object.entries(stored).map(([key, held]) => [toWellFormedText(key), heldAsIs(held)]),
+  )
+}
+
+/** Whether the Schema of `place` takes any value: `Unknown`, or a union with one. */
+const saysNothing = (place: Place): boolean =>
+  place.kind === 'unknown' ||
+  (place.kind === 'union' && place.members.some(member => saysNothing(member.place)))
+
+/**
  * Computes the expected logical value of `stored` at its declared `place`,
  * purely from the specification table:
  * - sets convert every member first, then sort and deduplicate;
@@ -430,6 +452,8 @@ const undeclaredPlace = (stored: unknown): Place => {
  * - structs materialize every declared field (`null` when absent), keeping
  *   intended plain `{ _tag: 'Some', value }` records distinct from `Option`s;
  * - keyed lists walk and convert every row;
+ * - a part whose Schema says nothing of it stays as it is held (`heldAsIs`), and the same
+ *   value read by itself (`as` is `'value'`) is converted by what it is;
  * - strings and record keys replace lone surrogates with U+FFFD;
  * - of a union's members that admit the value (a dictionary admits a set and
  *   cannot hold one, so it is no candidate for it), those that declare everything
@@ -437,7 +461,11 @@ const undeclaredPlace = (stored: unknown): Place => {
  *   ones left must yield the same logical value, and two that disagree give
  *   `{ ok: false, reason: 'ambiguous' }`.
  */
-export const expectedLogical = (stored: unknown, place: Place): OracleResult => {
+export const expectedLogical = (
+  stored: unknown,
+  place: Place,
+  as: 'value' | 'part' = 'value',
+): OracleResult => {
   switch (place.kind) {
     case 'scalar': {
       if (stored === null || typeof stored === 'boolean') return { ok: true, value: stored }
@@ -479,7 +507,7 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       else return { ok: false, reason: 'unsupported' }
       const converted: Array<unknown> = []
       for (const item of rawItems) {
-        const next = expectedLogical(item, place.element)
+        const next = expectedLogical(item, place.element, 'part')
         if (!next.ok) return next
         converted.push(next.value)
       }
@@ -490,7 +518,7 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       if (items === undefined) return { ok: false, reason: 'unsupported' }
       const converted: Array<unknown> = []
       for (const item of items) {
-        const next = expectedLogical(item, place.element)
+        const next = expectedLogical(item, place.element, 'part')
         if (!next.ok) return next
         converted.push(next.value)
       }
@@ -501,7 +529,7 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       if (rows === undefined) return { ok: false, reason: 'unsupported' }
       const converted: Array<unknown> = []
       for (const row of rows) {
-        const next = expectedLogical(row, place.row)
+        const next = expectedLogical(row, place.row, 'part')
         if (!next.ok) return next
         converted.push(next.value)
       }
@@ -524,11 +552,11 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
           return { ok: false, reason: 'unsupported' }
         }
         const raw: unknown = Reflect.get(stored, field)
-        if (raw === undefined && spec.optional) {
+        if (raw === undefined && spec.optional && !saysNothing(spec.place)) {
           out[logicalKey] = null
           continue
         }
-        const next = expectedLogical(raw, spec.place)
+        const next = expectedLogical(raw, spec.place, 'part')
         if (!next.ok) return next
         out[logicalKey] = next.value
       }
@@ -539,13 +567,15 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       const out: Record<string, unknown> = {}
       for (const key of Object.keys(stored)) {
         const logicalKey = toWellFormedText(key)
-        const next = expectedLogical(stored[key], place.value)
+        const next = expectedLogical(stored[key], place.value, 'part')
         if (!next.ok) return next
         out[logicalKey] = next.value
       }
       return { ok: true, value: out }
     }
     case 'unknown':
+      if (as === 'part' && !(typeof stored === 'number' && !Number.isFinite(stored)))
+        return { ok: true, value: heldAsIs(stored) }
       // The one place whose Schema takes undefined itself.
       return stored === undefined
         ? { ok: true, value: null }
@@ -560,7 +590,7 @@ export const expectedLogical = (stored: unknown, place: Place): OracleResult => 
       let chosen: unknown
       let hasChosen = false
       for (const member of admitted) {
-        const next = expectedLogical(stored, member.place)
+        const next = expectedLogical(stored, member.place, as)
         if (!next.ok) return next
         if (!hasChosen) {
           chosen = next.value

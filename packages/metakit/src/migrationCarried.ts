@@ -8,11 +8,13 @@
 import { Option, SchemaAST } from 'effect'
 import type { CarriedPlace } from './loweredForms.js'
 import * as Node from './node.js'
-import { appendOp } from './ops/arrOps.js'
+import { itemsOf } from './chainItems.js'
+import { itemPlace } from './listElement.js'
 import { getOp, makeOp, memberOfRecord } from './ops/rec.js'
-import { keyedListOf } from './pathSchema.js'
+import { asOp } from './ops/valueAs.js'
 import { recordFields } from './recordFields.js'
 import { membersDroppingChecks } from './absenceShape.js'
+import { collapsedIn } from './collapsedWithin.js'
 import { agreedHoldPlan, describeHoldPlan } from './writeHolds.js'
 import type { WriteHolds } from './writeHoldRun.js'
 import { writePlanOf, type CompiledHold } from './writeHoldsOf.js'
@@ -35,42 +37,25 @@ const nullLit: Node.Node = Node.Lit({ value: null })
 const record = (fields: ReadonlyArray<readonly [string, Node.Node]>): Node.Node =>
   Node.Call({
     op: makeOp,
-    args: [
-      Node.Lit({ value: fields.map(([name]) => [name, false]) }),
-      ...fields.map(([, value]) => value),
-    ],
+    args: [Node.Lit({ value: fields.map(([name]) => name) }), ...fields.map(([, value]) => value)],
   })
 
 /** Where in the environment `node` is read from, if it is a read and nothing else. */
-const sourceOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
+const sourceOf = (node: Node.Node): Option.Option<Carried['segments']> => {
   if (Node.$is('Path')(node)) {
     return node.bound === undefined && node.segments.length > 0
       ? Option.some(node.segments)
       : Option.none()
   }
-  if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== getOp.id) {
-    return Option.none()
-  }
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return Option.none()
+  // Read once more, as a composed migration reads it: what it gives is stored, over what stood where it was read.
+  if (node.op.id === asOp.id) return sourceOf(node.args[0]!)
+  if (node.op.id !== getOp.id) return Option.none()
   const [from, key] = node.args
   if (from === undefined || key === undefined || !Node.$is('Lit')(key)) return Option.none()
   const { value } = key
   return typeof value === 'string'
     ? Option.map(sourceOf(from), segments => [...segments, value])
-    : Option.none()
-}
-
-/** The items of a list built one position at a time (`Arr.make`'s chain of appends to the empty list). */
-const itemsOf = (node: Node.Node): Option.Option<ReadonlyArray<Node.Node>> => {
-  const items: Array<Node.Node> = []
-  let at = node
-  while (Node.$is('Call')(at) && !Node.isForeign(at.op) && at.op.id === appendOp.id) {
-    const [list, item, ...fields] = at.args
-    if (list === undefined || item === undefined || fields.length > 0) return Option.none()
-    items.unshift(item)
-    at = list
-  }
-  return Node.$is('Lit')(at) && Array.isArray(at.value) && at.value.length === 0
-    ? Option.some(items)
     : Option.none()
 }
 
@@ -126,33 +111,25 @@ export const carriedPlaces = (
     ast: SchemaAST.AST,
     joint?: CompiledHold,
   ): Option.Option<Node.Node> => {
-    const segments = sourceOf(node)
-    if (Option.isSome(segments)) {
+    const source = sourceOf(node)
+    if (Option.isSome(source)) {
       const plan = joint === undefined ? writePlanOf(ast, []) : Option.some(joint)
-      if (Option.isNone(plan) || !choosesForm(describeHoldPlan(plan.value.plan))) {
+      if (
+        Option.isNone(plan) ||
+        // A place that holds nothing in two ways chooses between them too, though it writes a null one way.
+        (!choosesForm(describeHoldPlan(plan.value.plan)) && Option.isNone(collapsedIn(ast)))
+      ) {
         return Option.none()
       }
-      places.push({ segments: segments.value, plan: plan.value.writeHolds, ast })
-      return Option.some(
-        record([
-          ['leaf', Node.Lit({ value: places.length - 1 })],
-          ['value', node],
-        ]),
-      )
+      places.push({ segments: source.value, plan: plan.value.writeHolds, ast })
+      return Option.some(record([['leaf', Node.Lit({ value: places.length - 1 })]]))
     }
     const items = itemsOf(node)
     if (Option.isSome(items) && items.value.length > 0) {
-      const lists = membersDroppingChecks(ast).flatMap(member =>
-        SchemaAST.isArrays(member)
-          ? [member]
-          : Option.toArray(keyedListOf(member)).map(({ list }) => list),
-      )
-      if (lists.length !== 1) return Option.none()
-      const { elements, rest } = lists[0]!
       return inRecord(
         items.value.map((item, at) => {
-          const type = elements[at] ?? rest[0]
-          return [String(at), type === undefined ? Option.none() : marked(item, type)] as const
+          const type = itemPlace(ast, items.value.length, at)
+          return [String(at), Option.flatMap(type, each => marked(item, each))] as const
         }),
       )
     }

@@ -12,7 +12,14 @@ import { Option, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { Absent } from './absent.js'
 import { Refusal } from './nodeOps.js'
-import { absenceOver, type Before, heldBefore, KeyLeftOut } from './placeBefore.js'
+import {
+  absenceOver,
+  type Before,
+  heldBefore,
+  KeyLeftOut,
+  unsaidDetail,
+  unsaidSite,
+} from './placeBefore.js'
 import { map, some } from './platform.js'
 import { typeAdmits } from './typeAdmits.js'
 
@@ -37,9 +44,11 @@ export const absenceKinds: ReadonlyArray<keyof AbsenceForms> = [
 /**
  * What a write of logical `null` stores at a place of `ast`: a none where it
  * holds an `Option`, a `null` where it admits one, the key left out, an
- * `undefined`, or nothing it can hold, so the write refuses.
+ * `undefined`, or nothing it can hold, so the write refuses. `'unsaid'`: it holds
+ * an `Option` of a value that may itself be absent, so a `null` says neither a none
+ * nor which `Some` was meant, and the write refuses that too.
  */
-export const absentWrites = ['none', 'null', 'omit', 'undefined', 'refused'] as const
+export const absentWrites = ['none', 'null', 'omit', 'undefined', 'refused', 'unsaid'] as const
 
 export type AbsentWrite = (typeof absentWrites)[number]
 
@@ -62,7 +71,9 @@ export const absentWriteOf = (
   ast: SchemaAST.AST,
   taken: AbsenceForms,
   held: AbsenceForms,
+  { isNestedOption, isNullableOption }: { isNestedOption: boolean; isNullableOption: boolean },
 ): AbsentWrite => {
+  if (isNestedOption || isNullableOption) return 'unsaid'
   const written = writtenForm(taken)
   if (written !== undefined) return written
   if (held.null) return 'null'
@@ -100,6 +111,9 @@ const nullSite = 'write'
  */
 export const nullRefused = (detail: string): Refusal =>
   new Refusal({ reason: 'ill-typed', at: nullSite, detail })
+
+/** Whether `refusal` is a write's of a `null` that does not say which absence is meant (`'unsaid'`). */
+export const refusesUnsaid = (refusal: Refusal): boolean => refusal.at === unsaidSite
 
 /** Whether `refusal` is a write's refusal of a `null` its place cannot hold (`nullRefused`). */
 export const refusesNull = (refusal: Refusal): boolean => refusal.at === nullSite
@@ -183,5 +197,7 @@ export const storedAbsence = (write: AbsentWrite): unknown => {
       return undefined
     case 'refused':
       return nullRefused('null written where the Schema holds no absence')
+    case 'unsaid':
+      return new Refusal({ reason: 'ill-typed', at: unsaidSite, detail: unsaidDetail })
   }
 }

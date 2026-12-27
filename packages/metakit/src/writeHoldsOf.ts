@@ -1,16 +1,20 @@
 /** Compile one Schema into the hold plan shared by term construction and destination writes. */
-import { Option, Result, Schema, SchemaAST } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
+import { declaresNothing } from './declaresNothing.js'
 import { tagsOfStructs } from './variantTags.js'
 import { facts } from './platform.js'
 import { absenceKinds, optionBeside } from './absenceWrite.js'
-import { receiverPolicy } from './receiverPolicy.js'
+import { type ReceiverPolicy, receiverPolicy } from './receiverPolicy.js'
+import { resultMayHold } from './collapsedAbsence.js'
 import { mayHold } from './mayHold.js'
 import { declaredAt } from './indexSignatures.js'
 import * as Node from './node.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { keyedListOf, resolvePlace, setListOf } from './pathSchema.js'
 import { keyedInfoOf } from './collectionOrigin.js'
 import { NothingStood } from './placeBefore.js'
+import { readTextOf, SCALARS } from './readText.js'
 import { unwrapSuspend } from './schemaAdmits.js'
+import { storeChosen } from './writeHoldsChoice.js'
 import type { VariantTag } from './transitionShape.js'
 import {
   agreedHoldPlan,
@@ -26,6 +30,8 @@ import {
   nonNullMembers,
   optionTargetInner,
   mergedFieldsOf,
+  alikeAsOne,
+  together,
 } from './writeHoldsShape.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
@@ -42,10 +48,14 @@ const underIntersection =
   (ast, ancestors) =>
     planAt(ast, ancestors, true)
 
-type Writer = 'field' | 'destination' | 'patch' | ReturnType<typeof receiverPolicy>
+type Writer = 'destination' | 'result' | 'patch' | ReceiverPolicy
 
 const absenceAt = (context: Writer, ast: SchemaAST.AST) =>
-  typeof context !== 'string' ? context.absence(ast) : mayHold(ast)
+  typeof context !== 'string'
+    ? context.absence(ast)
+    : context === 'result'
+      ? resultMayHold(ast)
+      : mayHold(ast)
 
 const keyedHoldOf = (
   ast: SchemaAST.AST,
@@ -95,7 +105,7 @@ const arrayPlanOf = (
   const rest = arr.rest.length === 1 ? planAt(arr.rest[0]!, ancestors) : Option.none<HoldPlan>()
   if (elements.every(Option.isNone) && Option.isNone(rest)) {
     // Only a destination needs to store a table's rows when no element needs a hold.
-    if (context === 'held' || context === 'field') return Option.none()
+    if (context === 'held') return Option.none()
     return Option.some(HoldPlan.Array({ elements: [], rest }))
   }
   return Option.some(HoldPlan.Array({ elements, rest }))
@@ -136,8 +146,10 @@ const writtenAt = (context: Writer): PlaceOf => {
   // its implicit literal null through the same walk as an explicit hold.
   const planAt: PlaceOf = (ast, ancestors, intersection = false) => {
     const current = unwrapSuspend(ast)
-    if (typeof context === 'string' && ancestors.has(current)) return Option.none()
-    const build = () => valuePlanAt(current, ancestors, intersection ? shared : planAt, context)
+    const build = () =>
+      typeof context === 'string' && ancestors.has(current)
+        ? Option.some(HoldPlan.Recur({ of: current, body: () => bodyOf(current) }))
+        : valuePlanAt(current, ancestors, intersection ? shared : planAt, context)
     const body =
       typeof context === 'string'
         ? build()
@@ -147,6 +159,14 @@ const writtenAt = (context: Writer): PlaceOf => {
         ? body
         : withAbsence(ast, body, Option.isSome(optionTargetInner(current)), context)
     return intersection ? atIntersection(ast, plan, context) : plan
+  }
+  const bodies = facts<SchemaAST.AST, Option.Option<HoldPlan>>() // state: the plan a recursive Schema goes back to, made once for its immutable AST
+  const bodyOf = (current: SchemaAST.AST): Option.Option<HoldPlan> => {
+    const known = bodies.get(current)
+    if (known !== undefined) return known
+    const body = valuePlanAt(current, new Set(), planAt, context)
+    bodies.set(current, body)
+    return body
   }
   const shared = underIntersection(planAt)
   return planAt
@@ -177,12 +197,9 @@ const valuePlanAt = (
   const members = nonNullMembers(current)
   if (members.length === 0) return Option.none()
 
-  const hasOpenMember = members.some(
-    m => SchemaAST.isUnknown(m) || SchemaAST.isAny(m) || SchemaAST.isObjectKeyword(m),
-  )
+  const hasOpenMember = members.some(declaresNothing)
   let opaque = hasOpenMember
-  const listLikeMembers: Array<HoldPlan> = []
-  let arrayMemberCount = 0
+  const lists = new Map<SchemaAST.AST, Option.Option<HoldPlan>>()
   const structs: Array<SchemaAST.Objects> = []
 
   const insides = members.flatMap(member => Option.toArray(optionTargetInner(member)))
@@ -197,25 +214,24 @@ const valuePlanAt = (
     const keyed = keyedHoldOf(member, nextAncestors, planAt, hasOpenMember)
     if (typeof context !== 'string') context.memberOf(member, keyed)
     if (Option.isSome(keyed)) {
-      arrayMemberCount++
-      listLikeMembers.push(keyed.value)
+      lists.set(member, keyed)
       continue
     }
     const set = setListOf(member)
     if (Option.isSome(set)) {
-      arrayMemberCount++
-      listLikeMembers.push(
-        HoldPlan.Set({
-          hold: set.value.hold,
-          element: planAt(set.value.element, nextAncestors),
-        }),
+      lists.set(
+        member,
+        Option.some(
+          HoldPlan.Set({
+            hold: set.value.hold,
+            element: planAt(set.value.element, nextAncestors),
+          }),
+        ),
       )
       continue
     }
     if (SchemaAST.isArrays(member)) {
-      arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors, planAt, context)
-      if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
+      lists.set(member, arrayPlanOf(member, nextAncestors, planAt, context))
       continue
     }
     if (typeof context !== 'string' && context.opaque(member)) opaque = true
@@ -230,13 +246,14 @@ const valuePlanAt = (
     const beside = Option.getOrUndefined(optionBeside(current, insides, bares))
     parts.push(HoldPlan.Option({ inner: inOption, onlyIfOption: true, beside }))
   }
-  if (arrayMemberCount === listLikeMembers.length) {
-    const agreedList = agreedHoldPlan(listLikeMembers.map(Option.some))
-    if (Option.isSome(agreedList)) parts.push(agreedList.value)
-    else if (typeof context !== 'string' && arrayMemberCount > 1)
-      context.unsupported('ambiguous receiving list')
-  }
   const planOf = inRecord(planAt, nextAncestors)
+  const agreedList = agreedHoldPlan([...lists.values()])
+  const listsApart = Option.isNone(agreedList) && [...lists.values()].some(Option.isSome)
+  const recordsApart = structs.length > 1 && Option.isNone(tagsOfStructs(structs))
+  const options = parts.length
+  if (Option.isSome(agreedList)) parts.push(agreedList.value)
+  else if (typeof context !== 'string' && listsApart)
+    context.unsupported('ambiguous receiving list')
   if (structs.length === 1) {
     const fields = fieldsPlanOf(structs[0]!, planOf, closes)
     if (Option.isSome(fields)) parts.push(fields.value)
@@ -268,11 +285,36 @@ const valuePlanAt = (
     }
   }
 
+  // The value's shape says which alternative it is, but between two lists, two records no tag
+  // tells apart, or anything beside a member that takes any value.
+  if (
+    typeof context === 'string' &&
+    (listsApart || recordsApart || (hasOpenMember && lists.size + structs.length > 0))
+  ) {
+    const byShape = parts.splice(options)
+    const plans = bares.map(member =>
+      SchemaAST.isObjects(member)
+        ? fieldsPlanOf(member, planOf, closes)
+        : (lists.get(member) ?? Option.none<HoldPlan>()),
+    )
+    const chosen = plans.flatMap(Option.toArray)
+    if (chosen.length > 0)
+      parts.push(
+        HoldPlan.Union({
+          members: chosen,
+          choice: {
+            of: current,
+            plans,
+            byShape: together(byShape),
+            alternatives: bares,
+            ...storeChosen(bares),
+          },
+        }),
+      )
+  }
   if (parts.length === 0) return Option.none()
   if (typeof context !== 'string' && opaque) context.unsupported('opaque receiving alternative')
-  return parts.length === 1
-    ? Option.some(parts[0]!)
-    : Option.some(HoldPlan.Union({ members: parts }))
+  return together(parts)
 }
 
 /** Walk `state` along `target` from `start`, building a `ByVariant` dispatch whenever a tagged union splits on a shared field with differing Schemas. */
@@ -338,6 +380,12 @@ export interface CompiledHold {
   readonly writeHolds: WriteHolds
 }
 
+/** The Schema of the place `target` of `state`; none where it has no such place, or one no reader can tell. */
+const placeAst = (state: SchemaAST.AST, target: ReadonlyArray<string>) => {
+  const place = resolvePlace(state, target)
+  return place.kind === 'described' ? Option.some(place.raw) : Option.none()
+}
+
 type Compiled = WeakMap<SchemaAST.AST, Map<string, Option.Option<CompiledHold>>>
 
 /** The plan `planAt` reads for `target` of `state`, compiled once per Schema AST into `cache`. */
@@ -355,7 +403,7 @@ const compiledIn =
     const compiled = Option.map(planForTarget(state, target, 0, planAt), plan => ({
       plan,
       hasKeyedOrSet: containsKeyedOrSet(plan),
-      writeHolds: makeWriteHolds(plan),
+      writeHolds: makeWriteHolds(plan, placeAst(state, target)),
     }))
     targets.set(key, compiled)
     return compiled
@@ -384,8 +432,31 @@ export const writePlanOf: (
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt('destination')) // state: immutable Schema ASTs share their plans across transition definitions
 
-/** A record constructor carries its field holds on the wire. A plan just to project a table belongs to the destination alone. */
-export const fieldPlanOf = compiledIn(new WeakMap(), writtenAt('field')) // state: immutable Schema ASTs share their plans across record constructors
+const resultPlans = compiledIn(new WeakMap(), writtenAt('result')) // state: immutable Schema ASTs share their plans across functions
+
+/**
+ * What a transition's write holds by: the writer's plan, and at a place of lists or records that
+ * needs none, one that changes nothing. A write with no plan could not tell what a value read from
+ * such a place is stored as.
+ */
+export const destinationPlanOf = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  plans = writePlanOf,
+): Option.Option<CompiledHold> =>
+  Option.orElse(plans(state, target), () =>
+    Option.map(
+      Option.filter(placeAst(state, target), ast => readTextOf(ast) !== SCALARS),
+      ast => {
+        const plan = HoldPlan.Union({ members: [] })
+        return { plan, hasKeyedOrSet: false, writeHolds: makeWriteHolds(plan, Option.some(ast)) }
+      },
+    ),
+  )
+
+/** What a result `ast` declares is held by: as a write is, but for a `null` (`resultMayHold`). */
+export const resultPlanOf = (ast: SchemaAST.AST): Option.Option<CompiledHold> =>
+  destinationPlanOf(ast, [], resultPlans)
 
 /** Each entry references the body only. The incoming edge decides omission and null. */
 export const receiverPlanOf = (ast: SchemaAST.AST): Option.Option<(value: unknown) => unknown> => {
@@ -399,15 +470,6 @@ export const receiverPlanOf = (ast: SchemaAST.AST): Option.Option<(value: unknow
 }
 
 const nullPlans = compiledIn(new WeakMap(), nullAt) // state: immutable Schema ASTs share their plans across transition definitions
-
-/** `plan` with each choice among variants that all store a null alike made the one step they agree on. */
-const alikeAsOne = (plan: HoldPlan): HoldPlan => {
-  if (!HoldPlan.$is('ByVariant')(plan)) return plan
-  const members = plan.members.map(([tag, inner]) => [tag, alikeAsOne(inner)] as const)
-  return Option.getOrElse(agreedHoldPlan(members.map(([, inner]) => Option.some(inner))), () =>
-    HoldPlan.ByVariant({ ...plan, members }),
-  )
-}
 
 /**
  * What a write of `null` to `target` of `state` stores, as the writer's plan
@@ -432,32 +494,6 @@ export const patchPlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt('patch')) // state: immutable Schema ASTs share their plans across transition definitions
-
-/**
- * Whether `written` is a value of Schema `ast` with no key it does not declare
- * (`Schema.is` ignores such a key).
- */
-export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
-  Result.isSuccess(
-    Schema.decodeUnknownResult(Schema.toType(Schema.make<Schema.Top>(ast)))(written, {
-      onExcessProperty: 'error',
-    }),
-  )
-
-/**
- * Whether a value written whole at a place of Schema `ast` is stored as one
- * `ast` takes exactly: asked of what the writer's plan stores, which leaves
- * out a key the place does not declare (`{ _tag: 'Closed', draft: 'x' }` is
- * stored as `{ _tag: 'Closed' }`), not of the value as written. A write
- * the plan refuses stores nothing, so it is not one.
- */
-export const storesExactly = (ast: SchemaAST.AST, written: unknown): boolean => {
-  const stored = Option.match(writePlanOf(ast, []), {
-    onNone: () => written,
-    onSome: ({ writeHolds }) => writeHolds.hold(written, NothingStood),
-  })
-  return !Node.isRefusal(stored) && takesExactly(ast, stored)
-}
 
 /** The writer's plan's runner alone (`writePlanOf`), for a writer that needs no more of it. */
 export const holdPlanOf = (

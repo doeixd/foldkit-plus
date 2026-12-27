@@ -96,7 +96,10 @@ const bothHolds = (live: Held, loaded: Held): Held => {
   if (given === undefined || !HoldPlan.$is('Absence')(recorded.held)) return loaded
   const inner = HoldPlan.$is('Absence')(given.held) ? given.held.inner : Option.some(given.held)
   if (Option.isNone(inner)) return loaded
-  const both = makeWriteHolds(HoldPlan.Absence({ ...recorded.held, inner }))
+  const both = makeWriteHolds(
+    HoldPlan.Absence({ ...recorded.held, inner }),
+    Option.flatMap(Option.fromUndefinedOr(given), ({ place }) => place),
+  )
   return live.holds === undefined ? { optionHold: both } : { holds: both }
 }
 

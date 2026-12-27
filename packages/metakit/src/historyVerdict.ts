@@ -1,5 +1,5 @@
 /** What `History.verify` answers: the identity, the run, and each place the two differ. */
-import type { Option, Result } from 'effect'
+import { Option, Result } from 'effect'
 import type { Digest, Unhashable } from './hash.js'
 import type { RunFailed } from './historyFault.js'
 import type { HistoryEncodeError, HistorySchemaError, Verified } from './historyTypes.js'
@@ -126,6 +126,19 @@ export type VerificationRun =
       readonly entry: number
       readonly fields: ReadonlyArray<Extract<Difference, { readonly _tag: 'State' | 'Emitted' }>>
     }
+  /**
+   * The history holds an entry as an earlier version wrote it, so nothing is
+   * said of whether the step gives it still: an emitted record spelled as one
+   * was before `metakit-history@3` and `metakit-journal@4`, or an admitted null
+   * at an Option of a value that may be absent, which the step now refuses by
+   * name. `detail` names the entry and says what to do.
+   */
+  | {
+      readonly _tag: 'SpelledOtherwise'
+      readonly entry: number
+      readonly arm: Option.Option<string>
+      readonly detail: string
+    }
   | {
       readonly _tag: 'Unsupported'
       readonly refusal: { readonly kind: string; readonly id: string }
@@ -174,3 +187,21 @@ export interface Verification<M> {
   readonly run: VerificationRun
   readonly verified: Result.Result<Verified<M>, Unverified>
 }
+
+/** The identity of a verification that ended before any definition was compared. */
+export const emptyDrifted: VerificationIdentity = {
+  _tag: 'Drifted',
+  state: Option.none(),
+  arms: [],
+  foreign: [],
+}
+
+/** A verification whose `run` did not pass, which gives no `Verified` history. */
+export const notRun = <M>(
+  identity: VerificationIdentity,
+  run: VerificationRun,
+): Verification<M> => ({
+  identity,
+  run,
+  verified: Result.fail({ _tag: 'NotPassed' }),
+})

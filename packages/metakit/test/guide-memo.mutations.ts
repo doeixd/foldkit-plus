@@ -37,7 +37,7 @@ export default [
   ),
   check(
     'class fields lose prior descriptor reads',
-    'stateCopyForms.ts',
+    'stateCopyClass.ts',
     'const shape = state.reads?.shape ?? directShape',
     'const shape = directShape',
   ),

@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/literalValue.ts',
-        find: 'copyOf(read!.value, walk)',
+        find: 'copyOf(read!.value, walk, true)',
         replace: '(list ? read!.value : copyOf(read!.value, walk))',
       },
     ],

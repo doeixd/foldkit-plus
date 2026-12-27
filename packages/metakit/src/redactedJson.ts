@@ -1,12 +1,14 @@
 /**
  * A value's JSON as MetaKit writes it into a definition, a contract, a
  * manifest or a hash payload: Effect's `Schema.toCodecJson` of its type side,
- * except that every `Schema.Redacted` node, at any depth, writes the marker
- * `{ "_id": "metakit/Redacted" }` and never its value. Effect's own codec
+ * except that a set's members and a map's entries are in one order
+ * (`historyOrder.ts`), and that every `Schema.Redacted` node, at any depth,
+ * writes the marker `{ "_id": "metakit/Redacted" }` and never its value. Effect's own codec
  * writes a redacted value's plain text unless the Schema refuses JSON.
  */
 import { type Redacted, Schema, SchemaAST, SchemaGetter } from 'effect'
 import type { Hashable } from './hash.js'
+import { recordedInOrder } from './historyOrder.js'
 import { create, facts, protoOf } from './platform.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
 import { isRedactedForm } from './wholeCheckForms.js'
@@ -35,10 +37,10 @@ const mark = (ast: SchemaAST.AST): SchemaAST.AST => {
       Object.assign(create(protoOf(ast)), ast, {
         annotations: { ...ast.annotations, toCodecJson: () => markerLink },
       })
-    : 'recur' in ast
-      ? // cast: see `Recurs`; a suspended node's map is lazy, so a cycle ends at this memo
-        (ast as unknown as Recurs).recur(mark)
-      : ast
+    : recordedInOrder(
+        // cast: see `Recurs`; a suspended node's map is lazy, so a cycle ends at this memo
+        'recur' in ast ? (ast as unknown as Recurs).recur(mark) : ast,
+      )
   marked.set(ast, made)
   return made
 }

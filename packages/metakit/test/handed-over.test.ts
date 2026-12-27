@@ -170,7 +170,7 @@ const answering =
     return Option.none()
   }
 
-const touching = <A>({ State, touch }: Given, answer: A): Expr.Expr<Env, A> =>
+const touching = <A>({ State, touch }: Given, answer: A): Expr.Expr<Env, Path.Read<A>> =>
   Expr.opaque<Env, A>(
     { name: 'touch', reads: [Path.from(Schema.Struct({ state: State })).state.v] },
     ({ state }) => {

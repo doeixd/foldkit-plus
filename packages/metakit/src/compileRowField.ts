@@ -1,3 +1,5 @@
+import type { Option, SchemaAST } from 'effect'
+import type { LowerInto } from './compileRows.js'
 import type * as Node from './node.js'
 import * as J from './compileJs.js'
 import { use, lowerBranch, type Scope } from './compileScope.js'
@@ -9,24 +11,20 @@ export const lowerRowField = (
   field: string,
   value: Node.Node,
   elem: J.Js,
-  lower: (scope: Scope, node: Node.Node, takes?: Node.OpaqueGives['kind']) => J.Js,
+  lower: LowerInto,
+  /** The place of the field. */
+  into: Option.Option<SchemaAST.AST>,
 ): J.Js => {
   const unit = inner.unit
   return readRowField<J.Js>(rows, field, value, {
-    write: (node, _, takes) => lower(inner, node, takes),
-    whole: node => lower(inner, node),
+    write: (node, _, takes) => lower(inner, node, takes, into),
+    whole: node => lower(inner, node, undefined, into),
     inherit: path =>
       path.segments.reduce<J.Js>(
         (from, name) => J.invoke(use(unit, 'at'), [from, J.value(name)]),
         elem,
       ),
-    build: (_, fields) =>
-      J.record(
-        fields.map(
-          ([name, option, item]) =>
-            [name, option ? J.invoke(use(unit, 'toOption'), [item]) : item] as const,
-        ),
-      ),
+    build: (_, fields) => J.record(fields),
     branch: (node, arm) =>
       lowerBranch(inner, lower(inner, node.cond), arm(node.then), arm(node.otherwise)),
   })

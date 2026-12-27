@@ -6,6 +6,7 @@
  * asks the same question of the state Schema: `variantChecks` says, for a
  * target, which tags the union at each place may hold for the write to go.
  */
+import { declaresNothing } from './declaresNothing.js'
 import { matchesTag } from './portable.js'
 import { tagsOfStructs, type Tagged } from './variantTags.js'
 import { propertyOf } from './schemaAdmits.js'
@@ -282,7 +283,7 @@ const walkBranch = (
     if (members.length === 0) return absent()
     const [only] = members
     if (only !== undefined && members.length === 1) {
-      if (SchemaAST.isUnknown(only) || SchemaAST.isAny(only) || SchemaAST.isObjectKeyword(only)) {
+      if (declaresNothing(only)) {
         break
       }
       if (SchemaAST.isArrays(only)) {

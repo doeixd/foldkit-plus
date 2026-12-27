@@ -4,7 +4,7 @@
  * are given and give back. `machinePhases.ts` builds them.
  */
 import { Data } from 'effect'
-import type { Option, Schema } from 'effect'
+import type { Schema } from 'effect'
 import type { DiscriminantKey } from './build.js'
 import type { ExprInput } from './ops/core.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'

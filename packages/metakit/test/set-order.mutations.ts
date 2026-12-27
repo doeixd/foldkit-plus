@@ -97,10 +97,10 @@ export default [
     '0',
   ),
   one(
-    'a value left undefined is ordered as null',
+    'a value left undefined is ordered after null',
     order,
-    'if (value === undefined) return scalar(12, 0)',
-    'if (value === undefined) return scalar(0, 0)',
+    'if (value === null || value === undefined) return scalar(0, 0)',
+    'if (value === null) return scalar(0, 0)\n  if (value === undefined) return scalar(1, -1)',
   ),
   one(
     'the last given of two members that are one is kept',

@@ -24,7 +24,7 @@ export default [
   one(
     'H1: a check is frozen at its top alone',
     recorded,
-    '  for (const key of ownKeys(value)) if (!LIVE.has(key)) frozenData(descriptorOf(value, key)?.value)\n',
+    '  for (const key of ownKeys(value)) if (key !== LIVE) frozenData(descriptorOf(value, key)?.value)\n',
     '',
   ),
   one(
@@ -48,8 +48,8 @@ export default [
   one(
     "a transition's writes freeze what the program keeps on a Schema",
     recorded,
-    "new Set(['structuredRef', 'of'])",
-    "new Set(['structuredRef'])",
+    'if (isEffectAst(value) || frozenWhole.has(value)) return value',
+    'if (frozenWhole.has(value)) return value',
   ),
   one(
     'H2: a step and a transform run one MetaKit did not build',

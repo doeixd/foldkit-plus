@@ -359,16 +359,9 @@ describe('the list operations a write makes', () => {
 
   it('append adds the element, or the record of fields to values, and null of a null list', () => {
     expect(Node.apply(Arr.appendOp, [['a'], null])).toEqual(['a', null])
-    const fields = [
-      ['id', false],
-      ['note', true],
-    ]
-    expect(Node.apply(Arr.appendOp, [[], fields, 'x', null])).toEqual([
-      { id: 'x', note: Option.none() },
-    ])
-    expect(Node.apply(Arr.appendOp, [[], fields, 'x', 'n'])).toEqual([
-      { id: 'x', note: Option.some('n') },
-    ])
+    const fields = ['id', 'note']
+    expect(Node.apply(Arr.appendOp, [[], fields, 'x', null])).toEqual([{ id: 'x', note: null }])
+    expect(Node.apply(Arr.appendOp, [[], fields, 'x', 'n'])).toEqual([{ id: 'x', note: 'n' }])
     expect(Node.apply(Arr.appendOp, [null, 'a'])).toBe(null)
   })
 })

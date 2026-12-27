@@ -17,24 +17,28 @@ import {
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
 import { madeByKeyBy } from '../loweredTable.js'
-import { keyedFromRows, rowKey, rowsSince, type Keyed, type KeyedBy } from '../keyedList.js'
+import type { KeyedBy } from '../keyedArray.js'
+import { keyedFromRows, rowKey, rowsSince, type Keyed } from '../keyedList.js'
 import { distinctKeys } from '../keyRow.js'
 import { keyedParsing } from '../keyedParse.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
+import { schemaOf } from '../pathReadOf.js'
+import { KEYED_ANNOTATION_KEY } from '../pathSchema.js'
 import { registerCollection } from '../collectionOrigin.js'
 import { freeze, isScratch } from '../platform.js'
-import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
+import { toNode, wrap, type ExprInput, type ValueOfInput } from './core.js'
+import { besidePlace, keyPlace } from './beside.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
-import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
+import { structFromAst, withRecordSchema } from './recSchema.js'
+import { structAstOf } from './termAst.js'
 import { joinBranches } from '../schemaJoin.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }
-export type { KeyedArray, KeyedBy } from '../keyedList.js'
+export type { KeyedArray, KeyedBy } from '../keyedArray.js'
 
 /** The fields of `E` a keyed list may be keyed by: those a path reads as a scalar (text, a number, a boolean) or null. */
 export type ScalarKeyOf<E> = {
@@ -243,10 +247,8 @@ export function keyed<S extends Schema.Top>(
       : keySelector['Key.by'](row.ast)
   const structured = typeof selected === 'string' ? undefined : selected
   const key = typeof selected === 'string' ? selected : selected.id
-  if (
-    structured === undefined &&
-    !Option.exists(schemaOf(row.ast).field(key), read => scalarKey(read.ast))
-  ) {
+  const place = schemaOf(row.ast).field(key)
+  if (structured === undefined && !(place.kind === 'declared' && scalarKey(place.read.ast))) {
     throw new Error(
       `[metakit] Arr.keyed: the key field "${key}" must read as text, a number, a boolean or null; use Key.by`,
     )
@@ -342,7 +344,11 @@ export const byKey: {
     } finally {
       open = false
     }
-    const valueNode = toNode(keyValue)
+    const valueNode = besidePlace(
+      keyPlace(element, structured?.shape ?? field),
+      keyValue,
+      'Arr.byKey',
+    )
     rejectOpaque(valueNode)
     const where = Node.Call({ op: isOp, args: [keyPathNode, valueNode] })
     const expr = wrap(

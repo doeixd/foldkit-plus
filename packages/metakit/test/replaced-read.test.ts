@@ -4,6 +4,7 @@
  * What replaces a read stands for the value held, so a read whose forms give
  * another value is replaced by nothing, and the claim is left undecided.
  */
+import { describedPath } from '../src/build.js'
 import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -11,7 +12,7 @@ import * as Fn from '@doeixd/metakit/fn'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { HELD_READS } from '../src/heldRead.js'
 import { formOf } from '../src/pathSchema.js'
@@ -20,6 +21,8 @@ import { formOf } from '../src/pathSchema.js'
 interface Form {
   readonly position: Node.HeldRead
   readonly terminal: 'logical' | 'declared'
+  /** The Schema it reads by, where it has one. */
+  readonly ast?: SchemaAST.AST
 }
 type Claim = Expr.Expr<any, any>
 type List = Expr.Expr<any, ReadonlyArray<any>>
@@ -30,10 +33,13 @@ type Compare = (read: (form: Form) => Expr.Expr<any, any>) => Claim
 const some = Option.some
 const none = Option.none()
 const Held = Schema.Struct({ v: Schema.Option(Schema.Int) })
+const Loose = Schema.Struct({ a: Schema.Int, b: Schema.optionalKey(Schema.Int) })
 const fields = {
   'an Option': [Schema.Option(Schema.Int), [none, some(1)]],
   'null or an Option': [Schema.NullOr(Schema.Option(Schema.Int)), [null, none, some(1)]],
   'a record that holds an Option': [Held, [{ v: none }, { v: some(1) }]],
+  'a record that may leave a key out': [Loose, [{ a: 1 }, { a: 1, b: 2 }]],
+  'a record given a key it does not declare': [Loose, [{ a: 1, b: 2, z: 3 }]],
 } as const satisfies Record<string, readonly [Schema.Top, ReadonlyArray<unknown>]>
 /** No path names a parameter of this kind, but one reads a field of it. */
 const inside = {
@@ -50,15 +56,20 @@ const forms: ReadonlyArray<Form> = [
   converting('option'),
   ...HELD_READS.map(declaredAs),
 ]
+/** Those, and the read `field` itself declares. */
+const formsOf = (field: Schema.Top): ReadonlyArray<Form> => [
+  ...forms,
+  { ...declaredAs(formOf(field.ast)), ast: field.ast },
+]
 
 /** A read at `segments` whose last position is read as `form`. */
 const at =
   (...segments: ReadonlyArray<string>) =>
-  ({ position, terminal }: Form): any =>
+  ({ position, terminal, ast }: Form): any =>
     Expr.fromNode(
-      Node.Path({
+      describedPath({
         segments,
-        ast: Option.none(),
+        ast: Option.fromUndefinedOr(ast),
         forms: {
           positions: [...segments.map((): Node.HeldRead => 'storage'), position],
           terminal,
@@ -68,11 +79,13 @@ const at =
 /** The read `expr` makes, its last position read as `form`. */
 const inForm =
   (expr: Expr.Expr<any, any>) =>
-  ({ position, terminal }: Form): any => {
+  ({ position, terminal, ast }: Form): any => {
     const { node } = expr
     if (node._tag !== 'Path') throw new Error('not a read')
     const positions = [...node.forms.positions.slice(0, -1), position]
-    return Expr.fromNode(Node.Path({ ...node, ast: Option.none(), forms: { positions, terminal } }))
+    return Expr.fromNode(
+      describedPath({ ...node, ast: Option.fromUndefinedOr(ast), forms: { positions, terminal } }),
+    )
   }
 
 const options: Prove.ProveOptions = { timeoutMs: 10_000 }
@@ -88,6 +101,11 @@ interface Place {
   readonly answers: (field: any, compare: Compare) => Promise<ReadonlyArray<string>>
   /** The form that gives the value held, where no Schema declares the place. */
   readonly held?: Node.HeldRead
+  /**
+   * Set where what the read meets was read by its Schema when it was computed. It holds no
+   * `Option`, no key left out and none undeclared, so every form of read gives the same of it.
+   */
+  readonly readBefore?: true
   /** The kinds asked of the place, where they are not `fields`. */
   readonly over?: typeof fields
 }
@@ -315,6 +333,7 @@ const places: Readonly<Record<string, Place>> = {
         return isTrue(compare(at('result')), { result })
       },
       held: 'storage',
+      readBefore: true,
       answers: async (field, compare) => [await tag(Prove.fn(made(field, compare), options))],
     }
   })(),
@@ -330,6 +349,7 @@ const places: Readonly<Record<string, Place>> = {
         return isTrue(compare(at('result', 'v')), { result })
       },
       held: 'storage',
+      readBefore: true,
       over: inside,
       answers: async (field, compare) => [await tag(Prove.fn(made(field, compare), options))],
     }
@@ -346,39 +366,60 @@ const places: Readonly<Record<string, Place>> = {
         return isTrue(compare(at('result')), { result })
       },
       held: 'storage',
+      readBefore: true,
       answers: async (field, compare) => [await tag(Prove.fn(made(field, compare), options))],
     }
   })(),
 }
 
-/** What is asked of a pair of reads: whether they are equal, and whether each holds nothing. */
+/**
+ * What is asked of a pair of reads: whether they are equal, and whether each holds nothing.
+ * The comparison is made as a node: `Eq.is` refuses a record that may leave out a field
+ * beside a read with no Schema (row 323), and an artifact may still hold one.
+ */
 const asked = {
-  equal: (l: any, r: any): Claim => Opt.getOrElse(Eq.is(l, r), true),
+  equal: (l: any, r: any): Claim =>
+    Opt.getOrElse(
+      Expr.fromNode<any, boolean | null>(Node.Call({ op: Eq.isOp, args: [l.node, r.node] })),
+      true,
+    ),
   absent: (l: any, r: any): Claim => Eq.is(Opt.isNone(l), Opt.isNone(r)),
 }
 
 describe('a read that is replaced gives the value held, or the claim is not proved', () => {
   it.each(Object.entries(places))(
     '%s',
-    async (_, { keeps, answers, over = fields }) => {
+    async (_, { keeps, answers, readBefore, over = fields }) => {
       const wrong: Array<string> = []
+      const proved: Array<string> = []
       let contradicted = 0
       for (const [name, [field, values]] of Object.entries(over)) {
-        for (const [index, left] of forms.entries()) {
-          for (const right of forms.slice(index)) {
+        const asks = formsOf(field)
+        for (const [index, left] of asks.entries()) {
+          for (const right of asks.slice(index)) {
             for (const [question, goal] of Object.entries(asked)) {
               const compare: Compare = read => goal(read(left), read(right))
-              if (values.every(value => keeps(field, compare, value))) continue
+              if (values.every(value => keeps(field, compare, value))) {
+                if (readBefore) proved.push(...(await answers(field, compare)))
+                continue
+              }
               contradicted++
               if ((await answers(field, compare)).includes('True')) {
-                wrong.push(`${question} of ${name}: ${JSON.stringify([left, right])}`)
+                wrong.push(
+                  `${question} of ${name}: ${[left, right].map(form => `${form.position} ${form.terminal}${form.ast === undefined ? '' : ' by its Schema'}`).join(' and ')}`,
+                )
               }
             }
           }
         }
       }
       expect(wrong).toEqual([])
-      expect(contradicted).toBeGreaterThan(0)
+      if (readBefore) {
+        // Each claim holds, so a prover may prove it: some it does, and it refutes none.
+        expect(contradicted).toBe(0)
+        expect(proved).toContain('True')
+        expect(proved).not.toContain('False')
+      } else expect(contradicted).toBeGreaterThan(0)
     },
     120_000,
   )

@@ -407,13 +407,16 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
 | `canonicalDistinctKey` | const | boundary: reader |
+| `carriedRecords` | const | boundary: reader |
 | `caseProblem` | const | formation rule: the judgement |
 | `checkKindOfId` | const | derived abstraction: checks read off a Schema |
 | `checkReaderOptions` | const | boundary: the options of a reader |
 | `compareCanonical` | const | boundary: reader |
 | `coreArity` | const | formation rule: apply |
 | `coreOps` | const | formation rule: apply |
+| `dataCheckOf` | const | boundary: reader |
 | `declaresNoNul` | const | derived abstraction: facts read off a Schema |
+| `describedPath` | const | formation rule: refer |
 | `discriminantOf` | const | derived abstraction: tagged variants read off a Schema |
 | `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
 | `emitFieldsProblem` | const | formation rule: the judgement |
@@ -422,6 +425,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `foldList` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
+| `givenTo` | const | boundary: reader |
+| `heldAs` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isEffectCause` | const | boundary: reader |
@@ -432,19 +437,25 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isRowObject` | const | boundary: reader |
 | `joinedReadForms` | const | boundary: reader |
 | `judgeNode` | const | boundary: reader |
+| `keyCheckOf` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
 | `labelled` | const | formation rule: the judgement |
+| `madeOf` | const | boundary: reader |
 | `mapNodes` | const | formation rule: the judgement |
 | `matchArm` | const | boundary: reader |
 | `mayHold` | const | derived abstraction: absence read off a Schema |
+| `movesAsHeld` | const | boundary: reader |
 | `nodeOf` | const | formation rule: the judgement |
 | `normalizeRead` | const | boundary: reader |
 | `nullWriteOf` | const | derived abstraction: absence read off a Schema |
+| `openedFor` | const | boundary: reader |
 | `ownNode` | const | formation rule: the judgement |
 | `partialListAt` | const | boundary: reader |
+| `passesRefusal` | const | boundary: reader |
 | `pathReadOf` | const | boundary: reader |
 | `pinnedAt` | const | boundary: reader |
 | `readBigDecimal` | const | boundary: reader |
+| `readBy` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readForms` | const | boundary: reader |
 | `readHeld` | const | boundary: reader |
@@ -452,6 +463,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readLiteral` | const | boundary: reader |
 | `readSegment` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
+| `readWhole` | const | boundary: reader |
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |
 | `readsRows` | const | boundary: reader |
@@ -468,6 +480,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `settleNode` | const | boundary: reader |
 | `takenForms` | const | derived abstraction: absence read off a Schema |
 | `toNode` | const | formation rule: the judgement |
+| `unheld` | const | boundary: reader |
 | `valueOf` | const | function valueOf() { [native code] } |
 | `withValues` | const | boundary: reader |
 | `wrap` | const | formation rule: the judgement |
@@ -1552,6 +1565,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Origin` | type |
 | `Outcome` | type |
 | `Plan` | type |
+| `PrintedPlan` | type |
 | `Refusal` | class |
 | `Segment` | type |
 | `UnkeyedPlan` | type |
@@ -1569,6 +1583,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `blocked` | const |
 | `branch` | const |
 | `carry` | const |
+| `choosing` | const |
 | `concat` | const |
 | `contains` | const |
 | `copied` | const |
@@ -1586,6 +1601,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `guardRefused` | const |
 | `hasNul` | const |
 | `hasOwn` | const |
+| `heldAgain` | const |
 | `hold` | const |
 | `holdFieldKeyed` | const |
 | `holdKeyed` | const |
@@ -1610,6 +1626,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lt` | const |
 | `lte` | const |
 | `matches` | const |
+| `moved` | const |
+| `movedFields` | const |
+| `movedWhole` | const |
 | `mul` | const |
 | `neg` | const |
 | `not` | const |
@@ -1617,13 +1636,15 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `optionSet` | const |
 | `or` | const |
 | `patch` | const |
-| `patchList` | const |
 | `pin` | const |
 | `pinned` | const |
+| `present` | const |
 | `push` | const |
 | `put` | const |
 | `read` | const |
+| `readAgain` | const |
 | `readLogical` | const |
+| `readPlaced` | const |
 | `readTerm` | const |
 | `reads` | const |
 | `record` | const |
@@ -1868,6 +1889,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Path` | const |
 | `PathNode` | interface |
 | `PathRoot` | interface |
+| `PlainPathParts` | type |
 | `RESERVED_PREFIXES` | const |
 | `ReadPlan` | interface |
 | `Refusal` | class |
@@ -2118,15 +2140,20 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Expr` | interface |
 | `ExprTypeId` | const |
 | `Field` | interface |
+| `FieldOf` | type |
 | `Fields` | type |
+| `Held` | type |
 | `HeldList` | interface |
 | `HeldListId` | const |
 | `KEYED_ANNOTATION_KEY` | const |
 | `OfNoPath` | type |
+| `Operand` | type |
 | `OwnSegments` | interface |
+| `Passed` | interface |
 | `Path` | interface |
 | `PathAccessor` | type |
 | `PathTypeId` | const |
+| `PlaceHolds` | type |
 | `Read` | type |
 | `ReadOf` | type |
 | `SET_ANNOTATION_KEY` | const |
@@ -2135,6 +2162,14 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Selector` | type |
 | `SetListInfo` | interface |
 | `StatePath` | type |
+| `StoredArms` | type |
+| `StoredAt` | interface |
+| `StoredEither` | type |
+| `StoredElement` | type |
+| `StoredOrNone` | type |
+| `StoredPresent` | type |
+| `StoredRecord` | type |
+| `Through` | type |
 | `accessor` | const |
 | `at` | function |
 | `child` | const |
@@ -2158,7 +2193,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `meets` | const |
 | `of` | const |
 | `optionInner` | const |
-| `readAt` | const |
 | `readStored` | const |
 | `readable` | const |
 | `readerAst` | const |
@@ -2259,6 +2293,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `MakeFields` | type |
 | `Merged` | type |
 | `WithFields` | type |
+| `asOp` | const |
 | `get` | const |
 | `getOp` | const |
 | `make` | const |

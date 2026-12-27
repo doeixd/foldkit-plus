@@ -1,13 +1,23 @@
 /** The nodes a node holds, and a node made again with others in their place. */
 import { Option } from 'effect'
+import { madeBy, noteMade } from './madeBy.js'
 import { list, option, pair, text } from './nodeParts.js'
 import { $match, finished, type Node, ownNode, type Rows, RowsOver } from './nodeTree.js'
 import { freeze } from './platform.js'
 
-/** `node`, one made here, with `change` in place of what it held there; each taken, not yet `finished`. */
-const changed = <N extends Node>(node: N, change: Partial<N>): N =>
+/**
+ * `node`, one made here, made again with `change` in place of what it held there, each part taken.
+ * What is known of `node` by its identity goes with it here, so no rewrite has to remember it: the
+ * Schema a record was made by (`madeBy`) says how each field is held and nothing of the term that
+ * gives the field, so it holds whatever stands in the fields now.
+ */
+const again = <N extends Node>(node: N, change: Partial<N>): N => {
   // cast: a spread keeps every part `N` has, and types it as the union of kinds.
-  ({ ...ownNode(node), ...change }) as N
+  const next = finished({ ...ownNode(node), ...change } as N)
+  const maker = madeBy(node)
+  if (maker !== undefined) noteMade(next, maker)
+  return next
+}
 
 const nothing = (): Partial<Node> => ({})
 
@@ -40,7 +50,7 @@ export const mapNodes = (node: Node, each: (held: Node) => Node): Node => {
     }),
     Rows: rows => rowsThrough(rows, given, given),
   })
-  return moved ? finished(changed(node, change)) : node
+  return moved ? again(node, change) : node
 }
 
 /**
@@ -51,11 +61,11 @@ export const mapNodes = (node: Node, each: (held: Node) => Node): Node => {
 export const labelled = (node: Node, label: string | undefined): Node => {
   ownNode(node)
   if (label === undefined || node.label === label) return node
-  return finished(changed(node, { label: text(label, 'label') }))
+  return again(node, { label: text(label, 'label') })
 }
 
 /** A node that holds what `node` holds and is another one, for a note of its own (`notes`). */
-export const twin = (node: Node): Node => finished(changed(node, {}))
+export const twin = (node: Node): Node => again(node, {})
 
 /** The node a `Rows` node asks its question of: the list, or the row the related rows point at. */
 export const rowsSource = (over: RowsOver): Node =>
@@ -85,7 +95,7 @@ export const mapRows = (
   body: (node: Node) => Node,
 ): Rows => {
   const given = (by: (node: Node) => Node) => (held: Node) => ownNode(by(held))
-  return finished(changed(rows, rowsThrough(rows, given(source), given(body))))
+  return again(rows, rowsThrough(rows, given(source), given(body)))
 }
 
 /** The nodes of a `Rows` body: its test, its value and what `set` writes. */

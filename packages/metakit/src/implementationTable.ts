@@ -96,13 +96,15 @@ export const askTable = (
  * attester) applies it through this, so they agree on its refusals. A refused
  * argument comes back before anything is looked up, even for `nulls: 'own'`.
  * An operation or a table this copy did not make is refused by name, and an
- * operation the table does not hold is `unsupported`.
+ * operation the table does not hold is `unsupported`. The answer is a value of a term; for a caller
+ * that only passes it on, `asHeld`, it is a reading of what the implementation gave.
  */
 export const applyForeign = (
   op: ForeignOp,
   offered: ReadonlyArray<unknown>,
   table: ForeignImplementations,
   frame?: CallFrame,
+  asHeld = false,
 ): unknown => {
   if (!isAuthentic('op', op)) return unmadeOp(op)
   let args: ReadonlyArray<unknown>
@@ -115,7 +117,7 @@ export const applyForeign = (
   if (refused !== undefined) return refused
   if (!isAuthentic('table', table)) return unmadePart(foreignName(op), UNMADE_TABLE)
   const held = heldForeign(op, table)
-  return isRefusal(held) ? held : held.call(op, args, table, frame)
+  return isRefusal(held) ? held : held.call(op, args, table, frame, asHeld)
 }
 
 /** How a refusal names a table this copy did not make. */

@@ -31,16 +31,17 @@ import {
   type DistinctState,
 } from './keptDistinct.js'
 import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
-import { reading } from './copyWalk.js'
-import type { MapReceiver } from './keptReceive.js'
+import type { Store } from './keptReceive.js'
 import type { Input, RowTerm } from './keptMakeFolds.js'
 import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
+import { enteringDeltas, enteringEntries, enteringStage, unread } from './keptIngress.js'
 import type { RowOf, SourceList } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import {
   emptyAuxTable,
   entriesOfTable,
   evalRowTerm,
+  storedRowOf,
   makePositions,
   moveAuxKey,
   rankBeforeRelabel,
@@ -67,19 +68,8 @@ interface FilterState<Row> {
   readonly outerEnv?: unknown
 }
 
-const mapValue = <In, Out>(
-  term: RowTerm<In, Out>,
-  row: In,
-  outer: unknown,
-  receive: ReturnType<MapReceiver> | undefined,
-): unknown => {
-  if (receive === undefined) return evalRowTerm(term, row, outer)
-  const reads = reading()
-  return receive(evalRowTerm(term, row, outer, undefined, reads), reads)
-}
-
 interface MapState<In, Out> {
-  readonly receive: ReturnType<MapReceiver> | undefined
+  readonly receive: Store
   readonly _tag: 'Map'
   readonly spec: MapOp<In, Out>
   readonly positions: KeyedTable<undefined, string>
@@ -169,7 +159,12 @@ export const initOperator = <S extends SourceList, Out>(
   entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
   outerEnv?: unknown,
 ): OperatorState<RowOf<S>, Out> =>
-  initOperatorOver(sourceKeyOrder(source), spec, takeEntries(entries), outerEnv)
+  initOperatorOver(
+    sourceKeyOrder(source),
+    spec,
+    enteringEntries(enteringStage(spec), takeEntries(entries)),
+    outerEnv,
+  )
 
 /** Initialize an operator whose input keys are ordered by `keyOrder`. */
 export const initOperatorOver = <In, Out>(
@@ -196,11 +191,11 @@ export const initOperatorOver = <In, Out>(
       >
     },
     Map: s => {
-      const receive = into === undefined ? undefined : s.receiver(into)
+      const receive = s.receiver(into)
       let table = emptyAuxTable<unknown>()
       let refusals = emptyAuxTable<Node.Refusal>()
       for (let i = 0; i < entries.length; i++) {
-        const res = mapValue(s.transform, entries[i]![1], outerEnv, receive)
+        const res = storedRowOf(s.transform, entries[i]![1], outerEnv, receive)
         if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
         else table = setAuxAt(table, keys[i]!, i, res)
       }
@@ -215,8 +210,20 @@ export const initOperatorOver = <In, Out>(
       } as OperatorState<In, Out>
     },
     Sort: s => initSort(s, keyOrder, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
-    Group: s => initGroup(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
-    Distinct: s => initDistinct(s, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
+    Group: s =>
+      initGroup(s, keys, entries, positions, outerEnv, into && s.receiver(into)) as OperatorState<
+        In,
+        Out
+      >,
+    Distinct: s =>
+      initDistinct(
+        s,
+        keys,
+        entries,
+        positions,
+        outerEnv,
+        into && s.receiver(into),
+      ) as OperatorState<In, Out>,
     Fallback: s => {
       const source = entryTable<In, string>(
         '',
@@ -285,8 +292,10 @@ const stepFilterOne = <Row>(
       if (res === true) {
         if (curOrd !== undefined) {
           const prevRow = rowAt(table, curOrd) as Row
-          table = setAuxAt(table, k, sync.newOrd, after)
-          if (!sameStored(prevRow, after)) out.push(updatedDelta(k, prevRow, after))
+          // A row that did not change is the object the view already holds.
+          const same = sameStored(prevRow, after)
+          table = setAuxAt(table, k, sync.newOrd, same ? prevRow : after)
+          if (!same) out.push(updatedDelta(k, prevRow, after))
         } else {
           table = setAuxAt(table, k, sync.newOrd, after)
           out.push(addedDelta(k, after, rankOf(table, sync.newOrd)))
@@ -296,14 +305,15 @@ const stepFilterOne = <Row>(
         table = removeAuxKey(table, k)
       }
     },
-    Moved: ({ row }) => {
+    Moved: () => {
       if (sync.newOrd === undefined) return
       refusals = moveAuxKey(refusals, k, sync.newOrd)
       const oldRank = rankBeforeRelabel(state.table, k)
       if (oldRank !== undefined) {
         table = moveAuxKey(table, k, sync.newOrd)
         const newRank = rankOf(table, sync.newOrd)
-        if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank, row))
+        if (oldRank !== newRank)
+          out.push(movedDelta(k, oldRank, newRank, rowAt(table, sync.newOrd) as Row))
       }
     },
   })
@@ -323,7 +333,7 @@ const stepMapOne = <In, Out>(
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = mapValue(state.spec.transform, row, state.outerEnv, state.receive)
+      const res = storedRowOf(state.spec.transform, row, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) refusals = setAuxAt(refusals, k, sync.newOrd, res)
       else {
         const val = res as Out
@@ -344,7 +354,7 @@ const stepMapOne = <In, Out>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
       const curOrd = ordOf(table, k)
-      const res = mapValue(state.spec.transform, after, state.outerEnv, state.receive)
+      const res = storedRowOf(state.spec.transform, after, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) {
         if (curOrd !== undefined) {
           out.push(removedDelta(k, rowAt(table, curOrd) as Out, rankOf(table, curOrd)))
@@ -356,8 +366,9 @@ const stepMapOne = <In, Out>(
       const val = res as Out
       if (curOrd !== undefined) {
         const prevRow = rowAt(table, curOrd) as Out
-        table = setAuxAt(table, k, sync.newOrd, val)
-        if (!sameStored(prevRow, val)) out.push(updatedDelta(k, prevRow, val))
+        const same = sameStored(prevRow, val)
+        table = setAuxAt(table, k, sync.newOrd, same ? prevRow : val)
+        if (!same) out.push(updatedDelta(k, prevRow, val))
       } else {
         table = setAuxAt(table, k, sync.newOrd, val)
         out.push(addedDelta(k, val, rankOf(table, sync.newOrd)))
@@ -424,6 +435,13 @@ const stepFallback = <In, Out>(
 export const stepOperator = <In, Out>(
   state: OperatorState<In, Out>,
   deltas: ReadonlyArray<RowDelta<In, unknown>>,
+): OperatorStepResult<In, Out> =>
+  stepOperatorIn(state, enteringDeltas(enteringStage(state.spec), deltas, unread))
+
+/** A stage of a pipeline steps by rows the pipeline already copied. */
+export const stepOperatorIn = <In, Out>(
+  state: OperatorState<In, Out>,
+  deltas: ReadonlyArray<RowDelta<In, unknown>>,
 ): OperatorStepResult<In, Out> => {
   if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
   // cast: each operator variant steps its own state and emits deltas matching its `Out` type.
@@ -469,7 +487,12 @@ export const evaluateOperator = <S extends SourceList, Out>(
   entries: ReadonlyArray<readonly [unknown, RowOf<S>]>,
   outerEnv?: unknown,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> =>
-  evaluateOperatorOver(sourceKeyOrder(source), spec, takeEntries(entries), outerEnv)
+  evaluateOperatorOver(
+    sourceKeyOrder(source),
+    spec,
+    enteringEntries(enteringStage(spec), takeEntries(entries)),
+    outerEnv,
+  )
 
 /** Evaluate an operator whose input keys are ordered by `keyOrder`. */
 export const evaluateOperatorOver = <In, Out>(
@@ -491,18 +514,18 @@ export const evaluateOperatorOver = <In, Out>(
       return keptValue(out)
     },
     Map: s => {
-      const receive = into === undefined ? undefined : s.receiver(into)
+      const receive = s.receiver(into)
       const out: Array<readonly [unknown, unknown]> = []
       for (const [k, row] of entries) {
-        const res = mapValue(s.transform, row, outerEnv, receive)
+        const res = storedRowOf(s.transform, row, outerEnv, receive)
         if (Node.isRefusal(res)) return keptRefused(res)
         out.push([normalizeMapKey(k), res] as const)
       }
       return keptValue(out)
     },
     Sort: s => evaluateSort(s, keyOrder, entries, outerEnv),
-    Group: s => evaluateGroup(s, entries, outerEnv),
-    Distinct: s => evaluateDistinct(s, entries, outerEnv),
+    Group: s => evaluateGroup(s, entries, outerEnv, into && s.receiver(into)),
+    Distinct: s => evaluateDistinct(s, entries, outerEnv, into && s.receiver(into)),
     Fallback: s => {
       const computed = s.compute(entries.map(([, r]) => r))
       return keptValue(computed.map(r => [normalizeMapKey(s.keyOf(r)), r] as const))

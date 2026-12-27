@@ -96,14 +96,34 @@ it('holds elements after projection and refuses partial lists before projection'
   expect(() => Lowered.hold(partial, { _tag: 'Array' })).toThrow(Lowered.Refusal)
 })
 
+it('a patch writes a field no Schema describes, though an Option that reads as the value stood there', () => {
+  const State = Schema.Struct({ rows: Schema.Array(Schema.Struct({ tags: Schema.Unknown })) })
+  const same = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state }) => {
+      const patch = Node.Rows({
+        fold: patchFold,
+        over: Node.RowsOver.List({ list: state.rows.node }),
+        where: Option.none(),
+        value: Option.none(),
+        set: [['tags', Expr.lit(1).node]],
+        binder: Node.binder(),
+      })
+      return [Transition.set(state.rows, Expr.fromNode(patch))]
+    },
+  })
+  const start = { rows: [{ tags: Option.some(1) }] }
+  const { state } = Result.getOrThrow(Transition.step(same, start, {}))
+  expect(state.rows).toStrictEqual([{ tags: 1 }])
+  const page = Compile.transition(same)(start, {})
+  expect(page.ok && page.state.rows).toStrictEqual([{ tags: 1 }])
+})
+
 it.each([
-  { name: 'an undeclared field', row: Schema.Unknown, infer: true },
-  {
-    name: 'an explicitly open field',
-    row: Schema.Struct({ tags: Schema.Unknown }),
-    infer: false,
-  },
-])('a patch stores a list in $name', ({ row, infer }) => {
+  { name: 'an undeclared field', row: Schema.Unknown },
+  { name: 'an explicitly open field', row: Schema.Struct({ tags: Schema.Unknown }) },
+])('a patch gives the list it was given in $name, whatever stood there', ({ row }) => {
   const Env = Schema.Struct({ rows: Schema.Array(row), src: Schema.Unknown })
   const paths = Path.from(Env)
   const patch = Node.Rows({
@@ -115,26 +135,18 @@ it.each([
     binder: Node.binder(),
   })
   const run = Compile.expr(wrap<typeof Env.Type, unknown>(patch))
-  const empty = Keyed.make(Rows, [])
-  const check = (prior: unknown, src: unknown, inferred: unknown) => {
+  const check = (prior: unknown, src: unknown) => {
     const env = { rows: [{ tags: prior }], src }
-    const expected = [{ tags: infer ? inferred : src }]
+    // `src` declares nothing, so a path to it gives a list as it is held: a table stays that table.
+    const expected = [{ tags: src }]
     expect(evalNode(patch, env)).toEqual(expected)
     expect(run(env)).toEqual({ ok: true, value: expected })
   }
-  for (const src of [rows, held, entries, page]) {
-    check(new Set(), src, new Set(rows))
-    if (infer) check(Option.some(new Set()), src, Option.some(new Set(rows)))
-  }
-  check(empty, rows, held)
-  const repeated = [rows[1], rows[1]]
-  check(empty, repeated, repeated)
-  check({ _tag: 'Some', value: new Set() }, rows, rows)
-  if (infer) {
-    check(Option.some(empty), rows, Option.some(held))
-    check(Option.some(empty), repeated, Option.some(repeated))
-    check(Option.none(), rows, Option.some(rows))
-    check(Option.some(1), 2, Option.some(2))
-    check(Option.some(1), null, Option.none())
+  const empty = Keyed.make(Rows, [])
+  for (const prior of [new Set(), Option.some(new Set()), Option.none(), empty, [], 1]) {
+    for (const src of [rows, held, entries, page]) check(prior, src)
+    check(prior, [rows[1], rows[1]])
+    check(prior, 2)
+    check(prior, null)
   }
 })

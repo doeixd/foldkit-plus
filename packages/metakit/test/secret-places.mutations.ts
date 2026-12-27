@@ -27,7 +27,7 @@ export default [
   out(
     'the writes of a history are applied with what stands for a secret',
     'transitionObserve',
-    'if (holdsStandIn(writes)) {',
+    'if (holdsStandIn(own)) {',
     'if (false) {',
   ),
   out(

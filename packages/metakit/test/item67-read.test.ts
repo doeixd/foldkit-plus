@@ -27,13 +27,13 @@ import {
 } from './support/holdLaw.js'
 
 describe('W12 item 67: the read half and one equality', () => {
-  it('#788: a record holding an undeclared NaN key is not proved equal to itself', () => {
+  it('#788: a record is compared by the fields its Schema declares', () => {
     const S = Schema.Struct({ a: Schema.Struct({ x: Schema.Int }) })
     const goal = Eq.is(Path.from(S).a, Path.from(S).a)
     const env = { a: { x: 1, y: NaN } }
     expect(Schema.is(S)(env)).toBe(true)
     const want = referenceOutcome(goal, env)
-    expect(want).toEqual({ kind: 'refused', reason: 'non-finite' })
+    expect(want).toEqual(value(true))
     // No reader folds reflexivity over a record: each declines or keeps the comparison.
     expect(abstractOutcome(S, goal).kind).toBe('declined')
     expect(judgeOutcome(goal, {}).kind).toBe('declined')
@@ -131,7 +131,7 @@ describe('W12 item 67: the read half and one equality', () => {
     }
   })
 
-  it("#794: residualizing Arr.with's list keeps the element's set storage", () => {
+  it("#794: residualizing Arr.with's list keeps its element the list a set is read as", () => {
     const S = Schema.Struct({ xs: Schema.Array(Sets.of(Schema.Int)), x: Schema.Array(Schema.Int) })
     const p = Path.from(S)
     const goal = Eq.is(Arr.count(Arr.at(Arr.with(p.xs, 0, p.x), 0)), 2)
@@ -209,12 +209,13 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(compiledOutcome(first, sets)).toEqual(referenceOutcome(first, sets))
   })
 
-  it('the compiled Arr.find declines an element that is an Option or a value no Schema describes', () => {
+  it('Arr.find refuses an element that is an Option or a value no Schema describes, in both readers', () => {
     const Either = Schema.Union([Schema.Option(Schema.Int), Schema.Unknown])
     const p = Path.from(Schema.Struct({ ns: Schema.Array(Either) }))
     const found = Arr.find(p.ns, () => true)
     const env = { ns: [Option.some(3)] }
-    expect(referenceOutcome(found, env)).toEqual(value(3))
+    // No reader could say which of the two such a row holds (row 296), so neither opens it.
+    expect(referenceOutcome(found, env)).toEqual({ kind: 'refused', reason: 'unsupported' })
     expect(compiledOutcome(found, env)).toMatchObject({
       kind: 'declined',
       why: expect.stringContaining('a union mixing Option with Unknown or Any'),
@@ -234,15 +235,25 @@ describe('W12 item 67: the read half and one equality', () => {
     })
 
     it('#851: equality inside an Option and on a Map is the one kernel in both readers', () => {
-      // Options inside a value read whole, below every place whose Schema declares a form.
+      const lists = Path.from(
+        Schema.Struct({
+          l: Schema.Array(Schema.Option(Schema.String)),
+          r: Schema.Array(Schema.Option(Schema.String)),
+        }),
+      )
       const options = { l: [Option.some('\uD800')], r: [Option.some('�')] }
+      expect(referenceOutcome(Eq.is(lists.l, lists.r), options)).toEqual(value(true))
+      expect(compiledOutcome(Eq.is(lists.l, lists.r), options)).toEqual(value(true))
       const goal = Eq.is(p.l, p.r)
-      expect(referenceOutcome(goal, options)).toEqual(value(true))
-      expect(compiledOutcome(goal, options)).toEqual(value(true))
-      // An Option in either form is one value to equality.
-      const forms = { l: [Option.some(1)], r: [{ _tag: 'Some', value: 1 }] }
-      expect(referenceOutcome(goal, forms)).toEqual(value(true))
-      expect(compiledOutcome(goal, forms)).toEqual(value(true))
+      // Where no Schema declares one, no equality says what an Option means; a record of that shape is data.
+      const undeclared = { kind: 'refused', reason: 'unsupported' } as const
+      for (const held of [options, { l: [Option.some(1)], r: [{ _tag: 'Some', value: 1 }] }]) {
+        expect(referenceOutcome(goal, held)).toEqual(undeclared)
+        expect(compiledOutcome(goal, held)).toEqual(undeclared)
+      }
+      const records = { l: [{ _tag: 'Some', value: 1 }], r: [{ _tag: 'Some', value: 1 }] }
+      expect(referenceOutcome(goal, records)).toEqual(value(true))
+      expect(compiledOutcome(goal, records)).toEqual(value(true))
       // A value of no kind equality compares is refused by name in both.
       class P {
         constructor(readonly x: number) {}

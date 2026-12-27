@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: '      return reader.value(readFoldResult(rows, combined))',
-        replace: '      return reader.value(combined)',
+        find: 'isTerms ? combined : readFoldResult(rows, combined)',
+        replace: 'combined',
       },
     ],
     tests,
@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
-        replace: 'return raw ? found : Option.map(found, normalizeRead)',
+        find: 'enterRead(value, path, reads)',
+        replace: 'normalizeRead(value)',
       },
     ],
     tests,
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/ops/waits.ts',
-        find: "Node.RowsOver.$is('Related')(rows.over) || Node.rowsBody(rows)",
-        replace: 'Node.rowsBody(rows)',
+        find: "  Node.RowsOver.$is('Related')(rows.over) ||\n",
+        replace: '',
       },
     ],
     tests,
@@ -39,7 +39,7 @@ export default [
     edits: [
       {
         file: '../src/ops/waits.ts',
-        find: ' || Node.rowsBody(rows).some(containsRelated)',
+        find: "      (Node.$is('Rows')(at) && Node.RowsOver.$is('Related')(at.over)) ||\n",
         replace: '',
       },
     ],

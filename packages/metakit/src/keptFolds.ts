@@ -6,6 +6,7 @@ import { takeEntries, normalizeMapKey } from './keptMap.js'
 import { Match, Option, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
+import { enteringBefore, enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
 import {
   askReduce,
   keptRefused,
@@ -65,6 +66,19 @@ const extremeOf = <Row>(
 
 /** Evaluate a `FoldSpec` afresh through the kernel's reference fold (`ops/folds.ts`). */
 export const evaluateFold = <Row, Out>(
+  spec: FoldSpec<Row, Out>,
+  rows: ReadonlyArray<Row>,
+  outerEnv?: unknown,
+): KeptOutcome<Out> => {
+  const enter = enteringStage(spec)
+  return evaluateFoldIn(
+    spec,
+    rows.map(row => enter(row)),
+    outerEnv,
+  )
+}
+
+export const evaluateFoldIn = <Row, Out>(
   spec: FoldSpec<Row, Out>,
   rows: ReadonlyArray<Row>,
   outerEnv?: unknown,
@@ -275,7 +289,8 @@ export const initFold = <Row, Out>(
   spec: FoldSpec<Row, Out>,
   entries: ReadonlyArray<readonly [unknown, Row]>,
   outerEnv?: unknown,
-): FoldState<Row, Out> => initFoldOver(spec, takeEntries(entries), outerEnv)
+): FoldState<Row, Out> =>
+  initFoldOver(spec, enteringEntries(enteringStage(spec), takeEntries(entries)), outerEnv)
 
 /** Internal stages pass pairs produced by their preceding table. */
 export const initFoldOver = <Row, Out>(
@@ -472,6 +487,14 @@ const stepQuantifierOne = <Row, Tag extends 'Every' | 'Any'>(
 
 /** Step a persistent `FoldState` by a batch of `RowDelta`s; empty batches stop in O(1). */
 export const stepFold = <Row, Out>(
+  state: FoldState<Row, Out>,
+  deltas: ReadonlyArray<RowDelta<Row, unknown>>,
+): FoldState<Row, Out> => {
+  const enter = enteringStage(state.spec)
+  return stepFoldIn(state, enteringDeltas(enter, deltas, enteringBefore(state.spec, enter)))
+}
+
+export const stepFoldIn = <Row, Out>(
   state: FoldState<Row, Out>,
   deltas: ReadonlyArray<RowDelta<Row, unknown>>,
 ): FoldState<Row, Out> => {

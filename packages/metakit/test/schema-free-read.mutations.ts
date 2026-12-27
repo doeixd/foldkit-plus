@@ -17,26 +17,29 @@ export default [
   mutation(
     'a read with no Schema refuses a number that is not finite',
     'pathRead.ts',
-    "toLogicalValue(value, 'path', { allowNonFinite: true, shape: reads?.reads?.shape })",
-    "toLogicalValue(value, 'path', { shape: reads?.reads?.shape })",
+    "toLogicalValue(value, 'path', { allowNonFinite: true, shape })",
+    "toLogicalValue(value, 'path', { shape })",
   ),
-  mutation(
-    'a partial read with no Schema gives text as it is held',
-    'ops/partial.ts',
-    'return raw ? found : Option.map(found, value => enterRead(value, path.forms, reads))',
-    'return found',
-  ),
+  {
+    ...mutation(
+      'a partial read with no Schema gives text as it is held',
+      'ops/partial.ts',
+      'enterRead(value, path, reads)',
+      'value',
+    ),
+    tests: ['packages/metakit/test/undeclared-parts.test.ts'],
+  },
   mutation(
     'a row a fold gives is read as one of a declared list',
     'pathRead.ts',
-    "over.list.forms.terminal === 'logical'",
-    'false',
+    '{ forms: list.forms, ast: Option.none() }',
+    "{ forms: { positions: [], terminal: 'declared' }, ast: Option.none() }",
   ),
   mutation(
     'a row a fold gives of a declared list is read with no Schema',
     'pathRead.ts',
-    "over.list.forms.terminal === 'logical'",
-    'true',
+    '? elementBy(list.ast.value, held, reads.reads?.shape, position)',
+    '? enterRead(held, undefined, reads)',
   ),
   mutation(
     'an opaque term under a place reads one Option down',

@@ -9,14 +9,21 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { heldRead, isRecordWrite, replaceReads, ResultFit, resultFit } from '../abstract/readers.js'
+import {
+  declaredUnder,
+  heldRead,
+  isRecordWrite,
+  replaceReads,
+  ResultFit,
+  resultFit,
+} from '../abstract/readers.js'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
 import { run as runMigration } from '../migrationRun.js'
 import { MigrationRefused, type Migration, type ReversibleMigration } from '../migrationTypes.js'
 import * as Node from '../node.js'
-import { andOp, notOp, orOp } from '../ops/bool.js'
+import { andOp, orOp } from '../ops/bool.js'
 import { isOp } from '../ops/eq.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
@@ -29,7 +36,8 @@ import { isRedactedLeafAst } from '../redactedFlow.js'
 import { breaksClaim } from '../refusalClaims.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Verdict from '../verdict.js'
-import { classFields, mapOf, representationOf } from '../wholeCheckForms.js'
+import { mapOf, representationOf } from '../wholeCheckForms.js'
+import { classFields } from '../classFields.js'
 import { unionFits, writtenFits } from './fits.js'
 import { snapshotProofRequest } from './evidence.js'
 import { unsupported } from './lower.js'
@@ -112,11 +120,14 @@ const readOff = (
   schema: Schema.Top,
   value: Node.Node,
 ): Node.Node =>
-  replaceReads(node, root, schema.ast, refuseUnfollowable, ({ segments }) =>
-    Option.some(
-      substituteRoot(heldRead(['__root', ...segments.slice(root.length)]), '__root', value, unread),
-    ),
-  )
+  replaceReads(node, root, schema.ast, refuseUnfollowable, ({ segments }) => {
+    const rest = segments.slice(root.length)
+    const read = heldRead(
+      ['__root', ...rest],
+      Option.fromUndefinedOr(declaredUnder(schema.ast, rest)),
+    )
+    return Option.some(substituteRoot(read, '__root', value, unread))
+  })
 
 /** The proof of a claim the prover could not state, which `error` says; any other error is a fault. */
 const undecided = (error: unknown): Effect.Effect<Proof> => {
@@ -396,14 +407,26 @@ const proveOneWayRoundTrip = <From, To, S1, S2>(
 
     let goals: ReadonlyArray<Node.Node>
     try {
-      const secondWhen = substituteRoot(secondWhenRaw, 'from', firstTransform, unread)
-      const afterNode = substituteRoot(secondTransformRaw, 'from', firstTransform, unread)
+      const secondWhen = substituteRoot(
+        secondWhenRaw,
+        'from',
+        firstTransform,
+        unread,
+        first.toSchema.ast,
+      )
+      const afterNode = substituteRoot(
+        secondTransformRaw,
+        'from',
+        firstTransform,
+        unread,
+        first.toSchema.ast,
+      )
       const eqWithBefore = renameRoot(eqNode, 'before', 'from')
       goals = [
         secondWhen,
         ...wellDefinedGoals(firstTransform),
         ...wellDefinedGoals(afterNode),
-        substituteRoot(eqWithBefore, 'after', afterNode, unread),
+        substituteRoot(eqWithBefore, 'after', afterNode, unread, second.toSchema.ast),
       ]
     } catch (error) {
       return undecided(error)

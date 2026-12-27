@@ -269,7 +269,8 @@ const numericOf = ({ pick }: Random, $: Paths) => {
       () => Ord.gt(number(), pick([0, 1, 5])),
       () => Ord.lt(number(), number()),
       () => Ord.gte(number(), 0),
-      () => Eq.equals(number(), number()),
+      // As a node: `Eq.equals` refuses two sides no value makes equal, which an artifact may hold.
+      () => Expr.fromNode(Node.Call({ op: Eq.equalsOp, args: [number().node, number().node] })),
       () => Opt.isNone($.state.nn),
       () => {
         mark(shapes.controlText)

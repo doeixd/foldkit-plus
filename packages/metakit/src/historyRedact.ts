@@ -25,7 +25,9 @@ import { keyedListOf, setListOf } from './pathSchema.js'
 import { flatUnion } from './schemaUnion.js'
 import { isHeldList } from './pathStore.js'
 import { create, facts, protoOf } from './platform.js'
-import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+import { mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
+import { mayReadApart, sayingMember } from './historyMember.js'
 import { recordedInOrder } from './historyOrder.js'
 import {
   closedCodec,
@@ -500,7 +502,11 @@ const rewriteAst = (
           children,
         )
       : children
-  const made = takesAnything(ast) ? takingNoSecret(recurred) : recurred
+  const said =
+    SchemaAST.isUnion(ast) && SchemaAST.isUnion(children) && mayReadApart(ast)
+      ? sayingMember(recurred, children.types)
+      : recurred
+  const made = takesAnything(ast) ? takingNoSecret(said) : said
   memo.set(ast, made)
   return made
 }

@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: '      if (!owned && value === null) continue\n',
-        replace: '',
+        find: 'element[field] : null\n',
+        replace: 'element[field] : 0\n',
       },
     ],
     tests,

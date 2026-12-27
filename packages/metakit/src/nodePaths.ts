@@ -1,4 +1,6 @@
 /** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
+import { madeBy, noteMade } from './madeBy.js'
+import type { Join } from './pathJoin.js'
 import { sameRead, type ReadPlan } from './readPlan.js'
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
@@ -87,6 +89,9 @@ export const rewriteTerms = (
     if (note !== undefined && !notes.has(moved)) notes.set(moved, note.moved(visit))
     const scope = foldScopes.get(current)
     if (scope !== undefined && !foldScopes.has(moved)) foldScopes.set(moved, scope)
+    // `mapNodes` hands this on; `free` and `opaque` give a node of their own.
+    const maker = madeBy(current)
+    if (maker !== undefined && madeBy(moved) === undefined) noteMade(moved, maker)
     return moved
   }
   return visit
@@ -107,15 +112,10 @@ export const prefix = (
   outer: ReadonlyArray<HeldRead>,
 ): Node => rewritePrefix(node, segments, outer)
 
-/**
- * Where a term is put: the path to it, the Schema and root it is declared by, and
- * `resultOf` of `logicalSchema.ts`, handed in so this module holds no Schema walk.
- */
-interface Place {
+/** Where a term is put: the path to it, the Schema it is declared by, and their join, handed in so this module holds no Schema walk. */
+interface Place extends Join {
   readonly node: PathNode
   readonly ast: PathNode['ast']
-  readonly anchor: PathNode['root']
-  readonly resultOf: (read: ReadPlan, ast: PathNode['ast']) => PathNode['ast']
 }
 
 /** Lift free reads to the place itself, including the row that binds it. */
@@ -139,7 +139,7 @@ const rewritePrefix = (
     path => {
       const forms = placedRead(outer, path)
       if (place !== undefined && keepOuter(place, path))
-        return sameRead(place.node.forms, forms.forms)
+        return place.standsFor(path) || sameRead(place.node.forms, forms.forms)
           ? place.node
           : Path({
               ...place.node,
@@ -155,6 +155,7 @@ const rewritePrefix = (
       )
         return path
       const joined = [...segments, ...path.segments]
+      place?.within(joined)
       if (bound !== undefined) return Path({ segments: joined, ast: path.ast, bound, ...forms })
       return Path({
         segments: joined,

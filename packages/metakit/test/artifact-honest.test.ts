@@ -341,6 +341,7 @@ const asked = new Set<string>()
 /** Operators no term of a reader's makes, and what does. */
 const unasked: Readonly<Record<string, string>> = {
   'arr.move': 'a write that moves a row of a list (`Transition.move`)',
+  'value.as': 'written by a composition alone; its guide is asked in artifact-guide.test.ts',
 }
 
 describe('an honest artifact is read back, and only an honest one', () => {

@@ -5,10 +5,12 @@
  * set as a list), so a value put in place of a read is read first, by
  * evaluation's own reader, and the rest of the path is read out of it.
  */
-import { unheld } from './nodeText.js'
+import { unheld } from './unheld.js'
 import * as Node from './node.js'
+import { format } from './pathStore.js'
 import { readSegments } from './pathRead.js'
 import { reading } from './copyWalk.js'
+import { effectOption } from './loweredOption.js'
 
 /** The literal, or the refusal, `path` reads where its first `at` segments reach `value`. */
 export const readLiteral = (
@@ -20,6 +22,15 @@ export const readLiteral = (
     .slice(0, at)
     .reduceRight<unknown>((held, segment) => ({ [segment]: held }), value)
   const reads = reading(true)
-  const read = readSegments(env, path.segments, reads, path.forms)
-  return Node.isRefusal(read) ? read : Node.Lit({ value: unheld(read, reads, 'literal') })
+  const read = readSegments(env, path.segments, reads, path)
+  if (Node.isRefusal(read)) return read
+  const plain = unheld(read, reads, 'literal')
+  // A literal keeps an Option inside it, and opens one that is the whole of it: a term tells its none from a null.
+  if (effectOption(plain) !== undefined)
+    return new Node.Refusal({
+      reason: 'unsupported',
+      at: 'path',
+      detail: `the read carries no Schema and gives an Effect Option as it is held, which no literal is. Read "${format(path.segments)}" through a Schema (\`Path.from\`)`,
+    })
+  return Node.Lit({ value: plain })
 }

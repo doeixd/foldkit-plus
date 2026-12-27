@@ -36,7 +36,12 @@ const answeredAnyway: ReadonlyArray<{
   {
     family: 'extraKeys',
     state: /"a":\{"x":1,"y":/,
-    why: 'a struct holding a key its Schema does not declare: not part of the declared form, so the domain excludes it, while evaluation reads it (equality compares every key)',
+    why: 'a struct holding a key its Schema does not declare: not part of the declared form, so the domain excludes it, while evaluation reads the fields it declares',
+  },
+  {
+    family: 'extraKeys',
+    state: /"a":\{"class":"Point",/,
+    why: 'an instance of a class where a struct is declared: `Schema.is` admits it, the domain holds plain data alone, and evaluation reads the fields the struct declares',
   },
 ]
 

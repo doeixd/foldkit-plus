@@ -107,7 +107,7 @@ const elementRead = (list: Node.PathNode, index: number, path: Node.PathNode): N
   const place = heldRead(positionSegments(list.segments, index))
   return Node.Path({
     segments: [...place.segments, ...path.segments],
-    ast: Option.none(),
+    ast: path.ast,
     ...Node.placedRead(Node.formsAlong(place), path),
   })
 }

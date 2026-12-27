@@ -32,19 +32,19 @@ export default [
   ),
   edit(
     'H2a: isWhole skips Redacted values',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     '    if (isEffectRedacted(value))\n      return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
     '    if (isEffectRedacted(value)) return true',
   ),
   edit(
     'H2b: isWhole skips Schema.Class / non-plain object checks',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     'if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)',
     'if (!isPlainSafe(value)) return true',
   ),
   edit(
     'H2c: isWhole skips Map entries',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     'if (value instanceof Map) {',
     'if (value instanceof Map) return true\n  if (false) {',
   ),

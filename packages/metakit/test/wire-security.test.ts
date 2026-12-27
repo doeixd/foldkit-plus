@@ -903,7 +903,7 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
     expect(Redacted.isRedacted(Option.getOrThrow(unknownExp.parts[0]!.reads[0]!.value))).toBe(false)
     expect(JSON.stringify(unknownExp)).not.toContain('untyped_redacted_secret')
 
-    // A whole struct preserves an absent Option and scrubs a present secret.
+    // A place is explained as a term reads it: an Option is its value or null, and a secret in one is withheld.
     const VaultState = Schema.Struct({
       box: Schema.Struct({
         label: Schema.String,
@@ -928,11 +928,11 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
     const vaultReads = vaultExp.parts.flatMap(p => p.reads)
     expect(vaultReads).toContainEqual({
       place: ['state', 'box'],
-      value: Option.some({ label: 'a', optSecret: Option.none() }),
+      value: Option.some({ label: 'a', optSecret: null }),
     })
     expect(vaultReads).toContainEqual({
       place: ['input', 'box'],
-      value: Option.some({ label: 'b', optSecret: Option.some({ _tag: 'Redacted' }) }),
+      value: Option.some({ label: 'b', optSecret: { _tag: 'Redacted' } }),
     })
     expect(JSON.stringify(vaultExp)).not.toContain('raw_opt_secret_666')
   })
@@ -1085,7 +1085,7 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
         place: ['state', 'vault'],
         value: Option.some({
           map: new Map([['label', marker]]),
-          opt: Option.some(marker),
+          opt: marker,
         }),
       },
     ])
@@ -1108,23 +1108,47 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
       when: ({ state }) => Expr.opaque({ reads: [state.secrets, state.credential] }, () => false),
       apply: () => [],
     })
-    const explanation = Transition.explain(Check, {
-      state: {
-        secrets: new Map([['first', 'raw-map-member']]),
-        // @ts-expect-error the private variant's raw value must be scrubbed too
-        credential: { _tag: 'Token', kind: 'private', value: 'raw-union-member' },
-      },
-      input: {},
-    })
+    const secrets = new Map([['first', 'raw-map-member']])
     const marker = { _tag: 'Redacted' }
-    expect(explanation.parts.flatMap(part => part.reads)).toEqual([
+    const reads = <Env>(explanation: Expr.Explanation<Env>) => {
+      expect(JSON.stringify(explanation)).not.toContain('raw-')
+      return explanation.parts.flatMap(part => part.reads)
+    }
+    const hidden = Redacted.make('raw-union-member')
+    expect(
+      reads(
+        Transition.explain(Check, {
+          state: { secrets, credential: { _tag: 'Token', kind: 'private', value: hidden } },
+          input: {},
+        }),
+      ),
+    ).toEqual([
       { place: ['state', 'secrets'], value: Option.some(new Map([['first', marker]])) },
       {
         place: ['state', 'credential'],
         value: Option.some({ _tag: 'Token', kind: 'private', value: marker }),
       },
     ])
-    expect(JSON.stringify(explanation)).not.toContain('raw-union-member')
+    // A raw value there is of neither variant, so a term reads none of it: it is withheld all the same.
+    expect(
+      reads(
+        Transition.explain(Check, {
+          state: {
+            secrets,
+            credential: {
+              _tag: 'Token',
+              kind: 'private',
+              // @ts-expect-error a raw value where the private variant declares a Redacted
+              value: 'raw-union-member',
+            },
+          },
+          input: {},
+        }),
+      )[1],
+    ).toEqual({
+      place: ['state', 'credential'],
+      value: Option.some({ _tag: 'Token', kind: 'private', value: marker }),
+    })
   })
 
   it('scrubs nested values in whole opaque readings and runtime Maps', () => {

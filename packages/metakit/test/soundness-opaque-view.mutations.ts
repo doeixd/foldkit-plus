@@ -87,10 +87,10 @@ export default [
     'a step takes the answer of an Opaque as it is given',
     'ops/eval.ts',
     `    return toLogicalValue(
-      node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+      node.run(env, foreign, (body, at) => openedWhole(evalRead(body, at, foreign, reads))),
       'opaque',
     )`,
-    '    return valueOf(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)))',
+    '    return valueOf(\n      node.run(env, foreign, (body, at) => openedWhole(evalRead(body, at, foreign, reads))),\n    )',
   ),
   one(
     "rejection: the pair reader asks the caller's own policy",

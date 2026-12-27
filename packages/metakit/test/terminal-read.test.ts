@@ -1,19 +1,21 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Eq, Expr, Path, Arr } from '../src/index.js'
+import { Eq, Expr, Path, Arr, Sets } from '../src/index.js'
 import * as Node from '../src/node.js'
 import * as Artifact from '../src/artifact.js'
 import * as Interpreter from '../src/interpreter.js'
 import { startOf } from '../src/pathRoot.js'
 import { scalarPath } from '../src/passes/heldAsts.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 
 const Row = Schema.Struct({ x: Schema.Struct({ v: Schema.Option(Schema.Int) }) })
 const Env = Schema.Struct({ row: Row })
-const env = { row: { x: { v: Option.some(1) } } }
+/** A read with a Schema does not see `extra`; one with none does, so the two still answer apart. */
+const env = { row: { x: { v: Option.some(1), extra: 2 } } }
 const free = Path.of<typeof Row.Type>().x
 const typed = Path.from(Row).x
 const place = Path.from(Env).row
-const explicit = Expr.fromNode<typeof Row.Type, typeof Row.Type.x>(
+const explicit = Expr.fromNode<typeof Row.Type, Path.Read<typeof Row.Type.x>>(
   Node.Path({
     segments: ['x'],
     ast: Option.none(),
@@ -29,13 +31,27 @@ const observe = async <E>(
   expect(Expr.evaluate(Expr.residualize(term, input), input)).toBe(expected)
   expect((await Effect.runPromise(Interpreter.prepare(term))).evaluateSync(input)).toBe(expected)
 }
+/** A read that passes on what is held gives an Option no Schema declares, which no equality takes. */
+const observeRefused = async <E>(term: Expr.Expr<E, boolean>, input: E & Expr.PartialEnv<E>) => {
+  const refused = { _tag: 'Failure', failure: { detail: UNDECLARED_OPTION } }
+  expect(Expr.evalResult(term, input)).toMatchObject(refused)
+  expect(Expr.evalResult(Expr.residualize(term, input), input)).toMatchObject(refused)
+  const prepared = await Effect.runPromise(Interpreter.prepare(term))
+  expect(prepared.evaluateSync(input)).toMatchObject(refused.failure)
+}
 it('preserves terminal across prefixes', async () => {
-  for (const term of [Eq.is(typed, free), Eq.is(explicit, free)]) {
-    await observe(term, env.row, false)
-    await observe(Expr.lift(place, term), env, false)
-    await observe(Expr.lift(Path.of<typeof Env.Type>().row, term), env, false)
-    await observe(Expr.fromNode(Node.inSlice(term.node, ['row'])), env, false)
-  }
+  const everywhere = (term: Expr.Expr<typeof Row.Type, boolean>) =>
+    [
+      Expr.lift(place, term),
+      Expr.lift(Path.of<typeof Env.Type>().row, term),
+      Expr.fromNode<typeof Env.Type, boolean>(Node.inSlice(term.node, ['row'])),
+    ] as const
+  const converted = Eq.is(typed, free)
+  await observe(converted, env.row, false)
+  for (const term of everywhere(converted)) await observe(term, env, false)
+  const held = Eq.is(explicit, free)
+  await observeRefused(held, env.row)
+  for (const term of everywhere(held)) await observeRefused(term, env)
   const composed = Path.compose(place, free)
   expect(Node.sameTerm(composed.node, Expr.lift(place, explicit).node)).toBe(false)
   expect(Node.sameTerm(composed.node, Expr.lift(place, free).node)).toBe(true)
@@ -45,10 +61,11 @@ it('distinguishes root conversion and place', async () => {
   const identity = Path.root<typeof Row.Type>()
   const comparison = Eq.is(identity, Path.forSchema(Row))
   await observe(comparison, env.row, false)
-  await observe(Expr.lift(place, comparison), env, false)
+  // There the two would be one read, so the term would answer another thing than it does alone.
+  expect(() => Expr.lift(place, comparison)).toThrow('is read by its Schema')
   const composed = Path.compose(place, identity)
   expect(composed.ast).toStrictEqual(place.ast)
-  await observe(Eq.is(composed, place), env, false)
+  await observe(Eq.is(composed, place), env, true)
 })
 it('accepts declared wire and refuses swapped terminal', async () => {
   const term = Expr.lift(place, Eq.is(typed, typed))
@@ -70,20 +87,32 @@ it('accepts declared wire and refuses swapped terminal', async () => {
 
 import * as Operation from '../src/operation.js'
 import { foreignCallArgsWithin } from '../src/passes/shapeKind.js'
-it('storage proof is not a logical guarantee', () => {
-  const Checked = Schema.Struct({ n: Schema.Unknown }).check(
-    Schema.makeFilter(row => Option.isOption(row.n)),
+it('an operation is given what its place holds, whose read alone its Schema does not admit', () => {
+  const Checked = Schema.Struct({ n: Sets.of(Schema.Int) }).check(
+    Schema.makeFilter(row => row.n instanceof Set),
   )
   const Parent = Schema.Struct({ r: Checked })
-  const sample = { r: { n: Option.some(5) } }
+  const sample = { r: { n: new Set([5]) } }
   const source = Path.from(Parent).r
   const joined = Path.compose(source, Path.root<typeof Checked.Type>())
   const op = Operation.define({ id: 'read.sensitive', args: [Checked], returns: Schema.Boolean })
   expect(Schema.is(Parent)(sample)).toBe(true)
-  expect(Expr.evaluate(joined, sample)).toEqual({ n: 5 })
+  expect(Expr.evaluate(joined, sample)).toEqual({ n: [5] })
   expect(Schema.is(Checked)(Expr.evaluate(joined, sample))).toBe(false)
   expect(foreignCallArgsWithin(op.descriptor, [source.node])).toBe(true)
-  expect(foreignCallArgsWithin(op.descriptor, [joined.node])).toBe(false)
+  expect(foreignCallArgsWithin(op.descriptor, [joined.node])).toBe(true)
+  // A term shown to be within is one a call takes, though the read is not of the Schema.
+  const foreign = Operation.implementations(
+    'terminal-read',
+    Operation.implement(op, row => row.n instanceof Set),
+  )
+  expect(Expr.evaluate(op(source), sample, { foreign })).toBe(true)
+  expect(Expr.evaluate(op(joined), sample, { foreign })).toBe(true)
+})
+it('a read of a whole place gives a set no Schema describes as it is held', () => {
+  const Parent = Schema.Struct({ r: Schema.Struct({ n: Schema.Unknown }) })
+  const joined = Path.compose(Path.from(Parent).r, Path.root<{ readonly n: unknown }>())
+  expect(Expr.evaluate(joined, { r: { n: new Set([5]) } })).toStrictEqual({ n: new Set([5]) })
 })
 it('preserves a storage declaration across a logical root and subsequent typed root', () => {
   const Parent = Schema.Struct({ n: Schema.Option(Schema.Int) })
@@ -97,12 +126,16 @@ it('preserves a storage declaration across a logical root and subsequent typed r
   expect(Path.set(a, { n: Option.none() }, 7)).toStrictEqual({ n: Option.some(7) })
 })
 it('keeps a bound read attached to the correct row', async () => {
-  const items = Path.forSchema(Schema.Array(Row))
-  await observe(
-    Arr.any(items, item => Expr.lift(item, Eq.is(typed, free))),
-    [env.row],
-    false,
-  )
+  for (const items of [
+    Path.forSchema(Schema.Array(Row)),
+    Path.of<ReadonlyArray<typeof Row.Type>>(),
+  ]) {
+    await observe(
+      Arr.any(items, item => Expr.lift(item, Eq.is(typed, free))),
+      [env.row],
+      false,
+    )
+  }
 })
 
 it('pins one frozen snapshot of a plan and checks its grammar', () => {
@@ -131,7 +164,7 @@ it('pins one frozen snapshot of a plan and checks its grammar', () => {
     expect(() => Node.Path({ segments: ['x'], ast: Option.none(), forms: forged })).toThrow()
   }
 })
-it('does not accidentally bless a logical suffix as declared at decode', async () => {
+it('carries the whole of a place, composed with a root path, as the read of the place', async () => {
   const wire = JSON.parse(
     JSON.stringify(
       await Effect.runPromise(
@@ -139,9 +172,11 @@ it('does not accidentally bless a logical suffix as declared at decode', async (
       ),
     ),
   )
-  await expect(
-    Effect.runPromise(Artifact.decodeForSchema(wire, { schema: Env, result: Schema.Boolean })),
-  ).rejects.toThrow(/form exact|form "exact"|position 0|carries the form/)
+  const back = await Effect.runPromise(
+    Artifact.decodeForSchema(wire, { schema: Env, result: Schema.Boolean }),
+  )
+  expect(Node.sameTerm(back.node, Eq.is(place, place).node)).toBe(true)
+  await observe(back, env, true)
 })
 
 it('keeps two untyped terminal choices in wire order', async () => {
@@ -155,7 +190,7 @@ it('keeps two untyped terminal choices in wire order', async () => {
       allowUntypedReads: true,
     }),
   )
-  await observe(decode, env.row, false)
+  await observeRefused(decode, env.row)
 })
 
 it('never reopens the supplied Schema Option while choosing the terminal', () => {
@@ -173,7 +208,7 @@ it('retains the narrowed place across a free root and a declared root', () => {
   const selected = Path.reroot<typeof Env.Type, typeof Row.Type>(place, Option.some(Selected.ast))
   const logical = Path.compose(selected, Path.root<typeof Row.Type>())
   expect(Option.getOrThrow(startOf(logical)).ast).toBe(Selected.ast)
-  expect(Option.isNone(logical.node.ast)).toBe(true)
+  expect(Option.getOrThrow(logical.node.ast)).toBe(Selected.ast)
   const again = Expr.lift(logical, Path.forSchema(Row)).node
   if (!Node.$is('Path')(again)) throw Error('expected a path read')
   expect(Option.getOrThrow(again.ast)).toBe(Selected.ast)
@@ -213,5 +248,6 @@ it('a path made with a Schema and no read plan keeps the Schema it was given', (
   const made = Node.Path({ segments: ['x'], ast: Option.some(V.ast) })
   expect(made.ast).toEqual(Option.some(V.ast))
   expect(made.forms).toEqual({ positions: ['storage', 'storage'], terminal: 'declared' })
-  expect(Expr.evaluate(Expr.fromNode(made), { x: held })).toEqual(held)
+  // And reads by it: a term holds no Option.
+  expect(Expr.evaluate(Expr.fromNode(made), { x: held })).toEqual({ v: 1 })
 })

@@ -17,7 +17,8 @@ import { readerOf } from './loweredTable.js'
 import { sameLive } from './journalSame.js'
 import { keyedListOf } from './pathSchemaLists.js'
 import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
-import { classFields, mapOf } from './wholeCheckForms.js'
+import { mapOf } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 import { isNullOrRedacted, isRedactedAst } from './redactedFlow.js'
 
 const defineProp = Reflect.defineProperty

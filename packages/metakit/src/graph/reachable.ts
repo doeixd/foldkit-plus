@@ -90,7 +90,7 @@ export const reachable = <S, T extends Arms>(
       space = edges.value
       // The reference compares well-formed text and refuses NUL. Only prune on exact labels.
       if (refs.some(({ name }) => holdsLoneSurrogate(name) || hasNul(name))) return unknown()
-      const current = Path.readAt(path, state, false)
+      const current = Path.readStored(path, state)
       if (Option.isNone(current) || !refs.some(ref => ref.name === current.value)) return unknown()
       phases.add(String(current.value))
     } else {

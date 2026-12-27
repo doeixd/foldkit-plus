@@ -15,9 +15,7 @@ import { astWithin } from '../src/ops/lawsSchema.js'
 import { astFitsTarget } from '../src/passes/shapeKind.js'
 import { NothingStood } from '../src/placeBefore.js'
 import { sameWriteHoldsOpt } from '../src/sameDuties.js'
-import { readFieldHold } from '../src/fieldHold.js'
-import { agreedHoldPlan, attachFieldHold, HoldPlan, makeWriteHolds } from '../src/writeHolds.js'
-import { holdCompatible } from '../src/writeHoldsJoin.js'
+import { agreedHoldPlan, HoldPlan, makeWriteHolds } from '../src/writeHolds.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const tagged = (zero: number) =>
@@ -56,17 +54,9 @@ describe('union selection and descriptor identity', () => {
           tag: '_tag',
           members: [[zero, HoldPlan.Option({ inner: Option.none() })]],
         }),
+        Option.none(),
       )
     expect(sameWriteHoldsOpt(by(-0), by(0))).toBe(false)
-  })
-
-  it('keeps the tag in a record field descriptor', () => {
-    const { plan } = negative!
-    const hold = readFieldHold(attachFieldHold('u', false, false, Option.some(plan)))!
-    expect([holdCompatible(hold, tagged(-0).ast), holdCompatible(hold, tagged(0).ast)]).toEqual([
-      true,
-      false,
-    ])
   })
 
   it('so a field of two variants is stored as the one it is written in declares', () => {
@@ -76,10 +66,7 @@ describe('union selection and descriptor identity', () => {
         Schema.TaggedStruct('B', { u: tagged(0) }),
       ]),
       input: Schema.Struct({}),
-      apply: ({ state }) => [
-        // cast: a null is stored as the none it stands for; the type asks for the Option
-        Transition.set(state.u, { _tag: 0, x: null as unknown as Option.Option<number> }),
-      ],
+      apply: ({ state }) => [Transition.set(state.u, { _tag: 0, x: null })],
     })
     const answer = Transition.step(step, { _tag: 'B', u: { _tag: 1, y: 5 } }, {})
     expect(Option.map(Result.getSuccess(answer), ({ state }) => state)).toEqual(

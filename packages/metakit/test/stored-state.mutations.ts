@@ -11,7 +11,7 @@ export default [
   mutation(
     'a function that gives a term is answered a stored state',
     'ops/eval.ts',
-    '(body, at) => evalRead(body, at, foreign, reads)),',
+    '(body, at) => openedWhole(evalRead(body, at, foreign, reads))),',
     "(body, at) => evalAs('state', body, at, foreign, reads)),",
   ),
   mutation(

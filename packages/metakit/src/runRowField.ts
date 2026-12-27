@@ -2,6 +2,7 @@ import { Option } from 'effect'
 import { readRowField } from './readRowField.js'
 import * as Node from './node.js'
 import { isRecord, readAt } from './pathStore.js'
+import { madeOf } from './termValue.js'
 import { hasOwn, put } from './platform.js'
 import { ifArm } from './ifArm.js'
 
@@ -28,14 +29,17 @@ export const runRowField = (
     build: (_, fields, path) => {
       // The synthesized record names only explicit properties. Its write plan decides which other keys the Schema declares.
       const held = Option.getOrNull(readAt(path, element))
-      const record = isRecord(held) ? { ...held } : {}
-      for (let i = 0; i < fields.length; i++) {
-        const entry = fields[i]!
-        const given = entry[2]
-        if (Node.isRefusal(given)) return given
-        put(record, entry[0], entry[1] ? Option.fromNullOr(given) : given)
-      }
-      return record
+      const refused = fields.find(([, given]) => Node.isRefusal(given))
+      if (refused !== undefined) return refused[1]
+      return madeOf(
+        fields.map(([name]) => name),
+        fields.map(([, given]) => given),
+        parts => {
+          const record = isRecord(held) ? { ...held } : {}
+          parts.forEach((part, at) => put(record, fields[at]![0], part))
+          return record
+        },
+      )
     },
     branch: (node, arm) => {
       const selected = ifArm(node, run(node.cond, env))

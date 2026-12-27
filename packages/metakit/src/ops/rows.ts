@@ -11,8 +11,7 @@ import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
-import { readable } from '../path.js'
-import { isRecord, rowsOf } from '../pathStore.js'
+import { isRecord, openedInTerm, rowsOf } from '../pathStore.js'
 import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
 
@@ -47,7 +46,7 @@ export const ambiguous = (rows: Node.Rows): Node.Refusal =>
  */
 export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): Elements => {
   if (Node.isRefusal(source)) return Elements.Value({ value: source })
-  const unwrapped = readable(source)
+  const unwrapped = openedInTerm(source)
   if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: null })
   return Node.RowsOver.$match(rows.over, {
     List: () =>

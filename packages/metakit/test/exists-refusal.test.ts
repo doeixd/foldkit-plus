@@ -7,6 +7,7 @@
  * `whole: false`), and a test that may be refused keep it. The seeded check
  * runs every exists said not to refuse over environments its Schemas admit.
  */
+import { describedPath } from '../src/build.js'
 import { Option, Schema } from 'effect'
 import { Arr, Bool, Eq, Expr, Node, Ord, Path, Str, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
@@ -29,11 +30,11 @@ const $ = Path.from(State)
 
 const element = Node.binder()
 const each = (key: keyof typeof Item.fields): Node.Node =>
-  Node.Path({ segments: [key], ast: Option.some(Item.fields[key].ast), bound: element })
+  describedPath({ segments: [key], ast: Option.some(Item.fields[key].ast), bound: element })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>): Node.Node =>
   Node.Call({ op, args })
-const list = Node.Path({ segments: ['row', 'list'], ast: Option.some(Row.fields.list.ast) })
+const list = describedPath({ segments: ['row', 'list'], ast: Option.some(Row.fields.list.ast) })
 const overList = Node.RowsOver.List({ list })
 const rel = Node.relationRef('rel')
 const related = Node.RowsOver.Related({
@@ -146,7 +147,7 @@ const random = (seed: number) => {
 type Random = ReturnType<typeof random>
 
 const input = (key: 'v' | 'w'): Node.Node =>
-  Node.Path({
+  describedPath({
     segments: ['input', key],
     ast: Option.some(key === 'v' ? Schema.String.ast : Text.schema.ast),
   })

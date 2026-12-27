@@ -1,6 +1,7 @@
 /** Effect's numeric check metadata. Readers use it to build terms or describe a Schema. */
 import { Data, Option, Predicate, type SchemaAST } from 'effect'
 import { FINITE_CHECK_ID, INTEGER_CHECK_ID } from './intCheck.js'
+import { append, hasOwn, isFiniteNumber } from './platform.js'
 
 /** The check that admits text with no lone surrogate. */
 export const WELL_FORMED_ID = 'metakit/text/wellFormed'
@@ -26,7 +27,7 @@ export const finiteNum = (
   key: string,
 ): number | undefined => {
   const value = payload[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && isFiniteNumber(value) ? value : undefined
 }
 
 const numericBound =
@@ -68,7 +69,7 @@ export const checkFields = (payload: unknown): Readonly<Record<string, unknown>>
 
 /** The sort the check with representation identity `id` refines a number to (`int`, `finite`); none for any other identity. */
 export const numericKindOfId = (id: string): Option.Option<'int' | 'finite'> =>
-  Object.hasOwn(NUMERIC_CHECKS, id)
+  hasOwn(NUMERIC_CHECKS, id)
     ? NumericCheck.$match(NUMERIC_CHECKS[id]!({}), {
         Kind: ({ kind }) => Option.some(kind),
         Bound: () => Option.none(),
@@ -106,8 +107,10 @@ export const readTextCheck = (check: SchemaAST.Check<unknown>): Option.Option<Te
         TextCheck.Length({ min: Option.none(), max: Option.some(max) }),
       )
     case 'effect/schema/isBetweenLength':
-      return Option.map(Option.all([bound('minimum'), bound('maximum')]), ([min, max]) =>
-        TextCheck.Length({ min: Option.some(min), max: Option.some(max) }),
+      return Option.flatMap(bound('minimum'), min =>
+        Option.map(bound('maximum'), max =>
+          TextCheck.Length({ min: Option.some(min), max: Option.some(max) }),
+        ),
       )
     case 'effect/schema/isPattern': {
       const { source, flags } = payload
@@ -125,7 +128,7 @@ export const readTextCheck = (check: SchemaAST.Check<unknown>): Option.Option<Te
 /** Read only the numeric sorts and bounds needed to describe an operation's Schema. */
 export const readNumericCheck = (check: SchemaAST.Check<unknown>): Option.Option<NumericCheck> => {
   const rep = check.annotations?.representation
-  if (rep === undefined || !Object.hasOwn(NUMERIC_CHECKS, rep.id)) return Option.none()
+  if (rep === undefined || !hasOwn(NUMERIC_CHECKS, rep.id)) return Option.none()
   return Option.some(NUMERIC_CHECKS[rep.id]!(checkFields(rep.payload)))
 }
 
@@ -190,7 +193,9 @@ export const upperBoundsOf = (
 ): ReadonlyArray<{ readonly comparison: '<' | '<='; readonly value: number }> => {
   const out: Array<{ readonly comparison: '<' | '<='; readonly value: number }> = []
   const visit = (list: ReadonlyArray<SchemaAST.Check<unknown>> | undefined): void => {
-    for (const check of list ?? []) {
+    if (list === undefined) return
+    for (let at = 0; at < list.length; at++) {
+      const check = list[at]!
       if (check._tag === 'FilterGroup') {
         visit(check.checks)
         continue
@@ -198,7 +203,7 @@ export const upperBoundsOf = (
       const numeric = readNumericCheck(check)
       if (Option.isNone(numeric) || !NumericCheck.$is('Bound')(numeric.value)) continue
       const { comparison, value } = numeric.value
-      if (comparison === '<' || comparison === '<=') out.push({ comparison, value })
+      if (comparison === '<' || comparison === '<=') append(out, { comparison, value })
     }
   }
   visit(checks)

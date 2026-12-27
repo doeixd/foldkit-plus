@@ -109,6 +109,7 @@ export const divOp: Node.Op<'num.div'> = /* @__PURE__ */ coreOp({
   id: 'num.div',
   returns: 'number',
   nulls: 'strict',
+  givesNull: { orZeroUnlessRefused: 3 },
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.div'),
   evaluate: args => {
@@ -128,6 +129,7 @@ export const remOp: Node.Op<'num.rem'> = /* @__PURE__ */ coreOp({
   id: 'num.rem',
   returns: 'number',
   nulls: 'strict',
+  givesNull: { orZeroUnlessRefused: 2 },
   screens: screensNaN,
   refuses: /* @__PURE__ */ notFinite('num.rem'),
   evaluate: args => {

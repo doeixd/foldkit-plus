@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Opt, Path, Transition } from '@doeixd/metakit'
+import { Expr, Opt, Path, Rec, Transition } from '@doeixd/metakit'
 import { mayHold, nullWriteOf, type NullWritePolicy } from '../src/mayHold.js'
 
 const Value = Schema.Int
@@ -30,6 +30,27 @@ interface Case {
 }
 
 type Holding = 'none' | 'null' | 'key left out' | 'held undefined'
+
+/** An `Option` of a value that may be absent: it has no path, and is met inside the record that holds it. */
+const insideOption = (schema: Schema.Codec<Option.Option<unknown>>, there: unknown): Case => {
+  const Row = Schema.Struct({ k: schema })
+  const St = Schema.Struct({ row: Row })
+  const Write = Transition.make({
+    state: St,
+    input: Input,
+    apply: ({ state, input }) => [Transition.set(state.row, Rec.make(Row, { k: input.x }))],
+  })
+  const read = (k: Option.Option<unknown>) => Expr.eval(Path.from(St).row, { row: { k } }).k
+  return {
+    ast: fieldAst(Row),
+    reads: () => [['none', read(Option.none()) === null, read(Option.some(there)) !== null]],
+    writes: () => {
+      const wrote = Transition.run(Write, { row: { k: Option.none() } }, { x: null })
+      const said = Result.isFailure(wrote) ? wrote.failure.reason : ''
+      return [['said', /"row".*a null does not say which of the two is meant/.test(said), true]]
+    },
+  }
+}
 
 /** An `Option` beside one other form of absence, held as `held`. */
 const besideOption = (
@@ -251,6 +272,11 @@ const cases: Readonly<Record<string, Case>> = {
       ],
     }
   })(),
+  '`Schema.Option(Schema.NullOr(S))`': insideOption(Schema.Option(Schema.NullOr(Value)), 3),
+  '`Schema.Option(Schema.Option(S))`': insideOption(
+    Schema.Option(Schema.Option(Value)),
+    Option.some(3),
+  ),
   '`Schema.NullOr(Schema.Option(S))`': besideOption(
     Schema.NullOr(Schema.Option(Value)),
     'null',
@@ -414,6 +440,7 @@ const tableRows = (): ReadonlyArray<Row> => {
 
 const policyOf: Readonly<Record<string, NullWritePolicy>> = {
   refused: 'refused',
+  'refused, by name': 'refused',
   '`null`': 'fits',
   'a none': 'fits',
   'the key left out': 'fits',

@@ -5,6 +5,7 @@
  * came from: the changed term is also evaluated, and wherever it answers
  * otherwise the decoder must refuse it.
  */
+import { describedPath } from '../src/build.js'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
@@ -74,7 +75,7 @@ const everyForm = async <Env>(
       const decoded = await Effect.runPromise(Effect.result(decode({ ...wire, nodes })))
       const changed = wrap<Env, unknown>(
         Node.mapPaths(term.node, path =>
-          Node.Path({ segments, ast: path.ast, forms: { positions: forms, terminal } }),
+          describedPath({ segments, ast: path.ast, forms: { positions: forms, terminal } }),
         ),
       )
       const alike = show(outcomes(changed)) === show(outcomes(term))

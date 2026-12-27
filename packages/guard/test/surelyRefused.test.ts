@@ -16,9 +16,24 @@ import { surelyRefused } from '../src/surelyRefused.js'
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 const refusal = new Node.Refusal({ reason: 'unsafe-integer', at: 'num.add', detail: 'too large' })
 const refused = lit(refusal)
-const values = [null, 0, 1, 3, 'a', true, false, [], [1], ['a'], [null], {}, 'floor', 'null'].map(
-  lit,
-)
+const values = [
+  null,
+  0,
+  1,
+  3,
+  'a',
+  true,
+  false,
+  [],
+  [1],
+  ['a'],
+  [null],
+  {},
+  'floor',
+  'null',
+  // The place a `value.as` reads by.
+  { guide: [{ _tag: 'Scalar' }], at: 0 },
+].map(lit)
 
 /** Every list of `count` operands, `refused` in the place `at` where one is given. */
 const lists = (count: number, at?: number): ReadonlyArray<ReadonlyArray<Node.Node>> =>

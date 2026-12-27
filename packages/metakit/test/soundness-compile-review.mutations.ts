@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: "import { patchPlanAt, printableHoldPlan } from './passes/held.js'",
-        replace: "import { printableHoldPlan, writtenPlanAt } from './passes/held.js'",
+        find: "import { patchPlanAt } from './passes/held.js'",
+        replace: "import { writtenPlanAt } from './passes/held.js'",
       },
       {
         file: compileRows,
@@ -105,18 +105,6 @@ export default [
     tests,
   },
   {
-    name: 'H6: compileNode arr.with uses planAt instead of writtenPlanAt',
-    edits: [
-      {
-        file: compileNode,
-        find: 'const writtenRowHoldPlanOf = (\n  scope: Scope,\n  listAsts: Places,\n  call: Node.Call,\n): Lowered.Plan | undefined => {\n  const rowAsts = listElementAsts(listAsts)\n  const compiled = writtenPlanAt(rowAsts, [])',
-        replace:
-          'const writtenRowHoldPlanOf = (\n  scope: Scope,\n  listAsts: Places,\n  call: Node.Call,\n): Lowered.Plan | undefined => {\n  const rowAsts = listElementAsts(listAsts)\n  const compiled = planAt(rowAsts, [])',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'H7: loweredStructured move returns null before validating non-number index',
     edits: [
       {
@@ -135,17 +123,6 @@ export default [
         file: loweredStructured,
         find: "  if (raw !== null) {\n    const badKey = setRefusal('arr.move', raw)\n    if (badKey !== undefined) throw badKey\n  }",
         replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H8: compileNode arr.append skips list guard before row/field hold',
-    edits: [
-      {
-        file: compileNode,
-        find: 'J.choose(isList(J.name(listVar)), termHold(unit, rowHold,',
-        replace: 'J.choose(J.value(true), termHold(unit, rowHold,',
       },
     ],
     tests,
@@ -264,17 +241,6 @@ export default [
     tests,
   },
   {
-    name: 'M4: compileNode fieldSpec rejects omitNull: true',
-    edits: [
-      {
-        file: '../src/loweredTable.ts',
-        find: "        if (typeof omit !== 'boolean') return invalid(op)",
-        replace: '        if (omit !== false) return invalid(op)',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'M5: loweredPlaces putOwned does not unwrap Option ancestors',
     edits: [
       {
@@ -301,8 +267,8 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '              const evals = specs.map((spec, index) =>\n                J.assign(\n                  rawVars[index]!,\n                  lowerRowField(inner, rows, spec.field, spec.value, elem, lower),\n                ),\n              )',
-        replace: '              const evals: Array<J.Js> = []',
+        find: 'const evals = specs.map((spec, index) =>',
+        replace: 'const evals = specs.slice(0, 0).map((spec, index) =>',
       },
       {
         file: compileRows,
@@ -312,20 +278,11 @@ export default [
       },
     ],
     tests,
+    survives:
+      'the hold of a field inside a patched row gives its refusal as a value, looked at once the row is made, so an expression refused after it is still the one reported: probed with a number, a record, an Option, an optional field and a keyed list, each given null and a value it does not take, against the step',
   },
   {
-    name: 'F1: compileNode lowerRecordCall interleaves rec.make evaluation and holding',
-    edits: [
-      {
-        file: compileNode,
-        find: '  const anyHold = spec.some(entry => entry.hold !== undefined)',
-        replace: '  const anyHold = false',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'F2: loweredHold makeSome builds a plain Some for a host that holds Effect Options',
+    name: 'F2: loweredHold makeSome infers Effect Option from previous instead of explicit host boundary',
     edits: [
       {
         file: loweredHold,
@@ -419,7 +376,7 @@ export default [
     edits: [
       {
         file: compileJsPipeline,
-        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@4' },",
+        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@5' },",
         replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@3' },",
       },
     ],
@@ -535,6 +492,28 @@ export default [
         file: '../src/keyedTable.ts',
         find: "const key = reader?.kind === 'selector' || reader?.kind === 'entries' ? reader : table.structured",
         replace: 'const key = table.structured',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a page moves an undefined value as it is held',
+    edits: [
+      {
+        file: '../src/loweredPlaced.ts',
+        find: '(value !== undefined && asHeld(value, sets) ? value : readBy(',
+        replace: '(asHeld(value, sets) ? value : readBy(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a page moves an undefined value of one of several members as it is held',
+    edits: [
+      {
+        file: '../src/loweredPlaced.ts',
+        find: 'return all && value !== undefined && asHeld(value, sets) ? value : read',
+        replace: 'return all && asHeld(value, sets) ? value : read',
       },
     ],
     tests,

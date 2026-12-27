@@ -8,7 +8,8 @@ import { optionInner } from './absenceShape.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { concat, map, marks } from './platform.js'
 import { priorAt } from './stateCopy.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 
 /**
  * Why the whole check cannot walk `ast`, where it cannot: a declaration with

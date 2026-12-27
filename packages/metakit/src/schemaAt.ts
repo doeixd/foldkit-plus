@@ -4,7 +4,7 @@
  * resolve a place by.
  */
 import { Option, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
+import { membersDroppingChecks, optionInner } from './absenceShape.js'
 import type { HeldRead, PathNode } from './nodeTree.js'
 import { isPrefix } from './pathSegments.js'
 import { opensOnce } from './logicalSchema.js'
@@ -87,4 +87,12 @@ export const arrayElementAst = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST
   )
     return Option.none()
   return Option.some(unwrapped.rest[0]!)
+}
+
+/** The record `ast` holds, beside whatever absence; none where it holds any other value, or one of several records. */
+export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
+  const members = membersDroppingChecks(ast)
+  return members.length === 1 && SchemaAST.isObjects(members[0]!)
+    ? Option.some(members[0]!)
+    : Option.none()
 }

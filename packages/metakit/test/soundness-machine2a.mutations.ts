@@ -110,19 +110,14 @@ export default [
   mutation(
     'H11(1): isAuthorizedChildWrite accepts arbitrary Lit values at place.at',
     'machineMake.ts',
-    `      (value === null && admitsAbsence(stateAst, place.at, place.state)) ||
-      Option.exists(place.machine.start, start => isStart(value, start)),`,
+    '      (value === null && admitsAbsence(stateAst, place.at, place.state)) ||\n      isStart(value, place.machine),',
     '      true,',
   ),
   mutation(
     'H11(1): isAuthorizedChildWrite accepts Opaque writes at place.at',
     'machineMake.ts',
-    `        Option.exists(place.machine.start, start => isStart(value, start)),
-      ),
-    Opaque: () => false,`,
-    `        Option.exists(place.machine.start, start => isStart(value, start)),
-      ),
-    Opaque: () => true,`,
+    '    Call: () => Option.exists(literalValue(node), value => isStart(value, place.machine)),\n    Opaque: () => false,',
+    '    Call: () => Option.exists(literalValue(node), value => isStart(value, place.machine)),\n    Opaque: () => true,',
   ),
   mutation(
     'H11(1): oneWriter skips non-opaque ancestor overwrite check',

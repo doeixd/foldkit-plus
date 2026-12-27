@@ -565,6 +565,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   'rec.make': { _tag: 'Value' },
   // Null when the field is absent or Option.none(), so its operands' values do not guarantee non-null.
   'rec.get': { _tag: 'Value', valued: () => false },
+  // Null where its value is, and refused where that is of another kind than the place.
+  'value.as': { _tag: 'Value', valued: () => false },
   'set.union': setBinary,
   'set.intersect': setBinary,
   'set.difference': setBinary,

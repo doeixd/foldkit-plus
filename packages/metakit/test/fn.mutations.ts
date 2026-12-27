@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: '../src/fnRun.ts',
-        find: '    if (Option.isSome(checkReturn) && !checkReturn.value(result)) {',
-        replace: '    if (false && Option.isSome(checkReturn) && !checkReturn.value(result)) {',
+        find: 'return !isRefusal(held) && takes(held) ? Result.succeed(held) : Result.fail(held)',
+        replace: 'return Result.succeed(held)',
       },
     ],
     tests: ['packages/metakit/test/fn.test.ts'],
@@ -242,9 +242,9 @@ export default [
     edits: [
       {
         file: '../src/fnSubstitute.ts',
-        find: 'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {\n  assertNoOpaque(node)',
+        find: 'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Argument>,\n): Node.Node => {\n  assertNoOpaque(node)',
         replace:
-          'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Node.Node>,\n): Node.Node => {',
+          'const substituteArgNodes = (\n  node: Node.Node,\n  argNodes: ReadonlyMap<string, Argument>,\n): Node.Node => {',
       },
     ],
     tests: ['packages/metakit/test/fn.test.ts'],

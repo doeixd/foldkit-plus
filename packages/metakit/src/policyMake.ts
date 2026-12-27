@@ -301,7 +301,7 @@ export const substituteNext = <Row, Rest, A>(
             held: node,
             at: 2,
             computed,
-            written: true,
+            written: Option.none(),
           }))
     }),
   )

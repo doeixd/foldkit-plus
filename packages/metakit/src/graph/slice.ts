@@ -1,5 +1,5 @@
 /** Copy only selected record fields. Preserve each held value as one unit of permission and replay. */
-import { Option, type Schema } from 'effect'
+import { type Schema } from 'effect'
 import * as Path from '../path.js'
 import { bySignature, livePlanOf, stepPlan } from '../transitionObservePlan.js'
 import { isPlainRecord } from '../transitionObserveSchema.js'

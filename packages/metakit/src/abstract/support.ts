@@ -143,12 +143,17 @@ export const noCandidate = (candidates: Node.Node | undefined): boolean =>
 /**
  * A read of the value held at `segments`, as a checker's or a prover's own goal
  * asks of it. Its forms are what evaluation reads by: no path is taken for one
- * by who made it, only by the value it gives (`formsAsDeclared`).
+ * by who made it, only by the value it gives (`formsAsDeclared`). `declared` is
+ * the Schema of the place, needed wherever it may hold a record, a set or a list
+ * of them: with none, a read gives those as they are stored.
  */
-export const heldRead = (segments: ReadonlyArray<string>): Node.PathNode =>
+export const heldRead = (
+  segments: ReadonlyArray<string>,
+  declared: Option.Option<SchemaAST.AST> = Option.none(),
+): Node.PathNode =>
   Node.Path({
     segments,
-    ast: Option.none(),
+    ast: declared,
     forms: {
       positions: Array.from({ length: segments.length + 1 }, () => 'storage' as const),
       terminal: 'declared',
@@ -157,14 +162,15 @@ export const heldRead = (segments: ReadonlyArray<string>): Node.PathNode =>
 
 /**
  * `path` read from `root` in place of its first segment (a goal's `next`
- * read as the state's), each position read as `path` reads it, as a
- * prefixed or lifted read keeps its own: a reroot that dropped `forms` would
- * read every position as storage.
+ * read as the state's), a value of the same Schema, each position read as
+ * `path` reads it, as a prefixed or lifted read keeps its own: a reroot that
+ * dropped `forms` would read every position as storage, and one that dropped
+ * `ast` would read what a Schema leaves out or does not declare.
  */
 export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
   Node.Path({
     segments: [root, ...path.segments.slice(1)],
-    ast: Option.none(),
+    ast: path.ast,
     forms: path.forms,
   })
 

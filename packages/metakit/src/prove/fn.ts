@@ -4,15 +4,16 @@
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
 import { Effect, identity, Option, Result, Schema } from 'effect'
-import { isEffectOption } from '../effectValue.js'
+import { holdsAnOption } from '../loweredOption.js'
 import type { Slice } from '../abstract/check.js'
 import { fnHashes } from '../definitionHash.js'
 import { project, replaceReads, ResultFit, resultFit, type Declared } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import type { Fn, ParamSchemas } from '../fn.js'
 import { runChecked } from '../fnRun.js'
-import { keptLogically } from '../logicalSchema.js'
+import { readsLogically } from '../logicalSchema.js'
 import { givesLogical } from '../logicalTerm.js'
+import { readsBySchema } from '../readsPlace.js'
 import * as Node from '../node.js'
 import { notOp, orOp } from '../ops/bool.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
@@ -22,7 +23,7 @@ import * as Verdict from '../verdict.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import { unionFits } from './fits.js'
 import { unsupported } from './lower.js'
-import { heldAt } from './placeRead.js'
+import { heldAt, storedAt } from './placeRead.js'
 import { shapeOf, type Shape } from './shape.js'
 import { snapshotProofRequest, throughStore, type ProofRequest } from './evidence.js'
 import { factAssumptionsKey, prefixFact } from './facts.js'
@@ -31,7 +32,7 @@ import { timeoutKeyOf, type Proof, type SolverUnavailableError } from './solve.j
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
-/** What is known of `value`: what `schema` declares where there is one, else the place it reads, else what its own parts give. */
+/** What is known of `value`: what `schema` declares where there is one, else what it is held as where a read gives that, else what its own parts give. */
 const declaredOf = (
   schema: Option.Option<Schema.Top>,
   value: Node.Node,
@@ -39,11 +40,11 @@ const declaredOf = (
 ): Declared => {
   return (
     Option.getOrUndefined(schema)?.ast ??
-    (Node.$is('Path')(value) ? heldAt(shape, value)?.ast : undefined) ??
+    (Node.$is('Path')(value) && !readsBySchema(value) ? storedAt(shape, value)?.ast : undefined) ??
     (node =>
       givesLogical(node, path => {
         const place = heldAt(shape, path)
-        return place !== undefined && keptLogically(place.declared)
+        return place !== undefined && readsLogically(place.declared)
       }))
   )
 }
@@ -242,14 +243,6 @@ const proveFnNow = <P extends ParamSchemas, R>(
     options?.facts === undefined || options.facts.length === 0
       ? options
       : { ...options, facts: options.facts.map(fact => prefixFact(fact, ['params'])) }
-  const hasOptionValue = (value: unknown): boolean => {
-    if (isEffectOption(value)) return true
-    if (Array.isArray(value)) return value.some(hasOptionValue)
-    if (value !== null && typeof value === 'object') {
-      return Object.values(value).some(hasOptionValue)
-    }
-    return false
-  }
   const decodeParams = Schema.decodeUnknownResult(
     fn.paramsSchema as unknown as Schema.Codec<unknown>,
   )
@@ -263,7 +256,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
       let inputForRun: unknown
       if (Result.isSuccess(decodeParams(paramsVal))) {
         inputForRun = paramsVal
-      } else if (hasOptionValue(paramsVal)) {
+      } else if (holdsAnOption(paramsVal)) {
         // `refute` replays only a witness whose params are in their domain (`valid`): its Type form, encoded.
         const encoded = encodeParams(paramsVal)
         if (Result.isFailure(encoded)) return false

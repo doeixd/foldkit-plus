@@ -35,7 +35,7 @@ export const Account = Schema.Struct({
 )
 ```
 
-Decoding with `Schema.decodeUnknownSync(Account)` now enforces `balance >= 0`, `reserved >= 0`, and `reserved <= balance` at runtime, as a `Schema.makeFilter` rule would. A value that breaks one fails to decode.
+Decoding with `Schema.decodeUnknownSync(Account)` now enforces `balance >= 0`, `reserved >= 0`, and `reserved <= balance` at runtime, as a `Schema.makeFilter` rule would. A value that breaks one fails to decode. Write a check of your own as a function of the value alone: MetaKit may ask it once and keep the answer, so a check that reads a clock or a counter gives wrong results.
 
 ## 2. Generate SQL `CHECK` and `WHERE` from the same rule
 

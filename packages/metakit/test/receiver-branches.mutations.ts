@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: "else if (typeof context !== 'string' && arrayMemberCount > 1)",
+        find: "else if (typeof context !== 'string' && listsApart)",
         replace: 'else if (false)',
       },
     ],

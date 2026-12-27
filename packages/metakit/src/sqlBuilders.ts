@@ -5,7 +5,7 @@ import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerT
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
-import { readForms } from './pathSchema.js'
+import { readForms } from './pathReadOf.js'
 import {
   type SqlDialect,
   Sql,

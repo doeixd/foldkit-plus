@@ -10,6 +10,7 @@ import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { projectedRead } from './parsedReads.js'
+import { readForms } from './pathReadOf.js'
 import { formOf, readerAst } from './pathSchema.js'
 import { REFINEMENT_ANNOTATION_KEY } from './pathSchemaLists.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
@@ -221,7 +222,7 @@ const collectChecks = (
   const self = Node.Path({
     segments: at,
     ast: Option.some(ast),
-    ...Node.placedForms(place, { positions: [formOf(ast)], terminal: 'declared' }),
+    ...Node.placedForms(place, readForms([], Option.some(ast)).forms),
   })
   // A rule holds of the parsed value; one that reads where storage may differ is unread.
   const keep = (node: Node.Node, message: Option.Option<string>): void =>

@@ -222,9 +222,7 @@ describe('W11 Cold Build 7 — Derived Totals Dashboard', () => {
       expect(Option.getOrThrow(Path.readStored(['budgetCents'], sampleDepartments[0]!))).toBe(
         100_000,
       )
-      expect(Option.getOrThrow(Path.readAt(['budgetCents'], sampleDepartments[0]!, true))).toBe(
-        100_000,
-      )
+      expect(Option.getOrThrow(Path.get($d.budgetCents, sampleDepartments[0]!))).toBe(100_000)
 
       // Multi-table Relation folds via Relation.withRows
       const salesDept = Relation.withRows(

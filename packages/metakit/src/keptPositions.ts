@@ -23,9 +23,10 @@ import { entryTable } from './keptTable.js'
 import { normalizeMapKey } from './keptMap.js'
 import type { RowTerm } from './keptMakeFolds.js'
 import type { Authentic } from './made.js'
-import type * as Node from './node.js'
-import type { Copying } from './copyWalk.js'
-import { evalNode } from './ops/eval.js'
+import * as Node from './node.js'
+import { type Copying, reading } from './copyWalk.js'
+import type { Store } from './keptReceive.js'
+import { evalNode, evaluateWith } from './ops/eval.js'
 
 /** Relabelled order-key entry produced when a `KeyedTable` window renumbers. */
 export type RelabelEntry = readonly [key: unknown, oldOrd: number, newOrd: number]
@@ -190,6 +191,21 @@ export const entriesOfTable = <Row>(
   return out
 }
 
+/** What a `RowTerm` reads over one `row`: the row itself, or the row under the term's binder. */
+export const rowEnv = <Row, Out>(
+  term: RowTerm<Row, Out>,
+  row: Row,
+  outerEnv?: unknown,
+): unknown => {
+  if (term.binder === undefined) return row
+  return outerEnv !== undefined &&
+    typeof outerEnv === 'object' &&
+    outerEnv !== null &&
+    !Array.isArray(outerEnv)
+    ? { ...(outerEnv as Record<PropertyKey, unknown>), [term.binder.slot]: row }
+    : { [term.binder.slot]: row }
+}
+
 /** Evaluate a `RowTerm` over one `row` (supporting both root-path and bound `Rows` terms). */
 export const evalRowTerm = <Row, Out>(
   term: RowTerm<Row, Out>,
@@ -197,14 +213,17 @@ export const evalRowTerm = <Row, Out>(
   outerEnv?: unknown,
   foreign?: Authentic<Node.ForeignImplementations>,
   reads?: Copying,
-): unknown => {
-  if (term.binder === undefined) return evalNode(term.node, row, foreign, reads)
-  const env =
-    outerEnv !== undefined &&
-    typeof outerEnv === 'object' &&
-    outerEnv !== null &&
-    !Array.isArray(outerEnv)
-      ? { ...(outerEnv as Record<PropertyKey, unknown>), [term.binder.slot]: row }
-      : { [term.binder.slot]: row }
-  return evalNode(term.node, env, foreign, reads)
-}
+): unknown =>
+  // A row refused where it entered (`keptIngress`) is that answer to every term.
+  Node.isRefusal(row) ? row : evalNode(term.node, rowEnv(term, row, outerEnv), foreign, reads)
+
+/** What a map's `term` gives of `row`, stored by the place it goes to. */
+export const storedRowOf = <Row, Out>(
+  term: RowTerm<Row, Out>,
+  row: Row,
+  outer: unknown,
+  store: Store,
+): unknown =>
+  Node.isRefusal(row)
+    ? row
+    : store(evaluateWith(undefined, reading())(term.node, rowEnv(term, row, outer), 'state'))

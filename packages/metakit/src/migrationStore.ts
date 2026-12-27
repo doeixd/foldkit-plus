@@ -2,18 +2,41 @@
 import { Option } from 'effect'
 import { leftOut } from './absenceWrite.js'
 import { storeCarried, type CarriedHolding, type CarriedMark } from './loweredForms.js'
-import type { CarriedPlaces } from './migrationCarried.js'
+import type { Carried, CarriedPlaces } from './migrationCarried.js'
 import * as Node from './node.js'
-import { evalNode, type ForeignImplementations } from './ops/eval.js'
+import { evalNode, evaluateWith, type ForeignImplementations } from './ops/eval.js'
 import { isHeldList, readable } from './pathStore.js'
-import { fieldBefore, heldBefore, NothingStood } from './placeBefore.js'
+import { fieldBefore, heldBefore, NothingStood, type Before } from './placeBefore.js'
+import { givenTo } from './termValue.js'
 import type { WriteHolds } from './writeHoldRun.js'
 
-/** `built` as `plan` stores it, its own forms of absence kept; a whole `null` is written anew. */
-const storeBuilt = (built: unknown, plan: Option.Option<WriteHolds>): unknown =>
-  Option.isNone(plan)
-    ? built
-    : plan.value.hold(built, built === null ? NothingStood : heldBefore(built))
+declare const givenBy: unique symbol
+
+/** What a term gave, as a write takes it: `evalTerm` alone makes one, so none is stored as a term reads it. */
+export interface TermGave {
+  readonly [givenBy]: 'evalTerm'
+}
+
+/**
+ * What `node` gives of `env`, for a write that `plan` holds: what it read and passed on is given as a
+ * step's write is given it (`placeReading.ts` `givenTo`), and only the rest as a term reads it.
+ */
+export const evalTerm = (
+  node: Node.Node,
+  plan: Option.Option<WriteHolds>,
+  env: unknown,
+  foreign: ForeignImplementations | undefined,
+): TermGave | Node.Refusal =>
+  // cast: the name of what this function alone gives; it is a value of any kind
+  givenTo(
+    evaluateWith(foreign)(node, env, 'term'),
+    Option.flatMap(plan, ({ place }) => place),
+    undefined,
+  ) as TermGave | Node.Refusal
+
+/** `built` as `plan` stores it where `before` stood. */
+const storeBuilt = (built: unknown, plan: Option.Option<WriteHolds>, before: Before): unknown =>
+  Option.isNone(plan) ? built : plan.value.hold(built, before)
 
 const open = (value: unknown): unknown => {
   const held = readable(value)
@@ -26,27 +49,33 @@ const open = (value: unknown): unknown => {
  * write of `null` takes. A refusal where a place can hold no such value.
  */
 export const storeTerm = (
-  built: unknown,
+  built: TermGave,
   carried: Option.Option<CarriedPlaces>,
   plan: Option.Option<WriteHolds>,
   env: unknown,
   foreign: ForeignImplementations | undefined,
 ): unknown => {
-  if (Option.isNone(carried)) return storeBuilt(built, plan)
+  if (Option.isNone(carried)) return storeBuilt(built, plan, NothingStood)
   const marks = evalNode(carried.value.marks, env, foreign)
   if (Node.isRefusal(marks)) return marks
   let refused: Node.Refusal | undefined
-  const holding: CarriedHolding<WriteHolds> = {
+  const orRefuse = (kept: unknown): unknown => {
+    if (Node.isRefusal(kept)) refused ??= kept
+    return kept
+  }
+  const holding: CarriedHolding<WriteHolds, Carried> = {
     open,
     inOption: Option.some,
     leftOut,
-    whole: value => storeBuilt(value, plan),
+    anew: value => {
+      const stored = orRefuse(storeBuilt(value, plan, NothingStood))
+      return Node.isRefusal(stored) ? null : stored
+    },
+    again: value => orRefuse(storeBuilt(value, plan, heldBefore(value))),
     hold: (value, place, holder, key) => {
       // cast: an opened value is a record of a source, read by its own keys
       const source = holder as Readonly<Record<string, unknown>>
-      const kept = place.hold(value, fieldBefore(source, key), holder)
-      if (Node.isRefusal(kept)) refused ??= kept
-      return kept
+      return orRefuse(place.plan.hold(value, fieldBefore(source, key), holder))
     },
   }
   // cast: `carriedPlaces` builds the marked term, whose values are marks

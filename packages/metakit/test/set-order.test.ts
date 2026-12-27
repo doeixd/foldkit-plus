@@ -134,7 +134,8 @@ describe('the order of values and their equality are one answer', () => {
     }
     expect(parted).toEqual([])
     // The pairs of the table that are one value written twice, each counted both ways round.
-    expect(equal).toBe(36)
+    // An undefined is one with null: alone, in a list and in a record, each counted both ways round.
+    expect(equal).toBe(42)
   })
 
   it('is transitive', () => {
@@ -220,7 +221,7 @@ describe('a set is one value whatever order its members were added in', () => {
   it.each(unordered())(
     'holds not %s, refused by both kernels at any depth, and is read with each',
     (_, value) => {
-      for (const held of [new Set([value]), [new Set([{ a: [Option.some(value)] }])]]) {
+      for (const held of [new Set([value]), [new Set([{ a: [value] }])]]) {
         expect(refused(held)).toMatchObject({ reason: 'unsupported', detail: UNORDERED_MEMBER })
         expect(equalityRefusal('eq.is', held, sets)).toMatchObject({
           reason: 'unsupported',

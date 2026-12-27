@@ -26,11 +26,30 @@ export const flat = (asts: ArrayLike<SchemaAST.AST>): Nodes => {
   return out
 }
 
-export const structsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Objects> =>
-  filter(nodes, SchemaAST.isObjects)
+const structs = facts<Nodes, ReadonlyArray<SchemaAST.Objects>>() // state: the structs among a place's type nodes, asked of every row; dies with them
 
-export const declarationsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Declaration> =>
-  filter(nodes, SchemaAST.isDeclaration)
+export const structsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Objects> => {
+  let found = structs.get(nodes)
+  if (found === undefined) structs.set(nodes, (found = filter(nodes, SchemaAST.isObjects)))
+  return found
+}
+
+const roots = facts<SchemaAST.AST, Nodes>() // state: the type nodes of one declaration, made once
+
+/** `flat` of one declaration, which every copy of a row starts from. */
+export const rootOf = (ast: SchemaAST.AST): Nodes => {
+  let found = roots.get(ast)
+  if (found === undefined) roots.set(ast, (found = flat([ast])))
+  return found
+}
+
+const declarations = facts<Nodes, ReadonlyArray<SchemaAST.Declaration>>() // state: the declarations among a place's type nodes, asked of every value; dies with them
+
+export const declarationsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Declaration> => {
+  let found = declarations.get(nodes)
+  if (found === undefined) declarations.set(nodes, (found = filter(nodes, SchemaAST.isDeclaration)))
+  return found
+}
 
 /** A copy of a value of a kind its module registers, under the type nodes of its place. */
 export type KindCopy = (

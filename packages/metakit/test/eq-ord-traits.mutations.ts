@@ -6,23 +6,34 @@ const tests = ['packages/metakit/test/eq-ord-traits.test.ts']
 
 export default [
   {
-    name: 'sameValue compares by identity, not the kernel (lone surrogates, -0 and 0)',
+    name: 'an equivalence compares by identity, not the kernel',
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: 'same(a ?? null, b ?? null)',
-        replace: 'Object.is(a ?? null, b ?? null)',
+        find: 'same(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))',
+        replace: 'Object.is(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))',
       },
     ],
     tests,
   },
   {
-    name: 'sameValue drops undefined-to-null normalization',
+    name: 'an equivalence compares the values as they are stored',
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: 'same(a ?? null, b ?? null)',
-        replace: 'same(a, b)',
+        find: 'same(readOrThrow(schema.ast, a), readOrThrow(schema.ast, b))',
+        replace: 'same(a ?? null, b ?? null)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an equivalence answers of a value a term refuses',
+    edits: [
+      {
+        file: '../src/ops/traits.ts',
+        find: '  if (Node.isRefusal(value)) throw new Error(`[metakit] Eq.equivalence: ${value.detail}`)\n',
+        replace: '',
       },
     ],
     tests,

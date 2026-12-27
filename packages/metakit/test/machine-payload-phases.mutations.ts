@@ -20,24 +20,17 @@ const edit = (
 export default [
   edit(
     'evaluation: a refused field does not refuse the record',
-    '../src/ops/rec.ts',
+    '../src/ops/recMake.ts',
     '    if (refused !== undefined) return refused\n',
     '',
-    [replace],
+    ['packages/metakit/test/rec.test.ts'],
   ),
   edit(
     'evaluation: a malformed field list is read, and throws',
-    '../src/ops/rec.ts',
+    '../src/ops/recMake.ts',
     'if (!read.ok) return new Node.Refusal(read.error)',
     '',
     ['packages/metakit/test/lean-judge.differential.test.ts'],
-  ),
-  edit(
-    'evaluation: a field held as an Option is held bare',
-    '../src/ops/rec.ts',
-    'option ? Option.fromNullOr(value) : value',
-    'value',
-    [replace],
   ),
   edit(
     'wayOf: a record is a set',
@@ -49,7 +42,7 @@ export default [
   edit(
     'the codec: the record form is refused for its argument count',
     '../src/artifactWire.ts',
-    'fields.value.length === args.length - coreArity[op.id]',
+    'Option.contains(listedCount(fields.value), args.length - coreArity[op.id])',
     'false',
     [replace],
   ),
@@ -63,7 +56,7 @@ export default [
   edit(
     'the checker: a record is not held to its member',
     '../src/abstract/stepCheck.ts',
-    'verdict = kleeneAnd(verdict, state.fits(field, present))',
+    'verdict = kleeneAnd(verdict, fit)',
     "verdict = kleeneAnd(verdict, proved('zone'))",
     [replace],
   ),

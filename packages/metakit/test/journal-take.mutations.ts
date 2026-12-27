@@ -78,12 +78,6 @@ export default [
     'Option.some((void ownCopy, given.next))',
   ),
   each(
-    'the records are read by the arm the runner leaves',
-    'journalVerify',
-    'encodeEmittedList(Option.some(name), emitted.value',
-    'encodeEmittedList(Option.some(command.arm), emitted.value',
-  ),
-  each(
     'a list is copied by its own method',
     'journalTake',
     '  for (let i = 0; i < length; i++) {\n    const value = given[i]!\n    held.push(project === undefined ? value : project(value))\n  }\n',

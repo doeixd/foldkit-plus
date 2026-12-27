@@ -10,9 +10,9 @@ export default [
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: 'JSON.stringify(node.forms)',
+        find: 'JSON.stringify(forms)',
         replace:
-          "JSON.stringify(node.forms.positions.every(form => form === 'storage') ? node.forms.positions : node.forms)",
+          "JSON.stringify(forms.positions.every(form => form === 'storage') ? forms.positions : forms)",
       },
     ],
     tests,
@@ -58,6 +58,11 @@ export default [
         find: 'pathTermKey(left) === pathTermKey(right)',
         replace: 'pathKey(left) === pathKey(right)',
       },
+      {
+        file: '../src/path.ts',
+        find: "import { pathTermKey } from './nodeKey.js'",
+        replace: "import { pathKey, pathTermKey } from './nodeKey.js'",
+      },
     ],
     tests,
   },
@@ -84,14 +89,18 @@ export default [
     tests,
   },
   {
-    name: 'a borrowed literal hash seeds the cache for a call',
+    name: 'a borrowed literal text seeds the cache for a call',
     edits: [{ file: '../src/nodeKey.ts', find: " || node._tag !== 'Lit'", replace: '' }],
     tests,
   },
   {
     name: 'hashing a borrowed path method reads an unverified receiver',
     edits: [
-      { file: '../src/path.ts', find: 'pathKey(pathNode(this))', replace: 'pathKey(this.node)' },
+      {
+        file: '../src/path.ts',
+        find: 'pathTermKey(pathNode(this))',
+        replace: 'pathTermKey(this.node)',
+      },
     ],
     tests,
   },
@@ -133,7 +142,7 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: 'return Hash.string(key(nodeOf(this)))',
+        find: 'return Hash.string(termKey(nodeOf(this)))',
         replace: 'return Hash.random(this)',
       },
     ],
@@ -177,7 +186,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '      return Hash.string(pathKey(pathNode(this)))',
+        find: '      return Hash.string(pathTermKey(pathNode(this)))',
         replace: '      return Hash.random(this)',
       },
     ],

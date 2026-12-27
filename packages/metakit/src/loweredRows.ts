@@ -22,7 +22,6 @@ import {
   type HoldAt,
   type FieldPlan,
   holdWith,
-  hostToOption,
   type KeyedHolding,
   type KeyedPlan,
   type Plan,
@@ -33,8 +32,6 @@ import { dataAt } from './loweredWrittenCheck.js'
 import { selectorFields, selectorReader } from './keyRow.js'
 import { indexedBy, probeKey, bySelector } from './loweredSelector.js'
 import { keyFrom, captureSelector } from './loweredKey.js'
-import { effectOption } from './loweredOption.js'
-import { heldOf } from './loweredScreen.js'
 import {
   indexedByField,
   termRebuild,
@@ -59,9 +56,6 @@ import {
   append as pushItem,
   dataOf,
   every as everyItem,
-  isOf,
-  setProto,
-  setFromRows,
   hasOwn,
   isArray,
   listOf,
@@ -149,31 +143,6 @@ export const keep = (
     if (passes(where, row)) pushItem(kept, row)
   }
   return kept.length === elements.length ? elements : kept
-}
-
-/** A patch without a field plan reuses the previous index only if it fits. */
-export const patchList = (prior: unknown, value: unknown): unknown => {
-  if (isOf(prior, setProto)) {
-    const rows = rowsToHold(value)
-    return rows === undefined ? value : setFromRows(rows)
-  }
-  if (isArray(value) && isTable(prior)) {
-    const reader = readerOf(prior)!
-    if (reader.kind === 'held') return pageEdit(reader, () => termRebuild(prior, value))
-  }
-  return value
-}
-
-/** Without a declaration only an Effect Option proves the field is wrapped. A plain tagged record is data. */
-export const hostPatchList = (effect: EffectOptions) => {
-  const toOption = hostToOption(effect)
-  return (prior: unknown, value: unknown): unknown => {
-    if (value === ABSENT) return value
-    const option = effectOption(prior)
-    if (option === undefined) return patchList(prior, value)
-    const inner = heldOf('path', option)
-    return objectIs(inner, value) ? prior : toOption(patchList(inner, value))
-  }
 }
 
 /**

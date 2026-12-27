@@ -39,8 +39,8 @@ export default [
   edit(
     'H1: HoldPlan / observedPlanOf ignores plain array siblings in untagged unions with Sets.of',
     '../src/writeHoldsOf.ts',
-    '  if (arrayMemberCount === listLikeMembers.length) {',
-    '  if (true) {',
+    'const agreedList = agreedHoldPlan([...lists.values()])',
+    'const agreedList = agreedHoldPlan([...lists.values()].filter(Option.isSome))',
   ),
   edit(
     'H1: rebuildHeld broadcasts Set template across heterogeneous array',
@@ -72,7 +72,7 @@ export default [
   // H3: unified keyedSourceOf across Tuple, Array, Record, Option, nested rows
   edit(
     'H3: keyedSourceOf skips sourceAsts lookup on Path (breaks Record/Array keyed lists)',
-    '../src/compileRows.ts',
+    '../src/compileKeyedSource.ts',
     'const fromAst = keyedFromAsts(refuser(scope, path), sourceAsts(scope, path))',
     'const fromAst: KeyedSource = NONE_KEYED',
   ),
@@ -102,7 +102,7 @@ export default [
   {
     ...edit(
       'H4: sourceAsts drops path.ast fallback needed by Compile.expr',
-      '../src/compileRows.ts',
+      '../src/compileKeyedSource.ts',
       'return found.length > 0 ? found : ofPath(path)',
       'return found',
     ),
@@ -122,17 +122,5 @@ export default [
     '../src/loweredSelector.ts',
     'encode: canonicalKey,',
     'encode: () => undefined,',
-  ),
-  edit(
-    'H5: compileNode structured arr.with skips rowHoldPlanOf',
-    '../src/compileNode.ts',
-    'const rowHold = writtenRowHoldPlanOf(scope, listAsts, call)\n      const holdArg',
-    'const rowHold = undefined\n      const holdArg',
-  ),
-  edit(
-    'H5: loweredStructured setAt ignores holdRow callback',
-    '../src/loweredStructured.ts',
-    'const nextRow = holdRow === undefined ? row : holdRow(row, listAt(list, at))',
-    'const nextRow = row',
   ),
 ]

@@ -6,19 +6,14 @@ const file = '../src/abstract/domain.ts'
 
 export default [
   {
-    name: 'a value is not asked of as a whole read gives it',
+    name: 'a value is not asked of as it is read',
     edits: [
       {
         file,
-        find: 'return Result.isFailure(admitted) ? admitted : checked',
+        find: 'return Result.isFailure(refused) ? refused : checked',
         replace: 'return checked',
       },
     ],
-    tests,
-  },
-  {
-    name: 'a value is not asked of as its fields are read apart',
-    edits: [{ file, find: 'if (Result.isFailure(refused)) return refused', replace: '' }],
     tests,
   },
 ]

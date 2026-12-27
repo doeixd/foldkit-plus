@@ -149,28 +149,12 @@ describe('a built record under the abstract checker and the solver', () => {
 
 describe('a built record through the codec', () => {
   const sent = { ...terms, twice: { expr: twice, result: Schema.Number } }
-  /**
-   * The terms a decoder refuses, each still refused for this reason. An encoded
-   * `rec.make` carries each field's hold descriptor, and a sender's descriptor
-   * must not grant behaviour only a Schema grants, so a record built on the way
-   * and read back, which neither the result's Schema nor the environment's
-   * accounts for, is refused (row 296, order step 4). That step takes the
-   * descriptors out of the wire form: the three then round trip, the test of
-   * each goes red, and this table goes with it.
-   */
-  const refused: ReadonlySet<string> = new Set<keyof typeof sent>(['sum', 'deep', 'twice'])
 
   it.each(Object.keys(sent) as ReadonlyArray<keyof typeof sent>)(
-    '%s: the fingerprint, the printing and the answers survive, or the decoder refuses it as known',
+    '%s: the fingerprint, the printing and the answers survive',
     async name => {
       const { expr, result } = sent[name]
-      const trip = codecRoundTrip(expr, { env: Env.fields, result }, samples)
-      if (!refused.has(name)) return void (await trip)
-      await expect(trip, `${name} decodes: take it out of \`refused\``).rejects.toMatchObject({
-        _tag: 'ArtifactDecodeError',
-        phase: 'schema',
-        detail: 'rec.make field "x" carries a hold descriptor with no matching receiver Schema',
-      })
+      await codecRoundTrip(expr, { env: Env.fields, result }, samples)
     },
   )
 

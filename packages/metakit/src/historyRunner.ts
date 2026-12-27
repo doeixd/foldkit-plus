@@ -20,12 +20,12 @@ import { isClientArm } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { LowerUnsupportedError, refusal } from './passes/error.js'
 import { transitionFingerprint } from './transitionHash.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { messageRefusal } from './messageRefusal.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
+import { rawTag } from './historyRawArm.js'
 import { hosted } from './historyRecord.js'
 import { RunFailed } from './historyFault.js'
 import {
@@ -365,9 +365,11 @@ export const fromHost = (host: Host): Runner<never> => ({
 
       const step = (
         state: StateOf<M>,
-        command: SentCommand<M> | RawCommand,
+        given: SentCommand<M> | RawCommand,
       ): Effect.Effect<StepAnswer<M>, RunFailed> =>
         Effect.gen(function* () {
+          // Its parts are encoded, each once; which command it is decides both how and whether a secret is asked for.
+          const command = { ...given }
           if (
             command._tag === 'Raw' &&
             (containsLiveRedacted(command.message) || containsLiveRedacted(command.supplied))
@@ -388,7 +390,10 @@ export const fromHost = (host: Host): Runner<never> => ({
               }
               break
             case 'Raw':
-              ac = undefined
+              // What the arm it reaches emits is of that arm's Schema, however the message came.
+              ac = Option.getOrUndefined(
+                Option.map(rawTag(machine, mode, command), tag => armCodecs.get(tag)),
+              )
               cmdWire = {
                 _tag: 'Raw',
                 message: escapeWireValue(command.message),

@@ -26,6 +26,7 @@ const oldIsNot: Node.Op<'eq.is'> = coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
+  givesNull: 'never',
   screens: screensBoth,
   evaluate: args =>
     args.find(Node.isRefusal) ??
@@ -77,6 +78,7 @@ const oldSetPredicate = (
     id: 'set.difference',
     returns: 'boolean',
     nulls: 'strict',
+    givesNull: 'ifAnyOperand',
     screens: screensBoth,
     refuses: value => refusedForSet('set', value),
     evaluate: ([rawA, rawB]) => {

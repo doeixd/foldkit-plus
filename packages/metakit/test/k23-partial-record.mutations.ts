@@ -5,7 +5,7 @@ export default [
     name: 'a partial Record counts as whole',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '  struct.indexSignatures.length === 0 &&\n',
         replace: '',
       },

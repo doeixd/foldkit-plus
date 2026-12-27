@@ -131,6 +131,7 @@ export const unionOp: Node.Op<'set.union'> = /* @__PURE__ */ coreOp({
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.union'),
   evaluate: ([rawA, rawB]) => {
@@ -146,6 +147,7 @@ export const intersectOp: Node.Op<'set.intersect'> = /* @__PURE__ */ coreOp({
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.intersect'),
   evaluate: ([rawA, rawB]) => {
@@ -162,6 +164,7 @@ export const differenceOp: Node.Op<'set.difference'> = /* @__PURE__ */ coreOp({
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
+  givesNull: 'ifAnyOperand',
   screens: screensBoth,
   refuses: /* @__PURE__ */ setRefusal('set.difference'),
   evaluate: ([rawA, rawB]) => {

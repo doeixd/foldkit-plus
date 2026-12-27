@@ -7,13 +7,13 @@ const edit = (name: string, find: string, replace: string, file = logical) => ({
 export default [
   edit(
     'start a fresh snapshot for each nested result',
-    'at, options, ancestors, child, shape)',
-    'at, options, ancestors, child, shapeOnce())',
+    'at, options, ancestors, child, shape, true)',
+    'at, options, ancestors, child, shapeOnce(), true)',
   ),
   edit(
     'a schema-free path drops the operation shape',
-    ', shape: reads?.reads?.shape',
-    '',
+    "toLogicalValue(value, 'path', { allowNonFinite: true, shape })",
+    "toLogicalValue(value, 'path', { allowNonFinite: true })",
     '../src/pathRead.ts',
   ),
   edit(
@@ -44,7 +44,7 @@ export default [
   ),
   edit(
     'read a data property again after the walk',
-    'shape.descriptor(value, key)',
-    'Object.getOwnPropertyDescriptor(value, key)',
+    'const descriptor = shape.descriptor(value, key)',
+    'const descriptor = Object.getOwnPropertyDescriptor(value, key)',
   ),
 ]

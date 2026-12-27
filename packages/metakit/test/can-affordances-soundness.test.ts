@@ -240,9 +240,11 @@ describe('H2: isWhole walks Redacted, Schema.Class, and ReadonlyMap values', () 
 
     expect(Verdict.isUnknown(Transition.can(CheckEq, { state: partial as never }))).toBe(true)
     expect(Verdict.isUnknown(Transition.can(CheckNeq, { state: partial as never }))).toBe(true)
-    // Whole, the instances reach equality, which has no meaning for a class instance (semantics.md).
-    expect(refusalOf(Transition.can(CheckEq, { state: full }))).toMatchObject(outsideEquality)
-    expect(Result.isFailure(Transition.step(CheckEq, full, {}))).toBe(true)
+    // Whole, an instance is read as the fields its class declares, and two of the same fields are equal.
+    expect(Verdict.isTrue(Transition.can(CheckEq, { state: full }))).toBe(true)
+    expect(Verdict.isFalse(Transition.can(CheckNeq, { state: full }))).toBe(true)
+    expect(Result.isSuccess(Transition.step(CheckEq, full, {}))).toBe(true)
+    expect(Result.isFailure(Transition.step(CheckNeq, full, {}))).toBe(true)
   })
 
   it('leaves a ReadonlyMap holding a partial struct Unknown until completed', () => {

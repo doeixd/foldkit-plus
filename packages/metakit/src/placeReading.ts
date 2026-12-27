@@ -4,54 +4,73 @@
  * the part is asked for. A write to a place read alike stores the value
  * itself where it holds only what is declared, so nothing a term did not
  * change is made again.
- *
- * Nothing reads by these yet: step 3 F of the plan switches every reader.
  */
 import { Option, type SchemaAST } from 'effect'
-import { shapeOnce } from './copyWalk.js'
+import { misplacedRows, readRelated, type RelationRef } from './foldMade.js'
 import { toLogicalValue } from './logicalDomain.js'
-import { childOf, eachOf, entryOf, insideOption, type Guided } from './logicalGuide.js'
-import { effectOption } from './loweredOption.js'
+import {
+  childOf,
+  eachOf,
+  entryOf,
+  insideOption,
+  type Guided,
+  opensOption,
+  stoodAt,
+} from './logicalGuide.js'
+import { HOLDERS, withTextRead } from './heldText.js'
+import { effectOption, HELD_LOST, readsSomeAsNothing, SOME_OF_NOTHING } from './loweredOption.js'
 import type { KeyedTable } from './keyedTable.js'
 import { isTable, listAt } from './loweredTable.js'
-import { Refusal } from './nodeOps.js'
-import { SAME_TEXT } from './termText.js'
-import { literalGuideOf, readGuideOf } from './placeGuide.js'
-import { arrayProto, isArray, objectProto, protoOf } from './platform.js'
+import { heldOfRows, isPlain, storedName } from './ownFields.js'
+import { isRefusal } from './nodeOps.js'
+import { read, unsupported } from './readWhole.js'
+import { readNumber } from './termText.js'
+import { askPlaceReaders, readsAgainAs } from './keptSchemas.js'
+import { isObject, keptOfMade, readsAsHeld } from './stateCopyMarks.js'
+import { facts, hasOwn, isArray, protoOf, setProto } from './platform.js'
 import type { OwnShape } from './plainOption.js'
-import { wellFormed } from './portable.js'
 
-const read = (value: unknown, guide: Guided, shape?: OwnShape): unknown =>
-  toLogicalValue(value, 'path', { guide, shape, allowNonFinite: true })
+/** How much of what is stored its whole read gives: `part` where a key is declared by nothing. */
+type Gives = 'all' | 'part' | 'refused'
 
-/** What a place of `ast` holds, as a value of a term to every depth, or the refusal of what no term holds. */
-export const readWhole = (ast: SchemaAST.AST, stored: unknown, shape?: OwnShape): unknown =>
-  read(stored, readGuideOf(ast), shape)
+const givesBy = facts<object, (value: object, ask: () => Gives) => Gives>() // state: how much each guide's entry gives, of values that cannot change; it dies with the entry
 
-/**
- * `literal`, written beside a place of `ast`, with null for each field it
- * leaves out that may hold nothing, at every depth. A field that may not is
- * refused by name, as is one the Schema does not declare and a literal no one
- * alternative of a union completes. A list written for a set is its canonical
- * list. A dictionary and a place of any value keep
- * theirs as written: a key left out of one is another value.
- */
-export const completedBy = (ast: SchemaAST.AST, literal: unknown): unknown =>
-  read(literal, literalGuideOf(ast))
+let reading!: (value: unknown) => value is Reading // state: the brand check, set once by the class's static block
 
-/** A stored list or record and how it is read. Made by `readBy` alone, and known by its private field. */
+/** A stored list or record and how it is read. Made here alone, and known by its private field. */
 class Reading {
   readonly #stored: object
   readonly #guide: Guided
   readonly #shape: OwnShape
-  constructor(stored: object, guide: Guided, shape: OwnShape) {
+  /** The Schema of the place, where `#guide` may be that of the one member of it that takes the value. */
+  readonly #place: SchemaAST.AST | undefined
+  /** The guide of the place, before a member of it was chosen. */
+  readonly #whole: Guided
+  /** The reading a `value.as` read again to make this one. */
+  readonly #from: Reading | undefined
+  /** What is held, where this reads what a first read gave of it and the two do not agree; 'lost' where that no longer says which part is whose. */
+  readonly #held: Reading | 'lost' | undefined
+  constructor(
+    stored: object,
+    guide: Guided,
+    shape: OwnShape,
+    place: SchemaAST.AST | undefined,
+    whole: Guided,
+    from?: Reading,
+    held?: Reading | 'lost',
+  ) {
+    this.#held = held
+    this.#from = from
+    this.#place = place
+    this.#whole = whole
     this.#stored = stored
     this.#guide = guide
     this.#shape = shape
   }
 
-  static is(value: unknown): value is Reading {
-    return typeof value === 'object' && value !== null && #stored in value
+  static {
+    reading = (value: unknown): value is Reading =>
+      typeof value === 'object' && value !== null && #stored in value
   }
 
   whole(): unknown {
@@ -64,46 +83,216 @@ class Reading {
     return isArray(stored) || isTable(stored) ? Option.some(stored) : Option.none()
   }
 
+  /** Whether a term reads every part of what is stored as it is held. */
+  isAsHeld(): boolean {
+    return readsAsHeld(this.#stored, HOLDERS, this.#shape)
+  }
+
+  /** Whether it reads a record; else it reads a list or a set. */
+  isRecord(): boolean {
+    return Option.isNone(this.list()) && protoOf(this.#stored) !== setProto
+  }
+
+  /** `stored`, rows of the list it reads, read as it reads them. */
+  over(stored: object): Reading {
+    return this.#of(
+      stored,
+      this.#from?.over(stored),
+      this.#heldOf(held => {
+        const kept = heldOfRows(this.#stored, stored, held.#stored)
+        return kept && held.over(kept)
+      }),
+    )
+  }
+
+  /** `of` what is held, where that is not what it reads. */
+  #heldOf(of: (held: Reading) => unknown): Reading | 'lost' | undefined {
+    const held = this.#held
+    if (held === undefined || held === 'lost') return held
+    const part = of(held)
+    return isReading(part) ? part : 'lost'
+  }
+
+  #of(stored: object, from?: Reading, held?: Reading | 'lost'): Reading {
+    return new Reading(stored, this.#guide, this.#shape, this.#place, this.#whole, from, held)
+  }
+
+  /** It, made of what a first read gave, beside `held`, which reads what that one read. */
+  beside(held: Reading): Reading {
+    return this.#of(this.#stored, this.#from, held)
+  }
+
+  /** What it reads, read by `guide`: of what is held, which this one may not say. */
+  by(guide: Guided): unknown {
+    const held = this.#held === undefined || this.#held === 'lost' ? this : this.#held
+    const lost = this.#held === 'lost' ? this.#held : undefined
+    const other = enter(held.#stored, guide, this.#shape)
+    return isReading(other) ? other.#of(other.#stored, held, lost) : other
+  }
+
+  /** `part` of what it reads; `of` gives it of another reading, and `ofHeld` of what is held. */
+  #inside(
+    part: unknown,
+    of: (other: Reading) => unknown,
+    ofHeld: (held: Reading) => unknown = of,
+  ): unknown {
+    const from = this.#from
+    if (!isReading(part) || (from ?? this.#held) === undefined) return part
+    const only = (inside: unknown): Reading | undefined => (isReading(inside) ? inside : undefined)
+    const kept = this.#heldOf(ofHeld)
+    return part.#of(part.#stored, from && only(of(from)), kept)
+  }
+
+  /** A row of the list it reads. */
+  element(row: unknown): unknown {
+    return this.#inside(
+      enter(row, eachOf(this.#guide), this.#shape),
+      other => other.element(row),
+      // The row is one of what was read: the one held stands where it does.
+      held => {
+        const kept = heldOfRows(this.#stored, [row], held.#stored)
+        return kept && held.element(kept[0])
+      },
+    )
+  }
+
+  /**
+   * Why the record it reads holds rows `relation` does not reach: under a key no Schema declares,
+   * so the value read says nothing of them.
+   */
+  misplaced(relation: RelationRef): Option.Option<string> {
+    return Option.isSome(readRelated(this.#stored, relation))
+      ? Option.none()
+      : misplacedRows(this.#stored, relation)
+  }
+
+  /** Whether it reads `value`. */
+  reads(value: unknown): boolean {
+    return value === this.#stored
+  }
+
   row(index: number): unknown {
     const stored: unknown = this.#stored
-    if (isTable(stored)) return enter(listAt(stored, index), eachOf(this.#guide), this.#shape)
+    if (isTable(stored)) return this.element(listAt(stored, index))
     return this.field(`${index}`)
+  }
+
+  /** The length of a list, as its own property says it. */
+  get #length(): (() => number) | undefined {
+    const stored = this.#stored
+    return isArray(stored)
+      ? // cast: an array's own `length` is a number
+        () => this.#shape.descriptor(stored, 'length')?.value as number
+      : undefined
   }
 
   field(name: string): unknown {
     const key = storedName(this.#stored, name, this.#shape)
-    if (key instanceof Refusal) return key
+    if (isRefusal(key)) return key
+    const entry = entryOf(this.#guide)
     // What a key no declaration takes holds is no part of the value.
-    if (entryOf(this.#guide)?.child?.(this.#stored, key) === undefined) return null
+    const child = entry?.child
+    if (entry?.whole !== true && (child === undefined || child(key, this.#length) === undefined))
+      return null
     const held = this.#shape.descriptor(this.#stored, key)
     if (held === undefined || !held.enumerable) return null
-    if (!('value' in held))
-      return new Refusal({
-        reason: 'unsupported',
-        at: 'path',
-        detail: 'an accessor property, which no reader runs',
-      })
-    return enter(held.value, childOf(this.#guide, this.#stored, key), this.#shape)
+    if (!hasOwn(held, 'value')) return unsupported('an accessor property, which no reader runs')
+    return this.#inside(
+      enter(held.value, childOf(this.#guide, key, this.#length), this.#shape),
+      other => other.field(name),
+    )
   }
 
-  /** Whether the whole read gives every part of what is stored: it is asked, so that it alone says what it reads. */
-  #readsAll(): boolean {
-    let all = true
-    const given = toLogicalValue(this.#stored, 'path', {
-      guide: this.#guide,
-      shape: this.#shape,
-      allowNonFinite: true,
-      leaves: () => {
-        all = false
-      },
-    })
-    return all && !(given instanceof Refusal)
+  /** What the whole read gives of what is stored: it is asked, so that it alone says what it reads. */
+  #gives(): Gives {
+    const entry = entryOf(this.#guide)
+    const ask = (): Gives => {
+      let all = true
+      const given = toLogicalValue(this.#stored, 'path', {
+        guide: this.#guide,
+        shape: this.#shape,
+        allowNonFinite: true,
+        leaves: () => {
+          all = false
+        },
+      })
+      return isRefusal(given) ? 'refused' : all ? 'all' : 'part'
+    }
+    if (entry === undefined) return ask()
+    const kept = givesBy.get(entry) ?? keptOfMade<Gives>()
+    givesBy.set(entry, kept)
+    return kept(this.#stored, ask)
+  }
+
+  /**
+   * What it reads, for the plan of a `place` to store: none where a term reads any part of
+   * it as something else than is held, or the two places read it apart. What no Schema declares
+   * the plan leaves out, as of every value written there. Where a member is chosen the plan
+   * may choose by less than the read did: nothing may be undeclared there, nor where `closed`,
+   * for a reader with no plan, if the place declares any.
+   */
+  forPlace(place: SchemaAST.AST, closed = false): Option.Option<object> {
+    const mine = this.#place
+    const stored = this.#stored
+    const { readTextOf, inOption, choosesMember, movesAsHeld, declaresNothing } = askPlaceReaders()
+    // A set goes as the list a term reads of it where nothing says that it is one.
+    if (protoOf(stored) === setProto && declaresNothing(inOption(place))) return Option.none()
+    const { guide, at } = this.#whole
+    const again = readsAgainAs.get(guide)
+    if (
+      mine === undefined &&
+      (this.#held !== undefined || (again !== undefined && again(at, place)))
+    ) {
+      const alike = this.#from === undefined || this.#from.#holdsAlike(place)
+      const held = this.#held ?? this
+      if (alike && held !== 'lost') return held.#narrowed()
+      // The value read says of a `Some` of nothing that there is none.
+      const given =
+        held === 'lost'
+          ? unsupported(HELD_LOST)
+          : Option.exists(held.#narrowed(), readsSomeAsNothing)
+            ? unsupported(SOME_OF_NOTHING)
+            : this.whole()
+      return isObject(given) ? Option.some(given) : Option.none()
+    }
+    if (mine === undefined) return Option.none()
+    if (readTextOf(mine) !== readTextOf(inOption(place)))
+      return (!closed || declaresNothing(inOption(place))) && this.#holdsAlike(place)
+        ? this.#narrowed()
+        : Option.none()
+    const entry = entryOf(this.#guide)
+    // Where neither Schema says how a part is held, no plan holds it again: only its text is made well formed.
+    if (entry?.whole === true && entry.of === mine) {
+      const held = withTextRead(stored, this.#shape)
+      return isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
+    }
+    if (this.isAsHeld() && ((!closed && !choosesMember(mine)) || this.#gives() === 'all'))
+      return Option.some(stored)
+    // What a term reads does not say which way a part held nothing, or that a list no Schema describes
+    // was a set. Of places that hold alike each part stays as it is held, but for text and zeros.
+    return movesAsHeld(mine, place) ? this.#narrowed() : Option.none()
+  }
+
+  /** What is stored, each part as it is held but for text, zeros and what its place does not declare. */
+  #narrowed(): Option.Option<object> {
+    if (this.#gives() === 'refused') return Option.none()
+    const stored = this.#stored
+    const held = withTextRead(stored, this.#shape, readNumber, this.#guide)
+    return isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
+  }
+
+  /** Whether its place holds each part a place of `place` declares as that one does. */
+  #holdsAlike(place: SchemaAST.AST): boolean {
+    const mine = this.#place
+    return mine === undefined
+      ? this.#from !== undefined && this.#from.#holdsAlike(place)
+      : askPlaceReaders().partsMoveAsHeld(mine, place)
   }
 
   /** The value it reads, where `guide` reads a place in the same way and the value holds nothing it does not declare. */
   storedAt(guide: Guided): Option.Option<object> {
     const mine = entryOf(this.#guide)?.of
-    return mine !== undefined && mine === entryOf(guide)?.of && this.#readsAll()
+    return mine !== undefined && mine === entryOf(guide)?.of && this.#gives() === 'all'
       ? Option.some(this.#stored)
       : Option.none()
   }
@@ -111,63 +300,40 @@ class Reading {
 
 export type { Reading }
 
-/**
- * The key `owner` holds the field `name` under. A whole read gives each key as well-formed text and
- * refuses two that are one text then. Only a name with the character such text is written with can
- * stand for another key, so no other asks for the keys.
- */
-const storedName = (owner: object, name: string, shape: OwnShape): string | Refusal => {
-  if (!name.includes('\ufffd')) return name
-  const keys = shape
-    .ownKeys(owner)
-    .filter(key => typeof key === 'string' && wellFormed(key) === name)
-  const [key = name] = keys
-  return keys.length > 1 || typeof key !== 'string'
-    ? new Refusal({ reason: 'unsupported', at: 'path', detail: SAME_TEXT })
-    : key
-}
-
-const isPlain = (value: object): boolean => {
-  const proto: unknown = protoOf(value)
-  return isArray(value) ? proto === arrayProto : proto === objectProto || proto === null
-}
-
 /** `stored` as `guide` reads it: a scalar or a set converted, a list or a record as a reading of it. */
-const enter = (stored: unknown, guide: Guided, shape: OwnShape): unknown => {
+export const enter = (
+  stored: unknown,
+  guide: Guided,
+  shape: OwnShape,
+  place = entryOf(guide)?.of,
+  whole = guide,
+): unknown => {
   const entry = entryOf(guide)
   if (typeof stored !== 'object' || stored === null || entry === undefined)
     return read(stored, guide, shape)
   if (entry.choose !== undefined) {
     const at = entry.choose(stored, shape)
     return typeof at === 'string'
-      ? new Refusal({ reason: 'unsupported', at: 'path', detail: at })
-      : enter(stored, { guide: guide.guide, at }, shape)
+      ? unsupported(at)
+      : enter(stored, stoodAt(guide, at), shape, place, whole)
   }
   const option = effectOption(stored, shape)
-  if (option !== undefined)
-    return option.read === 'some'
+  if (option !== undefined && entry.whole !== true)
+    return option.read === 'some' && opensOption(guide)
       ? enter(option.held, insideOption(guide), shape)
       : read(stored, guide, shape)
+  // A set is a list to a term. It is kept, since the list alone says neither that it was one nor which absence an element was.
   const held =
-    entry.child !== undefined &&
-    (entry.admits === undefined ? isPlain(stored) || isTable(stored) : entry.admits(stored, shape))
+    protoOf(stored) === setProto
+      ? entry.each !== undefined
+      : (entry.child !== undefined ||
+          // What no Schema describes is stored as it is where it is passed on, and which it was is kept.
+          entry.whole === true) &&
+        (entry.admits === undefined
+          ? isPlain(stored) || isTable(stored) || option !== undefined
+          : entry.admits(stored, shape))
   // What is no list or record of the place is refused as a whole read refuses it.
-  return held ? new Reading(stored, guide, shape) : read(stored, guide, shape)
+  return held ? new Reading(stored, guide, shape, place, whole) : read(stored, guide, shape)
 }
 
-/** What a place of `ast` holds, as a term holds it: converted where it is a scalar or a set, else a reading of it. */
-export const readBy = (ast: SchemaAST.AST, stored: unknown, shape?: OwnShape): unknown =>
-  enter(stored, readGuideOf(ast), shape ?? shapeOnce())
-
-export const isReading = (value: unknown): value is Reading => Reading.is(value)
-
-/** `value` with nothing left to convert: what leaves a term, or an operator is given. */
-export const openedWhole = (value: unknown): unknown => (isReading(value) ? value.whole() : value)
-
-/**
- * What a write at a place of `ast` stores of a reading: the value it was made from, where the two
- * places are read alike and it holds nothing the Schema does not declare. A term sees no more than
- * is declared, so what else a record holds must not go with it to another place.
- */
-export const storedOf = (value: unknown, ast: SchemaAST.AST): Option.Option<object> =>
-  isReading(value) ? value.storedAt(readGuideOf(ast)) : Option.none()
+export const isReading = (value: unknown): value is Reading => reading(value)

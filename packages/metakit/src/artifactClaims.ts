@@ -95,6 +95,33 @@ export const codecVersionError = (
   })
 }
 
+type PathEntry = Extract<ArtifactEntry, { readonly _tag: 'Path' }>
+
+/**
+ * The reads that give a value wherever `nodes[index]` gives `held`: `Null.isNull(x)` is false only
+ * where `x` holds one. The decoder narrows a branch by them and the projector keys a node by them, so
+ * a term shared by a guarded branch and another is asked once in each.
+ */
+export const presentWhere = (
+  nodes: ReadonlyArray<ArtifactEntry>,
+  index: number,
+  held: boolean,
+): ReadonlyArray<PathEntry> => {
+  const entry = nodes[index]
+  if (entry?._tag !== 'Call' || entry.op._tag !== 'Core') return []
+  const [first] = entry.args
+  if (first === undefined) return []
+  switch (entry.op.id) {
+    case 'bool.not':
+      return presentWhere(nodes, first, !held)
+    case 'null.isNull': {
+      return held ? [] : [nodes[first]].filter(entry => entry?._tag === 'Path')
+    }
+    default:
+      return []
+  }
+}
+
 /**
  * Builds a structural key function for the `narrowed` scope at each postorder node index,
  * projecting away narrowings whose prefix cannot match any `Path` reachable from that node.
@@ -105,16 +132,23 @@ export const narrowingProjector = (
 ): ((index: number, narrowed: ReadonlyArray<Narrowing>) => string) => {
   const prefixByKey = new Map<string, number>()
   const prefixes: Array<ReadonlyArray<string>> = []
-  for (const entry of nodes) {
-    if (entry._tag !== 'Match') continue
-    const on = nodes[entry.on]
-    if (on === undefined || on._tag !== 'Path' || on.segments.length === 0) continue
-    const prefix = on.segments.slice(0, -1)
+  const narrows = (prefix: ReadonlyArray<string>) => {
     const key = JSON.stringify(prefix)
     if (!prefixByKey.has(key)) {
       prefixByKey.set(key, prefixes.length)
       prefixes.push(prefix)
     }
+  }
+  for (const entry of nodes) {
+    if (entry._tag === 'If') {
+      for (const held of [true, false]) {
+        for (const { segments } of presentWhere(nodes, entry.cond, held)) narrows(segments)
+      }
+    }
+    if (entry._tag !== 'Match') continue
+    const on = nodes[entry.on]
+    if (on === undefined || on._tag !== 'Path' || on.segments.length === 0) continue
+    narrows(on.segments.slice(0, -1))
   }
   if (prefixes.length === 0) return () => ''
   const words = Math.ceil(prefixes.length / 32)

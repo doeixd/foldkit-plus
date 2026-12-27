@@ -138,8 +138,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'applyForeign(op, values, foreign, frameOf(foreign, reads))',
-        replace: 'applyForeign(op, values, foreign)',
+        find: 'applyForeign(op, values, foreign, frameOf(foreign, reads), true)',
+        replace: 'applyForeign(op, values, foreign, undefined, true)',
       },
     ],
     tests,

@@ -18,6 +18,7 @@ import { ownTransition } from './transitionMade.js'
 import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { stepObserving } from './transitionObserve.js'
+import { bySignature, livePlanOf, planAt } from './transitionObservePlan.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
@@ -128,6 +129,7 @@ const writesWithoutContent = <State>(
   after: State,
 ): ReadonlyArray<ObservedWrite> => {
   const writes: Array<ObservedWrite> = []
+  const plan = Option.getOrUndefined(Option.map(transition.stateSchema, livePlanOf))
   for (const w of transition.writes) {
     const prev = readAt(w.target, before)
     const next = readAt(w.target, after)
@@ -140,7 +142,9 @@ const writesWithoutContent = <State>(
       kind: 'path',
       path: w.target,
       // As a write of `stepObserving`: data that spells an envelope is escaped in both.
-      value: prepareObserved(withoutContent(next.value)),
+      value: prepareObserved(withoutContent(next.value), {
+        plan: plan === undefined ? undefined : planAt(plan, after, w.target, bySignature),
+      }),
     })
   }
   return writes

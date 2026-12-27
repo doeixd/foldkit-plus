@@ -19,7 +19,7 @@ import {
   UnknownOperationError,
   type ArtifactEntry,
 } from './artifactSchema.js'
-import { checkArity, copyLiteral } from './artifactWire.js'
+import { checkCall, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
 import {
   fingerprintOf,
@@ -44,6 +44,7 @@ import { resultOf } from './logicalSchema.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
 import { format as formatPath } from './path.js'
+import { describedPath } from './pathReadOf.js'
 import { variantOf } from './variantWrite.js'
 
 const wireError = (detail: string) =>
@@ -95,7 +96,7 @@ const rebuild = (
         Path: ({ segments, forms }) => {
           const plan = fromWire(forms, segments.length)
           return Effect.succeed(
-            Node.Path({
+            describedPath({
               segments,
               ast: resultOf(plan, resolveAstSegments(root, segments)),
               forms: plan,
@@ -115,7 +116,7 @@ const rebuild = (
           const resolved = coreOps[op.id]
           const children = args.map(at)
           return Effect.as(
-            checkArity(resolved, children),
+            checkCall(resolved, children),
             Node.Call({ op: resolved, args: children }),
           )
         },

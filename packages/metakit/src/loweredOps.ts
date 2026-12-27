@@ -13,12 +13,12 @@ import {
 import { requireWhole, pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
+import { indexWhere } from './listItems.js'
 import {
   apply,
   asText,
   codePointAt,
   includes,
-  indexWhere,
   isFiniteNumber,
   isInteger,
   isSafeInteger,
@@ -250,8 +250,8 @@ export const elementOf = (rest: ReadonlyArray<unknown>): unknown => {
   if (!read.ok) throw new Refusal(read.error.reason, read.error.at, read.error.detail)
   const { fields } = read
   const out: Record<string, unknown> = {}
-  for (let index = 0; index < count; index++) {
-    put(out, fields[index]!.tuple[0], rest[index + 1] ?? null)
+  for (let index = 0; index < fields.length; index++) {
+    put(out, fields[index]!, rest[index + 1] ?? null)
   }
   return out
 }
@@ -263,11 +263,7 @@ export const record = (given: unknown, ...values: ReadonlyArray<unknown>): unkno
   const { fields } = read
   const out: Record<string, unknown> = {}
   for (let index = 0; index < fields.length; index++) {
-    const spec = fields[index]!.tuple
-    // Taken as its field holds it: a held `undefined` is not a null, whose hold has run.
-    const value = values[index]
-    if (spec[2] === true && value === null) continue
-    put(out, spec[0], value)
+    put(out, fields[index]!, values[index] ?? null)
   }
   return out
 }

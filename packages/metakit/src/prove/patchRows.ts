@@ -8,7 +8,7 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { project, replaceReads, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { heldAt } from './placeRead.js'
+import { heldAt, storedAt } from './placeRead.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { everyFold } from '../ops/folds.js'
 import { coalesceOp } from '../ops/optOps.js'
@@ -97,7 +97,7 @@ export const patchFits = (
     rows.fold.id !== 'patch' ||
     base === undefined ||
     !Node.$is('Path')(base) ||
-    heldAt(shape, base)?.ast !== ast ||
+    storedAt(shape, base)?.ast !== ast ||
     list.elements.length > 0 ||
     list.rest.length !== 1 ||
     row === undefined ||

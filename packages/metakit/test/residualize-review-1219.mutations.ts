@@ -57,12 +57,14 @@ export default [
     name: 'H2: isWhole walks into a value it is already inside',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '  if (open.has(value)) return false\n',
         replace: '',
       },
     ],
     tests,
+    survives:
+      'without it the walk overflows, and the catch around it gives the same answer, not known whole; the check gives it at once',
   },
   {
     name: 'H3: a fold source is looked up by its segments alone, without its forms',
@@ -80,7 +82,7 @@ export default [
     name: "H4: residualize's same term ignores the forms",
     edits: [
       {
-        file: '../src/ops/residualize.ts',
+        file: '../src/ops/nodeView.ts',
         find: 'same: sameTerm,',
         replace: 'same: (left, right) => Node.key(left) === Node.key(right),',
       },
@@ -103,8 +105,8 @@ export default [
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: 'JSON.stringify(node.forms)',
-        replace: 'node.forms.terminal',
+        find: 'JSON.stringify(forms)',
+        replace: 'forms.terminal',
       },
     ],
     tests,
@@ -119,19 +121,6 @@ export default [
       },
     ],
     tests,
-  },
-  {
-    name: 'H5: the list operand is kept only where its residual is a literal',
-    edits: [
-      {
-        file: '../src/ops/eval.ts',
-        find: '  !view.isRead(left[0]!) &&',
-        replace: '  Option.isSome(view.known(left[0]!)) &&',
-      },
-    ],
-    // One rule for residualize and the judge (#897): the lean judge's differential cannot see a
-    // change both readers share, so the rule's own table holds it beside residualize's agreement.
-    tests: [...tests, 'packages/metakit/test/kept-operand.test.ts'],
   },
   {
     name: 'L1: the judge reads a path without the read-once walk',

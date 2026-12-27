@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: 'return editTable(reader, () => termWrite(list, at, nextValue))',
-        replace: 'return editTable(reader, () => termWrite(list, 0, nextValue))',
+        find: 'return editTable(reader, () => termWrite(list, at, value))',
+        replace: 'return editTable(reader, () => termWrite(list, 0, value))',
       },
     ],
     tests,

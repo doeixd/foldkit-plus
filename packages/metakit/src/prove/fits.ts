@@ -4,7 +4,7 @@ import { CheckMeaning, declaresNoNul, readCheck } from '../build.js'
 import type * as Expr from '../expr.js'
 import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
-import { heldAt } from './placeRead.js'
+import { heldAt, storedAt } from './placeRead.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { inOp, isOp } from '../ops/eq.js'
 import { coalesceOp } from '../ops/optOps.js'
@@ -17,7 +17,7 @@ import { isNullOp } from '../ops/optOps.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
-import { storesExactly, takesExactly } from '../writeHoldsOf.js'
+import { storesExactly, takesExactly } from '../storesExactly.js'
 import { LowerUnsupportedError } from '../passes/error.js'
 import { unsupported } from './lower.js'
 import { refusesKind, sayable, writtenKind } from './fitsKinds.js'
@@ -109,7 +109,7 @@ const elementFits = (
   element: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  if (Node.$is('Path')(element) && heldAt(shape, element)?.ast === elementAst) {
+  if (Node.$is('Path')(element) && storedAt(shape, element)?.ast === elementAst) {
     return []
   }
   const elementInfo = shapeOf([[[], Schema.make(elementAst)]]).paths.get(Path.format([]))!
@@ -154,7 +154,7 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
       return [lit(Schema.is(Schema.make<Schema.Top>(ast))(written))]
     },
     Path: path => {
-      if (heldAt(shape, path)?.ast === ast) return []
+      if (storedAt(shape, path)?.ast === ast) return []
       throw undecided()
     },
     Call: ({ op, args }) => {
@@ -319,7 +319,7 @@ const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
       }),
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return true
-      if (op.id === 'arr.at' || op.id === 'rec.get') return true
+      if (op.id === 'arr.at' || op.id === 'rec.get' || op.id === 'value.as') return true
       if (op.id === 'num.div' || op.id === 'num.rem') {
         const onZero = op.id === 'num.div' ? args[3] : args[2]
         const refusesZero =
@@ -429,7 +429,7 @@ export const unionFits = (
   if (!SchemaAST.isUnion(info.ast) || (info.literals.length > 0 && info.sort !== 'other')) return []
   const admitted = Node.$match(value, {
     Lit: ({ value: written }) => Schema.is(Schema.make(info.ast))(written),
-    Path: path => heldAt(shape, path)?.ast === info.ast,
+    Path: path => storedAt(shape, path)?.ast === info.ast,
     Call: () => false,
     If: () => false,
     Match: () => false,

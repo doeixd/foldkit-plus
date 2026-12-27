@@ -3,8 +3,8 @@
  * and the refusal of two rows holding one key are computed in the kernel
  * (`keyRow.ts`, Effect-free) and read by every reader. This differential law
  * holds the compiled step's runtime (`loweredScreen`, `loweredRows`,
- * `loweredObservedTable`, `loweredStep`) and the readers that kept their own
- * copy (`machineEachFold`, `writeHoldsCodec`) to evaluation's answer
+ * `loweredObservedTable`, `loweredStep`) and the reader that kept its own
+ * copy (`machineEachFold`) to evaluation's answer
  * (`keyedList`), over every key kind, each drawn shape named.
  */
 import { Option, Schema } from 'effect'
@@ -21,7 +21,6 @@ import { canonicalKey, keyedStructured } from '../src/loweredObservedTable.js'
 import { rowKey as loweredRowKey } from '../src/loweredKey.js'
 import { duplicateKeyRefusal } from '../src/machineEachFold.js'
 import { isRefusal } from '../src/nodeOps.js'
-import { hydrateHoldPlan } from '../src/writeHoldsCodec.js'
 
 class Point {
   constructor(readonly x: number) {}
@@ -97,10 +96,6 @@ describe('two rows holding one key: every reader refuses as evaluation does', ()
     // cast: rows a page may hand at runtime, outside the type `keyed` declares
     const page = rows as ReadonlyArray<{ readonly id: string }>
     expect(parts(() => Lowered.keyed('id', page))).toEqual(reference)
-    const hydrated = Option.getOrThrow(
-      hydrateHoldPlan({ _tag: 'Keyed', field: 'id', structured: false, row: null }, new Map()),
-    ) as unknown as { readonly keyed: (rows: ReadonlyArray<unknown>) => unknown }
-    expect(parts(() => hydrated.keyed(rows))).toEqual(reference)
   })
 
   it('Machine.each refuses a second matching row by the kernel, in both runtimes', () => {

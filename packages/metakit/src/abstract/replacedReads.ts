@@ -6,11 +6,12 @@
  * form its place does not declare, gives another value or a refusal.
  */
 import { Option, type SchemaAST } from 'effect'
-import { keptLogically, opensOnce, readsLogically } from '../logicalSchema.js'
+import { opensOnce } from '../logicalSchema.js'
 import * as Node from '../node.js'
 import { listElementAsts, type Places } from '../passes/heldAsts.js'
 import * as Path from '../path.js'
 import { resolvePlace } from '../pathSchema.js'
+import { endsAsPlace, outsideAsPlace } from '../readsPlace.js'
 import { formsAsDeclared } from './fields.js'
 
 /** What a reader puts in place of the read of `segments` it cannot follow, `reason` saying why. */
@@ -42,11 +43,7 @@ const givesHeld = (
 ): boolean => {
   const end = declaredUnder(root, path.segments.slice(from))
   if (end === undefined || !opensOnce(end)) return false
-  if (
-    path.forms.terminal === 'logical' &&
-    !(insideUnread ? readsLogically(end) : keptLogically(end))
-  )
-    return false
+  if (!(insideUnread ? outsideAsPlace(path, end) : endsAsPlace(path, end))) return false
   return formsAsDeclared(path, segments =>
     segments.length < from
       ? Option.none()

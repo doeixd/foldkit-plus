@@ -112,8 +112,8 @@ export default [
   mutation(
     'a rewrite that changes nothing gives a node of its own',
     '../src/nodeWalks.ts',
-    'return moved ? finished',
-    'return node !== undefined ? finished',
+    'return moved ? again',
+    'return node !== undefined ? again',
   ),
   mutation(
     'a choice reads its cases twice',
@@ -150,8 +150,8 @@ export default [
   mutation(
     'what a literal holds is read again for the copy',
     literal,
-    'put(out, key, part)',
-    'put(out, key, typeof part === "object" ? part : descriptorOf(value, key)?.value)',
+    'put(out, name, part)',
+    "put(out, name, typeof part === 'object' ? part : descriptorOf(value, key)?.value)",
   ),
   mutation(
     'a literal a caller writes holds a date',

@@ -192,6 +192,8 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
     Object.assign(
       {
         id: 'any' as const,
+        // The guard of the row it finds decides, which may be null.
+        givesNull: 'always' as const,
         evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
           const where = Option.getOrUndefined(rows.where)
           if (where === undefined || !Node.$is('If')(where)) {
@@ -235,7 +237,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           rows: Node.Rows,
           partialEnv: unknown,
           reader: Node.RowsReader<T>,
-          lookup: (path: Node.PathNode) => Option.Option<unknown>,
+          lookup: (source: Node.Node) => Option.Option<unknown>,
           foreign?: Authentic<Node.ForeignImplementations>,
         ): T => {
           const where = Option.getOrUndefined(rows.where)
@@ -437,10 +439,7 @@ export const packEachPatch = (
       ? undefined
       : Node.Call({
           op: makeOp,
-          args: [
-            Node.Lit({ value: packedNodes.map((_, index) => [`_${index}`, false] as const) }),
-            ...packedNodes,
-          ],
+          args: [Node.Lit({ value: packedNodes.map((_, index) => `_${index}`) }), ...packedNodes],
         })
   return {
     plan: {
@@ -578,6 +577,7 @@ export const eachPatchFold = (
     Object.assign(
       {
         id: 'patch' as const,
+        givesNull: 'ifRows' as const,
         evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
           if (isHeldList(source) && isTable(source)) {
             const key = addressedKey(rows, source, node => Option.some(run(node, env)))
@@ -676,6 +676,7 @@ export const keepingRows = (fold: Node.Fold, admission: RowAdmission): Node.Fold
     Object.assign(
       {
         id: 'patch' as const,
+        givesNull: 'ifRows' as const,
         evaluate: (
           rows: Node.Rows,
           source: unknown,

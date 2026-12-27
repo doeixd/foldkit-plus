@@ -7,8 +7,8 @@ export default [
   edit(
     'the term key erases the terminal choice',
     '../src/nodeKey.ts',
-    'JSON.stringify(node.forms)',
-    'JSON.stringify(node.forms.positions)',
+    "`${JSON.stringify(forms)}${forms.terminal === 'declared' && Option.isSome(ast) ? readOf(ast.value) : ''}`",
+    'JSON.stringify(forms.positions)',
   ),
   edit(
     'the logical suffix inherits an unproved storage Schema',

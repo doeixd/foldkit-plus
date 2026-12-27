@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: '      const rawInput = evalNode(up.input.node, env, foreign)',
+        find: '      const rawInput = evalTerm(up.input.node, up.toInputHoldPlan, env, foreign)',
         replace: '      const rawInput = inputCopy',
       },
     ],

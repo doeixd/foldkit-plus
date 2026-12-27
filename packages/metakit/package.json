@@ -271,9 +271,9 @@
       "import": "./dist/relation.js"
     },
     "./node": {
-      "foldkit-plus:source": "./src/node.ts",
-      "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
+      "foldkit-plus:source": "./src/nodeEntry.ts",
+      "types": "./dist/nodeEntry.d.ts",
+      "import": "./dist/nodeEntry.js"
     },
     "./verdict": {
       "foldkit-plus:source": "./src/verdict.ts",

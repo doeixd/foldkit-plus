@@ -17,12 +17,12 @@ export default [
     tests,
   },
   {
-    name: 'the equality refusal must descend into an Effect Option',
+    name: 'the equality refusal must refuse an Effect Option no Schema declares',
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: '        return refusedWithin(at, option.held, within)',
-        replace: '        return undefined',
+        find: "      : new Refusal('unsupported', at, UNDECLARED_OPTION)",
+        replace: '      : undefined',
       },
     ],
     tests,

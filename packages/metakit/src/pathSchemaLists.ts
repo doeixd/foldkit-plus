@@ -5,7 +5,7 @@
  * a step's check of the list, so it calls only built-ins captured at load.
  */
 import { Option, SchemaAST } from 'effect'
-import { append, create, facts, protoOf } from './platform.js'
+import { append, create, facts, isInteger, protoOf } from './platform.js'
 import { declaredSetInfoOf, keyedInfoOf, ownValue, type SetListInfo } from './collectionOrigin.js'
 export {
   isKeyedCheckId,
@@ -58,6 +58,30 @@ export const keyedListOf = (
   })
 }
 
+const declarations = /* @__PURE__ */ facts<SchemaAST.AST, SchemaAST.AST>() // state: the declaration each list a reader reads stands for; it dies with the list
+const readLists = /* @__PURE__ */ facts<SchemaAST.AST, SchemaAST.Arrays>() // state: one list AST per declaration, as above
+
+/**
+ * What a reader reads at a set or a keyed list: a list of its elements that
+ * still knows how the value is held (`heldAs`). A node of its own, so a list
+ * a program writes is never taken for one.
+ */
+export const readAsList = (declaration: SchemaAST.AST): SchemaAST.Arrays | undefined => {
+  const known = readLists.get(declaration)
+  if (known !== undefined) return known
+  const keyed = keyedListOf(declaration)
+  const list = Option.isSome(keyed) ? keyed.value.list : setInfoOf(declaration)?.list
+  if (list === undefined) return undefined
+  // cast: as in `listWithChecks`
+  const made: SchemaAST.Arrays = assign(create(protoOf(list)), list)
+  readLists.set(declaration, made)
+  declarations.set(made, declaration)
+  return made
+}
+
+/** The declaration of the value read as the list `ast`; `ast` where it is held as it is read. */
+export const heldAs = (ast: SchemaAST.AST): SchemaAST.AST => declarations.get(ast) ?? ast
+
 export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
 
 export const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
@@ -82,15 +106,4 @@ export const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
 export const setListOf = (ast: SchemaAST.AST): Option.Option<SetListInfo> => {
   const set = setInfoOf(ast)
   return set === undefined ? Option.none() : Option.some(set)
-}
-
-/** The type of position `index` of a list of `length`: those after a variable part are counted from its end. */
-export const positionOf = (
-  { elements, rest }: SchemaAST.Arrays,
-  length: number,
-  index: number,
-): Option.Option<SchemaAST.AST> => {
-  if (index < elements.length) return Option.some(elements[index]!)
-  const fromEnd = index - (length - (rest.length - 1))
-  return Option.fromUndefinedOr(rest[fromEnd >= 0 ? fromEnd + 1 : 0])
 }

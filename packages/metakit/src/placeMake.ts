@@ -8,22 +8,13 @@
  * Each value given here is one a term holds already, so what is inside it was
  * read, completed or built before, and only the value itself is looked at.
  *
- * No constructor asks here yet: step 3 F of the plan switches them.
+ * A literal is completed through `canonicalMembers` (`literalWhole.ts`). The records and the sets
+ * of a term's own constructors are not switched yet: step 3 F of the plan asks `placed` and
+ * `recordMade`, which `place-reading.test.ts` holds until then.
  */
-import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
+import { canonicalMembers, MEMBERS_APART } from './nodeOrder.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { isArray, put } from './platform.js'
-
-/** The canonical list of a set's `members`, or undefined where two read alike and are stored apart. */
-export const canonicalMembers = (
-  members: ReadonlyArray<unknown>,
-): ReadonlyArray<unknown> | undefined => {
-  let apart = false
-  const list = canonicalizeSet(members, () => {
-    apart = true
-  })
-  return apart ? undefined : list
-}
 
 /** `value` as an operator `at` puts it at a place, which is a set's where `set`. */
 export const placed = (value: unknown, set: boolean, at: string): unknown => {

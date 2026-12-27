@@ -4,13 +4,13 @@
  * union holds is such a write (`docs/semantics.md`, "Writing under a union").
  */
 import { Option, SchemaAST, type Schema } from 'effect'
-import { absenceOf } from './absence.js'
-import { mayHold } from './mayHold.js'
 import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
-import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { storedBeside } from './ops/writtenBeside.js'
+import { wrap, type ExprInput } from './ops/core.js'
 import { membersDroppingChecks } from './absenceShape.js'
-import { makeOp } from './ops/rec.js'
+import { makeOp } from './ops/recMake.js'
+import { fieldArgs, isGiven } from './recordFields.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
 import {
@@ -19,8 +19,6 @@ import {
   type TransitionEnv,
   type WriteEquation,
 } from './transitionShape.js'
-import { attachFieldHold } from './writeHolds.js'
-import { fieldPlanOf } from './writeHoldsOf.js'
 
 /**
  * The fields `replace` takes for a value of `M`: an expression per field,
@@ -90,28 +88,32 @@ export const recordOf = (
 ): Node.Node => {
   const given = fields as Readonly<Record<string, unknown>>
   const declared = new Set<string>()
-  const spec: Array<ReturnType<typeof attachFieldHold>> = []
-  const values: Array<Node.Node> = []
+  const entries: Array<readonly [string, Node.Node]> = []
+  const leftOut: Array<string> = []
   for (const property of member.propertySignatures) {
     if (typeof property.name !== 'string') continue
     const name = property.name
     declared.add(name)
-    const value: Option.Option<Node.Node> = Object.hasOwn(given, name)
-      ? Option.some(toNode(given[name] as ExprInput<never, unknown>))
+    const value: Option.Option<Node.Node> = isGiven(given, name, property.type)
+      ? Option.some(
+          storedBeside(
+            Option.some(property.type),
+            given[name] as ExprInput<never, unknown>,
+            caller,
+          ),
+        )
       : Option.map(literalOf(property.type), literal => Node.Lit({ value: literal }))
     if (Option.isNone(value)) {
-      if (SchemaAST.isOptional(property.type)) continue
-      throw new Error(`[metakit] ${caller}: the value of "${where}" needs its "${name}"`)
+      if (!SchemaAST.isOptional(property.type))
+        throw new Error(`[metakit] ${caller}: the value of "${where}" needs its "${name}"`)
     }
-    const option = absenceOf(property.type).isOption
-    const omitNull = mayHold(property.type).absentWrite === 'omit'
-    const plan = Option.map(fieldPlanOf(property.type, []), compiled => compiled.plan)
-    spec.push(attachFieldHold(name, option, omitNull, plan))
-    values.push(value.value)
+    // As `Rec.make`: a declared field given nothing is listed, and given no value.
+    if (Option.isSome(value)) entries.push([name, value.value])
+    else leftOut.push(name)
   }
   const extra = Object.keys(given).find(name => !declared.has(name))
   if (extra !== undefined) {
     throw new Error(`[metakit] ${caller}: "${extra}" is not a field of the value "${where}" takes`)
   }
-  return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
+  return Node.Call({ op: makeOp, args: fieldArgs(entries, leftOut) })
 }

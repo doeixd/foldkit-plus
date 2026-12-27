@@ -19,7 +19,7 @@ export default [
     name: 'a reader asks the literal as written, not as the writer stores it',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/storesExactly.ts',
         find: 'writeHolds.hold(written, NothingStood)',
         replace: 'written',
       },
@@ -30,7 +30,7 @@ export default [
     name: 'the step check asks a value written whole as written',
     edits: asWritten(
       '../src/abstract/stepCheck.ts',
-      "import { storesExactly } from '../writeHoldsOf.js'",
+      "import { storesExactly } from '../storesExactly.js'",
       "return storesExactly(held, each) ? proved('concrete') : refuted()",
     ).edits,
     tests,
@@ -48,20 +48,24 @@ export default [
   },
   {
     name: "the prover asks a field's literal as written",
-    edits: asWritten(
-      '../src/prove/transition.ts',
-      "import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'",
-      'if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]',
-    ).edits,
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]',
+        replace: 'if (info.held === undefined) return [lit(takesExactly(info.ast, field.value))]',
+      },
+    ],
     tests,
   },
   {
     name: 'the prover asks a value written whole as written',
-    edits: asWritten(
-      '../src/prove/transition.ts',
-      "import { holdPlanOf, storesExactly } from '../writeHoldsOf.js'",
-      'onSome: each => storesExactly(held, each) })),',
-    ).edits,
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'const takesWhole = isStored ? storesExactly : takesExactly',
+        replace: 'const takesWhole = takesExactly',
+      },
+    ],
     tests,
   },
   {

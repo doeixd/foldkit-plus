@@ -15,7 +15,9 @@ import { sameLive } from '../src/journalSame.js'
 import { listOf, scratch, setItems } from '../src/platform.js'
 import { sameStored } from '../src/storedSame.js'
 import { admits } from '../src/valueCheck.js'
+import { NothingStood } from '../src/placeBefore.js'
 import { plainHeld } from '../src/writeHoldRun.js'
+import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const Row = Schema.Struct({ id: Schema.Int, note: Schema.optionalKey(Schema.Option(Schema.Int)) })
 type Row = typeof Row.Type
@@ -87,7 +89,8 @@ describe('a set whose member holds a key its Schema does not declare', () => {
     const held = Path.forSchema(Held)
     const equal = Eq.is(held.a, held.b)
     expect(Expr.evaluate(equal, { a: one(), b: other() })).toBe(true)
-    expect(Expr.evaluate(equal, { a: one(), b: without() })).toBe(false)
+    // A key the row does not declare is no part of the value a term reads.
+    expect(Expr.evaluate(equal, { a: one(), b: without() })).toBe(true)
     expect(sameLive(one(), other())).toBe(true)
     expect(sameLive(one(), without())).toBe(false)
     expect(sameStored(one(), other())).toBe(true)
@@ -111,8 +114,9 @@ describe('a list the platform made', () => {
   })
 })
 
-it('stores rows by position even when a patch array supplies another iterator', () => {
+it('stores rows by position even when an array supplies another iterator', () => {
   const rows = [1, 2, 1]
   Object.defineProperty(rows, Symbol.iterator, { value: () => [3].values() })
-  expect(Lowered.patchList(new Set(), rows)).toEqual(new Set([1, 2]))
+  const plan = Option.getOrThrow(writePlanOf(Sets.of(Schema.Int).ast, []))
+  expect(plan.writeHolds.hold(rows, NothingStood)).toEqual(new Set([1, 2]))
 })

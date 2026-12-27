@@ -45,8 +45,8 @@ export default [
   change(
     'at gives a path with no Schema',
     'path.ts',
-    'return child === undefined ? compose(path, make([name])) : child(name)',
-    'return compose(path, make([name]))',
+    'if (child !== undefined) return child(name)',
+    '',
   ),
   change(
     'a keyed list finds its key by the path`s own member',

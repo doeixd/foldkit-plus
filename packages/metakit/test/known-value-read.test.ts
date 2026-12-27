@@ -145,24 +145,36 @@ const functionsOver = ({ field, inside = [], asks = {} }: Kind) => [
       Object.entries({ whole, isNone }).map(([asked, ask]) => ({
         name: `${asked} of b${segments.map(each => `.${each}`).join('')}, ${read.name}`,
         body: () => ask(read.at(field, segments)),
+        read: () => read.at(field, segments),
       })),
     ),
   ),
-  ...Object.entries(asks).map(([name, ask]) => ({ name, body: () => ask(typed.at(field, [])) })),
+  ...Object.entries(asks).map(([name, ask]) => ({
+    name,
+    body: () => ask(typed.at(field, [])),
+    read: () => typed.at(field, []),
+  })),
 ]
 
 describe('a value fixed by Fn.partial is read as the parameter was', () => {
   it.each(Object.entries(kinds))('%s', (_, kind) => {
     const wrong: Array<string> = []
     let answered = 0
-    for (const { name, body } of functionsOver(kind)) {
+    for (const { name, body, read } of functionsOver(kind)) {
       const both = Fn.make({ b: kind.field, c: Int }, body)
       const inEnsures = Fn.make({ b: kind.field, c: Int }, ({ c }) => c).ensures(
         ({ params }: any) => Eq.is(Opt.isNone(params.b), Opt.isNone(params.b)),
       )
       for (const b of kind.values) {
         const encoded = Schema.encodeUnknownSync(kind.field)(b)
-        const parts = answer(() => Fn.run(both, { b: encoded, c: 1 }))
+        // A read that carries no Schema may leave an Option as it is held, and no literal is one.
+        const leaves = Option.exists(
+          Option.liftThrowable(() =>
+            Fn.run(Fn.make({ b: kind.field, c: Int }, read), { b: encoded, c: 1 }),
+          )(),
+          Option.isOption,
+        )
+        const parts = leaves ? 'refused' : answer(() => Fn.run(both, { b: encoded, c: 1 }))
         if (parts !== 'refused') answered++
         const fixed = answer(() => Fn.run(Fn.partial(both, { b }) as any, { c: 1 }))
         if (fixed !== parts) wrong.push(`${name} of ${inspect(b)}: ${fixed}, not ${parts}`)
@@ -241,6 +253,15 @@ describe('an argument of a call that is a value is read as the parameter is', ()
     )
     expect(Fn.run(fn, { b: 1 })).toBe(1)
     expect(Expr.eval(fn({ b: 1 }), {})).toBe(1)
+  })
+
+  it('one with a key its Schema does not declare, which a clause that reads all of them is not given', () => {
+    const fn = Fn.make({ b: Struct({ a: Int }) }, ({ b }) => b.a).ensures(({ params }) =>
+      Eq.is(params, { b: { a: 1 } }),
+    )
+    const given = { a: 1, more: 2 }
+    expect(Fn.run(fn, { b: given })).toBe(1)
+    expect(Expr.eval(fn({ b: given }), {})).toBe(1)
   })
 
   it('one a key left out decodes to', () => {

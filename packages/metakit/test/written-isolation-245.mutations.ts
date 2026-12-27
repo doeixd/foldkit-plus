@@ -37,13 +37,13 @@ export default [
   ),
   one(
     "M-1: the copy refuses an Error's declared field that is not enumerable",
-    'stateCopyForms.ts',
+    'stateCopyClass.ts',
     '(descriptor.enumerable !== true && !constructs(proto, key, declares))',
     'descriptor.enumerable !== true',
   ),
   one(
     "M-1: the walk refuses an Error's declared field that is not enumerable",
-    'wholeCheck.ts',
+    'wholeWalk.ts',
     'isDataField(record, property.name) || (constructed && isOwnData(record, property.name))',
     'isDataField(record, property.name)',
   ),

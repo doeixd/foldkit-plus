@@ -3,7 +3,8 @@ import { absenceOf, mayHold } from '../build.js'
 import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { formAt } from '../heldRead.js'
-import { keptLogically, opensOnce, readsLogically } from '../logicalSchema.js'
+import { opensOnce, readsLogically } from '../logicalSchema.js'
+import { endsAsPlace, storesAsPlace } from '../readsPlace.js'
 import { formOf, resolvePlace } from '../pathSchema.js'
 import { facts } from '../platform.js'
 import { membersDroppingChecks } from '../absenceShape.js'
@@ -46,7 +47,7 @@ export const pathKey = (segments: ReadonlyArray<string>): string =>
  * `collectFields` stops at a union, a record and a list, so what is under one
  * is `resolvePlace`'s to say, as it was when the accessor was built.
  */
-const declaredAstAt = (
+export const declaredAstAt = (
   fields: ReadonlyMap<string, FieldInfo>,
   segments: ReadonlyArray<string>,
 ): Option.Option<SchemaAST.AST> => {
@@ -119,8 +120,7 @@ export const declaredRead = (
 /** Whether `path` gives a value the Schema of its place describes: read as declared, and not converted to another. */
 const givesDeclared = (fields: ReadonlyMap<string, FieldInfo>, path: Node.PathNode): boolean =>
   readsAsDeclared(fields, path) &&
-  (path.forms.terminal === 'declared' ||
-    Option.exists(declaredAstAt(fields, path.segments), keptLogically))
+  Option.exists(declaredAstAt(fields, path.segments), ast => endsAsPlace(path, ast))
 
 /**
  * `path` with the forms every declared read of its place is named by, where
@@ -153,7 +153,7 @@ interface FieldRead {
   readonly field: FieldInfo | undefined
   /** A path every position of which is read as its Schema declares (`readsAsDeclared`). */
   readonly declared: boolean
-  /** One that also gives a value the Schema of its place describes (`givesDeclared`). */
+  /** One a write of which stores what the place holds, whether or not it reads as the place does (`storesAsPlace`). */
   readonly kept: boolean
 }
 
@@ -185,7 +185,9 @@ export const fieldReads = (fields: ReadonlyMap<string, FieldInfo>) => {
       presence: shared ? Node.key(node) : term,
       field,
       declared,
-      kept: declared && givesDeclared(fields, node),
+      kept:
+        declared &&
+        Option.exists(declaredAstAt(fields, node.segments), ast => storesAsPlace(node, ast)),
     }
     known.set(node, read)
     return read

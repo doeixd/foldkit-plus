@@ -38,8 +38,8 @@ export default [
   ),
   change(
     'record keys retain insertion order',
-    'Object.keys(value).sort(byCodePoint)',
-    'Object.keys(value)',
+    'names.sort(([a], [b]) => byCodePoint(a, b))',
+    'names',
   ),
   change('record keys lose field names', 'tupleText([name, part])', 'asJson(part)'),
   change(

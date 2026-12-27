@@ -80,8 +80,8 @@ export default [
     edits: [
       {
         file: '../src/keptMakeFolds.ts',
-        find: 'freeze({ input, node: nodeOf(expr) })',
-        replace: 'freeze({ node: nodeOf(expr) })',
+        find: '  rowTerm(input, nodeOf(expr))',
+        replace: '  rowTerm(undefined as never, nodeOf(expr))',
       },
     ],
     tests,
@@ -90,9 +90,9 @@ export default [
     name: 'a map reads outside its receiver snapshot',
     edits: [
       {
-        file: '../src/keptOperators.ts',
-        find: 'evalRowTerm(term, row, outer, undefined, reads)',
-        replace: 'evalRowTerm(term, row, outer)',
+        file: '../src/keptIngress.ts',
+        find: '        : copy',
+        replace: '        : row',
       },
     ],
     tests,

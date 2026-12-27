@@ -52,11 +52,12 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
       price: 35,
       note: null,
     })
+    // What a term gives holds the plain value of an Option, at any depth.
     expect(Result.getOrThrow(Expr.evalResult(built, {}))).toEqual({
       id: 'item-2',
       title: 'Lamp',
       price: 35,
-      note: Option.none(),
+      note: null,
     })
 
     const getTitle = Rec.get(item, i => i.title)
@@ -72,13 +73,13 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
       id: 'item-1',
       title: 'Book',
       price: 25,
-      note: Option.some('paperback'),
+      note: 'paperback',
     })
     expect(Result.getOrThrow(Expr.evalResult(renamed, sample))).toEqual({
       id: 'item-1',
       title: 'Hardcover',
       price: 20,
-      note: Option.none(),
+      note: null,
     })
 
     const summary = Rec.pick(item, i => [i.id, i.price])
@@ -89,7 +90,7 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
     })
     expect(Result.getOrThrow(Expr.evalResult(summaryPiped, sample))).toEqual({
       id: 'item-1',
-      note: Option.some('paperback'),
+      note: 'paperback',
     })
   })
 
@@ -155,7 +156,7 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
       id: 'd2',
       name: 'meta.dev',
       price: 25,
-      note: Option.some('new'),
+      note: 'new',
     })
 
     const getTag = Rec.get(avail, a => a._tag)
@@ -171,7 +172,7 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
       id: 'd1',
       name: 'example.dev',
       price: 20,
-      note: Option.some('featured'),
+      note: 'featured',
     })
 
     const listing = Rec.pick(avail, a => [a._tag, a.name, a.price])

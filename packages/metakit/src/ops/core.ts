@@ -3,9 +3,9 @@
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
+import { noteMade } from '../madeBy.js'
 import * as Node from '../node.js'
 import { literalKey, termKey } from '../nodeKey.js'
-import { unheld } from '../nodeText.js'
 import { type Authentic, isPathMember, made, pathMemberName } from '../made.js'
 import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
@@ -30,7 +30,7 @@ const prototypeFor = (key: typeof Node.key, identity: typeof Node.key) => {
       return left._tag === right._tag && id === identity(right)
     },
     [Hash.symbol](this: { readonly node: Node.Node }): number {
-      return Hash.string(key(nodeOf(this)))
+      return Hash.string(termKey(nodeOf(this)))
     },
     toJSON(this: { readonly node: Node.Node }) {
       return { _id: 'metakit/Expr', expr: key(nodeOf(this)) }
@@ -142,27 +142,39 @@ type Carrying = Expr<never, unknown> & {
   readonly [RecordSchemasKey]?: ReadonlyArray<CarriedRecord>
 }
 
-const isCarrying: (value: unknown) => value is Carrying = isExpr
-
 const noRecords: ReadonlyArray<CarriedRecord> = []
 
 /** The record Schemas `input` carries: none for a literal. */
-export const carriedRecords = (input: unknown): ReadonlyArray<CarriedRecord> =>
-  (isCarrying(input) && input[RecordSchemasKey]) || noRecords
+export const carriedRecords = (input: unknown): ReadonlyArray<CarriedRecord> => {
+  if (!isExpr(input)) return noRecords
+  const term: Carrying = input
+  return term[RecordSchemasKey] ?? noRecords
+}
 
-/** `node` as an expression carrying what `inputs` carry, and `own` for `node` itself. */
-export const wrapOver = <Env, A>(
+/**
+ * `node` as an expression carrying what `inputs` carry, and `own` for `node` itself. `Says` is what
+ * its type tells of the place its arms were read from (`Path.StoredAt`); nothing is there to hold.
+ */
+export const wrapOver = <Env, A, Says = unknown>(
   node: Node.Node,
   inputs: ReadonlyArray<unknown>,
   own?: Schema.Struct<Schema.Struct.Fields>,
-): Expr<Env, A> => {
+): Expr<Env, A> & Says => {
   // Most terms carry none: no allocation until one does.
   let carried: Set<CarriedRecord> | undefined
   for (const input of inputs) {
     for (const record of carriedRecords(input)) (carried ??= new Set()).add(record)
   }
-  if (own !== undefined) (carried ??= new Set()).add([node, own])
-  return wrap(node, carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] })
+  if (own !== undefined) {
+    ;(carried ??= new Set()).add([node, own])
+    noteMade(node, own.ast)
+  }
+  const over = wrap<Env, A>(
+    node,
+    carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] },
+  )
+  // cast: `Says` is a type with no value behind it, as an accessor's `StoredAt` is.
+  return over as Expr<Env, A> & Says
 }
 
 /** Why what a path has under a name of its own is no value, and the call that reads the field meant. */
@@ -194,10 +206,6 @@ export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideD
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
   isExpr(input) ? input.node : literal(input)
-
-/** The node of a value to be written, a table in it as its rows. The caller's value is read once: the literal is made of the copy. */
-export const writtenNode = (value: ExprInput<never, unknown>): Node.Node =>
-  toNode(unheld(value, undefined, 'literal'))
 
 /**
  * `input` as an expression. A builder that writes an argument at two places of

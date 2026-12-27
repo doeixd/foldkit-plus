@@ -522,12 +522,12 @@ describe('W9 Security Review Regressions: Low (L1–L5)', () => {
         _tag: 'FoldPipeline' as const,
         source: Source,
         operators: [],
-        fold: {
+        fold: made('reduction', {
           _tag: 'Reduce' as const,
           op,
           value: { node: Node.Lit({ value: 1 }), binder: undefined },
           where: undefined,
-        },
+        }),
       }) as unknown as KeptDefinition
 
     const khNum = await run(keptFingerprint(foldOf(opNum)))

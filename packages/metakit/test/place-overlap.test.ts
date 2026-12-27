@@ -269,7 +269,11 @@ describe('a key under two index signatures', () => {
         Schema.Record(Schema.String, Schema.Number.check(Schema.isLessThan(9))),
         Schema.Record(Kinds, Schema.Number.check(Schema.isGreaterThan(0))),
       ),
-    ).toEqual({ kind: 'unsupported', detail: 'overlapping field and record declarations' })
+    ).toEqual({
+      kind: 'unsupported',
+      detail: 'overlapping field and record declarations',
+      mixed: false,
+    })
   })
 
   it('keeps the fields the wider of two that take the same values declares', () => {

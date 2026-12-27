@@ -31,7 +31,7 @@ import {
 import { Text } from '@doeixd/metakit/domain'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Key from '@doeixd/metakit/key'
-import { unheld } from '../src/nodeText.js'
+import { unheld } from '../src/unheld.js'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -185,6 +185,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       })
       const expected = { held: Option.some(plain), set: new Set([plain.lines]), [related]: plain }
       expect(residualizeNode(value, {})).toEqual(Node.Lit({ value: expected }))
+      // No Schema says what the Option in it means, so it stays one.
       expect(settleNode(value, {})).toEqual(Settled.Known({ value: expected }))
       const part = { lines: Keyed.partial(Lines, Keyed.toArray(lines)) }
       expect(residualizeNode(root.lines.node, part)).toEqual(root.lines.node)

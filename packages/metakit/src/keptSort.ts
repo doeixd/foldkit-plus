@@ -264,13 +264,16 @@ export const stepSortOne = <Row>(
         return
       }
       const prevSize = index.size
-      const up = index.upsert(k, res.success, after)
+      // A row that did not change is the object the view already holds.
+      const held = index.get(k)
+      const row = held !== undefined && sameStored(held.value, after) ? held.value : after
+      const up = index.upsert(k, res.success, row)
       index = up.index
       emitWindowUpsert(
         prevSize,
         index,
         k,
-        after,
+        row,
         up.oldRank,
         up.newRank,
         up.previous?.value,

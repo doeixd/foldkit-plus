@@ -298,20 +298,6 @@ interface Found {
   readonly got: string
 }
 
-/**
- * The doors that still do otherwise, each with what closes it and every way
- * it does. Each must still be found, so its fix takes it off here.
- */
-const open: Partial<
-  Record<DoorName, { readonly closes: string; readonly is: (found: Found) => boolean }>
-> = {
-  'r := Transition.replace with a: null': {
-    closes:
-      'row 296, step 4 (decision 5): the record is built in the form its own place stores, before the place it is written to is known',
-    is: ({ held }) => held !== 'none' && held !== 'a value',
-  },
-}
-
 /** Every row of the table the door was asked, and those the document decides otherwise. */
 const ask = async (door: Door, isGivenBack: boolean) => {
   const found: Array<Found> = []
@@ -349,13 +335,7 @@ describe('a written null keeps the form of absence held (#926)', () => {
     expect(asked).toBeGreaterThan(0)
     // `Compile` and a bundle decline some Schemas by name; every other door answers for each.
     expect(declined > 0).toBe(name.startsWith('Compile') || name.startsWith('a loaded'))
-    const known = Object.entries(open).find(([each]) => each === name)?.[1]
-    expect(found.filter(each => known === undefined || !known.is(each))).toEqual([])
-    if (known !== undefined)
-      expect(
-        found.length,
-        `no longer reproduces, drop it from \`open\`: ${known.closes}`,
-      ).toBeGreaterThan(0)
+    expect(found).toEqual([])
   })
 
   describe('a null onto a field that admits none is refused, with one reason and place in both steps', () => {

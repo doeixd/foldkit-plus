@@ -1,4 +1,5 @@
 import { Effect, Option, Schema } from 'effect'
+import { describedPath } from '../src/build.js'
 import { describe, expect, it } from 'vitest'
 import {
   Bool,
@@ -410,7 +411,6 @@ describe('what a bundle refuses', () => {
     ['1.5', Num.add(1, 1.5), '$.args[1]', /1\.5 is not a safe integer/],
     ['2 ** 53', Num.add(2 ** 53, 1), '$.args[0]', /9007199254740992 is not a safe integer/],
     ['a NUL in text', Str.concat('a\u0000', 'b'), '$.args[0]', /holds a NUL/],
-    ['a lone surrogate', Str.concat('b', '\uD800'), '$.args[1]', /lone surrogate/],
   ])('refuses the literal %s, located', async (_, expr, at, detail) => {
     const [refusal, ...rest] = await refusalsOf(Artifact.encodeExprBundle(expr, { env, profile }))
     expect(rest).toEqual([])
@@ -657,7 +657,7 @@ describe('one size bound, counted the same both ways (K7)', () => {
 
 describe('the artifact codec applies the build label checks (K27)', () => {
   const nulLabel = Node.Match({
-    on: Node.Path({ segments: ['s'], ast: Option.some(Schema.String.ast) }),
+    on: describedPath({ segments: ['s'], ast: Option.some(Schema.String.ast) }),
     cases: [['a\u0000', Node.Lit({ value: 1 })]],
     otherwise: Option.some(Node.Lit({ value: 0 })),
   })

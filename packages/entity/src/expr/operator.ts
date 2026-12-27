@@ -6,6 +6,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
 import { checked, isCollation, type Collation } from '../collation.js'
 import { readKeys } from './dependencies.js'
 import {
@@ -248,7 +249,7 @@ const fresh = (node: Node.Node): Node.Node =>
   Node.$match(node, {
     Lit: ({ value }) => Node.Lit({ value }),
     Path: ({ segments, ast, bound }) =>
-      Node.Path({ segments, ast, ...(bound === undefined ? {} : { bound }) }),
+      describedPath({ segments, ast, ...(bound === undefined ? {} : { bound }) }),
     Call: ({ op, args }) => Node.Call({ op, args }),
     If: ({ cond, then, otherwise }) => Node.If({ cond, then, otherwise }),
     Match: ({ on, cases, otherwise }) => Node.Match({ on, cases, otherwise }),

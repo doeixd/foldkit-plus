@@ -27,15 +27,6 @@ export const asJson = JSON.stringify
 export const ownNames = Object.keys
 export const ownSymbols = Object.getOwnPropertySymbols
 
-/** What a check caught, as text: a caller's thrown value may throw again when shown. */
-export const thrownText = (thrown: unknown): string => {
-  try {
-    return asText(thrown)
-  } catch {
-    return 'a value that cannot be shown'
-  }
-}
-
 // A built-in method as a function of its receiver and arguments, bound at load to the method and to
 // `Function.prototype.call` as they were then: no later swap of either reaches a call of it.
 const call = /* @__PURE__ */ (() => Function.prototype.call)() // at load
@@ -70,12 +61,26 @@ const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
 )
 
 /**
+ * Whether assigning `key` to an object of `proto` can run no setter: nothing on its chain holds the
+ * name now. A prototype that may be a caller's is never asked.
+ */
+const assigns = (proto: object | null, key: PropertyKey): boolean =>
+  proto === null ||
+  ((proto === objectProto ||
+    (proto === arrayProto && !hasOwn(arrayProto, key) && protoOf(arrayProto) === objectProto)) &&
+    !hasOwn(objectProto, key))
+
+/**
  * Puts `value` at `key` of `out`, an object a copy is building, as an own
- * enumerable data property. A plain assignment (or `push`) would run a
- * setter `out`'s prototypes hold, which could leave an accessor in a copy
- * MetaKit then trusts.
+ * enumerable data property: never by a setter `out`'s prototypes hold, which
+ * could leave an accessor in a copy MetaKit then trusts.
  */
 export const put = (out: object, key: PropertyKey, value: unknown): void => {
+  // A tenth of what a define costs.
+  if (assigns(protoOf(out), key)) {
+    ;(out as Record<PropertyKey, unknown>)[key] = value
+    return
+  }
   slot.value = value
   define(out, key, slot)
   slot.value = undefined
@@ -302,14 +307,6 @@ export const some = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boole
 export const every = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean =>
   !some(list, (item, at) => !test(item, at))
 
-/** Whether two lists are both absent or have identical items in order. */
-export const sameItems = <A>(
-  a: ReadonlyArray<A> | undefined,
-  b: ReadonlyArray<A> | undefined,
-): boolean =>
-  a === b ||
-  (a !== undefined && b !== undefined && a.length === b.length && every(a, (v, i) => v === b[i]))
-
 /** The first element of `list` `test` holds of; undefined where none. */
 export function find<A, B extends A>(
   list: ArrayLike<A>,
@@ -319,15 +316,6 @@ export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | und
 export function find<A>(list: ArrayLike<A>, test: (item: A) => boolean): A | undefined {
   for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!)) return list[at]
   return undefined
-}
-
-/** The index of the first element of `list` `test` holds of; -1 where none. */
-export const indexWhere = <A>(
-  list: ArrayLike<A>,
-  test: (item: A, at: number) => boolean,
-): number => {
-  for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!, at)) return at
-  return -1
 }
 
 /** Whether `list` holds `value` (by `===`). */
@@ -380,6 +368,13 @@ export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.le
 /** The elements of `a`, then those of `b`, in a new array. */
 export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> =>
   splicedOf(a, a.length, 0, b)
+
+const arrayJoin = /* @__PURE__ */ (() => Array.prototype.join)() // at load
+
+/** The texts of `list` as one, `by` between each two. */
+export const joined = (list: ArrayLike<string>, by: string): string =>
+  // cast: `Array.prototype.join` returns text
+  apply(arrayJoin, list, [by]) as string
 
 const arraySort = /* @__PURE__ */ (() => Array.prototype.sort)() // at load
 

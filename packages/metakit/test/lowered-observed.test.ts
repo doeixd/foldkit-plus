@@ -19,7 +19,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { cart, LineMachine, Lines } from './support/eachRows.js'
 import { CartMachine, idle } from './support/messagesCart.js'
-import { loweredLeaves, loweredOrder, observedModules } from './support/loweredRuntime.js'
+import { loweredLeaves, loweredUnobserved, observedModules } from './support/loweredRuntime.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -889,12 +889,34 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     const next = { ids: new Set([10, 9, 2]), names: new Set(['b', 'a', 'B']) }
     const { state, writes } = Result.getOrThrow(Machine.stepObserved(Put, start, next))
     const ordered = (held: typeof State.Type) => [[...held.ids], [...held.names]]
+    // A set a term only passes on is stored as it was held, its members in their own order.
     expect(ordered(state)).toEqual([
-      [2, 9, 10],
-      ['B', 'a', 'b'],
+      [10, 9, 2],
+      ['b', 'a', 'B'],
     ])
     expect(ordered(Machine.applyObserved(start, writes))).toEqual(ordered(state))
     expect(ordered(LoweredObserved.applyObserved(start, writes))).toEqual(ordered(state))
+  })
+
+  it('reads a write once, whatever its caller answers the next time', () => {
+    const State = Schema.Struct({ row: Schema.Struct({ n: Schema.Int }) })
+    const start = { row: { n: 0 } }
+    const Put = Transition.make({
+      state: State,
+      input: State,
+      apply: ({ state, input }) => [Transition.set(state.row, input.row)],
+    })
+    const { writes } = Result.getOrThrow(Machine.stepObserved(Put, start, { row: { n: 1 } }))
+    for (const replay of [Machine.applyObserved, LoweredObserved.applyObserved]) {
+      let asked = 0
+      const counting = Object.defineProperty({}, 'n', { enumerable: true, get: () => ++asked })
+      const after = replay(
+        start,
+        writes.map(write => ({ ...write, value: counting })),
+      )
+      expect([after, asked]).toEqual([{ row: { n: 1 } }, 1])
+      expect(Object.getOwnPropertyDescriptor(after.row, 'n')?.value).toBe(1)
+    }
   })
 
   it('is never given a set whose members a write cannot hold: the step refuses it', () => {
@@ -941,7 +963,9 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     expect(inputs.sort()).toEqual(
       [
         '<stdin>',
-        ...loweredLeaves.filter(name => !loweredOrder.includes(name)).map(name => `src/${name}.ts`),
+        ...loweredLeaves
+          .filter(name => !loweredUnobserved.includes(name))
+          .map(name => `src/${name}.ts`),
         'src/loadables.ts',
         ...observedModules.map(name => `src/${name}.ts`),
       ].sort(),

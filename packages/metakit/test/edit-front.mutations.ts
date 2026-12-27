@@ -48,7 +48,8 @@ export default [
   edit(
     'let Match choose a stored list operand on the page',
     'compileNode.ts',
-    'lower(scope, arm),',
-    "lower(scope, arm, 'edit'),",
+    '            lower(scope, arm, undefined, into),\n            rest,',
+    `            lower(scope, arm, 'edit', into),
+            rest,`,
   ),
 ]

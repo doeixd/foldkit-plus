@@ -22,9 +22,9 @@ export default [
       },
       {
         file: '../src/ops/recSchema.ts',
-        find: '  const carried = known(node)\n',
+        find: '  const known = knownIn(record)(record.node)\n',
         replace:
-          "  const carried = Reflect.get(node, Symbol.for('metakit/Rec.schema')) ?? known(node)\n",
+          "  const known = Reflect.get(record.node, Symbol.for('metakit/Rec.schema'))?.ast ?? knownIn(record)(record.node)\n",
       },
     ],
     tests,
@@ -33,20 +33,20 @@ export default [
     name: 'recSchema: a node known by two differing Schemas takes the last',
     edits: [
       {
-        file: '../src/ops/recSchema.ts',
-        find: '      if (Option.isNone(joined)) return undefined\n      if (joined.value !== found.ast) found = structFromAst(joined.value)\n',
-        replace: '      found = schema\n',
+        file: '../src/ops/termAst.ts',
+        find: '      if (Option.isNone(joined)) return undefined\n      found = joined.value\n',
+        replace: '      found = ast\n',
       },
     ],
     tests,
   },
   {
-    name: 'core: call passes on no carrier (Opt.getOrElse)',
+    name: 'opt: Opt.getOrElse passes on no carrier',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: 'wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), args)',
-        replace: 'wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), [])',
+        file: '../src/ops/opt.ts',
+        find: '[\n      value,\n      fallback,\n    ]),',
+        replace: '[]),',
       },
     ],
     tests,
@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: '    [cond, branches.then, branches.else],',
-        replace: '    [],',
+        find: '[\n    cond,\n    branches.then,\n    branches.else,\n  ])',
+        replace: '[])',
       },
     ],
     tests,
@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '      [present, onSome, onNone],',
-        replace: '      [present],',
+        find: '[\n      present,\n      onSome,\n      onNone,\n    ])',
+        replace: '[present])',
       },
     ],
     tests,
@@ -95,7 +95,7 @@ export default [
     name: 'recSchema: drop structAstOf unification in unifyAst',
     edits: [
       {
-        file: '../src/ops/recSchema.ts',
+        file: '../src/ops/termAst.ts',
         find: `const unifyAst = (left: SchemaAST.AST, right: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   if (left === right) return Option.some(left)
   const leftStruct = structAstOf(left)
@@ -114,7 +114,7 @@ export default [
     name: 'recSchema: join any two structs of equal length, whatever their fields',
     edits: [
       {
-        file: '../src/ops/recSchema.ts',
+        file: '../src/ops/termAst.ts',
         find: "    if (typeof prop.name !== 'string' || other.name !== prop.name) return Option.none()\n    if (prop.type === other.type) {",
         replace: "    if (typeof prop.name !== 'string') return Option.none()\n    if (true) {",
       },

@@ -915,27 +915,23 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     }
   })
 
-  // `Rec.make` gives each field its write plan; a term built from data names only which fields are Options.
-  it('holds an Option field of a record whose field list is data, with no write plan', async () => {
+  it('builds a record whose field list is data of plain values', async () => {
     const Held = Schema.Struct({ note: Schema.NullOr(Schema.String) })
     const { node: note } = Expr.in({ state: Held }, ({ state }) => state.note)
     const built = Expr.fromNode<{ readonly state: typeof Held.Type }, unknown>(
-      Node.Call({ op: Rec.makeOp, args: [Node.Lit({ value: [['label', true]] }), note] }),
+      Node.Call({ op: Rec.makeOp, args: [Node.Lit({ value: ['label'] }), note] }),
     )
     const compiled = Compile.expr(built)
     const { fn: onPage } = await printed(compiled)
-    for (const [held, option, plain] of [
-      ['ok', Option.some('ok'), { _tag: 'Some', value: 'ok' }],
-      [null, Option.none(), { _tag: 'None' }],
-    ] as const) {
+    for (const held of ['ok', null]) {
       const env = { state: { note: held } }
-      expect(Expr.evaluate(built, env)).toEqual({ label: option })
-      expect(compiled(env)).toEqual({ ok: true, value: { label: option } })
-      expect(onPage(env)).toEqual({ ok: true, value: { label: plain } })
+      expect(Expr.evaluate(built, env)).toEqual({ label: held })
+      expect(compiled(env)).toEqual({ ok: true, value: { label: held } })
+      expect(onPage(env)).toEqual({ ok: true, value: { label: held } })
     }
   })
 
-  it('lowers Compile.expr reading Option fields and building Option records', async () => {
+  it('lowers Compile.expr reading Option fields and building records of what they hold', async () => {
     const State = Schema.Struct({
       note: Schema.Option(Schema.String),
       count: Schema.Option(Schema.Int),
@@ -958,34 +954,28 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
       for (const count of [{ _tag: 'None' as const }, { _tag: 'Some' as const, value: 4 }]) {
         const env = { state: { note, count } }
         expect(loweredLabel(env)).toEqual(compiledLabel(env))
-        const expectedPlain = {
-          label: note._tag === 'Some' ? { _tag: 'Some', value: note.value } : { _tag: 'None' },
-          count:
-            count._tag === 'Some' ? { _tag: 'Some', value: count.value + 1 } : { _tag: 'None' },
-        }
-        const expectedHost = {
-          label: note._tag === 'Some' ? Option.some(note.value) : Option.none(),
-          count: count._tag === 'Some' ? Option.some(count.value + 1) : Option.none(),
-        }
-        // The reference's own answer, which both compiled forms are held to.
         const held = {
-          note: expectedHost.label,
+          note: note._tag === 'Some' ? Option.some(note.value) : Option.none(),
           count: count._tag === 'Some' ? Option.some(count.value) : Option.none(),
         }
-        expect(Expr.evaluate(makeBoxExpr, { state: held })).toEqual(expectedHost)
-        expect(loweredBox(env)).toEqual({ ok: true, value: expectedPlain })
-        expect(compiledBox(env)).toEqual({ ok: true, value: expectedHost })
+        // What a record is built of is the value itself: only a write makes an Option of it.
+        const box = {
+          label: note._tag === 'Some' ? note.value : null,
+          count: count._tag === 'Some' ? count.value + 1 : null,
+        }
+        expect(Expr.evaluate(makeBoxExpr, { state: held })).toEqual(box)
+        expect(loweredBox(env)).toEqual({ ok: true, value: box })
+        expect(compiledBox(env)).toEqual({ ok: true, value: box })
       }
     }
 
-    // Direct Node.Lit containing Effect Options lowers to the plain tagged shape.
-    const litExpr = Expr.fromNode<unknown, Option.Option<number>>(
-      Node.Lit({ value: Option.some(42) }),
-    )
+    // A Node.Lit made by hand holds an Option as a term reads one.
+    const litExpr = Expr.fromNode<unknown, number>(Node.Lit({ value: Option.some(42) }))
     const compiledLit = Compile.expr(litExpr)
     const { fn: loweredLit } = await printed(compiledLit)
-    expect(loweredLit({})).toEqual({ ok: true, value: { _tag: 'Some', value: 42 } })
-    expect(compiledLit({})).toEqual({ ok: true, value: { _tag: 'Some', value: 42 } })
+    expect(Expr.evaluate(litExpr, {})).toBe(42)
+    expect(loweredLit({})).toEqual({ ok: true, value: 42 })
+    expect(compiledLit({})).toEqual({ ok: true, value: 42 })
   })
 
   it('emitted steps holding Option import no module of Effect (source and esbuild closure)', async () => {
@@ -1174,13 +1164,11 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
         SetBoxRaw: Transition.make({
           state: WideState,
           input: Schema.Struct({ box: RawBox }),
-          // @ts-expect-error raw nullable field held as Option by write hold plan
           apply: ({ state, input }) => [Transition.set(state.box, input.box)],
         }),
         SetRowsRaw: Transition.make({
           state: WideState,
           input: Schema.Struct({ rows: Schema.Array(RawRow) }),
-          // @ts-expect-error raw rows held as Keyed with Option fields by write hold plan
           apply: ({ state, input }) => [Transition.set(state.rows, input.rows)],
         }),
         PatchRowMaybe: Transition.make({

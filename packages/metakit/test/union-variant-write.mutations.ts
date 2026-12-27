@@ -124,7 +124,7 @@ export default [
     name: 'the checker takes a literal with a key its Schema does not declare',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/storesExactly.ts',
         find: "      onExcessProperty: 'error',\n",
         replace: "      onExcessProperty: 'ignore',\n",
       },

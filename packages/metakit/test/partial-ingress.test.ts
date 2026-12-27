@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Path } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
@@ -73,8 +73,8 @@ it('refuses partial leaves and positions even without a lazy walk', () => {
   for (const segments of [['lines'], ['lines', '0', 'id']]) {
     expect(
       readSegments({ lines: partial }, segments, undefined, {
-        positions: [],
-        terminal: 'declared',
+        forms: { positions: [], terminal: 'declared' },
+        ast: Option.none(),
       }),
     ).toMatchObject({
       reason: 'unsupported',

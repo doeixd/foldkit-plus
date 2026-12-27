@@ -16,7 +16,7 @@ export default [
   ),
   mutation(
     'any value a read changes is left out',
-    'return Result.isFailure(admitted) ? admitted : checked',
+    'return Result.isFailure(refused) ? refused : checked',
     'return Result.fail(WholeFailure.Invalid({ at: [] }))',
   ),
   mutation(
@@ -27,7 +27,7 @@ export default [
   ),
   mutation(
     'what an Option holds is not read',
-    'const next = visit(option.held)',
+    'const next = visit(option.held, at?.inside())',
     'const next = option.held',
     'termText',
   ),
@@ -51,7 +51,7 @@ export default [
   ),
   mutation(
     'check record values but retain unread keys',
-    'const name = data ? wellFormed(key) : key',
+    "const name = data && typeof key === 'string' ? wellFormed(key) : key",
     'const name = key',
     'termText',
   ),

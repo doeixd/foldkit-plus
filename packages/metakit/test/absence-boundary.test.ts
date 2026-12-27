@@ -99,6 +99,42 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'walks the struct keys of a path and notes that one may be left out',
     ),
   },
+  'caseNarrowing.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'a union of what is present is made anew where a member says its key may be left out, as no key of the union may',
+    ),
+  },
+  'decodedBy.ts': {
+    isEffectOption: heldValue(
+      1,
+      "reads what a declaration's own getter answered, which Effect gives as an Option; no field holds it",
+    ),
+  },
+  'logicalForm.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'a field to leave out is read as null and its key is there; an element to leave out is left out of the list',
+    ),
+  },
+  'logicalSchema.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'whether a read by the Schema gives a key that a read with none leaves out',
+    ),
+  },
+  'memberName.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'marks a field to leave out in the text a refusal calls a member by',
+    ),
+  },
+  'readText.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'writes in the text of a place which elements and keys may be left out, where that tells two reads apart',
+    ),
+  },
   'checkOf.ts': {
     'SchemaAST.isOptional': keyOmitted(
       3,
@@ -144,6 +180,16 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       1,
       "a tagged union variant's `_tag` literal must be a required key to identify which variant holds secret fields",
+    ),
+  },
+  'heldAlike.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'compares the key requirements of two places, so a key one may leave out is not taken as held by one that needs it',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'a place that may hold `undefined` holds it apart from what a read of it gives',
     ),
   },
   'heldForms.ts': {
@@ -218,8 +264,14 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'nodeText.ts': {
     isEffectOption: heldValue(
-      3,
+      2,
       'Option equality, and walks held values for text, NUL and unordered numbers',
+    ),
+  },
+  'unheld.ts': {
+    isEffectOption: heldValue(
+      1,
+      'puts what stands in a held Option in its place, cut out of nodeText.ts',
     ),
   },
   'operationDerived.ts': {
@@ -238,12 +290,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(
       1,
       "a variant's `_tag` literal must be a required key to tell the variants apart",
-    ),
-  },
-  'ops/folds.ts': {
-    isEffectOption: heldValue(
-      1,
-      'a fold that patches a row writes the value back as the row held it, an Option where the row held one',
     ),
   },
   'ops/foreignCall.ts': {
@@ -286,8 +332,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'path.ts': {
     isEffectOption: heldValue(
-      2,
-      'refuses to read a field inside a held Option, which the path accessor was built to avoid, and walks logical segments through a held Option',
+      1,
+      'refuses to read a field inside a held Option, which the path accessor was built to avoid',
     ),
   },
   'pathSchema.ts': {
@@ -313,16 +359,16 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'compares key requirements on both declarations so an optional field cannot witness a required one',
     ),
   },
+  'recordFields.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      1,
+      'reads an `undefined` its author wrote for a field as nothing given, where the key may be left out',
+    ),
+  },
   'schemaSame.ts': {
     'SchemaAST.isOptional': keyOmitted(
       2,
       'compares whether a field or an element of two Schemas may be left out (`sameValues`)',
-    ),
-  },
-  'prove/fn.ts': {
-    isEffectOption: heldValue(
-      1,
-      'detects held Option values in Z3 witness params so OptionFromNullOr witnesses encode cleanly for runChecked replay',
     ),
   },
   'prove/lowerRows.ts': {
@@ -394,12 +440,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'a string literal that tells union variants apart must be a required key',
     ),
   },
-  'valueCheck.ts': {
-    isEffectOption: heldValue(
-      1,
-      'tests that a held value is an Option, as `Schema.is` does of an Option Schema',
-    ),
-  },
   'typeAdmits.ts': {
     'SchemaAST.isOptional': keyOmitted(
       2,
@@ -418,7 +458,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'a variant tag a write names must be a literal at a required key',
     ),
   },
-  'wholeCheck.ts': {
+  'wholeWalk.ts': {
     isEffectOption: heldValue(
       1,
       'goes inside a held value when its Schema declares an Option and the value is one',
@@ -552,7 +592,7 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'detects undefined union members when compiling an evaluator-free RedactedPlan',
     ),
   },
-  'operationDefine.ts': {
+  'operationKind.ts': {
     'SchemaAST.isNull': nullNode(1, 'takes the member of a union that is not null as a field type'),
   },
   'operationSchema.ts': {
@@ -591,10 +631,31 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
     'SchemaAST.isUndefined': undefinedNode(1, "accepts undefined as a key's Schema"),
   },
   'ops/recSchema.ts': {
-    'SchemaAST.isNull': nullNode(2, "keeps the members of a field's union that hold a value"),
+    'SchemaAST.isNull': nullNode(1, "keeps the members of a field's union that hold a value"),
     'SchemaAST.isUndefined': undefinedNode(
-      2,
+      1,
       "keeps the members of a field's union that hold a value",
+    ),
+  },
+  'ops/termAst.ts': {
+    'SchemaAST.isNull': nullNode(1, 'finds the one record a term may give, beside a null'),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'finds the one record a term may give, beside an undefined',
+    ),
+  },
+  'logicalForm.ts': {
+    'SchemaAST.isNull': nullNode(1, 'adds a null member to what a term reads, unless one is there'),
+    'SchemaAST.isUndefined': undefinedNode(1, 'a term reads an undefined as null'),
+  },
+  'schemaUnion.ts': {
+    'SchemaAST.isNull': nullNode(
+      1,
+      'a node of nothing alone, whose text says all of it (`holdsNothing`)',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      1,
+      'a node of nothing alone, whose text says all of it (`holdsNothing`)',
     ),
   },
   'schemaSame.ts': {
@@ -805,10 +866,6 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
     1,
     'names the reason a key is refused; a Schema that takes a null itself is refused after it, as no key either',
   ],
-  'machineEachInput.ts': [
-    2,
-    'picks between two ways to rebuild a child input, neither of which keeps a `Some` that holds a null (item 80)',
-  ],
   'machineMake.ts': [
     3,
     'asks it of a place that holds a child machine, or of members that are all literals or all lists',
@@ -827,6 +884,18 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
     'asks beside the shape, whose forms are `mayHold`’s, whether a target may hold an undefined',
   ],
   'operationSchema.ts': [1, 'unwraps what a Schema declares around the field it describes'],
+  'ops/foreignArgument.ts': [
+    4,
+    'asks whether a null may stand for two held values; a Schema that takes a null itself says nothing of the value, which is asked beside it',
+  ],
+  'ops/lostApart.ts': [
+    4,
+    'compares what two Schemas say of one absence; a Schema that takes a null itself declares neither a key left out nor an undefined, which is what is lost',
+  ],
+  'ops/passedOn.ts': [
+    1,
+    'asks whether the Schema a field was made by says it may hold a null; one that takes a null itself has no other absence to lose',
+  ],
   'ops/traits.ts': [
     1,
     'names the reason an order is refused; an Unknown or a declaration is refused after it',

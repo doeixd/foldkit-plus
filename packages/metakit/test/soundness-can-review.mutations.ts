@@ -96,7 +96,7 @@ export default [
     'Confirm-H2-opaque-residualize: residualizeNode hands an Opaque the live environment',
     'ops/residualize.ts',
     'const value = runOpaque(opaque, env, foreign, reads)',
-    'const value = normalizeRead(opaque.run(env, foreign, () => null))',
+    'const value = opaque.run(env, foreign, () => null)',
   ),
   {
     ...edit(
@@ -149,7 +149,7 @@ export default [
   ),
   edit(
     'Confirm-M2-class-struct: classInstanceWhole treats empty class instance as whole plain Struct',
-    'ops/partial.ts',
+    'ops/heldWhole.ts',
     '  if (members.some(m => SchemaAST.isObjects(m) || SchemaAST.isArrays(m))) return false',
     '',
   ),

@@ -264,8 +264,8 @@ export default [
     edits: [
       {
         file: distinct,
-        find: '    if (count > 0) return\n    const up = values.upsert(text, value, value)',
-        replace: '    const up = values.upsert(text, value, value)',
+        find: '    if (count > 0) return\n    const up = values.upsert(text, value, held as Out)',
+        replace: '    const up = values.upsert(text, value, held as Out)',
       },
     ],
     tests,

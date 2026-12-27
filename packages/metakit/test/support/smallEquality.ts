@@ -829,9 +829,9 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   })
   // Over `TextState` (scalar state), so `Interpreter.load` runs this bundle too!
   checks.push({
-    label: 'rec.make raw option field',
+    label: 'rec.make of a listed field',
     schema: TextState,
-    buildExpr: () => call('rec.make', Node.Lit({ value: [['a', true]] }), Node.Lit({ value: 1 })),
+    buildExpr: () => call('rec.make', Node.Lit({ value: ['a'] }), Node.Lit({ value: 1 })),
     cases: [
       {
         stateLabel: 'scalar text state',
@@ -848,10 +848,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
         'arr.append',
         pathAt(state, ['rows']).node,
         Node.Lit({
-          value: [
-            ['id', false],
-            ['note', true],
-          ],
+          value: ['id', 'note'],
         }),
         Node.Lit({ value: 99 }),
         Node.Lit({ value: 7 }),
@@ -1265,7 +1262,10 @@ const indexTransparent = (result: Tally): void => {
     expectPartial(
       'direct partial read',
       env,
-      readSegments(env, segments, undefined, { positions: [], terminal: 'declared' }),
+      readSegments(env, segments, undefined, {
+        forms: { positions: [], terminal: 'declared' },
+        ast: Option.none(),
+      }),
     )
   const path = typedRead(Held, segments)
   for (const id of listOps) {

@@ -5,7 +5,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { isHeldList, readable } from '../pathStore.js'
+import { isHeldList, openedInTerm } from '../pathStore.js'
 import { misplacedRows, readRelated } from '../foldMade.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
@@ -148,7 +148,7 @@ const holdsAdmittedElements = (node: Node.Node): boolean =>
  * refusable element, at a safe integer, cannot be refused: a tuple's position
  * at a literal index (`For` over a tuple) among them.
  */
-const elementReadCannotRefuse = (list: Node.Node, index: Node.Node): boolean =>
+export const elementReadCannotRefuse = (list: Node.Node, index: Node.Node): boolean =>
   holdsAdmittedElements(list) && holdsSafeIntegers(index)
 
 const cannotRefuseCall = (
@@ -287,7 +287,7 @@ export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
     List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),
     Related: ({ relation }) => {
       if (!isRecord(value) || Node.isRefusal(value)) return false
-      const row = readable(value)
+      const row = openedInTerm(value)
       if (row === null || row === undefined) return true
       if (!isRecord(row)) return false
       const found = readRelated(row, relation)
@@ -377,7 +377,8 @@ export const callKind = (
   op: Node.AnyOp,
   operands: ReadonlyArray<Option.Option<Node.ValueKind>>,
 ): Option.Option<Node.ValueKind> => {
-  if (!Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at')) return Option.none()
+  if (!Node.isForeign(op) && (op.id === 'rec.get' || op.id === 'arr.at' || op.id === 'value.as'))
+    return Option.none()
   return op.returns === 'operand'
     ? sameKind(operands)
     : op.returns === 'object'

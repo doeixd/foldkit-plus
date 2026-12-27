@@ -52,7 +52,7 @@ describe("W12 item 67: Visible's derived values are fresh evaluation maintained"
     stillBroken(808, 'a derived value typed a number holds a number', typeof total === 'number')
   })
 
-  it('#809: a derived Arr.keep of a keyed list stays keyed', () => {
+  it('#809: a derived Arr.keep of a keyed list is the list of rows evaluation gives', () => {
     const Row = Schema.Struct({ id: Schema.Int, n: Schema.Int })
     const S = Schema.Struct({ xs: Arr.keyed(Row, r => r.id), open: Schema.Boolean })
     const base = {
@@ -65,8 +65,8 @@ describe("W12 item 67: Visible's derived values are fresh evaluation maintained"
     }
     const expr = Arr.keep(Path.from(S).xs, () => true)
     const kept = Visible.make(closing(S), base, { derived: { kept: { expr } } }).derived.kept
-    expect(Keyed.isKeyed(Result.getOrThrow(Expr.evalResult(expr, base)))).toBe(true)
-    stillBroken(809, 'the derived value is keyed as evaluation is', Keyed.isKeyed(kept))
+    expect(kept).toEqual(Expr.evaluate(expr, base))
+    expect(Keyed.isKeyed(kept)).toBe(false)
   })
 
   it("#810: a pending command's input is captured when it is enqueued", () => {

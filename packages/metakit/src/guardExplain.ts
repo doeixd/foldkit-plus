@@ -27,7 +27,7 @@ import {
 import { throughView } from './callerView.js'
 import * as Node from './node.js'
 import { nodeOf, wrap } from './ops/core.js'
-import { matchArm } from './ops/eval.js'
+import { matchArm } from './ops/matchArm.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
 import { checkReaderOptions, type CheckedReaderOptions } from './optionReads.js'

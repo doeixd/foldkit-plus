@@ -6,6 +6,7 @@
  * that admits none: every other place is handed it.
  */
 import { Option } from 'effect'
+import { declaredBy, type Into, readDeclaredAt } from './compileGiven.js'
 import * as J from './compileJs.js'
 import { resultOf } from './logicalSchema.js'
 import { logicalGuideOf } from './passes/logicalGuide.js'
@@ -88,7 +89,12 @@ export const readValue = (
   js: J.Js,
   rows: boolean,
   leaf: Places,
+  into: Into = Option.none(),
 ): J.Js => {
+  const placed = rows
+    ? Option.none<J.Js>()
+    : Option.flatMap(declaredBy(scope, path), ast => readDeclaredAt(scope, ast, js, path, into))
+  if (Option.isSome(placed)) return placed.value
   const scalar =
     !rows &&
     scope.checked &&

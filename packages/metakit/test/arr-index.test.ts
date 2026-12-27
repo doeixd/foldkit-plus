@@ -113,7 +113,7 @@ describe('Arr.at and Arr.with in evaluation', () => {
     const env = { list: [Option.some(4), Option.none()] }
     expect(Expr.evaluate(Arr.at(held.list, 0), env)).toBe(4)
     expect(Expr.evaluate(Arr.at(held.list, 1), env)).toBe(null)
-    expect(() => Arr.with(held.list, 0, Option.some(5))).toThrow(
+    expect(() => Arr.with(held.list, 0, 5)).toThrow(
       /Arr.with: the list's elements are each an Option/,
     )
   })

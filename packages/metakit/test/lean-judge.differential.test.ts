@@ -16,6 +16,10 @@ import { judgeNode, Settled, settleNode } from '../src/ops/judge.js'
 import type { ForeignImplementations } from '../src/ops/eval.js'
 import { residualSettled, residualVerdict } from '../src/residualJudge.js'
 import { folds } from '../src/ops/folds.js'
+import { withPlaceReaders } from '../src/placeReaders.js'
+
+// Every path here is a node made by hand, and no Schema has been read yet, which is what brings the readers of one.
+withPlaceReaders()
 
 /** A small seeded generator (mulberry32), so a failing case is found again. */
 const random = (seed: number) => {
@@ -254,6 +258,30 @@ describe('the lean judge answers as partial evaluation leaves it', () => {
       } catch (error) {
         throw new Error(`seed ${seed}, case ${index}: ${String(error)}`)
       }
+    }
+  })
+
+  it('over an element picked from a list by a position not known', () => {
+    const n = Node.Path({ segments: ['n'], ast: Option.some(Schema.NullOr(Schema.Int).ast) })
+    const picked = (list: Node.Node) => Node.Call({ op: coreOps['arr.at'], args: [list, n] })
+    const nothing = Node.Lit({ value: null })
+    const beside = (list: Node.Node) =>
+      Node.Call({ op: coreOps['ord.lte'], args: [picked(list), nothing] })
+    const read = Node.Path({ segments: ['l'], ast: Option.some(Schema.Array(Schema.Int).ast) })
+    // A list none of whose elements an operation refuses: null beside it decides.
+    for (const list of [Node.Lit({ value: [] }), Node.Lit({ value: [1, 2] }), read]) {
+      expect(settleNode(beside(list), {})).toEqual(Settled.Known({ value: null }))
+      agree(beside(list), {})
+      agree(beside(list), { l: [1] })
+    }
+    // One that holds a text no operation takes, or a read of anything, may refuse.
+    const refusable = Node.Path({
+      segments: ['l'],
+      ast: Option.some(Schema.Array(Schema.Number).ast),
+    })
+    for (const list of [Node.Lit({ value: ['a\u0000'] }), refusable]) {
+      expect(settleNode(beside(list), {})._tag).toBe('Open')
+      agree(beside(list), {})
     }
   })
 

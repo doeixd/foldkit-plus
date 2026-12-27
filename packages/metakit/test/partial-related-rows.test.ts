@@ -8,9 +8,9 @@
  * completion does.
  * `pnpm mutate packages/metakit/test/partial-related-rows.mutations.ts`
  */
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Path, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Node, Path, Verdict, findFold, keepFold } from '@doeixd/metakit'
 import { sameAnswer } from '@doeixd/metakit/build'
 import * as Relation from '@doeixd/metakit/relation'
 
@@ -85,6 +85,7 @@ const partials = [
     'a related row in part, the parent row in part',
     '{ "row": { "follows": { "rows": [{}, { "n": 2 }], "whole": true } } }',
   ],
+  ['neither key, the parent row whole', '{ "row": { "id": 1, "follows": {} } }'],
 ] as const
 
 const anyOne = Relation.any(row, Follows, element => Eq.is(element.n, 1))
@@ -94,11 +95,26 @@ const predicates = [
   ['every n == 1', Relation.every(row, Follows, element => Eq.is(element.n, 1))],
 ] as const
 
+/** A fold that gives rows themselves, which no `Relation` function makes of a row held with them. */
+const given = (fold: Node.Fold): Expr.Expr<Env, unknown> =>
+  Expr.fromNode(
+    Node.Rows({
+      fold,
+      over: Node.RowsOver.Related({ of: row.node, relation: Follows }),
+      where: Option.none(),
+      value: Option.none(),
+      set: [],
+      binder: Node.binder(),
+    }),
+  )
+
 const folds = [
   ...predicates,
   ['count', Relation.count(row, Follows)],
   ['count where n == 1', Relation.count(row, Follows, element => Eq.is(element.n, 1))],
   ['sum of n', Relation.sum(row, Follows, element => element.n)],
+  ['the rows themselves', given(keepFold)],
+  ['the first row', given(findFold)],
 ] as const
 
 const each = <E>(exprs: ReadonlyArray<readonly [string, E]>) =>

@@ -12,7 +12,7 @@ import { Absent } from '../src/absent.js'
 import { checkOf } from '../src/checkOf.js'
 import * as Compile from '../src/compile.js'
 import * as J from '../src/compileJs.js'
-import { jsTarget, jsTransitionPipeline, printModulePass } from '../src/compileJsPipeline.js'
+import { jsTarget, printModulePass } from '../src/compileJsPipeline.js'
 import { effectOptions } from '../src/effectOptions.js'
 import { Arr, Eq, Expr, Num, Path, Rec, Str, Transition } from '../src/index.js'
 import * as Key from '../src/key.js'
@@ -22,7 +22,7 @@ import { literal, UnprintableLiteralError } from '../src/loadableWrite.js'
 import * as Lowered from '../src/lowered.js'
 import { copyChecked, copyGuide } from '../src/loweredCopy.js'
 import { hostHold } from '../src/loweredHold.js'
-import { plainLiteral } from '../src/compileHeld.js'
+import { literalOfOptions, plainLiteral } from '../src/compileHeld.js'
 import * as Observed from '../src/loweredObserved.js'
 import { ownedAt, putOwned } from '../src/loweredPlaces.js'
 import { keepsTag, variant } from '../src/loweredStep.js'
@@ -652,7 +652,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     })
   })
 
-  describe('H8: arr.append checks list === null before running row/field hold', () => {
+  describe('H8: arr.append of a null list is null whatever the row holds', () => {
     const Sub = Schema.Struct({ k: Schema.String })
     const Row = Schema.Struct({ id: Schema.String, sub: Arr.keyed(Sub, s => s.k) })
     const State = Schema.Struct({ lines: Schema.NullOr(Schema.Array(Row)) })
@@ -684,25 +684,6 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         ],
       })
 
-      // Term holds may now return plain rows. Count actual row holds even when
-      // running one unnecessarily would leave the null answer unchanged.
-      const program = Result.getOrThrow(Pipeline.runSync(jsTransitionPipeline, Single))
-      let held = 0
-      const countHold = (...args: Parameters<typeof Lowered.holdKeyed>) => {
-        if (args[5] === 'term') held++
-        return Lowered.holdKeyed(...args)
-      }
-      const run = J.executeModule(
-        program,
-        { ...Lowered, holdKeyed: countHold, holdFieldKeyed: countHold },
-        {},
-      )
-      if (typeof run !== 'function') throw new Error('expected a compiled transition')
-      const input = { row: { id: 'a', sub: [{ k: 'b' }] } }
-      expect(run({ lines: null }, input)).toMatchObject({ ok: true, state: { lines: null } })
-      expect(held).toBe(0)
-      expect(run({ lines: [] }, input)).toMatchObject({ ok: true })
-      expect(held).toBe(1)
       const cSingle = Compile.transition(Single)
       const { fn: pSingle } = await printed(cSingle)
       const cMulti = Compile.transition(Multi)
@@ -1417,7 +1398,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         expect(plain(pr5.state)).toEqual(plain(ref5.state))
       }
 
-      // 6. Fresh Compile.expr Rec.make and Arr.append (direct `toOption` without outer write hold)
+      // 6. Fresh Compile.expr Rec.make and Arr.append with no write around them: the plain values
       const makeNestedExpr = Expr.in(
         { input: Schema.Struct({ label: Schema.NullOr(Schema.String) }) },
         ({ input }) => Rec.make(Nested, { label: input.label }),
@@ -1431,13 +1412,9 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         const prVal = pExpr(env)
         expect(inVal.ok && prVal.ok).toBe(true)
         if (inVal.ok && prVal.ok) {
-          expect(Option.isOption(refVal.label)).toBe(true)
-          expect(Option.isOption(inVal.value?.label)).toBe(true)
-          expect(Option.getOrNull(inVal.value?.label as never)).toBe(label)
-          expect(Option.isOption(prVal.value?.label)).toBe(false)
-          expect(prVal.value?.label).toEqual(
-            label === null ? { _tag: 'None' } : { _tag: 'Some', value: label },
-          )
+          expect(refVal.label).toBe(label)
+          expect(inVal.value?.label).toBe(label)
+          expect(prVal.value?.label).toBe(label)
         }
       }
 
@@ -1447,7 +1424,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       >(InsertRow.writes[0]!.value.node)
       const cAppExpr = Compile.expr(appendRowExpr)
       const { fn: pAppExpr } = await printed(cAppExpr)
-      for (const note of ['via-toOption', null] as const) {
+      for (const note of ['plain', null] as const) {
         const env = { state: sHost, input: { note } }
         const refRows = evalNode(appendRowExpr.node, env) as ReadonlyArray<{
           readonly note: unknown
@@ -1456,13 +1433,9 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         const prRows = pAppExpr({ state: sPage, input: { note } } as never)
         expect(inRows.ok && prRows.ok).toBe(true)
         if (inRows.ok && prRows.ok) {
-          expect(Option.isOption(refRows[0]!.note)).toBe(true)
-          expect(Option.isOption(inRows.value![0]!.note)).toBe(true)
-          expect(Option.getOrNull(inRows.value![0]!.note as never)).toBe(note)
-          expect(Option.isOption(prRows.value![0]!.note)).toBe(false)
-          expect(prRows.value![0]!.note).toEqual(
-            note === null ? { _tag: 'None' } : { _tag: 'Some', value: note },
-          )
+          expect(refRows[0]!.note).toBe(note)
+          expect(inRows.value![0]!.note).toBe(note)
+          expect(prRows.value![0]!.note).toBe(note)
         }
       }
     })
@@ -1739,40 +1712,27 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         },
       })
 
-      for (const bad of [accObj, accArr])
+      for (const bad of [accObj, accArr, accOpt])
         expect(() => Expr.fromNode(Node.Lit({ value: bad }))).toThrow(NOT_COPIED)
-      expect(() => Compile.expr(Expr.fromNode(Node.Lit({ value: accOpt })))).toThrow(
-        LowerUnsupportedError,
-      )
       expect(() => literal(accObj)).toThrow(UnprintableLiteralError)
       expect(() => literal(accArr)).toThrow(UnprintableLiteralError)
       expect(getterCalls).toBe(0)
     })
   })
 
-  describe('F6: loweredOps.record narrowing predicate and lowered-structured@4 contract', () => {
-    it('declares metakit/lowered-structured@4 on jsTarget and validates record field specs safely', () => {
+  describe('F6: loweredOps.record narrowing predicate and lowered-structured@5 contract', () => {
+    it('declares metakit/lowered-structured@5 on jsTarget and validates record field specs safely', () => {
       expect(jsTarget.runtime).toContainEqual({
         entry: '@doeixd/metakit/lowered/structured',
-        contract: 'metakit/lowered-structured@4',
+        contract: 'metakit/lowered-structured@5',
       })
 
-      const built = Lowered.record(
-        [
-          ['__proto__', false],
-          ['opt', false, true],
-          ['keep', false, false],
-        ],
-        { a: 1 },
-        null,
-        null,
-      ) as Record<string, unknown>
+      const built = Lowered.record(['__proto__', 'keep'], { a: 1 }, null) as Record<string, unknown>
       expect(Object.getPrototypeOf(built)).toBe(Object.prototype)
       expect(Object.hasOwn(built, '__proto__')).toBe(true)
-      expect(Object.hasOwn(built, 'opt')).toBe(false)
       expect(built['keep']).toBeNull()
 
-      expect(() => Lowered.record([['a', false, 'bad']], 1)).toThrow(Lowered.Refusal)
+      expect(() => Lowered.record([['a', false]], 1)).toThrow(Lowered.Refusal)
     })
   })
 
@@ -2057,10 +2017,8 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       })
 
       expect(() => Expr.fromNode(Node.Lit({ value: throwingDesc }))).toThrow(NOT_COPIED)
-      // An `Option` is held as it is, so a hostile one meets the reader that reads it.
-      expect(() => Compile.expr(Expr.fromNode(Node.Lit({ value: throwingOpt })))).toThrow(
-        'a literal whose reading throws',
-      )
+      // An `Option` is opened as the literal is made, so a hostile one is met there.
+      expect(() => Expr.fromNode(Node.Lit({ value: throwingOpt }))).toThrow(NOT_COPIED)
       // Read by its descriptors, once, so the trap of a later read has nothing to say.
       expect(Compile.expr(Expr.fromNode(Node.Lit({ value: throwingLength })))({})).toEqual({
         ok: true,
@@ -2088,9 +2046,13 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       }
       const refuses = (value: unknown) =>
         expect(() =>
-          plainLiteral(value, reason => {
-            throw new Error(reason)
-          }),
+          literalOfOptions(
+            value,
+            held => held,
+            reason => {
+              throw new Error(reason)
+            },
+          ),
         ).toThrow('an accessor-backed literal')
       refuses(Object.create(Option.some(1), { _tag: tag }))
       refuses(Object.create(Object.create(Option.some(1), { _tag: tag })))
@@ -2099,8 +2061,8 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(() => literal(throwingLength)).toThrow(UnprintableLiteralError)
       expect(() => literal(throwingDesc)).toThrow(UnprintableLiteralError)
 
-      // A hostile fieldSpec of rec.make reaches no reader.
-      const throwingSpec = new Proxy([['a', false]], {
+      // A hostile field list of rec.make reaches no reader.
+      const throwingSpec = new Proxy(['a'], {
         getOwnPropertyDescriptor() {
           throw new Error('spec-trap')
         },
@@ -2138,5 +2100,25 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(Array.isArray(snap)).toBe(true)
       expect(snap[0]).toBe(snap[1])
     })
+  })
+})
+
+describe('an undefined value moved to a place read alike', () => {
+  const Either = Schema.Union([Schema.Struct({ x: Schema.Int }), Schema.Struct({ y: Schema.Int })])
+  it.each([
+    ['a place no Schema describes', Schema.Unknown, 7],
+    ['one that may be null too', Schema.NullOr(Schema.Unknown), 7],
+    ['one of several records', Schema.NullishOr(Either), { x: 1 }],
+  ])('is stored as null, stepped and compiled: %s', (_, place: Schema.Codec<unknown>, stood) => {
+    const step = Transition.make({
+      state: Schema.Struct({ a: place, b: place }),
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.b, state.a)],
+    })
+    const start = { a: undefined, b: stood }
+    const stepped = Result.getOrThrow(Transition.step(step, start, {}))
+    expect(stepped.state).toStrictEqual({ a: undefined, b: null })
+    const compiled = Compile.transition(step)(start, {})
+    expect(compiled.ok && compiled.state).toStrictEqual({ a: undefined, b: null })
   })
 })

@@ -2,13 +2,15 @@
  * How a history reads one entry back from JSON (its values by `historyValueCodec.ts`). Every
  * kind of history (`historyCodec.ts`) and a journal read it with these.
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Schema, SchemaAST } from 'effect'
 import { isClientArm } from './machineTypes.js'
 import { type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { unescapeWireValue } from './historyEscape.js'
 import { shownPath } from './historySecretsWritten.js'
 import { isValidWritePlace } from './historyFlow.js'
+import { refusedText } from './historyMember.js'
+import { isOwnReading, spelledOtherwise } from './historySpelling.js'
 import { getMachineCodecs, recordedEntryCodec, type RecordedEntryWire } from './historySchema.js'
 import {
   HistoryDecodeError,
@@ -71,10 +73,10 @@ export const entryDecoders = (machine: AnyMachine) =>
           onExcessProperty: 'error',
         }).pipe(
           Effect.mapError(
-            () =>
+            error =>
               new HistoryDecodeError({
                 phase: 'schema',
-                detail: `entry ${entryIndex} input does not match schema`,
+                detail: refusedText(`entry ${entryIndex} input does not match schema`, error),
               }),
           ),
         )
@@ -82,10 +84,10 @@ export const entryDecoders = (machine: AnyMachine) =>
           onExcessProperty: 'error',
         }).pipe(
           Effect.mapError(
-            () =>
+            error =>
               new HistoryDecodeError({
                 phase: 'schema',
-                detail: `entry ${entryIndex} supplied does not match schema`,
+                detail: refusedText(`entry ${entryIndex} supplied does not match schema`, error),
               }),
           ),
         )
@@ -112,16 +114,30 @@ export const entryDecoders = (machine: AnyMachine) =>
           const ac = yield* Effect.fromResult(codecs.armCodec(armTag.value))
           if (Option.isSome(ac.emitted)) {
             const emittedSchema = ac.emitted.value
+            const strict = { onExcessProperty: 'error' } as const
+            const before = () =>
+              new HistoryDecodeError({
+                phase: 'spelled-otherwise',
+                detail: spelledOtherwise({ entry: entryIndex, arm: armTag }),
+              })
             return yield* Effect.forEach(rawEmitted, item =>
-              Schema.decodeUnknownEffect(emittedSchema)(item, {
-                onExcessProperty: 'error',
-              }).pipe(
-                Effect.mapError(
-                  () =>
-                    new HistoryDecodeError({
-                      phase: 'schema',
-                      detail: `entry ${entryIndex} ${label} does not match schema`,
-                    }),
+              Schema.decodeUnknownEffect(emittedSchema)(item, strict).pipe(
+                Effect.mapError(error =>
+                  Option.exists(ac.emittedBefore(), codec =>
+                    Option.isSome(Schema.decodeUnknownOption(codec)(item, strict)),
+                  )
+                    ? before()
+                    : new HistoryDecodeError({
+                        phase: 'schema',
+                        detail: refusedText(
+                          `entry ${entryIndex} ${label} does not match schema`,
+                          error,
+                        ),
+                      }),
+                ),
+                Effect.filterOrFail(
+                  record => isOwnReading(SchemaAST.toType(emittedSchema.ast), record),
+                  before,
                 ),
               ),
             )

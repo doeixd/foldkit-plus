@@ -144,6 +144,38 @@ export default [
     tests,
   },
   {
+    name: 'a parse that has not answered is a no',
+    edits: [
+      {
+        file,
+        find: ' && unanswered.has(thrown)) throw thrown',
+        replace: ' && false) throw thrown',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a keyed list answers later',
+    edits: [
+      {
+        file: '../src/keyedParse.ts',
+        find: 'Effect.flatMapEager(decodeRows',
+        replace: 'Effect.flatMap(decodeRows',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'any text is a template literal',
+    edits: [{ file, find: '&& indexKeys({ [value]: true }, ast).length === 1', replace: '' }],
+    tests,
+  },
+  {
+    name: 'the values of a dictionary are not asked',
+    edits: [{ file, find: 'key => !admits(type,', replace: 'key => false && !admits(type,' }],
+    tests,
+  },
+  {
     name: 'a member is read on its encoded side',
     edits: [{ file, find: '  const type = SchemaAST.toType(ast)', replace: '  const type = ast' }],
     tests,

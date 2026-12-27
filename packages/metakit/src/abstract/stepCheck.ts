@@ -6,12 +6,11 @@
 import type { AskedOptions } from '../optionReads.js'
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { membersOf } from '../absenceShape.js'
+import { mayHold } from '../mayHold.js'
 import { absenceOf, checkKindOfId, nullWriteOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { foreignCallsIn } from '../nodeReads.js'
-import { notOp } from '../ops/bool.js'
-import { isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import type { Transition } from '../transition.js'
 import { owedBeyond, owedReason } from '../transitionOwed.js'
@@ -28,6 +27,7 @@ import {
 } from './afterWrites.js'
 import {
   collectFields,
+  declaredAstAt,
   declaredRead,
   nanUpperBoundsOf,
   pathKey,
@@ -35,11 +35,11 @@ import {
   type FieldInfo,
 } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
-import { holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { isRecordWrite, readRecordWrite } from './recordFits.js'
 import { replaceReads, type Unfollowable } from './replacedReads.js'
 import { refusedBranches } from './refusedBranches.js'
 import { abstractOf } from './rowOf.js'
-import { storesExactly } from '../writeHoldsOf.js'
+import { storesExactly } from '../storesExactly.js'
 import { AbstractState } from './state.js'
 import { heldRead, kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
 import type { Authentic } from '../made.js'
@@ -302,7 +302,8 @@ const fitsAt = (
   }
   let verdict: Verdict.Verdict<never> = proved('zone')
   for (const info of inside) {
-    const part = heldRead([...value.segments, ...info.segments.slice(written.length)])
+    const from = [...value.segments, ...info.segments.slice(written.length)]
+    const part = heldRead(from, declaredAstAt(fields, from))
     verdict = kleeneAnd(verdict, state.fits(part, info))
   }
   // `fits` reads every way a field holds no value as null; the copy keeps the source's way.
@@ -390,9 +391,14 @@ const substituteRecordRule = (
     return Option.some(resolved)
   })
 
+/** Whether `fit` is left open because the value may be refused. */
+const mayBeRefused = (fit: Verdict.Verdict<never>): boolean =>
+  Verdict.isUnknown(fit) && Option.exists(fit.obligation, ({ kind }) => kind === 'refused')
+
 /**
  * Whether a record write at `target` (`isRecordWrite`), whose field's Schema
- * is `held`, is a value it takes: each record's fields against the member it
+ * is `held`, is a value it takes. States where a part of it is refused go into
+ * `breaking`: each record's fields against the member it
  * is a value of, as a write of each field would be, the key present. A
  * conditional's branches each fit, or the answer is `Unknown`: a branch that
  * does not fit may never be taken.
@@ -402,6 +408,7 @@ const recordFits = (
   held: SchemaAST.AST,
   target: ReadonlyArray<string>,
   value: Node.Node,
+  breaking: Array<AbstractState>,
 ): Verdict.Verdict<never> => {
   if (membersOf(held).checks.length > 0) {
     return state.gap(
@@ -414,7 +421,7 @@ const recordFits = (
   const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
     parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
   return readRecordWrite(held, target, value, {
-    record: (member, given, specs) => {
+    record: (member, given) => {
       if ((member.checks ?? []).length > 0) {
         return state.gap(
           `a check on a variant of "${Path.format(target)}" is one no reader can read, and the variant is written whole`,
@@ -424,43 +431,32 @@ const recordFits = (
       const own = new Map<string, FieldInfo>()
       collectFields(member, ['state', ...target], own)
       let verdict: Verdict.Verdict<never> = proved('zone')
-      for (const { name, node: field, option, omitNull, hold } of specs) {
+      for (const [name, field] of given) {
         const at = [...target, name]
         const info = own.get(pathKey(['state', ...at]))
         if (info === undefined) {
           return undecided('unsupported', `no Schema for "${Path.format(at)}"`, Path.format(at))
         }
-        const targetAbsence = absenceOf(info.ast)
-        if (option && !targetAbsence.isOption) {
-          return state.gap(
-            `"${Path.format(at)}" is built as an Option, which the target Schema does not take`,
-            Path.format(at),
-          )
-        }
-        if (hold !== undefined && !holdCompatible(hold, info.ast)) {
-          return state.gap(
-            `"${Path.format(at)}" is built with a held representation the target Schema does not take`,
-            Path.format(at),
-          )
-        }
-        if (omitNull && !targetAbsence.forms.omitted && !state.hasValue(field)) {
-          verdict = kleeneAnd(verdict, state.unvalued(field))
-          continue
-        }
-        // The record holds the key, so null is a value of the field only where it takes one.
+        // The write is given null, not a key left out: it stores one where the field takes one, or leaves the key out.
         const present: FieldInfo = {
           ...info,
           optional: false,
-          nullable: info.absent.null || info.absent.undefined || info.absent.none,
+          nullable:
+            info.absent.null ||
+            info.absent.undefined ||
+            info.absent.none ||
+            mayHold(info.ast).absentWrite === 'omit',
         }
         if (isRecordWrite(field, at)) {
-          verdict = kleeneAnd(verdict, recordFits(state, info.ast, at, field))
+          verdict = kleeneAnd(verdict, recordFits(state, info.ast, at, field, breaking))
           continue
         }
         // Only drop gaps caused by Tier 3 not holding fields of a union's variants (`field` reads
         // an unknown path); a type, finiteness, or unread-check gap on known paths stands.
         const recorded = state.gaps.length
-        verdict = kleeneAnd(verdict, state.fits(field, present))
+        const fit = state.fits(field, present)
+        verdict = kleeneAnd(verdict, fit)
+        if (mayBeRefused(fit)) breaking.push(...refusedBranches(state, field, present))
         if (!allPathsKnown(field, state.fields)) state.gaps.splice(recorded)
       }
       const givenMap = new Map(given)
@@ -716,7 +712,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     const written = ['state', ...target]
     const whole = fields.get(pathKey(written))
     if (whole !== undefined && isRecordWrite(value, target)) {
-      overall = kleeneAnd(overall, recordFits(state, whole.ast, target, value))
+      overall = kleeneAnd(overall, recordFits(state, whole.ast, target, value, breakingBranches))
       if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
       continue
     }
@@ -725,12 +721,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     // A refutation too: one `unlessDropped` turns into `Unknown` leaves the solver to decide.
     if (!Verdict.isTrue(fit.success)) {
       refused.push(...Option.toArray(refusedAt(state, fields, written, value)))
-      if (
-        Verdict.isUnknown(fit.success) &&
-        Option.exists(fit.success.obligation, ob => ob.kind === 'refused') &&
-        (Node.$is('If')(value) || Node.$is('Match')(value)) &&
-        whole !== undefined
-      ) {
+      if (mayBeRefused(fit.success) && whole !== undefined) {
         breakingBranches.push(...refusedBranches(state, value, whole))
       }
     }

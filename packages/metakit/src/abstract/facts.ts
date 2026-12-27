@@ -109,7 +109,10 @@ export function markNotNull(this: AbstractState, node: Node.Node): void {
     Call: call => {
       if (
         !Node.isForeign(call.op) &&
-        (call.op.id === 'rec.get' || call.op.id === 'arr.at' || call.op.id === 'null.coalesce') &&
+        (call.op.id === 'rec.get' ||
+          call.op.id === 'arr.at' ||
+          call.op.id === 'value.as' ||
+          call.op.id === 'null.coalesce') &&
         !notNaN.call(this, call)
       ) {
         return

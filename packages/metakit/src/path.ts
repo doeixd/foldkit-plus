@@ -5,21 +5,23 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
+import { collapsed } from './collapsedAbsence.js'
 import { endingAt, sameRead, type ReadPlan } from './readPlan.js'
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import { isTable } from './loweredTable.js'
 import { isEffectOption } from './effectValue.js'
-import type { Keyed, KeyedArray } from './keyedList.js'
+import type { KeyedArray, KeyedBy } from './keyedArray.js'
+import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
-import { pathKey, pathTermKey } from './nodeKey.js'
-import { anchorOf, RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
+import { pathTermKey } from './nodeKey.js'
+import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
-import { resultOf } from './logicalSchema.js'
+import { joinAt, refuseMixedUnder } from './pathJoin.js'
 import { beforeOf } from './absenceWrite.js'
-import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
+import { readOf, schemaOf, type PathRead, type PathSchema } from './pathReadOf.js'
 import { format, readable, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
-import { readHeld } from './nodeText.js'
+import { readPresent } from './pathRead.js'
 import { made } from './made.js'
 import { freeze } from './platform.js'
 import { keepOuter } from './readFormsJoin.js'
@@ -147,7 +149,7 @@ const pathProto = /*#__PURE__*/ (() => {
       return right._tag === 'Path' && pathTermKey(left) === pathTermKey(right)
     },
     [Hash.symbol](this: AnyPath): number {
-      return Hash.string(pathKey(pathNode(this)))
+      return Hash.string(pathTermKey(pathNode(this)))
     },
     [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {
       return `Path(${format(this.segments)})`
@@ -243,14 +245,15 @@ export const make = <Env, A>(
 }
 
 /** The identity path `Env -> Env`. */
-export const root = <Env>(ast: Option.Option<SchemaAST.AST> = Option.none()): Path<Env, Env> =>
-  make<Env, Env>([], ast)
+export const root = <Env>(
+  ast: Option.Option<SchemaAST.AST> = Option.none(),
+): Path<Env, Read<Env>> => make<Env, Read<Env>>([], ast)
 
 /** Field path `Env -> Env[K]` for a direct property of `Env`. */
 export const field = <Env extends object, K extends keyof Env & string>(
   key: K,
   ast: Option.Option<SchemaAST.AST> = Option.none(),
-): Path<Env, Env[K]> => make<Env, Env[K]>([key], ast)
+): Path<Env, Read<Env[K]>> => make<Env, Read<Env[K]>>([key], ast)
 
 /**
  * The path of the field `name`, declared as `ast`, of the record `path` reads:
@@ -263,9 +266,11 @@ export const child = <Env, A>(
 ): Path<Env, unknown> => {
   const node = pathNode(path)
   const read = Option.map(takenAst(Option.some(ast)), readOf)
+  const segments = [...path.segments, name]
+  refuseMixedUnder(path, segments)
   return finished(
     carrier(
-      [...path.segments, name],
+      segments,
       read,
       node.bound,
       endingAt([...Node.formsAlong(node), formAtEnd(read)], Option.some(ast)),
@@ -297,9 +302,15 @@ export function compose<Outer, Mid, Inner>(
   const { forms } = Node.placedForms(Node.formsAlong(from), along.forms)
   // The declaration is a property of the place. The conversion belongs to the suffix.
   const identity = keepOuter(outer, along)
-  if (identity && sameRead(from.forms, forms)) return outer
+  // A root takes no step, so a place read by its Schema composed with one is that place.
+  if (
+    identity &&
+    (sameRead(from.forms, forms) || (Option.isSome(from.ast) && from.forms.terminal === 'declared'))
+  )
+    return outer
   const end = identity ? outer : inner
-  const anchor = anchorOf(outer, from)
+  const join = joinAt(outer)
+  if (!identity) join.within([...outer.segments, ...inner.segments])
   return finished(
     withRoot(
       carrier<Outer, Inner>(
@@ -313,9 +324,9 @@ export function compose<Outer, Mid, Inner>(
         from.bound,
         forms,
         underOption(outer) || (!identity && (holdsOption(outer) || underOption(inner))),
-        anchor,
+        join.anchor,
         identity ? Option.getOrUndefined(startOf(outer)) : undefined,
-        resultOf(forms, end.ast),
+        join.resultOf(forms, end.ast),
       ),
       rootOf(outer),
     ),
@@ -324,49 +335,25 @@ export function compose<Outer, Mid, Inner>(
 }
 
 /**
- * The value at `segments` under `from`, or none where a segment is missing.
- * `logical` reads through an `Option` to its value, or null for a none, as a
- * path built from a Schema does; otherwise storage is read, an `Option` included.
- */
-export const readAt = (
-  segments: ReadonlyArray<string>,
-  from: unknown,
-  logical: boolean,
-): Option.Option<unknown> => {
-  if (!logical) return readStored(segments, from)
-  let current = from
-  for (const segment of segments) {
-    if (isEffectOption(current)) {
-      if (Option.isNone(current)) return Option.some(null)
-      current = current.value
-    }
-    if (current === null || current === undefined) return Option.some(null)
-    if (isTable(current)) {
-      const row = rowAtSegment(current, segment)
-      if (Option.isNone(row)) return row
-      current = row.value
-      continue
-    }
-    if (typeof current !== 'object' || !Object.hasOwn(current, segment)) return Option.none()
-    current = (current as Record<string, unknown>)[segment]
-  }
-  return Option.some(readHeld(current))
-}
-
-/**
- * Read the value at `path` from `env`, or `Option.none()` if any segment is
- * missing. A Schema path reads logical values (`Option`, sets); a raw path reads storage.
+ * Read the value at `path` from `env`, or `Option.none()` if any segment is missing. A path built from a
+ * Schema reads as evaluation reads it, to every depth, also under a part the Schema says nothing of, and throws where evaluation refuses the value;
+ * a path made of segments alone (`Path.make`) reads storage.
  */
 export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
-  const { bound } = pathNode(path)
+  const node = pathNode(path)
   let current: unknown = env
-  if (bound !== undefined) {
-    const element = Node.held(env, bound)
+  if (node.bound !== undefined) {
+    const element = Node.held(env, node.bound)
     if (Option.isNone(element)) return Option.none()
     current = element.value
   }
   // cast: the value at a path of `A` is an `A`; the read walks storage, which has no type
-  return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>
+  if (Option.isNone(path.ast) && Option.isNone(rootOf(path)))
+    return readStored(path.segments, current) as Option.Option<A>
+  const read = readPresent(current, node)
+  if (Option.isSome(read) && Node.isRefusal(read.value))
+    throw new Error(`[metakit] Path.get: ${read.value.detail}`)
+  return read as Option.Option<A>
 }
 
 /**
@@ -406,7 +393,11 @@ const storeHeld = <Env>(
  * A logical `null` is stored as the place holds absence, or refused where it holds none;
  * a write beneath an ancestor that holds no value refuses (a `null` there is a no-op).
  */
-export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): Env => {
+export const set = <Env, A, S = unknown>(
+  path: Path<Env, A> & StoredAt<S>,
+  env: Env,
+  value: NoInfer<A | Held<S>>,
+): Env => {
   if (pathNode(path).bound !== undefined) {
     throw new Error(
       `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
@@ -469,24 +460,41 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
  */
 export type Read<A> = A extends null | undefined
   ? null
-  : A extends Option.Option<infer T>
-    ? Listed<T> | null
-    : Listed<A>
+  : A extends string | number | boolean | bigint | symbol
+    ? A
+    : A extends Option.Option<infer T>
+      ? Read<T> | null
+      : A extends Keyed<infer Row, infer K, infer Q>
+        ? KeyedArray<Read<Row>, K, Q, A>
+        : A extends ReadonlySet<infer E>
+          ? ReadonlyArray<Read<E>>
+          : A extends Whole
+            ? A
+            : A extends KeyedArray<infer Row, infer K, infer Q, infer H>
+              ? typeof KeyedBy extends keyof A
+                ? KeyedArray<Read<Row>, K, Q, H>
+                : { readonly [K in keyof A]: Read<A[K]> }
+              : A extends object
+                ? { readonly [K in keyof A]: Read<A[K]> }
+                : A
 
-/** A keyed list or declared set as a reader reads it: the list of its elements. */
-type Listed<A> =
-  A extends Keyed<infer Row, infer K, infer Q>
-    ? KeyedArray<Row, K, Q>
-    : A extends ReadonlySet<infer E>
-      ? ReadonlyArray<E>
-      : A
+/** A value a term has no parts for. */
+type Whole = ((...args: never) => unknown) | Date | ArrayBufferView | Pipeable.Pipeable
+
+/** What a value already read holds at `K`: null where its record leaves the field out. */
+export type FieldOf<R, K extends keyof R> =
+  {} extends Pick<R, K>
+    ? {} extends Record<K, unknown>
+      ? R[K]
+      : Exclude<R[K], undefined> | null
+    : R[K]
 
 /**
  * What a path may give for a term over `Child`, a stored type, to be placed there: `Child` as a
  * path reads it, or `Child` itself where the path was typed by hand (`Path.make<State, Child>`).
  * The term says what `Child` is; the path is held to it.
  */
-export type ReadOf<Child> = Read<NoInfer<Child>> | NoInfer<Child>
+export type ReadOf<Child> = NoInfer<Read<Child> | Child>
 
 /**
  * Recursive typed accessor for `A`: plain object properties become nested
@@ -498,49 +506,176 @@ export type ReadOf<Child> = Read<NoInfer<Child>> | NoInfer<Child>
 export type PathAccessor<Env, A, Writable extends boolean = false> = Accessor<
   Env,
   Read<A>,
-  Writable
+  Writable,
+  A
 >
+
+/** Phantom symbol carrying the type a place holds, where its path was typed from a Schema or a stored type. */
+declare const Stored: unique symbol
+
+/**
+ * A path to a place that holds `S`, or a term whose record is of a Schema that does. A write takes
+ * that beside what a read of the place gives, so a value of the place's own Schema type is written as
+ * it is, and a kept row is typed as it is stored; a term takes only what is read.
+ */
+export interface StoredAt<S> {
+  readonly [Stored]?: S
+  /** Every term has one: a term that says nothing of a place is still taken where one may say it. */
+  readonly node?: unknown
+}
+
+/** A place that holds a scalar holds what is read of it: its path says nothing more. */
+export type PlaceHolds<S> = unknown extends S
+  ? unknown
+  : [S] extends [string | number | boolean | bigint | symbol | null | undefined]
+    ? unknown
+    : StoredAt<S>
+
+/**
+ * `ExprInput`, where a term may also say what it is stored as. Only a term does: a literal is an arm
+ * by itself, so of several literals `A` is inferred as every one of them.
+ */
+export type Operand<Env, A, S> = (Expr<Env, A> & StoredAt<S>) | (Path<Env, A> & StoredAt<S>) | A
+
+/** What the record a Schema makes says beside its read: nothing where the two are one type. */
+export type StoredRecord<S> = [S, Read<S>] extends [Read<S>, S] ? unknown : StoredAt<S>
+
+/** What a choice between a term that reads as `A` and one that reads as `B` is stored as, where one of them says. */
+export type StoredEither<S, A, T, B> = unknown extends S
+  ? unknown extends T
+    ? unknown
+    : PlaceHolds<A | T>
+  : PlaceHolds<S | (unknown extends T ? B : T)>
+
+/** What a term that gives the value of a place holding `S`, or none, is stored as: none as the place holds it. */
+export type StoredOrNone<S> = unknown extends S
+  ? unknown
+  : [Extract<S, null | undefined | Option.None<unknown>>] extends [never]
+    ? PlaceHolds<S | null>
+    : StoredAt<S>
+
+declare const Passed: unique symbol
+
+/**
+ * What a data-last branch is handed to stand for the place of a value not yet given: what gives it
+ * back is stored as that place holds it.
+ */
+export interface Passed {
+  readonly [Passed]: true
+}
+
+/** `S`, with the place that `Passed` stood for put in: `SA`. */
+export type Through<S, SA> = unknown extends S
+  ? unknown
+  : Passed extends S
+    ? SA | Exclude<S, Passed>
+    : S
+
+/** What a term that reads a place holding `S` is stored as where it is known to be there. */
+export type StoredPresent<S> = unknown extends S
+  ? unknown
+  : S extends null | undefined
+    ? never
+    : S extends Option.Option<infer T>
+      ? T
+      : S
+
+/** `StoredEither` over every arm of a choice: `T` is the union of the arms, terms and literals. */
+export type StoredArms<T> = [ArmStores<T>] extends [never]
+  ? unknown
+  : PlaceHolds<ArmStores<T> | ArmReads<T>>
+
+type ArmStores<T> = T extends StoredAt<infer S> ? (unknown extends S ? never : S) : never
+
+/** What the arms that say nothing of a place read as. */
+type ArmReads<T> =
+  T extends Expr<never, infer A>
+    ? T extends StoredAt<infer S>
+      ? unknown extends S
+        ? A
+        : never
+      : A
+    : T
+
+/** What a write takes at a place that holds `S`, beside what is read there; nothing where the path does not say. */
+export type Held<S> = unknown extends S ? never : S
+
+/** What a place that holds `S` holds at `K`, under an Option too; nothing for a value with no such field. */
+type StoredField<S, K> = unknown extends S
+  ? unknown
+  : S extends Option.Option<infer T>
+    ? StoredField<T, K>
+    : S extends null | undefined
+      ? never
+      : K extends keyof S
+        ? Exclude<S[K], undefined>
+        : never
+
+/** The element of the list a place holds as `S`. */
+export type StoredElement<S, I = number> = unknown extends S
+  ? never
+  : S extends Option.Option<infer T>
+    ? StoredElement<T, I>
+    : S extends Keyed<infer Row, string, unknown>
+      ? Row
+      : S extends ReadonlyArray<unknown>
+        ? ElementAt<S, I>
+        : never
+
+/** The element at `I` of a tuple, where `I` names one of its positions; else any element. */
+type ElementAt<S extends ReadonlyArray<unknown>, I> = I extends number
+  ? `${I}` extends keyof S
+    ? S[`${I}`]
+    : S[number]
+  : S[number]
 
 /**
  * The accessor over a value already read (`R`, a `Read` of something): a `Path`
  * with a field per field of `R`. A field of a parent that may be null may be
  * null (`R & null`). Exported so declaration emit and messages print it by name.
  */
-export type Accessor<Env, R, Writable extends boolean = false> = (Writable extends true
+export type Accessor<Env, R, Writable extends boolean = false, S = unknown> = (Writable extends true
   ? StatePath<Env, R>
   : Path<Env, R>) &
-  FieldsOf<Env, NonNullable<R>, NonNullable<R>, R & null, Writable>
+  PlaceHolds<S> &
+  FieldsOf<Env, NonNullable<R>, NonNullable<R>, R & null, Writable, S>
 
 /** The keys `A` names, where an index signature of any text beside them makes its `keyof` `string`. */
 type NamedKeys<A> = keyof { [K in keyof A as string extends K ? never : K]: unknown } & string
 
 /** The named fields beside such a signature, which the fields by `keyof` read as the signature's. */
-type NamedFields<Env, Whole, N, Writable extends boolean> = string extends keyof Whole
+type NamedFields<Env, Whole, N, Writable extends boolean, S> = string extends keyof Whole
   ? {
       readonly [
         K in Exclude<NamedKeys<Whole>, keyof Path<unknown, unknown>> & keyof Whole
-      ]: Accessor<Env, Read<Whole[K]> | N, Writable>
+      ]: Accessor<Env, FieldOf<Whole, K> | N, Writable, StoredField<S, K>>
     }
   : unknown
 
 // Distributive in `A` so a type parameter's constraint picks the branch; the fields map `Whole`, so a union of structs keeps one accessor.
-type FieldsOf<Env, A, Whole, N, Writable extends boolean> = A extends
+type FieldsOf<Env, A, Whole, N, Writable extends boolean, S> = A extends
   | ((...args: never) => unknown)
   | Date
   ? unknown
   : A extends ReadonlyArray<unknown>
     ? {
         // A tuple's fixed positions, `line[0]`; a list has none, so `list[i]` does not compile (#727).
-        readonly [K in keyof Whole & `${number}`]: Accessor<Env, Read<Whole[K]> | N, Writable>
+        readonly [K in keyof Whole & `${number}`]: Accessor<
+          Env,
+          FieldOf<Whole, K> | N,
+          Writable,
+          StoredField<S, K>
+        >
       }
     : A extends object
       ? {
           readonly [K in Exclude<keyof Whole & string, keyof Path<unknown, unknown>>]: Accessor<
             Env,
-            Read<Whole[K]> | N,
-            Writable
+            FieldOf<Whole, K> | N,
+            Writable,
+            StoredField<S, K>
           >
-        } & NamedFields<Env, Whole, N, Writable>
+        } & NamedFields<Env, Whole, N, Writable, S>
       : unknown
 
 /** The element a body's accessor reads: its binder, whether the body is still being built, and who builds it. */
@@ -663,17 +798,11 @@ const rootedAccessor = <Env, A>(
   start?: Node.PathRoot,
 ): PathAccessor<Env, A> => {
   if (Option.isSome(schema)) {
-    // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
-    if (schema.value.nullableOption) {
-      throw new Error(
-        `[metakit] Path: "${format(segments)}" is an Option of a value that may be null, which a path cannot tell from none`,
-      )
-    }
-    if (schema.value.nestedOption) {
-      throw new Error(
-        `[metakit] Path: "${format(segments)}" is a nested Option (Option of an Option), whose two absences collapse into one null in expressions`,
-      )
-    }
+    const why = collapsed({
+      isNullableOption: schema.value.nullableOption,
+      isNestedOption: schema.value.nestedOption,
+    })
+    if (why !== undefined) throw new Error(`[metakit] Path: "${format(segments)}" is ${why}`)
   }
   const base = carrier<Env, A>(
     segments,
@@ -689,7 +818,7 @@ const rootedAccessor = <Env, A>(
   const fieldOf = (name: string): Option.Option<PathSchema> =>
     Option.flatMap(schema, ({ at }) => at(name))
   const declares = (name: string): boolean =>
-    Option.exists(schema, ({ field }) => Option.isSome(field(name)))
+    Option.exists(schema, ({ field }) => field(name).kind === 'declared')
   const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
   const childAt = (name: string): PathAccessor<Env, unknown> => {
     let child = children.get(name)
@@ -763,7 +892,7 @@ type FieldNameOf<R> = unknown extends R ? string : keyof NonNullable<R> & string
 type FieldRead<R, K> = unknown extends R
   ? unknown
   : K extends keyof NonNullable<R>
-    ? Read<NonNullable<R>[K]> | (R & null)
+    ? FieldOf<NonNullable<R>, K> | (R & null)
     : never
 
 /**
@@ -786,7 +915,17 @@ export function at<E, K extends keyof E & string>(
 export function at(path: object, name: string): AnyPath {
   if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
   const child: ((name: string) => AnyPath) | undefined = Reflect.get(path, ChildKey)
-  return child === undefined ? compose(path, make([name])) : child(name)
+  if (child !== undefined) return child(name)
+  // A path given with its Schema is read under as an accessor over that Schema is.
+  return Option.isSome(path.ast)
+    ? at(
+        reroot(
+          path,
+          Option.orElse(rawAstOf(path), () => path.ast),
+        ),
+        name as never,
+      )
+    : compose(path, make([name]))
 }
 
 /** Build a `PathAccessor` for any TypeScript type `Env` (e.g. `Path.of<AppModel>().account`). */

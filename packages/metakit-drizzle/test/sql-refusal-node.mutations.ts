@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/nodeWalks.ts',
-        find: 'return moved ? finished',
-        replace: 'return node !== undefined ? finished',
+        find: 'return moved ? again',
+        replace: 'return node !== undefined ? again',
       },
     ],
     tests,

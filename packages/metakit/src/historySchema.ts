@@ -6,14 +6,14 @@
  * `Schema.decodeUnknownSync(Schema.toCodecJson(History.schema(M)))` can
  * produce an installable history.
  */
-import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { encodeExpr } from './artifactEncode.js'
 import type { Hashable } from './hash.js'
-import { records as recordsSchemaOf } from './machineRecords.js'
+import { records as recordsSchemaOf, recordsBefore } from './machineRecords.js'
 import * as Node from './node.js'
 import { foreignCallsIn, holdsOpaque } from './nodeReads.js'
 import type { Expr } from './path.js'
-import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
+import { nodeReadsRedacted } from './redactedFlow.js'
 import type { Transition } from './transitionShape.js'
 import { ObservedWrite } from './transitionObserveSchema.js'
 import { snapshotCoreExpr } from './historyBudget.js'
@@ -32,6 +32,8 @@ export interface ArmCodecs {
   readonly input: Schema.Codec<unknown, unknown>
   readonly supplied: Schema.Codec<unknown, unknown>
   readonly emitted: Option.Option<Schema.Codec<unknown, unknown>>
+  /** Reads a record as one was written before `metakit-history@3`, for `historySpelling.ts`; none where no Schema of it is one a history can hold. */
+  readonly emittedBefore: () => Option.Option<Schema.Codec<unknown, unknown>>
 }
 
 interface MachineCodecs {
@@ -141,6 +143,8 @@ export const getMachineCodecs = (
       input: inputRes.success,
       supplied: suppliedRes.success,
       emitted: emittedCodec,
+      emittedBefore: () =>
+        Result.getSuccess(buildHistoryValueCodec(recordsBefore(rawArm), `${tag}.emitted`)),
     }
     armCache.set(tag, built)
     return Result.succeed(built)

@@ -49,7 +49,7 @@ export default [
     name: 'print a nonportable structured key as a field key',
     edits: [
       {
-        file: '../src/passes/held.ts',
+        file: '../src/passes/heldPrinted.ts',
         find: "if (Option.isNone(admission)) return refuse('a nonportable Key.by admission check')",
         replace: "if (Option.isNone(admission)) return { _tag: 'Keyed', field }",
       },

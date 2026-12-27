@@ -22,6 +22,7 @@ import {
   isOptionOfRedacted,
   isRedactedAst,
 } from './historyEscape.js'
+import { spelledOtherwise, withNullsOf, type EmittedAt } from './historySpelling.js'
 import { liveDifference, type Reading } from './journalSame.js'
 import {
   type AnyMachine,
@@ -30,7 +31,7 @@ import {
   type StateOf,
   type WitnessClaim,
 } from './historyTypes.js'
-import type { Difference, Verification, VerificationRun } from './historyVerdict.js'
+import type { Verification, VerificationRun } from './historyVerdict.js'
 import { breaksStateClaim } from './historyStateClaim.js'
 import { stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
@@ -67,38 +68,53 @@ export const answerUnlike = (
 
 /** What one step's answer was found to be, held against what the history says of it. */
 export type Judged =
-  Extract<VerificationRun, { readonly _tag: 'Differs' | 'Incomparable' }> extends infer Run
+  Extract<
+    VerificationRun,
+    { readonly _tag: 'Differs' | 'Incomparable' | 'SpelledOtherwise' }
+  > extends infer Run
     ? Run extends { readonly entry: unknown }
       ? Omit<Run, 'entry'>
       : never
     : never
 
-/** The one of these that speaks for all: a difference, or else what could not be compared. */
+/** The one of these that speaks for all: a difference, or else a record spelled as it was before, or else what could not be compared. */
 export const judgedOf = (...parts: ReadonlyArray<Option.Option<Judged>>): Option.Option<Judged> => {
   const found = parts.flatMap(part => Option.toArray(part))
-  return Option.orElse(Option.fromUndefinedOr(found.find(({ _tag }) => _tag === 'Differs')), () =>
-    Option.fromUndefinedOr(found[0]),
-  )
+  const first = (tag: Judged['_tag']) => found.find(({ _tag }) => _tag === tag)
+  return Option.fromUndefinedOr(first('Differs') ?? first('SpelledOtherwise') ?? found[0])
 }
 
-/** The first emitted record that differs, or else the first that cannot be compared. */
+/**
+ * The first emitted record that differs, or else the first that cannot be compared. One that differs
+ * by nothing but keys the step gives as null and the log leaves out is spelled as it was before.
+ */
 export const compareEmitted = (
   expected: ReadonlyArray<unknown>,
   actual: ReadonlyArray<Option.Option<unknown>>,
   withheld: () => void,
+  place: EmittedAt,
 ): Option.Option<Judged> => {
   const shared = Math.min(expected.length, actual.length)
-  const at = (index: number): Option.Option<Judged> =>
-    Option.map(
-      Option.match(actual[index]!, {
-        onNone: () => Option.some<Unlike>('Incomparable'),
-        onSome: value => answerUnlike(expected[index], value, withheld),
-      }),
-      _tag => ({
-        _tag,
-        fields: [{ _tag: 'Emitted', index }],
-      }),
-    )
+  const at = (index: number): Option.Option<Judged> => {
+    const unlike = (_tag: Unlike): Option.Option<Judged> =>
+      Option.some({ _tag, fields: [{ _tag: 'Emitted', index }] })
+    const answer = actual[index]!
+    if (Option.isNone(answer)) return unlike('Incomparable')
+    const held = expected[index]
+    const found = answerUnlike(held, answer.value, withheld)
+    if (Option.isNone(found)) return Option.none()
+    const filled = withNullsOf(held, answer.value)
+    if (filled === held) return unlike(found.value)
+    return Option.match(answerUnlike(filled, answer.value, withheld), {
+      onNone: () =>
+        Option.some<Judged>({
+          _tag: 'SpelledOtherwise',
+          arm: place.arm,
+          detail: spelledOtherwise(place),
+        }),
+      onSome: unlike,
+    })
+  }
   return judgedOf(
     ...Array.from({ length: shared }, (_, index) => at(index)),
     expected.length === actual.length

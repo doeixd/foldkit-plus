@@ -14,5 +14,10 @@ export default [
     '  passedUnder.set(node, made)\n',
     '',
   ),
-  one('no value a copy made is recorded as made', 'copyWalk.ts', '  if (deep) made.add(out)\n', ''),
+  one(
+    'no value a copy made is recorded as made',
+    'copyWalk.ts',
+    '  mark(out, deep)\n',
+    '  mark(out, false)\n',
+  ),
 ]

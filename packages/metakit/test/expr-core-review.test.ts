@@ -616,23 +616,20 @@ describe('H7 & M8 (Rec): optionalKey preservation and derived record expressions
     flag: true,
   }
 
-  it('H7: Rec.with, Rec.pick, and Rec.merge omit absent optionalKey fields and preserve present ones', () => {
+  it('H7: Rec.with, Rec.pick, and Rec.merge give null for an absent optionalKey field and keep a present one', () => {
     const w = Expr.evaluate(Rec.with($r.row, { a: 2 }), base)
-    expect(w).toEqual({ a: 2 })
-    expect(Object.hasOwn(w, 'b')).toBe(false)
-    expect(Schema.is(WithOptKey)(w)).toBe(true)
+    expect(w).toEqual({ a: 2, b: null })
+    // A write leaves the key out again.
+    expect(Path.set($r.row, base, w).row).toStrictEqual({ a: 2 })
 
     const p = Expr.evaluate(
       Rec.pick($r.row, r => [r.a, r.b]),
       base,
     )
-    expect(p).toEqual({ a: 1 })
-    expect(Object.hasOwn(p, 'b')).toBe(false)
-    expect(Schema.is(WithOptKey)(p)).toBe(true)
+    expect(p).toEqual({ a: 1, b: null })
 
     const m = Expr.evaluate(Rec.merge($r.row, $r.other), base)
-    expect(m).toEqual({ a: 1, c: 10 })
-    expect(Object.hasOwn(m, 'b')).toBe(false)
+    expect(m).toEqual({ a: 1, b: null, c: 10 })
 
     // Present optionalKey stays present
     const present = { ...base, row: { a: 1, b: 7 } }
@@ -648,11 +645,11 @@ describe('H7 & M8 (Rec): optionalKey preservation and derived record expressions
   it('M8: Rec.with works on Arr.at and Expr.when record expressions', () => {
     const firstRow = Arr.at($r.rows, 0)
     const missingRow = Arr.at($r.rows, 5)
-    expect(Expr.evaluate(Rec.with(firstRow, { a: 9 }), base)).toEqual({ a: 9 })
+    expect(Expr.evaluate(Rec.with(firstRow, { a: 9 }), base)).toEqual({ a: 9, b: null })
     expect(Expr.evaluate(Rec.with(missingRow, { a: 9 }), base)).toBeNull()
     expect(
       Expr.evaluate(Rec.with(Expr.when($r.flag, { then: $r.row, else: { a: 0 } }), { a: 4 }), base),
-    ).toEqual({ a: 4 })
+    ).toEqual({ a: 4, b: null })
   })
 })
 
@@ -813,11 +810,11 @@ describe('H12: Num.toInt/toDecimal/round(0) and Num.abs symmetry', () => {
 
 describe('H13, M1, M3, M4, M5, M6, M7, M9, M10, L3, L5', () => {
   it('H13: Build.call accepts rec.make and arr.append record forms and rejects mismatched lengths', () => {
-    const made = Build.call(Rec.makeOp, [[['a', false]], 1])
+    const made = Build.call(Rec.makeOp, [['a'], 1])
     expect(Expr.evaluate(made, {})).toEqual({ a: 1 })
-    expect(() => Build.call(Rec.makeOp, [[['a', false]]])).toThrow(/rec\.make/)
+    expect(() => Build.call(Rec.makeOp, [['a']])).toThrow(/rec\.make/)
 
-    const appended = Build.call(Arr.appendOp, [[], [['a', false]], 1])
+    const appended = Build.call(Arr.appendOp, [[], ['a'], 1])
     expect(Expr.evaluate(appended, {})).toEqual([{ a: 1 }])
     expect(() => Build.call(Arr.appendOp, [[]])).toThrow(/arr\.append/)
     expectRefusal(Expr.evalResult(Build.call(Arr.appendOp, [[], [null], 1]), {}), 'ill-typed')
@@ -1018,10 +1015,10 @@ describe('H13, M1, M3, M4, M5, M6, M7, M9, M10, L3, L5', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Seeded agreement: Keyed lists and declared sets stay held across operators
+// Seeded agreement: keyed lists and declared sets across operators and writes
 // ---------------------------------------------------------------------------
-describe('Seeded agreement: Keyed lists and declared sets stay held across list-returning and reading operators', () => {
-  it('every list-returning operator preserves Keyed and agrees with plain array evaluation', () => {
+describe('Seeded agreement: keyed lists and declared sets read as their elements, and writes store them again', () => {
+  it('every operator gives over a keyed list the array it gives over a plain one', () => {
     const Row = Schema.Struct({
       id: Schema.String,
       tag: Schema.String,
@@ -1062,8 +1059,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         Arr.keep($a.rows, r => Ord.gt(r.score, $a.cutoff)),
         aEnv,
       )
-      expect(Keyed.isKeyed(keepUnpinnedK)).toBe(true)
-      if (Keyed.isKeyed(keepUnpinnedK)) expect(Keyed.toArray(keepUnpinnedK)).toEqual(keepUnpinnedA)
+      expect(keepUnpinnedK).toEqual(keepUnpinnedA)
 
       const keepPinnedK = Expr.evaluate(
         Arr.keep($k.rows, r => Eq.is(r.id, $k.needle)),
@@ -1073,8 +1069,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         Arr.keep($a.rows, r => Eq.is(r.id, $a.needle)),
         aEnv,
       )
-      expect(Keyed.isKeyed(keepPinnedK)).toBe(true)
-      if (Keyed.isKeyed(keepPinnedK)) expect(Keyed.toArray(keepPinnedK)).toEqual(keepPinnedA)
+      expect(keepPinnedK).toEqual(keepPinnedA)
 
       const keepNegK = Expr.evaluate(
         Arr.keep($k.rows, r => Eq.isNot(r.id, $k.needle)),
@@ -1084,8 +1079,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         Arr.keep($a.rows, r => Eq.isNot(r.id, $a.needle)),
         aEnv,
       )
-      expect(Keyed.isKeyed(keepNegK)).toBe(true)
-      if (Keyed.isKeyed(keepNegK)) expect(Keyed.toArray(keepNegK)).toEqual(keepNegA)
+      expect(keepNegK).toEqual(keepNegA)
 
       // Patch fold
       const binderK = Node.binder()
@@ -1128,8 +1122,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         }),
         aEnv,
       )
-      expect(Keyed.isKeyed(patchedK)).toBe(true)
-      if (Keyed.isKeyed(patchedK)) expect(Keyed.toArray(patchedK)).toEqual(patchedA)
+      expect(patchedK).toEqual(patchedA)
 
       // Append
       const fresh = { id: `new_${trial}`, tag: 'fresh', score: 99 }
@@ -1141,8 +1134,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         Node.Call({ op: Arr.appendOp, args: [$a.rows.node, Node.Lit({ value: fresh })] }),
         aEnv,
       )
-      expect(Keyed.isKeyed(appendedK)).toBe(true)
-      if (Keyed.isKeyed(appendedK)) expect(Keyed.toArray(appendedK)).toEqual(appendedA)
+      expect(appendedK).toEqual(appendedA)
 
       // Move
       const toIdx = Math.floor(rng() * (len + 1))
@@ -1170,8 +1162,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         }),
         aEnv,
       )
-      expect(Keyed.isKeyed(movedK)).toBe(true)
-      if (Keyed.isKeyed(movedK)) expect(Keyed.toArray(movedK)).toEqual(movedA)
+      expect(movedK).toEqual(movedA)
 
       // Arr.with (when non-empty)
       if (len > 0) {
@@ -1179,8 +1170,7 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
         const replacement = { id: plain[idx]!.id, tag: 'upd', score: 77 }
         const withK = Expr.evaluate(Arr.with($k.rows, idx, replacement), kEnv)
         const withA = Expr.evaluate(Arr.with($a.rows, idx, replacement), aEnv)
-        expect(Keyed.isKeyed(withK)).toBe(true)
-        if (Keyed.isKeyed(withK)) expect(Keyed.toArray(withK)).toEqual(withA)
+        expect(withK).toEqual(withA)
       }
 
       // Element-reading: at, find, byKey (including chained after keep), Eq.is against plain array
@@ -1207,12 +1197,11 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
           aEnv,
         ),
       )
-      // Rec.make / Rec.with preserve Keyed held form
+      // A record holds the rows as an array too: only a write makes a keyed list of them
       const rebuiltEnv = Expr.evaluate(Rec.make(KEnv, { rows: plain, needle, cutoff }), {})
-      expect(Keyed.isKeyed(rebuiltEnv.rows)).toBe(true)
-      if (Keyed.isKeyed(rebuiltEnv.rows)) expect(Keyed.toArray(rebuiltEnv.rows)).toEqual(plain)
+      expect(rebuiltEnv.rows).toEqual(Expr.evaluate($a.rows, aEnv))
       const updatedEnv = Expr.evaluate(Rec.with($k, { cutoff: cutoff + 1 }), kEnv)
-      expect(Keyed.isKeyed(updatedEnv.rows)).toBe(true)
+      expect(updatedEnv.rows).toEqual(Expr.evaluate($a.rows, aEnv))
 
       // Arr.has over Option elements agrees with Arr.any
       const optIds = plain.map((row, idx) => (idx % 2 === 0 ? Option.some(row.id) : Option.none()))
@@ -1322,23 +1311,23 @@ describe('Seeded agreement: Keyed lists and declared sets stay held across list-
       expect(Expr.evaluate(Eq.is($.item.tags, canonical), state)).toBe(true)
       expect(Path.get($.item.tags, state)).toEqual(Option.some(canonical))
 
-      // Rec.with, Rec.pick, Rec.omit, Rec.make keep declared sets held
+      // Rec.with, Rec.pick, Rec.omit and Rec.make give a declared set as its list, and a write a set
       const recUpdated = Expr.evaluate(Rec.with($.item, { id: 'i2' }), state)
-      expect(recUpdated.tags).toBeInstanceOf(Set)
-      expect(Schema.is(Item)(recUpdated)).toBe(true)
+      expect(recUpdated).toEqual({ id: 'i2', tags: canonical })
+      expect(Path.set($.item, state, recUpdated).item.tags).toBeInstanceOf(Set)
       const recPicked = Expr.evaluate(
         Rec.pick($.item, r => [r.tags]),
         state,
       )
-      expect(recPicked.tags).toBeInstanceOf(Set)
+      expect(recPicked).toEqual({ tags: canonical })
       const recOmitted = Expr.evaluate(
         Rec.omit($.item, r => [r.id]),
         state,
       )
-      expect(recOmitted.tags).toBeInstanceOf(Set)
+      expect(recOmitted).toEqual({ tags: canonical })
       const recMade = Expr.evaluate(Rec.make(Item, { id: 'i3', tags: rawA }), {})
-      expect(recMade.tags).toBeInstanceOf(Set)
-      expect(Schema.is(Item)(recMade)).toBe(true)
+      expect(recMade).toEqual({ id: 'i3', tags: Expr.evaluate(Sets.union(rawA, []), {}) })
+      expect(Schema.is(Item)(Path.set($.item, state, recMade).item)).toBe(true)
 
       const stepped = Result.getOrThrow(Transition.step(WriteSet, state, { add: 'omega' })).state
       expect(stepped.item.tags).toBeInstanceOf(Set)

@@ -20,6 +20,7 @@ import * as RecGet from './recGet.js'
 import * as Sets from './set.js'
 import * as Str from './str.js'
 import * as Time from './time.js'
+import { asOp } from './valueAs.js'
 
 /** Every primitive's descriptor: a new `CoreOpId` fails to compile until its operator is here. */
 export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
@@ -74,6 +75,7 @@ export const coreOps: { readonly [Id in Node.CoreOpId]: Node.Op<Id> } = {
   'set.difference': Sets.differenceOp,
   'rec.make': Rec.makeOp,
   'rec.get': RecGet.getOp,
+  'value.as': asOp,
 }
 
 /** True when `id` names a closed-set core operator. */

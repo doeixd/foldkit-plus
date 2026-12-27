@@ -100,14 +100,13 @@ describe('Rec.make', () => {
     const withNote = Rec.make(WithOptional, { id: 1, note: $.optText, label: 'tag' })
     expect(Result.getOrThrow(Expr.evalResult(withNote, sampleState))).toEqual({
       id: 1,
-      note: Option.some('hi'),
+      note: 'hi',
       label: 'tag',
     })
 
     const withoutLabel = Rec.make(WithOptional, { id: 2, note: null })
     const evaluated = Result.getOrThrow(Expr.evalResult(withoutLabel, sampleState))
-    expect(evaluated).toEqual({ id: 2, note: Option.none() })
-    expect(evaluated !== null && 'label' in evaluated).toBe(false)
+    expect(evaluated).toStrictEqual({ id: 2, note: null, label: null })
   })
 
   it('works with Schema.toEncoded of a struct', () => {

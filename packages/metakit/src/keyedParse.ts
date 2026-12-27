@@ -39,7 +39,7 @@ export const keyedParsing = <Row>(key: string, structured: StructuredKey | undef
         return Effect.fail(new SchemaIssue.InvalidType(ast, Option.some(input), options))
       }
       const held = input.toArray() // frozen method
-      return Effect.flatMap(decodeRows(held, options), decoded =>
+      return Effect.flatMapEager(decodeRows(held, options), decoded =>
         every(decoded, (each, index) => each === held[index])
           ? // cast: the declaration's rows are `Row`s, which the decoded values have checked
             Effect.succeed(input as Keyed<Row>)

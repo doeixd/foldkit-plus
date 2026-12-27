@@ -263,11 +263,7 @@ describe('H2: Compile refuses whole-struct writes carrying both Keyed and Sets.o
       state: S,
       input: Schema.Struct({}),
       apply: ({ state }) => [
-        Transition.set(
-          state,
-          // @ts-expect-error raw arrays converted to Keyed and Set by write holds
-          { items: [{ id: 'a', n: 1 }], tags: ['x', 'y'] },
-        ),
+        Transition.set(state, { items: [{ id: 'a', n: 1 }], tags: ['x', 'y'] }),
       ],
     })
     const direct = Transition.step(t, { items: Keyed.empty(Items), tags: new Set<string>() }, {})
@@ -347,6 +343,39 @@ describe('H3: Machine.each strips injected outer key from child expressions and 
       expect(low.state.items.toArray()[0]!.lastInput).toEqual({ qty: 7 })
       expect(low.emitted).toEqual([{ _tag: 'Recorded', payload: { qty: 7 } }])
     }
+  })
+
+  it('gives the child its input as its own Schema reads it, at every depth', () => {
+    const Deep = Schema.Struct({
+      part: Schema.Struct({ a: Schema.Int, b: Schema.optionalKey(Schema.Int) }),
+    })
+    const record = Transition.make({
+      state: Row,
+      input: Deep,
+      apply: ({ state }) => [Transition.set(state.lastInput, null)],
+      emits: ({ input }) => [Transition.emit('Recorded', { payload: input })],
+    })
+    const outer = Machine.compose({
+      state: Outer,
+      transitions: {},
+      children: {
+        E: Machine.each(
+          Path.from(Outer).items,
+          Machine.make({ state: Row, transitions: { Record: record } }),
+        ),
+      },
+    })
+    const row0 = { id: 'r1', lastInput: null }
+    const direct = Result.getOrThrow(Transition.step(record, row0, { part: { a: 1 } }))
+    const placed = Result.getOrThrow(
+      Machine.dispatch(
+        outer,
+        { items: Keyed.make(Rows, [row0]) },
+        { _tag: 'ERecord', input: { id: 'r1', part: { a: 1 } } },
+      ),
+    )
+    expect(direct.emitted).toEqual([{ _tag: 'Recorded', payload: { part: { a: 1, b: null } } }])
+    expect(placed.emitted).toEqual(direct.emitted)
   })
 
   it('strips injected key when child input has optionalKey fields', () => {

@@ -21,12 +21,7 @@ import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
 import { declare, type NotCore, type Operation } from './operationDefine.js'
 import type { Top as OperationTop } from './operationTop.js'
-import {
-  bindingOf,
-  differenceFrom,
-  implementationsMeta,
-  type Implementation,
-} from './operationImplementations.js'
+import { bindingOf, differenceFrom, type Implementation } from './operationImplementations.js'
 import type { Expr } from './path.js'
 
 // ---------------------------------------------------------------------------
@@ -329,7 +324,7 @@ const isGuaranteedAdmitted = (node: Node.Node): boolean =>
       if (op.id === 'null.coalesce' || op.id === 'rec.make') {
         return args.every(isGuaranteedAdmitted)
       }
-      if (op.id === 'rec.get' || op.id === 'arr.at') {
+      if (op.id === 'rec.get' || op.id === 'arr.at' || op.id === 'value.as') {
         return args[0] !== undefined && isGuaranteedAdmitted(args[0])
       }
       return op.returns === 'number' || op.returns === 'text' || op.returns === 'boolean'

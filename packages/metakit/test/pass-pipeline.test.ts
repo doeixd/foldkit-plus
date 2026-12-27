@@ -4,11 +4,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, Effect, Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Expr, Num, Ord, Path, Rec, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
-import * as Key from '@doeixd/metakit/key'
 import { valuesForSchema } from '@doeixd/metakit/conformance'
-import { Text } from '@doeixd/metakit/domain'
 import * as Lowered from '@doeixd/metakit/lowered'
 import * as Machine from '@doeixd/metakit/machine'
 import * as LoweredStructured from '@doeixd/metakit/lowered/structured'
@@ -325,21 +323,12 @@ describe('the JavaScript pipeline holds its laws', () => {
   })
 
   it('a part the JavaScript target cannot lower is one LowerUnsupportedError, failed by the pipeline and thrown by Compile', () => {
-    const Even = Schema.Int.check(Schema.makeFilter(n => n % 2 === 0))
-    const Item = Schema.Struct({ id: Text.wellFormed, v: Even })
-    const Box = Schema.Struct({
-      items: Arr.keyed(
-        Item,
-        Key.by(item => [item.id, item.v]),
-      ),
-    })
     const Unlowerable = Transition.make({
-      state: Schema.Struct({ x: Schema.Int }),
+      state: Schema.Struct({ x: Schema.Int, xs: Schema.Array(Schema.Int) }),
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.x, 1)],
-      emits: () => [
-        Transition.emit('Made', { box: Rec.make(Box, { items: [{ id: 'a', v: 2 }] }) }),
-      ],
+      // No lowering is written for a row picked by its position.
+      emits: ({ state }) => [Transition.emit('Made', { first: Arr.at(state.xs, 0) })],
     })
     const outcome = Pipeline.runSync(jsTransitionPipeline, Unlowerable)
     expect(Result.isFailure(outcome) && [outcome.failure.target, outcome.failure.pass]).toEqual([
@@ -477,7 +466,7 @@ describe('Compile through the pipeline', () => {
       ),
     )
     expect(Pipeline.identity(jsExprPipeline)).toBe(
-      'metakit.normalize@1->metakit.annotate.expr@2->metakit.js.lowerExpr@11',
+      'metakit.normalize@1->metakit.annotate.expr@2->metakit.js.lowerExpr@12',
     )
 
     const Tally = Schema.Struct({ settled: Schema.Boolean })

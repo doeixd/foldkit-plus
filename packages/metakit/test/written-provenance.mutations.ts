@@ -5,7 +5,7 @@ const cases = [
 ]
 const copy = '../src/stateCopy.ts'
 const builtins = '../src/stateCopyBuiltins.ts'
-const forms = '../src/stateCopyForms.ts'
+const classes = '../src/stateCopyClass.ts'
 const decimal = '../src/stateCopyDecimal.ts'
 const loweredCopy = '../src/loweredCopy.ts'
 const noop = ['packages/metakit/test/written-incremental.test.ts']
@@ -76,7 +76,7 @@ export default [
     name: 'trust a class instance a copy made',
     edits: [
       {
-        file: forms,
+        file: classes,
         find: '  return keep(rebuilt, false, state)\n',
         replace: '  return keep(rebuilt, true, state)\n',
       },

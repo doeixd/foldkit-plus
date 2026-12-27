@@ -73,7 +73,7 @@ export default [
         file: '../src/historyEncode.ts',
         find: `                    : {
                         _tag: 'Some',
-                        value: yield* encodeEmittedList(armTag, emitted.value, i),
+                        value: yield* encodeEmittedList(emitTag, emitted.value, i),
                       }`,
         replace: `                    : {
                         _tag: 'Some',

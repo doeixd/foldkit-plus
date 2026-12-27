@@ -85,6 +85,22 @@ export const isEndless = (asts: Places): boolean => walkSchema(asts, childrenAt)
 export const declaresSet = (asts: Places): boolean =>
   declares(asts, ast => Option.isSome(setListOf(ast)))
 
+/**
+ * Whether what a read of `asts` gives may be made of a set: one is declared, or some part says
+ * nothing of what it holds. A key no field declares is not read, so it is not asked of.
+ */
+export const readsOfSet = (asts: Places): boolean =>
+  declares(
+    asts,
+    ast =>
+      Option.isSome(setElementOf(ast)) ||
+      SchemaAST.isUnknown(ast) ||
+      SchemaAST.isAny(ast) ||
+      SchemaAST.isObjectKeyword(ast) ||
+      SchemaAST.isVoid(ast) ||
+      (SchemaAST.isDeclaration(ast) && childrenAt(ast).length === 0),
+  )
+
 /** Whether `asts` declares an `Option` anywhere inside, as `declaresSet` asks of a set. */
 export const declaresOption = (asts: Places): boolean =>
   declares(asts, ast => Option.isSome(optionInner(ast)))

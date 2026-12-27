@@ -228,6 +228,17 @@ describe('H4: two reads of one place that read it differently are not one term',
     expectAgrees(node, {}, { x: Option.none() })
   })
 
+  it('two reads by one Schema of a place inside one that is an Option to one of them', () => {
+    const under = (outer: Schema.Top) =>
+      (Path.from(Schema.Struct({ o: outer })) as any).o.x.node as Node.Node
+    const Inner = Schema.Struct({ x: Schema.Int })
+    const reads = [under(Schema.Option(Inner)), under(Inner)] as const
+    const env = { o: Option.some({ x: 1 }) }
+    for (const args of [reads, [reads[1], reads[0]] as const])
+      expectAgrees(Node.Call({ op: Eq.isOp, args }), {}, env)
+    expect(evalNode(Node.Call({ op: Eq.isOp, args: reads }), env)).not.toBe(true)
+  })
+
   it('two reads of one place through the same forms are still one term', () => {
     const node = Node.Call({ op: Eq.isOp, args: [typedAt(Schema.Int), typedAt(Schema.Int)] })
     expect(residualizeNode(node, {})).toEqual(Node.Lit({ value: true }))

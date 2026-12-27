@@ -12,14 +12,14 @@ export default [
   edit(
     'a record Schema is built per call',
     '../src/machineRecords.ts',
-    'if (known !== undefined) return known as Records<Emit>',
+    'if (known !== undefined) return known',
     'void known',
   ),
   edit(
     'an expression with no result Schema is let through as unknown',
     '../src/machineRecords.ts',
-    'Option.getOrThrowWith(\n            resultSchema(node, reads),',
-    'Option.getOrThrowWith(\n            Option.orElse(resultSchema(node, reads), () => Option.some<Schema.Top>(Schema.Unknown)),',
+    'Option.map(resultSchema(node, reads), schema =>',
+    'Option.map(Option.orElse(resultSchema(node, reads), () => Option.some<Schema.Top>(Schema.Unknown)), schema =>',
   ),
   edit(
     'a computed field is a string',

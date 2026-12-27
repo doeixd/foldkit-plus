@@ -52,7 +52,7 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: 'yield* checkArity(resolvedOp, rebuiltArgs)',
+        find: 'yield* checkCall(resolvedOp, rebuiltArgs)',
         replace: '',
       },
     ],

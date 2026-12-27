@@ -28,7 +28,6 @@ import * as Lowered from '@doeixd/metakit/lowered'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
-import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Sets from '@doeixd/metakit/sets'
 import { wrap } from '../src/ops/core.js'
@@ -355,7 +354,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     expect(rOut.ok && rOut.state.x).toBe(5)
   })
 
-  it('holds valid Rec.make keyed fields as KeyedTable in emits and Schema.Unknown writes', async () => {
+  it('gives a keyed field of Rec.make as its rows, in emits and at a place that declares no key', async () => {
     const TValid = Transition.make({
       state: State,
       input: Schema.Struct({ n: Schema.Int }),
@@ -378,23 +377,15 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     expect(rIn.ok).toBe(true)
     expect(rOut.ok).toBe(true)
     if (rIn.ok && rOut.ok) {
-      expect(Lowered.isTable(rIn.emitted[0]!.box.items)).toBe(true)
-      expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
-      expect(rOut.emitted[0]!.box.items.toArray()).toEqual([{ id: 'a', v: 1 }])
-      expect(
-        typeof rOut.state.dyn === 'object' && rOut.state.dyn !== null && 'items' in rOut.state.dyn,
-      ).toBe(true)
-      if (
-        typeof rOut.state.dyn === 'object' &&
-        rOut.state.dyn !== null &&
-        'items' in rOut.state.dyn
-      ) {
-        expect(Lowered.isTable(rOut.state.dyn.items)).toBe(true)
+      const box = { items: [{ id: 'a', v: 1 }], label: 'hi' }
+      for (const { emitted, state } of [rIn, rOut]) {
+        expect(emitted).toStrictEqual([{ _tag: 'BoxBuilt', box }])
+        expect(state.dyn).toStrictEqual(box)
       }
     }
   })
 
-  it('handles Option(Arr.keyed) and re-keying a differently-keyed table in Rec.make', async () => {
+  it('gives the rows of a differently-keyed table, and null for none, in a Rec.make field that may hold a keyed list', async () => {
     const OptBox = Schema.Struct({ items: Schema.Option(Items), label: Text.wellFormed })
     const OtherItems = Arr.keyed(Item, i => i.v)
     const S2 = Schema.Struct({ other: OtherItems, x: Schema.Int })
@@ -407,7 +398,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
       emits: ({ state, input }) => [
         Transition.emit('OptBuilt', {
           box: Rec.make(OptBox, {
-            // @ts-expect-error: deliberately passing a differently-keyed list to verify lowered runtime re-keying
+            // @ts-expect-error: deliberately passing a differently-keyed list
             items: Expr.when(input.useNull, { then: null, else: state.other }),
             label: 'ok',
           }),
@@ -426,29 +417,11 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     }
     const rNullIn = compiled(sUnique, { useNull: true })
     const rNullOut = lowered(sUnique, { useNull: true })
-    // Run in this process it builds the Effect `Option` `Transition.step` builds; a page builds the plain one.
-    expect(rNullIn.ok && rNullIn.emitted).toStrictEqual([
-      { _tag: 'OptBuilt', box: { items: Option.none(), label: 'ok' } },
-    ])
-    expect(rNullOut.ok && rNullOut.emitted).toStrictEqual([
-      { _tag: 'OptBuilt', box: { items: { _tag: 'None' }, label: 'ok' } },
-    ])
+    for (const run of [rNullIn, rNullOut])
+      expect(run.ok && run.emitted).toStrictEqual([
+        { _tag: 'OptBuilt', box: { items: null, label: 'ok' } },
+      ])
 
-    const rHoldIn = compiled(sUnique, { useNull: false })
-    const rHoldOut = lowered(sUnique, { useNull: false })
-    expect(rHoldIn.ok).toBe(true)
-    expect(rHoldOut.ok).toBe(true)
-    if (rHoldOut.ok) {
-      // @ts-expect-error: the refused emit above leaves the transition no record type to read
-      const box = rHoldOut.emitted[0]!.box
-      expect(box.items._tag).toBe('Some')
-      if (box.items._tag === 'Some') {
-        expect(Lowered.isTable(box.items.value)).toBe(true)
-        expect(box.items.value.keyField).toBe('id')
-      }
-    }
-
-    // The term keeps the rows when its own index cannot represent them.
     const sDupId = {
       other: Lowered.keyed('v', [
         { id: 'same', v: 1 },
@@ -456,18 +429,16 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
       ]),
       x: 0,
     }
-    const rDupIn = compiled(sDupId, { useNull: false })
-    const rDupOut = lowered(sDupId, { useNull: false })
-    const rows = sDupId.other.toArray()
-    expect(rDupIn.ok && rDupIn.emitted).toEqual([
-      { _tag: 'OptBuilt', box: { items: Option.some(rows), label: 'ok' } },
-    ])
-    expect(rDupOut.ok && rDupOut.emitted).toEqual([
-      { _tag: 'OptBuilt', box: { items: { _tag: 'Some', value: rows }, label: 'ok' } },
-    ])
+    for (const state of [sUnique, sDupId])
+      for (const run of [compiled, lowered]) {
+        const result = run(state, { useNull: false })
+        expect(result.ok && result.emitted).toStrictEqual([
+          { _tag: 'OptBuilt', box: { items: state.other.toArray(), label: 'ok' } },
+        ])
+      }
   })
 
-  it('prints the declaration of a structured-keyed Rec.make field', async () => {
+  it('gives the rows of a Rec.make field keyed by two fields', async () => {
     const StructItems = Arr.keyed(
       Item,
       Key.by(i => [i.id, i.v]),
@@ -488,11 +459,37 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     const { fn: lowered } = await printed(compiled)
     for (const run of [compiled, lowered]) {
       const result = run({ x: 0 }, {})
-      expect(result.ok && result.emitted[0]!.box.items.toArray()).toEqual([{ id: 'a', v: 1 }])
+      expect(result.ok && result.emitted[0]!.box.items).toStrictEqual([{ id: 'a', v: 1 }])
     }
   })
 
-  it('refuses Option-keyed Rec.make fields with LowerUnsupportedError', () => {
+  it('indexes a list keyed by two fields by both, where a step writes it', async () => {
+    const StructItems = Arr.keyed(
+      Item,
+      Key.by(i => [i.id, i.v]),
+    )
+    const T = Transition.make({
+      state: Schema.Struct({ items: StructItems }),
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.items, [
+          { id: 'a', v: 1 },
+          { id: 'a', v: 2 },
+        ]),
+      ],
+    })
+    const compiled = Compile.transition(T)
+    const { fn: lowered } = await printed(compiled)
+    for (const run of [compiled, lowered]) {
+      const result = run({ items: Keyed.empty(StructItems) }, {})
+      expect(result.ok && [...result.state.items]).toEqual([
+        { id: 'a', v: 1 },
+        { id: 'a', v: 2 },
+      ])
+    }
+  })
+
+  it('gives the rows of a Rec.make field keyed by an Option, which no write indexes', async () => {
     const OptRow = Schema.Struct({ id: Schema.Option(Text.wellFormed), v: Schema.Int })
     const OptItems = Arr.keyed(OptRow, i => i.id)
     const OptBox = Schema.Struct({ items: OptItems })
@@ -507,7 +504,37 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
         }),
       ],
     })
-    expect(() => Compile.transition(T)).toThrow(LowerUnsupportedError)
+    const compiled = Compile.transition(T)
+    const { fn: lowered } = await printed(compiled)
+    const start = {
+      x: 0,
+      raw: [
+        { id: Option.some('a'), v: 1 },
+        { id: Option.none(), v: 2 },
+      ],
+    }
+    const emitted = [
+      {
+        _tag: 'Made',
+        box: {
+          items: [
+            { id: 'a', v: 1 },
+            { id: null, v: 2 },
+          ],
+        },
+      },
+    ]
+    expect(Result.getOrThrow(Transition.step(T, start, {})).emitted).toStrictEqual(emitted)
+    const page: Compile.Held<typeof S4.Type> = {
+      x: 0,
+      raw: [
+        { id: { _tag: 'Some', value: 'a' }, v: 1 },
+        { id: { _tag: 'None' }, v: 2 },
+      ],
+    }
+    for (const result of [compiled(start, {}), lowered(page, {})]) {
+      expect(result.ok && result.emitted).toStrictEqual(emitted)
+    }
   })
 })
 

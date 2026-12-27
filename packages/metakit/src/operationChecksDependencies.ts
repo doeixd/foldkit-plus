@@ -1,6 +1,5 @@
 /** The operations a checked operation calls through, found in its tables and its derived body. */
 import { foreignEntry } from './implementationTable.js'
-import { Option } from 'effect'
 import type { ForeignImplementation } from './build.js'
 import type { Authentic } from './made.js'
 import * as Node from './node.js'

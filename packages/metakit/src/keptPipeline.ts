@@ -4,10 +4,23 @@
  * (`markUnknown`, `asResumable`, `stepResumable`, `readResumable`,
  * `snapshotPipeline`).
  */
+import {
+  enteringBefore,
+  enteringDeltas,
+  enteringEntries,
+  enteringSource,
+  unread,
+} from './keptIngress.js'
 import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import type { RowDelta } from './keptDelta.js'
-import { evaluateFold, foldOutcome, initFoldOver, stepFold, type FoldState } from './keptFolds.js'
+import {
+  evaluateFoldIn,
+  foldOutcome,
+  initFoldOver,
+  stepFoldIn,
+  type FoldState,
+} from './keptFolds.js'
 import { mappedInto, chainOf, type KeptPipeline } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import { outputKeyOrder, sourceKeyOrder } from './keptKeyOrder.js'
@@ -16,7 +29,7 @@ import {
   initOperatorOver,
   operatorEntries,
   operatorHeldEntries,
-  stepOperator,
+  stepOperatorIn,
   type OperatorState,
   type RecomputeEvent,
 } from './keptOperators.js'
@@ -47,7 +60,10 @@ export const initPipeline = <In, Out>(
 ): PipelineState<In, Out> => {
   const chain = chainOf(spec)
   const stages: Array<OperatorState<unknown, unknown>> = []
-  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
+  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(
+    enteringSource(spec.source),
+    takeEntries(entries),
+  )
   let keyOrder = sourceKeyOrder(spec.source)
   for (const [index, op] of chain.operators.entries()) {
     const into = mappedInto(op, chain.operators[index + 1] ?? Option.getOrUndefined(chain.fold))
@@ -76,13 +92,21 @@ export const stepPipeline = <In, Out>(
   deltas: ReadonlyArray<RowDelta<In, unknown>>,
 ): PipelineStepResult<In, Out> => {
   if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
-  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = deltas
+  const enter = enteringSource(state.spec.source)
+  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = enteringDeltas(
+    enter,
+    deltas,
+    // Only a fold with no stage before it is handed the caller's rows.
+    state.stages.length === 0 && state.fold !== undefined
+      ? enteringBefore(state.fold.spec, enter)
+      : unread,
+  )
   const nextStages: Array<OperatorState<unknown, unknown>> = state.stages.slice()
   const recomputed: Array<RecomputeEvent> = []
 
   for (let i = 0; i < nextStages.length; i++) {
     if (currentDeltas.length === 0) break
-    const stepped = stepOperator(nextStages[i]!, currentDeltas)
+    const stepped = stepOperatorIn(nextStages[i]!, currentDeltas)
     nextStages[i] = stepped.state
     currentDeltas = stepped.deltas
     for (const r of stepped.recomputed) recomputed.push(r)
@@ -90,7 +114,7 @@ export const stepPipeline = <In, Out>(
 
   let nextFold = state.fold
   if (nextFold !== undefined && currentDeltas.length > 0) {
-    nextFold = stepFold(nextFold, currentDeltas)
+    nextFold = stepFoldIn(nextFold, currentDeltas)
   }
   const emittedDeltas = Match.valueTags(state.spec, {
     FoldPipeline: () => [] as ReadonlyArray<RowDelta<unknown, unknown>>,
@@ -129,7 +153,10 @@ export const evaluatePipeline = <In, Out>(
   outerEnv?: unknown,
 ): KeptOutcome<Out> => {
   const chain = chainOf(spec)
-  let current: ReadonlyArray<readonly [unknown, unknown]> = takeEntries(entries)
+  let current: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(
+    enteringSource(spec.source),
+    takeEntries(entries),
+  )
   let keyOrder = sourceKeyOrder(spec.source)
   for (const [index, op] of chain.operators.entries()) {
     const into = mappedInto(op, chain.operators[index + 1] ?? Option.getOrUndefined(chain.fold))
@@ -147,7 +174,7 @@ export const evaluatePipeline = <In, Out>(
   }
   const rows = current.map(([, r]) => r)
   return Option.match(chain.fold, {
-    onSome: fold => evaluateFold(fold, rows, outerEnv),
+    onSome: fold => evaluateFoldIn(fold, rows, outerEnv),
     // cast: a collection pipeline's value is its last stage's rows, checked by `pipe`.
     onNone: () => keptValue(rows as Out),
   })

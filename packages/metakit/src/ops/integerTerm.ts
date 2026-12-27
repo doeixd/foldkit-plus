@@ -65,50 +65,44 @@ const integerTermOf = (node: Node.Node): boolean =>
 export const isIntegerLiteral = (node: Node.Node): boolean =>
   Node.$is('Lit')(node) && typeof node.value === 'number' && Number.isSafeInteger(node.value)
 
-/**
- * An operand of integer arithmetic in SQL: an integer term, an integer literal, or a
- * constant integer expression such as `neg(4000)`, which is no term (it reads no
- * row) but is as much an integer as the literal it negates. A null literal is none.
- * `isIntegerTerm` stays as it was: the guard readers take a term as an integer
- * without asking, and the checker's counts move with what they ask.
- */
-export const isIntegerOperand = (node: Node.Node): boolean =>
-  isIntegerTerm(node) || isIntegerLiteral(node) || (!Node.$is('Lit')(node) && isAlwaysInteger(node))
+const alwaysInteger = new WeakMap<Node.Node, boolean>() // state: each node's answer, a pure function of a node that never changes; asked at every level of a chain, it walks each node once
 
 /**
  * Whether `node` always evaluates to a safe integer, null, or a refusal, including
- * constant integer expressions (`9000 + 9000`) and conditional branches mixing
- * integer terms with integer literals. Used to discharge `effect/schema/isInt`
- * during derived-operation expansion without relaxing `isIntegerTerm` for SQL.
+ * constant integer expressions (`9000 + 9000`, a literal null) and conditional branches
+ * mixing integer terms with integer literals. The one answer to what SQL may type as an
+ * integer: an arm typed otherwise beside one it takes for an integer rounds it.
+ * `isIntegerTerm` stays narrower: the guard readers take a term as an integer without
+ * asking, and the checker's counts move with what they ask.
  */
 export const isAlwaysInteger = (node: Node.Node): boolean => {
-  const memo = new Map<Node.Node, boolean>()
-  const visit = (at: Node.Node): boolean => {
-    const known = memo.get(at)
-    if (known !== undefined) return known
-    const result = Node.$match(at, {
-      Lit: literal => literal.value === null || isIntegerLiteral(literal),
-      Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),
-      Call: ({ op, args }) =>
-        op.id === 'str.len' ||
-        op.id === 'arr.count' ||
-        ((op.id === 'num.div' || op.id === 'num.rem') && args.slice(0, 2).every(visit)) ||
-        (integerOps.has(op.id) && args.every(visit)),
-      If: ({ then, otherwise }) => visit(then) && visit(otherwise),
-      Match: ({ cases, otherwise }) =>
-        cases.every(([, branch]) => visit(branch)) &&
-        Option.match(otherwise, { onNone: () => true, onSome: visit }),
-      Opaque: () => false,
-      Rows: ({ fold: { id: fold }, value }) =>
-        fold === 'count' ||
-        fold === 'countDistinct' ||
-        ((fold === 'sum' || fold === 'min' || fold === 'max') && Option.exists(value, visit)),
-    })
-    memo.set(at, result)
-    return result
-  }
-  return visit(node)
+  const known = alwaysInteger.get(node)
+  if (known !== undefined) return known
+  const answer = alwaysIntegerOf(node)
+  alwaysInteger.set(node, answer)
+  return answer
 }
+
+const alwaysIntegerOf = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: literal => literal.value === null || isIntegerLiteral(literal),
+    Path: ({ ast }) => Option.isSome(ast) && isIntAst(ast.value),
+    Call: ({ op, args }) =>
+      op.id === 'str.len' ||
+      op.id === 'arr.count' ||
+      ((op.id === 'num.div' || op.id === 'num.rem') && args.slice(0, 2).every(isAlwaysInteger)) ||
+      (integerOps.has(op.id) && args.every(isAlwaysInteger)),
+    If: ({ then, otherwise }) => isAlwaysInteger(then) && isAlwaysInteger(otherwise),
+    Match: ({ cases, otherwise }) =>
+      cases.every(([, branch]) => isAlwaysInteger(branch)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: isAlwaysInteger }),
+    Opaque: () => false,
+    Rows: ({ fold: { id: fold }, value }) =>
+      fold === 'count' ||
+      fold === 'countDistinct' ||
+      ((fold === 'sum' || fold === 'min' || fold === 'max') &&
+        Option.exists(value, isAlwaysInteger)),
+  })
 
 export const isFraction = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)

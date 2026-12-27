@@ -14,7 +14,7 @@ import type { RefusalReason } from './refusalReasons.js'
 export { HeldListId } from './loweredTable.js'
 export { wellFormed } from './portable.js'
 
-/** The closed set of 51 primitive operators. */
+/** The closed set of 52 primitive operators. */
 export type CoreOpId =
   | 'bool.and'
   | 'bool.or'
@@ -67,6 +67,7 @@ export type CoreOpId =
   | 'set.difference'
   | 'rec.make'
   | 'rec.get'
+  | 'value.as'
 
 export type OpId = CoreOpId
 
@@ -217,6 +218,8 @@ export interface Op<Id extends CoreOpId = CoreOpId> {
    * `isNull`, SQL's `in`).
    */
   readonly nulls: 'strict' | 'own'
+  /** When a call of it gives null: a reader that must know asks `mayGiveNull`. */
+  readonly givesNull: NullRule
   /**
    * Which operands the operator refuses for themselves, for a reader that
    * asks before it runs one (SQL, the shape queries). Each operator says it:
@@ -253,6 +256,26 @@ export interface Op<Id extends CoreOpId = CoreOpId> {
    */
   readonly partial?: <T>(view: View<T>, args: ReadonlyArray<T>) => Option.Option<Rewrite<T>>
 }
+
+/**
+ * When a call gives null, none of its operands being refused. Every operator
+ * says it, and `mayGiveNull` (`ops/mayGive.ts`) is the one walk that reads it.
+ *
+ * - `ifOperands`: where one of the operands listed is null, and no other;
+ *   `orElementOf`: or where the list at that operand holds a null (`eq.among`).
+ * - `orZeroUnlessRefused`: where an operand is null, and for a divisor of zero
+ *   unless the policy at that operand is `'refuse'`, as it is where left out.
+ * - `field`: the first operand is null, or the field it names may hold no value.
+ */
+type NullRule =
+  | 'never'
+  | 'always'
+  | 'ifAnyOperand'
+  | 'ifEveryOperand'
+  | 'field'
+  | { readonly ifOperands: ReadonlyArray<number> }
+  | { readonly ifOperands: ReadonlyArray<number>; readonly orElementOf: number }
+  | { readonly orZeroUnlessRefused: number }
 
 /** Side an identity or absorbing element applies on. */
 export type ClaimSide = 'left' | 'right' | 'both'

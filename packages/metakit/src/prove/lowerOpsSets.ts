@@ -342,6 +342,7 @@ export const setReading = (ctx: LowerCtx) => {
     'arr.with': () => listWrite('arr.with'),
     'rec.make': () => listWrite('rec.make'),
     'rec.get': () => listWrite('rec.get'),
+    'value.as': () => listWrite('value.as'),
     'set.union': setBinary('set.union', (a, b) => z3.SetUnion(a, b)),
     'set.intersect': setBinary('set.intersect', (a, b) => z3.SetIntersect(a, b)),
     'set.difference': setBinary('set.difference', (a, b) => z3.SetDifference(a, b)),

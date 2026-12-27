@@ -6,7 +6,7 @@ import * as Path from './path.js'
 import type { Expr } from './path.js'
 import { made } from './made.js'
 import * as Node from './node.js'
-import { joinedReadForms, readForms } from './pathSchema.js'
+import { joinedReadForms, readForms } from './pathReadOf.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
@@ -114,7 +114,7 @@ export interface ListRelation<out To, out From, in EL> {
   readonly [RelationTypeId]: RelationVariance<To, From>
   readonly _tag: 'ListRelation'
   readonly relation: Relation<To, From>
-  readonly list: Expr<EL, ReadonlyArray<Path.Read<From>> | null>
+  readonly list: Expr<EL, ReadonlyArray<unknown> | null>
 }
 
 /** A slot/table-backed `Relation`, a model-held `ListRelation` from `Relation.over`, or a `ScopedRelation`. */
@@ -576,9 +576,14 @@ export const reduce = <
   of: ExprInput<EO, O>,
   relation: RelationSource<To, From, EL>,
   op: Op,
-  value: (each: Each<From>) => ExprInput<EV, Schema.Schema.Type<Op['descriptor']['result']> | null>,
+  value: (
+    each: Each<From>,
+  ) => ExprInput<EV, Path.Read<Schema.Schema.Type<Op['descriptor']['result']>> | null>,
   test?: Test<From, ER>,
-): Expr<EO & EL & EV & ER, Schema.Schema.Type<Op['descriptor']['result']> | NullIn<O>> => {
+): Expr<
+  EO & EL & EV & ER,
+  Path.Read<Schema.Schema.Type<Op['descriptor']['result']>> | NullIn<O>
+> => {
   assertCommutativeMonoid(op.descriptor, 'Relation.reduce')
   return wrap(related(reduceFold, of, relation, { op: op.descriptor, value, test }))
 }

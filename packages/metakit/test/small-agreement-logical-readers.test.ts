@@ -5,10 +5,6 @@
  * (`docs/design/metakit-equality-congruence-DESIGN.md`). What each must answer
  * is written out as the design says it, so a row needs no reader but its own.
  *
- * A row marked `apart` answers otherwise today, and must until step F gives a
- * term logical values: the switch may land only when no row is apart. A row
- * without the mark guards that step.
- *
  * A guard's explanation is held in `explain-redaction.test.ts`, and an
  * absent optional field in the first half's own laws.
  *
@@ -86,11 +82,7 @@ interface Asked {
   readonly label: string
   readonly want: unknown
   readonly ask: () => unknown
-  /** What parts them today, for step F to end. */
-  readonly apart?: string
 }
-
-const shallow = 'a whole record is read as it is stored below its top'
 
 // ---------------------------------------------------------------------------
 // The rows
@@ -156,14 +148,12 @@ const partial: ReadonlyArray<Asked> = [
     label: 'a record is its literal',
     want: 'True',
     ask: () => Expr.judge(isP, state)._tag,
-    apart: shallow,
   },
   ...[{}, { p: state.p }, { n: 0 }, state].map((known): Asked => ({
     reader: 'Expr.residualize',
     label: `a record is its literal, knowing ${Object.keys(known).join(', ') || 'nothing'}`,
     want: true,
     ask: () => evaluated(Expr.residualize(isP, known)),
-    apart: shallow,
   })),
   ...[{ p: state.p }, { q: state.q }].map((known): Asked => ({
     reader: 'Expr.residualize',
@@ -225,12 +215,11 @@ const kept: ReadonlyArray<Asked> = [
       const outcome = Kept.evaluatePipeline(Mapped, entries)
       return outcome._tag === 'Value' ? outcome.value.length : outcome._tag
     },
-    apart: shallow,
   },
   {
     reader: 'Kept, two stages',
-    label: "a mapped row's Option is read in the next stage",
-    want: { _tag: 'Value', value: [5, null] },
+    label: "a mapped row's Option is held as its Schema stores it",
+    want: { _tag: 'Value', value: [Option.some(5), Option.none()] },
     ask: () => Kept.evaluatePipeline(Noted, entries),
   },
   {
@@ -282,13 +271,14 @@ const handed: ReadonlyArray<Asked> = [
 const reduced: ReadonlyArray<Asked> = [
   {
     reader: 'rows.reduce',
-    label: 'each row and the total are handed in their declared form',
-    want: 10,
+    label: 'each row and the total are handed in their declared form, and the answer is logical',
+    want: { n: 10 },
     ask: () => {
-      const five = Expr.fromNode<unknown, typeof Total.Type>(Node.Lit({ value: { n: 5 } }))
+      const five = Expr.fromNode<unknown, Path.Read<typeof Total.Type>>(
+        Node.Lit({ value: { n: 5 } }),
+      )
       const total = Arr.reduce($.rows, Added, () => five)
-      const answer = Result.merge(Expr.evalResult(total, state, { foreign: adding }))
-      return Schema.is(Total)(answer) ? totalOf(answer) : answer
+      return Result.merge(Expr.evalResult(total, state, { foreign: adding }))
     },
   },
 ]
@@ -346,7 +336,6 @@ const emitted: ReadonlyArray<Asked> = [
     label: 'through a journal',
     want: true,
     ask: () => journalled('Bump'),
-    apart: 'a keyed list, or a row picked from a list, is no value of the Schema derived for it',
   },
   {
     reader: 'an emitted record',
@@ -366,14 +355,12 @@ const emitted: ReadonlyArray<Asked> = [
         rows: Keyed.isKeyed(each.rows) ? each.rows.toArray() : each.rows,
       }))
     },
-    apart: shallow,
   },
   {
     reader: 'an emitted record',
     label: 'through the text of a history and its verification',
     want: 'Agreed',
     ask: () => verified('Bump'),
-    apart: 'a keyed list, or a row picked from a list, is no value of the Schema derived for it',
   },
   {
     reader: 'an emitted record',
@@ -397,7 +384,8 @@ const Child = Machine.make({
       input: Schema.Struct({}),
       when: ({ state: row }) =>
         Expr.opaque({ name: 'is five', reads: [row] }, env =>
-          isDeepStrictEqual(env.state, read.five),
+          // The application's own code, not a term: it is handed the state as it is stored.
+          isDeepStrictEqual(env.state, five),
         ),
       apply: ({ state: row }) => [Transition.set(row.note, 6)],
     }),
@@ -431,14 +419,12 @@ const children: ReadonlyArray<Asked> = [
     label: 'a child guarded by its whole row',
     want: [six, none],
     ask: () => rowsAfter(each.Seen, { id: 1 }),
-    apart: shallow,
   },
   {
     reader: 'Machine.each',
-    label: 'a child guarded by an opaque body over its whole row',
+    label: 'a child guarded by an opaque body over its whole row, handed as it is stored',
     want: [six, none],
     ask: () => rowsAfter(each.Opaque, { id: 1 }),
-    apart: 'an opaque body is handed its state as it is stored',
   },
   {
     reader: 'Machine.each',
@@ -480,10 +466,11 @@ const written: ReadonlyArray<Asked> = [
     label: 'a row the write only carried is the same object',
     want: true,
     ask: () => {
-      const next = Result.getOrThrow(Transition.step(Written, state, {})).state
-      return Keyed.toArray(next.rows)[1] === Keyed.toArray(state.rows)[1]
+      // A step copies the state a caller gives it, so the one it is given here is a step's own.
+      const first = Result.getOrThrow(Transition.step(Written, state, {})).state
+      const next = Result.getOrThrow(Transition.step(Written, first, {})).state
+      return Keyed.toArray(next.rows)[1] === Keyed.toArray(first.rows)[1]
     },
-    apart: 'a write of a whole list copies each row',
   },
 ]
 
@@ -505,14 +492,12 @@ const places: ReadonlyArray<Asked> = [
     label: 'each beside the literal of its rows',
     want: [true, true],
     ask: () => [$.rows, $.list].map(list => evaluated(asked(Eq.is(list, lit(read.rows))))),
-    apart: shallow,
   },
   {
     reader: 'an Unknown place below a struct',
-    label: 'a set in it, read with the struct',
-    want: { u: ['a', 'b'] },
+    label: 'a set in it, read with the struct, is as it is held',
+    want: { u: new Set(['b', 'a']) },
     ask: () => Expr.evaluate(at.o, open),
-    apart: shallow,
   },
   {
     reader: 'an Unknown place below a struct',
@@ -525,14 +510,12 @@ const places: ReadonlyArray<Asked> = [
     label: 'read whole is its declared fields',
     want: { n: 1, m: 2 },
     ask: () => Expr.evaluate(at.card, open),
-    apart: 'an instance is read as it is stored',
   },
   {
     reader: 'a Schema.Class',
     label: 'beside its literal',
     want: true,
     ask: () => Result.getOrNull(Expr.evalResult(Eq.is(at.card, lit({ n: 1, m: 2 })), open)),
-    apart: 'an instance is of no kind equality compares',
   },
 ]
 
@@ -563,13 +546,7 @@ const rows = [
 
 describe('a value a term holds is logical, whichever reader is asked', () => {
   it.each(rows.map(row => [`${row.reader}: ${row.label}`, row] as const))('%s', async (_, row) => {
-    const got = await row.ask()
-    if (row.apart === undefined) expect(got).toStrictEqual(row.want)
-    else
-      expect(
-        isDeepStrictEqual(got, row.want),
-        `agrees now ("${row.apart}" is over): drop \`apart\``,
-      ).toBe(false)
+    expect(await row.ask()).toStrictEqual(row.want)
   })
 
   it('the provers are asked something they can decide', async () => {

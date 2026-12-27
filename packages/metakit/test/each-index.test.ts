@@ -2,6 +2,7 @@ import { Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { evalNode, Settled, settleNode } from '@doeixd/metakit/build'
+import { evaluateWith } from '../src/ops/eval.js'
 import * as Lowered from '@doeixd/metakit/lowered'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Machine from '@doeixd/metakit/machine'
@@ -46,7 +47,8 @@ it('reads a placed guard by row even when its stored key differs', () => {
 
 it('keeps the index when a placed patch edits a field-keyed page row', () => {
   const rows = Lowered.keyed('id', [b, a])
-  const next = evalNode(placed.writes[0]!.value.node, { state: { rows }, input })
+  // As a step evaluates a write: any other reader is given the list a term reads.
+  const next = evaluateWith()(placed.writes[0]!.value.node, { state: { rows }, input }, 'state')
   if (!Lowered.isTable(next)) throw new Error('expected an indexed patch')
   expect(Lowered.pinned(next, 'a')).toEqual([{ id: 'a', n: 3, meta: { seen: true } }])
   expect(next.toArray()).toEqual([b, { id: 'a', n: 3, meta: { seen: true } }])

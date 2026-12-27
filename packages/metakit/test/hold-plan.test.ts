@@ -716,7 +716,7 @@ describe('Core H4 (row 175.3): lift, compose and attach keep variant checks and 
   const pathBuilders = [
     ['Path.from', () => Path.from(OuterState).sub],
     ['Path.of', () => Path.of<Outer>().sub],
-    ['Path.make', () => Path.make<Outer, Child | null>(['sub'])],
+    ['Path.make', () => Path.make<Outer, Path.Read<Child | null>>(['sub'])],
   ] as const
 
   it.each(pathBuilders)(

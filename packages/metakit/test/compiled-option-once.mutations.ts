@@ -26,12 +26,6 @@ export default [
     'const stop = leafStop(null, state)',
   ),
   edit(
-    'open only the outer Effect Option in storage',
-    'loweredOption.ts',
-    'held = heldIn(inner)',
-    'return heldIn(inner)',
-  ),
-  edit(
     'treat a plain record in storage as an encoded Option',
     'loweredOption.ts',
     'const inner = effectOption(held, shape)',

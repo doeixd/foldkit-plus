@@ -23,6 +23,9 @@ import {
   fieldBefore,
   heldBefore,
   NothingStood,
+  unsaidAt,
+  unsaidSite,
+  unsaidSiteAt,
   valueBefore,
 } from './placeBefore.js'
 import {
@@ -32,12 +35,15 @@ import {
   includes,
   isArray,
   listOf,
+  map,
   ownKeys,
   ownNames,
   protoOf,
   put,
   same as objectIs,
 } from './platform.js'
+import type { ChoiceData } from './loweredChoice.js'
+import type { StoreChosen } from './storeChoice.js'
 import type { PortableCheck } from './valueCheck.js'
 import type { SelectorShape } from './keySelection.js'
 import type { KeyedTable } from './keyedTable.js'
@@ -50,24 +56,26 @@ const deleteOwn = Reflect.deleteProperty // at load
  * index signatures), a tagged union's `Variants`, a `ByVariant` dispatch
  * against state, or a `Union`.
  */
-export type PlanOf<K> =
+export type PlanOf<K, S = StoreChosen> =
   | {
       readonly _tag: 'Absence'
-      readonly write: 'none' | 'null' | 'omit' | 'undefined' | 'refused'
+      readonly write: 'none' | 'null' | 'omit' | 'undefined' | 'refused' | 'unsaid'
+      /** Why a null is refused where the write is `unsaid`: sent with the plan, so no other page holds the words. */
+      readonly says?: string | undefined
       readonly forms: ReadonlyArray<'none' | 'null' | 'omitted' | 'undefined'>
-      readonly inner?: PlanOf<K> | undefined
+      readonly inner?: PlanOf<K, S> | undefined
     }
-  | { readonly _tag: 'Option'; readonly inner?: PlanOf<K> | undefined }
+  | { readonly _tag: 'Option'; readonly inner?: PlanOf<K, S> | undefined }
   | K
   | {
       readonly _tag: 'Array'
-      readonly elements?: ReadonlyArray<PlanOf<K> | null> | undefined
-      readonly rest?: PlanOf<K> | undefined
+      readonly elements?: ReadonlyArray<PlanOf<K, S> | null> | undefined
+      readonly rest?: PlanOf<K, S> | undefined
     }
   | {
       readonly _tag: 'Fields'
-      readonly fields: ReadonlyArray<readonly [string, PlanOf<K>]>
-      readonly rest?: PlanOf<K> | undefined
+      readonly fields: ReadonlyArray<readonly [string, PlanOf<K, S>]>
+      readonly rest?: PlanOf<K, S> | undefined
       readonly known?: ReadonlyArray<string> | undefined
       /** A key outside `known` is one the struct does not declare: the write leaves it out. */
       readonly closed?: true | undefined
@@ -75,15 +83,22 @@ export type PlanOf<K> =
   | {
       readonly _tag: 'Variants'
       readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K>]>
+      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K, S>]>
     }
   | {
       readonly _tag: 'ByVariant'
       readonly at: ReadonlyArray<string>
       readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K>]>
+      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K, S>]>
     }
-  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<PlanOf<K>> }
+  | {
+      readonly _tag: 'Union'
+      readonly members: ReadonlyArray<PlanOf<K, S>>
+      /** Which alternative stores a value whose shape does not say it: `plans` holds one for each, null where it stores a value as it is. */
+      readonly choice?:
+        | { readonly store: S; readonly plans: ReadonlyArray<PlanOf<K, S> | null> }
+        | undefined
+    }
 
 interface CheckedSelector {
   readonly selector: SelectorShape
@@ -91,14 +106,20 @@ interface CheckedSelector {
 }
 
 /** A keyed list's place in a plan: the field its rows are found by, and the plan of each row. */
-export interface KeyedPlan<Field extends string | CheckedSelector = string | CheckedSelector> {
+export interface KeyedPlan<
+  Field extends string | CheckedSelector = string | CheckedSelector,
+  S = StoreChosen,
+> {
   readonly _tag: 'Keyed'
   readonly field: Field
-  readonly row?: PlanOf<KeyedPlan<Field>> | undefined
+  readonly row?: PlanOf<KeyedPlan<Field, S>, S> | undefined
 }
 
 /** Where a written value holds keyed lists or plain `Option`s, as `writeHolds.ts` plans it and a lowering prints it; `holdKeyed` holds it. */
 export type Plan = PlanOf<KeyedPlan>
+
+/** A plan as a page is sent it: a choice among alternatives is the data `choosing` makes one of. */
+export type PrintedPlan = PlanOf<KeyedPlan<string | CheckedSelector, ChoiceData>, ChoiceData>
 
 /** A plan whose keyed lists all use a scalar field, including nested rows. */
 export type FieldPlan = PlanOf<KeyedPlan<string>>
@@ -223,6 +244,18 @@ const absenceHeld = (
       return undefined
     case 'refused':
       throw new Refusal('ill-typed', nullSite, 'null written where the Schema holds no absence')
+    case 'unsaid':
+      throw new Refusal('ill-typed', unsaidSite, plan.says ?? '')
+  }
+}
+
+/** What `ask` gives, or the refusal it throws. */
+const refusedOr = (ask: () => unknown): unknown => {
+  try {
+    return ask()
+  } catch (error) {
+    if (isRefusal(error)) return error
+    throw error
   }
 }
 
@@ -396,6 +429,23 @@ const holdAt = (
         : holdAt(phase, keyed, effect, value, member[1], before, state)
     }
     case 'Union': {
+      const { choice } = plan
+      if (choice !== undefined) {
+        if (typeof value !== 'object' || value === null) return value
+        const chosen = choice.store(
+          value,
+          map(
+            choice.plans,
+            // One that cannot store the value says so, and the next is asked.
+            each => () =>
+              each === null
+                ? value
+                : refusedOr(() => holdAt(phase, keyed, effect, value, each, before, state)),
+          ),
+        )
+        if (isRefusal(chosen)) throw chosen
+        return chosen
+      }
       for (let i = 0; i < plan.members.length; i++) {
         const next = holdAt(phase, keyed, effect, value, plan.members[i]!, before, state)
         if (!objectIs(next, value)) return next
@@ -429,7 +479,10 @@ export const holdWith = (
     return holdAt(phase, keyed, effect, value, plan, before, state)
   } catch (error) {
     // A null its place holds no absence for refuses the step as `Invalid` at the write's place.
-    if (target === undefined || !isRefusal(error) || error.at !== nullSite) throw error
+    if (target === undefined || !isRefusal(error)) throw error
+    if (error.at === unsaidSite)
+      throw new Refusal(error.reason, unsaidSiteAt(target), unsaidAt(target, error.detail))
+    if (error.at !== nullSite) throw error
     throw new Refusal(error.reason, error.at, error.detail, {
       _tag: 'Invalid',
       origin: { _tag: 'Write', target },

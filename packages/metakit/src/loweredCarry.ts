@@ -39,8 +39,9 @@ export const carry = <Plan>(
     open,
     inOption: toOption,
     leftOut: ABSENT,
-    whole: value => (value === null ? hold(value, plan) : hold(value, plan, value, [])),
-    hold: (value, place, holder, key) => hold(value, place, holder, [key]),
+    anew: value => hold(value, plan),
+    again: value => hold(value, plan, value, []),
+    hold: (value, place, holder, key) => hold(value, place.plan, holder, [key]),
   }
   return storeCarried(built, mark, places, env, holding)
 }

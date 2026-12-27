@@ -1,5 +1,5 @@
 import { keyedDeclarations, type StructuredKey } from './keySelection.js'
-import { Option, SchemaAST } from 'effect'
+import { SchemaAST } from 'effect'
 import { apply, descriptorOf, facts, freeze, hasOwn, marks, protoOf } from './platform.js'
 
 /** What `from` holds at its own data property `key` (a Schema's annotation), never read through its prototype; undefined otherwise. */

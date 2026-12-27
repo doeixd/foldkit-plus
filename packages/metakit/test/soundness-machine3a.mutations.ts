@@ -76,32 +76,6 @@ export default [
     tests,
   },
 
-  // H6: Transition.replace, Machine.states, Machine.phases omit null on optionalKey
-  {
-    name: 'H6: transitionReplace drops omitNull for optionalKey fields',
-    edits: [
-      {
-        file: transitionReplace,
-        find: "    const omitNull = mayHold(property.type).absentWrite === 'omit'",
-        replace: '    const omitNull = false',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H6: transitionReplace drops attachFieldHold on optionalKey fields',
-    survives:
-      "redundant since one decision stores a null: the step holds the variant written whole by its writer's plan, which leaves a null optionalKey field out",
-    edits: [
-      {
-        file: transitionReplace,
-        find: '    spec.push(attachFieldHold(name, option, omitNull, plan))',
-        replace: '    spec.push([name, option])',
-      },
-    ],
-    tests,
-  },
-
   // H7: Untagged union hold plans compare structurally via agreedHoldPlan
   {
     name: 'H7: agreedHoldPlan rejects multiple matching plans (simulating AST identity check)',

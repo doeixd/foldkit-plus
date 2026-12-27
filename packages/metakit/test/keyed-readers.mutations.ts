@@ -85,9 +85,9 @@ export default [
     name: 'a keyed list check admits an array',
     edits: [
       {
-        file: src('valueCheck.ts'),
-        find: 'check.keyed === undefined\n      ?',
-        replace: 'true\n      ?',
+        file: src('valueAdmits.ts'),
+        find: 'check.keyed === undefined\n        ?',
+        replace: 'true\n        ?',
       },
     ],
     tests: [test],
@@ -96,7 +96,7 @@ export default [
     name: 'a keyed list check admits a Keyed of another key',
     edits: [
       {
-        file: src('valueCheck.ts'),
+        file: src('valueAdmits.ts'),
         find: 'value.keyField === check.keyed &&',
         replace: 'true &&',
       },

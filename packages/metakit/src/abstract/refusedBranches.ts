@@ -23,9 +23,17 @@ const collectRefusedBranches = (
     if (Verdict.isFalse(state.fits(value, info))) out.push(state)
     return out
   }
+  // A null written where the place holds no absence is refused as `Invalid`, at any depth.
+  const read = (path: Node.PathNode): ReadonlyArray<AbstractState> => {
+    if (nullWriteOf(info.ast) !== 'refused' || Option.contains(state.nullness(path), false))
+      return leaf()
+    const absent = withCandidate(state, path, null)
+    if (absent.propagate()) out.push(absent)
+    return out
+  }
   return Node.$match(value, {
     Lit: leaf,
-    Path: leaf,
+    Path: read,
     Call: leaf,
     Opaque: leaf,
     Rows: leaf,

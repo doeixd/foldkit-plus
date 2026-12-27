@@ -34,6 +34,7 @@ const Lines = Relation.make('Line.owner', Line)
 
 let ran = 0
 const reading = {
+  givesNull: 'ifRows' as const,
   evaluate: () => {
     ran++
     return true

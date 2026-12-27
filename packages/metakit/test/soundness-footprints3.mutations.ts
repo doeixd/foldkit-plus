@@ -33,23 +33,20 @@ export default [
 
   // H2: compileNode.ts, compileScope.ts & loweredRows.ts (Rec.make HoldPlan lowering)
   edit(
-    'H2: lowerRecordValues skips fieldHoldOfSpec check on Rec.make',
-    '../src/compileNode.ts',
-    'const holdMeta = entry?.hold',
-    'const holdMeta = undefined',
-  ),
-  edit(
     'H2: printableHoldPlan loses the structured selector on Rec.make',
-    '../src/passes/held.ts',
+    '../src/passes/heldPrinted.ts',
     '        const selector = readSelectorShape(key.shape)',
     "        const selector = readSelectorShape({field: 'missing'})",
   ),
-  edit(
-    'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
-    '../src/passes/held.ts',
-    '      if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
-    '      if (false) {}',
-  ),
+  {
+    ...edit(
+      'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
+      '../src/passes/heldPrinted.ts',
+      '      if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
+      '      if (false) {}',
+    ),
+    tests: ['packages/metakit/test/soundness-footprints4b.test.ts'],
+  },
   edit(
     'H2: Lowered.hold skips re-keying a KeyedTable keyed by a different field',
     '../src/loweredRows.ts',

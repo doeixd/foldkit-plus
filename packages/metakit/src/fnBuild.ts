@@ -14,6 +14,7 @@ import {
   selfReturnObligation,
   substituteArgs,
   substituteEnsuresParams,
+  type Argument,
   substituteArgNodes,
   substituteObligation,
 } from './fnSubstitute.js'
@@ -34,9 +35,10 @@ import type {
   KeepsDeclared,
   ReturnsDeclared,
 } from './fnTypes.js'
-import { FnTypeId, GuardSubject, UnstatedGuard, fnRecord } from './fnTypes.js'
+import { FnTypeId, UnstatedGuard, fnRecord } from './fnTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { refuseCallsApart, refuseMadeApart, refusePassedApart } from './ops/passedOn.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
 
 export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, R> => {
@@ -47,6 +49,18 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
       )
     }
   }
+  for (const part of [parts.body, ...parts.whereClauses, ...parts.ensuresClauses])
+    refuseCallsApart(part.node)
+  // A result is given to the Schema that declares it as a write gives a place a value.
+  for (const { label, expr, schema } of [
+    { label: 'Fn.returns', expr: parts.body, schema: parts.returnSchema },
+    ...parts.obligations.map(ob => ({ ...ob, label: `Fn ${ob.label}` })),
+  ])
+    if (Option.isSome(schema)) refusePassedApart(schema.value.ast, expr.node, expr, label)
+  // What one function gives another is only checked; the result alone is stored by its Schema.
+  Option.map(parts.returnSchema, ({ ast }) =>
+    refuseMadeApart(ast, parts.body.node, parts.body, 'Fn.returns'),
+  )
   const paramNames = new Set(Object.keys(parts.params))
   const optionalNames = new Set(
     Object.entries(parts.params)
@@ -315,12 +329,12 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
   for (const [key, schema] of Object.entries(f.params)) {
     if (!fixedSet.has(key)) remainingParams[key] = schema
   }
-  const fixedNodes = new Map<string, Node.Node>()
+  const fixedArgs = new Map<string, Argument>()
   for (const key of fixedKeys) {
-    fixedNodes.set(key, Node.Lit({ value: (fixed as Readonly<Record<string, unknown>>)[key] }))
+    fixedArgs.set(key, { known: (fixed as Readonly<Record<string, unknown>>)[key] })
   }
   const sub = (node: Node.Node): Node.Node =>
-    fixedNodes.size === 0 ? node : substituteArgNodes(node, fixedNodes)
+    fixedArgs.size === 0 ? node : substituteArgNodes(node, fixedArgs)
 
   const rem = remainingParams as Remaining
   return buildFn<Remaining, R>({
@@ -333,12 +347,12 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
     returnSchema: f.returnSchema,
     ensuresClauses: f.ensuresClauses.map((e, index) =>
       wrap<EnsuresEnv<Remaining, R>, boolean | null>(
-        substituteEnsuresParams(e.node, fixedNodes, clauseName(index)),
+        substituteEnsuresParams(e.node, fixedArgs, clauseName(index)),
       ),
     ),
     obligations: f.obligations.map(ob =>
       substituteObligation<ParamValues<P>, ParamValues<Remaining>>(ob, sub, (n, clause) =>
-        substituteEnsuresParams(n, fixedNodes, clause),
+        substituteEnsuresParams(n, fixedArgs, clause),
       ),
     ),
   })

@@ -49,8 +49,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: '    [cond, branches.then, branches.else],',
-        replace: '    [],',
+        find: '[\n    cond,\n    branches.then,\n    branches.else,\n  ])',
+        replace: '[])',
       },
     ],
     tests,

@@ -199,13 +199,6 @@ export default [
     '} else if (sign > 0 && at === list.length) {',
     '} else if (false) {',
   ),
-  mutation(
-    [...rowsTests, ...transitionTests],
-    'append stores null into an Option field',
-    arrOps,
-    'entries.push([field[0], field[1] ? Option.fromNullOr(value) : value])',
-    'entries.push([field[0], value])',
-  ),
 
   // The ways of writing.
   mutation(

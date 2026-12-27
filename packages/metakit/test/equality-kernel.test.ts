@@ -85,17 +85,24 @@ describe('the equality kernel and its Effect-free mirror', () => {
 
   it.each<readonly [string, unknown, unknown, Outcome]>([
     [
-      'text inside an Option, made well formed',
-      Option.some('\uD800'),
-      Option.some('�'),
+      'text inside a plain some, made well formed',
+      { _tag: 'Some', value: '\uD800' },
+      { _tag: 'Some', value: '�' },
       { same: true },
     ],
-    ['an Option in either form', Option.some(1), { _tag: 'Some', value: 1 }, { same: true }],
-    ['a none is no null', Option.none(), null, { same: false }],
+    // A read opens each Option its Schema declares: one that is left was declared nowhere.
+    ['an Effect some is refused', Option.some(1), Option.some(1), { refused: 'unsupported' }],
+    ['an Effect none is refused', Option.none(), null, { refused: 'unsupported' }],
+    ['a plain none is no null', { _tag: 'None' }, null, { same: false }],
     ['a set as its canonical list', new Set([2, 1]), [1, 2], { same: true }],
     ['a Map is refused', new Map(), new Map(), { refused: 'unsupported' }],
     ['a class instance is refused', new Point(1), { x: 1 }, { refused: 'unsupported' }],
-    ['a NaN inside a Some is refused', Option.some(NaN), Option.some(1), { refused: 'non-finite' }],
+    [
+      'a NaN inside a plain some is refused',
+      { _tag: 'Some', value: NaN },
+      { _tag: 'Some', value: 1 },
+      { refused: 'non-finite' },
+    ],
     [
       'a big decimal by its own equality',
       BigDecimal.fromNumberUnsafe(1),
@@ -111,7 +118,7 @@ describe('the equality kernel and its Effect-free mirror', () => {
     const list: Array<unknown> = []
     list.push(list)
     const record: Record<string, unknown> = {}
-    record['self'] = Option.some(record)
+    record['self'] = { _tag: 'Some', value: record }
     const shared = { n: 1 }
     for (const value of [list, [list], record, { a: [record] }]) {
       expect(refusedForEquality('eq.is', value)).toMatchObject({

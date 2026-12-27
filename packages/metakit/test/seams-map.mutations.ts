@@ -1,21 +1,27 @@
 /**
  * Mutation spec for the seam map's test (W12 item 73 (b)).
  * `pnpm mutate packages/metakit/test/seams-map.mutations.ts`.
- * The test reads `src` and `docs/seams.md` as text, so each change is made to
- * the test's own copy of them, after `readSources()`: a module the test never
- * loads cannot be mutated.
+ * The test reads `src` and `docs/seams.md` as text. A text that is replaced is
+ * an edit of the file itself, which `mutate:check` holds; one that is only added
+ * goes to the test's own copy, after `readSources()`. An import that is dropped
+ * is taken from another module: the name must stay declared.
  */
+import { inSource } from './support/inSource.js'
+
 const tests = ['packages/metakit/test/seams-map.test.ts']
 const sourcesAnchor = 'const texts = readSources()'
 const specAnchor = 'const specTexts = readSources(specDir)'
-const docAnchor = "const doc = readFileSync(new URL('docs/seams.md', packageDir), 'utf8')"
 
-/** Replace `find` in the test's copy of `file`, failing the run if it is not there. */
-const edit = (file: string, find: string, replace: string): string =>
-  `${sourcesAnchor}\n{ const before = texts.get(${JSON.stringify(file)})!; const after = before.replace(${JSON.stringify(find)}, ${JSON.stringify(replace)}); if (after === before) throw new Error('mutation anchor missing'); texts.set(${JSON.stringify(file)}, after) }`
+/** An edit of a module of `src`, which the test reads as text. */
+const edit = (file: string, find: string, replace: string) => ({
+  file: `../src/${file}`,
+  find,
+  replace,
+})
 
+/** The test's copy of `file` with `text` added. */
 const plant = (file: string, text: string): string =>
-  `${sourcesAnchor}\ntexts.set(${JSON.stringify(file)}, texts.get(${JSON.stringify(file)})! + ${JSON.stringify(`\n${text}\n`)})`
+  `${sourcesAnchor}\ntexts.set(${JSON.stringify(inSource('seams-map.mutations.ts', file))}, texts.get(${JSON.stringify(file)})! + ${JSON.stringify(`\n${text}\n`)})`
 
 /** The specification module `file` with `text` added, as the test reads it. */
 const plantInSpec = (file: string, text: string): string =>
@@ -76,9 +82,10 @@ export default [
     name: 'a copy by design in another column is caught',
     edits: [
       {
-        file: './seams-map.test.ts',
-        find: docAnchor,
-        replace: `${docAnchor}.replace('*own copy* in \`loweredHold.ts\`, #887', '*own copy* in \`test/spec/\`, by design')`,
+        file: '../docs/seams.md',
+        find: '*own copy* in `loweredRefusal.ts`, #898',
+        replace: '*own copy* in `test/spec/`, by design',
+        all: true,
       },
     ],
     tests,
@@ -86,38 +93,28 @@ export default [
   {
     name: 'a reader that drops its import of the kernel export is caught (named import)',
     edits: [
-      {
-        file: './seams-map.test.ts',
-        find: sourcesAnchor,
-        replace: edit(
-          'compileLower.ts',
-          "import { StepOrder, WriteOrder } from './writeStepOrder.js'",
-          "import { WriteOrder } from './writeStepOrder.js'",
-        ),
-      },
+      edit(
+        'compileLower.ts',
+        "import { StepOrder, WriteOrder } from './writeStepOrder.js'",
+        "import { WriteOrder } from './writeStepOrder.js'\nimport { StepOrder } from './portable.js'",
+      ),
     ],
     tests,
   },
   {
     name: 'a reader that drops its import of the kernel export is caught (through a re-export)',
     edits: [
-      {
-        file: './seams-map.test.ts',
-        find: sourcesAnchor,
-        replace: edit('sqlStatements.ts', 'import { absenceOf, admission,', 'import { admission,'),
-      },
+      edit(
+        'sqlStatements.ts',
+        'import { absenceOf, admission,',
+        "import { absenceOf } from './portable.js'\nimport { admission,",
+      ),
     ],
     tests,
   },
   {
     name: 'a reader that drops its import of the kernel export is caught (namespace member)',
-    edits: [
-      {
-        file: './seams-map.test.ts',
-        find: sourcesAnchor,
-        replace: edit('prove/transition.ts', 'Transition.run(', 'Transition.step('),
-      },
-    ],
+    edits: [edit('prove/transition.ts', 'Transition.run(', 'Transition.step(')],
     tests,
   },
   {
@@ -166,10 +163,10 @@ export default [
     name: 'an own copy that names no issue is caught',
     edits: [
       {
-        file: './seams-map.test.ts',
-        find: docAnchor,
-        // The anchor must be on the page, or the mutation changes nothing and survives for that reason.
-        replace: `${docAnchor}.replace('in \`toolingCli.ts\`, #902', 'in \`toolingCli.ts\`'); if (!doc.includes('in \`toolingCli.ts\` |')) throw new Error('mutation anchor missing')`,
+        file: '../docs/seams.md',
+        find: '*own copy* in `loweredRefusal.ts`, #898',
+        replace: '*own copy* in `loweredRefusal.ts`',
+        all: true,
       },
     ],
     tests,
@@ -199,11 +196,11 @@ export default [
   {
     name: 'domain: a prover module that drops its import of covers is caught',
     edits: [
-      {
-        file: './seams-map.test.ts',
-        find: sourcesAnchor,
-        replace: edit('prove/witness.ts', "import { covers } from '../abstract/readers.js'", ''),
-      },
+      edit(
+        'prove/witness.ts',
+        "import { covers, heldRead } from '../abstract/readers.js'",
+        "import { heldRead } from '../abstract/readers.js'\nimport { covers } from './shape.js'",
+      ),
     ],
     tests,
   },
@@ -225,7 +222,7 @@ export default [
       drop: edit(
         'ops/residualize.ts',
         "import { nullBesideUnrefused, rewrite } from './laws.js'",
-        "import { rewrite } from './laws.js'",
+        "import { rewrite } from './laws.js'\nimport { nullBesideUnrefused } from './leftover.js'",
       ),
       plant: plant(
         'portable.ts',
@@ -234,9 +231,13 @@ export default [
     },
     {
       row: 'numeric and text portability',
-      drop: edit('ops/arith.ts', "import { notFinite } from './nonFinite.js'", ''),
+      drop: edit(
+        'ops/arith.ts',
+        "import { notFinite } from './nonFinite.js'",
+        "import { notFinite } from './leftover.js'",
+      ),
       plant: plant(
-        'portable.ts',
+        'textOrder.ts',
         "export const holdsNul = (text: string) => text.includes('\\u0000')",
       ),
     },
@@ -245,22 +246,26 @@ export default [
       drop: edit(
         'ops/arrKeyed.ts',
         'import { keyedFromRows, rowKey, rowsSince,',
-        'import { keyedFromRows, rowsSince,',
+        "import { rowKey } from './leftover.js'\nimport { keyedFromRows, rowsSince,",
       ),
       plant: plant(
-        'portable.ts',
+        'textOrder.ts',
         "export const twice = () => new Refusal({ reason: 'duplicate-key', at: 'keyed', detail: '' })",
       ),
     },
     {
       row: 'redaction and printing',
-      drop: edit('provePretty.ts', "import { safeJsonStringify } from './valueJson.js'", ''),
+      drop: edit(
+        'provePretty.ts',
+        "import { safeJsonStringify } from './valueJson.js'",
+        "import { safeJsonStringify } from './portable.js'",
+      ),
       plant: plant('portable.ts', "export const hidden = '[Redacted]'"),
     },
   ].flatMap(({ row, drop, plant: planted }) => [
     {
       name: `${row}: a reader that drops its import of the kernel export is caught`,
-      edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: drop }],
+      edits: [drop],
       tests,
     },
     {
@@ -269,16 +274,16 @@ export default [
       tests,
     },
   ]),
-  // #897: residualize and the judge each given back their own rule for the operand kept whole.
+  // #897: residualize and the judge each given back their own rule for the value left as a read.
   ...['ops/residualize.ts', 'ops/judge.ts'].map(file => ({
-    name: `read forms: a rule for the kept operand restored in ${file} is caught`,
+    name: `read forms: a rule for the value left as a read restored in ${file} is caught`,
     edits: [
       {
         file: './seams-map.test.ts',
         find: sourcesAnchor,
         replace: plant(
           file,
-          'const keepAgain = (op: never, given: never) => readsArgNodes(op) && nodeListAst(given)',
+          "const waitsAgain = (at: never) => asksHeld(at, 0) || Node.RowsOver.$is('Related')(at)",
         ),
       },
     ],
@@ -298,10 +303,6 @@ export default [
       [
         'loweredStep.ts',
         "const again = (detail: string) => new Refusal('duplicate-key', 'keyed', detail)",
-      ],
-      [
-        'writeHoldsCodec.ts',
-        "const again = (detail: string) => new Node.Refusal({ reason: 'duplicate-key', at: 'keyed', detail })",
       ],
       [
         'loweredObservedTable.ts',
@@ -325,15 +326,11 @@ export default [
   {
     name: 'key identity: the compiled step dropping the kernel scalar key is caught',
     edits: [
-      {
-        file: './seams-map.test.ts',
-        find: sourcesAnchor,
-        replace: edit(
-          'loweredKey.ts',
-          "import { hasNul, wellFormed, type KeyRefusals, scalarKey } from './portable.js'",
-          "import { hasNul, wellFormed, type KeyRefusals } from './portable.js'",
-        ),
-      },
+      edit(
+        'loweredKey.ts',
+        "import { hasNul, wellFormed, type KeyRefusals, scalarKey } from './portable.js'",
+        "import { hasNul, wellFormed, type KeyRefusals } from './portable.js'\nimport { scalarKey } from './textOrder.js'",
+      ),
     ],
     tests,
   },
@@ -354,27 +351,25 @@ export default [
       [
         'stages: the compiled step spelling its stages again is caught',
         'loweredBase.ts',
-        "readonly _tag: 'Unavailable'\n      readonly stage: CheckingStage",
-        "readonly _tag: 'Unavailable'\n      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'",
+        'export type Why = Exclude<',
+        "export type Stage = 'Input' | 'Supplied' | 'State' | 'Written'\nexport type Why = Exclude<",
       ],
       [
         'Schemas: a second walk of two of them, in a module that asked the kernel, is caught',
         'migrationAst.ts',
-        'const projectNode = (',
-        'const sameKind = (a: SchemaAST.AST, b: SchemaAST.AST): boolean =>\n  SchemaAST.isString(a) && SchemaAST.isString(b)\nvoid sameKind\nconst projectNode = (',
+        'export const unwrapStructAst = (',
+        'const sameKind = (a: SchemaAST.AST, b: SchemaAST.AST): boolean =>\n  SchemaAST.isString(a) && SchemaAST.isString(b)\nvoid sameKind\nexport const unwrapStructAst = (',
       ],
       [
         'places: SQL no longer asks which Schema a numeric key sits under',
         'sqlLowering.ts',
         "import { resolvePlace } from './pathSchema.js'",
-        '',
+        "import { resolvePlace } from './portable.js'",
       ],
     ] as const
   ).map(([name, file, find, replace]) => ({
     name,
-    edits: [
-      { file: './seams-map.test.ts', find: sourcesAnchor, replace: edit(file, find, replace) },
-    ],
+    edits: [edit(file, find, replace)],
     tests,
   })),
 ]

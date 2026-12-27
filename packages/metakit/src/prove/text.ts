@@ -7,9 +7,8 @@
  * operation follows.
  */
 import { Option } from 'effect'
-import { heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
-import { heldAt, valueName } from './placeRead.js'
+import { heldAt, placeAt, valueName } from './placeRead.js'
 import * as Str from '../ops/str.js'
 import type { Kind, Lowerer, Term, Z3, ZArith, ZBool, ZExpr } from './lower.js'
 import { unsupported } from './lowerTypes.js'
@@ -70,7 +69,7 @@ export const textReading = (kit: TextKit) => {
           return z3.Or(
             never,
             ...Array.from({ length: info.positions.max }, (_, index) =>
-              nulOf(heldRead(positionSegments(info.segments, index))),
+              nulOf(placeAt(shape, positionSegments(info.segments, index))),
             ),
           )
         }

@@ -49,7 +49,7 @@ const by = (a: Scalar, b: Scalar): number =>
  * class.
  */
 type Placed =
-  | { readonly place: 0 | 1 | 2 | 6 | 8 | 9 | 10 | 12; readonly held: Scalar }
+  | { readonly place: 0 | 1 | 2 | 6 | 8 | 9 | 10; readonly held: Scalar }
   | { readonly place: 3; readonly held: string }
   | { readonly place: 4 | 7 | 14 | 15; readonly held: ReadonlyArray<unknown> }
   | { readonly place: 5; readonly held: Readonly<Record<string, unknown>> }
@@ -58,7 +58,7 @@ type Placed =
 
 const UNORDERED: Placed = { place: 16 }
 
-const scalar = (place: 0 | 1 | 2 | 6 | 8 | 9 | 10 | 12, held: unknown): Placed =>
+const scalar = (place: 0 | 1 | 2 | 6 | 8 | 9 | 10, held: unknown): Placed =>
   isScalar(held) ? { place, held } : UNORDERED
 
 /** What `value` holds under `name` as Effect's constructors put it there. */
@@ -88,10 +88,9 @@ const zoneOf = (zone: object): unknown =>
 const placed = (value: unknown): Placed => {
   if (typeof value === 'number') return scalar(2, value)
   if (typeof value === 'string') return { place: 3, held: value }
-  if (value === null) return scalar(0, 0)
+  if (value === null || value === undefined) return scalar(0, 0)
   if (typeof value === 'boolean') return scalar(1, value ? 1 : 0)
   if (typeof value === 'bigint') return scalar(8, value)
-  if (value === undefined) return scalar(12, 0)
   if (typeof value !== 'object') return UNORDERED
   const list = listRows(value)
   if (list !== undefined) return { place: 4, held: list }
@@ -184,12 +183,12 @@ const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): 
 }
 
 /**
- * Total canonical ordering over the values a set may hold: `null`, booleans
+ * Total canonical ordering over the values a set may hold: `null` (an `undefined` is one), booleans
  * (`false < true`), numbers (ascending, `-0 === 0`, `NaN` last), text by
  * Unicode code point, lists by element, plain records by sorted own keys then
  * values, `Date` by its time, an `Option` in either form (a none first, then by
  * what it holds), bigints, `DateTime.Utc` by its time, `Duration` by its length,
- * `BigDecimal` by its value whatever its scale, `undefined`, `DateTime.Zoned` by its
+ * `BigDecimal` by its value whatever its scale, `DateTime.Zoned` by its
  * time and then its zone, and a zone by its offset or name. Any other value
  * comes after these, and two of them have no order: the answer is `NaN`.
  *
@@ -263,4 +262,15 @@ export const canonicalizeSet = <T>(items: ArrayLike<T>, apart: () => void): Read
   }
   sorted.length -= removed
   return sorted
+}
+
+/** The canonical list of a set's `members`, or undefined where two read alike and are stored apart. */
+export const canonicalMembers = (
+  members: ReadonlyArray<unknown>,
+): ReadonlyArray<unknown> | undefined => {
+  let apart = false
+  const list = canonicalizeSet(members, () => {
+    apart = true
+  })
+  return apart ? undefined : list
 }

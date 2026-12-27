@@ -40,6 +40,8 @@ export const FREE: Readonly<Record<string, string>> = {
 
 /** The uses that ask of no one key, each with why a change of what it reads alters no answer already given. */
 export const WHOLE: Readonly<Record<string, string>> = {
+  'memberName.ts SchemaAST.resolveIdentifier': 'the name a refusal gives a member of a union',
+  'memberName.ts SchemaAST.resolveTitle': 'as `resolveIdentifier`, where it has none',
   'checkSame.ts SchemaAST.resolve':
     'every annotation of one node is compared with the same of another, for a filter that may read any: two found the same by equal annotations that are two objects may part when the program changes one later and its filter reads it, and such a filter answers by state outside itself (item 80)',
 }

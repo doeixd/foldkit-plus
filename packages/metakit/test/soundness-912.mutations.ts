@@ -29,14 +29,14 @@ export default [
   edit(
     '#912 stepCheck: drop kind === refused guard so imprecise conditionals also enter breakingBranches',
     '../src/abstract/stepCheck.ts',
-    "        Verdict.isUnknown(fit.success) &&\n        Option.exists(fit.success.obligation, ob => ob.kind === 'refused') &&",
-    '        Verdict.isUnknown(fit.success) &&',
+    "Verdict.isUnknown(fit) && Option.exists(fit.obligation, ({ kind }) => kind === 'refused')",
+    'Verdict.isUnknown(fit)',
   ),
   edit(
     '#912 stepCheck: skip Match in breakingBranches collection',
-    '../src/abstract/stepCheck.ts',
-    "        (Node.$is('If')(value) || Node.$is('Match')(value)) &&",
-    "        Node.$is('If')(value) &&",
+    '../src/abstract/refusedBranches.ts',
+    '    Match: match => {',
+    '    Match: match => {\n      if (match.cases.length >= 0) return out',
   ),
   edit(
     '#912 refusedBranches: skips the taken (then) branch of If',

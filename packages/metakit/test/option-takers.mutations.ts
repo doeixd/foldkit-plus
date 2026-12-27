@@ -137,8 +137,8 @@ export default [
   mutation(
     'a function reads the options again at each clause of its contract',
     'fnRun.ts',
-    'result = Expr.evaluate(parts.body, paramsVal, asked)',
-    'result = Expr.evaluate(parts.body, paramsVal, options)',
+    'if (Expr.evaluate(w, paramsVal, asked) !== true) {',
+    'if (Expr.evaluate(w, paramsVal, options) !== true) {',
   ),
   mutation(
     'a rule is checked by options read again',
@@ -401,5 +401,11 @@ export default [
     'keptReduce.ts',
     "askReduce(state.spec, 'Kept.stepFold')",
     'state.spec',
+  ),
+  mutation(
+    'a kept reduce fold MetaKit did not make is given a hash',
+    'keptHash.ts',
+    "askReduce(given, 'Artifact.keptFingerprint')",
+    'given',
   ),
 ]

@@ -4,27 +4,16 @@ const change = (name: string, file: string, find: string, replace: string) => ({
   tests: ['packages/metakit/test/nested-text.test.ts'],
 })
 export default [
-  {
-    name: 'canonicalize a set before reading its keys',
-    edits: [
-      {
-        file: '../src/pathRead.ts',
-        find: "import { readDeclared } from './readDeclared.js'",
-        replace:
-          "import { readDeclared } from './readDeclared.js'\nimport { readValue } from './nodeText.js'",
-      },
-      {
-        file: '../src/pathRead.ts',
-        find: 'return readDeclared(value, reads)',
-        replace: 'return readDeclared(readValue(value), reads)',
-      },
-    ],
-    tests: ['packages/metakit/test/nested-text.test.ts'],
-  },
+  change(
+    'canonicalize a set before reading its keys',
+    'logicalWalk.ts',
+    'canonicalizeSet(members, () => {',
+    'canonicalizeSet(items, () => {',
+  ),
   change(
     'leave record keys in their stored spelling',
     'termText.ts',
-    'const name = data ? wellFormed(key) : key',
+    "const name = data && typeof key === 'string' ? wellFormed(key) : key",
     'const name = key',
   ),
   change(
@@ -47,15 +36,21 @@ export default [
   ),
   change(
     'the compiled expression reads terminal fields again',
+    'loweredPlaced.ts',
+    '    shape: reads?.shape,\n    guide,',
+    '    guide,',
+  ),
+  change(
+    'the compiled expression reads what no Schema describes again',
     'loweredCopy.ts',
     'term: (value, sets) => readTerm(value, sets, state.reads?.shape),',
     'term: (value, sets) => readTerm(value, sets),',
   ),
   change(
     'the evaluator reads terminal fields again',
-    'readDeclared.ts',
-    '      reads?.reads?.shape,\n    )',
-    '      undefined,\n    )',
+    'pathRead.ts',
+    'enterAtEnd(as.ast.value, value, reads.reads?.shape)',
+    'enterAtEnd(as.ast.value, value)',
   ),
   change(
     'retain unnormalized indexed rows',
@@ -63,5 +58,22 @@ export default [
     'termRebuild(part, next) : part',
     'part : part',
   ),
-  change('discard nested Option storage', 'termText.ts', "put(out, 'value', next)", 'return next'),
+  {
+    ...change(
+      'discard nested Option storage',
+      'loweredOption.ts',
+      "  put(out, 'value', held)\n",
+      '',
+    ),
+    tests: ['packages/metakit/test/undeclared-parts.test.ts'],
+  },
+  {
+    ...change(
+      'pass an Option no Schema declares on without reading what it holds',
+      'logicalWalk.ts',
+      "if (option.read === 'none') return undeclared ? value : null",
+      "if (undeclared) return value\n      if (option.read === 'none') return null",
+    ),
+    tests: ['packages/metakit/test/undeclared-parts.test.ts'],
+  },
 ]

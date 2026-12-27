@@ -256,8 +256,8 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
     ['index NaN', ['a', 1], NaN, 'non-finite', 'arr.move'],
     ['index Infinity', ['a', 1], Infinity, 'non-finite', 'arr.move'],
     ['key [a, NaN]', ['a', NaN], 0, 'non-finite', 'arr.move'],
-    ['key [a, Some(NaN)]', ['a', Option.some(NaN)], 0, 'non-finite', 'arr.move'],
-    ['key [a, Some(NUL)]', ['a', Option.some('b\u0000')], 0, 'unportable', 'arr.move'],
+    ['key [a, Some(NaN)]', ['a', Option.some(NaN)], 0, 'unsupported', 'arr.move'],
+    ['key [a, Some(NUL)]', ['a', Option.some('b\u0000')], 0, 'unsupported', 'arr.move'],
     // An Option where the input's Schema declares none (`Any`) is refused where it is read.
     ['index Some(NaN)', ['a', 1], Option.some(NaN), 'unsupported', 'path'],
     ['key Some([a, NaN])', Option.some(['a', NaN]), 0, 'unsupported', 'path'],

@@ -42,7 +42,7 @@ import {
   Sets,
   Transition,
 } from '@doeixd/metakit'
-import { wrap } from '@doeixd/metakit/build'
+import { describedPath, wrap } from '@doeixd/metakit/build'
 import * as Drizzle from '../src/index.js'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
@@ -948,7 +948,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
         over: Node.RowsOver.Related({ of: P.node, relation: rel }),
         where: Option.none(),
         value: Option.some(
-          Node.Path({ segments: ['s'], ast: Option.some(Schema.String.ast), bound: binder }),
+          describedPath({ segments: ['s'], ast: Option.some(Schema.String.ast), bound: binder }),
         ),
         set: [],
         binder,
@@ -960,7 +960,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
         over: Node.RowsOver.Related({ of: P.node, relation: rel }),
         where: Option.none(),
         value: Option.some(
-          Node.Path({ segments: ['b'], ast: Option.some(Schema.Boolean.ast), bound: binder }),
+          describedPath({ segments: ['b'], ast: Option.some(Schema.Boolean.ast), bound: binder }),
         ),
         set: [],
         binder,
@@ -1063,7 +1063,7 @@ describe('H10: Sql and Drizzle refuse rows.reduce without full commutative-monoi
           over: Node.RowsOver.Related({ of: P.node, relation: rel }),
           where: Option.none(),
           value: Option.some(
-            Node.Path({ segments: ['v'], ast: Option.some(Schema.Int.ast), bound: binder }),
+            describedPath({ segments: ['v'], ast: Option.some(Schema.Int.ast), bound: binder }),
           ),
           set: [],
           op: op.descriptor,

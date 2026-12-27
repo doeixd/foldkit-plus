@@ -10,9 +10,9 @@ export default [
     edits: [
       {
         file: '../src/ops/str.ts',
-        find: "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  screens: screensNul,",
+        find: "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  givesNull: 'ifAnyOperand',\n  screens: screensNul,",
         replace:
-          "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  screens: { nul: false, nan: false },",
+          "  id: 'str.trim',\n  returns: 'text',\n  nulls: 'strict',\n  givesNull: 'ifAnyOperand',\n  screens: { nul: false, nan: false },",
       },
     ],
     tests,
@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: '../src/ops/eq.ts',
-        find: "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  screens: screensBoth,",
+        find: "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  givesNull: 'never',\n  screens: screensBoth,",
         replace:
-          "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  screens: { nul: true, nan: false },",
+          "  id: 'eq.in',\n  returns: 'boolean',\n  nulls: 'own',\n  givesNull: 'never',\n  screens: { nul: true, nan: false },",
       },
     ],
     tests,

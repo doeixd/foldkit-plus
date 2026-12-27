@@ -4,20 +4,35 @@
  * readers of a value's own data that no trap of a caller's value can reach.
  * It imports only the platform's functions.
  */
+import { bitMarks } from './copyMarks.js'
 import {
   arrayProto,
   descriptorOf,
   facts,
+  freeze,
   hasOwn,
   isArray,
   isInteger,
   marks,
+  type Marks,
+  ownKeys,
   protoOf,
   put,
+  same,
+  setItems,
+  setProto,
 } from './platform.js'
+import type { OwnShape } from './plainOption.js'
+import { holdsLoneSurrogate } from './portable.js'
+import { isRelationSlot } from './relationSlots.js'
 
-/** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value; each dies with its value. */
-export const made = marks() // state: grows as copies are made; a value is added once it and every part of it can never change
+/** One entry for a value MetaKit made, holding two records: a copy made it, and it can never change. */
+const OURS = 1
+const FIXED = 2
+const copies = /* @__PURE__ */ bitMarks() // state: grows as copies are made; each dies with its value
+
+/** Values MetaKit made that can never change, nor can what a check reads of them: each part a scalar or such a value. */
+export const made: Marks = /* @__PURE__ */ copies.of(FIXED)
 
 /**
  * Values a copy made, those that can change (a `Set`, a `Date`, a class
@@ -27,7 +42,87 @@ export const made = marks() // state: grows as copies are made; a value is added
  * one again and gives it back as it is where every part reads the same, so
  * a step that changes nothing gives back the state a step gave.
  */
-export const ours = marks() // state: grows as copies are made; each dies with its value
+export const ours: Marks = /* @__PURE__ */ copies.of(OURS)
+
+/** Records `value` as a copy's, and as fixed where `deep`; what is recorded of it already stays. */
+export const mark = (value: object, deep: boolean): void =>
+  deep ? copies.write(value, OURS | FIXED) : ours.add(value)
+
+/**
+ * Values of `made` that a term reads as they are held: no text in one holds a lone surrogate, no
+ * number is -0, and no key is a relation's, whose rows no state holds. It says nothing of keys no
+ * Schema declares, a caller's symbol among them: the plan of the place a value is written to leaves
+ * those out, and `Unknown` keeps them.
+ */
+const asHeld = marks() // state: grows as writes ask; a value is added only once it is in `made`, and nothing can change it after
+
+/**
+ * A question whose answer about a value of `made` is kept, since nothing it says can change; it is
+ * asked anew of any other. The answers die with the value or with the question.
+ */
+export const keptOfMade = <A>(): ((value: object, ask: () => A) => A) => {
+  const known = facts<object, { readonly answer: A }>()
+  return (value, ask) => {
+    if (!made.has(value)) return ask()
+    const before = known.get(value)
+    if (before !== undefined) return before.answer
+    const answer = ask()
+    known.set(value, { answer })
+    return answer
+  }
+}
+
+const scalarAsHeld = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? !holdsLoneSurrogate(value)
+    : typeof value !== 'number' || !same(value, -0)
+
+export interface HolderParts {
+  readonly rows: (value: object) => ArrayLike<unknown> | undefined
+  readonly inOrder: (members: ArrayLike<unknown>) => boolean
+}
+
+/** The objects a walk is inside, the nearest first. */
+type Above = { readonly value: object; readonly above: Above } | undefined
+
+/**
+ * Whether a term reads every part of `value` as it is held. It is asked only where a write stores a
+ * value it read, so a step that carries none pays nothing. What MetaKit froze is looked at once and
+ * remembered; what can still change (a set, an instance, what holds one, a list a term made) is
+ * looked at each time. `parts` gives what such a holder's own keys do not: the rows of a table, and
+ * whether a set's members stand in the order a term reads them, which is the order a write gives them.
+ */
+export const readsAsHeld = (
+  value: unknown,
+  parts: HolderParts,
+  shape: OwnShape,
+  above?: Above,
+): boolean => {
+  if (!isObject(value)) return scalarAsHeld(value)
+  if (asHeld.has(value)) return true
+  const known = made.has(value)
+  for (let at = above; at !== undefined; at = at.above) if (at.value === value) return false
+  const inside = { value, above }
+  const set = protoOf(value) === setProto
+  const items = set ? setItems(value) : parts.rows(value)
+  if (items !== undefined) {
+    if (set && !parts.inOrder(items)) return false
+    for (let at = 0; at < items.length; at++)
+      if (!readsAsHeld(items[at], parts, shape, inside)) return false
+  } else {
+    // The keys of a row are few and the same in each: what the reader has seen of a caller's value says nothing here.
+    const keys = known ? ownKeys(value) : shape.ownKeys(value)
+    for (let at = 0; at < keys.length; at++) {
+      const key = keys[at]!
+      if (typeof key === 'symbol' ? isRelationSlot(key) : holdsLoneSurrogate(`${key}`)) return false
+      const held = known ? descriptorOf(value, key) : shape.descriptor(value, key)
+      if (held === undefined || !hasOwn(held, 'value')) return false
+      if (!readsAsHeld(held.value, parts, shape, inside)) return false
+    }
+  }
+  if (known) asHeld.add(value)
+  return true
+}
 
 /** The views a reader hands a caller's function (`callerView.ts`): each reads what it stands for, and holds copies of its own of every part that can change. */
 export const views = /* @__PURE__ */ marks() // state: grows as views are made; each dies with its call

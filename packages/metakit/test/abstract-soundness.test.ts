@@ -202,8 +202,26 @@ describe('a transition', () => {
     // Being an integer.
     expect(writing(({ state }) => [Transition.set(state.m, Num.mul(state.m, 0.5))])).toBe('Unknown')
     expect(writing(({ state }) => [Transition.set(state.m, 0.5)])).toBe('False')
-    // Not being null.
-    expect(writing(({ state }) => [Transition.set(state.k, maybe)])).toBe('Unknown')
+    // Not being null: the step that writes one is refused as `Invalid`, as the one that writes -5 above is.
+    expect(writing(({ state }) => [Transition.set(state.k, maybe)])).toBe('False')
+    const stepping = (write: 'null' | 'negative') =>
+      Transition.step(
+        Transition.make({
+          state: State,
+          input: Input,
+          apply: ({ state }) => [
+            write === 'null' ? Transition.set(state.k, maybe) : Transition.set(state.n, -5),
+          ],
+        }),
+        { n: null, m: 0, k: 0, status: 'a', label: '' },
+        { text: '', status: 'a', wide: 'a', maybe: null },
+        {},
+      )
+    for (const write of ['null', 'negative'] as const)
+      expect(Result.getFailure(stepping(write))).toMatchObject({
+        _tag: 'Some',
+        value: { why: { _tag: 'Invalid' } },
+      })
     expect(writing(({ state }) => [Transition.set(state.k, state.m)])).toBe('True')
     // A literal of the enumeration.
     expect(writing(({ state, input }) => [Transition.set(state.status, input.status)])).toBe('True')

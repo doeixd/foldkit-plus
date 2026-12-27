@@ -10,9 +10,12 @@ import { absenceOf } from './absence.js'
 import { caseNarrowings, narrowedRaw, readReach, type Narrowing } from './caseNarrowing.js'
 import { resolveRawSegments } from './schemaAt.js'
 import * as Node from './node.js'
+import { elementAstOfArray } from './ops/termAst.js'
+import { fieldPlace } from './placeParts.js'
 import { optionInner, readerAst } from './path.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { oneOfAsts } from './pathSchema.js'
+import { logicalFormOf } from './logicalForm.js'
 import type { Transition } from './transition.js'
 import { ownTransition } from './transitionMade.js'
 
@@ -164,6 +167,16 @@ const rowsMayBeAbsent = (over: Node.RowsOver, reads: Reads): boolean =>
     Related: () => true,
   })
 
+/** The Schema of the element `arr.at` gives, or of the field `rec.get` does, of a value of `whole`. */
+const partOf = (id: string, whole: SchemaAST, part: Node.Node): Option.Option<SchemaAST> => {
+  const at = Node.$is('Lit')(part) ? part.value : undefined
+  return id === 'arr.at'
+    ? elementAstOfArray(whole, typeof at === 'number' ? at : undefined)
+    : typeof at === 'string'
+      ? fieldPlace(Option.some(whole), at)
+      : Option.none()
+}
+
 /** The result Schema of `node`, or the reason it has none. */
 const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> => {
   const schemaOf = (each: Node.Node) => resultSchema(each, reads)
@@ -201,6 +214,13 @@ const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> 
             : orNull(union(presentMembers), allNullable)
         })
       }
+      // A part of its operand: no other built-in gives a value of another Schema than an operand's.
+      if (!Node.isForeign(op) && (op.id === 'arr.at' || op.id === 'rec.get'))
+        return Option.flatMap(schemaOf(args[0]!), whole =>
+          Option.map(partOf(op.id, whole.ast, args[1]!), part =>
+            orNull(pathSchema(part), op.id === 'arr.at' || acceptsNull(whole)),
+          ),
+        )
       const given = Node.isForeign(op) ? Option.fromUndefinedOr(op.result) : Option.none()
       const base = Option.isSome(given)
         ? given
@@ -247,7 +267,19 @@ const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> 
   })
 }
 
-const built = new WeakMap<object, Schema.Top>()
+/** How a record holds a value a term gives: as the term reads it, or as the state held it, which is how a log was written before records were logical. */
+type Holds = 'read' | 'stored'
+
+const built: Readonly<Record<Holds, WeakMap<object, Schema.Top>>> = {
+  read: new WeakMap(),
+  stored: new WeakMap(),
+}
+
+/** `schema` as a term reads it; itself where that is how it holds its values. */
+const readForm = (schema: Schema.Top): Schema.Top => {
+  const form = logicalFormOf(schema.ast)
+  return form === schema.ast ? schema : Schema.make(form)
+}
 
 /**
  * The Schema of the records `transition` emits, derived once per transition:
@@ -261,8 +293,21 @@ export const records = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
 ): Records<Emit> => {
   ownTransition(transition)
-  const known = built.get(transition)
-  if (known !== undefined) return known as Records<Emit>
+  // cast: one tagged struct per emit, each field typed by its expression's result Schema, is the records `Emit` types
+  return recordsOf(transition, 'read') as unknown as Records<Emit>
+}
+
+/** The Schema of the records a log holds of `transition` from before an emitted record held logical values. */
+export const recordsBefore = (
+  transition: Transition<unknown, unknown, unknown, unknown>,
+): Schema.Top => recordsOf(transition, 'stored')
+
+const recordsOf = <State, Input, Emit, Supplied>(
+  transition: Transition<State, Input, Emit, Supplied>,
+  holds: Holds,
+): Schema.Top => {
+  const known = built[holds].get(transition)
+  if (known !== undefined) return known
   const reads = readsOf(transition)
   const members = transition.emits.map(({ tag, fields }) =>
     Schema.TaggedStruct(
@@ -271,7 +316,9 @@ export const records = <State, Input, Emit, Supplied>(
         fields.map(([name, node]) => [
           name,
           Option.getOrThrowWith(
-            resultSchema(node, reads),
+            Option.map(resultSchema(node, reads), schema =>
+              holds === 'read' ? readForm(schema) : schema,
+            ),
             () =>
               new Error(
                 `[metakit] Machine.records: the field "${name}" of the record "${tag}" is an expression with no result Schema (${node._tag}), so no Schema of the record can be derived`,
@@ -293,7 +340,6 @@ export const records = <State, Input, Emit, Supplied>(
     : Object.assign(Schema.Union(members), {
         cases: Object.fromEntries([...byTag.entries()].map(([tag, group]) => [tag, union(group)])),
       })
-  built.set(transition, schema)
-  // cast: one tagged struct per emit, each field typed by its expression's result Schema, is the records `Emit` types
-  return schema as unknown as Records<Emit>
+  built[holds].set(transition, schema)
+  return schema
 }

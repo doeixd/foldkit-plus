@@ -9,30 +9,19 @@
  * A part these questions find no plain form for is refused through the
  * `refuse` the caller passes: this module belongs to no target.
  */
-import { matchesTag } from '../portable.js'
-import { literalTagOf } from '../variantTags.js'
-import { Array as Arr, Option, SchemaAST } from 'effect'
-import { optionInner } from '../absenceShape.js'
-import { checkOf } from '../checkOf.js'
-import { readSelectorShape } from '../keyRow.js'
-import { madeByKeyBy } from '../loweredTable.js'
+import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
 import type * as Lowered from '../lowered.js'
 import type { Machine } from '../machineTypes.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
-import { absenceKinds } from '../absenceWrite.js'
-import { receiverOnly, HoldPlan, planHoldsOption, planOfEvery } from '../writeHolds.js'
+import { HoldPlan } from '../writeHolds.js'
 import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
   declaresSet,
-  expandAst,
   insideKeyed,
-  keyedByOptionField,
-  listElementAsts,
-  stepAst,
   walkAstOptions,
   walkCheckOptions,
   type Places,
@@ -59,168 +48,6 @@ export const writtenPlanAt = planOver(writePlanOf)
 
 /** The plan a patch writes `target` of a row of any of `places` by (`patchPlanOf`). */
 export const patchPlanAt = planOver(patchPlanOf)
-
-const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places => {
-  const matched = expandAst(asts).filter(member => {
-    if (!SchemaAST.isObjects(member)) return false
-    const prop = member.propertySignatures.find(p => p.name === tag)
-    return (
-      prop !== undefined &&
-      Option.exists(literalTagOf(prop.type), literal => matchesTag(literal, tagValue))
-    )
-  })
-  return matched.length > 0 ? matched : asts
-}
-
-const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
-  HoldPlan.$match(plan, {
-    Option: () => false,
-    Absence: ({ inner }) => Option.exists(inner, each => planFieldIsOption(each, field)),
-    Keyed: () => false,
-    Set: () => false,
-    Array: () => false,
-    Fields: ({ fields, rest, known }) =>
-      fields.some(([name, inner]) => name === field && planHoldsOption(inner)) ||
-      (!known.has(field) && Option.exists(rest.at(field) ?? Option.none(), planHoldsOption)),
-    Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
-    ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
-    Recur: receiverOnly,
-    Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
-  })
-
-/** `plan` as plain JSON data (`@doeixd/metakit/lowered`'s `Plan`), refusing any hold form the lowered runtime cannot execute soundly. */
-export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places): Lowered.Plan =>
-  HoldPlan.$match(plan, {
-    Absence: ({ write, forms, inner }): Lowered.Plan => ({
-      _tag: 'Absence',
-      write,
-      forms: absenceKinds.filter(kind => forms[kind]),
-      ...(Option.isSome(inner) ? { inner: printableHoldPlan(inner.value, refuse, asts) } : {}),
-    }),
-    Option: (optPlan): Lowered.Plan => {
-      if ('onlyIfOption' in optPlan && optPlan.onlyIfOption === true) {
-        return refuse('a write to an ambiguous union holding an Option')
-      }
-      const { inner } = optPlan
-      if (asts.length > 0) walkAstOptions(refuse, asts, [])
-      const optInners = expandAst(asts).flatMap(member => Option.toArray(optionInner(member)))
-      return Option.isNone(inner)
-        ? { _tag: 'Option' }
-        : { _tag: 'Option', inner: printableHoldPlan(inner.value, refuse, optInners) }
-    },
-    Keyed: (keyedPlan): Lowered.Plan => {
-      const { field, structured, row } = keyedPlan
-      if ('fallbackOnIllTyped' in keyedPlan && keyedPlan.fallbackOnIllTyped === true) {
-        return refuse('a write to an ambiguous union holding a keyed list')
-      }
-      const rowAsts = listElementAsts(asts)
-      if (structured) {
-        const key = keyedPlan.structuredRef
-        if (typeof key !== 'object' || key === null)
-          return refuse('a structured keyed write without its declared selector')
-        const schema = madeByKeyBy.get(key)
-        if (schema === undefined || !('shape' in key))
-          return refuse('an unrecognized structured key')
-        const admission = portableCheck(checkOf(schema))
-        if (Option.isNone(admission)) return refuse('a nonportable Key.by admission check')
-        const selector = readSelectorShape(key.shape)
-        if (selector === undefined)
-          return refuse('a structured keyed write with an unprintable selector')
-        const selected = { selector, admission: admission.value }
-        return Option.isNone(row)
-          ? { _tag: 'Keyed', field: selected }
-          : { _tag: 'Keyed', field: selected, row: printableHoldPlan(row.value, refuse, rowAsts) }
-      }
-      if (
-        keyedByOptionField(refuse, asts, field) ||
-        Option.exists(row, r => planFieldIsOption(r, field))
-      ) {
-        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)
-      }
-      return Option.isNone(row)
-        ? { _tag: 'Keyed', field }
-        : { _tag: 'Keyed', field, row: printableHoldPlan(row.value, refuse, rowAsts) }
-    },
-    Set: () => refuse('a write to a declared set'),
-    Array: ({ elements, rest }): Lowered.Plan => {
-      const arrs = expandAst(asts).filter(SchemaAST.isArrays)
-      const printedElements = elements.map((el, index) =>
-        Option.match(el, {
-          onNone: () => null,
-          onSome: inner =>
-            printableHoldPlan(
-              inner,
-              refuse,
-              arrs.flatMap(a => (a.elements[index] !== undefined ? [a.elements[index]!] : [])),
-            ),
-        }),
-      )
-      const printedRest = Option.map(rest, inner =>
-        printableHoldPlan(
-          inner,
-          refuse,
-          arrs.flatMap(a => a.rest),
-        ),
-      )
-      return {
-        _tag: 'Array',
-        ...(printedElements.some(el => el !== null) ? { elements: printedElements } : {}),
-        ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
-      }
-    },
-    Fields: ({ fields, rest, known, closed }): Lowered.Plan => {
-      const expanded = expandAst(asts)
-      const printedFields = fields.map(
-        ([field, inner]) =>
-          [field, printableHoldPlan(inner, refuse, stepAst(refuse, asts, field))] as const,
-      )
-      const every = planOfEvery(rest)
-      if (rest.signatures.length > 0 && Option.isNone(every)) {
-        return refuse('a write to a record whose keys choose the form a value is held in')
-      }
-      if (closed && rest.signatures.length > 0)
-        return refuse(
-          'a replacement with indexed record keys whose projection has no portable form',
-        )
-      const restAsts = expanded.flatMap(member =>
-        SchemaAST.isObjects(member) ? member.indexSignatures.map(sig => sig.type) : [],
-      )
-      const printedRest = Option.map(every, inner => printableHoldPlan(inner, refuse, restAsts))
-      return {
-        _tag: 'Fields',
-        fields: printedFields,
-        ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
-        ...((Option.isSome(printedRest) || closed) && known.names.length > 0
-          ? { known: [...known.names].sort() }
-          : {}),
-        ...(closed ? { closed: true as const } : {}),
-      }
-    },
-    Variants: ({ tag, members }): Lowered.Plan => ({
-      _tag: 'Variants',
-      tag,
-      members: members.map(
-        ([variantTag, inner]) =>
-          [
-            variantTag,
-            printableHoldPlan(inner, refuse, variantMemberAsts(asts, tag, variantTag)),
-          ] as const,
-      ),
-    }),
-    ByVariant: ({ at: unionAt, tag, members }): Lowered.Plan => ({
-      _tag: 'ByVariant',
-      at: unionAt,
-      tag,
-      members: members.map(
-        ([variantTag, inner]) => [variantTag, printableHoldPlan(inner, refuse, asts)] as const,
-      ),
-    }),
-    Recur: () => refuse('a recursive receiver plan'),
-    Union: ({ members }): Lowered.Plan => ({
-      _tag: 'Union',
-      members: members.map(member => printableHoldPlan(member, refuse, asts)),
-    }),
-  })
 
 // The fact of a definition --------------------------------------------------------
 
@@ -324,7 +151,7 @@ const transitionHeld = (
 /** The Held fact of a transition, read against its own state Schema. */
 export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
   id: 'metakit.held.transition',
-  version: 5,
+  version: 6,
   of: transition =>
     transitionHeld(
       transition,
@@ -341,7 +168,7 @@ interface MachineHeld {
 export const heldOfMachine = fact<Machine<unknown, Readonly<Record<string, unknown>>>, MachineHeld>(
   {
     id: 'metakit.held.machine',
-    version: 5,
+    version: 6,
     of: machine => {
       const state = Option.some(machine.stateSchema.ast)
       const arms = new Map<AnyTransition, TransitionHeld>()
@@ -469,6 +296,6 @@ const exprHeld = (node: Node.Node): ExprHeld => {
 /** The Held fact of an expression. */
 export const heldOfExpr = fact<Node.Node, ExprHeld>({
   id: 'metakit.held.expr',
-  version: 4,
+  version: 5,
   of: exprHeld,
 })

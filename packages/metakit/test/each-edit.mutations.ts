@@ -19,8 +19,8 @@ export default [
   edit(
     'compile a row edit as a fresh list',
     'compileRowField',
-    'lower(inner, node, takes)',
-    'lower(inner, node)',
+    'lower(inner, node, takes, into)',
+    'lower(inner, node, undefined, into)',
   ),
   edit(
     'partially judge a keyed child on its projected data',

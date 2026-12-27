@@ -43,7 +43,7 @@ export default [
     name: 'a list is whole whatever its elements hold',
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: '  if (rows !== undefined) return listWhole(rows, ast, open, reads)',
         replace: '  if (rows !== undefined) return elementAsts(ast)(0) !== undefined',
       },
@@ -54,7 +54,7 @@ export default [
     name: "a list's elements are judged with no Schema",
     edits: [
       {
-        file: '../src/ops/partial.ts',
+        file: '../src/ops/heldWhole.ts',
         find: 'isWhole(read.value, elementAt(index), open, reads)',
         replace: 'isWhole(read.value, Option.none(), open, reads)',
       },

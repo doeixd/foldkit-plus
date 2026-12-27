@@ -209,7 +209,7 @@ describe('Rec.get concrete evaluation', () => {
     expect(Result.getOrThrow(Expr.evalResult(rowAt, { ...sample, index: 99 }))).toBeNull()
   })
 
-  it('handles getOp directly: own-property only, undefined/Option(-0), null strictness, refusals, ill-typed', () => {
+  it('handles getOp directly: own-property only, undefined/-0, null strictness, refusals, ill-typed', () => {
     // Prototype properties are never read.
     expect(Node.apply(Rec.getOp, [{ a: 1 }, 'constructor'])).toBeNull()
     expect(Node.apply(Rec.getOp, [{ a: 1 }, 'toString'])).toBeNull()
@@ -226,9 +226,9 @@ describe('Rec.get concrete evaluation', () => {
     expect(Node.apply(Rec.getOp, [{ x: 'a\u0000b', y: 1 }, 'x'])).toBe('a\u0000b')
     expect(Node.apply(Rec.getOp, [{ x: 'a\u0000b', y: 1 }, 'y'])).toBe(1)
 
-    // Option.some(undefined) -> null, Option.some(-0) -> 0
-    expect(Node.apply(Rec.getOp, [{ a: Option.some(undefined) }, 'a'])).toBeNull()
-    expect(Object.is(Node.apply(Rec.getOp, [{ a: Option.some(-0) }, 'a']), 0)).toBe(true)
+    // The operator is given a term's own value, and only a read of storage opens an Option.
+    expect(Node.apply(Rec.getOp, [{ a: Option.some(3) }, 'a'])).toEqual(Option.some(3))
+    expect(Object.is(Node.apply(Rec.getOp, [{ a: -0 }, 'a']), 0)).toBe(true)
     expect(Node.apply(Rec.getOp, [{ a: undefined }, 'a'])).toBeNull()
 
     // Strict null propagation on either operand

@@ -292,7 +292,7 @@ describe('a rule that reads a struct whole (#758)', () => {
     Expr.refine($ => Eq.is($.a, $.b)),
   )
 
-  it('is unread, since the parser drops a key storage keeps', async () => {
+  it('is unread, though a read by the Schema drops the key the parser drops', async () => {
     expect(rootUnread(state)).toBe(1)
     const next = Transition.make({
       state,
@@ -303,10 +303,14 @@ describe('a rule that reads a struct whole (#758)', () => {
     })
     // A write no longer stores the undeclared key (#915), but a start may hold one: a step's
     // whole check admits it and carries it through (semantics.md, "What a reader's answer covers").
+    // The rule and the step read the fields declared, so the two are equal and the step runs.
     const wide: typeof Wide.Type = { x: 1, extra: 2 }
     const widened: typeof state.Type = { a: wide, b: { x: 1 }, z: 1 }
     expect(Schema.is(state)(widened)).toBe(true)
-    expect(refusedInvalid(Transition.step(next, widened, {}))).toBe(true)
+    expect(Result.getOrThrow(Transition.step(next, widened, {})).state).toEqual({
+      ...widened,
+      z: 1,
+    })
     expect(proves(Abstract.checkTransition(state, next))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(false)
   })

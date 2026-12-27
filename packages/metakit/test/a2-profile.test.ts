@@ -61,6 +61,8 @@ const REFUSED: ReadonlyArray<Node.CoreOpId> = [
   'time.daysBetween',
   'time.overlaps',
   'time.startOfMonth',
+  // It carries the guide of a place, a record.
+  'value.as',
 ]
 
 /** A `Match` over `status` with one case labelled `label`, built as a node: `Expr.match` refuses such labels itself. */
@@ -92,7 +94,7 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
     expect(safeIntK3.limits).toMatchObject({ maxDepth: 64, maxNodes: 2048 })
   })
 
-  it('refuses exactly these 24 core operators', () => {
+  it('refuses exactly these 25 core operators', () => {
     expect([...refusedOps].sort()).toEqual(REFUSED)
   })
 
@@ -161,13 +163,6 @@ describe('the profile metakit/safe-int-k3@1 as a readiness target', () => {
       path: '$.args[1]',
       kind: 'unsupported-node',
       detail: /holds a NUL character/,
-    },
-    {
-      name: 'a text literal holding a lone surrogate',
-      expr: Expr.in(Env, ({ s }) => Str.concat('\uD800x', s)),
-      path: '$.args[0]',
-      kind: 'unsupported-node',
-      detail: /holds a lone surrogate/,
     },
     {
       name: 'a list literal',

@@ -608,7 +608,7 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
     ).toHaveLength(1)
   })
 
-  it('operators (27): every core operator except num.div, num.rem, num.mulScaled, eq.in, eq.among and the list, set and time operators', () => {
+  it('operators (27): every core operator except num.div, num.rem, num.mulScaled, eq.in, eq.among the list, set and time operators, and those of a record or a place', () => {
     expect(profile.operators).toHaveLength(27)
     const all = Object.keys(Build.coreOps).filter(Build.isCoreOpId)
     const admitted = new Set<string>(profile.operators)
@@ -618,7 +618,7 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
     }
     for (const id of outside) {
       const family = id.split('.')[0]!
-      expect(['arr', 'set', 'time', 'rec', 'eq', 'num']).toContain(family)
+      expect(['arr', 'set', 'time', 'rec', 'value', 'eq', 'num']).toContain(family)
     }
   })
 
@@ -812,17 +812,16 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
       expect(Expr.evaluate(read, { a: [{ '\uD800': '\uD800' }] })).toEqual([{ '\uFFFD': '\uFFFD' }])
     })
 
-    it('a text literal holding a NUL or a lone surrogate is refused when the bundle is written', async () => {
-      for (const text of ['a\u0000', '\uD800']) {
+    it('a text literal holding a NUL is refused when the bundle is written; a lone surrogate in one is U+FFFD already', async () => {
+      const written = (text: string) => {
         const term = Expr.in(Env, ({ s }) => Str.concat(s, text))
-        expect(
-          Result.isFailure(
-            await Effect.runPromise(
-              Effect.result(Artifact.encodeExprBundle(term, { env: Env, profile })),
-            ),
-          ),
-        ).toBe(true)
+        return Effect.runPromise(
+          Effect.result(Artifact.encodeExprBundle(term, { env: Env, profile })),
+        )
       }
+      expect(Result.isFailure(await written('a\u0000'))).toBe(true)
+      expect(await written('\uD800')).toEqual(await written('\uFFFD'))
+      expect(Result.isSuccess(await written('\uD800'))).toBe(true)
     })
 
     it('a host reads a -0 slot value as 0, as every path read does', () => {
@@ -837,8 +836,8 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
     ) as { cases: ReadonlyArray<{ vectors: ReadonlyArray<{ expected: Record<string, unknown> }> }> }
     const vectors = corpus.cases.flatMap(each => each.vectors.map(v => v.expected))
 
-    it('the corpus holds 7,338 calls', () => {
-      expect(vectors).toHaveLength(7338)
+    it('the corpus holds 7,339 calls', () => {
+      expect(vectors).toHaveLength(7339)
     })
 
     it('an expression gives a value, null, or a refusal; only unsafe-integer occurs as a reason in the corpus', () => {

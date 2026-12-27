@@ -28,7 +28,9 @@ describe('the annotations read in src', () => {
     const reads = annotationReads(
       new Map(files.map(file => [file.replaceAll('\\', '/'), mutatedText(join(src, file))])),
     )
-    expect(reads.unread.map(use => use.replace(/:\d+/, ''))).toEqual(Object.keys(WHOLE))
+    expect(reads.unread.map(use => use.replace(/:\d+/, '')).sort()).toEqual(
+      Object.keys(WHOLE).sort(),
+    )
     expect([...reads.keys.keys()].sort()).toEqual(
       [...FROZEN.filter(key => !READ_BY_EFFECT.includes(key)), ...Object.keys(FREE)].sort(),
     )

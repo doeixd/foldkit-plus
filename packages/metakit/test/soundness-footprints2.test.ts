@@ -1142,8 +1142,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
       for (const result of [rIn, rOut]) {
         if (!result.ok) throw Error('an emitted value is a term')
         const items = result.emitted[0]!.box.items
-        expect(Lowered.isTable(items)).toBe(!dup)
-        expect(dup ? items : items.toArray()).toEqual(recInput.items)
+        expect(items).toEqual(recInput.items)
       }
       made[dup ? 'plain' : 'boxed']++
       recMakeTrials++

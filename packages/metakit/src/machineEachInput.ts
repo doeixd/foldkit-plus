@@ -7,15 +7,16 @@
  * lifts the rest.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './absence.js'
 import { admittedBy } from './acceptedBy.js'
 import { checkOf } from './checkOf.js'
 import { handedAsHeld } from './handedOver.js'
-import type { Keyed, KeyedBy } from './keyedList.js'
+import type { KeyedBy } from './keyedArray.js'
+import type { Keyed } from './keyedList.js'
+import { mayHold } from './mayHold.js'
 import * as Node from './node.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
-import { readForms } from './pathSchema.js'
+import { readForms } from './pathReadOf.js'
 import { Segment } from './storedPath.js'
 import type { RecordedValueAdmission } from './transitionRecorded.js'
 import type { Accepts, Keeps } from './transitionShape.js'
@@ -372,18 +373,6 @@ export const stripKey = (input: unknown, key: string): unknown => {
   return rest
 }
 
-const hasLossyOption = (ast: SchemaAST.AST): boolean => {
-  const unwrapped = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const inner = Path.optionInner(unwrapped)
-  if (Option.isSome(inner)) return absenceOf(inner.value).declaresAbsence
-  if (SchemaAST.isUnion(unwrapped)) {
-    return unwrapped.types.some(
-      member => Option.isSome(Path.optionInner(member)) || hasLossyOption(member),
-    )
-  }
-  return false
-}
-
 /** Node yielding the child's own input record without the injected outer `key` (used when `!nested`). */
 export const childInputNodeOf = (
   inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
@@ -399,15 +388,14 @@ export const childInputNodeOf = (
   if (Option.isNone(inputSchema)) return fallback()
   const ast = inputSchema.value.ast
   if (!SchemaAST.isObjects(ast) || ast.indexSignatures.length > 0) return fallback()
-  const spec: Array<readonly [string, boolean]> = []
+  const spec: Array<string> = []
   const values: Array<Node.Node> = []
   for (const property of ast.propertySignatures) {
     if (typeof property.name !== 'string') return fallback()
-    const abs = absenceOf(property.type)
-    if (abs.forms.omitted || abs.declaresUndefined || hasLossyOption(property.type)) {
+    // A null read does not say in which of two ways the field held nothing: the input is handed on as it came.
+    if (Object.values(mayHold(property.type).heldForms).filter(Boolean).length > 1)
       return fallback()
-    }
-    spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
+    spec.push(property.name)
     const segments = ['input', property.name]
     const ast = Option.some(property.type)
     values.push(Node.Path({ segments, ast, ...readForms(segments, ast) }))

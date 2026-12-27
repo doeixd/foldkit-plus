@@ -7,47 +7,10 @@
  */
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { keyedListOf } from './pathSchema.js'
-import { membersDroppingChecks } from './absenceShape.js'
+import { elementAstOfList } from './listElement.js'
 import { propertyOf } from './schemaAdmits.js'
+import { structAstOf } from './schemaAt.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
-
-/** Element AST of a list/tuple/keyed AST (at fixed position `index` when given, or rest element otherwise). */
-export const elementAstOfList = (
-  ast: SchemaAST.AST,
-  index?: number,
-): Option.Option<SchemaAST.AST> => {
-  const arrays: Array<SchemaAST.Arrays> = []
-  for (const current of membersDroppingChecks(ast)) {
-    if (SchemaAST.isArrays(current)) {
-      arrays.push(current)
-      continue
-    }
-    const keyed = keyedListOf(current)
-    if (Option.isSome(keyed)) arrays.push(keyed.value.list)
-  }
-  // A union of lists (a conditional's join among them) holds an element of any of them.
-  const elements: Array<SchemaAST.AST> = []
-  for (const list of arrays) {
-    const element =
-      index !== undefined && Number.isInteger(index) && index >= 0 && index < list.elements.length
-        ? list.elements[index]
-        : list.rest.length === 1
-          ? list.rest[0]
-          : undefined
-    if (element === undefined) return Option.none()
-    if (!elements.includes(element)) elements.push(element)
-  }
-  if (elements.length === 0) return Option.none()
-  return Option.some(elements.length === 1 ? elements[0]! : new SchemaAST.Union(elements))
-}
-
-const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const members = membersDroppingChecks(ast)
-  return members.length === 1 && SchemaAST.isObjects(members[0]!)
-    ? Option.some(members[0]!)
-    : Option.none()
-}
 
 /** Resolve the Schema AST of a list- or record-yielding `Node`, where statically known. */
 export const nodeListAst = (node: Node.Node): Option.Option<SchemaAST.AST> =>

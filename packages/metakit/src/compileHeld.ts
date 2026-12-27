@@ -4,6 +4,8 @@
  * literal normalization for lowering.
  */
 import { Option } from 'effect'
+import * as J from './compileJs.js'
+import type { KeyedArray, KeyedBy } from './keyedArray.js'
 import type { Keyed } from './keyedList.js'
 import type { KeyedTable } from './keyedTable.js'
 import { readLiteral } from './loadableWrite.js'
@@ -37,9 +39,13 @@ export type Held<S> =
       : S
     : S extends Option.Option<infer A>
       ? PlainOption<Held<A>>
-      : S extends object
-        ? { [P in keyof S]: Held<S[P]> }
-        : S
+      : S extends KeyedArray<infer Row, infer K, infer Q, infer H>
+        ? typeof KeyedBy extends keyof S
+          ? KeyedArray<Held<Row>, K, Q, H>
+          : { [P in keyof S]: Held<S[P]> }
+        : S extends object
+          ? { [P in keyof S]: Held<S[P]> }
+          : S
 
 const REASONS = {
   cyclic: 'a cyclic literal',
@@ -47,12 +53,52 @@ const REASONS = {
   unreadable: 'a literal whose reading throws',
 }
 
+type Refuse = (reason: string) => never
+
+const isNull = (code: J.Js): boolean => code._tag === 'Value' && (code.value ?? null) === null
+
+const refusedPart =
+  (onRefuse: Refuse) =>
+  (fault: keyof typeof REASONS | 'formless' | 'set', _: unknown, part: unknown): never =>
+    onRefuse(
+      fault === 'formless' || fault === 'set'
+        ? `a literal value with no plain JavaScript form (${typeof part})`
+        : REASONS[fault],
+    )
+
+/**
+ * The code that builds a literal holding an Effect `Option`: `option` writes each, given what it
+ * holds or null, as the code's host holds one. For a term that only passes the literal on.
+ */
+export const literalOfOptions = (
+  value: unknown,
+  option: (held: J.Js) => J.Js,
+  onRefuse: Refuse,
+): J.Js =>
+  readLiteral<J.Js>(value, {
+    scalar: J.value,
+    list: (length, items) =>
+      items.size === length
+        ? J.list([...items.values()])
+        : onRefuse('a list with holes that holds an Effect Option'),
+    record: J.record,
+    option: {
+      read: effectOption,
+      make: Option.match({
+        onNone: () => option(J.value(null)),
+        onSome: held =>
+          isNull(held) ? onRefuse('a literal Option that holds null') : option(held),
+      }),
+    },
+    refuse: refusedPart(onRefuse),
+  })
+
 /**
  * A literal's snapshot at lowering ingress (`readLiteral`): plain data of its
- * own, holes kept, each Effect `Option` in its plain tagged shape. A value
- * that has none goes to `onRefuse`.
+ * own, holes kept. A value that has no such form goes to `onRefuse`. One that
+ * holds an Effect `Option` is `literalOfOptions`'s.
  */
-export const plainLiteral = (value: unknown, onRefuse: (reason: string) => never): unknown =>
+export const plainLiteral = (value: unknown, onRefuse: Refuse): unknown =>
   readLiteral<unknown>(value, {
     scalar: scalar => scalar,
     list: (length, items) => {
@@ -65,17 +111,6 @@ export const plainLiteral = (value: unknown, onRefuse: (reason: string) => never
       for (const [name, field] of fields) put(out, name, field)
       return out
     },
-    option: {
-      read: effectOption,
-      make: Option.match({
-        onNone: () => ({ _tag: 'None' }),
-        onSome: held => ({ _tag: 'Some', value: held }),
-      }),
-    },
-    refuse: (fault, _, part) =>
-      onRefuse(
-        fault === 'formless' || fault === 'set'
-          ? `a literal value with no plain JavaScript form (${typeof part})`
-          : REASONS[fault],
-      ),
+    option: undefined,
+    refuse: refusedPart(onRefuse),
   })

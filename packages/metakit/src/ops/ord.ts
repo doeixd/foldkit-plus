@@ -39,6 +39,7 @@ const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
     id,
     returns: 'boolean',
     nulls: 'strict',
+    givesNull: 'ifAnyOperand',
     screens: screensNaN,
     refuses: nan(id),
     evaluate: comparison(id, decide),

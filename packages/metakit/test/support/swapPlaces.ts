@@ -80,9 +80,10 @@ export const swapPlaces: ReadonlyArray<SwapPlace> = [
     values: [
       { a: 1, b: 2 },
       { b: 2, a: 1 },
+      // A read gives what its Schema declares, so this is the same record.
       { a: 1, b: 2, more: 3 },
     ],
-    pairs: 1,
+    pairs: 3,
     silent: unloaded,
   },
   {
@@ -125,9 +126,9 @@ export const swapPlaces: ReadonlyArray<SwapPlace> = [
     name: 'an optional field',
     schema: Schema.Struct({ a: Schema.Int, c: Schema.optional(Schema.Int) }),
     values: [{ a: 1 }, { a: 1, c: undefined }, { a: 1, c: 2 }],
-    // One once a read gives each declared field (step 3 F).
-    pairs: 0,
-    silent: unloaded,
+    pairs: 1,
+    // A key left out of what a judge is told is not known to be anything.
+    silent: ['term: judge', ...unloaded],
   },
   {
     name: 'anything',

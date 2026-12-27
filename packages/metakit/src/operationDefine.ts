@@ -3,12 +3,13 @@
  * (`@doeixd/metakit/operation`); the claims are `operationClaims.ts`. Defining checks only what costs
  * nothing; `Operation.validate` (`operationSchema.ts`) walks the Schemas.
  */
-import { Result, Schema, SchemaAST } from 'effect'
+import type { Schema } from 'effect'
 import { dataValue } from './literalValue.js'
 import { toLogicalValue } from './logicalDomain.js'
 import { made } from './made.js'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
+import { storedAsk } from './ops/storedAsk.js'
 import type { Call } from './operationCall.js'
 import type { Claims, StoredClaims } from './operationClaims.js'
 import {
@@ -18,7 +19,9 @@ import {
   type Top,
 } from './operationTop.js'
 import type { Expr } from './path.js'
+import { writtenBy } from './literalWhole.js'
 import { freeze, isArray, listOf, map } from './platform.js'
+import { checkOf, valueKind } from './operationKind.js'
 import { settled } from './schemaOwn.js'
 
 type CorePrefix = (typeof Node.RESERVED_PREFIXES)[number]
@@ -314,57 +317,19 @@ const checkHead = (id: string, given: number | undefined): number => {
 }
 
 /**
- * What a result is, read from the top of its Schema: a number, a boolean or text,
- * or a union of one of those with null. Anything else is a record, which
- * `Operation.validate` checks is one an operation may give.
- */
-export const valueKind = (ast: SchemaAST.AST): Node.ValueKind | undefined => {
-  if (SchemaAST.isNumber(ast)) return 'number'
-  if (SchemaAST.isBoolean(ast)) return 'boolean'
-  if (SchemaAST.isString(ast)) return 'text'
-  if (SchemaAST.isLiteral(ast)) {
-    if (typeof ast.literal === 'number') return 'number'
-    if (typeof ast.literal === 'boolean') return 'boolean'
-    if (typeof ast.literal === 'string') return 'text'
-  }
-  if (SchemaAST.isUnion(ast) && ast.types.length > 0) {
-    const nonNull = ast.types.filter(member => !SchemaAST.isNull(member))
-    if (nonNull.length === 0) return undefined
-    const first = valueKind(nonNull[0]!)
-    if (first !== undefined && nonNull.every(member => valueKind(member) === first)) {
-      return first
-    }
-  }
-  return undefined
-}
-
-/** The run-time check of one Schema: Effect's guard, and Effect's issue for a value it refuses. */
-const checkOf = (schema: Schema.Top): Node.ForeignSchemaCheck => {
-  const decode = Schema.decodeUnknownResult(Schema.toType(schema))
-  const admit = (value: unknown) => {
-    const result = decode(value)
-    return Result.isFailure(result)
-      ? Result.fail(result.failure.message)
-      : Result.succeed(undefined)
-  }
-  return {
-    ast: schema.ast,
-    admit,
-    is: value => Result.isSuccess(admit(value)),
-    issue: value =>
-      Result.match(admit(value), { onFailure: message => message, onSuccess: () => 'admitted' }),
-  }
-}
-
-/**
  * A claimed value, held as a literal holds one, since each reader puts it where a literal goes (a
  * term, a hash, SQL): an Option by what it holds and a none as null, the rest a frozen copy. Refused
- * where no literal holds it.
+ * where no literal holds it. Written whole as `at`, the Schema of the place it stands for, declares
+ * it, as a read of that place gives it; one it does not admit stays as written, for `validate` to name.
  */
-const claimedValue = (value: unknown, claim: string, id: string): unknown => {
+const claimedValue = (value: unknown, claim: string, id: string, at?: Schema.Top): unknown => {
   const held = toLogicalValue(value, id)
   if (Node.isRefusal(held)) throw invalidDefinition(`the ${claim} of "${id}" holds ${held.detail}`)
-  return dataValue(held, () => `cannot be the ${claim} of "${id}": it holds a value no term can`)
+  const whole = at === undefined ? held : writtenBy(at.ast, held)
+  return dataValue(
+    Node.isRefusal(whole) ? held : whole,
+    () => `cannot be the ${claim} of "${id}": it holds a value no term can`,
+  )
 }
 
 /** Claims as a declaration states them, read without their signature's types. */
@@ -390,7 +355,12 @@ const claimed = ({ descriptor }: Top): Node.ForeignOp => {
 }
 
 /** The claims a descriptor carries: frozen, an operation a claim names held as its descriptor. A sentence the types put in place of a claim states none. */
-const toForeignClaims = (id: string, stated: StatedClaims | undefined): Node.ForeignClaims => {
+const toForeignClaims = (
+  id: string,
+  stated: StatedClaims | undefined,
+  args: ReadonlyArray<Schema.Top>,
+  result: Schema.Top,
+): Node.ForeignClaims => {
   if (stated === undefined) return Object.freeze({})
   const {
     identity,
@@ -403,13 +373,15 @@ const toForeignClaims = (id: string, stated: StatedClaims | undefined): Node.For
     monotone,
     total,
   } = stated
+  /** The argument a claim of `side` puts its value in. */
+  const argumentAt = (side: Node.ClaimSide) => args[side === 'right' ? 1 : 0]
   const inverse = typeof invertible === 'object' ? invertible.inverse : undefined
   return Object.freeze({
     ...(identity === undefined || typeof identity === 'string'
       ? {}
       : {
           identity: Object.freeze({
-            value: claimedValue(identity.value, 'identity', id),
+            value: claimedValue(identity.value, 'identity', id, argumentAt(identity.side)),
             side: identity.side,
           }),
         }),
@@ -417,8 +389,8 @@ const toForeignClaims = (id: string, stated: StatedClaims | undefined): Node.For
       ? {}
       : {
           absorbing: Object.freeze({
-            value: claimedValue(absorbing.value, 'absorbing value', id),
-            result: claimedValue(absorbing.result, 'absorbing result', id),
+            value: claimedValue(absorbing.value, 'absorbing value', id, argumentAt(absorbing.side)),
+            result: claimedValue(absorbing.result, 'absorbing result', id, result),
             side: absorbing.side,
           }),
         }),
@@ -471,7 +443,7 @@ export const declare = <
   const args = freeze(map(listed, settled))
   // cast: an omitted version infers `V` as its default, 1.
   const version = checkHead(id, spec.version) as V
-  const claims = toForeignClaims(id, spec.claims)
+  const claims = toForeignClaims(id, spec.claims, args, returns)
   if (claims.monotone !== undefined && claims.monotone.length !== args.length) {
     throw invalidDefinition(
       `monotone claim of "${id}" has length ${claims.monotone.length}, expected ${args.length} to match args.`,
@@ -508,7 +480,23 @@ export const declare = <
         `[metakit] ${Node.foreignName(descriptor)} expects ${descriptor.args.length} arguments, got ${args.length}`,
       )
     }
-    return wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))
+    return wrap(
+      Node.Call({
+        op: descriptor,
+        args: args.map((arg, at) => {
+          const node = toNode(arg)
+          // Where nothing has made or stored a value yet, whatever takes the term asks (`refuseCallsApart`).
+          storedAsk()?.(
+            // The count of the arguments was asked above.
+            descriptor.args[at]!.ast,
+            node,
+            arg,
+            Node.foreignName(descriptor),
+          )
+          return node
+        }),
+      }),
+    )
   }
   // cast: `Call` picks its form by `Args`'s arity, which a body generic in `Args` cannot resolve.
   return Object.assign(build, {

@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/redactedJson.ts',
-        find: "    : 'recur' in ast\n",
-        replace: '    : false\n',
+        find: "'recur' in ast ? (ast as unknown as Recurs).recur(mark) : ast,",
+        replace: 'ast,',
       },
     ],
     tests,

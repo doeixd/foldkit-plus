@@ -99,11 +99,11 @@ export default [
     edits: [
       {
         file: '../src/ops/recGet.ts',
-        find: '    return readHeld(raw)',
+        find: '    return readValue(raw)',
         replace: '    return raw',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/undeclared-parts.test.ts'],
   },
   {
     name: 'equality laws: arr.count refusing a keyed list is caught by index transparency',
@@ -125,7 +125,7 @@ export default [
         replace: '  if (false) return canonicalSetFrom(value)',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/set-order.test.ts'],
   },
   {
     name: 'equality laws: oracle skipping keyed rows is caught',

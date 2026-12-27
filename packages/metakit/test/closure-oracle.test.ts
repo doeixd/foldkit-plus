@@ -242,7 +242,7 @@ describe('closure oracle: what tells two states apart', () => {
     expect(closed(states, [report], { shows: nothing, retained: nothing }).answer).toBe('closed')
   })
 
-  it('tells missing from null where the step does, though a path reads both as null', () => {
+  it('tells missing from null nowhere: a read of the record gives null for both', () => {
     const share: Request<typeof M.Profile.Type> = {
       name: 'Share',
       step: state => Transition.step(M.Share, state, {}),
@@ -254,7 +254,7 @@ describe('closure oracle: what tells two states apart', () => {
     const p = Path.from(M.Profile)
     const read = retain<typeof M.Profile.Type>({ note: p.profile.note })
     const whole = retain<typeof M.Profile.Type>({ profile: p.profile })
-    expect(closed(states, [share], { shows: read, retained: read }).answer).toBe('refuted')
+    expect(closed(states, [share], { shows: read, retained: read }).answer).toBe('closed')
     expect(closed(states, [share], { shows: read, retained: whole }).answer).toBe('closed')
   })
 

@@ -30,7 +30,8 @@ import {
   REDACTED_MARKER,
 } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { classFields, mapOf } from './wholeCheckForms.js'
+import { mapOf } from './wholeCheckForms.js'
+import { classFields } from './classFields.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
 /** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
@@ -51,6 +52,16 @@ export const HIDDEN: unique symbol = Symbol('a hidden secret')
 export const HELD_NULL: unique symbol = Symbol('a null that is not undefined')
 
 const WIRE_NULL_ID = 'metakit/Null'
+const WIRE_MEMBER_ID = 'metakit/Member'
+
+/** What a union's codec hands on where its text alone does not say which `member` wrote it (`historyMember.ts`). */
+export class Said {
+  constructor(
+    /** The member's place among those the Schema declares. */
+    readonly member: number,
+    readonly text: unknown,
+  ) {}
+}
 
 /** What `is` takes, handed on as it is by a codec on its way to the text. */
 export const wireLeaf = <A>(is: (u: unknown) => u is A): Schema.Codec<A> =>
@@ -132,6 +143,7 @@ const KNOWN_METAKIT_IDS = new Set([
   WIRE_REDACTED_ID,
   WIRE_UNDEFINED_ID,
   WIRE_NULL_ID,
+  WIRE_MEMBER_ID,
   WIRE_NON_FINITE_ID,
   WIRE_ESCAPE_ID,
 ])
@@ -167,8 +179,8 @@ export const symbolKeysOf = (value: object): ReadonlyArray<symbol> =>
 
 /**
  * A value on its way to a text, as JSON: a hidden secret is the marker, a number
- * JSON has no form for, `undefined` and a `null` that could be taken for it are
- * an envelope, and a record whose
+ * JSON has no form for, `undefined`, a `null` that could be taken for it and a
+ * text two members of a union read apart are an envelope, and a record whose
  * `_id` starts with `metakit/` is escaped, so what is data never reads as one.
  */
 export const escapeWireValue = (
@@ -191,6 +203,10 @@ export const escapeWireValue = (
 
   ancestors.add(value)
   try {
+    if (value instanceof Said) {
+      const { member, text } = value
+      return { _id: WIRE_MEMBER_ID, member, value: escapeWireValue(text, depth + 1, ancestors) }
+    }
     if (isEffectOption(value)) {
       return Option.match(value, {
         onNone: () => ({ _tag: 'None' }),
@@ -286,6 +302,18 @@ export const unescapeWireValue = (
         ? envelope('metakit/Null envelope where no schema reads it')
         : Result.succeed(HELD_NULL)
     }
+    if (id === WIRE_MEMBER_ID) {
+      const { member } = value
+      if (
+        Object.keys(value).length !== 3 ||
+        typeof member !== 'number' ||
+        !Object.hasOwn(value, 'value')
+      )
+        return envelope('metakit/Member envelope must have a member and a value')
+      return marker === 'refused'
+        ? envelope('metakit/Member envelope where no schema reads it')
+        : Result.map(read(value.value), text => new Said(member, text))
+    }
     const leaf = decodeWireLeaf(value)
     if (leaf !== WIRE_NOT_SENTINEL) return Result.succeed(leaf)
     if (!isWireEscape(value)) return envelope(`malformed metakit envelope "${id}"`)
@@ -310,17 +338,45 @@ export const unescapeWireValue = (
   }
 }
 
+/** What the formats before each envelope have no way to say, by the envelope that says it. */
+const SAID_SINCE: ReadonlyArray<{
+  readonly ids: ReadonlyArray<string>
+  readonly notIn: ReadonlyArray<string>
+  readonly what: string
+}> = [
+  {
+    ids: [WIRE_NULL_ID, WIRE_UNDEFINED_ID],
+    notIn: ['metakit-history@1', 'metakit-journal@2'],
+    what: 'write a null and an undefined apart',
+  },
+  {
+    ids: [WIRE_MEMBER_ID],
+    notIn: ['metakit-history@1', 'metakit-history@2', 'metakit-journal@2', 'metakit-journal@3'],
+    what: 'say which member of a union wrote a text',
+  },
+]
+
+/** Why `texts`, histories or segments of a journal, are none of `format`: they hold an envelope that began after it. */
+export const notSaidIn = (format: string, texts: ReadonlyArray<unknown>): Option.Option<string> => {
+  const later = SAID_SINCE.find(
+    ({ ids, notIn }) => notIn.includes(format) && texts.some(text => spells(text, ids)),
+  )
+  return Option.map(
+    Option.fromUndefinedOr(later),
+    ({ what }) => `"${format}" has no way to ${what}; a later format does`,
+  )
+}
+
 /**
- * Whether the text of a history, or of a segment of a journal, holds a `null` or an `undefined` as
- * the envelope that `metakit-history@2` and `metakit-journal@3` began with. Only what a Schema reads
- * is asked: `metakit/Undefined` in a raw command is as old as raw commands are.
+ * Whether the text of a history, or of a segment of a journal, holds an envelope of `ids`. Only
+ * what a Schema reads is asked: `metakit/Undefined` in a raw command is as old as raw commands are.
  */
-export const spellsAbsence = (text: unknown): boolean => {
+const spells = (text: unknown, ids: ReadonlyArray<string>): boolean => {
   const within = (value: unknown): boolean => {
     if (Array.isArray(value)) return value.some(within)
     if (!isPlainRecord(value)) return false
     const id = value['_id']
-    if (id === WIRE_NULL_ID || id === WIRE_UNDEFINED_ID) return true
+    if (typeof id === 'string' && ids.includes(id)) return true
     // Data that spells an envelope is under an escape, where only its fields may hold one.
     const data = isWireEscape(value) ? value.value : value
     return isPlainRecord(data) && Object.values(data).some(within)

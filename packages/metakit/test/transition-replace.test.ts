@@ -221,6 +221,39 @@ describe('the checker and the prover', () => {
     expect(Verdict.isTrue(await prove(PickyDialog, fits))).toBe(true)
   })
 
+  it('the checker does not prove a field given a value its Schema may refuse', () => {
+    const Given = Schema.Struct({
+      number: Schema.Finite,
+      text: Schema.String,
+      none: Schema.NullOr(Schema.Int),
+    })
+    const Held = Schema.TaggedStruct('Held', {
+      number: Schema.Int,
+      text: Schema.String.check(Schema.isMinLength(3)),
+      none: Schema.Int,
+    })
+    const State = Schema.Struct({ held: Schema.Union([Closed, Held]) })
+    const fits = { number: 1, text: 'abc', none: 1 }
+    const verdictOf = (field?: keyof typeof fits) =>
+      Abstract.checkTransition(
+        State,
+        Transition.make({
+          state: State,
+          input: Given,
+          apply: ({ state, input }) => [
+            Transition.replace(
+              state.held,
+              Held,
+              (field === undefined ? fits : { ...fits, [field]: input[field] }) as typeof fits,
+            ),
+          ],
+        }),
+      )
+    expect(Verdict.isTrue(verdictOf())).toBe(true)
+    for (const field of ['number', 'text', 'none'] as const)
+      expect([field, Verdict.isTrue(verdictOf(field))]).toEqual([field, false])
+  })
+
   it('do not prove a field whose check no goal says', async () => {
     const Even = Schema.TaggedStruct('Even', { n: Schema.Int.check(Schema.isMultipleOf(2)) })
     const EvenDialog = Schema.Struct({

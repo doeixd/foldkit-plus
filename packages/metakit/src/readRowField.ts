@@ -1,7 +1,8 @@
 import { EACH_ROW_KEY, type RowAdmission, type RowWrites } from './machineEachRow.js'
 import { readFields } from './loweredTable.js'
 import { isForeign, Refusal } from './nodeOps.js'
-import { concat, descriptorOf, hasOwn, map, sameItems } from './platform.js'
+import { sameItems } from './listItems.js'
+import { concat, descriptorOf, hasOwn, map } from './platform.js'
 import type * as Node from './node.js'
 import { fieldTakes } from './listEdit.js'
 
@@ -15,7 +16,7 @@ interface FieldUse<A> {
   readonly inherit: (source: Node.PathNode) => A
   readonly build: (
     call: Node.Call,
-    fields: ReadonlyArray<readonly [name: string, option: boolean, value: A]>,
+    fields: ReadonlyArray<readonly [name: string, value: A]>,
     path: ReadonlyArray<string>,
   ) => A
   readonly branch: (node: Node.If, arm: (part: Node.Node) => A) => A
@@ -63,14 +64,13 @@ export const readRowField = <A>(
     if (!record.ok) return refuse()
     return view.build(
       node,
-      map(record.fields, ({ tuple }, i) => {
-        const name = tuple[0]
-        const option = tuple[1]
+      map(record.fields, (name, i) => {
         const child = hasOwn(writes, name) ? writes[name] : undefined
+        // The record built for edits below one lists every field with its value.
+        const given = node.args[i + 1]
         return [
           name,
-          option && child !== undefined,
-          visit(node.args[i + 1]!, concat(path, [name]), child),
+          given === undefined ? refuse() : visit(given, concat(path, [name]), child),
         ] as const
       }),
       path,

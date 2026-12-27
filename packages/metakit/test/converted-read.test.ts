@@ -4,6 +4,7 @@
  * one, or a rule that compares one, is not proved from what the place holds,
  * by any prover, and no form a caller writes on a path changes that.
  */
+import { describedPath } from '../src/build.js'
 import { Arr, Bool, Eq, Expr, Node, Opt, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
 import * as Conformance from '@doeixd/metakit/conformance'
@@ -16,10 +17,11 @@ import * as Prove from '@doeixd/metakit/prove'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { coreOps } from '../src/ops/table.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
 import { HELD_READS } from '../src/heldRead.js'
-import { keptLogically } from '../src/logicalSchema.js'
 import { formOf } from '../src/pathSchema.js'
+import { storesAsPlace } from '../src/readsPlace.js'
 
 const isSome = Schema.makeFilter((held: Option.Option<unknown>) => Option.isSome(held))
 const SomeNull = Schema.Option(Schema.NullOr(Schema.Int)).check(isSome)
@@ -134,19 +136,22 @@ describe('a copy read with no Schema', () => {
     expect((await proofs(State, step))[1]).toBe('True')
   })
 
-  it('is kept only where the conversion gives data back', () => {
-    for (const { field } of changed) expect(keptLogically(field.ast)).toBe(false)
-    for (const { field } of same) expect(keptLogically(field.ast)).toBe(true)
+  it('stores what the place holds only where the conversion gives data back', () => {
+    const read = Path.of<{ readonly v: number }>().v.node
+    for (const { field } of changed) expect(storesAsPlace(read, field.ast)).toBe(false)
+    for (const { field } of same) expect(storesAsPlace(read, field.ast)).toBe(true)
     expect(toLogicalValue([1, 'a', { n: null }], 'path')).toEqual([1, 'a', { n: null }])
   })
 })
 
 const Held = Schema.Struct({ v: Schema.Option(Schema.Int) })
-const Env = Schema.Struct({ x: Held, n: Schema.Int })
+/** Read by its Schema it has a `w` of null where `w` is left out, and read with no Schema it has none. */
+const LeavesOut = Schema.Struct({ v: Schema.Int, w: Schema.optionalKey(Schema.Int) })
+const Env = Schema.Struct({ x: LeavesOut, n: Schema.Int })
 const List = Schema.Array(SomeNull)
 const Row = Schema.Struct({ a: List })
 const NoInput = Schema.Struct({})
-const env = { x: { v: Option.some(1) }, n: 1 }
+const env = { x: { v: 1 }, n: 1 }
 const row = { a: [Option.some(null)] }
 
 /** A read at `segments` with no Schema, beside the declared read of that place. */
@@ -154,7 +159,12 @@ const free = (...segments: ReadonlyArray<string>): any =>
   Expr.fromNode(Node.Path({ segments, ast: Option.none() }))
 const typedEnv = Path.from(Env)
 const sameAs = (read: 'free' | 'typed', at: any, ...segments: ReadonlyArray<string>) =>
-  Eq.is(at, read === 'free' ? free(...segments) : at)
+  // `Eq.is` refuses to build the free one (row 323 D); a node made by hand is still asked.
+  read === 'free'
+    ? Expr.fromNode<any, boolean>(
+        Node.Call({ op: coreOps['eq.is'], args: [at.node, free(...segments).node] }),
+      )
+    : Eq.is(at, at)
 
 const run = <A>(proof: Effect.Effect<A, Prove.SolverUnavailableError>) => Effect.runPromise(proof)
 const tag = async (proof: Effect.Effect<Prove.Proof, Prove.SolverUnavailableError>) =>
@@ -263,8 +273,9 @@ const readers: Readonly<Record<string, Reader>> = {
       )._tag,
   ),
   transition: compares(read => tag(Prove.transition(Env, stepOf(read)))),
-  machine: compares(async read =>
-    (await run(Prove.machine(machineOf(read), { strict: false }))).ok ? 'True' : 'Unknown',
+  machine: compares(
+    async read => (await run(Prove.machine(machineOf(read)))).entries[0]!.status,
+    'proved',
   ),
   proveExprEquivalent: compares(read =>
     tag(Conformance.proveExprEquivalent(Env, sameAs(read, typedEnv.x, 'x'), Expr.lit(true))),
@@ -357,12 +368,12 @@ describe('a claim over a read with no Schema', () => {
 describe('the other way a prover can be wrong of such a read', () => {
   const Slot = Schema.Struct({ row: Env })
   const same = sameAs('free', Path.from(Slot).row.x, 'row', 'x')
-  // Where v holds a value the two reads differ, and elsewhere the first part fails: nothing satisfies it.
-  const never = Bool.and(Opt.isSome(Path.from(Slot).row.x.v), same)
+  // Where w is left out the two reads differ, and elsewhere the first part fails: nothing satisfies it.
+  const never = Bool.and(Opt.isNone(Path.from(Slot).row.x.w), same)
 
   it('evaluation satisfies the rule in no environment', () => {
-    for (const v of [Option.none(), Option.some(0), Option.some(1)])
-      expect(Expr.eval(never, { row: { x: { v }, n: 0 } })).toBe(false)
+    for (const x of [{ v: 0 }, { v: 1 }, { v: 1, w: 0 }, { v: 1, w: 1 }])
+      expect(Expr.eval(never, { row: { x, n: 0 } })).toBe(false)
   })
 
   it('a dead rule is not called live', async () => {
@@ -380,7 +391,7 @@ describe('the other way a prover can be wrong of such a read', () => {
         state: Env,
         input: Option.none(),
         supplied: Option.none(),
-        given: Opt.isSome(state.x.v).node,
+        given: Opt.isNone(state.x.w).node,
         before: sameAs('free', state.x, 'state', 'x').node,
         after: Expr.lit(false).node,
       }),
@@ -395,6 +406,8 @@ interface Place {
   readonly values: ReadonlyArray<unknown>
   /** Whether the solver proves the declared read equal to itself: not where the Schema leaves room for text with a NUL, which equality refuses. */
   readonly itself?: false
+  /** Why no comparison of two declared reads can be built. */
+  readonly refused?: RegExp
 }
 const some = Option.some
 const none = Option.none()
@@ -404,12 +417,13 @@ const places: ReadonlyArray<Place> = [
     name: 'an Option of an Option',
     field: Schema.Option(Schema.Option(Schema.Int)),
     values: [none, some(none), some(some(1))],
-    itself: false,
+    refused: /Eq\.is: a value compared is a nested Option/,
   },
   {
     name: 'an Option that may hold null',
     field: Schema.Option(Schema.NullOr(Schema.Int)),
     values: [none, some(null), some(1)],
+    refused: /Eq\.is: a value compared is an Option of a value that may be null/,
   },
   {
     name: 'null or an Option',
@@ -465,7 +479,7 @@ const holds = (schema: Schema.Top, goal: Expr.Expr<any, any>, values: ReadonlyAr
 describe('a read is the value held only where evaluation gives it, whatever forms its path carries', () => {
   it.each(places)(
     '$name',
-    async ({ field, values, itself }) => {
+    async ({ field, values, itself, refused }) => {
       const schema = Schema.Struct({ x: field })
       const reads = [
         converting('storage'),
@@ -497,7 +511,18 @@ describe('a read is the value held only where evaluation gives it, whatever form
         }
       }
       expect(wrong).toEqual([])
-      const declared = at(declaredAs(formOf(field.ast)))
+      const position = formOf(field.ast)
+      const declared: any = Expr.fromNode(
+        describedPath({
+          segments: ['x'],
+          ast: Option.some(field.ast),
+          forms: { positions: ['storage', position], terminal: 'declared' },
+        }),
+      )
+      if (refused !== undefined) {
+        expect(() => Eq.is(declared, declared)).toThrow(refused)
+        return
+      }
       const { _tag } = await run(Prove.invariant(schema, Eq.is(declared, declared)))
       expect(_tag).toBe(itself === false ? 'Unknown' : 'True')
     },
@@ -519,6 +544,34 @@ describe('a read is the value held only where evaluation gives it, whatever form
     expect(Expr.eval(Opt.isNone(read('storage')), env)).toBe(true)
     expect(Expr.eval(Opt.isNone(read('option')), env)).toBe(false)
   })
+})
+
+it('a copy read by a Schema that declares fewer fields is not proved to be the place', async () => {
+  const Wide = Schema.Struct({ v: Schema.Int, w: Schema.optionalKey(Schema.Int) })
+  const State = Schema.Struct({ row: Wide })
+  const copied = async (by: Schema.Top) => {
+    const read = Expr.fromNode<any, any>(
+      describedPath({
+        segments: ['input', 'row'],
+        ast: Option.some(by.ast),
+        forms: { positions: ['storage', 'storage', 'storage'], terminal: 'declared' },
+      }),
+    )
+    const step: Transition.Transition<any, any, any, any> = Transition.make({
+      state: State,
+      input: State,
+      ensures: ({ next, input }) => Eq.is(next.row.w, input.row.w),
+      apply: ({ state }) => [Transition.set(state.row, read)],
+    })
+    const ran = Transition.run(step, { row: { v: 0 } }, { row: { v: 1, w: 2 } }, {})
+    return [Result.getOrThrow(ran), ...(await proofs(State, step))]
+  }
+  expect(await copied(Schema.Struct({ v: Schema.Int }))).toEqual([
+    { row: { v: 1 } },
+    'Unknown',
+    'Unknown',
+  ])
+  expect(await copied(Wide)).toEqual([{ row: { v: 1, w: 2 } }, 'True', 'True'])
 })
 
 describe('a read the checker or a prover makes for itself', () => {
@@ -558,7 +611,7 @@ it.each([
     start: { v: Option.none() },
     given: { v: Option.some(1) },
   },
-])('$name copied by a read with no Schema stores the same, and is not proved', async known => {
+])('$name copied by a read with no Schema is valid, and is not proved', async known => {
   const { State, step } = copyOf(known, 'free')
   const ran = Transition.run(step, { target: known.start }, { v: known.given }, {})
   expect(Result.isSuccess(ran)).toBe(true)

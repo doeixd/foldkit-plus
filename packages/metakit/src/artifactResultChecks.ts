@@ -4,14 +4,11 @@ import { absenceOf } from './absence.js'
 import { mayHold } from './mayHold.js'
 import { resultOf } from './logicalSchema.js'
 import * as Node from './node.js'
+import { listedFields } from './recordFields.js'
 import { optionInner, readerAst } from './path.js'
 import { isLengthCheck } from './passes/shapeSchema.js'
 import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import { unwrapSuspend } from './schemaAdmits.js'
-import { isPlainOptionPlan } from './writeHolds.js'
-import { holdCompatible } from './writeHoldsJoin.js'
-import { fieldPlanOf } from './writeHoldsOf.js'
-import { readFieldHold } from './fieldHold.js'
 
 /** Whether a Suspend, `Option` or union around the members of `ast` carries checks of its own. */
 export const hasOuterWrapperCheck = (ast: SchemaAST.AST): boolean =>
@@ -192,9 +189,9 @@ export const patchPreservesElement = (
 
 /**
  * Check `rec.make(spec, ...values)` against `target`: a struct member declaring
- * every field, carrying no unchecked struct/wrapper checks, matching each field's
- * absence/Option/hold plan, and admitting absence explicitly when a field's write
- * plan refuses or wraps it.
+ * every field, carrying no unchecked struct/wrapper checks, each value one its
+ * field reads as, and null only where the field may hold no value: a record is
+ * answered with the plain values it was given, whatever a write would store.
  */
 export const recordCallFits = (
   spec: Node.Node,
@@ -203,24 +200,11 @@ export const recordCallFits = (
   valueFitsNull: (ast: SchemaAST.AST) => boolean,
   fieldFits: (value: Node.Node, field: SchemaAST.AST, allowNull: boolean) => boolean,
 ): boolean => {
-  if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value) || hasOuterWrapperCheck(target)) {
-    return false
-  }
-  const fields: ReadonlyArray<unknown> = spec.value
-  if (fields.length !== values.length) return false
-  const seenNames = new Set<string>()
-  for (const field of fields) {
-    if (
-      !Array.isArray(field) ||
-      typeof field[0] !== 'string' ||
-      typeof field[1] !== 'boolean' ||
-      (field.length !== 2 && (field.length !== 3 || typeof field[2] !== 'boolean')) ||
-      seenNames.has(field[0])
-    ) {
-      return false
-    }
-    seenNames.add(field[0])
-  }
+  const listed = listedFields(spec, values)
+  if (Option.isNone(listed) || hasOuterWrapperCheck(target)) return false
+  const fields = listed.value
+  const seenNames = new Set(fields.map(([name]) => name))
+  if (seenNames.size !== fields.length) return false
   return membersDroppingChecks(target).some(member => {
     if (!SchemaAST.isObjects(member) || (member.checks ?? []).length > 0) return false
     const declared = new Map(member.propertySignatures.map(({ name, type }) => [name, type]))
@@ -231,39 +215,26 @@ export const recordCallFits = (
     ) {
       return false
     }
-    return fields.every((field, i) => {
-      const [name, option, omitNull] = field as readonly [string, boolean, boolean?]
+    return fields.every(([name, value]) => {
       const type = declared.get(name)
-      const value = values[i]
-      if (value === undefined || type === undefined) return false
+      if (type === undefined) return false
       const target = mayHold(type)
-      if (option !== absenceOf(type).isOption) return false
-      if (Boolean(omitNull) !== (target.absentWrite === 'omit')) return false
-      const hold = readFieldHold(field)
-      const expected = fieldPlanOf(type, [])
-      const needsHold = Option.isSome(expected) && !isPlainOptionPlan(expected.value.plan)
-      if (needsHold) {
-        if (hold === undefined || !holdCompatible(hold, type)) return false
-      } else if (hold !== undefined) {
-        return false
-      }
+      const { isOption } = absenceOf(type)
       if (Node.$is('Lit')(value) && value.value === null) {
         return (
           target.noValue &&
           (target.absentWrite === 'omit' ||
-            (option && !hasOuterWrapperCheck(type)) ||
+            (isOption && !hasOuterWrapperCheck(type)) ||
             valueFitsNull(type))
         )
       }
-      if (option) {
+      if (isOption) {
         return (
           !hasOuterWrapperCheck(type) &&
           Option.exists(optionInner(type), inner => fieldFits(value, inner, true))
         )
       }
-      const holdAllowsNull =
-        (hold !== undefined && target.absentWrite === 'refused') || target.absentWrite === 'omit'
-      return fieldFits(value, type, holdAllowsNull)
+      return fieldFits(value, type, target.absentWrite === 'omit')
     })
   })
 }

@@ -29,6 +29,12 @@ export const holdsLoneSurrogate = (text: string): boolean => {
   return false
 }
 
+/** Whether `text` holds U+FFFD: only such text can be what `wellFormed` makes of another. */
+export const mayStandForAnother = (text: string): boolean => {
+  for (let at = 0; at < text.length; at++) if (text[at] === '\uFFFD') return true
+  return false
+}
+
 /** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
 export const wellFormed = (text: string): string => {
   // Most text holds no lone surrogate: it is given back as it is, and built again only where one is found.
@@ -40,6 +46,17 @@ export const wellFormed = (text: string): string => {
 
 /** What a refusal of text holding a NUL (`unportable`) says, in every reader. */
 export const NUL_REFUSED = 'text holding a NUL character, which Postgres cannot store'
+
+/** What a refusal of a record two of whose names read alike (`wellFormed`) says, in every reader. */
+export const SAME_TEXT = 'a record with distinct keys that normalize to the same well-formed text'
+
+/**
+ * What a refusal of an Effect `Option` no Schema declares says, in every reader.
+ * Such a value may be copied, stored and counted. No reader compares it, orders
+ * it or keys by it, since a none could mean null, a missing field or itself.
+ */
+export const UNDECLARED_OPTION =
+  'an Effect Option where its Schema declares none, so nothing says what it means; declare it (Schema.Option)'
 
 /** What a refusal of NaN where an order or an equality is asked (`non-finite`) says, in every reader. */
 export const NAN_REFUSED = 'NaN has no order and no equal'

@@ -21,24 +21,20 @@ import type { MachineStateOf } from './machineTypes.js'
 import type { MachineSignature } from './historySignature.js'
 
 /** Wire format identifier for MetaKit histories, as one made now is written. */
-export const FORMAT = 'metakit-history@2' as const
+export const FORMAT = 'metakit-history@3' as const
 
 /**
  * Each format a history is read in, the one written now first. A reader of `@1` refuses the envelope
  * `@2` writes for a null or an `undefined` where a place takes both, and `@2` reads every text of
- * `@1` as it was read. A history keeps the format it was read in, and with it its text and its hash,
- * and holds nothing that `@1` cannot say: a text or a value that does is refused under that name.
+ * `@1` as it was read. A reader of `@2` refuses the envelope `@3` writes where two members of a union
+ * read one text apart, and `@3` refuses by name a text of `@2` that does not say which of them wrote it:
+ * `@2` read a list as a set there. A history keeps the format it was read in, and with it its text and its hash,
+ * and holds nothing that its format cannot say: a text or a value that does is refused under that name.
  */
-export const readFormats = [FORMAT, 'metakit-history@1'] as const
+export const readFormats = [FORMAT, 'metakit-history@2', 'metakit-history@1'] as const
 export type HistoryFormat = (typeof readFormats)[number]
 export const isReadFormat = (format: unknown): format is HistoryFormat =>
   readFormats.some(each => each === format)
-
-/** Whether a history of `format` writes a null and an `undefined` apart: every one after the first. */
-export const tellsAbsence = (format: string): boolean => format !== 'metakit-history@1'
-
-export const absenceNotIn = (format: string): string =>
-  `"${format}" has no way to write a null and an undefined apart; a later format does`
 
 /** Content-hash domain for histories (`metakit/history@1`). */
 export const HISTORY_DOMAIN: HashDomain<'history'> = {
@@ -412,6 +408,8 @@ export class HistoryDecodeError extends Data.TaggedError('HistoryDecodeError')<{
     | 'schema'
     | 'expr'
     | 'write-place'
+    /** An emitted record as it was written before `metakit-history@3` and `metakit-journal@4`. */
+    | 'spelled-otherwise'
     | 'envelope'
   readonly detail: string
 }> {

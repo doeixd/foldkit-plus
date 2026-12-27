@@ -31,7 +31,6 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   'path-member': ['path.ts'],
   op: ['operationDefine.ts', 'ops/coreOp.ts'],
   fold: ['foldMade.ts'],
-  field: ['fieldHold.ts'],
   relation: ['foldMade.ts', 'relation.ts'],
   implementation: ['ops/foreignCall.ts'],
   binding: ['operationImplementations.ts'],
@@ -73,7 +72,7 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'mutantTransition.ts': ['mutantsOfTransition'],
   'node.ts': ['Opaque'],
   'nodePaths.ts': ['prefix'],
-  'nodeTree.ts': ['Call', 'If', 'Lit', 'Match', 'Path', 'Rows', 'binder', 'scalar'],
+  'nodeTree.ts': ['Call', 'If', 'Lit', 'Match', 'Rows', 'binder', 'scalar'],
   'nodeWalks.ts': ['labelled', 'mapNodes', 'mapRows'],
   'operationChecks.ts': ['checkOperation'],
   'operationDefine.ts': ['define'],
@@ -105,14 +104,14 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
  * a scalar, or a node made here with nodes made here in it. Each asks who made
  * what it is handed (`made-parts.test.ts`, `node-fixed.test.ts`), as a
  * constructor does, so what is built with one forges nothing.
- * `attachFieldHold` makes a field of a record with the hold it compiles of a
- * Schema: no function a caller gives is in it. `watched` makes a table again
- * of the entries of one it asks about.
+ * `watched` makes a table again of the entries of one it asks about.
+ * `Path` takes data alone, each part checked. A caller has it as `Node.Path`,
+ * which takes no Schema, and as `describedPath`, which brings the Schema's readers.
  */
 const ASKS: ReadonlySet<string> = new Set([
   'implementationTableMake.ts watched',
+  'nodeTree.ts Path',
   'nodeWalks.ts twin',
-  'writeHolds.ts attachFieldHold',
 ])
 
 /** Whether `specifier`, written in `file`, names `made.ts`. */

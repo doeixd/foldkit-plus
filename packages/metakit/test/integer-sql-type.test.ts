@@ -131,28 +131,25 @@ describe('postgres', () => {
     return { wrong, compared }
   }
 
-  it('compares every integer and most fractions, and most are right', async () => {
+  it('compares every integer and most fractions', async () => {
     const all = [...first, ...second]
-    const { wrong, compared } = await ask(all)
+    const { compared } = await ask(all)
     const integers = all.filter(([, node]) => isAlwaysInteger(node)).length
     expect(compared.integers).toBe(integers)
     // The rest it declines by name: a day or a month of a fraction.
     expect(compared.fractions).toBeGreaterThan((all.length - integers) * 0.7)
-    expect(wrong.length).toBeLessThan(all.length / 5)
   }, 60_000)
 
-  // Open (#1006, lowering 27, TERMINAL): `isIntegerOperand` takes a literal null for no integer and
-  // `isAlwaysInteger` takes it for one, so `null + x` is a double inside integer arithmetic.
-  // Seed 194311251 of the long run.
-  it.fails('an operation taken for an integer has an integer type', async () => {
+  // Seed 194311251 of the long run (#1006).
+  it('an operation taken for an integer has an integer type', async () => {
     expect((await ask(first)).wrong).toEqual([])
   }, 60_000)
 
-  it.fails('and is held exactly by the operation around it', async () => {
+  it('and is held exactly by the operation around it', async () => {
     expect((await ask(second)).wrong).toEqual([])
   }, 60_000)
 
-  // The same fault where it writes. `Sql.toUpdate` folds `null + x` away, and must keep
+  // The same where it writes. `Sql.toUpdate` folds `null + x` away, and must keep
   // `null + (x + 1)`, whose sum may be refused; a stored statement keeps both.
   const negated = -row.x
   const plain = (x: Node.Node) => call('num.add', lit(null), x)
@@ -203,15 +200,13 @@ describe('postgres', () => {
     ['SqlStored.toUpdate', summed],
   ] as const
 
-  // Each writes 9007199254740990.
-  it.fails.each(cases)('%s writes what the step does: %o', async (door, arm) => {
+  it.each(cases)('%s writes what the step does: %o', async (door, arm) => {
     const step = writing(negatedOver(arm))
     expect(Transition.step(step, row, {})).toMatchObject(Result.succeed({ state: { n: negated } }))
     expect(await left(door, step)).toBe(String(negated))
   })
 
-  // Each leaves the row alone.
-  it.fails.each(cases)('%s takes the row its guard holds of: %o', async (door, arm) => {
+  it.each(cases)('%s takes the row its guard holds of: %o', async (door, arm) => {
     const step = guarded(negatedOver(arm))
     expect(Transition.step(step, row, {})).toMatchObject(Result.succeed({ state: { n: 1 } }))
     expect(await left(door, step)).toBe('1')

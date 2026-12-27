@@ -425,6 +425,10 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
     unsupported(
       'rec.get: a field read off a record expression is not lowered to SQL; read a struct path directly or evaluate in memory',
     ),
+  'value.as': () =>
+    unsupported(
+      'value.as: a value read again by the Schema of the place it is put in is not lowered to SQL; give both the same fields, or read each field by itself',
+    ),
   'set.union': () => listWrite('set.union'),
   'set.intersect': () => listWrite('set.intersect'),
   'set.difference': () => listWrite('set.difference'),

@@ -251,7 +251,7 @@ export default [
   mutation(
     step,
     'a match compares raw text',
-    evaluate,
+    '../src/ops/matchArm.ts',
     'if (held === Node.wellFormed(value)) return { arm }',
     'if (target === value) return { arm }',
   ),

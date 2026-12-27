@@ -182,7 +182,9 @@ const project = <R extends SignaturePlans>(
       },
       ByVariant: () => undefined,
       Recur: receiverOnly,
-      Union: ({ members }): Plan<R> | undefined => {
+      Union: ({ members, choice }): Plan<R> | undefined => {
+        if (choice !== undefined)
+          return Option.isSome(choice.byShape) ? fromHoldPlan(choice.byShape.value) : undefined
         const outMembers: Array<Plan<R>> = []
         for (const member of members) {
           const sub = fromHoldPlan(member)

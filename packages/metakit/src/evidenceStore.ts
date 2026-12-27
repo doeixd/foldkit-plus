@@ -9,6 +9,7 @@ import { KeyValueStore } from 'effect/persistence'
 import type { EvidenceKey } from './artifactEvidence.js'
 import { canonical, domains, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { sha256Hex } from './hashSha256.js'
+import { orderedJson } from './historyOrder.js'
 import { KEPT_ENTRY_LIMITS } from './wireLimits.js'
 import { describeRefusal, openTaken, takeWire } from './wireTake.js'
 
@@ -287,15 +288,16 @@ export class EvidenceStore extends Context.Service<EvidenceStore, KeyValueStore.
     Layer.effect(EvidenceStore, makeFileSystemStore(directory))
 }
 
-const jsonValueCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, unknown>>() // state: one JSON-value codec per stored Schema
+const digestCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, unknown>>() // state: one codec of the JSON that is hashed per stored Schema
 const envelopeCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, unknown>>() // state: one KeptOutput JSON-value codec per stored Schema
 
-const jsonValueOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<A, unknown> => {
-  let codec = jsonValueCodecs.get(schema)
+/** The codec of the JSON that is hashed: equal values have one, so one digest. */
+const digestCodecOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<A, unknown> => {
+  let codec = digestCodecs.get(schema)
   if (codec === undefined) {
-    // cast: a stored Schema's decoded and encoded sides need no services.
-    codec = Schema.toCodecJson(schema) as Schema.Codec<unknown, unknown>
-    jsonValueCodecs.set(schema, codec)
+    // cast: held beside codecs of other Schemas
+    codec = orderedJson(schema) as Schema.Codec<unknown, unknown>
+    digestCodecs.set(schema, codec)
   }
   // cast: the codec was built from `schema`, whose type is `A`.
   return codec as Schema.Codec<A, unknown>
@@ -325,11 +327,11 @@ export const outputDigestWithBytes = <A>(
   schema: Schema.Codec<A, unknown>,
   value: A,
 ): Effect.Effect<{ readonly hash: OutputDigest; readonly bytes: string }, Unhashable> =>
-  Schema.encodeEffect(jsonValueOf(schema))(value).pipe(
+  Schema.encodeEffect(digestCodecOf(schema))(value).pipe(
     Effect.orDie,
     Effect.flatMap(encoded =>
       Effect.fromResult(
-        // cast: `encoded` is produced by `Schema.toCodecJson(schema)` and validated leaf-by-leaf by `canonical`.
+        // cast: `encoded` is produced by `orderedJson(schema)` and validated leaf-by-leaf by `canonical`.
         Result.map(canonical([domains.output.tag, encoded as Hashable]), bytes => ({
           // cast: `bytes` is the canonical form of `[metakit/output@1, encoded]`.
           hash: `sha256:${sha256Hex(bytes)}` as OutputDigest,

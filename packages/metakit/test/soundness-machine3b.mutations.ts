@@ -69,19 +69,19 @@ export default [
     'H9: loweredObserved replayKeyedRowUpdate ignores rowScalarKey on plain arrays',
     '../src/loweredObserved.ts',
     'Object.is(rowScalarKey(row, targetKey.field, rowPlan, hasPlan), key),',
-    'Object.is(scalarLookupKey(readOwn(row, targetKey.field)), key),',
+    'Object.is(scalarLookupKey(Reflect.get(row, targetKey.field)), key),',
   ),
   edit(
     'H9: loweredObserved replayKeyedMembership ignores rowScalarKey on plain array lookup',
     '../src/loweredObserved.ts',
     'Object.is(rowScalarKey(row, write.key.field, rowPlan, hasPlan), key),',
-    'Object.is(scalarLookupKey(readOwn(row, write.key.field)), key),',
+    'Object.is(scalarLookupKey(Reflect.get(row, write.key.field)), key),',
   ),
   edit(
     'H9: loweredObserved replayKeyedMembership ignores rowScalarKey on inserted row',
     '../src/loweredObserved.ts',
     '!Object.is(rowScalarKey(insertedValue, write.key.field, rowPlan, hasPlan), key)',
-    '!Object.is(scalarLookupKey(readOwn(insertedValue, write.key.field)), key)',
+    '!Object.is(scalarLookupKey(Reflect.get(insertedValue, write.key.field)), key)',
   ),
 
   // H10: observedPlanOf derives from HoldPlan (untagged struct unions + multi-discriminant tagged unions)
@@ -102,8 +102,8 @@ export default [
   edit(
     'H11: writeHoldsOf ignores plain array siblings in Union([Keyed, Array(Number)])',
     '../src/writeHoldsOf.ts',
-    '  if (arrayMemberCount === listLikeMembers.length) {',
-    '  if (true) {',
+    'const agreedList = agreedHoldPlan([...lists.values()])',
+    'const agreedList = agreedHoldPlan([...lists.values()].filter(Option.isSome))',
   ),
   edit(
     'H11: holdInterpKeyed throws instead of falling back on ill-typed in open union',

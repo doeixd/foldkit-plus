@@ -11,6 +11,7 @@
  * What MetaKit makes of a transition is one: a front's rewrite and a copy that
  * carries a reader are answered for as the transition is.
  */
+import { describedPath } from '../src/build.js'
 import * as Abstract from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Build from '@doeixd/metakit/build'
@@ -74,7 +75,7 @@ const anew = Pipeline.start(
     version: 1,
     rewrite: (node: Node.Node) =>
       Node.$is('Path')(node)
-        ? Node.Path({ ...node })
+        ? describedPath({ ...node })
         : Node.$is('Rows')(node)
           ? Node.Rows({ ...node })
           : node,

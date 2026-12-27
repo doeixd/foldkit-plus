@@ -62,8 +62,7 @@ const namesFieldTwice = ([, first, ...fields]: ReadonlyArray<Node.Node>): boolea
     !Array.isArray(first.value)
   )
     return false
-  const names = first.value.map(field => (Array.isArray(field) ? field[0] : undefined))
-  return new Set(names).size !== names.length
+  return new Set(first.value).size !== first.value.length
 }
 
 const appendedKey = (
@@ -76,8 +75,7 @@ const appendedKey = (
     return insertField(first, key)
   }
   if (!Node.$is('Lit')(first) || !Array.isArray(first.value)) return undefined
-  const index = first.value.findIndex(field => Array.isArray(field) && field[0] === key)
-  return fields[index]
+  return fields[first.value.indexOf(key)]
 }
 
 const insertOf = (node: Node.If, readsTarget: (node: Node.Node) => boolean): Way => {

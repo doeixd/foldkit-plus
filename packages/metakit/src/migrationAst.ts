@@ -95,17 +95,22 @@ export const mergeSuppliedSchemas = (
   )
 }
 
-/** Each read of `rootName` in `node` read off `replacement`, which stands for it; one it cannot answer is handed to `refuse`, which names it. */
+/**
+ * Each read of `rootName` in `node` read off `replacement`, which stands for it, or is stored
+ * by the Schema `stored` before it is read; one it cannot answer is handed to `refuse`, which names it.
+ */
 export const substituteRoot = (
   node: Node.Node,
   rootName: string,
   replacement: Node.Node,
   refuse: (why: string) => never,
+  stored?: SchemaAST.AST,
 ): Node.Node =>
   replaceReads(node, path =>
     path.segments[0] === rootName
       ? Option.some({
           held: replacement,
+          ...(stored === undefined ? {} : { written: Option.some(stored) }),
           at: 1,
           computed: {
             refuse: why => refuse(`the read of "${Path.format(path.segments)}" ${why}`),

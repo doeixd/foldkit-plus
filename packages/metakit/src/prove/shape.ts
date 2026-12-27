@@ -117,7 +117,7 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
 /** A path that may read as null, and what a witness writes there: what a write of null stores (`mayHold`'s `absentWrite`). */
 interface Absence {
   readonly segments: ReadonlyArray<string>
-  readonly as: Exclude<MayHold['absentWrite'], 'refused'>
+  readonly as: Exclude<MayHold['absentWrite'], 'refused' | 'unsaid'>
   readonly always: boolean
 }
 
@@ -334,7 +334,9 @@ const readShape = (
   const flags = mayBeAbsent ? [...above, flag] : above
   // A field that may be absent holds some absence, so a null written there is never refused.
   if (mayBeAbsent && absentWrite !== 'refused') {
-    shape.absences.set(flag, { segments, as: absentWrite, always: present.length === 0 })
+    // A state may hold a none there though no write of null stores one.
+    const as = absentWrite === 'unsaid' ? 'none' : absentWrite
+    shape.absences.set(flag, { segments, as, always: present.length === 0 })
   }
   const inner = present.length === 1 ? present[0]! : current
   const info = (sort: Sort, more?: Partial<PathInfo>): void => {

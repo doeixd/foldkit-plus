@@ -5,7 +5,6 @@
  */
 import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
-import { readHeld } from '../nodeText.js'
 import { isList, listAt } from '../loweredTable.js'
 
 /**
@@ -40,9 +39,9 @@ const elementOf = (
 
 /**
  * `arr.at(list, index)`: the element at `index` of `list`, counted from 0,
- * read as a path reads one (an `Option` element is its value or null); null
+ * null where the element is null; null
  * where the list holds no element there (a negative index or one past the
- * end), where either operand is null, or where the element is null.
+ * end), and where either operand is null.
  */
 export const atOp: Node.Op<'arr.at'> & {
   readonly evaluateRows: (
@@ -53,9 +52,10 @@ export const atOp: Node.Op<'arr.at'> & {
   id: 'arr.at',
   returns: 'operand',
   nulls: 'strict',
+  givesNull: 'always',
   screens: screensNaN,
   refuses: (value, index) => (index === 1 ? badIndex('arr.at', value) : undefined),
-  evaluate: values => elementOf(values, row => readHeld(row)),
+  evaluate: values => elementOf(values, row => row ?? null),
   evaluateRows: elementOf,
   properties: {},
 })

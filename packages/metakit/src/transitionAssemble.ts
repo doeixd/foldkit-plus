@@ -29,7 +29,7 @@ import { variantOf } from './variantWrite.js'
 import { stepCheckOf, stepCopyOf } from './stepCheck.js'
 import { checkerOf, type WholeCheck } from './wholeCheck.js'
 import { unwalkable } from './wholeCheckWalkable.js'
-import { writePlanOf } from './writeHoldsOf.js'
+import { destinationPlanOf } from './writeHoldsOf.js'
 import { writtenStage } from './writtenStage.js'
 
 /**
@@ -130,7 +130,7 @@ export const liveParts = <State, Input, Supplied, InputServices>(
   const state = Option.map(stateSchema, schema => schema.ast)
   // Walk the root state Schema once to validate against raw ReadonlySet/HashSet even for 0-write transitions,
   // and reuse the compiled root plan for any whole-state write (`target.length === 0`).
-  const rootPlan = Option.flatMap(state, ast => writePlanOf(ast, []))
+  const rootPlan = Option.flatMap(state, ast => destinationPlanOf(ast, []))
   return {
     stateSchema,
     inputSchema,
@@ -160,7 +160,9 @@ export const liveParts = <State, Input, Supplied, InputServices>(
     },
     writes: writes.map(({ target, value }) => {
       const compiled =
-        target.length === 0 ? rootPlan : Option.flatMap(state, ast => writePlanOf(ast, target))
+        target.length === 0
+          ? rootPlan
+          : Option.flatMap(state, ast => destinationPlanOf(ast, target))
       return {
         _tag: 'WriteEquation' as const,
         target,

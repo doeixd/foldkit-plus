@@ -5,6 +5,18 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 })
 export default [
   change(
+    'an operator is given a set its list is made of',
+    'ops/partial.ts',
+    ': Option.filter(lookupHeld(partial, list, reads), isList)',
+    ': lookupHeld(partial, list, reads)',
+  ),
+  change(
+    'a fold is given a set its rows are made of',
+    'ops/partialRows.ts',
+    'isList(list) || isReading(list)',
+    '!Node.isRefusal(list)',
+  ),
+  change(
     'evaluation reads the whole list for an operator over positions',
     'ops/eval.ts',
     'const byRows = edit || readsRows(op, args) !== undefined',
@@ -19,20 +31,31 @@ export default [
   change(
     'the row given back is not converted',
     'ops/eval.ts',
-    'withRows(checked, enterRow(list.forms, reads))',
+    'withRows(checked, enterRow(list, reads, positionIn(checked)))',
     'withRows(checked, row => row ?? null)',
   ),
-  change(
-    'the row given back is not walked for an accessor',
-    'pathRead.ts',
-    'readSegments(row, [], reads, { positions: [], terminal: forms.terminal })',
-    'readSegments(row, [], undefined, { positions: [], terminal: forms.terminal })',
-  ),
+  {
+    // The walk that copies the row and the conversion after it each refuse one.
+    name: 'the row given back is not walked for an accessor',
+    edits: [
+      {
+        file: '../src/pathRead.ts',
+        find: 'readSegmentsRaw(row, [], reads, forms)',
+        replace: 'readSegmentsRaw(row, [], undefined, forms)',
+      },
+      {
+        file: '../src/logicalWalk.ts',
+        find: "      if (!hasOwn(descriptor, 'value')) return accessor(at)\n      const name",
+        replace: '      const name',
+      },
+    ],
+    tests: ['packages/metakit/test/list-by-rows.test.ts'],
+  },
   change(
     'a set is taken for a list before its members are converted',
     'pathRead.ts',
-    'return rows && isList(raw) ? raw : enterRead(raw, forms, reads)',
-    'return rows ? (raw instanceof Set ? [...raw] : raw) : enterRead(raw, forms, reads)',
+    'return Node.isRefusal(raw) || (rows && isList(raw)) ? raw : enterHeld(raw, path, reads)',
+    'return Node.isRefusal(raw)\n    ? raw\n    : rows\n      ? raw instanceof Set\n        ? [...raw]\n        : raw\n      : enterHeld(raw, path, reads)',
   ),
   change(
     'a compiled fold tells a set`s members apart before their text is formed',
@@ -49,8 +72,8 @@ export default [
   change(
     'the judge refuses for a row the operator does not read',
     'ops/judge.ts',
-    '(list !== undefined && refusedForRow(env, list, parts[0], walk)) ||',
-    '',
+    'list !== undefined && refusedForRow(env, list, parts[0], walk)',
+    'false',
   ),
   change(
     'specializing refuses for a row the operator does not read',
@@ -61,26 +84,23 @@ export default [
   change(
     'a partly known fold refuses for a row it does not read',
     'ops/partialRows.ts',
-    'const sourceValue = isRefusedForRow ? lookup(sourceNode) : found',
+    'const sourceValue = Option.orElse(stored, () => found)',
     'const sourceValue = found',
   ),
-  change(
-    'a partly known fold gives a row back unread',
-    'ops/partialRows.ts',
-    'if (isRefusedForRow && emitsRows) return kept()',
-    '',
-  ),
+  {
+    ...change(
+      'a partly known fold judges a row its list is refused for',
+      'ops/partialRows.ts',
+      'if (isRefusedForRow && emitsRows) return kept()',
+      '',
+    ),
+    tests: ['packages/metakit/test/refused-rows.test.ts'],
+  },
   change(
     'a slice reads the elements before it',
     'platform.ts',
     'filled(end - start, at => list[start + at]!)',
     'splicedOf(splicedOf(list, end, list.length - end), 0, start)',
-  ),
-  change(
-    'an element of a list that is no read keeps its Option',
-    'ops/arrAt.ts',
-    'elementOf(values, row => readHeld(row))',
-    'elementOf(values, row => row ?? null)',
   ),
   change(
     'a row a step appends is taken as already stored',

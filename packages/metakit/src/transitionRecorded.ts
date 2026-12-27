@@ -7,6 +7,7 @@
  * so the page that loads holds no Schema reader.
  */
 import { Option, Pipeable, Result, type Schema } from 'effect'
+import { isEffectAst } from './effectValue.js'
 import { isAuthentic, made, type Authentic } from './made.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
@@ -24,7 +25,6 @@ import type {
   TransitionEnv,
   TransitionPostEnv,
   TransitionWrite,
-  VariantWrite,
   WriteEquation,
   WrittenStage,
 } from './transitionShape.js'
@@ -104,17 +104,21 @@ export const frozenOption = <A>(option: Option.Option<A>): Option.Option<A> =>
 const nothing: Option.Option<never> = /*#__PURE__*/ Option.none()
 const frozenWhole = /*#__PURE__*/ marks() // state: data already frozen to its leaves, so a check many transitions share is walked once; dies with the object
 
-/** The parts of a hold plan that are no plain data of its own: a list's key, and the Schema a union's tests are of, which `schemaFreeze.ts` froze. */
-const LIVE: ReadonlySet<PropertyKey> = /*#__PURE__*/ new Set(['structuredRef', 'of'])
+/** The part of a hold plan that is no plain data of its own: a list's key. */
+const LIVE = 'structuredRef'
 
-/** `value`, plain data MetaKit made, frozen to its leaves, which are its functions and its `LIVE` parts. */
+/**
+ * `value`, plain data MetaKit made, frozen to its leaves: its functions, a list's key, and every
+ * Schema it names, wherever it does. `schemaFreeze.ts` froze those, and knows which of their parts
+ * are the program's.
+ */
 const frozenData = <A>(value: A): A => {
   // Effect's one `none` holds nothing to change, and is not ours to freeze.
   if (typeof value !== 'object' || value === null || Object.is(value, nothing)) return value
-  if (frozenWhole.has(value)) return value
+  if (isEffectAst(value) || frozenWhole.has(value)) return value
   frozenWhole.add(value)
   freeze(value)
-  for (const key of ownKeys(value)) if (!LIVE.has(key)) frozenData(descriptorOf(value, key)?.value)
+  for (const key of ownKeys(value)) if (key !== LIVE) frozenData(descriptorOf(value, key)?.value)
   return value
 }
 

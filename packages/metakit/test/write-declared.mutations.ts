@@ -7,9 +7,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: 'const build = () => valuePlanAt(current, ancestors, intersection ? shared : planAt, context)',
-        replace:
-          "const build = () => valuePlanAt(current, ancestors, intersection ? shared : planAt, 'held')",
+        find: ': valuePlanAt(current, ancestors, intersection ? shared : planAt, context)',
+        replace: ": valuePlanAt(current, ancestors, intersection ? shared : planAt, 'held')",
       },
     ],
     tests,
@@ -85,7 +84,7 @@ export default [
     edits: [
       {
         file: '../src/migrationMake.ts',
-        find: 'toHoldPlan: Option.map(writePlanOf(toRebuilt.ast, []),',
+        find: 'toHoldPlan: Option.map(writePlanOf(toAst, []),',
         replace: 'toHoldPlan: Option.map(Option.none<never>(),',
       },
     ],
@@ -96,30 +95,8 @@ export default [
     edits: [
       {
         file: '../src/compileMigration.ts',
-        find: 'const toPlanOpt = writePlanOf(toRebuilt.ast, [])',
+        find: 'const toPlanOpt = writePlanOf(toAst, [])',
         replace: 'const toPlanOpt = Option.none<{ readonly plan: never }>()',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "the checker reads a Rec.make field's hold against the held-form plan again",
-    edits: [
-      {
-        file: '../src/writeHoldsJoin.ts',
-        find: 'fieldPlanOf(targetAst, []),',
-        replace: 'compileHoldPlan(targetAst, []),',
-      },
-    ],
-    tests,
-  },
-  {
-    name: "Transition.replace attaches the held-form plan again, not the writer's",
-    edits: [
-      {
-        file: '../src/transitionReplace.ts',
-        find: "import { fieldPlanOf } from './writeHoldsOf.js'",
-        replace: "import { compileHoldPlan as fieldPlanOf } from './writeHoldsOf.js'",
       },
     ],
     tests,
@@ -128,7 +105,7 @@ export default [
     name: 'the printed plan is not closed',
     edits: [
       {
-        file: '../src/passes/held.ts',
+        file: '../src/passes/heldPrinted.ts',
         find: '...(closed ? { closed: true as const } : {}),',
         replace: '...{},',
       },
@@ -142,6 +119,17 @@ export default [
         file: '../src/loweredHold.ts',
         find: 'if (plan.closed === true) {',
         replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a recursive Schema is held one level deep',
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: 'onSome: plan => applyHoldPlan(value, plan, before, state, phase),',
+        replace: 'onSome: () => value,',
       },
     ],
     tests,

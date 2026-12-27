@@ -2,13 +2,13 @@
  * MetaKit — an `Env`-indexed calculus of inspectable expressions and
  * single-step transitions over Effect `Schema`.
  *
- * Built on a closed set of 51 primitive operators (`Node.CoreOpId`): `Bool`,
+ * Built on a closed set of 52 primitive operators (`Node.CoreOpId`): `Bool`,
  * `Eq`, `Opt`, `Ord`, `Num`, `Str` and `Arr`, with derived helpers (`min`,
  * `max`, `abs`, `clamp`, `between`, `implies`) that need no
  * tier implementation of their own, and one node kind, `Rows`, that asks a
  * question of each element of a list (`Arr.any`, `Arr.sum`, …).
  */
-export * as Node from './node.js'
+export * as Node from './nodeEntry.js'
 export * as Verdict from './verdict.js'
 export * as Path from './path.js'
 export type { EnvOf, Expr as Expression, PathAccessor, SchemaOf } from './path.js'

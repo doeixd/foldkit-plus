@@ -659,7 +659,7 @@ describe('M3 — mutant writeSafetyGoals uses prefix-substituted parent reachabi
     const shape = shapeOf([[['state'], ParentState]])
     const makeParent = Node.Call({
       op: makeOp,
-      args: [Node.Lit({ value: [['n', false, false]] }), Node.Lit({ value: 0 })],
+      args: [Node.Lit({ value: ['n'] }), Node.Lit({ value: 0 })],
     })
     const writes = [
       { target: ['p'], value: makeParent },

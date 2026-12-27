@@ -48,7 +48,7 @@ it.each([
   },
 )
 
-it('holds nested absence forms without dropping extra fields or changing the input', () => {
+it('holds nested absence forms, with an undeclared key only where no Schema reads it, and leaves the input', () => {
   const Row = Schema.Struct({
     n: Schema.Option(Schema.Int),
     vacant: Schema.UndefinedOr(Schema.Int),
@@ -70,15 +70,15 @@ it('holds nested absence forms without dropping extra fields or changing the inp
       Option.isNone(row.n) &&
       Object.hasOwn(row, 'vacant') &&
       row.vacant === undefined &&
-      !Object.hasOwn(row, 'absent') &&
-      Object.hasOwn(row, 'extra')
+      !Object.hasOwn(row, 'absent')
     )
   })
   const impls = Operation.implementations('inspect', Operation.implement(observe, received))
   for (const item of [Path.forSchema(schema).arg, Path.of<typeof schema.Type>().arg]) {
     expect(Expr.evalResult(observe(item), env, { foreign: impls })).toEqual(Result.succeed(true))
   }
-  expect(received).toHaveBeenCalledTimes(2)
+  const extras = received.mock.calls.map(([arg]) => Object.hasOwn(arg.rows[0]!, 'extra'))
+  expect(extras).toEqual([false, true])
   expect(env.arg.rows[0]).toStrictEqual({ n: Option.none(), vacant: undefined, extra: 'kept' })
 })
 
@@ -365,7 +365,7 @@ it('prepares reduction arguments, including the inverse used to remove a row', (
   const b = { n: Option.some(5) }
   const sum = Arr.reduce(Path.of<typeof Rows.Type>().items, add, item => item)
   expect(Expr.evalResult(sum, { items: [a, b] }, { foreign: impl })).toEqual(
-    Result.succeed({ n: Option.some(7) }),
+    Result.succeed({ n: 7 }),
   )
   const fold = Kept.reduce(Total, add, () => Path.of<typeof Total.Type>(), impl, {
     rewritePolicy: Expr.RewritePolicy.trusted,
@@ -374,9 +374,9 @@ it('prepares reduction arguments, including the inverse used to remove a row', (
     ['a', a],
     ['b', b],
   ])
-  expect(Kept.foldOutcome(initial)).toEqual(Kept.keptValue({ n: Option.some(7) }))
+  expect(Kept.foldOutcome(initial)).toEqual(Kept.keptValue({ n: 7 }))
   const after = Kept.stepFold(initial, [Kept.removedDelta('a', a)])
-  expect(Kept.foldOutcome(after)).toEqual(Kept.keptValue(b))
+  expect(Kept.foldOutcome(after)).toEqual(Kept.keptValue({ n: 5 }))
   expect(minus).toHaveBeenCalledWith({ n: Option.some(7) }, a)
 })
 

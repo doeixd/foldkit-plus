@@ -43,3 +43,7 @@ const flattened = (ast: SchemaAST.AST, seen: Passed | undefined): ReadonlyArray<
 
 export const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
   flattened(ast, undefined)
+
+/** Whether `ast` is of nothing alone: null, undefined or void, whose text says all of it. */
+export const holdsNothing = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) || SchemaAST.isVoid(ast)

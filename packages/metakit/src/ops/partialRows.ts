@@ -10,10 +10,12 @@ import type { CallFrame } from '../foreignFrame.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
-import { isTable } from '../loweredTable.js'
+import { isList, isTable } from '../loweredTable.js'
 import { readFoldResult } from '../pathRead.js'
-import { isRecord, partialListAt, pinnedAt, readable } from '../pathStore.js'
+import { isRecord, openedInTerm, partialListAt, pinnedAt } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
+import { isReading, type Reading } from '../placeReading.js'
+import { openedWhole } from '../termValue.js'
 import { readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
 import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
@@ -33,7 +35,7 @@ import { holdsRow, sourceWaits } from './waits.js'
 /** Whether `value` holds no plain object, `HeldList`, or `Set` (so it cannot carry an incomplete related row). */
 const isAtomic = (value: unknown): boolean => {
   if (value === null || typeof value !== 'object') return true
-  const unwrapped = readable(value)
+  const unwrapped = openedInTerm(value)
   if (!Object.is(unwrapped, value)) return isAtomic(unwrapped)
   if (Array.isArray(value)) {
     for (let index = 0; index < value.length; index++) {
@@ -43,6 +45,16 @@ const isAtomic = (value: unknown): boolean => {
   }
   return !isTable(value) && !(value instanceof Set) && !isPlainObject(value)
 }
+
+/** The rows a fold gives of the list `list` reads, or the one it gives, as a term holds them. */
+const partOf = (list: Reading, rows: Node.Rows, given: unknown): unknown =>
+  given === null || Node.isRefusal(given)
+    ? given
+    : openedWhole(
+        rows.fold.id === 'keep' || rows.fold.id === 'patch'
+          ? list.over(given as object)
+          : list.element(given),
+      )
 
 /**
  * An answer some held element's test gives that decides the fold whatever
@@ -83,7 +95,7 @@ export const partialRows = <T>(
   rows: Node.Rows,
   partialEnv: unknown,
   reader: Node.RowsReader<T>,
-  lookup: (path: Node.PathNode) => Option.Option<unknown>,
+  lookup: (source: Node.Node) => Option.Option<unknown>,
   foreign?: Authentic<Node.ForeignImplementations>,
   pinnable = false,
   frame?: CallFrame,
@@ -100,12 +112,16 @@ export const partialRows = <T>(
   const outer = withoutEach(partialEnv, rows.binder)
   const found = reader.known(source)
   // Evaluation refuses such a list only where the fold reads the row, so its rows are asked one by one.
-  const isRefusedForRow =
-    Node.RowsOver.$is('List')(rows.over) &&
-    Node.$is('Path')(sourceNode) &&
-    Option.exists(found, Node.isRefusal) &&
-    !Option.exists(lookup(sourceNode), Node.isRefusal)
-  const sourceValue = isRefusedForRow ? lookup(sourceNode) : found
+  // The rows of a list a place holds are read as they are stored, each by its Schema, once. A set is
+  // no list until its members are read.
+  const given =
+    Node.RowsOver.$is('List')(rows.over) && Option.isSome(found)
+      ? Option.filter(lookup(sourceNode), list => isList(list) || isReading(list))
+      : Option.none()
+  const passedOn = Option.filter(given, isReading)
+  const stored = Option.isSome(passedOn) ? passedOn.value.list() : given
+  const isRefusedForRow = Option.exists(found, Node.isRefusal) && Option.isSome(stored)
+  const sourceValue = Option.orElse(stored, () => found)
   // Decided by what the source is known to give, and kept over what of it still waits.
   const kept = (lowerBound?: number): T => {
     const waits = isRefusedForRow || sourceWaits(rows, reader.waits)
@@ -206,7 +222,12 @@ export const partialRows = <T>(
       if (isRefusedForRow && emitsRows) return kept()
       if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return kept()
       if (reader.waits && holdsRow(combined)) return kept()
-      return reader.value(readFoldResult(rows, combined))
+      if (Option.isSome(passedOn) && emitsRows)
+        return reader.value(partOf(passedOn.value, rows, combined))
+      // A list a term made, or a part of one, is a term's value already.
+      const isTerms =
+        Node.RowsOver.$is('List')(rows.over) && Option.isNone(stored) && Option.isSome(found)
+      return reader.value(isTerms ? combined : readFoldResult(rows, combined))
     }
   }
   if (rows.fold.id === 'count' || rows.fold.id === 'countDistinct') {

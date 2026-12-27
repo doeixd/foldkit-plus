@@ -4,7 +4,7 @@
  * transitions (`stepAlone`, `load`, `counterLoaded`) and `ops/rec` never pull
  * in `HoldPlan` compilation or reconstruction.
  */
-import { Option } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { wholeRows } from './loweredTable.js'
@@ -22,6 +22,7 @@ import {
 } from './platform.js'
 import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
 import { Absent } from './absent.js'
+import { givenTo } from './termValue.js'
 import type { Node } from './nodeTree.js'
 import type { HoldPlan } from './writeHolds.js'
 
@@ -38,6 +39,8 @@ export interface WriteHolds {
   /** Whether the plan's place, or one inside it, holds an absence a `null` could be stored as. */
   readonly choosesForm: boolean
   readonly hold: (value: unknown, before: Before, state?: unknown) => unknown
+  /** The Schema of the place, where the state's says one for every variant: by it a write knows a value that is read as the place reads. */
+  readonly place: Option.Option<SchemaAST.AST>
 }
 
 export { isPlainRecord }
@@ -81,11 +84,13 @@ export const beforeWrite = (
 
 /** Preserve the storage form known by the Schema, or by the previous value on a schema-less write; a null no key stands for leaves none. */
 export const holdWrite = (
-  value: unknown,
+  given: unknown,
   before: Before,
   state: unknown,
   plan: WriteHolds | undefined,
 ): unknown => {
+  const value = givenTo(given, plan === undefined ? Option.none() : plan.place, valueBefore(before))
+  if (isRefusal(value)) return value
   const kept =
     plan === undefined
       ? holdOuter(rebuildList(value, valueBefore(before)), before)

@@ -22,6 +22,7 @@ import {
 } from '../src/index.js'
 import { appendOp, moveOp } from '../src/ops/arrOps.js'
 import { wrap } from '../src/ops/core.js'
+import type { KeyedArray } from '../src/keyedArray.js'
 import * as Keyed from '../src/keyedList.js'
 import * as Machine from '../src/machine.js'
 
@@ -425,7 +426,7 @@ describe('H2: Machine.each eachPatchFold preserves Option-only hold plans', () =
     const Rows = Arr.keyed(Row, r => r.id)
     const rowsPath = Path.make<
       { readonly rows: typeof Rows.Type },
-      Keyed.KeyedArray<typeof Row.Type, 'id'>
+      KeyedArray<typeof Row.Type, 'id'>
     >(['rows'], Option.some(Rows.ast))
     const lifted = Machine.each(rowsPath, child)
     const row0: typeof Row.Type = { id: '1', sub: { x: 0 }, box: { opt: Option.none() }, opts: [] }
@@ -717,7 +718,7 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
           }) as never,
         }),
       }),
-    ).toThrow(/only that child's own transitions write/)
+    ).toThrow(/the literal it leaves out "child"/)
 
     // Entering A with start or entering C from B is accepted
     expect(() =>
@@ -870,7 +871,7 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
         },
         children: { C: Machine.lift(Path.from(BoxParent).box.child, counterMachine) },
       }),
-    ).toThrow(/only that child's own transitions write/)
+    ).toThrow(/the literal it leaves out "child"/)
 
     // Still accepts clearing nullable child and optionalKey child via ancestor Rec.make
     const OptParent = Schema.Struct({

@@ -1,10 +1,4 @@
-export {
-  isAlwaysInteger,
-  isFraction,
-  isIntegerLiteral,
-  isIntegerOperand,
-  isIntegerTerm,
-} from './ops/integerTerm.js'
+export { isAlwaysInteger, isFraction, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 export { isPortableValue, isSafeNumber } from './ops/admitted.js'
 export { cannotRefuse, isPortableRead, isSafeRead, kindOf } from './ops/kind.js'
 export { maxMagnitude as maxAbsOfAst } from './passes/shapeSchema.js'

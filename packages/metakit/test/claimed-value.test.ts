@@ -1,6 +1,6 @@
 /**
  * The value an operation claims (`identity`, `absorbing`) is one value to every reader: held as a
- * literal holds one, and given over no element as the result Schema holds it.
+ * literal holds one, and given over no element as a term reads any result of the operation.
  * `pnpm mutate packages/metakit/test/claimed-value.mutations.ts`
  */
 import { Option, Result, Schema } from 'effect'
@@ -34,6 +34,50 @@ const implementing = (op: ReturnType<typeof better>) =>
 
 const byNobody = Option.none<string>()
 const row: Best = { n: 3, by: Option.some('ada') }
+/** A record of `Best` as a term answers with it. */
+const answered = ({ n, by }: Best) => ({ n, by: Option.getOrNull(by) })
+
+it('is written whole as its argument declares it, a field left out as null', () => {
+  const Tally = Schema.Struct({ a: Schema.Int, c: Schema.optionalKey(Schema.Int) })
+  const op = Operation.define({
+    id: 'tally.more',
+    args: [Tally, Tally],
+    returns: Tally,
+    claims: {
+      commutative: true,
+      associative: true,
+      identity: { value: { a: 0 }, side: 'both' },
+      absorbing: { value: { a: 9 }, result: { a: 9 }, side: 'both' },
+    },
+  })
+  expect(Operation.validate(op)).toBe(op)
+  expect(op.descriptor.claims).toMatchObject({
+    identity: { value: { a: 0, c: null } },
+    absorbing: { value: { a: 9, c: null }, result: { a: 9, c: null } },
+  })
+  const foreign = Operation.implementations(
+    'tally',
+    Operation.implement(op, (a, b) => (a.a >= b.a ? a : b)),
+  )
+  const at = Path.forSchema(Schema.Struct({ rows: Schema.Array(Tally), one: Tally }))
+  const env = { rows: [], one: { a: 0 } }
+  const over = Arr.reduce(at.rows, op, each => each)
+  expect(Expr.evaluate(over, env, { foreign })).toEqual({ a: 0, c: null })
+  expect(Expr.evaluate(Eq.is(over, at.one), env, { foreign })).toBe(true)
+})
+
+it('that its argument does not admit is refused by name, as it was written', () => {
+  const Tally = Schema.Struct({ a: Schema.Int, c: Schema.optionalKey(Schema.Int) })
+  // cast: the types refuse the value too; a caller with none still meets the check.
+  const value = { c: 1 } as unknown as typeof Tally.Type
+  const op = Operation.define({
+    id: 'tally.wrong',
+    args: [Tally, Tally],
+    returns: Tally,
+    claims: { identity: { value, side: 'both' } },
+  })
+  expect(() => Operation.validate(op)).toThrow(/the identity of "tally.wrong" is \{"c":1\}/)
+})
 
 describe.each([
   ['a none', byNobody],
@@ -50,8 +94,8 @@ describe.each([
   it('is the answer over no row, and is left out of the answer over some', () => {
     const over = (rows: ReadonlyArray<Best>) =>
       Expr.evalResult(best, { rows, one: { n: 0, by } }, { foreign })
-    expect(over([])).toEqual(Result.succeed({ n: 0, by }))
-    expect(over([row])).toEqual(Result.succeed(row))
+    expect(over([])).toEqual(Result.succeed(answered({ n: 0, by })))
+    expect(over([row])).toEqual(Result.succeed(answered(row)))
   })
 
   it('reads and compares as the same value from the state does', () => {
@@ -71,11 +115,12 @@ describe.each([
 
   it('is what a kept fold of no row gives, and gives again when its last row leaves', () => {
     const fold = Kept.reduce(Best, op, each => each, foreign)
-    expect(Kept.foldOutcome(Kept.initFold(fold, []))).toEqual(Kept.keptValue({ n: 0, by }))
+    const none = Kept.keptValue(answered({ n: 0, by }))
+    expect(Kept.foldOutcome(Kept.initFold(fold, []))).toEqual(none)
     const one = Kept.initFold(fold, [['a', row]])
-    expect(Kept.foldOutcome(one)).toEqual(Kept.keptValue(row))
+    expect(Kept.foldOutcome(one)).toEqual(Kept.keptValue(answered(row)))
     const left = Kept.stepFold(one, [Kept.removedDelta('a', row)])
-    expect(Kept.foldOutcome(left)).toEqual(Kept.keptValue({ n: 0, by }))
+    expect(Kept.foldOutcome(left)).toEqual(none)
   })
 })
 

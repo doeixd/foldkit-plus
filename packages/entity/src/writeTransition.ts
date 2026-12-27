@@ -18,6 +18,7 @@
  */
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
 import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
 import * as Expr from '@doeixd/metakit/expr'
@@ -70,7 +71,7 @@ const NOW = 'now'
 const wrap = (node: Node.Node): Equation['value'] => Expr.fromNode(node)
 
 const read = (segments: ReadonlyArray<string>, schema: Schema.Top): Node.Node =>
-  Node.Path({ segments, ast: Option.some(Schema.toEncoded(schema).ast) })
+  describedPath({ segments, ast: Option.some(Schema.toEncoded(schema).ast) })
 
 /** A write `transitionOf` cannot translate, and why. */
 export class TransitionUnreadable extends Schema.TaggedError<TransitionUnreadable>()(
@@ -129,8 +130,8 @@ const underState = (write: AnyWrite, node: Node.Node): Node.Node => {
     Path: ({ segments, ast }) => {
       const [slice, key, ...rest] = segments
       const plain = key !== undefined && rest.length === 0 && !/^[@<#]/.test(key)
-      if (slice === 'row' && plain) return Node.Path({ segments: ['state', 'row', key], ast })
-      if (slice === 'input' && key !== undefined) return Node.Path({ segments, ast })
+      if (slice === 'row' && plain) return describedPath({ segments: ['state', 'row', key], ast })
+      if (slice === 'input' && key !== undefined) return describedPath({ segments, ast })
       return fail(
         write,
         `it reads ${segments.join('.')}, and a write reads its row and its input alone`,
@@ -179,7 +180,7 @@ const build = (write: AnyWrite): WriteTransition => {
   const inputOf = (key: string): Node.Node => read(['input', key], inputFields[key]!)
   const rowOf = (field: { readonly key: string; readonly schema: unknown }): Node.Node =>
     read(['state', 'row', field.key], field.schema as Schema.Top)
-  const present = Node.Path({
+  const present = describedPath({
     segments: ['state', 'present'],
     ast: Option.some(Schema.Boolean.ast),
   })

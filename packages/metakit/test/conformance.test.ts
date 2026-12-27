@@ -85,7 +85,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it('covers every primitive', () => {
     expect(reports.map(report => report.op)).toEqual(Object.keys(coreOps))
-    expect(reports).toHaveLength(51)
+    expect(reports).toHaveLength(52)
   })
 
   it.each(reports)(
@@ -320,6 +320,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'set.difference',
       'rec.make',
       'rec.get',
+      'value.as',
     ]
     expect(unread('postgres')).toEqual(unsupportedSql)
     expect(unread('sqlite')).toEqual(unsupportedSql)
@@ -344,6 +345,7 @@ describe('metakit/conformance: the SQL lowerings and the solver answer as evalua
       'arr.with',
       'rec.make',
       'rec.get',
+      'value.as',
     ])
   })
 })

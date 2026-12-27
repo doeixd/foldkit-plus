@@ -26,7 +26,12 @@ export default [
     'if (member.rest.length > 1)',
     'if (false)',
   ),
-  change('a record index overrides the path protocols', 'fixed && !place.explicit', 'false'),
+  change(
+    'a record index overrides the path protocols',
+    'fixed && !place.explicit',
+    'false',
+    '../src/pathReadOf.ts',
+  ),
   change(
     'ordinary string signatures are refused as checked keys',
     'if (unsaid !== undefined) {',

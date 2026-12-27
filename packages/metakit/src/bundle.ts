@@ -17,7 +17,6 @@ import {
   ArtifactDecodeError,
   ArtifactLimitError,
   CODEC_VERSION,
-  type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
 import { takeArtifact } from './artifactWire.js'

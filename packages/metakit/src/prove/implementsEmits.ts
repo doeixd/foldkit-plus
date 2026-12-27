@@ -7,7 +7,7 @@
  * `recordFits`, and replays every witness against `Transition.step` across all
  * emitted records.
  */
-import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import type { Slice } from '../abstract/check.js'
 import { isDistinctSetExpr, outside, type Write, heldRead } from '../abstract/readers.js'
@@ -76,8 +76,7 @@ const buildEmitRecordNode = (emitSpec: EmitSpec): Node.Node => {
     ['_tag', lit(emitSpec.tag)],
     ...emitSpec.fields,
   ]
-  const fieldSpecs = allEntries.map(([name]) => [name, false, false] as const)
-  return call(makeOp, lit(fieldSpecs), ...allEntries.map(([, node]) => node))
+  return call(makeOp, lit(allEntries.map(([name]) => name)), ...allEntries.map(([, node]) => node))
 }
 
 const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): ReadonlyArray<Node.Node> =>
@@ -257,7 +256,14 @@ export const verifyEmits = <State, Input, Supplied>(
         goal = lit(false)
       } else {
         try {
-          goal = recordFits(declaredSchema.ast, [], buildEmitRecordNode(emitSpec), shape)
+          goal = recordFits(
+            declaredSchema.ast,
+            [],
+            buildEmitRecordNode(emitSpec),
+            shape,
+            ['state'],
+            false,
+          )
         } catch (error) {
           if (!(error instanceof LowerUnsupportedError)) throw error
           const detail = explain(error)

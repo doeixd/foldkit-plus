@@ -14,10 +14,11 @@ import { type Authentic, isAuthentic, made } from './made.js'
 import * as Node from './node.js'
 import type { CommutativeMonoid } from './ops/arr.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { refuseCallsApart } from './ops/passedOn.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { KeptTypeId, keptRecord, type KeptVariance } from './keptVariance.js'
 import * as Path from './path.js'
-import type { PathAccessor } from './path.js'
+import type { PathAccessor, Read } from './path.js'
 import { freeze } from './platform.js'
 import { nodeOf } from './term.js'
 
@@ -53,16 +54,25 @@ export interface RowTerm<in Row, out Out> {
   readonly _phantom?: (row: Row) => Out
 }
 
+const rowTerm = <Row, Out>(input: Input, node: Node.Node): RowTerm<Row, Out> => {
+  refuseCallsApart(node)
+  return freeze({ input, node })
+}
+
 const termFromExpr = <Row, Out>(input: Input, expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> =>
-  freeze({ input, node: nodeOf(expr) })
+  rowTerm(input, nodeOf(expr))
 
 export const termFromBuilder = <S extends Schema.Top, Out>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
 ): RowTerm<S['Type'], Out> => {
   const input = Path.forSchema(rowSchema)
-  return freeze({ input, node: toNode(build(input)) })
+  return termOver(input, build(input))
 }
+
+/** The term of `built`, which a builder gave of the root `input`. */
+export const termOver = <Row, Out>(input: Input, built: ExprInput<Row, Out>): RowTerm<Row, Out> =>
+  rowTerm(input, toNode(built))
 
 const isIntegerAst = (ast: SchemaAST.AST): boolean => {
   if (SchemaAST.isNumber(ast)) return (ast.checks ?? []).some(isIntCheck)
@@ -323,10 +333,10 @@ export const reduce = <S extends Schema.Top, O extends CommutativeMonoid>(
   op: O,
   value: (
     $: PathAccessor<S['Type'], S['Type']>,
-  ) => ExprInput<S['Type'], Schema.Schema.Type<O['descriptor']['result']> | null>,
+  ) => ExprInput<S['Type'], Read<Schema.Schema.Type<O['descriptor']['result']>> | null>,
   implementations: Node.ForeignImplementations,
   options?: KeptReduceOptions<S['Type']>,
-): KeptReduceSpec<S['Type'], Schema.Schema.Type<O['descriptor']['result']>> => {
+): KeptReduceSpec<S['Type'], Read<Schema.Schema.Type<O['descriptor']['result']>>> => {
   const rewritePolicy = givenPolicy(options)
   const where = options?.where
   const { descriptor } = op

@@ -3,7 +3,10 @@
  * the judge would name reads the residual does not keep:
  *   `pnpm mutate packages/metakit/test/residual-waits.mutations.ts`
  */
-const tests = ['packages/metakit/test/residual-waits.test.ts']
+const tests = [
+  'packages/metakit/test/residual-waits.test.ts',
+  'packages/metakit/test/residual-row-reads.test.ts',
+]
 const mutation = (name: string, file: string, find: string, replace: string) => ({
   name,
   edits: [{ file: `../src/ops/${file}`, find, replace }],
@@ -32,8 +35,8 @@ export default [
   mutation(
     'a call bakes in the row it takes',
     'residualize.ts',
-    'const visited = args.map(arg => visit(arg, env, activeFacts, inBranch, ofArgs))',
-    'const visited = args.map(arg => visit(arg, env, activeFacts, inBranch))',
+    'ofArgs || asksHeld(op, index)',
+    'asksHeld(op, index)',
   ),
   mutation(
     'a call that gives a number keeps the rows it counts',
@@ -50,8 +53,8 @@ export default [
   mutation(
     'a case bakes in the row it gives',
     'residualize.ts',
-    'visit(arm, env, activeFacts, true, waits)] as const',
-    'visit(arm, env, activeFacts, true)] as const',
+    'keptRead(arm, visit(arm, env, activeFacts, true, waits))] as const',
+    'keptRead(arm, visit(arm, env, activeFacts, true))] as const',
   ),
   mutation(
     'a body bakes in the row it hands on',
@@ -68,8 +71,20 @@ export default [
   mutation(
     'a fold of what its rows give waits on nothing of them',
     'waits.ts',
-    ' || Node.rowsBody(rows).some(containsRelated)',
-    '',
+    'part => contains(part, asksStored(rows))',
+    '() => false',
+  ),
+  mutation(
+    'a row read as it is stored is read from what its Schema gave',
+    'waits.ts',
+    "return !(isConverted && forms.terminal === 'logical')",
+    'return false',
+  ),
+  mutation(
+    'every read of a row keeps its list',
+    'waits.ts',
+    'bound === undefined || Option.isSome(ast)',
+    'bound === undefined',
   ),
   mutation(
     'a list holds no row',

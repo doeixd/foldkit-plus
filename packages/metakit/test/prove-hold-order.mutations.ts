@@ -60,14 +60,4 @@ export default [
     edits: [{ file, find: 'if (isRecordWrite(element, []))', replace: 'if (false)' }],
     tests,
   },
-  {
-    name: 'trust every producer hold at a different destination',
-    edits: [{ file, find: 'if (holdCompatible(hold, receiver)) return []', replace: 'return []' }],
-    tests,
-  },
-  {
-    name: 'reject matching computed field holds as different',
-    edits: [{ file, find: 'if (holdCompatible(hold, receiver)) return []', replace: '' }],
-    tests,
-  },
 ]

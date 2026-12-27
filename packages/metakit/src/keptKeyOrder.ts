@@ -10,7 +10,7 @@ import type { CollectionOpTop } from './keptMake.js'
 import type { KeptSource } from './keptMakePipeline.js'
 import { compareCanonicalKey } from './keptMap.js'
 import type { StructuredKey } from './keySelection.js'
-import { keyedInfoOf } from './collectionOrigin.js'
+import { sourceKeys } from './keptSourceKeys.js'
 
 /** How a stage's keys are ordered: each key as the order reads it (once, when its row enters), and two such keys compared. */
 export interface KeyOrder {
@@ -50,7 +50,7 @@ const structuredKeyOrder = (structured: StructuredKey): KeyOrder => {
  * host hands them in.
  */
 export const sourceKeyOrder = (source: KeptSource): KeyOrder => {
-  const structured = keyedInfoOf(source.ast)?.structured
+  const structured = sourceKeys(source)
   return structured === undefined ? canonicalKeyOrder : structuredKeyOrder(structured)
 }
 

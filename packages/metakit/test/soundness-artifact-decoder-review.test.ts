@@ -14,12 +14,6 @@ import * as Keyed from '../src/keyedList.js'
 import * as Language from '../src/language.js'
 import * as Node from '../src/node.js'
 import * as Relation from '../src/relation.js'
-import {
-  collectKeyedConstructors,
-  hydrateHoldPlan,
-  type KeyedConstructor,
-} from '../src/writeHoldsCodec.js'
-import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const failOf = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
@@ -27,7 +21,7 @@ const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
 const safeIntProfile = Language.safeIntK3
 
 // ---------------------------------------------------------------------------
-// H1 + H2 + H3 + H4 + M5: Hold plans, recordFits, OptionBeside, Key.by, hydrateHoldPlan
+// H1 + H2 + H3 + H4 + M5: Hold plans, recordFits, OptionBeside, Key.by
 // ---------------------------------------------------------------------------
 describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
   const IntStruct = Schema.Struct({ x: Schema.Int })
@@ -63,8 +57,7 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
     const err = await failOf(Artifact.decodeForSchema(forged, { schema: Env, result: IntStruct }))
     expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
 
-    // Even when the receiver environment genuinely declares a struct with an Option hold,
-    // recordFits still rejects returning that hold against a non-Option IntStruct result.
+    // A record made for an Option field is answered with the plain value, which an Int field takes too.
     const OptXStruct = Schema.Struct({ x: Schema.Option(Schema.Int) })
     const EnvWithOpt = Schema.Struct({
       n: Schema.Int,
@@ -73,13 +66,17 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
     const receiverAuthorizedOpt = await run(
       Artifact.encodeExpr(Rec.make(OptXStruct, { x: Expr.lit(42) })),
     )
-    const errType = await failOf(
+    const asInt = await run(
       Artifact.decodeForSchema(receiverAuthorizedOpt, { schema: EnvWithOpt, result: IntStruct }),
+    )
+    expect(Expr.evaluate(asInt, { n: 0, optRec: { x: Option.none() } })).toEqual({ x: 42 })
+    const none = await run(Artifact.encodeExpr(Rec.make(OptXStruct, { x: null })))
+    const errType = await failOf(
+      Artifact.decodeForSchema(none, { schema: EnvWithOpt, result: IntStruct }),
     )
     expect(errType).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
-    // And when option flags match (both false) while holds disagree (Set vs plain Array),
-    // recordFits rejects the mismatched holdCompatibility with phase: 'type'.
+    // So is one made for a declared set: with the list it was given, which its elements must fit.
     const EnvWithSet = Schema.Struct({
       setRec: Schema.Struct({ xs: Sets.of(Schema.String) }),
     })
@@ -89,13 +86,20 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
         Rec.make(Schema.Struct({ xs: Sets.of(Schema.String) }), { xs: Expr.lit(['a']) }),
       ),
     )
-    const errHoldCompat = await failOf(
+    const asList = await run(
       Artifact.decodeForSchema(receiverAuthorizedSet, {
         schema: EnvWithSet,
         result: PlainArrStruct,
       }),
     )
-    expect(errHoldCompat).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    expect(Expr.evaluate(asList, { setRec: { xs: new Set<string>() } })).toEqual({ xs: ['a'] })
+    const errElement = await failOf(
+      Artifact.decodeForSchema(receiverAuthorizedSet, {
+        schema: EnvWithSet,
+        result: Schema.Struct({ xs: Schema.Array(Schema.Int) }),
+      }),
+    )
+    expect(errElement).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
   it('H1: refuses forged Absence(omit) without omitNull at root and in sub-expressions (no Absent symbol leak)', async () => {
@@ -186,25 +190,50 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
     expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
   })
 
-  it('H2: refuses rec.make with option: false on Schema.Option field', async () => {
-    const forged: Artifact.PortableArtifact = {
+  it('H2: takes null for a field that may hold nothing, and for no other', async () => {
+    const making: Artifact.PortableArtifact = {
       codecVersion: Artifact.CODEC_VERSION,
       nodes: [
-        { _tag: 'Lit', value: [['opt', false]] },
-        { _tag: 'Lit', value: 42 },
+        { _tag: 'Lit', value: ['x'] },
+        { _tag: 'Lit', value: null },
         { _tag: 'Call', op: { _tag: 'Core', id: 'rec.make' }, args: [0, 1] },
       ],
     }
-    const err = await failOf(Artifact.decodeForSchema(forged, { schema: Env, result: OptStruct }))
-    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    const decode = (x: Schema.Codec<unknown>) =>
+      run(
+        Effect.result(
+          Artifact.decodeForSchema(making, { schema: Env, result: Schema.Struct({ x }) }),
+        ),
+      )
+    const mayHoldNothing = [
+      Schema.optionalKey(Schema.Int),
+      Schema.Option(Schema.Int),
+      NullIntStruct.fields.x,
+    ]
+    for (const x of mayHoldNothing) expect(Result.isSuccess(await decode(x))).toBe(true)
+    expect(await decode(Schema.Int)).toMatchObject({ failure: { phase: 'type' } })
+  })
 
-    // Plain Option(Unknown) has isPlainOptionPlan === true (no FieldHoldMeta required),
-    // so only the option === targetAbsence.isOption check rejects option: false.
-    const PlainOptStruct = Schema.Struct({ opt: Schema.Option(Schema.Unknown) })
-    const errPlain = await failOf(
-      Artifact.decodeForSchema(forged, { schema: Env, result: PlainOptStruct }),
+  it('H2: takes the plain value a field declared an Option reads as, and none of another type', async () => {
+    const making = (value: Artifact.PortableLiteral): Artifact.PortableArtifact => ({
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: ['opt'] },
+        { _tag: 'Lit', value },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'rec.make' }, args: [0, 1] },
+      ],
+    })
+    const row = { n: 0, maybe: null }
+    for (const value of [42, null]) {
+      const decoded = await run(
+        Artifact.decodeForSchema(making(value), { schema: Env, result: OptStruct }),
+      )
+      expect(Expr.evaluate(decoded, row)).toEqual({ opt: value })
+    }
+    const err = await failOf(
+      Artifact.decodeForSchema(making('text'), { schema: Env, result: OptStruct }),
     )
-    expect(errPlain).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
   it('H2: refuses rec.make when result struct carries struct-level checks', async () => {
@@ -217,11 +246,11 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
     expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
-  it('H2: refuses rec.make without Absence(refused) hold for nullable non-Lit expressions on required field', async () => {
+  it('H2: refuses rec.make of a value that may be null on a required field', async () => {
     const forgedIf: Artifact.PortableArtifact = {
       codecVersion: Artifact.CODEC_VERSION,
       nodes: [
-        { _tag: 'Lit', value: [['x', false]] },
+        { _tag: 'Lit', value: ['x'] },
         { _tag: 'Lit', value: true },
         { _tag: 'Lit', value: null },
         { _tag: 'Lit', value: 1 },
@@ -243,15 +272,17 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
       }),
     )
     const wire = await run(Artifact.encodeExpr(honestPath))
-    const decoded = await run(Artifact.decodeExpr(wire, { env: { row: Env }, result: IntStruct }))
-    // Honest Rec.make carries Absence(refused), so null evaluates to a Refusal, never { x: null }.
-    expect(Result.isFailure(Expr.evalResult(decoded, { row: { n: 0, maybe: null } }))).toBe(true)
-    expect(Expr.evaluate(decoded, { row: { n: 5, maybe: null } })).toEqual({ x: 5 })
+    // A cast let a null in: the record is answered with it, so no receiver may be told of an Int there.
+    expect(Expr.evaluate(honestPath, { row: { n: 0, maybe: null } })).toEqual({ x: null })
+    const errCast = await failOf(
+      Artifact.decodeExpr(wire, { env: { row: Env }, result: IntStruct }),
+    )
+    expect(errCast).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 })
 
-describe('H3 + H4 + M5: OptionBeside, Key.by collision resistance, and hydrateHoldPlan hardening', () => {
-  it('H3: round-trips Rec.make over Union([Option(Int), String]) preserving OptionBeside', async () => {
+describe('H3 + H4: records over a union with an Option and over lists of structured keys', () => {
+  it('H3: round-trips Rec.make over Union([Option(Int), String]) with the plain value of either member', async () => {
     const Target = Schema.Struct({
       u: Schema.Union([Schema.Option(Schema.Int), Schema.String]),
     })
@@ -262,10 +293,7 @@ describe('H3 + H4 + M5: OptionBeside, Key.by collision resistance, and hydrateHo
     const origOut = Expr.evalResult(exprN, { row: { n: 1, s: 'hi' } })
     const decOut = Expr.evalResult(decN, { row: { n: 1, s: 'hi' } })
     expect(decOut).toEqual(origOut)
-    expect(
-      Result.isSuccess(decOut) && decOut.success !== null && Option.isOption(decOut.success.u),
-    ).toBe(true)
-    expect(Result.isSuccess(decOut) && Schema.is(Target)(decOut.success)).toBe(true)
+    expect(decOut).toEqual(Result.succeed({ u: 1 }))
 
     const exprS = Expr.in({ row: Row }, ({ row }) => Rec.make(Target, { u: row.s }))
     const wireS = await run(Artifact.encodeExpr(exprS))
@@ -306,76 +334,8 @@ describe('H3 + H4 + M5: OptionBeside, Key.by collision resistance, and hydrateHo
     const decRes = Expr.evalResult(decoded, sample)
     expect(Result.isSuccess(origRes)).toBe(true)
     expect(Result.isSuccess(decRes)).toBe(true)
-    if (Result.isSuccess(decRes) && decRes.success !== null) {
-      expect(Keyed.isKeyed(decRes.success.xs)).toBe(true)
-      expect(Keyed.isKeyed(decRes.success.ys)).toBe(true)
-      expect(Schema.is(Target)(decRes.success)).toBe(true)
-    }
-
-    // Fallback collectKeyedConstructors marks the collision ambiguous instead of silently overwriting.
-    const map = new Map<string, KeyedConstructor>()
-    const plan = writePlanOf(Target.ast, [])
-    expect(Option.isSome(plan)).toBe(true)
-    if (Option.isSome(plan)) {
-      collectKeyedConstructors(plan.value.plan, map)
-      expect([...map.values()].some(v => v.ambiguous === true)).toBe(true)
-    }
-  })
-
-  it('M5: hydrateHoldPlan rejects excess keys, non-boolean flags, and non-canonical/duplicate descriptors', () => {
-    const empty = new Map<string, KeyedConstructor>()
-    const invalidDescriptors: ReadonlyArray<unknown> = [
-      // excess key
-      { _tag: 'Set', element: null, extra: 1 },
-      // non-boolean / false optional flags
-      { _tag: 'Option', inner: null, onlyIfOption: 'not-a-bool' },
-      { _tag: 'Option', inner: null, onlyIfOption: false },
-      { _tag: 'Keyed', field: 'id', structured: false, row: null, fallbackOnIllTyped: 'yes' },
-      { _tag: 'Fields', fields: [], rest: null, known: ['a'], closed: 'yes' },
-      { _tag: 'Fields', fields: [], rest: null, known: ['a'], closed: false },
-      // inconsistent or duplicate Absence forms
-      { _tag: 'Absence', write: 'omit', forms: ['null'], inner: null },
-      { _tag: 'Absence', write: 'null', forms: ['null', 'null'], inner: null },
-      { _tag: 'Absence', write: 'null', forms: ['undefined', 'null'], inner: null },
-      { _tag: 'Absence', write: 'none', forms: [], inner: null },
-      // duplicate / undeclared / unsorted Fields
-      {
-        _tag: 'Fields',
-        fields: [
-          ['a', { _tag: 'Set', element: null }],
-          ['a', { _tag: 'Set', element: null }],
-        ],
-        rest: null,
-        known: ['a'],
-        closed: true,
-      },
-      {
-        _tag: 'Fields',
-        fields: [['b', { _tag: 'Set', element: null }]],
-        rest: null,
-        known: ['a'],
-        closed: true,
-      },
-      { _tag: 'Fields', fields: [], rest: null, known: ['b', 'a'], closed: true },
-      { _tag: 'Fields', fields: [], rest: null, known: ['a', 'a'], closed: true },
-      { _tag: 'Fields', fields: [], rest: null, known: ['a'] },
-      // duplicate or empty Variants / ByVariant / Union / Array
-      { _tag: 'Variants', tag: '_tag', members: [] },
-      {
-        _tag: 'Variants',
-        tag: '_tag',
-        members: [
-          ['A', { _tag: 'Set', element: null }],
-          ['A', { _tag: 'Set', element: null }],
-        ],
-      },
-      { _tag: 'ByVariant', at: ['x'], tag: '_tag', members: [] },
-      { _tag: 'Union', members: [{ _tag: 'Set', element: null }] },
-      { _tag: 'Array', elements: [null], rest: null },
-    ]
-    for (const desc of invalidDescriptors) {
-      expect(Option.isNone(hydrateHoldPlan(desc, empty))).toBe(true)
-    }
+    // A term answers a keyed list as the list of its rows.
+    expect(decRes).toEqual(Result.succeed({ xs: sample.row.rawA, ys: sample.row.rawB }))
   })
 })
 
@@ -1778,29 +1738,6 @@ describe('F5: receiver-authority hold hydration, fail-closed canonicalization, a
     expect(
       await failOf(Artifact.decodeExpr(forgedUnknownOpt, { env: Env, result: Schema.Unknown })),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
-  })
-
-  it('hydrateHoldPlan refuses when expected disagrees and fails closed on unhashable descriptors', () => {
-    const empty = new Map<string, KeyedConstructor>()
-    const expected = Option.getOrThrow(writePlanOf(Schema.Int.ast, [])).plan
-    // When expected is supplied and differs from raw, never fall back to hydrating raw!
-    expect(Option.isNone(hydrateHoldPlan({ _tag: 'Set', element: null }, empty, expected))).toBe(
-      true,
-    )
-
-    // Unhashable variant tag (-0 or NaN) must fail closed, never collide on ''!
-    const badNegZero = {
-      _tag: 'Variants',
-      tag: '_tag',
-      members: [[-0, { _tag: 'Set', element: null }]],
-    }
-    const badNaN = {
-      _tag: 'Variants',
-      tag: '_tag',
-      members: [[Number.NaN, { _tag: 'Set', element: null }]],
-    }
-    expect(Option.isNone(hydrateHoldPlan(badNegZero, empty))).toBe(true)
-    expect(Option.isNone(hydrateHoldPlan(badNaN, empty))).toBe(true)
   })
 
   it('PlainPortableRecord predicate rejects invalid nested values and cyclic plain objects directly', () => {

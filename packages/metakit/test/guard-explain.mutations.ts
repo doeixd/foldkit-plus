@@ -73,8 +73,8 @@ export default [
   ),
   edit(
     'a read gives no value',
-    'value: Option.flatMap(roots, schemas =>\n          scrubOption(settle(path, env), pathAst(path, schemas, place)),\n        ),',
-    'value: Option.none(),',
+    'shownAt(path, env, pathAst(path, schemas, place), settle)',
+    'Option.none()',
     readings,
   ),
 ]

@@ -1,11 +1,3 @@
-const omitRead = (name: string, file: string, raw: string) => ({
-  name,
-  edits: [
-    { file: '../src/ops/' + file, find: 'return readHeld(' + raw + ')', replace: 'return ' + raw },
-  ],
-  tests: ['packages/metakit/test/substitution.test.ts'],
-})
-
 export default [
   {
     name: 'compare whole records by reference alone',
@@ -18,14 +10,13 @@ export default [
     ],
     tests: ['packages/metakit/test/substitution.test.ts'],
   },
-  omitRead('pass a stored field through the projection', 'recGet.ts', 'raw'),
   {
-    name: 'pass a stored element through the projection',
+    name: 'pass a stored field through the projection',
     edits: [
       {
-        file: '../src/ops/eval.ts',
-        find: 'withRows(checked, enterRow(list.forms, reads))',
-        replace: 'withRows(checked, row => row)',
+        file: '../src/placeReading.ts',
+        find: 'enter(held.value, childOf(this.#guide, key, this.#length), this.#shape)',
+        replace: 'held.value',
       },
     ],
     tests: ['packages/metakit/test/substitution.test.ts'],

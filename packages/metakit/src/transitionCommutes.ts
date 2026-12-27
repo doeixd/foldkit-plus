@@ -35,7 +35,6 @@
  * both orders.
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { checkReaderOptions } from './optionReads.js'
 import type { ReaderOptions } from './expr.js'
