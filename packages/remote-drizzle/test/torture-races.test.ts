@@ -33,6 +33,7 @@ import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { walkUntil, type Least } from '../../metakit/test/support/walkUntil.js'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 import {
   Model,
@@ -117,12 +118,14 @@ const race = async (
     readonly layers: ReadonlyArray<Store['layer']>
     readonly order: ReadonlyArray<number>
   },
+  least: (counts: Readonly<Record<string, number>>) => Least,
 ) => {
   const draw = drawer(SEED)
   const counts: Record<string, number> = {}
   const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1)
   const found: Array<string> = []
-  for (let at = 0; at < domains; at++) {
+  const walk = walkUntil(domains, () => least(counts))
+  for (const at of walk) {
     const plan = drawPlan(draw)
     const step = Model(plan)
     let rows: Rows = { Aa: [], Bb: [], Cc: [], Dd: [] }
@@ -184,6 +187,7 @@ const race = async (
   expect(found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`).toBe(
     '',
   )
+  expect(walk.short()).toEqual([])
   return counts
 }
 
@@ -207,11 +211,16 @@ describe('D1, each round trip let through in a drawn order', () => {
     '%s: two writes at once end as one order of them does',
     async (name, domains, open) => {
       const db = await open()
-      const counts = await race(name, domains, overD1(db), next => {
-        const { through, both, order } = turnstile(next)
-        return { both, order, layers: [0, 1].map(lane => overD1(gated(db, through(lane))).layer) }
-      })
-      if (name !== 'D1') expect(counts['interleaved'] ?? 0).toBeGreaterThan(domains / 2)
+      await race(
+        name,
+        domains,
+        overD1(db),
+        next => {
+          const { through, both, order } = turnstile(next)
+          return { both, order, layers: [0, 1].map(lane => overD1(gated(db, through(lane))).layer) }
+        },
+        counts => (name === 'D1' ? {} : { interleaved: [counts['interleaved'] ?? 0, domains / 2] }),
+      )
     },
     600_000,
   )
@@ -235,6 +244,7 @@ const racePostgres = async (
   { layer, exec, all }: Postgres,
   holds: (typeof holding)[number][0],
   domains: number,
+  least: Parameters<typeof race>[4] = () => ({}),
 ) =>
   race(
     `Postgres, held by ${holds}`,
@@ -245,6 +255,7 @@ const racePostgres = async (
       layers: [layer, layer],
       order: [],
     }),
+    least,
   )
 
 describe('Postgres on one connection, where two writes meet only between their transactions', () => {
@@ -292,7 +303,7 @@ describe.skipIf(pg === undefined).each(holding)(
       // The writer is told what holds a link, and does not ask: told wrongly, it leaves orphans.
       expect(await all('SHOW transaction_isolation')).toEqual([{ transaction_isolation: level }])
       const begun = vi.spyOn(db, 'transaction')
-      const counts = await racePostgres(
+      await racePostgres(
         {
           layer: databaseLayer(db),
           exec: async statements => {
@@ -302,11 +313,16 @@ describe.skipIf(pg === undefined).each(holding)(
         },
         holds,
         DOMAINS,
+        // Some pairs met: one of the two gave way, and a serializable writer ran it again.
+        counts => ({
+          met: [
+            holds === 'serializable'
+              ? begun.mock.calls.length - (counts['sent'] ?? 0)
+              : (counts['one moved under the other, and wrote nothing'] ?? 0),
+            1,
+          ],
+        }),
       )
-      // Some pairs met: one of the two gave way, and a serializable writer ran it again.
-      const gaveWay = counts['one moved under the other, and wrote nothing'] ?? 0
-      const again = begun.mock.calls.length - counts['sent']!
-      expect(holds === 'serializable' ? again : gaveWay).toBeGreaterThan(0)
     }, 600_000)
   },
 )
@@ -377,7 +393,8 @@ describe('a rule judged in memory, on D1', () => {
     const d1 = liteD1(database)
     const found: Array<string> = []
     let refused = 0
-    for (let at = 0; at < DOMAINS * 3; at++) {
+    const walk = walkUntil(DOMAINS * 3, () => ({ refused: [refused, DOMAINS / 2] }))
+    for (const _ of walk) {
       const start = { level: draw.pick([5, 6, 7]), spare: draw.pick([0, 5]) }
       const sends = [0, 1].map(lane => ({
         requestId: `r${at}.${lane}`,
@@ -431,6 +448,6 @@ describe('a rule judged in memory, on D1', () => {
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`,
     ).toBe('')
-    expect(refused).toBeGreaterThan(DOMAINS / 2)
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })

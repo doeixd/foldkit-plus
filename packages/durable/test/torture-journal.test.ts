@@ -20,6 +20,7 @@ import * as D1Client from '@effect/sql-d1/D1Client'
 import { Effect, Exit, Layer, Result, Schema, Scope } from 'effect'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Journal } from '../src/core.js'
 import {
   actorId,
@@ -676,6 +677,7 @@ describe('a journal answers as its model does', () => {
       draw: Drawer,
       steps: ReadonlyArray<() => Promise<unknown>>,
     ) => Promise<ReadonlyArray<unknown>>,
+    least: Readonly<Record<string, number>> = {},
   ) => {
     const draw = drawer(SEED + 500)
     const found: Array<string> = []
@@ -686,7 +688,12 @@ describe('a journal answers as its model does', () => {
       'a batch refused': 0,
       'sent twice, and met': 0,
     }
-    for (let at = 0; at < times; at++) {
+    const walk = walkUntil(times, () =>
+      Object.fromEntries(
+        Object.entries(counted).map(([name, met]) => [name, [met, least[name] ?? 0]]),
+      ),
+    )
+    for (const at of walk) {
       const prefix = `r${at}/`
       const before: ReadonlyArray<Step> = Array.from({ length: draw.int(0, 5) }, (_, each) => ({
         _tag: 'append',
@@ -786,25 +793,31 @@ describe('a journal answers as its model does', () => {
       if (!twice && said.every(answer => typeof answer !== 'string')) counted['both landed']++
     }
     expect(found.length === 0 ? '' : `${found.length} faults\n${found[0]}`).toBe('')
-    return counted
+    expect(walk.short()).toEqual([])
   }
 
   it('node:sqlite as D1: two at once, of appends, resets and compactions, end as one order of them does', async () => {
-    const counted = await raced(asD1, 1_200 * TIMES, async (draw, steps) => {
-      const { through, both } = turnstile(draw.next)
-      gates[0] = through(0)
-      gates[1] = through(1)
-      try {
-        return await both(steps)
-      } finally {
-        gates.fill(open_)
-      }
-    })
-    expect(counted.met).toBeGreaterThan(200)
-    expect(counted['a batch refused']).toBeGreaterThan(100)
-    expect(counted['both landed']).toBeGreaterThan(30)
-    expect(counted['one replica, two actors']).toBeGreaterThan(60)
-    expect(counted['sent twice, and met']).toBeGreaterThan(40)
+    await raced(
+      asD1,
+      1_200 * TIMES,
+      async (draw, steps) => {
+        const { through, both } = turnstile(draw.next)
+        gates[0] = through(0)
+        gates[1] = through(1)
+        try {
+          return await both(steps)
+        } finally {
+          gates.fill(open_)
+        }
+      },
+      {
+        met: 201,
+        'a batch refused': 101,
+        'both landed': 31,
+        'one replica, two actors': 61,
+        'sent twice, and met': 41,
+      },
+    )
   }, 600_000)
 
   it('D1: two at once, of appends, resets and compactions, end as one order of them does', async () => {

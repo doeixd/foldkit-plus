@@ -45,6 +45,7 @@ import {
 } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { bind, databaseLayer, query, source, type DrizzleDatabase } from '../src/index.js'
 
 postgres()
@@ -282,7 +283,15 @@ describe.each(stores)('%s', (name, open) => {
     const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1)
     const found: Array<string> = []
     const store = open()
-    for (let walk = 0; walk < WALKS; walk++) {
+    const walks = walkUntil(WALKS, () =>
+      Object.fromEntries(
+        ['walk while rows moved', 'walk of still rows', 'page of 1 back', 'page of 5'].map(key => [
+          key,
+          [counts[key] ?? 0, WALKS / 12],
+        ]),
+      ),
+    )
+    for (const walk of walks) {
       const terms = Array.from({ length: pick([1, 1, 2, 3]) }, () => termOf(draw))
       const atMost = next() < 0.3
       const { listed, whole } = bodyOf(terms, atMost)
@@ -384,13 +393,7 @@ describe.each(stores)('%s', (name, open) => {
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`,
     ).toBe('')
-    for (const key of [
-      'walk while rows moved',
-      'walk of still rows',
-      'page of 1 back',
-      'page of 5',
-    ])
-      expect(counts[key] ?? 0, key).toBeGreaterThan(WALKS / 12)
+    expect(walks.short()).toEqual([])
   }, 600_000)
 
   it('a row whose id is the text of a cursor does not take that cursor over', async () => {
@@ -422,7 +425,8 @@ describe.each(stores)('%s', (name, open) => {
     const { parts, owners, held } = store.tables as typeof lite
     const found: Array<string> = []
     let pages = 0
-    for (let walk = 0; walk < WALKS; walk++) {
+    const walks = walkUntil(WALKS, () => ({ pages: [pages, WALKS * 2] }))
+    for (const walk of walks) {
       const columns = pick([
         [],
         [{ key: parts.n, direction: 'asc' }],
@@ -507,7 +511,7 @@ describe.each(stores)('%s', (name, open) => {
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`,
     ).toBe('')
-    expect(pages).toBeGreaterThan(WALKS * 2)
+    expect(walks.short()).toEqual([])
   }, 600_000)
 })
 
@@ -537,7 +541,8 @@ describe('Postgres', () => {
       const Db = bind({ Fine }, { Fine: { table: fine } })
       const found: Array<string> = []
       let close = 0
-      for (let walk = 0; walk < WALKS / 2; walk++) {
+      const walks = walkUntil(WALKS / 2, () => ({ 'rows apart by little': [close, WALKS / 6] }))
+      for (const walk of walks) {
         await pglite.exec('delete from fine')
         const count = pick([2, 5, 9])
         for (const id of ids.slice(0, count))
@@ -590,7 +595,7 @@ describe('Postgres', () => {
             `seed ${SEED} walk ${walk}: ${terms.map(each => `${each.column} ${each.direction}`).join()} ${back ? 'back' : 'on'}\n  want ${wanted.join(' ')}\n  got  ${got.join(' ')}\n  rows ${JSON.stringify(whole.rows)}`,
           )
       }
-      expect(close).toBeGreaterThan(WALKS / 6)
+      expect(walks.short()).toEqual([])
       expect(found.length === 0 ? '' : `${found.length} faults\n${found[0]}`).toBe('')
     },
     120_000,

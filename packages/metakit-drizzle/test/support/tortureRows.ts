@@ -1160,8 +1160,10 @@ export const binder = (given: Given) => {
   return { bind, given: (): Given => values }
 }
 
-/** Whether `spec` reads what is given beside the row. */
-export const readsGiven = (spec: Spec): boolean => partsOf(spec).some(({ k }) => k === 'given')
+const boundSlots = new Set<keyof Given>(Object.values(slots).flat())
+/** Whether `spec` reads a slot `binder` put a value in; a term's own reads of what is given are in others. */
+export const readsBound = (spec: Spec): boolean =>
+  partsOf(spec).some(part => part.k === 'given' && boundSlots.has(part.slot))
 
 /** The places and operations a term holds, to count what was drawn. */
 export const partsOf = (spec: Spec): ReadonlyArray<Spec> =>

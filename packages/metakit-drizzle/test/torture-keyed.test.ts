@@ -13,6 +13,7 @@
  */
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Arr, Expr, Num, Path, Transition } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
@@ -320,7 +321,20 @@ describe.each(dialects)('%s', dialect => {
     const counts = tally()
     const declined = tally()
     const found: Array<string> = []
-    for (let n = 0; n < TABLES; n++) {
+    const walk = walkUntil(TABLES, () =>
+      Object.fromEntries(
+        Object.entries({
+          'key tuple': 5,
+          'key struct': 5,
+          'key field': 3,
+          'second row of a key': 6,
+          'where, a row': 201,
+          'where, no row': 41,
+          'update that changes a row': 101,
+        }).map(([name, least]) => [name, [counts.of(name), least]]),
+      ),
+    )
+    for (const _ of walk) {
       const list = drawList(draw)
       const made = declare(list)
       const label = `seed ${SEED} ${dialect} { ${list.fields.map(([name, { kind }]) => `${JSON.stringify(name)}: ${kind}`).join(', ')} } by ${list.shape} ${JSON.stringify(list.key)}`
@@ -459,17 +473,7 @@ describe.each(dialects)('%s', dialect => {
         ? ''
         : `${found.length} faults\n${found.slice(0, 8).join('\n').slice(0, 9000)}`,
     ).toBe('')
-    for (const [name, least] of [
-      ['key tuple', 4],
-      ['key struct', 4],
-      ['key field', 2],
-      ['second row of a key', 5],
-      ['where, a row', 200],
-      ['where, no row', 40],
-      ['update that changes a row', 100],
-    ] as const) {
-      expect(counts.of(name), name).toBeGreaterThan(least)
-    }
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })
 

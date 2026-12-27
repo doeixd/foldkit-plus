@@ -16,6 +16,7 @@
  */
 import { Option, Result } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Sql from '@doeixd/metakit/sql'
 import { dialects, shown, shrink } from '../../metakit/test/support/sqlStress.js'
@@ -269,7 +270,12 @@ describe.each(dialects)('%s', dialect => {
     const rowsSeen = tally()
     let asks = 0
     let unbuilt = 0
-    for (let n = 0; n < TABLES; n++) {
+    const walk = walkUntil(TABLES, () => ({
+      ...Object.fromEntries(doors.map(door => [door, [lowered.of(door), TABLES * 3]])),
+      moved: [rowsSeen.of('moved'), 301],
+      kept: [rowsSeen.of('kept'), 301],
+    }))
+    for (const _ of walk) {
       const pair = drawPair(draw, dialect)
       if (clash(pair.both, dialect) !== 'none') continue
       const rows = Array.from({ length: ROWS }, () => drawRow(pair.from, draw))
@@ -340,7 +346,6 @@ describe.each(dialects)('%s', dialect => {
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 8).join('\n')}`,
     ).toBe('')
-    for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(TABLES * 3)
-    for (const each of ['moved', 'kept']) expect(rowsSeen.of(each), each).toBeGreaterThan(300)
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })

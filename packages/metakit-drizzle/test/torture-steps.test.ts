@@ -16,6 +16,7 @@
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Sql from '@doeixd/metakit/sql'
@@ -36,7 +37,7 @@ import {
   binder,
   formsOf,
   givenBefore,
-  readsGiven,
+  readsBound,
   reasonOf,
   reportCounts,
   tally,
@@ -196,7 +197,19 @@ describe.each(dialects)('%s', dialect => {
       let changed = 0
       let refused = 0
       let unbuilt = 0
-      for (let n = 0; n < TABLES; n++) {
+      const walk = walkUntil(TABLES, () => ({
+        changed: [changed, 101],
+        refused: [refused, 101],
+        ...Object.fromEntries(doors.map(door => [door, [lowered.of(door), 21]])),
+        // Counted as they ran: a statement refused by name holds no parameter to a database.
+        ...Object.fromEntries(
+          ['a guard of a parameter', 'a write of a parameter'].map(kind => [
+            kind,
+            [lowered.of(kind), BOUND[mix]],
+          ]),
+        ),
+      }))
+      for (const _ of walk) {
         const table =
           mix === 'any' ? drawTable(draw, dialect, true) : drawStatedTable(draw, dialect)
         if (clash(table, dialect) !== 'none') continue
@@ -243,8 +256,8 @@ describe.each(dialects)('%s', dialect => {
             ran++
             lowered.add(door)
             if (door === 'stored toUpdate') {
-              if (Option.exists(step.when, readsGiven)) lowered.add('a guard of a parameter')
-              if (step.writes.some(({ value }) => termsOf(value).some(readsGiven)))
+              if (Option.exists(step.when, readsBound)) lowered.add('a guard of a parameter')
+              if (step.writes.some(({ value }) => termsOf(value).some(readsBound)))
                 lowered.add('a write of a parameter')
             }
             let wrong = -1
@@ -329,14 +342,9 @@ describe.each(dialects)('%s', dialect => {
         declined: declined.all(),
       })
       expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
-      if (mix === 'stated') expect(compared / asks).toBeGreaterThan(0.8)
-      expect(changed).toBeGreaterThan(100)
-      expect(refused).toBeGreaterThan(100)
-      for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(20)
-      // Counted as they ran: a statement refused by name holds no parameter to a database.
-      for (const kind of ['a guard of a parameter', 'a write of a parameter']) {
-        expect(lowered.of(kind), kind).toBeGreaterThan(BOUND[mix])
-      }
+      // Six deviations under the mean of eight seeds at a quarter of the size: 0.846, and 0.019 each.
+      if (mix === 'stated') expect(compared / asks).toBeGreaterThan(0.73)
+      expect(walk.short()).toEqual([])
     },
     600_000,
   )

@@ -23,6 +23,7 @@
  */
 import { Cause, Effect, Exit, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Expr, Path } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
@@ -57,7 +58,7 @@ import {
   binder,
   formsOf,
   givenBefore,
-  readsGiven,
+  readsBound,
   reasonOf,
   reportCounts,
   tally,
@@ -298,7 +299,38 @@ describe.each(dialects)('%s', dialect => {
     let rowsRefused = 0
     let checks = 0
     let unbuilt = 0
-    for (let n = 0; n < TABLES; n++) {
+    const walk = walkUntil(TABLES, () => ({
+      clashes: [clashes, 1],
+      'a key named as a column': [drew.of('a key named as a column'), 1],
+      'rows refused': [rowsRefused, 1],
+      checks: [checks, 6],
+      ...Object.fromEntries(doors.map(door => [door, [lowered.of(door), 51]])),
+      // Counted as they ran: a statement refused by name holds no parameter to a database.
+      ...Object.fromEntries(
+        ['stored toWhere of a parameter', 'stored toValue of a parameter'].map(name => [
+          name,
+          [lowered.of(name), BOUND],
+        ]),
+      ),
+      ...Object.fromEntries(
+        [
+          'key left out',
+          'null',
+          'undefined',
+          'Option none',
+          'Option some',
+          'variant A',
+          'variant B',
+          'variant C',
+          'open record',
+          'list',
+          'set',
+          'bigint past 2^53',
+        ].map(form => [form, [forms.of(form), 1]]),
+      ),
+      ...Object.fromEntries(Object.keys(operations).map(each => [each, [drew.of(each), 1]])),
+    }))
+    for (const _ of walk) {
       const table = drawTable(draw, dialect)
       const rows = Array.from({ length: ROWS }, () => drawRow(table, draw))
       const terms = termsOver(table, draw, dialect, rows)
@@ -372,7 +404,7 @@ describe.each(dialects)('%s', dialect => {
             continue
           }
           lowered.add(door)
-          if (door.startsWith('stored') && readsGiven(spec)) lowered.add(`${door} of a parameter`)
+          if (door.startsWith('stored') && readsBound(spec)) lowered.add(`${door} of a parameter`)
           const got = await db.run(
             isWhere(door)
               ? `SELECT "${ROW}" FROM "t" WHERE ${answer.text}`
@@ -474,32 +506,7 @@ describe.each(dialects)('%s', dialect => {
       declined: declined.all(),
     })
     expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
-    expect(clashes).toBeGreaterThan(0)
-    expect(drew.of('a key named as a column')).toBeGreaterThan(0)
-    expect(rowsRefused).toBeGreaterThan(0)
-    expect(checks).toBeGreaterThan(5)
-    for (const door of doors) expect(lowered.of(door), door).toBeGreaterThan(50)
-    // Counted as they ran: a statement refused by name holds no parameter to a database.
-    for (const door of ['stored toWhere', 'stored toValue']) {
-      expect(lowered.of(`${door} of a parameter`), door).toBeGreaterThan(BOUND)
-    }
-    for (const form of [
-      'key left out',
-      'null',
-      'undefined',
-      'Option none',
-      'Option some',
-      'variant A',
-      'variant B',
-      'variant C',
-      'open record',
-      'list',
-      'set',
-      'bigint past 2^53',
-    ]) {
-      expect(forms.of(form), form).toBeGreaterThan(0)
-    }
-    expect(Object.keys(operations).filter(each => drew.of(each) === 0)).toEqual([])
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })
 

@@ -17,6 +17,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { Expr, Num, Path } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
@@ -147,7 +148,13 @@ describe.each(dialects)('%s', dialect => {
     const found: Array<string> = []
     const counts = tally()
     const declined = tally()
-    for (let n = 0; n < TABLES; n++) {
+    const walk = walkUntil(TABLES, () => ({
+      predicate: [counts.of('predicate'), TABLES * 5],
+      parted: [counts.of('parted'), TABLES],
+      ...Object.fromEntries(folds.map(fold => [fold, [counts.of(fold), TABLES]])),
+      'added up': [counts.of('added up'), TABLES / 4],
+    }))
+    for (const _ of walk) {
       const table = drawStatedTable(draw, dialect)
       if (clash(table, dialect) !== 'none') continue
       const rows = Array.from({ length: ROWS }, () => drawRow(table, draw))
@@ -275,10 +282,7 @@ describe.each(dialects)('%s', dialect => {
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 8).join('\n')}`,
     ).toBe('')
-    expect(counts.of('predicate')).toBeGreaterThan(TABLES * 5)
-    expect(counts.of('parted')).toBeGreaterThan(TABLES)
-    for (const fold of folds) expect(counts.of(fold), fold).toBeGreaterThan(TABLES)
-    expect(counts.of('added up')).toBeGreaterThan(TABLES / 4)
+    expect(walk.short()).toEqual([])
   }, 600_000)
 
   it('a fold over the rows of a row a link reaches answers as evaluation does, and null where it reaches none', async () => {
@@ -352,7 +356,8 @@ describe.each(dialects)('%s', dialect => {
             }
           : spec
     let bound = 0
-    for (let n = 0; n < TABLES; n++) {
+    const walk = walkUntil(TABLES, () => ({ bound: [bound, TABLES] }))
+    for (const _ of walk) {
       const table = drawStatedTable(draw, dialect)
       if (clash(table, dialect) !== 'none') continue
       const terms = termsOver(table, draw, dialect, [], declinedOperations)
@@ -382,7 +387,7 @@ describe.each(dialects)('%s', dialect => {
         }
       }
     }
-    expect(bound).toBeGreaterThan(TABLES)
+    expect(walk.short()).toEqual([])
   }, 600_000)
 
   // `max`, `min` and `abs` are left out: open fault ST-5, below.

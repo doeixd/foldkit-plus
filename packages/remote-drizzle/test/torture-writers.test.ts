@@ -37,6 +37,7 @@ import { Remote } from 'foldkit-remote'
 import { RemoteServer, type EntityWriter } from 'foldkit-remote-server'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 import {
   domainOf,
@@ -705,7 +706,19 @@ describe.each(databases)('%s', (dialect, open) => {
     // Each of D1's statements is a round trip.
     const programs = dialect === 'D1' ? Math.ceil(PROGRAMS / 15) : PROGRAMS
     counts.clear()
-    for (let n = 0; n < programs; n++) {
+    const walk = walkUntil(programs, () =>
+      Object.fromEntries(
+        [
+          'Insert Success',
+          'Insert Taken',
+          'Write Success',
+          'Write Conflict',
+          'Write Unmet',
+          'Write Invalid',
+        ].map(outcome => [outcome, [counts.get(outcome) ?? 0, dialect === 'D1' ? 1 : 6]]),
+      ),
+    )
+    for (const n of walk) {
       const draw = drawer(SEED + n * 7919)
       let program = drawProgram(draw, LENGTH)
       const mode = { moves: draw.next() < 0.5, ledger: draw.next() < 0.6 }
@@ -740,16 +753,7 @@ describe.each(databases)('%s', (dialect, open) => {
       )
     }
     expect(found.length === 0 ? '' : `${found.length} faults\n${found.join('\n')}`).toBe('')
-    for (const outcome of [
-      'Insert Success',
-      'Insert Taken',
-      'Write Success',
-      'Write Conflict',
-      'Write Unmet',
-      'Write Invalid',
-    ]) {
-      expect(counts.get(outcome) ?? 0, outcome).toBeGreaterThan(dialect === 'D1' ? 0 : 5)
-    }
+    expect(walk.short()).toEqual([])
   }, 600_000)
 
   it.each(repaired)('$id', async ({ program }) => {
@@ -777,7 +781,16 @@ it.each([
     const seen = new Map<string, number>()
     const see = (key: string) => seen.set(key, (seen.get(key) ?? 0) + 1)
     const found: Array<string> = []
-    for (let n = 0, tries = 0; n < races && tries < races * 40; tries++) {
+    const walk = walkUntil(races, () =>
+      Object.fromEntries(
+        (binding === 'D1' ? [] : ['twice', 'first', 'second']).map(kind => [
+          kind,
+          [seen.get(kind) ?? 0, races / 20],
+        ]),
+      ),
+    )
+    const rounds = walk[Symbol.iterator]()
+    for (let round = rounds.next(), tries = 0; !round.done && tries < races * 120; tries++) {
       const draw = drawer(SEED + tries * 104_729)
       const program = drawProgram(draw, 2)
       const twice = draw.next() < 0.3
@@ -815,7 +828,7 @@ it.each([
       }
       const orders = ends.map(end => JSON.stringify([end!.answers, end!.left]))
       if (!twice && orders[0] === orders[1] && draw.next() < 0.95) continue
-      n++
+      round = rounds.next()
       const { through, both, order } = turnstile(draw.next)
       // The first fills the store; the second is the same store by another connection.
       const store = await overD1(domainOf(program), program, mode, db)
@@ -868,9 +881,7 @@ it.each([
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 5).join('\n')}`,
     ).toBe('')
-    if (binding === 'D1') return
-    for (const kind of ['twice', 'first', 'second'])
-      expect(seen.get(kind) ?? 0, kind).toBeGreaterThan(races / 20)
+    expect(walk.short()).toEqual([])
   },
   600_000,
 )

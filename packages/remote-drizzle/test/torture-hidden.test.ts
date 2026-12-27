@@ -37,6 +37,7 @@ import { Derived, Entity, Expr, Order, Relation, Write } from 'foldkit-entity'
 import { Mutation, Query, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
 import {
   bind,
   databaseLayer,
@@ -604,7 +605,29 @@ describe.each(stores)('%s', (name, tables, open) => {
     const counts: Record<string, number> = {}
     const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1)
     const found: Array<string> = []
-    for (let round = 0; round < ROUNDS; round++) {
+    const walk = walkUntil(ROUNDS, () =>
+      Object.fromEntries(
+        (
+          [
+            ['read', 150],
+            ['page', 80],
+            ['page: Relation … cursor no longer resolves', 20],
+            ...Lists.filter(({ name }) => name !== TELLING).map(
+              list => [`query ${list.name}`, 5] as const,
+            ),
+            ...Lists.filter(({ name }) => name !== TELLING).map(
+              list =>
+                [`query ${list.name}: The query cursor no longer resolves to a row`, 1] as const,
+            ),
+            [`query ${TELLING}: Forbidden`, 5],
+            ['write number', 30],
+            ['write number where few: Unmet', 10],
+            ['write withheld', 10],
+          ] as const
+        ).map(([kind, least]) => [kind, [counts[kind] ?? 0, least]]),
+      ),
+    )
+    for (const round of walk) {
       const plan: Plan = {
         Aa: draw.pick(rules),
         Bb: draw.pick(rules),
@@ -647,23 +670,7 @@ describe.each(stores)('%s', (name, tables, open) => {
     const file = process.env['SQL_TORTURE_REPORT']
     if (file !== undefined)
       appendFileSync(file, `${JSON.stringify({ file: 'hidden', name, seed: SEED, counts })}\n`)
-    for (const [kind, least] of [
-      ['read', 150],
-      ['page', 80],
-      ['page: Relation … cursor no longer resolves', 20],
-      ...Lists.filter(({ name }) => name !== TELLING).map(
-        list => [`query ${list.name}`, 5] as const,
-      ),
-      ...Lists.filter(({ name }) => name !== TELLING).map(
-        list => [`query ${list.name}: The query cursor no longer resolves to a row`, 1] as const,
-      ),
-      [`query ${TELLING}: Forbidden`, 5],
-      ['write number', 30],
-      ['write number where few: Unmet', 10],
-      ['write withheld', 10],
-    ] as const) {
-      expect(counts[kind] ?? 0, kind).toBeGreaterThanOrEqual(least)
-    }
+    expect(walk.short()).toEqual([])
     expect(
       found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 6).join('\n')}`,
     ).toBe('')
@@ -698,7 +705,11 @@ describe('a live subscription', () => {
       let quietTicks = 0
       let sentTicks = 0
       const found: Array<string> = []
-      for (let round = 0; round < ROUNDS; round++) {
+      const walk = walkUntil(ROUNDS, () => ({
+        'quiet ticks': [quietTicks, ROUNDS],
+        'ticks that send': [sentTicks, ROUNDS / 2],
+      }))
+      for (const round of walk) {
         const plan: Plan = { Aa: pick(rules), Bb: pick(rules), withheld: pick(withholds) }
         // Each step changes what the reader sees, or nothing of it.
         const worlds = [drawWorld(draw, plan)]
@@ -819,8 +830,7 @@ describe('a live subscription', () => {
       expect(
         found.length === 0 ? '' : `${found.length} faults\n${found.slice(0, 5).join('\n')}`,
       ).toBe('')
-      expect(quietTicks).toBeGreaterThan(ROUNDS)
-      expect(sentTicks).toBeGreaterThan(ROUNDS / 2)
+      expect(walk.short()).toEqual([])
     },
     600_000,
   )
