@@ -113,7 +113,13 @@ describe('the rows an update locks for its rule', () => {
       'landed',
       ['nine', 'three'],
     ],
-    ['none, of a rule a new row can break', Expr.not(openHold), { id: 'three' }, 'landed', []],
+    [
+      'none, of a rule a new row can break',
+      Expr.and(Expr.eq(parentM, 3), Expr.not(openHold)),
+      { id: 'three' },
+      'landed',
+      [],
+    ],
     ['only itself, of a row it refuses', Expr.eq(parentM, 3), { id: 'top' }, 'Forbidden', ['top']],
   ])('%s', async (_, rule, asked, answer, locked) => {
     const [said, rows] = await locking(rule, asked)
