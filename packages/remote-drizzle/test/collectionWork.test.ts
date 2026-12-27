@@ -285,4 +285,12 @@ describe.each(backends)('a collection relation read on $name', backend => {
       expect(more).toBe(fewer)
     },
   )
+  // Of a few hundred, Postgres joined the first children to all of the parent's by reading them all.
+  it.each(['comments', 'tags'] as const)(
+    'visits few %s of a parent holding hundreds',
+    async field => {
+      const { visited } = await backend.read(field, { first: 2 }, 500)
+      expect(visited).toBeLessThan(100)
+    },
+  )
 })

@@ -7,12 +7,13 @@
 import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Option } from 'effect'
 import { Collation } from 'foldkit-entity'
+import { among } from './among.js'
 import { collatedColumn } from './cursor.js'
 import { isPostgresColumn } from './dialect.js'
 import { canonicalUuid } from './termRead.js'
 
-const byLetter = (column: AnyColumn): Option.Option<SQL> =>
-  Option.map(collatedColumn(column, Collation.binary), ({ key }) => key)
+const byLetter = (column: AnyColumn, read?: SQL): Option.Option<SQL> =>
+  Option.map(collatedColumn(column, Collation.binary, read), ({ key }) => key)
 
 /** What `column` holds, compared and grouped by code point: itself where it has no collation. */
 export const letters = (column: AnyColumn): SQL =>
@@ -26,6 +27,9 @@ export const letters = (column: AnyColumn): SQL =>
 const same = (link: AnyColumn, held: SQL): SQL =>
   isPostgresColumn(link) ? sql`(case when ${held} then 1 end) is not null` : held
 
+/** The `id` of a select of ids for `link`, by letter. */
+const letterOf = (link: AnyColumn): SQL => Option.getOrElse(byLetter(link, sql`id`), () => sql`id`)
+
 /** Whether `link` holds `id`: a value, or an id column of another table. */
 export const pointsAt = (link: AnyColumn, id: AnyColumn | SQL | string | null): SQL =>
   Option.match(byLetter(link), {
@@ -37,11 +41,22 @@ export const pointsAt = (link: AnyColumn, id: AnyColumn | SQL | string | null): 
 export const pointsAny = (link: AnyColumn, ids: ReadonlyArray<unknown>): SQL =>
   sql`(${sql.join([sql`1 = 0`, ...ids.map(id => pointsAt(link, String(id)))], sql` or `)})`
 
-/** Whether `link` holds one of `ids`, a select of one column named `id`. */
+/**
+ * Whether `link` holds one of `ids`, a select of one column named `id`. The ids are said by letter
+ * too: Postgres may first drop those it finds equal, and "A" would go for "a".
+ */
 export const pointsAmong = (link: AnyColumn, ids: SQL): SQL =>
   Option.match(byLetter(link), {
     onNone: () => sql`${link} in (${ids})`,
-    onSome: exact => sql`(${link}, ${exact}) in (select id, id from (${ids}) as pointed)`,
+    onSome: exact =>
+      sql`(${link}, ${exact}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`,
+  })
+
+/** Whether `column` holds one of `ids` letter for letter, however many they are. */
+export const amongRows = (column: AnyColumn, ids: ReadonlyArray<unknown>): SQL =>
+  Option.match(byLetter(column), {
+    onNone: () => among(column, ids),
+    onSome: exact => sql`(${among(column, ids)} and ${among(column, ids, exact)})`,
   })
 
 /**
@@ -57,9 +72,10 @@ export const exactId = (column: AnyColumn, id: string): boolean => {
 }
 
 /**
- * The row of a table whose id is sent as `id`. A column may find it by another spelling (a case
- * folded, a uuid in capitals, "05" for 5), and a write would then answer for a row under an id the
- * client holds no such row by.
+ * Whether a row is the one whose id is sent as `id`, `column` being its table's id. A column may find
+ * it by another spelling (a case folded, a uuid in capitals, "05" for 5), and a write would then
+ * answer for a row under an id the client holds no such row by. A table may also hold two ids its column finds equal, where another
+ * index than the column's keeps them apart (`primary key (id collate binary)`): one is not the other.
  */
 export const isRow = (column: AnyColumn, id: string): SQL =>
   exactId(column, id) ? pointsAt(column, id) : sql`1 = 0`

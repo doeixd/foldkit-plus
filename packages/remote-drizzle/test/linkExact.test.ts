@@ -41,6 +41,7 @@ import {
   bind,
   databaseLayer,
   query,
+  returning,
   source,
   writer,
   type AnyEntityBinding,
@@ -64,6 +65,7 @@ const only = Schema.Struct({ id: Schema.String })
 const OrgFields = Entity.define('Org', only)
 const TakenFields = Entity.define('Taken', only)
 const TwigFields = Entity.define('Twig', only)
+const ChainFields = Entity.define('Chain', only)
 const TagFields = Entity.define('Tag', only)
 const UserFields = Entity.define('User', only)
 const Linked = Entity.relate(
@@ -77,6 +79,8 @@ const Linked = Entity.relate(
     Leaf: Entity.define('Leaf', only),
     Twain: Entity.define('Twain', only),
     Twig: TwigFields,
+    Chain: ChainFields,
+    Pair: Entity.define('Pair', only),
   },
   {
     Org: { list: Relation.many(TakenFields), tags: Relation.many(TagFields) },
@@ -96,6 +100,11 @@ const Linked = Entity.relate(
       user: Relation.one(UserFields),
     },
     Twig: { on: Relation.one(TwigFields, { optional: true, onDelete: 'cascade' }) },
+    Chain: { next: Relation.one(ChainFields, { optional: true, onDelete: 'setNull' }) },
+    Pair: {
+      of: Relation.one(OrgFields, { onDelete: 'cascade' }),
+      near: Relation.one(OrgFields, { optional: true, onDelete: 'setNull' }),
+    },
   },
 )
 const { Held, Taken } = Linked
@@ -129,6 +138,12 @@ const lite = {
     user: text('user').notNull(),
   }),
   twigs: sqliteTable('twigs', { id: text('id').primaryKey(), on: text('on_twig') }),
+  chains: sqliteTable('chains', { id: text('id').primaryKey(), next: text('next') }),
+  pairs: sqliteTable('pairs', {
+    id: text('id').primaryKey(),
+    of: text('of_org').notNull(),
+    near: text('near'),
+  }),
 }
 const pg = {
   orgs: pgTable('orgs', { id: pgText('id').primaryKey() }),
@@ -153,6 +168,12 @@ const pg = {
     user: pgText('user').notNull(),
   }),
   twigs: pgTable('twigs', { id: pgText('id').primaryKey(), on: pgText('on_twig') }),
+  chains: pgTable('chains', { id: pgText('id').primaryKey(), next: pgText('next') }),
+  pairs: pgTable('pairs', {
+    id: pgText('id').primaryKey(),
+    of: pgText('of_org').notNull(),
+    near: pgText('near'),
+  }),
 }
 const bound = (tables: typeof lite | typeof pg) =>
   bind({ ...Linked, Org }, {
@@ -181,31 +202,63 @@ const bound = (tables: typeof lite | typeof pg) =>
       relations: { org: { field: tables.held.org }, user: { field: tables.held.user } },
     },
     Twig: { table: tables.twigs, relations: { on: { field: tables.twigs.on } } },
+    Chain: { table: tables.chains, relations: { next: { field: tables.chains.next } } },
+    Pair: {
+      table: tables.pairs,
+      relations: { of: { field: tables.pairs.of }, near: { field: tables.pairs.near } },
+    },
   } as const)
 
-/** Each link in a column of `collated`: org "a" has t3 and l1, org "A" has the rest. */
-const statements = (collated: string) => `
-  create table orgs (id text primary key);
-  create table users (id text primary key);
-  create table tags (id text primary key);
+/**
+ * Each link in a column of `collated`: org "a" has t3 and l1, org "A" has the rest. Where
+ * `apart` names a collation the ids fold too, and an index by it keeps "a" and "A" two rows.
+ */
+const statements = (collated: string, apart?: string) => {
+  const id = apart === undefined ? 'id text primary key' : `id text ${collated} not null`
+  const kept = [
+    'orgs',
+    'users',
+    'tags',
+    'taken',
+    'leaves',
+    'twains',
+    'loose',
+    'held',
+    'twigs',
+    'chains',
+    'pairs',
+  ].map(table =>
+    apart === undefined ? '' : `create unique index ${table}_id on ${table} (id collate ${apart});`,
+  )
+  return `
+  create table orgs (${id});
+  create table users (${id});
+  create table tags (${id});
   create table tagged (org text ${collated} not null, tag text ${collated} not null);
-  create table taken (id text primary key, org text ${collated} not null);
-  create table leaves (id text primary key, of_taken text ${collated} not null);
-  create table twains (id text primary key, one text ${collated}, other text ${collated});
-  create table loose (id text primary key, org text ${collated});
-  create table held (id text primary key, org text ${collated} not null, "user" text ${collated} not null);
-  create table twigs (id text primary key, on_twig text ${collated});
+  create table taken (${id}, org text ${collated} not null);
+  create table leaves (${id}, of_taken text ${collated} not null);
+  create table twains (${id}, one text ${collated}, other text ${collated});
+  create table loose (${id}, org text ${collated});
+  create table held (${id}, org text ${collated} not null, "user" text ${collated} not null);
+  create table twigs (${id}, on_twig text ${collated});
+  create table chains (${id}, next text ${collated});
+  create table pairs (${id}, of_org text ${collated} not null, near text ${collated});
+  ${kept.join('\n')}
   insert into orgs values ('a'), ('A');
   insert into users values ('u'), ('U');
   insert into tags values ('x'), ('X');
   insert into tagged values ('A', 'X'), ('a', 'x');
   insert into taken values ('t1', 'A'), ('t2', 'A'), ('t3', 'a');
-  insert into leaves values ('f1', 't3'), ('f2', 'T3');
+  insert into leaves values ('f1', 't3'), ('F1', 'T3'), ('f2', 'T3');
   insert into twains values ('w1', 'a', 'A');
-  insert into loose values ('l1', 'a'), ('l2', 'A');
+  insert into loose values ('l1', 'a'), ('L1', 'A'), ('l2', 'A');
   insert into held values ('h2', 'A', 'U');
-  insert into twigs values ('b', null), ('B', null), ('b1', 'b'), ('B1', 'B'), ('c1', 'b1'), ('c2', 'B1');
+  insert into twigs values ('b', null), ('B', null), ('b1', 'b'), ('B1', 'B'), ('c1', 'b1'), ('c2', 'B1'),
+    ('d', 'b'), ('D', 'b'), ('e', 'D'), ('z', null), ('Z', 'z');
+  insert into chains values ('k', null), ('K', 'k');
+  insert into pairs values ('p', 'a', null), ('P', 'A', 'a');
 `
+}
 
 interface Opened {
   readonly layer: Layer.Layer<DrizzleDatabase>
@@ -237,17 +290,20 @@ const deletes = (open: () => Promise<Opened>) => {
         cascaded: [
           { entity: 'Leaf', id: 'f1' },
           { entity: 'Taken', id: 't3' },
+          { entity: 'Pair', id: 'p' },
         ],
         cleared: [
           { entity: 'Loose', id: 'l1' },
           { entity: 'Twain', id: 'w1' },
+          { entity: 'Pair', id: 'P' },
         ],
       },
     })
     expect(await at.rows('orgs')).toEqual(['A'])
+    expect(await at.rows('pairs')).toEqual(['P:A:null'])
     expect(await at.rows('taken')).toEqual(['t1:A', 't2:A'])
-    expect(await at.rows('leaves')).toEqual(['f2:T3'])
-    expect(await at.rows('loose')).toEqual(['l1:null', 'l2:A'])
+    expect(await at.rows('leaves')).toEqual(['F1:T3', 'f2:T3'])
+    expect(await at.rows('loose')).toEqual(['L1:A', 'l1:null', 'l2:A'])
     expect(await at.rows('twains')).toEqual(['w1:null:A'])
     expect(await remove(at.Db.Org, at, 'A')).toMatchObject({
       _tag: 'Success',
@@ -281,7 +337,28 @@ const everything = (open: () => Promise<Opened>) => {
   it('takes the rows below it in its own table, and none below another', async () => {
     const at = await open()
     expect(await remove(at.Db.Twig, at, 'b')).toMatchObject({ success: { _tag: 'Deleted' } })
+    expect(await at.rows('twigs')).toEqual(['B1:B', 'B:null', 'Z:z', 'c2:B1', 'z:null'])
+    expect(await remove(at.Db.Twig, at, 'z')).toMatchObject({
+      success: { cascaded: [{ entity: 'Twig', id: 'Z' }] },
+    })
     expect(await at.rows('twigs')).toEqual(['B1:B', 'B:null', 'c2:B1'])
+  })
+  it('clears the link of a row whose id differs from the deleted one’s by its letters', async () => {
+    const at = await open()
+    expect(await remove(at.Db.Chain, at, 'k')).toMatchObject({
+      success: { cleared: [{ entity: 'Chain', id: 'K' }] },
+    })
+    expect(await at.rows('chains')).toEqual(['K:null'])
+  })
+  it('reads back the one row a mutation names', async () => {
+    const at = await open()
+    const patches = await Effect.runPromise(
+      returning.row(at.Db.Taken, 't3').pipe(Effect.provide(at.layer)),
+    )
+    expect(patches.map(({ id }) => id)).toEqual(['t3'])
+    expect(
+      await Effect.runPromise(returning.row(at.Db.Chain, 'k').pipe(Effect.provide(at.layer))),
+    ).toMatchObject([{ id: 'k' }])
   })
 
   const read = (at: Opened, ids: ReadonlyArray<string>, field: string, windowed: boolean) =>
@@ -481,13 +558,13 @@ describe('the index of a link', () => {
 })
 
 /**
- * Every `=` this package writes by hand, but in `pointsAt.ts`: none is of a link or an id. One not
- * listed fails here: ask `pointsAt` or `isRow` if it finds a row by what a link or an id holds.
+ * Every `=` and `in` this package writes by hand, but in `pointsAt.ts`. None decides by a link or an
+ * id: those that compare one (`whereIds`, `among`, `kept`) read rows then sorted by letter, or lock them.
+ * One not listed fails here: ask `pointsAt`, `pointsAmong` or `isRow`.
  */
 it('no other module compares a link with an id', () => {
   const src = new URL('../src/', import.meta.url)
-  const compared =
-    /\} (?:=|<>|!=) \$\{|\b(?:eq|ne|inArray)\(|\b(?:edge|side|relation|viewing|step)\.\w+\} in /
+  const compared = /\} (?:=|<>|!=|(?:not )?in) [($]|\b(?:eq|ne|inArray|notInArray|among)\(/
   const found = readdirSync(src).flatMap(file =>
     file === 'pointsAt.ts'
       ? []
@@ -498,19 +575,25 @@ it('no other module compares a link with an id', () => {
           .map(line => `${file}: ${line}`),
   )
   expect(found.sort()).toEqual([
-    'among.ts: if (!bound.every(carried)) return inArray(column, given)',
-    'cascade.ts: ? sql`select ${own} as id from ${table} where ${own} in (${reached}) and ${ne(own, id)}`',
-    'cascade.ts: const named = step.binding === root ? sql` and ${ne(own, id)}` : sql``',
+    'among.ts: return inArray(',
+    'among.ts: return sql`${read} in (select value from json_each(${json}))`',
+    'checks.ts: : parts.push(sql`${of} in (${list})`),',
     "checks.ts: dialect === 'postgres' ? sql`(${condition} and ${column} <> ${NAN})` : condition",
     "checks.ts: dialect === 'postgres' ? sql`(${condition} or ${column} = ${NAN})` : condition",
     'compile.ts: onNone: () => (sent === column ? eq(column, taken(column, value)) : sql`${sent} = ${value}`),',
     'compile.ts: onSome: ({ key: held }) => sql`${held} = ${value}`,',
     'cursor.ts: onSome: ({ key, value: folded }) => eq(key, folded(held)),',
-    'index.ts: ...(owner === binding ? [ne(own, id)] : []),',
+    'index.ts: among(idColumn(binding), ids)',
+    'index.ts: among(side.parent, parentKeys),',
+    'index.ts: const each = sql`(select ${once}${side.parentKey} as p from ${binding.table} where ${among(side.parentKey, [...parents])}) as foldkit_parents`',
+    'index.ts: const kept = sql`(select foldkit_parents.p, foldkit_parents.p, ${targetId} from ${each}, ${joined} where ${pointsAt(side.parent, sql`foldkit_parents.p`)} and ${targetId} in (${first(sql`${targetId}`)}))`',
     'index.ts: eq(book.table.operation, operation),',
     'index.ts: eq(book.table.scope, scope),',
     'index.ts: eq(book.table.target, Entity.refKey({ entity: binding.name, id })),',
+    'index.ts: where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),',
+    'index.ts: { where: and(among(idColumn(relation.entity), held), targetVisible) },',
     'keyForm.ts: was === null ? sql`${storedText(column)} is null` : sql`${storedText(column)} = ${was}`',
+    'parentLock.ts: .where(among(idColumn, sorted))',
     'termRead.ts: onNone: () => sql`${column} = ${from}`,',
   ])
 })
@@ -548,10 +631,14 @@ describe('a row asked for by another spelling of its id is not there', () => {
   })
 })
 
-describe('SQLite under NOCASE', () => {
+const kinds = [
+  ['links', undefined],
+  ['links and ids', 'binary'],
+] as const
+describe.each(kinds)('SQLite, %s under NOCASE', (_, apart) => {
   everything(async () => {
     const client = new DatabaseSync(':memory:')
-    client.exec(statements('collate nocase'))
+    client.exec(statements('collate nocase', apart))
     return {
       layer: databaseLayer(drizzle({ client })),
       Db: bound(lite),
@@ -559,10 +646,10 @@ describe('SQLite under NOCASE', () => {
     }
   })
 })
-describe('D1 under NOCASE', () => {
+describe.each(kinds)('D1, %s under NOCASE', (_, apart) => {
   everything(async () => {
     const client = new DatabaseSync(':memory:')
-    client.exec(statements('collate nocase'))
+    client.exec(statements('collate nocase', apart))
     return {
       layer: databaseLayer(drizzleD1(liteD1(client))),
       Db: bound(lite),
@@ -570,10 +657,13 @@ describe('D1 under NOCASE', () => {
     }
   })
 })
-describe('Postgres under a collation that folds case', () => {
+describe.each([
+  ['links', undefined],
+  ['links and ids', '"C"'],
+] as const)('Postgres, %s under a collation that folds case', (_, apart) => {
   everything(async () => {
     await client.exec(
-      `drop table if exists orgs, users, tags, tagged, taken, leaves, twains, loose, held, twigs; ${statements('collate folded')}`,
+      `drop table if exists orgs, users, tags, tagged, taken, leaves, twains, loose, held, twigs, chains, pairs; ${statements('collate folded', apart)}`,
     )
     return {
       layer: databaseLayer(drizzlePg({ client })),

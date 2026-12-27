@@ -14,7 +14,6 @@ import {
   and,
   eq,
   getTableColumns,
-  ne,
   or,
   getTableName,
   gte,
@@ -135,7 +134,7 @@ import {
   type OrderTerm,
 } from './cursor.js'
 import { canHoldId, isComparedAsRead, stillStores, storedText } from './keyForm.js'
-import { exactId, isRow, letters, pointsAny, pointsAt } from './pointsAt.js'
+import { amongRows, exactId, isRow, letters, pointsAmong, pointsAny, pointsAt } from './pointsAt.js'
 import {
   DrizzleDatabase,
   drizzleWrites,
@@ -159,6 +158,7 @@ import {
 
 export * from './bind.js'
 export { among } from './among.js'
+export { isRow } from './pointsAt.js'
 export { checkConstraints, entityChecks, type EntityCheckOptions } from './checks.js'
 export type {
   RemoteDrizzleDiagnostic,
@@ -286,9 +286,21 @@ const childSide = (
       }
 }
 
-/** A whole id batch as one `IN (...)` — the normalized-store advantage. */
+/**
+ * A whole id batch as one `IN (...)` — the normalized-store advantage. A column that folds case finds
+ * the row "A" by the id "a" too: `askedFor` leaves out what was not asked for.
+ */
 export const whereIds = (binding: AnyEntityBinding, ids: ReadonlyArray<string>): SQL =>
   among(idColumn(binding), ids)
+
+/** Of rows read by `whereIds`, those whose id is one of `ids` letter for letter. */
+const askedFor = (
+  ids: ReadonlyArray<string>,
+  rows: ReadonlyArray<Record<string, unknown>>,
+): ReadonlyArray<Record<string, unknown>> => {
+  const asked = new Set(ids)
+  return rows.filter(row => asked.has(String(row['id'])))
+}
 
 export interface SourceQuery {
   readonly columns: Record<string, AnyColumn>
@@ -428,7 +440,7 @@ export const returning = Object.assign(returningOf, {
           database
             .select(columns)
             .from(binding.table)
-            .where(whereIds(binding, [id])),
+            .where(isRow(idColumn(binding), id)),
         'Database query failed',
       )
       return normalize(binding, rows, fields)
@@ -453,8 +465,8 @@ export const reader =
       if (!projectsAny(binding, context.fields)) return []
       const columns = selectColumns(binding, context.fields)
       const rows = yield* run({ columns, where: whereIds(binding, context.ids) })
-      return rows.map(row => ({
-        id: String(row.id),
+      return askedFor(context.ids, rows).map(row => ({
+        id: String(row['id']),
         values: relationRefs(binding, context.fields, row),
       }))
     })
@@ -719,12 +731,13 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           columns[parentKey.name] = parentKey
         }
         // A row the principal may not see is not read, so it is not there to them.
-        const rows = yield* selectRows(database, binding.table, columns, {
+        const read = yield* selectRows(database, binding.table, columns, {
           where: withFilters(
             whereIds(binding, context.ids),
             yield* visibleFor(binding, context.principal),
           ),
         })
+        const rows = askedFor(context.ids, read)
 
         // The rows as stored, before a link to a row this principal may not see is hidden below.
         const stored =
@@ -2278,7 +2291,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     const going = Option.flatMap(plan, held =>
       Option.map(
         Option.fromUndefinedOr(held.steps.find(step => step.binding === owner)),
-        step => sql`${own} not in (${held.removed(step, id)})`,
+        step => sql`not ${pointsAmong(own, held.removed(step, id))}`,
       ),
     )
     return sql.join(
@@ -2287,7 +2300,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           edges.map(edge => pointsAt(edge.column, id)),
           sql` or `,
         )})`,
-        ...(owner === binding ? [ne(own, id)] : []),
+        ...(owner === binding ? [sql`not ${isRow(own, id)}`] : []),
         ...Option.toArray(going),
       ],
       sql` and `,
@@ -2364,7 +2377,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               seen: seenFlag(visible),
             })
             .from(step.binding.table)
-            .where(sql`${idColumn(step.binding)} in (${removedBy(step)})`),
+            .where(pointsAmong(idColumn(step.binding), removedBy(step))),
         ),
         // Whether the principal may see each row to be cleared, judged before
         // its link is cleared, since `visible` may read that link (#518).
@@ -2386,7 +2399,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         ...steps.map(step =>
           db
             .delete(step.binding.table)
-            .where(sql`${idColumn(step.binding)} in (${removedBy(step)})`)
+            .where(pointsAmong(idColumn(step.binding), removedBy(step)))
             .returning({ id: idColumn(step.binding) }),
         ),
         db
@@ -2414,7 +2427,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       ) =>
         judging(
           db,
-          sql`not exists (select 1 from ${step.table} where ${among(idColumn(step), ids)} and (${holds}) is not true)`,
+          sql`not exists (select 1 from ${step.table} where ${amongRows(idColumn(step), ids)} and (${holds}) is not true)`,
           failsAs(unlinkedAs(at)),
         )
       /**
@@ -2425,13 +2438,13 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
         const left = [
           ...clearing.map(({ edge }) => [edge.owner, clearedBy([edge], id)] as const),
           ...steps.map(
-            step => [step.binding, sql`${idColumn(step.binding)} in (${removedBy(step)})`] as const,
+            step => [step.binding, pointsAmong(idColumn(step.binding), removedBy(step))] as const,
           ),
           [binding, isRow(idColumn(binding), id)] as const,
         ]
         const asked = (statement: unknown) => ({ statement, answers: false })
         const counted = ({ edge }: (typeof clearing)[number], ids: ReadonlyArray<unknown>) =>
-          sql`(select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)}) = ${ids.length} and (select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)} and ${among(idColumn(edge.owner), ids)}) = ${ids.length}`
+          sql`(select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)}) = ${ids.length} and (select count(*) from ${edge.owner.table} where ${clearedBy([edge], id)} and ${amongRows(idColumn(edge.owner), ids)}) = ${ids.length}`
         return [
           // Nothing tells a row unlinked in this batch from one that pointed nowhere, so they
           // are named by a read before it, which must still be all of them.
@@ -2578,7 +2591,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                       for (const step of [...steps].reverse()) {
                         const lockStep = () =>
                           tx.execute(
-                            sql`select 1 from ${step.binding.table} where ${idColumn(step.binding)} in (${removedBy(step)}) order by ${idColumn(step.binding)} for update`,
+                            sql`select 1 from ${step.binding.table} where ${pointsAmong(idColumn(step.binding), removedBy(step))} order by ${idColumn(step.binding)} for update`,
                           )
                         if (step.self.length === 0) {
                           await lockStep()
@@ -2961,7 +2974,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           entity,
           step,
           reason: requires.reason,
-          refused: sql`select ${idColumn(step)} from ${step.table} where ${idColumn(step)} in (${judged}) and (${rule}) is not true`,
+          refused: sql`select ${idColumn(step)} as id from ${step.table} where ${pointsAmong(idColumn(step), judged)} and (${rule}) is not true`,
           would: `delete a ${entity} you may not delete`,
         }
       }),
@@ -3041,7 +3054,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 entity,
                 step,
                 reason: requires.reason,
-                refused: sql`select ${at.columns['id']!} from ${left} where (${rule ?? sql`true`}) is not true`,
+                refused: sql`select ${at.columns['id']!} as id from ${left} where (${rule ?? sql`true`}) is not true`,
                 would,
               },
             ]
@@ -3054,7 +3067,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 entity,
                 step,
                 reason,
-                refused: sql`select ${idColumn(step)} from ${step.table} where ${clearedBy(edges, id)} and (${asIs}) is not true`,
+                refused: sql`select ${idColumn(step)} as id from ${step.table} where ${clearedBy(edges, id)} and (${asIs}) is not true`,
                 would,
               })),
             ),
@@ -3108,7 +3121,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
           return edges.map(edge => ({
             edge,
-            refused: sql`select ${idColumn(owner)} from ${owner.table} where ${clearedBy([edge], id)} and (${holds}) is not true`,
+            refused: sql`select ${idColumn(owner)} as id from ${owner.table} where ${clearedBy([edge], id)} and (${holds}) is not true`,
           }))
         }),
       ),
@@ -4128,7 +4141,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             yield* DrizzleDatabase,
             step.table,
             { id: idColumn(step) },
-            { where: sql`${idColumn(step)} in (${refused})` },
+            { where: pointsAmong(idColumn(step), refused) },
           )
           if (found.length > 0) return yield* wouldRefuse(would, reason)
         }
@@ -4150,7 +4163,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             yield* DrizzleDatabase,
             edge.owner.table,
             { id: idColumn(edge.owner) },
-            { where: sql`${idColumn(edge.owner)} in (${refused})` },
+            { where: pointsAmong(idColumn(edge.owner), refused) },
           )
           if (found.length > 0)
             return DeleteOutcome.Referenced({ entity: edge.entity, relation: edge.relation })

@@ -82,15 +82,16 @@ const Db = bind(
   { Article: { table: articles, visible: GuardDrizzle.visible(Policy, [GuardedArticle]).Article } },
 )
 
-const open = () => {
+const open = (ids = 'id text primary key', more = '') => {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(`
     ${sqliteSchema}
-    create table articles (id text primary key, title text not null, slug text not null unique, published_at text);
+    create table articles (${ids}, title text not null, slug text not null unique, published_at text);
     insert into articles values ('a1', 'Live', 'live', '2026-01-01'), ('a2', 'Hidden', 'hidden', null);
     insert into cms_entries values
       ('e1', 'articles', 'a1', 'Live', null, '2026-01-01T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
       ('e5', 'articles', null, 'New', null, '2026-01-05T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z');
+    ${more}
   `)
   let made = 0
   const cms = CmsServer.make({
@@ -277,5 +278,28 @@ describe('publishing to a slug that is taken', () => {
       .mutate('CmsPublish', { entry: 'e1' })
       .catch((error: unknown) => String(error))
     expect(refused).not.toContain('That address is taken')
+  })
+})
+
+describe('a content row whose id differs from another’s by its letters alone', () => {
+  // The column finds "A1" by "a1"; the index keeps them two rows.
+  const twins = () =>
+    open(
+      'id text collate nocase not null',
+      `create unique index articles_id on articles (id collate binary);
+       insert into articles values ('A1', 'Twin', 'twin', '2026-01-01');`,
+    )
+  it('stays on show when the other is taken off it', async () => {
+    const { as, count } = twins()
+    await as(author).mutate('CmsUnpublish', { entry: 'e1' })
+    expect(count("articles where published_at is not null and slug = 'twin'")).toBe(1)
+    expect(count("articles where published_at is not null and slug = 'live'")).toBe(0)
+  })
+  it('holds its address against the other', async () => {
+    const { as } = twins()
+    await as(author).draft('e1', { title: 'Live', slug: 'twin' })
+    expect(await as(author).refused('CmsPublish', { entry: 'e1' })).toMatchObject({
+      refusal: { _tag: 'Field', key: 'slug' },
+    })
   })
 })

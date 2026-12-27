@@ -38,8 +38,8 @@ export default [
   edit(
     'a cascade follows links under their column’s collation',
     'pointsAt',
-    'onSome: exact => sql`(${link}, ${exact}) in (select id, id from (${ids}) as pointed)`,',
-    'onSome: () => sql`${link} in (${ids})`,',
+    'sql`(${link}, ${exact}) in (select id, ${letterOf(link)} from (${ids}) as pointed)`',
+    'sql`${link} in (${ids})`',
   ),
   edit(
     'a row is written by another spelling of its id',
@@ -88,5 +88,53 @@ export default [
     'index',
     '{ count, parent: letters(side.parent) }',
     '{ count, parent: side.parent }',
+  ),
+  edit(
+    'a cascade leaves out a row whose id folds to one it has',
+    'cascade',
+    'const first = sql`select ${own}, ${letters(own)} from',
+    'const first = sql`select ${own}, ${own} from',
+  ),
+  edit(
+    'a cascade spares a row whose id folds to the deleted one’s',
+    'cascade',
+    '${pointsAmong(own, reached)} and not ${isRow(own, id)}`',
+    '${pointsAmong(own, reached)} and ${own} <> ${id}`',
+  ),
+  edit(
+    'Postgres drops an id that folds to another',
+    'pointsAt',
+    'in (select id, ${letterOf(link)} from',
+    'in (select id, id from',
+  ),
+  edit(
+    'a clear spares a row whose id folds to one that goes',
+    'index',
+    'sql`not ${pointsAmong(own, held.removed(step, id))}`',
+    'sql`${own} not in (${held.removed(step, id)})`',
+  ),
+  edit(
+    'a clear spares a row whose id folds to the deleted one’s',
+    'index',
+    '[sql`not ${isRow(own, id)}`]',
+    '[sql`${own} <> ${id}`]',
+  ),
+  edit(
+    'a delete takes a row whose id folds to one it takes',
+    'index',
+    '.delete(step.binding.table)\n            .where(pointsAmong(idColumn(step.binding), removedBy(step)))',
+    '.delete(step.binding.table)\n            .where(sql`${idColumn(step.binding)} in (${removedBy(step)})`)',
+  ),
+  edit(
+    'a read gives a row not asked for',
+    'index',
+    "asked.has(String(row['id']))",
+    'asked.size > 0',
+  ),
+  edit(
+    'a mutation reads back a row it did not name',
+    'index',
+    ".where(isRow(idColumn(binding), id)),\n        'Database query failed'",
+    ".where(whereIds(binding, [id])),\n        'Database query failed'",
   ),
 ]

@@ -133,8 +133,8 @@ export default [
   edit(
     'a rule unknown for a row lets the cascade take it',
     '../src/index.ts',
-    'in (${judged}) and (${rule}) is not true`',
-    'in (${judged}) and (${rule}) = false`',
+    '${pointsAmong(idColumn(step), judged)} and (${rule}) is not true`',
+    '${pointsAmong(idColumn(step), judged)} and (${rule}) = false`',
   ),
   edit(
     "authorizedBy: 'parent' is judged all the same",

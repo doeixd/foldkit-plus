@@ -18,7 +18,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   sql,
   type AnyColumn,
   type InferInsertModel,
@@ -48,6 +47,7 @@ import {
   among,
   drizzleWrites,
   bind,
+  isRow,
   query,
   returning,
   runStatement,
@@ -810,7 +810,7 @@ export const CmsServer = {
       Effect.gen(function* () {
         const database = yield* DrizzleDatabase
         return yield* runStatement(
-          () => database.select(columns).from(binding.table).where(eq(binding.columns.id!, id)),
+          () => database.select(columns).from(binding.table).where(isRow(binding.columns.id!, id)),
           'Database query failed',
         )
       })
@@ -1050,7 +1050,12 @@ export const CmsServer = {
               database
                 .select({ id })
                 .from(served.binding.table)
-                .where(and(eq(column, slug), creating ? undefined : ne(id, entry.targetId!)))
+                .where(
+                  and(
+                    eq(column, slug),
+                    creating ? undefined : sql`not ${isRow(id, entry.targetId!)}`,
+                  ),
+                )
                 .limit(1),
             'Database query failed',
           )
@@ -1091,7 +1096,7 @@ export const CmsServer = {
                 writes
                   .update(served.binding.table)
                   .set({ [shown.key]: stamp(column, at) })
-                  .where(and(eq(served.binding.columns.id!, targetId), isNull(column)))
+                  .where(and(isRow(served.binding.columns.id!, targetId), isNull(column)))
                   .returning({ id: served.binding.columns.id! }),
               'Database write failed',
             )
@@ -1214,7 +1219,7 @@ export const CmsServer = {
             writes
               .update(served.binding.table)
               .set({ [shown.key]: null })
-              .where(eq(served.binding.columns.id!, targetId))
+              .where(isRow(served.binding.columns.id!, targetId))
               .returning({ id: served.binding.columns.id! }),
           'Database write failed',
         )

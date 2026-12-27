@@ -77,8 +77,8 @@ export default [
   edit(
     'a rule unknown for what a clear leaves lets it through',
     index,
-    'where ${among(idColumn(step), ids)} and (${holds}) is not true)',
-    'where ${among(idColumn(step), ids)} and (${holds}) = false)',
+    'where ${amongRows(idColumn(step), ids)} and (${holds}) is not true)',
+    'where ${amongRows(idColumn(step), ids)} and (${holds}) = false)',
   ),
   edit(
     'D1 does not ask whether the docs it read are those it clears',

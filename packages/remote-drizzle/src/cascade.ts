@@ -9,10 +9,10 @@
  * reply's replies). The rows are removed leaves first, so each subquery still
  * finds the rows it reads through.
  */
-import { getTableName, ne, sql, type AnyColumn, type SQL } from 'drizzle-orm'
+import { getTableName, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { Option } from 'effect'
 import type { AnyEntityBinding } from './binding.js'
-import { pointsAmong, pointsAt } from './pointsAt.js'
+import { isRow, letters, pointsAmong, pointsAt } from './pointsAt.js'
 
 /**
  * One relation a step's rows are reached through, and whether a row reached
@@ -125,9 +125,12 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
       step.self.map(({ column }) => pointsAt(column, sql`${found}.${sql.identifier('id')}`)),
       sql` or `,
     )
-    const reached = sql`with recursive ${found}(${sql.identifier('id')}) as (${base} union select ${own} from ${table} join ${found} on ${joined}) select ${sql.identifier('id')} from ${found}`
+    // `union` leaves out a row it takes for one it has, by the collation of what it holds: the id is
+    // held by letter beside itself, or "A" would be left out for "a".
+    const first = sql`select ${own}, ${letters(own)} from ${table} where ${sql.join(seeds, sql` or `)}`
+    const reached = sql`with recursive ${found}(id, letters) as (${first} union select ${own}, ${letters(own)} from ${table} join ${found} on ${joined}) select id from ${found}`
     return step.binding === root
-      ? sql`select ${own} as id from ${table} where ${own} in (${reached}) and ${ne(own, id)}`
+      ? sql`select ${own} as id from ${table} where ${pointsAmong(own, reached)} and not ${isRow(own, id)}`
       : reached
   }
   const judged = (step: CascadeStep, id: string): Option.Option<SQL> => {
@@ -146,9 +149,9 @@ export const cascadePlan = (root: AnyEntityBinding): CascadePlan => {
     ]
     if (seeds.length === 0) return Option.none()
     const own = idOf(step.binding)
-    const named = step.binding === root ? sql` and ${ne(own, id)}` : sql``
+    const named = step.binding === root ? sql` and not ${isRow(own, id)}` : sql``
     return Option.some(
-      sql`select ${own} from ${step.binding.table} where (${sql.join(seeds, sql` or `)})${named}`,
+      sql`select ${own} as id from ${step.binding.table} where (${sql.join(seeds, sql` or `)})${named}`,
     )
   }
   return { steps: ordered, removed, judged }

@@ -20,6 +20,7 @@ export default [
     'value !== undefined',
   ),
   edit('bytes are written as JSON', 'if (!bound.every(carried))', 'if (false)'),
+  edit('bytes are bound without their column', 'sql.param(value, column)', 'sql.param(value)'),
   edit('a quote or a backslash ends an element', "replaceAll(/[\"\\\\]/g, '\\\\$&')", 'toString()'),
   edit('an element is not quoted', '`"${String(value)', '`${String(value)'),
   ...[

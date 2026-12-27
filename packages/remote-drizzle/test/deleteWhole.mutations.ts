@@ -38,7 +38,7 @@ export default [
   edit(
     'the row named has its own link cleared',
     server,
-    '...(owner === binding ? [ne(own, id)] : []),',
+    '...(owner === binding ? [sql`not ${isRow(own, id)}`] : []),',
     '',
   ),
   edit('a row that goes has its link cleared first', server, '...Option.toArray(going),', ''),
