@@ -130,7 +130,7 @@
   "include": ["src/**/*.ts", "test/**/*.ts", "tsdown.config.ts"],
   "references": [
     {
-      "path": "../metakit/tsconfig.build.json"
+      "path": "../metakit/tsconfig.json"
     },
     {
       "path": "../entity/tsconfig.build.json"
@@ -145,7 +145,7 @@
       "path": "../remote-server/tsconfig.build.json"
     },
     {
-      "path": "../remote-drizzle/tsconfig.build.json"
+      "path": "../remote-drizzle/tsconfig.json"
     },
     {
       "path": "../sync/tsconfig.build.json"

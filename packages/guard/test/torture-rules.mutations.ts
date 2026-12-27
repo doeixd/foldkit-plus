@@ -8,6 +8,33 @@ const condition = '../src/condition.ts'
 
 export default [
   {
+    name: 'a link a delete clears is not judged as it is left',
+    edits: [{ file: server, find: 'after: all([row]) }', replace: 'after: Option.none() }' }],
+    tests,
+  },
+  {
+    name: 'a link a delete clears is not judged as it was',
+    edits: [
+      {
+        file: server,
+        find: 'before: all([row, ...unlinks.flatMap(Option.toArray)]),',
+        replace: 'before: Option.none(),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge reads the rows as they were for those a delete unlinks',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: 'Model(plan, worldWithout(world, doc.id), asker, reader)',
+        replace: 'was',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the judge reads the rows as they were for the row a write leaves',
     edits: [
       {
@@ -109,6 +136,29 @@ export default [
         file: './torture-rules.test.ts',
         find: "if (each.k === 'row') {\n        try {",
         replace: "if (each.k === 'row') {\n        if (pastSafe(each)) return null\n        try {",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge refuses a list one refused row is in, whichever other counts (seed 35665427)',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: 'refused = Option.some(error)',
+        replace: 'throw error',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a refused sum beside a null of the asker’s is null (#992, seed 35665427)',
+    edits: [
+      {
+        file: '../../remote-drizzle/src/lowering.ts',
+        find: "  if (!Node.$is('Call')(node) || node.op.id !== 'eq.among') return node\n",
+        replace:
+          "  if (!Node.$is('Call')(node)) return node\n  if (node.op.nulls === 'strict' && node.args.some(arg => Node.$is('Lit')(arg) && arg.value === null)) return Node.Lit({ value: null })\n  if (node.op.id !== 'eq.among') return node\n",
       },
     ],
     tests,

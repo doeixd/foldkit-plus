@@ -32,6 +32,7 @@ import { appendFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
+import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
 import { drizzle as drizzleServer } from 'drizzle-orm/node-postgres'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { bigint as pgBigint, pgSchema, pgTable, text as pgText } from 'drizzle-orm/pg-core'
@@ -56,6 +57,8 @@ import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
+import { walkUntil } from '../../metakit/test/support/walkUntil.js'
+import { liteD1 } from '../../remote-drizzle/test/support/liteD1.js'
 
 postgres()
 
@@ -105,12 +108,14 @@ const Fields = {
   m: Schema.NullOr(Schema.Int),
   t: Schema.NullOr(Schema.String),
 }
-const base = {
+/** The Entities with no link yet: `relate` adds to those it is given, so each domain has its own. */
+const unlinked = () => ({
   Org: Entity.define('Org', Schema.Struct(Fields)),
   User: Entity.define('User', Schema.Struct(Fields)),
   Doc: Entity.define('Doc', Schema.Struct(Fields)),
   Note: Entity.define('Note', Schema.Struct(Fields)),
-}
+})
+const base = unlinked()
 const optional = { optional: true } as const
 const Domain = Entity.relate(base, {
   User: { org: Relation.one(base.Org, optional) },
@@ -121,8 +126,24 @@ const Domain = Entity.relate(base, {
   },
   Note: { doc: Relation.one(base.Doc, optional), author: Relation.one(base.User, optional) },
 })
-const fieldOf = (entity: Name, at: string): Any => (Domain[entity].fields as Any)[at]
-const linkOf = (entity: Name, at: string): Any => (Domain[entity].relations as Any)[at]
+type Domain = typeof Domain
+/** Whose rules let a delete of a doc clear a link to it: those of the row linked from, or the doc's. */
+type ClearedBy = 'child' | 'parent'
+/** The same domain, a delete of a doc clearing the links to it: a doc's `parent`, and a note's `doc`. */
+const clearing = (by: { readonly parent: ClearedBy; readonly doc: ClearedBy }) => {
+  const base = unlinked()
+  const clears = (authorizedBy: ClearedBy) =>
+    Relation.one(base.Doc, { optional: true, onDelete: 'setNull', authorizedBy })
+  return Entity.relate(base, {
+    User: { org: Relation.one(base.Org, optional) },
+    Doc: {
+      org: Relation.one(base.Org, optional),
+      owner: Relation.one(base.User, optional),
+      parent: clears(by.parent),
+    },
+    Note: { doc: clears(by.doc), author: Relation.one(base.User, optional) },
+  }) as unknown as Domain // cast: the same members, and the walks read them by name
+}
 const targetOf = (entity: Name, link: string): Name =>
   linksOf[entity].find(([name]) => name === link)![1]
 
@@ -268,8 +289,10 @@ const drawBody = (draw: Draw, entity: Name, depth: number, reach: boolean): Term
   return go(depth)
 }
 
-/** `term` as the package's expression; `asker` is the set's placeholders. */
-const build = (entity: Name, term: Term, asker: Any): Any => {
+/** `term` as the package's expression over `domain`; `asker` is the set's placeholders. */
+const build = (domain: Domain, entity: Name, term: Term, asker: Any): Any => {
+  const fieldOf = (from: Name, at: string): Any => (domain[from].fields as Any)[at]
+  const linkOf = (from: Name, at: string): Any => (domain[from].relations as Any)[at]
   const path = (from: Name, via: ReadonlyArray<string>, end: (at: Name) => Any): Any => {
     const [link, ...rest] = via
     return link === undefined
@@ -281,7 +304,7 @@ const build = (entity: Name, term: Term, asker: Any): Any => {
       return path(entity, term.via, at => fieldOf(at, term.at))
     case 'viewer':
       return Expr.path(
-        Expr.viewer(Domain.User),
+        Expr.viewer(domain.User),
         path('User', term.via, at => fieldOf(at, term.at)),
       )
     case 'asker':
@@ -291,18 +314,18 @@ const build = (entity: Name, term: Term, asker: Any): Any => {
         ? term.value
         : Expr.literal(term.value)
     case 'mine':
-      return Expr.eq(linkOf(entity, term.link), Expr.viewer(Domain.User) as Any)
+      return Expr.eq(linkOf(entity, term.link), Expr.viewer(domain.User) as Any)
     case 'linked':
       return Expr.isNotNull(linkOf(entity, term.link))
     case 'exists':
       return path(entity, term.via, () =>
         Expr.exists(
           linkOf(term.from, term.link),
-          ...(term.where.map(each => build(term.from, each, asker)) as [Any]),
+          ...(term.where.map(each => build(domain, term.from, each, asker)) as [Any]),
         ),
       )
     case 'op': {
-      const args = term.args.map(each => build(entity, each, asker))
+      const args = term.args.map(each => build(domain, entity, each, asker))
       return (Expr as Any)[term.op](...args)
     }
   }
@@ -355,6 +378,8 @@ interface Ruled {
   /** None of its own: the set's `unguarded` decides. */
   readonly read: Option.Option<ReadonlyArray<Rule>>
   readonly write: ReadonlyArray<Rule>
+  /** Of a delete, where `write` is of an update alone. */
+  readonly remove?: ReadonlyArray<Rule>
   readonly create?: ReadonlyArray<Rule>
   /** Of the member `t`: who is shown it. */
   readonly text: Option.Option<ReadonlyArray<Rule>>
@@ -530,11 +555,19 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
       case 'exists': {
         const target = follow(entity, row, term.via)
         if (target.row === undefined) return null
-        return world[term.from].some(
-          each =>
-            each.links[term.link] === target.row!.id &&
-            term.where.every(where => value(term.from, each, where) === true),
-        )
+        // One row that counts settles it, whichever other is refused (semantics.md §1, "The list folds").
+        let refused: Option.Option<Refused> = Option.none()
+        for (const each of world[term.from]) {
+          if (each.links[term.link] !== target.row.id) continue
+          try {
+            if (term.where.every(where => value(term.from, each, where) === true)) return true
+          } catch (error) {
+            if (!(error instanceof Refused)) throw error
+            refused = Option.some(error)
+          }
+        }
+        if (Option.isSome(refused)) throw refused.value
+        return false
       }
       case 'op': {
         const args = term.args.map(of)
@@ -603,7 +636,7 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
         return Option.isNone(asker) && inputsOf(rule.body).length > 0 ? false : rule
     }
   }
-  const leftOf = (entity: Name, surface: 'read' | 'write' | 'text'): Left => {
+  const leftOf = (entity: Name, surface: 'read' | 'write' | 'remove' | 'text'): Left => {
     const { always, ...own } = plan.rules[entity]
     // A member without a rule of its own is shown with its row.
     if (surface === 'text')
@@ -611,7 +644,10 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
         onNone: () => true,
         onSome: each => join('or', each.map(settle)),
       })
-    const rules = surface === 'read' ? own.read : Option.some(own.write)
+    const rules =
+      surface === 'read'
+        ? own.read
+        : Option.some(surface === 'remove' ? (own.remove ?? own.write) : own.write)
     return join('and', [
       join('and', always.map(settle)),
       Option.match(rules, {
@@ -701,6 +737,7 @@ const Model = (plan: Plan, world: World, asker: Asker, reader: Reader) => {
     showsAll: (entity: Name) => leftOf(entity, 'read') === true,
     reads,
     writes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'write'), row),
+    removes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'remove'), row),
     refusesWrite: (entity: Name) => refuses(entity, leftOf(entity, 'write')),
     showsText: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'text'), row),
     /** Whether a rule still to be asked of a write reads past the row. */
@@ -744,7 +781,10 @@ const shapeWorld: World = (() => {
       row('d1', 3, 'a', { org: null, owner: 'u1', parent: null }),
       row('d2', 7, 'b', { org: null, owner: 'u2', parent: null }),
     ],
-    Note: [row('n1', null, null, { doc: 'd1', author: null })],
+    Note: [
+      row('n1', 7, null, { doc: 'd1', author: null }),
+      row('n2', null, null, { doc: 'd1', author: null }),
+    ],
   }
 })()
 const shapeAskers = {
@@ -770,6 +810,8 @@ const shapes: ReadonlyArray<Shape> = (() => {
   /** Null, true and false, over d0, d1 and d2; and null over each. */
   const three = op('eq', m, lit(3))
   const unknown = op('eq', row('m', 'parent'), lit(3))
+  /** Null over d0, and past the safe range over d1 and d2. */
+  const past = op('add', m, lit(Number.MAX_SAFE_INTEGER))
   const shape = (term: Term, bare: string, full = bare, whole = false): Shape => ({
     term,
     bare,
@@ -807,6 +849,11 @@ const shapes: ReadonlyArray<Shape> = (() => {
     shape(op('eq', op('add', row('n'), asker('level')), lit(2)), '---', 'TTT'),
     shape(op('lt', row('n'), op('sub', m, asker('level'))), 'N--', 'NTT'),
     shape(op('lt', m, asker('level')), 'NTT', 'NFF'),
+    // A refusal decides before a null: the asker's `m` is null, and d1 and d2 are refused still (#992).
+    shape(op('gt', asker('m'), past), 'N--'),
+    shape(op('eq', past, asker('m')), 'N--'),
+    shape(op('eq', op('add', asker('m'), past), lit(3)), 'N--'),
+    shape(op('and', op('gt', op('sub', asker('m'), past), lit(3)), op('isNull', m)), 'N--'),
     shape(op('eq', op('sub', row('m', 'owner'), asker('level')), lit(2)), 'N-N', 'NTN'),
     shape(op('isNull', m), 'TFF'),
     shape(op('isNotNull', m), 'FTT'),
@@ -837,6 +884,21 @@ const shapes: ReadonlyArray<Shape> = (() => {
     // A row whose filter is null is not there, and `exists` is false of it.
     shape({ k: 'exists', via: [], from: 'Note', link: 'doc', where: [three] }, 'FFF'),
     shape({ k: 'exists', via: ['parent'], from: 'Note', link: 'doc', where: [] }, 'NNN'),
+    // One note that counts settles it, though the other is refused; where none counts, it is refused.
+    shape(
+      {
+        k: 'exists',
+        via: [],
+        from: 'Note',
+        link: 'doc',
+        where: [op('or', op('isNull', m), op('gt', past, lit(0)))],
+      },
+      'FTF',
+    ),
+    shape(
+      { k: 'exists', via: [], from: 'Note', link: 'doc', where: [op('gt', past, lit(0))] },
+      'F-F',
+    ),
     // A sum past the safe range is asked of a note, so a doc with none is refused nothing.
     shape(
       {
@@ -1121,7 +1183,7 @@ const writtenWorld = ({ docs }: Pick<Written, 'docs'>): World => ({
 })
 
 /** The plan as the package holds it: the set, its Policy, and the Entities it is attached to. */
-const declare = (plan: Plan) => {
+const declare = (plan: Plan, domain: Domain = Domain) => {
   const bodies: Array<readonly [string, Name, Term]> = []
   const nameOf = (entity: Name, body: Term) => {
     const name = `g${bodies.length}`
@@ -1146,12 +1208,13 @@ const declare = (plan: Plan) => {
     }
   }
   const named = names.map(entity => {
-    const { read, write, create, always, text } = plan.rules[entity]
+    const { read, write, remove = write, create, always, text } = plan.rules[entity]
     const of = (rules: ReadonlyArray<Rule>) => rules.map(each => rule(entity, each))
     return {
       entity,
       read: Option.map(read, of),
       write: of(write),
+      remove: of(remove),
       create: Option.map(Option.fromUndefinedOr(create), of),
       always: of(always),
       text: Option.map(text, of),
@@ -1166,22 +1229,22 @@ const declare = (plan: Plan) => {
       ...(Object.fromEntries(
         bodies.map(([name, entity, body]) => [
           name,
-          guard.row(Domain[entity] as AnyEntity, asker => build(entity, body, asker)),
+          guard.row(domain[entity] as AnyEntity, asker => build(domain, entity, body, asker)),
         ]),
       ) as {}), // cast: the guards' names are drawn
     }),
-    { key: user => user.id, unguarded: plan.unguarded, viewer: Domain.User },
+    { key: user => user.id, unguarded: plan.unguarded, viewer: domain.User },
   )
   const Policy = GuardPolicy.implement(G, {
     isRoot: (asker: Asker) => Option.exists(asker, ({ id }) => id === 'root'),
     isSomeone: (asker: Asker) => Effect.succeed(Option.isSome(asker)),
   } as Any) // cast: `G`'s type has the drawn names as an index
   const Ruled = Object.fromEntries(
-    named.map(({ entity, read, write, create, always, text }) => {
+    named.map(({ entity, read, write, remove, create, always, text }) => {
       const of = (rules: ReadonlyArray<Named>) => rules.map(each => each(G))
       return [
         entity,
-        (Domain[entity] as Any).pipe(
+        (domain[entity] as Any).pipe(
           Guards.attach(G, {
             row: {
               ...Option.match(read, { onNone: () => ({}), onSome: rules => ({ Read: of(rules) }) }),
@@ -1190,7 +1253,7 @@ const declare = (plan: Plan) => {
                 onSome: rules => ({ Create: of(rules) }),
               }),
               Update: of(write),
-              Delete: of(write),
+              Delete: of(remove),
             },
             always: of(always),
             members: Option.match(text, {
@@ -1329,7 +1392,7 @@ const descriptors = Lists.map(({ name, of, where }) =>
   Query.define(name, {}, () => {
     const from = Query.from(Domain[of] as Any) as Any
     return (where === undefined ? from : from.pipe(Query.where(where()))).pipe(
-      Query.orderBy(Order.asc(fieldOf(of, 'id'))),
+      Query.orderBy(Order.asc(Domain[of].fields.id)),
     )
   }),
 )
@@ -2154,6 +2217,190 @@ describe.each(Stores)('%s', (dialect, open) => {
         wrong.push(`round ${round}: ${found.join('\n  ')}\n  ${shown(plan)}\n  ${shown(world)}`)
     }
     expect(wrong.slice(0, 5), `${wrong.length} of ${ROUNDS} rounds, seed ${SEED}`).toEqual([])
+  }, 600_000)
+})
+
+/** Every row as a delete of the doc `id` leaves them, each link to it cleared. */
+const worldWithout = (world: World, id: string): World => {
+  const cleared = (link: string) => (row: Row) =>
+    row.links[link] === id ? { ...row, links: { ...row.links, [link]: null } } : row
+  return {
+    ...world,
+    Doc: world.Doc.filter(row => row.id !== id).map(cleared('parent')),
+    Note: world.Note.map(cleared('doc')),
+  }
+}
+/** The rows a delete of the doc `id` clears a link of. */
+const clearedOf = (world: World, id: string) => [
+  ...world.Doc.filter(row => row.id !== id && row.links['parent'] === id).map(
+    row => ['Doc', 'parent', row] as const,
+  ),
+  ...world.Note.filter(row => row.links['doc'] === id).map(row => ['Note', 'doc', row] as const),
+]
+
+/**
+ * A delete that clears links is an update of each row it unlinks (docs/guard.md): each is held to
+ * its own Update rule over the rows as they were and as the delete leaves them all, unless the link
+ * says that who may delete the doc may clear it. One that fails keeps every row as it was.
+ */
+describe.each([
+  ...Stores,
+  [
+    'D1',
+    async () => {
+      const client = new DatabaseSync(':memory:')
+      return {
+        layer: databaseLayer(drizzleD1(liteD1(client))),
+        exec: async (statement: string) => client.exec(statement),
+        rows: async (entity: Name) =>
+          client.prepare(`SELECT * FROM "${entity}" ORDER BY "id"`).all(),
+        tables: lite,
+        close: () => client.close(),
+      }
+    },
+  ],
+] satisfies typeof Stores)('%s, a delete that clears links', (_, open) => {
+  let store: Awaited<ReturnType<typeof open>>
+  beforeAll(async () => {
+    store = await open()
+    for (const entity of names)
+      await store.exec(
+        `CREATE TABLE "${entity}" ("id" text primary key, "n" bigint not null, "m" bigint, "t" text, "a" text, "b" text, "c" text)`,
+      )
+  }, 60_000)
+  afterAll(() => store.close())
+
+  it('lands where each row it unlinks may be left so, and leaves every row where one may not', async () => {
+    const wrong: Array<string> = []
+    const counts = { landed: 0, clears: 0, before: 0, after: 0, parent: 0 }
+    const least = ROUNDS / 12
+    const walk = walkUntil(ROUNDS, () => ({
+      'landed, clearing a link by its own rule': [counts.clears, least],
+      'refused by a row as it was': [counts.before, least],
+      'refused by a row as it is left': [counts.after, least],
+      'landed where only the doc’s rule was asked': [counts.parent, least],
+    }))
+    for (const round of walk) {
+      const draw = drawer(SEED + round * 7919 + 2)
+      const { next, pick } = draw
+      const by = {
+        parent: pick(['child', 'child', 'parent'] as const),
+        doc: pick(['child', 'child', 'parent'] as const),
+      }
+      const anyone: Rule = {
+        k: 'row',
+        body: { k: 'op', op: 'isNotNull', args: [{ k: 'row', via: [], at: 'id' }] },
+      }
+      const ruled = (entity: 'Doc' | 'Note'): Ruled => {
+        const row = (): Rule => ({
+          k: 'row',
+          body: entity === 'Doc' && next() < 0.4 ? drawBack(draw) : drawBody(draw, entity, 2, true),
+        })
+        return {
+          read: next() < 0.6 ? Option.none() : Option.some([row(), row()]),
+          write: next() < 0.25 ? [anyone] : [row(), ...(next() < 0.6 ? [row()] : [])],
+          remove: next() < 0.7 ? [anyone] : [row()],
+          text: Option.none(),
+          always: [],
+        }
+      }
+      const free: Ruled = {
+        read: Option.none(),
+        write: [anyone],
+        text: Option.none(),
+        always: [],
+      }
+      const plan: Plan = {
+        unguarded: 'allow',
+        rules: { Org: free, User: free, Doc: ruled('Doc'), Note: ruled('Note') },
+      }
+      const world = drawWorld(draw)
+      const asker = drawAsker(draw)
+      const declared = declare(plan, clearing(by))
+      const { Policy, Ruled } = declared
+      const Db = bound(declared, store.tables)
+      const guarded = GuardServer.writer(
+        Ruled.Doc,
+        Policy,
+        writer(Db.Doc, store.tables === pg ? { isolation: 'serializable' } : {}) as Any,
+        {
+          children: [
+            ...(by.parent === 'child' ? [Ruled.Doc] : []),
+            ...(by.doc === 'child' ? [Ruled.Note] : []),
+          ],
+        },
+      )
+      const fill = async (rows: World) => {
+        for (const entity of names) {
+          await store.exec(`DELETE FROM "${entity}"`)
+          for (const row of rows[entity]) await store.exec(insert(entity, row))
+        }
+        return shown([await store.rows('Doc'), await store.rows('Note')])
+      }
+      /** Whether `reader` lets the delete, and which rule stops it. */
+      const judged = (reader: Reader, doc: Row) => {
+        const was = Model(plan, world, asker, reader)
+        const left = Model(plan, worldWithout(world, doc.id), asker, reader)
+        if (!was.reads('Doc', doc)) return 'hidden'
+        if (!was.removes('Doc', doc)) return 'kept'
+        const held = clearedOf(world, doc.id).filter(([, link]) => by[link] === 'child')
+        if (held.some(([entity, , row]) => !was.writes(entity, row))) return 'before'
+        return held.every(([entity, link, row]) =>
+          left.writes(entity, { ...row, links: { ...row.links, [link]: null } }),
+        )
+          ? 'lands'
+          : 'after'
+      }
+      const model = Model(plan, world, asker, 'sql')
+      for (const doc of world.Doc) {
+        const right = await fill(worldWithout(world, doc.id))
+        const before = await fill(world)
+        const exit = await settled(
+          guarded.delete({
+            id: doc.id,
+            operation: Option.none(),
+            request: 'torture',
+            expect: Option.none(),
+            when: Option.none(),
+            principal: asker,
+          } as Any) as Any,
+          store,
+        )
+        const said = Exit.isSuccess(exit) ? String((exit.value as Any)._tag) : tagOf(exit)
+        const now = shown([await store.rows('Doc'), await store.rows('Note')])
+        const [loose, strict] = [judged('sql', doc), judged('memory', doc)]
+        // Each row it clears is read under its own Read rule, to be told of.
+        const refusable = (['Doc', 'Note'] as const).some(
+          entity => model.refusesRead(entity) || model.refusesWrite(entity),
+        )
+        const cleared = clearedOf(world, doc.id)
+        const fault = (what: string) =>
+          wrong.push(
+            `round ${round}: delete of ${doc.id} ${what}: said ${said}; the rules ${loose}${strict === loose ? '' : `, or ${strict}`}; by ${shown(by)}\n  asked by ${shown(asker)}\n  ${shown(plan.rules)}\n  ${shown(world)}`,
+          )
+        if (now !== (said === 'Deleted' ? right : before)) fault(`left ${now}`)
+        if (said === 'Deleted') {
+          counts.landed++
+          if (loose !== 'lands') fault('landed')
+          if (cleared.some(([, link]) => by[link] === 'child')) counts.clears++
+          else if (cleared.length > 0) counts.parent++
+          const told = (exit as Any).value.cleared.map((each: Any) => `${each.entity}:${each.id}`)
+          const meant = cleared
+            .filter(([entity, , row]) => model.reads(entity, row))
+            .map(([entity, , { id }]) => `${entity}:${id}`)
+          if (shown(told.sort()) !== shown(meant.sort()))
+            fault(`told of ${shown(told)}, where ${shown(meant)} may be seen`)
+        } else {
+          if (loose === 'before' || loose === 'after') counts[loose]++
+          if (strict === 'lands' && !refusable) fault('was refused')
+          const refusal =
+            loose === 'hidden' ? 'Absent' : Option.isNone(asker) ? 'Unauthenticated' : 'Forbidden'
+          if (said !== refusal && strict === loose && !refusable) fault(`was not ${refusal}`)
+        }
+      }
+    }
+    expect(wrong.slice(0, 5), `${wrong.length} faults, seed ${SEED}`).toEqual([])
+    expect(walk.short()).toEqual([])
   }, 600_000)
 })
 
