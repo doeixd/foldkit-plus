@@ -6,6 +6,40 @@ const tests = ['scripts/test/typecheckFast.test.ts']
 
 export default [
   {
+    name: 'what a project reads and may not is let by',
+    edits: [
+      {
+        file,
+        find: 'const foreign = foreignFiles(project, listed)',
+        replace: 'const foreign = []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a file outside rootDir is let by',
+    edits: [
+      { file, find: 'if (!within(file, rootDir)) return said', replace: 'if (false) return said' },
+    ],
+    tests,
+  },
+  {
+    name: 'a file no list holds is let by',
+    edits: [{ file, find: 'if (!lists(own, dirname(start), file))', replace: 'if (false)' }],
+    tests,
+  },
+  {
+    name: 'a referenced project’s file is refused',
+    edits: [
+      {
+        file,
+        find: 'referenced.some(([config, dir]) => lists(config, dir, file))',
+        replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'every file’s errors are reported under --files',
     edits: [{ file, find: 'return file === undefined || files.has(file)', replace: 'return true' }],
     tests,

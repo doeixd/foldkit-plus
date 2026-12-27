@@ -108,6 +108,46 @@ test('--files keeps an error that names no file, and takes paths alone', () => {
     expect(readArguments(args).problem).toMatch(/--files/)
 })
 
+test('a composite project that reads a file it neither lists nor references exits 1', () => {
+  const ignored = join(import.meta.dirname, '.tsbuild')
+  mkdirSync(ignored, { recursive: true })
+  const base = mkdtempSync(join(ignored, 'typed-foreign-'))
+  const project = join(base, 'app')
+  for (const dir of ['app/src', 'app/beside', 'lib/src'])
+    mkdirSync(join(base, dir), { recursive: true })
+  const config = (dir: string, more: object) =>
+    writeFileSync(
+      join(base, dir, 'tsconfig.json'),
+      JSON.stringify({
+        extends: join(root, 'tsconfig.base.json'),
+        compilerOptions: { types: [], composite: true, noEmit: true, rootDir: '.' },
+        include: ['src/**/*.ts'],
+        ...more,
+      }),
+    )
+  config('app', { references: [{ path: '../lib' }] })
+  config('lib', {})
+  for (const file of ['app/beside/a.ts', 'lib/src/b.ts', 'c.ts'])
+    writeFileSync(join(base, file), 'export const n = 1\n')
+  const main = (from: string) =>
+    writeFileSync(join(project, 'src/main.ts'), `export { n } from '${from}'\n`)
+  try {
+    main('../../lib/src/b.js')
+    expect(fast(relative(root, project)).status).toBe(0)
+    for (const [from, code] of [
+      ['../beside/a.js', 'TS6307'],
+      ['../../c.js', 'TS6059'],
+    ] as const) {
+      main(from)
+      const { status, output } = fast(relative(root, project))
+      expect(output).toContain(`error ${code}`)
+      expect(status).toBe(1)
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+}, 180_000)
+
 // base <- middle <- top. None holds an error: the gate checks a changed file's own project.
 const chain = 'scripts/test/fixture/typed-chain'
 

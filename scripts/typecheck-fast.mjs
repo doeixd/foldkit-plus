@@ -17,6 +17,10 @@
  * gated while other sessions' errors stand in the project. A path none of the
  * projects reads exits 2: it would pass unchecked.
  *
+ * A composite project may read only its own file list and those of the projects
+ * it references (`tsc -b`: TS6307, and TS6059 outside `rootDir`). With no
+ * references tsrs cannot say so, so what it lists as read is judged here.
+ *
  * Each project is checked alone against its
  * references' source: a temporary `tsconfig.fast.<pid>.json` beside the project's
  * (git-ignored, removed after) extends it with `references: []`, so tsrs
@@ -34,7 +38,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root, withDependents } from './changed-projects.mjs'
 import { readFlags, takeArguments } from './flags.mjs'
@@ -215,6 +219,86 @@ const withDetail = (output, lines) => {
   })
 }
 
+/** A tsconfig as `tsc` takes it: what it says, over what it extends. */
+const configAt = file => {
+  const { extends: from, compilerOptions = {}, ...own } = JSON.parse(readFileSync(file, 'utf8'))
+  const dir = dirname(file)
+  // An option or a list of files is relative to the config that says it.
+  const said = Object.fromEntries(
+    ['include', 'files'].flatMap(key =>
+      own[key] === undefined ? [] : [[key, own[key].map(entry => resolve(dir, entry))]],
+    ),
+  )
+  const under =
+    from === undefined || !from.startsWith('.')
+      ? { compilerOptions: {} }
+      : configAt(resolve(dir, from.endsWith('.json') ? from : `${from}.json`))
+  const { rootDir } = compilerOptions
+  return {
+    ...under,
+    ...said,
+    references: own.references ?? [],
+    compilerOptions: {
+      ...under.compilerOptions,
+      ...compilerOptions,
+      ...(rootDir === undefined ? {} : { rootDir: resolve(dir, rootDir) }),
+    },
+  }
+}
+
+const within = (file, at) => file === at || file.startsWith(at.endsWith(sep) ? at : `${at}${sep}`)
+
+/** Whether a config's file list takes `file`: a `files` entry, or under an `include` up to its first wildcard. */
+const lists = ({ include, files }, dir, file) =>
+  include === undefined && files === undefined
+    ? within(file, dir)
+    : [...(files ?? []), ...(include ?? [])].some(entry => {
+        const at = entry.indexOf('*')
+        return within(file, at === -1 ? entry : resolve(entry.slice(0, at)))
+      })
+
+/**
+ * An error line for each of `listed`, the files a check of `project` read, that
+ * `tsc -b` would refuse it. Declarations and installed packages are anyone's.
+ *
+ * @param {string} project
+ * @param {ReadonlyArray<string>} listed
+ * @param {string} [base]
+ */
+export const foreignFiles = (project, listed, base = root) => {
+  const start = join(base, project, 'tsconfig.json')
+  const own = configAt(start)
+  if (own.compilerOptions.composite !== true) return []
+  const referenced = []
+  const seen = new Set([start])
+  for (const file of seen) {
+    const config = file === start ? own : configAt(file)
+    if (file !== start) referenced.push([config, dirname(file)])
+    for (const { path } of config.references) {
+      const at = resolve(dirname(file), path)
+      seen.add(at.endsWith('.json') ? at : join(at, 'tsconfig.json'))
+    }
+  }
+  const { rootDir = dirname(start) } = own.compilerOptions
+  return listed.flatMap(path => {
+    const file = resolve(path)
+    if (
+      !within(file, resolve(base)) ||
+      file.includes(`${sep}node_modules${sep}`) ||
+      !/\.[cm]?tsx?$/.test(file) ||
+      /\.d(\.[^./\\]+)?\.[cm]?ts$/.test(file) ||
+      referenced.some(([config, dir]) => lists(config, dir, file))
+    )
+      return []
+    const at = relative(base, file).replaceAll('\\', '/')
+    const said = (code, why) => [`${at}(1,1): error ${code}: ${project} reads this file, ${why}`]
+    if (!within(file, rootDir)) return said('TS6059', `which is not under its rootDir`)
+    if (!lists(own, dirname(start), file))
+      return said('TS6307', 'which neither it nor a project it references lists')
+    return []
+  })
+}
+
 /** What the arguments ask for (`projectsToCheck`'s input), or the `problem` with them. */
 export const readArguments = args => {
   // Every argument after `--files` is a path, so it comes last.
@@ -252,7 +336,7 @@ export const projectsToCheck = ({ named, since, dependents = false }, graph) => 
 }
 
 /** Checks one project; its errors, and its exit status. */
-export const check = (project, { listFiles = false } = {}) => {
+export const check = project => {
   // One name per run: two sessions checking one project at once each removed the other's config.
   const name = `tsconfig.fast.${process.pid}.json`
   const config = join(root, project, name)
@@ -273,7 +357,7 @@ export const check = (project, { listFiles = false } = {}) => {
       references: [],
     }),
   )
-  const command = `npx -y tsrs@${VERSION} -p ${project}/${name} --noEmit${listFiles ? ' --listFiles' : ''}`
+  const command = `npx -y tsrs@${VERSION} -p ${project}/${name} --noEmit --listFiles`
   const started = Date.now()
   const result = (() => {
     try {
@@ -287,11 +371,16 @@ export const check = (project, { listFiles = false } = {}) => {
       rmSync(config, { force: true })
     }
   })()
+  const said = `${result.stdout}${result.stderr}`.split(/\r?\n/)
+  const listed = said.filter(line => isAbsolute(line))
+  const foreign = foreignFiles(project, listed)
+  const status = result.status ?? 2
   return {
     project,
-    status: result.status ?? 2,
+    status: status === 0 && foreign.length > 0 ? 1 : status,
     seconds: (Date.now() - started) / 1000,
-    output: `${result.stdout}${result.stderr}`.trim(),
+    output: [...said.filter(line => !isAbsolute(line)), ...foreign].join('\n').trim(),
+    listed,
   }
 }
 
@@ -307,10 +396,9 @@ export const checkAll = (projects, files) => {
       console.error(`typecheck:fast: ${project} has no tsconfig.json`)
       return 2
     }
-    const { status: exit, seconds, output } = check(project, { listFiles: files !== undefined })
+    const { status: exit, seconds, output, listed } = check(project)
     const run = readRun({ project, status: exit, output })
-    if (files !== undefined)
-      for (const line of output.split(/\r?\n/)) if (isAbsolute(line)) unread.delete(fromRoot(line))
+    for (const path of listed) unread.delete(fromRoot(path))
     const {
       status,
       known,
