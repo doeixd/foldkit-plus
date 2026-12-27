@@ -2111,8 +2111,12 @@ export type MemoryConfig<P> = {
   /**
    * Which stored rows a principal may read, decided once per read. A row it
    * may not read is absent from a read by id and from every query, and a ref
-   * to one is dropped from a relation (a `one` ref reads as `null`). `row`
-   * looks another stored row up, for a decision that follows a relation.
+   * to one is dropped from a relation (a `one` ref reads as `null`). So is a ref
+   * to a row that points back here by a link they may not read, or that only rows
+   * they may not read join to this one. A `Derived.exists`, and a `Derived.count` over
+   * rows or a link not everyone may read, is worked out from the rows held, whatever
+   * value a row gives for it. `row` looks another stored row up, for a decision that
+   * follows a relation.
    */
   readonly readable?: (
     principal: P,
@@ -2127,14 +2131,19 @@ export type MemoryConfig<P> = {
 /** What a backend needs to give a `layer`: a principal to answer as, or one `undefined` can be. */
 export type MemoryAnswering<P> = undefined extends P ? unknown : { readonly principal: P }
 
-/** Whether a stored row of `entity` may be read, given its whole stored values. */
+/**
+ * Whether a stored row of `entity` may be read, given its whole stored values, and
+ * each of `members` of it where some are named: a list of the rows pointing here by
+ * a link says what the link holds.
+ */
 export interface MemoryReadable {
-  (entity: string, row: Readonly<Record<string, unknown>>): boolean
+  (entity: string, row: Readonly<Record<string, unknown>>, members?: ReadonlyArray<string>): boolean
   /**
-   * Whether every row of `entity` may be read, known without asking of each: a
-   * link shown as none is then none. Not said, it may be a hidden row's.
+   * Whether every row of `entity` may be read, and each of `members` of it, known
+   * without asking of each: a link shown as none is then none. Not said, it may be
+   * a hidden row's.
    */
-  readonly everyRowOf?: ((entity: string) => boolean) | undefined
+  readonly everyRowOf?: ((entity: string, members?: ReadonlyArray<string>) => boolean) | undefined
 }
 
 /** Where a cursor falls among ordered items: before `index`, or at it when `exact`. */
@@ -2353,16 +2362,97 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
       ),
     ]),
   )
-  const refsShown = (readable: MemoryReadable, entity: string, field: string, value: unknown) => {
+  /** The keys of `from`'s links that lead to `to`. */
+  const linksTo = (from: string, to: string): ReadonlyArray<string> =>
+    [...(linkTargets.get(from) ?? [])].flatMap(([key, target]) => (target === to ? [key] : []))
+  /**
+   * Whether `readable` admits what says that `target` is linked to the row `owner` (its ref
+   * key): each link by which it points back; where it has none, a row that joins the two.
+   * Memory keeps a list apart from the links it is of, so one no row says stands as given.
+   */
+  const linkShown = (readable: MemoryReadable, owner: string, target: string): boolean => {
+    const [of, listed] = [refParts(owner), refParts(target)]
+    const row = table(listed.entity).get(listed.id)
+    if (row === undefined) return false
+    const back = linksTo(listed.entity, of.entity).filter(key => row[key] === owner)
+    if (back.length > 0) return readable(listed.entity, row, back)
+    const joining = [...linkTargets.keys()].flatMap(between => {
+      const [here, there] = [linksTo(between, of.entity), linksTo(between, listed.entity)]
+      return here.length === 0 || there.length === 0
+        ? []
+        : [...table(between).values()].flatMap(held =>
+            here.flatMap(from =>
+              there
+                .filter(to => to !== from && held[from] === owner && held[to] === target)
+                .map(to => readable(between, held, [from, to])),
+            ),
+          )
+    })
+    return joining.length === 0 || joining.includes(true)
+  }
+  const refsShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    field: string,
+    value: unknown,
+  ) => {
     if (readable === everyRow || relationsOf.get(entity)?.has(field) !== true) return value
     const shown = (ref: unknown) => {
       if (typeof ref !== 'string') return true
       const { entity: target, id } = refParts(ref)
-      const row = table(target).get(id)
-      return row !== undefined && readable(target, row)
+      const linked = table(target).get(id)
+      return (
+        linked !== undefined &&
+        readable(target, linked) &&
+        linkShown(readable, entityKey(entity, String(row.id)), ref)
+      )
     }
     if (Array.isArray(value)) return value.filter(shown)
     return shown(value) ? value : null
+  }
+  /**
+   * What `row` shows its reader under `field`. A count over rows or a link not everyone may
+   * read is worked out from the rows held, as the value given is one for all; so is an exists,
+   * which is each reader's own.
+   */
+  const memberShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    field: string,
+    viewer: Option.Option<EntityRef>,
+  ): unknown => {
+    const value = row[field]
+    const derived = config.domain.registry.declared.get(entity)?.derived
+    if (readable === everyRow || derived === undefined || !Object.hasOwn(derived, field))
+      return refsShown(readable, entity, row, field, value)
+    /** The rows held pointing here by `link`, of which the reader may read it and `besides`. */
+    const pointing = (
+      link: { readonly owner: { readonly name: string }; readonly key: string },
+      besides: ReadonlyArray<string> = [],
+    ) =>
+      [...table(link.owner.name).values()].filter(
+        held =>
+          held[link.key] === entityKey(entity, String(row.id)) &&
+          readable(link.owner.name, held, [link.key, ...besides]),
+      )
+    return Derivation.$match(derived[field]!.derives, {
+      Supplied: () => value,
+      Count: ({ relation }) =>
+        readable.everyRowOf?.(relation.owner.name, [relation.key]) === true
+          ? value
+          : pointing(relation).length,
+      Exists: ({ relation, viewer: by }) =>
+        Option.match(viewer, {
+          onNone: () => null,
+          onSome: ({ entity, id }) =>
+            pointing(relation, [by.key])
+              .filter(held => held[by.key] === entityKey(entity, id))
+              .map(held => String(held.id))
+              .sort()[0] ?? null,
+        }),
+    })
   }
   /** The links of `row` among `members` that are shown as none, and may lead to a hidden row. */
   const unsureOf = (
@@ -2378,20 +2468,22 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
           return (
             target !== undefined &&
             readable.everyRowOf?.(target) !== true &&
-            (refsShown(readable, entity, member, row[member]) ?? null) === null
+            (refsShown(readable, entity, row, member, row[member]) ?? null) === null
           )
         })
   /** `row` as its reader is shown it: a query's body reads the links a read answers. */
-  const rowShown = (readable: MemoryReadable, entity: string, row: Row): Row =>
+  const rowShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    viewer: Option.Option<EntityRef>,
+  ): Row =>
     readable === everyRow || !relationsOf.has(entity)
       ? row
       : Object.assign(
           Object.create(null) as Row,
           Object.fromEntries(
-            Object.entries(row).map(([key, value]) => [
-              key,
-              refsShown(readable, entity, key, value),
-            ]),
+            Object.keys(row).map(key => [key, memberShown(readable, entity, row, key, viewer)]),
           ),
         )
 
@@ -2410,7 +2502,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
         ...(Object.hasOwn(filter, name) ? { filter: filter[name]! } : {}),
         ...(Object.hasOwn(shared, name) ? { shared: shared[name]! } : {}),
         judges: true,
-        read: ({ ids, fields, judged, windows, principal }) =>
+        read: ({ ids, fields, judged, windows, principal, viewer = Option.none() }) =>
           Effect.flatMap(readableFor(principal), readable =>
             Effect.try({
               try: () =>
@@ -2424,7 +2516,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                             [
                               field,
                               valueFor(
-                                refsShown(readable, name, field, row[field]),
+                                memberShown(readable, name, row, field, viewer),
                                 windows !== undefined && Object.hasOwn(windows, field)
                                   ? windows[field]
                                   : undefined,
@@ -2487,7 +2579,9 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                   // The rows keep a link as its ref key; the body reads the id it points at.
                   const rows = (store.rows(entity) as ReadonlyArray<Row>)
                     .filter(row => readable(entity, row))
-                    .map(row => Held.fromRefs(body, rowShown(readable, entity, row)))
+                    .map(row =>
+                      Held.fromRefs(body, rowShown(readable, entity, row, viewer ?? Option.none())),
+                    )
                   const matched = evaluate(body, encoded, rows, { operators, context })
                   // A cursor row that no longer matches still has a place in the
                   // order, as a keyset has it: sort it among the matches with the

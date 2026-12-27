@@ -270,6 +270,36 @@ page knows only the guards it has loaded. If you hide the linked rows with a
 `visible` of your own and no guard, the page takes the link for empty; the
 server still refuses the write.
 
+### Lists and counts found by a link the reader may not see
+
+`Project.notes` lists the notes whose `project` is that project, so each note on
+the list says where it points. If you give `Note.project` a `Read` rule, the
+list, its pages, a count of it and a `Derived.exists` hold only the notes whose
+`project` the reader may read. Somebody who may read none of them gets an empty
+list and a count of 0.
+
+The same goes for everything the rows are found by:
+
+- **a table between.** `Project.tags` found through a `Tagging` row shows a tag
+  only where the reader may see that `Tagging` row and both its links;
+- **the `viewer` link** of a `Derived.exists`;
+- **a field the list is filtered by.** A list of notes that are not drafts says
+  that each one is not a draft. If `Note.state` has a `Read` rule, a note whose
+  `state` the reader may not read is left out;
+- **a path or an `Expr.exists` in a query body.** A row the reader may not
+  follow the link of is not found.
+
+A `Read` entry on the list does not open the link: `Read: [Guards.anyone]` on
+`Project.notes` says who may ask for the list, and `Note.project`'s own rule still
+decides which notes are on it. Where telling the link is meant, name it where you
+serve the Project: `source(Db.Project, { discloses: [Note.relations.project] })`.
+
+This is how `foldkit-remote-drizzle`'s `source` and `query` and `GuardServer.memory` answer. If
+you write a Source yourself, you leave those rows out yourself.
+
+Your own rules are not a reader. A guard that follows `Note.project` reads it as it is
+stored, whoever asks.
+
 ### Two members stored in one column
 
 A table often gives one column two names: the field `authorId` and the relation
@@ -610,10 +640,11 @@ It throws with a descriptive list if any of the following hold:
   secret values to a separate row-guarded Entity when filtering is needed, or
   name the member in the query source's `discloses` where telling it is meant.
 - A list, a count or a `Derived.exists` is answered from a member with a Read
-  rule, and has no Read entry of its own. If you hide `Note.project`, then
-  `Project.notes` and `Project.noteCount` still tell which notes point at a
-  project, or how many. Give each one a Read rule, or `Read: [Guards.anyone]`
-  where telling it is meant. This check changes no answer: it asks you to decide.
+  rule, and has no Read entry of its own. Give each one a Read rule, or
+  `Read: [Guards.anyone]` where everybody may ask for it. A Drizzle source and
+  `GuardServer.memory` hold its rows to the member's own rule either way
+  ([Lists and counts found by a link](#lists-and-counts-found-by-a-link-the-reader-may-not-see));
+  a Source of your own answers as you wrote it.
 - A declared write bypasses `GuardServer.writer`, or leaves `Create`/`Update`/`Delete`
   unguarded under `unguarded: 'allow'` (use `[Guards.anyone]` for explicit
   public writes).

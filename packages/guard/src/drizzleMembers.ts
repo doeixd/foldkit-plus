@@ -15,7 +15,7 @@ import {
   type Visible,
 } from 'foldkit-remote-drizzle'
 import { RemoteServerError } from 'foldkit-remote-server'
-import { enforced, flattenRules, type AnyRule } from './attach.js'
+import { enforced, flattenRules, surfaceOf, type AnyRule } from './attach.js'
 import type { Condition } from './condition.js'
 import type { Policy } from './index.js'
 import { rowRules } from './placed.js'
@@ -32,6 +32,18 @@ const readRules = (entity: AnyEntity): ReadonlyArray<AnyRule> =>
     onSome: attachment => [...attachment.always, ...(attachment.row['Read']?.rules ?? [])],
   })
 
+/** Every rule that decides who may read `member` of `entity`, its row's aside. */
+const memberReadRules = (entity: AnyEntity, member: string): ReadonlyArray<AnyRule> => {
+  const interaction = 'Read'
+  const target = Object.hasOwn(entity.relations, member)
+    ? ({ _tag: 'Relation', relation: member, interaction } as const)
+    : ({ _tag: 'Member', member, interaction } as const)
+  return Option.match(
+    Option.flatMap(enforced(entity), attachment => surfaceOf(attachment, target)),
+    { onNone: () => [], onSome: ({ rules }) => rules },
+  )
+}
+
 const nothing = sql`1 = 0`
 
 /**
@@ -44,6 +56,10 @@ const nothing = sql`1 = 0`
  * reads from the input alone, so a server that starts can compile every rule
  * whatever table its bindings were given. Give it the bindings' SQL table, so
  * a rule and a query over one operator compile it alike.
+ *
+ * The rules of an Entity's members go with its rows' (`Visible.members`): a list,
+ * a count or an exists found by `Note.project` shows only the notes whose
+ * `project` the principal may read.
  *
  * ```ts
  * const visible = GuardDrizzle.visible(Policy, [Todo, Project])
@@ -65,6 +81,23 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
     string,
     ReadonlyArray<{ readonly name: string; readonly body: AnyQuery }>
   >()
+  /** What `guard` compiles over `entity`, refused where SQL here runs less than it needs. */
+  const bodyOf = (
+    entity: AnyEntity,
+    guard: Extract<AnyRule, { readonly _tag: 'RowGuard' }>,
+  ): { readonly name: string; readonly body: AnyQuery } => {
+    // The kernel's operators (`Expr.add`) are metakit's operations, whose SQL it lowers.
+    const missing = Query.unsupported(guard.query, bodyOperations, {
+      has: operator => Operators.kernel.has(operator) || sqlOperators.has(operator),
+      versions: sqlOperators.versions,
+    })
+    if (missing.length > 0) {
+      fail(
+        `${entity.name}'s ${guard.name} needs ${missing.join(', ')}, which SQL here does not run`,
+      )
+    }
+    return { name: `${entity.name}.${guard.name}`, body: guard.query }
+  }
   for (const entity of entities) {
     const targets: Array<{ readonly target: string; readonly relation: string }> = []
     const rules: Array<{ readonly name: string; readonly body: AnyQuery }> = []
@@ -72,17 +105,7 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
       Match.valueTags(rule, {
         PrincipalGuard: () => {},
         RowGuard: guard => {
-          rules.push({ name: `${entity.name}.${guard.name}`, body: guard.query })
-          // The kernel's operators (`Expr.add`) are metakit's operations, whose SQL it lowers.
-          const missing = Query.unsupported(guard.query, bodyOperations, {
-            has: operator => Operators.kernel.has(operator) || sqlOperators.has(operator),
-            versions: sqlOperators.versions,
-          })
-          if (missing.length > 0) {
-            fail(
-              `${entity.name}'s ${guard.name} needs ${missing.join(', ')}, which SQL here does not run`,
-            )
-          }
+          rules.push(bodyOf(entity, guard))
         },
         All: () => {},
         Inherit: ({ relation }) => {
@@ -122,9 +145,11 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
     return storage
   }
 
+  /** `condition` over `binding`; `conditions` are the Read rules of the rows an inherited one is of. */
   const compile = (
     name: string,
     binding: AnyEntityBinding,
+    condition: Condition,
     conditions: ReadonlyMap<string, Condition>,
     input: Readonly<Record<string, unknown>>,
   ): SQL | undefined => {
@@ -156,38 +181,83 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
         Inherit: ({ relation }) => {
           const storage = inheritedOn(name, binding, relation)
           const target = storage.entity
-          const where = compile(target.name, target, conditions, input) ?? sql`1 = 1`
+          const where =
+            compile(target.name, target, conditions.get(target.name)!, conditions, input) ??
+            sql`1 = 1`
           return sql`${storage.field} in (select ${idColumn(target)} from ${target.table} where ${where})`
         },
       })
-    return of(conditions.get(name)!)
+    return of(condition)
   }
 
-  const visible =
-    (name: string): Visible =>
+  /** A `Visible` of what `decide` settles for a principal, as `compiled` makes SQL of it. */
+  const deciding =
+    <A>(
+      name: string,
+      decide: (principal: Option.Option<User>) => Effect.Effect<A>,
+      compiled: (
+        decided: A,
+        self: AnyEntityBinding,
+        input: Readonly<Record<string, unknown>>,
+      ) => SQL | undefined,
+    ): Visible =>
     (principal, self) => {
       if (!policy.isPrincipal(principal)) {
         return Effect.die(
           new Error(`[foldkit-guard] ${name}: the principal is not an Option of the guard set's`),
         )
       }
-      return Effect.flatMap(
+      return Effect.flatMap(decide(principal), decided =>
+        Effect.try({
+          try: () => compiled(decided, self, policy.inputOf(principal)),
+          // What the compiler says names the rule's members and operators: for the report.
+          catch: cause =>
+            new RemoteServerError({
+              message: `${name}'s Read rule could not be compiled to SQL`,
+              cause,
+            }),
+        }),
+      )
+    }
+  const visible = (name: string): Visible =>
+    deciding(
+      name,
+      principal =>
         Effect.forEach(reaches.get(name)!, each =>
           Effect.map(
             policy.readable(byName.get(each)!, principal),
             condition => [each, condition] as const,
           ),
         ),
-        decided =>
-          Effect.try({
-            try: () => compile(name, self, new Map(decided), policy.inputOf(principal)),
-            // What the compiler says names the rule's members and operators: for the report.
-            catch: cause =>
-              new RemoteServerError({
-                message: `${name}'s Read rule could not be compiled to SQL`,
-                cause,
-              }),
-          }),
+      (decided, self, input) => {
+        const conditions = new Map(decided)
+        return compile(name, self, conditions.get(name)!, conditions, input)
+      },
+    )
+  /** The Read rules of `members` of `entity`, all of which a row must pass. A member's inherits none. */
+  const visibleMembers =
+    (entity: AnyEntity) =>
+    (members: ReadonlyArray<string>): Visible => {
+      const rules = members.flatMap(member =>
+        flattenRules(memberReadRules(entity, member)).flatMap(rule =>
+          Match.value(rule).pipe(
+            Match.tag('RowGuard', guard => [bodyOf(entity, guard)]),
+            Match.orElse(() => []),
+          ),
+        ),
+      )
+      return Object.assign(
+        deciding(
+          entity.name,
+          principal => policy.readMembers(entity, principal, members),
+          (decided, self, input) =>
+            and(
+              ...decided.map(({ condition }) =>
+                compile(entity.name, self, condition, new Map(), input),
+              ),
+            ),
+        ),
+        { rules: (self: AnyEntityBinding) => rules.map(rule => ({ ...rule, over: self })) },
       )
     }
   /** The bodies `compile` compiles over `binding`, each over the binding it does: an inherited Read's over its Entity's. */
@@ -202,10 +272,13 @@ export const visible = <User, const Es extends ReadonlyArray<AnyEntity>>(
         rulesOver(target, inheritedOn(name, binding, relation).entity),
       ),
   ]
-  const checked = (name: string): Visible =>
-    Object.assign(visible(name), { rules: (self: AnyEntityBinding) => rulesOver(name, self) })
+  const checked = (entity: AnyEntity): Visible =>
+    Object.assign(visible(entity.name), {
+      rules: (self: AnyEntityBinding) => rulesOver(entity.name, self),
+      members: visibleMembers(entity),
+    })
   return Object.fromEntries(
-    entities.map(entity => [entity.name, rowRules.add(checked(entity.name), policy, [entity])]),
+    entities.map(entity => [entity.name, rowRules.add(checked(entity), policy, [entity])]),
   ) as {
     readonly [K in Es[number]['name']]: Visible
   }

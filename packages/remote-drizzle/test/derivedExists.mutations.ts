@@ -61,7 +61,7 @@ export default [
   edit(
     'hidden rows are found',
     '../src/index.ts',
-    'pointsAt(viewing.column, reader.value),\n                    countPolicy,',
+    'pointsAt(viewing.column, reader.value),\n                    ...shown,',
     'pointsAt(viewing.column, reader.value),',
   ),
   edit(

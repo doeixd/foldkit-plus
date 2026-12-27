@@ -80,7 +80,7 @@ export default [
     'Query.unsupported(guard.query, ruleOperations, policy.operators)',
     'Query.unsupported(guard.query, supported, policy.operators)',
   ),
-  edit("a count's own filter is not read", through, '                ...columnsIn(where),\n', ''),
+  edit("a count's own filter is not read", through, '        ...columnsIn(where),\n', ''),
   edit("a list's own filter is not read", through, '        ...columnsIn(relation.where),\n', ''),
   edit(
     "an exists's reader is not read",

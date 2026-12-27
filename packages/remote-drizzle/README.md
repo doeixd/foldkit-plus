@@ -556,9 +556,17 @@ Post:p1.comments = ["Comment:c1", "Comment:c2"]
 
 A list tells its reader which rows point at the owner, and a count (a
 [computed field](#computed-fields), `Derived.count`, `Derived.exists`) how many
-or whether any do, even where that reader is not shown the link on those rows:
-leave the member out of the owner's `authorize`, or give it a Read rule in
-`foldkit-guard`, to hide it.
+or whether any do. Where the link has a Read rule in `foldkit-guard`, they hold
+only the rows whose link the reader may read, and a list through a table between
+only what a row there that the reader may see joins. A page's cursor and its
+`hasNext` go by the same rows. A count under such a rule reads each row it counts,
+where an index alone answers one without a rule. If you mean to tell more, name the link where you
+serve the owner: `source(Db.Post, { discloses: [Comment.relations.post] })`. For a
+table between, name both its links, or their columns.
+
+An `authorize` on the other Entity's source is a function this package cannot
+turn into SQL: to hide a list from those it refuses, leave the list out of the
+owner's `authorize` too.
 
 Collection relations may also declare:
 
@@ -566,7 +574,11 @@ Collection relations may also declare:
   member it reads, so `RemoteServer.make` refuses one no source serves, and a
   reader who may not read one is not shown the relation. Where that is meant, name
   it where you serve the owner: `source(Db.Post, { discloses: [comments.createdAt] })`;
-- `where` — a static filter, such as excluding soft-deleted rows.
+- `where` — a static filter, such as excluding soft-deleted rows. A row on the list
+  is one the filter lets through, so a row is left out where its reader may not
+  read a field the filter reads. A filter that reads another table, in a subquery,
+  is refused for a reader that table's Read rules hold back: name what it reads in
+  `discloses`.
 
 ### Many-to-many
 
@@ -901,8 +913,11 @@ const FollowedPosts = Query.define('FollowedPosts', { me: Schema.String }, ({ in
 Each relation followed compiles to a scalar subquery, and an exists to
 `exists (select 1 …)`, each **under its table's `visible` rule** for the
 request's principal, resolved once per request. A row the reader may not see
-is not there: a path to it reads null, and an exists does not find it. A body
-never reads past what its reader may see, here either.
+is not there: a path to it reads null, and an exists does not find it. Neither is
+a row there where the body reads a member of it that a guard's Read rule hides
+from that reader, the link it is found by among them; and a row the body lists is
+left out where the reader may not read the link the body follows from it. Name
+the member in `discloses` where telling it is meant.
 
 Checked at registration: each relation on the way is stored on its owner's
 own table (`{ field }`), and each Entity is bound beside this one. A path may come
@@ -1539,12 +1554,12 @@ they do not hold, and for a delete whose rule reads another row, it throws where
 register the write, naming the part of the rule: make that writer with
 `isolation: 'serializable'` or a `parentLock`.
 
-Where the locks hold your rule, prefer them: many updates at once under one folder
-cost less that way. We sent 40 in two runs of our tests on Postgres. With the locks
-no update ran twice, and all 40 took 223 to 286 ms. In serializable transactions
-they took 136 to 1,553 ms: in one run none was undone, in the other Postgres undid
-so many that the 40 ran up to 167 times. How many it undoes depends on how it reads
-the table and on timing.
+Where the locks hold your rule, prefer them for the steadier time. We sent 40
+updates at once under one folder, in three runs of our tests on Postgres. With the
+locks no update ran twice, and all 40 took 223 to 286 ms. In serializable
+transactions they took 136 to 1,553 ms and ran 40 to 167 times. Which is faster
+depends on how many Postgres undoes, and that depends on how it reads the table and
+on timing.
 
 **A cascade takes no row its deleter may not delete.** `delete` takes
 `cascading`, each Entity's `Delete` rule as a `CascadeRequirement` (Guard's

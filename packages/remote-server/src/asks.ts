@@ -57,7 +57,7 @@ export const relationAsks = (
   const stale = staleIn(said, Object.values(orders).flat())
   if (stale.length > 0) {
     throw new Error(
-      `[foldkit-remote-server] the source of ${entity.name} discloses ${stale.join(', ')}, which no relation of it is ordered by; leave it out`,
+      `[foldkit-remote-server] the source of ${entity.name} discloses ${stale.join(', ')}, which no relation of it is ordered by or found by; leave it out`,
     )
   }
   return new Map(

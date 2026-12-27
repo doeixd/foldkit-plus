@@ -349,7 +349,8 @@ export const filter = <User, R>(entity: AnyEntity, policy: Policy<User, R>) => {
  * `RemoteServer.memory`'s `readable` and `filter` for `entities`, the
  * Entities as `Guards.attach` returned them. A row's Read is decided per
  * stored row, an inherited Read by looking the related row up; an Entity
- * not listed is read by everyone. A Read rule that reads another row (a
+ * not listed is read by everyone. A list, a count and an exists are of the rows
+ * whose link the principal may read, by the link's own rule. A Read rule that reads another row (a
  * path, an exists) is refused here: each stored row is judged alone, and
  * only a statement judges such a rule (`GuardDrizzle.visible`).
  */
@@ -361,13 +362,17 @@ export const memory = <User>(policy: Policy<User>, entities: ReadonlyArray<AnyEn
     ): Effect.Effect<MemoryReadable> =>
       Effect.map(
         Effect.forEach(entities, entity =>
-          Effect.map(
+          Effect.all([
+            Effect.succeed(entity.name),
             policy.readable(entity, principal),
-            condition => [entity.name, condition] as const,
-          ),
+            policy.readMembers(entity, principal, Object.keys(entity.relations)),
+          ]),
         ),
         (decided): MemoryReadable => {
-          const conditions = new Map(decided)
+          const conditions = new Map(decided.map(([name, row]) => [name, row]))
+          const links = new Map(decided.map(([name, , members]) => [name, members]))
+          const linkRules = (entity: string, members: ReadonlyArray<string>) =>
+            (links.get(entity) ?? []).filter(({ member }) => members.includes(member))
           const input = policy.inputOf(principal)
           // `seen` stops a cycle of inherited Reads, which would otherwise never end.
           const holds = (
@@ -397,11 +402,28 @@ export const memory = <User>(policy: Policy<User>, entities: ReadonlyArray<AnyEn
             )
           }
           return Object.assign(
-            (entity: string, values: Readonly<Record<string, unknown>>) =>
-              holds(entity, values, new Set()),
+            (
+              entity: string,
+              values: Readonly<Record<string, unknown>>,
+              members: ReadonlyArray<string> = [],
+            ) =>
+              holds(entity, values, new Set()) &&
+              linkRules(entity, members).every(({ condition }) =>
+                Condition.holds(
+                  condition,
+                  StoredRow.whole(values, Condition.members(condition)),
+                  input,
+                  // Only a row's Read may inherit.
+                  () => false,
+                  policy.operators,
+                ),
+              ),
             {
-              everyRowOf: (entity: string) =>
-                (conditions.get(entity) ?? Condition.always)._tag === 'Always',
+              everyRowOf: (entity: string, members: ReadonlyArray<string> = []) =>
+                [
+                  conditions.get(entity) ?? Condition.always,
+                  ...linkRules(entity, members).map(({ condition }) => condition),
+                ].every(({ _tag }) => _tag === 'Always'),
             },
           )
         },

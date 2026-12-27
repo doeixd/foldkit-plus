@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: `${drizzle}/index.ts`,
-        find: '  checkVisible(binding)\n',
+        find: '  checkVisible(binding, binding.visible)\n',
         replace: '',
       },
     ],
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: `${drizzle}/index.ts`,
-        find: '  checkVisible(options.entity)\n',
+        find: '  checkVisible(options.entity, options.entity.visible)\n',
         replace: '',
       },
     ],

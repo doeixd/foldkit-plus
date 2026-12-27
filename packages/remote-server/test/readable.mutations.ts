@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file,
-        find: 'Held.fromRefs(body, rowShown(readable, entity, row))',
+        find: 'Held.fromRefs(body, rowShown(readable, entity, row, viewer ?? Option.none()))',
         replace: 'Held.fromRefs(body, row)',
       },
     ],

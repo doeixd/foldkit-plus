@@ -10,9 +10,9 @@ export default [
     name: 'a rule answered as an Effect is used as SQL',
     edits: [
       {
-        file,
-        find: 'return Effect.isEffect(visible) ? visible : Effect.succeed(visible)',
-        replace: 'return Effect.succeed(visible as never)',
+        file: '../src/visible.ts',
+        find: 'return Effect.isEffect(admits) ? admits : Effect.succeed(admits)',
+        replace: 'return Effect.succeed(admits as never)',
       },
     ],
     tests,
@@ -29,7 +29,18 @@ export default [
     tests,
   },
   {
-    name: "a relation ignores its target's rule",
+    name: "a list ignores its target's rule",
+    edits: [
+      {
+        file: '../src/through.ts',
+        find: 'and(yield* visibleFor(found.target, principal), ...admits)',
+        replace: 'and(...admits)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a one relation ignores its target's rule",
     edits: [
       {
         file,
@@ -44,8 +55,8 @@ export default [
     edits: [
       {
         file,
-        find: 'const countVisible = yield* visibleFor(relation.entity, context.principal)',
-        replace: 'const countVisible = undefined',
+        find: 'computed.where, ...shown)',
+        replace: 'computed.where)',
       },
     ],
     tests,
@@ -55,8 +66,8 @@ export default [
     edits: [
       {
         file,
-        find: 'const visible = yield* visibleFor(binding, principal)',
-        replace: 'const visible = undefined',
+        find: '          binding.visible,\n          ...(linkRules',
+        replace: '          ...(linkRules',
       },
     ],
     tests,

@@ -126,7 +126,8 @@ import {
 import { reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
 import { givenOf, named } from './target.js'
-import { answeredThrough } from './through.js'
+import { admitted, answeredThrough, reachedRules, seenThrough } from './through.js'
+import { checkVisible, visibleFor } from './visible.js'
 import { sentValue, taken } from './termRead.js'
 import {
   cursorSelection,
@@ -193,28 +194,17 @@ export { queryPlans, type PlanVerdict, type QueryPlan } from './plans.js'
 export * from './window.js'
 export * from './poll.js'
 
-/** Refuses a binding whose rule of who may see a row has a body it cannot compile. */
-const checkVisible = (binding: AnyEntityBinding): void =>
-  binding.visible?.rules?.(binding).forEach(({ name, body, over }) => checkRule(body, over, name))
-
-/** The binding's visibility rule for a principal, whichever form it answers in. */
-const visibleFor = (
-  binding: AnyEntityBinding,
-  principal: unknown,
-): Effect.Effect<SQL | undefined, RemoteServerError> => {
-  if (binding.visible === undefined) return Effect.succeed(undefined)
-  const visible = binding.visible(principal, binding)
-  return Effect.isEffect(visible) ? visible : Effect.succeed(visible)
-}
-
 /**
  * What `principal` may see of each table a body's paths, exists and links reach,
- * resolved once per request, so the compiled subqueries read only those rows.
+ * resolved once per request, so the compiled subqueries read only those rows: of a
+ * table a path or an exists reaches, those whose members the body reads they may read
+ * (`rules`).
  * An Entity the body did not name here is a compiler's mistake, refused.
  */
 const reachedVisibility = (
   binding: AnyEntityBinding,
   body: AnyQuery,
+  rules: ReturnType<typeof reachedRules>,
   principal: unknown,
 ): Effect.Effect<Required<Pick<CompileTarget, 'visibleOf' | 'linkVisible'>>, RemoteServerError> =>
   Effect.gen(function* () {
@@ -223,7 +213,9 @@ const reachedVisibility = (
       // An Entity not bound beside this one has no rule to read: compiling refuses it.
       const reached = Option.flatMap(Option.fromUndefinedOr(binding.reach), reach => reach(owner))
       if (Option.isSome(reached)) {
-        seen.set(owner.token, Option.fromUndefinedOr(yield* visibleFor(reached.value, principal)))
+        const { visible } = reached.value
+        const admits = yield* admitted(reached.value, principal, [visible, ...rules.of(owner)])
+        seen.set(owner.token, Option.fromUndefinedOr(admits))
       }
     }
     const linked = new Map<CompileTarget, Option.Option<SQL>>()
@@ -629,12 +621,15 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
      * shown them: a field, a link, or a column no field is bound to, as a link
      * table's. The `orderBy` of a relation says how its rows compare by each
      * member it reads, so `RemoteServer.make` refuses one no source serves, and
-     * a reader who may not read one is not shown the relation.
+     * a reader who may not read one is not shown the relation. A list, a count or
+     * an exists also tells what its rows are found by: the link that points here,
+     * those of a table between, and what its `where` reads. A row whose such
+     * member the reader may not read is left out, unless it is named here.
      */
     readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
   },
 ): EntitySource<P, DrizzleDatabase> => {
-  checkVisible(binding)
+  checkVisible(binding, binding.visible)
   const maxCollection = options?.maxCollection ?? 100
   const revisionColumn =
     options?.revision === undefined || !Object.hasOwn(binding.columns, options.revision)
@@ -688,15 +683,26 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       ? []
       : [{ field, relation, binding: relation.entity, terms: relation.orderBy ?? [] }],
   )
+  const orders = Object.fromEntries(
+    lists.map(({ field, relation, ...ordered }) => {
+      const { child, held, parent } = childSide(binding, relation)
+      return [field, orderAsks(ordered, [child, held, parent])]
+    }),
+  )
+  const ordering = Object.values(orders).flat()
+  const discloses = options?.discloses ?? []
+  const seen = seenThrough(binding, discloses)
   const asks = RemoteServer.relationAsks(
     binding,
-    Object.fromEntries(
-      lists.map(({ field, relation, ...ordered }) => {
-        const { child, held, parent } = childSide(binding, relation)
-        return [field, orderAsks(ordered, [child, held, parent])]
-      }),
+    orders,
+    // One that a link is found by is not stale for being no order's.
+    discloses.flatMap(said =>
+      disclosed([said], [...lists, { binding, terms: [] }]).filter(
+        ({ owner, key }) =>
+          !seen.discloses(said) ||
+          ordering.some(asked => asked.entity === owner.name && asked.key === key),
+      ),
     ),
-    disclosed(options?.discloses ?? [], [...lists, { binding, terms: [] }]),
   )
   const through = answeredThrough(binding)
   return {
@@ -757,13 +763,6 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           const relation = binding.relations[field]
           if (relation === undefined) continue
 
-          // The relation's own policy, and the rows of its target this principal may see.
-          const targetVisible = yield* visibleFor(relation.entity, context.principal)
-          const relationPolicy = pick(options?.policies, field)?.(context.principal)
-          const policyWhere =
-            relationPolicy === undefined || targetVisible === undefined
-              ? (relationPolicy ?? targetVisible)
-              : and(relationPolicy, targetVisible)
           const window = pick(context.windows, field)
           if (relation.kind === 'one') {
             if (window !== undefined) {
@@ -771,6 +770,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 message: `Relation "${field}" is singular and cannot be windowed`,
               })
             }
+            const targetVisible = yield* visibleFor(relation.entity, context.principal)
             // A ref to a row this principal may not see would say the row exists, and
             // which one. One read finds the targets they may see; the rest read as none.
             const held = [
@@ -826,7 +826,11 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
             ),
           ]
           /** What a child of a parent must hold to be shown there. */
-          const shown = [relation.where, policyWhere]
+          const shown = [
+            relation.where,
+            pick(options?.policies, field)?.(context.principal),
+            yield* seen.rows(field, context.principal),
+          ]
           // One statement for every parent, keeping the first `keep` children of
           // each in `order`: the statement count does not grow with the parents,
           // nor its rows with their children. Each parent's children are asked
@@ -999,13 +1003,11 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                 .filter(key => key !== null && key !== undefined),
             ),
           ]
-          const countVisible = yield* visibleFor(relation.entity, context.principal)
-          const countRelation = pick(options?.policies, computed.relation)?.(context.principal)
           // A count of rows the principal may not see would say how many there are.
-          const countPolicy =
-            countRelation === undefined || countVisible === undefined
-              ? (countRelation ?? countVisible)
-              : and(countRelation, countVisible)
+          const shown = [
+            pick(options?.policies, computed.relation)?.(context.principal),
+            yield* seen.rows(field, context.principal),
+          ]
           const keyOf = (row: Record<string, unknown>): Option.Option<string> =>
             Option.map(Option.fromNullishOr(row[side.parentKey.name]), String)
           const viewing = computed.viewer
@@ -1027,7 +1029,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
                   where: withFilters(
                     among(side.parent, parentKeys),
                     pointsAt(viewing.column, reader.value),
-                    countPolicy,
+                    ...shown,
                   ),
                   innerJoin: side.join,
                   groupBy: [letters(side.parent)],
@@ -1050,7 +1052,7 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               side.table,
               { count, parent: letters(side.parent) },
               {
-                where: withFilters(among(side.parent, parentKeys), computed.where, countPolicy),
+                where: withFilters(among(side.parent, parentKeys), computed.where, ...shown),
                 innerJoin: side.join,
                 groupBy: [letters(side.parent)],
               },
@@ -1123,7 +1125,8 @@ export const query = <P = unknown, Input = unknown>(
      * member holds, so `RemoteServer.make` refuses a query that orders by, or
      * compares its input with, one its source does not serve, and a reader who
      * may not read one is `Forbidden`. A list ordered by one named here pages on
-     * cursors that name a row and hold no value.
+     * cursors that name a row and hold no value. A body's path or exists reaches no
+     * row by a link, or for a field, its reader may not read, unless it is named here.
      */
     readonly discloses?: ReadonlyArray<Discloses | AnyColumn> | undefined
     readonly defaultPageSize?: number | undefined
@@ -1145,7 +1148,9 @@ export const query = <P = unknown, Input = unknown>(
   // binding at registration; an ordering the input chooses is resolved per
   // request.
   if (body !== undefined) checkFields(body, options.entity, descriptor.name)
-  checkVisible(options.entity)
+  checkVisible(options.entity, options.entity.visible)
+  const linkRules =
+    body === undefined ? undefined : reachedRules(options.entity, body, options.discloses ?? [])
   if (body !== undefined && body.orderBy.length === 0 && options.orderBy === undefined) {
     throw new Error(
       `[foldkit-remote-drizzle] query "${descriptor.name}" has a body with no ordering; a connection pages on a stable order, so give it one`,
@@ -1202,12 +1207,12 @@ export const query = <P = unknown, Input = unknown>(
         const binding = options.entity
         // The body compiles with what its `Expr.viewer` and `Expr.now` read, for this request.
         const target =
-          body === undefined
+          body === undefined || linkRules === undefined
             ? binding
             : {
                 ...binding,
                 context: exprContext(body, viewer, yield* Clock.currentTimeMillis),
-                ...(yield* reachedVisibility(binding, body, principal)),
+                ...(yield* reachedVisibility(binding, body, linkRules, principal)),
               }
         const stored =
           body === undefined
@@ -1256,7 +1261,11 @@ export const query = <P = unknown, Input = unknown>(
             ? []
             : yield* compileFor(() => compileWhere(body, target, stored, descriptor.name))
         const asked = options.where?.(input as Input, principal)
-        const visible = yield* visibleFor(binding, principal)
+        // A row is listed by a link the body follows from it only where its reader may read the link.
+        const visible = yield* admitted(binding, principal, [
+          binding.visible,
+          ...(linkRules?.followed ?? []),
+        ])
         const baseWhere = and(...compiled, asked, visible)
         let where = baseWhere
         // SQL this binding orders by may read anything, so its value is kept from the cursor too.

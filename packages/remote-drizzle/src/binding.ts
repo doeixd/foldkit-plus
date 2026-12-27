@@ -22,7 +22,7 @@ import {
 import { Entity, type EntityDescriptor, type EntityRef } from 'foldkit-remote'
 import { Effect, type Option, Schema } from 'effect'
 import type { AnyQuery, AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
-import type { MemberRef, RemoteServerError } from 'foldkit-remote-server'
+import type { RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
 import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
@@ -179,11 +179,11 @@ export interface EntityBinding<
    */
   readonly reach?: ((owner: EntityIdentity<string>) => Option.Option<AnyEntityBinding>) | undefined
   /**
-   * The members of every Entity bound beside this one that are stored in a
-   * column: what a list or a count found by that column is answered from.
-   * `bind` sets it.
+   * Every Entity bound to a table, this one among them: whose rules its rows are
+   * read under, and whose members its columns are. `bind` sets it; a binding made
+   * with `entity` knows only itself and its relations' targets.
    */
-  readonly membersAt?: ((column: AnyColumn) => ReadonlyArray<MemberRef>) | undefined
+  readonly boundTo?: ((table: DrizzleTable) => ReadonlyArray<AnyEntityBinding>) | undefined
   /**
    * The relations of Entities bound beside this one that a delete of its row
    * cascades through (`Relation.one(…, { onDelete: 'cascade' })`): what the
@@ -258,6 +258,13 @@ export interface Visible {
     readonly body: AnyQuery
     readonly over: AnyEntityBinding
   }>
+  /**
+   * The rows whose `members`, of this Entity, a principal may read: their own
+   * rules, not the row's. A list, a count or an exists found by a link says what
+   * the link holds, so it shows only rows this admits (`source`). A rule that
+   * leaves it out has none for a member.
+   */
+  readonly members?: (members: ReadonlyArray<string>) => Visible
 }
 
 /**

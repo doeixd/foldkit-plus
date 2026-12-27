@@ -337,7 +337,10 @@ attached rules on every request.
 - a `many` relation, a count or a `Derived.exists` answered from a member with a
   Read rule (`Project.notes` or `noteCount`, from a hidden `Note.project`) that
   has no Read entry of its own: give it a rule, or `Read: [Guards.anyone]` where
-  telling it is meant. A hand-written Source names what each list is found by with
+  everybody may ask for it. That entry does not open the link: a Drizzle source and
+  `GuardServer.memory` list and count only rows whose `project` the reader may read
+  (through a table between, only by rows there they may see), unless the source says
+  `discloses: [Note.relations.project]`. A hand-written Source names what each list is found by with
   `through: [{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
   is refused while it says nothing of a list a Read rule may bear on (`from: []` for none);
 - a field a Source declares `shared` when a Read rule (rows', `always`, its

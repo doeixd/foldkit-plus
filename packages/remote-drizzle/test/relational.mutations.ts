@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '        seen.set(owner.token, Option.fromUndefinedOr(yield* visibleFor(reached.value, principal)))',
+        find: '        seen.set(owner.token, Option.fromUndefinedOr(admits))',
         replace: '        seen.set(owner.token, Option.none())',
       },
     ],

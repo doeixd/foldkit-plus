@@ -1120,6 +1120,14 @@ not found) and from every query, and a ref to it is dropped from a relation:
 a list leaves it out and a `one` ref reads `null`, as a database binding's
 `visible` hides it.
 
+Your function is also given the names of links, as a third argument, where a
+list or a count is found by them: `['project']` for the notes a project lists.
+Answer `false` where the principal may not read one of them on that row, and the
+list leaves the row out. A function that ignores the argument hides whole rows only.
+With `readable`, a `Derived.exists` is worked out from the rows for whoever asks. So is
+a `Derived.count`, unless you say everybody may read what it counts (`everyRowOf` on
+the function you return); then it is the value you gave.
+
 An entity no row backs, answered from who is asking (`foldkit-guard`'s
 `Me`, say), is a Source of its own beside the rows, in `entities`. Leave it
 out of the rows' domain: a Source for an entity the domain declares is

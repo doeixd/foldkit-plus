@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        find: "              message: `${name}'s Read rule could not be compiled to SQL`,\n              cause,\n",
         replace: '                message: String(cause),\n                told: true,\n',
       },
     ],
@@ -24,7 +24,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: "                message: `${name}'s Read rule could not be compiled to SQL`,\n                cause,\n",
+        find: "              message: `${name}'s Read rule could not be compiled to SQL`,\n              cause,\n",
         replace: "                message: `${name}'s Read rule could not be compiled to SQL`,\n",
       },
     ],

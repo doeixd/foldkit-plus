@@ -1301,7 +1301,10 @@ not read it the query is `Forbidden`. `{ discloses: [Part.fields.cost] }` (third
 an option of foldkit-remote-drizzle's `query`) says it is meant; that `query` then puts no
 values in its cursors. A relation's `orderBy` is held to the same: `make` refuses an unserved
 member, a caller who may not read one gets the row without the relation, and
-`source(Db.Post, { discloses: [comments.createdAt] })` says it is meant;
+`source(Db.Post, { discloses: [comments.createdAt] })` says it is meant. A Drizzle list, its
+pages, `Derived.count` and `Derived.exists` leave out rows whose link (or a field their `where`
+reads) a guard hides from the caller, and a query body's path or exists does not find them;
+`discloses: [Comment.relations.post]` opens one (both links of a table between);
 `RemoteServer.live(Entity, { subscribe: ({ requirements, queries, after, principal }) => … })`
 gets the lists of its Entity read live as `LiveQuery`s (`identity`, `select`, and `edges`, the
 registered query already run as the subscriber with the page's window); such a Source sends

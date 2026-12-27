@@ -12,7 +12,7 @@ export default [
       {
         file: source,
         find: 'pointsAny(side.parent, parentKeys), ...shown)',
-        replace: 'pointsAny(side.parent, parentKeys), relation.where, targetVisible)',
+        replace: 'pointsAny(side.parent, parentKeys), shown[0], shown[2])',
       },
     ],
     tests,
@@ -34,7 +34,7 @@ export default [
       {
         file: source,
         find: 'pointsAny(side.parent, parentKeys), ...shown)',
-        replace: 'pointsAny(side.parent, parentKeys), policyWhere)',
+        replace: 'pointsAny(side.parent, parentKeys), shown[1], shown[2])',
       },
     ],
     tests,
@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: source,
-        find: '...shown),\n                innerJoin: side.join,',
-        replace: '...shown),',
+        find: 'parentKeys), ...shown),\n                innerJoin: side.join,',
+        replace: 'parentKeys), ...shown),',
       },
     ],
     tests,

@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file,
-        find: 'const where = compile(target.name, target, conditions, input) ?? sql`1 = 1`',
-        replace: 'const where = sql`1 = 1`',
+        find: 'compile(target.name, target, conditions.get(target.name)!, conditions, input) ??',
+        replace: '',
       },
     ],
     tests,
