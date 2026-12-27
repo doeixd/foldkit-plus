@@ -599,16 +599,42 @@ export const makeEditor =
     const decodeModel = Schema.decodeUnknownOption(form.bundle.Model)
     const encodeModel = Schema.encodeUnknownSync(form.bundle.Model as never)
 
-    /** The keys of some saved values the form still accepts. */
-    const fitting = (values: unknown): Partial<Value> => {
-      if (typeof values !== 'object' || values === null) return {}
-      const fields = form.input.schema.fields as Readonly<Record<string, Schema.Schema<unknown>>>
-      return Object.fromEntries(
-        Object.entries(values).filter(
-          ([key, value]) => fields[key] !== undefined && Schema.is(fields[key])(value),
+    // A draft keeps each key as its field writes it in JSON, which is how the
+    // server reads it, as the input of the publish.
+    const fields = new Map(
+      Object.entries(
+        form.input.schema.fields as Readonly<Record<string, Schema.Codec<unknown, unknown>>>,
+      ).map(([key, field]) => {
+        const json = Schema.toCodecJson(field)
+        const read = Schema.decodeUnknownOption(json)
+        const held = Schema.decodeUnknownOption(Schema.toType(field))
+        return [
+          key,
+          {
+            write: Schema.encodeUnknownOption(json),
+            // Older drafts kept a key as the form held it: a number, where the field writes text.
+            read: (value: unknown) => Option.orElse(read(value), () => held(value)),
+          },
+        ] as const
+      }),
+    )
+    /** The keys of `values` whose fields take them, one `way` or the other. */
+    const eachKey = (values: object, way: 'write' | 'read') =>
+      Object.fromEntries(
+        Object.entries(values).flatMap(([key, value]) =>
+          Option.toArray(
+            Option.map(
+              Option.flatMap(Option.fromUndefinedOr(fields.get(key)), field => field[way](value)),
+              kept => [key, kept] as const,
+            ),
+          ),
         ),
-      ) as Partial<Value>
-    }
+      )
+    /** The keys of some saved values the form still accepts. */
+    const fitting = (values: unknown): Partial<Value> =>
+      typeof values === 'object' && values !== null
+        ? (eachKey(values, 'read') as Partial<Value>)
+        : {}
 
     return {
       bundle,
@@ -815,7 +841,7 @@ export const makeEditor =
 
         const startSave: Step = root => {
           const editor = slice.get(root)
-          const values = form.partial(editor.form) as Readonly<Record<string, unknown>>
+          const values = eachKey(form.partial(editor.form) as object, 'write')
           const labelKey = content.roles.label?.key
           const typed =
             labelKey === undefined ? '' : form.field(editor.form, labelKey as never).value

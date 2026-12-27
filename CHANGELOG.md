@@ -772,6 +772,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Fixed
 
+- `foldkit-cms`, `foldkit-cms-drizzle`: **a draft keeps a field whose Schema writes it otherwise than the form holds it.** A draft with a `Schema.BigIntFromString` field could not be saved, and one with a `Schema.NumberFromString` or a `Schema.Date` field was saved and could never be published. Each key is now written as its field writes it in JSON, and read the same way. A draft of plain fields is the same as before. An older draft that holds such a key opens as it was and is written anew by the next save; published with no save between, it is refused with the key named.
 - `foldkit-entity`: a list ordered by a field that stores a `Date` or a bigint says so when `evaluate` or `Query.placement` refuses the order. It said "text with no declared collation", and declaring a collation is no way out.
 - `foldkit-remote`: a write whose answer the mutation's `Output` does not read counts as applied, which it is. It was settled as failed, so its change went from the screen and a retry sent it again. It is now recorded as an `OutputUnreadable` diagnostic. `Remote.mutate` and `Remote.mutateInto` still fail, and say that the write was applied.
 - `foldkit-remote`: `Data.refusal` is none for a refusal whose Schema has to wait to decode, where it threw in the `update` or view that read it. For a mutation the domain does not register it throws and names it, as `Data.failedWrites` does.
