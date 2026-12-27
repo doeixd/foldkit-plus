@@ -17,7 +17,7 @@ import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { walkUntil } from '../../metakit/test/support/walkUntil.js'
-import { Transition } from '@doeixd/metakit'
+import { Num, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Sql from '@doeixd/metakit/sql'
 import * as SqlStored from '@doeixd/metakit/sql/stored'
@@ -389,6 +389,35 @@ describe.each(dialects)('%s', dialect => {
     if (Result.isSuccess(lowered)) await db.run(lowered.success.text, lowered.success.params)
     const left = await db.run('SELECT "outer_inner_x" AS "x" FROM "st2"')
     expect(left).toEqual(Result.succeed([{ x: 'k' }]))
+  })
+
+  // Postgres works the product out while it plans, before the WHERE that refuses it is asked.
+  // Open (#951, lowering 28, PLACES): seed 117970191 of the long run.
+  const planned = dialect === 'postgres' ? it.fails : it
+  planned('a product of two inputs too large to hold is refused, not raised', async () => {
+    const scale = Transition.make({
+      state: Schema.Struct({ order: Schema.Int }),
+      input: Schema.Struct({ by: Schema.Int, times: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.set(state.order, Num.add(state.order, Num.mul(input.by, input.times))),
+      ],
+    })
+    const given = { by: 3002, times: -9007199254740989 }
+    expect(Result.isFailure(Transition.step(scale, { order: 0 }, given))).toBe(true)
+    await db.exec('DROP TABLE IF EXISTS "st8"')
+    await db.exec('CREATE TABLE "st8" ("order" bigint)')
+    await db.exec('INSERT INTO "st8" VALUES (0)')
+    // A stored statement keeps its inputs as parameters; `Sql.toUpdate` knows them, and refuses by name.
+    const { sql: kept } = await Effect.runPromise(
+      SqlStored.toUpdate('st8', scale, given, { dialect }).pipe(
+        Effect.provide(Artifact.EvidenceStore.layerMemory),
+      ),
+    )
+    expect(await db.run(kept.text, kept.params)).toEqual(Result.succeed([]))
+    const left = await db.run('SELECT "order" FROM "st8"')
+    expect(Result.map(left, rows => rows.map(each => Number(each['order'])))).toEqual(
+      Result.succeed([0]),
+    )
   })
 
   it('text holding a NUL is written where the place asks only that it is not empty', async () => {
