@@ -28,6 +28,9 @@ import { Condition } from '../src/condition.js'
 
 postgres()
 import { GuardServer } from '../src/server.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 const Fields = {
   Team: Entity.define('Team', Schema.Struct({ id: Schema.String, orgId: Schema.String })),
@@ -191,7 +194,7 @@ const dialects = [
     name: 'Postgres',
     Db: pgTables,
     open: async () => {
-      const client = new PGlite()
+      const client = postgresOnDemand()
       const db = drizzlePg({ client })
       // What the writer is said to run at: a rule reading another row needs it there.
       await db.execute(sql.raw(serializable))

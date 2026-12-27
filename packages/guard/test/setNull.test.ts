@@ -143,7 +143,7 @@ interface Backend {
 let pglite: PGlite
 beforeAll(async () => {
   pglite = await PGlite.create()
-})
+}, 60_000)
 afterAll(async () => {
   await pglite.close()
 })

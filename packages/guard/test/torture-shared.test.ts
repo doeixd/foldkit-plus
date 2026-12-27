@@ -27,6 +27,9 @@ import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.js'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -327,7 +330,7 @@ const stores: ReadonlyArray<readonly [string, number, () => Promise<Store>]> = [
     'Postgres',
     60,
     async () => {
-      const client = await PGlite.create()
+      const client = await postgresOnDemand()
       return {
         tables: pg,
         layer: databaseLayer(drizzlePg({ client })),

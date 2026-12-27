@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Condition, Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -111,7 +112,7 @@ const Fields = {
 }
 const TextField = ruled(Schema.NullOr(Schema.String))
 
-const client = new PGlite()
+const client = startPglite(PGlite)
 const lone = new DatabaseSync(':memory:')
 beforeAll(() => client.waitReady, 60_000)
 afterAll(async () => {

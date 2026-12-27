@@ -22,6 +22,7 @@ import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 const base = {
@@ -93,7 +94,7 @@ const rows = `
   insert into users values ('ann'); insert into rooms values ('r', 'yes');
   insert into folders values ('of owned'), ('of free');
   insert into docs values ('owned', 'old', 'ann', 'r', 'of owned'), ('free', 'old', null, 'r', 'of free');`
-const client = new PGlite()
+const client = startPglite(PGlite)
 afterAll(() => client.close())
 const stores = {
   sqlite: async () => {

@@ -31,11 +31,12 @@ import {
 } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
+import { startPglite } from '../../../test-support/pglite.js'
 
 postgres()
 
@@ -204,8 +205,7 @@ const sqlite = async (): Promise<Store> => {
   }
 }
 // One database, seeded anew: each takes seconds to start.
-const client = new PGlite()
-beforeAll(() => client.waitReady, 60_000)
+const client = startPglite(PGlite)
 afterAll(() => client.close())
 const pglite = async (): Promise<Store> => {
   await client.exec(SEED)
