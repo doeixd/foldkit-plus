@@ -170,7 +170,8 @@ Object.keys(Blog.Post.members) // id, title, published, author, editor, comments
   many rows point here, even where they are not shown the relation counted: to
   hide it, leave it out of what the Source's `authorize` allows, or give it a
   Read rule in `foldkit-guard`. The same goes for a `many` relation and for
-  `Derived.exists`.
+  `Derived.exists`. Where the relation counted has a Read rule and the count has
+  none, `GuardServer.validate` refuses to start until you say who may read it.
 - `Derived.exists(relation, { viewer })` says whether a row points here
   through `relation` and at whoever reads it through `viewer`, another `one`
   relation of the same Entity: "did I comment on this post?"

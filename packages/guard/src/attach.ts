@@ -237,6 +237,14 @@ const showDeny = (deny: Deny): string =>
   })
 
 const notFound: Deny = Object.freeze({ _tag: 'NotFound' })
+/**
+ * Whether somebody decided who may read `member`, everybody (`Guards.anyone`)
+ * included: it has a Read entry of its own.
+ */
+export const readDecided = (attachment: Attachment, member: string): boolean =>
+  Option.isSome(surfaceOf(attachment, { _tag: 'Member', member, interaction: 'Read' })) ||
+  Option.isSome(surfaceOf(attachment, { _tag: 'Relation', relation: member, interaction: 'Read' }))
+
 const omit: Deny = Object.freeze({ _tag: 'Omit' })
 const forbidden: Deny = Object.freeze({ _tag: 'Forbidden' })
 

@@ -600,12 +600,17 @@ It throws with a descriptive list if any of the following hold:
   preventing existence or value oracles across shared query definitions. Move
   secret values to a separate row-guarded Entity when filtering is needed, or
   name the member in the query source's `discloses` where telling it is meant.
+- A list, a count or a `Derived.exists` is answered from a member with a Read
+  rule, and has no Read entry of its own. If you hide `Note.project`, then
+  `Project.notes` and `Project.noteCount` still tell which notes point at a
+  project, or how many. Give each one a Read rule, or `Read: [Guards.anyone]`
+  where telling it is meant. This check changes no answer: it asks you to decide.
 - A declared write bypasses `GuardServer.writer`, or leaves `Create`/`Update`/`Delete`
   unguarded under `unguarded: 'allow'` (use `[Guards.anyone]` for explicit
   public writes).
 - A live Source skips the guarded Source (`pollLive` passes via `LiveSource.reads`),
   an Entity carries another set's guards, or a rule uses an operator missing from
-  `Policy`'s table.
+  `Policy`'s table. A rule may use `Expr.path` and `Expr.exists`.
 - A Source marks a field `shared` when row, `always`, field, or target `Read`
   rules depend on the reader, or marks `may` as `shared`.
 

@@ -190,6 +190,31 @@ A writer of your own says the same as a function of an Entity's name,
 deletes clear. `source` and `writer` of `foldkit-remote-drizzle` read both from your
 table.
 
+A value can also be told by a member of another Entity: a project's list `notes`
+tells what each note's link `project` holds. That is a second fact and not a
+second name, so it has its own option, `through`, which says what each list is
+found by:
+
+```ts
+const ListingProjectSource = RemoteServer.entity<Principal>(
+  { name: 'Project' },
+  {
+    through: { notes: [{ entity: 'Note', key: 'project' }] },
+    read: ({ ids }) =>
+      Effect.succeed(ids.map(id => ({ id, values: { id, notes: ['Note:n1'] } }))),
+  },
+)
+```
+
+The server answers the same with or without `through`. `GuardServer.validate` reads
+it: if you hide `Note.project`, it asks you to decide who may read `notes`.
+**If you leave a list out of `through`, `validate` refuses it** when a `Read` rule
+on the listed Entity, or on one that joins the two, may be what it tells. Give an
+empty array for a list that tells nothing hidden. A `Derived.count` or
+`Derived.exists` needs no entry, since its Entity names the link. `validate`
+cannot tell what a `Derived.make` member of your own Source reads, so name that
+in `through` yourself.
+
 Keep your Source queries tight by projecting only `fields` in your database or
 API call: the handler strips extra keys on return, and projecting at the data
 boundary avoids wasted work.

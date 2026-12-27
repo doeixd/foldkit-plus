@@ -121,6 +121,7 @@ import {
 import { reachedTable } from './target.js'
 import { ownFieldKey } from './nodes.js'
 import { givenOf, named } from './target.js'
+import { answeredThrough } from './through.js'
 import { sentValue, taken } from './termRead.js'
 import {
   cursorSelection,
@@ -678,10 +679,12 @@ export const source = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     ),
     disclosed(options?.discloses ?? [], [...lists, { binding, terms: [] }]),
   )
+  const through = answeredThrough(binding)
   return {
     entity: binding.name,
     judges: true,
     sharedMembers: sharedMembersOf(binding),
+    ...(through.size === 0 ? {} : { through }),
     fields: new Set(Object.keys(binding.fields)),
     ...(asks.size === 0 ? {} : { asks }),
     ...(options?.shared === undefined ? {} : { shared: new Set(options.shared) }),

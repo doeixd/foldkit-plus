@@ -1486,6 +1486,7 @@ export const CmsServer = {
       entities: config.content.map(served => served.entity),
       domain: {
         registry: {
+          declared: new Map(config.content.map(({ entity }) => [entity.name, entity])),
           queries: new Map(slugQueries.map(({ descriptor }) => [descriptor.name, descriptor])),
         },
       },

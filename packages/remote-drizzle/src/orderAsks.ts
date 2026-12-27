@@ -8,7 +8,7 @@ import type { AnyEntityBinding } from './binding.js'
 import type { OrderTerm } from './cursor.js'
 
 /** The columns `key` reads: itself, or those written into an expression. SQL's own text is not read. */
-const columnsIn = (key: unknown): ReadonlyArray<AnyColumn> => {
+export const columnsIn = (key: unknown): ReadonlyArray<AnyColumn> => {
   if (is(key, Column)) return [key]
   if (is(key, SQL)) return key.queryChunks.flatMap(columnsIn)
   if (is(key, SQL.Aliased)) return columnsIn(key.sql)

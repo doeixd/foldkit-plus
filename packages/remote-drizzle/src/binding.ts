@@ -22,7 +22,7 @@ import {
 import { Entity, type EntityDescriptor, type EntityRef } from 'foldkit-remote'
 import { Effect, type Option, Schema } from 'effect'
 import type { AnyQuery, AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
-import type { RemoteServerError } from 'foldkit-remote-server'
+import type { MemberRef, RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
 import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
@@ -178,6 +178,12 @@ export interface EntityBinding<
    * `entity` reaches nothing.
    */
   readonly reach?: ((owner: EntityIdentity<string>) => Option.Option<AnyEntityBinding>) | undefined
+  /**
+   * The members of every Entity bound beside this one that are stored in a
+   * column: what a list or a count found by that column is answered from.
+   * `bind` sets it.
+   */
+  readonly membersAt?: ((column: AnyColumn) => ReadonlyArray<MemberRef>) | undefined
   /**
    * The relations of Entities bound beside this one that a delete of its row
    * cascades through (`Relation.one(…, { onDelete: 'cascade' })`): what the

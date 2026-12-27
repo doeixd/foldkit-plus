@@ -30,6 +30,7 @@ import type {
 } from './binding.js'
 import { checkTableName } from './binding.js'
 import type { OrderTerm } from './cursor.js'
+import { membersOf } from './through.js'
 
 /**
  * The value `record` holds under `key` itself, never one it inherits: names
@@ -392,6 +393,8 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
     Object.keys(entities).find(key => target.identity.token === entities[key]!.identity.token) ??
     fail(`relation "${relation}" on entity "${owner}" targets an Entity that is not being bound`)
   for (const stored of Object.values(tables)) if (stored !== undefined) checkTableName(stored.table)
+  const membersAt = (column: AnyColumn) =>
+    Object.values(bindings).flatMap(binding => membersOf(binding, column))
   // Read on use, as a relation's target is: a path may reach a binding made after its own.
   const reach = (owner: Domain.EntityIdentity<string>): Option.Option<AnyEntityBinding> =>
     Option.flatMap(
@@ -683,6 +686,7 @@ export const bind = <const Es extends Domain.Entities, const S extends Storage<E
       invariants: Domain.Entity.invariants(entity),
       operators,
       reach,
+      membersAt,
       cascades,
       restricts,
       clears,

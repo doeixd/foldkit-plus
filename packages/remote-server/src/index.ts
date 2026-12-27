@@ -304,6 +304,12 @@ export interface EntitySourceContext<P> {
   readonly viewer?: Option.Option<EntityRef> | undefined
 }
 
+/** A member of an Entity, by both names. */
+export interface MemberRef {
+  readonly entity: string
+  readonly key: string
+}
+
 export interface EntitySource<P, R = never> {
   readonly entity: string
   /**
@@ -339,6 +345,15 @@ export interface EntitySource<P, R = never> {
    * member is taken for a value apart, and one hidden as `code` is sent as `label`.
    */
   readonly sharedMembers?: SharedMembers | undefined
+  /**
+   * The members of other Entities that a member of this one is answered from, by
+   * member: a list `notes`, or a count of them, from the link `Note.project`. The
+   * server never reads it: it is here so a check at startup, such as
+   * `GuardServer.validate`, can say that a member tells what a rule hides under
+   * another name. A source written by hand says its own; what its Entity declares
+   * (`Derived.count`, `Derived.exists`) is known without it.
+   */
+  readonly through?: ReadonlyMap<string, ReadonlyArray<MemberRef>> | undefined
   /**
    * The rule that decides which rows this source returns, as it was given one
    * (a Drizzle binding's `visible`, `RemoteServer.memory`'s `readable`). The
@@ -2893,6 +2908,8 @@ export const RemoteServer = {
       readonly shared?: ReadonlyArray<string> | undefined
       /** See `EntitySource.sharedMembers`: each value `read` gives under more than one name. */
       readonly sharedMembers?: SharedMembers | undefined
+      /** See `EntitySource.through`: the members of other Entities each member is answered from. */
+      readonly through?: Readonly<Record<string, ReadonlyArray<MemberRef>>> | undefined
       /** See `EntitySource.judges`: `read` answers the row as stored where it is asked to judge. */
       readonly judges?: true | undefined
       /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
@@ -2918,6 +2935,9 @@ export const RemoteServer = {
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
       ...(options.sharedMembers === undefined ? {} : { sharedMembers: options.sharedMembers }),
+      ...(options.through === undefined
+        ? {}
+        : { through: new Map(Object.entries(options.through)) }),
       ...(options.judges === undefined ? {} : { judges: options.judges }),
       ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),

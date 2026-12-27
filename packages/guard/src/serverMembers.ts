@@ -5,8 +5,19 @@
  * applies them. A subpath, so the shared declaration the browser imports never
  * brings the server along.
  */
-import { Array as Arr, Effect, Match, Option, Order, Schema, SchemaAST, identity } from 'effect'
 import {
+  Array as Arr,
+  Effect,
+  Match,
+  Option,
+  Order,
+  Schema,
+  SchemaAST,
+  Struct,
+  identity,
+} from 'effect'
+import {
+  Derivation,
   Entity,
   Expr,
   Query,
@@ -18,6 +29,7 @@ import {
   type AnyEntity,
   type AnyQuery,
   type Invariant,
+  type Operation,
 } from 'foldkit-entity'
 import {
   Diagnostics,
@@ -42,6 +54,7 @@ import {
   type EntityWriter,
   type MemberHolds,
   type MemberNames,
+  type MemberRef,
   type SharedMembers,
   type MutationOutcome,
   type MutationRefused,
@@ -60,6 +73,7 @@ import {
   attachedRules,
   enforced,
   reachingGuards,
+  readDecided,
   reachingRules,
   readRowsRuled,
   readRuled,
@@ -86,6 +100,28 @@ import { computeRefused, unpinnedWrites } from './diagnostics.js'
 export type { ComputeRefused, GuardDiagnostic, UnpinnedWrites } from './diagnostics.js'
 
 const noMembers = (record: EntityRecord) => record
+
+/**
+ * Every operation a row guard can be written with; a rule has no row after a write
+ * (`next`). A path and an exists are not run by the policy: they are the store's, and
+ * each place that hands it a rule refuses there what that store cannot run
+ * (`GuardDrizzle.visible`, `GuardServer.writer`, `GuardServer.memory`).
+ */
+const ruleOperations = Struct.keys({
+  eq: true,
+  isNull: true,
+  isNotNull: true,
+  contains: true,
+  in: true,
+  and: true,
+  or: true,
+  not: true,
+  compare: true,
+  viewer: true,
+  now: true,
+  path: true,
+  exists: true,
+} satisfies Record<Exclude<Operation, 'next'>, true>)
 
 /** A row nothing was read of: every rule that reads a row refuses it. */
 const nothingRead = StoredRow.read({}, [])
@@ -1412,6 +1448,7 @@ export const validate = <User, R>(
     /** The Remote domain the server answers, for which Entity each query lists. */
     readonly domain: {
       readonly registry: {
+        readonly declared: ReadonlyMap<string, AnyEntity>
         readonly queries: ReadonlyMap<
           string,
           { readonly Result: unknown; readonly body?: AnyQuery | undefined }
@@ -1427,7 +1464,7 @@ export const validate = <User, R>(
   /** The names each value of `entity` has, as its Source says. */
   const namesOf = (entity: string) => memberNames(config.server.entities.get(entity)?.sharedMembers)
   /** Whether a reached member has a Read rule; one of an Entity not validated has none checked. */
-  const hidesFromReach = ({ entity, key }: Asked) =>
+  const hidesFromReach = ({ entity, key }: MemberRef) =>
     Option.exists(
       Option.flatMap(Option.fromUndefinedOr(byName.get(entity)), enforced),
       attachment => valueRuled(attachment, namesOf(entity), key),
@@ -1437,6 +1474,87 @@ export const validate = <User, R>(
     Option.exists(Option.flatMap(Option.fromUndefinedOr(entity), enforced), attachment =>
       readRowsRuled(attachment),
     )
+  /**
+   * The members each served Entity answers from another's: as its Source says, and the
+   * counts and exists its Entity declares over a link of a guarded one.
+   */
+  const through = [
+    ...[...config.server.entities].flatMap(([of, source]) =>
+      [...(source.through ?? [])].flatMap(([member, from]) =>
+        from.map(each => ({ of, member, from: each })),
+      ),
+    ),
+    ...config.entities.flatMap(entity =>
+      Object.values(entity.relations).flatMap(relation => {
+        const isIt = (other: { readonly owner: AnyEntity['identity']; readonly key: string }) =>
+          other.owner.token === entity.identity.token && other.key === relation.key
+        const target = relation.target()
+        return Object.entries(target.derived)
+          .filter(([, { derives }]) =>
+            Derivation.$match(derives, {
+              Supplied: () => false,
+              Count: ({ relation }) => isIt(relation),
+              Exists: ({ relation, viewer }) => isIt(relation) || isIt(viewer),
+            }),
+          )
+          .map(([member]) => ({
+            of: target.name,
+            member,
+            from: { entity: entity.name, key: relation.key },
+          }))
+      }),
+    ),
+  ]
+  // One fact under two names: who hides `Note.project` is told that `Project.notes` says it.
+  const toldBy = new Map<string, Set<string>>()
+  /** Whether the server serves `member` with nobody having said who may read it. */
+  const undecided = (of: string, member: string) => {
+    const source = config.server.entities.get(of)
+    if (source === undefined || source.fields?.has(member) === false) return false
+    const attachment = Option.flatMap(Option.fromUndefinedOr(byName.get(of)), enforced)
+    return !Option.exists(attachment, each => readDecided(each, member))
+  }
+  for (const { of, member, from } of through) {
+    if (!undecided(of, member) || !hidesFromReach(from)) continue
+    const told = `${of}'s ${member}`
+    toldBy.set(told, (toldBy.get(told) ?? new Set()).add(`${from.entity}'s ${from.key}`))
+  }
+  /** Whether an Entity that holds the rows of a list, or joins it to them, hides a member of them. */
+  const mayHide = (of: AnyEntity, listed: AnyEntity) =>
+    config.entities.some(entity => {
+      const targets = Object.values(entity.relations)
+        .filter(({ cardinality }) => cardinality === 'one')
+        .map(relation => relation.target())
+      const holds =
+        Entity.same(entity, listed) ||
+        [of, listed].every(end => targets.some(target => Entity.same(target, end)))
+      return (
+        holds &&
+        Object.keys(entity.members).some(key => hidesFromReach({ entity: entity.name, key }))
+      )
+    })
+  // A list says nothing of the link it is found by, so a Source that does not either is asked.
+  const unsaid = [...config.domain.registry.declared.values()].flatMap(entity =>
+    Object.values(entity.relations)
+      .filter(
+        ({ key, cardinality, target }) =>
+          cardinality === 'many' &&
+          config.server.entities.get(entity.name)?.through?.has(key) !== true &&
+          undecided(entity.name, key) &&
+          mayHide(entity, target()),
+      )
+      .map(({ key, target }) => ({ told: `${entity.name}'s ${key}`, listed: target().name })),
+  )
+  const throughProblems = [
+    ...[...toldBy].map(
+      ([told, from]) =>
+        `${told} tells what a Read rule hides (it is answered from ${[...from].join(' and ')}) and no Read entry says who may read it; give it a Read rule, or Read: [Guards.anyone] where everybody may, or leave it out of the Source`,
+    ),
+    ...unsaid.map(
+      ({ told, listed }) =>
+        `${told} may tell what a Read rule hides, and its Source does not say which members it lists ${listed} by; name them in the Source's \`through\` (an empty list for none), or give it a Read entry of its own`,
+    ),
+  ]
   // A query the domain does not declare lists an Entity no one can name.
   const undeclared = [...config.server.queries.keys()]
     .filter(query => !config.domain.registry.queries.has(query))
@@ -1631,7 +1749,7 @@ export const validate = <User, R>(
         const operatorProblems = attachedRules(attachment).flatMap(rule =>
           Match.value(rule).pipe(
             Match.tag('RowGuard', guard =>
-              Query.unsupported(guard.query, supported, policy.operators).map(
+              Query.unsupported(guard.query, ruleOperations, policy.operators).map(
                 missing =>
                   `${name}'s ${guard.name} calls ${missing}, which the policy does not run`,
               ),
@@ -1663,7 +1781,7 @@ export const validate = <User, R>(
       },
     }),
   )
-  const problems = [...undeclared, ...entityProblems]
+  const problems = [...undeclared, ...entityProblems, ...throughProblems]
   if (problems.length > 0) {
     throw new Error(`[foldkit-guard] GuardServer.validate: ${problems.join('; ')}`)
   }

@@ -212,6 +212,11 @@ export interface RemoteDefinition<
     readonly queries: ReadonlyMap<string, QueryDescriptor<any, any, any>>
     readonly mutations: ReadonlyMap<string, MutationDescriptor<any, any, any>>
     /**
+     * Each Entity made with `foldkit-entity`, as it was given: a descriptor in
+     * `entities` keeps its fields, and not which of them are lists or links.
+     */
+    readonly declared: ReadonlyMap<string, Domain.AnyEntity>
+    /**
      * Per entity name, the members its server filters rows by under a rule
      * the client does not run (`ReadFilter`), so a change to one is fetched,
      * not placed.
@@ -1443,6 +1448,11 @@ export const withDefinition =
         entities: new Map(entities.map(entity => [entity.name, entity])),
         queries: new Map((config.queries ?? []).map(query => [query.name, query])),
         mutations: new Map((config.mutations ?? []).map(mutation => [mutation.name, mutation])),
+        declared: new Map(
+          config.entities.flatMap(entity =>
+            DomainEntity.is(entity) ? [[entity.name, entity]] : [],
+          ),
+        ),
         // Read from the Entities as given: a descriptor keeps no metadata.
         filtered: new Map(
           config.entities.flatMap(entity =>

@@ -50,7 +50,7 @@ export default [
   edit(
     'startup checks a rule against no table',
     guardServer,
-    'Query.unsupported(guard.query, supported, policy.operators)',
+    'Query.unsupported(guard.query, ruleOperations, policy.operators)',
     'Query.unsupported(guard.query, supported)',
   ),
   edit(

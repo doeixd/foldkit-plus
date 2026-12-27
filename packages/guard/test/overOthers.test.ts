@@ -574,7 +574,7 @@ describe('H1 & M1 (deep review 2): hidden link unlink bypass and read-ruled writ
     expect(() =>
       GuardServer.validate(RPolicy, {
         entities: [RevPost],
-        domain: { registry: { queries: new Map() } },
+        domain: { registry: { declared: new Map(), queries: new Map() } },
         server,
       }),
     ).toThrow(/carries RevPost's revision version, which has a Read rule/)
