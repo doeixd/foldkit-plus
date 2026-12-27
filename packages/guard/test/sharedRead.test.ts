@@ -56,7 +56,7 @@ const G = Guards.declare(
   User,
   guard => ({
     boss: guard.principal(),
-    labelled: guard.row(E.Doc, () => Expr.eq(E.Doc.fields.label, 'c1')),
+    labelled: guard.row(E.Doc, () => Expr.eq(E.Doc.fields.label, 'hidden')),
   }),
   { key: user => user.id, unguarded: 'allow' },
 )
@@ -117,7 +117,7 @@ const Titles = Entity.input(Doc, Schema.Struct({ id: Schema.String, title: Schem
 const Title = Mutation.write('Title', Write.update(Titles, { id: 'id' }))
 const TitleOfLabel = Mutation.write(
   'TitleOfLabel',
-  Write.update(Titles, { id: 'id', when: ({ row }) => Expr.eq(row.label, 'c1') }),
+  Write.update(Titles, { id: 'id', when: ({ row }) => Expr.eq(row.label, 'hidden') }),
 )
 const Label = Mutation.write(
   'Label',
@@ -153,7 +153,7 @@ const database = () => {
     create table docs (id text primary key, title text not null, revision integer not null, code text not null,
       owner_id text not null, place_id text not null);
     insert into folders values ('f1');
-    insert into docs values ('d1', 'A', 1, 'c1', 'f1', 'f1');`)
+    insert into docs values ('d1', 'A', 1, 'hidden', 'f1', 'f1');`)
   return databaseLayer(drizzle({ client }))
 }
 const run = <A, E>(effect: Effect.Effect<A, E, DrizzleDatabase>) =>
@@ -174,8 +174,8 @@ describe('a column with two names, of which one has a Read rule', () => {
       success: [
         {
           title: 'A',
-          code: 'c1',
-          label: 'c1',
+          code: 'hidden',
+          label: 'hidden',
           ownerId: 'f1',
           owner: 'Folder:f1',
           placeId: 'f1',
@@ -194,7 +194,7 @@ describe('a column with two names, of which one has a Read rule', () => {
     'is not sent to who asks for `%s` alone',
     async field => {
       expect(await run(read(ann, ['title', field]))).toMatchObject({ success: [{ title: 'A' }] })
-      expect(JSON.stringify(await run(read(ann, [field])))).not.toMatch(/c1|f1/)
+      expect(JSON.stringify(await run(read(ann, [field])))).not.toMatch(/hidden|f1/)
     },
   )
 
@@ -208,11 +208,11 @@ describe('a column with two names, of which one has a Read rule', () => {
     )
   it.each([
     ['ordered', 'ByLabel', {}],
-    ['filtered', 'Labelled', { label: 'c1' }],
+    ['filtered', 'Labelled', { label: 'hidden' }],
   ])('is not told by a list %s by the other name', async (_, name, input) => {
     expect(await list(ann, 'ByTitle', {})).toMatchObject({ success: { edges: [{ id: 'd1' }] } })
     expect(await list(ann, name, input)).toMatchObject({ _tag: 'Failure' })
-    expect(JSON.stringify(await list(ann, name, input))).not.toContain('c1')
+    expect(JSON.stringify(await list(ann, name, input))).not.toContain('hidden')
   })
 
   const send = (who: Who, mutation: string, input: unknown) =>
@@ -222,14 +222,14 @@ describe('a column with two names, of which one has a Read rule', () => {
   it('is not told by a write: by its precondition, by what it computes, by its answer', async () => {
     const input = { id: 'd1', title: 'B' }
     expect(await send(ann, 'Title', input)).toMatchObject({ _tag: 'Success' })
-    expect(JSON.stringify(await send(ann, 'Title', input))).not.toContain('c1')
+    expect(JSON.stringify(await send(ann, 'Title', input))).not.toContain('hidden')
     for (const [mutation, given] of [
       ['TitleOfLabel', input],
       ['CopyLabel', { id: 'd1', revision: 1 }],
     ] as const) {
       const told = await send(ann, mutation, given)
       expect(told).toMatchObject({ _tag: 'Failure' })
-      expect(JSON.stringify(told)).not.toContain('c1')
+      expect(JSON.stringify(told)).not.toContain('hidden')
     }
   })
 
@@ -262,10 +262,10 @@ describe('a column with two names, of which one has a Read rule', () => {
         yield* hub.changed({ entity: 'Doc', id: 'd1' }, ['title', 'label'])
         return JSON.stringify([...(yield* Fiber.join(fiber))])
       })
-    expect(await run(live(boss))).toMatchObject({ success: expect.stringContaining('c1') })
+    expect(await run(live(boss))).toMatchObject({ success: expect.stringContaining('hidden') })
     const told = await run(live(ann))
     expect(told).toMatchObject({ success: expect.stringContaining('"title":"A"') })
-    expect(JSON.stringify(told)).not.toContain('c1')
+    expect(JSON.stringify(told)).not.toContain('hidden')
   })
 
   it('is in no aggregate over the other name', async () => {
@@ -275,7 +275,7 @@ describe('a column with two names, of which one has a Read rule', () => {
     const Selected = Entity.select(Doc, { title: true, label: true })
     const list = Data.query(ByTitle, {}, { select: Selected, first: 5 })
     const Row = Schema.Struct({ title: Schema.String, label: Schema.String })
-    const ofLabels = Aggregates.count(Row, $ => Eq.equals($.label, 'c1'))
+    const ofLabels = Aggregates.count(Row, $ => Eq.equals($.label, 'hidden'))
     const counted = (who: Who) =>
       Effect.gen(function* () {
         const handlers = RemoteServer.handlers(served, who)
@@ -381,7 +381,7 @@ describe('GuardServer.validate, of a column with two names', () => {
 })
 
 describe('a Source written by hand', () => {
-  const row = { id: 'd1', title: 'A', code: 'c1', label: 'c1' }
+  const row = { id: 'd1', title: 'A', code: 'hidden', label: 'hidden' }
   const byHand = (options: Pick<EntitySource<Who>, 'sharedMembers'>) =>
     RemoteServer.make<Who>({
       entities: [
@@ -435,6 +435,6 @@ describe('a Source written by hand', () => {
 
   it('says which of its members are one value, and is taken to keep each apart where it does not', async () => {
     expect(await label({ sharedMembers: [['code', 'label']] })).toEqual([{ title: 'A' }])
-    expect(await label({})).toEqual([{ title: 'A', label: 'c1' }])
+    expect(await label({})).toEqual([{ title: 'A', label: 'hidden' }])
   })
 })
