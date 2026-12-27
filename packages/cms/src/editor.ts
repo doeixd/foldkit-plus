@@ -113,7 +113,7 @@ export interface EditorModel<FormModel> {
   /** When the publish that is wanted, under way or last settled is a promise for later: for when. */
   readonly scheduleAt: string | null
   /** What else was asked, a discard or an archive, and waits for the operation on its way. */
-  readonly otherWanted: Other | null
+  readonly otherWanted: EntryOperation | null
   /** The last of those that was sent. */
   readonly otherId: string | null
   /** Whether what is in the form is laid over the store, for the application's own views to draw. */
@@ -144,7 +144,7 @@ const operations = [
 type Operation = (typeof operations)[number]
 
 /** An operation that is about the entry and not about what is in the form. */
-export type Other =
+export type EntryOperation =
   | { readonly operation: 'DiscardDraft' | 'Unpublish' | 'Unschedule' | 'Archive' | 'Unarchive' }
   | { readonly operation: 'Restore'; readonly revision: number }
 
@@ -872,7 +872,7 @@ export const makeEditor =
          * settle the entry is loaded anew.
          */
         const startOther =
-          (other: Other): Step =>
+          (other: EntryOperation): Step =>
           root => {
             const { entry, version } = slice.get(root)
             const { operation, ...input } = other
@@ -892,7 +892,7 @@ export const makeEditor =
           }
         /** Asks for it now, or once the operation on its way has landed. */
         const other =
-          (wanted: Other): Step =>
+          (wanted: EntryOperation): Step =>
           root => {
             const { entry, mode, saveId } = slice.get(root)
             if (entry === null) return { model: root }

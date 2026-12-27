@@ -15,7 +15,7 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import wasm from 'sql.js/dist/sql-wasm.wasm?url'
 import { principalOf, publishDue } from './endpoint.js'
 import type { RemoteOpening } from './opening.js'
-import { openServer, type Sqlite } from './server.js'
+import { openServer, tablesSql, type Sqlite } from './server.js'
 import { read, write } from './store.js'
 
 const sqliteOver = (database: Database, fresh: boolean): Sqlite => ({
@@ -37,12 +37,17 @@ interface Sandbox {
   edited: boolean
 }
 
-/** What was kept, where it opens as the sandbox's own; anything else starts from the seed. */
+/** Every table and index a database holds, as the statement that made it. */
+const shapeOf = (database: Database) =>
+  JSON.stringify(database.exec('select sql from sqlite_master where sql is not null order by name'))
+
+/** What was kept, where its tables are the ones this server makes; anything else starts from the seed. */
 const restore = (SQL: SqlJsStatic, bytes: Uint8Array): Option.Option<Database> => {
   try {
     const database = new SQL.Database(bytes)
-    database.exec('select count(*) from posts, pages')
-    return Option.some(database)
+    const made = new SQL.Database()
+    made.exec(tablesSql)
+    return shapeOf(database) === shapeOf(made) ? Option.some(database) : Option.none()
   } catch {
     return Option.none()
   }

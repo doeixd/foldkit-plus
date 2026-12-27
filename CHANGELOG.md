@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Added
 
+- `foldkit-cms` exports `EntryOperation`, which the type of a `Cms.editor` mentions, so an application can export its editor.
 - `foldkit-remote`: `Data.output(model, requestId, mutation)` reads what a write that applied answered, typed by the mutation's `Output`: the counterpart of `Data.refusal`. The first answer stands, and an encoded Model leaves it out. The wire is as it was; `MutationSucceeded` carries the answer's `output`.
 - `foldkit-remote-drizzle`: a query's `Eq.in(field, list)` binds the list as one parameter, so a list of more than 100 is answered on Cloudflare D1, which refused it as too many SQL variables. `@doeixd/metakit` writes every list so, and its SQL functions take `parameterLimit`, the most parameters your database binds (100 for D1): a statement that needs more is refused by name where you write it.
 - `Sql.toUpdate` and `Drizzle.toUpdate` write more columns whose Schema checks more than a kind and a bound: a copy of another column of the same Schema and a literal, whatever the check; and a computed value under `Schema.NonEmptyString`, `Schema.UndefinedOr`, `Schema.isMultipleOf`, `Text.wellFormed`, a prefix, suffix or substring, or a count of code points. A computed text under a limit of UTF-16 units, or under a filter with no identity, is still refused by name.

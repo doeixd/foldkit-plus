@@ -125,24 +125,25 @@ export interface MoreContent {
   readonly content: ReadonlyArray<ServedContent<Principal>>
 }
 
+/** The statements that make the server's tables. */
+export const tablesSql = `
+  ${sqliteSchema}
+  create table posts (
+    id text primary key, title text not null, slug text not null unique,
+    excerpt text not null, cover text not null, body text not null, published_at text
+  );
+  create table pages (
+    id text primary key, title text not null, slug text not null unique,
+    document text not null, published_at text
+  );
+`
+
 export const openServer = (
   clock: () => Date,
   sqlite: Sqlite,
   more: MoreContent = { schema: '', content: [] },
 ) => {
-  if (sqlite.fresh)
-    sqlite.exec(`
-      ${sqliteSchema}
-      create table posts (
-        id text primary key, title text not null, slug text not null unique,
-        excerpt text not null, cover text not null, body text not null, published_at text
-      );
-      create table pages (
-        id text primary key, title text not null, slug text not null unique,
-        document text not null, published_at text
-      );
-      ${more.schema}
-    `)
+  if (sqlite.fresh) sqlite.exec(`${tablesSql}\n${more.schema}`)
   // Ids go on from the highest held, so a database kept from an earlier visit mints none twice.
   const highest = (table: string, prefix: string) =>
     Number(

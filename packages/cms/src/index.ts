@@ -556,6 +556,7 @@ export type {
   EditorModel,
   EditorOut,
   EditorStatus,
+  EntryOperation,
   Resumed,
 } from './editor.js'
 export type { DisplayContext, StateWords } from './kinds.js'
