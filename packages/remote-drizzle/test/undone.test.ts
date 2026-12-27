@@ -19,7 +19,7 @@ import { postgres } from '../src/pg.js'
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres'
-import { bigint, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core'
+import { type AnyPgColumn, bigint, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Effect, Result, Schema } from 'effect'
 import { Entity, Relation, Write } from 'foldkit-entity'
@@ -38,6 +38,7 @@ const Fields = {
   Reply: Entity.define('Reply', Schema.Struct({ id })),
 }
 const Domain = Entity.relate(Fields, {
+  Topic: { parent: Relation.one(Fields.Topic, { optional: true, onDelete: 'restrict' }) },
   Note: {
     topic: Relation.one(Fields.Topic, { onDelete: 'restrict' }),
     shelf: Relation.one(Fields.Shelf, { onDelete: 'cascade' }),
@@ -80,7 +81,10 @@ const DropShelf = Mutation.write(
   Write.delete(Entity.input(Shelf, named), { id: 'id' }),
 )
 
-const topics = pgTable('undone_topics', { id: text('id').primaryKey() })
+const topics = pgTable('undone_topics', {
+  id: text('id').primaryKey(),
+  parentId: text('parent_id').references((): AnyPgColumn => topics.id, { onDelete: 'restrict' }),
+})
 const shelves = pgTable('undone_shelves', { id: text('id').primaryKey() })
 const notes = pgTable('undone_notes', {
   id: text('id').primaryKey(),
@@ -111,7 +115,7 @@ const ledger = pgTable(
   table => [primaryKey({ columns: [table.scope, table.operation, table.target] })],
 )
 const Db = bind(Domain, {
-  Topic: { table: topics },
+  Topic: { table: topics, relations: { parent: { field: topics.parentId } } },
   Shelf: { table: shelves },
   Note: {
     table: notes,
@@ -127,7 +131,8 @@ const drop = `drop table if exists undone_ledger, undone_marks, undone_replies, 
   undone_topics, undone_shelves`
 /** The keys refuse at once, so what a delete's own statements miss is seen. */
 const tables = `
-  create table undone_topics (id text primary key);
+  create table undone_topics (id text primary key,
+    parent_id text references undone_topics (id) on delete restrict);
   create table undone_shelves (id text primary key);
   create table undone_notes (id text primary key, n integer not null,
     topic_id text not null references undone_topics (id),
@@ -294,6 +299,13 @@ describe('Postgres, a trigger undoing the write', () => {
       restricting,
     ],
     [
+      'the row deleted, by a row of its own table,',
+      'DropTopic',
+      'undone_topics',
+      "insert into undone_topics values ('t4', old.id)",
+      '',
+    ],
+    [
       'a row that goes with it',
       'DropShelf',
       'undone_notes',
@@ -314,6 +326,7 @@ describe('Postgres, a trigger undoing the write', () => {
         create trigger linking before delete on ${table} for each row execute function linked();`)
       expect(await send(database, mutation)).toMatchObject({ landed: true, reported: [] })
       expect(await rows("select id from undone_notes where id = 'n2'")).toEqual([])
+      expect(await rows("select id from undone_topics where id = 't4'")).toEqual([])
       expect(await rows('select id from undone_replies')).toHaveLength(
         mutation === 'DropShelf' ? 0 : 1,
       )
@@ -378,18 +391,18 @@ describe.skipIf(pg === undefined)('Postgres, another connection in the way', () 
   const lockNote = "select 1 from undone_notes where id = 'n1' for update"
 
   it.each([
-    ['takes no action', 'select 1'],
-    ['restricts', restricting],
+    ['takes no action', 'select 1', "insert into undone_notes values ('n2', 0, 't3', 's2')", 3],
+    ['restricts', restricting, "insert into undone_notes values ('n2', 0, 't3', 's2')", 3],
+    ['is of its own table', 'select 1', "insert into undone_topics values ('t4', 't3')", 4],
   ])(
     'a restricted delete met by a new link, whose key %s, is referenced',
-    async (_, key) => {
+    async (_, key, link, topicsLeft) => {
       await database.execute(sql.raw(key))
-      const link = "insert into undone_notes values ('n2', 0, 't3', 's2')"
       const { answer, reported } = await met('DropTopic', link, 'select 1')
       expect(reported).toEqual([])
       expect(answer).toMatchObject({ _tag: 'Failure', failure: { refusal: {} } })
       expect((await send(database, 'DropTopic')).answer).toEqual(answer)
-      expect(await rows('select id from undone_topics')).toHaveLength(3)
+      expect(await rows('select id from undone_topics')).toHaveLength(topicsLeft)
     },
     60_000,
   )

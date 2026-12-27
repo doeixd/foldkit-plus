@@ -35,6 +35,12 @@ export default [
     '../src/serializable.ts',
   ),
   edit(
+    'a delete refused by a key that restricts is an incident',
+    "['23503', '23001']",
+    "['23503']",
+    '../src/linkGone.ts',
+  ),
+  edit(
     'any foreign key is one of a declared relation',
     'for (const pointer of pointers)\n        if (yield* holds(database, failed.value, pointer.table, pointer)) return true\n      return false',
     'void database\n      return true',
