@@ -56,8 +56,8 @@ export default [
   ),
   edit(
     'a serializable writer locks too',
-    "options.isolation === 'serializable' ||\n    parentLock !== undefined",
-    'parentLock !== undefined',
+    "options.isolation !== 'serializable' &&\n    parentLock === undefined",
+    'parentLock === undefined',
     '../src/index.ts',
   ),
 ]

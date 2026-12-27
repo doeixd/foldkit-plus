@@ -190,11 +190,14 @@ attached rules on every request.
   table, or over an Entity not bound beside it, is refused where `source`,
   `query` or `GuardServer.writer` is made, naming the rule.
 - Such an Update or Delete rule (and one of a row a delete takes or unlinks)
-  decides from a row a concurrent write can change, so it needs a store that
-  runs the writers under one parent one at a time. `RemoteServer.write` refuses
-  the write where it is registered, naming the guard, the capability and the
-  store, through a writer over Postgres at read committed; SQLite, D1 and
-  `writer(binding, { isolation: 'serializable' })` over Postgres hold it.
+  decides from a row a concurrent write can change. SQLite, D1 and
+  `writer(binding, { isolation: 'serializable' })` over Postgres hold every one.
+  Over Postgres at read committed the writer locks the rows an Update rule read
+  until it commits, which needs the database user's `UPDATE` right on each table
+  the rule reads; `RemoteServer.write` refuses, where the write is registered,
+  an Update rule that can hold because a row is missing (`not` over an `exists`,
+  `isNull` of a path) and every Delete rule over another row, naming the guard,
+  the part of the rule and what to do.
 
 ## On the server
 

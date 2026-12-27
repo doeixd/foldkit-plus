@@ -1550,8 +1550,11 @@ level a write Postgres undid for another one (`40001`, a deadlock, or a delete w
 meanwhile through a relation declared `onDelete`) runs again, up to 8 times over about a second; in a transaction you opened
 it runs once (`isSerializationFailure(error)` says when to run yours again). At read committed an
 update locks (`for share`) the other rows its guard's rule read, unless the rule can hold because a
-row is missing (`not` over an `exists`, `isNull` of a path); `RemoteServer.write` refuses such rules
-there all the same. And `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
+row is missing (`not` over an `exists`, `isNull` of a path). The writer says so
+(`EntityWriter.mayLapse(rule, 'update' | 'delete')`: why a rule may stop holding before the write commits, none where it is held), and
+`RemoteServer.write` registers an update under a held rule and refuses the others, and every delete whose
+rule reads another row, naming the part of the rule. The database user needs `UPDATE` on each table a held
+rule reads. And `RemoteServer.memoryWriter` says serializable. `isolates` says how far that reaches:
 `'statement'` over SQLite, since a SQLite table may be D1's, which shares no transaction between a
 read and a later write; `'transaction'` over Postgres and in memory. The Drizzle writer also says
 `judgesInStatement: true`: every rule it is handed is judged in the statement that writes, or in the
@@ -1559,8 +1562,8 @@ one transaction or batch it is in. A
 writer you write by hand names its own store, and a wrapping writer passes its inner writer's on,
 with its own rules' needs (`EntityWriter.needs`, which a guard fills). `RemoteServer.write`
 throws, where the write is registered, for a writer that names no store, and for a precondition,
-invariant or writer's own rule that reads other rows through a store that cannot run those rows'
-writers one at a time: Postgres at read committed with no parent lock, or a store isolating one
+invariant or writer's own rule that reads other rows, and that the writer does not hold itself,
+through a store that cannot run those rows' writers one at a time: Postgres at read committed with no parent lock, or a store isolating one
 statement (D1) through a writer that reads first and writes in a second round trip. Both shipped
 writers refuse a precondition or invariant over other rows before that, since neither runs a path
 or an exists in one; a guard's rule over other rows they do run.

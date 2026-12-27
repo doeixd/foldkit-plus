@@ -13,23 +13,44 @@ const edit = (name: string, find: string, replace: string, file = server) => ({
 export default [
   edit(
     "an update's rule over another row asks nothing of the store",
-    "  const updating = overOthers(entity, 'Update')\n",
+    "  const updating = overOthers(entity, 'Update', 'update')\n",
     '  const updating: ReadonlyArray<StoreRequirement> = []\n',
   ),
   edit(
     "a delete's own rule over another row asks nothing of the store",
-    "    ...overOthers(entity, 'Delete'),\n",
+    "    ...overOthers(entity, 'Delete', 'delete'),\n",
     '',
   ),
   edit(
     "a taken row's Delete rule over another row asks nothing of the store",
-    "    ...judging.flatMap(child => overOthers(child, 'Delete')),\n",
+    "    ...judging.flatMap(child => overOthers(child, 'Delete', 'delete')),\n",
     '',
   ),
   edit(
     "an unlinked row's Update rule over another row asks nothing of the store",
-    "    ...clearJudging.flatMap(({ child }) => overOthers(child, 'Update')),\n",
+    "    ...clearJudging.flatMap(({ child }) => overOthers(child, 'Update', 'delete')),\n",
     '',
+  ),
+  edit(
+    'a rule its writer keeps true still asks the store',
+    'writer.mayLapse?.(query, write) ?? [',
+    '[',
+  ),
+  edit(
+    'a rule asks nothing of the store of a writer that says nothing of it',
+    "            'it reads another row, which a concurrent write can change',\n",
+    '',
+  ),
+  edit(
+    'the clear of a link is taken for an update of its own',
+    "overOthers(child, 'Update', 'delete')",
+    "overOthers(child, 'Update', 'update')",
+  ),
+  edit(
+    'a rule that can hold because a row is missing is taken as held',
+    '? Option.toArray(restsOnMissing(body))',
+    '? []',
+    '../../remote-drizzle/src/index.ts',
   ),
   edit("the guard drops its writer's own needs", '      ...(writer.needs?.(write) ?? []),\n', ''),
   edit(

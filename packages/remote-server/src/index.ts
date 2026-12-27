@@ -721,6 +721,13 @@ export interface EntityWriter<P, R = never> {
     readonly body: AnyQuery
   }) => ReadonlyArray<string>
   /**
+   * Why a rule this writer is handed in `requires`, which reads other rows, may be made false by
+   * another write before a write of this kind commits, each a sentence; none where the writer keeps
+   * it true until then, as one does that locks the rows the rule read. Such a rule needs nothing of
+   * `store`. Without it, `store` alone says which rules hold.
+   */
+  readonly mayLapse?: (rule: AnyQuery, write: 'update' | 'delete') => ReadonlyArray<string>
+  /**
    * Whether `update` and `delete` honour `when`. `RemoteServer.write` refuses
    * a write with a precondition over a writer without it, which would write
    * whatever the row held.

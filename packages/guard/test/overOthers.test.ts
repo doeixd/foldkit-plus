@@ -6,20 +6,23 @@
  * on a store that does not run the writers under one parent one at a time
  * (Postgres at read committed), and registers it on one that does (SQLite and
  * D1, Postgres said to run serializable): for an update, a delete, and each
- * row a delete takes or unlinks. On SQLite two requests race against such
+ * row a delete takes or unlinks. An update registers there too where its writer
+ * keeps the rule true until it commits, by locking the rows the rule read. On SQLite two requests race against such
  * guards, each passing a rule the other's write breaks, and exactly one lands.
  */
 import { DatabaseSync } from 'node:sqlite'
+import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { boolean as pgBoolean, pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { drizzle as pgDrizzle } from 'drizzle-orm/pglite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Logger, Option, Result, Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { bind, databaseLayer, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { postgres } from 'foldkit-remote-drizzle/pg'
 import { RemoteServer, type StoreCapabilities } from 'foldkit-remote-server'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
 import { GuardPolicy } from '../src/policy.js'
@@ -72,16 +75,11 @@ const DropTask = Mutation.write(
   'DropTask',
   Write.delete(Entity.input(Task, Schema.Struct({ id: Schema.String })), { id: 'id' }),
 )
-const AddTask = Mutation.write(
-  'AddTask',
-  Write.insert(
-    Entity.input(
-      Task,
-      Schema.Struct({ id: Schema.String, active: Schema.Boolean, projectId: Schema.String }),
-      { projectId: Relation.input(Related.Task.relations.project) },
-    ),
-    { id: 'id' },
-  ),
+const AddProject = Mutation.write(
+  'AddProject',
+  Write.insert(Entity.input(Project, Schema.Struct({ id: Schema.String, open: Schema.Boolean })), {
+    id: 'id',
+  }),
 )
 
 const sqlite = (() => {
@@ -132,17 +130,39 @@ const pg = (() => {
 })()
 
 describe('a guard over another row, at registration', () => {
-  it('is refused on Postgres at read committed, naming the guard, the capability and the store', () => {
-    const guarded = GuardServer.writer(Task, Policy, writer(pg.Task))
-    expect(() => RemoteServer.write(Activate, guarded)).toThrow(
-      `store "Postgres" (read-committed per transaction, does not lock the parent row) cannot hold:\n  - "Activate guard "projectOpen" (Task's Update rule)" needs parent-serialized (writers of the rows under one parent run one at a time), judged in the statement that writes: it reads another row, which a concurrent write can change`,
-    )
-    expect(() => RemoteServer.write(DropTask, guarded)).toThrow(
-      `"DropTask guard "projectOpen" (Task's Delete rule)" needs parent-serialized`,
-    )
+  const refused = (rule: string, because: string) =>
+    `[metakit] store "Postgres" (read-committed per transaction, does not lock the parent row) cannot hold:\n  - "${rule}" needs parent-serialized (writers of the rows under one parent run one at a time), judged in the statement that writes: ${because}; make the writer with isolation: 'serializable' or a parentLock`
+
+  it('is refused on Postgres at read committed where no lock holds it, naming the guard, the part of it and what to do', () => {
     expect(() =>
       RemoteServer.write(Close, GuardServer.writer(Project, Policy, writer(pg.Project))),
-    ).toThrow(`"Close guard "noActiveTask" (Project's Update rule)" needs parent-serialized`)
+    ).toThrow(
+      refused(
+        `Close guard "noActiveTask" (Project's Update rule)`,
+        'it can hold because no Task points at a row by "project"',
+      ),
+    )
+    expect(() =>
+      RemoteServer.write(DropTask, GuardServer.writer(Task, Policy, writer(pg.Task))),
+    ).toThrow(
+      refused(
+        `DropTask guard "projectOpen" (Task's Delete rule)`,
+        'it reads "project.open", and a delete locks no row its rule reads',
+      ),
+    )
+  })
+
+  it('registers an update on Postgres at read committed where its writer locks what the rule read', () => {
+    expect(() =>
+      RemoteServer.write(Activate, GuardServer.writer(Task, Policy, writer(pg.Task))),
+    ).not.toThrow()
+  })
+
+  it('is refused there through a writer that does not say how long it holds a rule', () => {
+    const { mayLapse: _, ...silent } = writer(pg.Task)
+    expect(() => RemoteServer.write(Activate, GuardServer.writer(Task, Policy, silent))).toThrow(
+      'it reads another row, which a concurrent write can change',
+    )
   })
 
   it('registers on Postgres said to run serializable, and on SQLite and D1', () => {
@@ -164,9 +184,10 @@ describe('a guard over another row, at registration', () => {
   })
 
   it('asks nothing of the store for a write its rules over other rows do not judge', () => {
-    // An insert is judged by the Create rule, which reads no other row.
+    // An insert is judged by the Create rule, which reads no other row: not by the Update
+    // rule this store cannot hold.
     expect(() =>
-      RemoteServer.write(AddTask, GuardServer.writer(Task, Policy, writer(pg.Task))),
+      RemoteServer.write(AddProject, GuardServer.writer(Project, Policy, writer(pg.Project))),
     ).not.toThrow()
   })
 
@@ -193,6 +214,74 @@ describe('a guard over another row, at registration', () => {
     expect(() => RemoteServer.write(Activate, statement)).toThrow(
       '"Activate its own rule" needs parent-serialized (writers of the rows under one parent run one at a time), judged from a read before the write',
     )
+  })
+})
+
+// What lets the update register: the row its rule read is locked until the write commits.
+describe('an update its guard lets register on Postgres at read committed', () => {
+  let client: PGlite
+  beforeAll(async () => {
+    client = await PGlite.create()
+    await client.exec(`create table projects (id text primary key, open boolean not null);
+      create table tasks (id text primary key, active boolean not null, project_id text not null);
+      create role app;
+      grant select, insert, update, delete on tasks to app;
+      grant select on projects to app;`)
+  }, 60_000)
+  afterAll(() => client.close())
+  // Filled anew: a row keeps the mark of its last lock.
+  beforeEach(() =>
+    client.exec(`delete from tasks; delete from projects;
+      insert into projects values ('open', true), ('shut', false), ('other', true);
+      insert into tasks values ('t1', false, 'open'), ('t2', false, 'shut');`),
+  )
+
+  /** What activating `task` is answered, and the projects locked by then in its transaction. */
+  const activating = (task: string, as?: string) =>
+    pgDrizzle({ client }).transaction(async tx => {
+      if (as !== undefined) await tx.execute(`set local role ${as}`)
+      const answer = await Effect.runPromise(
+        RemoteServer.handlers(
+          RemoteServer.make<Option.Option<{ readonly id: string }>, DrizzleDatabase>({
+            entities: [],
+            mutations: [
+              RemoteServer.write(Activate, GuardServer.writer(Task, Policy, writer(pg.Task))),
+            ],
+          }),
+          Option.some({ id: 'ada' }),
+        )
+          .FoldkitRemoteMutate({
+            requestId: task,
+            mutation: 'Activate',
+            input: { id: task, active: true },
+          })
+          .pipe(
+            Effect.result,
+            Effect.map(Result.match({ onSuccess: () => 'landed', onFailure: error => error._tag })),
+            Effect.provide(databaseLayer(tx)),
+            Effect.provide(Logger.layer([])),
+          ),
+      )
+      if (as !== undefined) return [answer]
+      // A lock writes itself into the row: `xmax` is zero in one nobody locked, changed or deleted.
+      const { rows } = await tx.execute<{ id: string }>(
+        'select id from projects where xmax <> 0 order by id',
+      )
+      return [answer, ...rows.map(({ id }) => id)]
+    })
+
+  it('holds the project its rule read, and no other', async () => {
+    expect(await activating('t1')).toEqual(['landed', 'open'])
+  })
+
+  it('is refused where the rule does not hold', async () => {
+    expect(await activating('t2')).toEqual(['Forbidden'])
+  })
+
+  it('fails for a database user with no right to update the table the rule reads', async () => {
+    expect(await activating('t1', 'app')).toEqual(['RemoteMutationError'])
+    await client.exec('grant update on projects to app')
+    expect(await activating('t1', 'app')).toEqual(['landed'])
   })
 })
 

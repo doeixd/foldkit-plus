@@ -90,7 +90,7 @@ import {
 import type { AnyEntityBinding, ManyRelation, ManyToManyRelation, PointerEdge } from './binding.js'
 import { among } from './among.js'
 import { disclosed, orderAsks } from './orderAsks.js'
-import { holdingOf, holdsLocked, type Holding } from './heldRows.js'
+import { holdingOf, holdsLocked, placesOf, restsOnMissing, type Holding } from './heldRows.js'
 import { linkedSince, refusingGone } from './linkGone.js'
 import { databaseFailed, serializably, undisturbed } from './serializable.js'
 import { columnProblem } from './bind.js'
@@ -3303,19 +3303,24 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     })
 
   /**
-   * What to lock so that `requires`, compiled to `required`, holds until the write commits. Only on
-   * Postgres below serializable: SQLite writes one at a time, and a parent lock is the
-   * application's own order of its writers. None for a rule that reads no other row, or that
-   * locks cannot hold (`restsOnMissing`): it is asked once, as its statement finds the rows.
+   * Whether an update locks what its rule read. Only on Postgres below serializable: SQLite writes
+   * one at a time, and a parent lock is the application's own order of its writers.
+   */
+  const locksRead =
+    isPostgresTable(binding.table) &&
+    options.isolation !== 'serializable' &&
+    parentLock === undefined
+
+  /**
+   * What to lock so that `requires`, compiled to `required`, holds until the write commits. None
+   * for a rule that reads no other row, or that locks cannot hold (`restsOnMissing`): it is asked
+   * once, as its statement finds the rows.
    */
   const lockable = (
     requires: WriteRequirement | undefined,
     required: ReadonlyArray<SQL>,
   ): Effect.Effect<Option.Option<Holding>, RemoteServerError> =>
-    requires === undefined ||
-    !isPostgresTable(binding.table) ||
-    options.isolation === 'serializable' ||
-    parentLock !== undefined
+    requires === undefined || !locksRead
       ? Effect.succeed(Option.none())
       : compileFor(() =>
           Option.filter(
@@ -3584,6 +3589,15 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           name,
         ),
       ),
+    ...(locksRead
+      ? {
+          mayLapse: (body, write) =>
+            (write === 'update'
+              ? Option.toArray(restsOnMissing(body))
+              : [`it reads ${placesOf(body)}, and a delete locks no row its rule reads`]
+            ).map(why => `${why}; make the writer with isolation: 'serializable' or a parentLock`),
+        }
+      : {}),
     revision: revisionField,
     store: storeOf(binding.table, options.isolation === 'serializable', parentLock !== undefined),
     // `when`, `requires`, invariants and the postcondition are clauses of the UPDATE or

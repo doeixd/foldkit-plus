@@ -17,7 +17,7 @@ const parentM = Expr.path(Folder.relations.parent, Folder.fields.m)
 const grandM = Expr.path(Folder.relations.parent, parentM)
 
 const noHold = 'it can hold because no Hold points at a row by "folder"'
-const nullField = 'it can hold because a field of another row is null, as it is of no row'
+const nullField = 'it can hold because "parent.m" is null, as it is of no row'
 
 describe('whether a rule can hold because a row is missing', () => {
   it.each<readonly [string, Predicate, string | undefined]>([

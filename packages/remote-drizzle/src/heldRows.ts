@@ -47,6 +47,20 @@ const strict: ReadonlySet<Node.AnyOp> = new Set<Node.AnyOp>([
   Str.lowerAsciiOp,
 ])
 
+/** A place a rule reads another row, as it is written: `parent.m`, `viewer.team`, `Hold.folder`. */
+const placeOf = (reached: Reach): string =>
+  Match.valueTags(reached, {
+    Path: ({ via, field }) => [...via.map(({ key }) => key), field.key].join('.'),
+    ViewerPath: ({ via, field }) => ['viewer', ...via.map(({ key }) => key), field.key].join('.'),
+    Exists: ({ relation }) => `${relation.owner.name}.${relation.key}`,
+  })
+
+const naming = (reaches: ReadonlyArray<Reach>): string =>
+  [...new Set(reaches.map(placeOf))].map(place => `"${place}"`).join(', ')
+
+/** The places `body` reads other rows, each once. */
+export const placesOf = (body: AnyQuery): string => naming(Query.dependencies(body).reaches)
+
 /** Which answer of a part, once given, must stay for the rule to: that it is true, that it is false, or any. */
 type Kept = 'true' | 'false' | 'any'
 const flipped = { true: 'false', false: 'true', any: 'any' } as const
@@ -55,7 +69,10 @@ const restsIn = (rule: Predicate): Option.Option<string> => {
   const reaches = new Map<Node.Node, Reach>(
     dependenciesOf(rule).reaches.map(reached => [reached.expr.node, reached] as const),
   )
-  const reads = (node: Node.Node): boolean => reaches.has(node) || children(node).some(reads)
+  const readIn = (node: Node.Node): ReadonlyArray<Reach> => {
+    const reached = reaches.get(node)
+    return reached === undefined ? children(node).flatMap(readIn) : [reached]
+  }
   const asked = (node: Node.Node, kept: Kept): Option.Option<string> => {
     const reached = reaches.get(node)
     if (reached !== undefined)
@@ -69,7 +86,7 @@ const restsIn = (rule: Predicate): Option.Option<string> => {
                 `it can hold because no ${relation.owner.name} points at a row by "${relation.key}"`,
               ),
       })
-    if (!reads(node)) return Option.none()
+    if (readIn(node).length === 0) return Option.none()
     const under = (kept: Kept) => Option.firstSomeOf(children(node).map(each => asked(each, kept)))
     if (Node.$is('Call')(node)) {
       if (node.op === Bool.andOp || node.op === Bool.orOp) return under(kept)
@@ -78,9 +95,9 @@ const restsIn = (rule: Predicate): Option.Option<string> => {
       if (node.op === Opt.isNullOp)
         return kept === 'false'
           ? under('any')
-          : Option.some('it can hold because a field of another row is null, as it is of no row')
+          : Option.some(`it can hold because ${naming(readIn(node))} is null, as it is of no row`)
     }
-    return Option.some('it gives a field of another row to an operation that may take a null')
+    return Option.some(`it gives ${naming(readIn(node))} to an operation that may take a null`)
   }
   return asked(rule.node, 'true')
 }

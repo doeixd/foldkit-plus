@@ -275,20 +275,28 @@ describe.skipIf(pg === undefined)('the rows an update is judged by, beside anoth
   }, 30_000)
 
   // Not a bound on time, which a shared machine has none of: the runs are what differ.
-  it('runs no update again for others under the same parent, as serializable may', async () => {
+  // Serializable depends on the plan. By the key, each reads the parent's row, which none writes.
+  // Told how small the table is (`analyze`), Postgres reads all of it, the others' rows too.
+  it('runs no update again for others under the same parent, however Postgres finds it', async () => {
     const many = Array.from({ length: 40 }, (_, index) => `c${index}`)
-    for (const level of ['read committed', 'serializable'] as const) {
+    for (const [level, analyzed] of [
+      ['read committed', false],
+      ['read committed', true],
+      ['serializable', false],
+      ['serializable', true],
+    ] as const) {
       await run(store.fill)
       await run(
         `insert into held_race_folders values ${many.map(id => `('${id}', 1, '', 'three')`).join(', ')}`,
       )
+      if (analyzed) await run('analyze held_race_folders')
       const began = performance.now()
       const { answers, runs } = await counted('', () =>
         Promise.all(many.map(id => store.update(database, parentIs3, { id }, level))),
       )
       const took = Math.round(performance.now() - began)
       console.info(
-        `${level}: ${many.length} updates under one parent ran ${runs} times, ${took} ms, ${answers.filter(answer => answer === 'landed').length} landed`,
+        `${level}${analyzed ? ', analyzed' : ''}: ${many.length} updates under one parent ran ${runs} times, ${took} ms, ${answers.filter(answer => answer === 'landed').length} landed`,
       )
       // At serializable one may be undone more often than it is run again: said above, not held.
       if (level === 'serializable') continue

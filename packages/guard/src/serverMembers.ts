@@ -462,9 +462,10 @@ export const memory = <User>(policy: Policy<User>, entities: ReadonlyArray<AnyEn
  *
  * An Update or Delete rule that reads another row (a path, an exists), and
  * each such rule of a row a delete takes or unlinks, decides from a row a
- * concurrent write can change. It is held to its writer's store as a data
- * rule over other rows is (`needs`): `RemoteServer.write` refuses the write
- * on a store that does not run the writers under one parent one at a time
+ * concurrent write can change. Where the writer does not itself keep it true
+ * until the write commits (`mayLapse`), it is held to its writer's store as a
+ * data rule over other rows is (`needs`): `RemoteServer.write` refuses the
+ * write on a store that does not run the writers under one parent one at a time
  * (Postgres at read committed with no parent lock), naming the guard. SQLite
  * and D1 hold it, since the writer judges it in the statement that writes.
  *
@@ -567,27 +568,38 @@ export const writer = <E extends AnyEntity, User, R, RW>(
       `[foldkit-guard] GuardServer.writer: ${entity.name}'s writer cannot hold a row to its rules: ${[...new Set(unheld)].join('; ')}`,
     )
   }
-  // A rule reading another row decides from a row a concurrent write can change, so
-  // its store must run the writers under that row's parent one at a time, as for a
-  // data rule. Each is handed to the writer as `requires`; where the writer says it
-  // judges what it is handed in its statement, that is enough on D1.
+  // A rule reading another row decides from a row a concurrent write can change. Where the
+  // writer does not keep it true until the write commits (`mayLapse`), its store must run
+  // the writers under that row's parent one at a time, as for a data rule. Each is handed to
+  // the writer as `requires`; where the writer says it judges what it is handed in its
+  // statement, that is enough on D1.
   const judged = writer.judgesInStatement === true ? 'in-statement' : 'read-first'
-  const overOthers = (of: AnyEntity, interaction: 'Update' | 'Delete') =>
+  const overOthers = (
+    of: AnyEntity,
+    interaction: 'Update' | 'Delete',
+    write: 'update' | 'delete',
+  ) =>
     Option.match(enforced(of), {
       onNone: () => [],
       onSome: attachment =>
-        reachingRules(attachment, interaction).map((name): StoreRequirement => ({
-          rule: `guard "${name}" (${of.name}'s ${interaction} rule)`,
-          needs: 'parent-serialized',
-          because: 'it reads another row, which a concurrent write can change',
-          judged,
-        })),
+        reachingGuards(attachment, interaction).flatMap(({ name, query }) => {
+          const lapses = writer.mayLapse?.(query, write) ?? [
+            'it reads another row, which a concurrent write can change',
+          ]
+          return lapses.map((because): StoreRequirement => ({
+            rule: `guard "${name}" (${of.name}'s ${interaction} rule)`,
+            needs: 'parent-serialized',
+            because,
+            judged,
+          }))
+        }),
     })
-  const updating = overOthers(entity, 'Update')
+  const updating = overOthers(entity, 'Update', 'update')
   const deleting = [
-    ...overOthers(entity, 'Delete'),
-    ...judging.flatMap(child => overOthers(child, 'Delete')),
-    ...clearJudging.flatMap(({ child }) => overOthers(child, 'Update')),
+    ...overOthers(entity, 'Delete', 'delete'),
+    ...judging.flatMap(child => overOthers(child, 'Delete', 'delete')),
+    // An update of the child, and the delete's statement all the same.
+    ...clearJudging.flatMap(({ child }) => overOthers(child, 'Update', 'delete')),
   ]
   const used = new Set([
     ...judging.map(child => child.identity.token),
