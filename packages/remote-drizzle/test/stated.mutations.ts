@@ -51,7 +51,7 @@ export default [
     'Number.isFinite(value) && !Number.isInteger(value)',
   ),
   edit(
-    'a fraction in a list is left there',
+    'a number no integer is, in a list, is left there',
     rewrites,
     'if (rest.length === listed.length) return node',
     'return node',

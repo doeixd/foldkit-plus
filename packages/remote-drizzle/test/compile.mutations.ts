@@ -29,17 +29,26 @@ export default [
     tests: ['packages/remote-drizzle/test/conformance.test.ts'],
   },
   {
-    name: 'a refusal of the request’s values is bound as a value',
+    // An input that cannot be run is refused before a query is read (`givenProblem`),
+    // so what reaches these two is what a request's values come to: a sum past the range.
+    // Either refuses it alone.
+    name: 'what the request’s values come to is written though evaluation refuses it',
     edits: [
       {
         file: '../src/lowering.ts',
         find: "if (Node.$is('Lit')(each) && Node.isRefusal(each.value)) return each.value",
         replace: 'if (false) return each.value',
       },
+      {
+        file: '../src/render.ts',
+        find: 'if (Result.isFailure(result)) {\n    throw new QueryCompileError(`${subject}',
+        replace: 'if (false) {\n    throw new QueryCompileError(`${subject}',
+      },
     ],
-    tests: ['packages/remote-drizzle/test/conformance.test.ts', ...tests],
+    tests: ['packages/remote-drizzle/test/stated.test.ts'],
   },
   {
+    // A computation's own constant is no input, so only this refuses it.
     name: 'what metakit refuses of a literal is written anyway',
     edits: [
       {
@@ -48,6 +57,6 @@ export default [
         replace: 'if (false) {\n    throw new QueryCompileError(`${subject}',
       },
     ],
-    tests: ['packages/remote-drizzle/test/conformance.test.ts', ...tests],
+    tests: ['packages/remote-drizzle/test/operators.test.ts'],
   },
 ]

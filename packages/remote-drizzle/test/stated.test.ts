@@ -412,6 +412,13 @@ const cases: ReadonlyArray<Case> = [
     leaves: { qty: 5 },
   },
   {
+    says: 'a list with a number past the range given to one',
+    mutation: oneOf,
+    input: { qty: 5, of: [1e300, 2] },
+    answers: 'Success',
+    leaves: { qty: 5 },
+  },
+  {
     says: 'a list of fractions alone',
     mutation: oneOf,
     input: { qty: 5, of: [0.5] },

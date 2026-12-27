@@ -97,8 +97,6 @@ export default [
     name: 'a row guard SQL here cannot run is let through',
     edits: [{ file, find: 'if (missing.length > 0) {', replace: 'if (false) {' }],
     tests,
-    survives:
-      'Every operation Expr has today is one this compiler runs, so no guard can reach the refusal; it is there for the next operation Expr gains.',
   },
   {
     name: 'a Drizzle source drops its filter',

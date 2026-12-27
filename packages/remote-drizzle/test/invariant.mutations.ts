@@ -53,12 +53,19 @@ export default [
     'brokenIn(judged, retried ? { after } : { before, after })',
     'brokenIn(judged, { after })',
   ),
-  edit(
-    'a miss reads no field an invariant reads',
-    drizzle,
-    '...judged.flatMap(held => [...held.before, ...held.after]),',
-    '',
-  ),
+  {
+    // The stored Schema's fields are the invariants' too: either list alone reads them.
+    name: 'a miss reads no field an invariant reads',
+    edits: [
+      {
+        file: drizzle,
+        find: '...judged.flatMap(held => [...held.before, ...held.after]),',
+        replace: '',
+      },
+      { file: drizzle, find: '...Object.keys(of.stored),', replace: '' },
+    ],
+    tests,
+  },
   edit(
     'an insert is not judged',
     drizzle,

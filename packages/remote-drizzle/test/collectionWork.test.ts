@@ -8,7 +8,8 @@
  * reads the children through views that count every row they pass
  * (`visit()`), and Postgres reports them in `explain analyze` of each
  * statement the read ran. Below a few thousand rows Postgres may choose a
- * sequential scan, which is cheap there and visits more.
+ * sequential scan, which is cheap there and visits more; SQLite needs no more
+ * than hundreds.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
@@ -152,6 +153,8 @@ afterAll(async () => {
 
 interface Backend {
   readonly name: string
+  /** How many children `p1` holds in the two reads compared. */
+  readonly sizes: readonly [number, number]
   /** The read's outcome, `p1` holding `many` children and `p2` two, and the child rows visited. */
   readonly read: (
     field: Field,
@@ -163,6 +166,7 @@ interface Backend {
 const backends: ReadonlyArray<Backend> = [
   {
     name: 'SQLite',
+    sizes: [200, 800],
     read: async (field, asked, many) => {
       const client = new DatabaseSync(':memory:')
       let visited = 0
@@ -195,6 +199,7 @@ const backends: ReadonlyArray<Backend> = [
   },
   {
     name: 'PGlite',
+    sizes: [5000, 20000],
     read: async (field, asked, many) => {
       await pglite.exec(`
         drop table if exists projects, comments, tags, project_tags;
@@ -235,11 +240,13 @@ const backends: ReadonlyArray<Backend> = [
 ]
 
 describe.each(backends)('a collection relation read on $name', backend => {
-  /** The child rows visited for a parent holding 5,000 children, and for one holding 20,000. */
+  /** The child rows visited for a parent holding the fewer children, and for one holding the more. */
   const visits = async (field: Field, asked: Asked, check: (outcome: unknown) => void) => {
-    const fewer = await backend.read(field, asked, 5000)
-    const more = await backend.read(field, asked, 20000)
+    const fewer = await backend.read(field, asked, backend.sizes[0])
     check(fewer.outcome)
+    // Work that grows with the children is seen here, before the read it would make slow.
+    expect(fewer.visited).toBeLessThan(100)
+    const more = await backend.read(field, asked, backend.sizes[1])
     check(more.outcome)
     return [fewer.visited, more.visited]
   }

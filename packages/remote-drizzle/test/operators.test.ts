@@ -220,6 +220,20 @@ describe('A primitive operator in SQL', () => {
         'Nul',
       ),
     ).toThrow('query "Nul": input "s" holds a NUL character, NaN or an infinity')
+    // A computation's own constant is no input: it is held to it as it is written.
+    expect(() =>
+      computationSql(
+        Computation.Call({
+          operator: 'acme.joined',
+          args: [
+            Computation.Field({ key: 'code' }),
+            Computation.Value({ value: `a${String.fromCharCode(0)}` }),
+          ],
+        }),
+        { ...onSqlite, of: Item },
+        `Item's "code"`,
+      ),
+    ).toThrow(/Item's "code": .*text literal holds a NUL character/)
   })
 
   // `evaluate` refuses NaN once a call over it is compared; SQLite binds it as null (#296).
@@ -622,6 +636,9 @@ describe('A writer over a binding', () => {
     expect(await send('Create', { id: 'i2', code: 'CD', rank: 200 })).toMatchObject(broken)
     // The statement misses; the precondition held, so the invariant is why.
     expect(await send('Raise', { id: 'i1', rank: 200 })).toMatchObject(broken)
+    // Nothing broken, so the statement itself has to run the operator.
+    expect(await send('Raise', { id: 'i1', rank: 98 })).toMatchObject({ _tag: 'Success' })
+    expect(sqlite.prepare('select rank from items').all()).toEqual([{ rank: 98 }])
     sqlite.close()
   })
 })
