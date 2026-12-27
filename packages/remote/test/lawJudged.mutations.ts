@@ -12,7 +12,7 @@ export default [
         file: '../src/law.ts',
         find: "{ onNone: () => true, onSome: judged => judged._tag === 'Undecided' },",
         replace:
-          "{ onNone: () => true, onSome: () => Data.can(model, config.mutation, config.input as never)._tag === 'Undecided' },",
+          "{ onNone: () => true, onSome: () => Data.can(model, config.mutation, config.input as never)._tag === 'Unknown' },",
       },
     ],
     tests,

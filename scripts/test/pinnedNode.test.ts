@@ -65,6 +65,9 @@ import { spawnSync } from 'node:child_process'
 if (!existsSync('begun')) {
   writeFileSync('begun', '')
   Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '0.0.0' } })
+} else {
+  // No \`node\` of the machine's to find: where it is the pinned one, as on CI, it would answer alike.
+  process.env.PATH = process.cwd()
 }
 onPinnedNode({ name: 'program', root: process.cwd() })
 const child = spawnSync('node', ['-p', 'process.versions.node'], { encoding: 'utf8' })
