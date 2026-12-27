@@ -88,7 +88,7 @@ export default [
     edits: [
       {
         file: '../src/interaction/placing.ts',
-        find: 'notifyPlaced(element)\n',
+        find: 'notifyPlaced(element, true)\n',
         replace: '',
       },
     ],
@@ -115,5 +115,137 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'a scroll is not listened to',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: "window.addEventListener('scroll', soon, { capture: true, passive: true })",
+        replace: '',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a window resize is not listened to',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: "window.addEventListener('resize', soon)\n",
+        replace: '',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'no size is watched',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'if (each !== null) sizes?.observe(each)',
+        replace: 'void each',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'every event measures',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'frame ??= requestAnimationFrame',
+        replace: 'frame = requestAnimationFrame',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'the listening outlasts the panel',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: "return () => {\n    window.removeEventListener('scroll', soon, { capture: true })\n    window.removeEventListener('resize', soon)\n    sizes?.disconnect()",
+        replace: 'return () => {',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a panel goes back as soon as below fits',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'if (over(rect) <= 0) return\n',
+        replace: 'if (over(rect) <= 0 && !above) return\n',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'the other side is taken whether or not it is better',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'if (!better) stand(element, above)',
+        replace: 'void better',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a panel on a point flips on scroll',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'if (!onPoint.has(element)) keepSide',
+        replace: 'keepSide',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'the shift is kept once the edge is gone',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: "element.style.translate = dx === 0 ? '' : `${dx}px 0`",
+        replace: 'element.style.translate = dx === 0 ? element.style.translate : `${dx}px 0`',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a trigger that moves is left',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'placed = next\n',
+        replace: 'return\n',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a scrolled parent is not counted',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'top: edge.top - originNode.scrollTop',
+        replace: 'top: edge.top',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
+  },
+  {
+    name: 'a panel that has not moved is judged again',
+    edits: [
+      {
+        file: '../src/interaction/placing.ts',
+        find: 'if (judged.get(element) === standing(rect)) return\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/primitives/test/placing.browser.test.ts'],
   },
 ]

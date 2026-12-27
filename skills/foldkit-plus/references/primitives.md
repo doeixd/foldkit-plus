@@ -419,12 +419,16 @@ const recovers = FocusRecovery.behavior(RowView)({
   per-widget (`Anchor.behavior`); presence stays CSS. See `examples/drawer`.
 - **Keep a floating panel inside the viewport:** `Placing.keepWithin(Slots)({ panel })` shifts left past the
   right edge and flips above when the bottom overflows with room overhead; `Placing.placeFor(rect, viewport)`
-  is the pure rule. No timers or repositioning, inert without layout. Not `dom`'s `KeepInView`, which scrolls
-  content into view instead.
+  is the pure rule. While the panel stands, a scroll, a window resize or a new size of the panel, its parent
+  or the page works the place out again, once a frame at most, and the panel changes side only where the one
+  it is on no longer fits and the other does better. Inert without layout. A panel that always stands (a
+  list that never closes) belongs in the flow: as an overlay it covers what the page puts next. Not `dom`'s
+  `KeepInView`, which scrolls content into view instead.
 - **Open a popup under its trigger:** `Placing.placeAt(trigger, origin, gap?)` is the offset;
   `Placing.placeAtPoint(point, origin)` is the same offset for a viewport point.
   `Placing.placeAtTrigger(Slots)({ panel, triggerId, gap?, at? })` writes `left` and `--fk-placed-top`
-  (`Placing.placedTop`) once; `at` returning a point wins over the trigger. The behavior stays
+  (`Placing.placedTop`), and again where the trigger has moved against the panel's offset parent; `at`
+  returning a point wins over the trigger, and a panel on a point stays on it. The behavior stays
   named `PlaceAt`; the mount is `PlaceAtPoint` when `at` is some and `PlaceAt` when it is none.
   `OnContextMenu` carries no coordinates: record `clientX` and `clientY` on pointerdown for button
   2, and pass that point through `at` only while it belongs to the open target. A keyboard open has
@@ -436,7 +440,7 @@ const recovers = FocusRecovery.behavior(RowView)({
   A point that would hang past the bottom shifts up (`Placing.shiftIntoViewport`) instead of
   flipping above its offset parent. A trigger still flips, and `keepWithin` sets
   `data-fk-placed="above"` (`Placing.placedSide`, `Placing.placedAbove`) so a hover bridge can
-  overlap that side. `Anchor.behavior` portals and tracks; this places once.
+  overlap that side. `Anchor.behavior` portals and tracks a moving anchor; this stays where it is drawn.
 - **A parent's own decisions are helpers, never the child's Messages:** `Selection`'s
   `activate(id)`, `select(id)` (one item, anchored), `range(id, order)` (a Shift range), `replace(ids)`, `clear()`; `TreeNavigation`'s `focus`, `open`, `close`,
   `toggle(id)`; `focus(id)` on `RovingTabindex`, `ListNavigation`, `GridNavigation`;

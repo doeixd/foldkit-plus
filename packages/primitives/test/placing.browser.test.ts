@@ -211,3 +211,236 @@ it('flips an overflowing panel above its anchor', async () => {
     await Effect.runPromise(Fiber.interrupt(fiber))
   }
 })
+
+const frames = (count = 3): Promise<void> =>
+  new Promise(resolve => {
+    const next = (left: number): void => {
+      if (left === 0) resolve()
+      else requestAnimationFrame(() => next(left - 1))
+    }
+    next(count)
+  })
+
+/** An anchor `above` pixels down a page long enough to scroll, with a 100px panel under it. */
+const standing = (above: number, height = 100) => {
+  document.body.style.margin = '0'
+  rule(
+    `.fk-live { position: absolute; width: 120px; height: ${height}px; left: 0; top: var(${placedTop}, calc(100% + 4px)); }`,
+  )
+  const before = document.createElement('div')
+  before.style.height = `${above}px`
+  const host = document.createElement('div')
+  host.style.cssText = 'position: relative; height: 24px; width: 40px;'
+  const popup = document.createElement('div')
+  popup.className = 'fk-live'
+  host.append(popup)
+  const after = document.createElement('div')
+  after.style.height = '3000px'
+  document.body.append(before, host, after)
+  return { before, host, popup, after }
+}
+
+const running = async (
+  popup: HTMLElement,
+  stream = KeepWithin().f(popup, liveViewStateChanges),
+) => {
+  const fiber = Effect.runFork(Stream.runDrain(stream))
+  await frames()
+  return () => Effect.runPromise(Fiber.interrupt(fiber))
+}
+
+const side = (popup: HTMLElement): 'above' | 'below' =>
+  popup.getAttribute(placedSide) === placedAbove ? 'above' : 'below'
+
+/** Scrolls so that the anchor stands `from` pixels down the window. */
+const scrollAnchorTo = async (host: HTMLElement, from: number): Promise<void> => {
+  window.scrollTo(0, host.getBoundingClientRect().top + window.scrollY - from)
+  await frames()
+}
+
+afterEach(() => window.scrollTo(0, 0))
+
+it('stands above once the page grows the room below away', async () => {
+  const { before, popup } = standing(100)
+  const stop = await running(popup)
+  try {
+    expect(side(popup)).toBe('below')
+    // Only the page's height says anything here: nothing scrolls.
+    before.style.height = `${window.innerHeight - 60}px`
+    await vi.waitFor(() => expect(side(popup)).toBe('above'))
+  } finally {
+    await stop()
+  }
+})
+
+it('changes side only where its own no longer fits, as the page scrolls', async () => {
+  const { host, popup } = standing(2000)
+  await scrollAnchorTo(host, 200)
+  const stop = await running(popup)
+  try {
+    expect(side(popup)).toBe('below')
+    await scrollAnchorTo(host, window.innerHeight - 60)
+    expect(side(popup)).toBe('above')
+    // Room below again, and above still fits: it stays.
+    await scrollAnchorTo(host, 200)
+    expect(side(popup)).toBe('above')
+    await scrollAnchorTo(host, 40)
+    expect(side(popup)).toBe('below')
+    expect(popup.style.top).toBe('')
+    expect(popup.style.bottom).toBe('')
+  } finally {
+    await stop()
+  }
+})
+
+it('works it out again on a window resize, and when the panel itself grows', async () => {
+  const { host, popup } = standing(100)
+  document.body.style.height = '3000px'
+  const stop = await running(popup)
+  try {
+    // Moving the anchor out of the flow resizes nothing that is watched.
+    host.style.cssText = 'position: absolute; top: 100px; height: 24px; width: 40px;'
+    await frames()
+    host.style.top = `${window.innerHeight - 60}px`
+    await frames()
+    expect(side(popup)).toBe('below')
+    window.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() => expect(side(popup)).toBe('above'))
+
+    host.style.top = '150px'
+    window.dispatchEvent(new Event('resize'))
+    await frames()
+    popup.style.height = '200px'
+    await vi.waitFor(() => expect(side(popup)).toBe('below'))
+  } finally {
+    document.body.style.height = ''
+    await stop()
+  }
+})
+
+it('shifts off the right edge as the anchor moves there, and back', async () => {
+  const { host, popup } = standing(100)
+  const stop = await running(popup)
+  try {
+    host.style.marginLeft = `${document.documentElement.clientWidth - 40}px`
+    window.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() =>
+      expect(popup.getBoundingClientRect().right).toBeCloseTo(
+        document.documentElement.clientWidth - 8,
+        0,
+      ),
+    )
+    host.style.marginLeft = '0'
+    window.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() => expect(popup.style.translate).toBe(''))
+  } finally {
+    await stop()
+  }
+})
+
+it('measures once a frame, and writes nothing where nothing changes', async () => {
+  const { host, popup } = standing(2000)
+  await scrollAnchorTo(host, window.innerHeight - 60)
+  const stop = await running(popup)
+  try {
+    expect(side(popup)).toBe('above')
+    const measured = vi.spyOn(popup, 'getBoundingClientRect')
+    let written = 0
+    const watcher = new MutationObserver(records => (written += records.length))
+    watcher.observe(popup, { attributes: true })
+    for (let each = 0; each < 20; each++) window.dispatchEvent(new Event('scroll'))
+    await frames()
+    expect(measured).toHaveBeenCalledTimes(1)
+    await frames(10)
+    expect(measured).toHaveBeenCalledTimes(1)
+    expect(written).toBe(0)
+    watcher.disconnect()
+  } finally {
+    await stop()
+  }
+})
+
+it('comes to rest where neither side fits', async () => {
+  const { host, popup } = standing(2000, window.innerHeight)
+  await scrollAnchorTo(host, 200)
+  const stop = await running(popup)
+  try {
+    const measured = vi.spyOn(popup, 'getBoundingClientRect')
+    window.dispatchEvent(new Event('scroll'))
+    await frames()
+    const once = measured.mock.calls.length
+    await frames(10)
+    expect(measured).toHaveBeenCalledTimes(once)
+    expect(once).toBeLessThanOrEqual(2)
+  } finally {
+    await stop()
+  }
+})
+
+it('listens to nothing once it is gone', async () => {
+  const { host, popup } = standing(2000)
+  await scrollAnchorTo(host, 200)
+  const stop = await running(popup)
+  await stop()
+  const measured = vi.spyOn(popup, 'getBoundingClientRect')
+  await scrollAnchorTo(host, window.innerHeight - 60)
+  window.dispatchEvent(new Event('resize'))
+  popup.style.height = '300px'
+  await frames()
+  expect(measured).not.toHaveBeenCalled()
+  expect(side(popup)).toBe('below')
+})
+
+it('leaves a panel on a point there as the page scrolls', async () => {
+  const { host, popup } = standing(2000)
+  await scrollAnchorTo(host, 200)
+  const stop = await running(popup, compose(popup, { x: 48, y: 300 }, true))
+  try {
+    await scrollAnchorTo(host, window.innerHeight - 40)
+    expect(popup.getBoundingClientRect().bottom).toBeGreaterThan(window.innerHeight)
+    expect(side(popup)).toBe('below')
+    expect(popup.style.bottom).toBe('')
+  } finally {
+    await stop()
+  }
+})
+
+it('follows a trigger that moves against its offset parent', async () => {
+  const { edit, popup } = layout()
+  const stop = await running(
+    popup,
+    PlaceAt({ triggerId: 'placing-edit', gap: 4 }).f(popup, liveViewStateChanges),
+  )
+  try {
+    edit.style.marginLeft = '60px'
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() =>
+      expect(popup.getBoundingClientRect().left).toBeCloseTo(edit.getBoundingClientRect().left, 0),
+    )
+  } finally {
+    await stop()
+  }
+})
+
+it('stays under its trigger in a parent that scrolls', async () => {
+  const { edit, popup } = layout()
+  const bar = edit.parentElement!
+  bar.style.cssText = 'position: relative; height: 120px; overflow: auto;'
+  const tail = document.createElement('div')
+  tail.style.height = '600px'
+  bar.append(tail)
+  bar.scrollTop = 10
+  const stop = await running(
+    popup,
+    PlaceAt({ triggerId: 'placing-edit', gap: 4 }).f(popup, liveViewStateChanges),
+  )
+  const gap = () => popup.getBoundingClientRect().top - edit.getBoundingClientRect().bottom
+  try {
+    expect(gap()).toBeCloseTo(4, 0)
+    bar.scrollTop = 25
+    await frames()
+    expect(gap()).toBeCloseTo(4, 0)
+  } finally {
+    await stop()
+  }
+})

@@ -2,19 +2,26 @@
  * Keeps a floating panel inside the viewport: on insert it shifts left past
  * the right edge and flips above its trigger when the bottom overflows and
  * the room overhead fits; on release every inline prop goes. `placeFor` is
- * pure geometry over rects, so the rule is unit-tested and the Mount only
- * reads and writes. Inert without layout (zero rects never overflow), with
- * no timers, observers, or reposition loops.
+ * pure geometry over rects, so the rule is unit-tested and the Mounts only
+ * read and write. Inert without layout (zero rects never overflow).
+ *
+ * While the panel stands, a scroll, a window resize, or a new size of the
+ * panel, its parent or the page works the place out again, once a frame at
+ * most. The panel changes side only where the one it is on no longer fits and
+ * the other does better, so it does not jump at the edge. Release stops the
+ * listening.
  *
  * `placeAt` is the other half, for a popup that must open under the trigger
- * that opened it. It writes `left` and `--fk-placed-top` once, relative to
- * the popup's offset parent; the panel's stylesheet reads the variable as
+ * that opened it. It writes `left` and `--fk-placed-top`, relative to the
+ * popup's offset parent, and writes them again where the trigger has moved
+ * against that parent; the panel's stylesheet reads the variable as
  * `top`, so `keepWithin` can still replace `top` when it flips. Key the
  * popup by the trigger: a Mount reads its args at insert and never again.
  * `placeAtPoint` is the same write for a viewport point, when the open
  * event carried coordinates the message builder dropped. The two mounts
  * start together, so the fit may run before that write; the write measures
- * again. A point that would hang past the bottom shifts up. A trigger still
+ * again. A point that would hang past the bottom shifts up, and stays on its
+ * point afterwards: it has no trigger to stand above. A trigger still
  * flips, and the panel is marked `data-fk-placed="above"` so a hover bridge
  * can follow the side that opened.
  * Zero-size rects stay at the origin, so an inert document writes nothing
@@ -26,7 +33,8 @@
  *   another element's id through floating-ui, with portals and continuous
  *   repositioning. It relocates nodes out from under the runtime (portal by
  *   default) and burns under zero geometry; reach for it when the panel must
- *   track a moving anchor, not for a popup placed once.
+ *   leave its container, or track an anchor that moves with no scroll or
+ *   resize (an animation).
  * - `KeepInView` (`foldkit-primitives/dom`) scrolls newly marked content
  *   into view. Same verb, opposite direction: that one moves the page to
  *   the panel, this one moves the panel into the page.
@@ -138,6 +146,18 @@ const clearFit = (element: HTMLElement): void => {
   element.removeAttribute(placedSide)
 }
 
+/** Where each panel stood, and in what window, when its place was last judged. */
+const judged = new WeakMap<HTMLElement, string>()
+
+const standing = (rect: DOMRect): string =>
+  [
+    rect.top,
+    rect.right,
+    rect.bottom,
+    document.documentElement.clientWidth,
+    window.innerHeight,
+  ].join()
+
 const fitWithin = (element: HTMLElement): void => {
   // A previous fit may have flipped. Clear it before reading, or the next
   // decision would describe the flipped box.
@@ -153,29 +173,99 @@ const fitWithin = (element: HTMLElement): void => {
     element.style.bottom = 'calc(100% + 4px)'
     element.setAttribute(placedSide, placedAbove)
   }
+  judged.set(element, standing(element.getBoundingClientRect()))
+}
+
+/** Whether the panel now stands above where it was placed below, or back below. */
+const stand = (element: HTMLElement, above: boolean): void => {
+  element.style.top = above ? 'auto' : ''
+  element.style.bottom = above ? 'calc(100% + 4px)' : ''
+  if (above) element.setAttribute(placedSide, placedAbove)
+  else element.removeAttribute(placedSide)
+}
+
+/** Panels on a viewport point: they have no trigger to stand above. */
+const onPoint = new WeakSet<HTMLElement>()
+
+/** A fit of a panel that already stands: it keeps its side while that side fits,
+ *  and writes nothing where nothing changes. */
+const keepFit = (element: HTMLElement): void => {
+  const rect = element.getBoundingClientRect()
+  // Nothing moved, so the choice made of this place holds. The first report of
+  // a size observer is such a call.
+  if (judged.get(element) === standing(rect)) return
+  const held = Number.parseFloat(element.style.translate) || 0
+  const { dx } = placeFor(
+    { top: rect.top, right: rect.right - held, bottom: rect.bottom, height: rect.height },
+    { width: document.documentElement.clientWidth, height: window.innerHeight },
+  )
+  if (dx !== held) element.style.translate = dx === 0 ? '' : `${dx}px 0`
+  if (!onPoint.has(element)) keepSide(element, rect)
+  judged.set(element, standing(element.getBoundingClientRect()))
+}
+
+const keepSide = (element: HTMLElement, rect: DOMRect): void => {
+  const above = element.getAttribute(placedSide) === placedAbove
+  const over = (box: DOMRect): number => (above ? -box.top : box.bottom - window.innerHeight)
+  if (over(rect) <= 0) return
+  // The other side is only known by standing there; no frame is drawn between.
+  stand(element, !above)
+  const other = element.getBoundingClientRect()
+  // Above must fit whole, as what is past the top of the page cannot be
+  // scrolled to; below is better wherever it overflows less.
+  const better = above ? other.bottom - window.innerHeight < over(rect) : other.top >= 0
+  if (!better) stand(element, above)
+}
+
+/** Calls `review`, at most once a frame, after a scroll of anything, a resize of
+ *  the window or a new size of one of `watched`. Gives back what stops it. */
+const whileStanding = (
+  watched: ReadonlyArray<Element | null>,
+  review: () => void,
+): (() => void) => {
+  let frame: number | undefined
+  const soon = (): void => {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined
+      review()
+    })
+  }
+  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(soon)
+  window.addEventListener('scroll', soon, { capture: true, passive: true })
+  window.addEventListener('resize', soon)
+  for (const each of watched) if (each !== null) sizes?.observe(each)
+  return () => {
+    window.removeEventListener('scroll', soon, { capture: true })
+    window.removeEventListener('resize', soon)
+    sizes?.disconnect()
+    if (frame !== undefined) cancelAnimationFrame(frame)
+  }
 }
 
 // PlaceAt and KeepWithin start together (`Stream.mergeAll`), so the fit can
 // run before the placement write. The write calls whoever is waiting.
-const refits = new WeakMap<HTMLElement, Set<() => void>>()
+/** Told of a placement: `fresh` for the first, which chooses the side anew. */
+type Refit = (fresh: boolean) => void
 
-const onPlaced = (element: HTMLElement, refit: () => void): void => {
+const refits = new WeakMap<HTMLElement, Set<Refit>>()
+
+const onPlaced = (element: HTMLElement, refit: Refit): void => {
   const waiting = refits.get(element) ?? new Set()
   waiting.add(refit)
   refits.set(element, waiting)
 }
 
-const offPlaced = (element: HTMLElement, refit: () => void): void => {
+const offPlaced = (element: HTMLElement, refit: Refit): void => {
   const waiting = refits.get(element)
   if (waiting === undefined) return
   waiting.delete(refit)
   if (waiting.size === 0) refits.delete(element)
 }
 
-const notifyPlaced = (element: HTMLElement): void => {
+const notifyPlaced = (element: HTMLElement, fresh: boolean): void => {
   const waiting = refits.get(element)
   if (waiting === undefined) return
-  for (const refit of waiting) refit()
+  for (const refit of waiting) refit(fresh)
 }
 
 const applyPlaced = (element: HTMLElement, placed: PlacedAt): void => {
@@ -195,8 +285,9 @@ const writePlaced = (element: HTMLElement, placed: PlacedAt, shift: boolean): vo
     const rect = element.getBoundingClientRect()
     const dy = shiftIntoViewport({ top: rect.top, bottom: rect.bottom }, window.innerHeight)
     if (dy !== 0) element.style.setProperty(placedTop, `${placed.top - dy}px`)
+    onPoint.add(element)
   }
-  notifyPlaced(element)
+  notifyPlaced(element, true)
 }
 
 export const KeepWithin = Mount.defineStream('KeepWithin', {
@@ -207,14 +298,16 @@ export const KeepWithin = Mount.defineStream('KeepWithin', {
         return Effect.acquireRelease(Effect.void, () => Effect.void)
       }
       const node = element
-      const refit = (): void => fitWithin(node)
+      const refit: Refit = fresh => (fresh ? fitWithin(node) : keepFit(node))
       return Effect.acquireRelease(
         Effect.sync(() => {
           onPlaced(node, refit)
-          refit()
+          refit(true)
+          return whileStanding([node, node.parentElement, document.body], () => keepFit(node))
         }),
-        () =>
+        stop =>
           Effect.sync(() => {
+            stop()
             offPlaced(node, refit)
             clearFit(node)
           }),
@@ -230,7 +323,16 @@ const paddingEdge = (node: HTMLElement): OriginRect => {
 
 const originOf = (element: HTMLElement): OriginRect => {
   const originNode = element.offsetParent
-  return originNode instanceof HTMLElement ? paddingEdge(originNode) : { left: 0, top: 0 }
+  if (!(originNode instanceof HTMLElement)) return { left: 0, top: 0 }
+  const edge = paddingEdge(originNode)
+  // `left`/`top` are from the start of what a scrolled parent holds.
+  return { left: edge.left - originNode.scrollLeft, top: edge.top - originNode.scrollTop }
+}
+
+/** Where `element` stands under `trigger`, as the two are laid out now. */
+const under = (element: HTMLElement, trigger: HTMLElement, gap: number): PlacedAt => {
+  const { left, top, bottom, width, height } = trigger.getBoundingClientRect()
+  return placeAt({ left, top, bottom, width, height }, originOf(element), gap)
 }
 
 export const PlaceAt = Mount.defineStream('PlaceAt', {
@@ -245,28 +347,26 @@ export const PlaceAt = Mount.defineStream('PlaceAt', {
     Stream.callback<never>(() =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          if (!(element instanceof HTMLElement)) return
+          if (!(element instanceof HTMLElement)) return undefined
           const trigger = document.getElementById(triggerId)
-          if (!(trigger instanceof HTMLElement)) return
-          const rect = trigger.getBoundingClientRect()
-          writePlaced(
-            element,
-            placeAt(
-              {
-                left: rect.left,
-                top: rect.top,
-                bottom: rect.bottom,
-                width: rect.width,
-                height: rect.height,
-              },
-              originOf(element),
-              gap,
-            ),
-            false,
-          )
+          if (!(trigger instanceof HTMLElement)) return undefined
+          let placed = under(element, trigger, gap)
+          writePlaced(element, placed, false)
+          return whileStanding([trigger, element.parentElement, document.body], () => {
+            // Looked up again: a redraw may have put another element there. With
+            // none, or one that has no box, the panel stays where it is.
+            const now = document.getElementById(triggerId)
+            if (!(now instanceof HTMLElement) || now.getClientRects().length === 0) return
+            const next = under(element, now, gap)
+            if (next.left === placed.left && next.top === placed.top) return
+            placed = next
+            applyPlaced(element, placed)
+            notifyPlaced(element, false)
+          })
         }),
-        () =>
+        stop =>
           Effect.sync(() => {
+            stop?.()
             if (!(element instanceof HTMLElement)) return
             clearPlaced(element)
           }),
@@ -294,6 +394,7 @@ export const PlaceAtPoint = Mount.defineStream('PlaceAtPoint', {
         () =>
           Effect.sync(() => {
             if (!(element instanceof HTMLElement)) return
+            onPoint.delete(element)
             clearPlaced(element)
           }),
       ),
