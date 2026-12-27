@@ -494,8 +494,7 @@ describe.each(Object.keys(stores))('what an update leaves, on %s', name => {
       try {
         const asked = { id: 'kid', values: { m: 9 } }
         const told = await send(store, asked)
-        // D1 tells only a message: such a write is refused, and is as undone as any.
-        expect(told).toEqual(name === 'D1' ? refused : 'RemoteServerError')
+        expect(told).toEqual('RemoteServerError')
         expect(
           await send(store, {
             ...asked,

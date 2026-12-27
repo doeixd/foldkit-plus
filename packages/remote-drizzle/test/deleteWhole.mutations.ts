@@ -11,6 +11,17 @@ const server = '../src/index.ts'
 const cascade = '../src/cascade.ts'
 
 export default [
+  {
+    name: 'a D1 batch is taken for a miss wherever its error holds the mark',
+    edits: [
+      {
+        file: server,
+        find: "error.message.includes(`bad JSON path: '${mark}'`)",
+        replace: 'error.message.includes(mark)',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/setNull.test.ts'],
+  },
   edit(
     'a cascade that comes back to the row named takes it as one of its own',
     cascade,

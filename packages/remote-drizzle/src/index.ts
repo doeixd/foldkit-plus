@@ -1482,8 +1482,8 @@ const unheld = Symbol('update.unheld')
 
 /** As `MISSED`, of a delete whose rows to unlink are others than those read before it. */
 const MOVED = 'foldkit_remote_clear_moved'
-/** As `UNHELD`, of the rows of one Entity a delete unlinked: the last mark ends the number. */
-const unlinkedAs = (at: number) => `foldkit_remote_clear_unheld_${at}_`
+/** As `UNHELD`, of the rows of one Entity a delete unlinked. */
+const unlinkedAs = (at: number) => `foldkit_remote_clear_unheld_${at}`
 
 /**
  * What the rows of one Entity must hold once a delete has cleared their links
@@ -1512,8 +1512,13 @@ interface Leaving {
   readonly holds: SQL
   readonly refusal: RemoteForbidden
 }
-const failedOn = (marker: string, error: unknown): boolean =>
-  error instanceof Error && (error.message.includes(marker) || failedOn(marker, error.cause))
+/**
+ * Whether SQLite refused `failsAs(mark)`, by the sentence it says of that alone: an error may
+ * hold the statement too, which holds the mark, and a trigger may raise it.
+ */
+const failedOn = (mark: string, error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message.includes(`bad JSON path: '${mark}'`) || failedOn(mark, error.cause))
 const isMissed = (error: unknown): boolean => failedOn(MISSED, error)
 
 /** Whether the database is D1's, which refuses the `BEGIN` its Drizzle `transaction` sends. */

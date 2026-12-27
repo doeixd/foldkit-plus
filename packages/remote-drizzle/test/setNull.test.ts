@@ -403,16 +403,28 @@ describe.each(backends)('A cleared link, on %s', (_, open) => {
 
 describe('A doc linked or unlinked on D1 while the delete is judged', () => {
   /** A delete of Ada's f2, with `meanwhile` run between its read and each batch. */
-  const raced = async (meanwhile: (sqlite: DatabaseSync, attempt: number) => void) => {
+  const raced = async (
+    meanwhile: (sqlite: DatabaseSync, attempt: number) => void,
+    failing: (error: unknown, sent: string) => unknown = error => error,
+  ) => {
     const sqlite = new DatabaseSync(':memory:')
     for (const statement of SCHEMA) sqlite.exec(statement)
     const d1 = liteD1(sqlite)
     let attempts = 0
+    const sent: Array<string> = []
     const database = drizzleD1({
       ...d1,
+      prepare: (statement: string) => {
+        sent.push(statement)
+        return d1.prepare(statement)
+      },
       batch: async (statements: ReadonlyArray<object>) => {
         meanwhile(sqlite, ++attempts)
-        return d1.batch(statements)
+        try {
+          return await d1.batch(statements)
+        } catch (error) {
+          throw failing(error, sent.join('; '))
+        }
       },
     })
     const answer = await Effect.runPromise(
@@ -445,6 +457,63 @@ describe('A doc linked or unlinked on D1 while the delete is judged', () => {
     )
     expect(answer).toMatchObject({ _tag: 'Success', success: { _tag: 'Deleted', cleared: [] } })
     expect(folders).toEqual([])
+  })
+
+  // Of another reason, a batch is told as the fault it is: neither missed, nor refused, nor
+  // sent again. A driver's error may hold the statements, which hold what a miss is known by.
+  describe.each<readonly [string, (error: unknown, sent: string) => unknown]>([
+    ['as D1 says it', error => error],
+    [
+      'with the statements in its message',
+      (error, sent) =>
+        new Error(`Failed query: ${sent}\nparams: foldkit_remote_clear_moved`, { cause: error }),
+    ],
+  ])('a batch that fails for another reason, %s', (_, failing) => {
+    it.each([
+      [
+        'a trigger on the doc',
+        "create trigger stops before update on docs begin select raise(abort, 'no'); end",
+      ],
+      [
+        'a trigger on the folder',
+        "create trigger stops before delete on folders begin select raise(abort, 'no'); end",
+      ],
+      [
+        'a trigger that says what a doc linked meanwhile is known by',
+        "create trigger stops before update on docs begin select raise(abort, 'foldkit_remote_clear_moved'); end",
+      ],
+      [
+        'a trigger that says what a miss is known by',
+        "create trigger stops before update on docs begin select raise(abort, 'foldkit_remote_delete_missed'); end",
+      ],
+      [
+        'a trigger that says what a refusal is known by',
+        "create trigger stops before update on docs begin select raise(abort, 'foldkit_remote_clear_unheld_0'); end",
+      ],
+      ['a constraint', "create unique index alone on docs (ifnull(folder_id, 'f1'), 1, 1)"],
+    ])('%s', async (_, statement) => {
+      const { answer, folders, attempts } = await raced((sqlite, attempt) => {
+        if (attempt === 1) {
+          // The constraint lets each doc be in a folder of its own, and none in no folder.
+          sqlite.exec("delete from docs where id in ('d2', 'd3', 'd5')")
+          sqlite.exec(statement)
+        }
+      }, failing)
+      expect(answer).toMatchObject({
+        _tag: 'Failure',
+        failure: { _tag: 'RemoteServerError', message: 'Database write failed' },
+      })
+      expect(folders).toEqual(['f2'])
+      expect(attempts).toBe(1)
+    })
+
+    it('and one that fails for its own is still known', async () => {
+      const { answer, attempts } = await raced((sqlite, attempt) => {
+        if (attempt === 1) sqlite.exec("insert into docs values ('d10', 'f2', 'bo')")
+      }, failing)
+      expect(answer).toMatchObject({ _tag: 'Failure', failure: { _tag: 'Forbidden' } })
+      expect(attempts).toBe(2)
+    })
   })
 
   it('changes nothing where the docs never keep still', async () => {
