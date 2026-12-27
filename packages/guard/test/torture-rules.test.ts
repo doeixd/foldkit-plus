@@ -211,7 +211,7 @@ const drawBody = (draw: Draw, entity: Name, depth: number, reach: boolean): Term
           k: 'op',
           op: 'in',
           args: [
-            read(['t', 'id']),
+            next() < 0.2 ? { k: 'asker', at: 't' } : read(['t', 'id']),
             next() < 0.5
               ? { k: 'asker', at: 'names' }
               : { k: 'lit', value: texts.filter(() => next() < 0.3) },
@@ -232,7 +232,15 @@ const drawBody = (draw: Draw, entity: Name, depth: number, reach: boolean): Term
           const linked: Term = { k: 'linked', link: pick(links)[0] }
           return next() < 0.5 ? linked : { k: 'op', op: 'not', args: [linked] }
         }
-        return { k: 'op', op: pick(['isNull', 'isNotNull']), args: [read(['m', 't'])] }
+        return {
+          k: 'op',
+          op: pick(['isNull', 'isNotNull']),
+          args: [
+            next() < 0.3
+              ? { k: 'asker', at: pick(['m', 't', 'level'] as const) }
+              : read(['m', 't']),
+          ],
+        }
       }
       case 'mine': {
         const links = linksOf[entity].filter(([, to]) => to === 'User')
@@ -459,7 +467,14 @@ const drawAsker = ({ next, pick }: Draw): Asker =>
         n: pick(integers),
         m: pick([null, ...integers]),
         t: pick([null, ...texts, ...(next() < 0.2 ? ['a\u0000'] : [])]),
-        level: pick([0.5, 2.5, 3, -1, 2 ** 60, ...(next() < 0.2 ? [NaN, Infinity] : [])]),
+        level: pick([
+          0.5,
+          2.5,
+          3,
+          -1,
+          2 ** 60,
+          ...(next() < 0.2 ? [NaN, Infinity, -Infinity] : []),
+        ]),
         names: ['a', 'A', 'd0', 'n1', 'o2', 'u1', '', ...(next() < 0.05 ? ['\u0000'] : [])].filter(
           () => next() < 0.5,
         ),
