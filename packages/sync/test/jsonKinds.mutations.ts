@@ -34,7 +34,13 @@ export default [
   one(
     'an unread entry is not named',
     '../../durable/src/journal.ts',
-    'journalError(unreadEntry(row.sequence, row.op_id, cause), cause)',
+    'journalError(unreadEntry(row.sequence, row.op_id), cause)',
     "journalError('Could not read the log', cause)",
+  ),
+  one(
+    'an unread entry tells the codec’s words, which quote what it holds',
+    '../../durable/src/journal.ts',
+    'journalError(unreadEntry(row.sequence, row.op_id), cause)',
+    'journalError(unreadEntry(row.sequence, row.op_id) + String(cause), cause)',
   ),
 ]

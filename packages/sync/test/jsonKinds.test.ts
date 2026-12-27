@@ -161,19 +161,30 @@ describe('a synced value kept as text', () => {
 })
 
 describe('a log with an entry that cannot be read', () => {
-  it('names the entry and the reason', async () => {
-    const { Message, document, open } = keeping(Schema.ReadonlySet(Schema.String))
+  it('names the entry, and keeps the codec’s words on the cause', async () => {
+    // A check of the application's own, whose words quote what it refuses.
+    const { Message, document, open } = keeping(
+      Schema.String.check(
+        Schema.makeFilter(value => (value.startsWith('ok') ? undefined : `not ok: ${value}`)),
+      ),
+    )
     const at = file()
     const journal = open(at)
     const server = await run(serverJournal({ sync: document, journal, server: 'server' }))
-    await run(server.appendAsServer(Message.Noted({ value: new Set(['x']) }), { key: 'once' }))
-    // What a build before #1016 wrote.
+    await run(server.appendAsServer(Message.Noted({ value: 'ok' }), { key: 'once' }))
+    // A stored value the codec refuses, and quotes in refusing.
     const database = new DatabaseSync(at)
-    database.exec(`update operations set input = json_set(input, '$.message.value', json('{}'))`)
+    database.exec(`update operations set input = json_set(input, '$.message.value', 'sekrit-4411')`)
     database.close()
     const exchange = journalExchange({ sync: document, journal: open(at), principal: 'ada' })
-    await expect(exchange.exchange(0 as never, [])).rejects.toMatchObject({
-      message: expect.stringMatching(/Could not read the log: entry 1 \(operation "server\//),
-    })
+    const error = await exchange.exchange(0 as never, []).then(
+      () => {
+        throw new Error('the log was read')
+      },
+      (failure: unknown) => failure as Error,
+    )
+    expect(error.message).toMatch(/Could not read the log: entry 1 \(operation "server\//)
+    expect(error.message).not.toContain('sekrit')
+    expect(String(error.cause)).toContain('sekrit-4411')
   })
 })

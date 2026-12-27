@@ -80,7 +80,7 @@ What happened:
 - `append` decodes the payload against `Operation`, checks idempotency on `opId`, runs `reduce`, and persists the operation and new snapshot in one transaction.
 - `load` returns the current snapshot (`{ todos: ['Milk'] }`) and `cursor` (`1`), while `read` returns every committed operation after cursor `0`.
 
-Sending `{ opId: 'tab-1:1', title: 'Milk' }` again returns the recorded commit without appending a duplicate; sending different data under `'tab-1:1'` fails with `IdentityConflictError`. Invalid sender payloads fail with `InvalidOperationError`, while stored rows that fail the current schema raise `JournalError`.
+Sending `{ opId: 'tab-1:1', title: 'Milk' }` again returns the recorded commit without appending a duplicate; sending different data under `'tab-1:1'` fails with `IdentityConflictError`. Invalid sender payloads fail with `InvalidOperationError`, while stored rows that fail the current schema raise `JournalError`. From `read`, its message names the entry's sequence and operation id; the reason is on its `cause`, and may quote the stored data, so do not send the cause to a client.
 
 ## Pairing with `foldkit-sync`
 

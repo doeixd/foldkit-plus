@@ -578,9 +578,12 @@ const retriesFailed = (
 const journalError = (message: string, cause: unknown): JournalError =>
   new JournalError({ message, cause })
 
-/** Which entry of a log will not be read, and what its codec says of it. */
-const unreadEntry = (sequence: unknown, opId: unknown, cause: unknown): string =>
-  `Could not read the log: entry ${Number(sequence)} (operation ${JSON.stringify(String(opId))}): ${cause instanceof Error ? cause.message : String(cause)}`
+/**
+ * Which entry of a log will not be read. The codec's words may quote the stored
+ * value, which is another sender's, so they stay on the error's `cause`.
+ */
+const unreadEntry = (sequence: unknown, opId: unknown): string =>
+  `Could not read the log: entry ${Number(sequence)} (operation ${JSON.stringify(String(opId))}); the error's cause says why`
 
 /** Fails for a name or key read back as another where it holds a NUL (`holdsNul`). */
 const refuseNul = (what: string, text: string): Effect.Effect<void, JournalError> =>
@@ -1234,7 +1237,7 @@ const makeShape = <
           sequence: toSequence(Number(row.sequence)),
           actorId: toActorId(String(row.actor_id)),
         }),
-        catch: cause => journalError(unreadEntry(row.sequence, row.op_id, cause), cause),
+        catch: cause => journalError(unreadEntry(row.sequence, row.op_id), cause),
       }),
     )
   })
