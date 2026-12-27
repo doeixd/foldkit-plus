@@ -85,7 +85,7 @@
   "include": ["src/**/*.ts", "test/**/*.ts", "bench/**/*.ts", "tsdown.config.ts"],
   "references": [
     {
-      "path": "../metakit/tsconfig.build.json"
+      "path": "../metakit/tsconfig.json"
     },
     {
       "path": "../remote-drizzle/tsconfig.json"
