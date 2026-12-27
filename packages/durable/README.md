@@ -82,6 +82,8 @@ What happened:
 
 Sending `{ opId: 'tab-1:1', title: 'Milk' }` again returns the recorded commit without appending a duplicate; sending different data under `'tab-1:1'` fails with `IdentityConflictError`. Invalid sender payloads fail with `InvalidOperationError`, while stored rows that fail the current schema raise `JournalError`. From `read`, its message names the entry's sequence and operation id; the reason is on its `cause`, and may quote the stored data, so do not send the cause to a client.
 
+What is stored is text, so an operation or a snapshot must encode to JSON. `append` refuses with `InvalidOperationError`, before anything is written, a value JSON would keep as another one: a `Set`, `Map`, `Date`, `bigint`, `NaN` or any object with its own `toJSON`. Give such a Schema its JSON encoding, `Schema.toCodecJson(schema)`.
+
 ## Pairing with `foldkit-sync`
 
 When backing a [`foldkit-sync`](../sync/README.md) contract, pass `...contract.journalContract()` to `Journal.make` so Durable reuses the Sync contract's codecs, empty snapshot, reducer, replica binding, and authorization rules directly:

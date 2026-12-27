@@ -533,11 +533,60 @@ const describe = (cause: unknown): string =>
 // SHA-256 in plain JavaScript, so the journal runs where `node:crypto` does not.
 const hashPayload = (encoded: string): string => bytesToHex(sha256(utf8ToBytes(encoded)))
 
+/** An encoded value JSON would not keep. Where it is in the value is on the `cause`: keys are data. */
+class NotJsonError extends Error {
+  constructor(what: string, path: string) {
+    super(
+      `The value encodes to ${what}, which JSON does not keep; encode it as JSON, as Schema.toCodecJson(schema) does`,
+      { cause: new Error(`at "${path}"`) },
+    )
+    this.name = 'NotJsonError'
+  }
+}
+
+/** What `value` is, where `JSON.stringify` would write something else or nothing. */
+const unkept = (value: unknown): string | undefined => {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
+  if (typeof value === 'number') return Number.isFinite(value) ? undefined : String(value)
+  if (typeof value !== 'object') return `a ${typeof value}`
+  if (Array.isArray(value)) return undefined
+  const tag = Object.prototype.toString.call(value).slice(8, -1)
+  if (tag !== 'Object') return `a ${tag}`
+  return typeof (value as { readonly toJSON?: unknown }).toJSON === 'function'
+    ? `a ${value.constructor?.name ?? 'value'} with its own toJSON`
+    : undefined
+}
+
+/**
+ * Refuses, before anything is written, an encoded value that would be stored
+ * as another one: a `Set` is `{}`, and the log could not be read back (#1016).
+ * A key holding `undefined` is left out, as JSON reads it.
+ */
+const asJson = (value: unknown, path = ''): unknown => {
+  const what = unkept(value)
+  if (what !== undefined) throw new NotJsonError(what, path)
+  if (Array.isArray(value)) {
+    // By index, so a hole is met: JSON writes one as `null`.
+    for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`)
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, held] of Object.entries(value))
+      if (held !== undefined) asJson(held, path === '' ? key : `${path}.${key}`)
+  }
+  return value
+}
+
+/** A refusal for what JSON does not keep says which; any other says only that it is invalid. */
+const notEncoded = (cause: unknown): InvalidOperationError =>
+  new InvalidOperationError({
+    message: cause instanceof NotJsonError ? cause.message : 'Invalid operation',
+    cause,
+  })
+
 /**
  * Canonical JSON with sorted object keys. `append` compares encoded bytes for
  * idempotency, so two logically equal operations must encode identically;
  * otherwise a retry with a different key order looks like a conflicting reuse.
- * Non-plain objects are left to `JSON.stringify` (a `Date`'s `toJSON` still runs).
+ * What JSON does not keep is refused (`asJson`).
  */
 const canonicalJson = (value: unknown): string | undefined => {
   const build = (input: unknown): unknown => {
@@ -555,7 +604,7 @@ const canonicalJson = (value: unknown): string | undefined => {
     }
     return input
   }
-  const stable = build(value)
+  const stable = value === undefined ? undefined : build(asJson(value))
   return stable === undefined ? undefined : JSON.stringify(stable)
 }
 
@@ -1263,7 +1312,7 @@ const makeShape = <
         if (json === undefined) throw new Error('operation encoded to no JSON value')
         return json
       },
-      catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+      catch: notEncoded,
     })
 
   /** What a payload is compared by: `encode(decode(input))` unless the codec says otherwise. */
@@ -1514,8 +1563,8 @@ const makeShape = <
       }
       const encodeSnapshot = (value: Snapshot) =>
         Effect.try({
-          try: () => JSON.stringify(snapshotCodec.encode(value)),
-          catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+          try: () => JSON.stringify(asJson(snapshotCodec.encode(value))),
+          catch: notEncoded,
         })
       const writes = sequence - snapshotCursor >= snapshotEvery
       // Encoded before anything is written: a snapshot that will not encode refuses the operation.
@@ -1718,7 +1767,7 @@ const makeShape = <
           lagging === undefined
             ? undefined
             : yield* Effect.try({
-                try: () => JSON.stringify(snapshotCodec.encode(lagging.snapshot)),
+                try: () => JSON.stringify(asJson(snapshotCodec.encode(lagging.snapshot))),
                 catch: cause => journalError('Could not compact', cause),
               })
         // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
