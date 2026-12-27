@@ -51,4 +51,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the parts are added as doubles',
+    edits: [
+      {
+        file: 'torture-laws.test.ts',
+        find: 'parts.reduce((sum, part) => sum + BigInt(part), 0n) === BigInt(whole)',
+        replace: 'parts.reduce((sum, part) => sum + part, 0) === whole',
+      },
+    ],
+    tests,
+  },
 ]

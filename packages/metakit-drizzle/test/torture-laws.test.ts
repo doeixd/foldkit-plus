@@ -77,6 +77,16 @@ const predicate = (table: Table_, spec: Spec) => build(table, spec) as Predicate
 const numberOf = (value: unknown): unknown =>
   typeof value === 'bigint' || (typeof value === 'string' && value !== '') ? Number(value) : value
 
+/** Integers added exactly: two parts may pass 2^53 on the way to a whole within it, where a double rounds. */
+const addsUp = (parts: ReadonlyArray<number>, whole: number): boolean =>
+  parts.reduce((sum, part) => sum + BigInt(part), 0n) === BigInt(whole)
+
+it('parts add up exactly, though two of them pass 2^53 on the way', () => {
+  // What Postgres answered at seed e60d64a, and a sum of doubles called wrong by one.
+  expect(addsUp([9007199254740990, 4294967309, -9007199254737983], 4294970316)).toBe(true)
+  expect(addsUp([9007199254740990, 4294967309, -9007199254737983], 4294970317)).toBe(false)
+})
+
 const folds = ['count', 'any', 'every', 'sum', 'min', 'max'] as const
 type Fold = (typeof folds)[number]
 const aggregate = (fold: Fold, table: Table_, spec: Spec, given: Given): Rows.Aggregate<Row> => {
@@ -267,7 +277,7 @@ describe.each(dialects)('%s', dialect => {
         ) {
           const [a, b, c, total] = answers.map(Number) as [number, number, number, number]
           counts.add('added up')
-          if (a + b + c !== total)
+          if (!addsUp([a, b, c], total))
             found.push(`${dialect} ${fold}: ${a} + ${b} + ${c} is not ${total}`)
         }
       }
