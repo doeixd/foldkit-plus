@@ -2,7 +2,8 @@
 /**
  * A write Postgres undid for another one beside it (#988), by a writer at the
  * database's own level, read committed: a deadlock ended (`40P01`), or a row
- * linked to the one a delete removes since the delete looked (`23503`). Nothing
+ * linked to the one a delete removes since the delete looked (`23503`, or
+ * `23001` of a key that says `on delete restrict`). Nothing
  * of it is stored, so the writer runs it again whole, and it answers what is true
  * then. In a transaction its handler opened it runs once: a deadlock has undone
  * all of that one.
@@ -118,6 +119,10 @@ const Db = bind(Domain, {
   },
   Reply: { table: replies, relations: { note: { field: replies.noteId } } },
 })
+/** The key of a note's topic as `on delete restrict` declares it, whose failure Postgres 18 tells by a code of its own. */
+const restricting = `alter table undone_notes drop constraint undone_notes_topic_id_fkey,
+  add constraint undone_notes_topic_id_fkey foreign key (topic_id) references undone_topics (id)
+    on delete restrict`
 const drop = `drop table if exists undone_ledger, undone_marks, undone_replies, undone_notes,
   undone_topics, undone_shelves`
 /** The keys refuse at once, so what a delete's own statements miss is seen. */
@@ -276,16 +281,26 @@ describe('Postgres, a trigger undoing the write', () => {
       'DropTopic',
       'undone_topics',
       "insert into undone_notes values ('n2', 0, old.id, 's2')",
+      '',
+    ],
+    [
+      'the row deleted, by a key that restricts,',
+      'DropTopic',
+      'undone_topics',
+      "insert into undone_notes values ('n2', 0, old.id, 's2')",
+      restricting,
     ],
     [
       'a row that goes with it',
       'DropShelf',
       'undone_notes',
       "insert into undone_replies values ('r2', old.id)",
+      '',
     ],
   ] as const)(
     'a delete that finds %s linked to since it looked runs again',
-    async (_, mutation, table, link) => {
+    async (_, mutation, table, link, key) => {
+      await client.exec(key)
       // Linked by the first run itself, so undone with it: the second finds none.
       await client.exec(`
         create or replace function linked() returns trigger language plpgsql as $$
@@ -359,14 +374,22 @@ describe.skipIf(pg === undefined)('Postgres, another connection in the way', () 
   /** How many deadlocks this database has ended, as its sessions have told by now. */
   const lockNote = "select 1 from undone_notes where id = 'n1' for update"
 
-  it('a restricted delete met by a new link says it is referenced, as one sent after', async () => {
-    const link = "insert into undone_notes values ('n2', 0, 't3', 's2')"
-    const { answer, reported } = await met('DropTopic', link, 'select 1')
-    expect(reported).toEqual([])
-    expect(answer).toMatchObject({ _tag: 'Failure', failure: { refusal: {} } })
-    expect((await send(database, 'DropTopic')).answer).toEqual(answer)
-    expect(await rows('select id from undone_topics')).toHaveLength(3)
-  }, 60_000)
+  it.each([
+    ['takes no action', 'select 1'],
+    ['restricts', restricting],
+  ])(
+    'a restricted delete met by a new link, whose key %s, is referenced',
+    async (_, key) => {
+      await database.execute(sql.raw(key))
+      const link = "insert into undone_notes values ('n2', 0, 't3', 's2')"
+      const { answer, reported } = await met('DropTopic', link, 'select 1')
+      expect(reported).toEqual([])
+      expect(answer).toMatchObject({ _tag: 'Failure', failure: { refusal: {} } })
+      expect((await send(database, 'DropTopic')).answer).toEqual(answer)
+      expect(await rows('select id from undone_topics')).toHaveLength(3)
+    },
+    60_000,
+  )
 
   it('a cascade that ends a deadlock takes the row linked meanwhile', async () => {
     // It holds the shelf and waits for the note; the new note's key waits for the shelf.

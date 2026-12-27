@@ -367,6 +367,7 @@ describe('the foreign key a driver says failed', () => {
   const named = Option.some({ schema: 's', table: 't', name: 'c' })
   it.each([
     ['as pg says it', { code: '23503', schema: 's', table: 't', constraint: 'c' }, named],
+    ['by a key that restricts', { code: '23001', schema: 's', table: 't', constraint: 'c' }, named],
     [
       'as postgres does',
       { code: '23503', schema_name: 's', table_name: 't', constraint_name: 'c' },

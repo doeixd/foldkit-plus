@@ -33,12 +33,15 @@ interface Constraint {
   readonly name: string
 }
 
+/** A key fails as a foreign key does, and since Postgres 18 one that says `on delete restrict` by a code of its own. */
+const KEY_FAILED = new Set(['23503', '23001'])
+
 /** The foreign key `error`, or what caused it, says failed: as `pg` and PGlite name its fields, or as `postgres` does. */
 export const failedForeignKey = (error: unknown): Option.Option<Constraint> => {
   const seen = new Set<unknown>()
   for (let at = error; typeof at === 'object' && at !== null && !seen.has(at);) {
     seen.add(at)
-    if ('code' in at && at.code === '23503') {
+    if ('code' in at && KEY_FAILED.has(String(at.code))) {
       const said = at as Readonly<Record<string, unknown>>
       const schema = said['schema'] ?? said['schema_name']
       const table = said['table'] ?? said['table_name']

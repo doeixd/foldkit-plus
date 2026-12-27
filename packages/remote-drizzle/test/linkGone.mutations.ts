@@ -17,7 +17,8 @@ export default [
     'c.conkey = array[(select a.attnum from',
     'c.conkey @> array[(select a.attnum from',
   ),
-  edit('any failure is a foreign key’s', "at.code === '23503'", 'true'),
+  edit('any failure is a foreign key’s', 'KEY_FAILED.has(String(at.code))', 'true'),
+  edit('a key that restricts is no foreign key', "['23503', '23001']", "['23503']"),
   edit('postgres is not read', "?? said['constraint_name']", ''),
   edit(
     'a refusal is reported',
