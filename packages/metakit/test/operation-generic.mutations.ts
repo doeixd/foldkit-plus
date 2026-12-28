@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: operationDefine,
-        find: 'let next = instances.next.get(schema)',
-        replace: 'let next = instances.next.get(Schema.Unknown)',
+        find: 'for (const schema of schemas) {',
+        replace: 'for (const schema of schemas.map(() => Schema.Unknown)) {',
       },
       {
         file: operationDefine,
