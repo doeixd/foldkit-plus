@@ -10,7 +10,7 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Path, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Opt, Path, Sets, Verdict } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { generatePolicies, type GeneratedPolicy } from './support/generatePolicies.js'
@@ -218,6 +218,31 @@ describe('policy conformance, Tier 3', () => {
 })
 
 describe('policy conformance, Z3', () => {
+  // A sampled implication may never need the set write, even when it draws both shapes.
+  it.each([
+    ['include', Sets.include],
+    ['exclude', Sets.exclude],
+  ] as const)(
+    'checks %s on a null list against every control text',
+    async (_, write) => {
+      const { container, elements } = shapes.nullContainer
+      for (const text of [...elements, ...shapes.controlText.values]) {
+        const policy = Policy.make({
+          row: Schema.Struct({ xs: Schema.NullOr(Schema.Array(Schema.String)) }),
+          principal: Schema.Struct({}),
+          rules: ({ row }) => ({
+            Holds: Expr.all(Opt.isNone(row.xs), Opt.isNone(write(row.xs, text))),
+          }),
+        })
+        const { Holds } = policy.rules
+        const allowed = Policy.allow(policy, Holds, { row: { xs: container }, principal: {} })
+        const verdict = await Effect.runPromise(Prove.policyConsistent(policy, Holds, options))
+        expect(verdict._tag, JSON.stringify(text)).toBe(allowed ? 'True' : 'False')
+      }
+    },
+    30_000,
+  )
+
   it(`holds each True and witnessed False of Prove.policyImplies, and each verdict of Prove.policyAllConsistent, to evaluation (seed ${seed}, ${proved} policies)`, async () => {
     const failures: Array<string> = []
     const counts = {
