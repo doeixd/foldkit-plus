@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Laws } from 'foldkit-entity/laws'
 import { Verdict } from '@doeixd/metakit'
+import { readsOfNode } from '@doeixd/metakit/build'
 import * as Prove from '@doeixd/metakit/prove'
 import { expect, it } from 'vitest'
 import { GuardCheck } from '../src/check.js'
@@ -126,6 +127,8 @@ it.each([
     Doc.pipe(Guards.attach(D, { members })),
     member,
   )
+  // The prover may also decline an exposed comparison. The guard must keep it opaque.
+  expect(Option.isNone(readsOfNode(definition.rules.Read.node))).toBe(true)
   expect(Verdict.isUnknown(implication)).toBe(true)
   expect(
     Verdict.isUnknown(

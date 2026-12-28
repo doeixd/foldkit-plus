@@ -17,6 +17,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Policy from '@doeixd/metakit/policy'
+import { isDistinctSetExpr } from '../src/abstract/readers.js'
 import { checkTransitionGaps, resultFit, ResultFit } from '../src/abstract/stepCheck.js'
 import { makeOp } from '../src/ops/rec.js'
 import { ownTransition } from '../src/transitionMade.js'
@@ -344,7 +345,14 @@ describe('Abstract.checkTransition H5: directOption preserves wrapper checks', (
   })
 })
 
-describe('Abstract.checkTransition H6: isDistinctSetExpr normalizes lone surrogates', () => {
+describe('Abstract.checkTransition H6: set distinctness after text normalization', () => {
+  it('distinguishes a second code point from a second spelling of the replacement character', () => {
+    const distinct = (last: string) =>
+      isDistinctSetExpr(Node.Lit({ value: ['\ud800', last] }), () => false)
+    expect(distinct('\ud801')).toBe(false)
+    expect(distinct('\ufffe')).toBe(true)
+  })
+
   it('does not prove True when lone surrogates collapse below set count invariant', () => {
     const State = Schema.Struct({ tags: Sets.of(Schema.String) }).pipe(
       Expr.refine($ => Ord.gte(Arr.count($.tags), 2), { message: 'at least 2 tags' }),

@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Rec, Sets, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { readHeldPath } from '../src/nodeText.js'
 import { Absent } from '../src/absent.js'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -444,6 +445,7 @@ describe('a value the interpreter and a page read alike', () => {
     })
     const from = { words: ['\ud800'], found: null }
     const right = { words: ['\ud800'], found: '\ufffd' }
+    expect(readHeldPath(from, ['words', '0'])).toBe(right.found)
     const find = Transition.make({
       state,
       input: NoInput,

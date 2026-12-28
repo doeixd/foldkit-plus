@@ -886,10 +886,10 @@ describe('H7: variantRefusal lowers allowed tags through literal() and enforces 
     expect(Result.isFailure(stepB)).toBe(true)
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
-      expect(
-        Result.isFailure(Sql.toUpdate('r5_h7b', tB, {}, { dialect })),
-        `Sql.toUpdate mismatched tagWrite ${dialect}`,
-      ).toBe(true)
+      const tagWrite = Sql.toUpdate('r5_h7b', tB, {}, { dialect })
+      expect(Result.isFailure(tagWrite) && tagWrite.failure.message).toContain(
+        'the write of u._tag: operands of different kinds',
+      )
       expect(
         Result.isFailure(
           Drizzle.toUpdate(tB, {}, dialect === 'sqlite' ? sqTblB : pgTblB, { dialect }),
@@ -1001,14 +1001,14 @@ describe('H8: Whole-struct writes reject unmapped Rec.make fields and empty stru
     })
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
-      expect(
-        Result.isFailure(Sql.toUpdate('r5_h8b', tEmpty, {}, { dialect })),
-        `Sql.toUpdate NullOr(Struct({})) ${dialect}`,
-      ).toBe(true)
-      expect(
-        Result.isFailure(Sql.toUpdate('r5_h8b', tNested, {}, { dialect })),
-        `Sql.toUpdate BoxWithEmpty replace ${dialect}`,
-      ).toBe(true)
+      const empty = Sql.toUpdate('r5_h8b', tEmpty, {}, { dialect })
+      const nested = Sql.toUpdate('r5_h8b', tNested, {}, { dialect })
+      expect(Result.isFailure(empty) && empty.failure.message).toContain(
+        'the write of empty: an empty struct has no SQL column',
+      )
+      expect(Result.isFailure(nested) && nested.failure.message).toContain(
+        'the write of box: an empty struct has no SQL column',
+      )
     }
   })
 })

@@ -2,6 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { hold } from '@doeixd/metakit/lowered'
 import { receiverOf } from '../src/receiver.js'
 import { variantChecks } from '../src/variantWrite.js'
 
@@ -41,6 +42,16 @@ const retag = Transition.make({
 })
 const start: typeof State.Type = { phase: { tag: -0, value: Option.some(-0), only: 3 } }
 const other: typeof State.Type = { phase: { tag: 1, value: null } }
+
+it('chooses the lowered whole-write arm before a path has normalized the tag', () => {
+  const phase = { tag: -0, value: 3, only: 5 }
+  const held = hold(phase, {
+    _tag: 'Variants',
+    tag: 'tag',
+    members: [[0, { _tag: 'Fields', fields: [['value', { _tag: 'Option' }]] }]],
+  })
+  expect(held).toStrictEqual({ ...phase, value: { _tag: 'Some', value: 3 } })
+})
 
 it('selects the same receiver and whole-write arm as the literal Schema', () => {
   const phase = { tag: -0, value: Option.some(3), only: 5 } as const

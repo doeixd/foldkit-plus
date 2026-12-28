@@ -274,6 +274,7 @@ it('no function a value holds itself is run as its equality', () => {
   let runs = 0
   const liar = (n: number) => ({ n, '~effect/Equal': () => (runs++, true) })
   const env = { a: liar(1), b: liar(2) }
+  expect(equalMethod(env.a)).toBeUndefined()
   expect(Result.merge(Expr.evalResult(Eq.is($.a, $.b), env))).not.toBe(true)
   expect(Compile.expr(Eq.is($.a, $.b))(env)).not.toMatchObject({ value: true })
   expect(runs).toBe(0)

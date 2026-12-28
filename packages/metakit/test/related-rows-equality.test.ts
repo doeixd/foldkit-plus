@@ -7,11 +7,12 @@
  */
 import { HashSet, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Path, Sets } from '@doeixd/metakit'
+import { Arr, Expr, Node, Path, Sets } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Relation from '@doeixd/metakit/relation'
 import { same as mirrorSame, read as mirrorRead } from '../src/loweredBase.js'
-import { equalityRefusal } from '../src/loweredScreen.js'
+import { equalityRefusal, subject } from '../src/loweredScreen.js'
+import { matchArm } from '../src/ops/matchArm.js'
 import { heldFormOf, readHeldValue } from '../src/heldForms.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
 import { sets } from '../src/loweredSets.js'
@@ -202,6 +203,17 @@ describe('a Match reads a tag: only text is one', () => {
   const chosen = Expr.matchOrElse(Path.forSchema(Env).of, { '\uFFFD': 'the case' }, 'the fallback')
   const page = Compile.expr(chosen)
   const lossy = new Set([order(1, 10), order(1, 20)])
+
+  it('chooses an arm from raw text without canonicalizing a non-text subject', () => {
+    // A path already normalizes the text and refuses the lossy set before selection.
+    const choice = chosen.node
+    if (!Node.$is('Match')(choice)) throw new Error('expected a Match')
+    const other = { set: lossy }
+    expect(matchArm(choice, '\uD800')).toEqual({ arm: choice.cases[0]![1] })
+    expect(subject('\uD800')).toBe('\uFFFD')
+    expect(matchArm(choice, other)).toEqual({ arm: Option.getOrThrow(choice.otherwise) })
+    expect(subject(other)).toBe(other)
+  })
 
   it.each([
     ['a lone surrogate, which is the text of the case', '\uD800', 'the case'],

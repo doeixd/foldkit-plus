@@ -99,6 +99,7 @@ const neverFalse = (said: string): string =>
 
 const goals = {
   'a record is its literal': isRow,
+  'a record is the literal of a different row': asked(Eq.is($.r, lit(read.rows[1]))),
   'a record is not its literal': notRow,
   'a record holding a set is not its literal': asked(Eq.isNot($.p, lit(read.p))),
   'a part of the record is the read of the part': asked(
@@ -481,6 +482,17 @@ const open: typeof Open.Type = {
 }
 const at = Path.forSchema(Open)
 const places: ReadonlyArray<Asked> = [
+  {
+    reader: 'a keyed list beside a plain one',
+    label: 'compared before a path opens the rows',
+    want: [true, false],
+    ask: () => {
+      const rows = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
+      const list = [{ id: 1 }, { id: 2 }]
+      const keyed = Keyed.make(rows, list)
+      return [list, [...list].reverse()].map(value => Node.apply(Eq.isOp, [keyed, value]))
+    },
+  },
   {
     reader: 'a keyed list beside a plain one',
     label: 'of the same rows',

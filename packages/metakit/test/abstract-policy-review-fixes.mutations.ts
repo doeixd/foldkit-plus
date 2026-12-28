@@ -80,24 +80,24 @@ export default [
     tests,
   },
   {
-    name: 'Abstract H6: isDistinctSetExpr skips Node.wellFormed on string elements',
+    name: 'Abstract H6: isDistinctSetExpr accepts elements equal after normalization',
     edits: [
       {
         file: '../src/abstract/afterWrites.ts',
-        find: 'const order = compareCanonical(Node.textIdentity(value[i - 1]), Node.textIdentity(value[i]))',
-        replace: 'const order = compareCanonical(value[i - 1] as string, value[i] as string)',
+        find: 'if (order >= 0) return false',
+        replace: 'if (order > 0) return false',
       },
     ],
     tests,
   },
   {
-    name: 'Abstract H7: fits(Lit) puts a literal that is an Option in another',
+    name: 'Abstract H7: fits(Lit) wraps the normalized Option payload twice',
     edits: [
       {
         file: '../src/abstract/fits.ts',
         find: '      if (storesExactly(info.ast, literal)) return',
         replace:
-          '      if (storesExactly(info.ast, absence.isOption ? Option.some(literal) : literal)) return',
+          '      if (storesExactly(info.ast, absence.isOption ? Option.some(Option.some(literal)) : literal)) return',
       },
     ],
     tests,
