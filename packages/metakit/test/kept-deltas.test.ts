@@ -91,6 +91,37 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
     }
   })
 
+  it('reports both changes when one key moves earlier and changes value, by diff or sparse observation', () => {
+    const draw = prng(986)
+    const rows = Array.from({ length: 40 }, (_, i) => ({ id: `k${i}`, v: draw(100) }))
+    let before = makeTable(rows)
+    for (let round = 0; round < 100; round++) {
+      // Moving earlier forces the diff to place this key before the rows it crosses.
+      const from = 1 + draw(rows.length - 1)
+      const to = draw(from)
+      const old = rows[from]!
+      const changed = { id: old.id, v: old.v + 1 }
+      rows.splice(from, 1)
+      rows.splice(to, 0, changed)
+      const after = makeTable(rows)
+      const key = { field: 'id', value: old.id }
+      const sparse = Kept.deltasFromObserved(['rows'], before, after, [
+        { kind: 'keyed-remove', path: ['rows'], key },
+        { kind: 'keyed-insert', path: ['rows'], key, index: to, value: changed },
+      ])
+      for (const deltas of [Kept.diffTables(before, after), sparse]) {
+        // Replay alone misses a lost update while a move can still carry a row.
+        expect(deltas).toHaveLength(2)
+        expect(deltas).toContainEqual(Kept.updatedDelta(old.id, old, changed))
+        expect(deltas).toContainEqual(
+          expect.objectContaining({ _tag: 'Moved', key: old.id, from, to }),
+        )
+        expect(Kept.applyDeltas(before, deltas).toArray()).toStrictEqual(rows)
+      }
+      before = after
+    }
+  })
+
   it('single-key composition law: applying composeKeyDeltas(d1, d2) equals applying d1 then d2', () => {
     const draw = prng(705)
     const baseRows: ReadonlyArray<Item> = [

@@ -6,6 +6,7 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
+import * as Key from '@doeixd/metakit/key'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -220,6 +221,26 @@ describe('a transition’s footprint', () => {
     const [qty] = Transition.footprint(Add).writes.may
     expect(Graph.segmentsOf(qty!)).toEqual(['state', 'lines', '*', 'qty'])
     expect(Transition.footprint(Add).writes.must).toEqual([])
+  })
+
+  it('reads every part of every key to check uniqueness when a patch changes one part', () => {
+    const Row = Schema.Struct({ warehouse: Schema.Int, product: Schema.Int, qty: Schema.Int })
+    const rows = Arr.keyed(
+      Row,
+      Key.by(row => ({ site: row.warehouse, sku: row.product })),
+    )
+    const Move = Transition.make({
+      state: Schema.Struct({ rows }),
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.patch(state.rows, { site: 1, sku: 2 }, () => ({ warehouse: 3 })),
+      ],
+    })
+    const reads = Option.getOrThrow(Transition.footprint(Move).reads.may)
+    expect(reads.filter(place => place[2] === Path.EVERY)).toEqual([
+      ['state', 'rows', Path.EVERY, 'warehouse'],
+      ['state', 'rows', Path.EVERY, 'product'],
+    ])
   })
 })
 
