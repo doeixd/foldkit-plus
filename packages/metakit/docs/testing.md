@@ -81,6 +81,35 @@ it('accepts the winning sequence and spots the wrong expectation', async () => {
 
 `toPass` prints the difference on failure. Use `toDiffer` for a mismatch. A run past its budget proves neither outcome, so the matchers reject `.not`. An Effect failure throws.
 
+## Check that restoring the current board makes no writes
+
+Suppose you save a board and restore it later. Comparing the cells alone would miss a replacement with an identical board. Run a compiled transition to check both the state reference and the writes it reports.
+
+```ts
+import { Schema } from 'effect'
+import { Transition } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+import { BoardSchema } from '../../../examples/metakit/src/tictactoe2x2/index.js'
+
+const Save = Schema.Struct({ board: BoardSchema })
+const restore = Compile.transition(Transition.make({
+  state: Save,
+  input: Save,
+  apply: ({ state, input }) => [Transition.set(state.board, input.board)],
+}))
+
+const current = { board: Option.getOrThrow(Game.start).board }
+for (const board of [current.board, [...current.board]] as const) {
+  const result = restore(current, { board })
+  if (!result.ok) throw result.why
+  console.log(result.state === current, result.writes.length)
+}
+// true 0
+// false 1
+```
+
+The first input shares the board with the state, so the step returns the original state. The second input holds a fresh tuple with the same cells. Replacing the board counts as one write.
+
 ## Check that something never happens in any reachable state
 
 `Temporal.explore` searches breadth first, visiting states one move away, then two, and so on. It finds the shortest failure among the inputs tried. It tries all four cells here and samples unbounded inputs.
@@ -215,8 +244,7 @@ A [migration](./entries.md) translates old states and moves to a new machine. Ma
 Here `Migration.upcast` converts `Inc` to `Grow` but doubles its input by mistake.
 
 ```ts
-import { Schema } from 'effect'
-import { Num, Rec, Transition } from '@doeixd/metakit'
+import { Num, Rec } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
 
