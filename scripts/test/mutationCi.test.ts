@@ -153,6 +153,7 @@ describe('dealing', () => {
     ['packages/remote-drizzle/test/columnUse.test.ts', 17, 1349],
     ['packages/metakit/test/kept-laws.test.ts', 8, 568],
     ['packages/metakit/test/conformance.test.ts', 10, 908],
+    ['packages/metakit/test/transition-conformance.test.ts', 14, 1007],
   ] as const)(
     'reserves the measured runner time for %s, including each baseline',
     (file, count, seconds) => {
@@ -165,7 +166,7 @@ describe('dealing', () => {
         expect(job.cost).toBeGreaterThanOrEqual((seconds * (job.count + 1)) / (count + 1))
         expect(job.cost).toBeLessThanOrEqual(CHUNK)
       }
-      if (seconds > BUDGET) expect(plan.shards.length).toBeGreaterThan(1)
+      if (seconds > BUDGET / 2) expect(plan.shards.length).toBeGreaterThan(1)
     },
   )
 

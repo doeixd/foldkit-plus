@@ -42,7 +42,8 @@ const PLAN = 'mutation-plan.json'
 export const SHARDS = 6
 /** Seconds of estimated work a shard takes on, and the most one job of a spec may be. */
 export const BUDGET = 25 * 60
-export const CHUNK = 20 * 60
+// Leave room for a second large job on any shard, including its green baseline.
+export const CHUNK = BUDGET / 2
 /** A shard stops itself here, inside the job's `timeout-minutes`, and names what it did not run. */
 const DEADLINE = 33 * 60
 /** A shard is not opened for less than this: each costs an install. */
@@ -58,6 +59,7 @@ const measured = new Map([
   ['packages/remote-drizzle/test/columnUse.test.ts', 90],
   ['packages/metakit/test/kept-laws.test.ts', 75],
   ['packages/metakit/test/conformance.test.ts', 90],
+  ['packages/metakit/test/transition-conformance.test.ts', 90],
 ])
 
 const secondsFor = test => {
