@@ -12,6 +12,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Relation from '@doeixd/metakit/relation'
+import { entriesOfTable } from '../src/keptPositions.js'
 import { keptView } from './support/keptView.js'
 
 const Item = Schema.Struct({
@@ -214,6 +215,8 @@ describe('the clauses of the law', () => {
 
   it('clause 3: the change an operator gives, applied to its last output, is its new output, in order', () => {
     const ops: ReadonlyArray<Kept.CollectionOp<Item, unknown>> = [
+      // The move of b before a is visible only in the keys when both project to false.
+      Kept.map(Item, $ => $.flag),
       Kept.filter(Item, $ => Ord.gt($.n, 1)),
       Kept.sort(Item, [{ by: $ => $.n }]),
       Kept.distinct(Item, $ => $.n),
@@ -235,7 +238,7 @@ describe('the clauses of the law', () => {
         state = stepped.state
         shadow = Kept.applyDeltas(shadow, stepped.deltas)
         const expected = valueOf(Kept.evaluateOperator(Items, op, entries(trace[i]!)))
-        expect(shadow.toArray()).toEqual(expected.map(([, row]) => row))
+        expect(entriesOfTable(shadow)).toEqual(expected)
       }
     }
   })

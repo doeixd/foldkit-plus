@@ -83,6 +83,17 @@ export default [
     tests,
   },
   {
+    name: 'a map moves a row without emitting the change of key order',
+    edits: [
+      {
+        file: ops,
+        find: 'if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank, val))',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'filter orders its output by the key text',
     edits: [
       {

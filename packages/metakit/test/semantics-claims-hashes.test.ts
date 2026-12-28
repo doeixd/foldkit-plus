@@ -2,7 +2,8 @@
  * Rule 19 for `docs/semantics.md` §5 (content hashes): one case per sentence
  * that claims something, named by the sentence. Each hash is written again
  * from the documented bytes, without the module that makes it.
- * `pnpm mutate packages/metakit/test/semantics-claims-hashes.mutations.ts`.
+ * `pnpm mutate packages/metakit/test/semantics-claims-sections.mutations.ts` and
+ * `pnpm mutate packages/metakit/test/semantics-recorded-hash.mutations.ts`.
  */
 import { createHash } from 'node:crypto'
 import { Effect, Layer, Option, Result, Schema } from 'effect'
@@ -33,7 +34,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { made } from '../src/made.js'
 import { goldens } from './fixtures/golden.js'
-import { nodeTexts, rootHash } from './support/nodeHash.js'
+import { canonicalText, nodeTexts, rootHash } from './support/nodeHash.js'
 
 const { Hash } = Artifact
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
@@ -674,6 +675,54 @@ describe('§5 executable and contract hashes', () => {
           'metakit/transition@7',
           `{"carried":[],"emits":[{"fields":[["was","${field}"]],"tag":"Added","when":null}],"input":${empty},"state":${await interfaceText(Counter)},"supplied":${empty},"when":"${when}","writes":[{"target":["n"],"value":"${value}","way":"add"}]}`,
         ),
+      )
+    })
+
+    it('a loaded step hashes its recorded checks and the variant and hold of each write', async () => {
+      const definition = await run(
+        Artifact.encodeLoadable(
+          Transition.make({
+            state: Counter,
+            input: Schema.Struct({ id: Schema.Int }),
+            supplied: { enabled: Schema.Boolean },
+            apply: ({ state }) => [Transition.set(state.n, 1)],
+          }),
+          { profile: (await import('@doeixd/metakit/language')).safeIntK3 },
+        ),
+      )
+      const loaded = Result.getOrThrow(Interpreter.load(definition, []))
+      // The bytes come from the definition before loading. No live Schema remains.
+      const payload = canonicalText({
+        input: null,
+        supplied: null,
+        state: null,
+        carried: [],
+        recorded: {
+          input: definition.accepts.input,
+          supplied: definition.accepts.supplied,
+          state: definition.keeps,
+          writes: [
+            {
+              variant: { checks: [], tagWrite: null },
+              hold: {
+                holdsOption: false,
+                held: { _tag: 'Absence', write: 'refused', forms: [], inner: null },
+              },
+            },
+          ],
+        },
+        when: recompute('metakit/expr@4', '{"_tag":"Lit","value":true}'),
+        writes: [
+          {
+            target: ['n'],
+            way: 'set',
+            value: recompute('metakit/expr@4', '{"_tag":"Lit","value":1}'),
+          },
+        ],
+        emits: [],
+      })
+      expect((await run(Artifact.transitionHashes(loaded))).executable).toBe(
+        recompute('metakit/transition@7', payload),
       )
     })
 

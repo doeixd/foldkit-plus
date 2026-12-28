@@ -210,6 +210,20 @@ export default [
   ),
   // §7: the profile.
   edit(
+    'a host answers null when no case matches a text slot',
+    'conformanceVectors.ts',
+    '? { refused: answer.reason }',
+    '? { value: null }',
+    [step],
+  ),
+  edit(
+    'a text slot loses its set of literals',
+    'bundleSlots.ts',
+    "return Result.succeed({ path: segments, kind: 'text', nullable, literals })",
+    "return Result.succeed({ path: segments, kind: 'text', nullable })",
+    [step],
+  ),
+  edit(
     'a host takes an integer slot value past the safe range',
     'conformanceVectors.ts',
     'return Number.isSafeInteger(value)',

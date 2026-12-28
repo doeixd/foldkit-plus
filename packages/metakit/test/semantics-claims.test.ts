@@ -265,12 +265,15 @@ describe('Own-null operators handle null explicitly', () => {
     expect(Expr.evalResult(Opt.getOrElse(refusedNumber, 1), {})).toEqual(failure)
   })
 
-  it('null.coalesce answers its first operand where it has a value, whatever the fallback is', () => {
-    const fallback = Expr.opaque({}, () => 99)
+  it('null.coalesce evaluates the fallback even when the first operand decides the result', () => {
+    const { reads, read } = recorder()
+    const fallback = read('fallback', 99)
     const { value } = Path.forEnv({ value: Schema.NullOr(Schema.Number) })
     const coalesced = Opt.getOrElse(value, fallback)
     expect(Expr.evaluate(coalesced, { value: 7 })).toBe(7)
+    expect(reads).toEqual(['fallback'])
     expect(Expr.evaluate(coalesced, { value: null })).toBe(99)
+    expect(reads).toEqual(['fallback', 'fallback'])
   })
 
   const { items } = Path.forEnv({ items: Schema.Array(Schema.Number) })
@@ -797,8 +800,8 @@ describe('§4 one primitive and two shapes', () => {
   it('a verdict is true, false with an optional witness, or unknown with a reason', () => {
     const rule = Ord.gt($c.n, 1)
     expect(Verdict.isTrue(Expr.judge(rule, { n: 2 }))).toBe(true)
-    const no = Expr.judge(rule, { n: 0 })
-    expect(Verdict.isFalse(no) && Option.isOption(no.witness)).toBe(true)
+    for (const verdict of [Expr.judge(rule, { n: 0 }), Expr.judge(Ord.gt(null, 1), {})])
+      expect(Verdict.isFalse(verdict) && Option.isNone(verdict.witness)).toBe(true)
     const unknown = Expr.judge(rule, {})
     expect(Verdict.isUnknown(unknown) && unknown.reason.length > 0).toBe(true)
   })
@@ -839,7 +842,7 @@ describe('§4 four formation rules', () => {
     expect(Node.$is('Call')(foreign) && Node.isForeign(foreign.op)).toBe(true)
   })
 
-  it("the fourth rule evaluates at most one branch of a choice, and a fold's body once per element", () => {
+  it("the fourth rule evaluates at most one branch of a choice, and a fold's body once per visited element", () => {
     const { reads, read } = recorder()
     expect(
       Expr.evaluate(Expr.when(true, { then: read('then', 1), else: read('else', 2) }), {}),
@@ -951,9 +954,12 @@ describe('§4 each node kind', () => {
   })
 
   describe('Path', () => {
-    it('a path to a field whose Schema type is T is an Expr<Env, T>, and evaluation reads the field', () => {
+    it('a field path gives the type the term reads, including null for an absent Option', () => {
       expectTypeOf<ValueOf<typeof $c.n>>().toEqualTypeOf<number>()
       expectTypeOf<ValueOf<typeof $c.maybe>>().toEqualTypeOf<number | null>()
+      const { option } = Path.forEnv({ option: Schema.Option(Schema.Int) })
+      expectTypeOf<ValueOf<typeof option>>().toEqualTypeOf<number | null>()
+      expect(Expr.evaluate(option, { option: Option.some(5) })).toBe(5)
       expect(Expr.evaluate($c.n, calc)).toBe(2)
     })
 
@@ -1203,7 +1209,7 @@ describe('§4 each node kind', () => {
       })
     })
 
-    it('then evaluates the body for each element in list order, with that element bound', () => {
+    it('evaluates the body in list order, with each visited element bound', () => {
       seen.length = 0
       Expr.evaluate(
         Arr.every($c.list, x => Bool.not(Seen(x))),
@@ -1211,6 +1217,18 @@ describe('§4 each node kind', () => {
         { foreign: seenFor },
       )
       expect(seen).toEqual([3, 1, 2])
+    })
+
+    it('any and every stop visiting elements once their result is decided', () => {
+      const second = (x: Path.PathAccessor<unknown, number>) => Bool.or(Seen(x), Eq.is(x, 2))
+      for (const [term, result] of [
+        [Arr.any($c.list, second), true],
+        [Arr.every($c.list, x => Bool.not(second(x))), false],
+      ] as const) {
+        seen.length = 0
+        expect(Expr.evaluate(term, calc, { foreign: seenFor })).toBe(result)
+        expect(seen).toEqual([1, 2])
+      }
     })
 
     it('an element passes only where its test is true', () => {

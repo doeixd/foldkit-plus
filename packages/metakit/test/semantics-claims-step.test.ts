@@ -1,7 +1,7 @@
 /**
  * Rule 19 for `docs/semantics.md` §6 (a step) and §7 (the profile
  * `metakit/safe-int-k3@1`): one case per sentence that claims something, named
- * by the sentence. `pnpm mutate packages/metakit/test/semantics-claims-step.mutations.ts`.
+ * by the sentence. `pnpm mutate packages/metakit/test/semantics-claims-sections.mutations.ts`.
  */
 import { readFileSync } from 'node:fs'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -952,25 +952,26 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
     })
   })
 
-  it('a Match without otherwise whose subject matches no case gives unmatched (a host must give it where it arises)', () => {
-    const term = Expr.in({ status: Schema.Literals(['open', 'frozen']) }, ({ status }) =>
-      Expr.match(status, { open: 1, frozen: 2 }),
-    )
-    expect(Expr.evalResult(term, { status: 'open' })).toEqual(Result.succeed(1))
-    const wide: Expression<unknown, string> = Expr.lit('other')
-    expect(Expr.evalResult(Expr.match(wide, { open: 1 }), {})).toMatchObject({
-      failure: { reason: 'unmatched' },
-    })
+  it('a Match on unrestricted text admits an unlisted subject and refuses it as unmatched', async () => {
+    const env = { status: Schema.String }
+    const term = Expr.in(env, ({ status }) => Expr.match(status, { open: 1 }))
+    const bundle = await Effect.runPromise(Artifact.encodeExprBundle(term, { env, profile }))
+    expect(Conformance.slotProblem(bundle.slots[0]!, 'other')).toEqual(Option.none())
+    expect(
+      Conformance.bundleVectors(term, bundle, [{ status: 'open' }, { status: 'other' }]),
+    ).toEqual([
+      { slots: ['open'], expected: { value: 1 } },
+      { slots: ['other'], expected: { refused: 'unmatched' } },
+    ])
   })
 
-  it('Expr.match builds a match without otherwise only over a set of literals, whose subject outside them is outside the profile', () => {
-    expect(() => Expr.match(Expr.lit<string>('x'), { open: 1 })).not.toThrow()
-    const slot = {
-      path: ['status'],
-      kind: 'text' as const,
-      nullable: false,
-      literals: ['open', 'frozen'],
-    }
-    expect(Option.isSome(Conformance.slotProblem(slot, 'other'))).toBe(true)
+  it('a Match on a set of literals excludes an unlisted subject at the slot', async () => {
+    const env = { status: Schema.Literals(['open', 'frozen']) }
+    const term = Expr.in(env, ({ status }) => Expr.match(status, { open: 1, frozen: 2 }))
+    const bundle = await Effect.runPromise(Artifact.encodeExprBundle(term, { env, profile }))
+    const slot = bundle.slots[0]!
+    expect(Conformance.slotProblem(slot, 'open')).toEqual(Option.none())
+    expect(Option.getOrThrow(Conformance.slotProblem(slot, 'other'))).toContain('is not one of')
+    expect(Expr.evalResult(term, { status: 'open' })).toEqual(Result.succeed(1))
   })
 })

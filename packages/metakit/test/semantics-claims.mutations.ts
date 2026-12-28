@@ -8,6 +8,31 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'coalesce skips the fallback when the first operand decides the result',
+    'ops/eval.ts',
+    'const values = args.map((arg, i) => {',
+    `if (op.id === 'null.coalesce') {
+        const first = openedWhole(evalRead(args[0]!, env, foreign, reads, opaque))
+        if (first !== null) return first
+      }
+      const values = args.map((arg, i) => {`,
+  ),
+  edit(
+    'the judge invents refusal evidence for a false or absent predicate',
+    'ops/judge.ts',
+    'return Verdict.False<Node.Refusal>(Option.none())',
+    "return Verdict.False(Option.some(Node.illTyped('transition guard', 'a boolean', value)))",
+  ),
+  edit(
+    'any and every visit the rest of the list after the decisive element',
+    'ops/folds.ts',
+    'else if (passed === decisive) return decisive',
+    `else if (passed === decisive) {
+        for (const next of indicesOf(elements)) if (next > index) passes(next)
+        return decisive
+      }`,
+  ),
+  edit(
     'coalesce refuses when its unused fallback refuses',
     'ops/optOps.ts',
     'evaluate: ([value, fallback]) => (value === null ? fallback : value),',
