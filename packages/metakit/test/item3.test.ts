@@ -13,6 +13,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { keptSource, rowWise } from '../src/changeRules.js'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
 const Line = Schema.Struct({ id: Schema.String, qty: Small, price: Small })
@@ -575,7 +576,6 @@ describe('a total over keyed rows under a write to one row', () => {
     })
     expect(planOf(BumpAndWeigh, weighted, ById)._tag).toBe('Evaluate')
     expect(kind(planOf(Bump, weighted, ById))).toBe('Update Rows')
-    // A write beside the list whose path is longer than the list's is beside it all the same.
     const byPoint = Arr.sum($.lines, row => Num.mul(row.qty, $.pt.x))
     const BumpAndMove = Transition.make({
       state: State,
@@ -585,6 +585,11 @@ describe('a total over keyed rows under a write to one row', () => {
         Transition.set(state.pt.x, Num.add(state.pt.x, 1)),
       ],
     })
+    // The later check for writes to a row's weight also forces Evaluate, masking a
+    // classification that mistakes the longer sibling path pt.x for a row field.
+    const { list } = Option.getOrThrow(keptSource(byPoint.node))
+    const updates = BumpAndMove.writes.filter(write => rowWise(write, list))
+    expect(updates.map(write => write.target)).toEqual([list])
     expect(planOf(BumpAndMove, byPoint, ById)._tag).toBe('Evaluate')
   })
 
