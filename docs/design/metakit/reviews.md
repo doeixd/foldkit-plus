@@ -221,10 +221,10 @@ Work built without the review its kind needs. It is not counted as done until th
   - while `#906`'s five hand-coded stage models remain (especially `abstract/stepCheck.ts`, `abstract/afterWrites.ts`, `prove/transition.ts`, `prove/implementsEmits.ts`, `mutantEquivalenceGoals.ts`), a **fresh zero-High Codex soundness review** over prover stage interactions + exhaustive `test/spec/` replay, and a **Codex review** of step 0's probe and both halves of item 76 when built.
 
 - **W12 item 80 / Row 298 — Retroactive design-vulnerability audits & censuses (2026-12-21).** Owed before W10:
-  - **Outside reader & security reviews of the 4 "Not reviewed alone yet" inventory rows + confirming re-reviews after fixes:**
-    - `Transition.can` / `Machine.affordances` / `Machine.intent`: outside review completed ([report](./probes/reader-review-can-2026-12-21.md), `b4cc134e0`, 2H/4M/2L); fixes in flight → fresh confirming re-review owed;
-    - `Artifact.decodeExpr` / `decodeForSchema` / `decodeBundle`: outside review completed ([report](./probes/reader-review-artifact-decoder-2026-12-21.md), `ef1e2eccd`, 11H/6M/4L); fixes in flight → fresh confirming Codex/other-family re-review owed;
-    - `History.encode` / `decode` / `schema`: outside review in flight → fixes + fresh confirming re-review owed;
-    - `Compile.transition` / `Compile.machine`: outside review in flight → fixes + fresh confirming re-review owed;
-    - `Artifact.encodeLoadable` / `decodeLoadable` / `Interpreter.load`: review owed after Wave 1 Codex & Artifact Decoder fixes land.
+  - **Reader reviews awaiting confirmation (2026-12-27).** The latest reports below predate the listed repairs. Recheck the findings and repeat the probes before closing each review.
+    - [Transition.can, Machine.affordances and Machine.intent](./probes/reader-review-can-confirm2-codex-2026-12-21.md) after `29d60cc95`.
+    - [Compile.transition and Compile.machine](./probes/reader-review-compile-confirm2-codex-2026-12-21.md) after `1d5ab4d8f`.
+    - [Artifact.encodeLoadable, decodeLoadable and Interpreter.load](./probes/reader-review-loadables-codex-2026-12-21.md) after `2945778e1` (the report covered source inspection only).
+    - [Artifact.decodeExpr, decodeForSchema and decodeBundle](./probes/reader-review-artifact-decoder-confirm2-codex-2026-12-21.md) after `2945778e1`.
+    - [History.encode, decode and schema](./probes/reader-review-history-confirm2-codex-2026-12-21.md) after `4957fb6a8`.
   - **Retroactive fresh Codex / cross-family audits of older high-risk subsystems** built before Rule 42–47 and pre-code Codex reviews (`Abstract.*`, `Prove.*`, `Sql.*`/`Drizzle.*`, `Pairs.*`, `Kept.*`, `Change.plan`, `Policy.*`, `Migration.*`, `Machine.each`/`Machine.states`, `Temporal.*`, `Graph.*`, `Fn.*`, `Mutants`, `Journal`, `HostBatch`, `Tooling`, `Machine.messages`), hunting the 5 structural classes of Row 298, plus Codex review of `census:transition-algebra` and `census:read-once-boundary` (item 80 (a)–(d)) before W10's three-family audit (Claude, Gemini, Codex).

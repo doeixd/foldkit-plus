@@ -232,7 +232,7 @@ Four independent reviews on 2026-12-21 showed that ~80–85% of High findings ar
 
 ### (d) Retroactive fresh cross-family (Codex + outside reader) audit of older high-risk readers
 
-- Complete the 4 "Not reviewed alone yet" rows of `packages/metakit/docs/inventory.md` (`Compile`, `Artifact decoders`, `History`, `Loadable/Interpreter.load`) with every High/Medium fixed and fresh confirming passes.
+- Recheck the five reader groups in [the review list](../../reviews.md) after their repairs. Close each row in `packages/metakit/docs/inventory.md` only after a fresh pass confirms every High and Medium is fixed.
 - Run targeted retroactive Codex / cross-family adversarial reviews on older readers and subsystems built before Rule 42–47 / pre-code Codex reviews, specifically hunting the 5 structural vulnerability classes (hostile JS, feature crossings, dual representations, copied validation, wire/cache keying):
   - `Abstract.*` and `Prove.*` (especially `#906` prover stage interactions and `mutantEquivalenceGoals.ts`)
   - `Sql.*` and `Drizzle.*`
