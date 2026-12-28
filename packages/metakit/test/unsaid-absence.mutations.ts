@@ -26,7 +26,7 @@ export default [
   ),
   mutation(
     'a step says only that its next state is no value of the Schema',
-    'transitionStep',
+    'absenceWrite',
     'detail: unsaidAt(target, refusal.detail)',
     'detail: refusal.detail',
   ),

@@ -71,15 +71,38 @@ export default [
     tests,
   },
   {
-    name: 'H3: compileRows drops absent-field null guard on rows.patch fieldHold',
+    name: 'H3: an absent field bypasses the null decision of the patch plan',
     edits: [
       {
         file: '../src/compileRows.ts',
-        find: "J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)])),",
-        replace: 'J.value(false),',
+        find: `return termHold(
+                    unit,
+                    spec.printed,
+                    raw,
+                    elem,
+                    hoist(unit, 'w', J.value([spec.field])),
+                  )`,
+        replace: `return J.choose(J.binary('&&', J.binary('===', raw, J.value(null)), J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)]))), J.value(null), termHold(
+                    unit,
+                    spec.printed,
+                    raw,
+                    elem,
+                    hoist(unit, 'w', J.value([spec.field])),
+                  ))`,
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/compile-held-regression.test.ts'],
+  },
+  {
+    name: 'a patch loses the field that refused an ambiguous null',
+    edits: [
+      {
+        file: '../src/ops/folds.ts',
+        find: 'return refusalAtTarget(kept, [field])',
+        replace: 'return kept',
+      },
+    ],
+    tests: ['packages/metakit/test/compile-held-regression.test.ts'],
   },
   {
     name: 'H4: loweredRows writeFields uses plain bracket assignment instead of put',
@@ -102,7 +125,7 @@ export default [
           '    out[name] = normalizeCanonical((value as Record<string, unknown>)[k], seen, apart)',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/compile-platform-regression.test.ts'],
   },
   {
     name: 'H7: loweredStructured move returns null before validating non-number index',
@@ -302,7 +325,7 @@ export default [
         replace: '',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/compile-held-regression.test.ts'],
   },
   {
     name: 'F3: loweredPlaces putOwned delegates KeyedTable to withOwn instead of withTable',
@@ -428,7 +451,7 @@ export default [
       },
       { file: '../src/lowered.ts', find: '  isArray,\n', replace: '' },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/compile-platform-regression.test.ts'],
   },
   {
     name: 'R2-3: readLiteral asks what a value is outside reflect',

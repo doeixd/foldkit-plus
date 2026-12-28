@@ -573,7 +573,8 @@ const ceilings: Record<string, number> = {
   // 2,352 (1.1%) over the last ceiling, 3,563 (1.6%) over f0ab3a706's.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8923, schemaSame +5877.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 244_919.
-  './tooling/verify': 271_210,
+  // 2026-12-28, row 307. The field-specific patch refusal and revised JS pass keys cost 75 bytes here.
+  './tooling/verify': 271_285,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -993,7 +994,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes transitionRecorded +3022, schemaInterface +2899.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 103_953.
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
-  './compile/stored': 132_460,
+  // 2026-12-28, row 307. Removing the missing-field shortcut saves 49 bytes.
+  './compile/stored': 132_411,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the

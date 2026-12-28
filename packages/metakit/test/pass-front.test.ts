@@ -163,10 +163,13 @@ describe('Normalize', () => {
   })
 
   it('writes -0 and undefined literals as 0 and null, and nothing else', () => {
-    const minus = normalize(lit(-0))
+    // Replacing a literal must restore its label even though no parent is rebuilt.
+    const minus = normalize(Node.Lit({ value: -0, label: 'zero' }))
     expect(Node.$is('Lit')(minus) && Object.is(minus.value, 0)).toBe(true)
-    const absent = normalize(lit(undefined))
+    expect(minus.label).toBe('zero')
+    const absent = normalize(Node.Lit({ value: undefined, label: 'missing' }))
     expect(Node.$is('Lit')(absent) && absent.value).toBe(null)
+    expect(absent.label).toBe('missing')
     // A list is given back as written, as evaluation gives it.
     const list = lit([-0, 1])
     expect(normalize(list)).toBe(list)

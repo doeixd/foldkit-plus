@@ -17,7 +17,9 @@ import {
   type Before,
   heldBefore,
   KeyLeftOut,
+  unsaidAt,
   unsaidDetail,
+  unsaidSiteAt,
   unsaidSite,
 } from './placeBefore.js'
 import { map, some } from './platform.js'
@@ -114,6 +116,16 @@ export const nullRefused = (detail: string): Refusal =>
 
 /** Whether `refusal` is a write's of a `null` that does not say which absence is meant (`'unsaid'`). */
 export const refusesUnsaid = (refusal: Refusal): boolean => refusal.at === unsaidSite
+
+/** Both a step and a row patch know the target the hold plan cannot name. */
+export const refusalAtTarget = (refusal: Refusal, target: ReadonlyArray<string>): Refusal =>
+  refusesUnsaid(refusal)
+    ? new Refusal({
+        reason: refusal.reason,
+        at: unsaidSiteAt(target),
+        detail: unsaidAt(target, refusal.detail),
+      })
+    : refusal
 
 /** Whether `refusal` is a write's refusal of a `null` its place cannot hold (`nullRefused`). */
 export const refusesNull = (refusal: Refusal): boolean => refusal.at === nullSite

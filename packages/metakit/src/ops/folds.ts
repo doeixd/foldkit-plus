@@ -15,6 +15,7 @@
 import { type CallFrame } from '../foreignFrame.js'
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from '../absent.js'
+import { refusalAtTarget } from '../absenceWrite.js'
 import * as Node from '../node.js'
 import { kernelFold } from '../foldMade.js'
 import { putField } from '../putField.js'
@@ -312,7 +313,7 @@ const writeFields = (
         applyHoldPlan(value, writeHolds.held, before, element, 'term'),
         before,
       )
-      if (Node.isRefusal(kept)) return kept
+      if (Node.isRefusal(kept)) return refusalAtTarget(kept, [field])
       stored = kept
     } else {
       // A row no Schema describes is a plain value, whatever the field held: a write stores it by its place.

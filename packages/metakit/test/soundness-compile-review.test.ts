@@ -2090,13 +2090,23 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(compiled({})).toEqual({ ok: true, value: [{ k: 7 }, { k: 7 }, { k: 7 }, { k: 7 }] })
       expect(lowered({})).toEqual({ ok: true, value: [{ k: 7 }, { k: 7 }, { k: 7 }, { k: 7 }] })
 
-      // Deep diamond DAG of depth 30 would take 2^30 steps without memoization
-      let node: unknown = { leaf: 1 }
+      // Fail on the second visit, before a broken memo can allocate 2^30 leaves.
+      let visits = 0
+      let node: unknown = new Proxy(
+        { leaf: 1 },
+        {
+          getOwnPropertyDescriptor(target, key) {
+            if (key === 'leaf' && ++visits > 1) throw new Error('repeated leaf')
+            return Reflect.getOwnPropertyDescriptor(target, key)
+          },
+        },
+      )
       for (let i = 0; i < 30; i++) node = [node, node]
       // cast: the snapshot of a list is a list
       const snap = plainLiteral(node, reason => {
         throw new Error(reason)
       }) as ReadonlyArray<unknown>
+      expect(visits).toBe(1)
       expect(Array.isArray(snap)).toBe(true)
       expect(snap[0]).toBe(snap[1])
     })

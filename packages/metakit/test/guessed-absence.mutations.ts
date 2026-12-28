@@ -26,7 +26,7 @@ export default [
   ),
   mutation(
     'a step does not name the place',
-    'transitionStep',
+    'absenceWrite',
     'at: unsaidSiteAt(target)',
     'at: refusal.at',
   ),

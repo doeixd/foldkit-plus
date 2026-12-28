@@ -362,6 +362,25 @@ describe('a literal a step stores without reading it', () => {
 })
 
 describe('a counterexample', () => {
+  it('judges a replayed result as stored, even when reading it again would break a check', () => {
+    const State = Schema.Struct({ locked: Schema.Boolean, text: Schema.String }).check(
+      Schema.makeFilter(row => !row.locked || row.text !== replacement),
+    )
+    const lock = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.locked, true)],
+    })
+    const before = { locked: false, text: lone }
+    expect(covers(State)(before)).toBe(true)
+    const { state } = Result.getOrThrow(Transition.step(lock, before, {}))
+    expect(state).toEqual({ locked: true, text: lone })
+    expect(covers(State)(state)).toBe(false)
+    const invalid = outside(State)
+    expect(invalid(state)).toBe(false)
+    expect(invalid({ ...state, text: replacement })).toBe(true)
+  })
+
   it('starts from a state and an input that are covered', () => {
     const State = Schema.Struct({ x: Schema.Literal('a') })
     const Input = Schema.Struct({ v: Schema.Literal(lone) })

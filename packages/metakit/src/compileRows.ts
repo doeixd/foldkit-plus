@@ -292,24 +292,13 @@ export const lowerRows = (
               const heldValues = specs.map((spec, index) => {
                 const raw = J.name(rawVars[index]!)
                 if (spec.printed !== undefined) {
-                  return J.choose(
-                    J.binary(
-                      '&&',
-                      J.binary(
-                        '||',
-                        J.binary('===', raw, J.value(null)),
-                        J.binary('===', raw, J.value(undefined)),
-                      ),
-                      J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)])),
-                    ),
-                    J.value(null),
-                    termHold(
-                      unit,
-                      spec.printed,
-                      raw,
-                      elem,
-                      hoist(unit, 'w', J.value([spec.field])),
-                    ),
+                  // The plan decides whether null preserves an omission or is ambiguous.
+                  return termHold(
+                    unit,
+                    spec.printed,
+                    raw,
+                    elem,
+                    hoist(unit, 'w', J.value([spec.field])),
                   )
                 }
                 if (!spec.isOptField) return raw

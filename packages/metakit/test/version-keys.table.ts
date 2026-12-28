@@ -729,6 +729,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '62',
         hash: '739472aa6d4c24706cf1c7aa43587dd0843440b8f54fe87185bc7bb4de54326f',
       },
+      {
+        version: '62',
+        hash: '5fab0d846e57c72b3ac4540e07cd325a2bdbbc2618bd79a9b6ba7ebe14109015',
+        unchanged:
+          'A row patch names the field in an existing ambiguous null refusal. Evaluation accepts and refuses exactly the same writes. The changed compiled answer is keyed by the lowering passes.',
+      },
     ],
   },
   {
@@ -3124,6 +3130,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,13,2,10,2 metakit/lowered@32 metakit/lowered-structured@5 11',
         hash: '5152e4cd62e846f945ae4cc6b97da54df912dce32e3c431c99f86ea8d93e13e3',
+      },
+      {
+        version: '2,14,2,11,2 metakit/lowered@32 metakit/lowered-structured@5 11',
+        hash: 'ce4bb1dfa574628bd788f1fb53b1739410f7e843e9fc480be736d2db28d214b0',
       },
     ],
   },
@@ -6446,6 +6456,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0c946e2b65dcc2330ea1b29fe4256017011ba18d691272ba57cd865e9decd9ed',
         unchanged:
           'Only a lookup on the supplied fields was added to recordFields. Neither the field list nor its encoding changed.',
+      },
+      {
+        version: '7 2',
+        hash: '24a1d403d0bfa6156ea526be5a754c1bc1f3b5cc4987e8e98fa663c3db7dff26',
+        unchanged:
+          'The shared absence writer names the target of an ambiguous null refusal. No transition field, hash input or encoding changed.',
       },
     ],
   },
