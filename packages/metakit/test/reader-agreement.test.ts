@@ -22,6 +22,7 @@ import {
   attestClaims,
   coreOps,
   evalNode,
+  isRowObject,
   judgeNode,
   residualizeNode,
   sameAnswer,
@@ -97,23 +98,49 @@ it('prepared Match agrees with the reference on a record subject', async () => {
   expect(drawn.missing()).toEqual([])
 })
 
+// Row 78: a reader-agreement term holds no SQL column and reads no Schema, so the
+// target's column names and a value breaking a Schema's rule do not apply.
+const readerShapes = [
+  ...boundary(evaluationBoundary),
+  shapes.delimiterKey,
+  shapes.controlText,
+  shapes.pastSafeRange,
+  shapes.listOfLists,
+  shapes.calendarEnds,
+  shapes.nullContainer,
+  shapes.untakenBranch,
+  shapes.partialList,
+  shapes.partialRelated,
+  shapes.relatedBeyondAssumed,
+]
+
+const checkRelatedDraws = (pairs: ReturnType<typeof generate>) => {
+  // A missing slot alone can satisfy the shape counter. Check each cardinality
+  // against the slot the generated fold actually reads, including nested folds.
+  const absent = new Set(shapes.relatedBeyondAssumed.cardinalities)
+  const several = new Set(shapes.relatedBeyondAssumed.cardinalities)
+  const visit = (node: Node.Node, owner: Env['owner']): void => {
+    if (Node.$is('Rows')(node) && Node.RowsOver.$is('Related')(node.over)) {
+      const { slot, cardinality } = node.over.relation
+      if (cardinality !== undefined) {
+        const held: unknown = Reflect.get(owner, slot)
+        if (!Object.hasOwn(owner, slot)) absent.delete(cardinality)
+        if (isRowObject(held) && held['whole'] === true) {
+          const rows = held['rows']
+          if (Array.isArray(rows) && rows.length > 1) several.delete(cardinality)
+        }
+      }
+    }
+    for (const child of Node.partsOf(node)) visit(child, owner)
+  }
+  for (const { expr, env } of pairs) visit(expr.node, env.owner)
+  expect({ absent: [...absent], several: [...several] }).toEqual({ absent: [], several: [] })
+}
+
 it('agrees across reference, prepared and residual evaluation on generated expressions', async () => {
   const pairs = generate(seed, 2_000)
-  // Row 78: a reader-agreement term holds no SQL column and reads no Schema, so the
-  // target's column names and a value breaking a Schema's rule do not apply.
-  const drawn = shapeCounts([
-    ...boundary(evaluationBoundary),
-    shapes.delimiterKey,
-    shapes.controlText,
-    shapes.pastSafeRange,
-    shapes.listOfLists,
-    shapes.calendarEnds,
-    shapes.nullContainer,
-    shapes.untakenBranch,
-    shapes.partialList,
-    shapes.partialRelated,
-    shapes.relatedBeyondAssumed,
-  ])
+  checkRelatedDraws(pairs)
+  const drawn = shapeCounts(readerShapes)
   for (const { shapes: held } of pairs) drawn.drew(...held)
   expect(drawn.missing(), inspect(drawn.report())).toEqual([])
   for (const [index, { expr, env }] of pairs.entries()) {
@@ -260,20 +287,8 @@ const ownerInPart = (index: number, env: Env) => {
 
 it('holds each True and False of Expr.judge over generated predicates to evaluation', () => {
   const pairs = generate(seed, 2_000)
-  // Row 78, over the predicates alone: no SQL and no Schema, as above.
-  const drawn = shapeCounts([
-    ...boundary(evaluationBoundary),
-    shapes.delimiterKey,
-    shapes.controlText,
-    shapes.pastSafeRange,
-    shapes.listOfLists,
-    shapes.calendarEnds,
-    shapes.nullContainer,
-    shapes.untakenBranch,
-    shapes.partialList,
-    shapes.partialRelated,
-    shapes.relatedBeyondAssumed,
-  ])
+  checkRelatedDraws(pairs.filter(({ judged }) => Option.isSome(judged)))
+  const drawn = shapeCounts(readerShapes)
   const failures: Array<string> = []
   const counts = { true: 0, false: 0, refused: 0 }
   for (const [index, { judged, env, shapes: held }] of pairs.entries()) {
