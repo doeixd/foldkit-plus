@@ -4,7 +4,7 @@
  * and a refutation is an environment that replays.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   Arr,
   Bool,
@@ -21,6 +21,7 @@ import {
 } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { loadZ3 } from '../src/prove/z3Instance.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 const run = Effect.runPromise
@@ -165,6 +166,29 @@ describe('what the lowering leaves undecided', () => {
     const verdict = await run(Prove.invariant(Half, Ord.gt($.k, 1)))
     expect(Option.getOrThrow(witnessOf(verdict))['k']).toBe(0.5)
   }, 30_000)
+
+  it.each([
+    ['timeout', 'budget', 'z3 gave up after 10000ms'],
+    ['canceled', 'budget', 'z3 gave up after 10000ms'],
+    ['incomplete', 'nonlinear', 'z3 could not decide: incomplete'],
+  ])(
+    'classifies a solver answer of %s before the wall clock expires',
+    async (why, kind, reason) => {
+      const { z3 } = await loadZ3()
+      const solver: InstanceType<typeof z3.Solver> = z3.Solver.prototype
+      // Supply the native answer directly so the wall-clock fallback cannot win the race.
+      using check = vi.spyOn(solver, 'check').mockResolvedValueOnce('unknown')
+      using detail = vi.spyOn(solver, 'reasonUnknown').mockReturnValueOnce(why)
+      const State = Schema.Struct({ n: Schema.Int })
+      const verdict = await run(
+        Prove.invariant(State, Ord.gt(Path.forSchema(State).n, 0), { timeoutMs: 10_000 }),
+      )
+      expect(reasonOf(verdict)).toBe(reason)
+      expect(Verdict.isUnknown(verdict) && verdict.obligation).toEqual(
+        Option.some({ kind, detail: why }),
+      )
+    },
+  )
 
   it('a goal the solver cannot settle in the time it is given', async () => {
     const Cube = Schema.Struct({ x: Schema.Int, y: Schema.Int, z: Schema.Int })

@@ -906,7 +906,15 @@ const Hit = Transition.make({
   state: Tally,
   input: ByInput,
   when: ({ state, input }) => Ord.lte(add(state.meta.hits, input.by), 100),
-  apply: ({ state, input }) => [Transition.set(state.meta.hits, add(state.meta.hits, input.by))],
+  apply: ({ state, input }) => [
+    Transition.set(
+      state.meta.hits,
+      add(
+        state.meta.hits,
+        Expr.opaque({ name: 'by', reads: [input.by] }, env => env.input.by),
+      ),
+    ),
+  ],
 })
 const hit = Machine.each(
   Path.from(Tallies).items,
