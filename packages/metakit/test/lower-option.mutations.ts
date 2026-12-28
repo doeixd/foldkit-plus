@@ -60,7 +60,7 @@ export default [
           "  value === null || value === undefined ? { _id: 'Option', _tag: 'None' } : { _tag: 'Some', value }",
       },
     ],
-    tests: ['packages/metakit/test/compile-soundness-review.test.ts'],
+    tests: [...tests, 'packages/metakit/test/compile-soundness-review.test.ts'],
   },
   {
     name: 'hold skips the no-op identity check and reallocates unchanged Options',

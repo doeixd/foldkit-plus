@@ -63,9 +63,9 @@ export default [
     name: 'H4a: read skips Set canonicalization',
     edits: [
       {
-        file: loweredBase,
-        find: `  return isSet(value) ? listOfSet(value, sets) : value`,
-        replace: `  return value`,
+        file: '../src/logicalWalk.ts',
+        find: 'if (!undeclared || !inside) return setOf(setItems(value), at, member)',
+        replace: 'if (!undeclared || !inside) return value',
       },
     ],
     tests,

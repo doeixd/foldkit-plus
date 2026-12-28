@@ -31,6 +31,8 @@ import { Text } from '../src/domain.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Operation from '../src/operation.js'
+import { canonicalSetFrom } from '../src/nodeText.js'
+import { includeOp } from '../src/ops/arrOps.js'
 import { patchFold } from '../src/ops/folds.js'
 import { holdPlanOf } from '../src/writeHoldsOf.js'
 
@@ -92,11 +94,13 @@ describe('H1: Keyed (HeldList) equality, NUL, NaN and text normalization', () =>
   it('refuses NUL and NaN inside non-key fields of Keyed in Eq.is and Eq.equals', () => {
     const nulRows = [{ id: '1', note: 'a\u0000b', score: 1 }]
     const nulEnv = { a: Keyed.make(Lines, nulRows), b: Keyed.make(Lines, nulRows) }
+    expectNodeRefusal(Node.refusedForEquality('eq.is', nulEnv.a), 'unportable')
     expectRefusal(Expr.evalResult(Eq.is($k.a, $k.b), nulEnv), 'unportable')
     expectRefusal(Expr.evalResult(Eq.equals($k.a, $k.b), nulEnv), 'unportable')
 
     const nanRows = [{ id: '1', note: 'ok', score: Number.NaN }]
     const nanEnv = { a: Keyed.make(Lines, nanRows), b: Keyed.make(Lines, nanRows) }
+    expectNodeRefusal(Node.refusedForEquality('eq.equals', nanEnv.a), 'non-finite')
     expectRefusal(Expr.evalResult(Eq.is($k.a, $k.b), nanEnv), 'non-finite')
     expectRefusal(Expr.evalResult(Eq.equals($k.a, $k.b), nanEnv), 'non-finite')
   })
@@ -283,6 +287,7 @@ describe("H9: Set canonicalization (surrogates, structs) and the writer's plan o
     expect(Expr.evaluate(Eq.is($.tags, Sets.union($.tags, [])), env)).toBe(true)
 
     const dupEnv = { ...env, tags: new Set(['\uD800', '\uFFFD']) }
+    expect(canonicalSetFrom(dupEnv.tags)).toEqual(['\uFFFD'])
     expect(Expr.evaluate($.tags, dupEnv)).toEqual(['\uFFFD'])
     expect(Expr.evaluate(Sets.count($.tags), dupEnv)).toBe(1)
     expect(Expr.evaluate(Sets.union($.tags, []), dupEnv)).toEqual(['\uFFFD'])
@@ -895,6 +900,9 @@ describe('H13, M1, M3, M4, M5, M6, M7, M9, M10, L3, L5', () => {
 
     const incSur = Expr.evaluate(Sets.include($.arrS, 'a'), { arrN: [], arrS: ['\uD800'] })
     expect(incSur).toEqual(['a', '\uFFFD'])
+    // A Schema read already normalized the list. Exercise the operator on held values too.
+    expect(Node.apply(includeOp, [[-0, 1], 0])).toEqual([0, 1])
+    expect(Node.apply(includeOp, [['\uD800'], 'a'])).toEqual(['a', '\uFFFD'])
 
     const fOp = Operation.define({
       id: 'review.negzero',

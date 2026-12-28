@@ -160,8 +160,10 @@ describe('a value a migration carries', () => {
     },
   )
 
-  it('is stored so by an upcast of a command', () => {
-    const Held = Schema.Union([Struct({ v: Int }), Schema.Unknown])
+  it.each([
+    { Held: Schema.Union([Struct({ v: Int }), Schema.Unknown]), held: { v: new Set([2, 1]) } },
+    { Held: Struct({ v: Schema.Option(NullOr(Int)) }), held: { v: some(null) } },
+  ])('is stored so by an upcast of a command carrying $held', ({ Held, held }) => {
     const State = Struct({ n: Int })
     const [In, Out]: [any, any] = [Struct({ v: Held }), Struct({ y: Held })]
     const Old = Machine.make({
@@ -182,7 +184,6 @@ describe('a value a migration carries', () => {
         }),
       ],
     })
-    const held = { v: new Set([2, 1]) }
     const sent = History.upcastCommand(migration, { n: 1 }, {
       _tag: 'Sent',
       arm: 'Put',

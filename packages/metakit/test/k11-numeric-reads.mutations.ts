@@ -5,9 +5,9 @@ export default [
     name: 'concrete path reads keep negative zero',
     edits: [
       {
-        file: '../src/nodeText.ts',
-        find: '  if (value === undefined) return null\n  if (Object.is(value, -0)) return 0',
-        replace: '  if (value === undefined) return null',
+        file: '../src/logicalWalk.ts',
+        find: 'return same(value, -0) ? 0 : value',
+        replace: 'return value',
       },
     ],
     tests,

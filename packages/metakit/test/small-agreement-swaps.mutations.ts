@@ -33,9 +33,9 @@ export default [
     name: 'swap law: a set is listed in the order it was filled',
     edits: [
       {
-        file: '../src/nodeText.ts',
-        find: '  if (value instanceof Set) return canonicalSetFrom(value)',
-        replace: '  if (value instanceof Set) return [...value]',
+        file: '../src/logicalWalk.ts',
+        find: 'return apart ? unsupported(at, MEMBERS_APART) : list',
+        replace: 'return apart ? unsupported(at, MEMBERS_APART) : members',
       },
     ],
     tests,

@@ -13,11 +13,7 @@ const order = '../src/writeStepOrder.ts'
 const writeOrder =
   "export const WriteOrder = ['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate'] as const"
 
-const read = '../src/nodeText.ts'
-const isHalf = "Array.isArray(value) && JSON.stringify(value).includes('\\\\ud800')"
-const readAsIs = `  if (value instanceof Set) return canonicalSetFrom(value)
-  return value
-}`
+const read = '../src/termText.ts'
 
 export default [
   {
@@ -80,10 +76,11 @@ export default [
     edits: [
       {
         file: read,
-        find: readAsIs,
-        replace: `  if (value instanceof Set) return canonicalSetFrom(value)
-  return ${isHalf} ? [...value, 0] : value
-}`,
+        find: '    return out ?? part',
+        replace: `    if (list && Array.isArray(out) && part.some(row =>
+      row === '\\ud800' || (typeof row === 'object' && row !== null && Object.values(row).includes('\\ud800'))
+    )) return [...out, 0]
+    return out ?? part`,
       },
     ],
     tests,
@@ -93,16 +90,8 @@ export default [
     edits: [
       {
         file: read,
-        find: readAsIs,
-        replace: `  if (value instanceof Set) return canonicalSetFrom(value)
-  return ${isHalf}
-    ? value.map(each =>
-        typeof each === 'object' && each !== null
-          ? Object.fromEntries(Object.entries(each).filter(([key]) => key !== '\\ud800'))
-          : each,
-      )
-    : value
-}`,
+        find: '      if (leaves) continue',
+        replace: "      if (leaves || key === '\\ud800') continue",
       },
     ],
     tests,

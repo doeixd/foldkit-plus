@@ -4,8 +4,9 @@ import { Arr, Eq, Path } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Lowered from '@doeixd/metakit/lowered'
-import { amongOp, inOp } from '../src/ops/eq.js'
+import { amongOp, inOp, isOp } from '../src/ops/eq.js'
 import { evalNode } from '../src/ops/eval.js'
+import { sameAnswer } from '../src/ops/sameAnswer.js'
 
 const p = Path.from(Schema.Struct({ items: Schema.Array(Schema.String) }))
 const table = <A>(items: ReadonlyArray<A>) =>
@@ -17,6 +18,10 @@ const table = <A>(items: ReadonlyArray<A>) =>
 it('compares a table by rows and screens the scalars of arr.has', () => {
   for (const rows of [[], ['a', 'b'], ['b']]) {
     const items = table(rows)
+    // A path opens a table before equality sees it. Also pass the held table directly.
+    expect(isOp.evaluate([items, rows])).toBe(true)
+    expect(sameAnswer(items, rows)).toBe(true)
+    expect(sameAnswer(items, [...rows, 'extra'])).toBe(false)
     expect(evalNode(Eq.is(p.items, rows).node, { items })).toBe(true)
     expect(evalNode(Arr.has(p.items, 'a').node, { items })).toBe(rows.includes('a'))
   }

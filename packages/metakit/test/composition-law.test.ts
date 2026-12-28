@@ -431,7 +431,8 @@ describe('W12 item 69 phase 0b: the composition shapes', () => {
           }
           // A term that cannot be defined is the defect Build 2 met; item 67's law reads the rest.
           const term = caught(() => {
-            const fallback = Rec.make(Address, { city: 'Austin', zip: '73301' })
+            // A literal can borrow the other arm's Schema even if the choice drops its own.
+            const fallback = Rec.make(Address, { city: 'Austin', zip: p.ship.zip })
             const chosen = pick([
               () =>
                 Expr.when(p.same, { then: p.ship, else: Opt.getOrElse(p.bill, p.ship) }).pipe(

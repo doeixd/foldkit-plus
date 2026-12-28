@@ -11,12 +11,15 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit(
-    'a record with duplicate keys loses its optional fields and rows',
-    '../src/loweredRows.ts',
-    'reject => index.build(rows, reject),\n          () => rows,',
-    'reject => index.build(rows, reject),\n          () => [],',
-  ),
+  {
+    ...edit(
+      'a record with duplicate keys loses its optional fields and rows',
+      '../src/loweredRows.ts',
+      'reject => index.build(rows, reject),\n          () => rows,',
+      'reject => index.build(rows, reject),\n          () => [],',
+    ),
+    tests: [...tests, 'packages/metakit/test/compiled-key-hold.test.ts'],
+  },
   // H2: passes/held.ts (HoldPlan-driven Option-keyed list refusal)
   {
     ...edit(

@@ -215,11 +215,9 @@ describe('W12 item 67: the read half and one equality', () => {
     const found = Arr.find(p.ns, () => true)
     const env = { ns: [Option.some(3)] }
     // No reader could say which of the two such a row holds (row 296), so neither opens it.
-    expect(referenceOutcome(found, env)).toEqual({ kind: 'refused', reason: 'unsupported' })
-    expect(compiledOutcome(found, env)).toMatchObject({
-      kind: 'declined',
-      why: expect.stringContaining('a union mixing Option with Unknown or Any'),
-    })
+    const refused = { kind: 'refused', reason: 'unsupported' }
+    expect(referenceOutcome(found, env)).toEqual(refused)
+    expect(compiledOutcome(found, env)).toEqual(refused)
   })
 
   describe('the cross-reader review of evaluation and the compiled reader', () => {

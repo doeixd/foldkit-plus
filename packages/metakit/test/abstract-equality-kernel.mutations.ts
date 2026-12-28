@@ -5,6 +5,12 @@ export default [
   {
     name: "a written list's canonical order compares raw values, not the kernel's keys",
     edits: [
+      // The literal constructor already forms text. Both boundaries must fail for raw text to reach the order.
+      {
+        file: '../src/literalValue.ts',
+        find: "if (typeof value === 'string') return wellFormed(value)",
+        replace: "if (typeof value === 'string') return value",
+      },
       {
         file: '../src/abstract/afterWrites.ts',
         find: 'compareCanonical(Node.textIdentity(value[i - 1]), Node.textIdentity(value[i]))',

@@ -9,7 +9,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Opt, patchFold, Path, Rec } from '@doeixd/metakit'
-import { coreOps } from '@doeixd/metakit/build'
+import { applyCallOp, coreOps } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Kept from '@doeixd/metakit/kept'
@@ -401,11 +401,19 @@ describe('an element whose Schema admits an Option', () => {
 
   it('is read by its own position of a tuple, where the index is computed', () => {
     const $tuple = Path.forSchema(
-      Struct({ t: Schema.Tuple([Schema.Option(Unknown), Int]), i: Int }),
+      Struct({
+        t: Schema.Tuple([Schema.Option(Unknown), Struct({ n: Schema.Option(Int) })]),
+        i: Int,
+      }),
     )
-    const at = (i: number) =>
-      saidOf(Expr.evalResult(Arr.at($tuple.t, $tuple.i), { t: [some(some(0)), 1], i }))
-    expect([at(0), at(1), at(2)]).toEqual([said(some(0)), said(1), said(null)])
+    const t = [some(some(0)), { n: some(1) }] as const
+    const term = Arr.at($tuple.t, $tuple.i)
+    for (const [i, expected] of [some(0), { n: 1 }, null].entries()) {
+      expect(saidOf(Expr.evalResult(term, { t, i }))).toBe(said(expected))
+      expect(applyCallOp(coreOps['arr.at'], [t, i], [$tuple.t.node, $tuple.i.node])).toEqual(
+        expected,
+      )
+    }
   })
 })
 

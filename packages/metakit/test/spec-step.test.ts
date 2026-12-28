@@ -304,6 +304,22 @@ const sweepSteps = (
 }
 
 describe('the reference agrees with the specification step on every small input', () => {
+  it('stores a list with a lone surrogate in a field and in a key', () => {
+    const state = Schema.Struct({ rows: Schema.Array(Schema.Record(Schema.String, Schema.String)) })
+    const copy = Transition.make({
+      state,
+      input: state,
+      apply: ({ state, input }) => [Transition.set(state.rows, input.rows)],
+    })
+    const before = { rows: [] }
+    const input = { rows: [{ text: '\ud800', '\ud800': 'kept' }] }
+    const expected = Result.getOrThrow(specStep(copy, before, input, {}))
+    expect(expected.state).toStrictEqual({ rows: [{ text: '\ufffd', '\ufffd': 'kept' }] })
+    expect(Result.getOrThrow(Transition.step(copy, before, input)).state).toStrictEqual(
+      expected.state,
+    )
+  })
+
   // Out-of-schema rows are the subject here, so none go through askTerms' exclusion.
   it.each(rowReads)('list row: $label', ({ node, env, schema, expected }) => {
     const specified = evaluate(node, schema, env)

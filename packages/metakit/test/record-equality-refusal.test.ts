@@ -190,9 +190,20 @@ describe('record equality refusal and normalization', () => {
     })
 
     it('screens a part shared many times once, in linear time', () => {
-      let node: Record<string, unknown> = { s: 'ok' }
+      let reads = 0
+      let node: Record<string, unknown> = new Proxy(
+        { s: 'ok' },
+        {
+          get(target, key, receiver) {
+            // Fail at the second visit, before a missing memo walks all 2^40 paths.
+            if (key === 's' && ++reads > 1) throw new Error('screened a shared leaf twice')
+            return Reflect.get(target, key, receiver)
+          },
+        },
+      )
       for (let i = 0; i < 40; i++) node = { left: node, right: node }
       expect(Node.refusedForEquality('eq.is', node)).toBeUndefined()
+      expect(reads).toBe(1)
     })
   })
 

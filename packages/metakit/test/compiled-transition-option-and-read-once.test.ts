@@ -14,6 +14,10 @@ import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import * as Lowered from '@doeixd/metakit/lowered'
+import * as Structured from '@doeixd/metakit/lowered/structured'
+import { reading } from '../src/copyWalk.js'
+import { copyRead } from '../src/readOnce.js'
 
 const AnyEnv = Schema.Struct({ a: Schema.Any, b: Schema.Any })
 const Any = Path.from(AnyEnv)
@@ -150,6 +154,41 @@ describe('both expression readers read a caller value once', () => {
         .map(([, count]) => count),
     )
 
+  it('a second whole read reuses the first walk, even the prototype check', () => {
+    let walks = 0
+    const value = new Proxy(
+      { n: 1 },
+      {
+        getPrototypeOf(target) {
+          walks++
+          return Reflect.getPrototypeOf(target)
+        },
+      },
+    )
+    const reads = reading(true)
+    expect(copyRead(value, reads)).toBe(value)
+    const first = walks
+    expect(first).toBeGreaterThan(0)
+    expect(copyRead(value, reads)).toBe(value)
+    expect(walks).toBe(first)
+  })
+
+  it('residualize reads a changing descriptor once across both operands', () => {
+    let reads = 0
+    const env = new Proxy(
+      { a: 1, b: 0 },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'a') return { value: ++reads, configurable: true, enumerable: true }
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    const residual = Expr.residualize(Num.add(N.a, N.a), env)
+    expect(Expr.evaluate(residual, { a: 9, b: 0 })).toBe(2)
+    expect(reads).toBe(1)
+  })
+
   it.each<readonly [string, Expr.Expr<typeof NEnv.Type, unknown>]>([
     ['Eq.is(a, a)', Eq.is(N.a, N.a)],
     ['a + a', Num.add(N.a, N.a)],
@@ -204,6 +243,17 @@ describe('both expression readers read a caller value once', () => {
 })
 
 describe('where both refuse, the compiled reader gives the reference reason', () => {
+  // An undeclared Option is refused earlier by a path. Ask each screen directly.
+  const bad = Option.some(NaN)
+  it.each<readonly [string, () => unknown]>([
+    ['num.add', () => Lowered.add(bad, null)],
+    ['ord.lt', () => Lowered.lt(null, bad)],
+    ['arr.with', () => Structured.setAt(null, 'id', bad, null)],
+    ['arr.move', () => Structured.move(null, { field: 'id' }, null, bad)],
+  ])('%s screens a held NaN before null decides', (at, run) => {
+    expect(run).toThrow(expect.objectContaining({ at, reason: 'non-finite' }))
+  })
+
   it.each([
     ['Ord.lt(a, 2)', Ord.lt(Any.a, 2)],
     ['Num.add(a, 1)', Num.add(Any.a, 1)],

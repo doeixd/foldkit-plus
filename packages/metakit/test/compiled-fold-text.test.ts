@@ -1,7 +1,7 @@
-import { Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Compile from '../src/compile.js'
-import { Arr, Eq, Path, Transition } from '../src/index.js'
+import { Arr, Eq, Expr, Path, Transition } from '../src/index.js'
 
 const Row = Schema.Struct({ id: Schema.Int, text: Schema.String })
 const Rows = Schema.Array(Row)
@@ -67,7 +67,8 @@ it('refuses an unreadable kept field without invoking its getter', () => {
       return 'unreadable'
     },
   }
-  const kept = Compile.expr(Arr.keep(rows, () => true))
+  const term = Arr.keep(rows, () => true)
+  const kept = Compile.expr(term)
   const unreadable = () => {
     throw new Error('unreadable')
   }
@@ -76,11 +77,15 @@ it('refuses an unreadable kept field without invoking its getter', () => {
     [new Proxy(raw, { ownKeys: unreadable })],
     new Proxy([raw], { ownKeys: unreadable }),
     new Proxy([raw], { getOwnPropertyDescriptor: unreadable }),
-  ])
-    expect(kept({ rows: list, copies: [] })).toMatchObject({
+  ]) {
+    const env = { rows: list, copies: [] }
+    // A later conversion may also refuse the field, but loses the original read's diagnostic.
+    const { detail } = Result.getOrThrow(Result.flip(Expr.evalResult(term, env)))
+    expect(kept(env)).toMatchObject({
       ok: false,
-      refusal: { reason: 'unsupported', at: 'path' },
+      refusal: { reason: 'unsupported', at: 'path', detail },
     })
+  }
   expect(calls).toBe(0)
 })
 

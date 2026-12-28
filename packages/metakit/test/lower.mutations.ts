@@ -253,7 +253,14 @@ export default [
   },
   {
     name: 'a fold over a keyed list reads it as an array',
-    edits: [{ file: compileRows, find: "keyed ? 'keyedRows' : 'rows'", replace: "'rows'" }],
+    // Both helper names now read tables. Pass the table itself straight to the loop.
+    edits: [
+      {
+        file: compileRows,
+        find: "J.invoke(use(unit, keyed ? 'keyedRows' : 'rows'), [J.value(id), J.name(list)])",
+        replace: "keyed ? J.name(list) : J.invoke(use(unit, 'rows'), [J.value(id), J.name(list)])",
+      },
+    ],
     tests,
   },
   // The reader review of 2026-12-05 (H1 to H3, M1, L1).
@@ -362,12 +369,13 @@ export default [
     tests,
   },
   {
-    name: 'a Match refusal names the subject made well formed',
+    name: 'a Match refusal names the subject before text is made well formed',
     edits: [
       {
-        file: node,
-        find: "J.invoke(use(scope.unit, 'unmatched'), [J.name(raw)])",
-        replace: "J.invoke(use(scope.unit, 'unmatched'), [J.name(held)])",
+        // The given subject has already passed through read when Match compares it.
+        file: base,
+        find: "if (typeof value === 'string') return wellFormed(value)",
+        replace: "if (typeof value === 'string') return value",
       },
     ],
     tests,

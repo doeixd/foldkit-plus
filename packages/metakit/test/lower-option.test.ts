@@ -35,6 +35,19 @@ const printed = async <F extends (...args: never) => unknown>(
   return { fn: mod.default, file, source }
 }
 
+it('holds Options inside a literal record in the exact JSON form on a page', async () => {
+  const encode = Schema.encodeSync(Schema.toCodecJson(Schema.Option(Schema.Int)))
+  const value = { missing: Option.none<number>(), zero: Option.some(0) }
+  const wire = { missing: encode(value.missing), zero: encode(value.zero) }
+  expect(Lowered.toOption(null)).toStrictEqual(wire.missing)
+  expect(Lowered.toOption(undefined)).toStrictEqual(wire.missing)
+  expect(Lowered.toOption(0)).toStrictEqual(wire.zero)
+  // A top-level Option is opened as a term. A nested one must be constructed on the page.
+  const term = Expr.fromNode<unknown, unknown>(Node.Lit({ value }))
+  const { fn } = await printed(Compile.expr(term))
+  expect(fn({})).toStrictEqual({ ok: true, value: wire })
+})
+
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)

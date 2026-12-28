@@ -18,7 +18,7 @@ export default [
           '  if (Array.isArray(left) !== Array.isArray(right)) return false\n  const a = listRows(left)',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/list-membership.test.ts'],
   },
   {
     name: "residualize puts a list's refusal in place of its read, for an operator that reads one row",
@@ -249,7 +249,7 @@ export default [
       {
         file: '../src/transitionLift.ts',
         find: 'Node.formsJoined(Node.SLICE_FORMS, Node.formsAlong(outer))',
-        replace: "Node.formsAlong({ segments: ['state', ...outerSegments] })",
+        replace: "Node.formsJoined(Node.SLICE_FORMS, Node.formsAlong(outer)).map(() => 'storage')",
       },
     ],
     tests: ['packages/metakit/test/artifact-claims.test.ts'],

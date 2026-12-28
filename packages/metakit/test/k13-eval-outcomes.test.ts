@@ -2,21 +2,29 @@ import { Eq, Expr, Node, Opt, Path } from '@doeixd/metakit'
 import { call, settleNode, Settled } from '@doeixd/metakit/build'
 import { Option, Result, Schema } from 'effect'
 import * as Compile from '@doeixd/metakit/compile'
+import { matchArm } from '../src/ops/matchArm.js'
 import { expect, it } from 'vitest'
 
 const { subject } = Path.forEnv({ subject: Schema.Unknown })
-const match = Expr.fromNode<{ readonly subject: unknown }, boolean>(
-  Node.Match({
-    on: subject.node,
-    cases: [['yes', Expr.lit(true).node]],
-    otherwise: Option.none(),
-  }),
-)
+const choice = Node.Match({
+  on: subject.node,
+  cases: [['yes', Expr.lit(true).node]],
+  otherwise: Option.none(),
+})
+const match = Expr.fromNode<{ readonly subject: unknown }, boolean>(choice)
 
 const cyclic = { self: {} }
 cyclic.self = cyclic
 const cyclicList: Array<unknown> = []
 cyclicList.push(cyclicList)
+
+// A path refuses a cycle before match sees it. The arm selector also takes values directly.
+it('finds a NUL beside a cycle beyond the call stack', () => {
+  let nested: ReadonlyArray<unknown> = ['a\u0000', cyclicList]
+  for (let i = 0; i < 50_000; i++) nested = [nested]
+  expect(matchArm(choice, nested)).toMatchObject({ value: { reason: 'unportable', at: 'match' } })
+})
+
 const unprintable = {
   toJSON: () => {
     throw new Error('cannot serialize')
