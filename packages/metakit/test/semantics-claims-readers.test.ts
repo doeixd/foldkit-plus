@@ -2,7 +2,7 @@
  * Rule 19 for `docs/semantics.md` §1 (the sentences `semantics-claims.test.ts`
  * leaves: the verdict, writing absence, writing under a union), §2 (the reader
  * matrix) and §3 (the versioning policy): one case per sentence that claims
- * something, named by the sentence. `pnpm mutate packages/metakit/test/semantics-claims-readers.mutations.ts`.
+ * something, named by the sentence. `pnpm mutate packages/metakit/test/semantics-claims-sections.mutations.ts`.
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -23,6 +23,7 @@ import {
   Transition,
   Verdict,
 } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Build from '@doeixd/metakit/build'
 import * as Language from '@doeixd/metakit/language'
@@ -451,22 +452,47 @@ describe('§2 the reader matrix', () => {
   const Choice = Schema.Struct({ n: Schema.Int })
   const { n } = Path.forSchema(Choice)
 
-  it('If & Match: JS exact (short-circuiting), the judge decides a decided branch', () => {
-    const term = Expr.when(Ord.gt(n, 0), { then: 'pos', else: 'neg' })
-    expect(Expr.evaluate(term, { n: 1 })).toBe('pos')
-    expect(Verdict.isTrue(Expr.judge(Eq.is(term, 'pos'), { n: 1 }))).toBe(true)
-    expect(Verdict.isUnknown(Expr.judge(Eq.is(term, 'pos'), {}))).toBe(true)
+  const Branch = Schema.Struct({ tag: Schema.Literals(['a', 'b']) })
+  const { tag } = Path.forSchema(Branch)
+  const matched = Expr.match(tag, { a: 1, b: 2 })
+  const conditional = Expr.when(Eq.is(tag, 'a'), { then: 1, else: 2 })
+
+  it('If & Match: only the selected branch runs, the judge needs the selector', () => {
+    let calls = 0
+    const other = Expr.opaque({ reads: [tag] }, (_: typeof Branch.Type) => ++calls)
+    for (const term of [
+      Expr.when(Eq.is(tag, 'a'), { then: 7, else: other }),
+      Expr.match(tag, { a: 7, b: other }),
+    ]) {
+      expect(Expr.evaluate(term, { tag: 'a' })).toBe(7)
+      expect(Verdict.isTrue(Expr.judge(Eq.is(term, 7), { tag: 'a' }))).toBe(true)
+      expect(Verdict.isUnknown(Expr.judge(Eq.is(term, 7), {}))).toBe(true)
+      expect(calls).toBe(0)
+    }
+    expect(Expr.evaluate(other, { tag: 'b' })).toBe(1)
   })
 
-  it('If & Match: PostgreSQL and SQLite write CASE WHEN ... THEN ... END', () => {
-    const term = Eq.is(Expr.when(Ord.gt(n, 0), { then: 1, else: 2 }), 1)
+  it('If & Match: both dialects use searched CASE for If and simple CASE for Match', () => {
     for (const dialect of ['postgres', 'sqlite'] as const) {
-      const where = Result.getOrThrow(Sql.toWhere(term, { dialect, rowPrefix: Path.root() }))
-      expect(where.text).toContain('CASE WHEN')
+      const sql = (branch: typeof matched | typeof conditional) =>
+        Result.getOrThrow(Sql.toWhere(Eq.is(branch, 1), { dialect, rowPrefix: Path.root() })).text
+      expect(sql(conditional)).toContain('CASE WHEN')
+      const selector = dialect === 'postgres' ? '"tag"' : '("tag" COLLATE BINARY)'
+      expect(sql(matched)).toContain(`CASE ${selector} WHEN`)
     }
   })
 
-  it('If & Match: Z3 encodes them as an ite, deciding both branches', async () => {
+  it('If & Match: Z3 proves equivalent branches for both tags', async () => {
+    const Inputs = Schema.Struct({
+      tag: Branch.fields.tag,
+      x: Schema.Int.check(Schema.isBetween({ minimum: -100, maximum: 100 })),
+    })
+    const inputs = Path.forSchema(Inputs)
+    const byTag = Expr.match(inputs.tag, { a: Num.mul(inputs.x, 2), b: 1 })
+    const byTest = Expr.when(Eq.is(inputs.tag, 'a'), { then: Num.add(inputs.x, inputs.x), else: 1 })
+    const same = await Effect.runPromise(Prove.invariant(Inputs, Eq.is(byTag, byTest)))
+    expect(Verdict.isTrue(same)).toBe(true)
+    expect(Verdict.isTrue(same) && Option.getOrThrow(same.evidence).tier).toBe('z3')
     const clamp = Expr.when(Ord.gt(n, 0), { then: n, else: 0 })
     const verdict = await Effect.runPromise(Prove.invariant(Choice, Ord.gte(clamp, 0)))
     expect(Verdict.isTrue(verdict)).toBe(true)
@@ -579,7 +605,7 @@ describe('§2 the reader matrix', () => {
     expect(Verdict.isUnknown(verdict)).toBe(true)
   })
 
-  it('Portable codec: it round-trips every non-Opaque node, and the decoded term answers as the original', async () => {
+  it('Portable codec: a fold, conditional and match answer as before decoding', async () => {
     const Env = { n: Schema.Int, w: Schema.Literals(['a', 'b']), xs: Schema.Array(Schema.Int) }
     const term = Expr.in(Env, ({ n, w, xs }) =>
       Expr.when(
@@ -596,6 +622,7 @@ describe('§2 the reader matrix', () => {
     )
     for (const env of [
       { n: 1, w: 'a' as const, xs: [0, 2] },
+      { n: 1, w: 'b' as const, xs: [0, 2] },
       { n: 5, w: 'b' as const, xs: [0] },
     ]) {
       expect(Expr.evaluate(decoded, env)).toEqual(Expr.evaluate(term, env))
@@ -603,16 +630,21 @@ describe('§2 the reader matrix', () => {
   })
 
   it('Portable codec: a decoded term gives the same answer from every other reader', async () => {
-    const Env = { n: Schema.Int }
+    const Env = { n: Schema.Int.check(Schema.isGreaterThanOrEqualTo(2)) }
+    const schema = Schema.Struct(Env)
     const term = Expr.in(Env, ({ n }) => Ord.gt(n, 1))
     const wire = await Effect.runPromise(Artifact.encodeExpr(term))
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(wire, { env: Env, result: Schema.NullOr(Schema.Boolean) }),
     )
-    expect(Expr.judge(decoded, { n: 2 })).toEqual(Expr.judge(term, { n: 2 }))
+    for (const goal of [term, decoded]) {
+      expect(Verdict.isTrue(Expr.judge(goal, { n: 2 }))).toBe(true)
+      expect(Verdict.isTrue(Abstract.checkInvariant(schema, goal))).toBe(true)
+      expect(Verdict.isTrue(await Effect.runPromise(Prove.invariant(schema, goal)))).toBe(true)
+    }
     for (const dialect of ['postgres', 'sqlite'] as const) {
-      expect(Sql.toWhere(decoded, { dialect, rowPrefix: Path.root() })).toEqual(
-        Sql.toWhere(term, { dialect, rowPrefix: Path.root() }),
+      expect(Result.getOrThrow(Sql.toWhere(decoded, { dialect, rowPrefix: Path.root() }))).toEqual(
+        Result.getOrThrow(Sql.toWhere(term, { dialect, rowPrefix: Path.root() })),
       )
     }
   })
@@ -774,6 +806,10 @@ describe('§3 portable artifact versioning policy', () => {
     const wire = await Effect.runPromise(Artifact.encodeExpr(Expr.in(Env, ({ n }) => Plus(n))))
     const registry = await Effect.runPromise(Artifact.registry(Plus))
     const options = { env: Env, result: Schema.Int, registry }
+    const missing = await Effect.runPromise(
+      Effect.flip(Artifact.decodeExpr(wire, { env: Env, result: Schema.Int })),
+    )
+    expect(missing).toBeInstanceOf(Artifact.UnknownOperationError)
     expect(Exit.isSuccess(await Effect.runPromiseExit(Artifact.decodeExpr(wire, options)))).toBe(
       true,
     )
@@ -788,20 +824,46 @@ describe('§3 portable artifact versioning policy', () => {
     expect(Exit.isFailure(exit)).toBe(true)
   })
 
+  const literalWire = (value: unknown) => ({
+    codecVersion: Artifact.CODEC_VERSION,
+    nodes: [{ _tag: 'Lit', value }],
+  })
+  const decodeLiteral = (value: unknown) =>
+    Artifact.decodeExpr(literalWire(value), { env: {}, result: Schema.Unknown })
+
+  it('a finite literal is accepted in the current wire shape', async () => {
+    const decoded = await Effect.runPromise(decodeLiteral(1))
+    expect(Expr.evaluate(decoded, {})).toBe(1)
+  })
+
+  it('the decoder refuses functions, symbols and class instances in a literal', async () => {
+    class Box {
+      readonly n = 1
+    }
+    for (const value of [() => 1, Symbol(), new Box()]) {
+      const error = await Effect.runPromise(Effect.flip(decodeLiteral(value)))
+      expect(error).toMatchObject({
+        _tag: 'ArtifactDecodeError',
+        phase: 'schema',
+        detail: 'non-plain wire value',
+      })
+    }
+  })
+
   it.each([
     ['NaN', Number.NaN],
     ['Infinity', Number.POSITIVE_INFINITY],
     ['-0', -0],
   ])('non-JSON-safe literals are always rejected: %s', async (_, value) => {
-    const wire = {
-      codecVersion: 1,
-      node: { _tag: 'Lit', value },
-      requiredOps: [],
-    }
-    const exit = await Effect.runPromiseExit(
-      Artifact.decodeExpr(wire, { env: {}, result: Schema.Unknown }),
-    )
-    expect(Exit.isFailure(exit)).toBe(true)
+    const error = await Effect.runPromise(Effect.flip(decodeLiteral(value)))
+    expect(error).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+      phase: 'schema',
+      path: '$',
+      detail: Object.is(value, -0)
+        ? expect.stringContaining('negative zero')
+        : 'non-plain wire value',
+    })
     const encoded = await Effect.runPromiseExit(
       Artifact.encodeExpr(Expr.fromNode(Node.Lit({ value }))),
     )

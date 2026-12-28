@@ -45,6 +45,20 @@ export default [
   ),
   // §2: the reader matrix.
   edit(
+    'evaluation visits every Match arm before choosing one',
+    'ops/eval.ts',
+    '      const taken = matchArm(node,',
+    '      for (const [, arm] of node.cases) evalRead(arm, env, foreign, reads, opaque)\n      const taken = matchArm(node,',
+    [readers],
+  ),
+  edit(
+    'the prover takes the other branch of a Match',
+    'prove/lowerNode.ts',
+    'choose(takesArm, arm, acc)',
+    'choose(takesArm, acc, arm)',
+    [readers],
+  ),
+  edit(
     'SQL lowers ord.lt as <=',
     'sqlOperators.ts',
     "'ord.lt': numberOrder('<'),",
@@ -52,6 +66,13 @@ export default [
     [readers],
   ),
   // §3: the versioning policy.
+  edit(
+    'the wire Schema admits negative zero as a finite literal',
+    'artifactSchema.ts',
+    '!Object.is(n, -0)',
+    'true',
+    [readers],
+  ),
   edit(
     'a decoder accepts any codec version',
     'artifactDecode.ts',
