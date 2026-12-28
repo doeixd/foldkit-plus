@@ -12,7 +12,7 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'emitting a record loses the index even for distinct keys',
+    'holding a term loses the index even for distinct keys',
     '../src/loweredRows.ts',
     'reject => index.build(rows, reject),\n          () => rows,',
     '() => rows,\n          () => rows,',

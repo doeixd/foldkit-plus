@@ -11,9 +11,11 @@ import { Arr, Bool, Eq, Expr, Ord, Path, Rec, Sets, Transition, Verdict } from '
 import * as Compile from '@doeixd/metakit/compile'
 import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
+import * as Kept from '@doeixd/metakit/kept'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { RecItem, RecItems, emittedRows, expectEmittedRows } from './support/emittedKeyed.js'
+import * as Lowered from '@doeixd/metakit/lowered'
 import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Node from '@doeixd/metakit/node'
@@ -557,6 +559,20 @@ describe('H7: Compile.source lowered JS agrees on Lit(-0)', () => {
       expect(Object.is(fromSource.state.x, 0)).toBe(true)
     }
   })
+})
+
+it('a held term allows lookup by a distinct key', () => {
+  const rows = emittedRows(1)
+  const held = Lowered.holdFieldKeyed(
+    rows,
+    { _tag: 'Keyed', field: 'id' },
+    undefined,
+    undefined,
+    undefined,
+    'term',
+  )
+  if (!Lowered.isTable(held)) throw Error('expected an indexed term')
+  expect(Kept.tableGet(held, 'a')).toEqual(Option.some(rows[1]))
 })
 
 // ---------------------------------------------------------------------------
