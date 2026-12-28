@@ -21,7 +21,7 @@ import { printableHoldPlan } from '../src/passes/heldPrinted.js'
 import { stepAst } from '../src/passes/heldAsts.js'
 import { describeHoldPlan } from '../src/writeHolds.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
-import { NothingStood } from '../src/placeBefore.js'
+import { KeyLeftOut, NothingStood } from '../src/placeBefore.js'
 
 const under = <const P extends string, V extends Schema.Top>(prefix: P, value: V) =>
   Schema.Record(Schema.TemplateLiteral([prefix, Schema.String]), value)
@@ -150,6 +150,9 @@ describe('a record whose keys choose the form', () => {
       _tag: 'B',
       v_x: new Set([2]),
     })
+    const direct = Option.getOrThrow(writePlanOf(schema.ast, ['v_x'])).writeHolds
+    expect(direct.hold(1, KeyLeftOut, { _tag: 'A' })).toStrictEqual(Option.some(1))
+    expect(direct.hold([2], KeyLeftOut, { _tag: 'B' })).toStrictEqual(new Set([2]))
   })
 
   it('retains a common rest through an untagged union', () => {
@@ -159,6 +162,11 @@ describe('a record whose keys choose the form', () => {
     ])
     expect(stored(schema, ['v_x'], 1)).toStrictEqual(Option.some(1))
     expect(stored(schema, [], { a: 2, v_x: null })).toStrictEqual({ a: 2, v_x: Option.none() })
+    const json = { b: 'text', v_x: { _tag: 'Some', value: 1 } }
+    expect(Machine.applyObserved(json, [], { schema })).toStrictEqual({
+      b: 'text',
+      v_x: Option.some(1),
+    })
   })
 
   it('steps to a value of its Schema', () => {

@@ -254,7 +254,7 @@ describe('the checker and the prover', () => {
       expect([field, Verdict.isTrue(verdictOf(field))]).toEqual([field, false])
   })
 
-  it('do not prove a field whose check no goal says', async () => {
+  it('do not prove an arbitrary integer is even', async () => {
     const Even = Schema.TaggedStruct('Even', { n: Schema.Int.check(Schema.isMultipleOf(2)) })
     const EvenDialog = Schema.Struct({
       id: Schema.Int,
@@ -268,6 +268,24 @@ describe('the checker and the prover', () => {
     })
     expect(Verdict.isTrue(Abstract.checkTransition(EvenDialog, write))).toBe(false)
     expect(Verdict.isTrue(await prove(EvenDialog, write))).toBe(false)
+  })
+
+  it('report the field whose pattern no goal checks in a whole replacement', async () => {
+    const Named = Schema.TaggedStruct('Named', {
+      name: Schema.String.check(Schema.isPattern(/^user-/)),
+    })
+    const State = Schema.Struct({ phase: Schema.Union([Closed, Named]) })
+    const write = Transition.make({
+      state: State,
+      input: Input,
+      apply: ({ state, input }) => [Transition.replace(state.phase, Named, { name: input.value })],
+    })
+    const stepped = Transition.run(write, { phase: { _tag: 'Closed' } }, { value: 'guest' })
+    expect(refusedInvalid(stepped)).toBe(true)
+    expect(await prove(State, write)).toMatchObject({
+      _tag: 'Unknown',
+      reason: 'a write to "phase.name" no goal says, written whole',
+    })
   })
 
   it('read a rule through the record: a field the variant written lacks is null', async () => {
