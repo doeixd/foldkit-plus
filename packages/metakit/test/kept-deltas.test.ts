@@ -4,6 +4,7 @@ import { Arr, Eq, Num, Transition } from '@doeixd/metakit'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import { entriesOfTable } from '../src/keptPositions.js'
 
 const prng = (seed: number) => {
   let state = seed >>> 0
@@ -85,7 +86,7 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
       const after = makeTable(rows)
       const deltas = Kept.diffTables(before, after)
       const applied = Kept.applyDeltas(before, deltas)
-      expect(applied.toArray()).toEqual(after.toArray())
+      expect(entriesOfTable(applied)).toEqual(entriesOfTable(after))
       before = after
     }
   })
@@ -135,7 +136,7 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
       const sequential = Kept.applyDelta(after1, d2)
       const composed = Kept.composeKeyDeltas(d1, d2)
       const direct = Kept.applyDeltas(base, composed)
-      expect(direct.toArray()).toEqual(sequential.toArray())
+      expect(entriesOfTable(direct)).toEqual(entriesOfTable(sequential))
     }
 
     // Specific cancellations
@@ -210,7 +211,7 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
       const seq = Kept.applyDeltas(mid, b2)
       const comp = Kept.composeDeltas(b1, b2)
       const direct = Kept.applyDeltas(base, comp)
-      expect(direct.toArray()).toEqual(seq.toArray())
+      expect(entriesOfTable(direct)).toEqual(entriesOfTable(seq))
       base = seq
     }
   })

@@ -6,6 +6,7 @@ import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Relation from '@doeixd/metakit/relation'
+import { entriesOfTable } from '../src/keptPositions.js'
 import { Fixture, generate, type Env } from './support/generate.js'
 import { keptView } from './support/keptView.js'
 
@@ -86,7 +87,7 @@ const holdsOperator = <S extends Kept.SourceList, Out>(
   if (before._tag !== 'Value' || now._tag !== 'Value')
     return { state: stepped.state, checkedDeltas: false }
   const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', before.value), stepped.deltas)
-  expect(shadow.toArray()).toEqual(now.value.map(([, row]) => row))
+  expect(entriesOfTable(shadow)).toEqual(now.value)
   return { state: stepped.state, checkedDeltas: true }
 }
 
@@ -338,7 +339,7 @@ describe("item 1's law over operators drawn from W1's generator", () => {
           now._tag === 'Value'
         ) {
           const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', was.value), stepped.deltas)
-          expect(shadow.toArray()).toEqual(now.value.map(([, row]) => row))
+          expect(entriesOfTable(shadow)).toEqual(now.value)
           pipelineChanges++
         }
       }
@@ -623,7 +624,7 @@ describe("item 1's law for a join over a generated trace", () => {
         )
         if (before._tag === 'Value' && now._tag === 'Value') {
           const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', before.value), stepped.deltas)
-          expect(shadow.toArray()).toEqual(now.value.map(([, out]) => out))
+          expect(entriesOfTable(shadow)).toEqual(now.value)
           if (parentDeltas.length > 1) severalParentChanges++
         }
       }
@@ -671,7 +672,9 @@ describe("item 1's law for a join over a generated trace", () => {
       const was = Kept.joinEntries(state)
       if (was._tag !== 'Value') throw new Error(was._tag)
       const shadow = Kept.applyDeltas(Kept.tableFromEntries('id', was.value), stepped.deltas)
-      expect(shadow.toArray().map(out => out.parent.id)).toEqual(after)
+      expect(entriesOfTable(shadow).map(([key, out]) => [key, out.parent.id])).toEqual(
+        after.map(id => [id, id]),
+      )
     }
   })
 })

@@ -5,6 +5,7 @@ import * as Rows from '@doeixd/metakit/aggregates'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Relation from '@doeixd/metakit/relation'
+import { entriesOfTable } from '../src/keptPositions.js'
 import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const prng = (seed: number) => {
@@ -235,7 +236,7 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
       if (fKept._tag === 'Refused') sawRefusal = true
       if (sawRefusal && fKept._tag === 'Value') sawRecovery = true
       if (fKept._tag === 'Value') {
-        expect(filterShadow.toArray()).toEqual(fKept.value.map(([, r]) => r))
+        expect(entriesOfTable(filterShadow)).toEqual(fKept.value)
       }
 
       expectOutcomeEqual(
@@ -253,7 +254,7 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
       const sKept = Kept.operatorEntries(sortState)
       expectOutcomeEqual(sKept, Kept.evaluateOperator(RowList, sortOp, currentEntries))
       if (sKept._tag === 'Value') {
-        expect(sortShadow.toArray()).toEqual(sKept.value.map(([, r]) => r))
+        expect(entriesOfTable(sortShadow)).toEqual(sKept.value)
       }
     }
 

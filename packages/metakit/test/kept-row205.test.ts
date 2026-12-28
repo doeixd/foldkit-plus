@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Ord, Rec } from '@doeixd/metakit'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Relation from '@doeixd/metakit/relation'
+import { entriesOfTable } from '../src/keptPositions.js'
 
 // Row 205: a composite key in `Kept.join`, a kept distinct projection, and the
 // threshold case, each held to a reference written here without kept code.
@@ -336,15 +337,14 @@ describe('Kept.distinct', () => {
       shadow = Kept.applyDeltas(shadow, stepped.deltas)
       const expected = reference(edges)
       expect(Kept.operatorOutcome(state)).toEqual(Kept.keptValue(expected))
-      expect(
-        Kept.evaluateOperator(
-          Edges,
-          pairs,
-          edges.map(e => [e.id, e] as const),
-        ),
-      ).toEqual(Kept.operatorEntries(state))
+      const fresh = Kept.evaluateOperator(
+        Edges,
+        pairs,
+        edges.map(e => [e.id, e] as const),
+      )
+      expect(fresh).toEqual(Kept.operatorEntries(state))
       // The change it gives, applied to its last output, is its new output, in order.
-      expect(shadow.toArray()).toEqual(expected)
+      expect(entriesOfTable(shadow)).toEqual(valueOf(fresh))
     }
     expect(silentSteps).toBeGreaterThan(50)
   })
