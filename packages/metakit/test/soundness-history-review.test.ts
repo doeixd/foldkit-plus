@@ -2493,7 +2493,7 @@ describe('History outside reader + security review fixes', () => {
       }
     })
 
-    it('Round2-L1: frozen finite Authored & 2-segment Recorded chain fixtures preserve exact digests and chain links', async () => {
+    it('Round2-L1: finite v1 histories retain their bytes, digests and previous link', async () => {
       const S = Schema.Struct({ n: Schema.Int, label: Schema.String })
       const M = Machine.make({
         state: S,
@@ -2509,14 +2509,35 @@ describe('History outside reader + security review fixes', () => {
       // Frozen pre-change finite Authored wire JSON (byte-identical to pre-8c4b4b48d format)
       const frozenAuthoredJson =
         '{"_tag":"Authored","format":"metakit-history@1","mode":"host","start":{"n":10,"label":"init"},"invariants":[],"entries":[{"command":{"_tag":"Sent","arm":"Add","input":{"by":5},"supplied":{}},"expect":{"_tag":"Admitted","predicates":[],"emitted":{"_tag":"None"}}}]}'
-      const expectedAuthDigest = await Effect.runPromise(
-        digest(HISTORY_DOMAIN, JSON.parse(frozenAuthoredJson)),
-      )
+      // Captured from this case at 4957fb6a8, before the writer moved on from v1.
+      const expectedAuthDigest =
+        'sha256:9a3a241416929cad302682d133f76d739d43fa44e1f74bf1e64ca30260b5b373'
       const decAuth = await Effect.runPromise(History.decode(M, frozenAuthoredJson, DECODE))
       expect(await Effect.runPromise(History.encode(M, decAuth))).toBe(frozenAuthoredJson)
       expect(await Effect.runPromise(History.hash(M, decAuth))).toBe(expectedAuthDigest)
 
-      // 2-segment Recorded chain: segment 1's `previous` carries segment 0's exact digest
+      const firstHash = 'sha256:de71874fbcd7a0c4af0e857628a9c17466696185930728f4a9255fd87727f046'
+      const segments = [
+        {
+          text: '{"_tag":"Recorded","format":"metakit-history@1","mode":"host","pins":{"stateSchema":"sha256:e44be78e154227ee28bcc283d18265a69ec2d740daa86e092d857307c1016107","arms":{"Add":{"_tag":"Some","value":"sha256:d3b341b942ff0231adc8b39302ff4459fa65e697dd53f78e10c433d66a30b22f"}},"foreign":{}},"previous":{"_tag":"None"},"start":{"n":0,"label":"seg"},"entries":[{"command":{"_tag":"Sent","arm":"Add","input":{"by":3},"supplied":{}},"outcome":{"_tag":"Admitted","writes":[{"kind":"path","path":["n"],"value":3}],"emitted":[]}}]}',
+          hash: firstHash,
+          previous: Option.none(),
+        },
+        {
+          text: '{"_tag":"Recorded","format":"metakit-history@1","mode":"host","pins":{"stateSchema":"sha256:e44be78e154227ee28bcc283d18265a69ec2d740daa86e092d857307c1016107","arms":{"Add":{"_tag":"Some","value":"sha256:d3b341b942ff0231adc8b39302ff4459fa65e697dd53f78e10c433d66a30b22f"}},"foreign":{}},"previous":{"_tag":"Some","value":"sha256:de71874fbcd7a0c4af0e857628a9c17466696185930728f4a9255fd87727f046"},"start":{"n":3,"label":"seg"},"entries":[{"command":{"_tag":"Sent","arm":"Add","input":{"by":4},"supplied":{}},"outcome":{"_tag":"Admitted","writes":[{"kind":"path","path":["n"],"value":7}],"emitted":[]}}]}',
+          hash: 'sha256:d30a69eedb13956c250b78497d8b23607aa9d0aa1f2a2cf52050002cccfc22da',
+          previous: Option.some(firstHash),
+        },
+      ]
+      for (const { text, hash, previous } of segments) {
+        const history = await Effect.runPromise(History.decode(M, text, DECODE))
+        if (history._tag !== 'Recorded') throw new Error(history._tag)
+        expect(history.previous).toEqual(previous)
+        expect(await Effect.runPromise(History.encode(M, history))).toBe(text)
+        expect(await Effect.runPromise(hashAny(M, history))).toBe(hash)
+      }
+
+      // A new recording must still carry the previous link in the current format.
       const r0 = Result.getOrThrow(History.recording(M, { n: 0, label: 'seg' }))
       const s1 = Result.getOrThrow(History.record(r0, { _tag: 'Add', input: { by: 3 } }))
       const seg0 = await Effect.runPromise(History.finish(s1.recording))

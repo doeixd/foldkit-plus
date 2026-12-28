@@ -6,6 +6,35 @@ const tests = ['packages/metakit/test/soundness-history-review.test.ts']
 
 export default [
   {
+    name: 'Round2-L1: v1 recorded histories rewrite the header in a different order',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: `            pins: encodePins(h.pins),
+            previous: encodeOptionString(h.previous),`,
+        replace: `            previous: encodeOptionString(h.previous),
+            pins: encodePins(h.pins),`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-L1: a linked v1 recording hashes under a different domain',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: 'wire => digest(HISTORY_DOMAIN, wire)',
+        replace: `wire => {
+          if (history._tag === 'Recorded' && history.format === 'metakit-history@1' && Option.isSome(history.previous)) {
+            return digest({ ...HISTORY_DOMAIN, tag: 'metakit/history@2' }, wire)
+          }
+          return digest(HISTORY_DOMAIN, wire)
+        }`,
+      },
+    ],
+    tests,
+  },
+  {
     name: 'H1: History.schema returns raw wire schema instead of unified codec',
     edits: [
       {
