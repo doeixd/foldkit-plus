@@ -84,7 +84,7 @@ class Reading {
   }
 
   /** Whether a term reads every part of what is stored as it is held. */
-  isAsHeld(): boolean {
+  #isAsHeld(): boolean {
     return readsAsHeld(this.#stored, HOLDERS, this.#shape)
   }
 
@@ -166,9 +166,9 @@ class Reading {
       : misplacedRows(this.#stored, relation)
   }
 
-  /** Whether it reads `value`. */
-  reads(value: unknown): boolean {
-    return value === this.#stored
+  /** A value already there may keep undeclared fields, but its read can still refuse. */
+  canReuse(value: unknown): boolean {
+    return value === this.#stored && this.#isAsHeld() && this.#gives() !== 'refused'
   }
 
   row(index: number): unknown {
@@ -266,7 +266,7 @@ class Reading {
       const held = withTextRead(stored, this.#shape)
       return isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
     }
-    if (this.isAsHeld() && ((!closed && !choosesMember(mine)) || this.#gives() === 'all'))
+    if (this.#isAsHeld() && ((!closed && !choosesMember(mine)) || this.#gives() === 'all'))
       return Option.some(stored)
     // What a term reads does not say which way a part held nothing, or that a list no Schema describes
     // was a set. Of places that hold alike each part stays as it is held, but for text and zeros.

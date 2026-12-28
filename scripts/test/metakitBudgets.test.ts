@@ -90,7 +90,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+57 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  '.': 175_540,
+  '.': 175_582,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -117,7 +117,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5760, callerView +4003.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 113_677.
   // Row 307. Shared admission snapshots, measured without margin.
-  './abstract': 126_986,
+  './abstract': 127_049,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -272,7 +272,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 188_977.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './history': 213_361,
+  './history': 213_384,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 144_053.
   // Row 307. Shared admission snapshots, measured without margin.
@@ -365,7 +365,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2170, nodeWalks +2129.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 77_138.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './change': 109_710,
+  './change': 109_720,
   // 32,040 bytes measured on 2026-12-05, plus 3%: a key's admission, equality and order (`ops/traits`)
   // and its codec over Effect's `toCodecJson` and `toCodecStringTree` (W12 item 55).
   // 34,651 on 2026-12-06: W12 item 56 `Key.by` and its structured pin, term, observe and
@@ -819,7 +819,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 83_616.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './expr': 104_825,
+  './expr': 104_840,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -927,7 +927,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes loweredTable +2257, literalValue +2232.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 69_867.
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
-  './arr': 99_473,
+  './arr': 99_569,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -2629,7 +2629,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-23, row 307, measured without margin. loadedStages and listedChecks validate recorded obligations. Only scalar literals reach interpreterLoad.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 120_332, esbuild: 123_178 },
+    ceilings: { rolldown: 120_359, esbuild: 123_205 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -2734,7 +2734,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-23, row 307, measured without margin. The counter uses the same loadedStages and listedChecks as load. It dropped literalValue too.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 117_272, esbuild: 120_110 },
+    ceilings: { rolldown: 117_299, esbuild: 120_137 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.

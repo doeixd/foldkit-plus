@@ -16,6 +16,26 @@ import { expectedLogical, isLogicalValue, oracleEqual } from './support/logicalO
 import { HOLDERS } from '../src/heldText.js'
 import { readWhole } from '../src/readBySchema.js'
 
+it('a shared list still owes the read of its union members', () => {
+  const list = Schema.Array(Schema.Union([Schema.Option(Schema.Boolean), Schema.Unknown]))
+  const move = Transition.make({
+    state: Schema.Struct({ x: list, y: list }),
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.x, state.y)],
+  })
+  const y = [{}]
+  for (const x of [[], y]) {
+    expect(Result.getFailure(Transition.step(move, { x, y }, {}))).toMatchObject({
+      value: {
+        why: {
+          _tag: 'Evaluation',
+          refusal: { detail: 'a union mixing Option with Unknown or Any' },
+        },
+      },
+    })
+  }
+})
+
 const lone = '\ud800'
 const asHeld = (value: unknown): boolean => readsAsHeld(value, HOLDERS, shapeOnce())
 

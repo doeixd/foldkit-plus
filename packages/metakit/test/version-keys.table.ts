@@ -757,6 +757,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The receiver uses the same guide checks as before. Sharing during step admission is observable by opaque callbacks, which cannot be hashed for reuse.',
       },
+      {
+        version: '64',
+        hash: '3fce4547e95bcabb04aa7a1707115e35b8b14fb6ae9e493e532f7cf7088274e5',
+      },
     ],
   },
   {

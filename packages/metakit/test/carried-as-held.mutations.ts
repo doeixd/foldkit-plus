@@ -3,6 +3,17 @@ const file = '../src/stateCopyMarks.ts'
 
 export default [
   {
+    name: 'a shared destination bypasses a refused read',
+    edits: [
+      {
+        file: '../src/placeReading.ts',
+        find: "this.#isAsHeld() && this.#gives() !== 'refused'",
+        replace: 'this.#isAsHeld()',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a value its owner can still change is remembered',
     edits: [{ file, find: 'if (known) asHeld.add(value)', replace: 'asHeld.add(value)' }],
     tests,

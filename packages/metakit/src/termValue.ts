@@ -132,12 +132,9 @@ export const givenTo = (
 ): unknown => {
   if (isMade(value)) return value.given(place, before, closed)
   if (!isReading(value)) return value
+  if (value.canReuse(before)) return before
   const inner = effectOption(before)
-  const stands =
-    value.reads(before) && value.isAsHeld()
-      ? before
-      : inner?.read === 'some' && value.reads(inner.held) && value.isAsHeld()
-        ? inner.held
-        : Option.getOrUndefined(Option.flatMap(place, ast => value.forPlace(ast, closed)))
+  if (inner?.read === 'some' && value.canReuse(inner.held)) return inner.held
+  const stands = Option.getOrUndefined(Option.flatMap(place, ast => value.forPlace(ast, closed)))
   return stands === undefined ? value.whole() : stands
 }
