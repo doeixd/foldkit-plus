@@ -179,15 +179,16 @@ const pack = (jobs, count) => {
 const heaviest = shards => Math.max(0, ...shards.map(shard => shard.load))
 
 /**
- * The shards for `specs`, in their order of preference: a job that no shard has
- * room for is left out, and `left` says which.
+ * Admit whole specs in preference order. A partial pass earns no credit
+ * in owedIn, so scheduling just the tail repeats that work on the next push.
  */
 export const deal = (specs, { shards = SHARDS, budget = BUDGET, chunk = CHUNK } = {}) => {
   const taken = []
   const left = []
-  for (const job of specs.flatMap(spec => jobsOf(spec, chunk))) {
-    if (heaviest(pack([...taken, job], shards)) <= budget) taken.push(job)
-    else left.push(job)
+  for (const spec of specs) {
+    const jobs = jobsOf(spec, chunk)
+    if (heaviest(pack([...taken, ...jobs], shards)) <= budget) taken.push(...jobs)
+    else left.push(...jobs)
   }
   if (taken.length === 0) return { shards: [], left }
   const total = taken.reduce((sum, job) => sum + job.cost, 0)

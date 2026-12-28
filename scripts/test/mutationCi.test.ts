@@ -205,6 +205,18 @@ describe('dealing', () => {
     expect(dealt(plan)).toEqual(['first', 'small'])
     expect(plan.left.map(job => job.spec)).toEqual(['big'])
   })
+
+  test('a split spec waits intact when only its tail fits, leaving room for a complete spec', () => {
+    const limits = { shards: 2, budget: 60, chunk: 48 }
+    const split = spec('split', 4)
+    const plan = deal([spec('a', 2), spec('b', 2), split, spec('c')], limits)
+    expect(dealt(plan)).toEqual(['a', 'b', 'c'])
+    expect(plan.left.map(job => [job.spec, job.count])).toEqual([
+      ['split', 3],
+      ['split', 1],
+    ])
+    expect(dealt(deal([split], limits))).toEqual(['split', 'split'])
+  })
 })
 
 test('a spec is owed until every job of it has passed', () => {

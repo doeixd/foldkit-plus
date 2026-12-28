@@ -43,6 +43,18 @@ export default [
     tests,
   },
   {
+    name: 'a split spec spends spare capacity on a tail that will be repeated',
+    edits: [
+      {
+        file: script,
+        find: 'else left.push(...jobs)',
+        replace:
+          'else for (const job of jobs) { if (heaviest(pack([...taken, job], shards)) <= budget) taken.push(job); else left.push(job) }',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a costly backlog job runs before a requested spec',
     edits: [
       {
