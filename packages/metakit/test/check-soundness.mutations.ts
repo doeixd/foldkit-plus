@@ -2,6 +2,29 @@ const tests = ['packages/metakit/test/check-soundness.test.ts']
 
 export default [
   {
+    name: 'a dropped guard prevents replay even when it passes',
+    edits: [
+      {
+        file: '../src/abstract/stepCheck.ts',
+        find: 'if (Verdict.isFalse(overall) && Verdict.isUnknown(verdict)) breakingBranches.push(state)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a dropped guard refutes the write even when it blocks replay',
+    edits: [
+      {
+        file: '../src/abstract/replay.ts',
+        find: 'return Option.isSome(found) ? Verdict.False(Option.some(witnessOf(found.value))) : verdict',
+        replace:
+          'return Option.isSome(found) ? Verdict.False(Option.some(witnessOf(found.value))) : Verdict.False(Option.none())',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an unread check on the written field is ignored',
     edits: [
       {

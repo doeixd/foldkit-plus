@@ -174,8 +174,10 @@ const opaque =
 // branch whose condition may be refused (text holding a NUL, past the safe range) stands beside
 // branches that break the field. No transition is newly declined (the sweep's declines fell
 // 124 -> 121; #195 moved from `refused` to `imprecise`). Deciding them is #912.
+// 2026-12-28 (4291b22f4): replay after a dropped assumption lowers unsupported
+// from 629 to 624 here and from 70 to 65 in the constant sweep.
 const checkerDeclines: Ceilings = {
-  unsupported: [629, checkerUnsupported],
+  unsupported: [624, checkerUnsupported],
   imprecise: [126, checkerImprecise],
   refused: [29, refused],
   opaque: [16, opaque],
@@ -189,7 +191,7 @@ const proverBehindChecker: Ceilings = {}
 // 2026-12-21 (#912): replaying reachable breaking branches of `Unknown(refused)` conditional writes
 // lowers `constantCheckerDeclines.refused` 11 -> 2 (#65, #69, #105, #112, #145, #171, #214, #243, #382).
 const constantCheckerDeclines: Ceilings = {
-  unsupported: [70, checkerUnsupported],
+  unsupported: [65, checkerUnsupported],
   imprecise: [17, checkerImprecise],
   refused: [2, refused],
   opaque: [23, opaque],
@@ -264,8 +266,9 @@ const dayUnsupported =
 // 2026-12-06 (prover soundness pass H12): visibly dropping unsupported `when` assumptions raises `unsupported` 67 -> 68.
 // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks into `state.dropped` raises `unsupported` 68 -> 74 and `opaque` 0 -> 10.
 // 2026-12-15 (prove core soundness H5): `assumeEvaluated` dropping refusal-capable `time.addMonths` / `arr.append` writes raises `unsupported` 74 -> 82.
+// 2026-12-28 (4291b22f4): replay after a dropped assumption lowers unsupported from 82 to 70.
 const dayCheckerDeclines: Ceilings = {
-  unsupported: [82, dayUnsupported],
+  unsupported: [70, dayUnsupported],
   refused: [3, refused],
   opaque: [10, opaque],
   unreplayed: [12, 'the bounded sample finds no admitted step that breaks the state Schema'],

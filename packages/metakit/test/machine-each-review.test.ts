@@ -1319,11 +1319,21 @@ describe('H8: duplicate keys on plain arrays refused cleanly', () => {
       ],
     ],
   ] as const)(
-    '%s -> State: a plain array is no value of the keyed list (row 291)',
+    '%s: the step rejects the state and the guard rejects the duplicate key',
     (_label, dupRows) => {
       // @ts-expect-error deliberate runtime plain array with duplicate keys
-      const res = Transition.step(placed, { rows: dupRows }, { id: 'a' })
+      const state: typeof Outer.Type = { rows: dupRows }
+      const input = { id: 'a' }
+      const res = Transition.step(placed, state, input)
       expect(Result.isFailure(res) && res.failure.why._tag).toBe('State')
+      // Row 291 stops the step before the guard can inspect either matching row.
+      expect(Expr.evalResult(placed.when, { state, input, supplied: {} })).toMatchObject({
+        failure: {
+          reason: 'duplicate-key',
+          at: 'keyed',
+          detail: 'two rows would hold the key "a" on field "id"',
+        },
+      })
     },
   )
 })

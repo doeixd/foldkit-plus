@@ -147,13 +147,14 @@ const WriteFiveOnArm = Transition.make({
   apply: ({ state }) => [Transition.set(state.x, Expr.matchOrElse(state.t, { go: 5, stay: 7 }, 8))],
 })
 
-// A guard no reader reads turns the checker's refutation into Unknown; the solver must still not prove the write.
-const FiveUnderOpaque = Transition.make({
-  state: BranchState,
-  input: Schema.Struct({}),
-  when: () => Expr.opaque({ name: 'pass' }, () => true),
-  apply: ({ state }) => [Transition.set(state.x, 5)],
-})
+const fiveUnderOpaque = (pass: boolean) =>
+  Transition.make({
+    state: BranchState,
+    input: Schema.Struct({}),
+    when: () => Expr.opaque({ name: pass ? 'pass' : 'block' }, () => pass),
+    apply: ({ state }) => [Transition.set(state.x, 5)],
+  })
+const FiveUnderOpaque = fiveUnderOpaque(true)
 
 interface Case {
   readonly check: () => Verdict.Verdict<Readonly<Record<string, unknown>>>
@@ -196,10 +197,23 @@ const unsound: ReadonlyArray<readonly [string, Case, string]> = [
     both(BranchState, WriteFiveOnArm),
     'state.t',
   ],
-  ['a refused constant under a guard no reader reads', both(BranchState, FiveUnderOpaque), 'pass'],
 ]
 
 describe('Abstract.checkTransition', () => {
+  it('refutes a refused constant only when replay passes the opaque guard', () => {
+    const verdict = Abstract.checkTransition(BranchState, FiveUnderOpaque)
+    if (!Verdict.isFalse(verdict)) throw new Error(`expected False, got ${verdict._tag}`)
+    const before = admitted(BranchState, under(Option.getOrThrow(verdict.witness), 'state'))
+    expect(refusedInvalid(Transition.step(FiveUnderOpaque, before, {}))).toBe(true)
+
+    const blocked = fiveUnderOpaque(false)
+    const step = Transition.step(blocked, before, {})
+    expect(Result.isFailure(step) && step.failure.why._tag).toBe('Guard')
+    const unresolved = Abstract.checkTransition(BranchState, blocked)
+    if (!Verdict.isUnknown(unresolved)) throw new Error(`expected Unknown, got ${unresolved._tag}`)
+    expect(Option.getOrThrow(unresolved.obligation)).toEqual({ kind: 'opaque', detail: 'block' })
+  })
+
   it.each(unsound)('is Unknown for %s', (_, { check }, name) => {
     unknownNaming(check(), name)
   })
@@ -211,6 +225,11 @@ describe('Abstract.checkTransition', () => {
 })
 
 describe('Prove.transition', () => {
+  it('cannot prove a refused constant under an opaque guard that passes', async () => {
+    const verdict = await Effect.runPromise(Prove.transition(BranchState, FiveUnderOpaque))
+    expect(verdict._tag).not.toBe('True')
+  }, 30_000)
+
   it.each(unsound)(
     'is not True for %s',
     async (_, { prove }) => {
