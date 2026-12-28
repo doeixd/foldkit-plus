@@ -1184,12 +1184,18 @@ describe('H13: Sql.toUpdate and Drizzle.toUpdate refuse writes to declared Sets.
     )
     expect(stepped.state.tags.size).toBe(2)
 
+    // An array literal can also fail later, after losing the set's storage rule.
+    const refusal = {
+      failure: {
+        _tag: 'LowerUnsupportedError',
+        parts: [
+          { detail: expect.stringContaining('the write of tags: a declared set or keyed list') },
+        ],
+      },
+    }
     for (const dialect of dialects) {
       const sqlUpd = Sql.toUpdate('h13_sets', writeSet, { tags: ['b', 'a', 'a'] }, { dialect })
-      expect(Result.isFailure(sqlUpd), `Sql.toUpdate ${dialect}`).toBe(true)
-      if (Result.isFailure(sqlUpd)) {
-        expect(sqlUpd.failure._tag).toBe('LowerUnsupportedError')
-      }
+      expect(sqlUpd, `Sql.toUpdate ${dialect}`).toMatchObject(refusal)
 
       const drUpd = Drizzle.toUpdate(
         writeSet,
@@ -1197,10 +1203,7 @@ describe('H13: Sql.toUpdate and Drizzle.toUpdate refuse writes to declared Sets.
         dialect === 'postgres' ? pgTbl : sqTbl,
         { dialect },
       )
-      expect(Result.isFailure(drUpd), `Drizzle.toUpdate ${dialect}`).toBe(true)
-      if (Result.isFailure(drUpd)) {
-        expect(drUpd.failure._tag).toBe('LowerUnsupportedError')
-      }
+      expect(drUpd, `Drizzle.toUpdate ${dialect}`).toMatchObject(refusal)
     }
   })
 })

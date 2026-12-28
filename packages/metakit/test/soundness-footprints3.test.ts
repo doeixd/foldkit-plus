@@ -385,7 +385,7 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     }
   })
 
-  it('gives the rows of a differently-keyed table, and null for none, in a Rec.make field that may hold a keyed list', async () => {
+  it('emits rows or null from a keyed field and checks the destination key only on storage', async () => {
     const OptBox = Schema.Struct({ items: Schema.Option(Items), label: Text.wellFormed })
     const OtherItems = Arr.keyed(Item, i => i.v)
     const S2 = Schema.Struct({ other: OtherItems, x: Schema.Int })
@@ -436,6 +436,11 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
           { _tag: 'OptBuilt', box: { items: state.other.toArray(), label: 'ok' } },
         ])
       }
+    const byId = { _tag: 'Keyed', field: 'id' } as const
+    expect(Lowered.holdKeyed(sUnique.other, byId)).toMatchObject({ keyField: 'id' })
+    expect(() => Lowered.holdKeyed(sDupId.other, byId)).toThrow(
+      expect.objectContaining({ reason: 'duplicate-key' }),
+    )
   })
 
   it('gives the rows of a Rec.make field keyed by two fields', async () => {
@@ -803,7 +808,11 @@ describe('H4: Pairs.commutes refuses True when patch writes into a nested keyed 
       apply: ({ state }) => [Transition.remove(state.rows, 'x')],
     })
 
-    expect(Verdict.isUnknown(Pairs.commutes(T_otherKey, T_removeX))).toBe(true)
+    // The patch can refuse on a duplicate iid before the shared Schema check is considered.
+    expect(Pairs.commutes(T_otherKey, T_removeX)).toMatchObject({
+      _tag: 'Unknown',
+      reason: expect.stringContaining('a patch and a removeWhere of "rows" do not decide'),
+    })
     expect(Verdict.isUnknown(Pairs.commutes(T_litDup, T_removeX))).toBe(true)
   })
 

@@ -6,7 +6,7 @@
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Path, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
@@ -43,6 +43,7 @@ describe.each(forgeries)('a decoded value that carries $names', ({ names, value 
     ReadonlyArray<typeof Row.Type>
   >
   const env = { state: { held: value, n: 0 } }
+  const named = 'a keyed list this copy of MetaKit did not make'
 
   it('is no list to a reader', () => {
     expect(names.every(name => Object.hasOwn(value, Symbol.for(name)))).toBe(true)
@@ -51,7 +52,6 @@ describe.each(forgeries)('a decoded value that carries $names', ({ names, value 
   })
 
   it('is refused by an operator over a list, evaluated and compiled, and its size is not read', () => {
-    const named = 'a keyed list this copy of MetaKit did not make'
     for (const [compiles, given] of [
       [false, Arr.count(list)],
       [false, Arr.isEmpty(list)],
@@ -64,6 +64,18 @@ describe.each(forgeries)('a decoded value that carries $names', ({ names, value 
       expect(Expr.evalResult(expr, env)).toMatchObject({ failure: { detail: named } })
       if (!compiles) continue
       expect(Compile.expr(expr)(env)).toMatchObject({ ok: false, refusal: { detail: named } })
+    }
+  })
+
+  it('is refused by name even when a caller hands it directly to the operator', () => {
+    // Reading a path would refuse the mark before the operator sees it.
+    for (const [op, lower] of [
+      [Eq.inOp, Lowered.isIn],
+      [Eq.isOp, Lowered.is],
+    ] as const) {
+      const refusal = { reason: 'unsupported', at: op.id, detail: named }
+      expect(Node.apply(op, [1, value])).toMatchObject(refusal)
+      expect(Result.try(() => lower(1, value))).toMatchObject({ failure: refusal })
     }
   })
 
@@ -81,7 +93,7 @@ describe.each(forgeries)('a decoded value that carries $names', ({ names, value 
   it('is refused where a caller function gives it, and where a step appends it', () => {
     const given = Expr.opaque({ name: 'given' }, () => value)
     expect(Expr.evalResult(given, env)).toMatchObject({
-      failure: { detail: 'a keyed list this copy of MetaKit did not make' },
+      failure: { detail: named },
     })
     const All = Schema.Struct({ all: Schema.Array(Schema.Unknown) })
     const add = () =>
@@ -133,10 +145,12 @@ it('does not let a borrowed list method vouch for a different receiver', () => {
     index: held.index,
     tree: held.tree,
     size: held.size,
-    remove: () => held,
   }
   expect(() => Reflect.apply(held.rebuild, receiver, [rows])).toThrow(TypeError)
-  expect(() => Reflect.apply(held.move, receiver, [1, 1])).toThrow(TypeError)
+  // A missing key returns the receiver before a private method can reject it.
+  for (const key of [1, 3]) {
+    expect(() => Reflect.apply(held.move, receiver, [key, 1])).toThrow(TypeError)
+  }
 })
 
 it('takes no subclass of a keyed list, whose methods are its own, for one', () => {

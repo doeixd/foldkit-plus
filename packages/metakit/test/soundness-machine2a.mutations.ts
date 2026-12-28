@@ -139,7 +139,7 @@ export default [
     '    Path: () => true,',
   ),
   mutation(
-    'H11(3): samePlacement ignores state scope (allows unscoped re-attachment)',
+    'H11(3): samePlacement ignores state scope and conflates disjoint placements',
     'machineMake.ts',
     `  sameAt(left.at, right.at) &&
   sameState(left.state, right.state) &&`,

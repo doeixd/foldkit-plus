@@ -783,13 +783,11 @@ describe('H3, H4, H5: unified Compile lowering agrees with Compile.source and Tr
 
   it('H3 extra: unlowerable constructs over keyed lists in Record are refused by Compile', () => {
     const StateRec = Schema.Struct({ dict: Schema.Record(Schema.String, Items) })
-    const TCompare = Transition.make({
-      state: StateRec,
-      input: Schema.Struct({}),
-      when: ({ state }) => Eq.equals((state.dict as any).a, []),
-      apply: () => [],
-    })
-    expect(() => Compile.transition(TCompare)).toThrow(LowerUnsupportedError)
+    // A transition would refuse the whole state check before lowering the comparison.
+    const dict = Path.forSchema(StateRec).dict
+    expect(() => Compile.expr(Eq.equals(dict['a']!, dict['b']!))).toThrow(
+      'eq.equals of a keyed list',
+    )
 
     const TInside = Transition.make({
       state: StateRec,

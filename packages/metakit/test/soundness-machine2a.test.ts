@@ -1112,29 +1112,25 @@ describe('H10 & H11: Machine.make oneWriter precision and completeness', () => {
       ),
     ).toThrow(/one part has one writer/)
 
-    // Placing children in two disjoint states at the same field name remains allowed
-    const SecondChild = Machine.make({
-      state: ChildState,
-      start: { count: 0 },
-      transitions: {
-        Dec: Transition.make({
-          state: ChildState,
-          input: Schema.Struct({}),
-          apply: ({ state }) => [Transition.add(state.count, -1)],
-        }),
-      },
-    })
-    expect(() =>
-      Machine.make({
-        states: Machine.states({
-          First: { child: ChildWithStart },
-          Second: { child: SecondChild },
-        }),
-        start: ({ state }) => state.First(),
-        transitions: ({ state, from }) => ({
-          Swap: from(state.First).to(state.Second),
-        }),
+    // Give the same child's arm distinct names so only its state separates the placements.
+    const inIdle = Machine.make({
+      states: Machine.states({
+        Idle: { child: ChildWithStart },
+        Active: { child: ChildState },
       }),
-    ).not.toThrow()
+      transitions: () => ({}),
+    })
+    const both = Machine.make({
+      state: statesParent.stateSchema,
+      transitions: { IdleInc: inIdle.transitions.Inc, ActiveInc: statesParent.transitions.Inc },
+    })
+    const idle = inIdle.states.Idle()
+    const active = statesParent.states.Active()
+    expect(
+      Result.getOrThrow(Machine.dispatch(both, idle, { _tag: 'IdleInc', input: {} })).state,
+    ).toEqual({ _tag: 'Idle', child: { count: 1 } })
+    expect(
+      Result.getOrThrow(Machine.dispatch(both, active, { _tag: 'ActiveInc', input: {} })).state,
+    ).toEqual({ _tag: 'Active', child: { count: 1 } })
   })
 })
