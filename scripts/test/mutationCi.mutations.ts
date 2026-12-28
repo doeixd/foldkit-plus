@@ -36,8 +36,19 @@ export default [
     edits: [
       {
         file: script,
-        find: 'return { shards: pack(taken, count), left }',
-        replace: 'return { shards: pack(taken, count).slice(1), left }',
+        find: 'return { shards: packed, left }',
+        replace: 'return { shards: packed.slice(1), left }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a costly backlog job runs before a requested spec',
+    edits: [
+      {
+        file: script,
+        find: 'rank.get(a.spec) - rank.get(b.spec)',
+        replace: '0',
       },
     ],
     tests,

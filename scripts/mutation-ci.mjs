@@ -188,7 +188,11 @@ export const deal = (specs, { shards = SHARDS, budget = BUDGET, chunk = CHUNK } 
   const total = taken.reduce((sum, job) => sum + job.cost, 0)
   let count = Math.min(shards, taken.length, Math.ceil(total / WORTH_A_SHARD))
   while (count < shards && heaviest(pack(taken, count)) > budget) count++
-  return { shards: pack(taken, count), left }
+  // Cost decides placement. Under the deadline each shard spends its time on requests first.
+  const packed = pack(taken, count)
+  const rank = new Map(specs.map(spec => [spec.path, spec.rank]))
+  for (const shard of packed) shard.jobs.sort((a, b) => rank.get(a.spec) - rank.get(b.spec))
+  return { shards: packed, left }
 }
 
 /**

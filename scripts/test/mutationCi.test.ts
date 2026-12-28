@@ -28,6 +28,7 @@ import {
 const spec = (path: string, count = 1, edit = `${path}.src.ts`, test = `${path}.test.ts`) => ({
   path,
   helpers: [] as string[],
+  rank: 1,
   why: 'the spec changed',
   mutations: Array.from({ length: count }, (_, at) => ({
     name: `${path} ${at}`,
@@ -132,6 +133,15 @@ describe('dealing', () => {
     expect(plan.shards.map(shard => shard.jobs.map(job => job.spec))).toEqual([
       ['a', 'd'],
       ['b', 'c', 'e'],
+    ])
+  })
+
+  test('each shard runs requests before changed and owed specs without moving the work', () => {
+    const found = reached(sized, ['c'], ['d', 'e'], ['a', 'b'])
+    const plan = deal(found, { shards: 2, budget: 10_000, chunk: 10_000 })
+    expect(plan.shards.map(({ load, jobs }) => [load, jobs.map(job => job.spec)])).toEqual([
+      [444, ['d', 'a']],
+      [408, ['e', 'c', 'b']],
     ])
   })
 
