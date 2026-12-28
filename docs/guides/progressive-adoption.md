@@ -1,6 +1,6 @@
 # Adopt MetaKit one problem at a time
 
-You already use Effect Schema to check the shape of your data. You can keep your Schemas and start with the problem that costs you time today.
+You already use Effect Schema to check the shape of your data. MetaKit lets you describe a rule over that data once, then run it or show it to someone. Keep your Schemas and start with the problem that costs you time today.
 
 - [A reference points to something that has been deleted.](#find-references-that-no-longer-resolve)
 - [Nobody can read the rule inside my validation function.](#make-a-rule-readable)
@@ -8,13 +8,13 @@ You already use Effect Schema to check the shape of your data. You can keep your
 - [We were waiting for an answer, and a deploy lost the wait.](#save-and-restore-a-waiting-state)
 - [My configuration files pass individually, but nobody checks how they fit together.](#check-a-folder-as-one-value)
 
-Each example stands on its own. Install the packages with `pnpm add @doeixd/metakit effect` and run each TypeScript block as an ES module with your TypeScript runner. The folder example uses the repository's sample application.
+Each example stands on its own. Install the packages with `pnpm add @doeixd/metakit effect` and run each TypeScript block as an ES module with your TypeScript runner. Save the first block as `orders.mts` and run `pnpm dlx tsx orders.mts`. The folder example uses the repository's sample application.
 
 ## Find references that no longer resolve
 
-Suppose you have a list of product identifiers and a list of identifiers assigned to orders. A product can be deleted while an order still refers to it.
+If a product disappears from the catalog, which orders still refer to it? Keep each order ID alongside its product ID so you can find every order that needs a fix.
 
-With the main `@doeixd/metakit` entry, write the query over an ordinary Effect Schema.
+Build the query once. `Arr.keep` works like `filter` and `Arr.any` like `some`. The paths in `p` stand for fields of the data you will supply later. Inside the callbacks, `order` and `product` stand for individual rows. Use `Eq.is` to compare their values when the query runs. JavaScript's `===` would compare the paths immediately.
 
 ```ts standalone
 import { Schema } from 'effect'
@@ -22,25 +22,30 @@ import { Arr, Bool, Eq, Expr, Path } from '@doeixd/metakit'
 
 const Catalog = Schema.Struct({
   products: Schema.Array(Schema.String),
-  orderProducts: Schema.Array(Schema.String),
+  orders: Schema.Array(Schema.Struct({ id: Schema.String, productId: Schema.String })),
 })
 const p = Path.from(Catalog)
-const dangling = Arr.keep(p.orderProducts, id =>
-  Bool.not(Arr.any(p.products, product => Eq.is(product, id))),
+const dangling = Arr.keep(p.orders, order =>
+  Bool.not(Arr.any(p.products, product => Eq.is(product, order.productId))),
 )
 
-console.log(Expr.eval(dangling, {
+const catalog = Schema.decodeUnknownSync(Catalog)({
   products: ['tea'],
-  orderProducts: ['tea', 'coffee'],
-}))
-// ['coffee']
+  orders: [
+    { id: 'a', productId: 'coffee' },
+    { id: 'b', productId: 'tea' },
+    { id: 'c', productId: 'coffee' },
+  ],
+})
+console.log(Expr.eval(dangling, catalog))
+// [{ id: 'a', productId: 'coffee' }, { id: 'c', productId: 'coffee' }]
 ```
 
-This is a rule written with the existing list operators. A dedicated helper for declaring that every reference across a typed relation resolves is still planned. For a real example of today's approach, see the [document-folder build](../../examples/metakit/src/dogfood-docs-folder/index.ts), which includes the file and line of each broken reference.
+Decode untrusted input with Schema first. Then `Expr.eval` runs the query on the checked value. Both coffee orders need attention, whether the product was deleted or never existed. For another example, see the [document-folder build](../../examples/metakit/src/dogfood-docs-folder/index.ts), which includes the file and line of each broken reference.
 
 ## Make a rule readable
 
-A filter written as a JavaScript function tells Effect whether a value passes. When you need the rule's description for an error message or to share it with another reader, describe the comparison as a MetaKit expression.
+A filter written as a JavaScript function tells Effect whether a value passes. To show the comparison in an error message, describe it as a MetaKit expression. Here `Ord.lte` means less than or equal to.
 
 Use `@doeixd/metakit` alongside your existing Schema.
 
@@ -58,7 +63,7 @@ console.log(Expr.eval(withinBudget, { total: 12, budget: 10 }))
 // false
 ```
 
-The expression still contains the field names and comparison that originally described the rule. The same expression can be attached to a Schema with `Expr.refine` and read by other tools. [Write a business rule once](../../packages/metakit/docs/getting-started.md) shows how to reuse a rule with SQL and proofs.
+The expression still contains the field names and comparison that originally described the rule. The same expression can be attached to a Schema with `Expr.refine` and read by other tools. [Write a business rule once](../../packages/metakit/docs/getting-started.md) shows how to reuse a rule in SQL and prove that a state change preserves it.
 
 ## Make a state change atomic
 
@@ -92,13 +97,17 @@ console.log(Result.getOrThrow(Transition.step(Reserve, start, { amount: 1 })).st
 // { available: 1, reserved: 1 }
 ```
 
+`Transition.step` returns a `Result`. The first call fails because three units would overdraw the stock. The second succeeds, so `Result.getOrThrow` gives us the new state.
+
 The step derives all writes and checks the resulting state before returning it. Keep that returned state when the step succeeds. This covers changes to an application value. Committing changes to an external database still requires a transaction.
 
 ## Save and restore a waiting state
 
 A checkout can be idle or waiting for payment. Store the order identifier in the waiting state so you know which answer you expect after a restart.
 
-Use `@doeixd/metakit/journal` to keep steps and restore the state they produce. This example exports the journal as text and restores it into a fresh memory store.
+The stream identifies one checkout's sequence of moves. The first `Effect.gen` block saves that sequence as text. The second loads it into a fresh store and replays the moves. Each `yield*` runs a step in the block, and `Effect.provide` supplies the store. `Option.getOrThrow` extracts the initial state this machine defines.
+
+The checkout starts in `Idle`. The message's `_tag` selects the `Pay` move, which changes the state to `Paying`.
 
 ```ts standalone
 import { Effect, Option, Schema } from 'effect'
@@ -159,4 +168,4 @@ try {
 // ['decisions/README.md:1 (row 1)']
 ```
 
-The [folder build's tests](../../examples/metakit/test/dogfood-docs-folder.test.ts) also exercise broken references, rules across files, and a dry-run plan for changes. Your own layout and file codecs can be different while the check over their values follows the same approach.
+The [folder build's tests](../../examples/metakit/test/dogfood-docs-folder.test.ts) also exercise broken references, rules across files, and a dry-run plan for changes. Adapt the folder layout and the functions that read and write each file to your format.
