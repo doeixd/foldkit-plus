@@ -8,6 +8,12 @@ export default [
   {
     name: 'a literal list a keyed list takes is no longer shown to fit',
     edits: [
+      // Explicit keyed admission is a fallback after the ordinary write proof.
+      {
+        file: '../src/abstract/fits.ts',
+        find: 'if (storesExactly(info.ast, literal))',
+        replace: 'if (!Array.isArray(literal) && storesExactly(info.ast, literal))',
+      },
       {
         file: '../src/abstract/fits.ts',
         find: "      if (keyed === 'fits') return proved('concrete')",

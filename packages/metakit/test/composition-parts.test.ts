@@ -517,6 +517,9 @@ describe('a value given to a parameter is stored as it was held, less what the p
       for (const each of stored) expect(inspect(each)).toBe(inspect(nothing))
       // Of an Option in an Option evaluation cannot tell which was opened, and says so; a page can.
       const why = Result.isFailure(ran) ? inspect(ran.failure, { depth: 9 }) : ''
+      // A lost Some can fail later at state validation instead of at the read.
+      if (Result.isFailure(ran) && !shown.ok)
+        expect(ran.failure).toMatchObject({ why: { _tag: shown.why._tag } })
       if (!CANNOT_TELL.test(why)) expect(shown.ok).toBe(Result.isSuccess(ran))
       else expect(nothing).toBe(someNone)
     }

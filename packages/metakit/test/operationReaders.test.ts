@@ -125,6 +125,31 @@ describe('custom operation readers (partial evaluation and judge)', () => {
     expect(Node.$is('Call')(unsupported.node)).toBe(true)
   })
 
+  it('keeps the identity call when only the result Schema admits the operand', () => {
+    const Bit = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
+    const bitOr = Operation.define({
+      id: 'bit.or',
+      version: 1,
+      args: [Bit, Bit],
+      returns: Flags,
+      nulls: 'strict',
+      claims: { identity: { value: 0, side: 'both' } },
+    })
+    const foreign = Operation.implementations(
+      'bits',
+      Operation.implement(bitOr, (a, b) => a | b),
+    )
+    const options = { foreign, rewritePolicy: Expr.RewritePolicy.trusted }
+    const { bit, flags } = Path.forEnv({ bit: Schema.Literal(1), flags: Flags })
+    expect(Expr.residualize(bitOr(bit, 0), {}, options).node).toEqual(bit.node)
+
+    const residual = Expr.residualize(bitOr(flags, 0), {}, options)
+    expect(Node.$is('Call')(residual.node)).toBe(true)
+    expect(Expr.evalResult(residual, { bit: 1, flags: 2 }, { foreign })).toMatchObject({
+      failure: { reason: 'ill-typed' },
+    })
+  })
+
   it('rewrites absorbing only when the dropped operand cannot refuse and is non-null', () => {
     const absorbed = Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, verifiedReading)
     expect(Node.$is('Lit')(absorbed.node) && absorbed.node.value === 0x7fff_ffff).toBe(true)

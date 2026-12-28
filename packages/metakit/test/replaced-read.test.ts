@@ -15,6 +15,8 @@ import * as Relation from '@doeixd/metakit/relation'
 import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { HELD_READS } from '../src/heldRead.js'
+import { replaceReads, type Declared } from '../src/abstract/replacedReads.js'
+import { givesLogical } from '../src/logicalTerm.js'
 import { formOf } from '../src/pathSchema.js'
 
 /** How a read takes the place, and whether it then converts what it holds. */
@@ -387,6 +389,33 @@ const asked = {
 }
 
 describe('a read that is replaced gives the value held, or the claim is not proved', () => {
+  // A later proof may be undecided for unrelated reasons. Check the substitution itself.
+  it('only replaces a storage read when the replacement gives the same form', () => {
+    const held = at('input')(declaredAs('storage')).node
+    const replaced = (form: Form, declared: Declared) => {
+      const read = at('result')(form).node
+      return (
+        replaceReads(
+          read,
+          ['result'],
+          declared,
+          () => read,
+          () => some(held),
+        ) === held
+      )
+    }
+    for (const [schema, expected] of [
+      [Schema.Option(Schema.Int), true],
+      [Schema.Option(Schema.Option(Schema.Int)), false],
+    ] as const) {
+      const form = { ...declaredAs('storage'), ast: schema.ast }
+      expect(replaced(form, schema.ast)).toBe(expected)
+    }
+    const logical = (value: Node.Node) => givesLogical(value, () => false)
+    expect(replaced(declaredAs('storage'), logical)).toBe(true)
+    expect(replaced(converting('storage'), logical)).toBe(false)
+  })
+
   it.each(Object.entries(places))(
     '%s',
     async (_, { keeps, answers, readBefore, over = fields }) => {

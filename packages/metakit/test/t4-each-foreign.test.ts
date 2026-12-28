@@ -173,6 +173,40 @@ const evalRefusalOf = (why: Transition.Why) =>
 const startState = box({ id: 'a', meta: { count: 2 } }, { id: 'b', meta: { count: 0 } })
 
 describe('Machine.each foreign implementations and refused child guards (T4, #663)', () => {
+  it('passes foreign operations and their refusals through an opaque nested write', () => {
+    // An opaque term below the row's top requires stepping the child on the selected row.
+    const Advance = Transition.make({
+      state: Item,
+      input: Schema.Struct({ delta: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.set(
+          state.meta.count,
+          bump(
+            state.meta.count,
+            Expr.opaque({ name: 'delta', reads: [input.delta] }, env => env.input.delta),
+          ),
+        ),
+      ],
+    })
+    const placed = Machine.each(
+      Path.from(Box).items,
+      Machine.make({ state: Item, transitions: { Advance } }),
+    ).transitions.Advance
+    const input = { id: 'a', delta: 3 }
+    const advanced = Result.getOrThrow(
+      Transition.step(placed, startState, input, undefined, { foreign }),
+    )
+    expect(first(advanced.state)?.meta.count).toBe(5)
+    const missing = Transition.step(placed, startState, input)
+    expect(Result.isFailure(missing)).toBe(true)
+    if (Result.isFailure(missing)) {
+      expect(evalRefusalOf(missing.failure.why)).toMatchObject({
+        reason: 'unsupported',
+        at: 'test.t4.bump',
+      })
+    }
+  })
+
   it('steps and emits a nested-path child whose guard, write, and emit use foreign ops', () => {
     const res = Machine.dispatch(
       ParentMachine,

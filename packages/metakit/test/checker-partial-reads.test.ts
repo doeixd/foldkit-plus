@@ -19,7 +19,12 @@ describe('the checker does not refute past an assumption it reads in part', () =
       Expr.refine($ => Eq.is($.x, 1)),
     )
     expect(Schema.is(Hole)({ x: 1 })).toBe(false)
-    expect(Verdict.isFalse(Abstract.checkInvariant(Hole, Expr.lit(false)))).toBe(false)
+    const verdict = Abstract.checkInvariant(Hole, Expr.lit(false))
+    expect(Verdict.isFalse(verdict)).toBe(false)
+    expect(verdict).toMatchObject({
+      _tag: 'Unknown',
+      obligation: Option.some({ kind: 'unsupported', detail: 'eq.among' }),
+    })
   })
 
   it('a term is never unequal to itself: x isNot x admits no value, so anything holds', () => {

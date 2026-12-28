@@ -38,7 +38,7 @@ const pair = <S extends Schema.Top>(
     const admitted = Schema.is(schema)
     const covered = covers(schema)
     const both = Expr.in({ left: schema, right: schema }, ({ left, right }) => Eq.is(left, right))
-    const eq = Expr.evaluate(both, { left, right })
+    const eq = () => Expr.evaluate(both, { left, right })
     const term = Expr.in({ input: schema }, ({ input }) => build(input))
     const prepared = yield* Interpreter.prepare(term)
     const residual = Expr.residualize(term, {})
@@ -48,14 +48,16 @@ const pair = <S extends Schema.Top>(
       apply: ({ state, input }) => [Transition.set(state.flag, build(input))],
       emits: ({ input }) => [Transition.emit('Seen', { flag: build(input) })],
     })
-    const run = (input: S['Type']) => {
+    const project = (input: S['Type']) => {
       const logical = expectedLogical(input, place)
       if (!logical.ok) throw new Error(example.label + ': ' + logical.reason)
+      return logical.value
+    }
+    const run = (input: S['Type']) => {
       const { state, emitted } = Result.getOrThrow(Transition.step(step, { flag: false }, input))
       return {
         admitted: admitted(input),
         covered: covered(input),
-        logical: logical.value,
         eval: Expr.evaluate(term, { input }),
         prepared: prepared.evaluateSync({ input }),
         residual: Expr.evaluate(residual, { input }),
@@ -63,9 +65,13 @@ const pair = <S extends Schema.Top>(
         emitted,
       }
     }
-    const first = run(left)
-    const second = run(right)
-    return { ...example, eq, oracle: oracleEqual(first.logical, second.logical), first, second }
+    return {
+      ...example,
+      eq,
+      oracle: oracleEqual(project(left), project(right)),
+      first: () => run(left),
+      second: () => run(right),
+    }
   })
 
 const substitutions = (n: number) => {
@@ -133,8 +139,8 @@ for (const n of [-1, 0, 1, 7]) {
         const { first, second, oracle } = row
         expect(oracle).toBe(row.equal)
         for (const [answer, flag] of [
-          [first, true],
-          [second, oracle],
+          [first(), true],
+          [second(), oracle],
         ] as const) {
           expect(answer.admitted).toBe(true)
           expect(answer.covered).toBe(true)
@@ -147,7 +153,7 @@ for (const n of [-1, 0, 1, 7]) {
       })
 
       it('compares the whole input by its declared logical value', () => {
-        expect(row.eq).toBe(row.oracle)
+        expect(row.eq()).toBe(row.oracle)
       })
     })
   }

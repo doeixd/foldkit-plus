@@ -4,7 +4,10 @@ import { Arr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
+import { checkOf } from '../src/checkOf.js'
+import { holdKeyed, isTable } from '../src/lowered.js'
 import { heldBefore } from '../src/placeBefore.js'
+import { portableCheck } from '../src/valueCheck.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const Loc = Schema.Struct({ id: Schema.Int })
@@ -34,6 +37,28 @@ it('takes the prior absence from the stored key after a reorder and closing nest
   const compiled = Compile.transition(step)(prior, {})
   if (!compiled.ok) throw Error('expected a compiled write')
   expect(compiled.state.rows.toArray()).toStrictEqual(expected)
+
+  // Compiling a literal can close its fields before the page writer sees them.
+  const written = holdKeyed(
+    rows,
+    {
+      _tag: 'Keyed',
+      field: {
+        selector: { field: 'loc' },
+        admission: Option.getOrThrow(portableCheck(checkOf(Loc))),
+      },
+      row: {
+        _tag: 'Fields',
+        fields: [
+          ['loc', { _tag: 'Fields', fields: [], known: ['id'], closed: true }],
+          ['note', { _tag: 'Absence', write: 'null', forms: ['omitted', 'null'] }],
+        ],
+      },
+    },
+    prior.rows,
+  )
+  if (!isTable(written)) throw Error('expected a keyed write')
+  expect(written.toArray()).toStrictEqual(expected)
 })
 
 it('does not invoke a later key accessor before refusing an earlier field', () => {

@@ -16,11 +16,13 @@
  *   counterexample is a step that succeeds and leaves a state the Schema
  *   refuses, which the step cannot do to a keyed list.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Transition } from '@doeixd/metakit'
+import { Arr, Node, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Prove from '@doeixd/metakit/prove'
+import { fieldsOf } from '../src/abstract/fields.js'
+import { AbstractState } from '../src/abstract/state.js'
 import { valuesForSchema } from '../src/conformanceValues.js'
 
 // Four keys, so that a drawn row meets a row the state holds.
@@ -89,6 +91,13 @@ const holds =
 const Nothing = Schema.Struct({})
 
 describe('the prover and the key of a keyed list', () => {
+  it('checks a literal before the step has built the keyed list', () => {
+    const state = new AbstractState([], fieldsOf([[[], State]]))
+    const field = Option.getOrThrow(state.fieldOf(Path.from(State).items.node))
+    expect(state.fits(Node.Lit({ value: [apple, banana] }), field)._tag).toBe('True')
+    expect(state.fits(Node.Lit({ value: [apple, apple] }), field)._tag).toBe('Unknown')
+  })
+
   const cases: Readonly<Record<string, () => Promise<void>>> = {
     'a literal list of unique keys': holdsOf(() =>
       holds(

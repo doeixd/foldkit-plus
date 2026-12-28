@@ -47,7 +47,8 @@ export default [
       {
         file: '../src/readFormsJoin.ts',
         find: 'inner.positions, replaced)',
-        replace: 'inner.positions, 0 * replaced)',
+        // Keep the required position count but drop forms from the wrong end.
+        replace: 'inner.positions.slice(0, inner.positions.length - replaced))',
       },
     ],
     tests: ['packages/metakit/test/artifact-claims.test.ts'],

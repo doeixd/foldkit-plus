@@ -84,6 +84,14 @@ const MaybeInt = Schema.Option(Int)
 const some = (value: string) => `{ _id: 'Option', _tag: 'Some', value: ${value} }`
 
 describe('a value moved to another place', () => {
+  it('preserves Some(null) when another field needs its zero normalized', () => {
+    const record = Struct({ v: Schema.Option(Schema.NullOr(Int)), n: Int })
+    const held = `{ v: ${some('null')}, n: 0 }`
+    expect(stored(record, record, { v: Option.some(null), n: -0 })).toEqual(
+      both(`{ first: ${held}, then: ${held} }`),
+    )
+  })
+
   it.each([
     ['a field neither record declares', NoTag, { v: 1, w: 2, z: 3 }],
     [

@@ -31,7 +31,7 @@ export default [
       {
         file: '../src/artifactClaims.ts',
         find: 'if (version === CODEC_VERSION) {',
-        replace: 'if (version === CODEC_VERSION || version === 3) {',
+        replace: 'if (version === CODEC_VERSION || version === CODEC_VERSION - 1) {',
       },
     ],
     tests,

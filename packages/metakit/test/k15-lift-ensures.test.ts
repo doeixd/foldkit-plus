@@ -39,17 +39,19 @@ const DepositWithFalseEnsures = Transition.make({
   ensures: ({ state, next }) => Num.lt(next.balance, state.balance),
 })
 
-const DepositNoEnsures = Transition.make({
-  state: Child,
-  input: Schema.Struct({ amount: Amount }),
-  when: ({ state, input }) => Num.lte(Num.add(state.balance, input.amount), 1000),
-  apply: ({ state, input }) => [
-    Transition.set(state.balance, Num.add(state.balance, input.amount)),
-  ],
-})
+const depositWithoutEnsures = () =>
+  Transition.make({
+    state: Child,
+    input: Schema.Struct({ amount: Amount }),
+    when: ({ state, input }) => Num.lte(Num.add(state.balance, input.amount), 1000),
+    apply: ({ state, input }) => [
+      Transition.set(state.balance, Num.add(state.balance, input.amount)),
+    ],
+  })
 
 describe('K15: Transition.lift carries ensures and Transition.ensures is always an Option', () => {
   it('sets ensures to Option.none() on every constructor when omitted', () => {
+    const DepositNoEnsures = depositWithoutEnsures()
     expect(DepositNoEnsures.ensures).toEqual(Option.none())
 
     const liftedNoEnsures = Transition.lift(Path.from(Outer).child, DepositNoEnsures)
@@ -97,7 +99,7 @@ describe('K15: Transition.lift carries ensures and Transition.ensures is always 
 
   it('a lifted ensures enters the contract hash and SemanticIndex reads, not the executable hash', async () => {
     const liftedA = Transition.lift(Path.from(Outer).child, Deposit)
-    const liftedB = Transition.lift(Path.from(Outer).child, DepositNoEnsures)
+    const liftedB = Transition.lift(Path.from(Outer).child, depositWithoutEnsures())
 
     const OuterRefs = Kit.refs('Outer', {
       depositWithEnsures: liftedA,

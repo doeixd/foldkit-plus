@@ -75,6 +75,15 @@ const RowMachine = Machine.make({
       input: Schema.Struct({ note: Schema.String }),
       apply: ({ state, input }) => [Transition.set(state.meta.note, input.note)],
     }),
+    // Together these writes would make a valid record even if its parent were null.
+    ResetMeta: Transition.make({
+      state: Row,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.meta.note, ''),
+        Transition.set(state.meta.count, 0),
+      ],
+    }),
     // Two writes under one field of the row, and one at its top.
     Count: Transition.make({
       state: Row,
@@ -103,17 +112,17 @@ const rowsOf = (): ReadonlyArray<Row> => [
 ]
 
 /** The placed step against the child's own step on the row: equal rows and records, or both refused. */
-const agrees = (
-  placed: Transition.Transition<typeof Outer.Type, never, unknown, unknown>,
-  child: Transition.Transition<Row, never, unknown, unknown>,
+const agrees = <Input extends object, Emit>(
+  placed: Transition.Transition<typeof Outer.Type, Input & { readonly id: string }, Emit>,
+  child: Transition.Transition<Row, Input, Emit>,
   key: string,
-  input: Readonly<Record<string, unknown>>,
+  input: NoInfer<Input>,
 ) => {
   const rows = rowsOf()
   const state = { rows: Keyed.make(Rows, rows) }
   const row = rows.find(each => each.id === key)!
-  const own = Transition.step(child, row, input as never)
-  const lifted = Transition.step(placed, state, { ...input, id: key } as never)
+  const own = Transition.step(child, row, input)
+  const lifted = Transition.step(placed, state, { ...input, id: key })
   expect(Result.isSuccess(lifted), `${key} ${JSON.stringify(input)}`).toBe(Result.isSuccess(own))
   if (Result.isSuccess(own) && Result.isSuccess(lifted)) {
     const after = Keyed.toArray(lifted.success.state.rows)
@@ -137,10 +146,19 @@ describe('Machine.each is substitution', () => {
     const placed = Machine.each(outer.rows, RowMachine).transitions
     const own = RowMachine.transitions
     for (const key of ['a', 'b', 'c']) {
-      agrees(placed.Note as never, own.Note as never, key, { note: 'hi' })
-      agrees(placed.Count as never, own.Count as never, key, {})
-      agrees(placed.Told as never, own.Told as never, key, { by: 2 })
+      agrees(placed.Note, own.Note, key, { note: 'hi' })
+      agrees(placed.ResetMeta, own.ResetMeta, key, {})
+      agrees(placed.Count, own.Count, key, {})
+      agrees(placed.Told, own.Told, key, { by: 2 })
     }
+  })
+
+  it('refuses a write under null even when every field would get a valid value', () => {
+    const placed = Machine.each(outer.rows, RowMachine).transitions.ResetMeta
+    const row = rowsOf()[1]!
+    const state = { rows: Keyed.make(Rows, [row]) }
+    expect(Result.isFailure(Transition.step(RowMachine.transitions.ResetMeta, row, {}))).toBe(true)
+    expect(Result.isFailure(Transition.step(placed, state, { id: row.id }))).toBe(true)
   })
 
   it('writes a field of one variant of a union in the row only where the row holds that variant', () => {
@@ -151,7 +169,7 @@ describe('Machine.each is substitution', () => {
     const placed = Machine.each(outer.rows, Machine.make({ state: Row, transitions: { SetA } }))
       .transitions.SetA
     expect(opaqueTerms(placed)).toEqual([])
-    for (const key of ['a', 'b']) agrees(placed as never, SetA as never, key, { a: 7 })
+    for (const key of ['a', 'b']) agrees(placed, SetA, key, { a: 7 })
   })
 
   it('places a row machine inside a row machine with no opaque term at either depth', () => {

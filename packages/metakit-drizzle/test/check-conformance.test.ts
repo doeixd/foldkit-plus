@@ -369,6 +369,8 @@ describe('CHECK conformance on SQLite', () => {
   const loneText: ReadonlyArray<readonly [string, TagRule]> = [
     ['equal to', $ => Eq.is($.tag, 'a\ud800')],
     ['starting with', $ => Str.startsWith($.tag, 'a\ud800')],
+    // A case label reaches the SQL writer without passing through scalar literal construction.
+    ['matching a case named by', $ => Expr.matchOrElse($.tag, { 'a\ud800': true }, false)],
   ]
   it.each(loneText)(
     'writes the literal of text %s a lone surrogate as evaluation reads it',

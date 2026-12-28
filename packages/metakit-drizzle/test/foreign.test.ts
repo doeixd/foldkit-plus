@@ -266,6 +266,19 @@ describe('SQL', () => {
         aggregate: { sqlite: x => piece`(SUM(${x}) + SUM(${x}))` },
       }),
     )
+    // A reusable SQL fragment can bind twice even if the lowering rendered it once.
+    const fold = twiceSum.node
+    if (!Node.$is('Rows')(fold) || !fold.op) throw new Error('expected a custom fold')
+    const bound: number[] = []
+    const rendered = foreign.renderAggregate(
+      'sqlite',
+      fold.op,
+      10,
+      value => Result.succeed('?' + bound.push(value)),
+      parts => parts.join(''),
+    )
+    expect(Result.getOrThrow(rendered)).toContain('SUM(?1) + SUM(?2)')
+    expect(bound).toEqual([10, 10])
     const where = Result.getOrThrow(
       Sql.toWhere(Ord.gt(twiceSum, 25), {
         dialect: 'sqlite',

@@ -80,7 +80,9 @@ it('refuses a set in a recorded literal, alone and inside an Option', () => {
 })
 
 it('keeps an Option holding null apart from none', () => {
-  // A literal is a value of a term, where the two are one null.
+  // Only a literal's top level opens an Option. Its fields and array elements stay held.
+  const nested = { values: [Option.some(null), Option.none()] }
+  for (const [into, copy] of copiers) expect(copy(nested), into).toStrictEqual(nested)
   for (const [into, copy] of copiers.filter(([into]) => into !== LITERAL))
     expect(copy(Option.some(null)), into).toStrictEqual(Option.some(null))
   expect(Option.isSome(answerUnlike(Option.some(null), Option.none(), () => {}))).toBe(true)
