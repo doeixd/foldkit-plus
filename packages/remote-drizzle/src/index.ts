@@ -4201,30 +4201,34 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           )
         }
         const holdsWhen = yield* meets(when, row)
-        // Unledgered, a row already holding what this write sets is taken for a
-        // retry of one that landed, which neither its precondition nor a
-        // transition invariant describes any more: writing it again changes
-        // nothing, so it is judged as a row and not as a change. A guess: a
-        // fresh write the row happens to agree with passes too. A ledger
-        // consulted for it answers a retry itself, so with one nothing is guessed.
+        // Agreement suggests an unledgered retry only if the row explains the miss.
+        // Another writer may have inserted that very row since the statement ran.
         const sets = Object.keys(values).length + Object.keys(links).length > 0
-        const retried =
+        const agrees =
           Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)
-        // Holding its precondition, it missed by the row it would leave.
         if (holdsWhen) {
-          // A retry's row stays as it is: its revision moved on when it landed.
-          const after = yield* afterOf(id, row, retried ? asked : change)
-          yield* refuseUnstorable(of, id, after)
-          const before = judgedRow(row)
-          const broken = brokenIn(ownRules, retried ? { after } : { before, after })
-          if (Option.isSome(broken)) return yield* broken.value
-          if (retried || Object.keys(set).length === 0) {
-            // The row is as the write leaves it, so each is asked of it as it is.
-            for (const { ofChange, holds, refusal } of beside.rules)
-              if (!(retried && ofChange) && !(yield* holdsNow(id, holds))) return yield* refusal
-          } else if (Option.isSome(brokeElsewhere)) return yield* brokeElsewhere.value
-          if (Result.isFailure(stated)) return yield* stated.failure
+          const judge = (retried: boolean) =>
+            Effect.gen(function* () {
+              // A retry's revision moved on when it landed. Only the row must still hold.
+              const after = yield* afterOf(id, row, retried ? asked : change)
+              yield* refuseUnstorable(of, id, after)
+              const before = judgedRow(row)
+              const broken = brokenIn(ownRules, retried ? { after } : { before, after })
+              if (Option.isSome(broken)) return yield* broken.value
+              if (retried || Object.keys(set).length === 0) {
+                for (const { ofChange, holds, refusal } of beside.rules)
+                  if (!(retried && ofChange) && !(yield* holdsNow(id, holds))) return yield* refusal
+              } else if (Option.isSome(brokeElsewhere)) return yield* brokeElsewhere.value
+              if (Result.isFailure(stated)) return yield* stated.failure
+            })
+          const verdict = yield* Effect.result(judge(false))
+          if (Result.isFailure(verdict)) {
+            if (!agrees) return yield* verdict.failure
+            yield* judge(true)
+            return now
+          }
         }
+        const retried = agrees && !holdsWhen
         if (retried) return now
         if (!holdsWhen)
           return yield* RemoteServer.unmet(

@@ -10,6 +10,11 @@ const edit = (name: string, find: string, replace: string) => ({
 const again = 'if (attempt < RETRIES) return yield* update(asked, attempt + 1)'
 
 export default [
+  edit(
+    'matching values alone prove a retry',
+    'const retried = agrees && !holdsWhen',
+    'const retried = agrees',
+  ),
   edit('any write with a precondition is Unmet', 'if (!holdsWhen)', 'if (Option.isSome(when))'),
   edit('an unexplained miss is not judged again', again, ''),
   edit(

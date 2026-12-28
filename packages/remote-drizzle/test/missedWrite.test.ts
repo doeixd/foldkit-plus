@@ -44,42 +44,55 @@ const noted = Entity.input(
   Schema.Struct({ id: Schema.String, note: Schema.String, revision: Schema.Int }),
 )
 const Note = Mutation.write('Note', Write.update(noted, { id: 'id', expect: 'revision' }))
+const Unpinned = Mutation.write(
+  'Unpinned',
+  Write.update(Entity.input(Item, Schema.Struct({ id: Schema.String, note: Schema.String })), {
+    id: 'id',
+  }),
+)
 const NoteStocked = Mutation.write(
   'NoteStocked',
   Write.update(noted, { id: 'id', expect: 'revision', when: ({ row }) => Expr.gte(row.qty, 2) }),
 )
 
-/** `mutation` sent with revision 8 of a row that starts as `start`, `before` run ahead of each statement of a kind. */
+/** Pinned writes expect revision 8. The other writer inserts a missing row or updates an existing one. */
 const send = async (
-  mutation: 'Note' | 'NoteStocked',
+  mutation: 'Note' | 'NoteStocked' | 'Unpinned',
   start: string,
   before: { readonly update?: string; readonly select?: string },
 ) => {
   const client = new DatabaseSync(':memory:')
   client.exec(
-    `create table items (id text primary key, qty integer not null, held integer not null, note text not null, revision integer not null);
-     insert into items values ('i1', ${start})`,
+    'create table items (id text primary key, qty integer not null, held integer not null, note text not null, revision integer not null)',
   )
+  if (start !== 'absent') client.exec(`insert into items values ('i1', ${start})`)
   let updates = 0
   const logQuery = (query: string) => {
     const kind = query.startsWith('update') ? 'update' : 'select'
     if (kind === 'update') updates++
     const other = before[kind]
-    if (other !== undefined) client.exec(`update items set ${other}`)
+    if (other !== undefined) {
+      if (start === 'absent') client.exec(`insert into items values ('i1', ${other})`)
+      else client.exec(`update items set ${other}`)
+    }
   }
   const writes = writer<string, typeof Db.Item>(Db.Item, { revision: 'revision' })
   const answer = await Effect.runPromise(
     RemoteServer.handlers(
       RemoteServer.make({
         entities: [],
-        mutations: [RemoteServer.write(Note, writes), RemoteServer.write(NoteStocked, writes)],
+        mutations: [
+          RemoteServer.write(Note, writes),
+          RemoteServer.write(NoteStocked, writes),
+          RemoteServer.write(Unpinned, writes),
+        ],
       }),
       'ada',
     )
       .FoldkitRemoteMutate({
         requestId: 'r1',
         mutation,
-        input: { id: 'i1', note: 'mine', revision: 8 },
+        input: { id: 'i1', note: 'mine', ...(mutation === 'Unpinned' ? {} : { revision: 8 }) },
       })
       .pipe(
         Effect.match({
@@ -91,6 +104,17 @@ const send = async (
   )
   return { answer, updates, row: client.prepare('select note, revision from items').get() }
 }
+
+it.each(['Note', 'NoteStocked', 'Unpinned'] as const)(
+  '%s moves the revision when another writer inserted a row with the same values after the miss',
+  async mutation => {
+    expect(await send(mutation, 'absent', { select: "9, 0, 'mine', 8" })).toEqual({
+      answer: 'landed',
+      updates: 2,
+      row: { note: 'mine', revision: 9 },
+    })
+  },
+)
 
 it.each(['Note', 'NoteStocked'] as const)(
   '%s lands where the row came to the revision it expects after it missed',
