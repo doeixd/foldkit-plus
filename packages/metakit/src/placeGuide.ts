@@ -10,6 +10,7 @@
  * where Options are and is printed as data, this one asks the Schema's own
  * tests and stays in the process that made it.
  */
+import { memoized } from './memoized.js'
 import { Option, SchemaAST } from 'effect'
 import { toLogicalValue } from './logicalDomain.js'
 import type { Alternative, Guide, GuideEntry, Guided, GuideRef } from './logicalGuide.js'
@@ -173,8 +174,8 @@ const guideOf = (root: SchemaAST.AST): Guided => {
   }
 
   const describeList = (entry: Entry, list: SchemaAST.Arrays): void => {
-    // What a row of a keyed list is, whatever its position.
-    const each = positionOf(list, Infinity, list.elements.length)
+    // A fold may return a row without its index only where every position reads alike.
+    const each = positionOf(list, Infinity, 0)
     entry.each = Option.match(each, { onNone: () => null, onSome: refOf })
     entry.child = (key, length) =>
       typeof key === 'symbol'
@@ -220,27 +221,11 @@ const guideOf = (root: SchemaAST.AST): Guided => {
   return { guide: guide satisfies Guide, at: refOf(root) }
 }
 
-const opened = /* @__PURE__ */ facts<SchemaAST.AST, Guided>() // state: the guide of each place with its Option opened, made once; it dies with the Schema's node
-
 /** The guide of a value a path ends at: the path has opened the Option there. */
-export const openedGuideOf = (ast: SchemaAST.AST): Guided => {
-  const known = opened.get(ast)
-  if (known !== undefined) return known
-  const guided = readGuideOf(inOption(ast))
-  opened.set(ast, guided)
-  return guided
-}
-
-const made = /* @__PURE__ */ facts<SchemaAST.AST, Guided>() // state: each Schema's guide, made once; it dies with its node
+export const openedGuideOf = (ast: SchemaAST.AST): Guided => readGuideOf(inOption(ast))
 
 /** How a value held at a place of `ast` is read whole. */
-export const readGuideOf = (ast: SchemaAST.AST): Guided => {
-  const known = made.get(ast)
-  if (known !== undefined) return known
-  const guided = guideOf(ast)
-  made.set(ast, guided)
-  return guided
-}
+export const readGuideOf = /* @__PURE__ */ memoized(guideOf) // state: one guide per immutable Schema node
 
 /**
  * Whether a value moved from `from` to `to`, its Option opened, stays as it is held: the two places

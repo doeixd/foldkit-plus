@@ -30,10 +30,10 @@ export default [
     edits: [
       {
         file: '../src/stateCopyDecimal.ts',
-        find: `  const other = find(ownKeys(value), key => !includes(dateTimeKeys, key))
-  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)`,
-        replace: `  const other = find(ownKeys(value), key => !includes(dateTimeKeys, key))
-  if (false && other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)`,
+        find: `  const other = find(ownKeys(value), key => !includes(keys, key))
+    if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)`,
+        replace: `  const other = find(ownKeys(value), key => !includes(keys, key))
+    if (false && other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)`,
       },
     ],
     tests,

@@ -75,9 +75,9 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: `  const items = isSet ? setItems(value) : tableRows(value)
+        find: `  const items = isSet ? setItems(value) : listRows(value)
 `,
-        replace: `  const items: ReadonlyArray<unknown> | undefined = undefined
+        replace: `  const items = Array.isArray(value) ? value : undefined
 `,
       },
     ],
@@ -88,13 +88,8 @@ export default [
     edits: [
       {
         file: loweredBase,
-        find: `  const leftTime = dateTime(a)
-  const rightTime = dateTime(b)
-  if (leftTime !== undefined || rightTime !== undefined)
-    return leftTime !== undefined && rightTime !== undefined && objectIs(leftTime, rightTime)`,
-        replace: `  const leftTime = dateTime(a)
-  const rightTime = dateTime(b)
-  if (false && (leftTime !== undefined || rightTime !== undefined)) return false`,
+        find: 'return objectIs(leftTime, rightTime)',
+        replace: 'return false',
       },
     ],
     tests,

@@ -1,9 +1,9 @@
 /**
- * The one equality kernel and its Effect-free mirror (W12 item 67 phase 2,
+ * The shared equality kernel in evaluation and on a page (W12 item 67 phase 2,
  * #851): evaluation compares through `nodeText.same` after
  * `refusedForEquality`, the compiled and lowered readers through
  * `loweredBase.same` after `loweredScreen.equalityRefusal`. This differential
- * law holds the mirror to the kernel: over generated values, both refuse with
+ * law holds the two screens and set readers together: over generated values, both refuse with
  * the same reason or both give the same boolean, each drawn shape counted.
  */
 import { BigDecimal, Option } from 'effect'
@@ -95,6 +95,11 @@ describe('the equality kernel and its Effect-free mirror', () => {
     ['an Effect none is refused', Option.none(), null, { refused: 'unsupported' }],
     ['a plain none is no null', { _tag: 'None' }, null, { same: false }],
     ['a set as its canonical list', new Set([2, 1]), [1, 2], { same: true }],
+    ['a nested set', { rows: [new Set([2, 1])] }, { rows: [[1, 2]] }, { same: true }],
+    ['dates by time', new Date(1000), new Date(1000), { same: true }],
+    ['distinct dates', new Date(1000), new Date(0), { same: false }],
+    ['patterns by text', /a/g, /a/g, { same: true }],
+    ['distinct flags', /a/i, /a/g, { same: false }],
     ['a Map is refused', new Map(), new Map(), { refused: 'unsupported' }],
     ['a class instance is refused', new Point(1), { x: 1 }, { refused: 'unsupported' }],
     [
@@ -112,6 +117,14 @@ describe('the equality kernel and its Effect-free mirror', () => {
   ])('%s, in both', (_, a, b, outcome) => {
     expect(kernel(a, b)).toEqual(outcome)
     expect(mirror(a, b)).toEqual(outcome)
+  })
+
+  it('compares both Option forms by their contents independently of screening', () => {
+    for (const same of [kernelSame, mirrorSame]) {
+      expect(same(Option.some(1), { _tag: 'Some', value: 1 })).toBe(true)
+      expect(same(Option.some(1), { _tag: 'Some', value: 2 })).toBe(false)
+      expect(same(Option.none(), { _tag: 'None' })).toBe(true)
+    }
   })
 
   it('#867: a value that holds itself is refused by both screens, never walked again; a part shared twice is not', () => {

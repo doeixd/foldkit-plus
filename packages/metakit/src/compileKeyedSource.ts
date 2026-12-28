@@ -1,5 +1,6 @@
 /** Which keyed list, and which places of a Schema, a term a page prints reads its list from. */
 import { Option } from 'effect'
+import { preservesKey } from './listEdit.js'
 import { refuse, refuser, type Scope } from './compileScope.js'
 import * as Node from './node.js'
 import {
@@ -13,13 +14,10 @@ import {
   type Places,
 } from './passes/heldAsts.js'
 
-const mergeKeyedSources = (
-  scope: Scope,
-  branches: ReadonlyArray<{ readonly node: Node.Node; readonly source: KeyedSource }>,
-): KeyedSource => {
-  const active = branches.filter(
-    ({ node }) => !(Node.$is('Lit')(node) && (node.value === null || node.value === undefined)),
-  )
+const mergeKeyedSources = (scope: Scope, branches: ReadonlyArray<Node.Node>): KeyedSource => {
+  const active = branches
+    .filter(node => !(Node.$is('Lit')(node) && (node.value === null || node.value === undefined)))
+    .map(node => ({ node, source: keyedSourceOf(scope, node) }))
   if (active.length === 0 || active.every(({ source }) => source.kind === 'none')) {
     return NONE_KEYED
   }
@@ -35,14 +33,11 @@ const mergeKeyedSources = (
   ) {
     return first
   }
-  if (active.some(({ source }) => source.kind === 'declared' && source.structured !== undefined)) {
-    return refuse(
-      scope,
-      'a branch mixing a structured keyed list with another list',
-      active.find(({ source }) => source.kind === 'declared' && source.structured !== undefined)!
-        .node,
-    )
-  }
+  const mixed = active.find(
+    ({ source }) => source.kind === 'declared' && source.structured !== undefined,
+  )
+  if (mixed !== undefined)
+    return refuse(scope, 'a branch mixing a structured keyed list with another list', mixed.node)
   return MAYBE_KEYED
 }
 
@@ -60,33 +55,14 @@ export const keyedSourceOf = (scope: Scope, node: Node.Node): KeyedSource =>
     },
     Call: ({ op, args }): KeyedSource => {
       if (Node.isForeign(op)) return NONE_KEYED
-      if (
-        (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
-        args.length > 0
-      ) {
+      if (preservesKey(op.id) && args.length > 0) {
         return keyedSourceOf(scope, args[0]!)
       }
-      if (op.id === 'null.coalesce') {
-        return mergeKeyedSources(
-          scope,
-          args.map(arg => ({ node: arg, source: keyedSourceOf(scope, arg) })),
-        )
-      }
-      return NONE_KEYED
+      return op.id === 'null.coalesce' ? mergeKeyedSources(scope, args) : NONE_KEYED
     },
-    If: ({ then, otherwise }): KeyedSource =>
-      mergeKeyedSources(scope, [
-        { node: then, source: keyedSourceOf(scope, then) },
-        { node: otherwise, source: keyedSourceOf(scope, otherwise) },
-      ]),
-    Match: ({ cases, otherwise }): KeyedSource =>
-      mergeKeyedSources(scope, [
-        ...cases.map(([, arm]) => ({ node: arm, source: keyedSourceOf(scope, arm) })),
-        ...Option.match(otherwise, {
-          onNone: () => [],
-          onSome: arm => [{ node: arm, source: keyedSourceOf(scope, arm) }],
-        }),
-      ]),
+    If: ({ then, otherwise }) => mergeKeyedSources(scope, [then, otherwise]),
+    Match: ({ cases, otherwise }) =>
+      mergeKeyedSources(scope, [...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)]),
     Rows: (rows): KeyedSource => {
       if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
         return keyedSourceOf(scope, Node.rowsSource(rows.over))
@@ -124,10 +100,7 @@ export const sourceAsts = (scope: Scope, node: Node.Node): Places =>
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return []
       if (op.id === 'null.coalesce') return args.flatMap(arg => sourceAsts(scope, arg))
-      if (
-        (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
-        args.length > 0
-      ) {
+      if (preservesKey(op.id) && args.length > 0) {
         return sourceAsts(scope, args[0]!)
       }
       return []

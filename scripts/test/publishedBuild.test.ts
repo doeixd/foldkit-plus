@@ -329,6 +329,7 @@ type PageModule = Awaited<ReturnType<typeof pageModules>>[number]
 // a page judging Expr.eq on a single string field. Pin the exports, so another use of the
 // same module (e.g. building accessors through pathReadOf.schemaOf) still fails.
 const entityReaders = new Map<string, ReadonlyArray<string>>([
+  ['memoized', ['memoized']],
   ['absence', ['absenceOf']],
   ['absenceWrite', ['absentWriteOf', 'writtenForm']],
   ['checkIdentity', ['annotation', 'identityOf', 'namedByEffect', 'sameDomain', 'sameNamed']],
@@ -390,19 +391,31 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])
 
-// These two helpers came out of nodeKey and nodeText in step 3 F. Guard keeps only
+// These helpers came out of nodeKey and nodeText in step 3 F. Guard keeps only
 // those exports, without the Schema readers or the rest of unheld.
 const nodeHelpers = new Map<string, ReadonlyArray<string>>([
+  ['valueEquality', ['equalityBy', 'sameByEffect']],
   ['objectNumber', ['identityOf']],
   ['unheld', ['mappedOption']],
 ])
 
-const metakitKeptOffAPage = ({ id, renderedExports }: PageModule, evaluator: boolean) => {
+const metakitKeptOffAPage = (
+  { id, renderedExports }: PageModule,
+  evaluator: 'field' | 'aggregate' | false,
+) => {
   const file = /\/metakit\/(?:src|dist)\/(.+)\.(?:js|ts)$/.exec(id)?.[1]
   if (file === undefined) return /\/metakit\.(js|ts)$/.test(id)
   const allowed = (evaluator ? entityReaders.get(file) : undefined) ?? nodeHelpers.get(file)
   if (allowed !== undefined)
-    return renderedExports.length === 0 || renderedExports.some(key => !allowed.includes(key))
+    return (
+      renderedExports.length === 0 ||
+      renderedExports.some(key => {
+        // Only maintained aggregates bind a row at a particular tuple position.
+        if (evaluator === 'aggregate' && file === 'listElement' && key === 'positionalList')
+          return false
+        return !allowed.includes(key)
+      })
+    )
   return !ON_A_PAGE.some(pattern => pattern.test(file))
 }
 
@@ -440,7 +453,9 @@ test.each([
     // `foldkit-agent`'s index only re-exports its namespace, so a page keeps its modules, not the index.
     expect(source.some(({ id }) => id.includes(`/${name}/src/`))).toBe(true)
     expect(
-      [...built, ...source].filter(module => metakitKeptOffAPage(module, name === 'form')),
+      [...built, ...source].filter(module =>
+        metakitKeptOffAPage(module, name === 'form' && 'field'),
+      ),
     ).toEqual([])
   },
   120_000,
@@ -622,7 +637,7 @@ test.each([
     const aggregateReaders =
       /\/metakit\/(src|dist)\/(aggregatesRun|machineEachRow|readRowField)\.(js|ts)$/
     const forbidden = (module: PageModule) =>
-      (metakitKeptOffAPage(module, file === 'maintained/index') &&
+      (metakitKeptOffAPage(module, file === 'maintained/index' && 'aggregate') &&
         !(file !== 'index' && aggregateReaders.test(module.id))) ||
       (file === 'index' && maintained.test(module.id))
     expect([...built, ...source].filter(forbidden)).toEqual([])

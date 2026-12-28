@@ -10,7 +10,7 @@ export default [
   mutation(
     'a list with no position is taken for no list',
     '../src/listElement.ts',
-    'if (!listed) return Option.none()',
+    'if (lists.length === 0) return Option.none()',
     'if (rows.length === 0) return Option.none()',
   ),
   mutation(

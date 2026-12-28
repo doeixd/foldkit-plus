@@ -6,18 +6,18 @@
  * never pasted into the text.
  */
 import { Match } from 'effect'
+import { put } from './platform.js'
 import { literal } from './loadableWrite.js'
 
 /** An expression of the printed module. */
 export type Js =
   | { readonly _tag: 'Value'; readonly value: unknown }
   | { readonly _tag: 'Name'; readonly name: string }
-  | { readonly _tag: 'Member'; readonly of: Js; readonly key: string }
   | { readonly _tag: 'Index'; readonly of: Js; readonly key: Js }
   | { readonly _tag: 'Invoke'; readonly fn: Js; readonly args: ReadonlyArray<Js> }
   | {
       readonly _tag: 'Binary'
-      readonly op: '===' | '!==' | '&&' | '||' | '<' | '<=' | '>' | '>=' | 'in'
+      readonly op: '===' | '!==' | '&&' | '||' | '<' | '<=' | '>' | '>=' | 'in' | '+' | '-'
       readonly left: Js
       readonly right: Js
     }
@@ -64,7 +64,7 @@ export interface Module {
 
 export const value = (v: unknown): Js => ({ _tag: 'Value', value: v })
 export const name = (n: string): Js => ({ _tag: 'Name', name: n })
-export const member = (of: Js, key: string): Js => ({ _tag: 'Member', of, key })
+export const member = (of: Js, key: string): Js => index(of, value(key))
 export const index = (of: Js, key: Js): Js => ({ _tag: 'Index', of, key })
 export const invoke = (fn: Js, args: ReadonlyArray<Js>): Js => ({ _tag: 'Invoke', fn, args })
 export const binary = (
@@ -116,7 +116,6 @@ const print = (js: Js): string =>
   Match.valueTags(js, {
     Value: ({ value: v }) => literal(v),
     Name: ({ name: n }) => n,
-    Member: ({ of, key }) => `${print(of)}[${JSON.stringify(key)}]`,
     Index: ({ of, key }) => `${print(of)}[${print(key)}]`,
     Invoke: ({ fn, args }) => `${print(fn)}(${args.map(print).join(',')})`,
     Binary: ({ op, left, right }) => `(${print(left)}${op === 'in' ? ' in ' : op}${print(right)})`,
@@ -144,22 +143,17 @@ const printStatement = (statement: Statement): string =>
       `try{${body.map(printStatement).join('')}}catch(${error}){${handler.map(printStatement).join('')}}`,
   })
 
+const printImport = ({ imports, runtime }: Pick<Module, 'imports' | 'runtime'>, prefix = '') => {
+  if (!imports.length) return []
+  const names = [...imports].sort().map(id => (prefix ? `${id} as ${prefix}${id}` : id))
+  return [`import {${names.join(',')}} from ${JSON.stringify(runtime)}`]
+}
+
 /** The module's source text: an ES module importing only the runtime names it calls. */
 export const printModule = (module: Module): string =>
   [
-    ...(module.imports.length === 0
-      ? []
-      : [
-          `import {${[...module.imports].sort().join(',')}} from ${JSON.stringify(module.runtime)}`,
-        ]),
-    ...(module.structured === undefined || module.structured.imports.length === 0
-      ? []
-      : [
-          `import {${[...module.structured.imports]
-            .sort()
-            .map(name => `${name} as ks_${name}`)
-            .join(',')}} from ${JSON.stringify(module.structured.runtime)}`,
-        ]),
+    ...printImport(module),
+    ...(module.structured === undefined ? [] : printImport(module.structured, 'ks_')),
     ...module.constants.map(([n, v]) => `const ${n}=${print(v)}`),
     `export default ${print(module.exported)}`,
     '',
@@ -180,73 +174,34 @@ const childFrame = (parent: Frame | undefined): Frame => ({
   parent,
 })
 
-const readVar = (frame: Frame | undefined, id: string): unknown => {
-  for (let current = frame; current !== undefined; current = current.parent) {
-    if (Object.hasOwn(current.values, id)) return current.values[id]
+const binding = (frame: Frame, id: string): Record<string, unknown> => {
+  for (let current: Frame | undefined = frame; current !== undefined; current = current.parent) {
+    if (Object.hasOwn(current.values, id)) return current.values
   }
   throw new ReferenceError(`[metakit] executeModule: unbound identifier "${id}"`)
-}
-
-const writeVar = (frame: Frame | undefined, id: string, val: unknown): unknown => {
-  for (let current = frame; current !== undefined; current = current.parent) {
-    if (Object.hasOwn(current.values, id)) {
-      current.values[id] = val
-      return val
-    }
-  }
-  throw new ReferenceError(`[metakit] executeModule: unbound assignment target "${id}"`)
-}
-
-const setOwn = (target: Record<string, unknown>, key: string, val: unknown): void => {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, {
-      value: val,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    })
-  } else {
-    target[key] = val
-  }
 }
 
 const evalJs = (js: Js, frame: Frame): unknown =>
   Match.valueTags(js, {
     Value: ({ value: v }) => v,
-    Name: ({ name: id }) => readVar(frame, id),
-    Member: ({ of, key }) => (evalJs(of, frame) as Record<string, unknown>)[key],
+    Name: ({ name: id }) => binding(frame, id)[id],
     Index: ({ of, key }) =>
       (evalJs(of, frame) as Record<string, unknown>)[evalJs(key, frame) as string],
-    Invoke: ({ fn, args }) =>
-      Match.value(fn).pipe(
-        Match.tags({
-          Member: ({ of, key }) => {
-            const receiver = evalJs(of, frame)
-            const callee = (receiver as Record<string, unknown>)[key] as (
-              ...a: Array<unknown>
-            ) => unknown
-            return callee.apply(
-              receiver,
-              args.map(arg => evalJs(arg, frame)),
-            )
-          },
-          Index: ({ of, key }) => {
-            const receiver = evalJs(of, frame)
-            const resolvedKey = evalJs(key, frame) as string
-            const callee = (receiver as Record<string, unknown>)[resolvedKey] as (
-              ...a: Array<unknown>
-            ) => unknown
-            return callee.apply(
-              receiver,
-              args.map(arg => evalJs(arg, frame)),
-            )
-          },
-        }),
-        Match.orElse(() => {
-          const callee = evalJs(fn, frame) as (...a: Array<unknown>) => unknown
-          return callee(...args.map(arg => evalJs(arg, frame)))
-        }),
-      ),
+    Invoke: ({ fn, args }) => {
+      if (fn._tag === 'Index') {
+        const receiver = evalJs(fn.of, frame)
+        const resolvedKey = evalJs(fn.key, frame) as string
+        const callee = (receiver as Record<string, unknown>)[resolvedKey] as (
+          ...a: Array<unknown>
+        ) => unknown
+        return callee.apply(
+          receiver,
+          args.map(arg => evalJs(arg, frame)),
+        )
+      }
+      const callee = evalJs(fn, frame) as (...a: Array<unknown>) => unknown
+      return callee(...args.map(arg => evalJs(arg, frame)))
+    },
     Binary: ({ op, left, right }) => {
       if (op === '&&') {
         const l = evalJs(left, frame)
@@ -273,13 +228,18 @@ const evalJs = (js: Js, frame: Frame): unknown =>
           return (l as number) >= (r as number)
         case 'in':
           return (l as PropertyKey) in (r as object)
+        case '+':
+        case '-':
+          if (typeof l !== 'number' || typeof r !== 'number')
+            throw new TypeError('[metakit] executeModule: expected numeric indices')
+          return op === '+' ? l + r : l - r
       }
     },
     Not: ({ of }) => !evalJs(of, frame),
     TypeOf: ({ of }) => typeof evalJs(of, frame),
     Choose: ({ test, then, otherwise }) =>
       evalJs(test, frame) ? evalJs(then, frame) : evalJs(otherwise, frame),
-    Assign: ({ name: id, value: v }) => writeVar(frame, id, evalJs(v, frame)),
+    Assign: ({ name: id, value: v }) => (binding(frame, id)[id] = evalJs(v, frame)),
     Sequence: ({ items }) => {
       let last: unknown
       for (const item of items) last = evalJs(item, frame)
@@ -295,7 +255,7 @@ const evalJs = (js: Js, frame: Frame): unknown =>
       },
     Record: ({ entries }) => {
       const out: Record<string, unknown> = {}
-      for (const [key, entry] of entries) setOwn(out, key, evalJs(entry, frame))
+      for (const [key, entry] of entries) put(out, key, evalJs(entry, frame))
       return out
     },
     List: ({ items }) => items.map(item => evalJs(item, frame)),

@@ -11,7 +11,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
 import { isList, isTable } from '../loweredTable.js'
-import { readFoldResult } from '../pathRead.js'
+import { readFoldResult, takesOne } from '../pathRead.js'
 import { isRecord, openedInTerm, partialListAt, pinnedAt } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
 import { isReading, type Reading } from '../placeReading.js'
@@ -31,6 +31,7 @@ import {
   passing,
 } from './rows.js'
 import { holdsRow, sourceWaits } from './waits.js'
+import { bodyAt } from './tupleBody.js'
 
 /** Whether `value` holds no plain object, `HeldList`, or `Set` (so it cannot carry an incomplete related row). */
 const isAtomic = (value: unknown): boolean => {
@@ -56,6 +57,16 @@ const partOf = (list: Reading, rows: Node.Rows, given: unknown): unknown =>
           : list.element(given),
       )
 
+/** How a fold decides an answer or a bound when only some rows are known. */
+export type OnOpen = <T>(part: {
+  readonly rows: Node.Rows
+  readonly whole: boolean
+  readonly tests: ReadonlyArray<T>
+  readonly values: ReadonlyArray<T>
+  readonly reader: Node.RowsReader<T>
+  readonly kept: (lowerBound?: number) => T
+}) => T
+
 /**
  * An answer some held element's test gives that decides the fold whatever
  * the others give: over every element, the value its fold is `absorbing` in;
@@ -63,25 +74,17 @@ const partOf = (list: Reading, rows: Node.Rows, given: unknown): unknown =>
  * away from (a pass for `any`, which more rows never make false; a failure
  * for `every`, which more rows never make true).
  */
-const decidedBy = <T>(
-  rows: Node.Rows,
-  whole: boolean,
-  tests: ReadonlyArray<T>,
-  known: Node.RowsReader<T>['known'],
-): Option.Option<unknown> => {
+export const openQuantifier: OnOpen = ({ rows, whole, tests, reader, kept }) => {
   const id = rows.fold.id
-  const laws = id === 'any' || id === 'every' ? Option.some(foldLaws[id]) : Option.none()
-  const decisive = Option.flatMap(laws, ({ absorbing, monotone }) =>
-    whole
-      ? Option.fromUndefinedOr(absorbing)
-      : // The answer a held element gives is a bound the whole cannot pass.
-        Option.some({ value: monotone === 'up', result: monotone === 'up' }),
-  )
-  return Option.flatMap(decisive, ({ value, result }) =>
-    tests.some(test => Option.exists(known(test), answer => passing(answer) === value))
-      ? Option.some(result)
-      : Option.none(),
-  )
+  if (id !== 'any' && id !== 'every') return kept()
+  const { absorbing, monotone } = foldLaws[id]
+  const decisive = whole ? absorbing : { value: monotone === 'up', result: monotone === 'up' }
+  if (decisive === undefined) return kept()
+  const { value, result } = decisive
+  const { known } = reader
+  return tests.some(test => Option.exists(known(test), answer => passing(answer) === value))
+    ? reader.value(result)
+    : kept()
 }
 
 /**
@@ -92,6 +95,7 @@ const decidedBy = <T>(
  */
 export const partialRows = <T>(
   combine: Combine,
+  onOpen: OnOpen | undefined,
   rows: Node.Rows,
   partialEnv: unknown,
   reader: Node.RowsReader<T>,
@@ -104,7 +108,7 @@ export const partialRows = <T>(
   const emitsRows =
     rows.fold.id === 'keep' ||
     rows.fold.id === 'patch' ||
-    ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
+    (takesOne(rows) && Option.isNone(rows.value))
   // Rows handed to a fold that waits are kept, so their source is judged once: a chain of folds
   // would be judged twice at each of them.
   const isKeptForWaiting = reader.waits && emitsRows
@@ -179,8 +183,12 @@ export const partialRows = <T>(
   for (let index = 0; index < elements.length; index++) {
     if (!Object.hasOwn(elements, index)) return kept()
   }
+  const body = bodyAt(rows)
   const answer = (node: Node.Node, index: number): T =>
-    reader.judge(node, Node.withEach(outer, elements[index], rows.binder))
+    reader.judge(
+      body(node, elements.length, index),
+      Node.withEach(outer, elements[index], rows.binder),
+    )
   const tests = Option.match(rows.where, {
     onNone: () => Array.from({ length: elements.length }, () => reader.value(true)),
     onSome: where => Array.from({ length: elements.length }, (_, index) => answer(where, index)),
@@ -230,21 +238,21 @@ export const partialRows = <T>(
       return reader.value(isTerms ? combined : readFoldResult(rows, combined))
     }
   }
-  if (rows.fold.id === 'count' || rows.fold.id === 'countDistinct') {
-    return kept(lowerBound(rows, tests, values, reader.known))
-  }
+  return onOpen === undefined ? kept() : onOpen({ rows, whole, tests, values, reader, kept })
+}
+
+export const openCount: OnOpen = ({ rows, tests, values, reader, kept }) =>
+  kept(lowerBound(rows, tests, values, reader.known))
+
+export const openThe: OnOpen = ({ rows, tests, reader, kept }) => {
   // `the` reads every test before it judges: two passes are ambiguous where no row's test can refuse.
   if (
-    rows.fold.id === 'the' &&
     Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }) &&
     (knownPasses(tests, reader.known)?.length ?? 0) > 1
   ) {
     return reader.value(ambiguous(rows))
   }
-  return Option.match(decidedBy(rows, whole, tests, reader.known), {
-    onNone: () => kept(),
-    onSome: value => reader.value(value),
-  })
+  return kept()
 }
 
 /** The rows whose known test passes, in order; none where a known test refuses. */

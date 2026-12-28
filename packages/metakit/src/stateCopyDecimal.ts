@@ -3,24 +3,23 @@
  * on the prototype the declaration at its place teaches, learned from that
  * declaration's JSON codec, so no step page bundles Effect's `BigDecimal`.
  */
+import { memoized } from './memoized.js'
 import { Data, SchemaAST } from 'effect'
 import { decodedBy } from './decodedBy.js'
 import {
   create,
-  descriptorOf,
-  facts,
+  dataOf,
   find,
   freeze,
-  hasOwn,
+  isFiniteNumber,
   includes,
-  map,
   marks,
   ownKeys,
   protoOf,
   put,
   some,
 } from './platform.js'
-import { type Copying, isObject, priorAt, Stop } from './stateCopy.js'
+import { type Copying, isObject, isStop, priorAt, Stop } from './stateCopy.js'
 import { mark } from './stateCopyMarks.js'
 import { declarationsOf, type Nodes } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
@@ -38,7 +37,7 @@ const decimalKeys: ReadonlyArray<PropertyKey> = ['value', 'scale', 'normalized']
 /** The own key a `DateTime.Utc` holds: its epoch milliseconds. */
 const dateTimeKeys: ReadonlyArray<PropertyKey> = ['epochMilliseconds']
 
-type TaughtKind = 'decimal' | 'dateTimeUtc'
+type TaughtKind = 'BigDecimal' | 'DateTime.Utc'
 
 /** What a declaration teaches of a `BigDecimal` or `DateTime.Utc` at its places. */
 type Taught = Data.TaggedEnum<{
@@ -48,8 +47,6 @@ type Taught = Data.TaggedEnum<{
 }>
 
 const Taught = /* @__PURE__ */ Data.taggedEnum<Taught>()
-
-const taughtBy = facts<SchemaAST.Declaration, Taught>() // state: what each declaration teaches, learned the first time a BigDecimal meets it; each dies with its node
 
 /**
  * The prototype a `BigDecimal` at a place of `node` is rebuilt on, learned
@@ -64,18 +61,11 @@ const taughtBy = facts<SchemaAST.Declaration, Taught>() // state: what each decl
  * the representation can teach its own prototype, but only to its own
  * places, whose check is its own code anyway.
  */
-const taught = (node: SchemaAST.Declaration): Taught => {
-  const known = taughtBy.get(node)
-  if (known !== undefined) return known
-  const learned = learn(node)
-  taughtBy.set(node, learned)
-  return learned
-}
+const taught = /* @__PURE__ */ memoized((node: SchemaAST.Declaration) => learn(node))
 
 const learnProto = (
   node: SchemaAST.Declaration,
   kind: TaughtKind,
-  label: string,
   sample: string,
   keys: ReadonlyArray<PropertyKey>,
   fields: string,
@@ -88,20 +78,20 @@ const learnProto = (
   )
     return Taught.Untaught({
       kind,
-      why: `a ${label} whose Schema gives no JSON codec to learn its prototype from`,
+      why: `a ${kind} whose Schema gives no JSON codec to learn its prototype from`,
     })
   const made = decodedBy(link.transformation, sample)
   if (!isObject(made))
     return Taught.Untaught({
       kind,
-      why: `a ${label} whose Schema's JSON codec does not decode "${sample}" into one, so no prototype is known to rebuild it on`,
+      why: `a ${kind} whose Schema's JSON codec does not decode "${sample}" into one, so no prototype is known to rebuild it on`,
     })
   const proto: unknown = protoOf(made)
   // at definition: once per declaration; reads the chain, as a getter there would answer for one
   if (!isObject(proto) || some(keys, key => key in proto))
     return Taught.Untaught({
       kind,
-      why: `a ${label} whose Schema's JSON codec makes one on a prototype that answers for its ${fields}, as Effect's does not`,
+      why: `a ${kind} whose Schema's JSON codec makes one on a prototype that answers for its ${fields}, as Effect's does not`,
     })
   return Taught.Proto({ kind, proto })
 }
@@ -110,18 +100,10 @@ const learn = (node: SchemaAST.Declaration): Taught => {
   // Own keys only: a key `Object.prototype` holds is no annotation of this node.
   const rep = representationOf(node)
   if (rep === 'effect/schema/BigDecimal')
-    return learnProto(
-      node,
-      'decimal',
-      'BigDecimal',
-      '0',
-      decimalKeys,
-      'value, scale or normalized form',
-    )
+    return learnProto(node, 'BigDecimal', '0', decimalKeys, 'value, scale or normalized form')
   if (rep === 'effect/schema/DateTimeUtc')
     return learnProto(
       node,
-      'dateTimeUtc',
       'DateTime.Utc',
       '1970-01-01T00:00:00.000Z',
       dateTimeKeys,
@@ -130,46 +112,50 @@ const learn = (node: SchemaAST.Declaration): Taught => {
   return Taught.NotMatched()
 }
 
-/** A `BigDecimal` at a place of `nodes`: copied on the prototype a declaration of that place teaches, or refused, named. */
-export const decimalAt = (nodes: Nodes, value: object, proto: object, state: Copying): unknown => {
-  const all = map(declarationsOf(nodes), each => taught(each))
-  if (
-    some(all, each => Taught.$is('Proto')(each) && each.kind === 'decimal' && each.proto === proto)
-  )
-    return bigDecimalCopy(value, proto, state)
-  const untaught = find(all, each => Taught.$is('Untaught')(each) && each.kind === 'decimal')
-  if (untaught !== undefined && Taught.$is('Untaught')(untaught))
-    return new Stop<Segment>([], untaught.why)
-  return new Stop<Segment>(
-    [],
-    some(all, each => Taught.$is('Proto')(each) && each.kind === 'decimal')
-      ? "a BigDecimal whose prototype is not the one its Schema's JSON codec makes"
-      : 'a BigDecimal at a place whose Schema declares none',
-  )
-}
-
-/** A `DateTime.Utc` at a place of `nodes`: copied on the prototype a declaration of that place teaches, or refused, named. */
-export const dateTimeAt = (nodes: Nodes, value: object, proto: object, state: Copying): unknown => {
-  const all = map(declarationsOf(nodes), each => taught(each))
-  if (
-    some(
-      all,
-      each => Taught.$is('Proto')(each) && each.kind === 'dateTimeUtc' && each.proto === proto,
+const copyAt = (
+  kind: TaughtKind,
+  keys: ReadonlyArray<PropertyKey>,
+  build: (value: object, proto: object) => object,
+) => {
+  const copies = marks() // state: frozen copies of this kind, each entry dies with its value
+  const copy = (value: object, proto: object, state: Copying): object => {
+    if (copies.has(value)) {
+      state.fresh.add(value)
+      return value
+    }
+    const other = find(ownKeys(value), key => !includes(keys, key))
+    if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
+    const out = build(value, proto)
+    if (isStop(out)) return out
+    copies.add(out)
+    mark(out, false)
+    state.fresh.add(out)
+    return out
+  }
+  return (nodes: Nodes, value: object, proto: object, state: Copying): unknown => {
+    // A union may have a broken codec beside the declaration that actually owns this value.
+    const declarations = declarationsOf(nodes)
+    let match = false
+    let declared = false
+    let why: string | undefined
+    for (let i = 0; i < declarations.length; i++) {
+      const each = taught(declarations[i]!)
+      if (Taught.$is('NotMatched')(each) || each.kind !== kind) continue
+      if (Taught.$is('Proto')(each)) {
+        declared = true
+        if (each.proto === proto) match = true
+      } else why ??= each.why
+    }
+    if (match) return copy(value, proto, state)
+    return new Stop<Segment>(
+      [],
+      why ??
+        (declared
+          ? `a ${kind} whose prototype is not the one its Schema's JSON codec makes`
+          : `a ${kind} at a place whose Schema declares none`),
     )
-  )
-    return dateTimeUtcCopy(value, proto, state)
-  const untaught = find(all, each => Taught.$is('Untaught')(each) && each.kind === 'dateTimeUtc')
-  if (untaught !== undefined && Taught.$is('Untaught')(untaught))
-    return new Stop<Segment>([], untaught.why)
-  return new Stop<Segment>(
-    [],
-    some(all, each => Taught.$is('Proto')(each) && each.kind === 'dateTimeUtc')
-      ? "a DateTime.Utc whose prototype is not the one its Schema's JSON codec makes"
-      : 'a DateTime.Utc at a place whose Schema declares none',
-  )
+  }
 }
-
-const decimals = marks() // state: the BigDecimal copies a check made, each frozen with its normalized form; each dies with its value
 
 /** A frozen decimal of `proto` holding `digits` and `scale`, and `normal` as its normalized form (itself where none is given). */
 const decimalOf = (proto: object, digits: bigint, scale: number, normal?: object): object => {
@@ -192,11 +178,6 @@ const normalOf = (proto: object, digits: bigint, scale: number): object | undefi
   return kept === digits ? undefined : decimalOf(proto, kept, at)
 }
 
-const dataAt = (value: object, key: PropertyKey): unknown => {
-  const descriptor = descriptorOf(value, key)
-  return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
-}
-
 /**
  * A `BigDecimal`'s copy, on the prototype its place's declaration taught
  * (`proto`): its value and scale read once, and the normalized form
@@ -207,43 +188,24 @@ const dataAt = (value: object, key: PropertyKey): unknown => {
  * prototype is its own; never `made`, since that would carry it to a
  * place whose declaration teaches another prototype.
  */
-const bigDecimalCopy = (value: object, proto: object, state: Copying): unknown => {
-  if (decimals.has(value)) {
-    state.fresh.add(value)
-    return value
-  }
-  const other = find(ownKeys(value), key => !includes(decimalKeys, key))
-  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
-  const digits = dataAt(value, 'value')
-  const scale = dataAt(value, 'scale')
+const bigDecimalCopy = (value: object, proto: object): object => {
+  const digits = dataOf(value, 'value')
+  const scale = dataOf(value, 'scale')
   if (typeof digits !== 'bigint' || typeof scale !== 'number') {
     return new Stop<Segment>([], 'a BigDecimal whose value and scale cannot be read')
   }
-  const out = decimalOf(proto, digits, scale, normalOf(proto, digits, scale))
-  decimals.add(out)
-  mark(out, false)
-  state.fresh.add(out)
-  return out
+  return decimalOf(proto, digits, scale, normalOf(proto, digits, scale))
 }
 
-const dateTimes = marks() // state: the DateTime.Utc copies a check made, each frozen; each dies with its value
-
-const dateTimeUtcCopy = (value: object, proto: object, state: Copying): unknown => {
-  if (dateTimes.has(value)) {
-    state.fresh.add(value)
-    return value
-  }
-  const other = find(ownKeys(value), key => !includes(dateTimeKeys, key))
-  if (other !== undefined) return new Stop<Segment>([Segment.Key({ key: other })], undefined)
-  const ms = dataAt(value, 'epochMilliseconds')
-  if (typeof ms !== 'number' || ms !== ms || ms === Infinity || ms === -Infinity) {
+const dateTimeUtcCopy = (value: object, proto: object): object => {
+  const ms = dataOf(value, 'epochMilliseconds')
+  if (typeof ms !== 'number' || !isFiniteNumber(ms)) {
     return new Stop<Segment>([], 'a DateTime.Utc whose epochMilliseconds cannot be read')
   }
   const out: object = create(proto)
   put(out, 'epochMilliseconds', ms === 0 ? 0 : ms)
-  freeze(out)
-  dateTimes.add(out)
-  mark(out, false)
-  state.fresh.add(out)
-  return out
+  return freeze(out)
 }
+
+export const decimalAt = /* @__PURE__ */ copyAt('BigDecimal', decimalKeys, bigDecimalCopy)
+export const dateTimeAt = /* @__PURE__ */ copyAt('DateTime.Utc', dateTimeKeys, dateTimeUtcCopy)

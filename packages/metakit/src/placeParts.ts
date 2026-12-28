@@ -6,6 +6,7 @@
  * says for itself what it does with a value there. It asks no check of a
  * value, so a page that only builds terms keeps none of Effect's parser.
  */
+import { memoized } from './memoized.js'
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { classFields } from './classFields.js'
@@ -15,18 +16,7 @@ import { mayHold } from './mayHold.js'
 import { oneOfAsts, resolvePlace } from './pathSchema.js'
 import { keyedListOf } from './pathSchemaLists.js'
 import { absenceOf } from './absence.js'
-import {
-  append,
-  every,
-  facts,
-  filter,
-  find,
-  includes,
-  joined,
-  map,
-  some,
-  table,
-} from './platform.js'
+import { append, every, filter, find, includes, joined, map, table } from './platform.js'
 import { wellFormed } from './portable.js'
 import { flatUnion } from './schemaUnion.js'
 import { setElementOf } from './setElement.js'
@@ -91,11 +81,8 @@ const symbolAsText = (record: SchemaAST.Objects, key: symbol): SchemaAST.Objects
     ),
   )
 
-const known = /* @__PURE__ */ facts<SchemaAST.Objects, Fields>() // state: each record's fields, read once; they die with its node
-
-export const fieldsOf = (record: SchemaAST.Objects): Fields => {
-  const before = known.get(record)
-  if (before !== undefined) return before
+export const fieldsOf = /* @__PURE__ */ memoized((record: SchemaAST.Objects): Fields => {
+  // state: one field index per immutable record declaration
   const byText = table<string, SchemaAST.AST>()
   const names: Array<string> = []
   const symbols: Array<symbol> = []
@@ -135,9 +122,8 @@ export const fieldsOf = (record: SchemaAST.Objects): Fields => {
       return resolvePlace(as, [key])
     },
   }
-  known.set(record, fields)
   return fields
-}
+})
 
 /** The field that tells `members` apart, where each is a record or a class of one that holds it. */
 export const tagOf = (members: ReadonlyArray<SchemaAST.AST>): Option.Option<Tagged> => {
@@ -151,12 +137,17 @@ export const tagOf = (members: ReadonlyArray<SchemaAST.AST>): Option.Option<Tagg
 }
 
 /** What stands at a place of `ast` once the Option there is opened: what the Option holds, or what the place may hold beside it. */
-export const inOption = (ast: SchemaAST.AST): SchemaAST.AST => {
-  const members = flatUnion(ast)
-  return some(members, member => Option.isSome(optionInner(member)))
-    ? oneOfAsts(map(members, member => Option.getOrElse(optionInner(member), () => member)))
-    : ast
-}
+export const inOption = /* @__PURE__ */ memoized((ast: SchemaAST.AST): SchemaAST.AST => {
+  // Preserve the original place unless a member actually opens. A mixed union needs a stable guide key.
+  let opened = false
+  const members = map(flatUnion(ast), member => {
+    const inner = optionInner(member)
+    if (Option.isNone(inner)) return member
+    opened = true
+    return inner.value
+  })
+  return opened ? oneOfAsts(members) : ast
+})
 
 /** The literals a place takes, where it takes nothing else (a tag). */
 const literalsOf = (place: SchemaAST.AST): Option.Option<ReadonlyArray<unknown>> => {

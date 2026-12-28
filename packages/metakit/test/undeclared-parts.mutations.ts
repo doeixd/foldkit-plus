@@ -19,14 +19,8 @@ export default [
     '? value',
   ),
   one(
-    'evaluation tells a held undefined from null',
-    'nodeText.ts',
-    '(a ?? null) === (b ?? null)',
-    '(a === 0 && b === 0)',
-  ),
-  one(
-    'a page tells a held undefined from null',
-    'loweredBase.ts',
+    'the shared equality tells a held undefined from null',
+    'valueEquality.ts',
     '(a ?? null) === (b ?? null)',
     '(a === 0 && b === 0)',
   ),

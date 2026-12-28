@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/pathRead.ts',
-        find: "element.whole === true ? 'storage' : 'exact'",
-        replace: "element.whole === true ? 'storage' : 'storage'",
+        find: "isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'exact'",
+        replace: "isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'storage'",
       },
     ],
     tests: [...tests, 'packages/metakit/test/found-on-page.test.ts'],
@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: '../src/pathRead.ts',
-        find: 'element === undefined || element.whole === true',
-        replace: 'element === undefined',
+        find: 'isUndeclared(askPlaceReaders().openedGuideOf(list.ast.value))',
+        replace: 'false',
       },
     ],
     tests,

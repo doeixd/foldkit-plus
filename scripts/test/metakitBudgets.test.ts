@@ -1751,6 +1751,7 @@ console.log(Expr.lit(1))`,
 import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       ...readerOptions,
@@ -1837,6 +1838,7 @@ const Add = Transition.make({
 })
 console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -1943,6 +1945,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'ops/writtenBeside',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -2010,6 +2013,7 @@ const Increment = Transition.make({
 })
 console.log(Transition.step(Increment, { count: 0 }, {}))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -2115,6 +2119,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'ops/writtenBeside',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -2186,6 +2191,7 @@ const AddItem = Transition.make({
 })
 console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -2212,7 +2218,6 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'nodeReads',
       'nodeText',
       'nodeTree',
-      'ops/admitted',
       'ops/arr',
       'ops/arrKeyed',
       'ops/arrOps',
@@ -2228,14 +2233,13 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'ops/folds',
       ...askedOptions,
       'ops/format',
-      'ops/kind',
       'ops/partialRows',
       'ops/rowResult',
       'ops/rows',
+      'ops/tupleBody',
       // 2026-12-26: what a fold in a residual still waits on, a leaf `ops/partialRows`, `ops/judge`
       // and `machineEachFold` ask.
       'ops/waits',
-      'passes/shapeSchema',
       'path',
       'pathRoot',
       'optionAmbiguity',
@@ -2311,6 +2315,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'ops/writtenBeside',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -2365,6 +2370,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     source: `import * as Transition from '@doeixd/metakit/transition'
 console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -2472,6 +2478,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -2585,6 +2592,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Increment, { count: 0 }, {}))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -2730,6 +2738,7 @@ console.log(Increment({ count: 0 }, {}))`,
     source: `import AddItem from './AddItemLowered.mjs'
 console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
     modules: [
+      'valueEquality',
       'termText',
       ...loweredChecking,
       'loweredBase',
@@ -2776,6 +2785,7 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
 import Cart from './KeyedCartLowered.mjs'
 console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
     modules: [
+      'valueEquality',
       'termText',
       ...loweredChecking,
       // Only the keyed cart checks for duplicate row keys when constructing the table.
@@ -2826,6 +2836,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     source: `import Add from './AddLowered.mjs'
 console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      'valueEquality',
       ...loweredChecking,
       'loweredBase',
       'loweredHold',
@@ -2885,6 +2896,7 @@ const Reset = Transition.make({
 const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -3021,6 +3033,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'ops/writtenBeside',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -3090,6 +3103,7 @@ const SetQty = Transition.make({
 })
 console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 1 }]) }, { id: 'a', qty: 2 }))`,
     modules: [
+      'valueEquality',
       'readDeclared',
       'termText',
       'listEdit',
@@ -3145,7 +3159,6 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'readRowField',
       'ops/eval',
       'pathRead',
-      'ops/foldLaws',
       'ops/folds',
       ...askedOptions,
       'ops/format',
@@ -3153,6 +3166,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'ops/partialRows',
       'ops/rowResult',
       'ops/rows',
+      'ops/tupleBody',
       // 2026-12-26: what a fold in a residual still waits on, a leaf `ops/partialRows`, `ops/judge`
       // and `machineEachFold` ask.
       'ops/waits',
@@ -3230,6 +3244,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'ops/writtenBeside',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -3327,6 +3342,7 @@ const rule = Expr.in({ person: Person }, ({ person }) =>
 )
 console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     modules: [
+      'valueEquality',
       // 2026-12-25, 26d716f03: `ops/partial` reads what a Redacted, a class and a map are here, and held a copy before.
       'wholeCheckForms',
       'keySelection',
@@ -3453,6 +3469,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/termAst',
       'pathReadOf',
       'placeChoice',
+      'memoized',
       'placeGuide',
       'placeParts',
       'placeReaders',
@@ -3509,6 +3526,8 @@ import * as Operation from '@doeixd/metakit/operation'
 const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
 console.log(double(Expr.lit(2)))`,
     modules: [
+      'memoized',
+      'valueEquality',
       ...madeTerms,
       ...madeNodes,
       // As on `literal`.

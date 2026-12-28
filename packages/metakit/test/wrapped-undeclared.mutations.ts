@@ -12,6 +12,30 @@ const one = (
 })
 
 export default [
+  one(
+    'a tuple body reads every row by its first position',
+    'ops/tupleBody.ts',
+    'positionOf(list.value, length, index)',
+    'positionOf(list.value, length, 0)',
+  ),
+  one(
+    'a tuple binder loses the field read inside another fold',
+    'ops/tupleBody.ts',
+    'place = fieldPlace(place, path.segments[i]!)',
+    'place = Option.none()',
+  ),
+  one(
+    'partial evaluation opens tuple rows by shape',
+    'ops/partialRows.ts',
+    'body(node, elements.length, index)',
+    'node',
+  ),
+  one(
+    'a projected record loses how each field was held',
+    'ops/rows.ts',
+    'answer(n, index, projection)',
+    'answer(n, index)',
+  ),
   one('the walk opens it', 'logicalWalk.ts', '!undeclared && !opensOption(guide)', 'false'),
   one(
     'evaluation opens one that is the value read',

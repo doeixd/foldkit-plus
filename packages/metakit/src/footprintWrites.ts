@@ -18,6 +18,7 @@ import {
   withKey,
 } from './keyedRegion.js'
 import * as Node from './node.js'
+import { unwrapKeyedSource } from './listEdit.js'
 import { listedFields } from './recordFields.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -45,21 +46,9 @@ const unionKeyFields = (
   return Option.some(Array.from(collected))
 }
 
-const keyFieldsOfList = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? keyFieldsOfList(node.over.list)
-      : Option.some([])
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
-    node.args.length > 0
-  ) {
-    return keyFieldsOfList(node.args[0]!)
-  }
+const keyFieldsOfList = (list: Node.Node): Option.Option<ReadonlyArray<string>> => {
+  const node = unwrapKeyedSource(list)
+  if (Node.$is('Rows')(node)) return Option.some([])
   if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'null.coalesce') {
     return unionKeyFields(node.args.map(keyFieldsOfList))
   }

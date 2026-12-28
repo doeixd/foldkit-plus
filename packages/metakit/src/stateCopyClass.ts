@@ -2,6 +2,7 @@
  * The copy of a `Schema.Class` instance: rebuilt through the class its place
  * declares, from copies of its declared fields, or refused by name.
  */
+import { memoized } from './memoized.js'
 import { Option, type SchemaAST } from 'effect'
 import { classFields } from './classFields.js'
 import { decodedBy, decodeOf } from './decodedBy.js'
@@ -11,7 +12,6 @@ import {
   descriptorOf,
   errorProto,
   every,
-  facts,
   filter,
   hasOwn,
   protoOf,
@@ -49,12 +49,8 @@ interface ClassForm {
   proto: object | undefined // state: learned from the first build that gives an object; a declaration's class never changes
 }
 
-const classForms = facts<SchemaAST.Declaration, ClassForm | false>() // state: each declaration's class form, read once off its node; each dies with its node
-
 /** The class form of a declaration, read off its own annotations (Effect's constructor descriptor); false for any other node. */
-const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
-  const known = classForms.get(node)
-  if (known !== undefined) return known
+const classFormOf = /* @__PURE__ */ memoized((node: SchemaAST.Declaration): ClassForm | false => {
   const own = classFields(node)
   // Own keys only: a key `Object.prototype` holds is no annotation of this node.
   const identifier = priorAt(node.annotations, 'identifier')
@@ -70,9 +66,8 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
       : false
   // Taught at once where its class builds from no fields; else by the first instance it rebuilds.
   if (form !== false) form.proto = protoOfBuild(form.build({}))
-  classForms.set(node, form)
   return form
-}
+})
 
 const protoOfBuild = (built: unknown): object | undefined => {
   if (!isObject(built)) return undefined

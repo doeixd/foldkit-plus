@@ -30,19 +30,19 @@ export default [
   mutation(
     'a struct’s names are read at each record',
     'stateCopyFields.ts',
-    'declaredNames.set(struct, (names = out))',
-    'names = out',
+    'namesOf = /* @__PURE__ */ memoized(',
+    'namesOf = ((derive) => derive)(',
   ),
   mutation(
     'a union’s reading is made at each record',
     'stateCopyFields.ts',
-    'unionReaders.set(nodes, (reader = kept(fieldsOf(structs))))',
-    'reader = fieldsOf(structs)',
+    'fieldsOfSeveral = /* @__PURE__ */ memoized(',
+    'fieldsOfSeveral = ((derive) => derive)(',
   ),
   mutation(
     'what a place’s declaration holds is gathered at each value',
     'stateCopyForms.ts',
-    'answers.set(nodes, (found = { answer: read(nodes) }))',
-    'found = { answer: read(nodes) }',
+    'memoized((nodes: Nodes) => gathered(declarationsOf(nodes), read))',
+    '(nodes: Nodes) => gathered(declarationsOf(nodes), read)',
   ),
 ]

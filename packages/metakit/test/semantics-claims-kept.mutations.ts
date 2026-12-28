@@ -24,10 +24,9 @@ export default [
     name: 'a kept fold ignores a non-finite value in its step',
     edits: [
       {
-        file: folds,
-        find: "    if (!Number.isFinite(v)) {\n      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))",
-        replace:
-          "    if (false as boolean) {\n      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))",
+        file: '../src/keptSum.ts',
+        find: '  if (!Number.isFinite(v)) {',
+        replace: '  if (false) {',
       },
     ],
     tests,

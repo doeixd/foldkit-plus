@@ -3,7 +3,7 @@
  * `any`, and custom `reduce`) held to the kernel's `ops/folds.ts` reference.
  */
 import { takeEntries, normalizeMapKey } from './keptMap.js'
-import { Match, Option, Result } from 'effect'
+import { Match, Option } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import { enteringBefore, enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
@@ -20,7 +20,7 @@ import {
   type KeptOutcome,
   type RowTerm,
 } from './keptMakeFolds.js'
-import { emptyOrderIndex, OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
+import { type OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
   emptyAuxTable,
   evalRowTerm,
@@ -32,7 +32,7 @@ import {
   syncPositions,
 } from './keptPositions.js'
 import { initReduce, reduceOutcome, stepReduceOne, type ReduceState } from './keptReduce.js'
-import { initSum, stepSumOne, sumOutcome, type SumState } from './keptSum.js'
+import { initSum, rowNumber, stepSumOne, sumOutcome, type SumState } from './keptSum.js'
 import {
   countDistinctOutcome,
   initCountDistinct,
@@ -227,61 +227,30 @@ const initExtreme = <Row, Tag extends 'Min' | 'Max'>(
   let refusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
     const key = keys[i]!
-    const row = entries[i]![1]
-    if (spec.where !== undefined) {
-      const w = evalRowTerm(spec.where, row, outerEnv)
-      if (Node.isRefusal(w)) {
-        refusals = setAuxAt(refusals, key, i, w)
-        continue
-      }
-      if (w !== true) continue
-    }
-    const v = evalRowTerm(spec.value, row, outerEnv)
-    if (Node.isRefusal(v)) {
-      refusals = setAuxAt(refusals, key, i, v)
-      continue
-    }
-    if (v === null || v === undefined) continue
-    if (typeof v !== 'number') {
-      refusals = setAuxAt(refusals, key, i, Node.illTyped(at, 'a number', v))
-      continue
-    }
-    if (!Number.isFinite(v)) {
-      refusals = setAuxAt(
-        refusals,
-        key,
-        i,
-        new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }),
-      )
-      continue
-    }
-    const normalized = v === 0 ? 0 : v
-    orderEntries.push({ key, sortKey: normalized, value: normalized })
+    const value = rowNumber(at, spec, entries[i]![1], outerEnv)
+    if (Node.isRefusal(value)) refusals = setAuxAt(refusals, key, i, value)
+    else if (value !== null) orderEntries.push({ key, sortKey: value, value })
   }
-  const order =
-    orderEntries.length === 0
-      ? emptyOrderIndex<unknown, number, number>(compareNum)
-      : orderIndexFromEntries(orderEntries, compareNum)
+  const order = orderIndexFromEntries(orderEntries, compareNum)
   return { _tag: tag, spec, positions, order, refusals, outerEnv }
 }
 
-const initQuantifier = <Row, Tag extends 'Every' | 'Any'>(
-  tag: Tag,
-  spec: KeptEverySpec<Row> | KeptAnySpec<Row>,
+/** Count and any tally passes. Every tallies failures, including null. */
+const initialTally = <Row>(
+  where: RowTerm<Row, boolean | null>,
+  decisive: boolean,
   keys: ReadonlyArray<unknown>,
   entries: ReadonlyArray<readonly [unknown, Row]>,
-  positions: KeyedTable<undefined, string>,
   outerEnv: unknown,
-): QuantifierState<Row, Tag> => {
-  const decisive = tag === 'Any'
-  let decisiveCount = 0
+) => {
   let refusals = emptyAuxTable<Node.Refusal>()
+  let count = 0
   for (let i = 0; i < entries.length; i++) {
-    const res = evalRowTerm(spec.where, entries[i]![1], outerEnv)
+    const res = evalRowTerm(where, entries[i]![1], outerEnv)
     if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
-    else if ((res === true) === decisive) decisiveCount++
+    else if ((res === true) === decisive) count++
   }
-  return { _tag: tag, spec, positions, decisiveCount, refusals, outerEnv }
+  return { count, refusals }
 }
 
 /** Initialize a persistent `FoldState` from an initial array of `[key, row]` entries. */
@@ -300,33 +269,31 @@ export const initFoldOver = <Row, Out>(
 ): FoldState<Row, Out> => {
   const keys = entries.map(([k]) => normalizeMapKey(k))
   const positions = makePositions(keys)
+  const quantify = (spec: KeptEverySpec<Row> | KeptAnySpec<Row>) => {
+    const { count, refusals } = initialTally(
+      spec.where,
+      spec._tag === 'Any',
+      keys,
+      entries,
+      outerEnv,
+    )
+    return { _tag: spec._tag, spec, positions, outerEnv, decisiveCount: count, refusals }
+  }
   return Match.valueTags(spec as FoldSpec<Row, unknown>, {
     Sum: s => initSum(s, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
-    Count: c => {
-      if (c.where === undefined) {
-        return {
-          _tag: 'Count',
-          spec: c,
-          positions,
-          count: entries.length,
-          refusals: emptyAuxTable<Node.Refusal>(),
-          outerEnv,
-        } as FoldState<Row, Out>
-      }
-      let count = 0
-      let refusals = emptyAuxTable<Node.Refusal>()
-      for (let i = 0; i < entries.length; i++) {
-        const res = evalRowTerm(c.where, entries[i]![1], outerEnv)
-        if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
-        else if (res === true) count++
-      }
-      return { _tag: 'Count', spec: c, positions, count, refusals, outerEnv } as FoldState<Row, Out>
-    },
+    Count: c => ({
+      _tag: c._tag,
+      spec: c,
+      positions,
+      outerEnv,
+      ...(c.where === undefined
+        ? { count: positions.size, refusals: emptyAuxTable<Node.Refusal>() }
+        : initialTally(c.where, true, keys, entries, outerEnv)),
+    }),
     Min: m => initExtreme('Min', m, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
     Max: m => initExtreme('Max', m, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
-    Every: e =>
-      initQuantifier('Every', e, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
-    Any: a => initQuantifier('Any', a, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
+    Every: quantify,
+    Any: quantify,
     The: t => initThe(t, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
     CountDistinct: d =>
       initCountDistinct(d, keys, entries, positions, outerEnv) as FoldState<Row, Out>,
@@ -334,50 +301,63 @@ export const initFoldOver = <Row, Out>(
   })
 }
 
-const stepCountOne = <Row>(
-  state: CountState<Row>,
+const stepTally = <Row>(
+  state: CountState<Row> | QuantifierState<Row, 'Any'> | QuantifierState<Row, 'Every'>,
   delta: RowDelta<Row, unknown>,
-): CountState<Row> => {
-  const { spec, outerEnv } = state
+  initial: number,
+  where: RowTerm<Row, boolean | null>,
+) => {
+  const decisive = state._tag !== 'Every'
   const sync = syncPositions(state.positions, delta)
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
-  let count = state.count
+  let count = initial
   const evalWhere = (row: Row): boolean | Node.Refusal => {
-    if (spec.where === undefined) return true
-    const res = evalRowTerm(spec.where, row, outerEnv)
-    return Node.isRefusal(res) ? res : res === true
+    const res = evalRowTerm(where, row, state.outerEnv)
+    return Node.isRefusal(res) ? res : (res === true) === decisive
+  }
+  const add = (key: unknown, row: Row, ord: number) => {
+    const res = evalWhere(row)
+    if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, ord, res)
+    else if (res) count++
   }
   Match.valueTags(delta, {
     Added: ({ key, row }) => {
-      if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalWhere(row)
-      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res)
-      else if (res) count++
+      if (sync.oldOrd === undefined && sync.newOrd !== undefined) add(key, row, sync.newOrd)
     },
     Removed: ({ key, row }) => {
       if (sync.oldOrd === undefined) return
       const k = normalizeMapKey(key)
       if (ordOf(refusals, k) !== undefined) refusals = removeAuxKey(refusals, k)
-      else if (spec.where === undefined) count--
       else {
         const res = evalWhere(row)
         if (!Node.isRefusal(res) && res) count--
       }
     },
     Updated: ({ key, before, after }) => {
-      if (sync.oldOrd === undefined || sync.newOrd === undefined || spec.where === undefined) return
+      if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       const prev = evalWhere(before)
       refusals = removeAuxKey(refusals, key)
       if (!Node.isRefusal(prev) && prev) count--
-      const next = evalWhere(after)
-      if (Node.isRefusal(next)) refusals = setAuxAt(refusals, key, sync.newOrd, next)
-      else if (next) count++
+      add(key, after, sync.newOrd)
     },
     Moved: ({ key }) => {
       if (sync.newOrd !== undefined) refusals = moveAuxKey(refusals, key, sync.newOrd)
     },
   })
-  return { ...state, positions: sync.positions, count, refusals }
+  return { positions: sync.positions, count, refusals }
+}
+
+const stepQuantifier = <Row>(
+  state: QuantifierState<Row, 'Any'> | QuantifierState<Row, 'Every'>,
+  delta: RowDelta<Row, unknown>,
+) => {
+  const { positions, count, refusals } = stepTally(
+    state,
+    delta,
+    state.decisiveCount,
+    state.spec.where,
+  )
+  return { ...state, positions, decisiveCount: count, refusals }
 }
 
 const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
@@ -390,28 +370,14 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
   let order = state.order
 
-  const evalOne = (row: Row): Result.Result<number | null, Node.Refusal> => {
-    if (spec.where !== undefined) {
-      const w = evalRowTerm(spec.where, row, outerEnv)
-      if (Node.isRefusal(w)) return Result.fail(w)
-      if (w !== true) return Result.succeed(null)
-    }
-    const v = evalRowTerm(spec.value, row, outerEnv)
-    if (Node.isRefusal(v)) return Result.fail(v)
-    if (v === null || v === undefined) return Result.succeed(null)
-    if (typeof v !== 'number') return Result.fail(Node.illTyped(at, 'a number', v))
-    if (!Number.isFinite(v)) {
-      return Result.fail(new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }))
-    }
-    return Result.succeed(v === 0 ? 0 : v)
-  }
+  const evalOne = (row: Row) => rowNumber(at, spec, row, outerEnv)
 
   Match.valueTags(delta, {
     Added: ({ key, row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
       const res = evalOne(row)
-      if (Result.isFailure(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
-      else if (res.success !== null) order = order.upsert(key, res.success, res.success).index
+      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res)
+      else if (res !== null) order = order.upsert(key, res, res).index
     },
     Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
@@ -422,13 +388,13 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, key)
       const res = evalOne(after)
-      if (Result.isFailure(res)) {
+      if (Node.isRefusal(res)) {
         order = order.remove(key).index
-        refusals = setAuxAt(refusals, key, sync.newOrd, res.failure)
-      } else if (res.success === null) {
+        refusals = setAuxAt(refusals, key, sync.newOrd, res)
+      } else if (res === null) {
         order = order.remove(key).index
       } else {
-        order = order.upsert(key, res.success, res.success).index
+        order = order.upsert(key, res, res).index
       }
     },
     Moved: ({ key }) => {
@@ -436,53 +402,6 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
     },
   })
   return { ...state, positions: sync.positions, order, refusals }
-}
-
-const stepQuantifierOne = <Row, Tag extends 'Every' | 'Any'>(
-  state: QuantifierState<Row, Tag>,
-  delta: RowDelta<Row, unknown>,
-  decisive: boolean,
-): QuantifierState<Row, Tag> => {
-  const { spec, outerEnv } = state
-  const sync = syncPositions(state.positions, delta)
-  let refusals = relabelAuxTable(state.refusals, sync.relabelled)
-  let decisiveCount = state.decisiveCount
-
-  const evalPred = (row: Row): boolean | Node.Refusal => {
-    const res = evalRowTerm(spec.where, row, outerEnv)
-    return Node.isRefusal(res) ? res : (res === true) === decisive
-  }
-
-  Match.valueTags(delta, {
-    Added: ({ key, row }) => {
-      if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalPred(row)
-      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res)
-      else if (res) decisiveCount++
-    },
-    Removed: ({ key, row }) => {
-      if (sync.oldOrd === undefined) return
-      const k = normalizeMapKey(key)
-      if (ordOf(refusals, k) !== undefined) refusals = removeAuxKey(refusals, k)
-      else {
-        const res = evalPred(row)
-        if (!Node.isRefusal(res) && res) decisiveCount--
-      }
-    },
-    Updated: ({ key, before, after }) => {
-      if (sync.oldOrd === undefined || sync.newOrd === undefined) return
-      const prev = evalPred(before)
-      refusals = removeAuxKey(refusals, key)
-      if (!Node.isRefusal(prev) && prev) decisiveCount--
-      const next = evalPred(after)
-      if (Node.isRefusal(next)) refusals = setAuxAt(refusals, key, sync.newOrd, next)
-      else if (next) decisiveCount++
-    },
-    Moved: ({ key }) => {
-      if (sync.newOrd !== undefined) refusals = moveAuxKey(refusals, key, sync.newOrd)
-    },
-  })
-  return { ...state, positions: sync.positions, decisiveCount, refusals }
 }
 
 /** Step a persistent `FoldState` by a batch of `RowDelta`s; empty batches stop in O(1). */
@@ -503,11 +422,16 @@ export const stepFoldIn = <Row, Out>(
   for (const delta of deltas) {
     current = Match.valueTags(current, {
       Sum: s => stepSumOne(s, delta),
-      Count: c => stepCountOne(c, delta),
+      Count: c => {
+        const { where } = c.spec
+        if (where !== undefined) return { ...c, ...stepTally(c, delta, c.count, where) }
+        const { positions } = syncPositions(c.positions, delta)
+        return { ...c, positions, count: positions.size }
+      },
       Min: m => stepExtremeOne(m, delta, 'rows.min'),
       Max: m => stepExtremeOne(m, delta, 'rows.max'),
-      Every: e => stepQuantifierOne(e, delta, false),
-      Any: a => stepQuantifierOne(a, delta, true),
+      Every: e => stepQuantifier(e, delta),
+      Any: a => stepQuantifier(a, delta),
       The: t => stepTheOne(t, delta),
       CountDistinct: d => stepCountDistinctOne(d, delta),
       Reduce: r => stepReduceOne(r, delta),

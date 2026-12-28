@@ -7,13 +7,13 @@
  * A template literal and an index signature, which only the parser reads,
  * are refused by name when the test is made.
  */
+import { memoized } from './memoized.js'
 import { Exit, SchemaAST } from 'effect'
 import { indexKeys } from './indexSignatures.js'
 import {
   asText,
   concat,
   create,
-  facts,
   freeze,
   hasOwn,
   includes,
@@ -73,18 +73,15 @@ type OtherKind = (ast: Exclude<SchemaAST.AST, TakesAbsence>, value: unknown) => 
 
 type Run = (value: unknown, self: SchemaAST.Declaration, options: SchemaAST.ParseOptions) => unknown
 
-const runs = /* @__PURE__ */ facts<SchemaAST.Declaration, Run>() // state: a declaration's parse, made once (an AST never changes); it dies with the AST
+const parser = /* @__PURE__ */ memoized((ast: SchemaAST.Declaration): Run =>
+  ast.run(ast.typeParameters),
+) // state: one parser per immutable declaration
 
 const unanswered = /* @__PURE__ */ marks() // state: the errors that say a parse has not answered, neither yes nor no, so that no reader takes one for either
 
 /** A declaration's own parse of `value`, which answers synchronously with an `Exit`; one that does not throws, as `Schema.is` does. */
 const declared = (ast: SchemaAST.Declaration, value: unknown): boolean => {
-  let run = runs.get(ast)
-  if (run === undefined) {
-    run = ast.run(ast.typeParameters)
-    runs.set(ast, run)
-  }
-  const result = run(value, ast, parseOptions)
+  const result = parser(ast)(value, ast, parseOptions)
   if (!Exit.isExit(result)) {
     const expected = ast.annotations?.['expected']
     const late = new Error(

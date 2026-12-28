@@ -7,6 +7,7 @@
  * part it cannot write, naming its own pass; the pass gives it back as its
  * failure, and `Compile` throws it again at its door.
  */
+import { memoized } from './memoized.js'
 import { Result } from 'effect'
 import { printModule, type Module } from './compileJs.js'
 import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
@@ -34,6 +35,11 @@ interface LowerMachineRequest {
   readonly clientOnly?: boolean | undefined
 }
 
+interface AnnotatedMachineRequest {
+  readonly annotated: Pass.Annotated<AnyMachine>
+  readonly clientOnly: boolean
+}
+
 const annotate = <Def>(id: string) =>
   Pass.sync<Def, Pass.Annotated<Def>>({
     id,
@@ -47,8 +53,16 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 12 }
-  return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
+  const meta: PassMeta = { id, version: 13 }
+  return lowerInput(meta, lowerer, facts)
+}
+
+const lowerInput = <Input>(
+  meta: PassMeta,
+  lowerer: (annotated: Input, pass: PassMeta) => Module,
+  facts: ReadonlyArray<PassMeta>,
+) => {
+  return Pass.sync<Input, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
     facts,
@@ -64,13 +78,10 @@ const lower = <Def>(
 }
 
 export const annotateTransitionPass = annotate<AnyTransition>('metakit.annotate.transition')
-const annotateMachinePass = annotate<AnyMachine>('metakit.annotate.machine')
+const annotateMachinePass = /* @__PURE__ */ annotate<AnyMachine>('metakit.annotate.machine')
 export const annotateExprPass = annotate<Node>('metakit.annotate.expr')
 
-const annotateMachineRequestPass = Pass.sync<
-  LowerMachineRequest,
-  { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean }
->({
+const annotateMachineRequestPass = Pass.sync<LowerMachineRequest, AnnotatedMachineRequest>({
   id: 'metakit.annotate.machineRequest',
   version: 2,
   kind: 'annotate',
@@ -86,36 +97,21 @@ export const lowerTransitionPass = lower<AnyTransition>(
   lowerTransition,
   [heldOfTransition.meta],
 )
-export const lowerMachinePass = lower<AnyMachine>(
+export const lowerMachinePass = /* @__PURE__ */ lower<AnyMachine>(
   'metakit.js.lowerMachine',
-  (annotated, pass) => lowerMachine(annotated, pass),
+  lowerMachine,
   [heldOfMachine.meta],
 )
-const lowerMachineClientPass = lower<AnyMachine>(
+const lowerMachineClientPass = /* @__PURE__ */ lower<AnyMachine>(
   'metakit.js.lowerMachineClient',
   (annotated, pass) => lowerMachine(annotated, pass, { clientOnly: true }),
   [heldOfMachine.meta],
 )
-const lowerMachineRequestPass = (() => {
-  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 9 }
-  return Pass.sync<
-    { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean },
-    Module,
-    LowerUnsupportedError
-  >({
-    ...meta,
-    kind: 'lower',
-    facts: [heldOfMachine.meta],
-    run: ({ annotated, clientOnly }) => {
-      try {
-        return Result.succeed(lowerMachine(annotated, meta, { clientOnly }))
-      } catch (error) {
-        if (!(error instanceof LowerUnsupportedError)) throw error
-        return Result.fail(error)
-      }
-    },
-  })
-})()
+const lowerMachineRequestPass = lowerInput<AnnotatedMachineRequest>(
+  { id: 'metakit.js.lowerMachineRequest', version: 10 },
+  ({ annotated, clientOnly }, pass) => lowerMachine(annotated, pass, { clientOnly }),
+  [heldOfMachine.meta],
+)
 export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression, [heldOfExpr.meta])
 
 const printModuleMeta: PassMeta = { id: 'metakit.js.printModule', version: 2 }
@@ -136,25 +132,14 @@ export const printModulePass = Pass.sync<Module, string, LowerUnsupportedError>(
   },
 })
 
-/**
- * Each pipeline `Compile` runs, for a front that ends normalized: the
- * front's passes over the definition's terms, annotate, then lower.
- */
+/** A normalized front's passes over the definition's terms, then annotate and lower. */
 const pipelinesFor = (front: Front.Front) => ({
+  front,
   transition: over(
     front,
     DefinitionFront.transition<AnyTransition>,
     DefinitionFront.transitionTerms,
   ).pipe(Pipeline.andThen(annotateTransitionPass), Pipeline.andThen(lowerTransitionPass)),
-  machine: over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(
-    Pipeline.andThen(annotateMachinePass),
-    Pipeline.andThen(lowerMachinePass),
-  ),
-  machineClient: over(
-    front,
-    DefinitionFront.machine<AnyMachine>,
-    DefinitionFront.machineTerms,
-  ).pipe(Pipeline.andThen(annotateMachinePass), Pipeline.andThen(lowerMachineClientPass)),
   machineRequest: over<LowerMachineRequest>(
     front,
     (eachFront, request) => ({
@@ -166,18 +151,28 @@ const pipelinesFor = (front: Front.Front) => ({
   expr: front.pipe(Pipeline.andThen(annotateExprPass), Pipeline.andThen(lowerExprPass)),
 })
 
-const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
+const targetPipelines = /* @__PURE__ */ memoized((front: Front.Front) =>
+  pipelinesFor(normalized(front)),
+) // state: one target per front
 
-/** The pipelines of `front`, which end its passes `normalized` so the lowering canonicalizes no literal; kept per front. */
-export const jsPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor> => {
-  const found = built.get(front)
-  if (found !== undefined) return found
-  const pipelines = pipelinesFor(normalized(front))
-  built.set(front, pipelines)
-  return pipelines
-}
+/** A stored machine has its client mode on the request. Only a direct compiler needs these two passes. */
+export const jsPipelines = /* @__PURE__ */ memoized((given: Front.Front) => {
+  const { front, ...target } = targetPipelines(given)
+  return {
+    ...target,
+    machine: over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(
+      Pipeline.andThen(annotateMachinePass),
+      Pipeline.andThen(lowerMachinePass),
+    ),
+    machineClient: over(
+      front,
+      DefinitionFront.machine<AnyMachine>,
+      DefinitionFront.machineTerms,
+    ).pipe(Pipeline.andThen(annotateMachinePass), Pipeline.andThen(lowerMachineClientPass)),
+  }
+})
 
-const standardPipelines = jsPipelines(Front.standard)
+const standardPipelines = /* @__PURE__ */ jsPipelines(Front.standard)
 export const jsTransitionPipeline = standardPipelines.transition
 export const jsMachinePipeline = standardPipelines.machine
 export const jsMachineClientPipeline = standardPipelines.machineClient
@@ -191,9 +186,9 @@ export const jsExprPipeline = standardPipelines.expr
 export const jsTarget = Target.make({
   id: jsTargetId,
   capabilities: {
-    lowerExpr: (front: Front.Front = Front.standard) => jsPipelines(front).expr,
-    lowerStep: (front: Front.Front = Front.standard) => jsPipelines(front).transition,
-    lowerMachine: (front: Front.Front = Front.standard) => jsPipelines(front).machineRequest,
+    lowerExpr: (front: Front.Front = Front.standard) => targetPipelines(front).expr,
+    lowerStep: (front: Front.Front = Front.standard) => targetPipelines(front).transition,
+    lowerMachine: (front: Front.Front = Front.standard) => targetPipelines(front).machineRequest,
   },
   endings: { print: printModulePass },
   runtime: [

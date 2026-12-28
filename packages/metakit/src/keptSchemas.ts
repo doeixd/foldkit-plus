@@ -57,8 +57,6 @@ export interface PlaceReaders {
     length: number,
     index: number,
   ) => Option.Option<SchemaAST.AST>
-  /** Whether an element of the list at `list` is no Option by its Schema, though an Effect `Option` could stand there. */
-  readonly elementRefusesOption: (list: SchemaAST.AST) => boolean
   /** The place of an element of the list a term yields: at `index` where it is known. */
   readonly elementPlace: (list: Node, index?: number) => Option.Option<SchemaAST.AST>
 }

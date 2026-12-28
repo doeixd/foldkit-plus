@@ -1,8 +1,10 @@
 /** A row a term finds is read on a page as evaluation reads it, whatever its place declares. */
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Arr, Eq, Expr, Opt, Path } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { UNDECLARED_OPTION } from '../src/portable.js'
+import { rowReads, undeclared } from './support/undeclaredRows.js'
 
 const Row = Schema.Struct({ id: Schema.Int, at: Schema.Option(Schema.Int) })
 
@@ -59,6 +61,27 @@ it.each<readonly [string, () => readonly [unknown, unknown], unknown]>([
   expect(page).toStrictEqual({ ok: true, value: wanted })
 })
 
+it('moves the record inside a found Option without losing its Some(null)', () => {
+  const item = Schema.Struct({ at: Schema.Option(Schema.NullOr(Schema.Int)) })
+  const move = Transition.make({
+    state: Schema.Struct({ rows: Schema.Array(Schema.Option(item)), target: Schema.NullOr(item) }),
+    input: Schema.Struct({}),
+    apply: ({ state }) => [
+      Transition.set(
+        state.target,
+        Arr.find(state.rows, () => true),
+      ),
+    ],
+  })
+  const record = { at: Option.some(null) }
+  const before = { rows: [Option.some(record)], target: null }
+  expect(Result.getOrThrow(Transition.step(move, before, {})).state.target).toEqual(record)
+  expect(Compile.transition(move)(before, {})).toMatchObject({
+    ok: true,
+    state: { target: record },
+  })
+})
+
 it('refuses an Option no Schema declares, as evaluation does', () => {
   const Rows = Schema.Struct({ rows: Schema.Array(Schema.Unknown), at: Schema.Int })
   const $ = Path.from(Rows)
@@ -68,4 +91,88 @@ it('refuses an Option no Schema declares, as evaluation does', () => {
   const { reason, detail } = Result.getOrThrow(Result.flip(Expr.evalResult(found, env)))
   expect(detail).toContain('an Effect Option where its Schema declares none')
   expect(page).toMatchObject({ ok: false, refusal: { reason, detail } })
+})
+
+// A page lowers folds over declared paths. Neither arr.at nor arr.count has a lowering.
+const folds = rowReads.filter(({ node }) => {
+  if (!Node.$is('Rows')(node)) return false
+  const source = Node.rowsSource(node.over)
+  return Node.$is('Path')(source) && Option.isSome(source.ast)
+})
+const tuple = Path.from(Schema.Struct({ rows: Schema.Tuple([Row]) })).rows
+const ending = Schema.TupleWithRest(Schema.Tuple([Schema.Int]), [
+  Schema.Int,
+  Schema.Option(Schema.Int),
+])
+const fromEnd = Path.from(Schema.Struct({ rows: ending })).rows
+const tail = Arr.find(
+  fromEnd,
+  row => Eq.is(row, 7),
+  row => row,
+)
+const projected = (
+  label: string,
+  { node }: Expr.Expr<never, unknown>,
+  expected: number | typeof undeclared,
+) => ({
+  label,
+  node,
+  env: { rows: [Option.some({ id: 1, at: Option.none() })] },
+  expected,
+})
+
+// A compiled expression, unlike a checked step, takes its environment without validation.
+it.each([
+  ...folds,
+  {
+    label: 'the last place after two misses',
+    node: tail.node,
+    env: { rows: [1, 2, Option.some(7)] },
+    expected: 7,
+  },
+  {
+    label: 'an undeclared Option in the repeating part before the last place',
+    node: tail.node,
+    env: { rows: [1, Option.some(2), Option.some(7)] },
+    expected: undeclared,
+  },
+  projected(
+    'a tuple row passed on whole',
+    Arr.find(
+      tuple,
+      () => true,
+      row => row,
+    ),
+    undeclared,
+  ),
+  projected(
+    'a tuple field',
+    Arr.find(
+      tuple,
+      () => true,
+      row => row.id,
+    ),
+    undeclared,
+  ),
+  projected(
+    'a constant without reading the row',
+    Arr.find(
+      tuple,
+      () => true,
+      () => 7,
+    ),
+    7,
+  ),
+])('a page reads $label', ({ node, env, expected }) => {
+  const term = Expr.fromNode<unknown, unknown>(node)
+  const page = Compile.expr(term)(env)
+  const evaluated = Expr.evalResult(term, env)
+  if (expected === undeclared) {
+    const refusal = { reason: 'unsupported', at: 'path', detail: UNDECLARED_OPTION }
+    expect(page).toMatchObject({ ok: false, refusal })
+    expect(evaluated).toMatchObject({ failure: refusal })
+  } else {
+    expect(page).toStrictEqual({ ok: true, value: expected })
+    expect(evaluated).toEqual(Result.succeed(expected))
+  }
 })

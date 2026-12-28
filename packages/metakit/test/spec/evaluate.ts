@@ -11,7 +11,7 @@
  */
 import type { Node } from '@doeixd/metakit'
 import { Match, Option, Predicate, Result, Schema } from 'effect'
-import { converted, formedText, listAt, type Read, readAt, rowOf } from './held.js'
+import { converted, formedText, isList, listAt, type Read, readAt, rowOf } from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
@@ -32,7 +32,7 @@ export const Refused = {
 /** A value or null, or a refusal. */
 export type Evaluated = Result.Result<unknown, Refused>
 
-/** A node the specification leaves to other checks: a fold, a custom operation, host code. */
+/** A node the specification leaves to other checks: other folds, a custom operation, host code. */
 export class NotSpecified extends Error {
   override readonly name = 'NotSpecified'
 }
@@ -70,12 +70,28 @@ const positional = new Set(['arr.count', 'arr.isEmpty', 'arr.at'])
 const converts = (node: Node.Node | undefined): boolean =>
   node?._tag === 'Path' && node.forms.terminal === 'logical'
 
-const refusedRead = (read: Read): Evaluated =>
+const refusedRead = (read: Read, position: 'place' | 'row' = 'place'): Evaluated =>
   Result.mapError(read, reason =>
-    reason === 'undeclared Option'
+    reason === 'undeclared Option' && position === 'place'
       ? Refused.unstated('an Effect Option read where the Schema declares none')
       : Refused.named('unsupported', 'path'),
   )
+
+/** The source place and position decide how a selected row reads, even when the binder has no Schema. */
+const selected = (
+  schema: Schema.Top,
+  list: Node.Node,
+  index: number,
+  length: number,
+  row: unknown,
+  shallow = false,
+): Evaluated => {
+  const read =
+    list._tag === 'Path' && !converts(list)
+      ? rowOf([schema.ast], list.segments, index, length, row, shallow)
+      : converted(row)
+  return refusedRead(read, 'row')
+}
 
 const call = (
   node: Extract<Node.Node, { readonly _tag: 'Call' }>,
@@ -91,23 +107,50 @@ const call = (
     ask(arg, (byRows && at === 0) || op.id === 'null.isNull'),
   )
   if (op.id === 'null.coalesce') return coalesce(operands)
-  const answered = Result.flatMap(Result.all(operands), args =>
-    op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args)),
-  )
-  // The row it gives is the one row it reads.
-  return op.id === 'arr.at'
-    ? Result.flatMap(answered, row => {
-        const [list] = node.args
-        return refusedRead(
-          list?._tag === 'Path' && !converts(list)
-            ? rowOf([schema.ast], list.segments, row)
-            : converted(row),
-        )
-      })
-    : answered
+  return Result.flatMap(Result.all(operands), args => {
+    const answered = op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args))
+    const [list] = node.args
+    const [held, index] = args
+    if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')
+      return answered
+    return Result.flatMap(answered, row => selected(schema, list, index, held.length, row))
+  })
 }
 
 type Ask = (node: Node.Node, asList?: boolean) => Evaluated
+
+interface Element {
+  readonly binder: Node.Rows['binder']
+  readonly read: (shallow: boolean) => Evaluated
+}
+
+/** A constant test can find a row without inspecting it. Only giving the row reads it. */
+const foldRows = (rows: Node.Rows, schema: Schema.Top, env: unknown, ask: Ask): Evaluated => {
+  const { fold, over, where, binder } = rows
+  if (
+    over._tag !== 'List' ||
+    over.list._tag !== 'Path' ||
+    Option.isNone(where) ||
+    Option.isSome(rows.value) ||
+    !(fold.id === 'any' || fold.id === 'find')
+  )
+    throw new NotSpecified(`the fold ${fold.id}`)
+  const { list } = over
+  return Result.flatMap(ask(list, true), held => {
+    if (!isList(held)) throw new NotSpecified(`${fold.id} over a non-array`)
+    let answer: Evaluated = Result.succeed(fold.id === 'any' ? false : null)
+    for (const [index, row] of held.entries()) {
+      const read = (shallow: boolean) => selected(schema, list, index, held.length, row, shallow)
+      const test = evaluate(where.value, schema, env, false, { binder, read })
+      if (Result.isFailure(test)) {
+        if (fold.id === 'find') return test
+        // Any true test decides past a refusal (§1).
+        if (Result.isSuccess(answer)) answer = test
+      } else if (test.success === true) return fold.id === 'any' ? test : read(false)
+    }
+    return answer
+  })
+}
 
 /** `node`'s value over `env`, a record `schema` types. */
 export const evaluate = (
@@ -115,12 +158,17 @@ export const evaluate = (
   schema: Schema.Top,
   env: unknown,
   asList = false,
+  element?: Element,
 ): Evaluated => {
-  const ask: Ask = (each, list) => evaluate(each, schema, env, list)
+  const ask: Ask = (each, list) => evaluate(each, schema, env, list, element)
   return Match.valueTags(node, {
     Lit: ({ value }) => Result.succeed(value),
     Path: path => {
-      if (path.bound !== undefined) throw new NotSpecified("a fold's element")
+      if (path.bound !== undefined) {
+        if (element?.binder !== path.bound || path.segments.length > 0)
+          throw new NotSpecified("a fold's element outside its scope or read in part")
+        return element.read(asList)
+      }
       const { positions } = path.forms
       // A read that converts, put under a place that has a Schema, is described as far as that place.
       const free = positions.indexOf('storage')
@@ -162,8 +210,9 @@ export const evaluate = (
     Opaque: ({ name }) => {
       throw new NotSpecified(`the opaque term ${name}`)
     },
-    Rows: ({ fold }) => {
-      throw new NotSpecified(`the fold ${fold.id}`)
+    Rows: rows => {
+      if (element !== undefined) throw new NotSpecified('a nested fold')
+      return foldRows(rows, schema, env, ask)
     },
   })
 }

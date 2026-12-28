@@ -29,14 +29,14 @@ export default [
   mutation(
     'an element under Unknown is opened by what it is',
     'pathRead',
-    "elementRefusesOption(list.ast.value)) return 'value'",
-    "elementRefusesOption(list.ast.value)) return 'storage'",
+    "isUndeclared(elementOf(list.ast.value, position)) ? 'value'",
+    "isUndeclared(elementOf(list.ast.value, position)) ? 'storage'",
   ),
   mutation(
     'a page opens an element a find gives',
     'compileGiven',
-    `(form === 'exact' ? 'storage' : form)`,
-    `(form === 'option' ? form : 'storage')`,
+    'tupleBody(bound, ast.value)(row)',
+    'row',
   ),
   mutation(
     'a literal partial evaluation makes opens an Option inside it',

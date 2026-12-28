@@ -49,6 +49,8 @@ import {
 } from './support/smallTerms.js'
 import { evaluate, type Refused } from './spec/evaluate.js'
 import { stageSteps, type Stepped } from './support/stageSteps.js'
+import { rowReads, undeclared } from './support/undeclaredRows.js'
+import { UNDECLARED_OPTION } from '../src/portable.js'
 import { isRecord } from './spec/held.js'
 import { specStep, type SpecWhy } from './spec/step.js'
 
@@ -302,6 +304,21 @@ const sweepSteps = (
 }
 
 describe('the reference agrees with the specification step on every small input', () => {
+  // Out-of-schema rows are the subject here, so none go through askTerms' exclusion.
+  it.each(rowReads)('list row: $label', ({ node, env, schema, expected }) => {
+    const specified = evaluate(node, schema, env)
+    const answer = Expr.evalResult(Expr.fromNode<unknown, unknown>(node), env)
+    if (expected === undeclared) {
+      expect(specified).toMatchObject({ failure: { reason: 'unsupported', at: 'path' } })
+      expect(answer).toMatchObject({
+        failure: { reason: 'unsupported', at: 'path', detail: UNDECLARED_OPTION },
+      })
+    } else {
+      expect(specified).toEqual(Result.succeed(expected))
+      expect(answer).toEqual(specified)
+    }
+  })
+
   it(`absence, a written value and the step's stages, within scope ${scope.name}`, () => {
     const open = { covered: [], outside: [] }
     sweepSteps("absence and the step's stages, against the specification", open, result =>

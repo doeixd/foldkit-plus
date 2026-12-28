@@ -22,7 +22,7 @@ import { lowerRowField } from './compileRowField.js'
 import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import { EACH_GUARD_KEY, eachPatchOf, EACH_ROW_KEY, type RowAdmission } from './machineEachRow.js'
-import { declaredBy, elementRead, type Into } from './compileGiven.js'
+import { declaredBy, elementRead, foundAt, type Into } from './compileGiven.js'
 import * as Node from './node.js'
 import { fieldPlace } from './placeParts.js'
 import { patchPlanAt } from './passes/held.js'
@@ -34,6 +34,7 @@ import {
   walkAstOptions,
   type Places,
 } from './passes/heldAsts.js'
+import { tupleLayout, type TupleLayout } from './passes/heldTuple.js'
 import { portableCheck } from './valueCheck.js'
 
 /** A function of one element, holding the temporaries its body needs. */
@@ -53,6 +54,42 @@ const overElement = (
   }
   const result = body(inner)
   return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
+}
+
+type RowBody = (inner: Scope, read: (node: Node.Node) => Node.Node, rowAsts: Places) => J.Js
+
+/**
+ * A tuple is scanned, never pinned. The loops in loweredRows test each visited row once, in order,
+ * before projecting or patching it. Advance before the test, even if it refuses and the loop continues.
+ * The length is that of the captured list, not a second read of the caller's object.
+ */
+const tupleScan = (
+  scope: Scope,
+  binder: Node.Binder,
+  list: string,
+  { prefix, tail, callbacks }: TupleLayout,
+  bindTemp: (value: J.Js) => string,
+) => {
+  const cursor = bindTemp(J.value(-1))
+  const index = J.name(cursor)
+  // Callbacks in order of the prefix, then the repeating position, then the suffix in reverse.
+  const after = J.binary('-', J.member(J.name(list), 'length'), index)
+  const repeated = J.value(prefix)
+  const rest =
+    tail > 0
+      ? J.choose(J.binary('<=', after, J.value(tail)), J.binary('+', repeated, after), repeated)
+      : repeated
+  const position = prefix === 0 ? rest : J.choose(J.binary('<', index, repeated), index, rest)
+  return (body: RowBody, test: boolean) => {
+    const entries = callbacks((read, places) =>
+      bindTemp(overElement(scope, binder, places, inner => body(inner, read, places))),
+    )
+    const table = bindTemp(J.list(entries.map(J.name)))
+    const row = fresh(scope.unit, 'e')
+    const call = J.invoke(J.index(J.name(table), position), [J.name(row)])
+    const advance = J.assign(cursor, J.binary('+', index, J.value(1)))
+    return J.arrow([row], [J.returns(test ? J.sequence([advance, call]) : call)])
+  }
 }
 
 /**
@@ -152,12 +189,21 @@ export const lowerRows = (
   const list = temp(scope)
   // The body's functions, held in temporaries where a keyed list may read them twice.
   const bodies: Array<J.Js> = []
-  const held = (fn: J.Js): J.Js => {
-    if (!keyed) return fn
+  const bindTemp = (value: J.Js) => {
     const name = temp(scope)
-    bodies.push(J.assign(name, fn))
-    return J.name(name)
+    bodies.push(J.assign(name, value))
+    return name
   }
+  const tuple = Option.flatMap(declaredBy(scope, source), ast => tupleLayout(ast, rows.binder))
+  const scanTuple =
+    !keyed && Option.isSome(tuple)
+      ? tupleScan(scope, rows.binder, list, tuple.value, bindTemp)
+      : undefined
+  const callback = (body: RowBody, test = false) =>
+    scanTuple === undefined
+      ? overElement(scope, rows.binder, rowAsts, inner => body(inner, node => node, rowAsts))
+      : scanTuple(body, test)
+  const held = (fn: J.Js): J.Js => (keyed ? J.name(bindTemp(fn)) : fn)
   const eachGuardKey: unknown = Reflect.get(rows.fold, EACH_GUARD_KEY)
   const eachWhere =
     typeof eachGuardKey === 'string' &&
@@ -191,8 +237,11 @@ export const lowerRows = (
       ? eachMatches!
       : held(
           Option.match(rows.where, {
-            onNone: () => J.arrow([], [J.returns(J.value(true))]),
-            onSome: test => overElement(scope, rows.binder, rowAsts, inner => lower(inner, test)),
+            onNone: () =>
+              scanTuple === undefined
+                ? J.arrow([], [J.returns(J.value(true))])
+                : scanTuple(() => J.value(true), true),
+            onSome: test => callback((inner, read) => lower(inner, read(test)), true),
           }),
         )
   const rest: ReadonlyArray<J.Js> =
@@ -200,8 +249,9 @@ export const lowerRows = (
       ? [
           hoist(unit, 'f', J.list(rows.set.map(([field]) => J.value(field)))),
           held(
-            overElement(scope, rows.binder, rowAsts, inner => {
-              const specs = rows.set.map(([field, value]) => {
+            callback((inner, read, rowAsts) => {
+              const specs = rows.set.map(([field, term]) => {
+                const value = read(term)
                 const walked =
                   rowAsts.length > 0
                     ? walkAstOptions(refuser(inner, value), rowAsts, [field])
@@ -275,19 +325,15 @@ export const lowerRows = (
         ]
       : id === 'find'
         ? [
-            // With no projection the found element is read as a read of the element itself
-            // reads it, through its plan (an Option opened, a set as its list), as evaluation does.
             held(
-              overElement(scope, rows.binder, rowAsts, inner =>
-                lower(
-                  inner,
-                  Option.getOrElse(rows.value, () =>
-                    elementRead(declaredBy(scope, source), rows.binder),
-                  ),
-                  undefined,
-                  into,
-                ),
-              ),
+              callback((inner, read) => {
+                if (Option.isSome(rows.value))
+                  return lower(inner, read(rows.value.value), undefined, into)
+                const row = read(elementRead(declaredBy(scope, source), rows.binder))
+                return Option.getOrElse(foundAt(inner, row, into), () =>
+                  lower(inner, row, undefined, into),
+                )
+              }),
             ),
           ]
         : []
@@ -312,10 +358,11 @@ export const lowerRows = (
   // A fold that writes a keyed table holds what it gives by key, as a held list's `rebuild`
   // does; where it gives the rows it read, the list is kept.
   const scanned = temp(scope)
-  const rekeyed =
+  const update = (member: 'rekeyed' | 'remove' | 'replace', ...args: ReadonlyArray<J.Js>) =>
     structured === undefined
-      ? J.invoke(use(unit, 'rekeyed'), [J.name(list), J.name(result)])
-      : structure('rekeyed', J.name(result))
+      ? J.invoke(use(unit, member), [J.name(list), ...args])
+      : structure(member, ...args)
+  const rekeyed = update('rekeyed', J.name(result))
   const scan =
     id === 'keep' || id === 'patch'
       ? J.choose(
@@ -343,35 +390,26 @@ export const lowerRows = (
           over(J.name(one)),
         )
       case 'keep':
-        return negated
-          ? J.choose(
-              J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
-              J.name(list),
-              structured === undefined
-                ? J.invoke(use(unit, 'remove'), [J.name(list), J.name(key)])
-                : structure('remove', J.name(key)),
-            )
-          : J.choose(
-              J.binary(
-                '&&',
-                J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
-                J.binary('===', J.member(J.name(list), 'length'), J.member(J.name(one), 'length')),
-              ),
-              J.name(list),
-              rekeyed,
-            )
-      case 'patch':
+      case 'patch': {
+        const same = J.binary('===', J.assign(result, over(pinnedRows)), J.name(one))
+        if (id === 'keep' && !negated)
+          return J.choose(
+            J.binary(
+              '&&',
+              same,
+              J.binary('===', J.member(J.name(list), 'length'), J.member(J.name(one), 'length')),
+            ),
+            J.name(list),
+            rekeyed,
+          )
         return J.choose(
-          J.binary('===', J.assign(result, over(pinnedRows)), J.name(one)),
+          same,
           J.name(list),
-          structured === undefined
-            ? J.invoke(use(unit, 'replace'), [
-                J.name(list),
-                J.name(key),
-                J.member(J.name(result), '0'),
-              ])
-            : structure('replace', J.name(key), J.member(J.name(result), '0')),
+          negated
+            ? update('remove', J.name(key))
+            : update('replace', J.name(key), J.member(J.name(result), '0')),
         )
+      }
       default:
         return eachWhere !== undefined
           ? J.choose(

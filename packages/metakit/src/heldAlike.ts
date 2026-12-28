@@ -7,7 +7,8 @@ import { heldAs } from './pathSchemaLists.js'
 import { signaturesOf } from './indexSignatures.js'
 import { mayHold } from './mayHold.js'
 import { inOption, mayBeObject, partsOf } from './placeParts.js'
-import { every, type Facts, facts, find, map, some } from './platform.js'
+import { memoized } from './memoized.js'
+import { every, find, map, some } from './platform.js'
 import { storedTextOf } from './readText.js'
 import { flatUnion, holdsNothing } from './schemaUnion.js'
 
@@ -123,16 +124,12 @@ const partAlike = (from: SchemaAST.AST, to: SchemaAST.AST, before: Asked | undef
   return every(own, member => memberAlike(member, own, into, asked))
 }
 
-const known = /* @__PURE__ */ facts<SchemaAST.AST, Facts<SchemaAST.AST, boolean>>() // state: what is answered of each two places, asked once; it dies with their nodes
+const known = /* @__PURE__ */ memoized((from: SchemaAST.AST) =>
+  memoized((to: SchemaAST.AST) => partAlike(from, inOption(to), undefined)),
+) // state: answers live only while both Schema nodes do
 
 /**
  * Whether every part `to` declares of a value read at `from`, its Option opened, is held at the two
  * alike: `movesAsHeld` (`placeGuide.ts`) of a value `to` declares less of.
  */
-export const partsMoveAsHeld = (from: SchemaAST.AST, to: SchemaAST.AST): boolean => {
-  const answers = known.get(from) ?? facts<SchemaAST.AST, boolean>()
-  known.set(from, answers)
-  const answer = answers.get(to) ?? partAlike(from, inOption(to), undefined)
-  answers.set(to, answer)
-  return answer
-}
+export const partsMoveAsHeld = (from: SchemaAST.AST, to: SchemaAST.AST): boolean => known(from)(to)

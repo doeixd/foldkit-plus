@@ -30,6 +30,8 @@ export const loweredLeaves = [
   ...loweredUnobserved,
   // The plain forms of an `Option`, as the equality kernel reads them (#903).
   'plainOption',
+  // Structural equality shared with the evaluator, parameterized by the page's built-ins.
+  'valueEquality',
   // The built-ins captured at load (rows 241 and 243).
   'platform',
   // Whether text is portable (#899).

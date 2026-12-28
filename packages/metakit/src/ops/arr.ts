@@ -13,6 +13,7 @@
  */
 import { Function, Option, Schema, SchemaAST } from 'effect'
 import { membersDroppingChecks } from '../absenceShape.js'
+import { preservesElement } from '../listEdit.js'
 import * as Node from '../node.js'
 import type { KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
@@ -90,16 +91,6 @@ export type ElementOf<L> =
 /** What a body's arrow is given: a path for the element, typed by the list's element. */
 export type Each<E> = Path.Accessor<unknown, Path.Read<E>>
 
-const isListPreservingOp = (id: Node.CoreOpId): boolean =>
-  id === 'arr.append' ||
-  id === 'arr.move' ||
-  id === 'arr.with' ||
-  id === 'arr.include' ||
-  id === 'arr.exclude' ||
-  id === 'set.union' ||
-  id === 'set.intersect' ||
-  id === 'set.difference'
-
 /** The Schema of a list's elements, where the list's Schema says it (unwrapping Option and list-preserving folds/calls/conditionals). */
 export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
   if (Node.$is('Rows')(list)) {
@@ -111,7 +102,7 @@ export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
     }
     return Option.none()
   }
-  if (Node.$is('Call')(list) && !Node.isForeign(list.op) && isListPreservingOp(list.op.id)) {
+  if (Node.$is('Call')(list) && !Node.isForeign(list.op) && preservesElement(list.op.id)) {
     return list.args.length > 0 ? elementAst(list.args[0]!) : Option.none()
   }
   if (Node.$is('If')(list)) return joinBranches(elementAst, list.then, list.otherwise)

@@ -144,6 +144,25 @@ type PageOption = { readonly _tag: 'None' } | { readonly _tag: 'Some'; readonly 
 //     place holds, and refuses an append to a list keyed by an Option
 // ---------------------------------------------------------------------------
 describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and chained arr.append', () => {
+  it('refuses the outer append when an earlier literal supplied an Option key', () => {
+    const list = Arr.keyed(Schema.Struct({ id: Text.wellFormed }), row => row.id)
+    const rows = Path.from(Schema.Struct({ rows: list })).rows
+    const appended = Node.Call({
+      op: appendOp,
+      args: [rows.node, Node.Lit({ value: { id: Option.some('a') } })],
+    })
+    const outer = Node.Call({
+      op: appendOp,
+      args: [appended, Node.Lit({ value: { id: 'b' } })],
+    })
+    // Lowering the inner append alone would refuse with the same text, at the wrong node.
+    expect(() => Compile.expr(Expr.fromNode<unknown, unknown>(outer))).toThrow(
+      expect.objectContaining({
+        parts: [expect.objectContaining({ node: Option.some(outer) })],
+      }),
+    )
+  })
+
   const RowOpt = Schema.Struct({ id: Schema.Option(Text.wellFormed), v: Schema.Int })
   const ItemsOpt = Arr.keyed(RowOpt, r => r.id)
   const BoxOpt = Schema.Struct({ items: ItemsOpt })

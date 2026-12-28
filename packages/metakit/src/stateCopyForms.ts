@@ -7,6 +7,7 @@
  * its rows, or of only the rows a step added, where the list before was one
  * MetaKit made), a `Redacted`, and Effect's `BigDecimal`.
  */
+import { memoized } from './memoized.js'
 import { type HashSet, Option, Redacted, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { decodedBy, decodeOf } from './decodedBy.js'
@@ -14,17 +15,7 @@ import type { CopyMemo } from './copyWalk.js'
 import { directShape } from './plainOption.js'
 import { hashSetItems, isEffectHashSet } from './effectValue.js'
 import { setElementOf } from './setElement.js'
-import {
-  add,
-  create,
-  every,
-  facts,
-  filter,
-  protoOf,
-  put,
-  type Scratch,
-  scratch,
-} from './platform.js'
+import { add, create, every, filter, protoOf, put, type Scratch, scratch } from './platform.js'
 import {
   type Copy,
   copyOf,
@@ -65,20 +56,15 @@ const gathered = <N>(
 }
 
 // state: the one guide every position of a place's lists has, found once; false where the position chooses it
-const sameElement = facts<Nodes, Nodes | false>()
-
-/** `read`, asked of a place's type nodes once: its answer is asked of every value there. */
-const once = <A>(read: (nodes: Nodes) => A): ((nodes: Nodes) => A) => {
-  const answers = facts<Nodes, { readonly answer: A }>() // state: one answer for each place; dies with its nodes
-  return nodes => {
-    let found = answers.get(nodes)
-    if (found === undefined) answers.set(nodes, (found = { answer: read(nodes) }))
-    return found.answer
-  }
-}
+const sameElement = /* @__PURE__ */ memoized((nodes: Nodes) => {
+  const lists = filter(nodes, SchemaAST.isArrays)
+  return every(lists, list => list.elements.length === 0 && list.rest.length <= 1)
+    ? gathered(lists, list => positionAst(list, 0, 1))
+    : false
+})
 
 const inner = (read: (node: SchemaAST.Declaration) => Option.Option<SchemaAST.AST>) =>
-  once(nodes => gathered(declarationsOf(nodes), read))
+  memoized((nodes: Nodes) => gathered(declarationsOf(nodes), read))
 
 const elementNodes = inner(setElementOf)
 const keyNodes = inner(each => Option.map(mapOf(each), map => map.key))
@@ -88,14 +74,7 @@ const redactedNodes = inner(redactedInner)
 
 /** The type nodes of the element at `at` of a list of `length` at a place. */
 export const elementAt = (nodes: Nodes, at: number, length: number): Nodes => {
-  let same = sameElement.get(nodes)
-  if (same === undefined) {
-    const lists = filter(nodes, SchemaAST.isArrays)
-    same = every(lists, list => list.elements.length === 0 && list.rest.length <= 1)
-      ? gathered(lists, list => positionAst(list, 0, 1))
-      : false
-    sameElement.set(nodes, same)
-  }
+  const same = sameElement(nodes)
   return same === false
     ? gathered(filter(nodes, SchemaAST.isArrays), list => positionAst(list, at, length))
     : same

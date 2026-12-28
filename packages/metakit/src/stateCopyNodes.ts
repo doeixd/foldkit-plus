@@ -4,6 +4,7 @@
  * a copy for (a keyed list, by `keyedList.ts`), so a page whose state holds
  * none carries none of their code.
  */
+import { memoized } from './memoized.js'
 import { SchemaAST } from 'effect'
 import { add, facts, filter, includes, scratch } from './platform.js'
 import type { Copy, Copying } from './stateCopy.js'
@@ -26,30 +27,14 @@ export const flat = (asts: ArrayLike<SchemaAST.AST>): Nodes => {
   return out
 }
 
-const structs = facts<Nodes, ReadonlyArray<SchemaAST.Objects>>() // state: the structs among a place's type nodes, asked of every row; dies with them
-
-export const structsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Objects> => {
-  let found = structs.get(nodes)
-  if (found === undefined) structs.set(nodes, (found = filter(nodes, SchemaAST.isObjects)))
-  return found
-}
-
-const roots = facts<SchemaAST.AST, Nodes>() // state: the type nodes of one declaration, made once
-
-/** `flat` of one declaration, which every copy of a row starts from. */
-export const rootOf = (ast: SchemaAST.AST): Nodes => {
-  let found = roots.get(ast)
-  if (found === undefined) roots.set(ast, (found = flat([ast])))
-  return found
-}
-
-const declarations = facts<Nodes, ReadonlyArray<SchemaAST.Declaration>>() // state: the declarations among a place's type nodes, asked of every value; dies with them
-
-export const declarationsOf = (nodes: Nodes): ReadonlyArray<SchemaAST.Declaration> => {
-  let found = declarations.get(nodes)
-  if (found === undefined) declarations.set(nodes, (found = filter(nodes, SchemaAST.isDeclaration)))
-  return found
-}
+// Each index lives as long as the immutable nodes guiding the copy.
+export const structsOf = /* @__PURE__ */ memoized((nodes: Nodes) =>
+  filter(nodes, SchemaAST.isObjects),
+)
+export const rootOf = /* @__PURE__ */ memoized((ast: SchemaAST.AST) => flat([ast]))
+export const declarationsOf = /* @__PURE__ */ memoized((nodes: Nodes) =>
+  filter(nodes, SchemaAST.isDeclaration),
+)
 
 /** A copy of a value of a kind its module registers, under the type nodes of its place. */
 export type KindCopy = (

@@ -6,6 +6,8 @@
  */
 import type { CallFrame } from '../foreignFrame.js'
 import { runRowField } from '../readRowField.js'
+import { bodyAt } from './tupleBody.js'
+import { takesOne } from '../pathRead.js'
 import { isPart } from '../loweredTable.js'
 import { valueKey } from '../logicalDomain.js'
 import { Option } from 'effect'
@@ -137,13 +139,18 @@ export const answersBy = (
     return known
   }
   const sets = new Map(rows.set)
+  const body = bodyAt(rows)
+  // A projected value is passed on whole. Specializing its reads can change the body's identity.
+  const projection = takesOne(rows) ? 'term' : undefined
+  const answer = (node: Node.Node, index: number, takes?: 'term') =>
+    run(body(node, elements.length, index), envOf(index), takes)
   return {
     where: index =>
-      pinned ?? Option.match(rows.where, { onNone: () => true, onSome: n => run(n, envOf(index)) }),
+      pinned ?? Option.match(rows.where, { onNone: () => true, onSome: n => answer(n, index) }),
     value: index =>
-      Option.match(rows.value, { onNone: () => null, onSome: n => run(n, envOf(index)) }),
+      Option.match(rows.value, { onNone: () => null, onSome: n => answer(n, index, projection) }),
     set: (index, field) => {
-      const node = sets.get(field)!
+      const node = body(sets.get(field)!, elements.length, index)
       return runRowField(rows, field, node, elements[index], envOf(index), run)
     },
   }

@@ -41,8 +41,36 @@ export default [
   one(
     'a row a page finds is opened where its Schema declares no Option',
     'compileGiven.ts',
-    "positions: positions.map(form => (form === 'exact' ? 'storage' : form)),",
-    "positions: positions.map(() => 'storage'),",
+    'tupleBody(bound, ast.value)(row)',
+    'Node.Path({ segments: [], ast, bound })',
+    'found-on-page',
+  ),
+  one(
+    'a found row chooses a member after opening its Option',
+    'compileGiven.ts',
+    'guideAt(scope, held, node)',
+    'guideAt(scope, mine, node)',
+    'found-on-page',
+  ),
+  one(
+    'moving a found record leaves its outer Option in place',
+    'compileGiven.ts',
+    'asItIs && held !== mine',
+    'false',
+    'found-on-page',
+  ),
+  one(
+    'a tuple scan never advances after its first test',
+    'compileRows.ts',
+    "J.assign(cursor, J.binary('+', index, J.value(1)))",
+    'J.assign(cursor, J.value(0))',
+    'found-on-page',
+  ),
+  one(
+    'a row in the tail is read by the repeating place',
+    'compileRows.ts',
+    "J.binary('<=', after, J.value(tail))",
+    "J.binary('<', after, J.value(tail))",
     'found-on-page',
   ),
   one(

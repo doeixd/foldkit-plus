@@ -86,13 +86,8 @@ export default [
   ),
   mutation(
     'H3: keyDeclarationOfNode drops unwrapKeyedSource for Arr.keep',
-    'ops/arrKeyed.ts',
-    `  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? unwrapKeyedSource(node.over.list)
-      : node
-  }`,
+    'listEdit.ts',
+    "if (keepsList(node) && node.over._tag === 'List') return unwrapKeyedSource(node.over.list)",
     ``,
   ),
   // H4: ops/reads.ts separates list bases from auxiliary condition reads

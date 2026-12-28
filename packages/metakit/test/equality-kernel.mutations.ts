@@ -10,12 +10,12 @@ const read = ['packages/metakit/test/item67-read.test.ts']
 
 export default [
   {
-    name: 'the mirror compares an Option as a record, not by what it holds',
+    name: 'the kernel compares an Option as a record, not by what it holds',
     edits: [
       {
-        file: '../src/loweredBase.ts',
-        find: '  const optionA = optionOf(a)\n  const optionB = optionOf(b)\n  if (optionA !== undefined || optionB !== undefined) {',
-        replace: '  const optionA = optionOf(a)\n  const optionB = optionOf(b)\n  if (false) {',
+        file: '../src/valueEquality.ts',
+        find: 'if (optionA || optionB) {',
+        replace: 'if (false) {',
       },
     ],
     tests: kernel,
@@ -24,10 +24,9 @@ export default [
     name: 'the kernel compares text inside an Option without making it well formed',
     edits: [
       {
-        file: '../src/nodeText.ts',
-        find: "  const optionA = optionHeld(a)\n  const optionB = optionHeld(b)\n  if (optionA !== undefined || optionB !== undefined) {\n    if (optionA?.read === 'some' && optionB?.read === 'some')\n      return same(optionA.held, optionB.held)",
-        replace:
-          "  const optionA = optionHeld(a)\n  const optionB = optionHeld(b)\n  if (optionA !== undefined || optionB !== undefined) {\n    if (optionA?.read === 'some' && optionB?.read === 'some')\n      return optionA.held === optionB.held",
+        file: '../src/valueEquality.ts',
+        find: 'return same(optionA.held, optionB.held, sets)',
+        replace: 'return optionA.held === optionB.held',
       },
     ],
     tests: kernel,

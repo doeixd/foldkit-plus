@@ -8,10 +8,16 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'rebuild the opened union for every path',
+    'placeParts.ts',
+    'inOption = /* @__PURE__ */ memoized(',
+    'inOption = ((derive) => derive)(',
+  ),
+  edit(
     'walk every row before opening a fold source at a storage position',
     'compileNode.ts',
-    "J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [expr])",
-    "J.invoke(J.member(scope.reads, 'end'), [expr])",
+    'endRead(scope, expr, rows)',
+    'endRead(scope, expr)',
   ),
   edit(
     'reopen a compiled Option outside the descriptor cache',

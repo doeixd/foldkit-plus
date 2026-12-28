@@ -7,9 +7,9 @@
 import { Option } from 'effect'
 import { type Copying, fieldOnce, isStop, Stop } from './copyWalk.js'
 import { formAt, heldAt } from './heldRead.js'
-import { askPlaceReaders } from './keptSchemas.js'
 import { toLogicalValue } from './logicalDomain.js'
-import { entryOf } from './logicalGuide.js'
+import { askPlaceReaders } from './keptSchemas.js'
+import { isUndeclared } from './logicalGuide.js'
 import { isList, isPart, isTable, PARTIAL_LIST } from './loweredTable.js'
 import * as Node from './node.js'
 import { readValue } from './nodeText.js'
@@ -260,16 +260,12 @@ export const enterHeld = (value: unknown, as: ReadAs, reads: Copying): unknown =
     ? enterAtEnd(as.ast.value, value, reads.reads?.shape)
     : enterRead(value, as, reads)
 
-/**
- * How an element of the list `list` reads is opened before its place reads it. Not at all where a Schema
- * declares the element, since its place opens the `Option` it declares; refused where that Schema admits an
- * `Option` and declares none. Else by what it is: no Schema says, or a row of a tuple whose position is not known.
- */
+/** A declared place opens its own Option. At an Unknown place the guide keeps values intact,
+ * so the path must refuse an Option at the row itself before handing it to the guide. */
 const elementForm = (list: ReadAs, position?: Position): Node.HeldRead => {
   if (list.forms.terminal !== 'declared' || Option.isNone(list.ast)) return 'storage'
-  if (askPlaceReaders().elementRefusesOption(list.ast.value)) return 'value'
-  const element = entryOf(elementOf(list.ast.value, position))
-  return element === undefined || element.whole === true ? 'storage' : 'exact'
+  if (isUndeclared(askPlaceReaders().openedGuideOf(list.ast.value))) return 'storage'
+  return isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'exact'
 }
 
 /** The row an operator takes of a list read by its positions (`readsRows`), as the list's own whole read gives it. */
@@ -294,6 +290,10 @@ const enterElement = (held: unknown, list: ReadAs, reads?: Copying): unknown =>
 const listOfRows = ({ over }: Node.Rows): Node.PathNode | undefined =>
   Node.RowsOver.$is('List')(over) && Node.$is('Path')(over.list) ? over.list : undefined
 
+/** A single selected row can pass its own reading on to a write. */
+export const takesOne = (rows: Node.Rows): boolean =>
+  rows.fold.id === 'find' || rows.fold.id === 'the'
+
 /** A fold source is lazy. Only rows that become the answer enter the term, as the list's own whole read gives them. */
 export const readFoldResult = (
   rows: Node.Rows,
@@ -301,7 +301,7 @@ export const readFoldResult = (
   reads?: Copying,
   whole?: (part: unknown) => unknown,
 ): unknown => {
-  const single = (rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value)
+  const single = takesOne(rows) && Option.isNone(rows.value)
   const givesList = rows.fold.id === 'keep' || rows.fold.id === 'patch'
   if ((!single && !givesList) || Node.isRefusal(result)) return result
   const value = whole === undefined ? result : whole(result)

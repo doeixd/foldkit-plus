@@ -220,17 +220,15 @@ export default [
     name: '#867: the compiled reader reads a value a path ends at by its positions, as a fold reads its source',
     edits: [
       {
-        file: '../src/compileNode.ts',
-        find: "J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [expr])",
-        replace: "J.invoke(J.member(scope.reads, 'list'), [expr])",
-      },
-      {
-        file: '../src/compileNode.ts',
+        file: '../src/compileGiven.ts',
         find: "J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])",
         replace: "J.invoke(J.member(scope.reads, 'list'), [walked])",
       },
     ],
-    tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],
+    tests: [
+      'packages/metakit/test/k13-eval-outcomes.test.ts',
+      'packages/metakit/test/compiled-option-once.test.ts',
+    ],
   },
   {
     name: '#867: the equality kernel walks a value that holds itself',

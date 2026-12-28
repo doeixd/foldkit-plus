@@ -33,7 +33,8 @@ import {
   setFromRows,
   setItems,
 } from './platform.js'
-import { type OptionRead, plainOption } from './plainOption.js'
+import { equalityBy, sameByEffect } from './valueEquality.js'
+import { plainOption } from './plainOption.js'
 import { hasNul, UNDECLARED_OPTION } from './portable.js'
 
 export { HeldListId, readable, unordered, unportable, wellFormed }
@@ -45,16 +46,16 @@ type SetReader = (value: ReadonlySet<unknown>) => ReadonlyArray<unknown> | Refus
 /** No-op: `readHeld` and `textIdentity` canonicalize `Set` values directly without registration order dependence. */
 export const registerSetReader = (_reader: SetReader): void => {}
 
-/** One walk that makes a value normal: the parts it is inside, what each made part became, and whether a set in it has no one list. */
+/** One walk that makes a value normal: what each part became, and whether a set in it has no one list. */
 interface Normalizing {
-  readonly seen: Set<object>
+  /** While visiting a part, a cycle reads the original. Later visits read its normalized value. */
   readonly memo: Map<object, unknown>
   apart: boolean
 }
 
 /** What `by` makes of `value` in a walk of its own, or the refusal of a set in it that holds one value twice with different related rows. */
 const normalized = <A, B>(value: A, by: (value: A, walk: Normalizing) => B): B | Refusal => {
-  const walk: Normalizing = { seen: new Set(), memo: new Map(), apart: false }
+  const walk: Normalizing = { memo: new Map(), apart: false }
   const result = by(value, walk)
   return walk.apart ? membersApart('path') : result
 }
@@ -63,12 +64,11 @@ const membersApart = (at: string): Refusal =>
   new Refusal({ reason: 'unsupported', at, detail: MEMBERS_APART })
 
 const canonicalList = (value: ReadonlySet<unknown>, walk: Normalizing): ReadonlyArray<unknown> => {
-  walk.seen.add(value)
+  walk.memo.set(value, value)
   const items: Array<unknown> = []
   for (const item of value) {
     items.push(textIdentityInner(item, walk))
   }
-  walk.seen.delete(value)
   const result = canonicalizeSet(items, () => {
     walk.apart = true
   })
@@ -131,12 +131,9 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
   if (Object.is(value, -0)) return 0
   if (value === null || typeof value !== 'object') return value
   if (walk.memo.has(value)) return walk.memo.get(value)
-  if (walk.seen.has(value)) return value
   const option = mappedOption(value, held => {
-    walk.seen.add(value)
-    const next = textIdentityInner(held, walk)
-    walk.seen.delete(value)
-    return next
+    walk.memo.set(value, value)
+    return textIdentityInner(held, walk)
   })
   if (option !== undefined) {
     walk.memo.set(value, option)
@@ -147,7 +144,7 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
   }
   const list = listRows(value)
   if (list !== undefined) {
-    walk.seen.add(value)
+    walk.memo.set(value, value)
     let out: Array<unknown> | undefined = list !== value ? list.slice() : undefined
     for (let i = 0; i < list.length; i++) {
       const item = list[i]
@@ -155,13 +152,12 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
       if (!Object.is(next, item) && out === undefined) out = list.slice()
       if (out !== undefined) out[i] = next
     }
-    walk.seen.delete(value)
     const result = out ?? list
     walk.memo.set(value, result)
     return result
   }
   if (isPlainObject(value)) {
-    walk.seen.add(value)
+    walk.memo.set(value, value)
     let out: Record<string, unknown> | undefined
     for (const key of Object.keys(value)) {
       const item = value[key]
@@ -181,7 +177,6 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
         defineOwn(out, key, next)
       }
     }
-    walk.seen.delete(value)
     const result = out ?? value
     walk.memo.set(value, result)
     return result
@@ -201,30 +196,13 @@ export const textIdentity = (value: unknown): unknown => {
   return normalized(value, textIdentityInner)
 }
 
-/**
- * An Option in either form a page holds one in, as the mirror reads it
- * (`loweredOption.optionOf`): an Effect `Option`, or a plain Option as
- * `plainOption` reads it; undefined for any other value. No getter runs.
- */
-const optionHeld = (value: object): OptionRead | undefined => {
-  if (isEffectOption(value)) {
-    if (Option.isNone(value)) return { read: 'none' }
-    const held = Object.getOwnPropertyDescriptor(value, 'value')
-    return held !== undefined && !('value' in held)
-      ? { read: 'accessor' }
-      : { read: 'some', held: value.value }
-  }
-  return plainOption(value)
-}
-
 /** A side of an equality as it is compared: a set as its canonical list, a held list as its rows. */
 const compared = (value: unknown): unknown =>
   value instanceof Set ? canonicalSetFrom(value) : (tableRows(value) ?? value)
 
 /**
  * Two values as every equality compares them: the one kernel every reader
- * calls on read values (`loweredBase.same` is its Effect-free mirror, held to
- * it by `test/equality-kernel.test.ts`). Text as a database holds it, `-0` as `0`,
+ * calls on read values, shared with `loweredBase.same`. Text as a database holds it, `-0` as `0`,
  * a set as its canonical list and a held list as its rows, an `Option` in
  * either form a page holds it by what it holds (a none only to a none),
  * an `undefined` as null, lists by element, plain records by their own enumerable keys, a `Date` by
@@ -232,42 +210,18 @@ const compared = (value: unknown): unknown =>
  * `DateTime`) by its own `Equal`; any other object only to itself. It is
  * asked only of values `refusedForEquality` passes, which refuses the rest.
  */
-export const same = (left: unknown, right: unknown): boolean => {
-  const a = compared(left)
-  const b = compared(right)
-  if (typeof a === 'string' && typeof b === 'string')
-    return a === b || wellFormed(a) === wellFormed(b)
-  if (Object.is(a, b) || (a ?? null) === (b ?? null)) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
-  const optionA = optionHeld(a)
-  const optionB = optionHeld(b)
-  if (optionA !== undefined || optionB !== undefined) {
-    if (optionA?.read === 'some' && optionB?.read === 'some')
-      return same(optionA.held, optionB.held)
-    return optionA?.read === 'none' && optionB?.read === 'none'
-  }
-  if (Array.isArray(a)) {
-    if (!Array.isArray(b) || a.length !== b.length) return false
-    for (let at = 0; at < a.length; at++) if (!same(a[at], b[at])) return false
-    return true
-  }
-  if (Array.isArray(b)) return false
-  if (a instanceof Date || b instanceof Date)
-    return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
-  if (a instanceof RegExp || b instanceof RegExp)
-    return (
-      a instanceof RegExp && b instanceof RegExp && a.source === b.source && a.flags === b.flags
-    )
-  const equalA = equalMethod(a)
-  const equalB = equalMethod(b)
-  if (equalA !== undefined || equalB !== undefined)
-    return equalA !== undefined && equalB !== undefined && Reflect.apply(equalA, a, [b]) === true
-  if (!isPlainObject(a) || !isPlainObject(b)) return false
-  const keys = Object.keys(a)
-  if (keys.length !== Object.keys(b).length) return false
-  for (const key of keys) if (!Object.hasOwn(b, key) || !same(a[key], b[key])) return false
-  return true
-}
+export const same: (left: unknown, right: unknown) => boolean = /* @__PURE__ */ equalityBy<never>(
+  compared,
+  (a, b) => {
+    if (a instanceof Date || b instanceof Date)
+      return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
+    if (a instanceof RegExp || b instanceof RegExp)
+      return (
+        a instanceof RegExp && b instanceof RegExp && a.source === b.source && a.flags === b.flags
+      )
+    return sameByEffect(a, b)
+  },
+)
 
 const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
   if (typeof value === 'string') return hasNul(value)
@@ -356,7 +310,7 @@ const refusedParts = (
   const undeclared = effectOption(value)
   if (undeclared !== undefined && undeclared.read !== 'accessor')
     return new Refusal({ reason: 'unsupported', at, detail: UNDECLARED_OPTION })
-  const option = optionHeld(value)
+  const option = undeclared ?? plainOption(value)
   if (option !== undefined) {
     switch (option.read) {
       case 'none':

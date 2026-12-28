@@ -6,19 +6,10 @@
  */
 import type { SchemaAST } from 'effect'
 import { signaturesOf } from './indexSignatures.js'
+import { memoized } from './memoized.js'
 import { inherited } from './loweredRules.js'
 import { directShape } from './plainOption.js'
-import {
-  add,
-  every,
-  facts,
-  find,
-  hasOwn,
-  includes,
-  scratch,
-  type Table,
-  table,
-} from './platform.js'
+import { add, every, map, find, hasOwn, includes, scratch, type Table, table } from './platform.js'
 import { flat, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 
@@ -49,8 +40,6 @@ const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKe
 
 type Field = ReturnType<ReturnType<typeof fieldsOf>>
 
-const fieldReaders = facts<SchemaAST.Objects, (key: PropertyKey) => Field>() // state: a struct's reading of its fields, made once; each dies with its node
-
 /** `read`, each declared field's answer kept. */
 const kept = (read: (key: PropertyKey) => Field): ((key: PropertyKey) => Field) => {
   const answers: Table<PropertyKey, Field> = table()
@@ -65,24 +54,14 @@ const kept = (read: (key: PropertyKey) => Field): ((key: PropertyKey) => Field) 
 }
 
 /** `fieldsOf` a single struct, each declared field's answer kept: the walk asks it of every row. */
-const fieldsOfOne = (struct: SchemaAST.Objects): ((key: PropertyKey) => Field) => {
-  let reader = fieldReaders.get(struct)
-  if (reader === undefined) fieldReaders.set(struct, (reader = kept(fieldsOf([struct]))))
-  return reader
-}
+const fieldsOfOne = /* @__PURE__ */ memoized((struct: SchemaAST.Objects) =>
+  kept(fieldsOf([struct])),
+)
 
-// state: a place of several structs' reading, made once: a union's members are one list of nodes
-const unionReaders = facts<Nodes, (key: PropertyKey) => Field>()
-
-/** `fieldsOf` several structs, each declared field's answer kept: the walk asks it of every row. */
-const fieldsOfSeveral = (
-  nodes: Nodes,
-  structs: ReadonlyArray<SchemaAST.Objects>,
-): ((key: PropertyKey) => Field) => {
-  let reader = unionReaders.get(nodes)
-  if (reader === undefined) unionReaders.set(nodes, (reader = kept(fieldsOf(structs))))
-  return reader
-}
+// structsOf returns one stable list per place, so the union reader lives as long as the place.
+const fieldsOfSeveral = /* @__PURE__ */ memoized((structs: ReadonlyArray<SchemaAST.Objects>) =>
+  kept(fieldsOf(structs)),
+)
 
 /** What the structs at a place declare of each key. */
 export const fieldsAt = (
@@ -93,23 +72,13 @@ export const fieldsAt = (
     ? key => ({ guide: NONE, segment: Segment.Key({ key }) })
     : structs.length === 1
       ? fieldsOfOne(structs[0]!)
-      : fieldsOfSeveral(nodes, structs)
+      : fieldsOfSeveral(structs)
 }
 
 // state: a struct's declared names, read once off its node; each dies with its node
-const declaredNames = facts<SchemaAST.Objects, ArrayLike<PropertyKey>>()
-
-const namesOf = (struct: SchemaAST.Objects): ArrayLike<PropertyKey> => {
-  let names = declaredNames.get(struct)
-  if (names === undefined) {
-    const out = scratch<PropertyKey>()
-    const { propertySignatures } = struct
-    for (let at = 0; at < propertySignatures.length; at++)
-      add(out, named(propertySignatures[at]!.name))
-    declaredNames.set(struct, (names = out))
-  }
-  return names
-}
+const namesOf = /* @__PURE__ */ memoized((struct: SchemaAST.Objects) =>
+  map(struct.propertySignatures, field => named(field.name)),
+)
 
 /** A declared field `copy` holds only by inheritance. */
 export const unownedAt = (nodes: Nodes, copy: object): Segment | undefined => {

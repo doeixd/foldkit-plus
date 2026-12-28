@@ -715,6 +715,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Elements and the refusal location moved intact to ops/rowResult. The row field evaluator now lives beside its traversal. Both moves preserve calls and results.',
       },
+      {
+        version: '61',
+        hash: 'c5b0e33aa52c796e4e6630c336c65fc61769b7dc911fdd9f4ded75040aa463a3',
+      },
     ],
   },
   {
@@ -2183,6 +2187,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@35 1',
         hash: 'bf4a46762322d1b9c1ec74b00a8cc0704504e4d13c2444a3b88fe690d410e6a3',
       },
+      {
+        version: '+prove@35 1',
+        hash: 'e5af178b008cf60704423915b80bf7179aeddcc3e6485e31a6f73ecebadec5b7',
+        unchanged:
+          'The same list edits preserve an element type in ops/arr.ts. loweredScreen.ts traverses array items through listRows in the same order, under the same screens.',
+      },
     ],
   },
   {
@@ -3084,6 +3094,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,12,2,9,2 metakit/lowered@31 metakit/lowered-structured@5 10',
         hash: '259dce3902ae1771e1d332f5986598424069fe875a235ae35a9f44ccc805b286',
+      },
+      {
+        version: '2,13,2,10,2 metakit/lowered@31 metakit/lowered-structured@5 11',
+        hash: '7528117c64fcb01b7cf99295deb946daccf4b0dc7bfe3bca3a73cb2262a324fa',
       },
     ],
   },
@@ -4135,6 +4149,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2 2 27',
         hash: '1b59080aca767a25ca0911184c2238ece3b5e8d594856916c7cd1301d706e626',
+      },
+      {
+        version: '2,2 2 27',
+        hash: '8242387f1bfa775aed095ae721fbc4e918bdcca105b3c0b7694a9aabd4a945c0',
+        unchanged:
+          'The array element reader now asks preservesElement for the same three list edits, two membership edits and three set operations. No SQL changes.',
       },
     ],
   },
@@ -5502,6 +5522,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '3',
         hash: 'cb0768b5395fded79d7946164d60628a11a06938360e00f4900209d0d3ec98a6',
       },
+      {
+        version: '3',
+        hash: '7aae5ca2a68585ec339a4fe09ed13d9095a9153e48df11255f22e47b879b8094',
+        unchanged:
+          'The same eight operations preserve an element type in ops/arr.ts, now classified by preservesElement.',
+      },
     ],
   },
   {
@@ -6382,6 +6408,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a2944b0721f32099f8b5967db29c4c8b7e23b182db2c61772da79d572ab35245',
         unchanged:
           'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. What a state admits is worked out in valueAdmits.ts, and a record names its fields and no hold of them.',
+      },
+      {
+        version: '7 2',
+        hash: '0b77e63915ab80c1247b3e2f00aa7ba2aef799d323c2bc7d5a8afcf168c7b26b',
+        unchanged:
+          'listCall asks preservesKey for the same three edits. The transition hashes in c7-golden and c4-hashes stay the same.',
       },
     ],
   },

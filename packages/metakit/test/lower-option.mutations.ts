@@ -89,11 +89,12 @@ export default [
     edits: [
       {
         file: node,
-        find: 'index === segments.length - 1 ? leafOption : (options[index + 1] ?? false),',
-        replace: 'index === segments.length - 1 ? leafOption : false,',
+        find: "const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms.positions, offset + position)",
+        replace:
+          "const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms.positions, offset + position)\n    if (form === 'option' && position > 0 && position < segments.length) return expr",
       },
     ],
-    tests: ['packages/metakit/test/compile-soundness-review.test.ts'],
+    tests: [...tests, 'packages/metakit/test/compile-soundness-review.test.ts'],
   },
   {
     name: 'patch over a keyed row skips holding Option row fields',

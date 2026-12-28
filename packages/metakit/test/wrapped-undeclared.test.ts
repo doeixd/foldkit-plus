@@ -15,6 +15,7 @@ import * as Compile from '@doeixd/metakit/compile'
 import { UNDECLARED_OPTION } from '../src/portable.js'
 import { evaluate } from './spec/evaluate.js'
 import { pathAt } from './support/smallEquality.js'
+import { rowReads, undeclared } from './support/undeclaredRows.js'
 
 const { Array: List, Int, Literal, NullOr, Record, String: Text, Struct, Union } = Schema
 const { some } = Option
@@ -164,6 +165,124 @@ it('and so is one that is a row of a fold', () => {
       expect(compiled).toMatchObject({ value: true })
     }
   }
+})
+
+describe('a row is read by its own place', () => {
+  const tuple = Path.from(Struct({ rows: Schema.Tuple([Int]), index: Int }))
+  const mixed = Path.from(
+    Struct({ rows: Schema.Tuple([Schema.Option(Int), Schema.Unknown]), index: Int }),
+  )
+
+  const answers = (node: Node.Node, env: unknown) => {
+    const term = Expr.fromNode<unknown, unknown>(node)
+    return [Expr.evalResult(term, env), Expr.evalResult(Expr.residualize(term, env), env)]
+  }
+  const refused = { failure: { reason: 'unsupported', at: 'path', detail: UNDECLARED_OPTION } }
+
+  it.each(rowReads)('residualizes $label', ({ node, env, expected }) => {
+    const left = Expr.residualize(Expr.fromNode<unknown, unknown>(node), env)
+    const answer = Expr.evalResult(left, env)
+    if (expected === undeclared) expect(answer).toMatchObject(refused)
+    else expect(answer).toEqual(Result.succeed(expected))
+  })
+
+  it.each([
+    ['a dynamic tuple index', Arr.at(tuple.rows, tuple.index)],
+    ['a tuple predicate', Arr.any(tuple.rows, row => Eq.is(row, 4))],
+    [
+      'a tuple projection',
+      Arr.find(
+        tuple.rows,
+        () => Eq.is(tuple.index, 0),
+        row => row,
+      ),
+    ],
+  ] as const)('refuses an undeclared Some and None at %s', (_, term) => {
+    for (const row of [some(4), none])
+      for (const answer of answers(term.node, { rows: [row], index: 0 }))
+        expect(answer).toMatchObject(refused)
+  })
+
+  it('reads the same object by its position, including inside a fold', () => {
+    const shared = some(4)
+    const env = { rows: [shared, shared], index: 1 }
+    const selected = Arr.at(mixed.rows, mixed.index)
+    const all = Arr.every(mixed.rows, row => Eq.is(row, 4))
+    const first = Arr.any(mixed.rows, row => Eq.is(row, 4))
+    for (const answer of answers(selected.node, { ...env, index: 0 }))
+      expect(answer).toEqual(Result.succeed(4))
+    for (const answer of answers(first.node, env)) expect(answer).toEqual(Result.succeed(true))
+    for (const term of [selected, all])
+      for (const answer of answers(term.node, env)) expect(answer).toMatchObject(refused)
+    expect(Verdict.isTrue(Expr.judge(Expr.fromNode<unknown, boolean>(all.node), env))).toBe(false)
+  })
+
+  it('reads a tuple field by the outer binder inside another fold', () => {
+    const $ = Path.from(
+      Struct({
+        rows: Schema.Tuple([Struct({ x: Schema.Option(Int) }), Struct({ x: Int })]),
+        numbers: List(Int),
+      }),
+    )
+    const all = Arr.every($.rows, row => Arr.any($.numbers, n => Eq.is(row.x, n)))
+    const shared = { x: some(4) }
+    for (const answer of answers(all.node, { rows: [shared, shared], numbers: [4] }))
+      expect(answer).toMatchObject(refused)
+    for (const answer of answers(all.node, { rows: [shared, { x: 4 }], numbers: [4] }))
+      expect(answer).toEqual(Result.succeed(true))
+  })
+
+  it('passes a projected tuple record to a write with its Some(null) intact', () => {
+    const item = Struct({ x: Schema.Option(NullOr(Int)) })
+    const move = Transition.make({
+      state: Struct({ rows: Schema.Tuple([item]), target: NullOr(item) }),
+      input: Struct({}),
+      apply: ({ state }) => [
+        Transition.set(
+          state.target,
+          Arr.find(
+            state.rows,
+            () => true,
+            row => row,
+          ),
+        ),
+      ],
+    })
+    const given = { x: some(null) }
+    const before = { rows: [given], target: null } as const
+    const result = Transition.step(move, before, {})
+    expect(Result.getOrThrow(result).state.target).toEqual(given)
+    expect(Compile.transition(move)(before, {})).toMatchObject({
+      ok: true,
+      state: { target: given },
+    })
+  })
+
+  it('reads the deciding row once and leaves the next row’s getter untouched', () => {
+    const seen: Array<string> = []
+    const held = new Proxy(
+      [
+        some(4),
+        {
+          get x() {
+            seen.push('getter')
+            return 0
+          },
+        },
+      ],
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === '0') seen.push(key)
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    const first = Arr.any(mixed.rows, row => Eq.is(row, 4))
+    expect(Expr.evalResult(Expr.fromNode<unknown, boolean>(first.node), { rows: held })).toEqual(
+      Result.succeed(true),
+    )
+    expect(seen).toEqual(['0'])
+  })
 })
 
 it.each(

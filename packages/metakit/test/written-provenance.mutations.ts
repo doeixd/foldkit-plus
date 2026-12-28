@@ -61,15 +61,21 @@ export default [
     edits: [
       {
         file: decimal,
-        find: "  if (\n    some(all, each => Taught.$is('Proto')(each) && each.kind === 'decimal' && each.proto === proto)\n  )\n",
-        replace: '  if (true)\n',
+        find: 'if (match) return copy(value, proto, state)',
+        replace: 'return copy(value, proto, state)',
       },
     ],
     tests: cases,
   },
   {
     name: 'leave a BigDecimal copy open to rewriting',
-    edits: [{ file: decimal, find: '  return freeze(out)\n', replace: '  return out\n' }],
+    edits: [
+      {
+        file: decimal,
+        find: "put(out, 'normalized', normal ?? out)\n  return freeze(out)",
+        replace: "put(out, 'normalized', normal ?? out)\n  return out",
+      },
+    ],
     tests: cases,
   },
   {

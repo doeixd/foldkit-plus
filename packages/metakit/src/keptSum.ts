@@ -6,13 +6,7 @@
 import { Match } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
-import {
-  keptRefused,
-  keptValue,
-  type KeptOutcome,
-  type KeptSumSpec,
-  type RowTerm,
-} from './keptMakeFolds.js'
+import { keptRefused, keptValue, type KeptOutcome, type KeptSumSpec } from './keptMakeFolds.js'
 import {
   emptyAuxTable,
   evalRowTerm,
@@ -47,28 +41,38 @@ type NumberContrib =
   | { readonly _tag: 'Unsafe'; readonly refusal: Node.Refusal }
   | { readonly _tag: 'Refused'; readonly refusal: Node.Refusal }
 
-const evalNumericContrib = <Row>(
+/** The numeric contribution of one row to a sum or an extremum, before sum's range check. */
+export const rowNumber = <Row>(
   at: string,
-  valueTerm: RowTerm<Row, number | null>,
-  whereTerm: RowTerm<Row, boolean | null> | undefined,
+  spec: Pick<KeptSumSpec<Row>, 'where' | 'value'>,
   row: Row,
-  outerEnv?: unknown,
-): NumberContrib => {
-  if (whereTerm !== undefined) {
-    const w = evalRowTerm(whereTerm, row, outerEnv)
-    if (Node.isRefusal(w)) return { _tag: 'Refused', refusal: w }
-    if (w !== true) return { _tag: 'Skip' }
+  outerEnv: unknown,
+): number | null | Node.Refusal => {
+  const { where } = spec
+  if (where !== undefined) {
+    const w = evalRowTerm(where, row, outerEnv)
+    if (Node.isRefusal(w)) return w
+    if (w !== true) return null
   }
-  const v = evalRowTerm(valueTerm, row, outerEnv)
-  if (Node.isRefusal(v)) return { _tag: 'Refused', refusal: v }
-  if (v === null || v === undefined) return { _tag: 'Skip' }
-  if (typeof v !== 'number') return { _tag: 'Refused', refusal: Node.illTyped(at, 'a number', v) }
+  const v = evalRowTerm(spec.value, row, outerEnv)
+  if (Node.isRefusal(v)) return v
+  if (v === null || v === undefined) return null
+  if (typeof v !== 'number') return Node.illTyped(at, 'a number', v)
   if (!Number.isFinite(v)) {
-    return {
-      _tag: 'Refused',
-      refusal: new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` }),
-    }
+    return new Node.Refusal({ reason: 'non-finite', at, detail: `a value is ${v}` })
   }
+  return v === 0 ? 0 : v
+}
+
+const evalNumericContrib = <Row>(
+  spec: KeptSumSpec<Row>,
+  row: Row,
+  outerEnv: unknown,
+): NumberContrib => {
+  const at = 'rows.sum'
+  const v = rowNumber(at, spec, row, outerEnv)
+  if (Node.isRefusal(v)) return { _tag: 'Refused', refusal: v }
+  if (v === null) return { _tag: 'Skip' }
   if (Math.abs(v) > Number.MAX_SAFE_INTEGER) {
     return {
       _tag: 'Unsafe',
@@ -150,7 +154,7 @@ export const initSum = <Row>(
 
   for (let i = 0; i < entries.length; i++) {
     const key = keys[i]!
-    const contrib = evalNumericContrib('rows.sum', spec.value, spec.where, entries[i]![1], outerEnv)
+    const contrib = evalNumericContrib(spec, entries[i]![1], outerEnv)
     Match.valueTags(contrib, {
       Skip: () => {},
       Int: ({ value }) => {
@@ -171,7 +175,7 @@ export const initSum = <Row>(
   }
   if (!trackNumbers && floatCount > 0) {
     for (let i = 0; i < entries.length; i++) {
-      const c = evalNumericContrib('rows.sum', spec.value, spec.where, entries[i]![1], outerEnv)
+      const c = evalNumericContrib(spec, entries[i]![1], outerEnv)
       Match.valueTags(c, {
         Int: ({ value }) => {
           numbers = setAuxAt(numbers, keys[i]!, i, Number(value))
@@ -213,7 +217,7 @@ export const stepSumOne = <Row>(
   const trackNumbers = !spec.integerOnly || (floatCount > 0 && !floatMixed)
 
   const removeOld = (key: unknown, row: Row): void => {
-    const c = evalNumericContrib('rows.sum', spec.value, spec.where, row, outerEnv)
+    const c = evalNumericContrib(spec, row, outerEnv)
     refusals = removeAuxKey(refusals, key)
     unsafeRows = removeAuxKey(unsafeRows, key)
     numbers = removeAuxKey(numbers, key)
@@ -232,7 +236,7 @@ export const stepSumOne = <Row>(
   }
 
   const addNew = (key: unknown, ord: number, row: Row): void => {
-    const c = evalNumericContrib('rows.sum', spec.value, spec.where, row, outerEnv)
+    const c = evalNumericContrib(spec, row, outerEnv)
     Match.valueTags(c, {
       Skip: () => {},
       Int: ({ value }) => {

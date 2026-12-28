@@ -466,7 +466,7 @@ describe('Compile through the pipeline', () => {
       ),
     )
     expect(Pipeline.identity(jsExprPipeline)).toBe(
-      'metakit.normalize@1->metakit.annotate.expr@2->metakit.js.lowerExpr@12',
+      'metakit.normalize@1->metakit.annotate.expr@2->metakit.js.lowerExpr@13',
     )
 
     const Tally = Schema.Struct({ settled: Schema.Boolean })

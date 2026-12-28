@@ -89,9 +89,13 @@ it('#867: a getter on a list element is refused unrun by both readers', () => {
       return 1
     },
   })
-  const got = both(Eq.is(pair.l, pair.r), { l: [element], r: [{ x: 1 }] })
-  expect(got.evaluated).not.toBe('answered')
-  expect(got.compiled).not.toBe('answered')
+  const detail = 'an accessor or a property no decoded value holds, which no reader runs'
+  for (const goal of [Eq.is(pair.l, pair.r), Opt.isSome(pair.l)]) {
+    expect(both(goal, { l: [element], r: [{ x: 1 }] })).toEqual({
+      evaluated: detail,
+      compiled: detail,
+    })
+  }
   expect(reads).toBe(0)
 })
 

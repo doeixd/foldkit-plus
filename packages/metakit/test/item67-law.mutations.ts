@@ -91,8 +91,9 @@ export default [
     edits: [
       {
         file: '../src/compileRows.ts',
-        find: '            held(\n              overElement(scope, rows.binder, rowAsts, inner =>',
-        replace: '            held(\n              overElement(scope, rows.binder, [], inner =>',
+        find: 'overElement(scope, rows.binder, rowAsts, inner => body(inner, node => node, rowAsts))',
+        replace:
+          "overElement(scope, rows.binder, id === 'find' && !test ? [] : rowAsts, inner => body(inner, node => node, rowAsts))",
       },
     ],
     tests: [...tests, 'packages/metakit/test/item67-read.test.ts'],

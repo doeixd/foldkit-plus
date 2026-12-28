@@ -19,6 +19,20 @@ const readers = async <F extends (...args: never) => unknown>(host: F) => {
   }
 }
 
+it('prints one guide for two paths opening the same mixed union', () => {
+  const Item = Schema.Union([
+    Schema.Option(Schema.Struct({ a: Schema.Int })),
+    Schema.Struct({ b: Schema.String }),
+  ])
+  const pair = Path.forEnv({ left: Item, right: Item })
+  const equal = Compile.expr(Eq.is(pair.left, pair.right))
+  expect(Compile.source(equal).match(/"guide":/g)).toHaveLength(1)
+  expect(equal({ left: Option.some({ a: 1 }), right: { b: '1' } })).toEqual({
+    ok: true,
+    value: false,
+  })
+})
+
 const leaf = await readers(
   Compile.expr(Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Int) })).n),
 )

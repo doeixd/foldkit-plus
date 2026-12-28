@@ -3,21 +3,11 @@
  * sorts by (`nodeOrder.ts`). A printed module names `sets` only where a value
  * may hold one (`compileSets.ts`), so no other page carries the order.
  */
-import { isPlain, isSetObject, type SetsRead, tableRows } from './loweredBase.js'
+import { isPlain, isSetObject, type SetsRead } from './loweredBase.js'
+import { listRows } from './loweredTable.js'
 import { Refusal } from './loweredRefusal.js'
 import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
-import {
-  append,
-  hasOwn,
-  isArray,
-  map,
-  marks,
-  type Marks,
-  ownNames,
-  ownSymbols,
-  put,
-  setItems,
-} from './platform.js'
+import { hasOwn, map, marks, type Marks, ownNames, ownSymbols, put, setItems } from './platform.js'
 import { wellFormed } from './portable.js'
 import { SAME_TEXT } from './termText.js'
 
@@ -26,16 +16,10 @@ const normalizeCanonical = (value: unknown, seen: Marks, apart: () => void): unk
   if (value === 0) return 0
   if (value === null || typeof value !== 'object' || seen.has(value)) return value
   if (isSetObject(value)) return canonicalSet(value, seen, apart)
-  const rows = tableRows(value)
+  const rows = listRows(value)
   if (rows !== undefined) {
     seen.add(value)
     const out = map(rows, row => normalizeCanonical(row, seen, apart))
-    seen.delete(value)
-    return out
-  }
-  if (isArray(value)) {
-    seen.add(value)
-    const out = map(value, item => normalizeCanonical(item, seen, apart))
     seen.delete(value)
     return out
   }
@@ -63,9 +47,8 @@ const normalizeCanonical = (value: unknown, seen: Marks, apart: () => void): unk
 /** The canonical list of `set`, `apart` called where it holds one value twice with different related rows. */
 const canonicalSet = (set: object, seen: Marks, apart: () => void): ReadonlyArray<unknown> => {
   seen.add(set)
-  const raw = setItems(set)
-  const items: Array<unknown> = []
-  for (let i = 0; i < raw.length; i++) append(items, normalizeCanonical(raw[i], seen, apart))
+  const items = setItems(set)
+  for (let i = 0; i < items.length; i++) items[i] = normalizeCanonical(items[i], seen, apart)
   seen.delete(set)
   return canonicalizeSet(items, apart)
 }

@@ -6,11 +6,11 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit('specialize a patch as a fresh list', 'listEdit.ts', " || node.fold.id === 'patch'", ''),
-  edit('read moved rows as fresh values', 'listEdit.ts', " && id !== 'arr.move'", ''),
+  edit('read moved rows as fresh values', 'listEdit.ts', " || id === 'arr.move'", ''),
   edit(
     'read the whole list before a positional replacement',
     'listEdit.ts',
-    " && id !== 'arr.with'",
+    " || id === 'arr.with'",
     '',
   ),
   edit(

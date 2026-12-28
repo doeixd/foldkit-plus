@@ -9,7 +9,6 @@ import { declaresNothing } from './declaresNothing.js'
 import { elementAstOfList, itemPlace } from './listElement.js'
 import { nodeListAst } from './nodeListAst.js'
 import { partsMoveAsHeld } from './heldAlike.js'
-import { formOf } from './pathSchema.js'
 import { movesAsHeld, openedGuideOf, readGuideOf } from './placeGuide.js'
 import { fieldPlace, inOption, leavesOut } from './placeParts.js'
 import { choosesMember, readTextOf } from './readText.js'
@@ -26,8 +25,6 @@ const readers: PlaceReaders = {
   fieldPlace,
   leavesOut,
   itemPlace,
-  elementRefusesOption: list =>
-    Option.exists(elementAstOfList(list), element => formOf(element) === 'value'),
   elementPlace: (list, index) =>
     Option.flatMap(nodeListAst(list), ast => elementAstOfList(ast, index)),
 }

@@ -489,6 +489,7 @@ export const roles = {
   'nodePaths.ts': 'value',
   'nodeReads.ts': 'value',
   'nodeText.ts': 'shared',
+  'valueEquality.ts': 'shared',
   'unheld.ts': 'shared',
   'readDeclared.ts': 'shared',
   'nodeTree.ts': 'value',
@@ -579,6 +580,7 @@ export const roles = {
   'ops/rowResult.ts': 'value',
   // As `ops/partialRows.ts`.
   'ops/rows.ts': 'value',
+  'ops/tupleBody.ts': 'value',
   'ops/valueKey.ts': 'value',
   'ops/sameAnswer.ts': 'reader',
   'ops/set.ts': 'value',
@@ -611,6 +613,7 @@ export const roles = {
   'passes/held.ts': 'reader',
   'passes/logicalGuide.ts': 'reader',
   'passes/heldAsts.ts': 'reader',
+  'passes/heldTuple.ts': 'reader',
   'passes/laws.ts': 'reader',
   'passes/normalize.ts': 'reader',
   // Which author's node a rewritten node stands for: a note on a node, which reads none of it. A write asks it too.
@@ -638,6 +641,7 @@ export const roles = {
   'place.ts': 'value',
   'placeBefore.ts': 'shared',
   'platform.ts': 'shared',
+  'memoized.ts': 'shared',
   'sameData.ts': 'shared',
   // What a stored value is at a place of a Schema: a predicate of a value and its Schema, which no term is part of.
   'placeGuide.ts': 'shared',

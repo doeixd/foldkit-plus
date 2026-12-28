@@ -6,13 +6,44 @@ import { every } from './platform.js'
 
 const isRows = (node: Node.Node): node is Node.Rows => node._tag === 'Rows'
 
+/** List edits keep the first operand's key declaration. Set operations only keep its element type. */
+export const preservesKey = (id: Node.CoreOpId): boolean =>
+  id === 'arr.append' || id === 'arr.move' || id === 'arr.with'
+
+export const preservesElement = (id: Node.CoreOpId): boolean =>
+  preservesKey(id) ||
+  id === 'arr.include' ||
+  id === 'arr.exclude' ||
+  id === 'set.union' ||
+  id === 'set.intersect' ||
+  id === 'set.difference'
+
+const keepsList = (node: Node.Rows): boolean => node.fold.id === 'keep' || node.fold.id === 'patch'
+
+/** Follow only edits that preserve the key. Each reader decides which branches may supply it. */
+export const unwrapKeyedSource = (node: Node.Node): Node.Node => {
+  if (isRows(node)) {
+    if (keepsList(node) && node.over._tag === 'List') return unwrapKeyedSource(node.over.list)
+    return node
+  }
+  if (
+    node._tag === 'Call' &&
+    !isForeign(node.op) &&
+    preservesKey(node.op.id) &&
+    node.args.length > 0
+  ) {
+    return unwrapKeyedSource(node.args[0]!)
+  }
+  return node
+}
+
 /** An edit reads its list by position. An insert also reads that list in its no-op arm. */
 export const listCall = (node: Node.Node): Node.Call | undefined => {
   let call: Node.Node = node
   if (node._tag === 'If') call = node.otherwise
   if (call._tag !== 'Call' || isForeign(call.op)) return undefined
   const id = call.op.id
-  if (id !== 'arr.append' && id !== 'arr.with' && id !== 'arr.move') return undefined
+  if (!preservesKey(id)) return undefined
   if (call.args.length < 2 || (node._tag === 'If' && id !== 'arr.append')) return undefined
   const source = call.args[0]!
   if (source._tag !== 'Path' || (source.bound === undefined && source.segments[0] !== 'state'))
@@ -45,8 +76,7 @@ export const listEdit = (
 ): boolean => {
   let source: Node.Node
   if (isRows(node)) {
-    if (!(node.fold.id === 'keep' || node.fold.id === 'patch') || node.over._tag !== 'List')
-      return false
+    if (!keepsList(node) || node.over._tag !== 'List') return false
     source = node.over.list
   } else {
     const call = listCall(node)

@@ -4,14 +4,7 @@
  * apply those screens. A row's key is `loweredKey.ts`'s.
  */
 import { equalMethod } from './effectValue.js'
-import {
-  isPlain,
-  isSetObject,
-  type SetsRead,
-  tableRows,
-  toOption,
-  UNDECLARED_SET,
-} from './loweredBase.js'
+import { isPlain, isSetObject, type SetsRead, toOption, UNDECLARED_SET } from './loweredBase.js'
 import {
   accessorRefusal,
   listNotMadeHere,
@@ -19,7 +12,7 @@ import {
   unordered,
   unportable,
 } from './loweredRefusal.js'
-import { claimsList, isPart, PARTIAL_LIST } from './loweredTable.js'
+import { claimsList, isPart, listRows, PARTIAL_LIST } from './loweredTable.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, opened, optionOf } from './loweredOption.js'
 import type { HeldRead } from './nodeTree.js'
@@ -27,7 +20,6 @@ import type { OptionRead, OwnShape } from './plainOption.js'
 import {
   create,
   dateTime,
-  isArray,
   isFiniteNumber,
   marks,
   type Marks,
@@ -82,17 +74,10 @@ export const nulRefusal = (
         return accessorRefusal(at)
     }
   }
-  const items = isSetObject(value) ? setItems(value) : tableRows(value)
+  const items = isSetObject(value) ? setItems(value) : listRows(value)
   if (items !== undefined) {
     for (let index = 0; index < items.length; index++) {
       const refused = nulRefusal(at, items[index], seen)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }
-  if (isArray(value)) {
-    for (let index = 0; index < value.length; index++) {
-      const refused = nulRefusal(at, value[index], seen)
       if (refused !== undefined) return refused
     }
     return undefined
@@ -171,7 +156,7 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
       : new Refusal('unsupported', at, UNDECLARED_OPTION)
   const isSet = isSetObject(value)
   if (isSet && within.sets === undefined) return new Refusal('unsupported', at, UNDECLARED_SET)
-  const items = isSet ? setItems(value) : tableRows(value)
+  const items = isSet ? setItems(value) : listRows(value)
   if (items !== undefined) {
     // A part screened outside a set is screened again inside one, by the narrower rule.
     const parts =
@@ -191,13 +176,6 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
     return isSet && parts.member?.held === true && within.sets?.apart(value) === true
       ? new Refusal('unsupported', at, within.sets.membersApart)
       : undefined
-  }
-  if (isArray(value)) {
-    for (let index = 0; index < value.length; index++) {
-      const refused = refusedWithin(at, value[index], within)
-      if (refused !== undefined) return refused
-    }
-    return undefined
   }
   if (!isPlain(value)) {
     if (within.member !== undefined && within.sets?.isOrdered(value) === false)

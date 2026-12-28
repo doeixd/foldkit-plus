@@ -25,6 +25,7 @@ import {
   readHeld,
   readMade,
   safeRootOf,
+  takesOne,
   unreadable,
   whole,
 } from '../pathRead.js'
@@ -439,24 +440,22 @@ const evalRows = (
   const computed = (reads.computed ??= new Set())
   if (made) computed.add(rows.binder)
   else computed.delete(rows.binder)
-  const one = rows.fold.id === 'find' || rows.fold.id === 'the'
-  // What a found row is read for is only passed on, as the row is where nothing is read of it.
-  const passedOn = one ? Option.getOrUndefined(rows.value) : undefined
+  const one = takesOne(rows)
   const elements = list ?? openedWhole(over)
   const result = rows.fold.evaluate(
     rows,
     elements,
     env,
-    passedOn === undefined
+    !one
       ? each
       : (body, at, taken) =>
-          body === passedOn ? evalRead(body, at, foreign, reads, opaque) : each(body, at, taken),
+          taken === 'term' ? evalRead(body, at, foreign, reads, opaque) : each(body, at, taken),
     foreign,
     frameOf(foreign, reads),
   )
   if (stored && (rows.fold.id === 'keep' || rows.fold.id === 'patch')) return result
   if (Node.isRefusal(result)) return result
-  const single = one && passedOn === undefined
+  const single = one && Option.isNone(rows.value)
   // A patch holds what it writes as its place does, for a write; a term is given it read.
   const patched = rows.fold.id === 'patch'
   if (single || patched || rows.fold.id === 'keep') {

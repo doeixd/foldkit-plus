@@ -5,6 +5,7 @@
  * check of a union's member, a class) is named by the function itself, so two
  * of them are never called one.
  */
+import { memoized } from './memoized.js'
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { flatChecks } from './flatChecks.js'
@@ -15,6 +16,7 @@ import { asJson, asText, concat, facts, filter, joined, map, sort } from './plat
 import { wellFormed } from './portable.js'
 import { flatUnion, holdsNothing } from './schemaUnion.js'
 import { setElementOf } from './setElement.js'
+import { mayBeObject } from './placeParts.js'
 import { classFields } from './classFields.js'
 import { ownValue } from './collectionOrigin.js'
 
@@ -31,14 +33,6 @@ export const SCALARS = '_'
 
 /** A Schema whose Suspends give a new Schema each time has no last part. */
 const PARTS = 4096
-
-const mayBeObject = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isObjects(ast) ||
-  SchemaAST.isArrays(ast) ||
-  SchemaAST.isDeclaration(ast) ||
-  SchemaAST.isUnknown(ast) ||
-  SchemaAST.isAny(ast) ||
-  SchemaAST.isObjectKeyword(ast)
 
 const readOf = (root: SchemaAST.AST): Read => {
   const { text, chooses } = textOf(root, false)
@@ -137,16 +131,7 @@ const textOf = (root: SchemaAST.AST, stored: boolean): Omit<Read, 'stored'> => {
   return { text: whole, chooses }
 }
 
-const reads = /* @__PURE__ */ facts<SchemaAST.AST, Read>() // state: how each Schema is read, said once; it dies with its node
-
-const known = (ast: SchemaAST.AST): Read => {
-  let read = reads.get(ast)
-  if (read === undefined) {
-    read = readOf(ast)
-    reads.set(ast, read)
-  }
-  return read
-}
+const known = /* @__PURE__ */ memoized(readOf) // state: one description per immutable Schema node
 
 /** How a place of `ast` is read, as one text. It may name an object by its number in this process, so it is never stored. */
 export const readTextOf = (ast: SchemaAST.AST): string => known(ast).text

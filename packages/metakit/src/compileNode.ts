@@ -14,6 +14,7 @@ import { literalOfOptions, plainLiteral } from './compileHeld.js'
 import { itemsOf } from './chainItems.js'
 import {
   declaredBy,
+  endRead,
   fieldInto,
   type Given,
   type Into,
@@ -24,12 +25,7 @@ import {
 import { heldAst, ofEach, readAgainOf } from './compileHeldAgain.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, sourceAsts } from './compileKeyedSource.js'
-import {
-  fieldNames,
-  givesOptionLiteral,
-  nodeHasOptionKey,
-  rowNodeHasOptionField,
-} from './compileOptionFields.js'
+import { fieldNames, givesOptionLiteral, appendHasOptionKey } from './compileOptionFields.js'
 import { lowerRows } from './compileRows.js'
 import { readValue, setsFor, termReader } from './compileSets.js'
 import {
@@ -219,8 +215,7 @@ const lowerCall = (
     if (
       Option.isSome(declared) &&
       (keyedByOptionField(refuser(scope, call), listAsts, declared.value) ||
-        nodeHasOptionKey(scope, args[0]!, declared.value) ||
-        (args.length === 2 && rowNodeHasOptionField(scope, args[1]!, declared.value)))
+        appendHasOptionKey(scope, args, declared.value))
     )
       return refuse(
         scope,
@@ -315,12 +310,6 @@ const lowerCall = (
   ])
 }
 
-/** A fold reads only positions on the way in. The rows it gives back must pass the whole read. */
-const endRead = (scope: Scope, walked: J.Js, rows = false): J.Js =>
-  scope.reads === undefined
-    ? walked
-    : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
-
 /** `path`'s read; `rows` where it is the list a fold takes its rows from, read by its positions (`reads.list`). */
 const lowerPath = (
   scope: Scope,
@@ -346,16 +335,13 @@ const lowerPath = (
           if (element === undefined) return { options: [], leaf: [] }
           return walkAstOptions(refuser(scope, path), element, segments)
         })()
-  const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   // Where no Option is declared, the form the path carries says how evaluation reads the position.
   const offset = path.segments.length - segments.length
-  const unwrap = (expr: J.Js, position: number, isOpt: boolean): J.Js => {
+  const unwrap = (expr: J.Js, position: number): J.Js => {
+    const isOpt = options[position] || (position === segments.length && isOptionAst(ofPath(path)))
     const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms.positions, offset + position)
     if (scope.reads !== undefined && form !== 'exact') {
-      const source =
-        position === segments.length
-          ? J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [expr])
-          : expr
+      const source = position === segments.length ? endRead(scope, expr, rows) : expr
       return J.invoke(J.member(scope.reads, 'open'), [source, J.value(form)])
     }
     switch (form) {
@@ -370,15 +356,9 @@ const lowerPath = (
     }
   }
   const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')
-  const start = unwrap(base, 0, segments.length === 0 ? leafOption : (options[0] ?? false))
   const walked = segments.reduce<J.Js>(
-    (from, segment, index) =>
-      unwrap(
-        J.invoke(at, [from, J.value(segment)]),
-        index + 1,
-        index === segments.length - 1 ? leafOption : (options[index + 1] ?? false),
-      ),
-    start,
+    (from, segment, index) => unwrap(J.invoke(at, [from, J.value(segment)]), index + 1),
+    unwrap(base, 0),
   )
   return readValue(scope, path, endRead(scope, walked, rows), rows, leaf, into)
 }

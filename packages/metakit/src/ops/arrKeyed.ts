@@ -17,6 +17,7 @@ import {
 import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
 import { madeByKeyBy } from '../loweredTable.js'
+import { unwrapKeyedSource } from '../listEdit.js'
 import type { KeyedBy } from '../keyedArray.js'
 import { keyedFromRows, rowKey, rowsSince, type Keyed } from '../keyedList.js'
 import { distinctKeys } from '../keyRow.js'
@@ -93,27 +94,6 @@ export const declaredKeyOf = (schema: Schema.Top): Option.Option<string> =>
 /** Read the key field declared by `Arr.keyed` on a `Node.Node` (via its Path AST), if present. */
 export const declaredKeyOfNode = (node: Node.Node): Option.Option<string> =>
   Option.fromUndefinedOr(keyDeclarationOfNode(node)?.field)
-
-const isKeyedPreservingOp = (id: Node.CoreOpId): boolean =>
-  id === 'arr.append' || id === 'arr.move' || id === 'arr.with'
-
-const unwrapKeyedSource = (node: Node.Node): Node.Node => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? unwrapKeyedSource(node.over.list)
-      : node
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    isKeyedPreservingOp(node.op.id) &&
-    node.args.length > 0
-  ) {
-    return unwrapKeyedSource(node.args[0]!)
-  }
-  return node
-}
 
 /** The key declaration carried by the list a path or list-preserving expression reads. */
 export const keyDeclarationOfNode = (node: Node.Node): KeyDeclaration | undefined => {

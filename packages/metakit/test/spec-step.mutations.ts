@@ -1,5 +1,5 @@
 /**
- * Mutations of the reference that the specification's comparison kills (W12
+ * Mutations of the reference and the independent row reads the specification's comparison kills (W12
  * item 78 (b)): at least one per stage of a step, and the two rules of
  * evaluation it states apart (a refusal before null, and which refusal is
  * first). Each runs `spec-step.test.ts` alone, so a kill is the
@@ -20,6 +20,61 @@ const readAsIs = `  if (value instanceof Set) return canonicalSetFrom(value)
 }`
 
 export default [
+  {
+    name: 'the spec reads every field to test the presence of a row',
+    edits: [
+      {
+        file: './spec/evaluate.ts',
+        find: 'return element.read(asList)',
+        replace: 'return element.read(false)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the spec forgets the open place inside a declared Option',
+    edits: [
+      {
+        file: './spec/held.ts',
+        find: 'const undescribed = !isOpen(declared)',
+        replace: 'const undescribed = true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the spec chooses the union member after opening a row',
+    edits: [
+      {
+        file: './spec/held.ts',
+        find: 'Option.isOption(held) ? insidesOf(place) : place',
+        replace: '[...place, ...insidesOf(place)]',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a scalar row is opened as if no Schema declared its place',
+    edits: [
+      {
+        file: '../src/pathRead.ts',
+        find: "isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'exact'",
+        replace: "isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'storage'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a tuple gives the same place to every dynamic index',
+    edits: [
+      {
+        file: '../src/readWhole.ts',
+        find: 'childOf(list, `${position.index}`, () => position.length)',
+        replace: "childOf(list, '0', () => position.length)",
+      },
+    ],
+    tests,
+  },
   {
     name: 'a list that holds half a character is stored with another item',
     edits: [

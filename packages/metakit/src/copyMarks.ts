@@ -58,7 +58,7 @@ interface BitMarks {
 export const bitMarks = (): BitMarks => {
   const held = facts<object, number>()
   const bitsOf = (value: object): number => held.get(value) ?? 0
-  const write = (value: object, bits: number): void => held.set(value, bits)
+  const write = held.set
   return freeze({
     write,
     of: (bit: number) =>

@@ -9,7 +9,7 @@
  * which evaluation reads too.
  */
 import { Absent } from './absent.js'
-import { equalMethod } from './effectValue.js'
+import { equalityBy, sameByEffect } from './valueEquality.js'
 import { optionOf } from './loweredOption.js'
 import type { OwnShape, PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
@@ -17,15 +17,12 @@ import { type HeldPlace, readNumber, termText } from './termText.js'
 import { requireWhole, ill, isRefusal, Refusal } from './loweredRefusal.js'
 import { isTable, listAt, tableRows } from './loweredTable.js'
 import {
-  apply,
   asJson,
   asText,
   dateTime,
   hasOwn,
-  isArray,
   isPlainObject as isPlain,
   matches,
-  ownNames,
   protoOf,
   put,
   regExpText,
@@ -119,7 +116,7 @@ export const format = (segments: ReadonlyArray<string>): string => {
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 const isSet = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null && protoOf(value) === setProto
+  typeof value === 'object' && value !== null && isSetObject(value)
 
 export const isSetObject = (value: object): boolean => protoOf(value) === setProto
 
@@ -147,60 +144,18 @@ const listOfSet = (set: object, sets: SetsRead | undefined): ReadonlyArray<unkno
   return sets.list(set)
 }
 
-/**
- * Two values as equality compares them: the Effect-free mirror of the one
- * kernel, `nodeText.same`, held to it by `test/equality-kernel.test.ts`.
- * Text as a database holds it, zero by value, a set as its canonical list
- * and a table as its rows, an Option in either form by what it holds, lists
- * by element, plain records by their own enumerable keys, a `Date` by its
- * time, a pattern by its text and an Effect data type by its own `Equal`;
- * any other object only to itself.
- */
-export const same = (left: unknown, right: unknown, sets?: SetsRead): boolean => {
-  const a = isSet(left) ? listOfSet(left, sets) : (tableRows(left) ?? left)
-  const b = isSet(right) ? listOfSet(right, sets) : (tableRows(right) ?? right)
-  if (typeof a === 'string' && typeof b === 'string')
-    return a === b || wellFormed(a) === wellFormed(b)
-  if (objectIs(a, b) || (a ?? null) === (b ?? null)) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
-  const optionA = optionOf(a)
-  const optionB = optionOf(b)
-  if (optionA !== undefined || optionB !== undefined) {
-    if (optionA?.read === 'some' && optionB?.read === 'some')
-      return same(optionA.held, optionB.held, sets)
-    return optionA?.read === 'none' && optionB?.read === 'none'
-  }
-  if (isArray(a)) {
-    if (!isArray(b) || a.length !== b.length) return false
-    for (let index = 0; index < a.length; index++) if (!same(a[index], b[index], sets)) return false
-    return true
-  }
-  if (isArray(b)) return false
-  const leftTime = dateTime(a)
-  const rightTime = dateTime(b)
-  if (leftTime !== undefined || rightTime !== undefined)
-    return leftTime !== undefined && rightTime !== undefined && objectIs(leftTime, rightTime)
-  const leftRe = regExpText(a)
-  const rightRe = regExpText(b)
-  if (leftRe !== undefined || rightRe !== undefined)
-    return leftRe !== undefined && rightRe !== undefined && leftRe === rightRe
-  const leftEq = equalMethod(a)
-  const rightEq = equalMethod(b)
-  if (leftEq !== undefined || rightEq !== undefined)
-    return leftEq !== undefined && rightEq !== undefined && apply(leftEq, a, [b]) === true
-  if (!isPlain(a) || !isPlain(b)) return false
-  const keys = ownNames(a)
-  if (keys.length !== ownNames(b).length) return false
-  for (let at = 0; at < keys.length; at++) {
-    const key = keys[at]!
-    if (
-      !hasOwn(b, key) ||
-      !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], sets)
-    )
-      return false
-  }
-  return true
-}
+export const same = /* @__PURE__ */ equalityBy<SetsRead>(
+  (value, sets) => (isSet(value) ? listOfSet(value, sets) : (tableRows(value) ?? value)),
+  (a, b) => {
+    const leftTime = dateTime(a)
+    const rightTime = dateTime(b)
+    if (leftTime !== undefined || rightTime !== undefined) return objectIs(leftTime, rightTime)
+    const leftRe = regExpText(a)
+    const rightRe = regExpText(b)
+    if (leftRe !== undefined || rightRe !== undefined) return leftRe === rightRe
+    return sameByEffect(a, b)
+  },
+)
 
 /** Whether `test` holds of every element of `list`, a hole read as undefined, as `Schema.is` reads it. */
 export const all = (list: ReadonlyArray<unknown>, test: (element: unknown) => boolean): boolean => {

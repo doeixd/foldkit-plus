@@ -57,10 +57,7 @@ export default [
   edit(
     'H2: sourceAsts drops arr.append/arr.move/arr.with',
     '../src/compileKeyedSource.ts',
-    `      if (
-        (op.id === 'arr.append' || op.id === 'arr.move' || op.id === 'arr.with') &&
-        args.length > 0
-      ) {
+    `      if (preservesKey(op.id) && args.length > 0) {
         return sourceAsts(scope, args[0]!)
       }`,
     '      if (false) {}',
@@ -87,9 +84,9 @@ export default [
 
   // H2: compileNode.ts (recursive Option-key and Set checks on Rec.make)
   edit(
-    'H2: nodeHasOptionKey skips rowNodeHasOptionField for arr.append element',
+    'H2: a nested append skips its element when checking the key',
     '../src/compileOptionFields.ts',
-    'return rowNodeHasOptionField(scope, args[1]!, field)',
+    'return row(args[1]!)',
     'return false',
   ),
 

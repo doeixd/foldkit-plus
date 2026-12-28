@@ -82,7 +82,7 @@ export default [
   ),
   edit(
     'an equality does not hand `sets` on into a list',
-    'loweredBase.ts',
+    'valueEquality.ts',
     '!same(a[index], b[index], sets)',
     '!same(a[index], b[index])',
   ),

@@ -8,6 +8,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { elementAstOfList } from './listElement.js'
+import { preservesElement } from './listEdit.js'
 import { propertyOf } from './schemaAdmits.js'
 import { structAstOf } from './schemaAt.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
@@ -20,17 +21,7 @@ export const nodeListAst = (node: Node.Node): Option.Option<SchemaAST.AST> =>
     Path: ({ ast }) => ast,
     Call: ({ op, args }) => {
       if (Node.isForeign(op)) return Option.none()
-      if (
-        (op.id === 'arr.append' ||
-          op.id === 'arr.move' ||
-          op.id === 'arr.with' ||
-          op.id === 'arr.include' ||
-          op.id === 'arr.exclude' ||
-          op.id === 'set.union' ||
-          op.id === 'set.intersect' ||
-          op.id === 'set.difference') &&
-        args.length > 0
-      ) {
+      if (preservesElement(op.id) && args.length > 0) {
         return nodeListAst(args[0]!)
       }
       if (op.id === 'arr.at' && args.length >= 2) {

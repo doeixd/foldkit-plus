@@ -40,7 +40,7 @@ import { patchPlanOf } from '../writeHoldsOf.js'
 import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
 import { applyForeign, EMPTY_FOREIGN, heldForeign } from '../implementationTable.js'
-import { partialRows } from './partialRows.js'
+import { openCount, openQuantifier, openThe, partialRows, type OnOpen } from './partialRows.js'
 import {
   ambiguous,
   type Answers,
@@ -100,20 +100,20 @@ type FromPinned = (pinned: {
 const selecting: FromPinned = ({ result, negated }) =>
   negated ? Option.none() : Option.some(result)
 
-/** When a fold gives null (`Node.Fold`). */
-type Gives = Pick<Node.Fold, 'givesNull'>
+/** Only the folds that can decide a partial answer carry its rules. */
+type Gives = Pick<Node.Fold, 'givesNull'> & { readonly onOpen?: OnOpen }
 
-/** The fold named `id`, null where `gives` says, that combines its elements' answers with `combine`, and reads a pinned held list by `fromPinned`; `writes` where it gives a list of them. */
+/** Read pinned lists with `fromPinned` and completed rows with `combine`. Only a list of writes sets `writes`. */
 const fold = (
   id: Node.RowsFold,
-  gives: Gives,
+  { givesNull, onOpen }: Gives,
   combine: Combine,
   fromPinned: FromPinned = selecting,
   writes = false,
 ): Node.Fold =>
   kernelFold({
     id,
-    ...gives,
+    givesNull,
     evaluate: (rows, source, env, run, foreign, frame) => {
       if (isHeldList(source)) {
         const probed = probe(
@@ -153,6 +153,7 @@ const fold = (
     judge: (rows, partialEnv, reader, lookup, foreign, frame) =>
       partialRows(
         combine,
+        onOpen,
         rows,
         partialEnv,
         reader,
@@ -332,14 +333,14 @@ const writeFields = (
 
 export const anyFold: Node.Fold = /* @__PURE__ */ fold(
   'any',
-  { givesNull: 'ifRows' },
+  { givesNull: 'ifRows', onOpen: openQuantifier },
   /* @__PURE__ */ quantifier(true),
 )
 
 // Every other row fails the pinned test, so `every` is false wherever there is one.
 export const everyFold: Node.Fold = /* @__PURE__ */ fold(
   'every',
-  { givesNull: 'ifRows' },
+  { givesNull: 'ifRows', onOpen: openQuantifier },
   /* @__PURE__ */ quantifier(false),
   ({ result, one, list, negated }) =>
     negated ? Option.none() : Option.some(list.size > one.length ? false : result),
@@ -347,7 +348,7 @@ export const everyFold: Node.Fold = /* @__PURE__ */ fold(
 
 export const countFold: Node.Fold = /* @__PURE__ */ fold(
   'count',
-  { givesNull: 'ifRows' },
+  { givesNull: 'ifRows', onOpen: openCount },
   (rows, elements, answers) => {
     let count = 0
     return (
@@ -413,7 +414,7 @@ export { canonicalDistinctKey }
 
 export const countDistinctFold: Node.Fold = /* @__PURE__ */ fold(
   'countDistinct',
-  { givesNull: 'ifRows' },
+  { givesNull: 'ifRows', onOpen: openCount },
   (rows, elements, answers) => {
     const passes = passesOf(rows, answers)
     const passing: Array<number> = []
@@ -435,7 +436,7 @@ export const countDistinctFold: Node.Fold = /* @__PURE__ */ fold(
 
 export const theFold: Node.Fold = /* @__PURE__ */ fold(
   'the',
-  { givesNull: 'always' },
+  { givesNull: 'always', onOpen: openThe },
   (rows, elements, answers) => {
     const passes = passesOf(rows, answers)
     const passing: Array<number> = []

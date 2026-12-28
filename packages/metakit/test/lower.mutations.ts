@@ -176,8 +176,8 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: "J.member(J.name(result), '0'),",
-        replace: "J.member(J.name(one), '0'),",
+        find: "J.member(J.name(result), '0')",
+        replace: "J.member(J.name(one), '0')",
       },
     ],
     tests,

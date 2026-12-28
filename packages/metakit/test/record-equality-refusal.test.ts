@@ -233,7 +233,8 @@ describe('record equality refusal and normalization', () => {
         node = { left: node, right: node }
       }
       const out = Node.textIdentity(node) as Record<string, unknown>
-      expect(out.left).toBe(out.right)
+      // Compare identities before the assertion so a failure never prints all 2^40 paths.
+      expect(Object.is(out.left, out.right)).toBe(true)
       let leaf = out
       for (let i = 0; i < 40; i++) {
         leaf = leaf.left as Record<string, unknown>

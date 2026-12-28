@@ -77,72 +77,54 @@ const optionsIn = (value: unknown, field: string): OptionsIn =>
     refuse: () => NO_OPTIONS,
   })
 
-export const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => optionsIn(value, field).row,
-    Path: () => isOptionAst(stepAst(refuser(scope, node), sourceAsts(scope, node), field)),
-    If: ({ then, otherwise }) =>
-      rowNodeHasOptionField(scope, then, field) || rowNodeHasOptionField(scope, otherwise, field),
-    Match: ({ cases, otherwise }) =>
-      cases.some(([, arm]) => rowNodeHasOptionField(scope, arm, field)) ||
-      Option.exists(otherwise, arm => rowNodeHasOptionField(scope, arm, field)),
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) return false
-      if (op.id === 'null.coalesce')
-        return args.some(arg => rowNodeHasOptionField(scope, arg, field))
-      if (op.id === 'rec.make' && args.length > 0) {
-        const names = fieldNames(args[0]!, 'rec.make', args.length - 1)
-        return givesOptionField(names, args.slice(1), field)
-      }
-      return false
-    },
-    Rows: rows => {
-      if (rows.fold.id !== 'find') return false
-      return Option.match(rows.value, {
-        onNone: () => nodeHasOptionKey(scope, Node.rowsSource(rows.over), field),
-        onSome: value => rowNodeHasOptionField(scope, value, field),
-      })
-    },
-    Opaque: () => false,
-  })
+/** An append may get a key from the list it edits or from the record it adds. */
+export const appendHasOptionKey = (
+  scope: Scope,
+  args: ReadonlyArray<Node.Node>,
+  field: string,
+): boolean => {
+  const row = (node: Node.Node): boolean => check(node, 'row')
+  const rows = (node: Node.Node): boolean => check(node, 'rows')
 
-/** Whether a row of the list `node` gives holds an Effect `Option` at `field`. */
-export const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => optionsIn(value, field).rows,
-    Path: () => false,
-    If: ({ then, otherwise }) =>
-      nodeHasOptionKey(scope, then, field) || nodeHasOptionKey(scope, otherwise, field),
-    Match: ({ cases, otherwise }) =>
-      cases.some(([, arm]) => nodeHasOptionKey(scope, arm, field)) ||
-      Option.exists(otherwise, arm => nodeHasOptionKey(scope, arm, field)),
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) return false
-      if (op.id === 'null.coalesce') return args.some(arg => nodeHasOptionKey(scope, arg, field))
-      if (op.id === 'arr.append' && args.length >= 2) {
-        if (nodeHasOptionKey(scope, args[0]!, field)) return true
-        if (args.length > 2) {
+  const check = (node: Node.Node, at: 'row' | 'rows'): boolean => {
+    const visit = at === 'row' ? row : rows
+    return Node.$match(node, {
+      Lit: ({ value }) => optionsIn(value, field)[at],
+      Path: () =>
+        at === 'row' && isOptionAst(stepAst(refuser(scope, node), sourceAsts(scope, node), field)),
+      If: ({ then, otherwise }) => visit(then) || visit(otherwise),
+      Match: ({ cases, otherwise }) =>
+        cases.some(([, arm]) => visit(arm)) || Option.exists(otherwise, visit),
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) return false
+        if (op.id === 'null.coalesce') return args.some(visit)
+        if (at === 'row') {
+          if (op.id !== 'rec.make' || args.length === 0) return false
+          const names = fieldNames(args[0]!, 'rec.make', args.length - 1)
+          return givesOptionField(names, args.slice(1), field)
+        }
+        if (op.id === 'arr.append' && args.length >= 2) {
+          if (rows(args[0]!)) return true
+          if (args.length === 2) return row(args[1]!)
           const names = fieldNames(args[1]!, 'arr.append', args.length - 2)
           return givesOptionField(names, args.slice(2), field)
         }
-        return rowNodeHasOptionField(scope, args[1]!, field)
-      }
-      if (op.id === 'arr.with' && args.length >= 3) {
+        if (op.id === 'arr.with' && args.length >= 3) return rows(args[0]!) || row(args[2]!)
+        return op.id === 'arr.move' && args.length >= 1 && rows(args[0]!)
+      },
+      Rows: fold => {
+        if (fold.fold.id === 'find')
+          return Option.isSome(fold.value)
+            ? visit(fold.value.value)
+            : at === 'row' && rows(Node.rowsSource(fold.over))
         return (
-          nodeHasOptionKey(scope, args[0]!, field) || rowNodeHasOptionField(scope, args[2]!, field)
+          at === 'rows' &&
+          (fold.fold.id === 'keep' || fold.fold.id === 'patch') &&
+          rows(Node.rowsSource(fold.over))
         )
-      }
-      if (op.id === 'arr.move' && args.length >= 1) return nodeHasOptionKey(scope, args[0]!, field)
-      return false
-    },
-    Rows: rows => {
-      if (rows.fold.id === 'keep' || rows.fold.id === 'patch') {
-        return nodeHasOptionKey(scope, Node.rowsSource(rows.over), field)
-      }
-      if (rows.fold.id === 'find') {
-        return Option.exists(rows.value, value => nodeHasOptionKey(scope, value, field))
-      }
-      return false
-    },
-    Opaque: () => false,
-  })
+      },
+      Opaque: () => false,
+    })
+  }
+  return rows(args[0]!) || (args.length === 2 && row(args[1]!))
+}

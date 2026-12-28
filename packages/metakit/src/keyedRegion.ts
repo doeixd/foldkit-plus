@@ -6,6 +6,7 @@ import { Option, SchemaAST } from 'effect'
 import { givesKey } from './keyRead.js'
 import { pinOf, safeConjunct } from './keyedPin.js'
 import * as Node from './node.js'
+import { unwrapKeyedSource } from './listEdit.js'
 import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp } from './ops/bool.js'
 import { isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
@@ -30,21 +31,8 @@ const isNullLit = (node: Node.Node): boolean =>
  * `If` only inherits one arm's declaration when the opposite arm is a null
  * literal; mixing a keyed list with an unkeyed list yields `undefined`.
  */
-export const declaredKeyOfList = (node: Node.Node): KeyDeclaration => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? declaredKeyOfList(node.over.list)
-      : undefined
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
-    node.args.length > 0
-  ) {
-    return declaredKeyOfList(node.args[0]!)
-  }
+export const declaredKeyOfList = (list: Node.Node): KeyDeclaration => {
+  const node = unwrapKeyedSource(list)
   if (Node.$is('If')(node)) {
     if (isLit(node.cond, true)) return declaredKeyOfList(node.then)
     if (isLit(node.cond, false)) return declaredKeyOfList(node.otherwise)
@@ -62,21 +50,8 @@ export const declaredKeyOfList = (node: Node.Node): KeyDeclaration => {
   return Node.$is('Path')(node) ? keyDeclarationOfNode(node) : undefined
 }
 
-const elementAstOfList = (node: Node.Node): Option.Option<SchemaAST.AST> => {
-  if (Node.$is('Rows')(node)) {
-    return (node.fold.id === 'keep' || node.fold.id === 'patch') &&
-      Node.RowsOver.$is('List')(node.over)
-      ? elementAstOfList(node.over.list)
-      : Option.none()
-  }
-  if (
-    Node.$is('Call')(node) &&
-    !Node.isForeign(node.op) &&
-    (node.op.id === 'arr.append' || node.op.id === 'arr.move' || node.op.id === 'arr.with') &&
-    node.args.length > 0
-  ) {
-    return elementAstOfList(node.args[0]!)
-  }
+const elementAstOfList = (list: Node.Node): Option.Option<SchemaAST.AST> => {
+  const node = unwrapKeyedSource(list)
   if (Node.$is('If')(node)) {
     if (isLit(node.cond, true)) return elementAstOfList(node.then)
     if (isLit(node.cond, false)) return elementAstOfList(node.otherwise)

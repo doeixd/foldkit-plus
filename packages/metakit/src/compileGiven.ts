@@ -13,7 +13,7 @@ import type { TestAsData } from './valueAdmits.js'
 import { elementAstOfList } from './listElement.js'
 import * as Node from './node.js'
 import { readsOfSet } from './passes/heldAsts.js'
-import { readForms } from './pathReadOf.js'
+import { tupleBody } from './ops/tupleBody.js'
 import { inOption, fieldPlace } from './placeParts.js'
 import { placeGuideDataOf } from './placeGuideData.js'
 import { declaresNothing } from './declaresNothing.js'
@@ -61,7 +61,7 @@ export const declaredBy = (scope: Scope, path: Node.PathNode): Option.Option<Sch
 const guideAt = (scope: Scope, ast: SchemaAST.AST, node: Node.Node): Option.Option<Sent> => {
   const known = scope.unit.guides.get(ast)
   if (known !== undefined) return known
-  const guide = Result.getOrElse(placeGuideDataOf(inOption(ast)), detail =>
+  const guide = Result.getOrElse(placeGuideDataOf(ast), detail =>
     refuse(scope, `a read of ${detail}`, node),
   )
   const hoisted =
@@ -100,46 +100,39 @@ export const readDeclaredAt = (
   js: J.Js,
   node: Node.Node,
   into: Into,
+): Option.Option<J.Js> => readAt(scope, inOption(ast), js, node, into)
+
+const readAt = (
+  scope: Scope,
+  mine: SchemaAST.AST,
+  js: J.Js,
+  node: Node.Node,
+  into: Into,
+  held = mine,
 ): Option.Option<J.Js> =>
-  Option.map(guideAt(scope, ast, node), ({ js: guide, fieldsAlone }) => {
-    if (into === 'presence')
-      return J.invoke(use(scope.unit, 'present'), [
-        js,
-        guide,
-        ...(scope.reads === undefined ? [] : [scope.reads]),
-      ])
-    const mine = inOption(ast)
-    const alike = Option.exists(
-      placeInto(into),
-      place => readTextOf(inOption(place)) === readTextOf(mine),
-    )
+  Option.map(guideAt(scope, held, node), ({ js: guide, fieldsAlone }) => {
+    const extra = scope.reads === undefined ? [] : [scope.reads]
+    if (into === 'presence') return J.invoke(use(scope.unit, 'present'), [js, guide, ...extra])
+    const target = placeInto(into)
+    const alike = Option.exists(target, place => readTextOf(inOption(place)) === readTextOf(mine))
     const reads = scope.reads ?? J.value(undefined)
-    const heldOn = !alike && Option.exists(placeInto(into), place => partsMoveAsHeld(mine, place))
-    if (!alike && !heldOn)
-      return J.invoke(use(scope.unit, 'readPlaced'), [
-        js,
-        guide,
-        ...(scope.reads === undefined ? [] : [scope.reads]),
-      ])
-    const sets = readsOfSet([mine]) ? [reads, use(scope.unit, 'sets')] : []
+    const heldOn = !alike && Option.exists(target, place => partsMoveAsHeld(mine, place))
+    if (!alike && !heldOn) return J.invoke(use(scope.unit, 'readPlaced'), [js, guide, ...extra])
+    const sets = readsOfSet([mine]) ? [reads, use(scope.unit, 'sets')] : extra
     // A page is told where a part no Schema describes is held as it is (`placeReading.ts` `forPlace`).
-    const asItIs = heldOn || Option.exists(placeInto(into), place => movesAsHeld(mine, place))
-    const passed = Option.exists(placeInto(into), place => declaresNothing(inOption(place)))
+    const asItIs = heldOn || Option.exists(target, place => movesAsHeld(mine, place))
+    const passed = Option.exists(target, place => declaresNothing(inOption(place)))
     const heldFor = J.value(alike ? 'alike' : passed ? 'passed' : 'apart')
     // What a step checked is its own copy, whose records hold nothing a guide's read would refuse but two keys of one text.
     if (asItIs && fieldsAlone && scope.checked)
       return J.invoke(use(scope.unit, 'movedFields'), [js, guide])
-    return J.invoke(use(scope.unit, choosesMember(mine) ? 'movedWhole' : 'moved'), [
+    const moved = J.invoke(use(scope.unit, choosesMember(held) ? 'movedWhole' : 'moved'), [
       js,
       guide,
-      ...(asItIs
-        ? [reads, sets[1] ?? J.value(undefined), heldFor]
-        : sets.length > 0
-          ? sets
-          : scope.reads === undefined
-            ? []
-            : [scope.reads]),
+      ...(asItIs ? [reads, sets[1] ?? J.value(undefined), heldFor] : sets),
     ])
+    // Moving a whole row keeps its outer Option too. The destination holds the row inside it.
+    return asItIs && held !== mine ? J.invoke(use(scope.unit, 'unwrapOption'), [moved]) : moved
   })
 
 /** The place of a field of a record written at `into`. */
@@ -154,10 +147,22 @@ export const fieldInto = (into: Into, name: string | undefined): Into =>
  */
 export const elementRead = (list: Option.Option<SchemaAST.AST>, bound: Node.Binder): Node.Node => {
   const ast = Option.flatMap(list, elementAstOfList)
-  const { positions, terminal } = readForms([], ast).forms
-  const forms = {
-    positions: positions.map(form => (form === 'exact' ? 'storage' : form)),
-    terminal,
-  }
-  return Node.Path({ segments: [], ast, bound, forms })
+  const row = Node.Path({ segments: [], ast: Option.none(), bound })
+  return Option.isSome(ast) ? tupleBody(bound, ast.value)(row) : row
+}
+
+/** A fold reads only positions on the way in. The rows it gives back must pass the whole read. */
+export const endRead = (scope: Scope, walked: J.Js, rows = false): J.Js =>
+  scope.reads === undefined
+    ? walked
+    : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
+
+/** A whole row chooses its union member before opening any Option. A projected path has already opened it. */
+export const foundAt = (scope: Scope, row: Node.Node, into: Into): Option.Option<J.Js> => {
+  if (!Node.$is('Path')(row) || row.bound === undefined || row.forms.positions[0] !== 'option')
+    return Option.none()
+  const held = endRead(scope, J.name(scope.elements.get(row.bound)!))
+  return Option.flatMap(declaredBy(scope, row), ast =>
+    readAt(scope, inOption(ast), held, row, into, ast),
+  )
 }

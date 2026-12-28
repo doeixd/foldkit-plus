@@ -85,6 +85,12 @@ export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment =
 
 export type Read = Result.Result<unknown, 'undeclared Option' | 'colliding keys' | 'no such value'>
 
+/** A tuple's trailing fields follow the repeated element and count back from the end. */
+const elementAt = ({ elements, rest }: SchemaAST.Arrays, index: number, length: number) => {
+  const tail = length - (rest.length - 1)
+  return elements[index] ?? rest[index < tail ? 0 : index - tail + 1]
+}
+
 /**
  * Open a path position without reading its siblings. A path with no Schema
  * opens an `Option` inside an `Option` too.
@@ -191,12 +197,14 @@ const asHeld = (value: unknown): Read => {
  * Schema describes as it is held.
  */
 export const readWhole = (place: Place, held: unknown): Read =>
-  Result.flatMap(opened(Option.some(place), held), value =>
-    Result.map(wholeOf(place, value), read => {
+  Result.flatMap(opened(Option.some(place), held), value => {
+    // After opening a Some, its payload might fit a different, unwrapped member too.
+    const declared = besideOptions(Option.isOption(held) ? insidesOf(place) : place)
+    return Result.map(wholeOf(declared, value), read => {
       if (isObject(read) && isObject(value)) readFrom.set(read, value)
       return read
-    }),
-  )
+    })
+  })
 
 /** A part of a whole: an `Option` is held as one where the Schema says nothing, and refused where it declares something else. */
 const readPart = (place: Place, held: unknown): Read => {
@@ -223,23 +231,22 @@ const holdsOption = (value: unknown): boolean =>
   Option.isOption(value) ||
   (isRecord(value) ? Object.values(value) : isList(value) ? value : []).some(holdsOption)
 
-const isList = (value: unknown): value is ReadonlyArray<unknown> => Array.isArray(value)
+export const isList = (value: unknown): value is ReadonlyArray<unknown> => Array.isArray(value)
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
 /** The stored value each whole read was made from, which a write that only passes it on stores again. */
 const readFrom = new WeakMap<object, object>()
 
-const wholeOf = (place: Place, value: unknown): Read => {
+const wholeOf = (declared: Place, value: unknown): Read => {
   if (value === null) return Result.succeed(null)
   // A set that is itself the value read is its list, declared or not.
-  const undescribed = !isOpen(place)
+  const undescribed = !isOpen(declared)
     ? (each: unknown): Read =>
         holdsOption(each) ? Result.fail('undeclared Option') : converted(each)
     : value instanceof Set
       ? converted
       : asHeld
-  const declared = [...besideOptions(place), ...besideOptions(insidesOf(place))]
   // What the one member of a place does not admit is still read by it, so an `Option` in it is refused.
   const members =
     declared.length === 1 && isObject(value) ? declared : declared.filter(ast => admits(ast, value))
@@ -248,7 +255,7 @@ const wholeOf = (place: Place, value: unknown): Read => {
     if (list === undefined) return undescribed(value)
     return Result.all(
       value.map((each: unknown, at) => {
-        const element = list.elements[at] ?? list.rest[0]
+        const element = elementAt(list, at, value.length)
         return element === undefined ? converted(each) : readPart([element], each)
       }),
     )
@@ -310,10 +317,10 @@ export const outOfForm = (
   if (member === undefined) return Option.none()
   const parts: ReadonlyArray<readonly [string | number, unknown, Place]> = Array.isArray(held)
     ? SchemaAST.isArrays(member)
-      ? held.map(
-          (each: unknown, at) =>
-            [at, each, member.elements.slice(at, at + 1).concat(member.rest.slice(0, 1))] as const,
-        )
+      ? held.map((each: unknown, at) => {
+          const element = elementAt(member, at, held.length)
+          return [at, each, element === undefined ? [] : [element]] as const
+        })
       : []
     : isRecord(held)
       ? Object.entries(held).map(
@@ -385,12 +392,23 @@ export const listAt = (
 }
 
 /** One stored row of the list at `segments` of `place`, read. */
-export const rowOf = (place: Place, segments: ReadonlyArray<string>, row: unknown): Read => {
+export const rowOf = (
+  place: Place,
+  segments: ReadonlyArray<string>,
+  index: number,
+  length: number,
+  row: unknown,
+  shallow: boolean,
+): Read => {
   const list = segments.reduce(placeUnder, place)
   const elements = [...membersOf(list), ...membersOf(insidesOf(list))]
     .filter(SchemaAST.isArrays)
-    .flatMap(({ rest }) => rest.slice(0, 1))
-  return elements.length === 0 ? converted(row) : readWhole(elements, row)
+    .flatMap(member => {
+      const at = elementAt(member, index, length)
+      return at === undefined ? [] : [at]
+    })
+  if (elements.length === 0) return converted(row)
+  return shallow ? opened(Option.some(elements), row) : readWhole(elements, row)
 }
 
 // --- Writing ---
@@ -442,7 +460,7 @@ const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
     return unlessSame(
       value,
       value.map((each: unknown, at) => {
-        const element = ast.elements[at] ?? ast.rest[0]
+        const element = elementAt(ast, at, value.length)
         return element === undefined ? each : holdValue([element], each, Option.none())
       }),
     )
