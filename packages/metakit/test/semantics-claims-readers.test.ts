@@ -518,15 +518,17 @@ describe('§2 the reader matrix', () => {
   it('Rows: Z3 is Unknown where its encoding does not apply (a list with no bound), a proof where it does', async () => {
     const Unbounded = Schema.Struct({ xs: Schema.Array(Schema.Int) })
     const Bounded = Schema.Struct({ xs: Schema.Array(Schema.Int).check(Schema.isMaxLength(3)) })
-    const tail = (schema: typeof Unbounded | typeof Bounded) =>
-      Expr.in({ v: schema }, ({ v }) =>
-        Bool.or(
-          Arr.any(v.xs, x => Ord.gt(x, 0)),
-          Arr.every(v.xs, x => Ord.lte(x, 0)),
-        ),
-      )
-    const unbounded = await Effect.runPromise(Prove.invariant(Unbounded, tail(Unbounded) as never))
-    expect(Verdict.isUnknown(unbounded)).toBe(true)
+    const { xs } = Path.forSchema(Unbounded)
+    const goal = Bool.or(
+      Arr.any(xs, x => Ord.gt(x, 0)),
+      Arr.every(xs, x => Ord.lte(x, 0)),
+    )
+    const unbounded = await Effect.runPromise(Prove.invariant(Unbounded, goal))
+    expect(Verdict.isUnknown(unbounded) && unbounded.reason).toContain(
+      'the fold rows.any over "xs", whose Schema sets no greatest length',
+    )
+    const bounded = await Effect.runPromise(Prove.invariant(Bounded, goal))
+    expect(Verdict.isTrue(bounded) && Option.getOrThrow(bounded.evidence).tier).toBe('z3')
   })
 
   const Lone = Operation.define({
@@ -540,6 +542,7 @@ describe('§2 the reader matrix', () => {
     version: 1,
     args: [Schema.Int],
     returns: Schema.Int,
+    claims: { monotone: ['up'] },
   })
   const implementations = Operation.implementations(
     'pure',
@@ -577,9 +580,13 @@ describe('§2 the reader matrix', () => {
     }
   })
 
-  it('ForeignOp: Z3 is Unknown unless the call is lowered or the operation declares claims', async () => {
-    const verdict = await Effect.runPromise(Prove.invariant(Choice, Ord.gt(Lone(n), 1)))
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+  it('ForeignOp: Z3 names a remaining foreign call in Unknown even with a monotone claim', async () => {
+    for (const op of [Lone, Pure]) {
+      const verdict = await Effect.runPromise(Prove.invariant(Choice, Ord.gt(op(n), 1)))
+      expect(Verdict.isUnknown(verdict) && verdict.reason).toContain(
+        `the foreign operation ${op.descriptor.id}@${op.descriptor.version}`,
+      )
+    }
   })
 
   const opaque = Expr.opaque({ reads: [n] }, (env: { readonly n: number }) => env.n > 0)

@@ -65,6 +65,27 @@ export default [
     "'ord.lt': numberOrder('<='),",
     [readers],
   ),
+  edit(
+    'the prover reports an unrelated path for an unbounded fold',
+    'prove/lowerLists.ts',
+    'over "${name}", whose Schema sets no greatest length',
+    'over "v.${name}", whose Schema sets no greatest length',
+    [readers],
+  ),
+  edit(
+    'the prover refuses even a bounded list fold',
+    'prove/lowerLists.ts',
+    'if (info?.positions === undefined) {',
+    'if (true) {',
+    [readers],
+  ),
+  edit(
+    'the prover trusts a monotone foreign call as the identity',
+    'prove/lowerNode.ts',
+    'throw unsupported(`the foreign operation ${op.id}@${op.version}`, node)',
+    'if (op.claims?.monotone) return lower(args[0]!)\n          throw unsupported(`the foreign operation ${op.id}@${op.version}`, node)',
+    [readers],
+  ),
   // §3: the versioning policy.
   edit(
     'the wire Schema admits negative zero as a finite literal',
