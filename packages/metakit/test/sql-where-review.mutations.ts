@@ -77,7 +77,10 @@ export default [
         replace: 'given',
       },
     ],
-    tests: ['packages/metakit-drizzle/test/sql-where-review-text.test.ts'],
+    tests: [
+      'packages/metakit-drizzle/test/sql-where-review-text.test.ts',
+      'packages/metakit/test/sql-where-review.test.ts',
+    ],
   },
   {
     name: "a rope's long list of parts is spread into push, which overflows the stack at 65,535 candidates",
@@ -88,6 +91,9 @@ export default [
         replace: '      pending.push(...part.#parts.toReversed())',
       },
     ],
-    tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
+    tests: [
+      'packages/metakit/test/sql-where-review-parameters.test.ts',
+      'packages/metakit/test/sql-where-review.test.ts',
+    ],
   },
 ]

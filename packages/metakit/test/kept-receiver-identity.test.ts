@@ -110,6 +110,26 @@ for (const [name, pipeline] of [
     )
     expect(count).toBe(1)
   })
+it('a map reads the admitted number beside an Option from the same snapshot', () => {
+  const Row = S.Struct({ marker: S.Option(S.Int), n: S.Int })
+  const pipeline = Kept.pipe(
+    S.Array(Row),
+    Kept.map(Row, row => row.n),
+  )
+  let reads = 0
+  const source = new Proxy(
+    { marker: Option.some(3), n: 1 },
+    {
+      getOwnPropertyDescriptor(target, key) {
+        const field = Reflect.getOwnPropertyDescriptor(target, key)
+        return key === 'n' && field && ++reads > 1 ? { ...field, value: 2 } : field
+      },
+    },
+  )
+  expect(Kept.evaluatePipeline(pipeline, [['a', source]])).toEqual(Kept.keptValue([1]))
+  expect(reads).toBe(1)
+})
+
 it('rejects a forged path without invoking getter claims', () => {
   let reads = 0
   const forged = {

@@ -11,6 +11,8 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import { BigDecimal, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { pinOf } from '../src/keyedPin.js'
+import { underEqualities } from '../src/keyEqualities.js'
+import { bindToSlice, withKey } from '../src/keyedRegion.js'
 import { givesKey } from '../src/keyRead.js'
 import { HELD_READS } from '../src/readPlan.js'
 
@@ -96,6 +98,28 @@ const pins = (key: Schema.Top): boolean => {
 }
 
 describe('a key put in place of a read of it', () => {
+  it.each(HELD_READS)('an Option key can replace only reads that open it (%s)', end => {
+    const binder = Node.binder()
+    const id = Node.Path({
+      segments: ['id'],
+      bound: binder,
+      ast: Option.none(),
+      forms: { positions: ['exact', end], terminal: 'declared' },
+    })
+    const key = Row.fields.id.ast
+    const opens = end === 'option' || end === 'storage'
+    expect(givesKey(id.forms, Option.some(key))).toBe(opens)
+    const value = Node.Lit({ value: 1 })
+    const replaced = withKey(id, binder, () => value, [['id', key]])
+    expect(replaced).toEqual(opens ? Option.some(value) : Option.none())
+
+    const slice = bindToSlice(id, binder, 'row')
+    const { row } = Path.forEnv({ row: Row })
+    const test = Eq.is(row.id, 1)
+    const under = underEqualities(slice, test.node, 'row', new Map([['id', key]]))
+    expect(under).toEqual(opens ? value : slice)
+  })
+
   it.each([
     ['a Redacted', Schema.Redacted(Schema.String)],
     ['a Date', Schema.Date],

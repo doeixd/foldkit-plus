@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { Option, Result, Schema } from 'effect'
 import { Path, Expr, Arr, Sets, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
+import { readLogical } from '../src/lowered.js'
+import { EITHER_OPTION } from '../src/logicalWalk.js'
+import { logicalGuideOf } from '../src/passes/logicalGuide.js'
 const Row = Schema.Struct({
   x: Schema.Struct({ v: Schema.Option(Schema.Int) }),
   n: Schema.Option(Schema.Int),
@@ -146,6 +149,39 @@ it('guides Set elements and actual keyed table rows', () => {
 const wholeOf = (schema: Schema.Top) =>
   Compile.expr(Expr.lift(Path.from(Schema.Struct({ outer: schema })).outer, Path.forSchema(schema)))
 const plainNone = { _tag: 'None' } as const
+
+it('the logical reader follows each tag in the guide of a list', () => {
+  const guide = Option.getOrThrow(logicalGuideOf([Schema.Array(Tagged).ast]))
+  const raw = { _tag: 'raw', v: some }
+  const typed = { _tag: 'typed', v: some }
+  expect(readLogical([raw, typed], undefined, guide)).toStrictEqual([raw, { _tag: 'typed', v: 3 }])
+})
+
+it.each([
+  [
+    'overlapping alternatives',
+    Schema.Array(Schema.Union([Schema.Option(Schema.Int), Schema.Unknown])),
+    [some],
+    [Option.some(3)],
+    [3],
+  ],
+  [
+    'a checked index',
+    Schema.Record(Schema.String.check(Schema.isPattern(/^v/)), Schema.Option(Schema.Int)),
+    { v: some },
+    { v: Option.some(3) },
+    { v: 3 },
+  ],
+] as const)(
+  'the logical reader refuses only ambiguous plain Options under %s',
+  (_, schema, plain, held, expected) => {
+    const guide = Option.getOrThrow(logicalGuideOf([schema.ast]))
+    expect(readLogical(held, undefined, guide)).toStrictEqual(expected)
+    expect(() => readLogical(plain, undefined, guide)).toThrow(
+      expect.objectContaining({ detail: EITHER_OPTION }),
+    )
+  },
+)
 
 interface Tree {
   readonly v: Option.Option<number>
@@ -370,6 +406,31 @@ describe('a compiled step carries the conversion only where a place may hold wha
     const Lists = Schema.Struct({ ints: Schema.Array(Schema.Int), kept: Schema.Unknown })
     const free = Path.of<{ readonly state: typeof Lists.Type }>().state.ints
     const state = { ints: [1, 2], kept: 0 }
+
+    it('keeps the conversion where checked list elements hold Options', () => {
+      const Lists = Schema.Struct({ rows: Schema.Array(Tagged), kept: Schema.Unknown })
+      const free = Path.of<{ readonly state: typeof Lists.Type }>().state.rows
+      const Keep = Transition.make({
+        state: Lists,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.kept, free)],
+      })
+      const start = {
+        rows: [
+          { _tag: 'typed', v: Option.some(3) },
+          { _tag: 'raw', v: some },
+        ],
+        kept: 0,
+      } as const
+      const { state } = Result.getOrThrow(Transition.step(Keep, start, {}))
+      expect(state.kept).toStrictEqual([
+        { _tag: 'typed', v: 3 },
+        { _tag: 'raw', v: some },
+      ])
+      const compiled = Compile.transition(Keep)
+      expect(Compile.source(compiled)).toContain('readLogical')
+      expect(compiled(start, {})).toMatchObject({ ok: true, state })
+    })
 
     it('not where the step has checked that the value holds nothing to convert', () => {
       const Keep = Transition.make({

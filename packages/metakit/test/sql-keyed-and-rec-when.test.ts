@@ -353,6 +353,12 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
 
     const addressChosen = Expr.when(p.sameAsShipping, { then: asAddress, else: p.shipping })
     const otherChosen = Expr.when(p.sameAsShipping, { then: asOther, else: p.other })
+    expect(fieldsOf(Opt.getOrElse(asAddress, p.shipping))).toEqual(
+      Option.some(['city', 'postalCode', 'country']),
+    )
+    expect(fieldsOf(Opt.getOrElse(asOther, p.other))).toEqual(
+      Option.some(['label', 'code', 'region']),
+    )
     expect(fieldsOf(addressChosen)).toEqual(Option.some(['city', 'postalCode', 'country']))
     expect(fieldsOf(otherChosen)).toEqual(Option.some(['label', 'code', 'region']))
     // One expression knowing one node by two Schemas knows it by neither.

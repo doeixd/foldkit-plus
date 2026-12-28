@@ -339,10 +339,10 @@ describe('schemaChecks', () => {
     })
 
     it('refuses text test with NUL character in literal', () => {
-      const schema = Schema.String.check(Schema.isStartingWith('a\u0000b'))
+      const schema = Text.schema.check(Schema.isStartingWith('a\u0000b'))
       expectRefused(readCheck(lastCheck(schema), SELF, schema.ast), [
         'effect/schema/isStartingWith',
-        'NUL',
+        'text containing a NUL character',
       ])
     })
 

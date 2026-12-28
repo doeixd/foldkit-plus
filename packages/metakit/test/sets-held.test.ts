@@ -18,6 +18,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { readHeld } from '../src/nodeText.js'
 import { readerAst } from '../src/pathSchema.js'
 import { shapeOf } from '../src/prove/shape.js'
 import { under } from './support/witness.js'
@@ -259,6 +260,8 @@ describe('declared sets: writes round-trip and collapse duplicates', () => {
       expect(oNext.tags.value.size).toBe(2)
     }
     expect(Schema.is(OptState)(oNext)).toBe(true)
+    expect(readHeld(oStart.tags)).toBeNull()
+    expect(readHeld(oNext.tags)).toStrictEqual(['beta', 'delta'])
     expect(Path.get($o.tags, oNext)).toEqual(Option.some(['beta', 'delta']))
     expect(Path.set($o.tags, oNext, ['delta', 'beta'])).toBe(oNext)
     const oCleared = Path.set($o.tags, oNext, null)

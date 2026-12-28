@@ -66,9 +66,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '  const opt = optionTargetInner(current)\n  if (Option.isSome(opt)) {\n    return Option.some(HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) }))\n  }',
-        replace:
-          '  const opt = optionTargetInner(current)\n  if (false && Option.isSome(opt)) {\n    return Option.some(HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) }))\n  }',
+        find: 'HoldPlan.Option({ inner: planAt(opt.value, nextAncestors) })',
+        replace: 'HoldPlan.Option({ inner: Option.none() })',
       },
     ],
     tests,
@@ -78,8 +77,9 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "      if (setWrite(info.ast, literal)) return proved('concrete')",
-        replace: "      if (false && setWrite(info.ast, literal)) return proved('concrete')",
+        find: "      if (storesExactly(info.ast, literal)) return proved('concrete')",
+        replace: `      if (setWrite(info.ast, literal)) return refuted()
+      if (storesExactly(info.ast, literal)) return proved('concrete')`,
       },
     ],
     tests,

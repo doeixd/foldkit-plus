@@ -10,6 +10,24 @@ import { describe, expect, it } from 'vitest'
 import type { Expr } from '@doeixd/metakit'
 import { Num, Ord, Path } from '@doeixd/metakit'
 import * as Sql from '@doeixd/metakit/sql'
+import { bound } from '../src/sqlRender.js'
+import { Sql as Rope } from '../src/sqlRope.js'
+
+it('binds each text in a list before handing it to a driver', () => {
+  const texts = ['a\uD800', '😀', '\uDC00b']
+  const expected = ['a\uFFFD', '😀', '\uFFFDb']
+  expect(bound(texts, 'postgres')).toEqual(expected)
+  expect(bound(texts, 'sqlite')).toEqual(JSON.stringify(expected))
+})
+
+it('a renderer can traverse a flat list wider than a function argument list', () => {
+  const item = Sql.SqlPiece.Text({ text: 'x' })
+  const comma = Sql.SqlPiece.Text({ text: ',' })
+  const parts = Array.from({ length: 131_071 }, (_, index) => (index % 2 === 0 ? item : comma))
+  const printed = Sql.pieces(Rope.of(parts))
+  expect(printed.length).toBe(parts.length)
+  expect(printed.every((part, index) => part === parts[index])).toBe(true)
+})
 
 const Row = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
 const column = Path.forEnv({ row: Row }).row.n

@@ -112,6 +112,13 @@ describe('H1: a field whose Schema admits null is never a nullable struct presen
     })
     expect(Result.isFailure(Sql.toWhere(Opt.isNone(Path.forEnv({ row: Bare }).row.obj)))).toBe(true)
   })
+
+  it('a declaration can admit only values and still encode one as SQL NULL', () => {
+    const Declared = Schema.Struct({ obj: Schema.NullOr(Schema.Struct({ date: Schema.Date })) })
+    const absent = Opt.isNone(Path.forEnv({ row: Declared }).row.obj)
+    for (const dialect of dialects)
+      expect(Result.isFailure(Sql.toWhere(absent, { dialect }))).toBe(true)
+  })
 })
 
 describe('H2: SQL refuses a write under a union whose tags the database stores as one', () => {

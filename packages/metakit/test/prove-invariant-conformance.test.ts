@@ -67,6 +67,20 @@ const machines = 60
 const goalsPer = 6
 const options: Prove.ProveOptions = { timeoutMs: 2_000 }
 
+it('every with a null comparison holds exactly when a bounded list is empty', async () => {
+  const State = Schema.Struct({
+    xs: Schema.Array(Schema.Int).check(Schema.isMaxLength(2)),
+    limit: Schema.NullOr(Schema.Int),
+  })
+  const state = Path.forSchema(State)
+  const every = Arr.every(state.xs, x => Ord.lt(x, state.limit))
+  expect(Expr.evaluate(every, { xs: [], limit: null })).toBe(true)
+  expect(Expr.evaluate(every, { xs: [1], limit: null })).toBe(false)
+  const goal = Expr.implies(Opt.isNone(state.limit), Eq.is(every, Arr.isEmpty(state.xs)))
+  const verdict = await Effect.runPromise(Prove.invariant(State, goal, options))
+  expect(verdict).toMatchObject({ _tag: 'True' })
+}, 30_000)
+
 const MAX = Number.MAX_SAFE_INTEGER
 
 interface Item {

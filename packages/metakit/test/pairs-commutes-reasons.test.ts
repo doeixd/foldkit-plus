@@ -104,6 +104,14 @@ describe('the reason a pair owes a walk, by the claim of its operation', () => {
     expect(reason).toContain('no implementation')
   })
 
+  it('distinguishes a missing binding from missing evidence in a populated table', () => {
+    const other = define('reasons.min', { commutative: true, associative: true, total: true })
+    const foreign = Operation.implementations('min', Operation.implement(other, Math.min))
+    const reason = reasonOf(one, two, { rewritePolicy: verified, foreign })
+    expect(reason).toContain('reasons.max@1')
+    expect(reason).toContain('no implementation')
+  })
+
   it('says the evidence belongs to another definition when only a twin was attested', () => {
     const twin = define('reasons.max', { commutative: true, associative: true, total: true })
     const reason = reasonOf(combining(twin), combining(twin, 2), {
