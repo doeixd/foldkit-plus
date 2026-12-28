@@ -5,7 +5,11 @@
  * The package is built into a scratch folder, so a fixture, the package's `tsdown.config.ts` or
  * its source (which `buildPublished` hands the mutation plugin) is what is edited.
  */
+import manifest from '../../packages/metakit/package.json' with { type: 'json' }
+
 const tests = ['scripts/test/metakitBudgets.test.ts']
+const config = '../../packages/metakit/tsdown.config.ts'
+const entries = Object.values(manifest.exports).map(entry => entry['foldkit-plus:source'])
 
 export default [
   {
@@ -315,10 +319,11 @@ export default [
     name: 'the package is built linked into its entries',
     edits: [
       {
-        file: '../../packages/metakit/tsdown.config.ts',
+        file: config,
         find: "  entry: ['src/**/*.ts'],\n  unbundle: true,",
-        replace: "  entry: ['src/index.ts'],\n  unbundle: false,",
+        replace: `  entry: ${JSON.stringify(entries)},\n  unbundle: false,`,
       },
+      { file: config, find: '/^\\.\\.?\\//, ', replace: '' },
     ],
     tests,
   },
