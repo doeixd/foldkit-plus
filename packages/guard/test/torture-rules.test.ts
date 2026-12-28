@@ -132,8 +132,9 @@ const Domain = Entity.relate(base, {
 type Domain = typeof Domain
 /** Whose rules let a delete of a doc clear a link to it: those of the row linked from, or the doc's. */
 type ClearedBy = 'child' | 'parent'
+type Clearing = { readonly parent: ClearedBy; readonly doc: ClearedBy }
 /** The same domain, a delete of a doc clearing the links to it: a doc's `parent`, and a note's `doc`. */
-const clearing = (by: { readonly parent: ClearedBy; readonly doc: ClearedBy }) => {
+const clearing = (by: Clearing) => {
   const base = unlinked()
   const clears = (authorizedBy: ClearedBy) =>
     Relation.one(base.Doc, { optional: true, onDelete: 'setNull', authorizedBy })
@@ -740,9 +741,14 @@ const Model = (plan: Plan, world: World, asker: Asker) => {
     /** Whether every row is shown, so no link to one is looked up. */
     showsAll: (entity: Name) => leftOf(entity, 'read') === true,
     reads,
-    writes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'write'), row),
-    removes: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'remove'), row),
-    refusesWrite: (entity: Name) => refuses(entity, leftOf(entity, 'write')),
+    // A statement can fail to lower the very rule whose truth we judge, even before reading a row.
+    change: (entity: Name, kind: Write['k']) => {
+      const rule = leftOf(entity, kind === 'delete' ? 'remove' : 'write')
+      return {
+        allows: (row: Row) => holds(entity, rule, row),
+        refuses: () => refuses(entity, rule),
+      }
+    },
     showsText: (entity: Name, row: Row) => holds(entity, leftOf(entity, 'text'), row),
     /** Whether a rule still to be asked of a write reads past the row. */
     reachesOut: (entity: Name): boolean => asks(leftOf(entity, 'write'), reaches),
@@ -1470,11 +1476,15 @@ const worldAfter = (world: World, write: Write): World => ({
 const letsWrite = (plan: Plan, world: World, asker: Asker, write: Write): boolean => {
   const before = Model(plan, world, asker)
   const row = before.find(write.of, write.id)
-  if (row === undefined || !before.reads(write.of, row) || !before.writes(write.of, row))
+  if (
+    row === undefined ||
+    !before.reads(write.of, row) ||
+    !before.change(write.of, write.k).allows(row)
+  )
     return false
   if (write.k === 'delete') return true
   const after = Model(plan, worldAfter(world, write), asker)
-  return after.writes(write.of, leftBy(write, row))
+  return after.change(write.of, write.k).allows(leftBy(write, row))
 }
 
 const settled = <A>(effect: Effect.Effect<A, unknown, DrizzleDatabase>, store: Store) =>
@@ -1772,10 +1782,10 @@ describe.each(Stores)('%s', (dialect, open) => {
               ? hint !== undefined
               : hint === undefined
                 ? !model.reachesOut(entity)
-                : hint !== model.writes(entity, row)
+                : hint !== model.change(entity, 'update').allows(row)
           ) {
             wrong.push(
-              `may of ${row.id} says ${hint} to ${who}, and the rules ${model.writes(entity, row)}`,
+              `may of ${row.id} says ${hint} to ${who}, and the rules ${model.change(entity, 'update').allows(row)}`,
             )
           }
         }
@@ -1822,7 +1832,7 @@ describe.each(Stores)('%s', (dialect, open) => {
             }) as Any,
             store,
           )
-          const lets = model.reads(entity, row) && model.writes(entity, row)
+          const lets = model.reads(entity, row) && model.change(entity, 'update').allows(row)
           tally(lets ? 'handlers run' : 'handlers refused')
           // What refuses the statement that reads the row refuses the write with it.
           const refusable = [entity, ...linksOf[entity].map(([, to]) => to)].some(model.refusesRead)
@@ -1840,7 +1850,7 @@ describe.each(Stores)('%s', (dialect, open) => {
         // The row is read with its links, each under the rule of the row it leads to, and written
         // under its own.
         const refusable =
-          model.refusesWrite(write.of) ||
+          model.change(write.of, write.k).refuses() ||
           [write.of, ...linksOf[write.of].map(([, to]) => to)].some(model.refusesRead)
         const stored = (await store.rows(write.of)).find(each => each.id === write.id)
         const was =
@@ -2281,6 +2291,35 @@ const clearedOf = (world: World, id: string) => [
   ...world.Note.filter(row => row.links['doc'] === id).map(row => ['Note', 'doc', row] as const),
 ]
 
+// Only child-authorized links ask the child's update rule. Each cleared row may also be read to report it.
+const mayRefuseDelete = (model: Model, by: Clearing) =>
+  model.change('Doc', 'delete').refuses() ||
+  model.refusesRead('Doc') ||
+  model.refusesRead('Note') ||
+  (by.parent === 'child' && model.change('Doc', 'link').refuses()) ||
+  (by.doc === 'child' && model.change('Note', 'link').refuses())
+
+it.each(shapes.filter(shape => shape.whole))(
+  'a sum past the safe range under exists can refuse a delete independently of an update (seed 169046968)',
+  ({ term }) => {
+    const { rules } = shapePlan(term)
+    const { write: past } = rules.Doc
+    const open = rules.Note
+    const judge = (doc: Ruled) =>
+      Model(
+        { unguarded: 'allow', rules: { ...rules, Doc: doc } },
+        shapeWorld,
+        Option.some(shapeAskers.bare),
+      )
+    const deleting = judge({ ...open, remove: past })
+    const updating = judge({ ...open, write: past, remove: open.write })
+    const byParent = { parent: 'parent', doc: 'parent' } as const
+    expect(mayRefuseDelete(deleting, byParent)).toBe(true)
+    expect(mayRefuseDelete(updating, byParent)).toBe(false)
+    expect(mayRefuseDelete(updating, { ...byParent, parent: 'child' })).toBe(true)
+  },
+)
+
 /**
  * A delete that clears links is an update of each row it unlinks (docs/guard.md): each is held to
  * its own Update rule over the rows as they were and as the delete leaves them all, unless the link
@@ -2380,21 +2419,22 @@ describe.each([
         }
         return shown([await store.rows('Doc'), await store.rows('Note')])
       }
+      const was = Model(plan, world, asker)
+      const remove = was.change('Doc', 'delete')
       /** Whether the rules let the delete, and which stops it. */
       const judged = (doc: Row) => {
-        const was = Model(plan, world, asker)
         const left = Model(plan, worldWithout(world, doc.id), asker)
         if (!was.reads('Doc', doc)) return 'hidden'
-        if (!was.removes('Doc', doc)) return 'kept'
+        if (!remove.allows(doc)) return 'kept'
         const held = clearedOf(world, doc.id).filter(([, link]) => by[link] === 'child')
-        if (held.some(([entity, , row]) => !was.writes(entity, row))) return 'before'
+        if (held.some(([entity, , row]) => !was.change(entity, 'link').allows(row))) return 'before'
         return held.every(([entity, link, row]) =>
-          left.writes(entity, { ...row, links: { ...row.links, [link]: null } }),
+          left.change(entity, 'link').allows({ ...row, links: { ...row.links, [link]: null } }),
         )
           ? 'lands'
           : 'after'
       }
-      const model = Model(plan, world, asker)
+      const refusable = mayRefuseDelete(was, by)
       for (const doc of world.Doc) {
         const right = await fill(worldWithout(world, doc.id))
         const before = await fill(world)
@@ -2412,10 +2452,6 @@ describe.each([
         const said = Exit.isSuccess(exit) ? String((exit.value as Any)._tag) : tagOf(exit)
         const now = shown([await store.rows('Doc'), await store.rows('Note')])
         const meantFor = judged(doc)
-        // Each row it clears is read under its own Read rule, to be told of.
-        const refusable = (['Doc', 'Note'] as const).some(
-          entity => model.refusesRead(entity) || model.refusesWrite(entity),
-        )
         const cleared = clearedOf(world, doc.id)
         const fault = (what: string) =>
           wrong.push(
@@ -2429,20 +2465,21 @@ describe.each([
           else if (cleared.length > 0) counts.parent++
           const told = (exit as Any).value.cleared.map((each: Any) => `${each.entity}:${each.id}`)
           const meant = cleared
-            .filter(([entity, , row]) => model.reads(entity, row))
+            .filter(([entity, , row]) => was.reads(entity, row))
             .map(([entity, , { id }]) => `${entity}:${id}`)
           if (shown(told.sort()) !== shown(meant.sort()))
             fault(`told of ${shown(told)}, where ${shown(meant)} may be seen`)
         } else {
+          if (said === 'RemoteServerError' && refusable) continue
           if (meantFor === 'before' || meantFor === 'after') counts[meantFor]++
-          if (meantFor === 'lands' && !refusable) fault('was refused')
+          if (meantFor === 'lands') fault('was refused')
           const refusal =
             meantFor === 'hidden'
               ? 'Absent'
               : Option.isNone(asker)
                 ? 'Unauthenticated'
                 : 'Forbidden'
-          if (said !== refusal && !refusable && meantFor !== 'lands') fault(`was not ${refusal}`)
+          if (said !== refusal && meantFor !== 'lands') fault(`was not ${refusal}`)
         }
       }
     }

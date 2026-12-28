@@ -173,8 +173,30 @@ export default [
     edits: [
       {
         file: './torture-rules.test.ts',
-        find: '          model.refusesWrite(write.of) ||\n',
+        find: '          model.change(write.of, write.k).refuses() ||\n',
         replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge ignores the delete rule when a statement clears links (seed 169046968)',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: "  model.change('Doc', 'delete').refuses() ||\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the judge asks an update rule even when the parent authorizes clearing the link',
+    edits: [
+      {
+        file: './torture-rules.test.ts',
+        find: "by.parent === 'child' && model.change('Doc', 'link').refuses()",
+        replace: "model.change('Doc', 'link').refuses()",
       },
     ],
     tests,
