@@ -22,13 +22,17 @@ import { effectOption } from './loweredOption.js'
 import {
   arrayProto,
   create,
+  define,
   descriptorOf,
   facts,
   type Facts,
+  hasOwn,
   isArray,
   objectProto,
   ownKeys,
+  preventExtensions,
   protoOf,
+  put,
 } from './platform.js'
 import { apart, rebuiltAround } from './rebuiltAround.js'
 import { views } from './stateCopyMarks.js'
@@ -131,10 +135,38 @@ const viewOf = (value: unknown, walk: Copying, session: Session): unknown => {
     const field = fieldOnce<undefined>(value, key, walk)
     return field !== undefined && isStop(field) ? refuse(session, field.kind) : field
   }
-  // The proxy's target holds only what the language checks a proxy's answers against: a list's length.
+  // Proxy invariants require frozen descriptors on the target itself. Closing it reserves
+  // the keys, but only a descriptor query needs to fix a property's value in place.
   const shell: object = list
     ? attempt(session, () => new Array(Number(read('length')?.value)))
     : create(proto)
+  const keys = () =>
+    (reading.keys ??= attempt(session, () => walk.reads?.shape.ownKeys(value) ?? ownKeys(value)))
+  let closed = false
+  const close = () => {
+    if (!closed) {
+      const names = keys()
+      for (let at = 0; at < names.length; at++) {
+        const key = names[at]!
+        if (!hasOwn(shell, key)) put(shell, key, undefined)
+      }
+      preventExtensions(shell)
+      closed = true
+    }
+    return true
+  }
+  const descriptor = (_: object, key: string | symbol) => {
+    const field = read(key)
+    if (field === undefined) return undefined
+    const held = {
+      value: part(field.value),
+      writable: false,
+      enumerable: field.enumerable !== false,
+      configurable: false,
+    }
+    if (!define(shell, key, held)) return refuse(session, 'inconsistent property')
+    return held
+  }
   return made(
     new Proxy(shell, {
       get(_, key, receiver) {
@@ -145,26 +177,21 @@ const viewOf = (value: unknown, walk: Copying, session: Session): unknown => {
       },
       has: (_, key) =>
         (list && key === 'length') || read(key) !== undefined || (proto !== null && key in proto),
-      getOwnPropertyDescriptor(_, key) {
-        if (list && key === 'length') return descriptorOf(shell, key)
-        const field = read(key)
-        return field === undefined
-          ? undefined
-          : {
-              value: part(field.value),
-              writable: false,
-              enumerable: field.enumerable !== false,
-              configurable: true,
-            }
+      getOwnPropertyDescriptor: descriptor,
+      isExtensible() {
+        close()
+        return false
       },
-      ownKeys: () => [...(reading.keys ??= attempt(session, () => ownKeys(value)))],
+      ownKeys: () => [...keys()],
       getPrototypeOf: () => proto,
-      // A target made non-extensible could no longer answer for the properties it does not hold.
-      preventExtensions: no,
+      // A held frozen value permits operations that leave it unchanged. Let the engine
+      // check a requested definition against the same fixed descriptor the caller sees.
+      preventExtensions: close,
       set: no,
-      defineProperty: no,
-      deleteProperty: no,
-      setPrototypeOf: no,
+      defineProperty: (target, key, requested) =>
+        descriptor(target, key) !== undefined && define(target, key, requested),
+      deleteProperty: (_, key) => read(key) === undefined,
+      setPrototypeOf: (_, next) => next === proto,
     }),
   )
 }

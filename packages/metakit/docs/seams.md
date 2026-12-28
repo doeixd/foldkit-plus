@@ -131,6 +131,10 @@ What the conversion does to the values of a Schema is asked of `logicalSchema.ts
 
 A page's host may hold an `Option` as a plain record, so a compiled read made with no Schema of its own is given a guide to where the leaf it reads declares one (`passes/logicalGuide.ts`, read by `logicalGuide.ts`). The guide resolves a key as a typed read does (`resolvePlace`). Where the Schema does not say whether such a record is an `Option`, the page declines it by name, and the sweep counts it as declined. See `test/logical-guide.test.ts`. One place still loses its `Option`: a key only an index signature's check chooses.
 
+Host and lowered steps copy locally made page tables through `copyTableRows` in `tableRowsCopy.ts`. The maker rebuilds changed rows with their original keys. `test/page-table-admission.test.ts` compares the host, loaded steps, compiled step and printed module at each admission stage.
+
+`callerView.ts` exposes frozen descriptors lazily to deciding readers. `test/soundness-opaque-view.test.ts` compares these views with the step, including operations that leave a frozen value unchanged.
+
 What a function a caller wrote is handed of a value held is one answer, `rebuiltAround` (`rebuiltAround.ts`): `Node.Opaque`, `Transition.opaque` and `Operation.implement` hand over through it, and so does the view of a deciding reader (`callerView.ts`). An opaque term carries its view on `Node.termResult` through every rewrite. Only `Node.storedResult` can give a write its stored value. The function is wrapped where its node or its implementation is made, so no reader that runs one hands over anything itself; `test/handed-over.test.ts` lists the functions of MetaKit's own that are handed what is held (`handedAsHeld`, `handedOver.ts`).
 
 What a step's code leaves in the state is not read at all: an `Opaque` node that gives a stored state (`OpaqueGives`, `nodeTree.ts`; row 303) is taken as it is by a write's value and a patched field (`evaluateWith`, `ops/eval.ts`), and refused by name wherever a term is read.

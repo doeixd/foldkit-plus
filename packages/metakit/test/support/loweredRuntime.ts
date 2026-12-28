@@ -85,6 +85,8 @@ export const loweredCopying = [
   'stateCopyBuiltins',
   'stateCopyMarks',
   'stateCopyStop',
+  // The reference and lowered copies both rebuild page tables through the maker's row reader.
+  'tableRowsCopy',
 ]
 
 /** Matches a module, with or without `.ts`, that none of `names` (regular expressions) is. */

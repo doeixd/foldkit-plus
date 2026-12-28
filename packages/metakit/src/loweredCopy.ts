@@ -4,10 +4,9 @@
  * of each place (a union's members): plain objects and arrays, a plain
  * `Option`, a `Set`, and a keyed table. A table this copy of the package
  * made is copied through its reader: only the rows it holds that the table
- * before did not, where that one is a copy a check made; any other table's
- * rows are read once as plain data and built into a new table. A `Redacted`
- * is refused: this side imports nothing of Effect and cannot read it. It
- * imports nothing of Effect.
+ * before did not, where that one is a copy a check made. Only a declared
+ * keyed list may rebuild another copy's table from plain data. A `Redacted`
+ * is refused because this side imports nothing of Effect.
  */
 import { at, readTerm, type Segment, type SetsRead } from './loweredBase.js'
 import type { OwnShape } from './plainOption.js'
@@ -18,14 +17,20 @@ import { isEffectRedacted } from './effectValue.js'
 import { effectOption, stepsIntoOption } from './loweredOption.js'
 import { UNDECLARED_OPTION } from './portable.js'
 import { holds, listPlaces } from './loweredRules.js'
-import { buildTable, claimsTable, isTable, readerOf, type TableReader } from './loweredTable.js'
+import {
+  buildTable,
+  claimsTable,
+  isPart,
+  isTable,
+  readerOf,
+  type TableReader,
+} from './loweredTable.js'
 import { keyReader, type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
+import { copyTableRows, key, rowsCopy } from './tableRowsCopy.js'
 import {
   add,
-  append,
   arrayProto,
-  asText,
   create,
   descriptorOf,
   filter,
@@ -126,7 +131,6 @@ const lists = (checks: Checks, keyed: boolean): ArrayLike<ListCheck> => {
 }
 
 const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
-const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 
 /**
  * Effect's `Option`, as a host that imports Effect hands it to a step's
@@ -256,8 +260,7 @@ const pageGuide: Guide<Checks, Segment> = {
 /**
  * A table's copy: through its reader where this copy of the package made
  * it, only the rows since `earlier` where that is a table a check copied;
- * any other table's rows read once as plain data, copied and built into a
- * new table by its key field.
+ * only a declared keyed list may rebuild another copy's table from its rows.
  */
 const tableCopy = (
   checks: Checks,
@@ -266,21 +269,22 @@ const tableCopy = (
   copy: Copy<Checks>,
   state: Copying,
 ): unknown => {
-  const rowGuide = flat(map(lists(checks, true), list => list.rest[0]))
+  if (isPart(value)) return new Stop<Segment>([], undefined)
+  const keyed = lists(checks, true)
+  const rowGuide = flat(map(keyed, list => list.rest[0]))
   const reader = readerOf(value)
   if (reader !== undefined && isTable(value)) {
-    if (isObject(earlier) && isTable(earlier) && readerOf(earlier) !== undefined) {
+    if (isTable(earlier)) {
       const fresh = reader.since(value, earlier)
       const since =
         fresh === undefined ? undefined : sinceCopy(value, fresh, reader, rowGuide, copy)
       if (isStop(since)) return since
       if (since !== undefined) return remember(since.table, since.deep, state)
     }
-    const rows = reader.rows(value)
-    const copies = rowsCopy(rows, rowGuide, copy, value.keyField)
-    if (isStop(copies)) return copies
-    return remember(copies.same ? value : reader.rebuild(value, copies.rows), copies.deep, state)
+    return copyTableRows(value, reader, rowGuide, copy, state)
   }
+  // Without a declaration the mark grants no authority. Let the shared copier judge the instance.
+  if (keyed.length === 0) return NOT_MINE
   const read = tableRead(value)
   if (read === undefined || typeof read.keyField !== 'string') {
     return new Stop<Segment>([], 'a keyed table whose rows cannot be read')
@@ -332,31 +336,6 @@ const sinceCopy = (
     deep &&= settled(part)
   }
   return { table: out, deep }
-}
-
-const rowsCopy = (
-  rows: ReadonlyArray<unknown>,
-  guide: Checks,
-  copy: Copy<Checks>,
-  keyField: unknown,
-):
-  | Stop<Segment>
-  | { readonly rows: ReadonlyArray<unknown>; readonly deep: boolean; readonly same: boolean } => {
-  const out: Array<unknown> = []
-  let deep = true
-  let same = true
-  for (let at = 0; at < rows.length; at++) {
-    const row = rows[at]
-    const part = copy(guide, row, undefined)
-    if (isStop<Segment>(part)) {
-      const stored = isObject(row) ? descriptorOf(row, asText(keyField))?.value : undefined
-      return part.under(key(stored))
-    }
-    append(out, part)
-    deep &&= settled(part)
-    same &&= part === row
-  }
-  return { rows: out, deep, same }
 }
 
 /** A copy of `value` under `check`, or the `Stop` that refuses it; `earlier` what its place held before the step. */

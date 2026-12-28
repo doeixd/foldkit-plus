@@ -16,6 +16,48 @@ const view = 'callerView.ts'
 
 export default [
   one(
+    'view: deleting an absent field fails',
+    view,
+    'deleteProperty: (_, key) => read(key) === undefined,',
+    'deleteProperty: no,',
+  ),
+  one(
+    'view: keeping the prototype fails',
+    view,
+    'setPrototypeOf: (_, next) => next === proto,',
+    'setPrototypeOf: no,',
+  ),
+  one(
+    'view: keeping a field fails',
+    view,
+    'descriptor(target, key) !== undefined && define(target, key, requested)',
+    'false',
+  ),
+  one(
+    'view: a definition can change the target',
+    view,
+    'descriptor(target, key) !== undefined && define(target, key, requested)',
+    'define(target, key, requested)',
+  ),
+  one(
+    'view: the guard sees an extensible shell',
+    view,
+    '      isExtensible() {',
+    '      ignored() {',
+  ),
+  one(
+    'view: own fields remain configurable',
+    view,
+    'configurable: false,',
+    "configurable: key !== 'length',",
+  ),
+  one(
+    'view: closing reads even an unrelated accessor',
+    view,
+    'put(shell, key, undefined)',
+    'put(shell, key, read(key)?.value)',
+  ),
+  one(
     'view: a class instance is handed over as it is',
     view,
     '  if (!list && proto !== objectProto && proto !== null) session.instance = true\n',
@@ -40,9 +82,15 @@ export default [
     '    return made',
   ),
   one(
+    'view: a path and a guard enumerate a proxy separately',
+    view,
+    'walk.reads?.shape.ownKeys(value) ?? ownKeys(value)',
+    'ownKeys(value)',
+  ),
+  one(
     'view: keys that cannot be listed are none',
     view,
-    'attempt(session, () => ownKeys(value))',
+    'attempt(session, () => walk.reads?.shape.ownKeys(value) ?? ownKeys(value))',
     'Option.getOrElse(Option.liftThrowable(ownKeys)(value), () => [])',
   ),
   one(
@@ -51,8 +99,13 @@ export default [
     'enumerable: field.enumerable !== false,',
     'enumerable: true,',
   ),
-  one('view: its target can be made non-extensible', view, '      preventExtensions: no,\n', ''),
-  one('view: a write to it lands', view, '      set: no,\n      defineProperty: no,\n', ''),
+  one('view: closing fails', view, 'preventExtensions: close,', 'preventExtensions: no,'),
+  one(
+    'view: a write to it lands',
+    view,
+    'set: no,',
+    'set: (obj, key, v) => Reflect.set(obj, key, v),',
+  ),
   one(
     'view: an Option is handed over as it is',
     view,

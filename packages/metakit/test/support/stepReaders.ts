@@ -272,10 +272,16 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }))
 let printedCount = 0
 
 /** A printed step as a page imports it: a function of plain data. */
-type PrintedStep = (state: unknown, input: unknown) => Compile.Outcome<unknown, unknown>
+type PrintedStep = (
+  state: unknown,
+  input: unknown,
+  supplied?: unknown,
+) => Compile.Outcome<unknown, unknown>
 
 /** `Compile.source` of `compiled`, written to a file and imported as a page imports it. */
-const printed = async (compiled: Parameters<typeof Compile.source>[0]): Promise<PrintedStep> => {
+export const printed = async (
+  compiled: Parameters<typeof Compile.source>[0],
+): Promise<PrintedStep> => {
   const file = join(folder, `step${printedCount++}.mjs`)
   writeFileSync(file, Compile.source(compiled))
   const module: { readonly default: PrintedStep } = await import(pathToFileURL(file).href)

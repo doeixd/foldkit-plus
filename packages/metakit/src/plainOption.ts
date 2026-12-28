@@ -9,7 +9,7 @@ import { descriptorOf, hasOwn, objectProto, ownKeys, protoOf } from './platform.
 /** The same view of an object's own properties for recognition and for reading. */
 export interface OwnShape {
   readonly descriptor: (owner: object, key: PropertyKey) => PropertyDescriptor | undefined
-  readonly ownKeys: (owner: object) => ReadonlyArray<PropertyKey>
+  readonly ownKeys: (owner: object) => ReadonlyArray<string | symbol>
 }
 
 export const directShape: OwnShape = { descriptor: descriptorOf, ownKeys }

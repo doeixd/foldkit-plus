@@ -1,11 +1,11 @@
 /**
- * Capture built-ins at load so a caller or proxy trap cannot replace what
- * MetaKit's copies and checks trust mid-step. Effect's parser still uses
- * live built-ins. Pure wrappers let bundlers drop unused property reads
- * that might otherwise run a getter.
+ * Capture built-ins before a proxy trap can replace them mid-step. Effect's
+ * parser still uses live built-ins. Pure wrappers let bundlers drop unused
+ * reads that could run a getter.
  */
 export const apply = Reflect.apply
 export const freeze = Object.freeze
+export const preventExtensions = Object.preventExtensions
 export const create = Object.create
 export const ownKeys = Reflect.ownKeys
 export const descriptorOf = Object.getOwnPropertyDescriptor

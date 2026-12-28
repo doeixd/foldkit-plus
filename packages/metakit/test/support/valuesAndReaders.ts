@@ -845,6 +845,7 @@ export const roles = {
   'storedSame.ts': 'shared',
   'syntax.ts': 'reader',
   'syntaxDual.ts': 'value',
+  'tableRowsCopy.ts': 'shared',
   'targetTable.ts': 'reader',
   'targetTableBuilder.ts': 'reader',
   'targetTableRow.ts': 'reader',

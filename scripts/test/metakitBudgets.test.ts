@@ -340,7 +340,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 47,231 (43,900 at ee2e1b334), plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2036, optionReads +1957.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 83_223.
-  './kept': 99_857,
+  // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
+  './kept': 99_923,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -747,7 +748,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,013 (``), `plainOption` 1,021 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`); grown none; measured 11,185 (10,841 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes logicalDomain +6485, callerView +3983.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 20_685.
-  './node': 21_645,
+  // 2026-12-27, row 307. Frozen descriptors and shared key reads in opaque guards. Measured without margin.
+  './node': 21_680,
   // 2026-12-20: the entry's first ceiling (`861be1901`: printers and Vitest matchers that print why a check failed, through one redaction funnel); the entry keeps the history, temporal and prove printers (`historyPretty` 8,040, `temporalPretty` 3,354, `provePretty` 3,309) and the one redaction funnel (`valueScrub` 2,730, `historyRedact` 8,669); measured 46,173 on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes writeHolds +13062, transitionObservePlan +10262.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 87_987.
@@ -897,7 +899,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,320 rendered) in place of `Schema.is` (see `./path`); measured 56,347 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes loweredTable +2257, literalValue +2232.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 69_867.
-  './arr': 99_342,
+  // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
+  './arr': 99_473,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -989,7 +992,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check and `bundleLoadable` refusing empty `keeps`; measured 81,221, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes transitionRecorded +3022, schemaInterface +2899.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 103_953.
-  './compile/stored': 132_253,
+  // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
+  './compile/stored': 132_460,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -1020,7 +1024,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: the hold split into `hold` (`loweredHold`) and `holdKeyed` (`loweredRows`), both exported; measured 19,684 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes nodeOrder +5882, loweredTable +2775.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 28_586.
-  './lowered': 33_676,
+  // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
+  './lowered': 33_753,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -1492,6 +1497,7 @@ const wholeChecking = [
   'stateCopyStop',
   'stepCheck',
   'storedPlace',
+  'tableRowsCopy',
   'wholeCheck',
   'wholeCheckForms',
   'wholeCheckPath',
@@ -1538,6 +1544,7 @@ const loweredChecking = [
   'stateCopyBuiltins',
   'stateCopyMarks',
   'stateCopyStop',
+  'tableRowsCopy',
 ]
 
 /**
@@ -1570,6 +1577,7 @@ const loadedChecking = [
   'stateCopy',
   'stateCopyBuiltins',
   'storedPlace',
+  'tableRowsCopy',
 ]
 
 /**
@@ -2732,7 +2740,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 45,107 in Rolldown / 45,754 in esbuild on a clean export of `29496b1b5` (brotli 14,287). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
     // 2026-12-20, the defect above fixed: a write's plan with no keyed list is held by `hold` (`loweredHold`), and only a plan that holds one calls `holdKeyed` (`loweredRows` and the table); what stays is the hold of each write's absence (`e65b66f06`, row 288) and the screens' leaves (`keyRow`, `plainOption`, `portable`: `5929e23a7`, `4c8a7684e`, `94e2a29a8`); measured 34,275 in Rolldown / 34,875 in esbuild (45,107 / 45,754 before; brotli 10,884) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 33_414, esbuild: 34_075 },
+    // 2026-12-27, row 307. Shared table copying and refusal of partial lists, measured without margin.
+    ceilings: { rolldown: 33_495, esbuild: 34_157 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -3489,6 +3498,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'stateCopyForms',
       'stateCopyNodes',
       'storedPath',
+      'tableRowsCopy',
       'unheld',
       'variantTags',
       'wholeCheckPath',

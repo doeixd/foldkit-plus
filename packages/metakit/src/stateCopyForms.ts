@@ -14,6 +14,8 @@ import { decodedBy, decodeOf } from './decodedBy.js'
 import type { CopyMemo } from './copyWalk.js'
 import { directShape } from './plainOption.js'
 import { hashSetItems, isEffectHashSet } from './effectValue.js'
+import { isTable, readerOf } from './loweredTable.js'
+import { copyTableRows } from './tableRowsCopy.js'
 import { setElementOf } from './setElement.js'
 import { add, create, every, filter, protoOf, put, type Scratch, scratch } from './platform.js'
 import {
@@ -98,6 +100,8 @@ const effectGuide: Guide<Nodes, Segment> = {
       return hashSetCopy(nodes, value, copy)
     const registered = proto === null ? undefined : kindCopiers.get(proto)
     if (registered !== undefined) return registered(nodes, value, earlier, copy, state)
+    // Only a locally vouched table has a reader. A host Keyed has its own copier above.
+    if (isTable(value)) return copyTableRows(value, readerOf(value)!, NONE, copy, state)
     return classCopy(nodes, value, proto, earlier, copy, state)
   },
   indexSegment: index => Segment.Index({ index }),

@@ -103,8 +103,7 @@ export const termText = (
     }
     const list = isArray(part)
     if (!list && !recordPrototype(proto)) return part
-    // cast: an object's own keys are text and symbols; only the name it is asked by may be a number
-    const keys = shape.ownKeys(part) as ReadonlyArray<string | symbol>
+    const keys = shape.ownKeys(part)
     let out: object | undefined
     const length = list ? () => part.length : undefined
     for (let i = 0; i < keys.length; i++) {

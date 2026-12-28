@@ -725,6 +725,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The constructed field lookup changes which result claims and writes pass definition checks. Evaluation and partial evaluation still read the same field list and operands.',
       },
+      {
+        version: '62',
+        hash: '739472aa6d4c24706cf1c7aa43587dd0843440b8f54fe87185bc7bb4de54326f',
+      },
     ],
   },
   {
@@ -2205,6 +2209,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only artifactDecode.ts imports artifactResult.ts. The receiver now checks result claims with mayGiveNull. Neither the checker nor the solver decodes artifacts to prove a term.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '0495ae125b3af13b46201c885eb289590ab3840e6ca261ef22dae62c6dc7f3f0',
+        unchanged:
+          'The page copier checks table provenance and completeness. No solver encoding changes. Evaluation 62 retires earlier proofs.',
+      },
     ],
   },
   {
@@ -3110,6 +3120,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,13,2,10,2 metakit/lowered@31 metakit/lowered-structured@5 11',
         hash: '7528117c64fcb01b7cf99295deb946daccf4b0dc7bfe3bca3a73cb2262a324fa',
+      },
+      {
+        version: '2,13,2,10,2 metakit/lowered@32 metakit/lowered-structured@5 11',
+        hash: '5152e4cd62e846f945ae4cc6b97da54df912dce32e3c431c99f86ea8d93e13e3',
       },
     ],
   },

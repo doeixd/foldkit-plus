@@ -14,6 +14,8 @@ import { Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { throughView } from '../src/callerView.js'
 import { isStop, reading } from '../src/copyWalk.js'
+import { copyRead } from '../src/readOnce.js'
+import { views } from '../src/stateCopyMarks.js'
 
 const none = Schema.Struct({})
 
@@ -55,6 +57,146 @@ class Sealed {
     return this.#n
   }
 }
+
+describe('an opaque guard sees the frozen data of the step', () => {
+  const State = Schema.Struct({
+    ns: Schema.Array(Schema.Int),
+    item: Schema.Struct({ n: Schema.Int }),
+  })
+  type State = typeof State.Type
+
+  it('keeps the guard view out of writes and emissions', () => {
+    const T = Transition.make({
+      state: State,
+      input: none,
+      when: ({ state }) =>
+        Expr.opaque({ reads: [state.ns] }, env => Reflect.preventExtensions(env.state.ns)),
+      apply: ({ state }) => [
+        Transition.set(
+          state.ns,
+          Expr.opaque({ reads: [state.ns] }, env => env.state.ns),
+        ),
+      ],
+      emits: ({ state }) => [
+        Transition.emit(
+          'Seen',
+          { ns: Expr.opaque({ reads: [state.ns] }, env => env.state.ns) },
+          {
+            when: Expr.opaque({ reads: [state.ns] }, env =>
+              Reflect.preventExtensions(env.state.ns),
+            ),
+          },
+        ),
+      ],
+    })
+    const after = Result.getOrThrow(Transition.step(T, { ns: [1], item: { n: 2 } }, {}))
+    expect(after.emitted).toEqual([{ _tag: 'Seen', ns: [1] }])
+    expect(views.has(after.state.ns)).toBe(false)
+    expect(views.has(after.emitted[0]!.ns)).toBe(false)
+  })
+
+  it('allows closing a field reached through an Option again', () => {
+    const OptionState = Schema.Struct({ item: Schema.Option(Schema.Struct({ n: Schema.Int })) })
+    const T = Transition.make({
+      state: OptionState,
+      input: none,
+      when: ({ state }) =>
+        Expr.opaque({ reads: [state.item.n] }, env =>
+          Option.exists(env.state.item, each => Reflect.preventExtensions(each)),
+        ),
+      apply: () => [],
+    })
+    const state = { item: Option.some({ n: 2 }) }
+    expect(Verdict.isTrue(Transition.can(T, { state }))).toBe(true)
+    expect(Result.isSuccess(Transition.step(T, state, {}))).toBe(true)
+  })
+
+  it('keeps one view within a lifted guard nested under an operator', () => {
+    const Child = Transition.make({
+      state: State,
+      input: none,
+      when: ({ state }) =>
+        Bool.and(
+          Eq.is(state.item.n, 2),
+          Expr.opaque({ reads: [state.ns] }, ({ state: value }) => {
+            const descriptor = Object.getOwnPropertyDescriptor(value, 'ns')
+            return (
+              descriptor?.value === value.ns &&
+              Reflect.preventExtensions(value.ns) &&
+              Object.getOwnPropertyDescriptor(value, 'ns')?.value === value.ns
+            )
+          }),
+        ),
+      apply: () => [],
+    })
+    const Outer = Schema.Struct({ child: State })
+    const lifted = Transition.lift(Path.from(Outer).child, Child)
+    const state = { child: { ns: [1], item: { n: 2 } } }
+    expect(Verdict.isTrue(Transition.can(lifted, { state, input: {} }))).toBe(true)
+    expect(Result.isSuccess(Transition.step(lifted, state, {}))).toBe(true)
+  })
+
+  it.each([
+    ['frozen list', ({ ns }: State) => Object.isFrozen(ns), true],
+    ['extensible list', ({ ns }: State) => Object.isExtensible(ns), false],
+    ['prevent extensions', ({ ns }: State) => Reflect.preventExtensions(ns), true],
+    ['delete a missing index', ({ ns }: State) => Reflect.deleteProperty(ns, '7'), true],
+    ['freeze again', ({ item }: State) => Object.freeze(item) === item, true],
+    [
+      'keep the prototype',
+      ({ ns }: State) => Reflect.setPrototypeOf(ns, Object.getPrototypeOf(ns)),
+      true,
+    ],
+    [
+      'keep a field',
+      ({ item }: State) => Reflect.defineProperty(item, 'n', { value: item.n }),
+      true,
+    ],
+    [
+      'configurable index',
+      ({ ns }: State) => Object.getOwnPropertyDescriptor(ns, '0')?.configurable === true,
+      false,
+    ],
+    [
+      'writable length',
+      ({ ns }: State) => Object.getOwnPropertyDescriptor(ns, 'length')?.writable === true,
+      false,
+    ],
+    ['frozen record', ({ item }: State) => Object.isFrozen(item), true],
+    [
+      'configurable field',
+      ({ item }: State) => Object.getOwnPropertyDescriptor(item, 'n')?.configurable === true,
+      false,
+    ],
+  ] as const)('%s', (name, predicate, expected) => {
+    const T = Transition.make({
+      state: State,
+      input: none,
+      when: ({ state }) =>
+        Expr.opaque({ name, reads: [state.ns, state.item.n] }, env => predicate(env.state)),
+      apply: () => [],
+    })
+    const machine = Machine.make({ state: State, transitions: { T } })
+    const state = { ns: [1], item: { n: 2 } }
+    const env = { state, input: {}, supplied: {} }
+    const step = Transition.step(T, state, {})
+    expect(Result.isSuccess(step)).toBe(expected)
+    if (Result.isFailure(step))
+      expect(step.failure).toMatchObject({ why: { _tag: 'Guard', answer: false } })
+    const agrees = expected ? Verdict.isTrue : Verdict.isFalse
+    expect(agrees(Transition.can(T, env))).toBe(true)
+    expect(agrees(Machine.intent(machine.transitions.T).can({ state, input: {} }))).toBe(true)
+    expect(Machine.affordances(machine, state)).toEqual({
+      available: expected ? ['T'] : [],
+      disabled: expected ? [] : ['T'],
+      pending: [],
+    })
+    expect(Transition.refusal(T, env).outcome).toBe(expected ? 'allowed' : 'refused')
+    expect(agrees(Expr.judge(T.when, env))).toBe(true)
+    expect(Expr.evaluate(T.when, env)).toBe(expected)
+    expect(Expr.evaluate(Expr.residualize(T.when, env), env)).toBe(expected)
+  })
+})
 
 describe('an Opaque reads what the paths beside it read', () => {
   const Counted = Schema.Struct({ n: Schema.Int })
@@ -158,6 +300,22 @@ describe('a view keeps what it is a view of', () => {
     // cast: a view answers as the value it is of, which is what these tests check
     throughView(value, reading(), view => read(view as T))
 
+  it.each([true, false])('shares keys with the whole read (whole first: %s)', first => {
+    let reads = 0
+    const box = new Proxy({ n: 1 }, { ownKeys: () => (++reads === 1 ? ['n'] : []) })
+    const walk = reading()
+    if (first) expect(copyRead(box, walk)).toBe(box)
+    expect(
+      throughView(box, walk, view => {
+        if (typeof view !== 'object' || view === null) throw new Error('missing view')
+        Reflect.preventExtensions(view)
+        return Reflect.ownKeys(view)
+      }),
+    ).toEqual(['n'])
+    if (!first) expect(copyRead(box, walk)).toBe(box)
+    expect(reads).toBe(1)
+  })
+
   it('refuses keys that cannot be listed, though the function catches it', () => {
     const state = new Proxy(
       { n: 1 },
@@ -194,10 +352,21 @@ describe('a view keeps what it is a view of', () => {
   it('keeps which properties are enumerable, and takes no change', () => {
     const hidden = Object.defineProperty({ shown: 1 }, 'hidden', { value: 2, enumerable: false })
     const seen = through(hidden, view => {
+      const changes = [
+        Reflect.set(view, 'added', 9),
+        Reflect.setPrototypeOf(view, null),
+        Reflect.deleteProperty(view, 'shown'),
+        Reflect.defineProperty(view, 'shown', { value: 9 }),
+        Reflect.defineProperty(view, 'added', { value: 9 }),
+      ]
       const kept = Reflect.preventExtensions(view)
       return {
+        changes,
         keys: Object.keys(view),
+        frozen: Object.isFrozen(view),
+        descriptor: Object.getOwnPropertyDescriptor(view, 'hidden'),
         kept,
+        closedAgain: Reflect.preventExtensions(view),
         own: [Object.hasOwn(view, 'hidden'), Object.hasOwn(view, 'shown')],
         set: [Reflect.set(view, 'shown', 9), Reflect.set(view, 'added', 9)],
         shown: view.shown,
@@ -205,11 +374,44 @@ describe('a view keeps what it is a view of', () => {
     })
     expect(seen).toEqual({
       keys: ['shown'],
-      kept: false,
+      frozen: true,
+      descriptor: { value: 2, writable: false, enumerable: false, configurable: false },
+      changes: [false, false, false, false, false],
+      kept: true,
+      closedAgain: true,
       own: [true, true],
       set: [false, false],
       shown: 1,
     })
+  })
+
+  it('reserves keys without reading siblings, and a descriptor sees the very same view', () => {
+    let reads = 0
+    const source = flipping(
+      {
+        nested: { n: 1 },
+        get unused() {
+          throw new Error('unread')
+        },
+      },
+      { nested: { n: 2 } },
+      () => reads++,
+    )
+    expect(
+      through(source, view => {
+        const closed = Reflect.preventExtensions(view) && !Object.isExtensible(view)
+        const field = Object.getOwnPropertyDescriptor(view, 'nested')
+        return (
+          closed &&
+          field?.value === view.nested &&
+          Reflect.defineProperty(view, 'nested', { value: view.nested }) &&
+          Object.getOwnPropertyDescriptor(view, 'nested')?.value === view.nested &&
+          !field?.configurable &&
+          Object.isFrozen(view.nested)
+        )
+      }),
+    ).toBe(true)
+    expect(reads).toBe(1)
   })
 
   it('rebuilds a list, an Option, a Redacted and the built-ins around what was read', () => {
@@ -251,6 +453,7 @@ describe('a view keeps what it is a view of', () => {
     const loop: { self?: unknown } = {}
     loop.self = loop
     expect(through(loop, view => view.self === view)).toBe(true)
+    expect(through([loop], ([view]) => Object.isFrozen(view) && view?.self === view)).toBe(true)
   })
 })
 

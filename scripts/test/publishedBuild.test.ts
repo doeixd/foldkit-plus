@@ -384,6 +384,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['stateCopyForms', ['copyUnder', 'elementAt', 'noneOf', 'noneProto', 'someOf', 'someProto']],
   ['stateCopyNodes', ['NONE', 'declarationsOf', 'flat', 'kindCopiers', 'rootOf', 'structsOf']],
   ['storedPath', ['Segment']],
+  ['tableRowsCopy', ['copyTableRows', 'key', 'rowsCopy']],
   ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
   ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
   ['unheld', ['mappedOption', 'unheld']],
