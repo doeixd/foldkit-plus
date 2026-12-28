@@ -48,7 +48,7 @@ export default [
     'evaluation visits every Match arm before choosing one',
     'ops/eval.ts',
     '      const taken = matchArm(node,',
-    '      for (const [, arm] of node.cases) evalRead(arm, env, foreign, reads, opaque)\n      const taken = matchArm(node,',
+    '      for (const [, arm] of node.cases) evalRead(arm, env, foreign, reads)\n      const taken = matchArm(node,',
     [readers],
   ),
   edit(
@@ -111,7 +111,7 @@ export default [
   edit(
     'the wire Schema admits negative zero as a finite literal',
     'artifactSchema.ts',
-    '!Object.is(n, -0)',
+    '!Object.is(value, -0)',
     'true',
     [readers],
   ),

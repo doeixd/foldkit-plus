@@ -2034,25 +2034,53 @@ describe('R2.1–R2.4: mixed nullability, operation-produced absence, suspended 
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
-  it('R2.4: PlainPortableRecord rejects getter-backed objects and sparse arrays without invoking getters', async () => {
+  it('R2.4: PortableLiteral rejects accessors and holes at every depth without invoking getters', async () => {
     let reads = 0
-    const unstable = {
-      get x() {
-        reads++
-        return reads === 1 ? 1 : undefined
-      },
+    const get = () => (++reads === 1 ? 1 : undefined)
+    const record = Object.defineProperty({}, 'x', { get, enumerable: true })
+    const array = Object.defineProperty([], '0', { get, enumerable: true })
+    const hidden = Object.defineProperty({}, 'x', { get })
+    const extra = Object.defineProperty([1], 'x', { get })
+    const isPortable = Schema.is(Artifact.PortableLiteral)
+    const decode = Schema.decodeUnknownEffect(Artifact.PortableLiteral)
+    class CustomList extends Array<number> {}
+    const cyclic: unknown[] = []
+    cyclic.push(cyclic)
+    for (const bad of [array, record, hidden, extra, new Array(2), new CustomList(), cyclic]) {
+      for (const input of [bad, [bad], { a: bad }]) {
+        expect(isPortable(input)).toBe(false)
+        expect(Result.isFailure(await run(Effect.result(decode(input))))).toBe(true)
+        expect(reads).toBe(0)
+      }
     }
-    expect(Schema.is(Artifact.PortableLiteral)(unstable)).toBe(false)
-    const decoded = await Effect.runPromise(
-      Effect.result(Schema.decodeUnknownEffect(Artifact.PortableLiteral)(unstable)),
-    )
-    expect(Result.isFailure(decoded)).toBe(true)
-    expect(reads).toBe(0)
+  })
 
-    // Nested getter inside plain object and sparse array holes are also rejected.
-    const nestedGetter = { a: unstable }
-    expect(Schema.is(Artifact.PortableLiteral)(nestedGetter)).toBe(false)
-    const sparse = new Array(2)
-    expect(Schema.is(Artifact.PortableLiteral)({ arr: sparse })).toBe(false)
+  it('R2.4: reads each shared record once and copies __proto__ as data in both directions', () => {
+    let reads = 0
+    const shared = new Proxy(
+      { ['__proto__']: [1] },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          reads++
+          return Object.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    const valid = [shared, [shared]]
+    for (const parse of [
+      Schema.decodeUnknownSync(Artifact.PortableLiteral),
+      Schema.encodeSync(Artifact.PortableLiteral),
+    ]) {
+      reads = 0
+      const copy = parse(valid)
+      expect(reads).toBe(1)
+      if (!Array.isArray(copy)) throw new Error('expected a list')
+      expect(copy).not.toBe(valid)
+      expect(copy[0]).not.toBe(shared)
+      expect(copy[1][0]).toBe(copy[0])
+      expect(Object.getPrototypeOf(copy[0])).toBe(Object.prototype)
+      expect(Object.getOwnPropertyDescriptor(copy[0], '__proto__')?.value).toEqual([1])
+      expect(copy[0]['__proto__']).not.toBe(shared['__proto__'])
+    }
   })
 })

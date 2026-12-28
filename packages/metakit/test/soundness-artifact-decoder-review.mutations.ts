@@ -240,12 +240,12 @@ export default [
     tests,
   },
   {
-    name: 'M1: PortableLiteral skips PlainPortableRecord guard',
+    name: 'M1: PortableLiteral skips plain record guard',
     edits: [
       {
         file: schema,
-        find: '    PlainPortableRecord,',
-        replace: '    Schema.Record(Schema.String, PortableLiteral),',
+        find: '    if (!isPlainObject(value)) return Option.none()',
+        replace: '',
       },
     ],
     tests,
@@ -419,12 +419,12 @@ export default [
     tests,
   },
   {
-    name: 'F5: PlainPortableRecord skips recursive portable literal validation',
+    name: 'F5: portable record skips recursive portable literal validation',
     edits: [
       {
         file: schema,
-        find: "    const seen = new Set<object>([u])\n    for (const key of Object.keys(u)) {\n      const desc = Object.getOwnPropertyDescriptor(u, key)\n      if (desc === undefined || !('value' in desc)) return false\n      if (!isPortableLiteralValue(desc.value, seen)) return false\n    }",
-        replace: '',
+        find: '      const item = readLiteral(desc.value, seen)\n      if (Option.isNone(item)) return Option.none()\n      entries.push([key, item.value])',
+        replace: '      entries.push([key, desc.value])',
       },
     ],
     tests,
@@ -487,13 +487,67 @@ export default [
     tests,
   },
   {
-    name: 'R2.4: PlainPortableRecord accepts getter-backed properties instead of rejecting accessors',
+    name: 'R2.4: portable record reads accessors',
     edits: [
       {
         file: schema,
-        find: "      const desc = Object.getOwnPropertyDescriptor(u, key)\n      if (desc === undefined || !('value' in desc)) return false\n      if (!isPortableLiteralValue(desc.value, seen)) return false",
-        replace: '      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false',
-        all: true,
+        find: 'const desc = Object.getOwnPropertyDescriptor(value, key)',
+        replace: 'const desc = { enumerable: true, value: Reflect.get(value, key) }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: portable array reads accessors',
+    edits: [
+      {
+        file: schema,
+        find: 'const desc = Object.getOwnPropertyDescriptor(value, i)',
+        replace: 'const desc = { value: Reflect.get(value, i) }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: portable array drops extra keys',
+    edits: [
+      {
+        file: schema,
+        find: '    if (Reflect.ownKeys(value).length !== size + 1) return Option.none()',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: portable array retains mutable positions',
+    edits: [
+      {
+        file: schema,
+        find: 'return copied(items)',
+        replace: 'return copied(value)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: portable record rereads shared fields',
+    edits: [
+      {
+        file: schema,
+        find: 'seen.set(value, entry)',
+        replace: 'seen.delete(value)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: portable array accepts subclasses',
+    edits: [
+      {
+        file: schema,
+        find: 'if (Object.getPrototypeOf(value) !== Array.prototype) return Option.none()',
+        replace: '',
       },
     ],
     tests,

@@ -2243,6 +2243,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Replaying a dropped assumption can change Unknown to a witnessed False. Only True proofs are stored and their encoding is unchanged.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '6689ad40c27d2c6e9ce74b0ea3f53b76ba5e367451ded66b4f98a551e960019d',
+        unchanged:
+          'Only the direct PortableLiteral codec changes how it takes caller data. The prover reads admitted terms and the same version 6 wire values.',
+      },
     ],
   },
   {
@@ -5806,6 +5812,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '6',
         hash: '5dabf50d254b80b85078206c657a694c3884b95b5eb5020ccf4e88135247d209',
+      },
+      {
+        version: '6',
+        hash: '68e464bb492396bcc660e2b46efa0602a7965e93dad1c8a87a8c3203af6e0cf7',
+        unchanged:
+          'Version 6 still stores the same JSON scalars, arrays and records. Descriptor checks and copies affect only direct JavaScript inputs to PortableLiteral.',
       },
     ],
   },

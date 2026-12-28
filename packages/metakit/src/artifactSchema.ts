@@ -1,6 +1,6 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
 import { hasDeclaredPosition } from './wireRead.js'
-import { Schema } from 'effect'
+import { Effect, Option, Schema, SchemaIssue } from 'effect'
 import type { Unhashable } from './hash.js'
 import { HELD_READS } from './heldRead.js'
 import { rowsFolds } from './nodeTree.js'
@@ -154,76 +154,72 @@ export type PortableLiteral =
   | ReadonlyArray<PortableLiteral>
   | { readonly [key: string]: PortableLiteral }
 
-const FiniteNumber = Schema.Number.check(
-  Schema.isFinite(),
-  Schema.makeFilter(n => (!Object.is(n, -0) ? undefined : 'negative zero (-0) is not portable')),
-)
-
 const PositiveVersion = Schema.Int.check(Schema.isGreaterThan(0))
 
 /** The folds between a bound read and the one that binds it: 0 for the nearest. */
 const Distance = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-const isPortableLiteralValue = (u: unknown, seen: Set<object>): u is PortableLiteral => {
-  if (u === null || typeof u === 'boolean' || typeof u === 'string') return true
-  if (typeof u === 'number') return Number.isFinite(u) && !Object.is(u, -0)
-  if (typeof u !== 'object' || seen.has(u)) return false
-  seen.add(u)
+// Schema.Array reads positions before an element check can reject a getter.
+// Keep each completed copy for aliases. An unfinished copy marks a cycle.
+const readLiteral = (
+  value: unknown,
+  seen: Map<object, Option.Option<PortableLiteral>>,
+): Option.Option<PortableLiteral> => {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string')
+    return Option.some(value)
+  if (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0))
+    return Option.some(value)
+  if (typeof value !== 'object') return Option.none()
+  const known = seen.get(value)
+  if (known) return known
+  seen.set(value, Option.none())
+  const copied = (result: PortableLiteral) => {
+    const entry = Option.some(result)
+    seen.set(value, entry)
+    return entry
+  }
   try {
-    if (Array.isArray(u)) {
-      const lenDesc = Object.getOwnPropertyDescriptor(u, 'length')
-      const len: unknown = lenDesc !== undefined && 'value' in lenDesc ? lenDesc.value : undefined
-      if (typeof len !== 'number' || !Number.isSafeInteger(len) || len < 0) return false
-      for (let i = 0; i < len; i++) {
-        const desc = Object.getOwnPropertyDescriptor(u, i)
-        if (desc === undefined || !('value' in desc)) return false
-        if (!isPortableLiteralValue(desc.value, seen)) return false
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== Array.prototype) return Option.none()
+      const size: unknown = Object.getOwnPropertyDescriptor(value, 'length')?.value
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return Option.none()
+      if (Reflect.ownKeys(value).length !== size + 1) return Option.none()
+      const items: PortableLiteral[] = []
+      for (let i = 0; i < size; i++) {
+        const desc = Object.getOwnPropertyDescriptor(value, i)
+        if (!desc || !('value' in desc)) return Option.none()
+        const item = readLiteral(desc.value, seen)
+        if (Option.isNone(item)) return Option.none()
+        items.push(item.value)
       }
-      return true
+      return copied(items)
     }
-    if (!isPlainObject(u)) return false
-    for (const key of Object.keys(u)) {
-      const desc = Object.getOwnPropertyDescriptor(u, key)
-      if (desc === undefined || !('value' in desc)) return false
-      if (!isPortableLiteralValue(desc.value, seen)) return false
+    if (!isPlainObject(value)) return Option.none()
+    const entries: [string, PortableLiteral][] = []
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string') return Option.none()
+      const desc = Object.getOwnPropertyDescriptor(value, key)
+      if (!desc?.enumerable || !('value' in desc)) return Option.none()
+      const item = readLiteral(desc.value, seen)
+      if (Option.isNone(item)) return Option.none()
+      entries.push([key, item.value])
     }
-    return true
+    return copied(Object.fromEntries(entries))
   } catch {
-    return false
-  } finally {
-    seen.delete(u)
+    return Option.none()
   }
 }
 
-const isPlainPortableRecord = (u: unknown): u is { readonly [key: string]: PortableLiteral } => {
-  if (typeof u !== 'object' || u === null) return false
-  try {
-    if (!isPlainObject(u)) return false
-    const seen = new Set<object>([u])
-    for (const key of Object.keys(u)) {
-      const desc = Object.getOwnPropertyDescriptor(u, key)
-      if (desc === undefined || !('value' in desc)) return false
-      if (!isPortableLiteralValue(desc.value, seen)) return false
-    }
-    return true
-  } catch {
-    return false
-  }
-}
-
-const PlainPortableRecord: Schema.Codec<{ readonly [key: string]: PortableLiteral }> =
-  Schema.declare(isPlainPortableRecord)
-
-export const PortableLiteral: Schema.Codec<PortableLiteral> = Schema.suspend(() =>
-  Schema.Union([
-    Schema.Null,
-    Schema.Boolean,
-    FiniteNumber,
-    Schema.String,
-    Schema.Array(PortableLiteral),
-    PlainPortableRecord,
-  ]),
-)
+export const PortableLiteral: Schema.Codec<PortableLiteral> =
+  Schema.declareConstructor<PortableLiteral>()([], () => input => {
+    const result = readLiteral(input, new Map())
+    if (Option.isSome(result)) return Effect.succeed(result.value)
+    // Formatting an invalid object can run the very getter we refused.
+    const message = Object.is(input, -0)
+      ? 'negative zero (-0) is not portable'
+      : 'invalid portable literal'
+    return Effect.fail(new SchemaIssue.InvalidValue({ message }))
+  })
 
 export const PortableOpRef = Schema.Union([
   Schema.TaggedStruct('Core', { id: Schema.String }),
