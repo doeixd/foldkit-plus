@@ -79,6 +79,16 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
       expect(Expr.eval(goal, env)).toBe(false)
       const verdict = await Effect.runPromise(Prove.invariant(Order, goal, options))
       expect(Verdict.isTrue(verdict)).toBe(false)
+
+      // Eliminate missing and partial slots as independent reasons to decline the bound.
+      const whole = { ...options, facts: [Prove.whole($, R)] }
+      const nonnegative = Ord.gte(Relation.count($, R), 0)
+      expect(
+        Verdict.isTrue(await Effect.runPromise(Prove.invariant(Order, nonnegative, whole))),
+      ).toBe(true)
+      expect(Verdict.isTrue(await Effect.runPromise(Prove.invariant(Order, goal, whole)))).toBe(
+        false,
+      )
     },
   )
 

@@ -165,12 +165,15 @@ export default [
     '    const refused = ctx.anyRefused(args)',
   ),
   // H15: nested Option is not unwrapped to scalar sort in prove/shape.ts
-  mutation(
-    'H15: Z3 readShape unwraps nested Option to scalar sort',
-    'prove/shape.ts',
-    '  if (kernel.isNestedOption) {',
-    '  if (false && kernel.isNestedOption) {',
-  ),
+  {
+    ...mutation(
+      'H15: Z3 readShape unwraps nested Option to scalar sort',
+      'prove/shape.ts',
+      '  if (kernel.isNestedOption) {',
+      '  if (false && kernel.isNestedOption) {',
+    ),
+    tests: [...tests, 'packages/metakit/test/prove-option-shape.test.ts'],
+  },
   // H16: witnessText caps huge string lengths instead of crashing
   mutation(
     'H16: Z3 witnessText skips MAX_WITNESS_TEXT_LENGTH cap',
@@ -186,7 +189,7 @@ export default [
         file: '../src/prove/lowerRows.ts',
         find: '      solver.add(total.ge(0))\n',
         replace:
-          "      solver.add(total.ge(0))\n      if (over.cardinality === 'one') solver.add(total.eq(1))\n      else if (over.cardinality === 'optional') solver.add(total.le(1))\n",
+          "      solver.add(total.ge(0))\n      if (over.relation.cardinality === 'one') solver.add(total.eq(1))\n      else if (over.relation.cardinality === 'optional') solver.add(total.le(1))\n",
       },
     ],
     tests: ['packages/metakit/test/prove-related-cardinality.test.ts'],

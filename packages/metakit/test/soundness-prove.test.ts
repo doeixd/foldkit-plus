@@ -590,7 +590,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
   })
 
   describe('H12: unsupported assumptions call state.drop visibly instead of producing False', () => {
-    it('does not return False when an unsupported guard assumption is unsatisfiable', () => {
+    it('names the unsupported comparison when the guard is unsatisfiable', () => {
       const S = Schema.Struct({ x: Schema.Int, b: Schema.Boolean })
       const tr = Transition.make({
         state: S,
@@ -598,7 +598,12 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
         when: ({ state }) => Ord.lt(Expr.when(state.b, { then: 5, else: 6 }), 0),
         apply: ({ state }) => [Transition.set(state.x, state.x)],
       })
-      expect(Verdict.isFalse(Abstract.checkGoal(S, tr, { goal: Expr.lit(false) }))).toBe(false)
+      const verdict = Abstract.checkGoal(S, tr, { goal: Expr.lit(false) })
+      if (!Verdict.isUnknown(verdict)) throw new Error(`expected Unknown, got ${verdict._tag}`)
+      expect(Option.getOrThrow(verdict.obligation)).toEqual({
+        kind: 'unsupported',
+        detail: Ord.ltOp.id,
+      })
     })
 
     it('does not return False when assuming Eq.is(Int, Infinity)', () => {
