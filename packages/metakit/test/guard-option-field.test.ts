@@ -4,11 +4,11 @@ import * as Machine from '../src/machine.js'
 import * as Opt from '../src/ops/opt.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
-import { shapes } from './support/shapes.js'
+import { optionFields } from './support/optionFields.js'
 
-it.each(shapes.optionField.schemas)(
+it.each(optionFields)(
   'can, intent and affordances agree with a step on both stored Options (shape %#)',
-  o => {
+  ({ o, some }) => {
     const State = Schema.Struct({ o })
     const guarded = (present: boolean) =>
       Transition.make({
@@ -22,8 +22,6 @@ it.each(shapes.optionField.schemas)(
       transitions: { Present: guarded(true), Absent: guarded(false) },
     })
     const { Present, Absent } = machine.transitions
-    const some = [Option.some(0), Option.some({ x: 0 })].find(Schema.is(o))
-    if (some === undefined) throw new Error('Add a present example for this Option Schema')
     for (const { state, enabled, disabled } of [
       { state: { o: Option.none() }, enabled: Absent, disabled: Present },
       { state: { o: some }, enabled: Present, disabled: Absent },
