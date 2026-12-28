@@ -152,6 +152,7 @@ describe('dealing', () => {
     ['packages/guard/test/torture-rules.test.ts', 9, 1974],
     ['packages/remote-drizzle/test/columnUse.test.ts', 17, 1349],
     ['packages/metakit/test/kept-laws.test.ts', 8, 568],
+    ['packages/metakit/test/conformance.test.ts', 10, 908],
   ] as const)(
     'reserves the measured runner time for %s, including each baseline',
     (file, count, seconds) => {

@@ -57,6 +57,7 @@ const measured = new Map([
   ['packages/guard/test/torture-rules.test.ts', 210],
   ['packages/remote-drizzle/test/columnUse.test.ts', 90],
   ['packages/metakit/test/kept-laws.test.ts', 75],
+  ['packages/metakit/test/conformance.test.ts', 90],
 ])
 
 const secondsFor = test => {
