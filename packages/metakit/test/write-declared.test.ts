@@ -14,7 +14,10 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
+import { NothingStood } from '../src/placeBefore.js'
 import { proveTransition } from '../src/prove/transition.js'
+import { applyHoldPlan } from '../src/writeHolds.js'
+import { mergedFieldsOf } from '../src/writeHoldsShape.js'
 
 const X = Schema.Struct({ x: Schema.Int })
 const XY = Schema.Struct({ x: Schema.Int, y: Schema.Int })
@@ -197,6 +200,12 @@ describe('a write stores the fields its place declares (#915)', () => {
 })
 
 describe('every way of writing a value stores its declared fields', () => {
+  it('the common shape of an untagged union retains keys declared by either arm only', () => {
+    // A step can choose a single arm. Where declarations overlap, the shape alone must suffice.
+    const shape = Option.getOrThrow(mergedFieldsOf([X.ast, ByPrefix.ast], Option.none, true))
+    expect(applyHoldPlan({ x: 1, n_a: 2, other: 3 }, shape, NothingStood)).toEqual({ x: 1, n_a: 2 })
+  })
+
   const R = Schema.Struct({ in: X })
   const Row = Schema.Struct({ id: Schema.String, in: X })
   const WideRow = Schema.Struct({ id: Schema.String, in: XY })
@@ -214,6 +223,11 @@ describe('every way of writing a value stores its declared fields', () => {
   const input = { p: { x: 1, y: 2 } }
 
   const writes = {
+    'a wider row appended to a keyed list': Transition.make({
+      state: State,
+      input: Wide,
+      apply: ({ state, input }) => [Transition.append(state.rows, { id: 'b', in: input.p })],
+    }),
     'a set from the input': Transition.make({
       state: State,
       input: Wide,

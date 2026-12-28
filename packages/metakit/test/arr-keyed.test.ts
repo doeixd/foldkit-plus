@@ -279,11 +279,10 @@ describe('Arr.byKey', () => {
 
   it('attaches record schema so Rec.schemaOf and chained Rec.get work on Arr.byKey', () => {
     const found = Arr.byKey($.items, $.lookupSku)
-    const schema = Rec.schemaOf(found)
-    expect(Option.isSome(schema)).toBe(true)
-    if (Option.isSome(schema)) {
-      expect(Object.keys(schema.value.fields).sort()).toEqual(['name', 'qty', 'sku'])
-    }
+    const schema = Option.getOrThrow(Rec.schemaOf(found))
+    expect(Object.keys(schema.fields).sort()).toEqual(['name', 'qty', 'sku'])
+    // The lookup carries one Schema. Reconstructing it from the fold loses its identity.
+    expect(Option.getOrThrow(Rec.schemaOf(found))).toBe(schema)
 
     const nameExpr = Rec.get(found, r => r.name)
     expect(Expr.evaluate(nameExpr, sampleState)).toBe('Banana')

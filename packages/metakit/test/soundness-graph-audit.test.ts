@@ -374,6 +374,20 @@ describe('B6: guarded single observation in graph/readiness', () => {
     expect(readiness.residual.node).toEqual(expr.node)
   })
 
+  it('leaves an unreadable list missing before checking its other elements for symbols', () => {
+    const { items } = Path.forEnv({ items: Schema.Array(Schema.Unknown) })
+    const term = Arr.isEmpty(items)
+    const key = Symbol('not a column value')
+    const complete = queryReadiness(term, { items: [key] })
+    expect(!complete.ready && Option.isSome(complete.unsupported)).toBe(true)
+    const partial = queryReadiness(term, { items: [key, unreadable] })
+    expect(partial).toMatchObject({
+      ready: false,
+      unsupported: Option.none(),
+      missing: Option.some([['items']]),
+    })
+  })
+
   it('leaves a term over a keyed list known in part open, held bare or under an Option', () => {
     const Rows = Arr.keyed(Id, row => row.id)
     const { params } = Path.forEnv({

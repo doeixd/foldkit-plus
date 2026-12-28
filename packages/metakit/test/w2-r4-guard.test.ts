@@ -1,8 +1,10 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Opt, Num, Path } from '../src/index.js'
+import { Eq, Expr, Node, Opt, Num, Path } from '../src/index.js'
 import * as Fn from '../src/fn.js'
+import { substituteEnsuresCall } from '../src/fnSubstitute.js'
+import { wrap } from '../src/ops/core.js'
 import * as Sql from '../src/sql.js'
 
 const toSqliteParams = (params: ReadonlyArray<unknown>): ReadonlyArray<SQLInputValue> =>
@@ -36,6 +38,18 @@ describe('W2 r4 finding B: omitted optional-key argument in guarded Fn call', ()
       .body(() => 1)
     expect(Fn.runChecked(whole, {})).toEqual(Result.succeed(1))
     expect(Expr.evalResult(whole({}), {})).toEqual(Fn.runChecked(whole, {}))
+  })
+
+  it('distinguishes a missing parameter from a permitted null in whole-params ensures', () => {
+    // A Schema-backed read projects missing optional fields to null. Check the arguments before projection.
+    const params = Path.make<Open, { a?: number | null; b?: number | null }>(['params'])
+    const nil = Node.Lit({ value: null })
+    const args = new Map([
+      ['a', nil],
+      ['b', nil],
+    ])
+    const read = substituteEnsuresCall(params.node, args, Node.Lit({ value: 1 }), new Set(['a']))
+    expect(Expr.evalResult(wrap(read), {})).toEqual(Result.succeed({ b: null }))
   })
 })
 

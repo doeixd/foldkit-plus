@@ -7,8 +7,10 @@ export default [
     edits: [
       {
         file: './transition-conformance.test.ts',
-        find: 'Math.ceil(sweep.length / size)',
-        replace: 'Math.ceil(sweep.length / size) - 1',
+        // Keep the registered cases and their titles stable so the coverage assertion sees the omission.
+        find: 'to: at * size + part.length - 1, part }',
+        replace:
+          'to: at * size + part.length - 1, part: (at + 1) * size >= sweep.length ? part.slice(0, -1) : part }',
       },
     ],
     tests,

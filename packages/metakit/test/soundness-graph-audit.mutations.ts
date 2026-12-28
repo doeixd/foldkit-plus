@@ -11,10 +11,7 @@ export default [
       {
         file: '../src/graph/readiness.ts',
         find: `Option.map(Option.all(value.toArray().map(read)), () => value)`,
-        replace: `Option.flatMap(Option.all(value.toArray().map(read)), rows => {
-      const rebuilt = value.rebuild(rows)
-      return Node.isRefusal(rebuilt) ? Option.none() : Option.some(rebuilt)
-    })`,
+        replace: `Option.all(value.toArray().map(read))`,
       },
     ],
     tests,

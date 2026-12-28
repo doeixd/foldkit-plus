@@ -75,7 +75,7 @@ export default [
   each(
     'a secret whose absence is no value is written',
     'historyHidden',
-    'if (Result.isFailure(absent)) return Result.fail(MISFIT)',
-    'void absent',
+    'if (holdsPart(wire, isSecret)) {',
+    'if (false) {',
   ),
 ]
