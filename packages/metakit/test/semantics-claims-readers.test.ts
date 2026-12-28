@@ -18,6 +18,7 @@ import {
   Opt,
   Ord,
   Path,
+  Rec,
   Sets,
   Str,
   Transition,
@@ -696,6 +697,23 @@ describe('§3 portable artifact versioning policy', () => {
     expect(nodes.at(-1)).toMatchObject({ args: [2, 2] })
   })
 
+  it('version 6 lists supplied fields first, then each omitted field in its own list', async () => {
+    const optional = Schema.optionalKey(Schema.NullOr(Schema.Int))
+    const Row = Schema.Struct({ first: optional, id: Schema.Int, empty: optional, last: optional })
+    const record = Expr.in(Env, ({ n }) => Rec.make(Row, { id: n, empty: null }))
+    const wire = await Effect.runPromise(Artifact.encodeExpr(record))
+    expect(wire.nodes[0]).toEqual({ _tag: 'Lit', value: ['id', 'empty', ['first'], ['last']] })
+    const decoded = await Effect.runPromise(
+      Artifact.decodeExpr(wire, { env: Env, result: Schema.Unknown }),
+    )
+    expect(Expr.evaluate(decoded, { n: 3 })).toStrictEqual({
+      id: 3,
+      empty: null,
+      first: null,
+      last: null,
+    })
+  })
+
   it('decoders reject an unknown version with ArtifactDecodeError (phase: version)', async () => {
     const wire = await Effect.runPromise(Artifact.encodeExpr(term))
     const error = await Effect.runPromise(
@@ -788,19 +806,14 @@ describe('§3 portable artifact versioning policy', () => {
     ],
   })
 
-  it('untrusted wire inputs: decode applies limits by default (maxDepth 64, maxNodes 2048)', async () => {
+  it('untrusted wire inputs: decode accepts depth 64 and rejects the next call by default', async () => {
     expect(Artifact.DEFAULT_LIMITS).toMatchObject({ maxDepth: 64, maxNodes: 2048 })
-    const error = await Effect.runPromise(
-      Effect.flip(Artifact.decodeExpr(deep(100), { env: {}, result: Schema.Number })),
-    )
+    const decode = (depth: number) =>
+      Artifact.decodeExpr(deep(depth), { env: {}, result: Schema.Number })
+    expect(Expr.evaluate(await Effect.runPromise(decode(64)), {})).toBe(1)
+    const error = await Effect.runPromise(Effect.flip(decode(65)))
     expect(error).toBeInstanceOf(Artifact.ArtifactLimitError)
-    expect(
-      Exit.isSuccess(
-        await Effect.runPromiseExit(
-          Artifact.decodeExpr(deep(10), { env: {}, result: Schema.Number }),
-        ),
-      ),
-    ).toBe(true)
+    expect(error).toMatchObject({ kind: 'depth', limit: 64, actual: 65 })
   })
 
   it('untrusted wire inputs: an allowlist of { foreign: [] } rejects a foreign operation', async () => {
@@ -837,6 +850,18 @@ describe('§3 portable artifact versioning policy', () => {
   })
   const decodeLiteral = (value: unknown) =>
     Artifact.decodeExpr(literalWire(value), { env: {}, result: Schema.Unknown })
+
+  it('untrusted wire inputs: the default 2048 nodes count the literal and its elements', async () => {
+    const values = Array.from({ length: 2047 }, (_, i) => i)
+    expect(Expr.evaluate(await Effect.runPromise(decodeLiteral(values)), {})).toEqual(values)
+    const error = await Effect.runPromise(Effect.flip(decodeLiteral([...values, 2047])))
+    expect(error).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit: 2048,
+      actual: 2049,
+    })
+  })
 
   it('a finite literal is accepted in the current wire shape', async () => {
     const decoded = await Effect.runPromise(decodeLiteral(1))

@@ -88,6 +88,27 @@ export default [
   ),
   // §3: the versioning policy.
   edit(
+    'the field list drops every field given no value',
+    'recordFields.ts',
+    '[...given, ...leftOut.map(name => [name] as const)]',
+    '[...given]',
+    [readers],
+  ),
+  edit(
+    'the decoder refuses a call exactly at its depth limit',
+    'artifactEntry.ts',
+    'if (height > deepest)',
+    'if (height >= deepest)',
+    [readers],
+  ),
+  edit(
+    'the decoder admits one node beyond its limit',
+    'artifactEntry.ts',
+    'return size > limits.maxNodes',
+    'return size > limits.maxNodes + 1',
+    [readers],
+  ),
+  edit(
     'the wire Schema admits negative zero as a finite literal',
     'artifactSchema.ts',
     '!Object.is(n, -0)',
