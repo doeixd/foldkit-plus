@@ -131,6 +131,12 @@ describe('H6: Sql.toUpdate and Drizzle.toUpdate refuse writes inside NullOr/Unde
 })
 
 describe('H7: Sql.toUpdate and Drizzle.toUpdate refuse whole-struct/variant writes whose RHS residualizes to Refusal', () => {
+  const overflow = {
+    failure: {
+      _tag: 'LowerUnsupportedError',
+      parts: [{ detail: expect.stringContaining('a refused value (unsafe-integer, num.add') }],
+    },
+  }
   const PhaseA = Schema.Struct({ _tag: Schema.Literal('A'), x: Schema.Int })
   const PhaseB = Schema.Struct({ _tag: Schema.Literal('B'), y: Schema.Int })
   const Phase = Schema.Union([PhaseA, PhaseB])
@@ -195,14 +201,14 @@ describe('H7: Sql.toUpdate and Drizzle.toUpdate refuse whole-struct/variant writ
         { n: Number.MAX_SAFE_INTEGER },
         { dialect },
       )
-      expect(Result.isFailure(sqlRes)).toBe(true)
+      expect(sqlRes).toMatchObject(overflow)
       const drRes = Drizzle.toUpdate(
         ReplacePhase,
         { n: Number.MAX_SAFE_INTEGER },
         dialect === 'postgres' ? pgPhaseTbl : sqPhaseTbl,
         { dialect },
       )
-      expect(Result.isFailure(drRes)).toBe(true)
+      expect(drRes).toMatchObject(overflow)
     }
   })
 
@@ -221,14 +227,14 @@ describe('H7: Sql.toUpdate and Drizzle.toUpdate refuse whole-struct/variant writ
         { n: Number.MAX_SAFE_INTEGER, t: 'next' },
         { dialect },
       )
-      expect(Result.isFailure(sqlRes)).toBe(true)
+      expect(sqlRes).toMatchObject(overflow)
       const drRes = Drizzle.toUpdate(
         ReplaceBox,
         { n: Number.MAX_SAFE_INTEGER, t: 'next' },
         dialect === 'postgres' ? pgBoxTbl : sqBoxTbl,
         { dialect },
       )
-      expect(Result.isFailure(drRes)).toBe(true)
+      expect(drRes).toMatchObject(overflow)
     }
   })
 })
@@ -278,20 +284,22 @@ describe('H8: wholeColumns refuses union shared struct fields with variant-speci
   })
 
   it('refuses whole-struct writes when union variants give the target distinct struct Schemas', () => {
+    const refusal = {
+      failure: {
+        _tag: 'LowerUnsupportedError',
+        parts: [
+          { detail: expect.stringContaining('distinct struct Schemas across union variants') },
+        ],
+      },
+    }
     const expectRefused = <S>(transition: Transition.Transition<S, {}, never>) => {
       for (const dialect of dialects) {
         const sqlRes = Sql.toUpdate('h8_tbl', transition, {}, { dialect })
-        expect(Result.isFailure(sqlRes)).toBe(true)
-        if (Result.isFailure(sqlRes)) {
-          expect(sqlRes.failure._tag).toBe('LowerUnsupportedError')
-        }
+        expect(sqlRes).toMatchObject(refusal)
         const drRes = Drizzle.toUpdate(transition, {}, dialect === 'postgres' ? pgTbl : sqTbl, {
           dialect,
         })
-        expect(Result.isFailure(drRes)).toBe(true)
-        if (Result.isFailure(drRes)) {
-          expect(drRes.failure._tag).toBe('LowerUnsupportedError')
-        }
+        expect(drRes).toMatchObject(refusal)
       }
     }
     expectRefused(ClearPayload)

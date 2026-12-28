@@ -38,7 +38,9 @@ export default [
       {
         file: '../src/pairCheck.ts',
         find: "    if (!plain) throw new Unreadable(`it reads ${segments.join('.')}, another row than its own`)",
-        replace: '',
+        // Dropping the relation also shortens the path. Let Path derive its matching read plan.
+        replace:
+          "    if (!plain) return Node.Path({ segments: [after, 'row', segments.at(-1)!], ast: Option.none() })",
       },
     ],
     tests: [laws, pair],

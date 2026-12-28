@@ -72,14 +72,14 @@ describe('A write over a rule the row before already breaks', () => {
 describe('A rule or a write that reads another row', () => {
   const CustomerFields = Entity.define(
     'PairCustomer',
-    Schema.Struct({ id: Schema.String, name: Schema.String }),
+    Schema.Struct({ id: Schema.String, name: Schema.String, number: Schema.Int }),
   )
   const { Customer, Claim } = Entity.relate(
     {
       Customer: CustomerFields,
       Claim: Entity.define(
         'PairClaim',
-        Schema.Struct({ id: Schema.String, ownerName: Schema.String }),
+        Schema.Struct({ id: Schema.String, ownerName: Schema.String, number: Schema.Int }),
       ),
     },
     { Claim: { customer: Relation.one(CustomerFields) } },
@@ -87,16 +87,17 @@ describe('A rule or a write that reads another row', () => {
   const Rule = Claim.pipe(
     Entity.invariant(
       'belongsToCustomer',
+      // Reading the related field locally would compare the claim's number to itself.
       ({ after }) =>
-        Expr.eq(after.ownerName, Expr.path(Claim.relations.customer, Customer.fields.name)),
-      { message: 'A claim names its customer' },
+        Expr.eq(after.number, Expr.path(Claim.relations.customer, Customer.fields.number)),
+      { message: 'A claim carries its customer number' },
     ),
   )
-  const input = Entity.input(Rule, Schema.Struct({ id: Schema.String, ownerName: Schema.String }))
+  const input = Entity.input(Rule, Schema.Struct({ id: Schema.String, number: Schema.Int }))
 
   it('is undecided, saying so: the checker sees one row', () => {
     const write = Write.update(input, { id: 'id' })
-    expect(verdictOf({ name: 'Rename', write })).toMatchObject({
+    expect(verdictOf({ name: 'Renumber', write })).toMatchObject({
       _tag: 'Undecided',
       reason: expect.stringContaining('another row than its own'),
     })

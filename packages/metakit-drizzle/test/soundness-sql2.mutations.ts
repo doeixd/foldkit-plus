@@ -130,13 +130,14 @@ export default [
     tests,
   },
   {
-    name: 'H7: columnOf reads segments off Lit(Refusal) instead of preserving refusal',
+    // readSegments propagates refusals too. Dropping just the fast path changes no answer.
+    name: 'H7: columnOf treats a refused whole record as missing fields',
     edits: [
       {
         file: '../../metakit/src/sqlStatements.ts',
         find: 'Node.isRefusal(held)\n        ? Result.succeed(value)\n        : Result.succeed(',
         replace:
-          'false && Node.isRefusal(held)\n        ? Result.succeed(value)\n        : Result.succeed(',
+          'Node.isRefusal(held)\n        ? Result.succeed(Node.Lit({ value: null }))\n        : Result.succeed(',
       },
     ],
     tests,
@@ -153,13 +154,13 @@ export default [
     tests,
   },
   {
-    name: 'H9: lowerCheckExact skips SQLite NUL-admitting string check omission',
+    // rulesOfExact already reports string checks that admit NUL before dialect lowering.
+    name: 'H9: SQLite loses omitted Schema checks before lowering',
     edits: [
       {
         file: '../../metakit/src/sqlStatements.ts',
-        find: "if (dialect === 'sqlite') {\n        const skipped = matchSqliteNulTextCheck(core, rule.at, entries)",
-        replace:
-          "if (false && dialect === 'sqlite') {\n        const skipped = matchSqliteNulTextCheck(core, rule.at, entries)",
+        find: 'if (Option.isNone(kind)) unread.push(check)',
+        replace: "if (Option.isNone(kind)) { if (dialect !== 'sqlite') unread.push(check) }",
       },
     ],
     tests,
