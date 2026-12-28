@@ -11,8 +11,9 @@
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Opt, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import { isDistinctSetExpr } from '../src/abstract/readers.js'
 import * as Conformance from '../src/conformance.js'
 import * as Operation from '../src/operation.js'
 
@@ -281,6 +282,9 @@ describe('H3: unsorted distinct literal writes to Sets.of are substituted as the
   const env = Path.from(Schema.Struct({ state: S, input: Schema.Undefined, next: S }))
 
   it('takes [2, 1] beside a set for the set of both, in the write and in the goal', () => {
+    // A literal can be substituted raw only if its order already matches a set read.
+    expect(isDistinctSetExpr(Node.Lit({ value: [2, 1] }), () => false)).toBe(false)
+    expect(isDistinctSetExpr(Node.Lit({ value: [1, 2] }), () => false)).toBe(true)
     const tr = Transition.make({
       state: S,
       input: Schema.Undefined,

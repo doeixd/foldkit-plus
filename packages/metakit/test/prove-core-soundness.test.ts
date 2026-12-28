@@ -6,6 +6,8 @@ import * as Fn from '@doeixd/metakit/fn'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Verdict from '@doeixd/metakit/verdict'
+import { afterWritesRead, stepState } from '../src/abstract/stepCheck.js'
+import { ownTransition } from '../src/transitionMade.js'
 
 describe('Abstract.checkTransition & Prove core soundness review (H1–H5, M1–M2)', () => {
   it('H1: does not prove True when a struct write contains a nested Sets.of field that deduplicates', async () => {
@@ -23,6 +25,22 @@ describe('Abstract.checkTransition & Prove core soundness review (H1–H5, M1–
     const step = Transition.step(tr, { box: { tags: new Set([1, 2]) } }, {})
     expect(Result.isFailure(step)).toBe(true)
 
+    // A literal is already canonicalized by the builder. An input list can still
+    // contain duplicates when the checker projects the nested field.
+    const dynamic = Transition.make({
+      state: State,
+      input: Schema.Struct({ tags: Schema.Array(Schema.Int) }),
+      apply: ({ state, input }) => [Transition.set(state.box, Rec.make(Box, { tags: input.tags }))],
+    })
+    const { writes } = stepState(State, ownTransition(dynamic), [], () => [])
+    const { state } = Path.from(Schema.Struct({ state: State }))
+    expect(Transition.step(dynamic, { box: { tags: new Set([1, 2]) } }, { tags: [1, 1] })).toEqual(
+      step,
+    )
+    expect(afterWritesRead(state.box.tags.node, State.ast, writes)).toMatchObject({
+      _tag: 'Opaque',
+      name: 'written:state.box.tags',
+    })
     expect(Verdict.isTrue(Abstract.checkTransition(State, tr))).toBe(false)
     const proved = await Effect.runPromise(Prove.transition(State, tr))
     expect(Verdict.isTrue(proved)).toBe(false)
@@ -149,6 +167,7 @@ describe('Abstract.checkTransition & Prove core soundness review (H1–H5, M1–
     const step = Transition.step(tr, { x: 1, y: 0 }, { d: 0 })
     expect(Result.isFailure(step)).toBe(true)
 
+    expect(stepState(State, ownTransition(tr), [], () => []).reachable).toBe(false)
     const verdict = Abstract.checkTransition(State, tr)
     expect(Verdict.isFalse(verdict)).toBe(false)
   })

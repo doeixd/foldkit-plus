@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Num, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Path from '@doeixd/metakit/path'
 import * as Prove from '@doeixd/metakit/prove'
@@ -25,6 +25,19 @@ const makeState = (max: number) => Schema.Struct({ items: bounded(max) })
 const rows = (...skus: ReadonlyArray<typeof Sku.Type>) => skus.map(sku => ({ sku, qty: 1 }))
 
 describe('the length bound a keyed list keeps', () => {
+  it('a plain list grows by one even when the value was already present', async () => {
+    const Plain = Schema.Struct({ xs: Schema.Array(Schema.Int).check(Schema.isMaxLength(2)) })
+    const { xs } = Path.from(Plain)
+    const appended = Expr.fromNode<typeof Plain.Type, ReadonlyArray<number>>(
+      Node.Call({ op: Arr.appendOp, args: [xs.node, Node.Lit({ value: 1 })] }),
+    )
+    const length = Arr.count(appended)
+    expect(Expr.evaluate(length, { xs: [1] })).toBe(2)
+    const proof = await Effect.runPromise(
+      Prove.invariant(Plain, Eq.is(length, Num.add(Arr.count(xs), 1))),
+    )
+    expect(proof).toMatchObject({ _tag: 'True' })
+  })
   it('refuses a list past it as it decodes, and takes one within it', () => {
     const Items = bounded(2)
     const decode = Schema.decodeUnknownOption(Items)

@@ -172,6 +172,17 @@ describe('Interpreter.prepare answers as evaluation does (generated)', () => {
       await compare(expr, [environment(), environment()])
     }
 
+    // arr.at needs the argument's declaration to open an Option at the selected position.
+    const { options } = Path.from(
+      Schema.Struct({ options: Schema.Array(Schema.Option(Schema.Int)) }),
+    )
+    const first = await compare(Arr.at(options, 0), [
+      { options: [Option.some(4)] },
+      { options: [Option.none()] },
+    ])
+    expect(first.evaluateSync({ options: [Option.some(4)] })).toBe(4)
+    expect(first.evaluateSync({ options: [Option.none()] })).toBeNull()
+
     // A transition's write value reads the whole step environment; a row with a key the
     // list holds is a duplicate.
     const append = Transition.make({

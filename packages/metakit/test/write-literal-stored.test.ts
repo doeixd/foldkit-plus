@@ -13,6 +13,7 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Ord, Rec, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Prove from '@doeixd/metakit/prove'
 
 const X = Schema.Struct({ x: Schema.Int })
@@ -204,6 +205,26 @@ describe('a literal written whole is asked as the write stores it', () => {
     ))
 
   // The checker does not read a patch's row field and stays Unknown; the solver asks it.
+  it('a patch stores null in a nested Option as none', async () => {
+    const Service = Schema.Struct({ port: Schema.Int, meta: Optional.fields.r })
+    const State = Schema.Struct({ id: Schema.Int, services: Arr.keyed(Service, each => each.port) })
+    const patch = Transition.make({
+      state: State,
+      input: Port,
+      apply: ({ state, input }) => [
+        Transition.patch(state.services, input.port, () => ({ meta: { o: null } })),
+      ],
+      ensures: ({ state, next }) => Eq.is(next.id, state.id),
+    })
+    const initial = Schema.decodeUnknownSync(State)({
+      id: 1,
+      services: [{ port: 1, meta: { o: Option.some(3) } }],
+    })
+    const { state } = Result.getOrThrow(Transition.step(patch, initial, { port: 1 }))
+    expect(Keyed.toArray(state.services)).toEqual([{ port: 1, meta: { o: Option.none() } }])
+    await holds(State, patch, initial, false)
+  })
+
   it("a keyed row's struct field a patch sets", () =>
     holds(
       Rows,

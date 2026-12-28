@@ -211,6 +211,22 @@ describe.each(['postgres', 'sqlite'] as const)(
   },
 )
 
+it('Postgres can type a parameter for a required literal without a redundant IS NOT NULL', async () => {
+  const to = Schema.Struct({ p_inner_x: Schema.String })
+  const migration = Migration.make({
+    from: Schema.Struct({ n: Schema.Int }),
+    to,
+    transform: () => Rec.make(to, { p_inner_x: 'fixed' }),
+  })
+  const statement = Result.getOrThrow(Sql.migrationSelect('t', migration, { dialect: 'postgres' }))
+  expect((await after('postgres', statement, 1)).given).toEqual([{ p_inner_x: 'fixed' }])
+  const preflight = Result.getOrThrow(
+    Sql.migrationPreflight('t', migration, { dialect: 'postgres' }),
+  )
+  expect((await after('postgres', preflight, 1)).given).toEqual([])
+  expect(preflight.params).toEqual([])
+})
+
 describe.each(['postgres', 'sqlite'] as const)(
   'a migration to a struct of nullable fields, on %s',
   dialect => {

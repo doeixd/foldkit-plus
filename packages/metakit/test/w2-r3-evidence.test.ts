@@ -4,6 +4,8 @@ import { Bool, Eq, Expr, Node, Path, Verdict } from '../src/index.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
 import * as Operation from '../src/operation.js'
+import { claimOf } from '../src/comparedCases.js'
+import { issueForeignEvidence } from '../src/ops/lawsForeign.js'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
 const Row = Schema.Struct({ x: Small })
@@ -190,12 +192,43 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       TypeError,
     )
 
+    const implementation = Operation.implement(add, (a, b) => Math.min(100, a + b))
+    const table = Operation.implementations('honest', implementation)
+    // A public descriptor is frozen. At the issuer boundary hold the descriptor,
+    // binding and claim name fixed and vary only which sides were checked.
+    const permits = (side: 'left' | 'both') => {
+      const sides = side === 'left' ? ['left'] : ['left', 'right']
+      const checks = claimOf(sides)
+      sides.forEach((at, index) => {
+        const term = at === 'left' ? add(0, 7) : add(7, 0)
+        expect(Expr.evaluate(term, {}, { foreign: table })).toBe(7)
+        checks.compared(index)
+      })
+      const evidence = issueForeignEvidence(
+        add.descriptor,
+        implementation.entry,
+        {
+          identity: { value: 0, side },
+          absorbing: undefined,
+          associative: undefined,
+          commutative: undefined,
+          idempotent: undefined,
+          invertible: undefined,
+          monotone: undefined,
+          total: undefined,
+        },
+        [{ claim: 'identity', counted: Result.getOrThrow(checks.settle()) }],
+        table,
+        [],
+      )
+      const policy = Expr.RewritePolicy.verified([evidence])
+      return Expr.RewritePolicy.applies(policy, add.descriptor, 'identity', table)
+    }
+    expect(permits('left')).toBe(false)
+    expect(permits('both')).toBe(true)
+
     // A copy of the descriptor, whose claims could change after a check, is refused by the check, and no term is made of it.
     const copied: Operation.Top = { ...add, descriptor: { ...add.descriptor } }
-    const table = Operation.implementations(
-      'honest',
-      Operation.implement(add, (a, b) => Math.min(100, a + b)),
-    )
     expect(() => Conformance.checkOperation(copied, table)).toThrow(
       'the operator "w2r3.add@1" this copy of MetaKit did not make',
     )

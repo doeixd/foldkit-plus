@@ -7,6 +7,8 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Operation from '../src/operation.js'
 import * as Abstract from '../src/abstract/check.js'
+import { fieldsOf } from '../src/abstract/fields.js'
+import { AbstractState } from '../src/abstract/state.js'
 import * as Expr from '../src/expr.js'
 import * as Node from '../src/node.js'
 import * as Eq from '../src/ops/eq.js'
@@ -16,6 +18,8 @@ import * as Str from '../src/ops/str.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
+import { writtenFits } from '../src/prove/fits.js'
+import { shapeOf } from '../src/prove/shape.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
 
@@ -61,6 +65,15 @@ describe('Phase 1 adversarial soundness regressions', () => {
         ),
       ],
     })
+    const shape = shapeOf([
+      [['state'], State],
+      [['input'], Input],
+    ])
+    const goals = writtenFits(shape.paths.get('state.x')!, tr.writes[0]!.value.node, shape)
+    const fits = (input: typeof Input.Type) =>
+      goals.every(goal => Expr.evaluate(Expr.fromNode(goal), { input }) === true)
+    expect(fits({ a: null, b: null })).toBe(false)
+    expect(fits({ a: null, b: 1 })).toBe(true)
     const proved = await Effect.runPromise(Prove.transition(State, tr))
     expect(Verdict.isTrue(proved)).toBe(false)
   })
@@ -68,7 +81,10 @@ describe('Phase 1 adversarial soundness regressions', () => {
   it('Abstract.checkInvariant does not take Opt.getOrElse of a nullable number to be finite', () => {
     const State = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
     const s = Path.forSchema(State)
-    const goal = Expr.when(Ord.lte(Opt.getOrElse(s.x, 0), 5), { then: true, else: true })
+    const choice = Opt.getOrElse(s.x, 0)
+    const goal = Expr.when(Ord.lte(choice, 5), { then: true, else: true })
+    const facts = new AbstractState([choice.node], fieldsOf([[[], State]]))
+    expect(facts.hasValue(choice.node)).toBe(false)
     // { x: NaN } makes the condition's operand NaN, which the comparison refuses.
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)
@@ -99,6 +115,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const State = Schema.Struct({ a: Schema.String, b: Schema.String })
     const s = Path.forSchema(State)
     const same = Eq.is(s.a, s.b)
+    expect(Node.textIdentity('\uD83D')).toBe(Node.textIdentity('\uFFFD'))
     expect(Expr.evaluate(same, { a: '\uD83D', b: '\uFFFD' })).toBe(true)
     expect(Expr.evaluate(Eq.in(s.a, ['\uFFFD']), { a: '\uD83D', b: '' })).toBe(true)
   })
