@@ -7,6 +7,9 @@ const arr = '../src/ops/arr.ts'
 const arrOps = '../src/ops/arrOps.ts'
 
 const gateTests = ['packages/metakit/test/phase1-gate.test.ts']
+const sweep = ['packages/metakit/test/phase1-pairs.test.ts']
+const includes = ['packages/metakit/test/phase1-includes.test.ts']
+const literals = ['packages/metakit/test/phase1-commuting.test.ts']
 
 const mutation = (
   tests: ReadonlyArray<string>,
@@ -18,28 +21,38 @@ const mutation = (
 
 const commuting = [
   mutation(
-    gateTests,
+    literals,
     'different literals are compared as raw values',
     '../src/transitionWrites.ts',
     'return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))',
     'return Option.exists(literals(wa, wb), ([x, y]) => !Object.is(x, y))',
   ),
+  {
+    name: 'different texts are compared by UTF-16 unit',
+    // A lone surrogate reaches the comparison only if construction also skips normalization.
+    edits: [
+      {
+        file: '../src/literalValue.ts',
+        find: "if (typeof value === 'string') return wellFormed(value)",
+        replace: "if (typeof value === 'string') return value",
+      },
+      {
+        file: '../src/transitionWrites.ts',
+        find: 'Node.textIdentity(x) !== Node.textIdentity(y)',
+        replace: 'x !== y',
+      },
+    ],
+    tests: literals,
+  },
   mutation(
-    gateTests,
-    'different texts are compared by UTF-16 unit',
-    '../src/transitionWrites.ts',
-    'Node.textIdentity(x) !== Node.textIdentity(y)',
-    'x !== y',
-  ),
-  mutation(
-    gateTests,
+    literals,
     'literals of different kinds differ',
     '../src/transitionWrites.ts',
     'typeof x === typeof y &&\n',
     '\n',
   ),
   mutation(
-    gateTests,
+    literals,
     'two includes or two excludes commute whatever their kinds',
     '../src/transitionWrites.ts',
     'return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value',
@@ -53,20 +66,20 @@ const commuting = [
     'removeWhere: () => true,',
   ),
   mutation(
-    gateTests,
+    sweep,
     'a patch beside a removal need not be steady',
     '../src/transitionWrites.ts',
     'return steady(changed) && !touches(',
     'return !touches(',
   ),
   mutation(
-    gateTests,
+    includes,
     'an include stores the text as it was given',
     arrOps,
     '[...seen.slice(0, at), value, ...seen.slice(at)]',
     '[...seen.slice(0, at), raw, ...seen.slice(at)]',
   ),
-  mutation(gateTests, 'a set holds -0 as given', arrOps, '    ? value + 0\n', '    ? value\n'),
+  mutation(includes, 'a set holds -0 as given', arrOps, '    ? value + 0\n', '    ? value\n'),
 ]
 
 const nullStrict = 'packages/metakit/test/null-strict.test.ts'
@@ -123,7 +136,7 @@ const unsafeOperands = [
     '[node].every(',
   ),
   mutation(
-    gateTests,
+    ['packages/metakit/test/phase1-range.test.ts'],
     'the prover reads only the result’s range',
     '../src/prove/lowerTerms.ts',
     'z3.Or(unsafe(x), unsafe(y), unsafe(result))',
@@ -176,21 +189,15 @@ const inParts = 'support/inParts.ts'
 
 const parts = [
   mutation(
-    gateTests,
+    sweep,
     'what a part found is not kept',
     inParts,
     'done.set(part, { swept, found })',
     'if (part > 1) done.set(part, { swept, found })',
   ),
+  mutation(sweep, 'a part leaves out its last case', inParts, 'endOf(part))', 'endOf(part) - 1)'),
   mutation(
-    gateTests,
-    'a part leaves out its last case',
-    inParts,
-    'endOf(part))',
-    'endOf(part) - 1)',
-  ),
-  mutation(
-    gateTests,
+    sweep,
     'a part counts the cases it did not sweep',
     inParts,
     'await sweep(swept)',
