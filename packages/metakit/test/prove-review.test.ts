@@ -14,6 +14,7 @@ import {
   Num,
   Ord,
   Path,
+  Rec,
   Sets,
   Str,
   Transition,
@@ -451,6 +452,30 @@ describe('a literal or a bound past the safe range', () => {
 })
 
 describe('a broken step that also refuses at the edge of the safe range', () => {
+  it('chooses the only invalid product over an overflow or a valid write', async () => {
+    const Box = Schema.Struct({
+      n: Schema.Int.check(Schema.isBetween({ minimum: -10, maximum: 10 })),
+    })
+    const state = Schema.Struct({ box: Box })
+    const input = Schema.Struct({
+      i: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 })),
+    })
+    const product = Transition.make({
+      state,
+      input,
+      apply: ({ state, input }) => [
+        Transition.set(
+          state.box,
+          Rec.make(Box, { n: Num.mul(Num.add(input.i, -2), Number.MAX_SAFE_INTEGER) }),
+        ),
+      ],
+    })
+    // At zero the product overflows. At two it fits. Only one breaks the field's bound.
+    const verdict = await run(Prove.transition(state, product))
+    expect(Option.getOrThrow(witnessOf(verdict))['input.i']).toBe(1)
+    expect(refusedInvalid(Transition.run(product, { box: { n: 0 } }, { i: 1 }))).toBe(true)
+  }, 30_000)
+
   // `remaining` counts `others` plus this row while it is not done. The broken step adds where it
   // should subtract, so at `others` = MAX_SAFE_INTEGER - 1 its sum also leaves the safe range.
   const State = Schema.Struct({
