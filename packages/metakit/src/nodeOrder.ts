@@ -20,6 +20,7 @@ import {
   asText,
   codeAt,
   dateTime,
+  type Facts,
   hasOwn,
   isArray,
   isPlainObject,
@@ -149,7 +150,14 @@ interface Comparison {
   readonly parent: Comparison | undefined
 }
 
-const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): number => {
+type FieldOrder = (a: object, b: object, within: Comparison) => number
+
+const compareWithin = (
+  a: unknown,
+  b: unknown,
+  parent: Comparison | undefined,
+  fields?: FieldOrder,
+): number => {
   if (a === b) return 0
   const x = placed(a)
   const y = placed(b)
@@ -163,7 +171,7 @@ const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): 
   const within = { left: a, right: b, parent }
   if (isArray(x.held) && isArray(y.held)) {
     for (let at = 0; at < min(x.held.length, y.held.length); at++) {
-      const order = compareWithin(x.held[at], y.held[at], within)
+      const order = compareWithin(x.held[at], y.held[at], within, fields)
       if (order !== 0) return order
     }
     return by(x.held.length, y.held.length)
@@ -174,12 +182,49 @@ const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): 
     for (let at = 0; at < min(names.length, others.length); at++) {
       const order =
         byCodePoint(names[at]!, others[at]!) ||
-        compareWithin(x.held[names[at]!], y.held[names[at]!], within)
+        compareWithin(x.held[names[at]!], y.held[names[at]!], within, fields)
       if (order !== 0) return order
     }
-    return by(names.length, others.length)
+    if (names.length !== others.length || fields === undefined)
+      return by(names.length, others.length)
+    return fields(x.held, y.held, within)
   }
   return NaN
+}
+
+/** Only Schema-guided reads can declare symbol fields. Portable pages have none. */
+export const orderFields = (
+  keys: Facts<object, ReadonlyArray<symbol>>,
+  apart: () => void,
+): FieldOrder => {
+  const fields: FieldOrder = (a, b, within) => {
+    const left = keys.get(a) ?? []
+    const right = keys.get(b) ?? []
+    if (left.length !== right.length) return by(left.length, right.length)
+    // Symbols have identity, but distinct local symbols of one description
+    // have no canonical order. Never choose one by insertion order.
+    for (let at = 0; at < left.length; at++) {
+      const named = byCodePoint(asText(left[at]), asText(right[at]))
+      if (named !== 0) return named
+    }
+    let order = 0
+    for (let at = 0; at < left.length; at++) {
+      const key = left[at]!
+      if (at > 0 && asText(key) !== asText(left[at - 1]) && order !== 0) return order
+      if (!hasOwn(b, key)) {
+        apart()
+        return NaN
+      }
+      const part = compareWithin(beside(a, key), beside(b, key), within, fields)
+      if (part !== part || (part !== 0 && order !== 0 && part < 0 !== order < 0)) {
+        apart()
+        return NaN
+      }
+      if (part !== 0) order = part
+    }
+    return order
+  }
+  return fields
 }
 
 /**
@@ -198,7 +243,7 @@ const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): 
  */
 export const compareCanonical = (a: unknown, b: unknown): number => compareWithin(a, b, undefined)
 
-/** What `record` holds under a symbol, which is no part of its value (its related rows). */
+/** A symbol may name a declared field or attached data such as related rows. */
 const beside = (record: object, name: symbol): unknown =>
   // cast: read by a symbol of the record's own
   (record as Readonly<Record<symbol, unknown>>)[name]
@@ -250,12 +295,20 @@ export const scalarSet = <T extends number | string>(items: ReadonlyArray<T>): R
  * Two that are one may still hold other data under a symbol, as different related
  * rows are, which is no part of a value. `apart` is called then, and the list is no answer: the reader refuses.
  */
-export const canonicalizeSet = <T>(items: ArrayLike<T>, apart: () => void): ReadonlyArray<T> => {
-  const sorted = sort(listOf(items), compareCanonical)
+export const canonicalizeSet = <T>(
+  items: ArrayLike<T>,
+  apart: () => void,
+  fields?: FieldOrder,
+): ReadonlyArray<T> => {
+  const compare =
+    fields === undefined
+      ? compareCanonical
+      : (a: unknown, b: unknown) => compareWithin(a, b, undefined, fields)
+  const sorted = sort(listOf(items), compare)
   // listOf owns every slot, so moving a survivor never calls an inherited setter.
   let removed = 0
   for (let at = 1; at < sorted.length; at++) {
-    if (compareCanonical(sorted[at - 1], sorted[at]) === 0) {
+    if (compare(sorted[at - 1], sorted[at]) === 0) {
       if (apartWithin(sorted[at - 1], sorted[at], undefined)) apart()
       removed++
     } else if (removed > 0) sorted[at - removed] = sorted[at]!

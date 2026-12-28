@@ -1,7 +1,42 @@
 import { equalMethod } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
 import { wellFormed } from './portable.js'
-import { apply, hasOwn, isArray, isPlainObject, ownNames, same as objectIs } from './platform.js'
+import {
+  apply,
+  concat,
+  hasOwn,
+  isArray,
+  isPlainObject,
+  ownNames,
+  same as objectIs,
+} from './platform.js'
+
+let symbolsOf!: (record: object) => ReadonlyArray<symbol> | undefined // state: set once by the private brand check
+
+/**
+ * Only the detached snapshot carries the symbol fields a place declares.
+ * A caller's record can stand at another place that declares none.
+ */
+export class ComparedRecord {
+  readonly [key: PropertyKey]: unknown
+  readonly #fields: ReadonlyArray<symbol>
+  constructor(fields: ReadonlyArray<symbol>) {
+    this.#fields = fields
+  }
+
+  static {
+    symbolsOf = record => (#fields in record ? record.#fields : undefined)
+  }
+}
+
+export const comparisonKeys = (record: object): ReadonlyArray<string | symbol> => {
+  const names = ownNames(record)
+  const symbols = symbolsOf(record)
+  return symbols === undefined ? names : concat<string | symbol>(names, symbols)
+}
+
+export const isComparedRecord = (value: object): value is Readonly<Record<PropertyKey, unknown>> =>
+  isPlainObject(value) || symbolsOf(value) !== undefined
 
 /**
  * One comparison for evaluation and printed pages. Each supplies its list
@@ -37,9 +72,10 @@ export const equalityBy = <S>(
       return true
     }
     if (isArray(b)) return false
-    if (!isPlainObject(a) || !isPlainObject(b)) return compareOther(a, b)
-    const keys = ownNames(a)
-    if (keys.length !== ownNames(b).length) return false
+    if (!isComparedRecord(a) || !isComparedRecord(b)) return compareOther(a, b)
+    const keys = comparisonKeys(a)
+    if (symbolsOf(a)?.length !== symbolsOf(b)?.length || keys.length !== comparisonKeys(b).length)
+      return false
     for (let at = 0; at < keys.length; at++) {
       const key = keys[at]!
       if (!hasOwn(b, key) || !same(a[key], b[key], sets)) return false

@@ -8,11 +8,12 @@
  * - the value a term reads itself, not a part of one, holds nothing as null and a set as its list (`term`);
  * - an array with a gap or a property of its own, a getter and a hidden key are refused by every reader.
  */
-import { Duration, HashSet, Option, Result, Schema } from 'effect'
+import { Effect, Duration, HashSet, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Path, Rec, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Fn from '@doeixd/metakit/fn'
+import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Migration from '@doeixd/metakit/migration'
 
@@ -520,6 +521,87 @@ describe('a symbol a Schema declares as a key', () => {
     expect(Transition.step(moves, held, {})).toMatchObject({ _tag: 'Failure' })
     expect(Compile.transition(moves)(held, {})).toMatchObject({ ok: false })
   })
+  it('compares only declared symbols even on records shared between two guides', async () => {
+    const Line = Struct({ x: Int, [mark]: Schema.String })
+    const p = Path.forSchema(
+      Struct({ a: Line, b: Line, u: Schema.Unknown, v: Schema.Unknown, pick: Schema.Boolean }),
+    )
+    const a = { x: 1, [mark]: 'a' }
+    const b = { x: 1, [mark]: 'b' }
+    const input = { a, b, u: a, v: b, pick: true }
+    expect(Expr.evaluate(p.a, input)).toBe(a)
+    const plain = Eq.is(p.u, p.v)
+    const declared = Eq.is(Expr.when(p.pick, { then: p.a, else: p.b }), p.b)
+    const Both = Struct({ plain: Schema.Boolean, declared: Schema.Boolean })
+    for (const terms of [
+      { plain, declared },
+      { declared, plain },
+    ]) {
+      expect(Expr.evaluate(Rec.make(Both, terms), input)).toEqual({ plain: true, declared: false })
+    }
+    const plan = await Effect.runPromise(Interpreter.prepare(declared))
+    expect(plan.evaluateSync(input)).toBe(false)
+    expect(Expr.evaluate(declared, { ...input, pick: false })).toBe(true)
+    expect(Expr.evaluate(Eq.equals(p.a, p.b), input)).toBe(false)
+    expect(Expr.evaluate(declared, { ...input, b: { ...a, [stray]: 1 } })).toBe(true)
+    const nested = Struct({ detail: Line, rest: Schema.Unknown })
+    const pair = Path.forSchema(Struct({ left: nested, right: nested }))
+    expect(
+      Expr.evaluate(Eq.is(pair.left, pair.right), {
+        left: { detail: a, rest: a },
+        right: { detail: b, rest: b },
+      }),
+    ).toBe(false)
+    let calls = 0
+    const hostile = new Proxy(a, {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === mark && ++calls > 1) throw new Error('symbol read twice')
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+      get() {
+        throw new Error('must use descriptors')
+      },
+    })
+    expect(Expr.evaluate(declared, { ...input, a: hostile })).toBe(false)
+    expect(calls).toBe(1)
+    expect(() => Compile.expr(declared)).toThrow('declares a symbol')
+    const bad = { ...a, [mark]: 'a\0' }
+    expect(Expr.evaluate(plain, { ...input, u: bad })).toBe(true)
+    for (const term of [declared, Eq.in(p.a, []), Eq.among(p.a, [null])]) {
+      expect(Expr.evalResult(term, { ...input, a: bad })).toMatchObject({
+        failure: { reason: 'unportable' },
+      })
+    }
+  })
+
+  it('compares a symbol index by identity, independent of the order of the keys', () => {
+    const sameName = Symbol('mark')
+    const p = Path.forSchema(Struct({ a: Keys, b: Keys }))
+    const a = { [mark]: Option.some(1), [other]: Option.some(2) }
+    const compare = Eq.is(p.a, p.b)
+    expect(
+      Expr.evaluate(compare, { a, b: { [other]: Option.some(2), [mark]: Option.some(1) } }),
+    ).toBe(true)
+    expect(
+      Expr.evaluate(compare, { a, b: { [other]: Option.some(2), [sameName]: Option.some(1) } }),
+    ).toBe(false)
+  })
+
+  it('orders a set by the fields its members declare', () => {
+    const p = Path.forSchema(Struct({ xs: Sets.of(Struct({ [mark]: Int })) }))
+    const one = { [mark]: 1 }
+    const two = { [mark]: 2 }
+    expect(Expr.evaluate(p.xs, { xs: new Set([two, one, { ...two }]) })).toStrictEqual([one, two])
+    const sameName = Symbol('mark')
+    const byKey = Path.forSchema(Struct({ xs: Sets.of(Schema.Record(Schema.Symbol, Int)) }))
+    const ambiguous = { [sameName]: 1 }
+    for (const xs of [new Set([one, ambiguous]), new Set([ambiguous, one])]) {
+      expect(Expr.evalResult(byKey.xs, { xs })).toMatchObject({
+        failure: { reason: 'unsupported' },
+      })
+    }
+  })
+
   it('tells apart two members of a union', () => {
     const Either = Schema.Union([Struct({ n: Int }), Struct({ n: Int, [mark]: Int })])
     const at = Path.forSchema(Struct({ x: Either })).x

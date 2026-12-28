@@ -33,7 +33,7 @@ import {
   setFromRows,
   setItems,
 } from './platform.js'
-import { equalityBy, sameByEffect } from './valueEquality.js'
+import { comparisonKeys, equalityBy, isComparedRecord, sameByEffect } from './valueEquality.js'
 import { plainOption } from './plainOption.js'
 import { hasNul, UNDECLARED_OPTION } from './portable.js'
 
@@ -341,9 +341,9 @@ const refusedParts = (
     }
     return isSet && within?.held === true && apart(rows) ? membersApart(at) : undefined
   }
-  if (isPlainObject(value)) {
+  if (isComparedRecord(value)) {
     if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true
-    for (const key of Object.keys(value)) {
+    for (const key of comparisonKeys(value)) {
       const refused = refusedForEqualityInner(at, value[key], seen, finite, apart, open, member)
       if (refused !== undefined) return refused
     }

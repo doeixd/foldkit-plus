@@ -64,7 +64,7 @@ export default [
     edits: [
       {
         file: '../src/logicalWalk.ts',
-        find: 'if (!undeclared || !inside) return setOf(setItems(value), at, member)',
+        find: 'if (!undeclared || !inside) return setOf(setItems(value), at, member, shape)',
         replace: 'if (!undeclared || !inside) return value',
       },
     ],

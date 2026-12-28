@@ -14,8 +14,19 @@ export default [
   check(
     'a receiver splits a shared but permitted alias',
     'stateCopy.ts',
-    'const found = seen.get(value)',
+    'const found = lookup(value)',
     'const found = undefined',
+  ),
+  check('later source identities are lost', 'stateCopy.ts', 'rest.set(value, entry)', ''),
+  check('later snapshot identities are lost', 'stateCopy.ts', 'rest.set(snapshot, entry)', ''),
+  check('additional guides can be inherited', 'stateCopy.ts', ', more: undefined }', ' }'),
+  ...['one', 'two'].map(slot =>
+    check(
+      `snapshot in slot ${slot} is ignored`,
+      'stateCopy.ts',
+      ` || value === ${slot}?.snapshot`,
+      '',
+    ),
   ),
   check(
     'the receiver reads the caller again under an additional guide',

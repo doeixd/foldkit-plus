@@ -7,8 +7,8 @@ export default [
   change(
     'canonicalize a set before reading its keys',
     'logicalWalk.ts',
-    'canonicalizeSet(members, () => {',
-    'canonicalizeSet(items, () => {',
+    'canonicalizeSet(members, refuse,',
+    'canonicalizeSet(items, refuse,',
   ),
   change(
     'leave record keys in their stored spelling',

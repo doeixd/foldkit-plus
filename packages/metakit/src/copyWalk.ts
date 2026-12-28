@@ -53,6 +53,8 @@ export interface Copying {
   readonly reads?: Reads
   /** Each value it copied, by the value it was given, so one held at several places is read once and stays one. */
   readonly wholes?: Facts<object, unknown>
+  /** Only a detached comparison gives a record with declared symbol fields to an operator. */
+  readonly comparing?: (fields: ReadonlyArray<symbol>) => object
   /** Every built-in is copied, one a copy made included, and none is recorded as a copy's: it is handed to code that may change it (`handedOver.ts`). */
   readonly apart?: true
 }
@@ -90,6 +92,7 @@ export const shapeOnce = (): OwnShape => {
   const fields = facts<object, object>()
   const keys = facts<object, ReadonlyArray<string | symbol> | typeof threw>()
   return {
+    fields: { active: false, declared: undefined },
     descriptor(owner, key) {
       let seen = fields.get(owner)
       if (seen === undefined) {
@@ -442,7 +445,11 @@ const recordCopy = <G, S>(
   copy: Copy<G>,
   state: Copying,
 ): unknown => {
-  const out: object = proto === null ? create(null) : {}
+  const comparing = hasOwn(state, 'comparing') && state.comparing
+  const fields = comparing && state.reads?.shape.fields?.declared?.get(value)
+  let out: object
+  if (fields && comparing) out = comparing(fields)
+  else out = proto === null ? create(null) : {}
   const fieldOf = side.fields(guide, value)
   let deep = true
   let same = sharedAsRead(value, state)

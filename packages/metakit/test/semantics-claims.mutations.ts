@@ -10,12 +10,12 @@ export default [
   edit(
     'coalesce skips the fallback when the first operand decides the result',
     'ops/eval.ts',
-    'const values = args.map((arg, i) => {',
+    'const operands = () =>',
     `if (op.id === 'null.coalesce') {
         const first = openedWhole(evalRead(args[0]!, env, foreign, reads))
         if (first !== null) return first
       }
-      const values = args.map((arg, i) => {`,
+      const operands = () =>`,
   ),
   edit(
     'the judge invents refusal evidence for a false or absent predicate',
@@ -108,14 +108,14 @@ export default [
   edit(
     'a call stops evaluating its arguments at the first null, false or refused one',
     'ops/eval.ts',
-    '      const values = args.map((arg, i) => {\n        const value = evalRead(arg, env, foreign, reads, byRows && i === 0)',
-    '      let stopped = false\n      const values = args.map((arg, i) => {\n        if (stopped) return null\n        const value = evalRead(arg, env, foreign, reads, byRows && i === 0)\n        stopped = value === null || value === false || Node.isRefusal(value)',
+    '      const operands = () =>\n        args.map((arg, i) => {\n          const value = evalRead(arg, env, foreign, reads, byRows && i === 0)',
+    '      let stopped = false\n      const operands = () =>\n        args.map((arg, i) => {\n        if (stopped) return null\n          const value = evalRead(arg, env, foreign, reads, byRows && i === 0)\n        stopped = value === null || value === false || Node.isRefusal(value)',
   ),
   edit(
     'a call evaluates its arguments right to left',
     'ops/eval.ts',
-    '      const values = args.map((arg, i) => {\n        const value = evalRead(arg, env, foreign, reads, byRows && i === 0)',
-    '      const read = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads)).reverse()\n      const values = args.map((_, i) => {\n        const value = read[i]',
+    '      const operands = () =>\n        args.map((arg, i) => {\n          const value = evalRead(arg, env, foreign, reads, byRows && i === 0)',
+    '      const read = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads)).reverse()\n      const operands = () =>\n        args.map((_, i) => {\n        const value = read[i]',
   ),
   edit(
     'the last refused argument decides',

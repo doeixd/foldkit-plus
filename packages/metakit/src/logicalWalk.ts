@@ -12,7 +12,7 @@ import { shapeOnce } from './copyWalk.js'
 import type { viewOriginals } from './handedOver.js'
 import { views } from './stateCopyMarks.js'
 import { effectOption, someLike } from './loweredOption.js'
-import { plainOption } from './plainOption.js'
+import { comparingFields, plainOption } from './plainOption.js'
 import {
   childOf,
   declaresKey,
@@ -35,13 +35,17 @@ import {
   LIST_NOT_MADE_HERE,
 } from './loweredTable.js'
 import type { KeyedTable } from './keyedTable.js'
-import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
+import { canonicalizeSet, MEMBERS_APART, orderFields } from './nodeOrder.js'
 import {
   arrayProto,
   asText,
   create,
   dateTime,
+  facts,
+  filter,
+  sort,
   hasOwn,
+  ownSymbols,
   isArray,
   isFiniteNumber,
   isFrozen,
@@ -57,6 +61,7 @@ import {
   setItems,
   setProto,
 } from './platform.js'
+import { byCodePoint } from './textOrder.js'
 import { SAME_TEXT } from './termText.js'
 import { UNDECLARED_OPTION, wellFormed } from './portable.js'
 import { isRelationSlot } from './relationSlots.js'
@@ -160,13 +165,15 @@ export const logicalReader = <R>(
   }
 
   /** The canonical sorted deduplicated list of a set's `items`, each read. */
-  const setOf = (items: ArrayLike<unknown>, at: string, read: Read): unknown => {
-    const members = membersOf(items, read)
+  const setOf = (items: ArrayLike<unknown>, at: string, read: Read, shape: OwnShape): unknown => {
+    const members = comparingFields(shape, () => membersOf(items, read))
     if (isRefusal(members)) return members
     let apart = false
-    const list = canonicalizeSet(members, () => {
+    const refuse = () => {
       apart = true
-    })
+    }
+    const keys = shape.fields?.declared
+    const list = canonicalizeSet(members, refuse, keys && orderFields(keys, refuse))
     return apart ? unsupported(at, MEMBERS_APART) : list
   }
 
@@ -210,11 +217,13 @@ export const logicalReader = <R>(
     const length = layout === undefined ? undefined : () => layout.length
     // An instance is read as the record of its fields.
     let changed = views.has(value) || (!list && proto !== null && proto !== objectProto)
+    let symbols = false
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
       if (list && key === 'length') continue
       const callers = typeof key === 'symbol' && !list && !isRelationSlot(key)
       const isField = callers && declaresKey(entry, key)
+      symbols ||= isField
       if (callers && !isField && guide !== undefined) {
         // A caller's symbol no field declares is no part of a record read by its Schema. Under `Unknown` nothing says so: it goes with the value, and no operator asks for it.
         const own = shape.descriptor(value, key)
@@ -261,6 +270,22 @@ export const logicalReader = <R>(
     // Of what was read here, never of `value`: it may hold something else when it is asked again.
     const made = entry?.finish === undefined ? out : entry.finish(out)
     if (typeof made === 'string') return unsupported(at, made)
+    // finish can also supply a missing symbol field. An alias under Unknown
+    // must still be given the original record, with no declared fields.
+    if ((symbols || made !== out) && shape.fields?.active) {
+      const fields = filter(
+        ownSymbols(made),
+        key => !isRelationSlot(key) && declaresKey(entry, key),
+      )
+      if (fields.length > 0) {
+        const declared = (shape.fields.declared ??= facts())
+        declared.set(
+          made,
+          sort(listOf(fields), (a, b) => byCodePoint(asText(a), asText(b))),
+        )
+        return made
+      }
+    }
     return changed || made !== out ? made : value
   }
 
@@ -324,14 +349,14 @@ export const logicalReader = <R>(
       if (shape.ownKeys(value).length > 0)
         return unsupported(at, 'a Set with own properties is outside the logical domain')
       // A term reads a set as its list, declared or not; a part no Schema describes is no term's value.
-      if (!undeclared || !inside) return setOf(setItems(value), at, member)
+      if (!undeclared || !inside) return setOf(setItems(value), at, member, shape)
       const items = setItems(value)
       const next = membersOf(items, member)
       return isRefusal(next) ? next : next === items ? value : setFromRows(next)
     }
     if (isEffectHashSet(value, shape.descriptor)) {
       if (hasOwnAccessor(value, shape)) return accessor(at)
-      return undeclared ? value : setOf(hashSetItems(value, shape.descriptor), at, member)
+      return undeclared ? value : setOf(hashSetItems(value, shape.descriptor), at, member, shape)
     }
     if (isPart(value)) return unsupported(at, PARTIAL_LIST)
     if (isTable(value)) return heldListOf(value, member, guide !== undefined && !undeclared)
@@ -416,13 +441,16 @@ export const logicalReader = <R>(
   ): unknown => {
     if (typeof value !== 'object' || value === null) return scalar(value, at, options)
     try {
+      const shape = options.shape ?? shapeOnce()
       return normalizeInner(
         value,
         at,
         options,
         marks(),
         options.guide,
-        options.shape ?? shapeOnce(),
+        shape.fields === undefined
+          ? { ...shape, fields: { active: false, declared: undefined } }
+          : shape,
         false,
       )
     } catch {

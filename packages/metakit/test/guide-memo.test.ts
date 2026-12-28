@@ -3,8 +3,49 @@ import { it, expect } from 'vitest'
 import { Node } from '../src/index.js'
 import { receiverOf } from '../src/receiver.js'
 import { fieldOnce, reading } from '../src/copyWalk.js'
+import { aliases, copying, isStop } from '../src/stateCopy.js'
+import { copyUnder } from '../src/stateCopyForms.js'
 
 class Row extends S.Class<Row>('SharedRow')({ id: S.Int }) {}
+
+it('preserves earlier and later aliases when the receiver meets the lists in reverse order', () => {
+  const schema = S.Struct({
+    forward: S.Array(S.Array(S.Int)),
+    reverse: S.Array(S.Array(S.Number)),
+  })
+  const forward = [[1], [2], [3], [4]]
+  const received = receiverOf(schema.ast)({ forward, reverse: forward.slice().reverse() })
+  if (!S.is(schema)(received)) throw Error('expected two lists')
+  expect(received.forward).toStrictEqual(forward)
+  for (const [i, list] of received.forward.entries()) {
+    expect(list).not.toBe(forward[i])
+    expect(list).toBe(received.reverse.at(-1 - i))
+  }
+})
+
+it('does not read a caller-provided list of additional guides', () => {
+  const schema = S.Struct({ a: S.Unknown, b: S.Struct({ id: S.Int }) })
+  const item = { id: 1 }
+  const state = copying()
+  const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'more')
+  let calls = 0
+  Object.defineProperty(Object.prototype, 'more', {
+    configurable: true,
+    get() {
+      calls++
+      return []
+    },
+  })
+  let result: unknown
+  try {
+    result = copyUnder(schema.ast, { a: item, b: item }, undefined, state, aliases(state))
+  } finally {
+    if (previous) Object.defineProperty(Object.prototype, 'more', previous)
+    else Reflect.deleteProperty(Object.prototype, 'more')
+  }
+  expect(calls).toBe(0)
+  expect(result).toStrictEqual({ a: item, b: item })
+})
 
 it('requires a class declaration at every alias, through nested containers in either order', () => {
   const row = new Row({ id: 1 })
@@ -93,9 +134,9 @@ it('checks an inherited field declared only by the second guide without reading 
   const obj = {}
   const key = Symbol('inherited')
   let calls = 0
-  const receive = receiverOf(
-    S.Struct({ strict: S.Struct({ [key]: S.Unknown }), other: S.Unknown }).ast,
-  )
+  const child = S.Struct({ [key]: S.Unknown })
+  const receive = receiverOf(S.Struct({ strict: child, other: S.Unknown }).ast)
+  const nested = S.Struct({ loose: S.Struct({ child: S.Unknown }), strict: S.Struct({ child }) })
   Object.defineProperty(Object.prototype, key, {
     get() {
       calls++
@@ -109,6 +150,16 @@ it('checks an inherited field declared only by the second guide without reading 
       { strict: obj, other: obj },
     ]) {
       expect(Node.isRefusal(receive(start))).toBe(true)
+    }
+    // Revisiting a box under a new guide reaches its frozen child by snapshot.
+    // Exercise each inline slot and the map beyond them.
+    const box = { child: obj }
+    for (const earlier of [{}, { a: {} }, { a: {}, b: {} }]) {
+      const state = copying()
+      const row = { ...earlier, loose: box, strict: box }
+      const result = copyUnder(nested.ast, row, undefined, state, aliases(state))
+      expect(isStop(result)).toBe(true)
+      expect(result).toMatchObject({ at: [{ name: 'strict' }, { name: 'child' }, { name: key }] })
     }
     expect(calls).toBe(0)
   } finally {

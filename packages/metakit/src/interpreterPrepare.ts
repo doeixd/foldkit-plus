@@ -10,6 +10,8 @@ import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
+import { comparingFields } from './plainOption.js'
+import { comparesWhole } from './readOnce.js'
 import { hasNul } from './portable.js'
 import {
   applyCallOp,
@@ -82,11 +84,14 @@ const compileNode = (
           ? (values: ReadonlyArray<unknown>, _reads: Copying) => applyForeign(op, values, foreign)
           : (values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)
         const whole = delegated(Node.Call({ op, args }))
-        return (env, reads) => {
+        const run: CompiledFn = (env, reads) => {
           const values = new Array<unknown>(argFns.length)
           for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env, reads)
           return passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)
         }
+        return !Node.isForeign(op) && comparesWhole(op.id)
+          ? (env, reads) => comparingFields(reads.reads?.shape, () => run(env, reads))
+          : run
       },
       If: ({ cond, then: t, otherwise }): CompiledFn => {
         const condFn = visit(cond)

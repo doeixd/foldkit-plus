@@ -30,6 +30,7 @@ import {
 } from '../pathRead.js'
 import { type Copying, isObject, isStop, reading } from '../copyWalk.js'
 import { append, map } from '../platform.js'
+import { comparingFields } from '../plainOption.js'
 import { comparesWhole, comparisonOf } from '../readOnce.js'
 import { listCall } from '../listEdit.js'
 import { at } from './rows.js'
@@ -350,11 +351,16 @@ const evalRead = (
     Path: path => readPath(path, env, reads, edit),
     Call: ({ op, args }) => {
       const byRows = edit || readsRows(op, args) !== undefined
-      const values = args.map((arg, i) => {
-        const value = evalRead(arg, env, foreign, reads, byRows && i === 0)
-        if (Node.isForeign(op)) return argumentOf(op, i, value)
-        return takesReading(op, i) || (edit && putsRow(op)) ? value : openedWhole(value)
-      })
+      const operands = () =>
+        args.map((arg, i) => {
+          const value = evalRead(arg, env, foreign, reads, byRows && i === 0)
+          if (Node.isForeign(op)) return argumentOf(op, i, value)
+          return takesReading(op, i) || (edit && putsRow(op)) ? value : openedWhole(value)
+        })
+      const values =
+        !Node.isForeign(op) && comparesWhole(op.id)
+          ? comparingFields(reads.reads?.shape, operands)
+          : operands()
       return Node.isForeign(op)
         ? applyForeign(op, values, foreign, frameOf(foreign, reads), true)
         : op.id === 'rec.make'

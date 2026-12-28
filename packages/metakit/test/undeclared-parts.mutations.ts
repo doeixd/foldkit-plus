@@ -7,6 +7,36 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   one(
+    'a set silently orders two distinct symbols by one description',
+    'nodeOrder.ts',
+    'if (!hasOwn(b, key)) {',
+    'if (false) {',
+  ),
+  one(
+    'a comparison ignores declared symbols',
+    'valueEquality.ts',
+    'const symbols = symbolsOf(record)',
+    'const symbols = undefined',
+  ),
+  one(
+    'a comparison treats every symbol as a field',
+    'valueEquality.ts',
+    'const symbols = symbolsOf(record)',
+    'const symbols = Object.getOwnPropertySymbols(record)',
+  ),
+  one(
+    'a set ignores declared symbol fields',
+    'nodeOrder.ts',
+    'if (names.length !== others.length || fields === undefined)',
+    'if (true)',
+  ),
+  one(
+    'an equality skips screening declared symbol fields',
+    'nodeText.ts',
+    'for (const key of comparisonKeys(value))',
+    'for (const key of Object.keys(value))',
+  ),
+  one(
     'a value passed on keeps, in a step, what its Schema does not declare',
     'placeReading.ts',
     'withTextRead(stored, this.#shape, readNumber, this.#guide)',

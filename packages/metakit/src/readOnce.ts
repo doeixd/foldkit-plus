@@ -31,6 +31,7 @@ import {
   Stop,
   walkWith,
 } from './copyWalk.js'
+import { ComparedRecord } from './valueEquality.js'
 import type { CoreOpId } from './nodeOps.js'
 import { directShape } from './plainOption.js'
 import { arrayProto, facts, hasOwn, isArray, objectProto, protoOf } from './platform.js'
@@ -94,6 +95,7 @@ export const comparisonOf = (value: unknown, state: Copying): unknown => {
     open,
     apart: true,
     wholes: facts(),
+    comparing: fields => new ComparedRecord(fields),
     reads: { ...reads, snapshots: undefined, options: undefined },
   })
   return copyRead(value, comparisons)

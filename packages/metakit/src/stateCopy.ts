@@ -100,9 +100,26 @@ const memoFor = <G extends ArrayLike<object>>(
   state: Copying,
   shared?: Facts<object, object>,
 ): CopyMemo<G> => {
-  const seen = facts<object, { readonly snapshot: object; readonly first: G; more?: Scratch<G> }>()
+  // A row and its one list need no alias map. Search newest first, as the
+  // last entry for a shared snapshot wins in the map.
+  type Entry = {
+    readonly source: object
+    readonly snapshot: object
+    readonly first: G
+    more: Scratch<G> | undefined
+  }
+  let one: Entry | undefined
+  let two: Entry | undefined
+  let rest: Facts<object, Entry> | undefined
+  const lookup = (value: object) => {
+    const later = rest?.get(value)
+    if (later !== undefined) return later
+    if (value === two?.source || value === two?.snapshot) return two
+    if (value === one?.source || value === one?.snapshot) return one
+    return undefined
+  }
   return (nodes, value, visit) => {
-    const found = seen.get(value)
+    const found = lookup(value)
     if (found !== undefined) {
       const { first, more, snapshot } = found
       const admits = (known: G) =>
@@ -129,9 +146,14 @@ const memoFor = <G extends ArrayLike<object>>(
       shared.set(value, snapshot)
       shared.set(snapshot, snapshot)
     }
-    const entry = { snapshot, first: nodes }
-    seen.set(value, entry)
-    seen.set(snapshot, entry)
+    const entry = { source: value, snapshot, first: nodes, more: undefined }
+    if (one === undefined) one = entry
+    else if (two === undefined) two = entry
+    else {
+      rest ??= facts()
+      rest.set(value, entry)
+      rest.set(snapshot, entry)
+    }
     return snapshot
   }
 }

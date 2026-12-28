@@ -5,15 +5,32 @@
  * so a getter never runs.
  */
 import { isAccessor, optionTag } from './effectValue.js'
-import { descriptorOf, objectProto, ownKeys, protoOf } from './platform.js'
+import { type Facts, descriptorOf, objectProto, ownKeys, protoOf } from './platform.js'
 
 /** The same view of an object's own properties for recognition and for reading. */
 export interface OwnShape {
+  /** Symbol fields on records built by this read. Never indexed by a caller's object. */
+  readonly fields:
+    | { active: boolean; declared: Facts<object, ReadonlyArray<symbol>> | undefined }
+    | undefined
   readonly descriptor: (owner: object, key: PropertyKey) => PropertyDescriptor | undefined
   readonly ownKeys: (owner: object) => ReadonlyArray<string | symbol>
 }
 
-export const directShape: OwnShape = { descriptor: descriptorOf, ownKeys }
+// Only an equality or the making of a set's list needs to tell a declared
+// symbol field from an attachment. Other reads keep the caller's identity.
+export const comparingFields = <A>(shape: OwnShape | undefined, read: () => A): A => {
+  const fields = shape?.fields
+  if (fields === undefined || fields.active) return read()
+  fields.active = true
+  try {
+    return read()
+  } finally {
+    fields.active = false
+  }
+}
+
+export const directShape: OwnShape = { fields: undefined, descriptor: descriptorOf, ownKeys }
 
 /** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
 export type OptionRead =

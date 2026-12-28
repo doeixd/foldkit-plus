@@ -34,8 +34,8 @@ export default [
   mutation(
     'H1: two values with no order are taken for one',
     'nodeOrder.ts',
-    `  return NaN`,
-    `  return 0`,
+    '  return NaN\n}',
+    '  return 0\n}',
   ),
 
   // H3: Rec.* routes through HoldPlan (including multi-member unions)

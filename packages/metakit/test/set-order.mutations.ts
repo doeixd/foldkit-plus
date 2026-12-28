@@ -105,8 +105,8 @@ export default [
   one(
     'the last given of two members that are one is kept',
     order,
-    'const sorted = sort(listOf(items), compareCanonical)',
-    'const sorted = sort([...listOf(items)].reverse(), compareCanonical)',
+    'const sorted = sort(listOf(items), compare)',
+    'const sorted = sort([...listOf(items)].reverse(), compare)',
   ),
   one(
     'every value has an order, so a set of secrets is compared',
